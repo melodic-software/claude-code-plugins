@@ -1,5 +1,36 @@
 # Changelog for the PR pipeline convention
 
+## [15.0.1] - 2026-12-03
+
+### Changed
+
+- Code review (`pr-review-hosted.yml`) passes `engine: native`, so the lane runs Claude Code's bundled `/code-review` and falls back to `review:code-review` when the CLI does not list it; the job summary names the engine that ran. Security review keeps the skill. The native prompt states the PR-context, criteria, settled-thread, prior-finding and blocking-only rules ([ci-workflows#1330](https://github.com/melodic-software/ci-workflows/pull/1330)).
+
+## [15.0.0] - 2026-12-03
+
+### Removed
+
+- `pr-unblock.yml` is gone from this repository: each activity runs only in its own `pr-unblock-<activity>.yml`, and this repository's `pr-unblock` grant row and `lanes.pr-unblock` slots are removed. `lanes.pr-unblock` keeps only its stage, and lane-rules.json its row, for the sandbox repository's `pr-unblock` lane, as for the other sandbox-only lanes. Readers count only the `pr-unblock-<activity> / <leaf>` check runs, no longer the old `pr-unblock / <leaf>` name. The reusables' `lane` input is required, and the lane gate reads only the lane's own block, so turning the family off takes all six blocks or the global switches ([the pr-unblock activity workflows](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#the-pr-unblock-activity-workflows)).
+
+### Fixed
+
+- `work-resolve-issue` opens the pull request when a run's only required `not_done` items carry `"left_to_ci": true`: checks the sandbox could not run that the PR's CI runs and gates. `report-outcome.mjs` reads such an item as not blocking, so it no longer stops the run `required-undone`; a required item without `"left_to_ci": true` still does. `scripts/check-affected.sh` reports a missing `typos` as `CI only: typos` instead of a skip, so a lane run does not count it as undone.
+
+## [14.18.3] - 2026-12-03
+
+### Changed
+
+- `release-publish-plugins.yml` starts from `workflow_run` only when a PR Require Checks run on `release/plugins` completes. It no longer starts on PR Verify runs or on runs on `main`. The verdict re-runs ci-status, so the release queue still follows it.
+
+- Intake's issue refinement is now named elaboration: `refine.mjs` is `elaborate.mjs`, the `apply-refinement` activity is `apply-elaboration`, and the intake jobs and funding ids `refine-*` are `elaborate-*`. The `refine` stage and `pr-refine` keep their names, and the stored comment marker `<!-- intake-triage refinement -->` is unchanged. The comment's `**Elaboration.**` heading, its close question, the size-split decline and admission's reasons now say elaboration; the comment footers keep `Automated refinement`, since admission matches them on posted comments.
+
+- ci-status (`pr-require-checks.yml`) logs each trust-path hold that `merge.diff-check.path-holds` turned off: the agent App trust-path hold now prints that it reads nothing, and an exempt author's pass says path holds are off instead of "no trust-gate path changed".
+- With `merge.diff-check.path-holds` off, an exempt author other than Dependabot whose file listing is shorter than its change is no longer held for a person; ci-status logs the skip. Dependabot's trust-path hold stays.
+
+### Fixed
+
+- A lane's checks copy (`collect-base-activity`'s `stage_checks`) carries what `check-affected.sh` would otherwise fetch from inside the sandbox, which has no network: `lib/org-standards.sh` and the standards org layer's `.markdownlint-cli2.jsonc`, `.shellcheckrc` and `_typos.toml` (each check wrapper sets `STANDARDS_DIR` to that copy), and comment-hygiene's `check-comment-markers` files from ci-workflows at the base tip's pin (each wrapper sets `CHECK_COMMENT_HYGIENE_RAW_BASE` to a `file://` copy and `CHECK_COMMENT_HYGIENE_PIN` to that pin, which `check-comment-hygiene.sh` then uses in place of the pin at the merge-base). The copy also carries code-metrics' size check. A lane run that touches markdown no longer leaves markdown lint, comment-hygiene or size-check undone. The read and write legs pass the run's downloaded standards to the staging step as `STANDARDS_DIR`.
+
 ## [14.18.2] - 2026-12-02
 
 ### Changed

@@ -376,10 +376,9 @@ The owner's standing direction on cost and other stops (the owner's section 3), 
 > "Any other stop is a defect to fix, not a reason to ask me."
 <!-- spellchecker:on -->
 
-The owner's standing direction section 10, 2026-10-29, verbatim. The security review lane reads
-its threat model from this record
-([`/review:security-review`](../../../plugins/review/skills/security-review/SKILL.md), "Owner
-threat model: throughput phase"):
+The owner's standing direction section 10, 2026-10-29, verbatim. The code-review and security
+review lanes apply it through this repository's
+[owner threat model declaration](../../review/owner-threat-model.md):
 
 <!-- spellchecker:off -->
 > The only actors are me, our bots, our agents and our GitHub Apps. There are no outside contributors. Holds that guard against our own actors (path holds, trust-path holds, person-approval holds, bot-author holds, pin/repin ceremony) are friction, not security boundaries, and come off now.
@@ -483,12 +482,12 @@ paid eval, and nothing else refuses, waits or holds the issue. It adds `host-run
 size-split sub-issue whose patch is over the scan job's cap, which a builder session takes.
 Admission does not read the paths an issue names: a resolve-issue run whose change needs a path
 the issue lane cannot push stops with `patch-protected-path`, which adds `host-run`
-(`stop-routes.json`); `needs-session` stays the queue for pull requests pr-unblock stops on. It maps a
-refinement's `External state: manual (...)` line to `attended`; a resolve-issue run that reaches
+(`stop-routes.json`); `needs-session` stays the queue for pull requests pr-unblock stops on. It maps an
+elaboration's `External state: manual (...)` line to `attended`; a resolve-issue run that reaches
 such a step stops with the `manual-external` code, which routes to `attended`
 ([Attended work](../../conventions/pr-pipeline/README.md#attended-work)). An issue that mixes
 such items with items the lane can do also parks at `status: confirmed`, with no `host-run`, for
-refine.mjs to split in the same intake run; refused for that reason only by work-unblock's
+elaborate.mjs to split in the same intake run; refused for that reason only by work-unblock's
 admission, outside an intake run, it parks at Work status needs-triage, so the triage sweep sends it
 to intake first: no person answers a split. Every intake hold for a person
 (`needs-owner-decision`) names its owner reason in a `stop-reason lane=intake-triage` marker.
@@ -1085,7 +1084,7 @@ per-session random `writer_nonce`, an ISO-8601 UTC `heartbeat_at` rewritten ever
   loop cleanly.
 
 `paused_until` is not the rate-limit latch and does not replace it: the latch says *do not claim
-work*, `paused_until` says *do not read my silence as death*. A lane entering a rate-limit pause
+work*, `paused_until` says *no heartbeat is expected before this time, so do not treat the stale block as a dead lane*. A lane entering a rate-limit pause
 writes it before pausing, so a paused lane is never adopted as a dead one. Detection runs before any
 write, so an id collision degrades to a stopped lane rather than silently clobbered durable state.
 
@@ -1556,8 +1555,8 @@ resolves `true`; the operator's own words need none.
 stops selecting the item from its next cycle-start snapshot. The comment carries no machine marker,
 which is what marks the item operator-parked rather than lane-escalated (§2). To return the item,
 remove the label, and when its Work status is a hold state (`needs-human`, `needs-owner-decision`,
-`needs-reporter-info`, `needs-spec`) set the field off it too: with no hold label left, that state
-still keeps the item off the frontier. Any assignee also keeps an item off the frontier, and an
+`needs-reporter-info`, `needs-spec`) set the field off it too, because with no hold label left that
+state still keeps the item off the frontier. Any assignee also keeps an item off the frontier, and an
 assignee with no lease comment is never reclaimed, but session-start reclaim unassigns the holder
 of an expired lane lease, which is you when the lanes share your GitHub login. Prefer the label,
 and never write a lease marker by hand: the tracker

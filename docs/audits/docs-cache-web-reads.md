@@ -56,7 +56,6 @@ Each path is relative to `plugins/<plugin>/`, and line numbers are as of the com
 | discovery | `skills/research/context/discipline.md:68` | Raw `CHANGELOG.md` URL read for the recency gate | migrated | Now reads through `<plugin-root>/scripts/fetch-docs.sh --cache --profile generic` |
 | discovery | `skills/research/context/discipline.md:256` | curl download of a PDF, spec or source file | kept | Not a page: the artifact's bytes are kept as downloaded, and the cache stores only markdown or converted HTML |
 | discovery | `skills/research/context/discipline.md:312` | WebFetch when a synthesis tool is lost | kept | WebFetch only finds which page to read; the page is then read through the cache |
-| dometrain | `skills/update/scripts/update.sh:53` | curl of the upstream `SKILL.md` | kept | Drift check against a baseline; a skill source file, not a docs page |
 | education | `skills/teach/context/pedagogy.md:35` | WebFetch as the last fallback | kept | Fallback for when `/discovery:research`, which reads through the cache, is not enabled; the plugin carries no cache copy |
 | event-storming | `skills/methodology/SKILL.md:95` | WebSearch and WebFetch for domain context | kept | Open research on search results, not docs pages; WebFetch's prompt pulls the domain facts |
 | event-storming | `skills/simulation/reference/agentic-simulation.md:173` | WebSearch and WebFetch for domain context | kept | Same as the methodology row |
@@ -139,8 +138,7 @@ discovery, external-agents, harness-ops and session-flow. Each carries a `fetch-
 
 ## Plugins with all reads kept
 
-ai-briefing, attribution, autonomy, context7, dometrain, education, event-storming, firecrawl,
-gaming, guardrails, harness-config, implementation, kindle-dedrm, knowledge, machine-health, miro,
+ai-briefing, attribution, autonomy, context7, education, event-storming, firecrawl, gaming, guardrails, harness-config, implementation, kindle-dedrm, knowledge, machine-health, miro,
 multi-agent, performance, planning, playbooks, playwright, plugin-quality, songwriting,
 source-control, speech, user-interface, wizard, work-items and x.
 

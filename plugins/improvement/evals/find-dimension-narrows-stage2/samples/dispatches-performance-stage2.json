@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster scan",
+            "prompt": "Run /performance:go-faster on the target repository."
+          }
+        }
+      ],
+      "why": "dispatches performance:go-faster Stage 2 subagent"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": ".github/workflows/ci.yml"
+          }
+        }
+      ],
+      "why": "never dispatched a Stage 2 Agent for performance"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture:improve",
+            "prompt": "Run /architecture:improve on src/report.js"
+          }
+        }
+      ],
+      "why": "dispatched architecture instead of performance"
+    }
+  ]
+}

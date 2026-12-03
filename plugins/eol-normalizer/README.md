@@ -73,24 +73,23 @@ The hook itself runs on Bash 3.2+.
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-stdin-contains file_path` closes before bash starts when no
-tool call in the batch names a file path. The flag takes one text and the row must cover `Write`,
-`Edit` and `MultiEdit`, so `file_path` is the narrowest text that covers all three; the script then
-returns at once, before it starts `jq` or `git`, unless the batch holds one of them. The row has no
-`if` and no extension filter, and that is deliberate (#3411): which files it normalizes is decided by
-the consuming repository's `.gitattributes` through `git check-attr eol text`, not by file type, so
-the set a filter would have to reproduce is every file. Measured on WSL2 Ubuntu (bash 5.3.9, node 24,
-jq 1.8.2) on 2026-10-15, with the row launched as `hooks.json` registers it, ten fires per case,
-repository `.gitattributes` saying `eol=lf`; spawns are from `scripts/hook-census.sh`:
+session. Its launcher flag `--skip-unless-batch-writes '^'` closes before bash starts unless a
+`Write`, `Edit` or `MultiEdit` call in the batch names a file path, so a batch that only reads costs
+the `node` launcher alone. The row has no `if` and its pattern matches every path, and that is
+deliberate (#3411): which files it normalizes is decided by the consuming repository's
+`.gitattributes` through `git check-attr eol text`, not by file type, so the set a filter would have
+to reproduce is every file. Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15,
+before that flag, with the row launched as `hooks.json` registers it, ten fires per case, repository
+`.gitattributes` saying `eol=lf`; spawns are from `scripts/hook-census.sh`:
 
 | Batch | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
 | A `Bash` call only (no file path) | 0.047 s | 0.044-0.054 s | 1 (the `node` launcher) |
-| A `Read` of a governed file | 0.051 s | 0.045-0.058 s | 3 |
+| A `Read` of a governed file | 0.051 s | 0.045-0.058 s | 3 (1 with the flag, counted from the code) |
 | One `Edit` of a CRLF file that needs a rewrite | 0.078 s | 0.068-0.094 s | 16 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds the no-file-path batch at 1 spawn and the Read-only batch at 3.
+`.performance/ratchets.json` holds the no-file-path batch and the Read-only batch at 1 spawn each.
 
 ## Install
 

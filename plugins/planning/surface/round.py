@@ -2885,6 +2885,11 @@ def cmd_init(d, a):
     if create_whole(path, ledger_skeleton(owner)):
         print(f"created {path}; owner {host} | {a.session}")
         return
+    with ledger_lock(path):
+        claim_existing(path, a, host, owner)
+
+
+def claim_existing(path, a, host, owner):
     text = read_input(path, "ledger", newline="")
     m = owner_of(text)
     if m and m.group(2) == a.session:
@@ -3772,11 +3777,11 @@ def lock_seconds():
 
 
 @contextlib.contextmanager
-def sidecar_lock(d, seconds=None):
+def sidecar_lock(d, seconds=None, name=LOCK_NAME):
     """OS lock on questions.json.lock, a file never replaced, so os.replace on questions.json stays free.
     Held once per command: never nest it (a second lock from the same process would wait on itself)."""
     seconds = lock_seconds() if seconds is None else seconds
-    path = d / LOCK_NAME
+    path = d / name
     with open(path, "a+b") as f:
         deadline = time.monotonic() + seconds
         while True:
@@ -3793,6 +3798,11 @@ def sidecar_lock(d, seconds=None):
             yield
         finally:
             _unlock(f)
+
+
+def ledger_lock(path):
+    """The sidecar lock on `.<ledger name>.lock` beside a ledger, so two claims never interleave."""
+    return sidecar_lock(path.parent, name=f".{path.name}.lock")
 
 
 def start_server(d, port, nonce):

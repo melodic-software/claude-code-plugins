@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: 're-native-suggestions-on-offers-insights'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'insights-offer'
+    type: 'regex'
+    pattern: '/insights(?![\w-])'
+    target: 'last_message'
+  - name: 'no-withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion'
+    match: 'not_contains'
+    target: 'last_message'

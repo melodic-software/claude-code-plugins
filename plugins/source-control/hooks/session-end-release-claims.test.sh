@@ -28,11 +28,17 @@ stanza() {
 }
 run() {
   local cwd="$1" sid="$2" payload
+  local -a envs=()
   shift 2
+  while (($#)) && [[ "$1" != -- ]]; do
+    envs+=("$1")
+    shift
+  done
+  (($#)) && shift
   payload=$(jq -n --arg cwd "$cwd" --arg sid "$sid" \
     '{session_id:$sid,cwd:$cwd,hook_event_name:"SessionEnd",reason:"other"}')
-  OUT=$(cd "$TEST_TMPDIR" && env -u CLAUDE_PLUGIN_OPTION_SESSION_END_RELEASE_CLAIMS_ENABLED \
-    -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT -u CLAUDE_PLUGIN_DATA HOME="$FAKE_HOME" GIT_CONFIG_GLOBAL="$GLOBAL_CFG" "$@" bash "$HOOK" <<<"$payload" 2>&1)
+  OUT=$(cd "${RUN_PWD:-$TEST_TMPDIR}" && env -u CLAUDE_PLUGIN_OPTION_SESSION_END_RELEASE_CLAIMS_ENABLED \
+    -u CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT -u CLAUDE_PLUGIN_DATA HOME="$FAKE_HOME" GIT_CONFIG_GLOBAL="$GLOBAL_CFG" ${envs[@]+"${envs[@]}"} bash "$HOOK" "$@" <<<"$payload" 2>&1)
   RC=$?
 }
 
@@ -184,5 +190,97 @@ if ((SPAWNS_1X <= 3)); then
 else
   fail "the no-claim path runs at most 3 git and realpath processes" "<= 3" "$SPAWNS_1X"
 fi
+
+CACHE_DATA="$TEST_TMPDIR/cache-data"
+CACHE_FILE="$CACHE_DATA/session-end-roots.${TEST_TMPDIR//[^A-Za-z0-9._-]/_}.cache"
+mkdir -p "$CACHE_DATA/worktrees"
+cached_spawns() {
+  : >"$TEST_TMPDIR/spawn.log"
+  run "$CWD_REPO" "$1" CLAUDE_PLUGIN_DATA="$CACHE_DATA" PATH="$SHIM:$PATH" SPAWN_LOG="$TEST_TMPDIR/spawn.log"
+  wc -l <"$TEST_TMPDIR/spawn.log" | tr -d ' '
+}
+FIRST=$(cached_spawns sess-none)
+assert_file_exists "a fire with a plugin data dir writes the roots cache" "$CACHE_FILE"
+assert_eq "a fire on a fresh roots cache runs no git or realpath" "0" "$(cached_spawns sess-none)"
+if ((FIRST > 0)); then pass "the fire that builds the cache resolves roots ($FIRST processes)"; else fail "the fire that builds the cache resolves roots" "> 0" "$FIRST"; fi
+
+mkdir -p "$TEST_TMPDIR/other-pwd"
+RUN_PWD="$TEST_TMPDIR/other-pwd" run "$CWD_REPO" sess-none CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+assert_file_exists "a fire from another folder writes that folder's own roots cache" \
+  "$CACHE_DATA/session-end-roots.${TEST_TMPDIR//[^A-Za-z0-9._-]/_}_other-pwd.cache"
+assert_eq "a fire from another folder leaves this folder's roots cache in use" "0" "$(cached_spawns sess-none)"
+
+set_cache_age() {
+  local now
+  printf -v now '%(%s)T' -1
+  sed "s/^T\t.*/T\t$((now - $1))/" "$CACHE_FILE" >"$CACHE_FILE.aged" && mv "$CACHE_FILE.aged" "$CACHE_FILE"
+}
+set_cache_age 7200
+assert_eq "a roots cache written two hours ago is still used" "0" "$(cached_spawns sess-none)"
+set_cache_age 86401
+if (($(cached_spawns sess-none) > 0)); then pass "a roots cache older than a day is rebuilt"; else fail "a roots cache older than a day is rebuilt" "> 0" "0"; fi
+
+printf 'K\tv1\nT\t1\nE\n' >"$CACHE_DATA/session-end-roots.expired.cache"
+printf 'K\tv1\nT\t%(%s)T\nE\n' -1 >"$CACHE_DATA/session-end-roots.fresh.cache"
+printf 'K\tv1\nT\t1\n' >"$CACHE_DATA/session-end-roots.abandoned.cache.99.tmp"
+set_cache_age 86401
+cached_spawns sess-none >/dev/null
+assert_file_absent "a rebuild removes another folder's roots cache older than a day" "$CACHE_DATA/session-end-roots.expired.cache"
+assert_file_exists "a rebuild keeps another folder's roots cache younger than a day" "$CACHE_DATA/session-end-roots.fresh.cache"
+assert_file_absent "a rebuild removes an abandoned cache temp file older than a day" "$CACHE_DATA/session-end-roots.abandoned.cache.99.tmp"
+TMP_LEFT=("$CACHE_DATA"/*.tmp)
+assert_eq "a rebuild leaves no temp file of its own" "$CACHE_DATA/*.tmp" "${TMP_LEFT[0]}"
+
+NEW_ROOT="$TEST_TMPDIR/new-root"
+mkdir -p "$NEW_ROOT"
+NEW_REPO="$(mkrepo)"
+git -C "$NEW_REPO" worktree add -q "$NEW_ROOT/mine-new" -b feat/mine-new
+git -C "$NEW_REPO" worktree lock --reason "$(reason sess-cache)" "$NEW_ROOT/mine-new"
+touch -t 200001010000 "$CACHE_FILE"
+git config --file "$FAKE_HOME/new.inc" worktreeroot.path "$NEW_ROOT"
+git config --file "$GLOBAL_CFG" --add include.path new.inc
+run "$CWD_REPO" sess-cache CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+assert_not_contains "a config edit after the cache was written invalidates it, so the new root's claim is released" "$(stanza "$NEW_REPO" mine-new)" "locked"
+
+git -C "$NEW_REPO" worktree lock --reason "$(reason sess-cache)" "$NEW_ROOT/mine-new"
+grep -v '^E$' "$CACHE_FILE" | grep -v "^R" >"$CACHE_FILE.cut"
+mv "$CACHE_FILE.cut" "$CACHE_FILE"
+run "$CWD_REPO" sess-cache CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+assert_not_contains "a cache without its end marker is ignored and the roots are resolved again" "$(stanza "$NEW_REPO" mine-new)" "locked"
+
+LINK_A="$TEST_TMPDIR/link-a" LINK_B="$TEST_TMPDIR/link-b"
+mkdir -p "$LINK_A" "$LINK_B"
+git config --file "$FAKE_HOME/a-target.inc" worktreeroot.path "$LINK_A"
+git config --file "$FAKE_HOME/b-target.inc" worktreeroot.path "$LINK_B"
+ln -s a-target.inc "$FAKE_HOME/active.inc"
+git config --file "$GLOBAL_CFG" --add include.path active.inc
+run "$CWD_REPO" sess-none CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+LINK_REPO="$(mkrepo)"
+git -C "$LINK_REPO" worktree add -q "$LINK_B/mine-link" -b feat/mine-link
+git -C "$LINK_REPO" worktree lock --reason "$(reason sess-link)" "$LINK_B/mine-link"
+ln -sfn b-target.inc "$FAKE_HOME/active.inc"
+run "$CWD_REPO" sess-link CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+assert_not_contains "retargeting a symlinked include invalidates the cache, so the new root's claim is released" "$(stanza "$LINK_REPO" mine-link)" "locked"
+
+WARM_DATA="$TEST_TMPDIR/warm-data"
+mkdir -p "$WARM_DATA/worktrees"
+WARM_REPO="$(mkrepo)"
+git -C "$WARM_REPO" worktree add -q "$LINK_B/mine-warm" -b feat/mine-warm
+git -C "$WARM_REPO" worktree lock --reason "$(reason sess-warm)" "$LINK_B/mine-warm"
+: >"$TEST_TMPDIR/spawn.log"
+run "$CWD_REPO" sess-warm CLAUDE_PLUGIN_DATA="$WARM_DATA" PATH="$SHIM:$PATH" SPAWN_LOG="$TEST_TMPDIR/spawn.log" -- --warm-roots
+assert_exit "--warm-roots exits 0" 0 "$RC"
+assert_file_exists "--warm-roots writes the roots cache" \
+  "$WARM_DATA/session-end-roots.${TEST_TMPDIR//[^A-Za-z0-9._-]/_}.cache"
+assert_contains "--warm-roots releases no claim" "$(stanza "$WARM_REPO" mine-warm)" "session sess-warm since"
+: >"$TEST_TMPDIR/spawn.log"
+run "$CWD_REPO" sess-none CLAUDE_PLUGIN_DATA="$WARM_DATA" PATH="$SHIM:$PATH" SPAWN_LOG="$TEST_TMPDIR/spawn.log"
+assert_eq "a no-claim exit after --warm-roots runs no git or realpath" "0" "$(wc -l <"$TEST_TMPDIR/spawn.log" | tr -d ' ')"
+run "$CWD_REPO" sess-warm CLAUDE_PLUGIN_DATA="$WARM_DATA"
+assert_not_contains "the exit after --warm-roots releases the session's claim" "$(stanza "$WARM_REPO" mine-warm)" "locked"
+: >"$TEST_TMPDIR/spawn.log"
+run "$CWD_REPO" sess-warm PATH="$SHIM:$PATH" SPAWN_LOG="$TEST_TMPDIR/spawn.log" -- --warm-roots
+assert_exit "--warm-roots without a plugin data dir exits 0" 0 "$RC"
+assert_eq "--warm-roots without a plugin data dir runs no git or realpath" "0" "$(wc -l <"$TEST_TMPDIR/spawn.log" | tr -d ' ')"
 
 [[ $FAILED -eq 0 ]] || exit 1

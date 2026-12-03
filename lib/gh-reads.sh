@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A 304 replay costs no rate limit:
 # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
+
 # The cool-down file contract is docs/adr/0143-share-one-cool-down-rule-and-file-contract-for-agent-side-github-reads.md.
 # shellcheck disable=SC2292 # [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --config) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec "${GHX_BIN:-gh}" "$@" ;; esac }
@@ -357,7 +358,7 @@ bail() {
 mkdir -p "$st" 2>/dev/null && [[ -w $st ]] || bail "$@"
 v1=$st/gh-calls.v1.log cache=$st/gh-etag
 lk=0
-command -v flock >/dev/null 2>&1 && exec 9>>"$v1.lock" && lk=1
+command -v flock >/dev/null 2>&1 && exec 9>>"$st/gh-calls.log.lock" && lk=1
 tag=${GHX_TAG:-untagged}
 tag=${tag//[[:space:]]/_}
 sfx='' tk=-

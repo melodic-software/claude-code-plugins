@@ -104,6 +104,9 @@ Pair with proactive `/compact <hint>` when you feel bad-compact risk.
 >   long-context bullet under
 >   [Capability improvements](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5#capability-improvements)
 >   live.
+> - **Pointer**: before setting the variable at all, fetch
+>   [Default auto-compact thresholds](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds)
+>   live, and set it only when that page leaves this tip still needed.
 
 Docs: [Environment variables](https://code.claude.com/docs/en/env-vars)
 Source: [@trq212 status 2044548257058328723](https://x.com/trq212/status/2044548257058328723)

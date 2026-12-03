@@ -64,7 +64,7 @@ function pr(number, { checks = [lanes("FAILURE")], ...overrides } = {}) {
   };
 }
 
-const listedIn = (runs, workflow) => (Array.isArray(runs) ? (workflow === "pr-unblock.yml" ? [] : runs) : (runs[workflow] ?? []));
+const listedIn = (runs, workflow) => (Array.isArray(runs) ? runs : (runs[workflow] ?? []));
 
 function fakeApi({
   pages = [[]],
@@ -112,12 +112,12 @@ function fakeApi({
       if (named.has(`${sha} ${checkName}`)) {
         return named.get(`${sha} ${checkName}`);
       }
-      if (checkName === "pr-unblock / apply-patch") {
+      if (checkName === "pr-unblock-fix-ci / apply-patch") {
         calls.stops.push(sha);
         return stops.get(sha) ?? [];
       }
-      const rows = checkName === "pr-unblock / fix-ci" ? history.get(sha) : undefined;
-      if (checkName === "pr-unblock / fix-ci") {
+      const rows = checkName === "pr-unblock-fix-ci / fix-ci" ? history.get(sha) : undefined;
+      if (checkName === "pr-unblock-fix-ci / fix-ci") {
         calls.history.push(sha);
       }
       if (rows instanceof Error) {
@@ -322,7 +322,7 @@ test("a head whose ci-status failed only on a stopped review, with ci-lanes pass
 });
 
 test("a head that already has a fix-ci run is skipped, unless every run failed within the restart count", async () => {
-  const fix = (conclusion, extra) => check("pr-unblock / fix-ci", conclusion, extra);
+  const fix = (conclusion, extra) => check("pr-unblock-fix-ci / fix-ci", conclusion, extra);
   const failed = lanes("FAILURE");
   const { result } = await run({
     pages: [
@@ -347,7 +347,7 @@ test("a new base dispatches a failed or not-applicable head again, within the pe
   const BASE_AT = "2026-10-22T11:00:00Z";
   const before = { completedAt: "2026-10-22T10:00:00Z" };
   const after = { completedAt: "2026-10-22T11:30:00Z" };
-  const fix = (conclusion, extra) => check("pr-unblock / fix-ci", conclusion, extra);
+  const fix = (conclusion, extra) => check("pr-unblock-fix-ci / fix-ci", conclusion, extra);
   const notApplicable = (extra) => fix("NEUTRAL", { title: "Skipped: not-applicable", ...extra });
   const failed = lanes("FAILURE");
   const { api, result } = await run(
@@ -372,7 +372,7 @@ test("a new base dispatches a failed or not-applicable head again, within the pe
 });
 
 test("a stop-resolved head goes again on a new base, as a not-applicable one does", async () => {
-  const resolved = (completedAt) => check("pr-unblock / fix-ci", "NEUTRAL", { title: "Skipped: stop-resolved", completedAt });
+  const resolved = (completedAt) => check("pr-unblock-fix-ci / fix-ci", "NEUTRAL", { title: "Skipped: stop-resolved", completedAt });
   const failed = lanes("FAILURE");
   const { result } = await run(
     {
@@ -392,7 +392,7 @@ test("a head fix-ci-context skips after every base move is dispatched three time
   const cycles = [];
   for (let hour = 1; hour <= 8; hour += 1) {
     const at = (minute) => `2026-10-22T${String(hour).padStart(2, "0")}:${minute}:00Z`;
-    const newest = history.length === 0 ? [] : [check("pr-unblock / fix-ci", "NEUTRAL", { title: "Skipped: not-applicable", completedAt: history.at(-1).completed_at })];
+    const newest = history.length === 0 ? [] : [check("pr-unblock-fix-ci / fix-ci", "NEUTRAL", { title: "Skipped: not-applicable", completedAt: history.at(-1).completed_at })];
     const { api, lines } = await run(
       {
         pages: [[pr(9, { checks: [lanes("FAILURE"), ...newest] })]],
@@ -403,7 +403,7 @@ test("a head fix-ci-context skips after every base move is dispatched three time
     );
     const dispatched = lines.some((line) => line.startsWith("dispatched fix-ci #9 "));
     if (dispatched) {
-      history.push({ name: "pr-unblock / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: not-applicable" }, completed_at: at("30") });
+      history.push({ name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: not-applicable" }, completed_at: at("30") });
     }
     cycles.push({ dispatched, warned: lines.filter((line) => line === warning).length, calls: api.calls });
   }
@@ -417,7 +417,7 @@ test("a head fix-ci-context skips after every base move is dispatched three time
 });
 
 test("a rung-up retry's check is the counted fix-ci check, so it spends one of the head's runs toward the cap", async () => {
-  const unblock = readFileSync(new URL("../../workflows/pr-unblock.yml", import.meta.url), "utf8").split("\n");
+  const unblock = readFileSync(new URL("../../workflows/pr-unblock-fix-ci.yml", import.meta.url), "utf8").split("\n");
   for (const job of ["fix-ci-rung-up", "fix-ci-rung-up-subscription", "fix-ci-rung-up-fallback"]) {
     const start = unblock.indexOf(`  ${job}:`);
     assert.notEqual(start, -1, job);
@@ -426,16 +426,16 @@ test("a rung-up retry's check is the counted fix-ci check, so it spends one of t
     assert.ok(block.some((line) => line.startsWith("    uses: ./.github/workflows/pr-run-activity-read.yml")), job);
     assert.ok(block.includes('      model-rung: "1"'), job);
     const [lane, activity] = ["lane", "activity"].map((key) => block.find((line) => line.startsWith(`      ${key}: `))?.slice(`      ${key}: `.length));
-    assert.equal(`${lane} / ${activity}`, DEFAULTS.earlierCheckName, job);
+    assert.equal(`${lane} / ${activity}`, DEFAULTS.checkName, job);
   }
 
   const head = "9".padStart(40, "a");
-  const failedRun = (completedAt) => ({ name: DEFAULTS.earlierCheckName, status: "completed", conclusion: "failure", output: { title: null }, completed_at: completedAt });
+  const failedRun = (completedAt) => ({ name: DEFAULTS.checkName, status: "completed", conclusion: "failure", output: { title: null }, completed_at: completedAt });
   const rungUpRound = [failedRun("2026-10-22T09:30:00Z"), failedRun("2026-10-22T09:50:00Z")];
   const dispatchOn = (history) =>
     run(
       {
-        pages: [[pr(9, { checks: [lanes("FAILURE"), check(DEFAULTS.earlierCheckName, "FAILURE", { completedAt: history.at(-1).completed_at })] })]],
+        pages: [[pr(9, { checks: [lanes("FAILURE"), check(DEFAULTS.checkName, "FAILURE", { completedAt: history.at(-1).completed_at })] })]],
         history: new Map([[head, history]]),
         baseCommittedAt: "2026-10-22T11:00:00Z",
       },
@@ -456,7 +456,7 @@ test("a head whose tested run ended cancelled is not dispatched across base move
     const dispatches = [];
     for (let hour = 1; hour <= 8; hour += 1) {
       const at = (minute) => `2026-10-22T${String(hour).padStart(2, "0")}:${minute}:00Z`;
-      const newest = history.length === 0 ? [] : [check("pr-unblock / fix-ci", "NEUTRAL", { title: "Skipped: not-applicable", completedAt: history.at(-1).completed_at })];
+      const newest = history.length === 0 ? [] : [check("pr-unblock-fix-ci / fix-ci", "NEUTRAL", { title: "Skipped: not-applicable", completedAt: history.at(-1).completed_at })];
       const { lines } = await run(
         {
           pages: [[pr(9, { checks: [lanes("FAILURE"), check("Test Bash (3)", "CANCELLED"), check("ci-status", "FAILURE"), ...newest] })]],
@@ -468,7 +468,7 @@ test("a head whose tested run ended cancelled is not dispatched across base move
       );
       const dispatched = lines.some((line) => line.startsWith("dispatched fix-ci #9 "));
       if (dispatched) {
-        history.push({ name: "pr-unblock / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: not-applicable" }, completed_at: at("30") });
+        history.push({ name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: not-applicable" }, completed_at: at("30") });
       }
       dispatches.push({ dispatched, lines });
     }
@@ -578,7 +578,7 @@ test("a cancelled tested run whose head's check runs cannot be read waits on a s
 
 test("a head whose fix-ci runs include a run that is not retryable is not capped, and an untrusted-trigger skip does not count", async () => {
   const head = (number) => String(number).padStart(40, "a");
-  const rest = (conclusion, title = null) => ({ name: "pr-unblock / fix-ci", status: "completed", conclusion, output: { title }, completed_at: "2026-10-22T10:00:00Z" });
+  const rest = (conclusion, title = null) => ({ name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion, output: { title }, completed_at: "2026-10-22T10:00:00Z" });
   const record = emptyRecord();
   const { lines } = await run(
     {
@@ -678,7 +678,7 @@ test("a person's inline review-thread reply, seen only in the review comments, h
 });
 
 test("an awaiting-human skip left while the PR was held does not hold it once the hold is gone, but counts toward the per-head cap", async () => {
-  const held = check("pr-unblock / fix-ci", "NEUTRAL", { title: "Skipped: awaiting-human" });
+  const held = check("pr-unblock-fix-ci / fix-ci", "NEUTRAL", { title: "Skipped: awaiting-human" });
   const { result } = await run({ pages: [[pr(1, { checks: [lanes("FAILURE"), held] }), pr(2, { checks: [lanes("FAILURE"), held, held, held] })]] });
   assert.deepEqual(result.dispatched.map((d) => d.number), [1], "three held skips reach the cap of three");
 });
@@ -707,7 +707,7 @@ test("a hold read GitHub still answers 5xx after its retries skips that PR with 
 
 test("a restart count of 0 never dispatches a head again", async () => {
   const { result } = await run(
-    { pages: [[pr(4, { checks: [lanes("FAILURE"), check("pr-unblock / fix-ci", "FAILURE")] })]] },
+    { pages: [[pr(4, { checks: [lanes("FAILURE"), check("pr-unblock-fix-ci / fix-ci", "FAILURE")] })]] },
     { restarts: 0 },
   );
   assert.deepEqual(result.dispatched, []);
@@ -756,11 +756,11 @@ test("a fix-ci run for the PR that is not done yet holds the dispatch", async ()
     result.dispatched.map((d) => d.number),
     [6],
   );
-  assert.equal(api.calls.runs, 2, "one listing of pr-unblock-fix-ci.yml and one of pr-unblock.yml");
+  assert.equal(api.calls.runs, 1, "one listing of pr-unblock-fix-ci.yml");
 });
 
-test("a fix-ci run going in pr-unblock-fix-ci.yml or in pr-unblock.yml holds the dispatch for its PR", async () => {
-  for (const workflow of ["pr-unblock-fix-ci.yml", "pr-unblock.yml"]) {
+test("a fix-ci run going in pr-unblock-fix-ci.yml holds the dispatch for its PR", async () => {
+  for (const workflow of ["pr-unblock-fix-ci.yml"]) {
     const { result, lines } = await run({ pages: [[pr(5), pr(6)]], workflowRuns: { [workflow]: [{ id: 1, status: "queued", display_title: "PR Unblock fix-ci #5" }] } });
     assert.deepEqual(result.dispatched.map((d) => d.number), [6], workflow);
     assert.ok(lines.some((line) => line.includes("#5") && line.includes("run 1 is not done yet")), workflow);
@@ -810,7 +810,7 @@ test("an adopted owner PR at the verify cap still gets its fix-ci round", async 
 
 test("a listed bot's PR is adopted with no idle wait, a listed person's waits", () => {
   const RELEASE = 337859524;
-  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: { ownerIds: [OWNER, RELEASE], idleHours: 24 }, now: NOW };
+  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock-fix-ci / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: { ownerIds: [OWNER, RELEASE], idleHours: 24 }, now: NOW };
   const bot = { __typename: "Bot", login: "melodic-release", databaseId: RELEASE };
   assert.equal(skipReason(ownerPr(1, { updated: 0, committed: 0, author: bot }), options), "");
   assert.equal(skipReason(ownerPr(2, { updated: 0, committed: 0, author: { __typename: "User", login: "kyle-sexton", databaseId: OWNER } }), options), "owner PR or its head commit active in the last 24 hour(s)");
@@ -835,7 +835,7 @@ test("an adoptable owner's PR idle 25 hours whose ci-status failed is dispatched
 });
 
 test("an owner PR active within the idle window is skipped with a reason", () => {
-  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: ADOPTION, now: NOW };
+  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock-fix-ci / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: ADOPTION, now: NOW };
   assert.equal(skipReason(ownerPr(1, { updated: 2, committed: 2 }), options), "owner PR or its head commit active in the last 24 hour(s)");
   assert.equal(skipReason(ownerPr(2, { updated: 25, committed: 2 }), options), "owner PR or its head commit active in the last 24 hour(s)");
   assert.equal(skipReason(ownerPr(3, { updated: 2, committed: 25 }), options), "owner PR or its head commit active in the last 24 hour(s)");
@@ -843,7 +843,7 @@ test("an owner PR active within the idle window is skipped with a reason", () =>
 });
 
 test("owner drafts, holds, unlisted or spoofed users and unreadable dates are left alone, each for its reason", async () => {
-  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: ADOPTION, now: NOW };
+  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock-fix-ci / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: ADOPTION, now: NOW };
   const unlisted = "not opened by the lanes App or an adoptable owner";
   const active = "owner PR or its head commit active in the last 24 hour(s)";
   const cases = [
@@ -867,7 +867,7 @@ test("owner drafts, holds, unlisted or spoofed users and unreadable dates are le
 
 test("adoption.held skips every owner PR with its reason and leaves lanes App PRs alone", () => {
   const held = "base tracker config unreadable, so its human-gated label is unknown";
-  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: { ...ADOPTION, held }, now: NOW };
+  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock-fix-ci / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: { ...ADOPTION, held }, now: NOW };
   assert.equal(skipReason(ownerPr(15), options), held);
   assert.equal(skipReason(pr(16), options), "");
 });
@@ -878,7 +878,7 @@ test("a listed owner id is adopted whatever its login", async () => {
 });
 
 test("body hold phrases hold no owner PR; only a hold label does", () => {
-  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: ADOPTION, now: NOW };
+  const options = { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock-fix-ci / fix-ci", holdLabels: ["do-not-merge", "needs-human"], restarts: 1, adoption: ADOPTION, now: NOW };
   for (const body of ["  Hold: demo", "Closes #1\r\n\tHOLD: tab", "Please do not merge."]) {
     assert.equal(skipReason(ownerPr(12, { body }), options), "", JSON.stringify(body));
   }
@@ -1022,8 +1022,8 @@ test("a required-run read GitHub still answers 5xx after its retries skips that 
 
 test("an unreadable required run still keeps the per-head cap, the restart count and an in-flight run", async () => {
   const head = (number) => String(number).padStart(40, "a");
-  const fix = check("pr-unblock / fix-ci", "FAILURE");
-  const oldFix = check("pr-unblock / fix-ci", "FAILURE", { completedAt: "2026-10-22T09:00:00Z" });
+  const fix = check("pr-unblock-fix-ci / fix-ci", "FAILURE");
+  const oldFix = check("pr-unblock-fix-ci / fix-ci", "FAILURE", { completedAt: "2026-10-22T09:00:00Z" });
   const failed = lanes("FAILURE");
   const requiredRuns = new Map([1, 2, 3].map((number) => [head(number), new Error("GET returned 502")]));
   const record = emptyRecord();
@@ -1190,8 +1190,8 @@ test("a head its required run skips reads none of its fix-ci or push job check r
 test("a head at the cap whose required run skips it is warned about once and recorded, so later runs read nothing for it", async () => {
   const head = "7".padStart(40, "a");
   const at = (minute) => `2026-10-22T09:${minute}:00Z`;
-  const failedRun = (minute) => ({ name: "pr-unblock / fix-ci", status: "completed", conclusion: "failure", output: { title: null }, started_at: at(minute), completed_at: at(minute) });
-  const checks = [lanes("SUCCESS"), check("Test Macos Planning Shared", "FAILURE"), check("pr-unblock / fix-ci", "FAILURE", { completedAt: at("30") })];
+  const failedRun = (minute) => ({ name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "failure", output: { title: null }, started_at: at(minute), completed_at: at(minute) });
+  const checks = [lanes("SUCCESS"), check("Test Macos Planning Shared", "FAILURE"), check("pr-unblock-fix-ci / fix-ci", "FAILURE", { completedAt: at("30") })];
   const apiOptions = {
     pages: [[pr(7, { checks })]],
     history: new Map([[head, [failedRun("10"), failedRun("20"), failedRun("30")]]]),
@@ -1211,7 +1211,7 @@ test("a head at the cap whose required run skips it is warned about once and rec
 
 test("a green ci-status with only a failed fix-ci run, or no failure, is left alone", async () => {
   const { api, result } = await run({
-    pages: [[pr(5, { checks: [lanes("SUCCESS"), check("pr-unblock / fix-ci", "FAILURE")] }), pr(6, { checks: [lanes("SUCCESS"), check("lint", "SUCCESS")] })]],
+    pages: [[pr(5, { checks: [lanes("SUCCESS"), check("pr-unblock-fix-ci / fix-ci", "FAILURE")] }), pr(6, { checks: [lanes("SUCCESS"), check("lint", "SUCCESS")] })]],
   });
   assert.deepEqual(result.dispatched, []);
   assert.deepEqual(api.calls.paths, []);
@@ -1224,7 +1224,7 @@ test("a red ci-status over green or absent ci-lanes summons no fix-ci", async ()
   });
   assert.deepEqual(result.dispatched, []);
   assert.deepEqual(api.calls.paths, []);
-  assert.equal(skipReason(pr(1, { checks: [red, lanes("SUCCESS")] }), { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock / fix-ci", holdLabels: [], restarts: 1, now: NOW }), "ci-lanes has not failed");
+  assert.equal(skipReason(pr(1, { checks: [red, lanes("SUCCESS")] }), { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: "pr-unblock-fix-ci / fix-ci", holdLabels: [], restarts: 1, now: NOW }), "ci-lanes has not failed");
   assert.ok(!lines.some((line) => line.includes("fix-ci #")), lines.join("\n"));
 });
 
@@ -1309,8 +1309,8 @@ test("a failed job whose steps never listed is logged as such past the deadline"
 test("a fix-ci run its push job stopped is retried on the same head once, then left at fix-ci-restarts", async () => {
   const head = "7".padStart(40, "a");
   const at = (time) => `2026-10-22T${time}:00Z`;
-  const fixCi = (time) => ({ name: "pr-unblock / fix-ci", status: "completed", conclusion: "success", output: { title: "Fixed" }, started_at: at(time), completed_at: at(time) });
-  const stop = (time) => ({ name: "pr-unblock / apply-patch", status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, started_at: at(time) });
+  const fixCi = (time) => ({ name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "success", output: { title: "Fixed" }, started_at: at(time), completed_at: at(time) });
+  const stop = (time) => ({ name: "pr-unblock-fix-ci / apply-patch", status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, started_at: at(time) });
   const once = await run({ pages: [[pr(7)]], history: new Map([[head, [fixCi("10:00")]]]), stops: new Map([[head, [stop("10:05")]]]) });
   assert.ok(once.lines.some((line) => line.startsWith("dispatched fix-ci #7 ")), once.lines.join("\n"));
   const twice = await run({
@@ -1321,38 +1321,38 @@ test("a fix-ci run its push job stopped is retried on the same head once, then l
   assert.ok(twice.lines.some((line) => line.includes("failed 2 time(s) on this base, past 1 restart(s)")), twice.lines.join("\n"));
   const pushed = await run({ pages: [[pr(7)]], history: new Map([[head, [fixCi("10:00")]]]), stops: new Map([[head, [{ ...stop("10:05"), output: { title: "Pushed" }, conclusion: "success" }]]]) });
   assert.ok(pushed.lines.some((line) => line.includes("head already has a pr-unblock-fix-ci / fix-ci check run")), pushed.lines.join("\n"));
-  const capped = await run({ pages: [[pr(7)]], history: new Map([[head, [{ ...stop("10:00"), name: "pr-unblock / fix-ci" }]]]) });
+  const capped = await run({ pages: [[pr(7)]], history: new Map([[head, [{ ...stop("10:00"), name: "pr-unblock-fix-ci / fix-ci" }]]]) });
   assert.ok(capped.lines.some((line) => line.includes("head already has a pr-unblock-fix-ci / fix-ci check run")), capped.lines.join("\n"));
 });
 
 test("a fix-ci run the kill switch stopped is retried on the same head without spending a restart", async () => {
   const head = "7".padStart(40, "a");
   const at = (time) => `2026-10-22T${time}:00Z`;
-  const fixCi = (time) => ({ name: "pr-unblock / fix-ci", status: "completed", conclusion: "success", output: { title: "Fixed" }, started_at: at(time), completed_at: at(time) });
+  const fixCi = (time) => ({ name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "success", output: { title: "Fixed" }, started_at: at(time), completed_at: at(time) });
   const killed = (name, time) => ({ name, status: "completed", conclusion: "neutral", output: { title: "Skipped: kill-switch" }, started_at: at(time), completed_at: at(time) });
   const twice = await run({
     pages: [[pr(7)]],
     history: new Map([[head, [fixCi("10:00"), fixCi("10:30")]]]),
-    stops: new Map([[head, [killed("pr-unblock / apply-patch", "10:05"), killed("pr-unblock / apply-patch", "10:35")]]]),
+    stops: new Map([[head, [killed("pr-unblock-fix-ci / apply-patch", "10:05"), killed("pr-unblock-fix-ci / apply-patch", "10:35")]]]),
   });
   assert.ok(twice.lines.some((line) => line.startsWith("dispatched fix-ci #7 ")), twice.lines.join("\n"));
-  const own = await run({ pages: [[pr(7)]], history: new Map([[head, [killed("pr-unblock / fix-ci", "10:00")]]]) });
+  const own = await run({ pages: [[pr(7)]], history: new Map([[head, [killed("pr-unblock-fix-ci / fix-ci", "10:00")]]]) });
   assert.ok(own.lines.some((line) => line.startsWith("dispatched fix-ci #7 ")), own.lines.join("\n"));
 });
 
 test("a fix-ci run the gate stopped head-lag on the current head is sent again once, under the cap", async () => {
   const head = "7".padStart(40, "a");
   const at = (time) => `2026-10-22T${time}:00Z`;
-  const lagged = (time) => ({ name: "pr-unblock / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: superseded-sha" }, started_at: at(time), completed_at: at(time) });
-  const lagCheck = check("pr-unblock / fix-ci", "NEUTRAL", { title: "Skipped: superseded-sha" });
+  const lagged = (time) => ({ name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: superseded-sha" }, started_at: at(time), completed_at: at(time) });
+  const lagCheck = check("pr-unblock-fix-ci / fix-ci", "NEUTRAL", { title: "Skipped: superseded-sha" });
   const lagPr = () => pr(7, { checks: [lanes("FAILURE"), lagCheck] });
   const once = await run({ pages: [[lagPr()]], history: new Map([[head, [lagged("10:00")]]]) });
   assert.deepEqual(once.result.dispatched.map((d) => d.number), [7], once.lines.join("\n"));
   assert.ok(once.lines.includes(`refire: #7: head ${head}'s pr-unblock-fix-ci / fix-ci was stopped head-lag; sending it again`), once.lines.join("\n"));
   const going = await run({ pages: [[lagPr()]], history: new Map([[head, [lagged("10:00")]]]), workflowRuns: [{ id: 99, status: "queued", display_title: "PR Unblock fix-ci #7" }] });
   assert.deepEqual(going.result.dispatched, [], going.lines.join("\n"));
-  const fixed = { name: "pr-unblock / fix-ci", status: "completed", conclusion: "success", output: { title: "Fixed" }, started_at: at("10:30"), completed_at: at("10:30") };
-  const newer = await run({ pages: [[pr(7, { checks: [lanes("FAILURE"), check("pr-unblock / fix-ci", "SUCCESS", { title: "Fixed" })] })]], history: new Map([[head, [lagged("10:00"), fixed]]]) });
+  const fixed = { name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "success", output: { title: "Fixed" }, started_at: at("10:30"), completed_at: at("10:30") };
+  const newer = await run({ pages: [[pr(7, { checks: [lanes("FAILURE"), check("pr-unblock-fix-ci / fix-ci", "SUCCESS", { title: "Fixed" })] })]], history: new Map([[head, [lagged("10:00"), fixed]]]) });
   assert.deepEqual(newer.result.dispatched, [], newer.lines.join("\n"));
   const capped = await run({ pages: [[lagPr()]], history: new Map([[head, [lagged("10:00"), lagged("10:30"), lagged("11:00")]]]) });
   assert.deepEqual(capped.result.dispatched, [], capped.lines.join("\n"));
@@ -1365,8 +1365,8 @@ test("a fix-ci run whose rung-up push job stopped is one failed attempt, retried
   const head = "7".padStart(40, "a");
   const at = (time) => `2026-10-22T${time}:00Z`;
   const checkPage = (time) => `https://github.com/o/r/runs/9${time.replace(":", "")}`;
-  const fixCi = (time, suite, title) => ({ name: "pr-unblock / fix-ci", status: "completed", conclusion: "success", output: { title }, started_at: at(time), completed_at: at(time), details_url: checkPage(time), external_id: `pr-unblock:fix-ci:${suite}:1` });
-  const stop = (time, suite) => ({ name: "pr-unblock / apply-patch", status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, started_at: at(time), details_url: checkPage(time), external_id: `pr-unblock:apply-patch:${suite}:1` });
+  const fixCi = (time, suite, title) => ({ name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "success", output: { title }, started_at: at(time), completed_at: at(time), details_url: checkPage(time), external_id: `pr-unblock:fix-ci:${suite}:1` });
+  const stop = (time, suite) => ({ name: "pr-unblock-fix-ci / apply-patch", status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, started_at: at(time), details_url: checkPage(time), external_id: `pr-unblock:apply-patch:${suite}:1` });
   const pair = [fixCi("10:00", 1, "Passed: no changes"), fixCi("10:10", 1, "Fixed")];
   const once = await run({ pages: [[pr(7)]], history: new Map([[head, pair]]), stops: new Map([[head, [stop("10:15", 1)]]]) });
   assert.ok(once.lines.some((line) => line.startsWith("dispatched fix-ci #7 ")), once.lines.join("\n"));
@@ -1387,9 +1387,9 @@ test("a fix-ci run whose rung-up push job stopped is one failed attempt, retried
 test("an escalated head whose rollup shows a passed fix-ci check is retried once from the REST lane stop", async () => {
   const head = "7".padStart(40, "a");
   const passed = { title: "Passed: no changes", completedAt: "2026-10-22T08:50:00Z" };
-  const rollup = [lanes("FAILURE"), check("pr-unblock / fix-ci", "SUCCESS", passed), check("pr-unblock / apply-patch", "NEUTRAL", { title: "Skipped: lane-stopped" })];
-  const fixCi = { ...toRest(check("pr-unblock / fix-ci", "SUCCESS", passed)), started_at: "2026-10-22T08:40:00Z", external_id: "pr-unblock:fix-ci:40843021992:1" };
-  const stop = { ...toRest(check("pr-unblock / apply-patch", "NEUTRAL", { title: "Skipped: lane-stopped" })), started_at: "2026-10-22T08:50:00Z", external_id: "pr-unblock:apply-patch:40843021992:1" };
+  const rollup = [lanes("FAILURE"), check("pr-unblock-fix-ci / fix-ci", "SUCCESS", passed), check("pr-unblock-fix-ci / apply-patch", "NEUTRAL", { title: "Skipped: lane-stopped" })];
+  const fixCi = { ...toRest(check("pr-unblock-fix-ci / fix-ci", "SUCCESS", passed)), started_at: "2026-10-22T08:40:00Z", external_id: "pr-unblock:fix-ci:40843021992:1" };
+  const stop = { ...toRest(check("pr-unblock-fix-ci / apply-patch", "NEUTRAL", { title: "Skipped: lane-stopped" })), started_at: "2026-10-22T08:50:00Z", external_id: "pr-unblock:apply-patch:40843021992:1" };
   const { api, lines } = await run({ pages: [[pr(7, { checks: rollup })]], history: new Map([[head, [fixCi]]]), stops: new Map([[head, [stop]]]) });
   assert.deepEqual(api.calls.dispatch.map((call) => call.inputs["pr-number"]), ["7"], lines.join("\n"));
   const handled = await run({ pages: [[pr(7, { checks: rollup })]], history: new Map([[head, [fixCi]]]) });
@@ -1402,9 +1402,9 @@ test("an escalated head whose rollup shows a passed fix-ci check is retried once
 test("a head whose apply-patch failed on a token refusal is retried; any other apply-patch failure is not", async () => {
   const head = "7".padStart(40, "a");
   const passed = { title: "Passed: 1 commit", completedAt: "2026-10-22T08:50:00Z" };
-  const failed = check("pr-unblock / apply-patch", "FAILURE", { title: "Failed" });
-  const rollup = [lanes("FAILURE"), check("pr-unblock / fix-ci", "SUCCESS", passed), failed];
-  const fixCi = { ...toRest(check("pr-unblock / fix-ci", "SUCCESS", passed)), started_at: "2026-10-22T08:40:00Z", external_id: "pr-unblock:fix-ci:41217248303:1" };
+  const failed = check("pr-unblock-fix-ci / apply-patch", "FAILURE", { title: "Failed" });
+  const rollup = [lanes("FAILURE"), check("pr-unblock-fix-ci / fix-ci", "SUCCESS", passed), failed];
+  const fixCi = { ...toRest(check("pr-unblock-fix-ci / fix-ci", "SUCCESS", passed)), started_at: "2026-10-22T08:40:00Z", external_id: "pr-unblock:fix-ci:41217248303:1" };
   const stop = (summary) => {
     const rest = toRest(failed);
     return { ...rest, output: { ...rest.output, summary }, started_at: "2026-10-22T08:50:00Z", external_id: "pr-unblock:apply-patch:41217248303:1" };
@@ -1420,8 +1420,8 @@ test("a head whose apply-patch failed on a token refusal is retried; any other a
 test("a stop in a run's first attempt leaves the head handled when the re-run fixed it", async () => {
   const head = "7".padStart(40, "a");
   const at = (time) => `2026-10-22T${time}:00Z`;
-  const fixCi = (time, attempt) => ({ name: "pr-unblock / fix-ci", status: "completed", conclusion: "success", output: { title: "Fixed" }, started_at: at(time), completed_at: at(time), external_id: `pr-unblock:fix-ci:40700900804:${attempt}` });
-  const stop = (time, attempt) => ({ name: "pr-unblock / apply-patch", status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, started_at: at(time), external_id: `pr-unblock:apply-patch:40700900804:${attempt}` });
+  const fixCi = (time, attempt) => ({ name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "success", output: { title: "Fixed" }, started_at: at(time), completed_at: at(time), external_id: `pr-unblock:fix-ci:40700900804:${attempt}` });
+  const stop = (time, attempt) => ({ name: "pr-unblock-fix-ci / apply-patch", status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, started_at: at(time), external_id: `pr-unblock:apply-patch:40700900804:${attempt}` });
   const rerun = await run({ pages: [[pr(7)]], history: new Map([[head, [fixCi("10:00", 1), fixCi("10:30", 2)]]]), stops: new Map([[head, [stop("10:05", 1)]]]) });
   assert.ok(rerun.lines.some((line) => line.includes("head already has a pr-unblock-fix-ci / fix-ci check run")), rerun.lines.join("\n"));
   assert.deepEqual(rerun.api.calls.dispatch, []);
@@ -1479,14 +1479,6 @@ test("a fix-ci stop is left on a head with a check failing or going, a run since
   assert.equal(older.api.calls.dispatch.length, 1);
 });
 
-test("runs since a fix-ci stop count toward the sweep's cap whether pr-unblock-fix-ci.yml or pr-unblock.yml ran them", async () => {
-  const [first, second, third] = FIX_CI_RUNS.map((run) => sinceStop(run));
-  const split = await run({ pages: [[settled(green)]], workflowRuns: { "pr-unblock-fix-ci.yml": [first, second], "pr-unblock.yml": [third] } });
-  assert.deepEqual(split.api.calls.dispatch, [], "three runs across both files reach the cap");
-  const two = await run({ pages: [[settled(green)]], workflowRuns: { "pr-unblock-fix-ci.yml": [first], "pr-unblock.yml": [third] } });
-  assert.equal(two.api.calls.dispatch.length, 1, "two runs across both files leave it under the cap");
-});
-
 test("a run since the fix-ci stop that finished without clearing it, such as a dispatcher-stale one, does not keep the head from being sent again", async () => {
   assert.ok(FIX_CI_RUNS.every((run) => isPrUnblockTitle(run.display_title, "fix-ci", Number(run.display_title.split("#")[1]))));
   const { api, lines } = await run({ pages: [[settled(green)]], workflowRuns: [sinceStop(FIX_CI_RUNS[0])] });
@@ -1533,8 +1525,8 @@ test("fix-test-scope: an active owner PR whose trace alone failed is dispatched 
   assert.notEqual(skipReason(node, { base: "main", appSenderId: APP, actionsAppId: ACTIONS, checkName: DEFAULTS.checkName, holdLabels: DEFAULTS.holdLabels, restarts: 1, now: NOW }), "", "fix-ci would not take this owner PR");
 });
 
-test("fix-test-scope: a run going in pr-unblock-fix-test-scope.yml or in pr-unblock.yml holds its PR", async () => {
-  for (const workflow of ["pr-unblock-fix-test-scope.yml", "pr-unblock.yml"]) {
+test("fix-test-scope: a run going in pr-unblock-fix-test-scope.yml holds its PR", async () => {
+  for (const workflow of ["pr-unblock-fix-test-scope.yml"]) {
     const api = scopeApi({ runs: { [workflow]: [{ id: 3, status: "in_progress", display_title: "PR Unblock fix-test-scope #51" }] } });
     const result = await dispatchTestScope({ api, runId: 55, log: () => {}, listed: [scopePr(51)] });
     assert.deepEqual(result, { dispatched: [], failed: 0 }, workflow);
@@ -1554,56 +1546,22 @@ test("fix-test-scope: no dispatch for a fork, a draft, Dependabot, a do-not-merg
 });
 
 test("fix-test-scope: once per head, and only when the trace step was the one failure", async () => {
-  const done = scopePr(52, { checks: [lanes("FAILURE"), check("pr-unblock / fix-test-scope", "NEUTRAL")] });
+  const done = scopePr(52, { checks: [lanes("FAILURE"), check("pr-unblock-fix-test-scope / fix-test-scope", "NEUTRAL")] });
   const other = scopePr(53);
   const listed = scopePr(54);
   const record = emptyRecord();
   const api = scopeApi({
     required: new Map([[other.headRefOid, { run: { conclusion: "failure" }, jobs: [...TRACE_RUN.jobs, { name: "Lint", conclusion: "failure", steps: [] }] }]]),
-    checks: new Map([[listed.headRefOid, [{ name: "pr-unblock / fix-test-scope", status: "completed", conclusion: "neutral" }]]]),
+    checks: new Map([[listed.headRefOid, [{ name: "pr-unblock-fix-test-scope / fix-test-scope", status: "completed", conclusion: "neutral" }]]]),
   });
   await dispatchTestScope({ api, runId: 55, log: () => {}, listed: [done, other, listed], record });
   assert.deepEqual(api.calls.dispatch, []);
   assert.equal(isHandled(record, "pr-unblock-fix-test-scope / fix-test-scope", listed.headRefOid), true, "a head whose check the rollup missed is recorded");
 });
 
-test("fix-ci runs under the pr-unblock-fix-ci and pr-unblock check names count together toward maxRunsPerHead", async () => {
-  const head = "1".padStart(40, "a");
-  const failed = (name) => ({ name, status: "completed", conclusion: "failure", output: { title: null }, completed_at: "2026-10-22T10:00:00Z" });
-  const earlier = [failed("pr-unblock / fix-ci"), failed("pr-unblock / fix-ci")];
-  const record = emptyRecord();
-  const split = await run(
-    { pages: [[pr(1)]], history: new Map([[head, earlier]]), named: new Map([[`${head} pr-unblock-fix-ci / fix-ci`, [failed("pr-unblock-fix-ci / fix-ci")]]]) },
-    { record, maxDispatch: 5, restarts: 5 },
-  );
-  assert.deepEqual(split.result.dispatched, []);
-  assert.ok(split.lines.includes(`::warning::#1: head ${head}'s pr-unblock-fix-ci / fix-ci ran 3 time(s), the most one head gets; no fix-ci until a new push`), split.lines.join("\n"));
-  assert.ok(isHandled(record, "pr-unblock-fix-ci / fix-ci", head), "the capped head is recorded under the pr-unblock-fix-ci name");
-  const under = await run({ pages: [[pr(1)]], history: new Map([[head, earlier]]) }, { maxDispatch: 5, restarts: 5 });
-  assert.deepEqual(under.result.dispatched.map((d) => d.number), [1], "two runs under one name stay under the cap");
-});
-
-test("an apply-patch stop under either check name lets a fix-ci run under either name retry on the same head", async () => {
-  const head = "7".padStart(40, "a");
-  const at = (time) => `2026-10-22T${time}:00Z`;
-  const fixCi = (name) => ({ name, status: "completed", conclusion: "success", output: { title: "Fixed" }, started_at: at("10:00"), completed_at: at("10:00") });
-  const stop = (name) => ({ name, status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, started_at: at("10:05") });
-  for (const [fixName, stopName] of [
-    ["pr-unblock / fix-ci", "pr-unblock-fix-ci / apply-patch"],
-    ["pr-unblock-fix-ci / fix-ci", "pr-unblock / apply-patch"],
-    ["pr-unblock-fix-ci / fix-ci", "pr-unblock-fix-ci / apply-patch"],
-  ]) {
-    const named = new Map([[`${head} ${fixName}`, [fixCi(fixName)]], [`${head} ${stopName}`, [stop(stopName)]]]);
-    const { lines } = await run({ pages: [[pr(7)]], named });
-    assert.ok(lines.some((line) => line.startsWith("dispatched fix-ci #7 ")), `${fixName} + ${stopName}\n${lines.join("\n")}`);
-  }
-  const unstopped = await run({ pages: [[pr(7)]], named: new Map([[`${head} pr-unblock-fix-ci / fix-ci`, [fixCi("pr-unblock-fix-ci / fix-ci")]]]) });
-  assert.ok(unstopped.lines.includes("skip fix-ci #7: head already has a pr-unblock-fix-ci / fix-ci check run"), unstopped.lines.join("\n"));
-});
-
-test("a head recorded under either fix-ci check name is not dispatched again", async () => {
+test("a head recorded under the fix-ci check name is not dispatched again", async () => {
   const head = "5".padStart(40, "a");
-  for (const name of ["pr-unblock / fix-ci", "pr-unblock-fix-ci / fix-ci"]) {
+  for (const name of ["pr-unblock-fix-ci / fix-ci"]) {
     const record = emptyRecord();
     markHandled(record, name, head);
     const { result } = await run({ pages: [[pr(5)]] }, { record });
@@ -1611,17 +1569,17 @@ test("a head recorded under either fix-ci check name is not dispatched again", a
   }
 });
 
-test("a failed fix-ci check under either name is not an advisory failure to fix", async () => {
-  for (const name of ["pr-unblock / fix-ci", "pr-unblock-fix-ci / fix-ci"]) {
+test("a failed fix-ci check is not an advisory failure to fix", async () => {
+  for (const name of ["pr-unblock-fix-ci / fix-ci"]) {
     const { api, result } = await run({ pages: [[pr(5, { checks: [lanes("SUCCESS"), check(name, "FAILURE")] })]] });
     assert.deepEqual(result.dispatched, [], name);
     assert.deepEqual(api.calls.paths, [], name);
   }
 });
 
-test("fix-test-scope: a check run under either name already answers the head", async () => {
+test("fix-test-scope: a check run already answers the head", async () => {
   const options = { base: "main", actionsAppId: ACTIONS };
-  for (const name of ["pr-unblock / fix-test-scope", "pr-unblock-fix-test-scope / fix-test-scope"]) {
+  for (const name of ["pr-unblock-fix-test-scope / fix-test-scope"]) {
     const done = scopePr(52, { checks: [lanes("FAILURE"), check(name, "NEUTRAL")] });
     assert.equal(testScopeSkip(done, options), "head already has a pr-unblock-fix-test-scope / fix-test-scope check run", name);
     const listed = scopePr(54);

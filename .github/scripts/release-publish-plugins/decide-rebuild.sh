@@ -2,6 +2,7 @@
 set -euo pipefail
 : "${GITHUB_REPOSITORY:?}" "${GITHUB_OUTPUT:?}" "${GITHUB_EVENT_NAME:?}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+settle_minutes=120
 
 rebuild() {
   local head=$1 ci=$2 annotation=$3 why=$4 unfinished="" running=""
@@ -24,7 +25,7 @@ rebuild() {
 }
 
 decide() {
-  local main_sha=$1 pr id number head queued held="" ci="" rc=0
+  local main_sha=$1 pr id number head queued held="" ci="" rc=0 why built age
   pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head release/plugins --base main --state open \
     --json id,number,headRefOid,mergeable,isCrossRepository,labels --jq '[.[] | select(.isCrossRepository | not)][0] // empty')"
   if [[ -z $pr ]]; then
@@ -79,7 +80,15 @@ decide() {
       fi
       ;;
     1)
-      rebuild "$head" "" ::warning:: "Main changed a file release pull request #$number changes since its build base"
+      why="Main changed a file release pull request #$number changes since its build base"
+      built="$(git show -s --format=%ct "$head")"
+      age=$(($(date +%s) - built))
+      if [[ $GITHUB_EVENT_NAME != workflow_dispatch ]] && ((age < settle_minutes * 60)); then
+        echo "::notice::$why, but it was built $((age / 60)) min ago; the first run after the $settle_minutes min settle window rebuilds it."
+        printf 'rebuild=false\ndeferred=true\n' >>"$GITHUB_OUTPUT"
+      else
+        rebuild "$head" "" ::warning:: "$why"
+      fi
       ;;
     *) return "$rc" ;;
   esac

@@ -1536,7 +1536,7 @@ describe("run", () => {
     assert.equal(isFault(stop), true);
   });
 
-  test("a hold writes the held output refine-select reads; a failure writes none", () => {
+  test("a hold writes the held output elaborate-select reads; a failure writes none", () => {
     const dir = tempDir("apply-verdict-held-");
     try {
       const output = path.join(dir, "output");

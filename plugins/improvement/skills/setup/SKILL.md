@@ -50,6 +50,8 @@ empty, or a literal `${user_config.…}` placeholder, means unset:
 | `find_size_band` | `${user_config.find_size_band}` |
 | `find_scope` | `${user_config.find_scope}` |
 | `find_suppress_dismissed` | `${user_config.find_suppress_dismissed}` |
+| `find_dismissal_breaker_percent` | `${user_config.find_dismissal_breaker_percent}` |
+| `find_stage2_lane_cap` | `${user_config.find_stage2_lane_cap}` |
 | `evidence_sources_file` | `${user_config.evidence_sources_file}` |
 
 This skill writes only the team file (`<home>/improvement.yaml`). It never writes
@@ -81,14 +83,16 @@ per FAIL. Modify nothing, and do not run a scan. That is `/improvement:find`.
    never silent. Bash unavailable → report the step UNKNOWN with remediation, never green.
 3. **Effective configuration.** Report the merged result and which layer supplied each value:
    the effective `churn_window`, whether exclusions resolved from the repository are on (`churn_exclude_defaults`), declared
-   `churn_exclude` additions, the effective `find_open_item_cap` and unattended run controls (`find_run_item_cap`, its floor and ceiling, `find_size_band`, `find_scope`, `find_suppress_dismissed`), and every `evidence_sources` entry (name, `mcp_server`, `kind`,
+   `churn_exclude` additions, the effective `find_stage2_lane_cap`, `find_open_item_cap`, and unattended run controls (`find_run_item_cap`, its floor and ceiling, `find_size_band`, `find_scope`, `find_suppress_dismissed`, `find_dismissal_breaker_percent`), and every `evidence_sources` entry (name, `mcp_server`, `kind`,
    scope), including entries a later layer opted out, reported as removed, not broken. A
    malformed layer degrades soft: name it, resolve as if absent, report the parse error.
 4. **Key validity.** Each `evidence_sources` entry names an `mcp_server`; an entry missing it is
    FAIL, naming the entry. A `find_open_item_cap` that is not a non-negative integer is FAIL,
    naming the layer, and a personal value above the team value or default is WARN: it is ignored.
-   Any other `find_*` value outside its type in the key contract, or a run cap whose floor, start
-   and ceiling do not ascend, is FAIL, naming the layer. Where the session can enumerate available MCP servers, note (INFO)
+   Any other `find_*` value outside its type or range in the key contract (including
+   `find_dismissal_breaker_percent` outside integer `5` to `100`), or a run cap whose floor, start
+   and ceiling do not ascend, is FAIL,
+   naming the layer. Where the session can enumerate available MCP servers, note (INFO)
    any declared server not currently available. At find-time that source becomes an
    evidence-gap line, which may be expected on this machine.
 5. **Tracked, not ignored.** A present team file (`<home>/improvement.yaml`) must be committed to be team-shared, and
@@ -126,7 +130,7 @@ recommendations is that question: present it in one reply and write nothing.
    Grep the plugin directory), each named with the file that shows it
    is mechanical; the plugin ships no list of them, and a persisted entry is a declared pattern
    that `churn_exclude_defaults: false` does not drop); keep `churn_window` at the bundled default unless the repo's history is
-   young or the user says otherwise; keep `find_open_item_cap` and the other `find_*` keys at the bundled defaults unless the
+   young or the user says otherwise; keep `find_open_item_cap` and the other optional `find_*` keys (including `find_dismissal_breaker_percent`) at the bundled defaults unless the
    user names another; and draft `evidence_sources` candidates from the MCP
    servers the consumer has configured that plausibly carry telemetry, a candidate is a
    proposal for the user to confirm, never an assumption. No plausible source and none volunteered

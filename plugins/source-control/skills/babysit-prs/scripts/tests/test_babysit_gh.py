@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import pathlib
 import subprocess
 import sys
@@ -599,6 +600,12 @@ class ViewPrRestFallbackTests(unittest.TestCase):
     engine's primary hydration call. Every field REST can source is re-sourced
     rather than lost."""
 
+    STATUS_PAGES = json.loads(
+        (pathlib.Path(__file__).parent / "fixtures/statuses/per_page_1.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
     REST_PULL = {
         "number": 7,
         "title": "a title",
@@ -625,7 +632,13 @@ class ViewPrRestFallbackTests(unittest.TestCase):
         if endpoint == "repos/owner/repo/pulls/7":
             return dict(self.REST_PULL)
         if endpoint.startswith("repos/owner/repo/actions/runs"):
-            return {"workflow_runs": [{"check_suite_id": 11, "name": "ci"}]}
+            return [
+                {
+                    "workflow_runs": [
+                        {"check_suite_id": 11, "name": "ci", "event": "pull_request"}
+                    ]
+                }
+            ]
         if endpoint.endswith("/check-runs?per_page=100"):
             return [
                 {
@@ -657,17 +670,8 @@ class ViewPrRestFallbackTests(unittest.TestCase):
                     ],
                 },
             ]
-        if endpoint.endswith("/status"):
-            return {
-                "statuses": [
-                    {
-                        "context": "legacy/status",
-                        "state": "success",
-                        "target_url": "https://example/status",
-                        "created_at": "2026-01-02T00:00:00Z",
-                    }
-                ]
-            }
+        if "/status" in endpoint:
+            return self.STATUS_PAGES if "--paginate" in args else self.STATUS_PAGES[0]
         if endpoint.endswith("/reviews?per_page=100"):
             return [
                 [
@@ -724,11 +728,28 @@ class ViewPrRestFallbackTests(unittest.TestCase):
     def test_the_rollup_carries_both_node_types_and_classifies(self) -> None:
         bundle, _ = self._view(["statusCheckRollup"])
         classified = checks.classify_checks(bundle["statusCheckRollup"])
-        self.assertEqual(classified["failing"], ["build"])
+        self.assertEqual(classified["failing"], ["build", "pr-verify"])
         self.assertEqual(classified["success"], 2)
         rollup = {entry["__typename"] for entry in bundle["statusCheckRollup"]}
         self.assertEqual(rollup, {"CheckRun", "StatusContext"})
         self.assertEqual(bundle["statusCheckRollup"][0]["workflowName"], "ci")
+        self.assertEqual(bundle["statusCheckRollup"][0]["event"], "pull_request")
+
+    def test_every_page_of_commit_statuses_is_read(self) -> None:
+        bundle, _ = self._view(["statusCheckRollup"])
+        contexts = [
+            entry["context"]
+            for entry in bundle["statusCheckRollup"]
+            if entry["__typename"] == "StatusContext"
+        ]
+        recorded = [
+            (status["context"], status["state"])
+            for page in self.STATUS_PAGES
+            for status in page["statuses"]
+        ]
+        self.assertEqual(len(recorded), self.STATUS_PAGES[0]["total_count"])
+        self.assertEqual(contexts, [context for context, _ in recorded])
+        self.assertIn(("pr-verify", "failure"), recorded[1:])
 
     def test_every_page_of_check_runs_is_unwrapped_not_counted_as_one(self) -> None:
         bundle, _ = self._view(["statusCheckRollup"])

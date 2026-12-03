@@ -22,22 +22,36 @@ contents. A changed key, a keep older than worktree_review_recheck_days (14)
 or a release older than 30 days is judged again. The reap removes a row only
 on a release whose key still matches; this script removes nothing.
 
-A publish answer publishes the branch's unlanded commits as a held draft PR:
+A publish answer publishes the branch's unlanded commits as a PR, in the mode
+worktree_review_publish_mode names in the repository's
+docs/conventions/source-control.yaml at <base>: held (the default, and the
+fallback for an unknown value, which is logged) or ready.
 - newest unlanded commit older than 30 days: recorded as release (the rubric
   reserves publish for live work), still subject to the evidence rule;
 - worktree_review_publish_owners empty (the default): keep publish-disabled;
 - origin is not a GitHub repository under one of those owners: keep
   foreign-owner;
+- git merge-tree --write-tree <base> <run HEAD> reports a conflict: recorded
+  as release, since the work no longer applies and the reap's recovery ref
+  keeps the commits; merge-tree failing otherwise: keep merge-check-failed;
 - worktree_review_publish_cap (2) pushes already in the last 20 hours:
   no verdict, so the next run judges it again;
 - gitleaks git (the plugin's pinned config, worktree allow comments and
   ignore files disregarded) over <base>..<run HEAD> finds a secret, or any
   commit's added lines or message hold a home-directory path: keep scan-hit;
   gitleaks missing or failing: keep scan-unavailable;
-- origin has no do-not-merge label: keep label-missing, nothing pushed;
-- otherwise lane-push.sh pushes the scanned commit (never a later HEAD) and
-  gh pr create opens a draft labeled do-not-merge, titled by the first
-  unlanded commit's subject; the verdict is publish with the PR URL, or keep
+- ready, unless the pull-request ready flow's gates are already covered
+  (read-pre-ready.sh reads pre_ready, not fail-closed, with verify disabled,
+  and code-review and security-review each disabled or reviewed in CI per
+  review-venue.sh; any script failure counts as uncovered): publish this
+  worktree held instead and log the uncovered gate;
+- held: origin has no do-not-merge label: keep label-missing, nothing pushed;
+- otherwise lane-push.sh pushes the scanned commit (never a later HEAD);
+- ready: gh issue create then files one issue for the change, titled
+  "Land recovered work from branch <branch>"; failing: keep issue-failed (pushed, no PR);
+- gh pr create opens the PR, titled by the first unlanded commit's subject:
+  held, a draft labeled do-not-merge; ready, a ready PR whose body's first
+  line closes the issue. The verdict is publish with the PR URL, or keep
   push-failed, or keep pr-failed, which counts toward the publish cap.
 
 A judge answer outside the schema writes no verdict and the run goes on. A
@@ -62,6 +76,10 @@ Environment seams:
   WORKTREE_REVIEW_JUDGE   Judge executable (default: claude).
   WORKTREE_REVIEW_GITLEAKS  gitleaks executable (default: gitleaks).
   WORKTREE_REVIEW_PUSH    Push script (default: lane-push.sh beside this one).
+  WORKTREE_REVIEW_PRE_READY  pre_ready reader (default: the pull-request
+                          skill's read-pre-ready.sh).
+  WORKTREE_REVIEW_VENUE   Review-venue reader (default: the pull-request
+                          skill's review-venue.sh).
   GHX_BIN                 gh CLI binary (lib/gh.sh).
   WORKTREE_REAP_SCRIPTS   Override the source-control scripts directory.
   WORKTREE_REAP_NOW       Override current epoch seconds (testing).
@@ -128,6 +146,8 @@ scripts="${WORKTREE_REAP_SCRIPTS:-$SCRIPT_DIR}"
 judge_bin="${WORKTREE_REVIEW_JUDGE:-claude}"
 gitleaks_bin="${WORKTREE_REVIEW_GITLEAKS:-gitleaks}"
 push_bin="${WORKTREE_REVIEW_PUSH:-$scripts/lane-push.sh}"
+pre_ready_bin="${WORKTREE_REVIEW_PRE_READY:-$SCRIPT_DIR/../skills/pull-request/scripts/read-pre-ready.sh}"
+venue_bin="${WORKTREE_REVIEW_VENUE:-$SCRIPT_DIR/../skills/pull-request/scripts/review-venue.sh}"
 gitleaks_toml="$SCRIPT_DIR/lib/worktree-publish.gitleaks.toml"
 rubric="$(awk '/^## Lane verdicts$/ { f = 1 } f' "$SCRIPT_DIR/../skills/worktree/context/review.md" 2>/dev/null)"
 [[ -n "$rubric" ]] || {
@@ -273,7 +293,7 @@ recent_publishes() {
     printf 0
     return
   }
-  jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
+  jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed" or .keep_reason == "issue-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
 }
 machine_data_hit() {
   grep -qE '/(home|Users)/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[^\\]+' < <(
@@ -312,17 +332,96 @@ scan() {
     printf clean
   fi
 }
+commit_list() { unlanded log --reverse --format='- %h %s' | head -n 50; }
+write_issue_body() {
+  printf '## Context\n\n'
+  printf 'The nightly worktree review lane found commits on %s that no remote held and judged them a distinct change that still merges cleanly into the base branch.\n\n' "\`$branch\`"
+  printf '## Proposed work\n\n'
+  printf 'Land these commits through the pull request that closes this issue:\n\n'
+  commit_list
+  printf '\n## Acceptance criteria\n\n'
+  printf '%s\n' '- [ ] The commits land on the base branch, adjusted as review requires, or the pull request closes as superseded.'
+}
 write_body() {
-  printf 'No related issue: recovered unlanded work\n\n## Summary\n\n'
+  if [[ "$mode" == ready ]]; then
+    printf 'Closes #%s\n\n## Summary\n\n' "$issue"
+  else
+    printf 'No related issue: recovered unlanded work\n\n## Summary\n\n'
+  fi
   printf 'The nightly worktree review lane found commits on %s that no remote held, in the worktree %s, and judged them a distinct change.\n\n' \
     "\`$branch\`" "\`${path/#"$HOME"/\~}\`"
-  printf '## Why a held draft\n\n'
-  printf '%s\n\n' "The lane releases abandoned work (already on the base branch, superseded, duplicated, scratch, or no commit in 30 days) to the reap, which keeps a recovery ref of its commits; it publishes only a distinct unlanded change with a commit in the last 30 days. The \`do-not-merge\` label holds this draft until someone takes it over."
+  if [[ "$mode" == ready ]]; then
+    printf '## Fix\n\n'
+    printf '%s\n\n' "The commits below, unchanged from the worktree; the repository's review and merge lanes finish them."
+    printf '## Verification\n\n'
+    printf '%s\n\n' "The lane's secret and machine-data scan passed, and the branch merges cleanly into the base branch. The repository's checks run on this pull request."
+    printf '## Related\n\n'
+    printf 'Recovered from the unpushed branch %s.\n\n' "\`$branch\`"
+  else
+    printf '## Why a held draft\n\n'
+    printf '%s\n\n' "The lane releases abandoned work (already on the base branch, superseded, duplicated, scratch, or no commit in 30 days) to the reap, which keeps a recovery ref of its commits; it publishes only a distinct unlanded change with a commit in the last 30 days. The \`do-not-merge\` label holds this draft until someone takes it over."
+  fi
   printf '## Commits\n\n'
-  unlanded log --reverse --format='- %h %s' | head -n 50
+  commit_list
+}
+publish_mode() {
+  local v
+  v="$(lane_conventions_scalar "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk" worktree_review_publish_mode)"
+  case "$v" in
+    ready) printf ready ;;
+    "" | held) printf held ;;
+    *)
+      printf '  unknown worktree_review_publish_mode %s for %s; using held\n' "$v" "$path" >&2
+      printf held
+      ;;
+  esac
+}
+ready_uncovered() {
+  local pre venue="" step
+  if ! pre="$(bash "$pre_ready_bin" --repo "$slug" --base "$1" 2>/dev/null)"; then
+    printf 'pre_ready (read-pre-ready.sh failed)'
+    return
+  fi
+  step_state() { awk -v s="$1" '$1 == s { print $2; exit }' <<<"$pre"; }
+  case "$(step_state source)" in
+    "" | fail-closed)
+      printf 'pre_ready (read fail-closed)'
+      return
+      ;;
+    *) ;;
+  esac
+  if [[ "$(step_state verify)" != disabled ]]; then
+    printf verify
+    return
+  fi
+  for step in code-review security-review; do
+    [[ "$(step_state "$step")" != disabled ]] || continue
+    if [[ -z "$venue" ]] && ! venue="$(bash "$venue_bin" --repo "$slug" 2>/dev/null)"; then
+      printf '%s (review-venue.sh failed)' "$step"
+      return
+    fi
+    grep -q "^$step ci " <<<"$venue" || {
+      printf '%s (no healthy CI review lane)' "$step"
+      return
+    }
+  done
+}
+merge_check() {
+  local rc=0
+  [[ -n "$base" ]] || return 0
+  git -C "$path" merge-tree --write-tree "$base" "$head" >"$jdir/merge.out" 2>&1 || rc=$?
+  if ((rc == 1)); then
+    verdict=release keep_reason=""
+    why="the branch no longer merges cleanly into $base: $(grep -m 3 '^CONFLICT' "$jdir/merge.out" | tr '\n' ' ' | head -c 200)recorded as release. $why"
+    return 1
+  elif ((rc != 0)); then
+    keep_reason=merge-check-failed
+    why="git merge-tree failed: $(head -c 200 "$jdir/merge.out" | tr '\n' ' ')"
+    return 1
+  fi
 }
 publish() {
-  local newest slug owner login out base_branch
+  local newest slug owner login out base_branch title issue="" mode uncovered draft_args=()
   newest="$(unlanded log -1 --format=%ct)"
   if [[ ! "$newest" =~ ^[0-9]+$ ]] || ((now - newest > LANE_RELEASE_DAYS * 86400)); then
     verdict=release keep_reason=""
@@ -340,6 +439,7 @@ publish() {
     keep_reason=foreign-owner
     return 0
   fi
+  merge_check || return 0
   if (($(recent_publishes) >= publish_cap)); then
     deferred=$((deferred + 1))
     printf '  publish cap %s reached; %s stays unjudged\n' "$publish_cap" "$path"
@@ -358,10 +458,24 @@ publish() {
       return 0
       ;;
   esac
-  if ! gh_present || ! has_hold_label; then
-    keep_reason=label-missing
-    why="$slug has no do-not-merge label to hold the draft; nothing pushed"
-    return 0
+  mode="$(publish_mode)"
+  base_branch="$(git -C "$repo" rev-parse --abbrev-ref "$base")"
+  base_branch="${base_branch#origin/}"
+  if [[ "$mode" == ready ]]; then
+    uncovered="$(ready_uncovered "$base_branch")"
+    if [[ -n "$uncovered" ]]; then
+      printf '  ready-flow gate %s is not covered in %s; publishing %s held\n' "$uncovered" "$slug" "$path"
+      mode=held
+    fi
+  fi
+  title="$(unlanded log --reverse --format=%s | head -n 1)"
+  if [[ "$mode" == held ]]; then
+    if ! gh_present || ! has_hold_label; then
+      keep_reason=label-missing
+      why="$slug has no do-not-merge label to hold the draft; nothing pushed"
+      return 0
+    fi
+    draft_args=(--draft --label do-not-merge)
   fi
   if ! login="$(gh api user --jq .login 2>"$jdir/gh.err")" || ! pin_head >"$jdir/push.out" 2>&1 ||
     ! bash "$push_bin" --login "$login" --repo "$slug" --branch "$branch" --dir "$jdir/pin" >>"$jdir/push.out" 2>&1; then
@@ -369,19 +483,41 @@ publish() {
     why="push failed: $(cat "$jdir/gh.err" "$jdir/push.out" 2>/dev/null | head -c 200 | tr '\n' ' ')"
     return 0
   fi
+  if [[ "$mode" == ready ]]; then
+    write_issue_body >"$jdir/issue-body"
+    out="$(cd "$jdir/cwd" && gh issue create -R "$slug" --title "Land recovered work from branch $branch" --body-file "$jdir/issue-body" 2>&1)"
+    issue="$(printf '%s\n' "$out" | grep -oE 'https://github\.com/[^ ]+/issues/[0-9]+' | tail -n 1)"
+    issue="${issue##*/}"
+    if [[ -z "$issue" ]]; then
+      keep_reason="issue-failed"
+      why="pushed; gh issue create failed: $(head -c 200 <<<"$out" | tr '\n' ' ')"
+      return 0
+    fi
+  fi
   write_body >"$jdir/body"
-  base_branch="$(git -C "$repo" rev-parse --abbrev-ref "$base")"
-  out="$(cd "$jdir/cwd" && gh pr create -R "$slug" --draft --label do-not-merge \
-    --base "${base_branch#origin/}" --head "$branch" \
-    --title "$(unlanded log --reverse --format=%s | head -n 1)" --body-file "$jdir/body" 2>&1)"
+  out="$(cd "$jdir/cwd" && gh pr create -R "$slug" ${draft_args[@]+"${draft_args[@]}"} \
+    --base "$base_branch" --head "$branch" \
+    --title "$title" --body-file "$jdir/body" 2>&1)"
   pr_url="$(printf '%s\n' "$out" | grep -oE 'https://github\.com/[^ ]+/pull/[0-9]+' | tail -n 1)"
   if [[ -z "$pr_url" ]]; then
     keep_reason=pr-failed
     why="pushed; gh pr create failed: $(head -c 200 <<<"$out" | tr '\n' ' ')"
+    if [[ -n "$issue" ]]; then
+      if gh issue close "$issue" -R "$slug" --reason "not planned" \
+        --comment "The review lane could not open the pull request for this recovered work; it retries on a later run." >/dev/null 2>&1; then
+        why+=" (issue #$issue closed)"
+      else
+        why+=" (issue #$issue left open)"
+      fi
+    fi
     return 0
   fi
   verdict=publish keep_reason=""
-  why="published as a held draft: $pr_url"
+  if [[ "$mode" == ready ]]; then
+    why="published as a ready PR closing #$issue: $pr_url"
+  else
+    why="published as a held draft: $pr_url"
+  fi
   published=$((published + 1))
 }
 

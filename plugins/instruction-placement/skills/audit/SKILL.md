@@ -53,7 +53,7 @@ surface Claude never reads at all, and proposes where each should go.
 
 ## Over several repositories
 
-With no target form, the run covers this checkout, as it always has. A target form selects several
+With no target form, the run covers this checkout. A target form selects several
 repositories, resolved, counted and listed as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target forms"
 and "Resolving repositories" say. What differs here:
@@ -63,8 +63,12 @@ and "Resolving repositories" say. What differs here:
   one `realign` and `delta` never find. Per repository, that worktree is the one on the branch
   `instruction-placement/realign`, found in `git -C <root> worktree list --porcelain`. Reuse it
   when it exists, so a re-audit merges into the earlier artifact and keeps every decision. Only
-  when none exists, create one on that branch by that repository's convention: from the local
-  branch when it is left without a worktree, else from `origin/HEAD`. Run the workflow there, one
+  when none exists, create one on that branch: from the local branch when it is left without a
+  worktree, else from `origin/HEAD`. Place it under the worktree root
+  `git -C <root> config --get-all --type=path worktreeroot.path | tail -n 1` prints, after
+  `git -C <root> rev-parse --git-dir` succeeds, never scoping the read without `--includes`
+  (the source-control plugin's worktree root convention owns the key). With the key unset or the
+  gate failing, place it by that repository's convention. Run the workflow there, one
   subagent per repository ("Fan-out" there), with `--root` set to the worktree on every
   `detect.sh`, `glob-tools.sh` and `render-index.sh` call, the worktree's branch as the branch
   identity for the home, and that repository's own suppression surface. This worktree and branch

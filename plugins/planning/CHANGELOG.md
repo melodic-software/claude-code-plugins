@@ -3,6 +3,71 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.2.7] - 2026-12-03
+
+### Changed
+
+- The shared publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [8.2.6] - 2026-12-03
+
+### Changed
+
+- `/planning:interview` splits into a hub `SKILL.md` and spokes again, each spoke read as a fixed step at the point the run needs it (before round 1, first reply, register gate, first domain term), and `round.sh init` claims the topic: a run loads only the text its step needs.
+
+### Fixed
+
+- `/planning:interview` now runs the round's Decision record step when it records a reply, the
+  last round included, so a resolved system decision reaches `/architecture:adr` (or is recorded
+  as an ADR candidate under `domain_docs: off`) before the confirmation instead of being skipped.
+  The procedure check's missing-ADR-outcome message points at that step instead of inviting a
+  hand-written verdict.
+- The `interview-brief-keeps-adr-verdicts` eval accepts the skill's own `declined` verdict beside
+  `no ADR`.
+
+- `/planning:interview`: a user who arrives mid-flow, unsure what stage the work is in, is pointed to `/session-flow:workflow` from the hub's Action Router instead of a guessed pipeline step; the route lived only in `context/handoff.md`, which loads at the stop boundary. The ledger's memory slice is named as the project's `.work/`, so a run no longer looks for it under the plugin's own directory.
+
+- `/planning:interview` asks the variation-intent question in the first decision round after the quality bar is settled, and the acceptance-criteria coverage prompt in the first decision round with a criterion known, instead of holding them for a later round that never came. A prototype's intent question is one line ("Shopify only, kept specific?"), with quality requirements stated as deferred in the same round.
+- `/planning:interview` runs in full, quality bar and round format included, when the user asks for the interview on a change the entry gate would skip.
+
+- `/planning:interview`: a correction re-sends only the changed question, with `(changed)` after
+  its title, and names the unchanged questions in at most one plain line.
+- `/planning:interview`: a rejected technical recommendation gets its crux question from the
+  replies spoke, which is read before a reply is recorded, so the rejected row is no longer
+  recorded with no question.
+- `/planning:interview`: the confirmation gate reads `confirm.md` before any restatement, and a
+  run with no register writes the confirmation parts itself in their line shapes, with no table
+  and no note about skipped checks.
+
+- `/planning:interview` reads the resolved lane's files and `question-shape.md` before the first
+  question of any round, so a round the user asks for directly (round 2 of a started interview)
+  keeps the round header, `Context:` blocks and recommendation shape.
+- Interview rounds name a ledger code at every use, not only the first, and
+  `check-round-codes.sh` now flags each later bare `Q<N>`, `C<N>`, `F<N>` or `S<N>` in a question
+  block; shorthand terms are still checked at first use.
+- Each interview question's Context defines every term its title, recommendation and alternatives
+  use, including a term another term's definition leans on, and a line resting on two answers cites
+  each in full.
+- A discovery question's title, the quality bar's included, lists no answers to pick from.
+- The `interview-coded-terms-round-answerable` grader accepts the `Q<N> (<topic>):` question title
+  the skill prints.
+
+## [8.2.5] - 2026-12-03
+
+### Changed
+
+- `/planning:interview` returns to its single-file layout and topic claim from before #20417: that split's post-merge evals failed cases with no earlier score, which the eval loss rule counts as a loss. The split comes back in one PR with its fixes, measured before merge.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+- Planning evals: five interview cases that start the skill with `/planning:interview` no longer require a Skill tool call, which a slash invocation never makes; the failing grader counted against their score in every run and marked their runs invalid as "the skill did not fire". `interview-prescribed-solution-rethink` loads again: its `expected_outcome` is quoted, so `settles:` no longer breaks the YAML. The two lightning cases accept a condensed discovery question, which prints `No recommendation:` in place of the bold answer line.
+
+- `/planning:design` names each posture thread whose trigger holds, test-seam included, in the first round, and no longer asks a question that narrows a quality requirement the Brief records; it states the reading it designs to instead.
+- `/planning:design` says in the round that first presents a one-way door that it recommends an architecture decision record once that thread resolves, instead of leaving the ADR prompt to the later resolution.
+- Three planning eval graders stop rejecting replies their case contracts accept: `names-one-home` takes "constants", `basis-lines` takes an italic `*Basis:*` label, and `names-architecture-skills` takes "plugins" and a list such as "the architecture, discovery and corrections plugins".
+
 ## [8.2.4] - 2026-12-02
 
 ### Changed

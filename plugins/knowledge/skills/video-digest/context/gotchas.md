@@ -36,7 +36,7 @@ To stage on a larger disk, set `TMPDIR` (on Windows, `TEMP`) to a directory ther
 
 ## Cloud agent without media toolchain
 
-`watch` needs ffmpeg + ImageMagick for frame extraction and contact sheets. A cloud agent lacking the media toolchain must **fail closed and not run watch**; route to the prerequisites fix path instead of producing a frameless run. The tools can often be installed in place: `SKILL.md` "Prerequisites" lists the fallbacks to try when the platform package is missing or below its floor.
+`watch` needs ffmpeg + ImageMagick for frame extraction and contact sheets. A cloud agent lacking the media toolchain must **fail closed and not run watch**; route to the prerequisites fix path instead of producing a frameless run. The user can often install the tools in place: `SKILL.md` "Prerequisites" lists the fallbacks to name to the user when the platform package is missing or below its floor.
 
 ## Video download blocked (HTTP 403 on the media stream)
 

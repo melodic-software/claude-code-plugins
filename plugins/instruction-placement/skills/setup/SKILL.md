@@ -36,7 +36,7 @@ skill's job; `/instruction-placement:check` asks the same question again on ever
 This skill treats the root `AGENTS.md` as shadowed wherever a `CLAUDE.md`, `.claude/CLAUDE.md` or
 `CLAUDE.local.md` sits in the working directory or above it, and treats direct `AGENTS.md` reading
 as dependent on the CLI floor and session recorded in `skills/migrate/reference/sources.md`, "The
-minimum CLI version". Canary runs on Claude Code 2.1.278 observed the shadowing.
+minimum CLI version". A CI canary observed the shadowing (same file, "The CI canary").
 
 - **Pointer**: for when Claude Code reads `AGENTS.md` and when that support is unavailable, see
   <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> and

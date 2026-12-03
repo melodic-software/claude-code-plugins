@@ -16,7 +16,6 @@ is drafted, what round 1 asks, where ids come from, and what a recommendation mu
 - [Recommended answers](#recommended-answers)
 - [Facts, constraints and evidence](#facts-constraints-and-evidence)
 - [Scope](#scope)
-- [Schema version](#schema-version)
 
 ## The shape
 
@@ -109,6 +108,11 @@ for the Intent line; `reported`-only evidence gets one question for the restated
 last instance, what it cost and who hit it ("Reported-only evidence"); a Problem field that would
 read `unknown` gets candidates, with sources, to confirm ("Candidates for an unknown field").
 
+**Fixed in the first decision round.** In an engineering session, the first decision round after
+the bar is stated or answered asks the variation-intent question first ([`loop.md`](loop.md) "The
+variation-intent question"), and the first decision round with a criterion known asks the coverage
+prompt (read [`coverage-prompt.md`](coverage-prompt.md) then). Neither waits for `Later:`.
+
 **Intake the starting point.** Route by where the intake shows the user starts. Recommend, never
 auto-switch, in one plain line after the questions and before the probe: `Suggested next: /planning:prd, because who uses this and how success
 is measured are not settled (your request). Say yes to run it first.` An idea stage gets
@@ -131,7 +135,8 @@ and name `/planning:wayfind chart` with its path. Declined: raise it again only 
 prototype, an internal tool, or production. Survey evidence for one in a cited source (who runs the
 result, what data it touches, whether it ships) makes it a decision question recommending that bar,
 with a `Flips if:` line; the request's wording alone is not evidence. Otherwise it is a discovery
-question whose Context names the three bars and what each changes. It stays `open` until the user
+question whose Context names the three bars and what each changes, its title naming none ("What
+quality bar should this work meet?"). It stays `open` until the user
 answers, never settled by evidence or default; a user who cannot judge it gets a recommendation from
 that evidence next round. A prototype gets scoping questions only, production concerns named as
 deferred; production gets full depth (failure handling, data correctness, security, monitoring,
@@ -176,16 +181,17 @@ decision and nothing else, one claim per numbered line:
 - every term a reader with none of the session's knowledge may not share, defined inline with its
   source (agreeing a sourced term: [`domain.md`](domain.md) "Agree a term where it first appears").
   The step or topic the question decides about is such a term; so is a term named only as a
-  dependency, a plain word the source gives its own meaning, and each form of a coined term ("the
-  open cluster" defines a cluster). A definition leaning on another coined term defines that too.
-  Naming is not defining: each question gives the definition in full.
+  dependency and a plain word the source gives its own meaning.
 
 A Context line never points at another question ("as in Q3"): it states the fact again with its own
 source. No lane puts a terms table atop a round instead.
 
 **Read each question alone before the round goes out.** For each question after the first, cover
 the others and copy into its Context every definition it lacks and the line stating what exists
-today.
+today. List the terms first: each coined or source term in its title, Context, recommendation and
+alternatives, every form of it (lane, lane pool, lane slot), and each term a definition leans on
+(a session defined by its lease token needs the lease token defined too). Each needs a
+definition in this question's own Context, however recently another question gave one.
 
 Each line ends with one parenthesized source label in plain words, never nested, never a bare id:
 
@@ -193,7 +199,8 @@ Each line ends with one parenthesized source label in plain words, never nested,
   keeps the path and the lane prints it;
 - a page: its title and section as a link, `([Audit log guide, Writes](https://example.com/audit#writes))`,
   with a timestamp for a video;
-- the user's answer: `(your answer to Q4, retry budget)`; the opening request is `(your request)`;
+- the user's answer: `(your answer to Q4, retry budget)`, two as `(your answer to Q1, problem; your
+  answer to Q2, users)`; the opening request is `(your request)`;
 - a remark that answered no question: quoted, at most twelve words, `…` where cut, labeled with its
   reply, `"we never delete rows" (your reply after round 2)`;
 - a claim with no source: `(judgment)`.
@@ -205,14 +212,16 @@ would not change a reasonable decision; long material goes behind a link.
 ## Plain names
 
 **Name every code; define every term where it is used.** In everything a person reads (rounds,
-restatements, recaps, the page, labels, reports) show the human name: the name alone when it stands
-(`scoped change`, not `C3`), code and name only where the code must be quoted (`question Q14, retry
-budget`). `Checked against:` names constraints in words; the ledger may keep bare ids. Record
+the lines around them, restatements, recaps, the page, labels, reports) show the human name at
+every use, not only the first: the name alone when it stands (`scoped change`, not `C3`), code and
+name only where the code must be quoted (`question Q14, retry budget`), each code in a list named
+(`your answer to Q3, retry budget; your answer to Q4, alert channel`, never `Q3 and Q4`).
+`Checked against:` names constraints in words; the ledger may keep bare ids. Record
 session shorthand, coined labels, abbreviations and cross-repo jargon in the ledger's shorthand
 glossary ([`loop.md`](loop.md) "Session-shorthand glossary") and define each inline in every question
 using it (`head SHA (the commit the PR points at)`). Self-contained is not simplified: expand a code
 to its real name, never a metaphor (`pr-merge lane`, not `merge robot`); simplify only on request
-(`/education:explain` (if enabled)). Gloss each coined term and `P<n>` or `Q<N>` a question names.
+(`/education:explain` (if enabled)).
 
 ## Layout rules
 
@@ -222,9 +231,7 @@ to its real name, never a metaphor (`pr-merge lane`, not `merge robot`); simplif
 information stays in its block: no terms table, no alternatives table, no summary table.
 
 **Name each question's topic in its title** (`Q7 (retry budget)`), so a round needs no topic
-headers. The user may answer by exception ("all as recommended except Q7 = b") or by topic ("on
-retries, ..."); a topic reply resolves each question of that topic it decides and leaves the rest
-`open`.
+headers.
 
 **Every proposal names its origin.** `Origin:` and each alternative's `origin:` say whose idea it
 is: the user's (with its round), a named source (linked), or new (ours); a merge labels each part.
@@ -306,7 +313,8 @@ text. It is registered like any question.
 **A discovery question carries no recommendation.** It asks what only the user knows, so a proposal
 would put words in their mouth: its Context, then `No recommendation:` and `Your answer settles:`,
 no alternatives, never on a card, registered `open` with `kind:: discovery`, and no accept-shorthand
-resolves it. A choice its answer leaves open is a decision question next round.
+resolves it. Its title lists no answers to pick from (not "web, mobile or chat?"); example answers
+go in Context. A choice its answer leaves open is a decision question next round.
 
 **Record the evidence-settled decisions as facts.** A decision whose evidence leaves one viable
 answer gets no question and no `Q<N>`: write `- F<N> | answered-from-evidence | <decision> | <answer>
@@ -375,10 +383,3 @@ page" when several exist, and keep it current when a later round moves or rename
 asked about in the question text too: "Which device are you on right now?", not "What are you using
 right now?". The shared lane requires `scope`; the others write it into the question when more than
 one artifact is in play.
-
-## Schema version
-
-The schemas under `<plugin-root>/shared/schema/` are the source of truth for every persisted and
-wire shape. Only the server stamps `pluginVersion` and `rev`; never write them or edit `state.json`
-by hand. A persisted-shape change ships no migration: when a later build cannot read a session, the
-owner starts a new one.

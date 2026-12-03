@@ -77,6 +77,10 @@ for plugin in "${changed_plugins[@]}"; do
     exit 2
   fi
   [[ -n "$base_manifest_entry" ]] || continue
+  if [[ ! -e "plugins/$plugin" ]]; then
+    echo "plugins/$plugin/ is deleted on this branch; a removed plugin has no version to bump."
+    continue
+  fi
   if ! git show "$mb:$manifest" >"$base_manifest_file"; then
     echo "$self: git show failed reading $manifest at $base; refusing to pass on a manifest this gate could not read" >&2
     exit 2

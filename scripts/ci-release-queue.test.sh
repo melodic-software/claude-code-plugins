@@ -17,10 +17,10 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 NAME='Queue the checked head'
 ci_step::read "$WORKFLOW" "$NAME" "$TMP_ROOT/body.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$NAME"
 
-for line in '    workflows: [PR Require Checks, PR Verify]' '    branches: [release/plugins, main]' \
-  "      || github.event.workflow_run.path == '.github/workflows/pr-verify.yml' && github.event.workflow_run.actor.id == 337859524))" \
+for line in '    workflows: [PR Require Checks]' '    branches: [release/plugins]' \
+  "      && github.event.workflow_run.head_branch == 'release/plugins')" \
   "    && !(github.event.workflow_run.head_repository.full_name == github.repository" \
-  "    || github.event.workflow_run.path == '.github/workflows/pr-verify.yml' && github.event.workflow_run.actor.id == 337859524))" \
+  "    && github.event.workflow_run.head_branch == 'release/plugins')" \
   "  cancel-in-progress: \${{ github.event_name != 'push' && github.event_name != 'workflow_run' }}"; do
   if grep -qxF -- "$line" "$WORKFLOW"; then ok "the workflow carries '${line#"${line%%[! ]*}"}'"; else fail "the workflow lost '$line'"; fi
 done

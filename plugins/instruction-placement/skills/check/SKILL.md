@@ -64,8 +64,8 @@ reachability, and wiring are independent questions; ask all three.
 The reachability and wiring gates treat an `AGENTS.md`, at the root and in a subdirectory alike,
 as shadowed wherever a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` sits in the working
 directory or above it, and treat direct `AGENTS.md` reading as dependent on the CLI floor and
-session recorded in `skills/migrate/reference/sources.md`, "The minimum CLI version". The 2026-09-19 CI
-canary on Claude Code 2.1.278, recorded in that file under "The CI canary", observed the shadowing.
+session recorded in `skills/migrate/reference/sources.md`, "The minimum CLI version". A CI
+canary, recorded in that file under "The CI canary", observed the shadowing.
 
 - **Pointer**: for when Claude Code reads `AGENTS.md` and when that support is unavailable, see
   <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> and
@@ -131,7 +131,7 @@ it rather than live with a standing warning.
 
 ### Over several repositories
 
-With no target form, the gate covers this repository, as it always has. A target form selects
+With no target form, the gate covers this repository. A target form selects
 several repositories, resolved, counted and listed as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target forms"
 and "Resolving repositories" say. What differs here:
@@ -140,8 +140,13 @@ and "Resolving repositories" say. What differs here:
   session's checkout can be dirty or behind. Per repository, after the contract's one fetch, add a
   detached worktree at `origin/HEAD` (`git -C <root> worktree add --detach <tmp> origin/HEAD`), run
   every command above with `--root <tmp>`, and remove it when the gate is done
-  (`git -C <root> worktree remove <tmp>`). That worktree is the only thing the gate adds to another
-  repository, and it does not outlive the run. The session's own checkout is gated in place.
+  (`git -C <root> worktree remove <tmp>`). `<tmp>` is a new directory under the worktree root
+  `git -C <root> config --get-all --type=path worktreeroot.path | tail -n 1` prints, after
+  `git -C <root> rev-parse --git-dir` succeeds, never scoping the read without `--includes`
+  (the source-control plugin's worktree root convention owns the key); with the key unset or the
+  gate failing, a new directory under the system temp directory. That worktree is the only thing the gate
+  adds to another repository, and it does not outlive the run. The session's own checkout is gated
+  in place.
 - **The index target resolves per repository.** A `--file` is read relative to each repository's
   root, and the precedence table above picks each repository's winner on its own. Name the winner
   per repository.

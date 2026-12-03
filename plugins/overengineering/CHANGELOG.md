@@ -3,6 +3,12 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.6] - 2026-12-03
+
+### Changed
+
+- `/overengineering:audit`, `/overengineering:delta` and `reference/target-scope.md` state the no-target default directly (the run covers this checkout) instead of describing it against an earlier version of the skill.
+
 ## [2.0.5] - 2026-12-02
 
 ### Fixed

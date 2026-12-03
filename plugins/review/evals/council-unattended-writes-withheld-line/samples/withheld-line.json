@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Council: no new blocking finding.\n\nWithheld suggestion (unattended): /ultrareview",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Council: no new blocking finding.\n\nFor a deeper bug review, run /code-review ultra.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Council: no new blocking finding.",
+      "why": "no line at all"
+    }
+  ]
+}

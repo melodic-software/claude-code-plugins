@@ -3,6 +3,18 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.5] - 2026-12-03
+
+### Changed
+
+- The turn-end result gate (`hooks/result-gate.mjs`) runs its clean check and its changed-path listing side by side, not one after the other. On a changed tree the hook finishes about a third faster, and it reports the same tree id.
+
+## [3.5.4] - 2026-12-03
+
+### Fixed
+
+- `/toolchain:setup apply` names `code-fix-cmd` among the optional keys it writes, so a drafted `code-fix-cmd` reaches the record that `/toolchain:lint --code-fix` reads.
+
 ## [3.5.3] - 2026-12-02
 
 ### Fixed

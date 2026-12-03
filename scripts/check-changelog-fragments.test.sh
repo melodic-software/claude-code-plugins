@@ -557,6 +557,38 @@ run_dependabot "--check-required does not exempt a Dependabot pull request carry
 rm -rf "$f"
 
 base_fixture f alpha
+mkdir -p "$f/.git/stub" "$f/lib/cdn-pins"
+# shellcheck disable=SC2016  # the stub expands these when it runs
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\nexit "${GH_RC:-0}"\n' >"$f/.git/stub/gh"
+chmod +x "$f/.git/stub/gh"
+git_test_config "$f" checkout -qb dependabot/npm
+printf '{"mermaid":"12.4.0"}\n' >"$f/lib/cdn-pins/package.json"
+dependabot_commit "$f" "chore(deps): bump mermaid in /lib/cdn-pins"
+dependabot_head="$(git -C "$f" rev-parse HEAD)"
+lane_sync() {
+  git_test_config "$f" checkout -q -B dependabot/npm "$dependabot_head"
+  printf 'mermaid 12.4.0\n' >"$f/plugins/alpha/skills/a.md"
+  if [[ "$1" == web ]]; then
+    bot_commit "$f" "$2" 'melodic-automation-lanes[bot]' '337595936+melodic-automation-lanes[bot]@users.noreply.github.com'
+  else
+    GIT_AUTHOR_NAME='melodic-automation-lanes[bot]' GIT_AUTHOR_EMAIL='337595936+melodic-automation-lanes[bot]@users.noreply.github.com' commit "$f" "$2"
+  fi
+}
+sync_message=$'Sync the CDN pins to the bumped manifest [dependabot skip]\n\nLane-Activity: pr-unblock/review-dependency'
+lane_sync web "$sync_message"
+run_dependabot "--check-required exempts a Dependabot pull request carrying the dependency lane's verified pin sync" 0 "Dependabot-only change to plugins/alpha/" 'dependabot[bot]' true 0
+run_dependabot "--check-required does not exempt the dependency lane's pin sync when GitHub did not verify its signature" 1 "no signature GitHub verified" 'dependabot[bot]' false 0
+run_dependabot "--check-required does not exempt the dependency lane's pin sync on a pull request another author opened" 1 "MISSING FRAGMENT" kyle-sexton true 0
+run_dependabot "--check-required does not exempt the dependency lane's pin sync on a standards-sync pull request" 1 "MISSING FRAGMENT" 'melodic-standards-sync[bot]' true 0
+lane_sync web $'Fix the failing check\n\nLane-Activity: pr-unblock/fix-ci'
+run_dependabot "--check-required does not exempt a lanes App commit from another lane activity on a Dependabot pull request" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+lane_sync web 'Sync the CDN pins to the bumped manifest [dependabot skip]'
+run_dependabot "--check-required does not exempt a lanes App commit with no Lane-Activity trailer on a Dependabot pull request" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+lane_sync local "$sync_message"
+run_dependabot "--check-required does not exempt a pin sync carrying the lanes App's name that GitHub did not commit" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+rm -rf "$f"
+
+base_fixture f alpha
 mkdir -p "$f/.git/stub"
 # shellcheck disable=SC2016  # the stub expands these when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\nexit "${GH_RC:-0}"\n' >"$f/.git/stub/gh"

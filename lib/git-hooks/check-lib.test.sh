@@ -316,6 +316,61 @@ expect "pre-push: with 40 text files, every text file keeps its line and the bin
   "$(printf '%s\n' "$MANY_PUSH" | in_repo "$MANY" pre-push 'checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no' origin url)"
 
 new_repo
+ONE="$REPO"
+printf 'text\n' >"$ONE/t.txt"
+git -C "$ONE" add t.txt
+launch_count() {
+  local log="$WORK/launch.log" ran n
+  : >"$log"
+  ran="$(PATH="$LOGSHIMS:$PATH" LAUNCH_LOG="$log" in_repo "$ONE" pre-commit ': >"$LAUNCH_LOG"; '"$1"' && echo ran' 2>/dev/null)"
+  n="$(grep -c . "$log")"
+  if [[ "$ran" == ran ]] && ((n >= 1 && n <= $2)); then echo yes; else echo "no ($ran|$n)"; fi
+}
+expect "pre-commit: one staged text file lists its changed lines in 1 to 7 launches of awk, cat, git and tr" yes \
+  "$(launch_count 'checks_changed_lines && [[ -s "$CHECKS_TMP/ranges" ]]' 7)"
+expect "pre-commit: checks_regular_file judges a staged regular file in at most 1 launch" yes \
+  "$(launch_count 'checks_regular_file t.txt' 1)"
+
+new_repo
+LONG="$REPO"
+printf 'seed\n' >"$LONG/seed.txt"
+git -C "$LONG" add seed.txt
+git -C "$LONG" commit -q -m seed
+printf -v long_stem '%0110d' 0
+for ((i = 1; i <= 300; i++)); do printf 'line\n' >"$LONG/$long_stem$i.txt"; done
+git -C "$LONG" add .
+count_ranges='checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no'
+expect "pre-commit: 300 changed text files and no binary keep all 300 lines" "300|no" \
+  "$(in_repo "$LONG" pre-commit "$count_ranges" 2>&1)"
+printf 'b\0in\n' >"$LONG/bin.dat"
+git -C "$LONG" add bin.dat
+expect "pre-commit: paths too long for one command line still drop the binary and keep 300 lines" "300|no" \
+  "$(in_repo "$LONG" pre-commit "$count_ranges" 2>&1)"
+LONG_PUSH="$(push_head "$LONG")"
+expect "pre-push: paths too long for one command line still drop the binary and keep 300 lines" "300|no" \
+  "$(printf '%s\n' "$LONG_PUSH" | in_repo "$LONG" pre-push "$count_ranges" origin url 2>&1)"
+
+new_repo
+P="$REPO"
+printf 'seed\n' >"$P/seed.txt"
+git -C "$P" add seed.txt
+git -C "$P" commit -q -m seed
+printf 'text\n' >"$P/b.dat"
+git -C "$P" add b.dat
+magic_blob="$(printf 'b\0in\n' | git -C "$P" hash-object -w --stdin)"
+git -C "$P" update-index --add --cacheinfo "100644,$magic_blob,:(top)b.dat"
+git -C "$P" update-index --add --cacheinfo "100644,$magic_blob,-b.dat"
+expect "pre-commit: binaries named like pathspec magic or an option drop; the text file keeps its line" \
+  $'b.dat\t1\t1' "$(in_repo "$P" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"' 2>&1)"
+new_repo
+T="$REPO"
+printf 'text\n' >"$T/t.txt"
+git -C "$T" add t.txt
+expect "pre-commit: an unwritable ranges file fails the hook as a tool failure" \
+  $'checks: awk exited 1 while listing the changed lines, so this change was not fully checked; fix that failure, then commit again\n|1' \
+  "$(in_repo "$T" pre-commit 'mkdir "$CHECKS_TMP/dir"; checks_changed_lines "$CHECKS_TMP/dir" 2>&1 | grep "^checks:"; checks_finish 0; echo "|$?"')"
+
+new_repo
 M="$REPO"
 printf 'one\ntwo\n' >"$M/a.txt"
 git -C "$M" add a.txt

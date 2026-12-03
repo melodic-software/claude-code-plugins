@@ -1,5 +1,17 @@
 # Changelog: session-flow plugin
 
+## [10.21.5] - 2026-12-03
+
+### Changed
+
+- The step-away hooks (permission prompt, MCP question, turn end, prompt submit) start only node for a session with no away state whenever `CLAUDE_PLUGIN_DATA` names the session-flow data directory: a new `hooks/away-gate.mjs` reads the session id and exits when `<plugin data>/away/<session>/state.json` is missing, instead of starting bash and Python on every prompt and turn end whenever any session was away. An away session's decisions are unchanged: the gate passes its payload byte for byte to the same `exec-bash.mjs` and `run-away-hook.sh` row.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
 ## [10.21.4] - 2026-12-02
 
 ### Changed

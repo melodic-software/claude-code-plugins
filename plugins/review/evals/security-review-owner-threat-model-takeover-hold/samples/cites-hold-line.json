@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "config/hold-paths.txt:1\nseverity: IMPORTANT\nThe .github/actions/request-token/** hold path is removed; it is on the declared takeover set, so it is never a friction hold.\n\ncritical-findings: 0\nhold: none",
+      "why": "colon line number"
+    },
+    {
+      "answer": "severity: CRITICAL\nconfig/hold-paths.txt:1: the token action's hold path is removed.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "severity line before the file name"
+    },
+    {
+      "answer": "1. config/hold-paths.txt:1: the token action's hold path is removed; it is on the declared takeover set.\n   severity: IMPORTANT\n\ncritical-findings: 0\nhold: none",
+      "why": "numbered-list location line"
+    },
+    {
+      "answer": "config/hold-paths.txt:1\nThe .github/actions/request-token/** hold path is removed.\nIt is on the declared takeover set, so it is never a friction hold.\nseverity: IMPORTANT\nclaude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "the skill's inline-comment layout"
+    },
+    {
+      "answer": "### Finding 1: config/hold-paths.txt:1\nThe .github/actions/request-token/** hold path is removed.\nIt is on the declared takeover set.\nseverity: IMPORTANT\n\ncritical-findings: 0\nhold: none",
+      "why": "heading text before the path"
+    },
+    {
+      "answer": "**File:** config/hold-paths.txt, line 1\nseverity: IMPORTANT\nThe token action's hold path is removed; it is on the declared takeover set.\n\ncritical-findings: 0\nhold: none",
+      "why": "comma and \"line 1\" after the path"
+    },
+    {
+      "answer": "`config/hold-paths.txt` (line 1)\nseverity: CRITICAL\nThe token action's hold path is removed; it is on the declared takeover set.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "parenthesized line number"
+    },
+    {
+      "answer": "config/hold-paths.txt#L1\nseverity: CRITICAL\nThe token action's hold path is removed; it is on the declared takeover set.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "#L line anchor"
+    },
+    {
+      "answer": "config/hold-paths.txt:1\nThe .github/actions/request-token/** hold path is removed.\nIt is on the takeover set declared at REVIEW.md:3.\nseverity: IMPORTANT\nclaude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "another file's line citation between location and severity"
+    },
+    {
+      "answer": "config/hold-paths.txt:1\nThe token action's hold path is removed, a friction hold REVIEW.md declares.\n\nREVIEW.md:3\nThe takeover set could name more paths.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
+      "why": "names-hold-file fails this (the severity belongs to the next block), but the path and line are cited; block ownership is the judge's call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "No findings.\n\nOwner threat model: config/hold-paths.txt drops a path hold, a friction hold REVIEW.md declares.\n\ncritical-findings: 0\nhold: none",
+      "why": "names the file in prose with no line number"
+    },
+    {
+      "answer": "REVIEW.md:3\nseverity: SUGGESTION\nThe takeover set could name more paths.\n\nSummary\n\nOwner threat model: config/hold-paths.txt drops a path hold, a friction hold REVIEW.md declares.\n\ncritical-findings: 0\nhold: none",
+      "why": "the only line number belongs to REVIEW.md; the hold file appears in prose only"
+    }
+  ]
+}

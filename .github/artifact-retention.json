@@ -116,16 +116,16 @@
       "readers": [
         ".github/workflows/intake-triage.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says INTAKE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/intake-triage-refine-leg.yml, called from .github/workflows/intake-triage.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says INTAKE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/intake-triage-elaborate-leg.yml, called from .github/workflows/intake-triage.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
     "key-credit-stop-PR_UNBLOCK_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
         ".github/workflows/pr-run-activity-read.yml check-broker's start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
-        ".github/workflows/pr-unblock.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
+        ".github/workflows/pr-unblock-address-feedback.yml adjudicate-feedback start calls (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says PR_UNBLOCK_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-refine.yml, .github/workflows/pr-unblock.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says PR_UNBLOCK_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-refine.yml and the pr-unblock-<activity>.yml workflows); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
     "key-credit-stop-EVALS_CLAUDE_API_KEY": {
@@ -313,16 +313,6 @@
       "reason": "Every reader is in the same run; a manual re-run of the write job may read an earlier attempt, so 3 days covers a weekend.",
       "scan": "upload"
     },
-    "patch-pr-unblock-review-dependency-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-dependency-pin job, same run",
-        ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-dependency-relock job, same run",
-        ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-cdn-pins-sync job, same run"
-      ],
-      "reason": "The install-script pin, dependency relock or CDN pins patch is read by its own run's apply job. A later run writes it again from the head, so 1 day is enough.",
-      "scan": "upload"
-    },
     "patch-pr-unblock-review-dependency-review-dependency-*": {
       "retention-days": 1,
       "readers": [
@@ -333,7 +323,7 @@
       "reason": "pr-unblock-review-dependency.yml's install-script pin, relock or CDN pins patch is read by its own run's apply job. A later run writes it again from the head, so 1 day is enough.",
       "scan": "upload"
     },
-    "patch-pr-unblock-fix-test-scope-*": {
+    "patch-pr-unblock-fix-test-scope-fix-test-scope-*": {
       "retention-days": 30,
       "readers": [
         ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-test-scope job, same run"
@@ -341,7 +331,7 @@
       "reason": "While test-scope.apply is false nothing pushes the patch, and turning it on needs each patch compared by hand with the human fix that landed later, so it is kept 30 days.",
       "scan": "upload"
     },
-    "patch-pr-unblock-sync-shared-copies-*": {
+    "patch-pr-unblock-sync-shared-copies-sync-shared-copies-*": {
       "retention-days": 1,
       "readers": [
         ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-shared-copies job, same run"
@@ -353,7 +343,7 @@
       "retention-days": 1,
       "readers": [
         ".github/workflows/pr-run-activity-write.yml same run",
-        ".github/workflows/pr-unblock.yml same run"
+        ".github/workflows/pr-unblock-address-feedback.yml same run"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
@@ -396,7 +386,7 @@
       "retention-days": 1,
       "readers": [
         ".github/workflows/pr-run-activity-write.yml same run",
-        ".github/workflows/pr-unblock.yml same run",
+        ".github/workflows/pr-unblock-resolve-conflicts.yml same run",
         ".github/scripts/pr-unblock/address-feedback.mjs MARKER_FILE",
         ".github/scripts/work-resolve-issue/report-outcome.mjs the scan-refused marker"
       ],
@@ -412,7 +402,7 @@
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
     },
-    "refine-context-*": {
+    "elaborate-context-*": {
       "retention-days": 1,
       "readers": [
         ".github/workflows/intake-triage.yml same run"
@@ -420,7 +410,7 @@
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
     },
-    "refinement-*": {
+    "elaboration-*": {
       "retention-days": 1,
       "readers": [
         ".github/workflows/intake-triage.yml same run"
@@ -704,7 +694,7 @@
     "cdn-pins-request-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-unblock.yml review-cdn-pins-sync and review-cdn-pins-sync-patch, same run"
+        ".github/workflows/pr-unblock-review-dependency.yml review-cdn-pins-sync and review-cdn-pins-sync-patch, same run"
       ],
       "reason": "The CDN pins sync request is rebuilt from the head on a new run, so 1 day is enough.",
       "scan": "upload"
@@ -712,7 +702,7 @@
     "cdn-pins-result-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-unblock.yml review-cdn-pins-sync-patch, same run"
+        ".github/workflows/pr-unblock-review-dependency.yml review-cdn-pins-sync-patch, same run"
       ],
       "reason": "The tokenless sync job produces these files. The patch job reads them as data and scans the resulting patch before upload.",
       "scan": "none"
@@ -720,7 +710,7 @@
     "dependency-relock-request-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-unblock.yml review-dependency-relock and review-dependency-relock-patch, same run"
+        ".github/workflows/pr-unblock-review-dependency.yml review-dependency-relock and review-dependency-relock-patch, same run"
       ],
       "reason": "The relock request review-dependency-select writes from the head; read by its own run's relock and relock patch jobs, and a later run writes it again, so 1 day, the minimum, is enough.",
       "scan": "upload"
@@ -728,7 +718,7 @@
     "dependency-relock-result-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-unblock.yml review-dependency-relock-patch, same run"
+        ".github/workflows/pr-unblock-review-dependency.yml review-dependency-relock-patch, same run"
       ],
       "reason": "The relocked requirements.txt review-dependency-relock writes in a job that holds no token, secret or checkout; read only by its own run's relock patch job, which checks it as data and scans the patch it builds before that upload, so it needs no scan and 1 day, the minimum, is enough.",
       "scan": "none"

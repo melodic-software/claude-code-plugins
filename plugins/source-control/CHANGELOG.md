@@ -3,6 +3,74 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.3.4] - 2026-12-03
+
+### Changed
+
+- babysit-prs classifies status checks with the shared rule, `lib/check-rollup.jq`, run through `jq`: of overlapping runs of one check the last started now stands (not the last completed), and two apps posting one check name stay two checks. Without `jq` on PATH, or when the rule fails, the PR is held with an error naming `jq` rather than read as pending.
+
+### Fixed
+
+- babysit-prs's REST check rollup reads every page of the commit's workflow runs, so a check run whose workflow run falls past the first 100 keeps its workflow name and event.
+
+## [18.3.3] - 2026-12-03
+
+### Fixed
+
+- The shared check rollup rule (`check-rollup.jq`) keeps the last-created run of each check (highest check-run id; start time only for a row with no id), so a queued run with a lower id no longer hides a newer failure.
+- `pull-request` merge readiness judges check runs and commit statuses with that rule: a completed run with no conclusion now holds as pending instead of passing; a status with no state holds as pending. A missing rule file reports UNCHECKED, never READY.
+
+## [18.3.2] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept, and comments outside the necessary posture are removed from the gh-forge eval stand-ins; no behavior change.
+
+## [18.3.1] - 2026-12-03
+
+### Added
+
+- `lib/check-rollup.jq`: one rule for which result stands for each check on a commit (gh's `pass`, `fail`, `pending`, `skipping` and `cancel` buckets; runs keyed by name, workflow, event and app, the last started winning; a context's last-created status winning), for the monitor, babysit and the merge guard to share.
+- `lib/gh-reads-checks.sh commit-checks OWNER/REPO SHA`: reads a commit's workflow runs, check runs and statuses in full through the `lib/gh.sh` seam and prints one JSON line per check with its bucket; it prints nothing unless every page was read, and passes a rate-limit cool-down's exit 75 through.
+
+### Changed
+
+- The `session-end-release-claims` hook keeps one roots cache per working directory, for a day instead of an hour, so exits from sessions in different repositories, or more than an hour apart, no longer resolve the roots again. A rebuild removes other directories' caches older than a day.
+
+- The worktree-add containment gate and claim hook now also recognize `git worktree add` when git comes from a variable bound to git earlier in the same command (`G=git; $G worktree add ...`) or from `git.exe`/`git.cmd` on any OS, through the shared hook library's git command-word resolver. A command substitution or unbound variable at the command position is still not treated as git there.
+
+- The `session-end-release-claims` roots cache is built in the background at session start and on a working-directory change, so the exit finds it current and stays inside the 1.5 s SessionEnd budget after a git config change between sessions or a day-old cache; only a config change during the session leaves the exit to rebuild it.
+
+### Fixed
+
+- `/source-control:pull-request monitor` (`monitor-poll.sh`) now reports a check run that ends `stale` or `startup_failure` as `fail` instead of leaving it pending forever, and reads a completed run with no conclusion as pending instead of failing the whole checks read.
+- `/source-control:babysit-prs`: the REST check rollup reads every commit status, not only the first 30, and keeps a workflow's `push` and `pull_request` runs apart, so a later success on one event no longer hides a failure on the other.
+
+## [18.3.0] - 2026-12-03
+
+### Added
+
+- The worktree review lane (`scripts/worktree-review-lane.sh`) publishes in the mode a repository's new `worktree_review_publish_mode` key in `docs/conventions/source-control.yaml` names, read from the default branch. `held`, the default, keeps the draft labeled `do-not-merge`. `ready`, after the push, files one issue describing the recovered change (titled `Land recovered work from branch <branch>`, in the Task form's Context, Proposed work and Acceptance criteria sections), then opens a ready pull request whose body's first line is `Closes #<issue>` and carries Summary, Fix, Verification and Related sections, so the repository's own review and merge lanes finish it; a failed issue keeps the worktree as `issue-failed`, with no pull request, and counts toward the publish cap; a failed pull request closes the filed issue and keeps the worktree as `pr-failed`. `ready` applies only when the repository's `/source-control:pull-request ready` gates are already covered (`pre_ready` read cleanly with `verify` off, and `code-review` and `security-review` each off or reviewed in CI, per the pull-request skill's `read-pre-ready.sh` and `review-venue.sh`); otherwise, or when either script fails, the lane publishes that worktree `held` and logs the uncovered gate. An unknown value uses `held` and logs a line. In both modes the lane now checks with `git merge-tree --write-tree` that the branch still merges cleanly into the base before anything is pushed: a conflict records the verdict as `release` (the reap's recovery ref keeps the commits), naming the conflict, and a merge-tree failure keeps the worktree as `merge-check-failed`.
+
+### Changed
+
+- `/source-control:pull-request`: each action's full description is back in `SKILL.md`. The split into phase spokes lost `pull-request-create-carries-brief-acceptance-criteria` (0.00 with the plugin and without) in its post-merge eval, so it is reverted until a re-land keeps the acceptance-criteria cue in the hub.
+
+- The `session-end-release-claims` hook caches its resolved worktree roots in the plugin data directory, so an exit whose git config has not changed starts no `git` or `realpath` process to find them. The cache is ignored when any config file it read (or an include it named that did not exist yet) changes, when `HOME`, `GIT_CONFIG_GLOBAL`, `XDG_CONFIG_HOME` or the working directory differs, and after an hour. On Windows Git Bash a no-claim exit measured p50 798 ms with the cache against 1,821 ms without it (20 interleaved pairs).
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- `/source-control:pull-request merge` reuses a worktree after merge with `git checkout --no-track -b <new-type>/<new-desc> "origin/$DEFAULT_BRANCH"`, so the next task branch no longer tracks the default branch.
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+- The `session-end-release-claims` hook runs about 8x faster on Windows, where it took 10 s or more against Claude Code's 1.5 s `SessionEnd` budget and was always cancelled ("Hook cancelled"), releasing no claim; on a busy Windows host it can still overrun the budget. It reads the payload without `jq`, finds the session's repository by walking up to `.git` instead of running `git rev-parse`, resolves worktree roots in its own shell, and releases each claim with one `git worktree unlock`; the session's own repository is released first. On a config with 64 global lines and three include files, a fire with no claims starts 4 git and realpath processes, down from 75, and the count no longer grows with config size.
+- `worktree-root-resolve.sh` resolves each config file's path once per run, in one `realpath` call, and reads root keys from the config listing it already makes, so `worktree-discover.sh`, `worktree-root-doctor.sh` and the reaper start fewer processes too.
+
+- `babysit-loop` cycle shape no longer ties lifting `--merge human-only` to "Phase 3" of a closed plan; it is the owner's call, as the skill body and bootstrap contract already say.
+
 ## [18.2.4] - 2026-12-02
 
 ### Changed

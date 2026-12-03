@@ -29,7 +29,7 @@ expect() {
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
   # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
-  EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","GO_FORMAT_ENABLED","--skip-unless-stdin-contains",".go","${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh"]'
+  EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","GO_FORMAT_ENABLED","--skip-unless-batch-writes","\\.go$","${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh"]'
   expect "hooks.json: no PostToolUse row" "0" "$(jq '[.hooks.PostToolUse // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: one PostToolBatch group with one handler" "1 1" "$(jq -r '.hooks.PostToolBatch | "\(length) \(.[0].hooks | length)"' "$HOOKS_JSON")"
   expect "hooks.json: the batch handler has no matcher, no if, and runs the script behind the .go prefilter" \
@@ -238,9 +238,9 @@ fi
 CENSUS="$REPO_ROOT/scripts/hook-census.sh"
 if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then
   out="$(bash "$CENSUS" go-format PostToolBatch go-format.sh \
-    '{"session_id":"census","hook_event_name":"PostToolBatch","cwd":"@DIR@","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"@DIR@/README.md"},"tool_use_id":"toolu_census","tool_response":"# readme"}]}' \
+    '{"session_id":"census","hook_event_name":"PostToolBatch","cwd":"@DIR@","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"@DIR@/main.go"},"tool_use_id":"toolu_census","tool_response":"1\tpackage main"}]}' \
     --check 'test ! -s "$HOOK_STDOUT"')"
-  expect "spawn budget: a batch with no Go costs only the node launcher" "spawns=1" "${out%% *}"
+  expect "spawn budget: a batch that only reads a .go file costs only the node launcher" "spawns=1" "${out%% *}"
 else
   echo "NOTE: a working strace or scripts/hook-census.sh is absent; the spawn budget case did not run."
 fi

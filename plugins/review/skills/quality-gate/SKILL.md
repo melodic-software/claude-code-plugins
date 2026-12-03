@@ -232,8 +232,9 @@ Two native Claude Code surfaces review the same change as `code`, `self` and `se
   edit or post are in the pointer records.
 - **`security-review` (plugin-backed built-in)**: a native security review; what it reviews is in
   the pointer records.
-- **This skill (marketplace plugin).** One lens per run, grounded in the project's standards and
-  `REVIEW.md`, report-only, with verified findings in one severity vocabulary.
+- **This skill (marketplace plugin).** One lens per run, grounded in the project's standards, the
+  organization's `REVIEW.md` and subscribed standards layers, report-only, with verified findings
+  in one severity vocabulary.
 
 **Routing.** When either native surface resolves in this session, the matching Native step runs
 it first and this skill's reviewer still runs. A request for a review with no project grounding

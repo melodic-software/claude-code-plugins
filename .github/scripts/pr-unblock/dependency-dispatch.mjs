@@ -2,21 +2,16 @@ import { DEPENDABOT_ID, DEPENDABOT_LOGIN, RED } from "./dependency-classify.mjs"
 import { isPrUnblockTitle } from "../lib/run-title.mjs";
 import { emptyRecord, isHandled, markHandled, sendDispatch, startOf } from "./dispatch-record.mjs";
 import { LIMIT_DEFAULTS } from "../work-resolve-issue/limits.mjs";
-import { anyHandles, headLagStop, permanentlyHandles, releasedBy, stopRelease, unblockRuns, unblockWorkflow } from "./limit-stop.mjs";
+import { anyHandles, headLagStop, permanentlyHandles, releasedBy, stopRelease, unblockWorkflow } from "./limit-stop.mjs";
 import { postingAttempt } from "../../actions/report-check-run/posting-run.mjs";
-import { unblockCheckNames } from "./gate-source.mjs";
+import { unblockCheckName } from "./gate-source.mjs";
 import { ciStatusOf, classifyPull, commitFilesReader, GATE_HOLD_SKIP, gateCheckRuns, gateHoldOnly, newestOf, newestRound } from "./review-dependency.mjs";
-
-const [CHECK, EARLIER_CHECK] = unblockCheckNames("review-dependency", "review-dependency");
-const [VERDICT_CHECK, EARLIER_VERDICT_CHECK] = unblockCheckNames("review-dependency", "apply-dependency-verdict");
 
 export const DEFAULTS = Object.freeze({
   base: "main",
   workflow: unblockWorkflow("review-dependency"),
-  checkName: CHECK,
-  earlierCheckName: EARLIER_CHECK,
-  verdictCheckName: VERDICT_CHECK,
-  earlierVerdictCheckName: EARLIER_VERDICT_CHECK,
+  checkName: unblockCheckName("review-dependency", "review-dependency"),
+  verdictCheckName: unblockCheckName("review-dependency", "apply-dependency-verdict"),
   appId: 15368,
   maxDispatch: 2,
 });
@@ -62,8 +57,6 @@ export async function rerunVerdictHold({ api, node, appId, laneAppId }) {
   return job.id;
 }
 
-const listBoth = async (api, sha, names, appId) => (await Promise.all(names.map((checkName) => api.listCheckRuns({ sha, checkName, appId })))).flat();
-
 async function listAll(api, base) {
   const nodes = [];
   let after;
@@ -84,9 +77,7 @@ export async function dispatchDependencyReviews({
   base = DEFAULTS.base,
   workflow = DEFAULTS.workflow,
   checkName = DEFAULTS.checkName,
-  earlierCheckName = DEFAULTS.earlierCheckName,
   verdictCheckName = DEFAULTS.verdictCheckName,
-  earlierVerdictCheckName = DEFAULTS.earlierVerdictCheckName,
   appId = DEFAULTS.appId,
   laneAppId,
   maxDispatch = DEFAULTS.maxDispatch,
@@ -122,7 +113,7 @@ export async function dispatchDependencyReviews({
       log(`defer #${node.number}: ${maxDispatch} review dispatches this run; left for a later run unread`);
       continue;
     }
-    if (isHandled(record, checkName, node.headRefOid) || isHandled(record, earlierCheckName, node.headRefOid)) {
+    if (isHandled(record, checkName, node.headRefOid)) {
       log(`skip #${node.number}: head ${node.headRefOid} already has a ${checkName} check run (recorded)`);
       continue;
     }
@@ -155,7 +146,7 @@ export async function dispatchDependencyReviews({
       if (tier !== "review") {
         continue;
       }
-      existing = await listBoth(api, node.headRefOid, [checkName, earlierCheckName], appId);
+      existing = await api.listCheckRuns({ sha: node.headRefOid, checkName, appId });
       if (ciStatus === "success") {
         existing = existing.filter((run) => !(run.status === "completed" && run.conclusion === "neutral" && run.output?.title === `Skipped: ${GATE_HOLD_SKIP}`));
       }
@@ -171,7 +162,7 @@ export async function dispatchDependencyReviews({
       }
       let verdicts = [];
       if (anyHandles(existing, { now, limits, lagStopsRelease: true })) {
-        verdicts = await listBoth(api, node.headRefOid, [verdictCheckName, earlierVerdictCheckName], appId);
+        verdicts = await api.listCheckRuns({ sha: node.headRefOid, checkName: verdictCheckName, appId });
         const newest = verdicts.reduce((a, b) => (startOf(b) > startOf(a) ? b : a), verdicts[0]);
         if (newest?.status === "completed" && newest.conclusion === "neutral" && newest.output?.title === "Skipped: no-model-turn") {
           existing = releasedBy(existing, startOf(newest), limits);
@@ -199,7 +190,7 @@ export async function dispatchDependencyReviews({
       continue;
     }
     try {
-      active ??= (await unblockRuns(api, "listWorkflowRuns", workflow)).filter((run) => run.status !== "completed");
+      active ??= (await api.listWorkflowRuns(workflow)).filter((run) => run.status !== "completed");
     } catch (error) {
       log(`::warning::#${node.number}: ${workflow} run listing ${error.rateLimited ? "is rate limited" : "could not be read"} (${error.message}); skipped, a later run retries`);
       continue;

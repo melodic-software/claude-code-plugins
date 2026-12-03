@@ -67,7 +67,7 @@
     "block_dangerous_git_allow": {
       "type": "string",
       "title": "Block-dangerous-git allow-list",
-      "description": "Comma-separated forms block-dangerous-git permits: push-force, push-lease-unsafe, reset-hard, clean-force, checkout-dot, restore-dot, checkout-force, plus the PowerShell ps-unparsable-* sink tokens the README's Option details list. Empty, the default, blocks all.",
+      "description": "Comma-separated forms block-dangerous-git permits: push-force, push-lease-unsafe, push-delete, reset-hard, clean-force, checkout-dot, restore-dot, checkout-force, plus the PowerShell ps-unparsable-* sink tokens the README's Option details list. Empty, the default, blocks all.",
       "default": ""
     },
     "block_dangerous_git_unpinned_lease": {
@@ -258,5 +258,5 @@
       "default": ""
     }
   },
-  "version": "6.0.4"
+  "version": "6.1.3"
 }

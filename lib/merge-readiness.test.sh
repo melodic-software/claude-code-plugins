@@ -93,7 +93,8 @@ SKILL_COPY="$CFG/plugins/cache/m/source-control/1.0.0/skills/pull-request/script
 mkdir -p "$SKILL_COPY"
 SC_SCRIPTS="$LIB_DIR/../plugins/source-control/skills/pull-request/scripts"
 cp "$SC_SCRIPTS/merge-readiness.sh" "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" \
-  "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$SKILL_COPY/"
+  "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" \
+  "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$SKILL_COPY/"
 guardrails_setting() {
   jq -n --arg v "$1" '{pluginConfigs: {"guardrails@m": {options: {merge_guard_ignored_checks: $v}}}}' >"$CFG/settings.json"
 }
@@ -486,7 +487,8 @@ assert_eq "a checks run's jobs that do not read -> the FAIL counts" "BLOCKED ver
 
 PAGED="$TEST_TMPDIR/per-page-4"
 mkdir -p "$PAGED"
-cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$PAGED/"
+cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" \
+  "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$PAGED/"
 sed 's/^MG_PER_PAGE=100$/MG_PER_PAGE=4/' "$CLI" >"$PAGED/merge-readiness.sh"
 assert_eq "the 4-per-page copy rewrote the page size" 1 "$(grep -c '^MG_PER_PAGE=4$' "$PAGED/merge-readiness.sh")"
 CLI_REAL="$CLI"

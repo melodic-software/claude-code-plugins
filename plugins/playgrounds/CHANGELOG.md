@@ -3,6 +3,12 @@
 All notable changes to the `playgrounds` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.3.0] - 2026-12-03
+
+### Added
+
+- A `medium` option ("Preferred delivery medium") with the values of visualization's `medium` option. `auto` (default) keeps today's delivery ladder. `terminal` or `file` stops `/playgrounds:use` from offering to publish the playground as an Artifact. `artifact` or `hosted` makes that offer first. The option declares a fixed list of values, so picking it from a list in `/config` needs Claude Code v2.1.271 or later ([#20505](https://github.com/melodic-software/claude-code-plugins/issues/20505)).
+
 ## [0.2.12] - 2026-11-30
 
 ### Fixed

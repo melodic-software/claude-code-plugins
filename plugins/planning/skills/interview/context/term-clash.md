@@ -2,7 +2,7 @@
 
 Read this when a term the interview asks about, or a term the user uses, may clash with a concept
 the project already names ([`domain.md`](domain.md) "A term that clashes with an existing concept"). It extends
-the glossary challenge in "Domain-aware behaviors".
+the glossary challenge in [`domain.md`](domain.md) "Probes during the rounds".
 
 ## What counts as a clash
 

@@ -863,34 +863,23 @@ merge_readiness::check() {
     _mg_unchecked "the reviews could not be judged"
 
   _mg_join checks _mg_api_pages "repos/$MG_REPO/commits/$_mg_sha/check-runs" .check_runs || _mg_unchecked "$MG_ERR"
-  local _mg_checks_raw="$MG_OUT" _mg_ci_ids="" _mg_ci_verify=0 _mg_verified=0
+  local _mg_checks_raw="$MG_OUT" _mg_ci_ids="" _mg_ci_verify=0 _mg_verified=0 _mg_rule="$_MG_DIR/check-rollup.jq" _mg_rows _mg_won
+  local _mg_policy="$_MG_DIR/merge-readiness-checks.jq"
+  [[ -r "$_mg_rule" ]] || _mg_unchecked "the check rollup rule $_mg_rule could not be read"
+  [[ -r "$_mg_policy" ]] || _mg_unchecked "the check-run policy $_mg_policy could not be read"
+  # Each run enters the rule twice: as itself, and alone under a workflow no real run carries, for its own bucket.
   # shellcheck disable=SC2016
-  MG_OUT="$(jq -r --arg s "${CLAUDE_PLUGIN_OPTION_MERGE_GUARD_IGNORED_CHECKS-github-actions:Merge,github-actions:merge}" '
+  _mg_rows="$(jq -c --arg s "${CLAUDE_PLUGIN_OPTION_MERGE_GUARD_IGNORED_CHECKS-github-actions:Merge,github-actions:merge}" '
     ($s | split(",") | map(gsub("^ +| +$"; "") | select(length > 0))) as $ign
     | [.[] | select(("\(.app.slug // ""):\(.name)") | IN($ign[]) | not)
-      | {id, name, app: {id: .app.id, slug: .app.slug}, check_suite: {id: .check_suite.id}, status, conclusion, completed_at, details_url}] as $all
-    | [$all | group_by([.name, (.app.id // 0)])[]
-      | max_by(.id) as $n
-      | if ($n.conclusion | IN("skipped","neutral"))
-        then (map(select(.status == "completed" and (.conclusion | IN("skipped","neutral","cancelled") | not))) | max_by(.id)) // $n
-        else $n end
-      | select(. as $c | $c.conclusion == "cancelled"
-          and any($all[]; (.app.id // 0) == ($c.app.id // 0) and .id > $c.id and .check_suite.id != $c.check_suite.id
-            and .status == "completed" and .conclusion == "success" and (.name | startswith($c.name + " ("))) | not)] as $runs
-    | (([$runs[] | select(.name == "CI Status" and .app.slug == "github-actions")] | if length > 0 then . else null end)
-        // [$runs[] | select(.name == "ci-status" and .app.slug == "github-actions")]
-        | [.[] | select(.status == "completed" and .conclusion == "failure") | .id][:3]) as $cids
-    | ([$all[] | select(.status == "completed") | .completed_at // empty | fromdateiso8601?] | max // "") as $done
-    | if ($cids | length) > 0 then
-        "sup\u001f\($cids | map(tostring) | join(" "))\u001f\($done)\u001f\($all | tojson)\u001f\($runs | tojson)"
-      else
-        [$runs[] | select(.status == "completed" and (.conclusion | IN("failure","timed_out","cancelled","action_required","startup_failure","stale")))] as $fr
-        | [$fr[] | .name] as $f
-        | [$runs[] | select(.status != "completed") | .name] as $p
-        | [$fr[] | {name, slug: (.app.slug // ""),
-            run: ((.details_url // "") | if type == "string" then (capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // "") else "" end)}] as $fi
-        | "ok\u001f\($done)\u001f\($f | join(", "))\u001f\($p | join(", "))\u001f\($f | tojson)\u001f\($fi | tojson)"
-      end' <<<"$_mg_checks_raw")" || _mg_unchecked "the check runs could not be judged"
+      | {id, name, app: {id: .app.id, slug: .app.slug}, check_suite: {id: .check_suite.id}, status, conclusion, started_at, completed_at, details_url}]
+    | ., ([.[] | {kind: "run", name: (.name // ""), workflow: "", event: "", app: (.app.id // 0 | tostring), id: (.id // "" | tostring),
+          status: (.status // ""), conclusion: (.conclusion // ""), state: "", started_at: (.started_at // ""),
+          completed_at: (.completed_at // ""), created_at: ""}]
+        | . + (to_entries | map(.value + {workflow: "#\(.key)"})))' <<<"$_mg_checks_raw")" || _mg_unchecked "the check runs could not be judged"
+  _mg_won="$(jq -c -f "$_mg_rule" <<<"${_mg_rows#*$'\n'}")" || _mg_unchecked "the check runs could not be judged"
+  MG_OUT="$(printf '%s\n%s\n' "${_mg_rows%%$'\n'*}" "$_mg_won" | jq -rs --arg mode judge -f "$_mg_policy")" ||
+    _mg_unchecked "the check runs could not be judged"
   local _mg_ck_kind
   IFS=$'\x1f' read -r _mg_ck_kind _mg_ck_rest <<<"$MG_OUT"
   if [[ "$_mg_ck_kind" == ok ]]; then
@@ -924,24 +913,7 @@ merge_readiness::check() {
       fi
     fi
     ((${#_mg_cids[@]} > 0 && _mg_verified == ${#_mg_cids[@]})) && _mg_ci_verify=1
-    # shellcheck disable=SC2016
-    MG_OUT="$(printf '%s\n%s\n' "$_mg_all" "$_mg_runs" | jq -rs --argjson sup "$_mg_sup" '
-      def actions_run: (.details_url // "") | if type == "string" then (capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // "") else "" end;
-      .[0] as $all | .[1] as $raw_runs
-      | ($raw_runs | map(select(.name == "CI Status" and $sup[.id | tostring] and actions_run != "") | {key: actions_run, value: $sup[.id | tostring]}) | from_entries) as $by
-      | (reduce ($raw_runs[] | select(.name == "ci-status" and .app.slug == "github-actions" and .status == "completed" and .conclusion == "failure")) as $a
-          ($sup; ($a | actions_run) as $r | if $r != "" and $by[$r] then .[$a.id | tostring] = $by[$r] else . end)) as $fsup
-      | $raw_runs
-      | map(if $fsup[.id | tostring] then (. as $c | "/actions/runs/\($fsup[$c.id | tostring])/" as $u
-          | ($all | map(select(.name == $c.name and (.app.id // 0) == ($c.app.id // 0) and ((.details_url // "") | contains($u))))
-            | max_by(.id)) // ($c + {status: "in_progress", conclusion: null}))
-        else . end) as $runs
-      | [$runs[] | select(.status == "completed" and (.conclusion | IN("failure","timed_out","cancelled","action_required","startup_failure","stale")))] as $fr
-      | [$fr[] | .name] as $f
-      | [$runs[] | select(.status != "completed") | .name] as $p
-      | [$fr[] | {name, slug: (.app.slug // ""),
-          run: ((.details_url // "") | if type == "string" then (capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // "") else "" end)}] as $fi
-      | "\($f | join(", "))\u001f\($p | join(", "))\u001f\($f | tojson)\u001f\($fi | tojson)"')" ||
+    MG_OUT="$(printf '%s\n%s\n' "$_mg_all" "$_mg_runs" | jq -rs --arg mode supersede --argjson sup "$_mg_sup" -f "$_mg_policy")" ||
       _mg_unchecked "the check runs could not be judged"
     # A unit separator, not a tab: tab is IFS whitespace, so an empty first field would collapse:
     # https://www.gnu.org/software/bash/manual/html_node/Word-Splitting.html
@@ -950,11 +922,18 @@ merge_readiness::check() {
 
   # https://docs.github.com/rest/commits/statuses#get-the-combined-status-for-a-specific-reference
   _mg_join statuses _mg_api_pages "repos/$MG_REPO/commits/$_mg_sha/status" .statuses || _mg_unchecked "$MG_ERR"
+  local _mg_statuses="$MG_OUT"
+  _mg_rows="$(jq -c '[to_entries[] | {kind: "status", name: (.key | tostring), workflow: "", event: "", app: "", id: "",
+      status: "", conclusion: "", state: (.value.state // ""), started_at: "", completed_at: "",
+      created_at: (.value.created_at // "")}]' <<<"$_mg_statuses")" || _mg_unchecked "the commit statuses could not be read"
+  _mg_won="$(jq -c -f "$_mg_rule" <<<"$_mg_rows")" || _mg_unchecked "the commit statuses could not be read"
   # shellcheck disable=SC2016
-  MG_OUT="$(jq -r '
-    [.[] | select(.state | IN("failure","error")) | .context] as $f
-    | [.[] | select(.state == "pending") | .context] as $p
-    | "\($f | join(", "))\u001f\($p | join(", "))\u001f\($f | tojson)"' <<<"$MG_OUT")" ||
+  MG_OUT="$(printf '%s\n%s\n' "$_mg_statuses" "$_mg_won" | jq -rs '
+    .[0] as $s | .[1] as $v
+    | if ($v | length) != ($s | length) then error("the rollup rule left a status without a bucket") else . end
+    | [$v[] | select(.bucket | IN("fail","cancel")) | $s[.i].context] as $f
+    | [$v[] | select(.bucket == "pending") | $s[.i].context] as $p
+    | "\($f | join(", "))\u001f\($p | join(", "))\u001f\($f | tojson)"')" ||
     _mg_unchecked "the commit statuses could not be read"
   IFS=$'\x1f' read -r _mg_sfailed _mg_spending _mg_sfailed_json <<<"$MG_OUT"
   [[ -n "$_mg_sfailed" ]] && _mg_failed="${_mg_failed:+$_mg_failed, }$_mg_sfailed"

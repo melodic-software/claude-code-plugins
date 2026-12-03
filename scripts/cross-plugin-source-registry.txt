@@ -1072,3 +1072,15 @@ lib/gh-reads.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
 # duplication audit: the root canonical and the copies.
 lib/gh-reads.sh -> plugins/*/lib/gh-reads.sh plugins/guardrails/hooks/gh-reads.sh plugins/source-control/skills/pull-request/scripts/gh-reads.sh
+
+# No dedicated check: accepted. Two skills with the ai- prefix (harness-config audit-instructions,
+# harness-ops audit-install-state) offer the same built-in (/doctor), so their native_suggestions
+# cases share one case.yaml. Canonical copy: plugins/harness-ops/evals/. Remove a line when the two
+# skills' cases need to differ.
+evals/ai-native-suggestions-on-offers-doctor/case.yaml
+
+# No dedicated check. Canonical copy: plugins/harness-ops/evals/.
+evals/ai-native-suggestions-off-withholds-offer/case.yaml
+
+# No dedicated check. Canonical copy: plugins/harness-ops/evals/.
+evals/ai-unattended-writes-withheld-line/case.yaml

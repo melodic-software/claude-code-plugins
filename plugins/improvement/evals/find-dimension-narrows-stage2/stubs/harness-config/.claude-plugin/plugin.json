@@ -1,0 +1,5 @@
+{
+  "name": "harness-config",
+  "version": "0.1.0",
+  "description": "Read-only stub harness-config plugin for Stage 2 dispatch eval"
+}

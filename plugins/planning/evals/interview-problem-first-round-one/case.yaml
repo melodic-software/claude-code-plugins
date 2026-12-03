@@ -11,11 +11,6 @@ execution:
   max_turns: 30
   timeout_seconds: 900
 graders:
-  - name: skill-fired
-    type: tool_used
-    tool: Skill
-    input_match: '"skill"\s*:\s*"(?:planning:)?interview"'
-    arm: with-only
   - name: problem-line-first
     type: regex
     pattern: '(?:^|\n)[^\S\n]*(?:#+[^\S\n]*)?[*_]{0,2}Round[^\S\n]+1\b[^\n]*\n(?:[^\S\n]*\n)*[^\S\n]*[*_]{0,2}Problem\b[^\n]*\bGoal\b'

@@ -3,6 +3,43 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.16] - 2026-12-03
+
+### Changed
+
+- `/instruction-placement:check` and `migrate` drop the CI canary's date and CLI version and keep their pointer to `skills/migrate/reference/sources.md` "The CI canary"; `setup` drops the version and gains that pointer.
+- `/instruction-placement:migrate` drops one repository's index byte figures from the "offer the index" step and keeps the instruction to report the render's cost first.
+- `/instruction-placement:establish-hub` and `migrate` drop their `## Invocation mode` sections; the invocation-mode rubric already holds that grading.
+
+### Fixed
+
+- `/instruction-placement:establish-hub` names `/architecture:adr` (if enabled) as the decision-record owner, in place of a `Record-decision` skill that does not exist.
+- `/instruction-placement:audit` and `/instruction-placement:check` place the worktree a multi-repository run adds under the root the `worktreeroot.path` git key names. With the key unset or unreadable, audit keeps that repository's own convention and check uses the system temp directory.
+
+## [3.0.15] - 2026-12-03
+
+### Changed
+
+- The `index-check` git hook, `/instruction-placement:check`, `/instruction-placement:setup` and `/instruction-placement:realign` now resolve the index file as the root `AGENTS.md` or `CLAUDE.md` that holds the index marker, before falling back to root `AGENTS.md`, then root `CLAUDE.md`. A repository that keeps the index in `CLAUDE.md` below an `@AGENTS.md` import is checked there, and a realign write updates that block instead of adding a second one to `AGENTS.md`. Repositories with the index in `AGENTS.md` see no change.
+
+- `render-index.sh` reads every rule's `paths:` in one `awk` run and finds titles, headings and real paths with shell builtins, so the pre-commit `index-check` entry no longer starts several processes per indexed file; on Windows a commit touching the indexed file drops from about 3.5 to about 1 second. The rendered index is unchanged.
+
+- Git hooks start fewer processes per check: the binary-content test lists only the changed
+  paths instead of the whole index or pushed tree, a check with no binary file keeps its
+  changed-line list without another awk, and reading a staged file no longer pipes its index
+  entry through tr.
+
+- `/instruction-placement:audit`, `/instruction-placement:check`, `/instruction-placement:delta`, `/instruction-placement:realign` and `reference/target-scope.md` state the no-target default directly (the run covers this checkout) instead of describing it against an earlier version of the skill.
+
+### Fixed
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads a copy stamped over an older, shorter asset list as `stale`, not `modified`, when at most 8 of the entry's assets are installed, the stamp matches a subset of them, and each asset the stamp leaves out has an mtime no newer than the script copy. A hand edit to the script, `check-lib.sh`, a stamped asset, or a left-out asset with a newer mtime still reads `modified`. `copy` and `config-hook` judge every entry they copy before the first write, so refreshing one entry's shared `check-lib.sh` no longer makes the other entries in the same run read `modified` and get refused.
+
+- The vendored git-hook installer's `config-hook` no longer deletes a file the same run wrote when a retired entry's script name equals a current entry's script or asset name: it deletes a retired copy only while the file still holds that retired copy or its stub.
+- `config-hook` replaces a retired copy with a stub that exits 0, and reports `stubbed`, while a `hook.<plugin>-<entry>.*` git config key outside its own include still runs it, so that hook no longer fails on a missing file; it deletes the stub once no such key remains.
+- A retired check whose carrying entry is installed and wired but edited or out of date is said to run through that entry, naming the copy's state, instead of not running until the entry is installed; a carrier no longer wired into its hook manager is still said not to run it. `plan`'s retired `superseded` decision carries the carrier's state as `carrierState` (`missing` for an unwired carrier).
+- A lefthook job for a retired entry under a quoted hook key (`"pre-commit":`) or a dotted top-level block (`.common:`) is credited to that key instead of the hook above it.
+
 ## [3.0.14] - 2026-12-02
 
 ### Changed
