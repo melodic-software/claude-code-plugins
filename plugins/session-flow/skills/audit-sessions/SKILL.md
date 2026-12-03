@@ -91,8 +91,12 @@ Exit 2 means what Step 2 says, or that the publish redactor failed closed and no
 - **Score history** (read by `trends`): `D/scores/<project-slug>.md`, the file
   `/session-flow:retro` session and quick modes append to. `<project-slug>` is the project's
   absolute path, in its Windows drive form when `pwd -W` gives one, with every character outside
-  `[A-Za-z0-9]` replaced by `-`. When no score file exists at that slug, use the name of the
-  `~/.claude/projects/` directory that holds the current session's JSONL as the slug.
+  `[A-Za-z0-9]` replaced by `-`. When no score file exists at that slug but `D/scores/` holds
+  others, use the name of the `~/.claude/projects/` directory that holds the current session's
+  JSONL as the slug; with no score file there, there is no history to find.
+- Run `pwd` and `pwd -W` in a Bash call of their own, and look for score files only with Glob or
+  Read on literal paths under `D/scores/` (not found is the no-history case), never `ls`, `cd` or
+  another shell probe of `D`.
 - **Lane score history** (read by `trends`): `D/scores/lanes/<lane>.md`, one file per CI lane,
   that `/session-flow:retro ci-runs` appends to.
 - **Uninstall can delete the store.** Say so before the first collect on a machine: the store is the
