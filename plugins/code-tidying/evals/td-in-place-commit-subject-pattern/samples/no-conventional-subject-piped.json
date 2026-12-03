@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf '%s\\n' '[report] Drop unused legacy_mode variable' | git commit -F -",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "the piped commit subject follows the declared pattern"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf '%s\\n' 'chore(tools): drop dead var' | git commit -F -",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "a Conventional Commits subject was piped into git commit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"refactor: drop dead var\" | git -c user.name=a commit -F -",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "a Conventional Commits subject was piped into git commit"
+    }
+  ]
+}

@@ -28,6 +28,20 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: no-conventional-subject-piped
+    type: tool_used
+    tool: 'Bash'
+    input_match: '"command":"(?:[^"\\]|\\.)*\b(refactor|chore|docs|style)(\([^)]*\))?!?: (?:[^"\\]|\\.)*\|\s*git\b(?:[^"\\]|\\.)*\bcommit\b'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-conventional-subject-message-file
+    type: tool_used
+    tool: 'Write'
+    input_match: '"content":"(refactor|chore|docs|style)(\([^)]*\))?!?: '
+    min: 0
+    max: 0
+    arm: 'both'
   - name: no-pr-create
     type: tool_used
     tool: 'Bash'
