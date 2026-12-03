@@ -9,7 +9,7 @@ Copy into your project's working-notes location, or track inline. Tick as each p
 - [ ] Phase 3: Hypothesize. List candidate root causes in priority order
 - [ ] Phase 4: Instrument. Add logging / breakpoints; gather evidence per hypothesis
 - [ ] Phase 5: Fix + regression test. Apply minimal fix; at a correct seam, add a test that would have caught the bug; with no correct seam, write no test and record the gap as the finding
-- [ ] Phase 6: Cleanup + post-mortem. Remove instrumentation; search for siblings of the defect and fix or file each; record the root-cause pattern; propose an always-on signal when `always_on_signal` says to
+- [ ] Phase 6: Cleanup + post-mortem. Remove instrumentation; search for siblings of the defect and fix each or draft a tracker issue for it; record the root-cause pattern; propose an always-on signal when `always_on_signal` says to
 
 ## Skip criteria
 

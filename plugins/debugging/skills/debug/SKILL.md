@@ -17,8 +17,8 @@ metadata:
 Arguments: `$ARGUMENTS`
 
 `--unattended`, anywhere in the arguments, is not part of the observation: it is the caller declaring that nobody is
-present, which governs the `/debug` offer under "Routing" and the access requests of the Phase 1 surface pass. Take it
-out before reading the rest. It is the one flag: any other `--` token is part of the observation, such as a CLI option
+present, which governs the `/debug` offer under "Routing", the access requests of the Phase 1 surface pass, and the
+tracker drafts of Phase 6, which are reported and never filed. Take it out before reading the rest. It is the one flag: any other `--` token is part of the observation, such as a CLI option
 that fails.
 
 | Action | Selected by | What runs |
@@ -308,6 +308,12 @@ Diff the tree against the session's starting point before committing: any guard,
 
 The run is not done until every line below holds. They fall into three groups.
 
+**Tracker findings are drafted, not filed.** A tracker write changes shared state outside this
+run, so where a line below sends a finding to the issue tracker, write it in the post-mortem as a
+ready-to-file issue draft (a title and a body). File it only when the user says to, or when the
+caller's instructions allow filing. Under `--unattended`, report each draft in the output and
+file nothing, whatever the caller allows.
+
 **Remove what the run added.**
 
 - No temporary log line is left. Cleanup finds only what it can search for, so Phase 4 writes each
@@ -322,9 +328,10 @@ The run is not done until every line below holds. They fall into three groups.
   copy the loop found leaves the others to fail later. A match is a sibling when an input that
   code path should accept fails there for the same reason. Fix each sibling in this change, with
   a regression test where a correct seam exists, before the proof steps below, so they cover it.
-  File it with your issue tracker instead when fixing it needs a module, owner or seam this change
-  does not touch, since that fix needs its own review. Name the search and each sibling in the
-  record, so a reader can tell "searched, none found" from "never searched".
+  Draft a tracker issue for it instead, under the drafting rule above, when fixing it needs a
+  module, owner or seam this change does not touch, since that fix needs its own review. Name the
+  search and each sibling in the record, so a reader can tell "searched, none found" from "never
+  searched".
 - The Phase 1 loop, run again, no longer reproduces the failure.
 - The regression test passes, or the missing correct seam is written up as an architecture finding.
 - The user report and the PR description each carry two redacted runs of the Phase 1 loop: the red one from before the fix and the green one from after it. When no red run exists (say the loop was built only after a hotfix), the report records that gap and the evidence used in its place
@@ -370,10 +377,10 @@ two modules coupled in a way neither shows, callers tangled together, or no seam
 reach the bug), write a recommendation:
 
 - State its `Basis:`, `verified` with the `file:line` or loop output it rests on, or `judgment` (only when it is not consequential: cross-repo, shared infrastructure, irreversible, or security). A consequential one is grounded in its consumers first; one that cannot be settled is withheld and filed as an open question naming the evidence that would settle it. Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#grounding-bar)
-- File it with your issue tracker as an architectural finding
+- Draft it as a tracker issue for an architectural finding, under the drafting rule at the start of Phase 6
 - If your environment has an architecture-audit agent or a module-deepening review, suggest a focused audit of the affected module
 
-If the answer is a check (a lint or analyzer rule, a test, a hook) that would have caught the mistake deterministically, name its owner instead of leaving it as a note. A repo or policy mistake (a banned API, a wrong file location, a review-standard violation) goes to `/corrections:codify "<the mistake>"` (if enabled), which counts the mistake and proposes a check proven against the old code. A mistake in how the agent worked during the session goes to `/session-flow:retro` (if enabled), which decides when a check is worth proposing. When neither route applies or its plugin is not enabled, file it with your issue tracker as its own prevention finding. Propose the check; do not build it here.
+If the answer is a check (a lint or analyzer rule, a test, a hook) that would have caught the mistake deterministically, name its owner instead of leaving it as a note. A repo or policy mistake (a banned API, a wrong file location, a review-standard violation) goes to `/corrections:codify "<the mistake>"` (if enabled), which counts the mistake and proposes a check proven against the old code. A mistake in how the agent worked during the session goes to `/session-flow:retro` (if enabled), which decides when a check is worth proposing. When neither route applies or its plugin is not enabled, draft it as a tracker issue for its own prevention finding, under the drafting rule at the start of Phase 6. Propose the check; do not build it here.
 
 **Optional view.** After the post-mortem is written, offer an interactive view of it (the hypotheses with their verdicts and evidence, a tick for each the reader would re-open, a copy-out of the challenge). The page is never written beside the post-mortem, which stays the record. Build it only with `${CLAUDE_PLUGIN_ROOT}/scripts/build-view.mjs`, never hand-written; the medium resolver decides the destination, with this plugin's `medium` option `${user_config.medium}` as its `--option`, or `""` when that reads empty or as an unsubstituted placeholder (read the value from this text; never put a `${user_config.*}` string in a shell command), and its report and notice lines are printed as they stand. Procedure and data shape: [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
 
