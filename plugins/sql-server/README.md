@@ -426,8 +426,7 @@ that procedure, which already lets the login do the same through any `write` or 
 It also never reads objects that already exist in the target database and reach another one: a view
 or synonym over another database's table, or a trigger or procedure that writes one. A write through
 them can fire triggers in that other database, which the check does not read either. The static
-rule covers the script's own text only, and reads one level of stand-in: a chained common table
-expression or a derived table over another database's table still passes it.
+rule covers the script's own text only.
 
 **Outcomes.** A refusal before the first batch is sent changes nothing (`script-refused`,
 `scripts-not-opted-in`, a token code, or `refused` for the module check and the linked-server
@@ -468,21 +467,28 @@ from the text that runs), a script over `scripts.maxBytes`, `GO` with a count, s
 strict lexer cannot read, four-part names, `OPENROWSET`, `OPENQUERY` and `OPENDATASOURCE`, the
 external REST procedure, `EXECUTE` of a system or extended procedure or of a name in a variable, a
 synonym for one, a call to a procedure named with a database part (`db.dbo.p` or `db..p`, the
-target database's own name included), a write or DDL on a table named with a database part (the
-table `INSERT`, `UPDATE`, `DELETE`, `MERGE`, any `INTO`, `TRUNCATE TABLE`, `BULK INSERT`, `CREATE`,
-`ALTER` or `DROP TABLE` or `UPDATE STATISTICS` names, or an `INDEX`, `STATISTICS` or `TRIGGER`
-statement names after `ON`, in each item of a `DROP INDEX` list and in `FULLTEXT INDEX` too; an alias, common table expression or exposed name of such a name in
-the same statement counts, and after `FOR SYSTEM_TIME` every `UPDATE` or `DELETE` target of that
-statement does; a statement ends at a semicolon or a top-level `INSERT`, `UPDATE`, `DELETE` or
-`MERGE` that starts one), a synonym, view or inline table-valued function over one (a view inside
-`CREATE SCHEMA` included; any name of three or more
-parts counts, the target database's own name and a `schema.table.column` reference included),
+target database's own name included), a write or DDL on an object named with a database part (the
+object `INSERT`, `UPDATE`, `DELETE`, `MERGE`, any `INTO`, `TRUNCATE TABLE`, `BULK INSERT`, `CREATE`,
+`ALTER` or `DROP` of a `TABLE`, `EXTERNAL TABLE`, `SEQUENCE` or `QUEUE`, `UPDATE STATISTICS`,
+`RECEIVE ... FROM` or `DBCC CHECKIDENT` names, or an `INDEX`, `STATISTICS` or `TRIGGER` statement
+names after `ON`, in each item of a `DROP INDEX` list and in `FULLTEXT INDEX` too), a sequence value
+drawn from one (`NEXT VALUE FOR`, which no rollback returns), a write through a stand-in for one (a
+common table expression over one or over another such expression, and for `UPDATE` or `DELETE` the
+alias of one, of such an expression or of a derived table over either, or the exposed name of one
+written with no alias, in the target's own query scope; a subquery, derived table or common table
+expression body is its own scope, and a statement ends at a semicolon, a top-level `INSERT`,
+`UPDATE`, `DELETE` or `MERGE` that starts one, or a top-level `SELECT`, `DECLARE`, `PRINT`, `IF`,
+`EXEC`, `RETURN` or `RAISERROR` after an `UPDATE` or `DELETE`), a synonym, view or inline
+table-valued function over one (a view inside `CREATE SCHEMA` included; any table source of three
+or more parts counts, the target database's own name and a method called on a column in a `FROM`
+or `APPLY` entry included),
 statements that cannot run in a transaction (`BACKUP`, `RESTORE`, `RECONFIGURE`,
 database DDL), `USE`, dynamic SQL, `WHILE` and `GOTO`, `BEGIN DISTRIBUTED TRANSACTION`, a `COMMIT`
 beyond the script's `BEGIN TRAN` count, transaction control in a module body, `SET
 IMPLICIT_TRANSACTIONS ON` and `SET ANSI_DEFAULTS ON`, `EXECUTE AS LOGIN` or `USER` and `SETUSER`
 outside a module body, `SHUTDOWN`, `KILL`, `BULK INSERT`, external data sources, tables and file
-formats, and DBCC commands outside a read-and-check list or with the `CLEAR` or `REPAIR_` options.
+formats, and DBCC commands outside a read-and-check list, with the `CLEAR` or `REPAIR_` options, or
+`CHECKIDENT` of a variable.
 
 In a batch, after its first `COMMIT` or `ROLLBACK` outside a module body, a statement may only be
 `RAISERROR`, `THROW`, `PRINT`, `COMMIT` or `ROLLBACK` until the batch ends. Around those the server
