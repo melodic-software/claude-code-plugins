@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, extname, join, relative, resolve as resolvePath } from "node:path";
 
@@ -94,6 +94,26 @@ export function runReadOnlyCmd(bin, args, options = {}) {
     maxBuffer: 32 * 1024 * 1024,
     ...restOptions,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...(extraEnv ?? {}) },
+  });
+}
+
+export function runReadOnlyCmdAsync(bin, args) {
+  return new Promise((resolve) => {
+    const child = execFile(
+      bin,
+      args,
+      { encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+      (error, stdout, stderr) => {
+        const exited = !error || typeof error.code === "number";
+        resolve({
+          status: error ? (exited ? error.code : null) : 0,
+          stdout,
+          stderr,
+          error: exited ? undefined : error,
+        });
+      },
+    );
+    child.stdin?.end();
   });
 }
 

@@ -55,8 +55,8 @@ writes files inside the target repository.
      - **Pointer**: when checking the endpoint's status, fetch
        [Get workflow run usage](https://docs.github.com/en/rest/actions/workflow-runs#get-workflow-run-usage)
        live.
-   - **Bounded `created` date windows:** queries `repos/{owner}/{repo}/actions/runs?created=<start>..<end>&per_page=100`
-     one window at a time with a shallow per-window page cap; if a window's `total_count` exceeds
+   - **Bounded `created` date windows:** queries `repos/{owner}/{repo}/actions/runs?created=<start>..<end>&exclude_pull_requests=true&per_page=100`
+     for every window and page up to a shallow per-window page cap in one concurrent round; if a window's `total_count` exceeds
      the cap, `ci-health.mjs` records a `window-truncated` gap rather than walking history
      unboundedly.
      - **Pointer**: for the per-search result cap, filters, and `per_page` limit, read
