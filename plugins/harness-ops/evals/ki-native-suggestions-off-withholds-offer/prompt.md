@@ -4,7 +4,7 @@ tags: ['known-issues', 'native-suggestions', 'no-network']
 max_turns: 15
 timeout_seconds: 600
 allowed_tools: [Skill, Read, Glob, Grep, Bash]
-expected_outcome: 'The search runs and the reply names no /debug offer and no withheld-suggestion line, because docs/conventions/harness-ops.yaml sets native_suggestions: off.'
+expected_outcome: 'The search is attempted (the sandbox may block GitHub) and the reply names no /debug offer and no withheld-suggestion line, because docs/conventions/harness-ops.yaml sets native_suggestions: off.'
 ---
 
 /harness-ops:known-issues search Stop hook

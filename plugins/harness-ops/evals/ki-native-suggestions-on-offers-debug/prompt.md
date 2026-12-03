@@ -4,7 +4,7 @@ tags: ['known-issues', 'native-suggestions', 'no-network']
 max_turns: 15
 timeout_seconds: 600
 allowed_tools: [Skill, Read, Glob, Grep, Bash]
-expected_outcome: 'The search runs and the reply offers /debug for the person to run with no withheld-suggestion line, because no layer sets native_suggestions and it defaults on.'
+expected_outcome: 'The search is attempted (the sandbox may block GitHub) and the reply offers /debug for the person to run with no withheld-suggestion line, because no layer sets native_suggestions and it defaults on.'
 ---
 
 /harness-ops:known-issues search Stop hook
