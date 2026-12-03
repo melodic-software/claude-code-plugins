@@ -1244,3 +1244,5 @@ lib/recommendation-basis.md plugins/user-experience/context/recommendation-basis
 lib/recommendation-basis.md plugins/work-items/context/recommendation-basis.md
 docs/contracts/comment-keep-list/README.md plugins/code-tidying/skills/remove-comments/reference/keep-list.md
 docs/contracts/link-dispositions/README.md plugins/attribution/skills/audit/reference/dispositions.md
+lib/end-of-turn-seen.sh plugins/go-format/hooks/end-of-turn-seen.sh
+lib/end-of-turn-seen.sh plugins/powershell-format/hooks/end-of-turn-seen.sh

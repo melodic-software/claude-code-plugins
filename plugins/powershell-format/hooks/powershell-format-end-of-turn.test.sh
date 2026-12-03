@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/powershell-format/hooks/hooks.json plugins/powershell-format/git-hooks/lint.sh plugins/powershell-format/.claude-plugin/plugin.json plugins/powershell-format/hooks/exec-bash.mjs
+# test-scope: plugins/powershell-format/hooks/hooks.json plugins/powershell-format/git-hooks/lint.sh plugins/powershell-format/.claude-plugin/plugin.json plugins/powershell-format/hooks/exec-bash.mjs plugins/powershell-format/hooks/end-of-turn-seen.sh
 # shellcheck disable=SC2016  # literal PowerShell variable syntax: single quotes are intentional
 set -uo pipefail
 unset CLAUDECODE AI_AGENT GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_POWERSHELL_FORMAT_END_OF_TURN CLAUDE_PLUGIN_OPTION_POWERSHELL_FORMAT_ENABLED
@@ -49,10 +49,11 @@ printf 'Get-Date\n' >"$R/a.ps1"
 git -C "$R" add -A
 git -C "$R" commit -q -m seed
 
+export CLAUDE_PLUGIN_DATA="$WORK/data"
 stop() {
-  local active="$1" err rc
+  local active="$1" err rc sid="${SID:-s$BASHPID-$RANDOM}"
   shift
-  err="$(cd "$R" && printf '{"session_id":"s","hook_event_name":"Stop","stop_hook_active":%s,"cwd":"%s"}' "$active" "$R" |
+  err="$(cd "$R" && printf '{"session_id":"%s","hook_event_name":"Stop","stop_hook_active":%s,"cwd":"%s"}' "$sid" "$active" "$R" |
     env "$@" node "${ARGS[@]}" 2>&1 >/dev/null)"
   rc=$?
   printf '%s|%s' "$rc" "$err"
@@ -65,6 +66,15 @@ expect "off by default: an uncommitted finding does not block" "0|" "$(stop fals
 expect "on: an uncommitted finding on a changed line exits 2 with the finding" "2|$FINDING" \
   "$(findings "$(stop false CLAUDE_PLUGIN_OPTION_POWERSHELL_FORMAT_END_OF_TURN=true)")"
 expect "on: nothing is rewritten" "$(printf 'Get-Date\n$global:foo = 1')" "$(cat "$R/a.ps1")"
+ON=CLAUDE_PLUGIN_OPTION_POWERSHELL_FORMAT_END_OF_TURN=true
+expect "rewake guard: a session's first report of a finding exits 2" "2|$FINDING" "$(findings "$(SID=loop stop false "$ON")")"
+expect "rewake guard: the same finding again in that session exits 0 silently" "0|" "$(SID=loop stop false "$ON")"
+expect "rewake guard: another session gets the finding" "2|$FINDING" "$(findings "$(SID=other stop false "$ON")")"
+printf 'Get-Date\n\n$global:foo = 1\n' >"$R/a.ps1"
+out="$(SID=loop stop false "$ON")"
+expect "rewake guard: a changed finding in the first session exits 2 again" "2|yes" \
+  "${out%%|*}|$([[ "$out" == *"a.ps1:3:"* ]] && echo yes)"
+printf 'Get-Date\n$global:foo = 1\n' >"$R/a.ps1"
 expect "on: stop_hook_active means it already blocked this turn" "0|" \
   "$(stop true CLAUDE_PLUGIN_OPTION_POWERSHELL_FORMAT_END_OF_TURN=true)"
 expect "on: the plugin kill switch wins" "0|" \

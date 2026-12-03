@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/go-format/hooks/hooks.json plugins/go-format/git-hooks/format.sh plugins/go-format/git-hooks/adapters.sh plugins/go-format/.claude-plugin/plugin.json
+# test-scope: plugins/go-format/hooks/hooks.json plugins/go-format/git-hooks/format.sh plugins/go-format/git-hooks/adapters.sh plugins/go-format/.claude-plugin/plugin.json plugins/go-format/hooks/end-of-turn-seen.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN CLAUDE_PLUGIN_OPTION_GO_FORMAT_ENABLED
 
@@ -42,10 +42,11 @@ printf 'package seed\n' >"$R/a.go"
 git -C "$R" add -A
 git -C "$R" commit -q -m seed
 
+export CLAUDE_PLUGIN_DATA="$WORK/data"
 stop() {
-  local active="$1" err rc
+  local active="$1" err rc sid="${SID:-s$BASHPID-$RANDOM}"
   shift
-  err="$(cd "$R" && printf '{"session_id":"s","hook_event_name":"Stop","stop_hook_active":%s,"cwd":"%s"}' "$active" "$R" |
+  err="$(cd "$R" && printf '{"session_id":"%s","hook_event_name":"Stop","stop_hook_active":%s,"cwd":"%s"}' "$sid" "$active" "$R" |
     env "$@" node "${ARGS[@]}" 2>&1 >/dev/null)"
   rc=$?
   printf '%s|%s' "$rc" "$err"
@@ -60,6 +61,15 @@ expect "off by default: an uncommitted unparsable file does not block" "0|" "$(s
 expect "on: an uncommitted unparsable file exits 2 with its line" "2|$FINDING" \
   "$(findings "$(stop false CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true)")"
 expect "on: nothing is rewritten" "$BROKEN" "$(cat "$R/a.go")"
+ON=CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true
+expect "rewake guard: a session's first report of a finding exits 2" "2|$FINDING" "$(findings "$(SID=loop stop false "$ON")")"
+expect "rewake guard: the same finding again in that session exits 0 silently" "0|" "$(SID=loop stop false "$ON")"
+expect "rewake guard: another session gets the finding" "2|$FINDING" "$(findings "$(SID=other stop false "$ON")")"
+printf 'package main\n\n\nfunc main() {\n\tprintln("hi"\n}\n' >"$R/a.go"
+out="$(SID=loop stop false "$ON")"
+expect "rewake guard: a changed finding in the first session exits 2 again" "2|yes" \
+  "${out%%|*}|$([[ "$out" == *"a.go:6:"* ]] && echo yes)"
+printf '%s\n' "$BROKEN" >"$R/a.go"
 expect "on: stop_hook_active means it already blocked this turn" "0|" \
   "$(stop true CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true)"
 expect "on: the plugin kill switch wins" "0|" \

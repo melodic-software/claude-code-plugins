@@ -408,7 +408,11 @@ decision of 2026-12-03,
   `pre-commit` hook runs the same lint (markdown-format's `format` entry carries its lint), so a
   turn end starts no process for them.
 - **Background:** go-format's and powershell-format's end-of-turn rows run with `asyncRewake`: a
-  finding still exits 2 and wakes Claude. go-format checks only `format` at pre-commit, and
+  finding still exits 2 and wakes Claude, once per distinct set of findings in a session: the
+  hooks docs do not say whether a rewake turn carries `stop_hook_active`, so each script records
+  a hash of the findings it last reported per session (`lib/end-of-turn-seen.sh`, in
+  `CLAUDE_PLUGIN_DATA` or else the git dir) and exits 0 on a repeat, so a finding Claude cannot
+  fix does not wake it at every turn end. go-format checks only `format` at pre-commit, and
   powershell-format's whole-file analysis exceeds the 3 s git-hook budget, so these rows stay.
   disk-hygiene's guard-launch monitor, plugin-diagnostics' hook-failure audit and toolchain's
   `advisory` result gate run with `async: true`.

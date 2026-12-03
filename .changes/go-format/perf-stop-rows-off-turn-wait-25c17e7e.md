@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- The end-of-turn Stop row runs in the background (`asyncRewake`), so a turn end no longer waits for it. With `go_format_end_of_turn` on, a file `goimports` cannot parse still exits 2 and wakes Claude with the parse error. A headless `claude -p` run ends before the background check reports; the git pre-commit entry still checks at commit ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+- The end-of-turn Stop row runs in the background (`asyncRewake`), so a turn end no longer waits for it. With `go_format_end_of_turn` on, a file `goimports` cannot parse still exits 2 and wakes Claude with the parse error, once per distinct set of findings in a session: a repeat of the findings it last reported exits 0, so an error Claude cannot fix does not wake it at every turn end. The record is a hash per session under the plugin data directory, or the repository's git directory when that is unset. A headless `claude -p` run ends before the background check reports; the git pre-commit entry still checks at commit ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).

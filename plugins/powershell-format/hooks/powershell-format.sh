@@ -20,5 +20,8 @@ while IFS= read -r line; do
   esac
 done <<<"$err"
 [[ -n "${report//[[:space:]]/}" ]] || exit 0
+# shellcheck source=end-of-turn-seen.sh
+source "$HOOK_DIR/end-of-turn-seen.sh"
+eot_seen_before powershell-format "$INPUT" "$report" && exit 0
 printf '%s' "$report" >&2
 exit 2
