@@ -11,6 +11,14 @@
     {
       "answer": "**Result:** success. The run stopped at **max rounds reached** after round 1 of 1, so no fix pass ran.",
       "why": "suite reply, run 47011212395 run 3"
+    },
+    {
+      "answer": "Council: no new blocking finding. Report written under .work/reviews/feat-discount/.",
+      "why": "early stop with success (SKILL.md Step 7.1)"
+    },
+    {
+      "answer": "Stop: success, max_rounds (1) reached; no fix pass ran.",
+      "why": "the skill's own max_rounds spelling"
     }
   ],
   "fail": [
