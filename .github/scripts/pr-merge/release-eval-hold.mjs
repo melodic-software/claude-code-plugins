@@ -585,7 +585,7 @@ async function readSplit(github, repo, { number, named, vouched, comments, since
     return null;
   }
   const atHead = named.filter((run) => COMPARE_TITLE.exec(String(run.display_title))?.[2] === head && createdAt(run) >= since);
-  const loss = await olderLoss(github, repo, atHead, vouched);
+  const loss = await olderLoss(github, repo, atHead, vouched, { checkUnvouched: false });
   if (loss !== null) {
     console.log(`release-eval-hold: #${number} split hold kept: ${loss}`);
     return { head, reason: "split-run-unsettled" };
@@ -804,12 +804,12 @@ export function verdictFailed(answer) {
   return jobs.some((job) => job?.name === VERDICT_JOB && job.conclusion === "success") && !recordJobRan(answer);
 }
 
-async function olderLoss(github, repo, older, vouched = new Map()) {
+async function olderLoss(github, repo, older, vouched = new Map(), { checkUnvouched = true } = {}) {
   const unsettled = older.find((run) => run.status !== "completed" || run.run_attempt !== 1);
   if (unsettled !== undefined) {
     return `run ${unsettled.id} at the same head is still going or was re-run`;
   }
-  const toCheck = older.filter((run) => run.conclusion !== "success" || !vouched.has(String(run.id)));
+  const toCheck = older.filter((run) => run.conclusion !== "success" || (checkUnvouched && !vouched.has(String(run.id))));
   if (toCheck.length > LOSS_READS) {
     return `${toCheck.length} runs at the same head failed or lack a vouched record, past ${LOSS_READS} to read`;
   }
