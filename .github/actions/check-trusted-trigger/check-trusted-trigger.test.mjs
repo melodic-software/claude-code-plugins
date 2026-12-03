@@ -3894,6 +3894,23 @@ for (const { kind, routes, check, refused, recorderId, recorderRoute } of chainK
     });
   }
 
+  for (const [label, actor] of [
+    ["an unlisted human", STRANGER],
+    ["another App", fixture("api-run-reconciler-schedule.json").triggering_actor],
+  ]) {
+    test(`chained re-run: a ${kind} recording run re-run by ${label} does not vouch, even with a valid reconciler record`, async () => {
+      const github = fakeGitHub(routes());
+      const attemptRoute = `GET /repos/${REPOSITORY}/actions/runs/${recorderId}/attempts/2`;
+      for (const route of [recorderRoute, attemptRoute]) {
+        github.routes[route] = { ...github.routes[route], triggering_actor: actor };
+      }
+      assert.deepEqual(await check(github, fakeSleep()), refused);
+      assert.ok(github.calls.includes(attemptRoute), "the recording run's attempt is read for its re-runner");
+      assert.ok(!github.calls.includes(artifactsByName(chainRecordName(recorderId))), "a non-bot re-runner stops before the reconciler record is listed");
+      assert.ok(!github.calls.includes(chainReconcilerRoute));
+    });
+  }
+
   test(`chained re-run: a ${kind} recording run re-run by github-actions[bot] at attempt 4, past the reconciler's cap of 3, does not vouch`, async () => {
     const github = fakeGitHub(routes());
     github.routes[recorderRoute] = { ...github.routes[recorderRoute], run_attempt: 4 };
