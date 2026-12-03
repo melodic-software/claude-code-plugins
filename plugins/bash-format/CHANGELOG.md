@@ -3,6 +3,18 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.7] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+- The pre-commit `lint` entry counts the files ShellCheck follows from a script's `source` lines
+  and `# shellcheck source=` directives toward the 2,000-line limit, so a short script that
+  sources a large library is linted with `--extended-analysis=false` at commit and with dataflow
+  analysis in `lint-full`, and lanes are balanced by that count. A script sourcing a 2,867-line
+  hook library no longer takes ShellCheck's dataflow pass over 4,900 lines at commit.
+
 ## [4.0.6] - 2026-12-03
 
 ### Changed
