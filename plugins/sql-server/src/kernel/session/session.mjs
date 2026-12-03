@@ -55,8 +55,9 @@ export function guardBatch(lockTimeoutMs, { deadlockPriority = DEADLOCK_PRIORITY
     `IF ORIGINAL_LOGIN() <> SUSER_SNAME() THROW ${IDENTITY_DRIFT}, N'the connection is not signed in as its own login', 1;`,
   ];
   if (expect !== undefined) {
-    const edition = expect.engineEdition === undefined ? '' : ` OR CAST(SERVERPROPERTY('EngineEdition') AS int) <> ${Number(expect.engineEdition)}`;
-    lines.push(`IF @@SERVERNAME <> ${nString(expect.serverName)}${edition} THROW ${EXPECT_MISMATCH}, N'the server is not the one expect names', 1;`);
+    // NULL <> x is UNKNOWN and would skip the THROW; the sentinels never equal a valid expect value.
+    const edition = expect.engineEdition === undefined ? '' : ` OR ISNULL(CAST(SERVERPROPERTY('EngineEdition') AS int), -1) <> ${Number(expect.engineEdition)}`;
+    lines.push(`IF ISNULL(@@SERVERNAME, N'') <> ${nString(expect.serverName)}${edition} THROW ${EXPECT_MISMATCH}, N'the server is not the one expect names', 1;`);
   }
   lines.push("SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS engineEdition;");
   return lines.join('\n');
