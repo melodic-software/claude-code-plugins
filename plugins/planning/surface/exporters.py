@@ -9,7 +9,8 @@ Each exporter reads only questions.json and responses.json from a data dir and r
                  it refuses a gap line the gate would read as malformed, and writes
                  `- gap | Q<a>-Q<b> | never assigned` for ids nothing held (never_assigned);
                  it writes the ledger's `## Problems` above the register, then after
-                 the deferred questions its `## Self-answered facts`, `## Assumption sweep`,
+                 the deferred questions its `## Owner session` (moved there from the top, where
+                 round.py init writes it), `## Self-answered facts`, `## Assumption sweep`,
                  `## Glossary lookup`, `## ADR outcomes`, `## Round counts` and
                  `## Reopened answers`, each present one (carried_section)
   sync_ledger    a ledger's text with only its register rows and gap lines replaced by the
@@ -1032,6 +1033,7 @@ def export_ledger(d, text=None, where="the ledger"):
 
 
 CARRIED = (
+    "owner session",
     "self-answered facts",
     "assumption sweep",
     "glossary lookup",
