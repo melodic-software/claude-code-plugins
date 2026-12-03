@@ -153,6 +153,17 @@ describe('script_dry_run and script_commit', () => {
     assert.equal(s.script.batches.length, 2, 'only the dry run sent batches');
   });
 
+  it('a commit refused for its client or for no audit sink leaves the token unspent', async () => {
+    const clock = createFakeClock();
+    const s = scriptStack({ clock });
+    const listed = scriptStack({ clock, environments: { alpha: { ...SCRIPTS_ON, acceptedClients: ['listed-client'] } } });
+    const unaudited = scriptStack({ clock, audit: null, environments: { alpha: { ...SCRIPTS_ON, local: false } } });
+    const dry = await result(s, 'script_dry_run', at());
+    assert.equal((await result(listed, 'script_commit', at({ token: dry.data.token }))).data.code, 'client-not-accepted');
+    assert.equal((await result(unaudited, 'script_commit', at({ token: dry.data.token }))).data.code, 'audit-unavailable');
+    assert.equal((await result(s, 'script_commit', at({ token: dry.data.token }))).data.outcome, 'committed');
+  });
+
   it('a commit that fails after it started leaves the token consumed', async () => {
     let fail = false;
     const s = scriptStack({ onBatch: (text, server) => (fail ? Object.assign(new Error('Invalid column name.'), { kind: 'server', number: 207 }) : void (server.records += 3)) });

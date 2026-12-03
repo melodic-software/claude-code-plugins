@@ -766,7 +766,8 @@ function readNameList(tokens, i) {
  * The name parts of every object a batch writes, changes by DDL or aliases by synonym: the name
  * after INSERT, UPDATE, DELETE or MERGE (past TOP and an optional FROM, INTO or STATISTICS), after
  * any INTO, the names after CREATE, ALTER, DROP [IF EXISTS] or TRUNCATE TABLE, the table after the
- * ON that follows INDEX, STATISTICS or TRIGGER and their names, and the name after FOR in CREATE
+ * ON that follows INDEX, STATISTICS or TRIGGER [IF EXISTS] and their names (or follows INDEX
+ * directly, as in FULLTEXT INDEX), each table of a DROP INDEX list, and the name after FOR in CREATE
  * SYNONYM. BULK INSERT is read as INSERT. `binds` marks an UPDATE or DELETE target, which binds to
  * the FROM entry it names by exposed name.
  * @param {Token[]} tokens
@@ -782,8 +783,16 @@ function writeTargets(tokens) {
       const j = isWord(tokens[i + 1], 'IF') && isWord(tokens[i + 2], 'EXISTS') ? i + 3 : i + 1;
       for (const parts of readNameList(tokens, j).names) add(parts);
     } else if (isWord(tokens[i], 'INDEX', 'STATISTICS', 'TRIGGER')) {
-      const { next } = readNameList(tokens, i + 1);
-      if (isWord(tokens[next], 'ON')) add(readName(tokens, next + 1));
+      let j = isWord(tokens[i + 1], 'IF') && isWord(tokens[i + 2], 'EXISTS') ? i + 3 : i + 1;
+      for (;;) {
+        const on = isWord(tokens[j], 'ON') ? j : readNameList(tokens, j).next;
+        if (!isWord(tokens[on], 'ON')) break;
+        const { parts, next } = readNameAt(tokens, on + 1);
+        add(parts);
+        const after = isWord(tokens[next], 'WITH') && isPunct(tokens[next + 1], '(') ? groupEnd(tokens, next + 1) : next;
+        if (!isPunct(tokens[after], ',')) break;
+        j = after + 1;
+      }
     } else if (isWord(tokens[i], ...DML_WORDS)) {
       let j = skipTop(tokens, i + 1);
       if (isWord(tokens[j], 'FROM', 'INTO', 'STATISTICS')) j += 1;

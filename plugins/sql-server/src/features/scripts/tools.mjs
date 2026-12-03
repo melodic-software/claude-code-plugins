@@ -59,15 +59,18 @@ function acceptClient({ environment, acceptedClients }, client) {
   throw new ToolInputError(`environment ${environment} takes scripts only from the clients its acceptedClients lists`, { code: 'client-not-accepted', environment });
 }
 
+/** Refuses an environment that is not local and has no audit sink. */
+function requireAudit(binding, audit) {
+  if (audit !== undefined || binding.local) return;
+  throw new ToolInputError(`environment ${binding.environment} does not declare local true, so its scripts need an audit directory (audit.dir), and the config names none`, {
+    code: 'audit-unavailable',
+    environment: binding.environment,
+  });
+}
+
 /** Opens the pending record before anything is sent; a sink that cannot record refuses the run. */
 async function openRecord(binding, audit, fields) {
-  if (audit === undefined) {
-    if (binding.local) return undefined;
-    throw new ToolInputError(`environment ${binding.environment} does not declare local true, so its scripts need an audit directory (audit.dir), and the config names none`, {
-      code: 'audit-unavailable',
-      environment: binding.environment,
-    });
-  }
+  if (audit === undefined) return undefined;
   try {
     return (await audit.pending(fields)).id;
   } catch (error) {
@@ -98,9 +101,10 @@ async function closeRecord(audit, pendingId, fields) {
  */
 async function runCall({ binding, database, args, client, audit }, tool, body) {
   const settings = scriptSettings(binding);
+  acceptClient(binding, client);
+  requireAudit(binding, audit);
   const redeemed = await body.redeem?.();
   const prepared = checked(binding, args.scriptText, settings);
-  acceptClient(binding, client);
   const echo = { environment: binding.environment, database, limits: { ...settings.limits }, maxBytes: settings.maxBytes };
   const pendingId = await openRecord(binding, audit, {
     callId: randomUUID(),

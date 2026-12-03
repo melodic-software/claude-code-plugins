@@ -471,7 +471,7 @@ synonym for one, a call to a procedure named with a database part (`db.dbo.p` or
 target database's own name included), a write or DDL on a table named with a database part (the
 table `INSERT`, `UPDATE`, `DELETE`, `MERGE`, any `INTO`, `TRUNCATE TABLE`, `BULK INSERT`, `CREATE`,
 `ALTER` or `DROP TABLE` or `UPDATE STATISTICS` names, or an `INDEX`, `STATISTICS` or `TRIGGER`
-statement names after `ON`; an alias, common table expression or exposed name of such a name in
+statement names after `ON`, in each item of a `DROP INDEX` list and in `FULLTEXT INDEX` too; an alias, common table expression or exposed name of such a name in
 the same statement counts, and after `FOR SYSTEM_TIME` every `UPDATE` or `DELETE` target of that
 statement does; a statement ends at a semicolon or a top-level `INSERT`, `UPDATE`, `DELETE` or
 `MERGE` that starts one), a synonym, view or inline table-valued function over one (a view inside
