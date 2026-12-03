@@ -1,4 +1,5 @@
 import {
+  ENCRYPT,
   PREVIEW_TOKEN_LIFETIME_MS,
   SCRIPT_BATCH_TIMEOUT_MS,
   SCRIPT_LOCK_TIMEOUT_MS,
@@ -36,7 +37,6 @@ const BY_DEFAULT = widening('widening-default');
 const AUTH = widening('auth-changed');
 const ENDPOINT = widening('endpoint-changed');
 const READ_MODE = widening('read-mode-changed');
-const READ_VALIDATE = widening('read-validate-changed');
 
 /** @returns {DirectionRule} An object row that is one Change when it is present on only one side. */
 const block = (added, removed) => (before, after) => {
@@ -154,6 +154,41 @@ function allowedProjectRoots(_before, _after, context) {
   return undefined;
 }
 
+/**
+ * A rule over one value each shared environment gets after the defaults merge: a change into a
+ * loosened value, or any change not out of one, widens; a change only out of a loosened value
+ * narrows, so an environment leaving a local-only relaxation loses it on the next call.
+ *
+ * @param {(config: object, name: string) => unknown} valueOf
+ * @param {(value: unknown) => boolean} loosened
+ * @param {[string, string]} rules The widening rule and the narrowing rule.
+ * @returns {DirectionRule}
+ */
+const leavesLoosened = (valueOf, loosened, [widened, narrowed]) => (_before, _after, context) => {
+  const changes = sharedEnvironments(context)
+    .map((name) => [valueOf(context.previous, name), valueOf(context.next, name)])
+    .filter(([before, after]) => before !== after);
+  if (changes.some(([before]) => !loosened(before))) return [WIDENING, widened];
+  return changes.length === 0 ? undefined : [NARROWING, narrowed];
+};
+
+/** read.validate false skips the reject list; absent is true. */
+const READ_VALIDATE = leavesLoosened((config, name) => merged(config, name).read.validate !== false, (checked) => checked === false, [
+  'read-validate-changed',
+  'read-validate-on',
+]);
+/** encrypt optional sends the login without TLS; absent is the server default. */
+const ENCRYPT_RULE = leavesLoosened((config, name) => merged(config, name).connection.encrypt ?? ENCRYPT, (encrypt) => encrypt === 'optional', [
+  'encrypt-changed',
+  'tls-tightened',
+]);
+
+/** local true leaving narrows: the environment loses every local-only relaxation on the next call. */
+function local(before, after) {
+  if (after === true) return [WIDENING, 'local-changed'];
+  return before === true ? [NARROWING, 'local-removed'] : undefined;
+}
+
 /** @type {DirectionRule} */
 const writeMode = (_before, after) => (after === 'off' ? [NARROWING, 'write-mode-off'] : [WIDENING, 'write-mode-loosened']);
 
@@ -197,7 +232,11 @@ const authRows = (prefix) =>
   );
 /** A block whose members are compared one by one, each widening unless a row says otherwise. */
 const blockRows = (prefix, keys) => ({ [prefix]: LEAVES, ...Object.fromEntries(keys.map((key) => [`${prefix}/${key}`, BY_DEFAULT])) });
-const connectionRows = (prefix) => ({ ...blockRows(prefix, CONNECTION_KEYS), [`${prefix}/trustServerCertificate`]: trustServerCertificate });
+const connectionRows = (prefix) => ({
+  ...blockRows(prefix, CONNECTION_KEYS),
+  [`${prefix}/trustServerCertificate`]: trustServerCertificate,
+  [`${prefix}/encrypt`]: ENCRYPT_RULE,
+});
 const retryRows = (prefix) => blockRows(prefix, ['maxRetries', 'baseDelayMs', 'maxDelayMs']);
 const breakerRows = (prefix) => blockRows(prefix, ['failureThreshold', 'breakMs', 'maxBreakMs']);
 
@@ -235,7 +274,7 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   [`${ENVIRONMENT}/defaultDatabase`]: defaultDatabase,
   [`${ENVIRONMENT}/readMode`]: READ_MODE,
   [`${ENVIRONMENT}/allowedProjectRoots`]: allowedProjectRoots,
-  [`${ENVIRONMENT}/local`]: widening('local-changed'),
+  [`${ENVIRONMENT}/local`]: local,
   [`${ENVIRONMENT}/read`]: LEAVES,
   [`${ENVIRONMENT}/read/validate`]: READ_VALIDATE,
   [`${ENVIRONMENT}/read/reader`]: BY_DEFAULT,

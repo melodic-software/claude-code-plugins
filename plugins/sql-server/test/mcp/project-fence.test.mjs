@@ -2,12 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PassThrough } from 'node:stream';
 import { after, describe, it } from 'node:test';
-import { createFakeClock } from '../../src/adapters/clock/fake.mjs';
-import { createFakeConfigSource } from '../../src/adapters/config/fake.mjs';
-import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
-import { main } from '../../src/main.mjs';
+import { READER, code, startMain } from './main-harness.mjs';
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'sql-server-fence-main-')));
 after(() => rmSync(base, { recursive: true, force: true }));
@@ -18,9 +14,6 @@ for (const dir of [inside, outside]) mkdirSync(dir, { recursive: true });
 const linkedOutside = join(allowedRoot, 'link');
 symlinkSync(outside, linkedOutside, process.platform === 'win32' ? 'junction' : 'dir');
 
-const ENV = { R_USER: 'reader', R_PASSWORD: 'reader-password', W_USER: 'writer', W_PASSWORD: 'writer-password' };
-const READER = { type: 'sql-login', user: { env: 'R_USER' }, password: { env: 'R_PASSWORD' } };
-const WRITER = { type: 'sql-login', user: { env: 'W_USER' }, password: { env: 'W_PASSWORD' } };
 const config = (top = {}, alpha = {}, beta = {}) => ({
   schemaVersion: 1,
   ...top,
@@ -30,48 +23,10 @@ const config = (top = {}, alpha = {}, beta = {}) => ({
   },
 });
 
-/** main over stdio with an in-memory config, a fake driver and the given project directory. */
-function start(initial, projectDir) {
-  const fake = createFakeDriver({ answer: (sql, { batch }) => (batch ? undefined : [{ n: 1 }]) });
-  const source = createFakeConfigSource(initial, { path: join(base, 'config.json') });
-  const input = new PassThrough();
-  const output = new PassThrough();
-  const stderr = new PassThrough();
-  stderr.resume();
-  const waiting = new Map();
-  let buffer = '';
-  output.on('data', (chunk) => {
-    buffer += chunk;
-    for (let at = buffer.indexOf('\n'); at >= 0; at = buffer.indexOf('\n')) {
-      const message = JSON.parse(buffer.slice(0, at));
-      buffer = buffer.slice(at + 1);
-      waiting.get(message.id)?.(message);
-      waiting.delete(message.id);
-    }
-  });
-  const argv = ['--config', source.path, '--environment', 'alpha', '--environment', 'beta'];
-  const running = main({ argv, configSource: source, driver: fake, clock: createFakeClock(), env: ENV, input, output, stderr, projectDir, ownerOnly: { protectDirectory: async () => {}, protectFile: async () => {} } });
-  let id = 0;
-  const call = (name, args = {}) =>
-    new Promise((resolve) => {
-      id += 1;
-      waiting.set(id, (message) => resolve(message.result));
-      input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })}\n`);
-    });
-  return {
-    fake,
-    source,
-    call,
-    read: (environment) => call('query', { sql: 'SELECT n FROM t', environment }),
-    listed: async () => JSON.parse((await call('describe_environments')).content[0].text).environments.map(({ environment }) => environment),
-    stop: async () => {
-      input.end();
-      assert.equal(await running, 0);
-    },
-  };
-}
-
-const code = (result) => (result.isError ? result.structuredContent.code : 'ok');
+const start = (initial, projectDir) => {
+  const s = startMain({ config: initial, configPath: join(base, 'config.json'), projectDir });
+  return { ...s, read: (environment) => s.call('query', { sql: 'SELECT n FROM t', environment }) };
+};
 
 describe('allowedProjectRoots fences each call by the session project directory', () => {
   it('runs a call from a project inside a listed root', async () => {
@@ -86,7 +41,7 @@ describe('allowedProjectRoots fences each call by the session project directory'
     const refused = await s.read('alpha');
     assert.equal(code(refused), 'project-not-allowed');
     assert.equal(refused.structuredContent.environment, 'alpha');
-    assert.match(refused.content[0].text, new RegExp(`project directory ${realpathSync.native(outside).replaceAll('\\', '\\\\')} is not inside any of the 2 allowedProjectRoots`));
+    assert.ok(refused.content[0].text.startsWith(`the project directory ${realpathSync.native(outside)} is not inside any of the 2 allowedProjectRoots`), refused.content[0].text);
     assert.doesNotMatch(refused.content[0].text, /other-root/);
     for (const [name, args] of [
       ['list_objects', { environment: 'beta' }],
@@ -118,8 +73,7 @@ describe('allowedProjectRoots fences each call by the session project directory'
   });
 
   it('refuses apply_config while the project is fenced from any served environment', async () => {
-    const initial = config({}, { allowedProjectRoots: [allowedRoot] });
-    const s = start(initial, outside);
+    const s = start(config({}, { allowedProjectRoots: [allowedRoot] }), outside);
     const fingerprint = JSON.parse((await s.call('describe_environments')).content[0].text).fingerprint;
     const applied = await s.call('apply_config', { configText: JSON.stringify(config()), expectedFingerprint: fingerprint });
     assert.equal(code(applied), 'project-not-allowed');

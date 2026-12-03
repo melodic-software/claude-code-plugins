@@ -467,10 +467,11 @@ const trusts = (config, name) => mergeDefaults(config.defaults, config.environme
 /**
  * Each way `applied` could give an environment more than `bound` gives it, judged on values each
  * call gets and never by the classifier: an environment it lacks, a higher effective limit, a
- * database not listed, open writes, a higher maxRows, a lost expect, looser TLS; and, where any
- * change widens and so only `bound`'s value is safe (`exact`), another endpoint, principal, write
- * principal, local flag, read mode or read check after the defaults merge, encryption, CA file,
- * certificate name, connect timeout or retry setting. Where a call naming no database runs is
+ * database not listed, open writes, a higher maxRows, a lost expect, looser TLS, a local flag,
+ * unchecked reads or optional encryption `bound` lacks; and, where any change widens and so only
+ * `bound`'s value is safe (`exact`), another endpoint, principal, write principal, read mode after
+ * the defaults merge, encryption between strict and mandatory, CA file, certificate name, connect
+ * timeout or retry setting. Where a call naming no database runs is
  * judged on the bindings (targetsMoved).
  */
 function widerThan(applied, bound, { exact = true } = {}) {
@@ -483,15 +484,19 @@ function widerThan(applied, bound, { exact = true } = {}) {
       continue;
     }
     const [mine, theirs] = [effective(applied, name), effective(bound, name)];
+    const [merged, boundMerged] = [mergeDefaults(applied.defaults, entry), mergeDefaults(bound.defaults, other)];
+    // local, an unchecked read and encrypt optional are relaxations: holding one bound lacks is wider; dropping one is not.
+    if (entry.local === true && other.local !== true) found.push(`${name}: local`);
+    if (merged.read.validate === false && boundMerged.read.validate !== false) found.push(`${name}: read validate`);
+    if (mine.connection.encrypt === 'optional' && theirs.connection.encrypt !== 'optional') found.push(`${name}: encrypt`);
     if (exact) {
-      for (const key of ['server', 'port', 'auth', 'local']) {
+      for (const key of ['server', 'port', 'auth']) {
         if (JSON.stringify(entry[key]) !== JSON.stringify(other[key])) found.push(`${name}: ${key}`);
       }
       if (entry.write !== undefined && other.write !== undefined && JSON.stringify(entry.write.auth) !== JSON.stringify(other.write.auth)) found.push(`${name}: write auth`);
-      const [merged, boundMerged] = [mergeDefaults(applied.defaults, entry), mergeDefaults(bound.defaults, other)];
       if (merged.readMode !== boundMerged.readMode) found.push(`${name}: readMode`);
-      if (merged.read.validate !== boundMerged.read.validate) found.push(`${name}: read validate`);
-      for (const key of ['encrypt', 'caFile', 'hostNameInCertificate', 'connectTimeoutMs']) {
+      if (mine.connection.encrypt !== theirs.connection.encrypt && theirs.connection.encrypt !== 'optional' && mine.connection.encrypt !== 'optional') found.push(`${name}: encrypt`);
+      for (const key of ['caFile', 'hostNameInCertificate', 'connectTimeoutMs']) {
         if (mine.connection[key] !== theirs.connection[key]) found.push(`${name}: ${key}`);
       }
       if (JSON.stringify(mine.retry) !== JSON.stringify(theirs.retry)) found.push(`${name}: retry`);

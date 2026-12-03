@@ -650,3 +650,9 @@ exactly, so these rules follow it.
   refuses while any served environment fences the project. Adding the key or dropping a root
   narrows and applies on the next call; adding a root or removing the key widens and waits for the
   next start (amendment D).
+- **Leaving `local` narrows.** By owner decision, a reload that turns `local` from true to false
+  applies on the next call, like any removal under amendment D, so the environment loses every
+  local-only relaxation at once: a `--no-approval` registration's unapproved writes and scripts to
+  it are refused, and `read.validate: false` and `encrypt: optional` no longer apply. For that to
+  apply alone, turning `read.validate` back on and leaving `encrypt: optional` narrow too, judged on
+  each environment's merged value. Turning `local` on still widens and waits for the next start.
