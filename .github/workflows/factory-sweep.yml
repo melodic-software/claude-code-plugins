@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       sweep-kind:
-        description: Sweep mode (simplify, replenish, or all).
+        description: Sweep mode (simplify only while replenish is disabled in .factory.json).
         required: false
         type: choice
-        options: [simplify, replenish, all]
-        default: all
+        options: [simplify]
+        default: simplify
 
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
     with:
       runner: ubuntu-24.04
       role: automations
-      sweep-kind: ${{ inputs.sweep-kind || 'all' }}
+      sweep-kind: ${{ inputs.sweep-kind || 'simplify' }}
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}

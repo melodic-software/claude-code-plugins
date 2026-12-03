@@ -297,6 +297,7 @@ jobs:
         .github/scripts/lib/admission-comment.mjs
         .github/scripts/lib/admission-record.mjs
         .github/scripts/lib/done-evidence.mjs
+        .factory.json
         .github/scripts/pr-review-main/**
         .github/scripts/diff-chunking/**
         docs/conventions/instruction-exception-register/**

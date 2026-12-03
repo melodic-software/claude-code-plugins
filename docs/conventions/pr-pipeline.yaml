@@ -1135,6 +1135,8 @@ merge:
         class: enforcement
       - glob: ".github/scripts/lib/done-evidence.mjs"
         class: trust
+      - glob: ".factory.json"
+        class: trust
       - glob: ".github/scripts/pr-review-main/**"
         class: gate
         author-lift: false

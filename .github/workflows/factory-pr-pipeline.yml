@@ -24,7 +24,7 @@ concurrency:
 jobs:
   resolve-pr:
     name: Resolve PR
-    if: vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && vars.CLAUDE_REVIEW_DISABLED != 'true' && vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true'
+    if: github.ref == 'refs/heads/main' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && vars.CLAUDE_REVIEW_DISABLED != 'true' && vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     cache-mode: none
@@ -74,7 +74,7 @@ jobs:
   pr-pipeline:
     name: PR Pipeline
     needs: [resolve-pr]
-    if: vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && vars.CLAUDE_REVIEW_DISABLED != 'true' && vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true'
+    if: github.ref == 'refs/heads/main' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && vars.CLAUDE_REVIEW_DISABLED != 'true' && vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true'
     cache-mode: none
     permissions:
       contents: read

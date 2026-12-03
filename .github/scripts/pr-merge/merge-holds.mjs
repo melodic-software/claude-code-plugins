@@ -397,6 +397,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/lib/admission-comment.mjs", "enforcement"],
   [".github/scripts/lib/admission-record.mjs", "enforcement"],
   [".github/scripts/lib/done-evidence.mjs", "trust"],
+  [".factory.json", "trust"],
   [".github/scripts/pr-review-main/**", "gate"],
   [".github/scripts/diff-chunking/**", "gate"],
   ["docs/conventions/instruction-exception-register/**", "gate"],

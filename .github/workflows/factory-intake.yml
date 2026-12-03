@@ -19,6 +19,7 @@ jobs:
   intake:
     name: Intake
     if: >-
+      github.ref == 'refs/heads/main' &&
       vars.CLAUDE_LANES_DISABLED == 'false' &&
       vars.CLAUDE_LANES_REPO_DISABLED == 'false'
     cache-mode: none

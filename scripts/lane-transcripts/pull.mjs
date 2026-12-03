@@ -136,6 +136,10 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
  * callers are here.
  */
 export const LANE_WORKFLOWS = [
+  "factory-intake.yml",
+  "factory-pr-pipeline.yml",
+  "factory-sweep.yml",
+  "factory-work.yml",
   "intake-triage.yml",
   "maintenance-audit-lane-runs.yml",
   "maintenance-measure-skill-edit.yml",
