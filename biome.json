@@ -1,0 +1,136 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noAdjacentSpacesInRegex": "off",
+        "noCommaOperator": "off",
+        "useArrayFind": "error",
+        "useArrowFunction": "off",
+        "useMathMinMax": "off",
+        "useOptionalChain": "off",
+        "useRegexLiterals": "off"
+      },
+      "correctness": {
+        "noEmptyCharacterClassInRegex": "off",
+        "noUnusedFunctionParameters": "off",
+        "noUnusedImports": "off",
+        "noUnusedVariables": "off"
+      },
+      "nursery": {
+        "noFloatingPromises": "off",
+        "noMisusedPromises": "error",
+        "useAwaitThenable": "error",
+        "useExhaustiveSwitchCases": "error",
+        "useRegexpExec": "off"
+      },
+      "performance": {
+        "noAccumulatingSpread": "off",
+        "noDynamicNamespaceImportAccess": "off"
+      },
+      "style": {
+        "useConst": "off",
+        "useNumberNamespace": "off",
+        "useSingleVarDeclarator": "off",
+        "useThrowOnlyError": "error"
+      },
+      "suspicious": {
+        "noAssignInExpressions": "off",
+        "noConsole": "off",
+        "noControlCharactersInRegex": "off",
+        "noDuplicateObjectKeys": "off",
+        "noRedundantUseStrict": "off",
+        "noShadowRestrictedNames": "off",
+        "noSkippedTests": "error",
+        "noTemplateCurlyInString": "off",
+        "noUnnecessaryConditions": "off",
+        "useArraySortCompare": "off",
+        "useIterableCallbackReturn": "off"
+      }
+    }
+  },
+  "formatter": {
+    "enabled": false,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all",
+      "arrowParentheses": "always",
+      "bracketSpacing": true
+    }
+  },
+  "assist": {
+    "enabled": false,
+    "actions": {
+      "source": {
+        "organizeImports": {
+          "level": "on",
+          "options": {
+            "groups": [
+              [":URL:"],
+              ":BLANK_LINE:",
+              [":NODE:", ":BUN:"],
+              ":BLANK_LINE:",
+              [":PACKAGE_WITH_PROTOCOL:", ":PACKAGE:"],
+              ":BLANK_LINE:",
+              [":ALIAS:"],
+              ":BLANK_LINE:",
+              [":PATH:"]
+            ]
+          }
+        }
+      }
+    }
+  },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      ".github/scripts/**/*.js",
+      ".github/scripts/**/*.mjs",
+      ".github/scripts/**/*.cjs",
+      ".github/scripts/**/*.ts",
+      ".github/actions/**/*.js",
+      ".github/actions/**/*.mjs",
+      ".github/actions/**/*.cjs",
+      ".github/actions/**/*.ts",
+      "scripts/**/*.js",
+      "scripts/**/*.mjs",
+      "scripts/**/*.cjs",
+      "scripts/**/*.ts",
+      "lib/**/*.js",
+      "lib/**/*.mjs",
+      "lib/**/*.cjs",
+      "lib/**/*.ts",
+      "!plugins",
+      "!**/node_modules"
+    ]
+  },
+  "overrides": [
+    {
+      "includes": ["lib/exec-bash.gates.test.mjs", "lib/exec-bash.mjs"],
+      "linter": { "rules": { "suspicious": { "noTemplateCurlyInString": "warn" } } }
+    },
+    {
+      "includes": [".github/scripts/pr-unblock/address-feedback.mjs"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noControlCharactersInRegex": "warn"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "ratchets": {
+    "AGENTS.md": {
+      "maxBytes": 10426,
+      "reason": "Existing root instruction hub pending progressive-disclosure trim."
+    },
+    ".github/workflows/intake-triage.yml": {
+      "maxLines": 1287,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/maintenance-audit-lane-runs.yml": {
+      "maxLines": 1225,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/maintenance-measure-skill-edit.yml": {
+      "maxLines": 1030,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/maintenance-tidy-code-upkeep.yml": {
+      "maxLines": 1234,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/post-merge-file-demotion-issues.yml": {
+      "maxLines": 661,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/post-merge-test-mutation.yml": {
+      "maxLines": 805,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-dispatch-feedback.yml": {
+      "maxLines": 859,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-merge.yml": {
+      "maxLines": 2907,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-refine.yml": {
+      "maxLines": 629,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-require-checks.yml": {
+      "maxLines": 6698,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-review-main-leg.yml": {
+      "maxLines": 826,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-review-main.yml": {
+      "maxLines": 869,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-run-activity-read.yml": {
+      "maxLines": 3335,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-run-activity-write.yml": {
+      "maxLines": 1657,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-run-plugin-evals-leg.yml": {
+      "maxLines": 1033,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-run-plugin-evals.yml": {
+      "maxLines": 898,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-test-platforms.yml": {
+      "maxLines": 658,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-unblock-address-feedback.yml": {
+      "maxLines": 1486,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-unblock-fix-ci.yml": {
+      "maxLines": 711,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-unblock-review-dependency.yml": {
+      "maxLines": 868,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-verify.yml": {
+      "maxLines": 2435,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/upstream-apply-changelog.yml": {
+      "maxLines": 2240,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/work-prototype-issue-build.yml": {
+      "maxLines": 911,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/work-resolve-issue.yml": {
+      "maxLines": 1122,
+      "reason": "Legacy >500L workflow pending #20855."
+    }
+  }
+}
