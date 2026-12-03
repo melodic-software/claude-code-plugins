@@ -168,8 +168,8 @@ pr_doc() {
   fi
 }
 
-# The pull request as REST serves it; `stack` is null unless the pull request is a stack member:
-# https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
+# The pull request as REST serves it. `stack` is nullable (https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request),
+# and GitHub sets it only on a stack member.
 rest_pull() {
   local count
   count=$(git --git-dir="$origin" rev-list --count "refs/heads/$PR_BASE..$(head_ref)")
