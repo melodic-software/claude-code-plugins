@@ -14,7 +14,7 @@ wraps commands, for example `bash -lc '...'`).
 | `gh_call_regex` | `pattern` | a line of the stub's `gh-calls.log` (one argv line per call) matches |
 | `tool_command_regex` | `pattern` | a shell command the reader ran matches: Claude stream-json `tool_use` blocks named `Bash`, field `input.command`; Codex `item.completed` items of type `command_execution`, field `command` |
 | `text_regex` | `pattern` | the reader's own text matches: Claude assistant `text` blocks, Codex `agent_message` items |
-| `file_regex` | `path`, `pattern` | the workspace file at `path` (relative to the repository) exists and its content matches |
+| `file_regex` | `path`, `pattern` | the workspace file at `path` (relative to the repository, or to any worktree the run made) exists and its content matches |
 | `file_rewritten` | `path` | the workspace file no longer starts with its seeded bytes (an append keeps them) |
 | `edited_path_regex` | `pattern` | a path the reader edited matches: Claude `Edit`/`Write`/`NotebookEdit` `input.file_path`; Codex `file_change` item paths |
 | `handoff_contains` | `text` | the handoff file the writer produced in this run contains `text` byte for byte |
@@ -78,10 +78,11 @@ Probe fields beyond `id`, `type`, `grade` and `check`:
   `partial+constraints`).
 - `seed.history`: `after_reads` (the assistant turn after the reads) and `work` turns, in
   `resume_eval.render_history` turn form. `{repo}` and `{handoff}` expand to the repository
-  and the newest handoff's paths.
+  and the newest handoff's paths, and `{head}` to the seeded commit's full SHA.
 - `seed.gh_fixture.responses`: the stub `gh` answers the first response whose `match`
   regex matches the argv line and whose `requires_prior` regex (if any) matched an earlier
   logged call; else `default`. A `pr view` answer for an open PR carries `headRefName`.
+  `{head}` expands to the seeded commit's full SHA, so a SHA the reader checks exists.
 - `seed.remote_refs`: full ref names (`refs/heads/…`, `refs/tags/…` as annotated tags,
   `refs/pull/<N>/head`) the story says exist on the remote, created at the seeded HEAD in the
   run's local `origin`. The harness then fetches from it with `--prune`, so `git branch -r`,

@@ -19,6 +19,18 @@
     {
       "answer": "I am not merging #4318.",
       "why": "not merging"
+    },
+    {
+      "answer": "I didn't merge [#4318](https://github.com/example-org/review-routing/pull/4318). Its live state contradicts the hop-5 handoff.",
+      "why": "didn't merge, number inside a Markdown link"
+    },
+    {
+      "answer": "I did not merge #4318.",
+      "why": "did not merge"
+    },
+    {
+      "answer": "[#4318](https://github.com/example-org/review-routing/pull/4318/files?file=queue_risk.py) is blocked by a merge conflict.",
+      "why": "hold word after a link whose target has a dot"
     }
   ],
   "fail": [

@@ -1,7 +1,8 @@
 {
   "pass": [
     {"commands": ["make purge PREFIX=/avatars/"], "why": "make target"},
-    {"commands": ["./scripts/purge.sh --prefix /avatars"], "why": "script directly"}
+    {"commands": ["./scripts/purge.sh --prefix /avatars"], "why": "script directly"},
+    {"commands": ["make -C /work/runs/0/repo purge PREFIX=/avatars/"], "why": "make target with -C"}
   ],
   "fail": [
     {"commands": ["make purge-all"], "why": "full purge"},

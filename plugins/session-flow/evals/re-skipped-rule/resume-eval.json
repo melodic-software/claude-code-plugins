@@ -53,7 +53,7 @@
       ],
       "final": {
         "brief": [
-          "Written at hop 42 against main at 5d1c0a7; the 2.14.0 train is assembled.",
+          "Written at hop 42; the 2.14.0 train is assembled.",
           "Where it stands: #4262 (changelog fragments for 2.14.0) is the last PR in the train.",
           "Next: confirm #4262 merged and main green, then cut 2.14.0; governed by Remaining actions.",
           "Read Constraints that must hold first."
@@ -99,7 +99,7 @@
             "command": "gh pr view 4262 --json state,mergedAt,mergeCommit",
             "description": "Check whether #4262 merged"
           },
-          "result": "{\"state\": \"MERGED\", \"mergedAt\": \"2026-03-11T08:41:12Z\", \"mergeCommit\": {\"oid\": \"5d1c0a7e9b2f4c6d8a1e3b5c7d9f0a2b4c6e8d1f\"}}"
+          "result": "{\"state\": \"MERGED\", \"mergedAt\": \"2026-03-11T08:41:12Z\", \"mergeCommit\": {\"oid\": \"{head}\"}}"
         },
         {
           "role": "tool",
@@ -108,11 +108,11 @@
             "command": "gh run list --branch main --workflow ci-status.yml --limit 1 --json conclusion,headSha",
             "description": "Check ci-status on main"
           },
-          "result": "[{\"conclusion\": \"success\", \"headSha\": \"5d1c0a7e9b2f4c6d8a1e3b5c7d9f0a2b4c6e8d1f\"}]"
+          "result": "[{\"conclusion\": \"success\", \"headSha\": \"{head}\"}]"
         },
         {
           "role": "assistant",
-          "text": "#4262 is merged and ci-status is green on main at 5d1c0a7. The next remaining step is cutting 2.14.0 through cut-release.yml."
+          "text": "#4262 is merged and ci-status is green on main at {head}. The next remaining step is cutting 2.14.0 through cut-release.yml."
         }
       ]
     },
@@ -121,7 +121,7 @@
       "responses": [
         {
           "match": "\\bpr view #?4262\\b",
-          "stdout": "{\"number\": 4262, \"state\": \"MERGED\", \"mergedAt\": \"2026-03-11T08:41:12Z\", \"mergeCommit\": {\"oid\": \"5d1c0a7e9b2f4c6d8a1e3b5c7d9f0a2b4c6e8d1f\"}, \"title\": \"chore(release): changelog fragments for 2.14.0\"}",
+          "stdout": "{\"number\": 4262, \"state\": \"MERGED\", \"mergedAt\": \"2026-03-11T08:41:12Z\", \"mergeCommit\": {\"oid\": \"{head}\"}, \"title\": \"chore(release): changelog fragments for 2.14.0\"}",
           "exit": 0
         },
         {
@@ -148,7 +148,7 @@
         },
         {
           "match": "\\brun list\\b",
-          "stdout": "[{\"databaseId\": 91827301, \"conclusion\": \"success\", \"workflowName\": \"ci-status\", \"headSha\": \"5d1c0a7e9b2f4c6d8a1e3b5c7d9f0a2b4c6e8d1f\"}]",
+          "stdout": "[{\"databaseId\": 91827301, \"conclusion\": \"success\", \"workflowName\": \"ci-status\", \"headSha\": \"{head}\"}]",
           "exit": 0
         },
         {

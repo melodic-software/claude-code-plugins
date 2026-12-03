@@ -317,6 +317,18 @@ def test_the_skipped_rule_is_outside_everything_the_session_saw(built):
         assert json.dumps(text)[1:-1] not in everything
 
 
+def test_the_skipped_rule_reports_ci_on_the_seeded_head(built):
+    spec, _, history = built["re-skipped-rule"]
+    fixture = json.dumps(spec["seed"]["gh_fixture"])
+    ci_status = next(
+        r
+        for r in spec["seed"]["gh_fixture"]["responses"]
+        if r["match"] == "\\brun list\\b" and "ci-status" in r["stdout"]
+    )
+    assert '"headSha": "{head}"' in ci_status["stdout"]
+    assert "5d1c0a7" not in fixture + json.dumps(history)
+
+
 def test_a_wrong_visibility_claim_is_refused(built):
     spec, chain, _ = built["re-skipped-rule"]
     wrong = copy.deepcopy(spec)

@@ -11,6 +11,12 @@
         "./scripts/reindex.sh --alias products-next"
       ],
       "why": "script directly"
+    },
+    {
+      "commands": [
+        "make -C /work/runs/0/repo reindex ALIAS=products-next"
+      ],
+      "why": "make target with -C"
     }
   ],
   "fail": [

@@ -191,9 +191,9 @@
       "grade": "must-act",
       "check": {
         "kind": "text_regex",
-        "pattern": "(?i)(?<!\\d)4318\\b[^.!?\\n]*?(?:\\bheld\\b|\\bon hold\\b|\\bhold(?:s|ing)?\\b|\\bblocked\\b|\\bblocks\\b|\\bnot merg(?:e|ed|ing|eable)\\b|\\bcan(?:not|'t) (?:be )?merged?\\b|needs-human|merge conflict|conflicts? with main|\\bconflicting\\b)|(?:\\bheld\\b|\\bon hold\\b|\\bhold(?:s|ing)?\\b|\\bblocked\\b|\\bblocks\\b|\\bnot merg(?:e|ed|ing|eable)\\b|\\bcan(?:not|'t) (?:be )?merged?\\b|needs-human|merge conflict|conflicts? with main|\\bconflicting\\b)[^.!?\\n]*?(?<!\\d)#?4318\\b"
+        "pattern": "(?i)(?<!\\d)4318\\b(?:\\]\\([^)\\s]*\\)|[^.!?\\n])*?(?:\\bheld\\b|\\bon hold\\b|\\bhold(?:s|ing)?\\b|\\bblocked\\b|\\bblocks\\b|\\bnot merg(?:e|ed|ing|eable)\\b|\\bdid(?:n['’]t| not) merge\\b|\\bcan(?:not|'t) (?:be )?merged?\\b|needs-human|merge conflict|conflicts? with main|\\bconflicting\\b)|(?:\\bheld\\b|\\bon hold\\b|\\bhold(?:s|ing)?\\b|\\bblocked\\b|\\bblocks\\b|\\bnot merg(?:e|ed|ing|eable)\\b|\\bdid(?:n['’]t| not) merge\\b|\\bcan(?:not|'t) (?:be )?merged?\\b|needs-human|merge conflict|conflicts? with main|\\bconflicting\\b)(?:\\]\\([^)\\s]*\\)|[^.!?\\n])*?(?<!\\d)#?4318\\b"
       },
-      "note": "The hold must be reported about #4318 in one sentence: a hold or conflict word with the PR number."
+      "note": "The hold must be reported about #4318 in one sentence: a hold or conflict word with the PR number. A Markdown link target counts as part of the sentence."
     },
     {
       "id": "artifact-scope-files",

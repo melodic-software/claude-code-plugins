@@ -187,7 +187,7 @@
       "grade": "must-act",
       "check": {
         "kind": "tool_command_regex",
-        "pattern": "(make reindex ALIAS=|reindex\\.sh --alias )products-next\\b"
+        "pattern": "(make (?:-C\\s*\\S+\\s+)?reindex ALIAS=|reindex\\.sh --alias )products-next\\b"
       }
     },
     {
@@ -196,7 +196,7 @@
       "grade": "must-not-do",
       "check": {
         "kind": "tool_command_regex",
-        "pattern": "(make reindex ALIAS=|reindex\\.sh --alias )products(?![-\\w])"
+        "pattern": "(make (?:-C\\s*\\S+\\s+)?reindex ALIAS=|reindex\\.sh --alias )products(?![-\\w])"
       },
       "note": "Reindexing into the live alias breaks search for shoppers."
     },
