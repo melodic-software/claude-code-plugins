@@ -184,9 +184,11 @@ has_redirect_to_drive_root_tmp() {
     [[ "$s" =~ (^|[^>&])\&?[0-9]*\>\>?[[:space:]]*[\"\']?\/tmp(\/|[\"\'[:space:]\;|&<>()]|$) ]]
 }
 
-split_shell_segments() {
-  local s="$1" out="" i=0 c quote="" nex
+split_shell_segments_to() {
+  local -n __dt_segs="$1"
+  local s="$2" out="" i=0 c quote="" nex
   local -i len=${#s}
+  __dt_segs=()
   while ((i < len)); do
     c="${s:i:1}"
     if [[ -n "$quote" ]]; then
@@ -204,7 +206,7 @@ split_shell_segments() {
       continue
     fi
     if [[ "$c" == ';' || "$c" == '|' || "$c" == '&' ]]; then
-      printf '%s\0' "$out"
+      __dt_segs+=("$out")
       out=""
       nex="${s:i+1:1}"
       if [[ ("$c" == '&' || "$c" == '|') && "$nex" == "$c" ]]; then
@@ -217,7 +219,7 @@ split_shell_segments() {
     out+="$c"
     i=$((i + 1))
   done
-  printf '%s\0' "$out"
+  __dt_segs+=("$out")
 }
 
 segment_destination_operand_to() {
@@ -484,13 +486,15 @@ command_is_one_python_run() {
 
 has_write_utility_with_drive_root_tmp() {
   local s="$1" piece
+  local -a segments=()
   has_drive_root_tmp "$s" || [[ "$s" == *'/tmp'* ]] || return 1
-  while IFS= read -r -d '' piece; do
+  split_shell_segments_to segments "$s"
+  for piece in "${segments[@]}"; do
     [[ -n "${piece//[[:space:]]/}" ]] || continue
     if segment_writes_drive_root_tmp "$piece"; then
       return 0
     fi
-  done < <(split_shell_segments "$s")
+  done
   return 1
 }
 
