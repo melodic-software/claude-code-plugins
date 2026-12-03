@@ -131,8 +131,8 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
      Decisions 2, 6, and 7):** `.github/actions/resolve-config/lane-grants.json` mirrors each
      repository's grant row keyed by repository id (`repository`, `lanes`, `trusted-actors`);
      per [ADR 0129](0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md),
-     the deployed broker never reads `lane-grants.json` and the planned broker cutover was dropped in
-     favor of `repo_property_lanes_broker` (Decision 1). Every `patch-rules.json` row continues to
+     the deployed broker never reads `lane-grants.json`; the planned broker cutover was dropped in
+     favor of `repo_property_lanes_broker` per Decision 1 above. Every `patch-rules.json` row continues to
      refuse `lane-grants.json` and `.github/standards/trusted-actors/trusted-actors.json`
      (`lane-grants` refusal class) while legacy token-broker lanes remain in service.
    - **No C4 rung and verifier-verdict merge (formerly `ADR 0082`):** No `merge.rung` reaches C4

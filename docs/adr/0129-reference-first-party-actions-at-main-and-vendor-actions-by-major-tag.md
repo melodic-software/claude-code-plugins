@@ -69,5 +69,6 @@ don't want pinned".
   and its test, the tests that required every ci-workflows ref to name one commit, and
   `ci-workflows-commits` in `lane-grants.json`.
 - Tests that read a ci-workflows file at the ref the workflows name read it at main's current tip.
-- ADR 0085 Migration step 4 and Decision 7, when built, bind a ci-workflows lane reusable by
-  `job_workflow_ref` at `refs/heads/main` instead of by an allowed commit list.
+- The planned ADR 0085 Decision 7 broker cutover was dropped in favor of `repo_property_lanes_broker`
+  per [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 1; callers
+  track ci-workflows `@main` rather than an allowed commit list.
