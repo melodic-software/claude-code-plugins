@@ -1,5 +1,5 @@
 # Exit codes:
-#   0  clean
+#   0  clean; in format mode also when PSSA_GO names no file, and the caller reports why
 #   3  the PSScriptAnalyzer module is not installed
 #   4  Invoke-Formatter or Invoke-ScriptAnalyzer threw ("PSSA_ERROR ..." lines)
 #   6  the settings declare CustomRulePath (or could not be verified code-free)
@@ -357,6 +357,11 @@ foreach ($rel in $targets) {
 }
 
 if ($mode -eq "format") {
+    if ($env:PSSA_GO) {
+        $null = [Console]::In.ReadLine()
+        if (-not (Test-Path -LiteralPath $env:PSSA_GO -PathType Leaf)) { exit 0 }
+    }
+    $env:PSModulePath = Join-Path $PSHOME "Modules"
     $rangesByFile = readRanges
     $formatFailed = $false
     foreach ($t in $files) {

@@ -53,7 +53,6 @@ import os
 import pathlib
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -71,6 +70,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_merge_policy as policy
 import diff_risk as risk
 from capped_compare import docs_diff, modified_as
+from tests.node_gate import needs_node
 from test_floor_paths import LIFT_EXEMPT_ROWS
 
 BASH = policy.resolve_bash(os.environ, sys.platform, os.path.isfile)
@@ -280,8 +280,8 @@ def _glob_samples(glob: str) -> list[str]:
     return found
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
 @unittest.skipUnless(BASH, "bash not installed")
+@needs_node
 class TheThreeMatchersHoldTheSamePaths(unittest.TestCase):
     """merge-holds.mjs's matchesHoldPath and ci-status's bash `hold_patterns`
     judge each sample path alike (bash's `*` crosses `/`, Node's does not),
@@ -334,7 +334,7 @@ class TheThreeMatchersHoldTheSamePaths(unittest.TestCase):
         self.assertIn(False, node_held)
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheNativeHoldsCoverTheGate(unittest.TestCase):
     def test_the_cost_paths_are_the_same(self) -> None:
         answer = module(PATHS)
@@ -421,7 +421,6 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         unblock = [
             f".github/workflows/pr-unblock{suffix}.yml"
             for suffix in (
-                "",
                 "-resolve-conflicts",
                 "-address-feedback",
                 "-review-dependency",
@@ -635,7 +634,7 @@ class TheScrutinyListsNameTheFloor(unittest.TestCase):
                     self.assertTrue(any(match(p, entry) for p in patterns))
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheHoldLabelsAreTheGates(unittest.TestCase):
     """`lib/merge-hold-labels.json` is the one hand-written list;
     sync-hold-floor.py writes it into both modules (`--check` above)."""
@@ -687,7 +686,7 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
         self.assertEqual(out["held"], [1] * len(labels))
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheNativeBaselineIsTheGates(unittest.TestCase):
     """Owner decision Q152 (B): ci-status (`baselineOnly`) and the arm's
     reader (`baseline_only`) take the same lanes App pull requests, those
@@ -731,7 +730,7 @@ class TheNativeBaselineIsTheGates(unittest.TestCase):
         self.assertEqual(answers.count(True), 1)
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheSyncedCopyIsTheGates(unittest.TestCase):
     """pr-verify and ci-status (`syncedCopy`) and the pr-merge lane
     (`synced_copy`) exempt the same pull requests: a listed Bot's, from the
@@ -820,7 +819,7 @@ LIFTER_CASES = {
 }  # fmt: skip
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheHighPathLiftIsTheGates(unittest.TestCase):
     def test_both_name_the_same_lifters(self) -> None:
         script = NODE_LIFTERS % json.dumps(MODULE.as_uri())
@@ -1444,7 +1443,7 @@ def py_decision(
         )
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheCostDecisionIsTheGates(unittest.TestCase):
     def test_both_accept_the_same_comments(self) -> None:
         answers = {}
@@ -1713,7 +1712,7 @@ CARRY_CASES = {
 }  # fmt: skip
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheCarriedLiftIsTheGates(unittest.TestCase):
     def test_both_readers_carry_the_same_lifts(self) -> None:
         proc = subprocess.run(
@@ -1850,7 +1849,7 @@ Q10_CASES = {
 }  # fmt: skip
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheUngatedCarryIsTheGates(unittest.TestCase):
     def test_both_carry_over_the_same_pushes(self) -> None:
         proc = subprocess.run(
@@ -2072,7 +2071,7 @@ console.log(JSON.stringify(cases.map(([diff, changed]) => baseMergeCarry(then, n
 """
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheDiffNetChangeIsTheGates(unittest.TestCase):
     def test_both_read_the_same_files_and_net_change_from_the_diffs(self) -> None:
         proc = subprocess.run(

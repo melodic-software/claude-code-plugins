@@ -3,6 +3,21 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.12] - 2026-12-03
+
+### Changed
+
+- One `PreToolUse` `Bash` row now gates both `multi-agent:docs-fetcher` and
+  `multi-agent:registry-fetcher`, so a Bash call starts one gate process instead of two (part of
+  #20555). Each agent keeps its own host list, only the registry fetcher may pass `--render`, the
+  row keeps `onFailure: block`, and every allow and deny verdict inside both agents is unchanged.
+
+## [6.0.11] - 2026-12-02
+
+### Changed
+
+- The `docs-fetcher` agent carries the untrusted-content framing spine and its provenance.
+
 ## [6.0.10] - 2026-12-02
 
 ### Fixed

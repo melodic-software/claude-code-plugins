@@ -21,16 +21,24 @@ top="$(git -C "${CHECK_DATA_ROOT:-.}" rev-parse --show-toplevel 2>/dev/null)" ||
 }
 cd "$top" || exit 2
 
-pinned="$(git show "$pin_rev:$WORKFLOW" 2>/dev/null)" || {
-  echo "comment-hygiene: cannot read $WORKFLOW at $pin_rev" >&2
-  exit 2
-}
-sha="$(sed -nE 's#.*uses:[[:space:]]*melodic-software/ci-workflows/\.github/actions/check-comment-markers@([0-9a-f]{40}|main).*#\1#p' <<<"$pinned")"
-sha="${sha%%$'\n'*}"
-[[ -n "$sha" ]] || {
-  echo "comment-hygiene: no check-comment-markers uses line at main or a SHA in $WORKFLOW at $pin_rev" >&2
-  exit 2
-}
+if [[ -n "${CHECK_COMMENT_HYGIENE_PIN-}" ]]; then
+  sha="$CHECK_COMMENT_HYGIENE_PIN"
+  [[ "$sha" =~ ^([0-9a-f]{40}|main)$ ]] || {
+    echo "comment-hygiene: CHECK_COMMENT_HYGIENE_PIN is neither main nor a 40-character SHA: $sha" >&2
+    exit 2
+  }
+else
+  pinned="$(git show "$pin_rev:$WORKFLOW" 2>/dev/null)" || {
+    echo "comment-hygiene: cannot read $WORKFLOW at $pin_rev" >&2
+    exit 2
+  }
+  sha="$(sed -nE 's#.*uses:[[:space:]]*melodic-software/ci-workflows/\.github/actions/check-comment-markers@([0-9a-f]{40}|main).*#\1#p' <<<"$pinned")"
+  sha="${sha%%$'\n'*}"
+  [[ -n "$sha" ]] || {
+    echo "comment-hygiene: no check-comment-markers uses line at main or a SHA in $WORKFLOW at $pin_rev" >&2
+    exit 2
+  }
+fi
 
 head_workflow="$(git show "HEAD:$WORKFLOW" 2>/dev/null)" || {
   echo "comment-hygiene: cannot read $WORKFLOW at HEAD" >&2

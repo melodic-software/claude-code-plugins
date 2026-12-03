@@ -3,6 +3,18 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.3] - 2026-12-03
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [0.31.2] - 2026-12-02
+
+### Changed
+
+- `/verification:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+
 ## [0.31.1] - 2026-12-02
 
 ### Fixed

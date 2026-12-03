@@ -182,9 +182,9 @@ runs, what pauses it, and when it skips are read live from
 [claude directory: cleaned up automatically](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically).
 
 **Suspect 2. Version regression.** Evidence: `cli.version` against the bundled
-[reference/known-performance-issues.md](reference/known-performance-issues.md). Several 2.1.2xx
-releases fixed quadratic long-session slowdowns, per-turn CPU regressions, and keystroke lag, so
-an out-of-date binary is a complete alternative explanation. Always capture the version *before*
+[reference/known-performance-issues.md](reference/known-performance-issues.md), which lists the
+releases that fixed known slowness and when that list was last checked. A binary below one of
+them is a complete alternative explanation. Always capture the version *before*
 any reinstall; after one, the confound is permanent. Cross-check current symptoms via
 `/harness-ops:known-issues` when it is enabled; otherwise search the upstream issue tracker
 directly.
@@ -323,7 +323,7 @@ subsystem).
 
 ## Run-end suggestion
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
 
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 

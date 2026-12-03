@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.23.11] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+### Fixed
+
+- `/attribution:setup` no longer tells you to wait for a config migration that already happened. It now says the detectors never read the retired `.claude/` JSON layers, that its Retired conventions section reports them, and that `apply` migrates them. The `apply` row of its action table no longer mentions moving an old user-global file, which the plugin stopped reading in 0.23.0.
+
+## [0.23.10] - 2026-12-02
+
+### Changed
+
+- The persist-findings adapter cites the detector-findings contract for the destination, and the audit rubric gains a `## Contents` block.
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+- `/attribution:audit`: the dispositions reference is now the marketplace contract `docs/contracts/link-dispositions/README.md`, bundled at the same skill path as a generated copy, so CI lanes cite the contract.
+
 ## [0.23.9] - 2026-12-02
 
 ### Fixed

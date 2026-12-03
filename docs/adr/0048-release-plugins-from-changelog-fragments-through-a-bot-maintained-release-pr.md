@@ -2,7 +2,8 @@
 
 - Status: accepted; amended 2026-10-17 (a failed check on a stale base also starts a rebuild),
   2026-10-20 (a push run never rebuilds, and a release may merge past newer fragments) and
-  2026-10-31 (a push run rebuilds unless checks are running), see the amendments below
+  2026-10-31 (a push run rebuilds unless checks are running) and 2026-12-02 (a stale release
+  rebuilds at most once per settle window), see the amendments below
 - Date: 2026-10-03
 
 ## Context
@@ -170,7 +171,7 @@ version bumps and CHANGELOG entries.
 | `check-changelog-parity.sh --check`, `--check-preserved`, `--check-order` | Kept as they are. They guard CHANGELOG integrity, which now changes only in release pull requests |
 | `--check-bump` | Kept for the release pull request. Its "bump without change" rule (`check-changelog-parity.sh:561-562`) counts a consumed fragment as the change. For a plugin in fragment mode, any other pull request that changes its `version` or adds a CHANGELOG heading fails with a message pointing at `.changes/` |
 | New `check-changelog-fragments.sh` | Validates every added or modified fragment: path names an existing plugin, front matter has a valid `bump`, the body has at least one known `###` section (a `bump: none` fragment needs only a non-empty reason line instead), and an added fragment's path is new on the base |
-| New `check-changelog-fragments.sh --check-required <base>` | For each fragment-mode plugin whose shipped files (anything under `plugins/<name>/`) the pull request changes, requires an added or modified fragment for that plugin, `bump: none` included. Only the release pull request's own writes (the root `CHANGELOG.md` and a version-only `plugin.json` edit) are exempt; the same edits in any other pull request need a fragment. A pull request that `dependabot[bot]` opened, whose every commit Dependabot authored, GitHub committed and GitHub verified (read from the commits API), needs none: its fragment is written after the merge (the `dependabot-fragments.yml` row). The one other commit it may carry is `pr-bump-plugin-version.yml`'s verified `github-actions[bot]` bump, touching only the `plugin.json` and `CHANGELOG.md` of plugins not in fragment mode (removed in phase 5) |
+| New `check-changelog-fragments.sh --check-required <base>` | For each fragment-mode plugin whose shipped files (anything under `plugins/<name>/`) the pull request changes, requires an added or modified fragment for that plugin, `bump: none` included. Only the release pull request's own writes (the root `CHANGELOG.md` and a version-only `plugin.json` edit) are exempt; the same edits in any other pull request need a fragment. A pull request that `dependabot[bot]` opened, whose every commit Dependabot authored, GitHub committed and GitHub verified (read from the commits API), needs none: its fragment is written after the merge (the `dependabot-fragments.yml` row). The same holds for a commit `melodic-automation-lanes[bot]` authored with the trailer `Lane-Activity: pr-unblock/review-dependency`, which GitHub committed and verified: the dependency lane's pin sync, which the squash commit carries into that fragment. The one other commit it may carry is `pr-bump-plugin-version.yml`'s verified `github-actions[bot]` bump, touching only the `plugin.json` and `CHANGELOG.md` of plugins not in fragment mode (removed in phase 5) |
 | New `check-changelog-fragments.sh --check-release <base>` | Runs on the release pull request only. Fails when the base holds an unconsumed fragment for a plugin the release bumps (see The release pull request) |
 | `check-vendor-version-bump.sh` and the `sync-*.sh --check-bump` steps | One shared predicate in `scripts/lib/` replaces "manifest version moved" with "manifest version moved, or a fragment for that plugin with a `bump` other than `none` was added". The version-moved branch stays so legacy plugins pass during the dual mode. `check-vendor-version-bump.sh` exempts a verified Dependabot change set as `--check-required` does, through the same `changelog_fragments::dependabot_only` |
 | `check-stale-base-overlap.sh` | Unchanged. It stops firing on version files because pull requests no longer touch them |
@@ -407,3 +408,16 @@ it is stale, and nothing reads it. This risk is accepted: the window is the seco
 steps, and a run must start inside it.
 Refreshing the body from the merge job would need the release report only the build job produces,
 and a rebuild for a stale description would cancel checks to correct text.
+
+## Amendment (2026-12-02): a stale release rebuilds at most once per settle window
+
+When main changed a file the release pull request changes, a scheduled, push or `workflow_run` run
+rebuilds it only once its head commit is at least `settle_minutes` (120) old, read from that
+commit's committer time in `decide-rebuild.sh`; a younger head is deferred (`rebuild=false`,
+`deferred=true`) and the first run after the window rebuilds it. Main takes about 157 merges a day
+(median gap 4.4 minutes, p90 16.7, over the 7 days to 2026-12-02), and the release pull request got
+45 heads in one day, each restarting its gate, `pr-verify` and both review lanes. Two hours bounds
+rebuilds to about 10 a day and stays under the three-hour schedule, so a deferred rebuild waits at
+most for the next fragment push or scheduled run after the window. A merge conflict, a failed
+`ci-status` on a base behind main, and a dispatched run still rebuild at once, as before; a dispatch
+is a person asking for the build now.

@@ -72,7 +72,7 @@
     "harness-ops@melodic-software": true,
     "instruction-placement@melodic-software": true,
     "pixel-art@melodic-software": false,
-    "playgrounds@melodic-software": false,
+    "playgrounds@melodic-software": true,
     "plugin-quality@melodic-software": true,
     "retro-audio@melodic-software": false,
     "skill-quality@melodic-software": true,

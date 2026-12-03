@@ -5,6 +5,30 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.6] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [7.3.5] - 2026-12-02
+
+### Changed
+
+- `/harness-config:audit-instructions` gives its current reasons for never searching the plugin directory (a sandbox can deny the search, and an abandoned recursive search can leave an orphaned `grep` process on Windows) in place of an issue link; `/harness-config:audit-prompting-postures` drops an issue pointer from its data-directory rule; `/harness-config:audit-automation-gaps` words its failure modes in the present tense. No behavior change.
+
+## [7.3.4] - 2026-12-02
+
+### Changed
+
+- The persist-findings adapter cites the detector-findings contract for the destination, and three long references gain a `## Contents` block.
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
 ## [7.3.3] - 2026-12-02
 
 ### Fixed

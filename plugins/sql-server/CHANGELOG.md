@@ -3,6 +3,13 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.24] - 2026-12-03
+
+### Changed
+
+- **Bump tedious from 20.4.1 to 20.4.3 in /plugins/sql-server in the npm-minor-patch group** (#20602).
+  - `tedious` 20.4.1→20.4.3
+
 ## [0.6.23] - 2026-12-02
 
 ### Fixed

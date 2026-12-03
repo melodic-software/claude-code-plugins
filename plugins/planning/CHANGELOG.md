@@ -3,6 +3,31 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.2.5] - 2026-12-03
+
+### Changed
+
+- `/planning:interview` returns to its single-file layout and topic claim from before #20417: that split's post-merge evals failed cases with no earlier score, which the eval loss rule counts as a loss. The split comes back in one PR with its fixes, measured before merge.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+- Planning evals: five interview cases that start the skill with `/planning:interview` no longer require a Skill tool call, which a slash invocation never makes; the failing grader counted against their score in every run and marked their runs invalid as "the skill did not fire". `interview-prescribed-solution-rethink` loads again: its `expected_outcome` is quoted, so `settles:` no longer breaks the YAML. The two lightning cases accept a condensed discovery question, which prints `No recommendation:` in place of the bold answer line.
+
+- `/planning:design` names each posture thread whose trigger holds, test-seam included, in the first round, and no longer asks a question that narrows a quality requirement the Brief records; it states the reading it designs to instead.
+- `/planning:design` says in the round that first presents a one-way door that it recommends an architecture decision record once that thread resolves, instead of leaving the ADR prompt to the later resolution.
+- Three planning eval graders stop rejecting replies their case contracts accept: `names-one-home` takes "constants", `basis-lines` takes an italic `*Basis:*` label, and `names-architecture-skills` takes "plugins" and a list such as "the architecture, discovery and corrections plugins".
+
+## [8.2.4] - 2026-12-02
+
+### Changed
+
+- `/planning:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- The problem-framing context carries the untrusted-content framing spine and its provenance for an item's title, body and comments.
+- Long reference files gain a `## Contents` block linking each section.
+- The shared rendered-view and standards-contract copies gain a `## Contents` block.
+
 ## [8.2.3] - 2026-12-02
 
 ### Fixed

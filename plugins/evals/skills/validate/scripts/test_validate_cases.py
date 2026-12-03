@@ -27,6 +27,8 @@ import unittest
 from pathlib import Path
 from textwrap import dedent
 
+from node_gate import needs_node
+
 SCRIPT = Path(__file__).resolve().parent / "validate-cases.py"
 REPO_ROOT = Path(__file__).resolve().parents[5]
 PILOT_SUITE = REPO_ROOT / "plugins" / "evals" / "evals"
@@ -432,6 +434,38 @@ class UnparsedFixture(ValidatorTestCase):
         )
         result = self.validate()
         self.assert_fail(result, "not parsed (anchor)")
+
+    def test_unquoted_value_holding_colon_space_fails_closed(self):
+        self.case(
+            "unparsed-colon",
+            case_yaml="""\
+            schema_version: "1.1"
+            name: unparsed-colon
+            expected_outcome: The reply's Your answer settles: line names the choice.
+            graders:
+              - name: criteria
+                type: regex
+                pattern: "thing"
+            """,
+        )
+        result = self.validate()
+        self.assert_fail(result, "not parsed (unquoted value holding `: `")
+
+    def test_unquoted_value_holding_colon_tab_fails_closed(self):
+        self.case(
+            "unparsed-colon-tab",
+            case_yaml="""\
+            schema_version: "1.1"
+            name: unparsed-colon-tab
+            expected_outcome: Answer:\tyes
+            graders:
+              - name: criteria
+                type: regex
+                pattern: "thing"
+            """,
+        )
+        result = self.validate()
+        self.assert_fail(result, "not parsed (unquoted value holding `: `")
 
     def test_unsupported_double_quoted_escape_fails_closed(self):
         self.case(
@@ -1735,7 +1769,7 @@ class JavaScriptSyntax(ValidatorTestCase):
             )
             self.assertIn("Python-only", self.validate().stdout)
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_a_sample_javascript_sorts_the_other_way_fails(self):
         self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("\\\\Aabc")})
         self.samples("c", "g", passing=["abc here"], failing=["nothing"])
@@ -1744,13 +1778,13 @@ class JavaScriptSyntax(ValidatorTestCase):
         self.assertIn("under JavaScript", result.stdout)
         self.assertIn("c/samples/g.json", result.stdout)
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_a_pattern_javascript_does_not_compile_fails(self):
         self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("(abc")})
         result = self.validate()
         self.assert_fail(result, 'grader "g" pattern does not compile under JavaScript')
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_a_u_flag_with_an_invalid_escape_fails(self):
         self.case(
             "c",
@@ -1759,7 +1793,7 @@ class JavaScriptSyntax(ValidatorTestCase):
         )
         self.assert_fail(self.validate(), "does not compile under JavaScript")
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_count_and_not_contains_modes_are_graded_by_javascript(self):
         self.case(
             "c",
@@ -1775,7 +1809,7 @@ class JavaScriptSyntax(ValidatorTestCase):
         self.assert_clean(result)
         self.assertNotIn("JavaScript", result.stdout)
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_a_javascript_only_pattern_is_graded_where_python_cannot(self):
         self.case(
             "c",
@@ -1790,7 +1824,7 @@ class JavaScriptSyntax(ValidatorTestCase):
         self.samples("c", "g", passing=["123"], failing=["abc"])
         self.assert_fail(self.validate(), "under JavaScript")
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_an_input_match_is_graded_by_javascript(self):
         self.case(
             "c",

@@ -36,7 +36,7 @@ Grounding is graduated, pick the cheapest tier that grounds the claim:
 - **Tier 2. Workspace seeding / broad subjects.** Invoke `/discovery:research` with its `deep` token via the Skill tool (if enabled), or use dynamic workflows, to seed `RESOURCES.md` when a workspace opens on a broad subject.
 - **Tier 3. Huge-subject corpus.** Invoke `/knowledge:map-corpus` via the Skill tool plus its digest skills (if enabled) to build a corpus map; `RESOURCES.md` points at the produced slices.
 
-Adjacent intake and sources, each invoked via the Skill tool and each only if enabled: `/discovery:blindspot` when the learner doesn't know what they don't know (unknown-territory intake before the mission interview); `/dometrain:grounding` for course-grounded claims; `/x:read` when a resource lives in an X post or thread.
+Adjacent intake and sources, each invoked via the Skill tool and each only if enabled: `/discovery:blindspot` when the learner doesn't know what they don't know (unknown-territory intake before the mission interview); `/dometrain:dometrain-grounding` (Dometrain's official plugin) for course-grounded claims; `/x:read` when a resource lives in an X post or thread.
 
 ## Skills (procedural. How to do it?)
 

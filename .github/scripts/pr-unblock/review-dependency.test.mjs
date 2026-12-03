@@ -480,7 +480,7 @@ test("select escalates once the round cap is reached, counting markers or model 
   assert.equal(byMarker.decision, "escalate");
   assert.equal(byMarker.escalationReason, "dependency-round-cap");
   assert.equal(byMarker.rounds, 2);
-  const ran = [{ name: "pr-unblock / review-dependency", app: { slug: "github-actions" }, conclusion: "success" }];
+  const ran = [{ name: "pr-unblock-review-dependency / review-dependency", app: { slug: "github-actions" }, conclusion: "success" }];
   const byCheck = await select({
     api: fakeApi({ modelRuns: { [OTHER]: ran, [HEAD]: ran } }),
     pr: 7,
@@ -493,24 +493,6 @@ test("select escalates once the round cap is reached, counting markers or model 
   assert.equal(byCheck.decision, "escalate");
 });
 
-test("select counts model check runs under the pr-unblock and pr-unblock-review-dependency names toward one round cap", async () => {
-  const byName = {
-    [OTHER]: { "pr-unblock / review-dependency": [{ name: "pr-unblock / review-dependency", app: { slug: "github-actions" }, conclusion: "failure" }] },
-    [HEAD]: { "pr-unblock-review-dependency / review-dependency": [{ name: "pr-unblock-review-dependency / review-dependency", app: { slug: "github-actions" }, conclusion: "success" }] },
-  };
-  const api = fakeApi({ commits: [dependabotCommit(OTHER), dependabotCommit(HEAD)] });
-  const listCheckRuns = api.listCheckRuns;
-  api.listCheckRuns = async (sha, name) => byName[sha]?.[name] ?? listCheckRuns(sha, name);
-  const result = await select({ api, pr: 7, headSha: HEAD, appId: APP, dependabotId: DEPENDABOT, config: [], maxRounds: 2 });
-  assert.equal(result.decision, "escalate", "one round under each name is 2 rounds of a cap of 2");
-  assert.equal(result.rounds, 2);
-
-  const both = fakeApi({ commits: [dependabotCommit(HEAD)] });
-  both.listCheckRuns = async (sha, name) => byName[OTHER][name] ?? byName[HEAD][name] ?? listCheckRuns(sha, name);
-  const once = await select({ api: both, pr: 7, headSha: HEAD, appId: APP, dependabotId: DEPENDABOT, config: [], maxRounds: 2 });
-  assert.equal(once.decision, "proceed", "one commit with a run under each name is one round");
-  assert.equal(once.rounds, 1);
-});
 
 test("select caps each patch and the total it hands the model", async () => {
   const big = "x".repeat(50_000);

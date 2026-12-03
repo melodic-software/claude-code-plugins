@@ -3,6 +3,24 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.9] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+## [1.1.8] - 2026-12-02
+
+### Changed
+
+- `/improvement:find` gives its current reasons for never searching the plugin directory (a sandbox can deny the search, and an abandoned recursive search can leave an orphaned `grep` process on Windows) in place of an issue link. No behavior change.
+
+## [1.1.7] - 2026-12-02
+
+### Changed
+
+- The shared standards-contract copy gains a `## Contents` block.
+
 ## [1.1.6] - 2026-12-02
 
 ### Fixed

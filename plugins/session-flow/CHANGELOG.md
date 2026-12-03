@@ -1,5 +1,31 @@
 # Changelog: session-flow plugin
 
+## [10.21.5] - 2026-12-03
+
+### Changed
+
+- The step-away hooks (permission prompt, MCP question, turn end, prompt submit) start only node for a session with no away state whenever `CLAUDE_PLUGIN_DATA` names the session-flow data directory: a new `hooks/away-gate.mjs` reads the session id and exits when `<plugin data>/away/<session>/state.json` is missing, instead of starting bash and Python on every prompt and turn end whenever any session was away. An away session's decisions are unchanged: the gate passes its payload byte for byte to the same `exec-bash.mjs` and `run-away-hook.sh` row.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [10.21.4] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [10.21.3] - 2026-12-02
+
+### Changed
+
+- `/session-flow:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- Long reference files gain a `## Contents` block linking each section.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
 ## [10.21.2] - 2026-12-02
 
 ### Fixed

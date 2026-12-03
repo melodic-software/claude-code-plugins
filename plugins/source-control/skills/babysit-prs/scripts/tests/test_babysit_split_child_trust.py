@@ -262,7 +262,9 @@ class ASourceIdRoundTrips(unittest.TestCase):
 
     def test_an_id_past_double_precision_counts_nothing(self) -> None:
         data = json.loads(VECTORS.read_text(encoding="utf-8"))
-        case = next(c for c in data["cases"] if c["name"] == "a refinement-only child")
+        case = next(
+            c for c in data["cases"] if c["name"] == "an elaboration-only child"
+        )
         issue = graphql_issue(case, data["parents"])
 
         def counts(comment_id: int) -> bool:

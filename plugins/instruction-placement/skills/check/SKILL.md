@@ -91,13 +91,14 @@ finding: no `CLAUDE.md` on that file's path displaces it, so the shim is not wha
 there. It remains the cover for sessions that cannot read `AGENTS.md` at all, which is why a
 `NATIVE` row is never a reason to remove one.
 
-`<index-file>` is a precedence order, not a procedure. Take the first that exists:
+`<index-file>` is a precedence order, not a procedure. Take the first that applies:
 
 | Precedence | Target | Why |
 |---|---|---|
 | 1 | An explicit `--file` argument | The operator's own choice wins |
-| 2 | Root `AGENTS.md` | The portable home. Other agents read it too |
-| 3 | Root `CLAUDE.md` | The Claude-only fallback |
+| 2 | The first of root `AGENTS.md`, root `CLAUDE.md` that holds the index marker | Where the index already lives; the same rule as the `index-check` hook |
+| 3 | Root `AGENTS.md` | The portable home. Other agents read it too |
+| 4 | Root `CLAUDE.md` | The Claude-only fallback |
 
 Name the winner in the report; the run is not complete until the output states which file was
 checked. If none exists, say so and skip the index check rather than inventing a target. The glob
@@ -130,7 +131,7 @@ it rather than live with a standing warning.
 
 ### Over several repositories
 
-With no target form, the gate covers this repository, as it always has. A target form selects
+With no target form, the gate covers this repository. A target form selects
 several repositories, resolved, counted and listed as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target forms"
 and "Resolving repositories" say. What differs here:

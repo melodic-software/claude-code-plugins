@@ -108,18 +108,21 @@ The hook scripts run on Bash 3.2+.
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Measured on WSL2 Ubuntu (bash 5.3.9, Biome 2.5.15 behind a `node` launcher script like
-npm's, node 24) on 2026-10-15, with the row launched as `hooks.json` registers it, ten fires per
-case; spawns are from `scripts/hook-census.sh`:
+session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts unless a
+`Write`, `Edit` or `MultiEdit` call in the batch names a file with one of the ten Biome extensions,
+so a batch that only reads costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash 5.3.9,
+Biome 2.5.15 behind a `node` launcher script like npm's, node 24) on 2026-10-15, before that flag,
+with the row launched as `hooks.json` registers it, ten fires per case; spawns are from
+`scripts/hook-census.sh`:
 
 | Batch | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| No Biome file in the payload | 0.029 s | 0.027-0.036 s | 3 (the `node` launcher and one `bash`) |
-| A `Read` of a `.ts` file, nothing to rewrite | 0.029 s | 0.026-0.034 s | 6 |
+| No Biome file in the payload | 0.029 s | 0.027-0.036 s | 3 (the `node` launcher and one `bash`; 1 with the flag, counted from the code) |
+| A `Read` of a `.ts` file, nothing to rewrite | 0.029 s | 0.026-0.034 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.ts` file that needs a rewrite | 0.091 s | 0.086-0.103 s | 16 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds the no-Biome-file row at 3 spawns, and the Stop row with
+`.performance/ratchets.json` holds a batch that only reads a `.ts` file at 1 spawn, and the Stop row with
 `javascript_format_end_of_turn` off (its default) at 1 spawn. The Biome adapter path, one `Edit`
 of a `.ts` file under a `biome.json` with the native Biome binary on `PATH`, measured 16 spawns
 before and after the resolver landed (2026-11-17, WSL2 Ubuntu, bash 5.3.9).

@@ -73,6 +73,38 @@ expect "untouched lines in the same and another function keep their bytes" \
   "$(printf 'function A {\n    get-childitem .\n}\n\nfunction B {\n    get-childitem .\n    Get-Item .\n}')" "$(git -C "$REPO" show :a.ps1)"
 
 new_repo
+mkdir -p "$WORK/mods$n/BenchMod"
+printf 'function Get-BenchThing { }\nExport-ModuleMember -Function Get-BenchThing\n' >"$WORK/mods$n/BenchMod/BenchMod.psm1"
+printf 'get-childitem .\nget-benchthing\n' >"$REPO/a.ps1"
+git -C "$REPO" add a.ps1
+sep="$(pwsh -NoProfile -NonInteractive -Command '[IO.Path]::PathSeparator' | tr -d '\r')"
+moddir="$WORK/mods$n"
+command -v cygpath >/dev/null 2>&1 && moddir="$(cygpath -m "$moddir")"
+expect "the test module is discoverable on PSModulePath" "Get-BenchThing" \
+  "$(PSModulePath="$moddir$sep${PSModulePath:-}" pwsh -NoProfile -NonInteractive -Command '(Get-Command get-benchthing).Name' | tr -d '\r')"
+PSModulePath="$moddir$sep${PSModulePath:-}" check "$REPO" >/dev/null
+expect "the formatter resolves commands from pwsh's own modules only, not other modules on PSModulePath" \
+  "$(printf 'Get-ChildItem .\nget-benchthing')" "$(git -C "$REPO" show :a.ps1)"
+
+new_repo
+printf 'get-childitem .\n' >"$REPO/a.ps1"
+ps1="$HERE/psscriptanalyzer.ps1" settings="$REPO/PSScriptAnalyzerSettings.psd1" root="$REPO"
+if command -v cygpath >/dev/null 2>&1; then
+  ps1="$(cygpath -m "$ps1")" settings="$(cygpath -m "$settings")" root="$(cygpath -m "$root")"
+fi
+go="$WORK/go$n"
+command -v cygpath >/dev/null 2>&1 && go="$(cygpath -m "$go")"
+gated_format() {
+  (cd "$REPO" && PSSA_GO="$go" PSSA_SETTINGS="$settings" PSSA_REPO_ROOT="$root" \
+    pwsh -NoProfile -NonInteractive -File "$ps1" format a.ps1 >/dev/null 2>&1)
+}
+printf 'go\n' | gated_format
+expect "a format run started early rewrites nothing when the go file is absent" "get-childitem ." "$(cat "$REPO/a.ps1")"
+: >"$WORK/go$n"
+gated_format </dev/null
+expect "a format run started early formats once the go file exists, at end of input too" "Get-ChildItem ." "$(cat "$REPO/a.ps1")"
+
+new_repo
 printf 'get-childitem .\n$global:foo = 1\n' >"$REPO/a.ps1"
 git -C "$REPO" add a.ps1
 expect "formatting only: a lint finding on an added line never blocks the format entry" "0|a.ps1|" "$(check "$REPO")"
@@ -140,6 +172,18 @@ printf 'get-childitem .\n' >"$REPO/top.ps1"
 git -C "$REPO" add mod/x.ps1 top.ps1
 expect "a nested settings file governs only its own subtree" "0|mod/x.ps1|" "$(check "$REPO")"
 expect "a file above the nested settings is untouched" "get-childitem ." "$(cat "$REPO/top.ps1")"
+
+new_repo
+mkdir -p "$REPO/mod"
+printf '%s\n' "$SETTINGS_BODY" >"$REPO/mod/PSScriptAnalyzerSettings.psd1"
+git -C "$REPO" add mod
+git -C "$REPO" commit -q -m mod --no-verify
+printf 'get-childitem .\n' >"$REPO/mod/x.ps1"
+printf 'get-childitem .\n' >"$REPO/top.ps1"
+git -C "$REPO" add mod/x.ps1 top.ps1
+check "$REPO" >/dev/null
+expect "two settings groups: the root group's file is formatted and restaged" "Get-ChildItem ." "$(git -C "$REPO" show :top.ps1)"
+expect "two settings groups: the nested group's file is formatted and restaged" "Get-ChildItem ." "$(git -C "$REPO" show :mod/x.ps1)"
 
 new_repo
 mkdir -p "$REPO/.githooks/powershell-format"
@@ -225,6 +269,23 @@ printf '#!/usr/bin/env bash\necho "PSSA_ERROR a.ps1: boom"\nexit 4\n' >"$STUB/pw
 out="$(cd "$REPO" && PATH="$STUB:$PATH" bash "$CHECK" 2>&1)"
 expect "a formatter error fails the entry and shows the error" "1|powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
 a.ps1: boom" "$?|$out"
+
+cat >"$STUB/pwsh" <<EOF
+#!/usr/bin/env bash
+IFS= read -r _
+state=refused
+[[ -f "\$PSSA_GO" ]] && state=go
+[[ -f "\$PSSA_GO" && -s "\$PSSA_RANGES" ]] && state=go-with-ranges
+printf '%s\n' "\$state" >"$STUB/seen"
+EOF
+rm -f "$STUB/seen"
+(cd "$REPO" && PATH="$STUB:$PATH" bash "$CHECK" >/dev/null 2>&1)
+expect "the early-started pwsh is let through only after the changed lines are listed" "0|go-with-ranges" "$?|$(cat "$STUB/seen")"
+printf 'get-childitem .\nget-date\n' >"$REPO/a.ps1"
+rm -f "$STUB/seen"
+(cd "$REPO" && PATH="$STUB:$PATH" bash "$CHECK" >/dev/null 2>&1)
+expect "a partly staged refusal never lets the early-started pwsh through" "1|refused" "$?|$(cat "$STUB/seen")"
+git -C "$REPO" checkout -q -- a.ps1
 
 new_repo NONE
 mkdir -p "$REPO/rules"

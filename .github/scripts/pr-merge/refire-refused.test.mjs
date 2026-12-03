@@ -21,8 +21,8 @@ const TREE = "e".repeat(40);
 const NEW_SHA = "f".repeat(40);
 const sha = (n) => String(n).padStart(40, "0");
 const MAIN_TIP = "a".repeat(40);
-const LANE = "pr-unblock.yml";
-const UNBLOCK = ".github/workflows/pr-unblock.yml";
+const LANE = "pr-unblock-resolve-conflicts.yml";
+const UNBLOCK = ".github/workflows/pr-unblock-resolve-conflicts.yml";
 const WRITER = ".github/workflows/pr-run-activity-write.yml";
 const ACTIONS_BOT = { id: 41898282, login: "github-actions[bot]" };
 const FILES = [UNBLOCK, WRITER, ".github/workflows/pr-unblock-dispatch.yml", ".github/workflows/pr-dispatch-feedback.yml"];
@@ -162,10 +162,14 @@ function world({ pulls = [], runs = {}, comments = {}, checks = {}, blobs = MAIN
   return { github: fn, actions: fn, calls };
 }
 
+const laneOf = (title) => {
+  const activity = /^PR Unblock ([a-z-]+) #/.exec(title ?? "")?.[1];
+  return activity ? `pr-unblock-${activity}.yml` : LANE;
+};
 const refusedWorld = (pulls, { runOptions = {}, ...options } = {}) =>
   world({
     pulls,
-    runs: { [LANE]: pulls.map((pull) => run(pull.number * 10, { number: pull.number, ...runOptions })) },
+    runs: { [laneOf(runOptions.title)]: pulls.map((pull) => run(pull.number * 10, { number: pull.number, ...runOptions })) },
     checks: Object.fromEntries(pulls.map((pull) => [pull.head.sha, [linkedCheck(pull.number * 10)]])),
     ...options,
   });
@@ -281,10 +285,10 @@ test("a pr-refine.yml run is no longer read or re-fired", async () => {
 const POSTED = (path, blob, head) =>
   `<!-- pr-lane-refire ${path}@${blob} head ${head} -->\nA lane run on this pull request's head failed because the token broker refused it as workflow-modified: \`${path}\` changed on main after the run's event, and a rerun keeps the old file. pr-merge pushes an empty commit so new runs start on main's files. It does this once per version of that file, so if a run fails the same way again, a person looks at it.`;
 const UNBLOCK_START =
-  "the conflict-resolution run starts at the next push to main or half-hourly `pr-unblock-dispatch` tick, or when a listed person runs it by hand";
+  "the resolve-conflicts run starts at the next push to main or half-hourly `pr-unblock-dispatch` tick, or when a listed person runs it by hand";
 const postedBody = (calls) => JSON.parse(posts(calls)[0].replace(/^POST \S+ /, "")).body;
 
-test("a pr-unblock re-fire says its conflict-resolution run waits for the next push to main, the next dispatcher tick or a listed person's dispatch", async () => {
+test("a resolve-conflicts re-fire says its run waits for the next push to main, the next dispatcher tick or a listed person's dispatch", async () => {
   const w = refusedWorld([pr(9)], { runOptions: { messages: [denial(WRITER)] } });
   assert.equal(await main({ env, github: w.github, actions: w.actions, now: NOW }), 0);
   const body = postedBody(w.calls);
@@ -301,7 +305,6 @@ test("a per-activity file's re-fire names the run of its own activity that start
   }
   const feedback = refireComment(path, BLOB, sha(9), "pr-unblock-address-feedback.yml");
   assert.ok(feedback.endsWith(" The push starts no run itself: an address-feedback run can start after both review lanes review the new head, if an unresolved thread is left for it."), feedback);
-  assert.ok(refireComment(path, BLOB, sha(9), LANE).includes(UNBLOCK_START), "pr-unblock.yml, which runs every activity, keeps naming both");
 });
 
 test("a marker posted in the earlier wording still stops a second pr-unblock re-fire", async () => {
@@ -344,7 +347,7 @@ test("a PR past the compare API's 300-file list is judged by the broker's files 
   assert.equal(await main({ env, github: same.github, actions: same.actions, now: NOW }), 0);
   assert.equal(pushes(same.calls).length, 1, "300 files that leave every broker file unchanged re-fire");
   for (const [why, options] of Object.entries({
-    "a broker file changed": { mergeBase: base, workflows: { [base]: relisted(), [sha(9)]: relisted({ "pr-unblock.yml": NEW_BLOB }) } },
+    "a broker file changed": { mergeBase: base, workflows: { [base]: relisted(), [sha(9)]: relisted({ "pr-unblock-dispatch.yml": NEW_BLOB }) } },
     "a broker file removed": { mergeBase: base, workflows: { [base]: relisted(), [sha(9)]: relisted({ "pr-dispatch-feedback.yml": null }) } },
     "no merge base": { workflows: { [base]: relisted(), [sha(9)]: relisted() } },
     "an unreadable listing": { mergeBase: base, workflows: { [base]: relisted() } },
@@ -431,10 +434,10 @@ test("a job that is no write runner job, or did not fail, has its annotations un
   }
 });
 
-test("every pr-unblock job that calls the write runner is read when its steps are missing", async () => {
-  const yml = readFileSync(join(HERE, "../../workflows/pr-unblock.yml"), "utf8");
+test("every resolve-conflicts job that calls the write runner is read when its steps are missing", async () => {
+  const yml = readFileSync(join(HERE, `../../workflows/${LANE}`), "utf8");
   const callers = [...yml.matchAll(/^ {2}([a-z0-9-]+):\n {4}name: (.+)\n(?:(?! {2}\S).*\n)*? {4}uses: \.\/\.github\/workflows\/pr-run-activity-write\.yml/gm)].map((m) => m[2]);
-  assert.ok(callers.includes("Apply Conflict Patch") && callers.length >= 8, JSON.stringify(callers));
+  assert.ok(callers.includes("Apply Conflict Patch") && callers.includes("Report Escalation"), JSON.stringify(callers));
   for (const caller of callers) {
     const w = refusedWorld([pr(9)], { runOptions: { jobName: `${caller} / Run`, steps: [] } });
     assert.equal(await main({ env, github: w.github, actions: w.actions, now: NOW }), 0);

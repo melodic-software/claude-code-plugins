@@ -119,7 +119,6 @@ The driving tool's `## Mask`.
 - docs-hygiene | features/docs-hygiene/README.md | entry points: 4 | sources: plugins/docs-hygiene/skills/*/SKILL.md
 - docs-naming | features/docs-naming/README.md | entry points: 4 | sources: plugins/docs-naming/skills/*/SKILL.md
 - domain-driven-design | features/domain-driven-design/README.md | entry points: 4 | sources: plugins/domain-driven-design/skills/*/SKILL.md
-- dometrain | features/dometrain/README.md | entry points: 4 | sources: plugins/dometrain/skills/*/SKILL.md
 - education | features/education/README.md | entry points: 4 | sources: plugins/education/skills/*/SKILL.md
 - eol-normalizer | features/eol-normalizer/README.md | entry points: 4 | sources: plugins/eol-normalizer/skills/*/SKILL.md
 - evals | features/evals/README.md | entry points: 4 | sources: plugins/evals/skills/*/SKILL.md

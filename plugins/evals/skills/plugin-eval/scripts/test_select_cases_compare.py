@@ -16,6 +16,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from node_gate import needs_node
 from select_test_helpers import (
     SCRIPT,
     _build_fixture_repo,
@@ -42,7 +43,7 @@ RELEASE_EVAL_HOLD = (
 )
 
 
-@unittest.skipUnless(shutil.which("node"), "needs node to run select-plugins.mjs")
+@needs_node
 class CompareRefusedTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

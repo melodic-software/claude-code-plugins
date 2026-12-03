@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { escalationActivity, escalationRoute, gateSource, laneEscalationAllows, listLabelEvents, prHold, reviewReader, ROUTES, CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD, unblockCheckNames } from "./gate-source.mjs";
+import { escalationActivity, escalationRoute, gateSource, laneEscalationAllows, listLabelEvents, prHold, reviewReader, ROUTES, CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD, unblockCheckName } from "./gate-source.mjs";
 import { stopSkip } from "./escalation-routes.mjs";
-import { PERSON_REASONS, personReasonLines } from "../lib/stop-reason.mjs";
+import { holdReasonMarker, PERSON_REASONS, personReasonLines } from "../lib/stop-reason.mjs";
 import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 
 process.env.STANDARDS_DIR ||= standardsCheckout();
@@ -180,6 +180,16 @@ test("report-escalation.sh's pr-unblock stop-reason marker is read; another lane
     "<!--stop-reason lane=pr-unblock reason=design -->",
   ]) {
     assert.equal(source(marked(stopLine)), "unknown", stopLine);
+  }
+});
+
+test("report-escalation.sh's needs-human reason marker is read beside its stop-reason marker; workflow, another lane's or a mangled one is unknown", () => {
+  const marked = (holdLine, code = "design") => [label("labeled", APP, "2026-10-18T10:00:00Z"), escalated("feedback-disputed", undefined, "Lane code", `${personReasonLines("pr-unblock", code)[0]}\n${holdLine}`)];
+  for (const code of PERSON_REASONS) {
+    assert.equal(source(marked(holdReasonMarker("pr-unblock", code), code)), "lane-escalation", code);
+  }
+  for (const holdLine of [holdReasonMarker("pr-unblock", "workflow"), holdReasonMarker("fix-ci", "design"), "<!-- needs-human lane=pr-unblock reason=design extra=1 -->"]) {
+    assert.equal(source(marked(holdLine)), "unknown", holdLine);
   }
 });
 
@@ -502,7 +512,7 @@ test("sync-shared-copies stays held by a review-lane, signed-commits or credenti
   }
 });
 
-test("a check-name read covers the per-activity workflow's name first, then the pr-unblock.yml name it replaces", () => {
-  assert.deepEqual(unblockCheckNames("fix-ci", "apply-patch"), ["pr-unblock-fix-ci / apply-patch", "pr-unblock / apply-patch"]);
-  assert.deepEqual(unblockCheckNames("address-feedback", "address-feedback"), ["pr-unblock-address-feedback / address-feedback", "pr-unblock / address-feedback"]);
+test("a check name is the per-activity workflow's lane, then the job leaf", () => {
+  assert.equal(unblockCheckName("fix-ci", "apply-patch"), "pr-unblock-fix-ci / apply-patch");
+  assert.equal(unblockCheckName("address-feedback", "address-feedback"), "pr-unblock-address-feedback / address-feedback");
 });

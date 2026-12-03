@@ -11,8 +11,8 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "EOL_NORMALIZER_ENABLED",
-              "--skip-unless-stdin-contains",
-              "file_path",
+              "--skip-unless-batch-writes",
+              "^",
               "${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"
             ],
             "timeout": 15

@@ -355,7 +355,7 @@ plan -- .github/workflows/pr-verify.yml
 is "$(key node_packages)" "${EVERY_WORKFLOW% *} .github/scripts/pr-verify scripts/lane-transcripts" && is "$(key node)" true
 check "a change to pr-verify.yml alone runs the pr-verify package" $?
 
-plan -- .github/workflows/pr-unblock.yml
+plan -- .github/workflows/pr-unblock-fix-ci.yml
 rc=0
 [[ " $(key node_packages) " != *" .github/scripts/pr-verify "* ]] || rc=1
 check "another workflow does not run the pr-verify package" "$rc"

@@ -4,6 +4,22 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.10] - 2026-12-03
+
+### Changed
+
+- **chore(deps-dev): Bump the npm-minor-patch group in /plugins/knowledge/skills/video-digest/extraction with 2 updates** (#20600).
+  - `@types/node` 26.6.6→26.6.11
+  - `vitest` 5.1.1→5.1.2
+
+- **chore(deps-dev): Bump the npm-minor-patch group in /plugins/knowledge/skills/course-digest/extraction with 2 updates** (#20601).
+  - `@types/node` 26.6.6→26.6.11
+  - `vitest` 5.1.1→5.1.2
+
+- `/knowledge:course-digest` runs a long extraction as a Bash background task (`run_in_background`), which `/tasks` lists and stops, instead of a `nohup ... &` process the harness does not track. The log still goes to `<work-root>/.work/<slug>/extraction.log`, and a stopped or timed-out run still resumes by rerunning the same command. In an unattended session, the skill now says to pass a `timeout` to raise the background time limit.
+- `/knowledge:video-digest` has one rule for an old tool: below its floor, stop and tell the user; at or above the floor but older than the latest stable release, continue and name the upgrade and its install route to the user. The skill no longer installs or upgrades a tool itself, and its YouTube, X and gotchas notes now tell the user to update yt-dlp rather than doing it.
+- `/knowledge:distill` and `/knowledge:video-digest` drop wording that narrated past sessions, and video-digest's tuning pointer drops a `D9` label the skill never explains and an open-ended retune note.
+
 ## [3.7.9] - 2026-12-02
 
 ### Fixed
