@@ -3015,7 +3015,25 @@ def _launch_command(
         }
         shell = "powershell" if windows or powershell else "posix"
     prompt_path = prompt.absolute().as_posix()
-    if goal_condition and not _UNSAFE_GOAL_ARGV_CHARS.search(goal_condition):
+    may_reach_cmd = (
+        shell == "powershell"
+        or command.startswith("Remove-Item ")
+        or sys.platform == "win32"
+    )
+    if (
+        goal_condition
+        and may_reach_cmd
+        and _UNSAFE_GOAL_ARGV_CHARS.search(goal_condition)
+    ):
+        print(
+            "WARN: /goal condition contains shell metacharacters that Windows/PowerShell "
+            "cannot pass safely in argv; omitted from launch command. "
+            f"Re-arm `/goal {goal_condition}` manually after launching "
+            f"(full prompt in {prompt_path}).",
+            file=sys.stderr,
+        )
+        pointer = f"Read {prompt_path} and resume from that handoff."
+    elif goal_condition:
         pointer = (
             f"/goal {goal_condition} (Read {prompt_path} and resume from that handoff.)"
         )
@@ -3049,7 +3067,9 @@ def _launch_command(
         quoted_prompt = shlex.quote(prompt_path)
         arg = shlex.quote(pointer) if pointer_only else f'"$(cat {quoted_prompt})"'
         invocation = f"{command} {arg}"
-        if sys.platform == "win32" and (not pointer_only or goal_condition is not None):
+        if sys.platform == "win32" and (
+            not pointer_only or pointer.startswith("/goal ")
+        ):
             invocation = "MSYS2_ARG_CONV_EXCL='/goal ' " + invocation
         invocation = f": < {quoted_prompt} && {invocation}"
     return f"cd {shlex.quote(checkout.as_posix())} && {invocation}"

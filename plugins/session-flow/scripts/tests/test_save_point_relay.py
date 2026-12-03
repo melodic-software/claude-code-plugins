@@ -425,10 +425,58 @@ Next: merge after green.
         cwd=tmp_path,
     )
     assert unsafe_pwsh.returncode == 0, unsafe_pwsh.stderr
-    fallback_pointer = f"/goal Read {unsafe_prompt.absolute().as_posix()} and resume from that handoff."
+    fallback_pointer = (
+        f"Read {unsafe_prompt.absolute().as_posix()} and resume from that handoff."
+    )
     assert f"claude.cmd '{fallback_pointer}'" in unsafe_pwsh.stdout
     assert "calc" not in unsafe_pwsh.stdout
     assert "%USERNAME%" not in unsafe_pwsh.stdout
+    assert "WARN:" in unsafe_pwsh.stderr
+    assert "Re-arm `/goal" in unsafe_pwsh.stderr
+
+    posix_pct_handoff = tmp_path / "20261203T120002Z-handoff-goal-pct.md"
+    posix_pct_handoff.write_text(
+        f"""---
+type: handoff
+shape: 5
+session_id: 11111111-2222-3333-4444-555555555555
+created: 2026-12-03T12:00:00Z
+---
+
+# Handoff: goal-pct
+
+## Resume prompt
+
+Type `/goal ` (with a trailing space), then paste everything between the dashed lines. Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:
+
+────────────────────────────────────────
+Coverage > 90% on main & CI green.
+
+Read @{posix_pct_handoff.as_posix()}
+
+Next: merge after green.
+────────────────────────────────────────
+""",
+        encoding="utf-8",
+    )
+    posix_pct = run_sp(
+        "emit",
+        str(posix_pct_handoff),
+        "--relay",
+        "--checkout",
+        str(tmp_path),
+        "--shell",
+        "posix",
+        cwd=tmp_path,
+    )
+    assert posix_pct.returncode == 0, posix_pct.stderr
+    assert "WARN:" not in posix_pct.stderr
+    pct_prompt_file = posix_pct_handoff.with_suffix(".prompt.txt")
+    pct_pointer = (
+        "/goal Coverage > 90% on main & CI green. "
+        f"(Read {pct_prompt_file.absolute().as_posix()} and resume from that handoff.)"
+    )
+    assert f"claude '{pct_pointer}'" in posix_pct.stdout
 
     outside = tmp_path / "outside-git"
     outside.mkdir()
