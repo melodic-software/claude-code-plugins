@@ -2411,8 +2411,7 @@ const evalLegReadsFallback = (job) => {
 };
 const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-elaborate-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
 const readsFallback = (job) =>
-  (FALLBACK_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
-  (FACTORY_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.FALLBACK_TOKEN === FALLBACK_VALUE) ||
+  ((FALLBACK_REUSABLE.test(String(job.uses ?? "")) || FACTORY_REUSABLE.test(String(job.uses ?? ""))) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (job.uses === "./.github/workflows/pr-unblock-handoff.yml" &&
     job.secrets?.["fallback-claude-code-oauth-token"] === FALLBACK_VALUE &&

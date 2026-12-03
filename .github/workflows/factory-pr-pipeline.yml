@@ -27,11 +27,12 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main
     with:
       runner: ubuntu-24.04
+      role: reviews
       pr-number: ${{ format('{0}', github.event.pull_request.number) }}
       head-sha: ${{ github.event.pull_request.head.sha }}
       base-ref: ${{ github.event.pull_request.base.ref }}
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
     secrets:
-      API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
-      SUBSCRIPTION_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
-      FALLBACK_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
