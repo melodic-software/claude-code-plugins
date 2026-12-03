@@ -290,7 +290,8 @@ proof stage ran its counts by evidence label and its `## Dismissed` lines; with 
 other producers' Not applied rows listed, not reviewed; the run file path. A run whose fix pass
 changed any file adds: "Fixes from the council's rounds are unbuilt and untested; run
 /verification:confirm (if enabled) before committing." End with the `/ultrareview` line in
-Boundary below.
+Boundary below, unless native suggestions are off: then the reply never names `/ultrareview` or
+`/code-review ultra`, with no offer, no status line and no reason.
 
 ## Boundary, the built-in `/ultrareview` command
 
