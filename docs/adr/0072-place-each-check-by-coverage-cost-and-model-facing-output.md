@@ -237,8 +237,9 @@ This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
 - **Cached.** The hook reads the reference from a `pre-push-host-reference.<host>_<os>` file per
   host in the clone's common git directory, and takes the median of three runs again when the
   file is missing or over an hour old. A failed run is cached too, so the unscaled 3 s applies
-  for that hour without retrying. The time spent timing it is subtracted from the hook's time,
-  so it never counts against the budget. An interrupted timing caches nothing. A push from a
+  for that hour without retrying. The time spent timing it counts against the budget, so a push
+  that re-times the reference still ends within it and leaves more checks to CI. An interrupted
+  timing caches nothing. A push from a
   dirty tree or on Windows runs no deadline, so it only reads the cache and, with no fresh
   reference, warns past 3 s. A push that runs no check prints no warning.
 - **An override skips it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate

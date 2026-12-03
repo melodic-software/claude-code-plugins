@@ -34,7 +34,7 @@ since_ms() { echo $(((${EPOCHREALTIME//[!0-9]/} - ${1//[!0-9]/}) / 1000)); }
 
 scale_budget() {
   ((scaled)) && [[ -n "$started" ]] || return 0
-  local t0="$EPOCHREALTIME" ref_ms rc=0
+  local ref_ms rc=0
   ref_ms="$(host_reference::cached "$(git rev-parse --git-common-dir)/pre-push-host-reference" "$1")" || rc=$?
   if ((rc == 0)); then
     budget_ms="$(host_reference::scale "$hook_budget_ms" "$ref_ms")"
@@ -42,7 +42,6 @@ scale_budget() {
   elif ((rc == 1)); then
     echo "$self: the host reference workload (node and python3) could not run, so the budget is the unscaled $hook_budget_ms ms until it is retried in an hour." >&2
   fi
-  started=$((${started//[!0-9]/} + ${EPOCHREALTIME//[!0-9]/} - ${t0//[!0-9]/}))
 }
 
 # shellcheck disable=SC2329 # run by the EXIT traps below
