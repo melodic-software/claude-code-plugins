@@ -29,7 +29,7 @@ not for the change's: HEAD checked out with origin/main pointed at it, one fixtu
 commit adding one file on top, pushed as a new non-default branch. An entry the root
 lefthook.yml names, by its own or its group's name (tags are not read), under that hook's
 exclude_tags still runs and prints its time, so the plugin's other consumers see it, but
-stays outside the hook's total, since lefthook skips it here.
+stays outside the hook's total and never fails the hook, since lefthook skips it here.
 
 The budget is calibrated per hook, so a slower runner does not flake: four reference
 parts that run none of the hooks' code and do not grow with the repository are timed in
@@ -432,7 +432,7 @@ judge_entry() {
 
 time_hook() {
   local ev=$1 what=$2 repo=$3 line cfg e name runner kind val grp piped g2 total=0 slow="" slow_us=0 tree="" push_ref
-  local i j k n unit_us unit_name
+  local i j k n unit_us unit_name held
   local -a rows=() parts
   shift 3
   [[ "$repo" == "$fx" ]] && tree="$(g write-tree)"
@@ -469,9 +469,11 @@ time_hook() {
     parts=()
     for ((k = i; k < j; k++)); do
       IFS=$'\037' read -r _ _ name _ _ _ g2 _ <<<"${rows[k]}"
+      held=$over
       judge_entry "$k" "$name" "$ev"
       if excluded_here "$ev" "$name" "$g2"; then
-        ((counted)) && echo "    outside the total: lefthook.yml exclude_tags skips it here"
+        over=$held
+        echo "    outside the total, and never failing the hook: lefthook.yml exclude_tags skips it here"
       elif ((counted)); then
         parts+=("$fx/.git/m$k.us")
       fi
