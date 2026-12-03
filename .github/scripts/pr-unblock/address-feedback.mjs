@@ -1055,6 +1055,7 @@ export function runRecord(file, reviewedHeads, ci) {
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: intentional control-character sanitization regex
 export const BAD_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/u;
 export const FORBIDDEN = /<!--|-->|gh[opsur]_[A-Za-z0-9]{20}|ghs_[0-9]+_|github_pat_/;
 

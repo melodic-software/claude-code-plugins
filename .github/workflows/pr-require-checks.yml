@@ -1409,24 +1409,23 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: scripts/ai-slop-report.sh "origin/$BASE_REF"
 
-      - name: Set up Node
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
       - name: Restore the npm cache
         id: npm_cache
-        if: needs.select-tests.outputs.run_workflows == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'scripts/ci-deps/package-lock.json') }}
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - name: Install locked root Biome toolchain
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts
       - name: Install pinned runner-policy and workflow-check dependencies
         timeout-minutes: 4
         if: needs.select-tests.outputs.run_workflows == 'true'
         env:
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: |
+          npm ci --prefix "$STANDARDS_DIR" --ignore-scripts
           npm ci --prefix "$STANDARDS_DIR/components/runner-policy"
           npm ci --prefix scripts/ci-deps
       - name: Save the npm cache
@@ -1435,6 +1434,56 @@ jobs:
         with:
           path: ~/.npm
           key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+      - name: Lint JS and TS with Biome
+        id: biome_lint
+        continue-on-error: true
+        shell: bash scripts/run-hygiene-gate.sh biome-lint {0}
+        run: ./node_modules/.bin/biome lint --error-on-warnings --reporter=github
+      - name: Lint Python with Ruff
+        id: ruff_check
+        continue-on-error: true
+        shell: bash scripts/run-hygiene-gate.sh ruff-check {0}
+        run: ruff check --no-cache --output-format=github .
+      - name: Type-check Python with Pyright
+        id: pyright_check
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/pyright@main
+        with:
+          config: pyrightconfig.json
+          version: '1.1.414'
+          python-version: '3.14.10'
+          warnings-as-errors: 'true'
+      - name: Check critical repo surfaces for bidirectional and invisible Unicode
+        id: bidi_unicode
+        continue-on-error: true
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        shell: bash scripts/run-hygiene-gate.sh bidi-unicode {0}
+        run: |
+          mapfile -d '' -t bidi_files < <(git ls-files -z -- .github/workflows .github/actions .claude AGENTS.md CLAUDE.md docs)
+          node "$STANDARDS_DIR/components/bidi-unicode/check-bidi-unicode.mjs" --root . "${bidi_files[@]}"
+      - name: Enforce progressive-disclosure context budgets
+        id: context_budget
+        continue-on-error: true
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        shell: bash scripts/run-hygiene-gate.sh context-budget {0}
+        run: node "$STANDARDS_DIR/components/context-budget/check-context-budget.mjs" --root .
+      - name: Audit inline workflow run step line budgets
+        id: inline_run_budget
+        if: needs.select-tests.outputs.run_workflows == 'true'
+        continue-on-error: true
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        shell: bash scripts/run-hygiene-gate.sh inline-run-budget {0}
+        run: node "$STANDARDS_DIR/components/inline-run-budget/check-inline-run-budget.mjs" --root . --mode advisory
+      - name: Audit hardcoded numeric GitHub IDs
+        id: no_magic_ids
+        continue-on-error: true
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        shell: bash scripts/run-hygiene-gate.sh no-magic-ids {0}
+        run: node "$STANDARDS_DIR/components/no-magic-ids/check-no-magic-ids.mjs" --root . --mode advisory
       - name: Enforce runner policy
         id: runner_policy
         if: needs.select-tests.outputs.run_workflows == 'true'
@@ -1495,8 +1544,15 @@ jobs:
         env:
           CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_TOKEN: ${{ github.token }}
-          STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
+          STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations pyright-check
           CHECK_RESULTS: |
+            biome-lint=${{ steps.biome_lint.outcome }}
+            ruff-check=${{ steps.ruff_check.outcome }}
+            pyright-check=${{ steps.pyright_check.outcome }}
+            bidi-unicode=${{ steps.bidi_unicode.outcome }}
+            context-budget=${{ steps.context_budget.outcome }}
+            inline-run-budget=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.inline_run_budget.outcome }}
+            no-magic-ids=${{ steps.no_magic_ids.outcome }}
             loop-lane-floor-drift=${{ steps.loop_lane_floor_drift.outcome }}
             org-repo-tokens=${{ steps.org_repo_tokens.outcome }}
             conformance-registry=${{ steps.conformance_registry.outcome }}
