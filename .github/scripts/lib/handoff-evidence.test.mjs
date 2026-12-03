@@ -128,7 +128,7 @@ test("the broker jobs are read under their current and earlier names and ids", (
 
 test("every call a workflow names is read under that job's display name", () => {
   const dir = new URL("../../workflows/", import.meta.url);
-  for (const file of ["pr-refine.yml", "pr-unblock.yml", "work-resolve-issue.yml"]) {
+  for (const file of ["pr-refine.yml", "pr-unblock-fix-ci.yml", "work-resolve-issue.yml"]) {
     const text = readFileSync(new URL(file, dir), "utf8");
     const calls = new Set([...text.matchAll(/^ +CALLS: ([\w -]+)$/gm)].flatMap((match) => match[1].split(" ")));
     assert.ok(calls.size > 0, file);
@@ -351,11 +351,11 @@ test("only the fix-docs handoff jobs and the upload-key-credit-markers jobs name
   const text = (file) => readFileSync(new URL(file, dir), "utf8");
   const files = readdirSync(dir).filter((file) => /\.ya?ml$/.test(file) && text(file).includes("HANDOFF_EVIDENCE_LAG"));
   const unblockKeyed = ["pr-unblock-address-feedback.yml", "pr-unblock-fix-ci.yml", "pr-unblock-resolve-conflicts.yml", "pr-unblock-review-dependency.yml"];
-  assert.deepEqual(files, ["intake-triage.yml", "pr-refine.yml", ...unblockKeyed, "pr-unblock.yml", "work-resolve-issue.yml"]);
+  assert.deepEqual(files, ["intake-triage.yml", "pr-refine.yml", ...unblockKeyed, "work-resolve-issue.yml"]);
   const jobsNaming = (file) =>
     text(file).split(/^(?=  [\w-]+:$)/m).filter((block) => block.includes("HANDOFF_EVIDENCE_LAG")).map((block) => /^ {2}([\w-]+):$/m.exec(block)?.[1]);
   assert.deepEqual(jobsNaming("pr-refine.yml"), ["fix-docs-handoff", "upload-key-credit-markers", "fix-docs-subscription-handoff"]);
-  for (const file of ["pr-unblock.yml", ...unblockKeyed]) assert.deepEqual(jobsNaming(file), ["upload-key-credit-markers"], file);
+  for (const file of unblockKeyed) assert.deepEqual(jobsNaming(file), ["upload-key-credit-markers"], file);
   assert.deepEqual(jobsNaming("work-resolve-issue.yml"), ["upload-key-credit-markers"]);
   assert.deepEqual(jobsNaming("intake-triage.yml"), ["upload-key-credit-markers"]);
 });

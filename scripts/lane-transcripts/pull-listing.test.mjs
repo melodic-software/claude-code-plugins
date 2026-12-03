@@ -69,7 +69,7 @@ test("a pull stops at its gh call budget, records a success that says so, and th
   const sink = sinkDir();
   seedState(sink, { last_success_at: iso(NOW - 3 * 86400_000) });
   const env = () => ({ LANE_TRANSCRIPT_PRIVATE_KEY: privateText });
-  const backlog = [301, 302, 303].map((id) => artifact(id, { jobId: "refine-issue", runId: id, createdAt: NOW - 2 * 86400_000, record: sealed(publicLine, { runId: id, jobId: "refine-issue" }) }));
+  const backlog = [301, 302, 303].map((id) => artifact(id, { jobId: "elaborate-issue", runId: id, createdAt: NOW - 2 * 86400_000, record: sealed(publicLine, { runId: id, jobId: "elaborate-issue" }) }));
   const budget = RUN_WORKFLOWS.length + 5;
   const first = { ...fakeDeps(backlog), ghCallBudget: budget };
   const stopped = run(["pull", "--sink", sink], { env: env(), deps: first });
@@ -79,7 +79,7 @@ test("a pull stops at its gh call budget, records a success that says so, and th
   assert.equal(readRows(sink).length, 2);
   const state = stateOf(sink);
   assert.deepEqual({ at: state.last_success_at, error: state.last_error, exhausted: state.budget_exhausted, calls: state.gh_calls }, { at: new Date(NOW).toISOString(), error: null, exhausted: true, calls: budget });
-  assert.equal(state.cursors["lane-transcript-refine-issue-1"], undefined, "the name the budget stopped inside keeps no cursor");
+  assert.equal(state.cursors["lane-transcript-elaborate-issue-1"], undefined, "the name the budget stopped inside keeps no cursor");
   const shown = JSON.parse(run(["status", "--sink", sink], { deps: fakeDeps([]) }).out);
   assert.deepEqual({ stale: shown.stale, exhausted: shown.budget_exhausted, resume: shown.resume_cutoff_at }, { stale: false, exhausted: true, resume: new Date(NOW - 78 * 3600_000).toISOString() });
 
@@ -176,11 +176,11 @@ test("a later-attempt name comes due a day after it was last listed through, wha
   const cursors = listedAgo(2);
   cursors["lane-transcript-rate-merge-risk-2"] = iso(NOW - 25 * 3600_000);
   cursors["lane-transcript-rate-merge-risk-3"] = iso(NOW - 23 * 3600_000);
-  delete cursors["lane-transcript-refine-issue-3"];
+  delete cursors["lane-transcript-elaborate-issue-3"];
   seedState(sink, { last_success_at: iso(NOW - 2 * 3600_000), cursors });
   const deps = fakeDeps([]);
   assert.equal(run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps }).code, 0);
-  assert.deepEqual(listedNames(deps).filter((name) => attemptOf(name) > 1).sort(), ["lane-transcript-rate-merge-risk-2", "lane-transcript-refine-issue-3"]);
+  assert.deepEqual(listedNames(deps).filter((name) => attemptOf(name) > 1).sort(), ["lane-transcript-elaborate-issue-3", "lane-transcript-rate-merge-risk-2"]);
   const after = stateOf(sink).cursors;
   assert.equal(after["lane-transcript-rate-merge-risk-2"], new Date(NOW).toISOString());
   assert.equal(after["lane-transcript-rate-merge-risk-3"], cursors["lane-transcript-rate-merge-risk-3"]);

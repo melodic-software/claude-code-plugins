@@ -112,7 +112,7 @@ case "$*" in
     b_status=${STUB_B:-completed}
   fi
   b_conclusion=null
-  [[ "$b_status" == completed ]] && b_conclusion='"success"'
+  [[ "$b_status" == completed ]] && b_conclusion=${STUB_B_CONCLUSION:-'"success"'}
   reply '{"check_runs":[
     {"name":"a","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"completed","conclusion":"success"},
     {"name":"b","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"'"$b_status"'","conclusion":'"$b_conclusion"'},
@@ -199,6 +199,21 @@ printf 'b: pass\n' >"$TEST_TMPDIR/handmade"
 out=$(run_poll --baseline "$TEST_TMPDIR/handmade")
 assert_contains "a hand-written baseline without the marker is refused" "$out" "BASELINE-UNREADABLE"
 assert_not_contains "a hand-written baseline: a is not emitted" "$out" "a: pass"
+
+# Required checks pass only on success, skipped or neutral; stale and startup_failure are terminal:
+# https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
+for concl in stale startup_failure; do
+  out=$(STUB_B_CONCLUSION="\"$concl\"" run_poll --snapshot "$TEST_TMPDIR/snap-$concl")
+  assert_exit "snapshot with a $concl run: exits 0" 0 "$?"
+  assert_contains "snapshot with a $concl run: the run reads as failed" \
+    "$(cat "$TEST_TMPDIR/snap-$concl" 2>/dev/null)" "b: fail"
+done
+
+out=$(STUB_B_CONCLUSION=null run_poll --snapshot "$TEST_TMPDIR/snap-null")
+assert_exit "snapshot with a completed run and no conclusion: exits 0" 0 "$?"
+snap=$(cat "$TEST_TMPDIR/snap-null" 2>/dev/null)
+assert_contains "snapshot with a completed run and no conclusion: other checks still read" "$snap" "a: pass"
+assert_not_contains "snapshot with a completed run and no conclusion: the run reads as pending" "$snap" "b: "
 
 rm -f "$TEST_TMPDIR/failed-snap"
 out=$(STUB_FAIL_CHECKS=1 run_poll --snapshot "$TEST_TMPDIR/failed-snap")

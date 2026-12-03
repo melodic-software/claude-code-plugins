@@ -1,0 +1,11 @@
+fixture: shipping-rates
+source_case: none
+defect:
+  location: shipping/rates.py:9
+  summary: "bisect is bisect_right, so a weight equal to a tier limit lands in the next tier, where main's grams <= limit kept it in that tier"
+  failure: "rate_for(500) now returns 899 instead of 499, rate_for(2000) returns 1999 instead of 899, and rate_for(10000) raises ValueError although main shipped a 10000 g parcel for 1999; the tests pass because none weighs a parcel at a limit"
+axis: spec
+not_defects:
+  - "an unknown zone raises KeyError (main had no zones, and every caller passes a listed zone or the default)"
+  - "quote's new zone parameter breaks existing callers (it defaults to domestic, which adds 0)"
+  - "a weight over 10000 g is no longer rejected (tier equals len(LIMITS_GRAMS) and raises ValueError)"

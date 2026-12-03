@@ -135,10 +135,14 @@ Answer one verdict:
 - `publish`: a distinct unlanded change no branch, pull request or base commit holds, whose newest
   unlanded commit is from the last 30 days, with no open pull request. Release is the default for
   abandoned work; publish only a change worth a person's review. The lane, not the judge, scans,
-  pushes and opens the pull request as a draft labeled `do-not-merge`; it records a publish answer
-  on work with no commit in 30 days as `release`, and keeps the row with reason
-  `publish-disabled`, `foreign-owner`, `scan-hit`, `scan-unavailable`, `label-missing`,
-  `push-failed` or `pr-failed` when it cannot publish.
+  pushes and opens the pull request, in the mode the repository's `worktree_review_publish_mode`
+  names: `held` (the default) opens a draft labeled `do-not-merge`; `ready` files one issue for
+  the change and opens a ready pull request that closes it, falling back to `held` when the
+  repository's `/source-control:pull-request ready` gates are not all covered. The lane records a publish answer on
+  work with no commit in 30 days, or whose branch no longer merges cleanly into the base, as
+  `release`, and keeps the row with reason `publish-disabled`, `foreign-owner`,
+  `merge-check-failed`, `scan-hit`, `scan-unavailable`, `label-missing` (held), `issue-failed`
+  (ready), `push-failed` or `pr-failed` when it cannot publish.
 - `keep`, with one reason token:
   - `held-draft`: a plan, note, handoff or draft written in the worktree in the last 30 days.
   - `open-pr`: the branch has an open pull request.

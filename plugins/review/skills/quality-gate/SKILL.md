@@ -232,8 +232,9 @@ Two native Claude Code surfaces review the same change as `code`, `self` and `se
   edit or post are in the pointer records.
 - **`security-review` (plugin-backed built-in)**: a native security review; what it reviews is in
   the pointer records.
-- **This skill (marketplace plugin).** One lens per run, grounded in the project's standards and
-  `REVIEW.md`, report-only, with verified findings in one severity vocabulary.
+- **This skill (marketplace plugin).** One lens per run, grounded in the project's standards, the
+  organization's `REVIEW.md` and subscribed standards layers, report-only, with verified findings
+  in one severity vocabulary.
 
 **Routing.** When either native surface resolves in this session, the matching Native step runs
 it first and this skill's reviewer still runs. A request for a review with no project grounding
@@ -258,7 +259,7 @@ never that it is present. The pointer records live in
 - **`claude-security` (marketplace plugin)**: its attack surface analysis proposes changes that
   shrink what an attacker can reach; [context/security.md](context/security.md) names it.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/review.yaml` value, read by `${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs --check` as [config.md](../../reference/config.md) "Resolution" says, wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/review.yaml` value, read by `${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs --check` as [config.md](../../reference/config.md) "Resolution" says, wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** In `pr` mode: If /ultrareview is available in your session (gate basis: account and
 provider requirements in [reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the

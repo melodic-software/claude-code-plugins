@@ -28,7 +28,6 @@ guardrails${TAB}PreToolUse${TAB}^mcp__(plugin_.+_)?github__(add_issue_comment|up
 guardrails${TAB}PreToolUse${TAB}Bash|PowerShell${TAB}${TAB}block
 guardrails${TAB}PreSkillShellCommand${TAB}Bash|PowerShell${TAB}${TAB}block
 multi-agent${TAB}PreToolUse${TAB}WebFetch${TAB}${TAB}block
-multi-agent${TAB}PreToolUse${TAB}Bash${TAB}${TAB}block
 multi-agent${TAB}PreToolUse${TAB}Bash${TAB}${TAB}block"
 
 rows() {

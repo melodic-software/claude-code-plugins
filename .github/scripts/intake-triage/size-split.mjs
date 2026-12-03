@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { paginate } from "../lib/github-client.mjs";
 import { subIssueLeftOpen } from "../lib/done-evidence.mjs";
-import { baseAdmissionRules, countedRefinement, here, names, parentOf, personChecks, RECURRING, repoOf, scopeTarget, specOf, SPLIT_CHILD_MARKER, splitChildBody, splitSourceLine, taskItems, taskLinesOf, taskText, trustedTaskLines, withoutItems } from "./issue-spec.mjs";
+import { baseAdmissionRules, countedElaboration, here, names, parentOf, personChecks, RECURRING, repoOf, scopeTarget, specOf, SPLIT_CHILD_MARKER, splitChildBody, splitSourceLine, taskItems, taskLinesOf, taskText, trustedTaskLines, withoutItems } from "./issue-spec.mjs";
 
 export { SCOPE_PREFIX, scopeTarget, SPLIT_CHILD_MARKER, splitChildBody, splitChildHeader, splitScope, splitSourceLine, taskText } from "./issue-spec.mjs";
 
@@ -28,10 +28,10 @@ export async function trustedSplitChild(github, repository, number, humans, appI
 export function splitTaskLines(spec, humans, taskList, appId, webHosts) {
   const moved = personChecks(spec, humans, appId, taskList, webHosts);
   const own = trustedTaskLines(moved.length > 0 ? { ...spec, body: withoutItems(spec.body, taskList, moved) } : spec, humans, taskList);
-  const refinement = countedRefinement(spec, humans, appId);
-  const usable = Number.isSafeInteger(refinement?.databaseId) && typeof refinement.updatedAt === "string";
-  const more = usable ? taskLinesOf(refinement.body, taskList) : [];
-  return { lines: [...own, ...more], human: own.length, source: more.length > 0 ? { id: refinement.databaseId, updatedAt: refinement.updatedAt } : null };
+  const elaboration = countedElaboration(spec, humans, appId);
+  const usable = Number.isSafeInteger(elaboration?.databaseId) && typeof elaboration.updatedAt === "string";
+  const more = usable ? taskLinesOf(elaboration.body, taskList) : [];
+  return { lines: [...own, ...more], human: own.length, source: more.length > 0 ? { id: elaboration.databaseId, updatedAt: elaboration.updatedAt } : null };
 }
 
 export const linesDigest = (lines) => createHash("sha256").update(JSON.stringify(lines)).digest("hex");

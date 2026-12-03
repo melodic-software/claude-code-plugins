@@ -79,6 +79,14 @@ jobs:
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          budget: "true"
+          project: "true"
+
+      - name: Stop on a low GITHUB_TOKEN budget until ${{ steps.kill.outputs.reset }}
+        if: steps.kill.outputs.cause == 'budget'
+        env:
+          RESET: ${{ steps.kill.outputs.reset }}
+        run: echo "::notice::the admission gate stopped this run on a low or projected-short GITHUB_TOKEN budget until $RESET (epoch seconds); the Check the kill switch step's start-gate notice names which"
 
       - name: Install resolve-config's packages
         if: steps.kill.outputs.proceed == 'true'

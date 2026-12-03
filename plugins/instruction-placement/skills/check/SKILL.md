@@ -131,7 +131,7 @@ it rather than live with a standing warning.
 
 ### Over several repositories
 
-With no target form, the gate covers this repository, as it always has. A target form selects
+With no target form, the gate covers this repository. A target form selects
 several repositories, resolved, counted and listed as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target forms"
 and "Resolving repositories" say. What differs here:

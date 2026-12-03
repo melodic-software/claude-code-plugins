@@ -330,7 +330,7 @@ layer's value is never used
 sentence states that resolution with the literal token `${user_config.native_suggestions}`: Claude
 Code substitutes a plugin option's value into skill content only where that token appears
 ([plugins reference](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)),
-so without it the model never sees the per-user value. `off` shows nothing. A run
+so without it the model never sees the per-user value. `off` shows nothing, not even a note that a suggestion was skipped or why. A run
 called with `--unattended` neither suggests nor attempts a surface reserved for the person: it
 writes one line in its output instead, `Withheld suggestion (unattended): /<name>`, and never asks.
 The setting covers suggest sentences only: route phrases and Native steps are unaffected. The

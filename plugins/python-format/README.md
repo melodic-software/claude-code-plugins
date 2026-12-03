@@ -89,19 +89,20 @@ The hook scripts run on Bash 3.2+.
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-stdin-contains .py` closes before bash starts when the
-payload never mentions `.py`. Measured on WSL2 Ubuntu (bash 5.3.9, ruff 0.17.0, node 24) on
-2026-10-15, with the row launched as `hooks.json` registers it, ten fires per case; spawns are
-from `scripts/hook-census.sh`:
+session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts unless a
+`Write`, `Edit` or `MultiEdit` call in the batch names a `.py` or `.pyi` file, so a batch that only
+reads Python costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash 5.3.9, ruff 0.17.0,
+node 24) on 2026-10-15, before that flag, with the row launched as `hooks.json` registers it, ten
+fires per case; spawns are from `scripts/hook-census.sh`:
 
 | Batch | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
 | No `.py` in the payload | 0.031 s | 0.030-0.033 s | 1 (the `node` launcher) |
-| A `Read` of a `.py` file, nothing to rewrite | 0.039 s | 0.036-0.041 s | 6 |
+| A `Read` of a `.py` file, nothing to rewrite | 0.039 s | 0.036-0.041 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.py` file that needs a rewrite | 0.083 s | 0.073-0.107 s | 17 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds the no-Python row at 1 spawn, and the Stop row with
+`.performance/ratchets.json` holds a batch that only reads a `.py` file at 1 spawn, and the Stop row with
 `python_format_end_of_turn` off (its default) at 1 spawn. The Ruff adapter path measured 20 spawns
 before and after the resolver landed (2026-11-16, WSL2 Ubuntu, bash 5.3.9).
 

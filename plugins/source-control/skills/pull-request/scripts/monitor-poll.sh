@@ -535,7 +535,7 @@ poll_pr() {
 
   # Commit statuses are read separately because the check-runs endpoint omits them:
   # https://docs.github.com/en/rest/commits/statuses
-  b='def b: ascii_upcase | if . == "SUCCESS" then "pass" elif . == "SKIPPED" or . == "NEUTRAL" then "skipping" elif . == "CANCELLED" then "cancel" elif . == "ERROR" or . == "FAILURE" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" then "fail" else "pending" end;'
+  b='def b: (. // "") | ascii_upcase | if . == "SUCCESS" then "pass" elif . == "SKIPPED" or . == "NEUTRAL" then "skipping" elif . == "CANCELLED" then "cancel" elif . == "ERROR" or . == "FAILURE" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" or . == "STALE" or . == "STARTUP_FAILURE" then "fail" else "pending" end;'
   checks_ok=1
   [[ -n "${head_sha:-}" ]] || checks_ok=0
   if [[ "$checks_ok" -eq 1 ]]; then

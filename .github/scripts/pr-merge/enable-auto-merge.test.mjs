@@ -56,7 +56,7 @@ import {
   WHOLE_REVIEW_RECORD,
 } from "./enable-auto-merge.mjs";
 import { rotated, pythonVerify, ReaderRateLimited, costLine, ghCalls, ghCallsLine, listingMissLines, VERIFY_TIMEOUT_MS, verifyHold } from "./verifier.mjs";
-import { GitHubError } from "../lib/github-client.mjs";
+import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { DEQUEUE_MUTATION, QUEUE_ENTRY_QUERY } from "../pr-unblock/address-feedback.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { COMMENT_EDITED_QUERY, PULL_OPENED_QUERY, VERIFY_PATH, unblockStops, verdictHold } from "./merge-holds.mjs";
@@ -1699,6 +1699,47 @@ test("a rate-limited GraphQL answer to an arm is not a refusal, and the run fail
     assert.equal(code, 1);
     assert.ok(!lines.some((line) => line.includes("arm refused")));
   }
+});
+
+function cutListing(answers, { query = PULLS_QUERY, variables = { owner: "o", name: "r", after: null } } = {}) {
+  const listing = JSON.stringify({ data: { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [pull(1)] } } } });
+  const cut = listing.slice(0, listing.indexOf('"body":"') + '"body":"Closes'.length);
+  const sent = [];
+  const slept = [];
+  const lines = [];
+  const fetchImpl = async (url, init) => {
+    sent.push({ [PULLS_QUERY]: "listing", [ARM_MUTATION]: "arm" }[JSON.parse(init.body).query] ?? "other");
+    const whole = answers.shift() === "whole";
+    return new Response(whole ? listing : cut, { status: 200, headers: { "content-type": "application/json; charset=utf-8" } });
+  };
+  const latch = createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
+  const github = createGitHub({ token: "t", fetchImpl, latch, sleep: async (ms) => slept.push(ms), random: () => 1, log: (line) => lines.push(line) });
+  const read = () => github("POST", "/graphql", { query, variables });
+  return { cut, read, sent, slept, lines };
+}
+
+test("the open pull request listing answered 200 with JSON cut off inside a string is read again and returns the whole listing", async () => {
+  const world = cutListing(["cut", "whole"]);
+  assert.throws(() => JSON.parse(world.cut), /^SyntaxError: Unterminated string in JSON/, "the cut body fails as runs 46913285018 and 46926075203 did");
+  const read = await world.read();
+  assert.deepEqual(read.data.repository.pullRequests.nodes.map((node) => node.number), [1]);
+  assert.deepEqual(world.sent, ["listing", "listing"]);
+  assert.deepEqual(world.slept, [2000]);
+  assert.deepEqual(world.lines, ["::warning::POST https://api.github.com/graphql answered 200 with an empty or unparsable body; sending it again in 2000 ms (retry 1 of 2)"]);
+});
+
+test("the open pull request listing cut off on every attempt is sent three times in all, then fails the read", async () => {
+  const world = cutListing(["cut", "cut", "cut", "whole"]);
+  await assert.rejects(world.read(), SyntaxError);
+  assert.deepEqual(world.sent, ["listing", "listing", "listing"]);
+  assert.deepEqual(world.slept, [2000, 4000]);
+});
+
+test("an arm mutation answered 200 with cut-off JSON is sent once: a write is never resent on a bad body", async () => {
+  const world = cutListing(["cut", "whole"], { query: ARM_MUTATION, variables: { id: "PR_1", head: HEAD } });
+  await assert.rejects(world.read(), SyntaxError);
+  assert.deepEqual(world.sent, ["arm"]);
+  assert.deepEqual(world.slept, []);
 });
 
 test("a GraphQL answer typed RATE_LIMITED is rate-limited without its headers, and the run fails", async () => {

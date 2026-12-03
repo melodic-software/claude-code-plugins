@@ -339,7 +339,7 @@ class HighReasonTests(unittest.TestCase):
             (".github/scripts/pr-unblock/limit-stop.mjs", ".github/scripts/pr-unblock/limit-stop.mjs"),
             (".github/scripts/pr-unblock/dispatch-record.mjs", ".github/scripts/pr-unblock/dispatch-record.mjs"),
             (".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs", ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs"),
-            (".github/workflows/pr-unblock.yml", ".github/workflows/pr-unblock.yml"),
+            (".github/workflows/pr-unblock-fix-ci.yml", ".github/workflows/pr-unblock-fix-ci.yml"),
             (".github/scripts/work-resolve-issue/stop-routes.json", ".github/scripts/work-resolve-issue/stop-routes.json"),
             (".github/scripts/work-resolve-issue/stop-routes.mjs", ".github/scripts/work-resolve-issue/stop-routes.mjs"),
         ]  # fmt: skip
@@ -1224,7 +1224,7 @@ class LanePathFloorTests(unittest.TestCase):
             ".github/scripts/pr-unblock/limit-stop.mjs",
             ".github/scripts/pr-unblock/dispatch-record.mjs",
             ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs",
-            ".github/workflows/pr-unblock.yml",
+            ".github/workflows/pr-unblock-fix-ci.yml",
             ".github/scripts/work-resolve-issue/stop-routes.json",
             ".github/scripts/work-resolve-issue/stop-routes.mjs",
         ):

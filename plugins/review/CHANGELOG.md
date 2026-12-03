@@ -3,6 +3,18 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.4] - 2026-12-03
+
+### Added
+
+- A code-review eval case for the owner threat model's untrusted-provenance carve-out: removing an untrusted-provenance merge hold stays a finding even when the default branch's declaration names that hold as friction.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+- Reverted the code-review search-scope sentence from #20653 after its post-merge eval scored at or below the no-plugin arm.
+
 ## [13.4.3] - 2026-12-02
 
 ### Fixed

@@ -381,14 +381,14 @@ export async function specOf(github, repository, number) {
   return { title, body, lastEditedAt, author, editor, commentCount: issue.comments.totalCount, comments: issue.comments.nodes };
 }
 
-export function refinementSpec(comments, appId) {
-  const newest = (comments ?? []).findLast((comment) => appRefinement(comment, appId));
+export function elaborationSpec(comments, appId) {
+  const newest = (comments ?? []).findLast((comment) => appElaboration(comment, appId));
   return newest?.lastEditedAt == null ? newest : undefined;
 }
 
 export const appAuthored = (comment, appId) => appId !== undefined && comment?.author?.__typename === "Bot" && comment.author.databaseId === appId;
 
-export const appRefinement = (comment, appId) => appAuthored(comment, appId) && String(comment.body ?? "").startsWith(REFINE_MARKER);
+export const appElaboration = (comment, appId) => appAuthored(comment, appId) && String(comment.body ?? "").startsWith(REFINE_MARKER);
 
 export const humanActor = (humans) => (actor) => actor?.__typename === "User" && humans.has(actor.databaseId);
 
@@ -397,14 +397,14 @@ export const writtenBy = (humans) => {
   return (item) => trusted(item?.author) && (item.lastEditedAt == null || trusted(item.editor));
 };
 
-export const countedRefinement = (spec, humans, appId) => (spec && writtenBy(humans)(spec) ? refinementSpec(spec.comments, appId) : undefined);
+export const countedElaboration = (spec, humans, appId) => (spec && writtenBy(humans)(spec) ? elaborationSpec(spec.comments, appId) : undefined);
 
 export const bodyVersion = (body) => `<!-- refined body sha256:${createHash("sha256").update(String(body ?? "")).digest("hex")} -->`;
 
 export const SPLIT_ITEMS = /^<!-- split items=([1-9][0-9]{0,2}(?:,[1-9][0-9]{0,2})*) -->$/;
 
 export function personChecks(spec, humans, appId, taskList, webHosts) {
-  const rows = String(countedRefinement(spec, humans, appId)?.body ?? "").split("\n");
+  const rows = String(countedElaboration(spec, humans, appId)?.body ?? "").split("\n");
   const match = rows[1] === bodyVersion(spec?.body) ? SPLIT_ITEMS.exec(rows[2] ?? "") : null;
   if (!match) {
     return [];
@@ -440,9 +440,9 @@ export function trustedSpecTexts(spec, humans, appId, taskList, ownIds) {
   if (drift !== null) {
     return [trustedDriftSpec(drift), ...(spec.comments ?? []).filter(written).map((item) => String(item.body ?? ""))];
   }
-  const refinement = countedRefinement(spec, humans, appId);
+  const elaboration = countedElaboration(spec, humans, appId);
   const own = (item) =>
-    written(item) || item === refinement || (item === spec && (splitChildBody(spec, humans, taskList) !== null || (ownIds !== undefined && ownAgentText(spec, ownIds))));
+    written(item) || item === elaboration || (item === spec && (splitChildBody(spec, humans, taskList) !== null || (ownIds !== undefined && ownAgentText(spec, ownIds))));
   return [spec, ...(spec.comments ?? [])].filter(own).map((item) => String(item.body ?? ""));
 }
 
@@ -492,17 +492,17 @@ export function splitChildBody(spec, humans, taskList) {
   if (header === null || !body.startsWith(header)) {
     return null;
   }
-  let refinement = [];
+  let elaboration = [];
   if (source !== null) {
     const comments = parent.spec?.comments ?? [];
     const whole = (parent.spec?.commentCount ?? comments.length) === comments.length;
-    const newest = whole ? countedRefinement(parent.spec, humans, parent.appId) : undefined;
+    const newest = whole ? countedElaboration(parent.spec, humans, parent.appId) : undefined;
     if (newest?.databaseId !== source.id || typeof newest.updatedAt !== "string" || !(newest.updatedAt === newest.createdAt || newest.updatedAt === source.updatedAt)) {
       return null;
     }
-    refinement = taskLinesOf(newest.body, taskList);
+    elaboration = taskLinesOf(newest.body, taskList);
   }
-  const exact = [...trustedTaskLines(parent.spec, humans, taskList), ...refinement];
+  const exact = [...trustedTaskLines(parent.spec, humans, taskList), ...elaboration];
   const allowed = new Set(edited ? exact.flatMap((line) => [line, ...tickedForms(line, taskList)]) : exact);
   const lines = body.slice(header.length).split("\n");
   const scope = lines.at(-1)?.startsWith(SCOPE_PREFIX) ? scopeTargets(lines.pop(), exact.map((line) => taskText(line, taskList))) : [];

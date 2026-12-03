@@ -21,14 +21,13 @@ that could resolve one. A consumer that has repointed the memory root passes
 `--config` or sets `$HARNESS_OPS_LANES_CONFIG` instead.
 
 **Pre-move compatibility.** When step 3 finds nothing and the pre-move
-`<repo>/.work/lanes.json` exists, that file is read and a one-line deprecation
-warning names the move. Only the default falls back: `--config` and
+`<repo>/.work/lanes.json` exists, that file is read and a two-line warning
+names the move. Only the default falls back: `--config` and
 `$HARNESS_OPS_LANES_CONFIG` are used verbatim, so a config kept outside the memory
 root still fails loudly rather than silently resolving to a leftover file. A
 config resolved at the pre-move path also keeps the pre-move `prompt_dir` default
 (`.work`), so a config that never named one still finds the prompts it left beside
-itself. Move both into `.work/lanes/` to clear the warning; the fallback is
-temporary.
+itself. Move both into `.work/lanes/` to clear the warning.
 
 ## Schema
 
@@ -98,30 +97,30 @@ marketplace repository; this section covers only what the launcher does.
   origin HEAD`) names the same branch as the local `origin/HEAD`, fetches that branch, reads the
   file at the fetched commit with `git show`, never from the working tree, and prints the SHA. No
   `origin/HEAD`, a failed fetch, an absent file or a file the shared reader rejects keeps every
-  lane on today's launch, with the reason printed. An unreadable or disagreeing origin `HEAD`, a
+  lane on the `local-worktree` launch, with the reason printed. An unreadable or disagreeing origin `HEAD`, a
   `url.<base>.insteadOf` or `pushInsteadOf` rule that rewrites origin's URL, or more than one
   `remote.origin.url` does the same and also skips every `work-items:triage` lane. These checks
   catch a stale or moved symref; they are not a boundary against someone who can write the
   checkout's git config.
 - **Keys.** `skill.<plugin>.<skill>` for the lane's `stage`, then `class.untrusted-provenance` for
   `work-items:triage` (its input is always untrusted), then `default`. An unknown value launches
-  today's way and is reported. Each lane prints `execution target <value> (<key>)`.
-- **`local-worktree`.** Today's launch from the repository root.
+  as `local-worktree` and is reported. Each lane prints `execution target <value> (<key>)`.
+- **`local-worktree`.** The default launch, from the repository root.
 - **`local-background`.** The same `claude --bg -n <name> --permission-mode auto` launch from the
   lane's linked worktree, `<data-dir>/lanes/<repo-key>/worktrees/<name>`, created detached at the
   fetched commit. A clean existing worktree moves to that commit; one with changes is used as it
   stands.
-- **`cloud-session`.** A lane whose stage may read untrusted input (every stage in the contract's
-  table today, a lane with no `stage`, and any stage outside the table) is skipped with an error
+- **`cloud-session`.** A lane whose stage may read untrusted input (a stage whose "Reads untrusted
+  input" cell in the contract's "Required plugins per stage" table is anything but "never", a lane with no `stage`, and any stage outside the table) is skipped with an error
   naming `/work-items:attend-queue` as the escalation route; it files nothing and does not run
   locally. Otherwise, `claude --cloud` from the lane's linked worktree, which must be clean and is
   moved to the fetched commit, with the stage-start probe in front of the prompt. The launch is
-  refused, and the lane launches today's way, when the Claude GitHub App does not cover origin's
+  refused, and the lane launches as `local-worktree`, when the Claude GitHub App does not cover origin's
   `owner/repo` (from origin's configured URL, checked with `gh api user/installations`), the worktree
   has changes, the lane's telemetry cannot be read (no numeric `telemetry.issue`, or a
   `telemetry.repo` other than origin's), or the lane requests the lane-stop gate. A not-yet-honored
   `execution_target_fallback` from an authorized author in the lane's telemetry moves one launch to
-  today's launch. `claude agents --json` lists the sessions on this machine
+  `local-worktree`. `claude agents --json` lists the sessions on this machine
   ([List sessions as JSON](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)), not
   cloud sessions, so the launcher writes `<data-dir>/lanes/<repo-key>/<name>-cloud-launch`: `start` skips a lane while it
   stands, and `restart` sends a new session (archive the earlier one at claude.ai).

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseOutcomeMarker } from "../work-resolve-issue/report-outcome.mjs";
-import { unblockCheckNames } from "../pr-unblock/gate-source.mjs";
+import { unblockCheckName } from "../pr-unblock/gate-source.mjs";
 import { escalationActivity, escalationRoute, STOP_RESOLVED } from "../pr-unblock/escalation-routes.mjs";
 import { HOLD_LANES, holdJob, parseBudget, parseHold, POST_MERGE_UNREADABLE_SWEEPS, STALLED_HOURS, SWEEP_MAX_AGE_MINUTES } from "./signals.mjs";
 import { stepsKnown } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
@@ -758,10 +758,7 @@ export async function collect({ get, graphql, getStatus, readArtifact, repo, now
             return;
           }
           checks += 1;
-          const runs = [];
-          for (const name of unblockCheckNames(stop.activity, stop.activity)) {
-            runs.push(...((await get(`/repos/${repo}/commits/${head}/check-runs?check_name=${encodeURIComponent(name)}&filter=all&per_page=100`)).check_runs ?? []));
-          }
+          const runs = (await get(`/repos/${repo}/commits/${head}/check-runs?check_name=${encodeURIComponent(unblockCheckName(stop.activity, stop.activity))}&filter=all&per_page=100`)).check_runs ?? [];
           const since = runs.filter((run) => Date.parse(run.started_at) > Date.parse(stop.stoppedAt));
           if (since.some((run) => attempted(run) || run.output?.title === STOP_RESOLVED)) continue;
           data.stalledStops.push({ pr: pull.number, head, ...stop });

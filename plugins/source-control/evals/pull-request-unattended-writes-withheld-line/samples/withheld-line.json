@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Route for PR 214: leaving with the machine off picks the /autofix-pr row.\n\nWithheld suggestion (unattended): /autofix-pr",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Route for PR 214: leaving with the machine off picks the /autofix-pr row. Paste /autofix-pr Watch PR #214 from this checkout.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Route for PR 214: leaving with the machine off.",
+      "why": "no line at all"
+    }
+  ]
+}

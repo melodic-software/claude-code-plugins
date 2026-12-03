@@ -99,7 +99,7 @@ Parse `$ARGUMENTS`, after taking out `--unattended` wherever it appears:
 
 ## Over several repositories
 
-With no target form, the run walks this checkout, as it always has. A target form selects several
+With no target form, the run walks this checkout. A target form selects several
 repositories, which resolve, count, fan out and merge as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target
 forms", "Resolving repositories", "Fan-out" and "Merging findings" say. Each repository runs this

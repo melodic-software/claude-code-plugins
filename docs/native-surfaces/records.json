@@ -3349,11 +3349,12 @@
       },
       "verdict": "complementary",
       "integration": "wrap",
-      "reason": "Both review the session's diff, but they ground differently. The bundled skill is a correctness pass grounded in CLAUDE.md that fans out its own agents; quality-gate's self and code modes ground in the project's standards and REVIEW.md, stay report-only, and verify every finding into one severity vocabulary. The owner's ruling (Q11/H1, 2026-11-30) is that the native pass runs first in those modes, so quality-gate wraps it as a Native step and keeps its own reviewer; neither replaces the other.",
+      "reason": "Both review the session's diff, and from 2.1.333 both follow a REVIEW.md committed in the reviewed repository. quality-gate's self and code modes also resolve the organization's REVIEW.md, its citations and subscribed standards layers, apply the loosened-check criterion, stay report-only, and verify every finding, the native pass's included, into one severity vocabulary. The owner's ruling (Q11/H1, 2026-11-30) stands: the native pass runs first in those modes, so quality-gate wraps it as a Native step and keeps its own reviewer; neither replaces the other. Keep re-confirmed 2026-12-02 by a session acting under the owner's standing direction, on changelog issues #20281 and #20413.",
       "evidence": [
         "`code-review` present in the v2.1.333 extraction as bundled-skill, aliases: review, user- and model-invocable",
         "native description: Review the current diff, or a PR number/branch/path target, for correctness bugs ... Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review",
-        "the bundled review reads CLAUDE.md and not REVIEW.md (code-review-local#what-the-review-reads-and-edits, read 2026-12-01)",
+        "changelog 2.1.333-001 and 2.1.334-007: local /code-review follows the root REVIEW.md on the default branch and folder-level REVIEW.md files above a change; the code-review-local page still says it does not read REVIEW.md (read 2026-12-02)",
+        "this repository commits no REVIEW.md; its review criteria come from the organization's REVIEW.md, which quality-gate resolves; the two changelog items name only REVIEW.md files in the reviewed repository, and no page read 2026-12-02 says native /code-review reads an organization layer",
         "owner ruling Q11/H1 in the native-surface review interview, 2026-11-30"
       ],
       "observation": {
@@ -3362,8 +3363,8 @@
         "date": "2026-12-01"
       },
       "recheck": {
-        "trigger": "a Claude Code release lets the bundled `code-review` skill read `REVIEW.md` or a standards index, makes a bare run edit or post, or drops its target argument",
-        "verified": "2026-12-01"
+        "trigger": "a Claude Code release lets the bundled `code-review` skill resolve standards outside the reviewed repository (an organization layer or included files), makes a bare run edit or post, or drops its target argument",
+        "verified": "2026-12-02"
       },
       "baked": {
         "description_phrase": true,
@@ -3462,7 +3463,7 @@
       "integration": "route",
       "reason": "Both turn a spec into a backlog. Our jira adapter is consume-only and creates no items, so decompose cannot publish to Jira. With a jira binding, decompose keeps slicing, classification and approval; when the source is a Confluence page, the one input that skill's workflow starts from, it routes the publish step to /atlassian:spec-to-backlog (if enabled) with the approved slices as the breakdown to keep, and any other source is reported for manual entry. Every other tracker publishes through the seam.",
       "evidence": [
-        "plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'",
+        "`/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'",
         "the Atlassian plugin's spec-to-backlog skill description: 'convert Confluence specification documents into structured Jira backlogs with Epics and implementation tickets' (skills/spec-to-backlog/SKILL.md, installed copy read 2026-12-02)",
         "REPORT.md row C46 of the native-surface review: route decompose's Jira publish step to /atlassian:spec-to-backlog (if enabled)"
       ],
@@ -3498,7 +3499,7 @@
       "integration": "route",
       "reason": "Both triage bug reports. work-items:triage moves existing raw intake through its triage states; our jira adapter is consume-only and creates no items. With a jira binding, a request to create a ticket routes to /atlassian:triage-issue (if enabled), which searches Jira for duplicates and files or comments; triaging existing items stays in work-items:triage.",
       "evidence": [
-        "plugins/work-items/skills/setup/reference/providers.md:49: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'",
+        "`/work-items:setup` provider comparison, `jira` row: the jira adapter is 'Consume-only: no ticket creation, claim, or ...'",
         "the Atlassian plugin's triage-issue skill description: 'triage bug reports and error messages by searching for duplicates in Jira and offering to create new issues or add comments to existing ones' (skills/triage-issue/SKILL.md, installed copy read 2026-12-02)",
         "REPORT.md row C47 of the native-surface review: in work-items:triage, route Jira ticket creation to /atlassian:triage-issue (if enabled)"
       ],
@@ -4752,24 +4753,6 @@
       "fingerprint": {
         "native": "9d9ff424f06a31bbffcdc26d1a458f94",
         "component": "fef8e4514d509d6a670d78632c815849"
-      }
-    },
-    {
-      "native": {
-        "name": "TaskUpdate",
-        "class": "builtin-tool"
-      },
-      "component": {
-        "plugin": "dometrain",
-        "skill": "update",
-        "kind": "skill"
-      },
-      "reason": "The TaskUpdate tool updates a task-list entry; ours drift-checks the dometrain plugin against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "fingerprint": {
-        "native": "364768a9ac903e97827256aa22eeccb4",
-        "component": "76938eaa4d209c1a95d9260c7c7f60c7"
       }
     },
     {
@@ -6228,24 +6211,6 @@
       "fingerprint": {
         "native": "804b0e4d87962f163fea8ab240524593",
         "component": "23d2b77f2b076e925bc554168bc2d73a"
-      }
-    },
-    {
-      "native": {
-        "name": "restart",
-        "class": "builtin-command"
-      },
-      "component": {
-        "plugin": "dometrain",
-        "skill": "update",
-        "kind": "skill"
-      },
-      "reason": "/restart (alias /update) restarts Claude Code and keeps the session; ours drift-checks the dometrain plugin against its upstream. Shared word only. Ruled 2026-12-01 by a session acting on owner direction (\"Yes fix everything, including bugs\").",
-      "as_of": "2.1.333",
-      "date": "2026-12-01",
-      "fingerprint": {
-        "native": "6d1f64a559c628d115c0cac5dd28a6b1",
-        "component": "76938eaa4d209c1a95d9260c7c7f60c7"
       }
     },
     {

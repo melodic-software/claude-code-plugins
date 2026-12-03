@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Approach: add service/retry.py and route the three call sites through it.\n\nWithheld suggestion (unattended): /plan",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Approach: add service/retry.py and route the three call sites through it.\n\nConsider entering plan mode with /plan for safe exploration.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Approach: add service/retry.py and route the three call sites through it.",
+      "why": "no line at all"
+    }
+  ]
+}

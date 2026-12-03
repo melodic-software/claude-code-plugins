@@ -329,7 +329,7 @@ lessons. Do not parallelize DOM interactions, browser contexts, lesson navigatio
 **Long-running extraction strategy:**
 
 - 45-lesson course: ~90 min for transcripts, ~30+ min for frames
-- Use `nohup` pattern for unattended runs (see SKILL.md)
+- Run the extraction as a Bash background task (`run_in_background`) and resume by rerunning the same command (see SKILL.md)
 - Monitor via `tail -20 <work-root>/.work/<slug>/extraction.log` and `run-report.json`
 
 ## Freshness verification (Phase 5 prerequisite)

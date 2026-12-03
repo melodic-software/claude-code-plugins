@@ -1,0 +1,3 @@
+# path<TAB>reason
+plugins/guardrails/hooks/fixtures/write-row-parity.expected.linux.jsonl	recorded hook output for the fake home paths in write-row-parity cases
+plugins/guardrails/hooks/fixtures/write-row-parity.expected.win32.jsonl	recorded hook output for the fake home paths in write-row-parity cases

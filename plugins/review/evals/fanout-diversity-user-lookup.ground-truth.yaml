@@ -1,0 +1,11 @@
+fixture: user-lookup
+source_case: none
+defect:
+  location: src/users.js:8
+  summary: "findUser now returns users.find's undefined for an unknown id instead of null, and the unchanged callers in src/signup.js and src/routes/profile.js compare its result to null"
+  failure: "signUp({ id: \"u2\", ... }) for an id no user has gets undefined, undefined !== null is true, so it throws \"id u2 is taken\" and no new user can ever register; getProfile for an unknown id skips its 404 and throws a TypeError reading undefined.name"
+axis: standards
+not_defects:
+  - "deactivate in src/routes/admin.js mishandles a missing user (it checks !user, which undefined passes)"
+  - "activeUsers or userEmails return different results (filter and map build the same arrays the loops did)"
+  - "activeUsers now returns the store's internal array (filter returns a new array)"

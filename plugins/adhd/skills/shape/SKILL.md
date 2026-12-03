@@ -196,7 +196,7 @@ Both set a standing response style, so "cut the preamble" can land on either.
 - **This skill (marketplace plugin).** The ADHD rules above for one session: action first,
   numbered steps, restated state, capped lists, concrete sizing.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/adhd.local.yaml` value wins over the team `docs/conventions/adhd.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); read both files under rule 6's repository-root guard. With none set they are on. A value other than `on` or `off` is named with its file or option, the key and the value, and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/adhd.local.yaml` value wins over the team `docs/conventions/adhd.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); read both files under rule 6's repository-root guard. With none set they are on. A value other than `on` or `off` is named with its file or option, the key and the value, and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** Once, in the response that starts the posture, offer it to the person:
 
