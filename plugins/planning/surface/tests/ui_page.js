@@ -523,8 +523,8 @@ async page => {
     ok("#9694: Accept posts one proposal event, the question becomes open and the Decide list returns", ev.length === n0 + 1 && last.id === "Q14" && last.kind === "proposal" && last.alt === "accept" && await stateOf("Q14") === "open" && !(await page.$("#proposal")) && await page.$eval("#answer", el => !el.hidden), JSON.stringify(last));
     await pick("Q15"); await page.click('#proposal [data-proposal="open-edit"]'); await page.waitForSelector("#propText", {state: "visible", timeout: 5000});
     await page.evaluate(async () => { const data = await (await window.__io.fetch("/api/state", {cache: "no-store"})).text(); window.__io.es.dispatchEvent(new MessageEvent("state", {data})); });
-    const sel = await page.$eval("#propText", el => ({focused: document.activeElement === el, start: el.selectionStart, end: el.selectionEnd, length: el.value.length}));
-    ok("#9694: a state frame that re-renders the card keeps the edit box focused with its whole wording selected", sel.focused && sel.start === 0 && sel.end === sel.length && sel.length > 0, JSON.stringify(sel));
+    const sel = await page.evaluate(() => { const el = document.getElementById("propText"); return el ? {focused: document.activeElement === el, start: el.selectionStart, end: el.selectionEnd, length: el.value.length} : null; });
+    ok("#9694: a state frame that re-renders the card keeps the edit box focused with its whole wording selected", !!sel && sel.focused && sel.start === 0 && sel.end === sel.length && sel.length > 0, JSON.stringify(sel));
     await page.fill("#propText", "Should a failed health check pause every region?"); n0 = (await events()).length;
     await page.click('#proposal [data-proposal="edit"]'); await until(() => !document.getElementById("proposal"), null, 10000);
     ev = await events(); last = ev[ev.length - 1] || {};
