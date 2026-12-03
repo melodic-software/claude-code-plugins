@@ -576,4 +576,21 @@ test("a fix that renames the held file still matches the held finding's previous
   const plusPlusPatch = "@@ -8,6 +8,8 @@\n a = 1\n+++ b\n+++ c\n b = 2\n c = 3\n-    run(user_input)\n+    run(quote(user_input))\n d = 4";
   assert.equal(patchTouches(plusPlusPatch, [11, 11]), true);
   assert.equal(patchTouches(plusPlusPatch, [13, 13]), false);
+
+  const movedToNewFile = world({
+    fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/z.py", { status: "added" })],
+    heldCompare: {
+      ...baseHeldCompare(),
+      files: [
+        { filename: "plugins/x/y.py", status: "modified", patch: "@@ -12,1 +12,1 @@\n-    run(user_input)\n+    helper()" },
+        { filename: "plugins/x/z.py", status: "added", patch: "@@ -0,0 +1,2 @@\n+def helper():\n+    run(user_input)" },
+      ],
+    },
+  });
+  const movedRes = await run(movedToNewFile);
+  assert.equal(movedRes.code, 0);
+  assert.deepEqual(
+    movedToNewFile.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
 });
