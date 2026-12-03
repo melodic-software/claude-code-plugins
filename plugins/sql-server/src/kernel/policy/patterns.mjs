@@ -14,6 +14,7 @@ export function unsafeNameReason(name) {
   if (UNSAFE_CHARACTERS.test(name)) {
     return 'it holds a control or format character, a line or paragraph separator, or a bracket, quote or semicolon (fullwidth forms included)';
   }
+  if (name.endsWith(' ')) return 'it ends in a space, which SQL Server drops when it resolves the name';
   return undefined;
 }
 

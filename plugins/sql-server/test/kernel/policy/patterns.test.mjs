@@ -46,6 +46,7 @@ const UNSAFE = {
   'a single quote': "app'",
   'a double quote': 'app"',
   'a semicolon': 'app;',
+  'a trailing space': 'app ',
 };
 
 describe('a name of an unsafe class', () => {
