@@ -24,7 +24,7 @@ The plugin ships no rules of its own.
   - Each handler's `if` names one tool and one extension (`Edit(//**/*.py)`, `Write(//**/*.pyi)`,
     and so on), so Claude Code starts no process for any other tool call, and at most one for a
     matching edit. The `//**/` prefix matches the file at any path, inside or outside the working directory.
-  - Parallel edits to one file in a single batch can now see a rewrite between them; see
+  - Parallel edits to one file in a single batch can see a rewrite between them; see
     [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
@@ -89,14 +89,11 @@ The hook scripts run on Bash 3.2+.
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.py` or `.pyi` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu
-(bash 5.3.9, ruff 0.17.0, node 24) on 2026-10-15, when the formatter ran from a batch row, with
-the row launched as `hooks.json` registered it, ten fires per case; spawns are from
+(bash 5.3.9, ruff 0.17.0, node 24) on 2026-10-15, ten fires, spawns from
 `scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| No `.py` in the payload | 0.031 s | 0.030-0.033 s | 1 (0 now: the `if` fails) |
-| A `Read` of a `.py` file, nothing to rewrite | 0.039 s | 0.036-0.041 s | 6 (0 now: the `if` fails) |
 | One `Edit` of a `.py` file that needs a rewrite | 0.083 s | 0.073-0.107 s | 17 |
 
 The ceiling for an in-session formatter is 1 s median per fire. Fences:

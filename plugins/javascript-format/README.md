@@ -29,7 +29,7 @@ The plugin ships no rules of its own.
     (`Edit(//**/*.ts)`, `Write(//**/*.jsonc)`, and so on). Claude Code starts no process for any
     other tool call, and at most one for a matching edit. The `//**/` prefix matches the file at
     any path, inside or outside the working directory.
-  - Parallel edits to one file in a single batch can now see a rewrite between them; see
+  - Parallel edits to one file in a single batch can see a rewrite between them; see
     [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
@@ -108,13 +108,10 @@ Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/RE
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 file with one of the ten extensions fails their `if` and starts no process (k = 0). Measured on
 WSL2 Ubuntu (bash 5.3.9, Biome 2.5.15 behind a `node` launcher script like npm's, node 24) on
-2026-10-15, when the formatter ran from a batch row, with the row launched as `hooks.json`
-registered it, ten fires per case; spawns are from `scripts/hook-census.sh`:
+2026-10-15, ten fires, spawns from `scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| No Biome file in the payload | 0.029 s | 0.027-0.036 s | 3 (0 now: the `if` fails) |
-| A `Read` of a `.ts` file, nothing to rewrite | 0.029 s | 0.026-0.034 s | 6 (0 now: the `if` fails) |
 | One `Edit` of a `.ts` file that needs a rewrite | 0.091 s | 0.086-0.103 s | 16 |
 
 The ceiling for an in-session formatter is 1 s median per fire. Fences:

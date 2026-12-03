@@ -23,7 +23,7 @@ command.
   - The two handlers' `if` fields, `Edit(//**/*.go)` and `Write(//**/*.go)`, keep Claude Code from
     starting a process for any other tool call, and start at most one for a matching edit. The
     `//**/` prefix matches the file at any path, inside or outside the working directory.
-  - Parallel edits to one file in a single batch can now see a rewrite between them; see
+  - Parallel edits to one file in a single batch can see a rewrite between them; see
     [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
@@ -98,14 +98,11 @@ its bundled checker. It installs nothing.
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.go` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu (bash 5.3.9,
-goimports 0.52.0, go 1.27.2, node 24) on 2026-10-15, when the formatter ran from a batch row, with
-the row launched as `hooks.json` registered it, ten fires per case; spawns are from
+goimports 0.52.0, go 1.27.2, node 24) on 2026-10-15, ten fires, spawns from
 `scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| No `.go` in the payload | 0.042 s | 0.040-0.050 s | 1 (0 now: the `if` fails) |
-| A `Read` of a `.go` file, nothing to rewrite | 0.052 s | 0.043-0.063 s | 6 (0 now: the `if` fails) |
 | One `Edit` of a `.go` file that needs a rewrite | 0.129 s | 0.111-0.166 s | 24 |
 
 Spawn counts after the switch to the shared resolver (`scripts/hook-census.sh`, 2026-11-17,

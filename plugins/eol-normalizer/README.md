@@ -77,17 +77,14 @@ no process for a `Read`, `Grep`, `Glob`, `Bash`, `NotebookEdit` or any other too
 and one `node` launcher per write. The row has no `if`, and that is deliberate (#3411): which files
 it normalizes is decided by the consuming repository's `.gitattributes` through
 `git check-attr eol text`, not by file type, so the set an `if` would have to reproduce is every
-file, which the matcher already gives. Parallel writes to one file in a single batch can now see a
+file, which the matcher already gives. Parallel writes to one file in a single batch can see a
 rewrite between them; see
 [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
-Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15, when the row ran per
-batch, with the row launched as `hooks.json` registered it, ten fires per case, repository
-`.gitattributes` saying `eol=lf`; spawns are from `scripts/hook-census.sh`:
+Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15, ten fires, repository
+`.gitattributes` saying `eol=lf`, spawns from `scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| A `Bash` call only (no file path) | 0.047 s | 0.044-0.054 s | 1 (0 now: the matcher fails) |
-| A `Read` of a governed file | 0.051 s | 0.045-0.058 s | 3 (0 now: the matcher fails) |
 | One `Edit` of a CRLF file that needs a rewrite | 0.078 s | 0.068-0.094 s | 16 |
 
 The ceiling for an in-session formatter is 1 s median per fire. Fences:

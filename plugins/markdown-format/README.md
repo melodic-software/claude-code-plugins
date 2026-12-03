@@ -30,7 +30,7 @@ says when one exists.
   starts no process for any other tool call and at most one for a matching edit. The script
   rewrites the file the call named and prints nothing. A file that only a `Read` named is never
   rewritten. The `//**/` prefix matches the file at any path, inside or outside the working
-  directory. Parallel edits to one file in a single batch can now see a rewrite between them; see
+  directory. Parallel edits to one file in a single batch can see a rewrite between them; see
   [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
 - **Config opt-in.** A file is touched only when a markdownlint config that
   `markdownlint-cli2` discovers on its own exists between the file's directory and the
@@ -170,18 +170,15 @@ about it.
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.md` or `.mdc` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu
-(bash 5.3.9, markdownlint-cli2 0.23.3, node 24) on 2026-10-15, when the formatter ran from a
-batch row, with the row launched as `hooks.json` registered it, ten fires per case; spawns are
-from `scripts/hook-census.sh`:
+(bash 5.3.9, markdownlint-cli2 0.23.3, node 24) on 2026-10-15, ten fires, spawns from
+`scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| No `.md` in the payload | 0.057 s | 0.050-0.062 s | 1 (0 now: the `if` fails) |
-| A `Read` of a `.md` file, nothing to rewrite | 0.076 s | 0.060-0.096 s | 6 (0 now: the `if` fails) |
 | One `Edit` of a `.md` file that needs a rewrite | 0.446 s | 0.389-0.623 s | 21 |
 
 The ceiling for an in-session formatter is 1 s median per fire, so the hook ships; a batch that
-edits several Markdown files now pays that rewrite once per file.
+edits several Markdown files pays that rewrite once per file.
 `.performance/ratchets.json` holds a `.md` edit with `markdown_format_enabled` off at 1 spawn, and
 `scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler's `if` admits. The remaining time of the
 rewrite case is `markdownlint-cli2` itself, one Node process per root. With the format and lint
