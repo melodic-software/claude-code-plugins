@@ -80,9 +80,12 @@ before the first attempt.
      always sits at the last kept commit.
 
    When the baseline add fails, first undo the climb add: `git -C <checkout> worktree remove <climb-path>`,
-   then `git -C <checkout> branch -d climb/<goal-slug>`. When either add fails, `rmdir` the
-   `mktemp` directory, then stop and report which add failed and anything left; never retry into
-   another directory.
+   then `git -C <checkout> branch -d climb/<goal-slug>`. When the climb add itself fails, git may
+   already have made the branch before the checkout failed: when
+   `git -C <checkout> rev-parse --verify --quiet refs/heads/climb/<goal-slug>` succeeds (the check
+   above showed it absent), run `git -C <checkout> branch -d climb/<goal-slug>`. When either add
+   fails, `rmdir` the `mktemp` directory, then stop and report which add failed and anything left;
+   never retry into another directory.
 
    Every attempt happens in `<climb-path>`. Nothing in this skill edits, commits in or resets your
    checkout.
