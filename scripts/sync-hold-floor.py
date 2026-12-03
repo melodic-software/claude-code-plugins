@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the lane hold-floor copies from diff_risk and pr-pipeline.yaml.
+"""Generate the lane hold-floor copies from diff_risk, pr-pipeline.yaml and the lib/*.json lists.
 
     python3 -I scripts/sync-hold-floor.py           rewrite every copy
     python3 -I scripts/sync-hold-floor.py --check   print the diff and exit 1 if a copy is stale
@@ -8,8 +8,8 @@ The table is `diff_risk.FLOOR_CLASSES` joined to pr-pipeline.yaml's
 `merge.diff-check.floor-paths` rows (with `COST_PATHS`). This script derives the config's workflow
 rows from the workflow files with `diff_risk.gated_workflow` and writes them into its
 `GATE_WORKFLOWS` block. Row order has no effect on what holds. Each copy below sits between
-`BEGIN hold-floor <name>` and `END hold-floor <name>` comment lines and is never edited by
-hand: change the table, then run this script. test_merge_holds_sync.py runs `--check`.
+`BEGIN <label>` and `END <label>` comment lines (the labels are the keys of `BLOCKS`) and is
+never edited by hand: change its source, then run this script. test_merge_holds_sync.py runs `--check`.
 
 - merge-holds.mjs `COST_PATHS` and `HOLD_PATH_CLASSES` rows: literals, because ci-status
   runs that file alone and it imports no repository file.
@@ -197,6 +197,13 @@ def py_hold_labels(indent: str) -> list[str]:
 
 
 CARRY_REFUSES_JSON = "lib/carry-refuses.json"
+CARRY_REFUSES_CORE = (
+    ".github/workflows/**",
+    ".github/actions/**",
+    ".github/scripts/**",
+    "scripts/**",
+    "lib/**",
+)
 
 
 def carry_refuses() -> list[str]:
@@ -208,6 +215,12 @@ def carry_refuses() -> list[str]:
     ):
         raise SystemExit(
             f"sync-hold-floor: {CARRY_REFUSES_JSON} is not a list of distinct trimmed globs"
+        )
+    missing = [g for g in CARRY_REFUSES_CORE if g not in globs]
+    if missing:
+        raise SystemExit(
+            f"sync-hold-floor: {CARRY_REFUSES_JSON} drops the core globs every lane run loads: "
+            + ", ".join(missing)
         )
     return globs
 
