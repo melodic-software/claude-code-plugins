@@ -736,6 +736,32 @@ test("a done outcome whose not_done holds a skipped required check is stopped", 
   assert.match(plan.comment, /check-changelog-fragments/);
 });
 
+const LEFT_TO_CI = [
+  { what: "typos: not installed in the sandbox, left to the PR's CI", required: true, left_to_ci: true },
+  { what: "size-check: audit-size.sh missing here, left to the PR's CI", required: true, left_to_ci: true },
+];
+
+test("a done outcome whose only required gaps are left to the PR's CI opens its PR", () => {
+  withDir({ "work-outcome.json": JSON.stringify({ ...done, not_done: LEFT_TO_CI }) }, (dir) => {
+    const plan = decideDone({ outcome: readOutcome(join(dir, "work-outcome.json")) });
+    assert.equal(plan.action, "open-pr");
+    assert.equal(section(plan.body, "Not verified"), LEFT_TO_CI.map(({ what }) => `- ${what}`).join("\n"));
+  });
+});
+
+test("a required gap not left to the PR's CI still stops a run beside gaps that are", () => {
+  for (const gap of [
+    { what: "scripts/check-changelog-fragments.sh --check: not run", required: true },
+    { what: "scripts/check-changelog-fragments.sh --check: not run", required: true, left_to_ci: "true" },
+  ]) {
+    withDir({ "work-outcome.json": JSON.stringify({ ...done, not_done: [...LEFT_TO_CI, gap] }) }, (dir) => {
+      const plan = decideDone({ outcome: readOutcome(join(dir, "work-outcome.json")) });
+      assert.equal(plan.action, "retry", JSON.stringify(gap));
+      assert.equal(plan.stop, "required-undone", JSON.stringify(gap));
+    });
+  }
+});
+
 test("the outcome file's structured fields are read as lists of text", () => {
   const file = {
     ...done,

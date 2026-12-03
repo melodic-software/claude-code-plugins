@@ -215,10 +215,22 @@ adr_records() {
     git ls-files -z -- ":(literal)$adr_dir"
   fi
 }
+record_files=()
+record_dirs=()
+made=""
 while IFS= read -r -d '' f; do
   [[ "$CHECKS_MODE" != worktree || -f "$f" ]] || continue
-  mkdir -p "$records/${f%/*}" && : >"$records/$f"
+  record_files+=("$records/$f")
+  dir="$records/${f%/*}"
+  [[ "$dir" == "$made" ]] || record_dirs+=("$dir")
+  made="$dir"
 done < <(adr_records)
+if ((${#record_dirs[@]})); then
+  mkdir -p "${record_dirs[@]}"
+  for f in "${record_files[@]}"; do
+    [[ ! -d "${f%/*}" ]] || : >"$f"
+  done
+fi
 
 budget=()
 max_lines="$(setting class_c_max_lines)"

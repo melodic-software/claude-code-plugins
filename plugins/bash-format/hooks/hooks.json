@@ -11,8 +11,8 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "BASH_FORMAT_ENABLED",
-              "--skip-unless-stdin-contains",
-              "sh\"",
+              "--skip-unless-batch-writes",
+              "\\.(sh|bash)$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"
             ],
             "timeout": 15

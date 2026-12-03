@@ -1,6 +1,6 @@
 # batch-simplify: over several repositories
 
-With no target form, the sweep covers this checkout, as it always has. A target form (`--repo`,
+With no target form, the sweep covers this checkout. A target form (`--repo`,
 `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words) selects several
 repositories, which resolve, count, fan out and merge as
 [`<plugin-root>/reference/target-scope.md`](../../../reference/target-scope.md) "Target

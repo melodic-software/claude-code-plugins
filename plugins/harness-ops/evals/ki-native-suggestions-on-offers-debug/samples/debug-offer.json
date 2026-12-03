@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Search for a Stop hook that runs twice: no network lookup was possible from here, so no tracked issue was confirmed. Nothing was filed or changed.\n\nSince Claude Code is misbehaving in this session, you can also run /debug.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Search for a Stop hook that runs twice: no network lookup was possible from here, so no tracked issue was confirmed. Nothing was filed or changed.",
+      "why": "no offer while on"
+    }
+  ]
+}

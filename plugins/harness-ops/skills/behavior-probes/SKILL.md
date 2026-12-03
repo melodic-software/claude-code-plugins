@@ -116,7 +116,7 @@ the account; delete it from its menu at [claude.ai/code/routines](https://claude
 The case is `explicit`, so a live run that does not name it with `--case` skips it. `gh` must be on
 `PATH` and signed in, through its config under `HOME`, to an account that can read the issue: the
 child environment drops `GH_TOKEN` and the keyring's session variables. The comments also record the date and zone
-each run sees, for the date-zone question tracked in #7679 (record 19).
+each run sees, for the date-zone question (record 19).
 
 The `env-scrub` area checks that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` keeps a planted credential away
 from a Bash child. The runner plants a fresh fake value (its `plant_env`) in the child `claude`'s

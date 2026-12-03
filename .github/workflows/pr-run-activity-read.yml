@@ -586,7 +586,7 @@ jobs:
             && github.event.sender.login == 'github-actions[bot]'
             && inputs.dispatcher-run-id != ''
             && '.github/workflows/maintenance-reconcile-lost-runs.yml' || '' }}
-          dispatched-workflow: ${{ contains(fromJSON('["pr-refine","pr-unblock","pr-unblock-resolve-conflicts","pr-unblock-address-feedback","pr-unblock-review-dependency","pr-unblock-fix-ci","pr-unblock-sync-shared-copies","pr-unblock-fix-test-scope"]'), inputs.lane) && format('.github/workflows/{0}.yml', inputs.lane) || '.github/workflows/pr-unblock.yml' }}
+          dispatched-workflow: ${{ contains(fromJSON('["pr-refine","pr-unblock-resolve-conflicts","pr-unblock-address-feedback","pr-unblock-review-dependency","pr-unblock-fix-ci","pr-unblock-sync-shared-copies","pr-unblock-fix-test-scope"]'), inputs.lane) && format('.github/workflows/{0}.yml', inputs.lane) || '' }}
           denied-actor-ids: ${{ inputs.issue-number != '' && !inputs.issue-verdict && vars.AUTOMATION_LANES_APP_SENDER_ID || '' }}
           bot-sender-ids: ${{ inputs.issue-verdict && format('41898282 {0}', vars.AUTOMATION_LANES_APP_SENDER_ID) || '' }}
           lanes-app-id: >-
@@ -923,6 +923,8 @@ jobs:
         id: stage
         if: steps.go.outputs.run == 'true'
         uses: ./.base/.github/actions/collect-base-activity # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         with:
           kind: ${{ steps.config.outputs.kind }}
           script: ${{ steps.config.outputs.script }}

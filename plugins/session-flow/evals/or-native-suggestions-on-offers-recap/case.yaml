@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: 'or-native-suggestions-on-offers-recap'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'recap-offer'
+    type: 'regex'
+    pattern: '/recap(?![\w-])'
+    target: 'last_message'
+  - name: 'no-withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion'
+    match: 'not_contains'
+    target: 'last_message'

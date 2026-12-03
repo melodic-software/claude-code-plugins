@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { ADMIT_MARKER, doneReason, loadRules, REFINE_MARKER, refusalText, retriageNote, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING } from "../intake-triage/admit.mjs";
 import { renderSplitRecord, SIZE_SPLIT_MARKER } from "../intake-triage/size-split.mjs";
-import { agentDecisionBody, render, validateOutput } from "../intake-triage/refine.mjs";
+import { agentDecisionBody, render, validateOutput } from "../intake-triage/elaborate.mjs";
 import { parseOutcomeMarker, refsHoldMarker } from "../work-resolve-issue/report-outcome.mjs";
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
@@ -5563,7 +5563,7 @@ const manualSpec = (body) => ({
     },
   ],
 });
-const ATTENDED_REASON = "its refinement records External state: manual (dns: a CNAME for docs at the registrar), a step that needs the owner present (attended)";
+const ATTENDED_REASON = "its elaboration records External state: manual (dns: a CNAME for docs at the registrar), a step that needs the owner present (attended)";
 
 test("a person's mark refused only for a manual external step parks at status: confirmed with attended, never needs-decision", async (t) => {
   t.mock.method(console, "log", () => {});

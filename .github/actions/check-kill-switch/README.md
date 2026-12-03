@@ -61,7 +61,7 @@ turns deferral off. The defer path reads no `start-gate` floor and never waits; 
 stops a start gate. Each deferral logs a `defer` notice naming the cause, the projected share and
 the reset, as an epoch second and in UTC.
 
-A start nothing re-fires sets `wait-seconds` (intake's refine-select alone): a budget stop whose
+A start nothing re-fires sets `wait-seconds` (intake's elaborate-select alone): a budget stop whose
 reset is within it sleeps to a second past the reset and reads the budget once more, deciding
 again on that reading. It logs `started after the reset` when the start then goes ahead. The value
 follows rate-guard's `waitBudgetMs` rule, and the job's timeout must hold it.
@@ -88,7 +88,7 @@ can stop a lane but never start one a switch, or a per-lane variable such as
 the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-open`, `open` and
 `last-run` for a later step, such as the architecture scan's own `no-merges` check. Each lane stop
 logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are the read runner's
-`check-broker` (`pr-refine`, `pr-unblock`, `pr-unblock-resolve-conflicts`,
+`check-broker` (`pr-refine`, `pr-unblock-resolve-conflicts`,
 `pr-unblock-address-feedback`, `pr-unblock-review-dependency`, `pr-unblock-fix-ci`,
 `intake-triage`, `work-resolve-issue`; the pr-unblock lanes' switches are in
 [the pr-unblock activity workflows](../../../docs/conventions/pr-pipeline/README.md#the-pr-unblock-activity-workflows)), the
@@ -113,7 +113,7 @@ Set `budget: "true"` only on a gate that starts new work: the read runner's `che
 first call of a caller that passes `start-gate: true` (the issue lane only) and on every call of a
 caller that passes `leg-gate: true` (intake triage's three legs, each a new model turn whose budget
 stop the triage sweep re-dispatches after the reset and does not count as an attempt), and a workflow's
-first gate on a schedule or event that begins a run's work (intake triage and its refine select,
+first gate on a schedule or event that begins a run's work (intake triage and its elaborate select,
 the audit, cleanup, recurring-issue, skill-edit, signals, reconcile, tidy, mutation and changelog
 ticks, and the work-unblock sweep). A gate that finishes or judges existing work keeps the
 default, so a low budget never throws that work away: reviews, merges, verdicts and verify notes,

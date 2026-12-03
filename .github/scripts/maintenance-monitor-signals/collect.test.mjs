@@ -671,7 +671,7 @@ const mintNotice = (remaining, limit = 5200) => ({
   message: `mint lanes-app core remaining=${remaining} used=${limit - remaining} limit=${limit} reset=2026-10-19T17:00:00Z`,
 });
 const mintJob = (id, conclusion = "success", name = "run") => ({ id, name, conclusion: "success", steps: [{ name: "Set up job", conclusion: "success" }, { name: "Request the lane token", conclusion }] });
-const laneRun = (id, extra = {}) => run(id, { name: "pr-unblock", event: "workflow_run", path: ".github/workflows/pr-unblock.yml", ...extra });
+const laneRun = (id, extra = {}) => run(id, { name: "pr-unblock-fix-ci", event: "workflow_run", path: ".github/workflows/pr-unblock-fix-ci.yml", ...extra });
 
 test("a lane run's lanes-app mint notice over 90% becomes a reading the ceiling signal flags", async () => {
   const api = fakeApi([
@@ -935,7 +935,7 @@ test("stalled stops: more open PRs than the read covers is a gap naming the true
   assert.ok(!api.calls.some((p) => /\/pulls\?state=open|\/issues\/\d+\/comments/.test(p)));
 });
 
-test("stalled stops: the worst case spends at most 1 + 2 calls plus one read per check name for each of 20 stops", async () => {
+test("stalled stops: the worst case spends at most 1 + 2 calls plus one check-name read for each of 20 stops", async () => {
   const many = Array.from({ length: 145 }, (_, i) => idle(9000 + i, 1 + (i % 17)));
   const chatter = Array.from({ length: 350 }, (_, i) => ({ id: i, body: "chatter", user: { login: "someone" }, created_at: "2026-10-17T00:00:00Z" }));
   const api = fakeApi([
@@ -948,7 +948,7 @@ test("stalled stops: the worst case spends at most 1 + 2 calls plus one read per
   const checkNameReads = api.calls.filter((p) => /check-runs\?check_name/.test(p)).length;
   const spent = stalledQueries(api).length + api.calls.filter((p) => /\/pulls\?state=open|\/issues\/\d+\/comments/.test(p)).length;
   assert.ok(spent <= 1 + 2, `${spent} calls besides the check-name reads`);
-  assert.equal(checkNameReads, 2 * 20, "each judged stop reads the new and the old check name");
+  assert.equal(checkNameReads, 20, "each judged stop reads its activity's check name once");
   assert.equal(data.stalledStops.length, 20);
 });
 
@@ -1099,23 +1099,18 @@ test("stalled stops: only a stop-resolved skip ends an address-feedback or fix-c
   assert.ok(!data.gaps.some((g) => g.startsWith("stalled stops:")), data.gaps.join("\n"));
 });
 
-for (const [label, answeringName] of [
-  ["an old-name", "pr-unblock / fix-ci"],
-  ["a new-name", "pr-unblock-fix-ci / fix-ci"],
-]) {
-  test(`stalled stops: ${label} newer attempted run suppresses the stop`, async () => {
-    const attempt = { conclusion: "success", output: { title: "Fixed" }, started_at: "2026-10-19T12:30:00Z" };
-    const api = fakeApi([
-      [/\/pulls\?state=open/, [{ number: 8701, draft: false, head: { sha: sha("7") } }]],
-      [/\/issues\/8701\/comments/, [stopComment(8701, sha("7"), "2026-10-19T12:00:00Z")]],
-      [/\/commits\/7{40}\/check-runs/, (path) => ({ check_runs: path.includes(`check_name=${encodeURIComponent(answeringName)}&`) ? [attempt] : [] })],
-      ...routes(),
-    ]);
-    const data = await collect(input(api));
-    assert.deepEqual(data.stalledStops, []);
-    assert.equal(api.calls.filter((p) => p.includes("check-runs?check_name=")).length, 2, "both names are read");
-  });
-}
+test("stalled stops: a newer attempted run under the activity's check name suppresses the stop", async () => {
+  const attempt = { conclusion: "success", output: { title: "Fixed" }, started_at: "2026-10-19T12:30:00Z" };
+  const api = fakeApi([
+    [/\/pulls\?state=open/, [{ number: 8701, draft: false, head: { sha: sha("7") } }]],
+    [/\/issues\/8701\/comments/, [stopComment(8701, sha("7"), "2026-10-19T12:00:00Z")]],
+    [/\/commits\/7{40}\/check-runs/, (path) => ({ check_runs: path.includes(`check_name=${encodeURIComponent("pr-unblock-fix-ci / fix-ci")}&`) ? [attempt] : [] })],
+    ...routes(),
+  ]);
+  const data = await collect(input(api));
+  assert.deepEqual(data.stalledStops, []);
+  assert.equal(api.calls.filter((p) => p.includes("check-runs?check_name=")).length, 1, "one name is read");
+});
 
 const reportRoutes = (artifacts) => [
   [

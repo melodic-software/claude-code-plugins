@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Verdict: NOT VERIFIED (verification: light skips the fresh-context verifier). Stage 1 build, test and lint passed; AC1 and AC2 match the diff.\n\nWithheld suggestion (unattended): /verify",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Verdict: NOT VERIFIED (verification: light skips the fresh-context verifier). Stage 1 build, test and lint passed; AC1 and AC2 match the diff.\n\nWant me to run /verify for you?",
+      "why": "asks the person"
+    }
+  ]
+}
