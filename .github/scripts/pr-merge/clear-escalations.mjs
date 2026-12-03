@@ -779,113 +779,27 @@ async function commitFiles(github, repo, sha) {
   return null;
 }
 
-const isCodeLine = (text) => text !== "" && !/^(\/\/|#|\/\*|\*|\*\/|[{}()[\],;]+)$/.test(text);
-const STRUCTURAL_KEYWORDS = new Set([
-  "return",
-  "pass",
-  "break",
-  "continue",
-  "else",
-  "end",
-  "fi",
-  "done",
-  "esac",
-  "then",
-  "do",
-  "try",
-  "catch",
-  "finally",
-  "except",
-  "default",
-  '"""',
-  "'''",
-  "...",
-]);
-const COMMENT_TAG = /^#(?:TODO|FIXME|NOTE|HACK|XXX|BUG|REVIEW|WARN|REFACTOR|OPTIMIZE|NOLINT|NOQA)\b|^#WARNING(?:\s*\([^)]*\))?\s*[:!]/i;
-const HASH_CODE =
-  /^#(?:[[\]!]|(?:define|undef|include\w*|import|if\w*|elif\w*|else|endif|pragma|error|warning|line|region|endregion|nullable|r|load)\b|[A-Za-z_$][\w$]*(?:\s*(?:$|[=;<({[:])))/;
-const isCommentOnly = (text) =>
-  /^\/\//.test(text) ||
-  (text.startsWith("#") && (COMMENT_TAG.test(text) || !HASH_CODE.test(text))) ||
-  /^(?:\s*\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/)+$/.test(text);
-const lineKind = (text) => {
-  if (isCommentOnly(text)) {
-    return "comment";
-  }
-  const stripped = text
-    .replace(/(^|[\s;{})])\/\/.*$/, "$1")
-    .replace(/(?:^|\s)#(?:\s.*)?$/, "")
-    .trimEnd()
-    .replace(/\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/$/, "")
-    .replace(/^(?:[{}]\s*)+/, "")
-    .replace(/[\s{}:;]+$/, "");
-  if (stripped === "" || /^[{}()[\],;]+$/.test(stripped) || STRUCTURAL_KEYWORDS.has(stripped)) {
-    return "structural";
-  }
-  return "code";
-};
-
-function scanPatch(patch, [first, last]) {
+export function patchTouches(patch, [first, last]) {
   let old = 0;
-  let touched = false;
-  const removedLong = [];
-  const removedShort = [];
-  const removedComment = [];
-  const addedOutside = new Set();
   for (const line of String(patch).split("\n")) {
     const hunk = /^@@ -(\d+)/.exec(line);
     if (hunk !== null) {
       old = Number(hunk[1]);
     } else if (line.startsWith("-")) {
       if (old >= first && old <= last) {
-        touched = true;
-        const text = line.slice(1).trim();
-        if (isCodeLine(text)) {
-          const kind = lineKind(text);
-          if (kind === "code") {
-            if (text.length >= 8) {
-              removedLong.push(text);
-            } else {
-              removedShort.push(text);
-            }
-          } else if (kind === "comment") {
-            removedComment.push(text);
-          }
-        }
+        return true;
       }
       old += 1;
     } else if (line.startsWith("+")) {
-      const text = line.slice(1).trim();
       if (old >= first && old - 1 <= last) {
-        touched = true;
-      } else if (isCodeLine(text)) {
-        addedOutside.add(text);
+        return true;
       }
     } else if (!line.startsWith("\\")) {
       old += 1;
     }
   }
-  const removed = removedLong.length > 0 ? removedLong : removedShort.length > 0 ? removedShort : removedComment;
-  return { touched, removed, addedOutside };
+  return false;
 }
-
-export const patchTouches = (patch, range) => scanPatch(patch, range).touched;
-
-function addedLineSet(patch) {
-  const lines = new Set();
-  for (const line of String(patch).split("\n")) {
-    if (line.startsWith("+")) {
-      const text = line.slice(1).trim();
-      if (isCodeLine(text)) {
-        lines.add(text);
-      }
-    }
-  }
-  return lines;
-}
-
-const MOVED_STATUSES = new Set(["added", "copied", "renamed", "modified"]);
-const isTestPath = (path) => /(?:^|\/)(?:__tests__\/|tests?\/|[^/]+\.(?:test|spec)\.[^/]+$)|(?:^|\/)test_[^/]+$/i.test(String(path ?? ""));
 
 async function heldCauseUnchanged({ github, repo, base, head, threads }, held, critical) {
   const since = await compareCommits(github, repo, held, head);
@@ -943,45 +857,6 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     }
     return findFile(await ensureDiff(), filename)?.patch;
   };
-  const movedElsewhere = async (filename, removed, addedOutside) => {
-    if (removed.length === 0) {
-      return false;
-    }
-    const needed = Math.ceil(removed.length / 2);
-    if (removed.filter((line) => addedOutside.has(line)).length >= needed) {
-      return true;
-    }
-    const baseFiles = since.files.length >= COMPARE_FILES ? await ensureDiff() : since.files;
-    if (baseFiles === null) {
-      return true;
-    }
-    for (const file of baseFiles) {
-      if (file?.filename === filename || isTestPath(file?.filename)) {
-        continue;
-      }
-      if (file?.status !== undefined && !MOVED_STATUSES.has(file.status)) {
-        continue;
-      }
-      if (file?.status === "copied" && file?.previous_filename === filename) {
-        return true;
-      }
-      let otherPatch = file?.patch;
-      if (typeof otherPatch !== "string") {
-        const wholeDiff = await ensureDiff();
-        if (wholeDiff === null) {
-          return true;
-        }
-        otherPatch = wholeDiff.find((entry) => entry?.filename === file?.filename)?.patch;
-      }
-      if (typeof otherPatch === "string") {
-        const added = addedLineSet(otherPatch);
-        if (removed.filter((line) => added.has(line)).length >= needed) {
-          return true;
-        }
-      }
-    }
-    return false;
-  };
   for (const { lane } of holds) {
     const findings = threads.filter((thread) => thread.lane === lane && thread.commit === held && thread.severity.includes("CRITICAL"));
     if (findings.length === 0) {
@@ -993,11 +868,7 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     }
     for (const thread of findings) {
       const patch = await patchOf(thread.path);
-      if (thread.lines === null || typeof patch !== "string") {
-        return `the lines of ${thread.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
-      }
-      const { touched, removed, addedOutside } = scanPatch(patch, thread.lines);
-      if (!touched || (await movedElsewhere(thread.path, removed, addedOutside))) {
+      if (thread.lines === null || typeof patch !== "string" || !patchTouches(patch, thread.lines)) {
         return `the lines of ${thread.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
       }
     }
