@@ -228,18 +228,19 @@ This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
 ([issue #20780](https://github.com/melodic-software/claude-code-plugins/issues/20780)):
 
 - **Scaled budget.** The push-time warning and the deadline are both 3 s times the host's
-  reference ratio: the reference workload in `scripts/lib/host-reference.sh` timed on this host
-  over its 100 ms on the desk host, capped at ten times the desk (30 s) so one slow measurement
-  cannot switch the deadline off. `scripts/pre-push-timing.test.sh` scales its budget by the
-  same workload, so a host where that test passes gets no over-budget warning on a push and
-  leaves no check to CI for time.
+  reference ratio (the reference workload in `scripts/lib/host-reference.sh` timed on this host
+  over its 100 ms on the desk host), never more than 3 s: the owner's rule of 2026-12-03 is "pre
+  push hooks should be rare, and if we do have them, they need to be under 3 seconds (MAX)", so
+  the budget scales down on a fast host and a slow host leaves more checks to CI.
+  `scripts/pre-push-timing.test.sh` sizes its budget the same way, so a host where that test
+  passes gets no over-budget warning on a push and leaves no check to CI for time.
 - **Cached.** The hook reads the reference from a `pre-push-host-reference.<host>_<os>` file per
   host in the clone's common git directory, and takes the median of three runs again when the
   file is missing or over an hour old. A failed run is cached too, so the unscaled 3 s applies
   for that hour without retrying. The time spent timing it is subtracted from the hook's time,
   so it never counts against the budget. An interrupted timing caches nothing. A push from a
   dirty tree or on Windows runs no deadline, so it only reads the cache and, with no fresh
-  reference and no cached failure, warns only past the 30 s cap. A push that runs no check prints no warning.
+  reference, warns past 3 s. A push that runs no check prints no warning.
 - **An override skips it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
   sets to its own scaled budget, sets both the warning threshold and the deadline, and no
   reference is timed.

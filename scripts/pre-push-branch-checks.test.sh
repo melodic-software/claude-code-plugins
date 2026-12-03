@@ -363,10 +363,10 @@ if [[ ! -e "$cache" ]]; then
 else
   fail "a push from a dirty tree timed a host reference: $(<"$cache")"
 fi
-if [[ "$out" != *"over the"* ]]; then
-  ok "a dirty-tree push with no cached host reference and 4 s of fragment checks prints no budget warning"
+if [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
+  ok "a dirty-tree push with no cached host reference and 4 s of fragment checks warns past the 3000 ms hook budget"
 else
-  fail "a dirty-tree push with no cached host reference warned against an unscaled budget: $out"
+  fail "a dirty-tree push with no cached host reference and 4 s of fragment checks did not warn past 3000 ms: $out"
 fi
 printf '0 %s %s\n' "$(date +%s)" "$here" >"$cache"
 printf 'scratch\n' >"$f/scratch.txt"
@@ -445,12 +445,8 @@ printf 'setTimeout(() => {}, 3500);\n' >"$f/scripts/generate-cheatsheet.mjs"
 commit "$f" check-over-3s
 printf '1000 %s %s\n' "$(date +%s)" "$here" >"$cache"
 run_hook
-expect "a 3.5 s check within a host's 30000 ms scaled budget (reference 1000 ms) passes" 0
-if [[ "$out" != *"over the"* ]]; then
-  ok "a push over 3 s but within the host's 30000 ms scaled budget prints no budget warning and leaves no check to CI"
-else
-  fail "a push within the host's 30000 ms scaled budget warned or left a check to CI: $out"
-fi
+expect "a 3.5 s check on a slow host (reference 1000 ms) is left to CI, since the budget never exceeds 3000 ms" 0 \
+  "cheatsheet is left to CI (over the 3000 ms hook budget)" "over the 3000 ms hook budget (owner-decisions L413)"
 printf '10 %s %s\n' "$(date +%s)" "$here" >"$cache"
 run_hook
 expect "a push past a host's 300 ms scaled budget (reference 10 ms) warns and leaves the slow check to CI" 0 \

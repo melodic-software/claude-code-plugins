@@ -36,12 +36,9 @@ scale_budget() {
   ((scaled)) && [[ -n "$started" ]] || return 0
   local t0="$EPOCHREALTIME" ref_ms rc=0
   ref_ms="$(host_reference::cached "$(git rev-parse --git-common-dir)/pre-push-host-reference" "$1")" || rc=$?
-  [[ "$1" != read || "$rc" != 2 ]] || {
-    ref_ms=$host_reference_max_ms
-    rc=0
-  }
   if ((rc == 0)); then
     budget_ms="$(host_reference::scale "$hook_budget_ms" "$ref_ms")"
+    ((budget_ms <= hook_budget_ms)) || budget_ms=$hook_budget_ms
     budget_text="the ${budget_ms} ms hook budget"
   elif ((rc == 1)); then
     echo "$self: the host reference workload (node and python3) could not run, so the budget is the unscaled $hook_budget_ms ms until it is retried in an hour." >&2
