@@ -7,8 +7,21 @@ decision leaves no row. The harness facts a skill restates stay in that skill un
 upstream-drift convention; a correction to one of them is recorded in the owning plugin's
 CHANGELOG, and this file points at it rather than repeating it.
 
-**Last audited upstream state:** changelog through `2.1.326` (published 2026-11-16). `2.1.326`
-was not read release by release: it was past the replay cap, so on 2026-11-18 the components were
+**Last audited upstream state:** changelog through `2.1.334`. `2.1.327` through `2.1.332` were
+read by the release lane release by release, their handoffs in
+[#16982](https://github.com/melodic-software/claude-code-plugins/issues/16982),
+[#17375](https://github.com/melodic-software/claude-code-plugins/issues/17375),
+[#17555](https://github.com/melodic-software/claude-code-plugins/issues/17555) and
+[#17713](https://github.com/melodic-software/claude-code-plugins/issues/17713) (`2.1.327` to
+`2.1.330`) and in five per-row issues for `2.1.331` and `2.1.332`
+([#18599](https://github.com/melodic-software/claude-code-plugins/issues/18599) to
+[#18601](https://github.com/melodic-software/claude-code-plugins/issues/18601),
+[#18984](https://github.com/melodic-software/claude-code-plugins/issues/18984),
+[#18985](https://github.com/melodic-software/claude-code-plugins/issues/18985)); every issue those
+runs filed is closed. `2.1.333` and `2.1.334` were read on 2026-12-02 as a batch of 22 lane-filed
+issues; [#20288](https://github.com/melodic-software/claude-code-plugins/issues/20288) and
+[#20410](https://github.com/melodic-software/claude-code-plugins/issues/20410) stay open as filed
+rows. `2.1.326` was not read release by release: it was past the replay cap, so on 2026-11-18 the components were
 rechecked against the current docs instead
 ([#16655](https://github.com/melodic-software/claude-code-plugins/issues/16655)). That recheck
 checked every tracked link into the docs against the page and its rendered anchors, checked each
@@ -31,15 +44,13 @@ rechecked against the current docs instead
 [#13286](https://github.com/melodic-software/claude-code-plugins/issues/13286)). Every tracked link
 into the docs was checked against the page, and the ten pages with over 100 links from this
 repository were read against the records that cite them; every other page got the link check only.
-`2.1.333` and `2.1.334` were read on 2026-12-02 as a batch of 22 lane-filed issues, ahead of the
-marker, which stays put while `2.1.327` through `2.1.332` are unread.
 Git history of this file records *when*; this line records only *what was read*.
 `/harness-ops:changelog status` reads this line; the default range for `diff` and `apply` runs from
 it to the newest published release.
 
 - **Pointer**: for what a release after the marker changed, fetch
   <https://code.claude.com/docs/en/changelog> live.
-- **As of**: 2026-11-18
+- **As of**: 2026-12-03
 - **Recheck trigger:** a new release block appears above the version on the marker line. Nothing
   before `2.1.257` was read release by release; the fleet's coverage of older releases, and of the
   rechecked range, rests on each skill's own verification stamps and the docs-conformance rechecks
