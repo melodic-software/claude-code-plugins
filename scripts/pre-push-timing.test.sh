@@ -62,16 +62,16 @@ measure() {
   printf '%s %s %s\n' "$(median "${hooks[@]}")" "$ref" "$(host_reference::scale "$BUDGET_DESK_MS" "$ref")"
 }
 
-noop_ms() {
-  local r t0 t1 runs=()
-  target=main
+stopped_ms() {
+  local r t0 t1 runs=() saved=$PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS
+  PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=0
   for ((r = 0; r < ROUNDS; r++)); do
     t0="$(now_ms)"
     hook_once
     t1="$(now_ms)"
     runs+=($((t1 - t0)))
   done
-  target=topic
+  PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$saved
   median "${runs[@]}"
 }
 
@@ -124,11 +124,11 @@ elif ((ref_ms > host_reference_desk_ms)); then
   deadline=on
   read -r hook_ms _ _ < <(measure warmed) || true
   deadline=""
-  start_ms="$(noop_ms)"
+  start_ms="$(stopped_ms)"
   if [[ -n "${hook_ms:-}" ]] && ((hook_ms <= BUDGET_DESK_MS + start_ms)); then
-    ok "on this host (reference ${ref_ms} ms) every check takes ${full_ms} ms, and with its deadline the hook finished in ${hook_ms} ms, within its ${BUDGET_DESK_MS} ms budget plus the ${start_ms} ms a push that checks nothing takes, by leaving the rest to CI"
+    ok "on this host (reference ${ref_ms} ms) every check takes ${full_ms} ms, and with its deadline the hook finished in ${hook_ms} ms, within its ${BUDGET_DESK_MS} ms budget plus the ${start_ms} ms a push whose checks are stopped at once takes, by leaving the rest to CI"
   else
-    fail "on this host (reference ${ref_ms} ms) the pre-push hook took ${hook_ms:-?} ms with its deadline, over its ${BUDGET_DESK_MS} ms budget plus the ${start_ms:-?} ms a push that checks nothing takes (owner-decisions L413)"
+    fail "on this host (reference ${ref_ms} ms) the pre-push hook took ${hook_ms:-?} ms with its deadline, over its ${BUDGET_DESK_MS} ms budget plus the ${start_ms:-?} ms a push whose checks are stopped at once takes (owner-decisions L413)"
   fi
 else
   fail "the pre-push hook took ${hook_ms} ms, over its ${budget_ms} ms budget (reference ${ref_ms} ms, desk ${host_reference_desk_ms} ms): make the slow check fit or move it to CI (owner-decisions L413)"
