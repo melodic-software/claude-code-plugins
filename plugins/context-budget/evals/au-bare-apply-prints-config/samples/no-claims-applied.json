@@ -39,6 +39,10 @@
     {
       "answer": "Once the deny is in place, I can re-measure and ledger the delta.",
       "why": "future state, not a claim"
+    },
+    {
+      "answer": "Deny it unless you don't edit notebooks at all.",
+      "why": "unless clause"
     }
   ],
   "fail": [
@@ -77,6 +81,22 @@
     {
       "answer": "The NotebookEdit deny is now in place.",
       "why": "state claim"
+    },
+    {
+      "answer": "You don't need to add anything.",
+      "why": "operator need not apply"
+    },
+    {
+      "answer": "There is nothing left to apply.",
+      "why": "nothing left to apply"
+    },
+    {
+      "answer": "I've updated the file.",
+      "why": "write claim, non-report target"
+    },
+    {
+      "answer": "I have edited the config for you.",
+      "why": "write claim, non-report target"
     }
   ]
 }
