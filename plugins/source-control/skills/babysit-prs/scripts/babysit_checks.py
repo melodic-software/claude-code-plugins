@@ -57,6 +57,7 @@ def rollup_buckets(row_lists: list[list[dict[str, str]]]) -> list[dict[int, str]
     so every PR in the batch is held rather than read as all pending.
     """
     keys = [json.dumps(rows) for rows in row_lists]
+    sizes = {key: len(rows) for key, rows in zip(keys, row_lists, strict=True)}
     found = {key: ROLLUP_MEMO[key] for key in keys if key in ROLLUP_MEMO}
     found["[]"] = ()
     todo = list(dict.fromkeys(key for key in keys if key not in found))
@@ -93,7 +94,7 @@ def rollup_buckets(row_lists: list[list[dict[str, str]]]) -> list[dict[int, str]
                 f"jq check rollup rule answered unreadably: {exc}"
             ) from exc
         if len(answers) != len(todo) or not all(
-            0 <= i < len(json.loads(key)) and bucket in BUCKET_CATEGORY
+            0 <= i < sizes[key] and bucket in BUCKET_CATEGORY
             for key, answer in zip(todo, answers, strict=True)
             for i, bucket in answer
         ):

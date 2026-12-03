@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import pathlib
 import shutil
@@ -13,6 +14,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_checks as checks
 import babysit_gh as gh
+import pr_queue_snapshot as snapshot
 
 CORPUS = pathlib.Path(__file__).resolve().parents[6] / "lib/fixtures/gh-reads-checks"
 REPO = "melodic-software/claude-code-plugins"
@@ -218,6 +220,65 @@ class JqSpawnTests(unittest.TestCase):
         self.assertEqual(second["checks"][0]["category"], "failing")
         self.assertNotIn("stuck", second)
 
+    def test_a_queue_snapshot_classifies_every_pr_in_one_jq_process(self) -> None:
+        rollups = {
+            1: [_run(name="a", conclusion="FAILURE")],
+            2: [_run(name="b", conclusion="SUCCESS"), _run(name="c", status="QUEUED")],
+            3: [],
+            4: [_run(name="d", conclusion="FAILURE")],
+        }
+
+        def view_pr(repo: str, number: int) -> dict[str, Any]:
+            if number == 3:
+                raise RuntimeError("view failed")
+            return {
+                "repo": repo,
+                "number": number,
+                "state": "OPEN",
+                "author": {"login": "someone"},
+                "headRefName": f"branch-{number}",
+                "headRefOid": f"{number:040x}",
+                "labels": [],
+                "reviews": [],
+                "statusCheckRollup": rollups[number],
+            }
+
+        args = argparse.Namespace(
+            pr=None,
+            owners="melodic-software",
+            author=None,
+            self_logins="someone-else",
+            extra_self_logins=None,
+            write_state=False,
+            limit=100,
+            repo=None,
+        )
+        with (
+            tempfile.TemporaryDirectory() as args.state_dir,
+            mock.patch.object(gh, "resolve_authors", return_value=[]),
+            mock.patch.object(
+                gh, "discover_prs", return_value=([(REPO, n) for n in rollups], [])
+            ),
+            mock.patch.object(gh, "view_pr", side_effect=view_pr),
+            mock.patch.object(gh, "fetch_issue_comments", return_value=[]),
+            mock.patch.object(gh, "rest_hydrate_reviews"),
+            mock.patch.object(gh, "fetch_unresolved_review_comments", return_value=[]),
+            mock.patch.object(gh, "find_open_prs_for_head_ref", return_value=[]),
+            mock.patch.object(
+                snapshot, "repo_classify_config", side_effect=lambda c, a, r: c
+            ),
+        ):
+            result = snapshot.build_snapshot(args)
+        self.assertEqual(self.run_spy.call_count, 1)
+        self.assertEqual(
+            [
+                (pr["number"], pr["checks"]["failing"], pr["checks"]["pending"])
+                for pr in result["prs"]
+            ],
+            [(1, ["a"], []), (2, [], ["c"]), (4, ["d"], [])],
+        )
+        self.assertEqual(result["errors"], [f"{REPO}#3: view failed"])
+
 
 class JqProbeTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -268,6 +329,11 @@ class JqProbeTests(unittest.TestCase):
 
     def test_a_bucket_outside_the_rules_vocabulary_raises(self) -> None:
         self._with_rule('[{i: 0, bucket: "unknown"}]')
+        with self.assertRaises(RuntimeError):
+            checks.classify_checks([_run(name="ci", conclusion="FAILURE")])
+
+    def test_a_winner_index_past_the_rows_raises(self) -> None:
+        self._with_rule('[{i: length, bucket: "pass"}]')
         with self.assertRaises(RuntimeError):
             checks.classify_checks([_run(name="ci", conclusion="FAILURE")])
 
