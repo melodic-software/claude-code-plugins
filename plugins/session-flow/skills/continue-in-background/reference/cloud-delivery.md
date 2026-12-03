@@ -36,7 +36,12 @@ matches its remote:
    or `/teleport` to continue it in a terminal (its requirements: Pointer below), which needs the
    same account; `claude -p "<message>" --cloud <id>` to queue a follow-up. Name
    the account the CLI is signed in to now: the session's limits, teleport, follow-ups and plugin
-   loading all depend on that account (Pointer below).
+   loading all depend on that account (Pointer below). Say that the user's own setup stays
+   behind: user-level settings with their hooks and permission rules, plugins enabled only in user
+   settings, MCP servers added at local or user scope, and the user `~/.claude/CLAUDE.md` do not
+   apply in the cloud session; the repository's `CLAUDE.md` and, in a session with one
+   repository, its `.claude/settings.json` hooks and permission rules do, as do the organization's
+   server-managed settings (Pointer below: what the session lacks).
 
 - **Pointer**: <https://code.claude.com/docs/en/claude-code-on-the-web#start-a-cloud-session-from-your-terminal>,
   <https://code.claude.com/docs/en/claude-code-on-the-web#send-local-repositories-without-github>,
