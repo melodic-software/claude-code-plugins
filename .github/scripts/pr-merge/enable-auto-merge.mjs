@@ -1244,10 +1244,13 @@ export async function main({ env = process.env, github, actions, laneReads, veri
     const switches = readHoldSwitches(env.RESOLVED_CONFIG ?? "");
     const pathHolds = switches["merge.diff-check.path-holds"];
     const pinHold = switches["merge.pin-hold"];
-    const rawVerifyAuthors = env.VERIFY_AUTHORS?.trim() || "lane-or-owner";
+    const hasVerifyAuthors = "VERIFY_AUTHORS" in env && env.VERIFY_AUTHORS !== undefined;
+    const rawVerifyAuthors = env.VERIFY_AUTHORS?.trim() ?? "";
     const validVerifyAuthors = VERIFY_AUTHORS.includes(rawVerifyAuthors);
-    if (!validVerifyAuthors) {
-      console.log(`::warning::enable-auto-merge: unknown VERIFY_AUTHORS=${JSON.stringify(rawVerifyAuthors)}; falling back to lane-or-owner`);
+    if (hasVerifyAuthors && !validVerifyAuthors) {
+      console.log(
+        `::warning::enable-auto-merge: ${rawVerifyAuthors ? `unknown VERIFY_AUTHORS=${JSON.stringify(rawVerifyAuthors)}` : "empty VERIFY_AUTHORS"}; falling back to lane-or-owner`,
+      );
     }
     const verifyAuthors = validVerifyAuthors ? rawVerifyAuthors : "lane-or-owner";
     const trustedSwitches = { pinHold, laneSourceHold: switches["merge.lane-source-hold"], verifyAuthors };

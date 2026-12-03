@@ -133,8 +133,12 @@ test("VERIFY_AUTHORS=lane skips trusted-author file, lane-source, and verify rea
   );
   assert.equal(armed.action, "arm");
 
+  const unset = await runSweep({});
+  assert.equal(unset.armed, 1);
+
   for (const env of [{ VERIFY_AUTHORS: "" }, { VERIFY_AUTHORS: "Lane" }]) {
     const strict = await runSweep(env);
     assert.equal(strict.armed, 1);
+    assert.ok(strict.lines.some((line) => line.startsWith("::warning::enable-auto-merge: ") && line.includes("falling back to lane-or-owner")));
   }
 });
