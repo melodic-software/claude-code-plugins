@@ -785,7 +785,12 @@ test("a fix that renames the held file still matches the held finding's previous
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
 
-  for (const commentLine of ["# explanation comment", "#explanation-comment", "#TODO: sanitize input", "##########"]) {
+  for (const commentPair of [
+    ["# explanation comment", "#explanation-comment"],
+    ["#TODO(alice): sanitize input", "#FIXME(bob): validate q"],
+    ["#e.g. use foo", "#Why?"],
+    ["#WARNING!", "#loop in order"],
+  ]) {
     await assertKept(
       world({
         threads: [
@@ -793,7 +798,7 @@ test("a fix that renames the held file still matches the held finding's previous
           {
             ...heldFinding(),
             comments: {
-              nodes: [{ ...heldFinding().comments.nodes[0], originalStartLine: 11, originalLine: 12 }],
+              nodes: [{ ...heldFinding().comments.nodes[0], originalStartLine: 11, originalLine: 13 }],
             },
           },
           codeThread,
@@ -802,7 +807,11 @@ test("a fix that renames the held file still matches the held finding's previous
         heldCompare: {
           ...baseHeldCompare(),
           files: [
-            { filename: "plugins/x/y.py", status: "modified", patch: `@@ -10,4 +10,3 @@\n     x = 1\n-    eval(q)\n-    ${commentLine}\n+    raise ValueError('bad')\n     pass` },
+            {
+              filename: "plugins/x/y.py",
+              status: "modified",
+              patch: `@@ -10,5 +10,3 @@\n     x = 1\n-    eval(q)\n-    ${commentPair[0]}\n-    ${commentPair[1]}\n+    raise ValueError('bad')\n     pass`,
+            },
             { filename: "plugins/x/helper.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+def moved():\n+    eval(q)" },
           ],
         },
@@ -811,29 +820,103 @@ test("a fix that renames the held file still matches the held finding's previous
     );
   }
 
+  for (const [hashCodeLine, ext] of [
+    ["#apiKey = 'demo_placeholder';", "mjs"],
+    ["#apiKey: string = 'demo_placeholder';", "ts"],
+    ["#parse<T>(x) {", "ts"],
+    ["#apiCache", "ts"],
+  ]) {
+    await assertKept(
+      world({
+        threads: [
+          securityThread("severity: SUGGESTION"),
+          {
+            ...securityThread("severity: CRITICAL", true, `plugins/x/run.${ext}`, OLD),
+            comments: {
+              nodes: [{ ...securityThread("severity: CRITICAL", true, `plugins/x/run.${ext}`, OLD).comments.nodes[0], originalStartLine: 11, originalLine: 12 }],
+            },
+          },
+          codeThread,
+        ],
+        headFiles: [{ filename: `plugins/x/run.${ext}` }],
+        fixFiles: [commitFile(`plugins/x/run.${ext}`, { status: "modified" }), commitFile(`plugins/x/other.${ext}`, { status: "modified" })],
+        heldCompare: {
+          ...baseHeldCompare(),
+          files: [
+            { filename: `plugins/x/run.${ext}`, status: "modified", patch: `@@ -10,4 +10,3 @@\n class Client {\n-  ${hashCodeLine}\n-  this.ready = true;\n+  ready = false;\n }` },
+            { filename: `plugins/x/other.${ext}`, status: "modified", patch: `@@ -1,1 +1,2 @@\n+class Alt {\n+  ${hashCodeLine}` },
+          ],
+        },
+      }),
+      `the lines of plugins/x/run.${ext} that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+    );
+  }
+
+  await assertKept(
+    world({
+      threads: [securityThread("severity: SUGGESTION"), securityThread("severity: CRITICAL", true, "plugins/x/run.ts", OLD), codeThread],
+      headFiles: [{ filename: "plugins/x/run.ts" }],
+      fixFiles: [commitFile("plugins/x/run.ts", { status: "modified" }), commitFile("plugins/x/other.ts", { status: "modified" })],
+      heldCompare: {
+        ...baseHeldCompare(),
+        files: [
+          { filename: "plugins/x/run.ts", status: "modified", patch: "@@ -11,3 +11,3 @@\n class Client {\n-  #cache\n+  ready = false;\n }" },
+          { filename: "plugins/x/other.ts", status: "modified", patch: "@@ -1,1 +1,2 @@\n+class Alt {\n+  #cache" },
+        ],
+      },
+    }),
+    `the lines of plugins/x/run.ts that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
   await assertKept(
     world({
       threads: [
         securityThread("severity: SUGGESTION"),
         {
-          ...securityThread("severity: CRITICAL", true, "plugins/x/run.mjs", OLD),
+          ...heldFinding(),
           comments: {
-            nodes: [{ ...securityThread("severity: CRITICAL", true, "plugins/x/run.mjs", OLD).comments.nodes[0], originalStartLine: 11, originalLine: 12 }],
+            nodes: [{ ...heldFinding().comments.nodes[0], originalStartLine: 10, originalLine: 12 }],
           },
         },
         codeThread,
       ],
-      headFiles: [{ filename: "plugins/x/run.mjs" }],
-      fixFiles: [commitFile("plugins/x/run.mjs", { status: "modified" }), commitFile("plugins/x/other.mjs", { status: "modified" })],
+      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/helper.py", { status: "modified" })],
       heldCompare: {
         ...baseHeldCompare(),
         files: [
-          { filename: "plugins/x/run.mjs", status: "modified", patch: "@@ -10,4 +10,3 @@\n class Client {\n-  #apiKey = 'demo_placeholder';\n-  this.ready = true;\n+  ready = false;\n }" },
-          { filename: "plugins/x/other.mjs", status: "modified", patch: "@@ -1,1 +1,2 @@\n+class Alt {\n+  #apiKey = 'demo_placeholder';" },
+          { filename: "plugins/x/y.py", status: "modified", patch: "@@ -10,4 +10,2 @@\n-    eval(user_query)\n-    x = 1\n-    y = 2\n+    return None\n     pass" },
+          { filename: "plugins/x/helper.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+def moved():\n+    eval(user_query)" },
         ],
       },
     }),
-    `the lines of plugins/x/run.mjs that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const shortIgnoredWhenLongPresent = world({
+    threads: [
+      securityThread("severity: SUGGESTION"),
+      {
+        ...heldFinding(),
+        comments: {
+          nodes: [{ ...heldFinding().comments.nodes[0], originalStartLine: 11, originalLine: 12 }],
+        },
+      },
+      codeThread,
+    ],
+    fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/other.py", { status: "modified" })],
+    heldCompare: {
+      ...baseHeldCompare(),
+      files: [
+        { filename: "plugins/x/y.py", status: "modified", patch: "@@ -10,4 +10,2 @@\n     z = 0\n-    eval(user_query)\n-    x = 1\n+    raise ValueError('bad')\n     pass" },
+        { filename: "plugins/x/other.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+def unrelated():\n+    x = 1" },
+      ],
+    },
+  });
+  const shortIgnoredRes = await run(shortIgnoredWhenLongPresent);
+  assert.equal(shortIgnoredRes.code, 0);
+  assert.deepEqual(
+    shortIgnoredWhenLongPresent.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
   );
 
   const guardAddedOnly = world({

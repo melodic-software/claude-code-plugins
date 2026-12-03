@@ -801,11 +801,12 @@ const STRUCTURAL_KEYWORDS = new Set([
   "'''",
   "...",
 ]);
+const COMMENT_TAG = /^#(?:TODO|FIXME|NOTE|HACK|XXX|BUG|REVIEW|WARN|REFACTOR|OPTIMIZE|NOLINT|NOQA)\b|^#WARNING(?:\s*\([^)]*\))?\s*[:!]/i;
 const HASH_CODE =
-  /^#(?:[A-Za-z_$][\w$]*(?:\s*[=;(.[\]!?]|\s+in\b)|[[\]!]|(?:define|include|undef|if|ifdef|ifndef|elif|else|endif|pragma|error|warning|line|import|region|endregion)\b)/;
+  /^#(?:[[\]!]|(?:define|undef|include\w*|import|if\w*|elif\w*|else|endif|pragma|error|warning|line|region|endregion|nullable|r|load)\b|[A-Za-z_$][\w$]*(?:\s*(?:$|[=;<({[:])))/;
 const isCommentOnly = (text) =>
   /^\/\//.test(text) ||
-  (text.startsWith("#") && !HASH_CODE.test(text)) ||
+  (text.startsWith("#") && (COMMENT_TAG.test(text) || !HASH_CODE.test(text))) ||
   /^(?:\s*\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/)+$/.test(text);
 const lineKind = (text) => {
   if (isCommentOnly(text)) {
@@ -827,7 +828,8 @@ const lineKind = (text) => {
 function scanPatch(patch, [first, last]) {
   let old = 0;
   let touched = false;
-  const removedCode = [];
+  const removedLong = [];
+  const removedShort = [];
   const removedComment = [];
   const addedOutside = new Set();
   for (const line of String(patch).split("\n")) {
@@ -841,7 +843,11 @@ function scanPatch(patch, [first, last]) {
         if (isCodeLine(text)) {
           const kind = lineKind(text);
           if (kind === "code") {
-            removedCode.push(text);
+            if (text.length >= 8) {
+              removedLong.push(text);
+            } else {
+              removedShort.push(text);
+            }
           } else if (kind === "comment") {
             removedComment.push(text);
           }
@@ -859,7 +865,8 @@ function scanPatch(patch, [first, last]) {
       old += 1;
     }
   }
-  return { touched, removed: removedCode.length > 0 ? removedCode : removedComment, addedOutside };
+  const removed = removedLong.length > 0 ? removedLong : removedShort.length > 0 ? removedShort : removedComment;
+  return { touched, removed, addedOutside };
 }
 
 export const patchTouches = (patch, range) => scanPatch(patch, range).touched;
