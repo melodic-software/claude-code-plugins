@@ -227,7 +227,10 @@ condition 1 and the actor and author parts of condition 2).
   re-run, or within ten minutes of an upload whose re-run then failed, takes that attempt and is
   vouched for; that includes a same-repository PR branch's workflow granted `actions: write`. It
   re-runs only that run at that head, and `sender`, `workflow_run.actor` and the PR author must
-  still be listed. The recorder records only when the review run that started it is at attempt 1,
+  still be listed. The same holds one hop up: a github-actions[bot] re-run of a recording run is
+  vouched for by its own reconciler record, so a re-run of that recording run started by another
+  workflow of this repository in the window after the reconciler's upload takes the recorded
+  attempt and is vouched for too. The recorder records only when the review run that started it is at attempt 1,
   was re-run by an actor listed as `kind: human` in the default branch's list, or is the lost-run
   reconciler's attempt 2 whose `reconcile-rerun-<run id>-2-<head_sha>` record passes the
   reconciler re-run check above, at attempt 2 only, as the reconciler re-runs a review once (`reconcilerRecordVouches`, run through
