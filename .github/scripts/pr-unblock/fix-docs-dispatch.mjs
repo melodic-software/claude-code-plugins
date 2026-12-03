@@ -12,7 +12,6 @@ export const DEFAULTS = Object.freeze({
   workflow: "pr-refine.yml",
   activity: "fix-docs",
   checkName: "pr-refine / fix-docs",
-  earlierCheckName: "pr-unblock / fix-docs",
   excludedAuthorIds: Object.freeze([49699333, 337859524, 300666570]),
   actionsAppId: 15368,
   holdLabels: DISPATCH_HOLDS,
@@ -23,7 +22,7 @@ export const DEFAULTS = Object.freeze({
 export const HISTORY_COMMITS = 50;
 const MAX_PAGES = 20;
 
-export const HISTORY_QUERY = `query($owner: String!, $name: String!, $number: Int!, $appId: Int!, $checkName: String!, $earlierCheckName: String!) {
+export const HISTORY_QUERY = `query($owner: String!, $name: String!, $number: Int!, $appId: Int!, $checkName: String!) {
   rateLimit { cost remaining }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
@@ -33,7 +32,6 @@ export const HISTORY_QUERY = `query($owner: String!, $name: String!, $number: In
             checkSuites(first: 20, filterBy: { appId: $appId }) {
               nodes {
                 checkRuns(first: 1, filterBy: { checkName: $checkName }) { totalCount }
-                earlierRuns: checkRuns(first: 1, filterBy: { checkName: $earlierCheckName }) { totalCount }
               }
               pageInfo { hasNextPage }
             }
@@ -80,7 +78,7 @@ function laneRunHead(node) {
   return allLaneCommits([rest], `${node.author.login}[bot]`);
 }
 
-export function skipReason(node, { base, actionsAppId, checkName, earlierCheckName, excludedAuthorIds, holdLabels, gateLabel = null, appSenderId, tidyCutoffs = null, plansDocsFix = null }) {
+export function skipReason(node, { base, actionsAppId, checkName, excludedAuthorIds, holdLabels, gateLabel = null, appSenderId, tidyCutoffs = null, plansDocsFix = null }) {
   if (node.isDraft !== false || node.isCrossRepository !== false || node.baseRefName !== base) {
     return "not a ready same-repository PR into the base";
   }
@@ -105,9 +103,8 @@ export function skipReason(node, { base, actionsAppId, checkName, earlierCheckNa
   if (!commit || commit.oid !== node.headRefOid || commit.statusCheckRollup?.contexts?.pageInfo?.hasNextPage) {
     return "head commit or its checks not listed whole";
   }
-  const names = [checkName, earlierCheckName];
   const runs = (commit.statusCheckRollup?.contexts?.nodes ?? []).filter(
-    (context) => context?.__typename === "CheckRun" && names.includes(context.name) && context.checkSuite?.app?.databaseId === actionsAppId,
+    (context) => context?.__typename === "CheckRun" && context.name === checkName && context.checkSuite?.app?.databaseId === actionsAppId,
   );
   return runs.length > 0 ? `head already has a ${checkName} check run` : "";
 }
@@ -117,7 +114,7 @@ function historyHasRun(pullRequest) {
     const suites = node?.commit?.checkSuites;
     return (
       suites?.pageInfo?.hasNextPage === true ||
-      (suites?.nodes ?? []).some((suite) => suite?.checkRuns?.totalCount > 0 || suite?.earlierRuns?.totalCount > 0)
+      (suites?.nodes ?? []).some((suite) => suite?.checkRuns?.totalCount > 0)
     );
   });
 }
@@ -188,7 +185,6 @@ export async function dispatchDocsFixes({
   workflow = DEFAULTS.workflow,
   activity = DEFAULTS.activity,
   checkName = DEFAULTS.checkName,
-  earlierCheckName = DEFAULTS.earlierCheckName,
   excludedAuthorIds = DEFAULTS.excludedAuthorIds,
   actionsAppId = DEFAULTS.actionsAppId,
   holdLabels = DEFAULTS.holdLabels,
@@ -209,8 +205,8 @@ export async function dispatchDocsFixes({
     const { rateLimit, pullRequests } = await api.listDocsFixCandidates({ base, after });
     log(`fix-docs listing page ${page}: rateLimit.cost=${rateLimit?.cost} remaining=${rateLimit?.remaining}`);
     for (const node of pullRequests.nodes) {
-      const reason = skipReason(node, { base, actionsAppId, checkName, earlierCheckName, excludedAuthorIds, holdLabels, gateLabel, appSenderId, tidyCutoffs, plansDocsFix });
-      if (reason.startsWith("head already has") || (reason === "" && isHandled(record, earlierCheckName, node.headRefOid))) {
+      const reason = skipReason(node, { base, actionsAppId, checkName, excludedAuthorIds, holdLabels, gateLabel, appSenderId, tidyCutoffs, plansDocsFix });
+      if (reason.startsWith("head already has")) {
         markHandled(record, checkName, node.headRefOid);
       } else if (reason === "" && !isHandled(record, checkName, node.headRefOid)) {
         candidates.push(node);
@@ -231,7 +227,7 @@ export async function dispatchDocsFixes({
   const unsettled = [];
   for (const node of candidates) {
     try {
-      const { rateLimit, pullRequest } = await api.readDocsFixHistory({ number: node.number, appId: actionsAppId, checkName, earlierCheckName });
+      const { rateLimit, pullRequest } = await api.readDocsFixHistory({ number: node.number, appId: actionsAppId, checkName });
       log(`fix-docs history #${node.number}: rateLimit.cost=${rateLimit?.cost} remaining=${rateLimit?.remaining}`);
       if (historyHasRun(pullRequest)) {
         markHandled(record, checkName, node.headRefOid);

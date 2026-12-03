@@ -1247,8 +1247,10 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     "pr-unblock-not-run.yml": { "not-run": "github-token" },
     "pr-unblock-select.yml": { select: "github-token" },
     "pr-unblock-subscription-handoff.yml": { handoff: "github-token" },
-    "pr-unblock.yml": Object.fromEntries(
-      ["check-conflict-scan-refusal", "fix-ci-unreported", "report-stop-status"].map((job) => [job, "github-token"]),
+    "pr-unblock-resolve-conflicts.yml": { "check-conflict-scan-refusal": "github-token", "report-stop-status": "github-token" },
+    "pr-unblock-fix-ci.yml": { "fix-ci-unreported": "github-token", "report-stop-status": "github-token" },
+    ...Object.fromEntries(
+      ["address-feedback", "review-dependency", "sync-shared-copies", "fix-test-scope"].map((activity) => [`pr-unblock-${activity}.yml`, { "report-stop-status": "github-token" }]),
     ),
     "pr-review-hosted.yml": { "check-kill-switch": "github-token" },
     "pr-review-security-hosted.yml": { "check-kill-switch": "github-token" },

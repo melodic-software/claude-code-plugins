@@ -206,7 +206,7 @@ amendment. The decision stands: no policy narrowing of what a mod may do.
   loads there. Lanes on ci-workflows' `run-claude-cli` run `apply-claude-managed-settings` before
   the launcher (the `Apply the Claude managed settings` step ahead of the `run-claude-cli` step in
   `pr-verify.yml` job `check-intent`, `intake-triage.yml` job `elaborate-issue`,
-  `pr-run-activity-read.yml` job `run` and `pr-unblock.yml` job `adjudicate-feedback`, and in the
+  `pr-run-activity-read.yml` job `run` and `pr-unblock-address-feedback.yml` job `adjudicate-feedback`, and in the
   review and intake reusables), and the launcher refuses to start without it (the note above that
   step in `pr-verify.yml` job `check-intent`). The plugin-eval lanes, which call `claude` directly,
   install their own policy there (step `Deny the eval's reads of process and runner state` in

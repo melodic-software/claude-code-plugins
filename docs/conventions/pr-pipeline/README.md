@@ -193,7 +193,6 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | `pr-verify` | `workflow_run` on the completion of a successful, or hold-only, `pr-require-checks` run of a same-repository, non-draft PR ([Verifier verdict](#verifier-verdict)) |
 | `pr-require-checks` | each verify result |
 | `pr-unblock-resolve-conflicts`, `pr-unblock-address-feedback`, `pr-unblock-review-dependency`, `pr-unblock-fix-ci`, `pr-unblock-sync-shared-copies`, `pr-unblock-fix-test-scope` | one activity each ([the pr-unblock activity workflows](#the-pr-unblock-activity-workflows)): a dispatch for each conflicting PR but a Dependabot head (Dependabot rebases its own), each unreviewed review-tier Dependabot PR, and each failing lanes App PR after a push to the default branch or at the dispatcher's half-hourly tick, a dispatch after a review lane finishes on a lanes App PR with an open reviewer-bot thread, a dispatch at the half-hourly tick for a fix request on such a thread or a trusted person's top-level comment addressed to the lane, or a trusted human's dispatch |
-| `pr-unblock` (retiring) | a trusted human's dispatch only; no dispatcher sends it a run ([the pr-unblock activity workflows](#the-pr-unblock-activity-workflows)) |
 | `pr-merge` | final check green, or a hold removed |
 | `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; sets Work status `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; that write starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
@@ -460,34 +459,20 @@ The `pr-unblock` lane runs each activity in its own workflow, `pr-unblock-<activ
 file stem is its lane id: `pr-unblock-resolve-conflicts`, `pr-unblock-sync-shared-copies`,
 `pr-unblock-fix-test-scope`, `pr-unblock-address-feedback`, `pr-unblock-review-dependency` and
 `pr-unblock-fix-ci`. The dispatchers send each activity to its own file with `pr-number` and
-`dispatcher-run-id` and no `activity` input. `pr-unblock.yml`, which ran every activity under the
-one lane id `pr-unblock`, is retiring. Elsewhere in this document `pr-unblock` names all of them.
-Each file keeps the `pr-unblock` role and its `PR_UNBLOCK_*` secrets, the `pr-unblock/<activity>`
-commit statuses, the `Lane-Activity: pr-unblock/<activity>` trailers and the
-`<!-- pr-unblock:... -->` markers. Its workflow concurrency group, `pr-unblock-<activity>-<n>`, is
-the string `pr-unblock.yml` renders, so an old run and a new run of one activity on one PR never
-overlap.
+`dispatcher-run-id` and no `activity` input. Elsewhere in this document `pr-unblock` names all of
+them. Each file keeps the `pr-unblock` role and its `PR_UNBLOCK_*` secrets, the
+`pr-unblock/<activity>` commit statuses, the `Lane-Activity: pr-unblock/<activity>` trailers and the
+`<!-- pr-unblock:... -->` markers. Its workflow concurrency group is `pr-unblock-<activity>-<n>`.
 
 **Check-run names.** A run of `pr-unblock-<activity>.yml` posts its checks as
-`pr-unblock-<activity> / <leaf>`, such as `pr-unblock-fix-ci / apply-patch`; `pr-unblock.yml`
-posts `pr-unblock / <leaf>`. Until `pr-unblock.yml` is removed, every reader of these check runs
-accepts both names: the dispatchers' per-head skips, caps and handled records, fix-ci's rung and
-address-feedback's round count, so a head's retries and caps carry over between the files. Where
-this document or [`pr-run-activity.md`](pr-run-activity.md) names a check run
-`pr-unblock / <leaf>`, read either name.
-
-**Removal.** `pr-unblock.yml`, its `pr-unblock` lane id and the old-name reads are removed once no
-open pull request's head carries a `pr-unblock / <leaf>` check run without a newer
-`pr-unblock-<activity> / <leaf>` run for the same activity.
+`pr-unblock-<activity> / <leaf>`, such as `pr-unblock-fix-ci / apply-patch`. Where this document or
+[`pr-run-activity.md`](pr-run-activity.md) names a check run `pr-unblock / <leaf>`, read
+`pr-unblock-<activity> / <leaf>` for the activity that posts it.
 
 **Switches.** `CLAUDE_LANES_DISABLED` and `CLAUDE_LANES_REPO_DISABLED` stop every lane. A lane's
 own block, `lanes.pr-unblock-<activity>.enabled: false`, stops that lane: its model jobs at the
-lane gate, and its writes at resolve-config, which turns every slot of the lane off.
-`lanes.pr-unblock.enabled: false` stops `pr-unblock.yml` and the model jobs of every
-`pr-unblock-<activity>` lane, since the lane gate reads the `pr-unblock` block beside the lane's
-own. Resolve-config reads only the lane's own block, so `pr-unblock-sync-shared-copies` and
-`pr-unblock-fix-test-scope`, which run no model and pass no lane gate, keep writing until their own
-blocks are off too.
+lane gate, and its writes at resolve-config, which turns every slot of the lane off. Turning the
+whole family off takes all six blocks, or the global switches.
 
 ### The work-unblock sweep
 
@@ -1721,7 +1706,7 @@ the rules that only tighten in
     review itself and set the counts the gate reads, and each workflow that holds a credential
     beyond its job's `GITHUB_TOKEN`: a secret other than `GITHUB_TOKEN`, a lane token
     (`request-lane-token`), or an OIDC token (`id-token: write`), `pr-merge.yml` and
-    `pr-unblock.yml` and each `pr-unblock-<activity>.yml` among them (owner decision Q11 (A), 2026-10-28: a job token dies with its job
+    each `pr-unblock-<activity>.yml` among them (owner decision Q11 (A), 2026-10-28: a job token dies with its job
     and cannot push to main past branch protection, while an App key or PAT outlives the run). So
     is ci-status, `pr-require-checks.yml`, which posts the required status and runs the hold step,
     named by file, and each workflow whose job token has `actions: write` (or `write-all`), which

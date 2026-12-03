@@ -6,8 +6,7 @@ description: >
 
 inputs:
   lane:
-    required: false
-    default: pr-unblock
+    required: true
   activity:
     required: true
   extra-activity:

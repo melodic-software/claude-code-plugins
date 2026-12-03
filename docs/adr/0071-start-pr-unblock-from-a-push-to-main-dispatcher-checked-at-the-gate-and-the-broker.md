@@ -35,21 +35,21 @@ from any workflow in the repository holding `actions: write`.
    and the next tick replaces it), then runs
    [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs): open, non-draft,
    same-repository PRs into `main` that GitHub reports `CONFLICTING`, re-querying `UNKNOWN` up to 5
-   times 10 s apart, skipping a PR whose head already has a `pr-unblock / resolve-conflicts` check
-   from the GitHub Actions app, and dispatching `pr-unblock.yml` for at most 3 per run with
+   times 10 s apart, skipping a PR whose head already has a `pr-unblock-resolve-conflicts / resolve-conflicts` check
+   from the GitHub Actions app, and dispatching `pr-unblock-resolve-conflicts.yml` for at most 3 per run with
    `pr-number` and `dispatcher-run-id`. It filters no labels or authors; the lane decides those
    once, from its own config and gate. Basis:
    [`pr-unblock-dispatch.yml`](../../.github/workflows/pr-unblock-dispatch.yml), its triggers and
    job `dispatch`; [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs), `DEFAULTS`,
    `listAll` and `dispatchConflicting`. The retry count and delay and the cap of 3 (`DEFAULTS`) are judgment.
 2. **The lane runs on `workflow_dispatch` only**, from the dispatcher or a listed human. Basis:
-   [`pr-unblock.yml`](../../.github/workflows/pr-unblock.yml).
+   [`pr-unblock-resolve-conflicts.yml`](../../.github/workflows/pr-unblock-resolve-conflicts.yml).
 3. **The gate checks the dispatcher run.** A `workflow_dispatch` sent by `github-actions[bot]`
    proceeds only when the `dispatcher-run-id` it carries names a run of the dispatcher on the
    default branch, started by a push, a schedule or a listed human, with a listed human on any
    re-run attempt,
    its head an ancestor of the tip and no tag named like the branch, and this run is
-   `pr-unblock.yml` created inside the dispatcher run's window: from its `run_started_at` to the
+   the dispatched lane's `pr-unblock-<activity>.yml` created inside the dispatcher run's window: from its `run_started_at` to the
    earlier of its `updated_at` and ten minutes later. The PR author check still applies. Basis:
    [`check-trusted-trigger.mjs:172-259,338-352`](../../.github/actions/check-trusted-trigger/check-trusted-trigger.mjs);
    [README](../../.github/actions/check-trusted-trigger/README.md). The ten-minute cap is
@@ -74,7 +74,7 @@ from any workflow in the repository holding `actions: write`.
   Basis: judgment, under the same owner confirmation.
 - **Require the dispatcher run to still be running.** Replaced by the window: a dispatched run
   that waited in the per-PR queue would fail it, while the window still binds the dispatched run
-  to one dispatcher run. Basis: `pr-unblock.yml` (each job's `queue: max`); check-trusted-trigger
+  to one dispatcher run. Basis: `pr-unblock-resolve-conflicts.yml` (each job's `queue: max`); check-trusted-trigger
   README, window paragraph.
 - **The reconciler dispatches the dispatcher, or the dispatcher starts on `workflow_run`.**
   Rejected for the schedule in point 1: either sends a dispatcher run the gate and the broker
@@ -86,7 +86,7 @@ from any workflow in the repository holding `actions: write`.
 ## Consequences
 
 - Any workflow on any branch of this repository can get a `GITHUB_TOKEN` with `actions: write`
-  and dispatch `pr-unblock.yml` on `main` naming a real dispatcher run inside its window. Run-id
+  and dispatch a `pr-unblock-<activity>.yml` lane on `main` naming a real dispatcher run inside its window. Run-id
   membership refuses that dispatch: the dispatcher uploads a `pr-unblock-dispatched-<ids>`
   artifact naming every run it started (#7311), and both the gate (#7315) and the broker
   (melodic-software/azure-iac#25) refuse a dispatched run whose own id is not in that dispatcher

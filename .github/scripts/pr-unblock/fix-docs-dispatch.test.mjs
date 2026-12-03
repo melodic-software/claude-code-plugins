@@ -10,7 +10,6 @@ import { dispatchDocsFixes, docsRunState, heldHandoff, heldHead, HISTORY_COMMITS
 
 const ACTIONS = 15368;
 const CHECK = "pr-refine / fix-docs";
-const EARLIER_CHECK = "pr-unblock / fix-docs";
 const DEPENDABOT = 49699333;
 const RELEASE_APP = 337859524;
 const STANDARDS_SYNC_APP = 300666570;
@@ -36,11 +35,11 @@ function pr(number, { paths = ["docs/guide.md"], more = false, checks = [], ...o
   };
 }
 
-const history = (counts = [], earlier = counts.map(() => 0)) => ({
+const history = (counts = []) => ({
   commits: {
-    nodes: counts.map((count, index) => ({
+    nodes: counts.map((count) => ({
       commit: {
-        checkSuites: { nodes: [{ checkRuns: { totalCount: count }, earlierRuns: { totalCount: earlier[index] } }], pageInfo: { hasNextPage: false } },
+        checkSuites: { nodes: [{ checkRuns: { totalCount: count } }], pageInfo: { hasNextPage: false } },
       },
     })),
   },
@@ -82,8 +81,8 @@ function fakeApi({ pages = [[]], histories = {}, workflowRuns = [], failHistory 
         pullRequests: { nodes: pages[index], pageInfo: { hasNextPage: index + 1 < pages.length, endCursor: String(index + 1) } },
       };
     },
-    async readDocsFixHistory({ number, appId, checkName, earlierCheckName }) {
-      calls.history.push({ number, appId, checkName, earlierCheckName });
+    async readDocsFixHistory({ number, appId, checkName }) {
+      calls.history.push({ number, appId, checkName });
       if (failHistory.has(number)) {
         throw new Error("history read failed");
       }
@@ -119,7 +118,7 @@ test("a ready PR a person opened that changes Markdown is dispatched pr-refine.y
     { workflow: "pr-refine.yml", ref: "refs/heads/main", inputs: { "pr-number": "5", activity: "fix-docs", "dispatcher-run-id": "4242" } },
   ]);
   assert.deepEqual(result, { dispatched: [{ number: 5, workflowRunId: "8005" }], failed: 0 });
-  assert.deepEqual(api.calls.history, [{ number: 5, appId: ACTIONS, checkName: CHECK, earlierCheckName: EARLIER_CHECK }]);
+  assert.deepEqual(api.calls.history, [{ number: 5, appId: ACTIONS, checkName: CHECK }]);
   assert.ok(lines.includes("fix-docs listing page 1: rateLimit.cost=3 remaining=4990"), "the listing's cost is logged");
 });
 
@@ -329,19 +328,6 @@ test("an excluded account is matched by id, not login, and a PR whose author has
     pr(29, { author: { __typename: "Bot", login: "x", databaseId: "49699333" } }),
   ];
   assert.deepEqual(numbers((await run({ pages: [pulls] })).api), []);
-});
-
-test("a head or an earlier commit with a pr-unblock / fix-docs run, from before the lane moved, is not dispatched again", async () => {
-  const record = emptyRecord();
-  markHandled(record, EARLIER_CHECK, pr(38).headRefOid);
-  const { api } = await run({
-    pages: [[pr(36, { checks: [checkRun(EARLIER_CHECK)] }), pr(37), pr(38), pr(39)]],
-    histories: { 37: history([0, 0], [0, 1]) },
-  }, { record });
-  assert.deepEqual(numbers(api), ["39"]);
-  assert.deepEqual(api.calls.history.map((call) => call.number), [37, 39], "a head recorded under the earlier name skips its read");
-  assert.ok(isHandled(record, CHECK, pr(36).headRefOid), "a head handled under the earlier name is recorded under the current one");
-  assert.ok(isHandled(record, CHECK, pr(37).headRefOid));
 });
 
 test("once per PR: a head with a fix-docs run, or any earlier commit with one, is not dispatched again", async () => {
@@ -801,10 +787,10 @@ test("the GitHub API sends the one-PR and history queries with their variables",
   };
   const api = createGitHubApi({ token: "t", repository: "octo/repo", apiUrl: "https://api.example", graphqlUrl: "https://api.example/graphql", fetch });
   await api.readDocsFixCandidate(9);
-  const read = await api.readDocsFixHistory({ number: 9, appId: ACTIONS, checkName: CHECK, earlierCheckName: EARLIER_CHECK });
+  const read = await api.readDocsFixHistory({ number: 9, appId: ACTIONS, checkName: CHECK });
   assert.equal(bodies[0].query, PULL_QUERY);
   assert.deepEqual(bodies[0].variables, { owner: "octo", name: "repo", number: 9 });
-  assert.deepEqual(bodies[1].variables, { owner: "octo", name: "repo", number: 9, appId: ACTIONS, checkName: CHECK, earlierCheckName: EARLIER_CHECK });
+  assert.deepEqual(bodies[1].variables, { owner: "octo", name: "repo", number: 9, appId: ACTIONS, checkName: CHECK });
   assert.match(PULL_QUERY, /\.\.\. on Bot \{ databaseId \}/);
   assert.match(PULL_QUERY, /\.\.\. on User \{ databaseId \}/);
   assert.equal(bodies[1].query, HISTORY_QUERY);

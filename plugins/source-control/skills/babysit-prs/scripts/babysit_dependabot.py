@@ -1173,7 +1173,7 @@ def cdn_sync_subject(ref: str) -> str:
 
 def cdn_sync_message_refusal(message: Any, head_ref: Any) -> str | None:
     """Why a commit message is not the cdn-pins-sync row's (patch-rules.json)
-    as apply-patch renders it for pr-unblock.yml's apply-cdn-pins-sync job on
+    as apply-patch renders it for pr-unblock-review-dependency.yml's apply-cdn-pins-sync job on
     `head_ref`:
     `cdn-sync-message` for another subject, `cdn-sync-trailer` for a body that
     is not its one trailer line, else None. The twin of

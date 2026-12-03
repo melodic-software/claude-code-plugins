@@ -221,7 +221,7 @@ test("every read runner call's activity, with each leg and fix-ci's rung up, is 
       calls += 1;
     });
   }
-  assert.equal(calls, 24 + 15, "the read runner's callers, with pr-unblock.yml's 15 calls repeated across its activity files");
+  assert.equal(calls, 24, "the read runner's callers");
 });
 
 test("every ci-workflows reusable called with the transcript key, and the lane it is called with, is in the puller's list", () => {
