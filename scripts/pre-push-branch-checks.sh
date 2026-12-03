@@ -33,6 +33,10 @@ scale_budget() {
   ((scaled)) && [[ -n "$started" ]] || return 0
   local t0="$EPOCHREALTIME" ref_ms rc=0
   ref_ms="$(host_reference::cached "$(git rev-parse --git-common-dir)/pre-push-host-reference" "$1")" || rc=$?
+  [[ "$1" != read || "$rc" != 2 ]] || {
+    ref_ms=$host_reference_max_ms
+    rc=0
+  }
   if ((rc == 0)); then
     budget_ms="$(host_reference::scale "$hook_budget_ms" "$ref_ms")"
     budget_text="the ${budget_ms} ms hook budget"

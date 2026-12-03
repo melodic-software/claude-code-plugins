@@ -19,10 +19,13 @@ n=$(($(cat "$STUB_COUNTER" 2>/dev/null || echo 0) + 1))
 echo "$n" >"$STUB_COUNTER"
 [[ -z "${STUB_FAIL:-}" ]] || exit 1
 read -r -a sleeps <<<"$STUB_SLEEPS"
-sleep "${sleeps[n - 1]:-0.1}"
+[[ -z "${STUB_PIDS:-}" ]] || echo "$$" >>"$STUB_PIDS"
+exec sleep "${sleeps[n - 1]:-0.1}"
 EOF
 chmod +x "$stubs/node" "$stubs/python3"
 PATH="$stubs:$PATH"
+export TMPDIR="$TMP_ROOT/tmp"
+mkdir -p "$TMPDIR"
 export STUB_COUNTER="$TMP_ROOT/count" STUB_SLEEPS="1 0.1 0.1"
 cache="$TMP_ROOT/cache"
 here="${HOSTNAME:-}/${OSTYPE:-}"
@@ -84,10 +87,35 @@ else
   fail "want rc 2, no cache and no run in read mode, got rc $rc and $(runs) run(s)"
 fi
 
-if [[ -z "$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'host-reference.*' -newer "$TMP_ROOT/bin" 2>/dev/null)" ]]; then
-  ok "timing the reference leaves no temp directory"
+reset
+export STUB_PIDS="$TMP_ROOT/pids" STUB_SLEEPS="5 5 5"
+set -m
+bash -c '. "$1" && host_reference::cached "$2"' _ "$SELF_DIR/host-reference.sh" "$cache" >/dev/null 2>&1 &
+group=$!
+set +m
+for _ in {1..50}; do
+  [[ -s "$STUB_PIDS" ]] && break
+  sleep 0.1
+done
+kill -INT -- "-$group" 2>/dev/null
+wait "$group"
+alive=""
+while IFS= read -r p; do
+  kill -0 "$p" 2>/dev/null && alive+=" $p"
+done <"$STUB_PIDS"
+if [[ ! -e "$cache" && -z "$alive" ]]; then
+  ok "Ctrl-C while the reference is timed caches nothing and stops the workload"
 else
-  fail "timing the reference left: $(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'host-reference.*' -newer "$TMP_ROOT/bin")"
+  fail "Ctrl-C while timing left the cache as '$(cat "$cache" 2>&1)' and the workload running:${alive:- none}"
+  for p in $alive; do kill "$p" 2>/dev/null; done
+fi
+unset STUB_PIDS
+STUB_SLEEPS="1 0.1 0.1"
+
+if [[ -z "$(ls -A "$TMPDIR")" ]]; then
+  ok "timing the reference, finished or interrupted, leaves no temp directory"
+else
+  fail "timing the reference left: $(ls -A "$TMPDIR")"
 fi
 
 test_harness::report

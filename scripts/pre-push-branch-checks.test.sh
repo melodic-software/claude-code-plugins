@@ -352,6 +352,9 @@ else
   fail "a push with the deadline set wrote a host reference: $(<"$cache")"
 fi
 DEADLINE_MS=""
+awk 'NR == 2 { print "sleep 2" } { print }' "$f/scripts/check-changelog-fragments.sh" >"$f/.git/gate.tmp" &&
+  cat "$f/.git/gate.tmp" >"$f/scripts/check-changelog-fragments.sh"
+commit "$f" slow-fragment-gate
 printf 'scratch\n' >"$f/scratch.txt"
 run_hook
 rm -f "$f/scratch.txt"
@@ -360,6 +363,14 @@ if [[ ! -e "$cache" ]]; then
 else
   fail "a push from a dirty tree timed a host reference: $(<"$cache")"
 fi
+if [[ "$out" != *"over the"* ]]; then
+  ok "a dirty-tree push with no cached host reference and 4 s of fragment checks prints no budget warning"
+else
+  fail "a dirty-tree push with no cached host reference warned against an unscaled budget: $out"
+fi
+topic
+printf 'scratch\n' >"$f/scripts/host-reference-scratch.txt"
+commit "$f" host-reference
 DEADLINE_MS=5s
 run_hook
 expect "a deadline that is not a whole number of ms is ignored with a notice" 0 \

@@ -33,11 +33,21 @@ host_reference::scale() {
   echo $(($1 * ref / host_reference_desk_ms))
 }
 
+host_reference::stop() {
+  local p
+  for p in $(jobs -p); do kill -TERM "$p" 2>/dev/null; done
+  wait
+  rm -rf "${host_reference_dir:?}"
+  trap - EXIT "$1"
+  kill -"$1" "$BASHPID"
+}
+
 host_reference::measure() {
   local t0 a b c v
   host_reference_dir="$(mktemp -d "${TMPDIR:-/tmp}/host-reference.XXXXXX")" || exit 1
   trap 'rm -rf "${host_reference_dir:?}"' EXIT
-  trap 'exit 130' INT TERM
+  trap 'host_reference::stop INT' INT
+  trap 'host_reference::stop TERM' TERM
   host_reference::files "$host_reference_dir" || exit 1
   for v in a b c; do
     t0="$EPOCHREALTIME"
@@ -62,8 +72,12 @@ host_reference::cached() {
     return 0
   fi
   [[ "${2:-}" != read ]] || return 2
-  if command -v node >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 && ms="$(host_reference::measure)"; then
-    ((ms > 0)) || ms=1
+  local rc=0
+  if command -v node >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+    ms="$(host_reference::measure)" || rc=$?
+    ((rc < 128)) || return 2
+    ((rc == 0)) || ms=0
+    ((rc != 0 || ms > 0)) || ms=1
   else
     ms=0
   fi

@@ -237,8 +237,9 @@ This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
   git directory, keyed by host name and OS type, and takes the median of three runs again when
   the file is missing, over an hour old or from another host. A failed run is cached too, so
   the unscaled 3 s applies for that hour without retrying. The time spent timing it is
-  subtracted from the hook's time, so it never counts against the budget. A push from a dirty
-  tree only reads the cache.
+  subtracted from the hook's time, so it never counts against the budget. An interrupted
+  timing caches nothing. A push from a dirty tree runs no deadline, so it only reads the cache
+  and, with none usable, warns only past the 30 s cap.
 - **An override skips it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
   sets to its own scaled budget, sets both the warning threshold and the deadline, and no
   reference is timed.
