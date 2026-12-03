@@ -23,7 +23,14 @@ export const SCRIPT_BATCH_TIMEOUT_MS = 15_000;
 export const SCRIPT_TOTAL_MS = 60_000;
 export const SCRIPT_LOCK_TIMEOUT_MS = 3_000;
 
-export const withDefaultLimits = (limits) => ({ ...DEFAULT_LIMITS, ...limits });
+/** An unset lockTimeoutMs stays below a short requestTimeoutMs (half of it), so a lock wait can still end as lock-timeout. */
+export const withDefaultLimits = (limits) => {
+  const merged = { ...DEFAULT_LIMITS, ...limits };
+  if (limits?.lockTimeoutMs === undefined) {
+    merged.lockTimeoutMs = Math.min(DEFAULT_LIMITS.lockTimeoutMs, Math.floor(merged.requestTimeoutMs / 2));
+  }
+  return merged;
+};
 
 /**
  * A bound environment's script settings, its own values over the server defaults; mode is off

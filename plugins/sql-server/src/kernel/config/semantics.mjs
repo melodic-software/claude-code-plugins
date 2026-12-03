@@ -75,7 +75,7 @@ export function validateSemantics(config) {
     if (local && !isLoopback(entry.server)) errors.push(`${at}/local: true is allowed only on a loopback host`);
     if (local && entry.expect === undefined) errors.push(`${at}/local: true requires expect`);
 
-    if (effective.lockTimeoutMs >= effective.requestTimeoutMs) errors.push(`${at}/limits/lockTimeoutMs: must be below requestTimeoutMs`);
+    if (limits?.lockTimeoutMs !== undefined && effective.lockTimeoutMs >= effective.requestTimeoutMs) errors.push(`${at}/limits/lockTimeoutMs: must be below requestTimeoutMs`);
     if (effective.wallClockMs !== undefined && effective.wallClockMs < effective.requestTimeoutMs) {
       errors.push(`${at}/limits/wallClockMs: must be at least requestTimeoutMs`);
     }
