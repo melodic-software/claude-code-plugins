@@ -1313,8 +1313,9 @@ SECRET_RE='(^|[^A-Za-z0-9_])ghs_[A-Za-z0-9._-]{36,}|ghs_([0-9]+_)?eyJ[A-Za-z0-9.
 
 ASSIGN_RE='^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?='
 resolve_hook_path() {
-  local cmd="$1" ppath="$2" tok="" c i q="" depth=0 bt=0
+  local cmd="$1" ppath="$2" tok="" c i q="" depth=0 bt=0 qstack=""
   HOOK_ASSIGNED=0
+  HOOK_UNPARSED=0
   if [[ "$4" == exec ]]; then
     tok="$cmd"
   else
@@ -1322,19 +1323,33 @@ resolve_hook_path() {
       c="${cmd:i:1}"
       if [[ "$c" == "$q" && -n "$q" ]]; then
         q=""
+        [[ $depth -eq 0 && $bt -eq 0 ]] || tok+="$c"
         continue
       fi
-      if [[ -z "$q" && $depth -eq 0 && $bt -eq 0 && ( "$c" == '"' || "$c" == "'" ) ]]; then
+      if [[ -z "$q" && ( "$c" == '"' || "$c" == "'" ) ]]; then
         q="$c"
+        [[ $depth -eq 0 && $bt -eq 0 ]] || tok+="$c"
         continue
       fi
       if [[ "$q" != "'" ]]; then
         if [[ "$c" == '$' && "${cmd:i+1:1}" == '(' ]]; then
           depth=$((depth + 1))
-        elif [[ "$c" == ')' && $depth -gt 0 ]]; then
+          qstack+="${q:-_}"
+          q=""
+        elif [[ "$c" == ')' && -z "$q" && $depth -gt 0 ]]; then
           depth=$((depth - 1))
+          q="${qstack: -1}"
+          qstack="${qstack%?}"
+          [[ "$q" != _ ]] || q=""
+        elif [[ "$c" == '`' && $bt -eq 1 ]]; then
+          bt=0
+          q="${qstack: -1}"
+          qstack="${qstack%?}"
+          [[ "$q" != _ ]] || q=""
         elif [[ "$c" == '`' ]]; then
-          bt=$((1 - bt))
+          bt=1
+          qstack+="${q:-_}"
+          q=""
         fi
       fi
       if [[ -z "$q" && $depth -eq 0 && $bt -eq 0 && ( -z "$c" || "$c" == [[:space:]] ) ]]; then
@@ -1346,7 +1361,10 @@ resolve_hook_path() {
       fi
       tok+="$c"
     done
-    [[ -z "$q" && $depth -eq 0 && $bt -eq 0 ]] || tok=""
+    if [[ -n "$q" || $depth -ne 0 || $bt -ne 0 ]]; then
+      tok=""
+      HOOK_UNPARSED=1
+    fi
     [[ -z "${HOME:-}" ]] || tok="${tok/#\~\//$HOME/}"
   fi
   tok="${tok//\$\{CLAUDE_PROJECT_DIR\}/$PROJECT_ROOT}"
@@ -1427,6 +1445,10 @@ while IFS=$'\t' read -r src event matcher cmd timeout htype hif hargs; do
   resolve_hook_path "$cmd" "$ppath" first "$hform"
   first_shown="$first"
   [[ $cmd_public -eq 1 ]] || first_shown="the resolved first token"
+  if [[ $HOOK_UNPARSED -eq 1 ]]; then
+    row D hook-path skip none "$surface" "unparsed-command:$event:$cmd_ref" "the command ends inside an open quote, \$( or backtick, so this engine could not find its program and does not path-check it" -
+    continue
+  fi
   if [[ $HOOK_ASSIGNED -eq 1 && "$first" != */* ]]; then
     row D hook-path skip none "$surface" "shell-assignment:$event:$cmd_ref" "the command opens with a shell variable assignment, not a path; this engine does not path-check it" -
     continue

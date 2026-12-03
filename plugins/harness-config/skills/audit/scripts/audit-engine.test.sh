@@ -625,12 +625,14 @@ m="$(make_machine assign-parse)"
 mkdir -p "$HOME/hooks"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$HOME/hooks/check.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/x.sh"
-printf '%s\n' "$CLEAN_SETTINGS" | jq --arg x "$m/project/x.sh" '. + {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":("FOO=\"it'"'"'s here\" " + $x),"timeout":10}]}],"SessionStart":[{"hooks":[{"type":"command","command":"TOKEN=$(cat /run/secret) node hook.js","timeout":10},{"type":"command","command":"X=`cat /a/b` cmd","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"NODE_ENV=prod ~/hooks/check.sh","timeout":10}]}]}}' >"$m/project/.claude/settings.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq --arg x "$m/project/x.sh" '. + {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":("FOO=\"it'"'"'s here\" " + $x),"timeout":10}]}],"SessionStart":[{"hooks":[{"type":"command","command":"TOKEN=$(cat /run/secret) node hook.js","timeout":10},{"type":"command","command":"X=`cat /a/b` cmd","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"NODE_ENV=prod ~/hooks/check.sh","timeout":10}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"ROOT=\"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --show-toplevel)\" /opt/gone/hook.sh","timeout":10}]}],"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"X=\"$(echo open /opt/gone/other.sh","timeout":10}]}]}}' >"$m/project/.claude/settings.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_eq "case 8d: an apostrophe inside a double-quoted value keeps the program whole" "ok" "$(jq -r '.rows[] | select(.claim | startswith("hook-path-resolves:PreToolUse:")) | .status' <<<"$out")"
 assert_eq "case 8d: command substitution in an assignment value is no path error" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("hook-path-missing:SessionStart:"))] | length' <<<"$out")"
 assert_eq "case 8d: a ~/ program after an env prefix resolves under HOME" "ok" "$(jq -r '.rows[] | select(.claim | startswith("hook-path-resolves:Stop:")) | .status' <<<"$out")"
+assert_eq "case 8d: quotes inside a quoted \$( ) leave the missing program after it checked" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:UserPromptSubmit:")) | .severity' <<<"$out")"
+assert_eq "case 8d: a command ending inside an open \$( is an explicit skip" "skip" "$(jq -r '.rows[] | select(.claim | startswith("unparsed-command:PostToolUse:")) | .status' <<<"$out")"
 
 m="$(make_machine listing)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
