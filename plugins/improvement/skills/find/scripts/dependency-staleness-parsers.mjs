@@ -119,7 +119,9 @@ function findFloorEolDate(runtime, versionKey, table) {
   }
   if (entries.length === 0) return null;
 
+  const hasMinor = /^\d+\.\d+$/.test(verStr);
   const sameMajor = entries.filter((e) => e.tuple[0] === target[0]);
+  if (sameMajor.length > 0 && !hasMinor) return null;
   const pool = sameMajor.length > 0 ? sameMajor : entries;
   pool.sort((a, b) => compareTuples(a.tuple, b.tuple));
   const lowest = pool[0];

@@ -401,4 +401,34 @@ test("dependency-staleness flags runtimes older than EOL table floor and handles
   } finally {
     fxBad.cleanup();
   }
+
+  const fxFloatingMajor = createFixtureDir("dep-stale-floating-major-");
+  try {
+    fxFloatingMajor.write(
+      ".github/workflows/ci.yml",
+      [
+        "name: ci",
+        "on: [push]",
+        "jobs:",
+        "  test:",
+        "    runs-on: ubuntu-24.04",
+        "    steps:",
+        "      - uses: actions/setup-python@v5",
+        "        with:",
+        "          python-version: '3.x'",
+        "      - uses: actions/setup-go@v5",
+        "        with:",
+        "          go-version: '1.x'",
+      ].join("\n") + "\n",
+    );
+    fxFloatingMajor.write("Dockerfile", "FROM alpine:3\nRUN true\n");
+    const res = runCli(["--repo", fxFloatingMajor.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    const eolIds = env.candidates.filter((c) => c.id.startsWith("dependency-staleness:eol-runtime:")).map((c) => c.id);
+    assert.deepEqual(eolIds, [], `major-only floating pins must not emit eol-runtime candidates: ${eolIds.join(", ")}`);
+  } finally {
+    fxFloatingMajor.cleanup();
+  }
 });
