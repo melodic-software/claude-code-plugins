@@ -297,7 +297,7 @@ Sources read on 2026-12-01: [Claude Code MCP](https://code.claude.com/docs/en/mc
 
 ## Amendment B (2026-12-01): read mode per environment
 
-Amends section 1, and for `filtered-admin` environments the 2026-11-01 amendment's refusal of a
+Amends section 1, and for `filtered-admin` and `impersonated-reader` environments the 2026-11-01 amendment's refusal of a
 `write` block that names the read principal. The owner chose to reproduce today's access exactly before tightening it, and
 today's environments use logins with more than read grants.
 
@@ -307,7 +307,9 @@ today's environments use logins with more than read grants.
   README says so.
 - **The assertion follows the mode.** Under `read-only-principal` the read-principal assertion is on
   by default and the 2026-11-01 amendment's separate write principal stands. Under `filtered-admin`
-  the assertion is off and a `write` block may name the read login.
+  the assertion is off and a `write` block may name the read login. Under `impersonated-reader` a
+  `write` block may name the read login too: that mode's login holds more than read grants, and the
+  read bound comes from the impersonated database user, not from the login.
 - **`local: true` gates every relaxation.** An environment may declare the database is on this
   machine. The server refuses that unless the host is loopback and an `expect` identity is set, so a
   loopback tunnel to a remote server cannot claim it. `read.validate: false` (reads sent without the
