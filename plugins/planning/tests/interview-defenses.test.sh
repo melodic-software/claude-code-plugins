@@ -323,8 +323,8 @@ pin "confirm.md: the procedure check is read by exit code, not by the model's ac
   "read its exit code and \`procedure=\` field as the evidence that the procedure ran, never your own account of it"
 pin "confirm.md: the confirmation shows no Checks part" "$CONFIRM" \
   "The confirmation shows no Checks part: a zero exit lets it go out"
-pin "lane-terminal.md: a correction re-sends only the changed question" "$LANE_TERMINAL" \
-  "A correction that changes a question already shown re-sends that question alone"
+pin "replies.md: a correction re-sends only the changed question" "$REPLIES" \
+  "correction that changes a question shows it again, alone, in full"
 pin "confirm.md: a non-zero procedure exit halts the confirmation request" "$CONFIRM" \
   "A non-zero exit HALTS the confirmation request"
 pin "confirm.md: Step 3 names the model-judgment items the procedure check does not verify" "$CONFIRM" \
