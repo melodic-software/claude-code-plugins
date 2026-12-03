@@ -441,7 +441,7 @@ judge::harvest_orphans() {
     for r in "$DATA/verdicts/$PKEY/$s"/.run-*.keys; do
       [[ -f "$r" ]] || continue
       r="${r%.keys}"
-      [[ -s "$r" ]] && judge::harvest "$r" && rm -f "$r" "$r.keys" "$r.err"
+      [[ -s "$r" ]] && judge::harvest "$r" && rm -f "$r" "$r.keys" "$r.err" "$r.prompt"
     done
   done
 }
@@ -610,11 +610,12 @@ judge::run() {
     }
     res=""
     judge::read_rule rule "$repo"
+    printf '%s' "$prompt" >"$raw.prompt"
     testing::run_bounded "$t" "$raw" "$raw.err" env TEST_JUDGE_ACTIVE=1 "${TEST_JUDGE_CMD:-claude}" -p --model "$MODEL" \
       --system-prompt "$sys" --tools Read,Grep,Glob --allowedTools "$rule" \
       --settings '{"disableAllHooks":true}' --setting-sources "" --strict-mcp-config \
       --disable-slash-commands --effort "$EFFORT" --max-budget-usd "$budget" \
-      --no-session-persistence --output-format json "$prompt" </dev/null
+      --no-session-persistence --output-format json <"$raw.prompt"
     rc=$SCAN_RC
     cd "$here" || :
     grep -q '"error_max_budget_usd"' "$raw" 2>/dev/null && judge::log "malfunction: judge run on $file hit its \$$budget budget"
@@ -638,7 +639,7 @@ judge::run() {
   while read -r kh _; do
     [[ -n "$kh" && ! -f "$dir/$kh.json" ]] && judge::fail "$kh" "$rc"
   done <<<"$keys"
-  rm -f "$raw" "$raw.keys" "$raw.err"
+  rm -f "$raw" "$raw.keys" "$raw.err" "$raw.prompt"
   judge::release_run "$res"
 }
 

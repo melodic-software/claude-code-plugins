@@ -20,7 +20,7 @@ test('readOptions gives every default when nothing is set', () => {
     changeTools: ['Edit', 'Write', 'NotebookEdit'],
     gateCheck: false,
     gateTimeoutMs: 30_000,
-    gateRefusals: 1,
+    gateRefusals: 0,
     clearAfterPrompts: 2,
     ignoredFree: 2,
     skipMax: 16,
@@ -106,6 +106,23 @@ test('a gate timeout lets the command run and records the timeout', () => {
   const r = step(s, { kind: 'gate-replied', command: 'git push', reply: { isAnswered: false, reason: 'timeout' }, latencyMs: 30_000 }, options)
   expect(r.effects.some(fx => fx.kind === 'deny')).toBe(false)
   expect(r.effects).toContainEqual({ kind: 'record', row: { trigger: 'gate', latencyMs: 30_000, usage: undefined, outcome: 'timeout' } })
+})
+
+test('a gate finding under default observer_gate_refusals=0 stays quiet (no deny / tool_use_error) and records observed', () => {
+  const { options } = readOptions({ observer_gate_check: true })
+  const s = { ...initial(), on: true }
+  const r = step(s, { kind: 'gate-replied', command: 'gh pr merge 12 --squash', reply: { isAnswered: true, text: 'finding: Merged early.\ncategory: process\nrule: R6\nevidence: gh pr merge' }, latencyMs: 12 }, options)
+  expect(r.effects.some(fx => fx.kind === 'deny')).toBe(false)
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 12, usage: undefined, outcome: 'observed', finding: 'Merged early.', category: 'process' } }])
+})
+
+test('explicit observer_gate_refusals=1 still refuses the matching command once', () => {
+  const { options } = readOptions({ observer_gate_check: true, observer_gate_refusals: 1 })
+  const s = { ...initial(), on: true }
+  const first = step(s, { kind: 'gate-replied', command: 'gh pr create', reply: { isAnswered: true, text: 'finding: Raw gh pr create.\ncategory: process\nrule: AGENTS.md\nevidence: gh pr create' }, latencyMs: 9 }, options)
+  expect(first.effects.some(fx => fx.kind === 'deny')).toBe(true)
+  const second = step(first.state, { kind: 'gate-replied', command: 'gh pr create', reply: { isAnswered: true, text: 'finding: Raw gh pr create.\ncategory: process\nrule: AGENTS.md\nevidence: gh pr create' }, latencyMs: 9 }, options)
+  expect(second.effects.some(fx => fx.kind === 'deny')).toBe(false)
 })
 
 test('a check still running when Turn off is pressed shows its finding but sends nothing', () => {

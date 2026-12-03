@@ -428,7 +428,7 @@ const gateReplied = (s: State, reply: Extract<Event, { kind: 'gate-replied' }>['
   step(s, { kind: 'gate-replied', command: 'git push', reply, latencyMs: 700 }, opts(o))
 
 test('gate-replied with a finding below the refusal cap refuses the command and counts it', () => {
-  const r = gateReplied(on(), answered(FINDING_REPLY))
+  const r = gateReplied(on(), answered(FINDING_REPLY), { observer_gate_refusals: 1 })
   expect(r.state.refused).toEqual({ 'git push': 1 })
   expect(r.effects).toHaveLength(2)
   expect(r.effects[0]).toEqual({ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'refused', finding: 'Merged without the verdict.', category: 'verification' } })
@@ -439,14 +439,14 @@ test('gate-replied with a finding below the refusal cap refuses the command and 
 })
 
 test('gate-replied with a repeat finding after the cap lets the command run and marks the row repeat', () => {
-  const r = gateReplied(on({ refused: { 'git push': 1 } }), answered(FINDING_REPLY))
+  const r = gateReplied(on({ refused: { 'git push': 1 } }), answered(FINDING_REPLY), { observer_gate_refusals: 1 })
   expect(r.state.refused).toEqual({ 'git push': 1 })
   expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, repeat: true, outcome: 'allowed_after_refusals' } }])
 })
 
-test('gate-replied with a refusal cap of 0 never denies', () => {
-  const r = gateReplied(on(), answered(FINDING_REPLY), { observer_gate_refusals: 0 })
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'allowed_after_refusals' } }])
+test('gate-replied with default refusal cap of 0 never denies and records observed', () => {
+  const r = gateReplied(on(), answered(FINDING_REPLY))
+  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'observed', finding: 'Merged without the verdict.', category: 'verification' } }])
 })
 
 test('gate-replied with "finding: none" records none', () => {
