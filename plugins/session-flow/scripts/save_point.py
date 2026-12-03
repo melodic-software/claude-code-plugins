@@ -254,8 +254,8 @@ HOT_FILE_MAX_BYTES = S3.cap_bytes
 READ_CAP_BYTES = 58_500
 _GH_REF = r"(?:\bPR\s*#?\d+|#\d+|/(?:pull|issues)/\d+)"
 _GH_STATE = (
-    r"(?:open|opened|closed|merged|draft|ready|approved|green|red|failing|passing|"
-    r"queued|blocked|reverted)"
+    r"(?:open|opened|draft|ready|approved|green|red|failing|passing|queued|blocked|"
+    r"(?:not|\w+n[’']t)(?:\s+(?:yet|been))*\s+(?:closed|merged|reverted))"
 )
 GITHUB_STATE_CLAIMS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -3728,6 +3728,12 @@ def cmd_fill(args: argparse.Namespace) -> int:
 
 
 AMEND_KEYS = ("sections", "append", "retire", "next", "floors")
+AMEND_NEW_SLOTS = {
+    "goal-new": "Original goal",
+    "trail-new": "Direction changes",
+    "rules-new": "Current rules",
+    "preferences-new": "Standing preferences",
+}
 FLOOR_KEYS = tuple(spec.floor_key for spec in ID_SPECS)
 AMENDED_HEADING = "Amended"
 _SNIPPET_RE = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
@@ -3869,9 +3875,14 @@ def _held_heading(doc: Doc) -> str | None:
 
 
 def _amend_payload(raw: dict) -> str | None:
-    unknown = sorted(key for key in raw if key not in AMEND_KEYS)
+    unknown = sorted(
+        key for key in raw if key not in AMEND_KEYS and key not in AMEND_NEW_SLOTS
+    )
     if unknown:
-        return f"key {unknown[0]!r} is not one of {', '.join(AMEND_KEYS)}"
+        return f"key {unknown[0]!r} is not one of {', '.join((*AMEND_KEYS, *AMEND_NEW_SLOTS))}"
+    for key in AMEND_NEW_SLOTS:
+        if key in raw and not (isinstance(raw[key], str) and raw[key].strip()):
+            return f"{key!r} takes the new lines as one non-empty string, as `fill` does"
     sections, append = raw.get("sections", {}), raw.get("append", {})
     if not isinstance(sections, dict) or not all(
         isinstance(v, str) for v in sections.values()
@@ -3897,6 +3908,7 @@ def _amend_payload(raw: dict) -> str | None:
     strings = [
         *sections.values(),
         *(s for v in append.values() for s in v),
+        *(raw[key] for key in AMEND_NEW_SLOTS if key in raw),
         *(raw.get("next") or []),
         *(item["reason"] for item in raw.get("retire") or []),
     ]
@@ -3959,6 +3971,19 @@ def cmd_amend(args: argparse.Namespace) -> int:
         return _die(2, f"{malformed}: {_posix(json_path)}")
     sections: dict[str, str] = raw.get("sections", {})
     append: dict[str, list[str]] = raw.get("append", {})
+    for title in append:
+        if title not in S3.retired_entry_sections:
+            return _die(
+                1,
+                f"'append' adds lines to {' or '.join(S3.retired_entry_sections)} only (got {title!r}); {', '.join(AMEND_NEW_SLOTS)} add lines to {', '.join(AMEND_NEW_SLOTS.values())}",
+            )
+    for key, title in AMEND_NEW_SLOTS.items():
+        if key in raw:
+            if title in append:
+                return _die(
+                    1, f"{key!r} and 'append' both add lines to {title!r}; use one"
+                )
+            append[title] = [raw[key]]
     retire: list[dict[str, str]] = raw.get("retire") or []
     next_lines: list[str] | None = raw.get("next")
     floors: dict[str, int] = raw.get("floors", {})
@@ -3998,11 +4023,6 @@ def cmd_amend(args: argparse.Namespace) -> int:
         if title not in doc.titles:
             return _die(1, f"section {title!r} is not in {_posix(path)}")
     for title in append:
-        if title not in S3.retired_entry_sections:
-            return _die(
-                1,
-                f"'append' adds lines to {' or '.join(S3.retired_entry_sections)} only (got {title!r})",
-            )
         if title not in doc.titles:
             return _die(1, f"section {title!r} is not in {_posix(path)}")
     for key, n in floors.items():
@@ -5462,7 +5482,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_amend.add_argument(
         "--json",
         required=True,
-        help="path to a JSON file holding an object with any of: sections {title: body}, append {title: [lines]}, retire [{ref, reason}], next [lines], floors {key: n}",
+        help="path to a JSON file holding an object with any of: sections {title: body}, append {title: [lines]}, goal-new / trail-new / rules-new / preferences-new (one string of lines added below that section), retire [{ref, reason}], next [lines], floors {key: n}",
     )
     p_amend.add_argument("--now", help="ISO-8601 UTC timestamp override (tests)")
     p_amend.add_argument(
