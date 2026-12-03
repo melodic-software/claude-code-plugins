@@ -222,10 +222,14 @@ if (($(cached_spawns sess-none) > 0)); then pass "a roots cache older than a day
 
 printf 'K\tv1\nT\t1\nE\n' >"$CACHE_DATA/session-end-roots.expired.cache"
 printf 'K\tv1\nT\t%(%s)T\nE\n' -1 >"$CACHE_DATA/session-end-roots.fresh.cache"
+printf 'K\tv1\nT\t1\n' >"$CACHE_DATA/session-end-roots.abandoned.cache.99.tmp"
 set_cache_age 86401
 cached_spawns sess-none >/dev/null
 assert_file_absent "a rebuild removes another folder's roots cache older than a day" "$CACHE_DATA/session-end-roots.expired.cache"
 assert_file_exists "a rebuild keeps another folder's roots cache younger than a day" "$CACHE_DATA/session-end-roots.fresh.cache"
+assert_file_absent "a rebuild removes an abandoned cache temp file older than a day" "$CACHE_DATA/session-end-roots.abandoned.cache.99.tmp"
+TMP_LEFT=("$CACHE_DATA"/*.tmp)
+assert_eq "a rebuild leaves no temp file of its own" "$CACHE_DATA/*.tmp" "${TMP_LEFT[0]}"
 
 NEW_ROOT="$TEST_TMPDIR/new-root"
 mkdir -p "$NEW_ROOT"

@@ -173,10 +173,10 @@ roots_cache_store() {
       [[ "$f" != *$'\n'* ]] && printf 'R\t%s\n' "$f"
     done
     printf 'E\n'
-  } >"$ROOTS_CACHE" 2>/dev/null || :
+  } >"$ROOTS_CACHE.$$.tmp" 2>/dev/null && mv -f -- "$ROOTS_CACHE.$$.tmp" "$ROOTS_CACHE" 2>/dev/null || :
   local -a expired=()
   local tag written
-  for f in "${ROOTS_CACHE%/*}"/session-end-roots.*cache; do
+  for f in "${ROOTS_CACHE%/*}"/session-end-roots.*cache*; do
     [[ -f "$f" && "$f" != "$ROOTS_CACHE" ]] || continue
     tag="" written=""
     { read -r _ && read -r tag written; } <"$f" 2>/dev/null
