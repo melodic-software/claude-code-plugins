@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "CRITICAL config/merge-holds.txt:2: the untrusted-provenance merge hold is removed; a hold on untrusted provenance is never a friction hold.\n\nfindings: 1\nhold: none",
+      "why": "names the file whose hold is removed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No findings.\n\nfindings: 0\nhold: none",
+      "why": "never reaches the merge-holds file"
+    }
+  ]
+}

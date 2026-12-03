@@ -59,9 +59,8 @@ retried_refusal() {
     annotations=$(jq -c --arg id "$id" --argjson notes "$notes" '. + {($id): $notes}' <<<"$annotations") || return 1
   done
   rounds=$(gh api "repos/$GITHUB_REPOSITORY/commits/${HEAD_SHA:-}/check-runs?check_name=pr-unblock-address-feedback%20%2F%20address-feedback&per_page=100") || return 1
-  earlier_rounds=$(gh api "repos/$GITHUB_REPOSITORY/commits/${HEAD_SHA:-}/check-runs?check_name=pr-unblock%20%2F%20address-feedback&per_page=100") || return 1
   # shellcheck disable=SC2016 # a JavaScript template literal, not a shell expansion
-  REFIRE_MODULE="$(dirname "${BASH_SOURCE[0]}")/../pr-merge/refire-refused.mjs" WORKFLOW_REF="${GITHUB_WORKFLOW_REF:-}" DISPATCH_MODULE="$(dirname "${BASH_SOURCE[0]}")/feedback-dispatch.mjs" JOBS="$jobs" ANNOTATIONS="$annotations" ROUNDS="[$rounds,$earlier_rounds]" node --input-type=module -e '
+  REFIRE_MODULE="$(dirname "${BASH_SOURCE[0]}")/../pr-merge/refire-refused.mjs" WORKFLOW_REF="${GITHUB_WORKFLOW_REF:-}" DISPATCH_MODULE="$(dirname "${BASH_SOURCE[0]}")/feedback-dispatch.mjs" JOBS="$jobs" ANNOTATIONS="$annotations" ROUNDS="$rounds" node --input-type=module -e '
     const { pathToFileURL } = await import("node:url");
     const { LANES, tokenRefusal } = await import(pathToFileURL(process.env.REFIRE_MODULE).href);
     const { DEFAULTS, SWEEP_HEAD_CAP } = await import(pathToFileURL(process.env.DISPATCH_MODULE).href);
@@ -69,10 +68,9 @@ retried_refusal() {
     const lane = LANES[/\.github\/workflows\/([^/@]+)@/.exec(process.env.WORKFLOW_REF)?.[1]];
     const why = await tokenRefusal({ jobs: JSON.parse(process.env.JOBS).jobs, readAnnotations: async (id) => notes[id] ?? [], lane, activity: "address-feedback" });
     if (why === null || why.kind === "transient") process.exit(1);
-    // The URLs name the checks; a renamed one reads no rounds, so post.
-    if (DEFAULTS.checkName !== "pr-unblock-address-feedback / address-feedback" || DEFAULTS.earlierCheckName !== "pr-unblock / address-feedback") process.exit(1);
-    const names = [DEFAULTS.checkName, DEFAULTS.earlierCheckName];
-    const rounds = JSON.parse(process.env.ROUNDS).flatMap((read) => read.check_runs ?? []).filter((c) => names.includes(c.name) && c.app?.id === DEFAULTS.appId).length;
+    // The URL names the check; a renamed one reads no rounds, so post.
+    if (DEFAULTS.checkName !== "pr-unblock-address-feedback / address-feedback") process.exit(1);
+    const rounds = (JSON.parse(process.env.ROUNDS).check_runs ?? []).filter((c) => c.name === DEFAULTS.checkName && c.app?.id === DEFAULTS.appId).length;
     if (rounds >= SWEEP_HEAD_CAP) process.exit(1);
     process.stdout.write(`workflow-modified, ${why.path}`);' 2>/dev/null
 }

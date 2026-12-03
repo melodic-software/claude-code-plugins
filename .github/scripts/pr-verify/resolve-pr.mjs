@@ -23,7 +23,7 @@ import { specSource } from "./spec-source.mjs";
 import { authorSkip, baselineOnly, syncedCopy, DEPENDENCY_MANAGERS, isDependencyManager, loginKey, refsIssue, VERIFY_HOLD_STEP, VERIFY_STATES, verifyMissingLine, verifyNotPassedLine, visibleLines } from "../pr-merge/merge-holds.mjs";
 import { GATE_ALIAS, gateEntries } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
 import { ACTIONS_BOT_ID, briefedIssue, carriesSplit, ownAgentIds, readSchedule, SOURCE_LABEL, sourceLabels, webHostsFrom } from "../intake-triage/admit.mjs";
-import { actionsBotOnly, baseAdmissionRules, DRIFT_TITLE, driftIssue, loadRules, ownAgentText, personChecks, refinementSpec, SPLIT_CHILD_MARKER, splitChildBody, splitScope, taskItems, trustedDriftSpec, vendoredDriftLead, vendoredRows } from "../intake-triage/issue-spec.mjs";
+import { actionsBotOnly, baseAdmissionRules, DRIFT_TITLE, driftIssue, loadRules, ownAgentText, personChecks, elaborationSpec, SPLIT_CHILD_MARKER, splitChildBody, splitScope, taskItems, trustedDriftSpec, vendoredDriftLead, vendoredRows } from "../intake-triage/issue-spec.mjs";
 import { issueBody, issueTitle, SCHEDULE_MARKER } from "../recurring-schedule/file-due.mjs";
 import { FILING, incidentKey, readMarker } from "../maintenance-monitor-signals/issues.mjs";
 
@@ -931,7 +931,7 @@ export async function linkedIssues(github, readRefs, repository, number, humans,
     })),
     specKind: issues.length === 0 ? "none" : named !== null ? "refs" : "closes",
     specText: issues.map((issue) => {
-      const newest = written(issue) ? refinementSpec(issue.comments.nodes, laneAppId) : undefined;
+      const newest = written(issue) ? elaborationSpec(issue.comments.nodes, laneAppId) : undefined;
       const refinement = Date.parse(newest?.createdAt ?? "") < Date.parse(pullRequest.createdAt ?? "") ? newest : undefined;
       const checks = refinement === undefined ? [] : personChecks({ ...issue, comments: issue.comments.nodes }, humans, laneAppId, taskList, webHosts);
       const counted = refinement !== undefined && (checks.length > 0 || !carriesSplit(refinement.body)) ? refinement : undefined;

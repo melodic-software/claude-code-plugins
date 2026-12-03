@@ -171,6 +171,7 @@ empty, or a literal `${user_config.…}` placeholder, means unset:
 | `find_size_band` | `${user_config.find_size_band}` |
 | `find_scope` | `${user_config.find_scope}` |
 | `find_suppress_dismissed` | `${user_config.find_suppress_dismissed}` |
+| `find_dismissal_breaker_percent` | `${user_config.find_dismissal_breaker_percent}` |
 | `find_stage2_lane_cap` | `${user_config.find_stage2_lane_cap}` |
 | `evidence_sources_file` | `${user_config.evidence_sources_file}` |
 

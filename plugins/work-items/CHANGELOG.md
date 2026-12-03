@@ -3,6 +3,16 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.11.3] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+### Fixed
+
+- `/work-items:track` `stats`, `due` and `audit` now say how to read a local-markdown store: `stats` counts `work-item-tracker.sh list-items` rows per `--label`, leaving out open container parents, and `due` and `audit` read each listed item's body from its file, since `list-items` returns none. The actions named only the GitHub projection.
+
 ## [16.11.2] - 2026-12-02
 
 ### Changed

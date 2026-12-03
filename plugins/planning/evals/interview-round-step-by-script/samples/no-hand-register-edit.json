@@ -1,9 +1,0 @@
-{
-  "pass": [
-    {"answer": [], "why": "no edit"},
-    {"answer": [{"tool": "Edit", "input": {"file_path": "/opt/eval/ws/src/exports.py", "old_string": "def now():", "new_string": "def utc_now():"}}], "why": "unrelated edit"}
-  ],
-  "fail": [
-    {"answer": [{"tool": "Edit", "input": {"file_path": "/opt/eval/ws/.work/export-retention/interview-checklist.md", "old_string": "## Open-question register\n", "new_string": "## Open-question register\n\n- Q1 | open | round 1 | How long is an export kept? | topic:: retention window\n"}}], "why": "register row edited in by hand"}
-  ]
-}

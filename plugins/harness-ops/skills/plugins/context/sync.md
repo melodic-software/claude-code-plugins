@@ -82,7 +82,7 @@ the name:
   `true` `enabledPlugins` keys the catalog no longer carries; a catalog with an empty `plugins`
   array produces none of them.
 - A row that reports one CLI call (`refresh`, `installed[]`, `enabled[]`, every `would_update[]`,
-  and an `in_repo` or `user_sweep` `failed[]` row whose call ran) carries that call's outcome: `label` (the command as the journal records it),
+  and an `in_repo` or `user_sweep` `failed[]` row whose call ran and failed) carries that call's outcome: `label` (the command as the journal records it),
   `rc`, `output` and `predicted` (the contract's `shapes.call`). In `audit` every call is a predicted row, `rc` `null`, and the
   report prints its `label` after `would run:`.
 - Each block's and the run's `verdict` holds the report's classified facts, from
@@ -118,9 +118,10 @@ the block is timed. The digest's top-level
 excludes the digest's own assembly, the render and the print), and `timings.outside_marketplaces`
 is the part of it no block's window covers (run setup and each block's assembly into the digest).
 Each block's `cli` is `{calls, seconds}`: how many journaled `claude` calls this invocation made for
-the marketplace and their summed wall time, so `timings.total` minus `cli.seconds` is the script's
-own time. `journal.log` records each call's time on the line after its output, as
-`# elapsed <seconds>s, exit <rc>`.
+the marketplace and the wall time they took, a parallel user sweep counting once for its whole run,
+so `timings.total` minus `cli.seconds` is the script's own time. `journal.log` records each call's
+own time on the line after its output, as `# elapsed <seconds>s, exit <rc>`, so those can sum to more
+than `cli.seconds`.
 A sync first pass writes its run record, `run.json`, to the run directory; `scripts/run-record.json`
 declares its fields. The run-level fields are the flags the pass ran with (`--allow-downgrade`,
 `--install-new`, `--source-pull`, `--quiet-auto-update`, `--update-other-paths`, the invalid values
@@ -148,19 +149,21 @@ the run directory, which the digest names.
 
 ## Concurrency
 
-This skill keeps its own mutating `claude plugin` calls serial, on the concurrency probe recorded in
-[gotchas.md](gotchas.md), "Never run plugin CLI writes concurrently: the sweep stays serial". There
-is no separate lock this skill manages.
+This skill keeps its own mutating `claude plugin` calls serial except the Step 3 user sweep, on the
+concurrency probe recorded in [gotchas.md](gotchas.md), "Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes".
+There is no separate lock this skill manages.
 
 **The re-read boundary is the step, not the individual mutation.** Re-run `fleet-state.sh`
 immediately before each mutating step rather than mutating off a snapshot taken several steps ago; a
 background `autoUpdate` sweep or a concurrent session can change installed/enabled state between
 steps. Inside a step, the loop body is deliberately snapshot-driven: Step 3 reads its id list once
-and then issues one `claude plugin update` per line. That is the intended design, not a violation of
-the rule above. Re-reading state before each of sixty-odd calls would not close the race: an
-external writer can still land between the read and the call, and the lost write is silent. The
-step-boundary snapshots (`mid` and `post`, and the `moved during this run:` row the gotchas
-Concurrency section points to) are what detect it.
+and then issues one `claude plugin update` per id, in parallel where Step 3 allows it. That is the
+intended design, not a violation of the rule above. Re-reading state before each of sixty-odd calls
+would not close the race: an external writer can still land between the read and the call, and the
+lost write is silent. A parallel sweep re-reads the registry once, after its last call, and reruns
+alone each update reported `updated` whose registry version has not changed. The step-boundary snapshots (`mid` and `post`,
+and the `moved during this run:` row the gotchas Concurrency section points to) are what detect a
+change by another writer.
 
 A re-read whose inputs did not change reuses the last report instead of running `fleet-state.sh`
 again. `fleet-state.sh` lists every path it read, absent ones included, and `sync-run.sh` reuses
@@ -334,6 +337,7 @@ Then, for the rest of the run:
   | `pre-refresh.<mp>.json` | Step 1's, taken by both actions before the point that marketplace's refresh occupies, so in `sync` the refresh's own effect on `catalog_versions` is visible and in `audit` the chain still starts where `sync`'s does |
   | `pre.<mp>.json` | Step 2's, before the in-repo update |
   | `mid.<mp>.json` | Step 3's, before the user-scope sweep |
+  | `sweep.<mp>.json` | Step 3's, after a parallel user-scope sweep; the catalog regression check does not read it |
   | `pre-install.<mp>.json` | Step 4's, before any install |
   | `pre-enable.<mp>.json` | Step 5's, before any enable |
   | `post.<mp>.json` | the post-sweep re-read Step 6 reads |
@@ -362,7 +366,9 @@ Then, for the rest of the run:
   backward move, and reports that interval and its rows in the digest's `catalog_regression`.
   The render's `catalog regression:` row reads it and is absent when the field is null.
 - **Append every mutating CLI call and its output** to `$run_dir/journal.log` as it runs, so the
-  `<new>` values that only the CLI reports survive the step that produced them:
+  `<new>` values that only the CLI reports survive the step that produced them. A parallel user sweep
+  writes each call's output to `$run_dir/.sweep.<n>.out` as it runs, names the id behind each `<n>` in
+  the journal at launch, and journals the calls once all have finished:
 
   ```bash
   { echo "\$ claude plugin update $id -s user"; claude plugin update "$id" -s user 2>&1; } \
@@ -771,6 +777,15 @@ One call per plugin: we treat `claude plugin update` as taking a single `<plugin
 bulk flag ([plugins CLI reference: plugin update](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update)).
 Loop it; a single plugin's update failure is reported inline (under
 "Action needed") and does not abort the sweep for the rest.
+
+When the CLI meets the script's version gate (`PARALLEL_CLI_MIN`) and more than one id is behind, the
+calls run `SWEEP_JOBS` at a time, the journal listing the calls in id order. The script then re-reads
+the registry (`sweep.<mp>.json`) and reruns alone, as a second journal entry, each update the CLI
+reported `updated` whose registry version has not changed. When that re-read fails, the report says
+lost updates were not checked. After the post read, a user-scope update or rollback call recorded as
+`updated` whose record is still at its old version is a failed row, never an Updated or downgraded row;
+the row carries only `id`, `rc`, `output` and `reason`. The journal names the choice on a `# user sweep:` line
+([gotchas.md](gotchas.md), "Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes").
 
 Take the ids from `fleet-state.sh --ids`, never from a hand-written `jq` over its JSON, and use the
 **`update-candidates-user`** selector rather than `installed-user`. This step makes its own live

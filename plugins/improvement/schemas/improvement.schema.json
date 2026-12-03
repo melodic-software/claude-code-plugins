@@ -65,6 +65,13 @@
       "type": "boolean",
       "default": true
     },
+    "find_dismissal_breaker_percent": {
+      "description": "Per-signal dismissal-rate percentage threshold (minimum 10 decisions) above which unattended /improvement:find demotes a signal from filing to report-only.",
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 100,
+      "default": 15
+    },
     "find_stage2_lane_cap": {
       "description": "Maximum number of Stage 2 owning-skill subagent dispatches per /improvement:find run (both interactive and unattended), unless --deep or --dimension overrides.",
       "type": "integer",

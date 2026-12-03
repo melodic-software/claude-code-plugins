@@ -206,6 +206,6 @@ demand them up front.
 
 **Auth volatility.** X auth-fallback windows measure in weeks to months, not days: an
 anonymous or cookie-based route that works today can stop working within that window, and the
-recovery is a yt-dlp upgrade plus possibly a fresh cookies file. Treat a previously-working X
+recovery is a yt-dlp upgrade the user makes, plus possibly a fresh cookies file. Treat a previously-working X
 acquisition that starts failing as expected maintenance rather than a regression in this skill,
 and check the yt-dlp version first.

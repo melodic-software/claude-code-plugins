@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isClean, lastSeen, remember, repository, results, treeHash } from "../lib/tree-result.mjs";
+import { changedTree, lastSeen, remember, repository, results } from "../lib/tree-result.mjs";
 import { managedSettingsFiles, readOperatorOptions, resolveInstall } from "./plugin-options.mjs";
 
 const KEY = "turn_end_result_gate";
@@ -53,8 +53,8 @@ async function main() {
   let found;
   try {
     repo = repository(typeof payload.cwd === "string" && payload.cwd ? payload.cwd : process.cwd());
-    if (isClean(repo)) return;
-    tree = treeHash(repo);
+    tree = await changedTree(repo);
+    if (tree === null) return;
     found = results(repo, tree);
   } catch {
     return;

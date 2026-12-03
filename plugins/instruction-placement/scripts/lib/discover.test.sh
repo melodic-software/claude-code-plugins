@@ -185,6 +185,13 @@ b/**" "$(ip_parse_paths "$pp/apostrophe-quoted.md")"
 assert_lists "nor inside a plain string" "it's/*.ts
 b/**" "$(ip_parse_paths "$pp/apostrophe-plain.md")"
 
+printf -- '---\npaths:\n  - a/**\n' >"$pp/unclosed.md"
+printf -- '---\n  - leak/**\n---\n' >"$pp/no-paths-key.md"
+printf '# No frontmatter\npaths: [x/**]\n' >"$pp/no-frontmatter.md"
+assert_lists "one run over several files tags each pattern with its file, and an unclosed paths list ends with its file" \
+  "$(printf '%s\t%s\n%s\t%s' "$pp/unclosed.md" 'a/**' "$pp/flow-brace.md" 'src/*.{ts,tsx}')" \
+  "$(ip_parse_paths_each "$pp/unclosed.md" "$pp/no-paths-key.md" "$pp/no-frontmatter.md" "$pp/flow-brace.md")"
+
 circ="$(mktemp -d "$TMP/x.XXXX")"
 git -C "$circ" init -q .
 mkdir -p "$circ/.claude/rules"

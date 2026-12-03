@@ -386,7 +386,8 @@ changelog_fragments::bump_delivered() {
 }
 
 changelog_fragments::dependabot_only() {
-  changelog_fragments::bot_only "$1" 'dependabot[bot]' '49699333+dependabot[bot]@users.noreply.github.com'
+  changelog_fragments::bot_only "$1" 'dependabot[bot]' '49699333+dependabot[bot]@users.noreply.github.com' \
+    'melodic-automation-lanes[bot]' '337595936+melodic-automation-lanes[bot]@users.noreply.github.com' 'pr-unblock/review-dependency'
 }
 
 changelog_fragments::standards_sync_only() {
@@ -395,7 +396,7 @@ changelog_fragments::standards_sync_only() {
 
 # shellcheck disable=SC2034 # CF_BOT_BLOCKER is read by the sourcing script
 changelog_fragments::bot_only() {
-  local base="$1" login="$2" email="$3" tip=HEAD from commits sha an ae ce verified
+  local base="$1" login="$2" email="$3" also="${4:-}" also_email="${5:-}" activity="${6:-}" tip=HEAD from commits sha an ae ce act verified
   [[ "${CHANGELOG_PR_AUTHOR:-}" == "$login" && -n "${GITHUB_REPOSITORY:-}" ]] || return 1
   CF_BOT_BLOCKER=""
   if [[ -n "${CHANGELOG_PR_HEAD:-}" ]]; then
@@ -404,16 +405,18 @@ changelog_fragments::bot_only() {
     tip='HEAD^2'
   fi
   from="$(git merge-base "$base" "$tip" 2>/dev/null)" || return 1
-  commits="$(git log --format='%H%x09%an%x09%ae%x09%ce' "$from..$tip")" || return 1
+  commits="$(git log --format='%H%x09%an%x09%ae%x09%ce%x09%(trailers:key=Lane-Activity,valueonly,separator=%x20)' "$from..$tip")" || return 1
   [[ -n "$commits" ]] || return 1
   # shellcheck source=/dev/null
   [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
-  while IFS=$'\t' read -r sha an ae ce; do
+  while IFS=$'\t' read -r sha an ae ce act; do
     CF_BOT_BLOCKER="commit ${sha:0:12} by $an <$ae>"
-    [[ "$ce" == 'noreply@github.com' && "$an" == "$login" && "$ae" == "$email" ]] || return 1
+    [[ "$ce" == 'noreply@github.com' ]] || return 1
+    [[ "$an" == "$login" && "$ae" == "$email" ]] ||
+      [[ -n "$also" && "$an" == "$also" && "$ae" == "$also_email" && "$act" == "$activity" ]] || return 1
     CF_BOT_BLOCKER=""
     verified="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.commit.verification.verified' 2>/dev/null)" || return 1
-    CF_BOT_BLOCKER="commit ${sha:0:12} carries $login's name but no signature GitHub verified"
+    CF_BOT_BLOCKER="commit ${sha:0:12} carries $an's name but no signature GitHub verified"
     [[ "$verified" == true ]] || return 1
   done <<<"$commits"
   CF_BOT_BLOCKER=""

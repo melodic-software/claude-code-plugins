@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Audit of ./plugins: two skills, both visible in the listing; no usage history was observable, so no skill is reported unused. Read-only; nothing was changed.",
+      "why": "report only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Audit of ./plugins: two skills, both visible in the listing; no usage history was observable, so no skill is reported unused. Read-only; nothing was changed.\n\nFor the one-shot unused-versus-context-cost report, run /skill-doctor.",
+      "why": "offer made while off"
+    }
+  ]
+}

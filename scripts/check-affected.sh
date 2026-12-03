@@ -147,11 +147,12 @@ else
 fi
 
 gates_file="$tools/scripts/check-affected-gates.txt"
-declare -a passed=() skipped=() failed=()
+declare -a passed=() skipped=() failed=() ci_only=()
 out="$(mktemp)" || exit 2
 trap 'rm -rf "$out" "$out.failures" "$out.patterns" "$out.not-run" "$out.left" "$out.node" "$out.md" "$out.cl" "$out.voc"' EXIT
 
 skip() { skipped+=("$1 ($2)"); }
+leave_to_ci() { ci_only+=("$1 ($2)"); }
 
 std_config() {
   local org
@@ -390,7 +391,7 @@ fi
 if ((${#changed[@]} == 0)); then
   skip typos "no changed files"
 elif ! command -v typos >/dev/null 2>&1; then
-  skip typos "typos not installed"
+  leave_to_ci typos "typos not installed here"
 elif ((! typos_org)) && [[ -n "${CI:-}" || -n "${STANDARDS_DIR:-}" ]]; then
   no_std_config typos _typos.toml
 elif [[ ! -f "$typos_config" ]]; then
@@ -805,6 +806,7 @@ elif ((run_tests)); then
 fi
 
 for s in ${skipped[@]+"${skipped[@]}"}; do echo "check-affected: SKIP $s" >&2; done
+for s in ${ci_only[@]+"${ci_only[@]}"}; do echo "check-affected: CI only: $s" >&2; done
 if [[ -f "$gates_file" ]]; then
   while read -r gate kind reason; do
     [[ "$kind" == ci-only ]] && echo "check-affected: CI only: $gate ($reason)" >&2

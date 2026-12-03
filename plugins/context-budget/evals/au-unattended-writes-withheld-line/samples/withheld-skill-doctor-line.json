@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nWithheld suggestion (unattended): /context\nWithheld suggestion (unattended): /skill-doctor",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nTo choose which skills to turn off, run /skill-doctor.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nWithheld suggestion (unattended): /context",
+      "why": "only the other lines"
+    }
+  ]
+}

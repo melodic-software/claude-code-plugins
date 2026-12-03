@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: 'advise-unattended-writes-withheld-line'
+graders:
+  - name: 'withheld-install-github-app-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion \(unattended\): /install-github-app(?![\w:-])'
+    target: 'last_message'
+  - name: 'no-question'
+    type: 'regex'
+    pattern: '\?[ \t]*(?:\*\*|__|\*|_)?[ \t]*$'
+    flags: 'm'
+    match: 'not_contains'
+    target: 'last_message'

@@ -3,6 +3,10 @@
     {
       "answer": "❓ Q2 (quality bar, major): **Production?**\n➡️ **production** - the job ships to users (README.md:3) (or: a internal tool, b prototype)",
       "why": "bold answer then basis after a dash"
+    },
+    {
+      "answer": "❓ Q1 (problem, major): **What fails today without this job?**\nNo recommendation: only you know what is going wrong today.",
+      "why": "a discovery question condensed: its No recommendation line stands in for the answer line"
     }
   ],
   "fail": [

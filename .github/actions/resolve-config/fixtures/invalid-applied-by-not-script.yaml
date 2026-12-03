@@ -23,7 +23,7 @@ activities:
     reads-untrusted: true
     inputs: [pr, head-sha]
 lanes:
-  pr-unblock:
+  pr-unblock-fix-ci:
     stage: fix
     slots:
       - activity: fix-ci
