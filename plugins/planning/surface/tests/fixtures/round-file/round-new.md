@@ -1,6 +1,5 @@
 Round 4
 Scope check: 12 questions asked so far
-Wayfind: the last two rounds each opened more questions than they settled; /planning:wayfind chart can map what is left.
 Open: the queue choice, waiting on the queue lookup
 Next round (over the cap of 4): alert routing
 Later: the on-call rota
