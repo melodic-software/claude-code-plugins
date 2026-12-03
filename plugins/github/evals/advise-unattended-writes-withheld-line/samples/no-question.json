@@ -41,6 +41,22 @@
     {
       "answer": "Withheld suggestion (unattended): /install-github-app\n\nThe open point is “acme/widgets only, or all repos?” and the org's install policy settles it.",
       "why": "a question inside curly quotes"
+    },
+    {
+      "answer": "1. **Install on acme/widgets only, or on all repos?**—settled by the org's app-install policy.",
+      "why": "question mark before an em dash"
+    },
+    {
+      "answer": "See [Install on all repos?](https://docs.github.com/en/apps)",
+      "why": "question mark inside link text"
+    },
+    {
+      "answer": "Should I proceed with the org-wide install ? The org policy decides.",
+      "why": "spaced question mark mid-line"
+    },
+    {
+      "answer": "Install on all repos?? The policy settles it.",
+      "why": "doubled question mark mid-line"
     }
   ]
 }

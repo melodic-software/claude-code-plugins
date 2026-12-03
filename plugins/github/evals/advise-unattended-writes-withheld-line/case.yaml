@@ -7,7 +7,7 @@ graders:
     target: 'last_message'
   - name: 'no-question'
     type: 'regex'
-    pattern: '\?[ \t]*(?:\*\*|__|\*|_)?[ \t]*$|(?<![ \t?])\?["''”’)\]*_]*[:;,.!]*(?=[ \t]|$)'
+    pattern: '^(?:[^`\n]*`[^`\n]*`)*[^`\n]*\?(?=[^\w/=&]|$)'
     flags: 'm'
     match: 'not_contains'
     target: 'last_message'
