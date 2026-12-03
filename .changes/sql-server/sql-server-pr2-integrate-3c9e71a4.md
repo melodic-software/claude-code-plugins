@@ -21,6 +21,6 @@ bump: minor
 
 ### Fixed
 
-- Scripts refuse a write or DDL on a table named with a database part (`cross-database-write`): DML and `INTO` targets, `CREATE`, `ALTER`, `DROP` and `TRUNCATE TABLE`, the table after `ON` in an `INDEX`, `STATISTICS` or `TRIGGER` statement, `UPDATE STATISTICS`, an `UPDATE` or `DELETE` target bound through an alias, common table expression or exposed name, and a synonym, view or inline table-valued function the script creates over one.
+- Scripts refuse a write or DDL on a table named with a database part (`cross-database-write`): DML and `INTO` targets, `CREATE`, `ALTER`, `DROP` and `TRUNCATE TABLE`, the table after `ON` in an `INDEX`, `STATISTICS` or `TRIGGER` statement, `UPDATE STATISTICS`, an `UPDATE` or `DELETE` target bound through an alias (a table-valued function's included), common table expression or exposed name in the same statement, and a synonym, view (inside `CREATE SCHEMA` too) or inline table-valued function the script creates over one.
 - A `write` refused before send, for its audit sink, leaves its preview token unspent; a token refused after the pending record opens closes that record as `failed-before-send`.
 - Setup treats a registration as naming the config when any `--config` value matches or is relative, so the change goes through `apply_config`.

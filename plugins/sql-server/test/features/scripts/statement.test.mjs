@@ -234,6 +234,59 @@ const refuseRows = [
     'an inline table-valued function over a table named with a database part',
     'CREATE FUNCTION dbo.zeta_f () RETURNS TABLE AS RETURN SELECT a FROM zeta_db.dbo.zeta_t',
   ],
+  [
+    'cross-database-write',
+    'a view inside CREATE SCHEMA over a table named with a database part, written in a later batch',
+    'CREATE SCHEMA zeta_s CREATE VIEW zeta_v AS SELECT a FROM zeta_db.dbo.zeta_t\nGO\nINSERT INTO zeta_s.zeta_v (a) VALUES (1)',
+  ],
+  [
+    'cross-database-write',
+    'a view after AUTHORIZATION and a table inside CREATE SCHEMA',
+    'CREATE SCHEMA zeta_s AUTHORIZATION dbo CREATE TABLE zeta_x (a int) CREATE VIEW zeta_v AS SELECT a FROM zeta_db..zeta_t',
+  ],
+  ['cross-database-write', 'an UPDATE through an alias of a three-part table-valued function call', 'UPDATE x SET a = 1 FROM zeta_db.dbo.zeta_f(1) AS x'],
+  ['cross-database-write', 'a DELETE through an alias of a three-part function in CROSS APPLY', 'DELETE x FROM dbo.zeta_l AS l CROSS APPLY zeta_db.dbo.zeta_f(l.id) x'],
+  [
+    'cross-database-write',
+    'an alias of a three-part function whose arguments draw a sequence value',
+    'UPDATE x SET a = 1 FROM zeta_db.dbo.zeta_f(NEXT VALUE FOR dbo.zeta_q) AS x',
+  ],
+  ['cross-database-write', 'an alias after an old-style table hint (judgment: fail closed)', 'UPDATE x SET a = 1 FROM zeta_db.dbo.zeta_t (NOLOCK) x'],
+  ['cross-database-write', 'an alias after a WITH table hint (judgment: fail closed)', 'UPDATE x SET a = 1 FROM zeta_db.dbo.zeta_t WITH (NOLOCK) AS x'],
+  [
+    'cross-database-write',
+    'an alias after FOR SYSTEM_TIME (judgment: every UPDATE or DELETE target of that statement counts)',
+    'UPDATE x SET a = 1 FROM zeta_db.dbo.zeta_t FOR SYSTEM_TIME AS OF @zeta_d AS x',
+  ],
+  ['cross-database-write', 'an UPDATE through an alias after a MERGE join hint', 'UPDATE x SET a = 1 FROM dbo.zeta_l AS l INNER MERGE JOIN zeta_db.dbo.zeta_t AS x ON l.a = x.a'],
+  ['cross-database-write', 'a DELETE through an alias after a bare MERGE join hint', 'DELETE x FROM dbo.zeta_l AS l MERGE JOIN zeta_db.dbo.zeta_t AS x ON l.a = x.a'],
+  ['cross-database-write', 'an alias in a statement after another with no semicolon', 'INSERT INTO dbo.zeta_l (a) VALUES (1)\nUPDATE x SET a = 1 FROM zeta_db.dbo.zeta_t AS x'],
+  [
+    'cross-database-write',
+    'an alias in an UPDATE under IF after another statement with no semicolon',
+    'DELETE FROM dbo.zeta_l WHERE a = 0\nIF 1 = 1 UPDATE x SET a = 1 FROM zeta_db.dbo.zeta_t AS x',
+  ],
+  [
+    'cross-database-write',
+    'a MERGE into a common table expression over a table named with a database part',
+    'WITH zeta_c AS (SELECT a FROM zeta_db.dbo.zeta_t) MERGE INTO zeta_c AS t USING dbo.zeta_s AS s ON t.a = s.a ' +
+      'WHEN MATCHED THEN UPDATE SET a = s.a WHEN NOT MATCHED THEN INSERT (a) VALUES (s.a);',
+  ],
+  [
+    'cross-database-write',
+    'a common table expression that opens a procedure body, then an UPDATE through it',
+    'CREATE PROCEDURE dbo.zeta_p AS WITH zeta_c AS (SELECT a FROM zeta_db.dbo.zeta_t) UPDATE zeta_c SET a = 1',
+  ],
+  [
+    'cross-database-write',
+    'a second common table expression whose body draws a sequence value, then a DELETE through it',
+    'WITH zeta_a AS (SELECT 1 AS a), zeta_c AS (SELECT a, NEXT VALUE FOR dbo.zeta_q AS n FROM zeta_db.dbo.zeta_t) DELETE FROM zeta_c',
+  ],
+  [
+    'cross-database-write',
+    'an alias in a trigger body after its INSERT, UPDATE event list',
+    'CREATE TRIGGER dbo.zeta_tr ON dbo.zeta_l AFTER INSERT, UPDATE AS UPDATE x SET a = 1 FROM zeta_db.dbo.zeta_t AS x',
+  ],
   ['not-in-transaction', 'ALTER DATABASE', 'ALTER DATABASE zeta_db SET RECOVERY FULL'],
   ['not-in-transaction', 'CREATE DATABASE', 'CREATE DATABASE zeta_db'],
   ['not-in-transaction', 'DROP DATABASE', 'DROP DATABASE zeta_db'],
@@ -449,6 +502,14 @@ describe('checkScript accepts', () => {
     ['UPDATE STATISTICS and SET STATISTICS IO on a two-part table', 'SET STATISTICS IO ON; UPDATE STATISTICS dbo.orders'],
     ['a view over two-part tables', 'CREATE VIEW dbo.v_orders AS SELECT o.a FROM dbo.orders AS o'],
     ['a scalar function that reads another database', 'CREATE FUNCTION dbo.fn_n () RETURNS int AS BEGIN RETURN (SELECT COUNT(*) FROM shop_db.dbo.orders) END'],
+    ['a copy from another database, then a DELETE of the local table in the next statement', 'INSERT INTO dbo.orders (id) SELECT id FROM archive_db.dbo.orders;\nDELETE FROM dbo.orders WHERE id < 0;'],
+    ['a copy from another database, then a DELETE of the local table, with no semicolons', 'INSERT INTO dbo.orders (id) SELECT id FROM archive_db.dbo.orders\nDELETE FROM dbo.orders WHERE id < 0'],
+    [
+      'an alias of another database reused for a local table in the next statement',
+      'INSERT INTO dbo.log (id) SELECT o.id FROM archive_db.dbo.orders o;\nUPDATE o SET flag = 1 FROM dbo.orders o WHERE o.id = 1;',
+    ],
+    ['a view over a two-part table inside CREATE SCHEMA', 'CREATE SCHEMA rpt CREATE VIEW v_orders AS SELECT a FROM dbo.orders'],
+    ['GRANT CREATE VIEW, then a read of another database', 'GRANT CREATE VIEW TO app_user; SELECT a FROM shop_db.dbo.orders'],
   ];
   for (const [label, text] of acceptRows) {
     it(label, () => assert.equal(check(text).ok, true, `${text} gave ${JSON.stringify(check(text))}`));

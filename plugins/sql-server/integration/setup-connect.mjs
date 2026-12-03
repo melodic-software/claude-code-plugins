@@ -2,7 +2,7 @@
 // logins, a two-database reach and seeded broken environments. Never a remote server.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,9 +34,9 @@ const exec = (tedious, connection, sql) =>
     connection.execSqlBatch(request);
   });
 
-const LOGINS = ['clean', 'direct', 'object', 'role', 'twodb', 'writer'];
+export const LOGINS = ['clean', 'direct', 'object', 'role', 'twodb', 'writer'];
 
-const seed = (secrets) => [
+export const seed = (secrets) => [
   'CREATE DATABASE app;',
   'CREATE DATABASE other;',
   ...LOGINS.map((name) => `CREATE LOGIN setup_${name} WITH PASSWORD = N'${secrets[name]}', CHECK_POLICY = OFF;`),
@@ -54,7 +54,7 @@ CREATE USER setup_twodb FOR LOGIN setup_twodb;
 CREATE USER setup_writer FOR LOGIN setup_writer;`,
 ];
 
-function config({ port, serverName, auditDir }) {
+export function config({ port, serverName, auditDir }) {
   const env = (name) => ({ type: 'sql-login', user: { env: `SETUP_${name.toUpperCase()}_USER` }, password: { env: `SETUP_${name.toUpperCase()}_PASSWORD` } });
   const local = (name, extra = {}) => ({
     server: '127.0.0.1',
@@ -183,4 +183,11 @@ async function main() {
   return Object.values(failures).some((list) => list.length) ? 1 : 0;
 }
 
-process.exitCode = await main();
+const isEntry = () => {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+if (process.argv[1] && isEntry()) process.exitCode = await main();

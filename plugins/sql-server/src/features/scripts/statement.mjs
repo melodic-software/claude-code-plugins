@@ -75,8 +75,10 @@ export const SCRIPT_RULES = Object.freeze({
       'judgment: the module check never reads the triggers another database holds, so a write or DDL there could fire transaction control it did not see; ' +
       'targets are what INSERT, UPDATE, DELETE, MERGE, INTO, TRUNCATE TABLE and BULK INSERT name, what CREATE, ALTER or DROP TABLE names, ' +
       'the table after ON in an INDEX, STATISTICS or TRIGGER statement, what UPDATE STATISTICS names, and what CREATE SYNONYM names after FOR; ' +
-      'a one- or two-part target that is the alias, the exposed name or a common table expression of a name with a database part counts; ' +
-      'a view or inline table-valued function whose definition holds such a name is refused, since a later batch can write through it; ' +
+      'a one- or two-part target that is the alias, the exposed name or a common table expression of a name with a database part in the same statement counts, ' +
+      'the alias read past a call\'s arguments, an old-style hint or WITH hints; after FOR SYSTEM_TIME every UPDATE or DELETE target of that statement counts; ' +
+      'a statement ends at a semicolon or before a top-level INSERT, UPDATE, DELETE or MERGE that starts one, and a doubtful boundary joins two statements; ' +
+      'a view, anywhere in the batch and inside CREATE SCHEMA too, or an inline table-valued function whose definition holds such a name is refused, since a later batch can write through it; ' +
       'any name of three or more parts counts, so a three-part name of the target database and a schema.table.column reference are refused too',
   }),
   'not-in-transaction': Object.freeze({
@@ -502,13 +504,21 @@ function createdKindAt(tokens) {
 
 /**
  * Whether a batch creates or alters a view or an inline table-valued function, either of which a
- * later batch can write through, whose definition holds a name with a database part.
+ * later batch can write through, whose definition holds a name with a database part. A view may
+ * stand anywhere in the batch, inside CREATE SCHEMA too, so every one is read to the batch end; a
+ * permission named CREATE VIEW or ALTER VIEW is not one.
  * @param {Token[]} tokens
  */
 function createsRemoteView(tokens) {
-  const i = createdKindAt(tokens);
-  const inlineFunction = isWord(tokens[i], 'FUNCTION') && tokens.some((t, j) => isWord(t, 'RETURNS') && isWord(tokens[j + 1], 'TABLE'));
-  return (isWord(tokens[i], 'VIEW') || inlineFunction) && holdsDatabasePart(tokens, i + 1, tokens.length);
+  const inline = tokens.some((t, j) => isWord(t, 'RETURNS') && isWord(tokens[j + 1], 'TABLE'));
+  return tokens.some(
+    (t, i) =>
+      (isWord(t, 'VIEW') || (inline && isWord(t, 'FUNCTION'))) &&
+      isWord(tokens[i - 1], 'CREATE', 'ALTER') &&
+      !isWord(tokens[i - 2], 'GRANT', 'DENY', 'REVOKE') &&
+      !isPunct(tokens[i - 2], ',') &&
+      holdsDatabasePart(tokens, i + 1, tokens.length),
+  );
 }
 
 /**
@@ -562,10 +572,7 @@ const BATCH_RULES = [
     'cross-database-write',
     (tokens) => {
       if (createsRemoteView(tokens)) return true;
-      const { names, exposed } = remoteStandIns(tokens);
-      const bound = (parts) => exposed.has(parts.join('.')) || (parts.length === 2 && exposed.has(`.${parts[1]}`));
-      const remote = ({ parts, binds }) => parts.length >= 3 || (parts.length === 1 && names.has(parts[0])) || (binds && bound(parts));
-      return writeTargets(tokens).some(remote) ? true : undefined;
+      return statementSpans(tokens).some(([from, to]) => writesRemote(tokens.slice(from, to))) ? true : undefined;
     },
   ],
   [
@@ -795,38 +802,110 @@ function holdsDatabasePart(tokens, from, to) {
   return false;
 }
 
+/** Index after the parenthesized group opening at i, counting depth only, or the token count when it never closes. */
+function groupEnd(tokens, i) {
+  let depth = 0;
+  for (let j = i; j < tokens.length; j += 1) {
+    if (isPunct(tokens[j], '(')) depth += 1;
+    else if (isPunct(tokens[j], ')')) depth -= 1;
+    if (depth === 0) return j + 1;
+  }
+  return tokens.length;
+}
+
 /**
  * Names that stand for a name with a database part. `names`: the one-part alias written after
- * one, and a common table expression whose definition holds one. `exposed`: its last part and its
- * last two parts dot-joined (`.T` for an empty schema part), which an UPDATE or DELETE target binds
- * to when no alias follows; both are added whether or not an alias follows.
+ * one, past a call's argument list or an old-style hint and a WITH (hints) group, and a common
+ * table expression whose definition holds one. `exposed`: its last part and its last two parts
+ * dot-joined (`.T` for an empty schema part), which an UPDATE or DELETE target binds to when no
+ * alias follows; both are added whether or not an alias follows. `opaque`: one is followed by FOR
+ * SYSTEM_TIME, whose alias is not read, so every UPDATE or DELETE target counts.
  * @param {Token[]} tokens
- * @returns {{ names: Set<string>, exposed: Set<string> }}
+ * @returns {{ names: Set<string>, exposed: Set<string>, opaque: boolean }}
  */
 function remoteStandIns(tokens) {
   const names = new Set();
   const exposed = new Set();
+  let opaque = false;
   for (let i = 0; i < tokens.length; i += 1) {
     if (isPunct(tokens[i - 1], '.') || !isName(tokens[i])) continue;
     const { parts, next } = readNameAt(tokens, i);
     if (parts.length >= 3) {
-      const alias = isWord(tokens[next], 'AS') ? next + 1 : next;
-      if (isName(tokens[alias])) names.add(tokens[alias].value.toUpperCase());
+      let j = isPunct(tokens[next], '(') ? groupEnd(tokens, next) : next;
+      if (isWord(tokens[j], 'FOR') && isWord(tokens[j + 1], 'SYSTEM_TIME')) opaque = true;
+      if (isWord(tokens[j], 'WITH') && isPunct(tokens[j + 1], '(')) j = groupEnd(tokens, j + 1);
+      if (isWord(tokens[j], 'AS')) j += 1;
+      if (isName(tokens[j])) names.add(tokens[j].value.toUpperCase());
       exposed.add(parts.at(-1)).add(parts.slice(-2).join('.'));
-      continue;
     }
-    if (parts.length !== 1) continue;
-    let j = next;
-    if (isPunct(tokens[j], '(')) {
-      const columns = skipGroup(tokens, j);
-      if ('bad' in columns) continue;
-      j = columns.next;
-    }
-    if (!isWord(tokens[j], 'AS') || !isPunct(tokens[j + 1], '(')) continue;
-    const body = skipGroup(tokens, j + 1);
-    if (holdsDatabasePart(tokens, j + 2, 'bad' in body ? tokens.length : body.next)) names.add(parts[0]);
   }
-  return { names, exposed };
+  for (const { name, from, next } of cteDefinitions(tokens)) if (holdsDatabasePart(tokens, from, next)) names.add(name);
+  return { names, exposed, opaque };
+}
+
+/**
+ * Every definition shaped like a common table expression, `name [(columns)] AS (body)`: its
+ * one-part name, upper-cased, where its body starts, and the index after the group that closes it.
+ * @param {Token[]} tokens
+ * @returns {{ name: string, from: number, next: number }[]}
+ */
+function cteDefinitions(tokens) {
+  const found = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (isPunct(tokens[i - 1], '.') || isPunct(tokens[i + 1], '.') || !isName(tokens[i])) continue;
+    const j = isPunct(tokens[i + 1], '(') ? groupEnd(tokens, i + 1) : i + 1;
+    if (isWord(tokens[j], 'AS') && isPunct(tokens[j + 1], '(')) found.push({ name: tokens[i].value.toUpperCase(), from: j + 2, next: groupEnd(tokens, j + 1) });
+  }
+  return found;
+}
+
+/** Words after which an INSERT, UPDATE, DELETE or MERGE stays in the statement before it: a MERGE action, an event list, a referential action, BULK INSERT and a permission. */
+const DML_CONTINUES = ['THEN', 'FOR', 'OF', 'AFTER', 'BEFORE', 'ON', 'BULK', 'GRANT', 'DENY', 'REVOKE'];
+
+/**
+ * The [from, to) token ranges of a batch's statements, the scope an alias, exposed name or common
+ * table expression binds in. A statement ends at a semicolon outside parentheses, or before an
+ * INSERT, UPDATE, DELETE or MERGE outside parentheses that starts one: not one after a common
+ * table expression, a comma or a word in DML_CONTINUES, nor one that opens a call such as
+ * UPDATE(), nor a MERGE join hint (MERGE JOIN). Two statements read as one only widen what counts, so any doubt leaves them joined.
+ * @param {Token[]} tokens
+ * @returns {[number, number][]}
+ */
+function statementSpans(tokens) {
+  const afterCte = new Set(cteDefinitions(tokens).map(({ next }) => next));
+  const starts = [0];
+  let depth = 0;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    if (isPunct(t, '(')) depth += 1;
+    else if (isPunct(t, ')')) depth -= 1;
+    else if (depth !== 0) continue;
+    else if (isPunct(t, ';')) starts.push(i + 1);
+    else if (
+      i > starts.at(-1) &&
+      isWord(t, ...DML_WORDS) &&
+      !isWord(tokens[i - 1], ...DML_CONTINUES) &&
+      !isPunct(tokens[i - 1], ',') &&
+      !isPunct(tokens[i + 1], '(') &&
+      !isWord(tokens[i + 1], 'JOIN') &&
+      !afterCte.has(i)
+    ) {
+      starts.push(i);
+    }
+  }
+  return starts.map((from, k) => [from, starts[k + 1] ?? tokens.length]);
+}
+
+/**
+ * Whether one statement writes a target with a database part, or a one- or two-part target that
+ * stands for one in that statement.
+ * @param {Token[]} tokens
+ */
+function writesRemote(tokens) {
+  const { names, exposed, opaque } = remoteStandIns(tokens);
+  const bound = (parts) => opaque || exposed.has(parts.join('.')) || (parts.length === 2 && exposed.has(`.${parts[1]}`));
+  const remote = ({ parts, binds }) => parts.length >= 3 || (parts.length === 1 && names.has(parts[0])) || (binds && bound(parts));
+  return writeTargets(tokens).some(remote);
 }
 
 /**
