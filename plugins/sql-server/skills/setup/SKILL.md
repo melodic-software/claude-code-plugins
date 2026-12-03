@@ -1,6 +1,6 @@
 ---
 description: "Set up, check, change and roll back the sql-server MCP server: Node.js, config, server copy, one registration, environments, grants and pending audit records."
-argument-hint: "[check|status|diff|apply|init|add-environment|edit-environment|remove-environment|rollback|resolve-pending] --config <path> [--environment <name>]"
+argument-hint: "[check|status|diff|apply|init|rollback|…] --config <path> [--environment <name>]"
 user-invocable: true
 disable-model-invocation: true
 ---
