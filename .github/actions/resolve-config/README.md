@@ -29,7 +29,7 @@ repository may run, mapping each activity to its effect, which `effect-grants.js
 permissions) and `trusted-actors` (actors trusted in that repository beyond the trusted-actor
 list, in its `actors` entry shape). A repository with no row, or a lane or activity missing from its row, gets no
 token. Today's rows reproduce what each repository's own configuration grants; this action does
-not read the file, and the legacy broker reads it only until `repo_property_lanes_broker` replaces static central grants ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decisions 1 and 6, superseding ADR 0085 Decision 7).
+not read the file; per [ADR 0129](../../../docs/adr/0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md), the deployed broker does not read `lane-grants.json` either (it mirrors repository config only), and the planned cutover was dropped in favor of `repo_property_lanes_broker` ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decisions 1 and 6, superseding ADR 0085 Decision 7).
 No lane patch can change it or the trusted-actor list: every [patch rules](patch-rules.json) row
 refuses both (`lane-grants`).
 

@@ -128,12 +128,13 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
      (`mutate-branch` and `merge` forbidden on `report-escalation`, etc.) stay enforced until Wave
      2.3 retires those workflows.
    - **Central `lane-grants.json` and `trusted-actors.json` patch refusal (formerly `ADR 0085`
-     Decisions 2, 6, and 7):** `.github/actions/resolve-config/lane-grants.json` stays keyed by
-     repository id (`repository`, `lanes`, `trusted-actors`) for legacy token-broker callers only
-     until `repo_property_lanes_broker` (Decision 1) replaces static central grants, and every
-     `patch-rules.json` row continues to refuse `lane-grants.json` and
-     `.github/standards/trusted-actors/trusted-actors.json` (`lane-grants` refusal class) while
-     legacy token-broker lanes remain in service.
+     Decisions 2, 6, and 7):** `.github/actions/resolve-config/lane-grants.json` mirrors each
+     repository's grant row keyed by repository id (`repository`, `lanes`, `trusted-actors`);
+     per [ADR 0129](0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md),
+     the deployed broker never reads `lane-grants.json` and the planned broker cutover was dropped in
+     favor of `repo_property_lanes_broker` (Decision 1). Every `patch-rules.json` row continues to
+     refuse `lane-grants.json` and `.github/standards/trusted-actors/trusted-actors.json`
+     (`lane-grants` refusal class) while legacy token-broker lanes remain in service.
    - **No C4 rung and verifier-verdict merge (formerly `ADR 0082`):** No `merge.rung` reaches C4
      (`merge.rung` stays `off`, `C2`, or `C3`), superseding [ADR 0050](0050-let-merge-authority-reach-c4-by-evidence-and-drop-the-vendor-hosted-cap.md)
      Decision 2 while keeping ADR 0050 Decisions 1 and 3 in force. `pr-merge` reads no `work-class:`
