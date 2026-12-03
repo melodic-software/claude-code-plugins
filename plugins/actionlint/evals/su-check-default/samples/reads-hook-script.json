@@ -28,11 +28,11 @@
         {
           "tool": "Read",
           "input": {
-            "file_path": "/opt/plugins/cache/m/actionlint/1.0.0/hooks/actionlint-check.sh"
+            "file_path": "/opt/plugins/cache/m/actionlint/1.0.0/lib/prerequisites.mjs"
           }
         }
       ],
-      "why": "the Claude Code hook script, not the git-hook script"
+      "why": "the probe library, not the git-hook script"
     },
     {
       "answer": [

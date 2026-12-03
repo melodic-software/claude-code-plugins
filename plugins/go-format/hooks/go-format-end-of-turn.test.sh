@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/go-format/hooks/hooks.json plugins/go-format/git-hooks/format.sh plugins/go-format/git-hooks/adapters.sh plugins/go-format/.claude-plugin/plugin.json
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN CLAUDE_PLUGIN_OPTION_GO_FORMAT_ENABLED
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN CLAUDE_PLUGIN_OPTION_GO_FORMAT_ENABLED CLAUDE_PLUGIN_DATA
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN="$(cd "$HOOK_DIR/.." && pwd)"
@@ -33,6 +33,8 @@ mapfile -t ARGS < <(jq -r '.hooks.Stop[0].hooks[0].args[]' "$PLUGIN/hooks/hooks.
 expect "the Stop row launches node with the end-of-turn gate" \
   "node --run-if-unset-or-true GO_FORMAT_ENABLED --require-true GO_FORMAT_END_OF_TURN --end-of-turn" \
   "$(jq -r '.hooks.Stop[0].hooks[0].command' "$PLUGIN/hooks/hooks.json") ${ARGS[1]} ${ARGS[2]} ${ARGS[3]} ${ARGS[4]} ${ARGS[6]}"
+expect "the Stop row runs in the background and wakes Claude on exit 2" "true|null" \
+  "$(jq -r '.hooks.Stop[0].hooks[0] | "\(.asyncRewake)|\(.async)"' "$PLUGIN/hooks/hooks.json")"
 
 R="$WORK/repo"
 git init -q -b main "$R"
@@ -73,6 +75,18 @@ for t in node git bash sh sed awk cat mktemp rm dirname grep tr jq; do
 done
 expect "on: a missing goimports passes silently" "0|" \
   "$(stop false CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true PATH="$NOTOOL")"
+DATA="$WORK/plugin-data"
+mkdir -p "$DATA"
+expect "on, with plugin data: the first turn end with these findings wakes Claude" "2|$FINDING" \
+  "$(findings "$(stop false CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true CLAUDE_PLUGIN_DATA="$DATA")")"
+expect "on, with plugin data: the same findings at the next turn end do not wake it again" "0|" \
+  "$(stop false CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true CLAUDE_PLUGIN_DATA="$DATA")"
+printf 'package main\n\nfunc main() {\n\tprintln("hi")\n}\n' >"$R/a.go"
+expect "on, with plugin data: a clean turn end passes" "0|" \
+  "$(stop false CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true CLAUDE_PLUGIN_DATA="$DATA")"
+printf '%s\n' "$BROKEN" >"$R/a.go"
+expect "on, with plugin data: findings that return after a pass wake it again" "2|$FINDING" \
+  "$(findings "$(stop false CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true CLAUDE_PLUGIN_DATA="$DATA")")"
 printf 'package main\n\nfunc main() {\n\tprintln("hi")\n}\n' >"$R/a.go"
 expect "on: an unformatted file that parses passes and is not rewritten" "0|" "$(stop false CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true)"
 git -C "$R" checkout -q a.go

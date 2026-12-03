@@ -35,8 +35,8 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh",
               "--end-of-turn"
             ],
-            "timeout": 30,
-            "statusMessage": "Checking Go in uncommitted changes..."
+            "asyncRewake": true,
+            "timeout": 30
           }
         ]
       }

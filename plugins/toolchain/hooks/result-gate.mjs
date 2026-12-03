@@ -1,7 +1,6 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changedTree, lastSeen, remember, repository, results } from "../lib/tree-result.mjs";
 import { managedSettingsFiles, readOperatorOptions, resolveInstall } from "./plugin-options.mjs";
 
 const KEY = "turn_end_result_gate";
@@ -9,6 +8,7 @@ const MODES = ["off", "advisory", "enforce"];
 const DEFAULT_MODE = "advisory";
 const ENABLED_KEY = "result_gate_enabled";
 const ENABLED_DEFAULT = true;
+const ROW = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
 
 const hookDir = () => dirname(realpathSync.native(fileURLToPath(import.meta.url)));
 
@@ -46,7 +46,8 @@ async function main() {
   }
   if (payload === null || typeof payload !== "object" || payload.hook_event_name !== "Stop") return;
   const gate = mode();
-  if (gate === "off" || !(await enabled())) return;
+  if (gate === "off" || (ROW !== null && ROW !== gate) || !(await enabled())) return;
+  const { changedTree, lastSeen, remember, repository, results } = await import("../lib/tree-result.mjs");
 
   let repo;
   let tree;

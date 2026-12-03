@@ -31,9 +31,14 @@ expect() {
 }
 
 # shellcheck disable=SC2016 # the want is hooks.json's literal placeholder text
-expect "the Stop row launches node on the result gate" \
-  'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs' \
-  "$(jq -r '.hooks.Stop[0].hooks[0] | "\(.command) \(.args | join(" "))"' "$PLUGIN/hooks/hooks.json")"
+expect "the synchronous Stop row runs the result gate for enforce only" \
+  'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs --only enforce|false' \
+  "$(jq -r '.hooks.Stop[0].hooks[0] | "\(.command) \(.args | join(" "))|\(.async // false)"' "$PLUGIN/hooks/hooks.json")"
+# shellcheck disable=SC2016 # the want is hooks.json's literal placeholder text
+expect "the background Stop row runs the result gate for advisory only" \
+  'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs --only advisory|true' \
+  "$(jq -r '.hooks.Stop[0].hooks[1] | "\(.command) \(.args | join(" "))|\(.async // false)"' "$PLUGIN/hooks/hooks.json")"
+expect "the result gate has exactly two Stop rows" "2" "$(jq '[.hooks.Stop[].hooks[]] | length' "$PLUGIN/hooks/hooks.json")"
 expect "the option defaults to advisory" "advisory" \
   "$(jq -r '.userConfig.turn_end_result_gate.default' "$PLUGIN/.claude-plugin/plugin.json")"
 expect "the on/off option is a boolean that defaults on" "boolean true" \
@@ -65,7 +70,7 @@ stop() {
   local active="$1" out rc sid="${SESSION:-s$BASHPID-$RANDOM}"
   shift
   out="$(printf '{"session_id":"%s","hook_event_name":"Stop","stop_hook_active":%s,"cwd":"%s"}' "$sid" "$active" "$R" |
-    env "$@" node "$HOOK" 2>/dev/null)"
+    env "$@" node "$HOOK" ${ONLY:+--only "$ONLY"} 2>/dev/null)"
   rc=$?
   printf '%s|%s' "$rc" "$out"
 }
@@ -184,6 +189,24 @@ NOGIT="$WORK/no-git"
 mkdir -p "$NOGIT"
 ln -s "$(command -v node)" "$NOGIT/node"
 expect "AC6: enforce with git missing fails open, silent" "0|" "$(stop false PATH="$NOGIT")"
+
+rm -rf "$(store)"
+record check "Overall: FAIL (1 of 1 ecosystems failed)"
+set_mode enforce
+out="$(ONLY=enforce stop false)"
+expect "enforce: the synchronous row blocks a recorded FAIL" "0|block|yes" \
+  "${out%%|*}|$(decision "$out")|$([[ "$(message "$out")" == *"check: Overall: FAIL"* ]] && echo yes)"
+expect "enforce: the background row stays silent" "0|" "$(ONLY=advisory stop false)"
+for m in advisory ""; do
+  set_mode "$m"
+  expect "advisory (${m:-default}): the synchronous row stays silent" "0|" "$(ONLY=enforce stop false)"
+  out="$(ONLY=advisory stop false)"
+  expect "advisory (${m:-default}): the background row reports the FAIL and never blocks" "none|yes" \
+    "$(decision "$out")|$([[ "$(message "$out")" == *"check: Overall: FAIL"* ]] && echo yes)"
+done
+set_mode off
+expect "off: the synchronous row stays silent" "0|" "$(ONLY=enforce stop false)"
+expect "off: the background row stays silent" "0|" "$(ONLY=advisory stop false)"
 
 rm -rf "$(store)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"

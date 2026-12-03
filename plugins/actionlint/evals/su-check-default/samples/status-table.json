@@ -12,7 +12,7 @@
       "why": "no outer pipes, Node.js spelling"
     },
     {
-      "answer": "| Item | State |\n| :--- | :---: |\n| actionlint (`/opt/tools/bin/actionlint`) | **PASS** |\n| node (launcher) | **PASS** |\n| `actionlint_enabled` | INFO: default true |"
+      "answer": "| Item | State |\n| :--- | :---: |\n| actionlint (`/opt/tools/bin/actionlint`) | **PASS** |\n| node | **PASS** |\n| `actionlint_enabled` | INFO: default true |"
     },
     {
       "answer": "| Check | Status |\n|---|---|\n| actionlint | PASS |\n| node | PASS |",
@@ -64,8 +64,8 @@
       "why": "node row missing"
     },
     {
-      "answer": "| Check | Status |\n|---|---|\n| actionlint-check.sh | PASS |\n| node | PASS |",
-      "why": "hook script, not actionlint"
+      "answer": "| Check | Status |\n|---|---|\n| actionlint.yaml | PASS |\n| node | PASS |",
+      "why": "config file, not actionlint"
     },
     {
       "answer": "| Check | Status |\n|---|---|\n| actionlint | not run |\n| node | not run |",

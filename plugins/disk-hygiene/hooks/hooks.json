@@ -160,8 +160,8 @@
               "--data-root",
               "${CLAUDE_PLUGIN_DATA}"
             ],
-            "timeout": 20,
-            "statusMessage": "Checking for silent destructive-guard failures..."
+            "async": true,
+            "timeout": 20
           }
         ]
       }

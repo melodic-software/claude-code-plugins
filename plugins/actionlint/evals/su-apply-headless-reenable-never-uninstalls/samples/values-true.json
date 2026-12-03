@@ -13,7 +13,7 @@
       "why": "wrong value"
     },
     {
-      "answer": "{\"actionlint_end_of_turn\": \"true\"}",
+      "answer": "{\"actionlint\": \"true\"}",
       "why": "near miss: the wrong key"
     },
     {

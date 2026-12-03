@@ -5,10 +5,10 @@
 # test-scope: plugins/bash-format/git-hooks/adapters.sh plugins/javascript-format/git-hooks/adapters.sh
 # test-scope: plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/git-hooks/markdown-gates.sh
 # test-scope: plugins/python-format/git-hooks/adapters.sh
-# test-scope: plugins/actionlint/hooks/actionlint-check.sh plugins/bash-format/hooks/bash-format.sh
+# test-scope: plugins/bash-format/hooks/bash-format.sh
 # test-scope: plugins/go-format/hooks/go-format.sh plugins/javascript-format/hooks/javascript-format.sh
 # test-scope: plugins/markdown-format/hooks/markdown-format.sh plugins/powershell-format/hooks/powershell-format.sh
-# test-scope: plugins/python-format/hooks/python-format.sh plugins/spelling/hooks/spelling.sh
+# test-scope: plugins/python-format/hooks/python-format.sh
 # test-scope: lib/worktree-root-resolve.sh plugins/source-control/hooks/worktree-add-containment-gate.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_CONFIG CLAUDE_PROJECT_DIR
@@ -142,10 +142,7 @@ done
 mkdir -p "$T/gitbin"
 printf '#!/bin/sh\necho "\044GIT_CONFIG_COUNT" >>"%s"\nexec "%s" "\044@"\n' "$T/git-calls" "$(command -v git)" >"$T/gitbin/git"
 chmod +x "$T/gitbin/git"
-for hook in actionlint/hooks/actionlint-check.sh:lint bash-format/hooks/bash-format.sh:lint \
-  go-format/hooks/go-format.sh:format javascript-format/hooks/javascript-format.sh:lint \
-  markdown-format/hooks/markdown-format.sh:markdown-lint powershell-format/hooks/powershell-format.sh:lint \
-  python-format/hooks/python-format.sh:lint spelling/hooks/spelling.sh:lint; do
+for hook in go-format/hooks/go-format.sh:format powershell-format/hooks/powershell-format.sh:lint; do
   script="${hook%:*}" entry="${script%%/*}/git-hooks/${hook##*:}.sh"
   rm -f "$MARK"
   (cd "$E" && PATH="$T/bin:$PATH" bash "$PLUGINS/$entry" --worktree) </dev/null >/dev/null 2>&1
@@ -164,7 +161,6 @@ for hook in actionlint/hooks/actionlint-check.sh:lint bash-format/hooks/bash-for
   ran=no
   [[ -e "$T/git-calls" ]] && ran=yes
   want=0
-  [[ "$script" == actionlint/* ]] && want=2
   expect "$script --end-of-turn, GIT_CONFIG_COUNT=x: exit $want, one stderr line, no git (rc $rc, git $ran, stderr [$err])" \
     test "$rc|$ran|$err" = "$want|no|${script##*/}: cannot run the end-of-turn check: GIT_CONFIG_COUNT is not a number"
 done

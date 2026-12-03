@@ -57,8 +57,8 @@ Each hook on these events is an accepted no-op in Cursor.
 
 The six formatters do not rewrite files in Cursor. They stay on `PostToolBatch`, since moving
 them to `PostToolUse` would make them run after every edit in Claude Code. Cursor maps `Stop`, so
-the opt-in end-of-turn check that bash-format, go-format, javascript-format, markdown-format and
-python-format register on `Stop` is expected to run. (Cursor docs)
+the opt-in end-of-turn check that go-format and powershell-format register on `Stop` is expected to
+run; whether Cursor honors its `asyncRewake` field is not checked. (Cursor docs)
 
 ## Tool matchers Cursor does not map
 

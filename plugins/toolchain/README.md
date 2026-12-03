@@ -52,13 +52,20 @@ that changed no file and recorded no result.
 
 | Value | At turn end |
 |---|---|
-| `advisory` (default) | Warns, naming each `FAIL`, `INCOMPLETE` or `STOPPED` result, or saying no result is recorded for this tree. Blocks nothing. |
+| `advisory` (default) | Warns, naming each `FAIL`, `INCOMPLETE` or `STOPPED` result, or saying no result is recorded for this tree. Blocks nothing. Runs in the background, so the turn ends without waiting; the warning reaches Claude on the next turn and is not shown to you. |
 | `enforce` | Warns the same way, and blocks the stop once on a recorded `FAIL`. Never blocks on `INCOMPLETE`, `STOPPED`, a missing or unreadable record, or a missing git. |
 | `off` | Prints nothing. |
 
 The option is read from your user or managed settings only, never from a
 repository's settings `env` block, so a repository you work in cannot turn it off.
 Any edit after a run changes the tree, so the record no longer counts.
+
+The hook is two Stop rows over the same script: a synchronous row that acts only under
+`enforce`, so it can block, and an `async` row that acts only under `advisory`. Under
+`advisory` or `off` the synchronous row still starts `node`, reads the option and exits
+before it hashes the tree; hook configs cannot read a plugin option before a process
+starts, and the option must come from user or managed settings rather than the
+environment.
 
 `result_gate_enabled` (default `true`) turns the Stop hook itself on or off. The hook
 runs only while it is `true` and `turn_end_result_gate` is not `off`; while it runs,

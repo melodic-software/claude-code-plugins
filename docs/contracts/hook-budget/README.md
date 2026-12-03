@@ -401,24 +401,43 @@ guardrails dispatcher denies with its own `jq is not on PATH` verdict, and that 
 
 A Stop row whose launcher gate is closed sits at its shape's floor, k = 1: `node` starts,
 `exec-bash.mjs` finds the gate closed and exits 0 before it reads stdin or starts bash. One process
-is the fewest such a row can cost, so it has no overage for Rule 2 to hold against it. Three gate
-shapes cover the Stop rows this applies to:
+is the fewest such a row can cost, so it has no overage for Rule 2 to hold against it. These
+synchronous Stop rows sit at that floor while their gate is closed:
 
-- the default-off end-of-turn checks of actionlint, bash-format, go-format, javascript-format,
-  powershell-format, python-format and spelling (`--require-true <PLUGIN>_END_OF_TURN`,
-  manifest default false), and markdown-format's once its option is `false`
-  (`--run-if-unset-or-true MARKDOWN_FORMAT_END_OF_TURN`; unset, its default, runs the check);
 - autonomy's lane-stop gate (`--run-if-any-set` or `--run-if-settings-mention`, one any-of gate);
 - session-flow's step-away Stop row (its UserPromptSubmit, PermissionRequest and Elicitation rows
   share the gate): `hooks/away-gate.mjs` runs ahead of the launcher and exits when the plugin data
   directory has no `away/`, or has one without `<session>/state.json`. Where `away/` exists it
   reads stdin with no idle bound and passes the same bytes to the launcher, so an away session's
-  decisions never depend on a stall; that session pays one more node start.
+  decisions never depend on a stall; that session pays one more node start;
+- toolchain's `--only enforce` result-gate row: `result-gate.mjs` reads `turn_end_result_gate`
+  from user or managed settings and exits before it imports the tree hasher unless the value is
+  `enforce`. The option cannot gate the row before `node` starts: a hook config carries no
+  `${user_config.*}` token, and the `CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE` mirror is one a
+  repository's settings `env` block can set for an unconfigured key
+  ([hook-config delivery, fact 4](../hook-config-delivery/README.md)), so gating on it could add or
+  drop a block.
 
-These rows stay synchronous Stop hooks. Stop has no matcher support and a hook with `if` set on a
-non-tool event never runs, so neither field can skip them. A shared dispatcher would cross plugin
-boundaries, since each plugin registers its own `hooks.json`. `async: true` would take an enabled
-check's findings off the turn they belong to.
+These rows stay synchronous because each can block the turn: a lane's Stop decision, an away
+session's hold, and a recorded `FAIL` under `enforce`. Stop has no matcher support and a hook with
+`if` set on a non-tool event never runs, so neither field can skip them. A shared dispatcher would
+cross plugin boundaries, since each plugin registers its own `hooks.json`.
+
+Every other plugin Stop row is off the turn-end wait:
+
+- background rows that can never block (`async: true`): disk-hygiene's guard-launch monitor,
+  plugin-diagnostics' hook-failure audit, and toolchain's `--only advisory` result-gate row. Their
+  `systemMessage` reaches Claude on the next turn and is not shown to the user;
+- background rows that wake Claude (`asyncRewake: true`): the opt-in end-of-turn checks of
+  go-format and powershell-format (`--require-true <PLUGIN>_END_OF_TURN`, manifest default
+  false). A finding exits 2 with its text on stderr after the turn ends, once per set of findings
+  in a session, instead of holding the turn open. In `claude -p` and Agent SDK runs a background
+  hook still running at teardown is cancelled, so CI and the pre-commit entries stay the gate
+  there;
+- removed rows: actionlint, bash-format, javascript-format, python-format, spelling and
+  markdown-format no longer register an end-of-turn Stop row, because their git pre-commit entry
+  runs the same lint at commit (markdown-format's `format` entry carries its markdownlint check).
+  Removing the row removes its process start, not only its wait.
 
 - **Basis:** "When an event fires, its matching hooks run in parallel"
   ([hooks docs](https://code.claude.com/docs/en/hooks)), so a closed-gate row adds one node start
@@ -434,10 +453,11 @@ check's findings off the turn they belong to.
   per-Stop breakdown, so a gated row's tail may still set the wall on some Stops. That tail is the
   shared cost of concurrent node cold starts on a loaded host, which no change to one row below
   its floor removes.
-- **Scope:** a row only while its gate is closed. A consumer who enables an end-of-turn option
-  pays that check's own work on every Stop, and Rule 1 applies to that work.
-- **Recheck trigger:** the hooks docs stop running an event's matching hooks in parallel, or a
-  gated Stop row starts a process before its gate, or a per-Stop breakdown shows gated rows
+- **Scope:** a synchronous row only while its gate is closed. A consumer who enables a gate
+  pays that row's own work on every Stop, and Rule 1 applies to that work.
+- **Recheck trigger:** the hooks docs stop running an event's matching hooks in parallel, change
+  what `async` or `asyncRewake` does on Stop, or let a hook config gate on a plugin option; a
+  synchronous Stop row starts a process before its gate; or a per-Stop breakdown shows gated rows
   setting the wall.
 
 ## The hook-enablement helper

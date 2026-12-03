@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# test-scope: plugins/actionlint/hooks/hooks.json plugins/actionlint/.claude-plugin/plugin.json plugins/actionlint/lib/prerequisites.mjs plugins/actionlint/prerequisites.json
-# test-scope: plugins/actionlint/lib/git-hooks/install.mjs
+# test-scope: plugins/actionlint/.claude-plugin/plugin.json plugins/actionlint/lib/prerequisites.mjs plugins/actionlint/prerequisites.json
+# test-scope: plugins/actionlint/lib/git-hooks/install.mjs plugins/actionlint/git-hooks/entries.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_ACTIONLINT_ENABLED
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
-HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_ROOT="${HOOK_DIR%/*}"
-HOOKS_JSON="$HOOK_DIR/hooks.json"
+TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="${TEST_DIR%/*}"
 MANIFEST="$PLUGIN_ROOT/prerequisites.json"
 PLUGIN_JSON="$PLUGIN_ROOT/.claude-plugin/plugin.json"
 
 for tool in jq node; do
   command -v "$tool" >/dev/null 2>&1 || {
-    echo "SKIP: $tool not on PATH -- actionlint hook tests skipped"
+    echo "SKIP: $tool not on PATH -- actionlint plugin tests skipped"
     exit 0
   }
 done
@@ -30,20 +29,18 @@ expect() {
   fi
 }
 
-expect "hooks.json registers Stop only: no per-edit, per-batch or SessionStart row" \
-  "Stop" "$(jq -r '.hooks | keys | join(",")' "$HOOKS_JSON")"
-expect "the Stop row is gated on the end-of-turn option" "ACTIONLINT_END_OF_TURN" \
-  "$(jq -r '.hooks.Stop[0].hooks[0].args | .[index("--require-true") + 1]' "$HOOKS_JSON")"
-expect "the end-of-turn option defaults to false" "false" "$(jq -r '.userConfig.actionlint_end_of_turn.default' "$PLUGIN_JSON")"
-expect "the plugin declares only the options a hook reads" "actionlint_enabled,actionlint_end_of_turn" \
+expect "the plugin ships no Claude Code hook rows" "absent" \
+  "$([[ -e "$PLUGIN_ROOT/hooks/hooks.json" ]] && echo present || echo absent)"
+expect "the plugin declares only the option the session probe reads" "actionlint_enabled" \
   "$(jq -r '.userConfig | keys | join(",")' "$PLUGIN_JSON")"
 expect "the git-hook entry is a report-only pre-commit entry" "pre-commit false" \
   "$(jq -r '.entries[0] | "\(.event) \(.rewrites)"' "$PLUGIN_ROOT/git-hooks/entries.json")"
 
 expect "manifest: declares exactly actionlint and node" "actionlint,node" "$(jq -r '.requires | map(.id) | join(",")' "$MANIFEST")"
+expect "manifest: the session probe reports a missing actionlint (a hook: scope)" "hook:lint.sh"   "$(jq -r '.requires[] | select(.id == "actionlint") | .for | join(",")' "$MANIFEST")"
 
 expect "prerequisites.json: session_probe is gated on actionlint_enabled" "ACTIONLINT_ENABLED" \
-  "$(jq -r '.session_probe.run_if_unset_or_true' "$PLUGIN_ROOT/prerequisites.json" | tr -d '\r')"
+  "$(jq -r '.session_probe.run_if_unset_or_true' "$MANIFEST" | tr -d '\r')"
 expect "manifest: actionlint is needed only where a workflow file is" \
   '["**/.github/workflows/*.yml","**/.github/workflows/*.yaml"]' \
   "$(jq -c '.requires[] | select(.id == "actionlint") | .when.config_any' "$MANIFEST")"
@@ -77,5 +74,5 @@ else
   reports "probe: a YAML file outside .github/workflows stays quiet" no "$PROBE_DIR/none" .github/dependabot.yml
 fi
 
-echo "actionlint hooks: $PASS passed, $FAIL failed"
+echo "actionlint plugin: $PASS passed, $FAIL failed"
 ((FAIL == 0))

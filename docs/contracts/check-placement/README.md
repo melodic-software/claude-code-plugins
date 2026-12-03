@@ -43,11 +43,8 @@ and what reaches the model.
 6. **One local place per report-only check.** Each report-only check runs in exactly one local
    place, and CI re-runs it on the change only. Formatters are the one exception: they run once
    per batch in session (when within the ceiling below) and again at `pre-commit`. The opt-in
-   end-of-turn hand-back is not an exception, because the
-   [spelling pilot](#spelling-pilot-2026-10-15) left it off by default. markdown-format's
-   default end-of-turn report is the one stated exception
-   ([#11502](https://github.com/melodic-software/claude-code-plugins/issues/11502)): its lint
-   runs at turn end and again at `pre-commit`, and the turn-end findings go to the user only.
+   end-of-turn hand-back is not an exception, because it stays off by default and ships only
+   where `pre-commit` does not run the same check (see Report-only checks).
 
    Blocking guards that stop a tool call are a separate class and are not counted here.
 7. **CI never skips a check because a local hook reported a pass.** A hook can be missing,
@@ -84,22 +81,23 @@ see the [hooks reference](https://code.claude.com/docs/en/hooks). As of 2026-10-
 
 - The `pre-commit` gate blocks only on findings in changed lines, and only once setup installed
   it. A finding on a line the commit did not touch never blocks.
-- **End-of-turn report mode (opt-in).** The same check script runs with `--worktree` (changed
-  lines in the uncommitted diff against `HEAD`) from a `Stop` row behind a
-  `<plugin>_end_of_turn` userConfig boolean, default `false`. Its findings exit 2, so the model
-  fixes them before the turn ends; the row honors `stop_hook_active` and blocks at most once per
-  turn. The hand-back stays off by default for every report-only plugin, per the
+- **End-of-turn report mode (opt-in), only where `pre-commit` does not cover the check.** A
+  plugin whose `pre-commit` entries already run its check ships no end-of-turn row: the commit
+  is where its findings arrive (actionlint, bash-format, javascript-format, python-format,
+  spelling, and markdown-format through its `format` entry). go-format (its `pre-commit` entry
+  only formats) and powershell-format (its whole-file analysis exceeds the git-hook
+  [duration budget](#duration-budgets)) keep one: the same check script runs with `--worktree`
+  (changed lines in the uncommitted diff against `HEAD`) from an `asyncRewake` `Stop` row behind
+  a `<plugin>_end_of_turn` userConfig boolean, default `false`. The turn ends without waiting;
+  findings exit 2 with their text on stderr, which wakes the model, once per set of findings in
+  a session. The hand-back stays off by default, per the
   [spelling pilot](#spelling-pilot-2026-10-15).
-- **markdown-format reports at turn end by default.** Its `markdown_format_end_of_turn` has no
-  default: unset, the `Stop` row exits 0 with the findings in a `systemMessage`, which the user
-  sees and the model does not, and the turn ends. `true` is the hand-back above; `false` runs
-  no check.
 
 ### Where verification blocks
 
 No `TaskCompleted` gate is used. In-session blocking verification, where a plugin has it, runs
 from `Stop`; for report-only checks the `pre-commit` gate stays the default blocking point, and
-their `Stop` row stays opt-in as stated above. Reason: in the
+their `Stop` row, where one ships, stays opt-in as stated above. Reason: in the
 [spelling pilot](#spelling-pilot-2026-10-15) the end-of-turn check never fired, because
 the `pre-commit` hook caught every finding first, so a per-task gate has no measured catch to earn
 its cost. Revisit when a finding reaches a commit that no hook caught.

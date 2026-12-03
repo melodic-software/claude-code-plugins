@@ -179,7 +179,9 @@ the shape was observed in [#1465](https://github.com/melodic-software/claude-cod
 and the detector's tests in `skills/clean/scripts/test_guard_launch_monitor.py` hold it; recheck
 when a Claude Code release renames the type or a docs page starts covering transcript records) naming the engine gate's own command string and warns once per
 session with the failure count and the most recent failure's exit code, duration, and stderr, so a
-guard that never ran or died mid-run does not look identical to a guard that ran and approved. This
+guard that never ran or died mid-run does not look identical to a guard that ran and approved. The
+detector runs with `async: true`, so a turn end does not wait for it; its warning reaches Claude on
+the next turn and is not shown to you. This
 covers only the `destructive_guard.py` command string in the current session's transcript: it does
 not cover repo-hygiene's own guard (a separate plugin, verified working independently), and it never
 retroactively scans a prior session's transcript. Every hook registration routes through
@@ -213,7 +215,7 @@ nothing to stop, so the launcher answers for the guard when the ladder is exhaus
 itself, the same way the guard's watchdog answers "could not decide":
 
 | Surface | When the guard cannot run |
-|---|---|
+| --- | --- |
 | No Python resolves: `/disk-hygiene:clean` expanding | The expansion is blocked with the reason, so the skill and its belt never load |
 | No Python resolves: skill-scoped belt, any Bash or PowerShell call | Denied (exit 2), reason on stderr |
 | No Python resolves: plugin-level gate, command naming `hygiene.py` (or an empty payload) | Denied (exit 2), reason on stderr |
@@ -387,7 +389,7 @@ covered.
 Without `--policy`, standing policy files layer over the baseline when present, in this order:
 
 | Layer | File |
-|---|---|
+| --- | --- |
 | userConfig | the JSON file the `policy_file` option names (set it in `/config`) |
 | team | `<home>/disk-hygiene.yaml` in the consumer project, tracked |
 | personal | `<home>/disk-hygiene.local.yaml` in the consumer project, gitignored |
@@ -424,7 +426,7 @@ the size is a floor when `complete` is false. The recommendation then depends on
 default):
 
 | Temp directory size | Storage Sense | `recommendation` |
-|---|---|---|
+| --- | --- | --- |
 | At or above the threshold | On, temporary-files cleanup on | Run Storage Sense now (Settings > System > Storage > Storage Sense) |
 | At or above the threshold | On, temporary-files cleanup off | Turn on temporary-files cleanup and run it now |
 | At or above the threshold | Off or not detected | Enable it on a schedule; a manual run is available either way |
@@ -440,7 +442,7 @@ itself. Immediate children are admitted or withheld one `scandir` deep. Regular 
 use the same admission ladder as directories.
 
 | Never covered | Why |
-|---|---|
+| --- | --- |
 | The volume root itself | Whole-root recursive walk is refused |
 | OS-owned directory names (`Windows`, `/usr`, `Users`/`home`, …) | Per-platform directory set |
 | OS-owned file names (`pagefile.sys`, `/swapfile`, `/swap.img`, `vmlinuz*`, `.file`, …) | Per-platform file set |
