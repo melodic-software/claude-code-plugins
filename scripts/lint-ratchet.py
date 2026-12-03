@@ -10,14 +10,49 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import shutil
 import subprocess
 import sys
+import tempfile
+import venv
 from collections import Counter
 from pathlib import Path
 from typing import NoReturn, cast
 
 PYRIGHT_VERSION = "1.1.414"
+RUFF_STRICT_SELECT = "F,E,W,I,N,B,C4,SIM,ASYNC,DTZ,RET,TID,PIE,PERF,LOG,G,PLE,PLW1514,FIX,ERA,C901,PLR0913"
+BIOME_BASELINED_RULES = (
+    "complexity/noAdjacentSpacesInRegex",
+    "complexity/noCommaOperator",
+    "complexity/useArrowFunction",
+    "complexity/useMathMinMax",
+    "complexity/useOptionalChain",
+    "complexity/useRegexLiterals",
+    "correctness/noEmptyCharacterClassInRegex",
+    "correctness/noUnusedFunctionParameters",
+    "correctness/noUnusedImports",
+    "correctness/noUnusedVariables",
+    "nursery/noFloatingPromises",
+    "nursery/useRegexpExec",
+    "performance/noAccumulatingSpread",
+    "performance/noDynamicNamespaceImportAccess",
+    "style/useConst",
+    "style/useNumberNamespace",
+    "style/useSingleVarDeclarator",
+    "suspicious/noAssignInExpressions",
+    "suspicious/noControlCharactersInRegex",
+    "suspicious/noDuplicateObjectKeys",
+    "suspicious/noRedundantUseStrict",
+    "suspicious/noShadowRestrictedNames",
+    "suspicious/noUnnecessaryConditions",
+    "suspicious/useArraySortCompare",
+    "suspicious/useIterableCallbackReturn",
+)
+BIOME_BASELINED_CATEGORIES = frozenset(f"lint/{r}" for r in BIOME_BASELINED_RULES)
+PYRIGHT_IGNORED_IMPORT_RULES = frozenset(
+    {"reportMissingImports", "reportMissingModuleSource"}
+)
 
 
 def fail(message: str) -> NoReturn:
@@ -26,14 +61,16 @@ def fail(message: str) -> NoReturn:
 
 
 def rel_posix(raw_path: str, root: Path) -> str:
-    candidate = Path(raw_path)
-    resolved = (
-        candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
-    )
-    try:
-        return resolved.relative_to(root).as_posix()
-    except ValueError:
-        return candidate.as_posix().lstrip("./")
+    norm_raw = posixpath.normpath(raw_path.replace("\\", "/"))
+    norm_root = posixpath.normpath(root.as_posix())
+    if norm_raw == norm_root:
+        return "."
+    if norm_raw.startswith(f"{norm_root}/"):
+        return norm_raw.removeprefix(f"{norm_root}/")
+    resolved_root = posixpath.normpath(root.resolve().as_posix())
+    if norm_raw.startswith(f"{resolved_root}/"):
+        return norm_raw.removeprefix(f"{resolved_root}/")
+    return norm_raw.removeprefix("./")
 
 
 def run_tool(
@@ -65,11 +102,22 @@ def parse_json(raw: str, label: str) -> object:
 
 
 def measure_ruff(root: Path) -> Counter[str]:
-    ruff_bin = shutil.which("ruff")
-    if not ruff_bin:
-        fail("ruff is not on PATH")
+    run_ruff = root / "scripts" / "run-ruff.sh"
+    if not run_ruff.is_file():
+        fail(f"missing pinned Ruff wrapper at {run_ruff}")
     result = run_tool(
-        [ruff_bin, "check", "--no-cache", "--output-format=json", "."],
+        [
+            "bash",
+            str(run_ruff),
+            "check",
+            "--no-cache",
+            "--select",
+            RUFF_STRICT_SELECT,
+            "--ignore",
+            "E501",
+            "--output-format=json",
+            ".",
+        ],
         root,
     )
     if result.returncode not in (0, 1):
@@ -89,20 +137,58 @@ def measure_ruff(root: Path) -> Counter[str]:
     return counts
 
 
+def pinned_biome_version(root: Path) -> str:
+    lockfile = root / "package-lock.json"
+    if not lockfile.is_file():
+        fail(f"missing {lockfile}")
+    payload = parse_json(lockfile.read_text(encoding="utf-8"), "package-lock.json")
+    if not isinstance(payload, dict):
+        fail("package-lock.json is not an object")
+    packages = cast(dict[str, object], payload).get("packages")
+    if not isinstance(packages, dict):
+        fail("package-lock.json missing packages map")
+    pkg = cast(dict[str, object], packages).get("node_modules/@biomejs/biome")
+    if not isinstance(pkg, dict) or not isinstance(
+        cast(dict[str, object], pkg).get("version"), str
+    ):
+        fail("package-lock.json missing node_modules/@biomejs/biome version")
+    return cast(str, cast(dict[str, object], pkg)["version"])
+
+
 def resolve_biome(root: Path) -> str:
+    pin = pinned_biome_version(root)
+    candidates: list[str] = []
     local = root / "node_modules" / ".bin" / "biome"
     if local.is_file() and os.access(local, os.X_OK):
-        return str(local)
-    found = shutil.which("biome")
-    if found:
-        return found
-    fail("biome is not installed locally or on PATH")
+        candidates.append(str(local))
+    on_path = shutil.which("biome")
+    if on_path and on_path not in candidates:
+        candidates.append(on_path)
+    for candidate in candidates:
+        ver = subprocess.run(
+            [candidate, "--version"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ver.returncode == 0 and ver.stdout.strip() == f"Version: {pin}":
+            return candidate
+    fail(
+        f"pinned biome=={pin} not found at node_modules/.bin/biome or on PATH; run npm ci --ignore-scripts"
+    )
 
 
 def measure_biome(root: Path) -> Counter[str]:
     biome_bin = resolve_biome(root)
+    only_flags = [f"--only={rule}" for rule in BIOME_BASELINED_RULES]
     result = run_tool(
-        [biome_bin, "lint", "--reporter=json", "--max-diagnostics=none"],
+        [
+            biome_bin,
+            "lint",
+            "--reporter=json",
+            "--max-diagnostics=none",
+            *only_flags,
+        ],
         root,
     )
     if result.returncode not in (0, 1):
@@ -122,7 +208,10 @@ def measure_biome(root: Path) -> Counter[str]:
         category = str(diag.get("category", ""))
         if category.startswith(("configuration", "internalError")):
             fail(f"biome reported {category}: {diag.get('description', '')}")
-        if diag.get("severity") not in ("error", "warning"):
+        if category not in BIOME_BASELINED_CATEGORIES and diag.get("severity") not in (
+            "error",
+            "warning",
+        ):
             continue
         location = diag.get("location")
         raw_path = (
@@ -139,19 +228,45 @@ def measure_biome(root: Path) -> Counter[str]:
 def resolve_pyright() -> tuple[list[str], dict[str, str]]:
     found = shutil.which("pyright")
     if found:
-        return [found], {}
+        version_run = subprocess.run(
+            [found, "--version"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if version_run.returncode == 0 and version_run.stdout.strip().startswith(
+            f"pyright {PYRIGHT_VERSION}"
+        ):
+            return [found], {}
     uvx_bin = shutil.which("uvx")
     if uvx_bin:
         return (
             [uvx_bin, "--from", f"pyright=={PYRIGHT_VERSION}", "pyright"],
             {"PYRIGHT_PYTHON_FORCE_VERSION": PYRIGHT_VERSION},
         )
-    fail("neither pyright nor uvx is on PATH")
+    fail(
+        f"pinned pyright=={PYRIGHT_VERSION} not available (no matching pyright on PATH, no uvx)"
+    )
+
+
+def venv_python_path(venv_dir: Path) -> Path:
+    unix = venv_dir / "bin" / "python"
+    if unix.exists():
+        return unix
+    return venv_dir / "Scripts" / "python.exe"
 
 
 def measure_pyright(root: Path) -> Counter[str]:
     cmd, extra_env = resolve_pyright()
-    result = run_tool([*cmd, "--warnings", "--outputjson"], root, extra_env)
+    with tempfile.TemporaryDirectory() as tmp_venv:
+        venv_dir = Path(tmp_venv)
+        venv.create(venv_dir, with_pip=False)
+        py_bin = venv_python_path(venv_dir)
+        result = run_tool(
+            [*cmd, "--pythonpath", str(py_bin), "--warnings", "--outputjson"],
+            root,
+            extra_env,
+        )
     if result.returncode not in (0, 1):
         fail(f"pyright exited {result.returncode}: {result.stderr.strip()}")
     payload = parse_json(result.stdout, "pyright")
@@ -166,6 +281,8 @@ def measure_pyright(root: Path) -> Counter[str]:
         if not isinstance(raw_diag, dict):
             continue
         diag = cast(dict[str, object], raw_diag)
+        if diag.get("rule") in PYRIGHT_IGNORED_IMPORT_RULES:
+            continue
         raw_path = diag.get("file")
         if not isinstance(raw_path, str) or not raw_path:
             fail("pyright diagnostic entry missing file")

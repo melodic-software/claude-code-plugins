@@ -101,7 +101,7 @@ plugin-catalog-enablement ci-only whole-repo scanner, scripts/check-plugin-catal
 plugin-manifest-presence ci-only whole-repo scanner, scripts/check-plugin-manifest-presence.sh
 purged-em-dashes ci-only whole-repo scanner, scripts/check-purged-em-dashes.sh
 read-caller-keys ci-only whole-repo scanner, scripts/check-read-caller-keys.sh --check
-ruff-check ci-only whole-repo scanner, ruff check --no-cache --select E4,E7,E9,F,ASYNC,LOG,G --ignore F401 --output-format=github .
+ruff-check ci-only whole-repo scanner, bash scripts/run-ruff.sh check --no-cache --output-format=github .
 rules-index ci-only whole-repo scanner, bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md
 selector-live ci-only whole-repo scanner, bash scripts/affected-tests-live.sh
 silent-skips ci-only whole-repo scanner, scripts/check-silent-skips.sh

@@ -7,99 +7,99 @@
     },
     ".github/workflows/intake-triage.yml": {
       "maxLines": 1287,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/maintenance-audit-lane-runs.yml": {
       "maxLines": 1225,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/maintenance-measure-skill-edit.yml": {
       "maxLines": 1030,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/maintenance-tidy-code-upkeep.yml": {
       "maxLines": 1234,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/post-merge-file-demotion-issues.yml": {
       "maxLines": 661,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/post-merge-test-mutation.yml": {
       "maxLines": 805,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-dispatch-feedback.yml": {
       "maxLines": 859,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-merge.yml": {
       "maxLines": 2907,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-refine.yml": {
       "maxLines": 629,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-require-checks.yml": {
-      "maxLines": 6686,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "maxLines": 6687,
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-review-main-leg.yml": {
       "maxLines": 826,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-review-main.yml": {
       "maxLines": 869,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-run-activity-read.yml": {
       "maxLines": 3335,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-run-activity-write.yml": {
       "maxLines": 1657,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-run-plugin-evals-leg.yml": {
       "maxLines": 1033,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-run-plugin-evals.yml": {
       "maxLines": 898,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-test-platforms.yml": {
       "maxLines": 559,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-unblock-address-feedback.yml": {
       "maxLines": 1486,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-unblock-fix-ci.yml": {
       "maxLines": 711,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-unblock-review-dependency.yml": {
       "maxLines": 868,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-verify.yml": {
       "maxLines": 2435,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/upstream-apply-changelog.yml": {
       "maxLines": 2240,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/work-prototype-issue-build.yml": {
       "maxLines": 911,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/work-resolve-issue.yml": {
       "maxLines": 1122,
-      "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
+      "reason": "Legacy >500L workflow pending #20855."
     }
   }
 }

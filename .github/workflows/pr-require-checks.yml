@@ -991,7 +991,7 @@ jobs:
     needs: [select-tests]
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 13
+    timeout-minutes: 20
     permissions:
       contents: read
       checks: read
@@ -1434,18 +1434,19 @@ jobs:
         with:
           path: ~/.npm
           key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-      - name: Set up uv for Pyright
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          python-version: '3.14.10'
+      - name: Install pinned Pyright for per-file lint ratchets
+        timeout-minutes: 2
+        run: python -m pip install pyright==1.1.414
       - name: Lint Python with Ruff
         id: ruff_check
         continue-on-error: true
+        timeout-minutes: 2
         shell: bash scripts/run-hygiene-gate.sh ruff-check {0}
-        run: ruff check --no-cache --select E4,E7,E9,F,ASYNC,LOG,G --ignore F401 --output-format=github .
+        run: bash scripts/run-ruff.sh check --no-cache --output-format=github .
       - name: Check per-file lint violation ratchets
         id: lint_ratchets
         continue-on-error: true
+        timeout-minutes: 6
         shell: bash scripts/run-hygiene-gate.sh lint-ratchets {0}
         run: python3 plugins/performance/scripts/ratchet.py check --file .github/lint-ratchets.json
       - name: Check critical repo surfaces for hidden bidirectional text

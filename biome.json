@@ -5,26 +5,49 @@
     "rules": {
       "preset": "recommended",
       "complexity": {
-        "useArrayFind": "error"
+        "noAdjacentSpacesInRegex": "off",
+        "noCommaOperator": "off",
+        "useArrayFind": "error",
+        "useArrowFunction": "off",
+        "useMathMinMax": "off",
+        "useOptionalChain": "off",
+        "useRegexLiterals": "off"
+      },
+      "correctness": {
+        "noEmptyCharacterClassInRegex": "off",
+        "noUnusedFunctionParameters": "off",
+        "noUnusedImports": "off",
+        "noUnusedVariables": "off"
       },
       "nursery": {
-        "noFloatingPromises": "error",
+        "noFloatingPromises": "off",
         "noMisusedPromises": "error",
         "useAwaitThenable": "error",
         "useExhaustiveSwitchCases": "error",
-        "useRegexpExec": "error"
+        "useRegexpExec": "off"
+      },
+      "performance": {
+        "noAccumulatingSpread": "off",
+        "noDynamicNamespaceImportAccess": "off"
       },
       "style": {
-        "useNumberNamespace": "error",
-        "useSingleVarDeclarator": "error",
+        "useConst": "off",
+        "useNumberNamespace": "off",
+        "useSingleVarDeclarator": "off",
         "useThrowOnlyError": "error"
       },
       "suspicious": {
+        "noAssignInExpressions": "off",
         "noConsole": "off",
+        "noControlCharactersInRegex": "off",
+        "noDuplicateObjectKeys": "off",
+        "noRedundantUseStrict": "off",
+        "noShadowRestrictedNames": "off",
         "noSkippedTests": "error",
-        "noUnnecessaryConditions": "error",
-        "useArraySortCompare": "error",
-        "noTemplateCurlyInString": "off"
+        "noTemplateCurlyInString": "off",
+        "noUnnecessaryConditions": "off",
+        "useArraySortCompare": "off",
+        "useIterableCallbackReturn": "off"
       }
     }
   },
@@ -52,27 +75,15 @@
           "level": "on",
           "options": {
             "groups": [
-              [
-                ":URL:"
-              ],
+              [":URL:"],
               ":BLANK_LINE:",
-              [
-                ":NODE:",
-                ":BUN:"
-              ],
+              [":NODE:", ":BUN:"],
               ":BLANK_LINE:",
-              [
-                ":PACKAGE_WITH_PROTOCOL:",
-                ":PACKAGE:"
-              ],
+              [":PACKAGE_WITH_PROTOCOL:", ":PACKAGE:"],
               ":BLANK_LINE:",
-              [
-                ":ALIAS:"
-              ],
+              [":ALIAS:"],
               ":BLANK_LINE:",
-              [
-                ":PATH:"
-              ]
+              [":PATH:"]
             ]
           }
         }
@@ -107,6 +118,19 @@
     ]
   },
   "overrides": [
-    {"includes": ["lib/exec-bash.gates.test.mjs", "lib/exec-bash.mjs"], "linter": {"rules": {"suspicious": {"noTemplateCurlyInString": "warn"}}}}
+    {
+      "includes": ["lib/exec-bash.gates.test.mjs", "lib/exec-bash.mjs"],
+      "linter": { "rules": { "suspicious": { "noTemplateCurlyInString": "warn" } } }
+    },
+    {
+      "includes": [".github/scripts/pr-unblock/address-feedback.mjs"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noControlCharactersInRegex": "warn"
+          }
+        }
+      }
+    }
   ]
 }

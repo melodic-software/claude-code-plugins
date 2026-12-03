@@ -12,31 +12,17 @@ explicit-preview-rules = true
 select = [
   "F",
   "E", "W",
-  "I",
-  "N",
-  "B",
-  "C4",
-  "SIM",
   "ASYNC",
-  "DTZ",
-  "RET",
-  "TID",
-  "PIE",
-  "PERF",
   "LOG",
   "G",
-  "PLE",
-  "PLW1514",
   "FIX",
-  "ERA",
-  "C901",
-  "PLR0913",
 ]
 
 ignore = [
   # outside-limit: the formatter may exceed line-length, so E501 would flag formatted code:
   # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
   "E501",
+  "F401",
 ]
 
 [lint.flake8-tidy-imports]
