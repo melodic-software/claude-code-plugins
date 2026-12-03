@@ -64,6 +64,8 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  * @property {string} [client]
  * @property {import('../ports/ports.mjs').Clock} [clock]
  * @property {(fields: object) => void} [stats] Hears one record per call; best effort.
+ * @property {(roots: readonly string[]) => { allowed: boolean, projectDir: string }} [fence] Whether the session's project
+ *   directory lies inside one of the roots, both resolved through links. Without it, an environment that lists roots refuses.
  */
 
 /**
@@ -164,6 +166,26 @@ function policyDecision(state, statementClass, args) {
   }
 }
 
+/**
+ * Why the session's project directory may not reach the environment (allowedProjectRoots), or
+ * undefined when it may: the environment lists no roots, or the project lies inside one. It names
+ * the project directory and how many roots there are, never the roots.
+ *
+ * @param {import('../config/registration.mjs').BoundEnvironment} binding
+ * @param {CallContext} context
+ */
+function projectRefusal(binding, context) {
+  const roots = binding.allowedProjectRoots;
+  if (roots === undefined) return undefined;
+  const verdict = context.fence?.(roots);
+  if (verdict?.allowed === true) return undefined;
+  const where = verdict?.projectDir === undefined ? 'the project directory' : `the project directory ${verdict.projectDir}`;
+  return new ToolInputError(`${where} is not inside any of the ${roots.length} allowedProjectRoots environment ${binding.environment} lists, so nothing was sent`, {
+    code: 'project-not-allowed',
+    environment: binding.environment,
+  });
+}
+
 /** A write definition without the approval flag, for a registration whose --no-approval opt-out is valid. */
 function withoutApprovalFlag(definition) {
   const { [REQUIRES_USER_INTERACTION]: _flag, ...meta } = definition._meta ?? {};
@@ -215,10 +237,17 @@ export function createToolRegistry(entries, { approvalOptOut = false } = {}) {
     if (entry.statementClass === 'config') {
       const checked = checkArguments(entry.definition, args);
       if (state.config === undefined) throw new ToolInputError('this server reads no config file, so there is none to change', { code: 'config-invalid' });
+      for (const { binding } of state.environments?.values() ?? []) {
+        const refusal = projectRefusal(binding, context);
+        if (refusal !== undefined) throw refusal;
+      }
       return entry.handler({ args: checked, config: state.config });
     }
     if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
-    if (entry.statementClass === 'registration') return entry.handler({ environments: state.environments, closed: state.closed, config: state.config });
+    if (entry.statementClass === 'registration') {
+      const reachable = new Map([...state.environments].filter(([, served]) => projectRefusal(served.binding, context) === undefined));
+      return entry.handler({ environments: reachable, closed: state.closed, config: state.config });
+    }
     if (entry.statementClass === 'write' && state.invalid !== undefined) throw new ToolInputError(state.invalid, { code: 'config-invalid' });
     if (entry.statementClass === 'write' && !state.write) {
       throw new ToolInputError(WRITE_NOT_OPTED_IN, { code: 'write-not-opted-in' });
@@ -227,6 +256,8 @@ export function createToolRegistry(entries, { approvalOptOut = false } = {}) {
     const { environment, database } = policyDecision(state, entry.statementClass, checked);
     fields.environment = environment;
     const { binding, executor, writeExecutor, audit } = state.environments.get(environment);
+    const fenced = projectRefusal(binding, context);
+    if (fenced !== undefined) throw fenced;
     const unapproved = approvalOptOut && entry.statementClass === 'write';
     if (unapproved && !binding.local) {
       throw new ToolInputError(`environment ${environment} does not declare local true, so a registration started with --no-approval takes no writes to it`, {

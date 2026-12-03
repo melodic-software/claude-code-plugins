@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createJsonlAuditSink } from './adapters/audit/jsonl.mjs';
 import { systemClock } from './adapters/clock/system.mjs';
-import { createFileConfigSource, parseConfigBytes, projectDirOf, writeReloadState } from './adapters/config/file.mjs';
+import { createFileConfigSource, parseConfigBytes, projectDirOf, projectInsideRoots, writeReloadState } from './adapters/config/file.mjs';
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
 import { createEntraDefaultIdentity } from './adapters/identity/entra-default.mjs';
 import { createSqlLoginIdentity } from './adapters/identity/sql-login.mjs';
@@ -411,6 +411,7 @@ export async function main({
     clock,
     skills,
     stats: { record: (fields) => stats?.record(fields) },
+    fence: (roots) => projectInsideRoots(projectDir, roots),
   });
   try {
     await serveStdio(server, { input, output, redact: redactor.redact, redactValues: redactor.redactValues });

@@ -249,6 +249,31 @@ const CASES = [
     { widening: [W(`${A}/expect/engineEdition`, 'changed', 'widening-default')] },
   ],
 
+  // Project fence
+  ['allowedProjectRoots added is narrowing', base(), { ...base(), allowedProjectRoots: ['/work'] }, { narrowing: [N('/allowedProjectRoots', 'added', 'project-roots-narrowed')] }],
+  ['allowedProjectRoots removed is widening', { ...base(), allowedProjectRoots: ['/work'] }, base(), { widening: [W('/allowedProjectRoots', 'removed', 'project-roots-widened')] }],
+  ['a root dropped is narrowing', { ...base(), allowedProjectRoots: ['/work', '/play'] }, { ...base(), allowedProjectRoots: ['/work'] }, { narrowing: [N('/allowedProjectRoots', 'changed', 'project-roots-narrowed')] }],
+  ['a root added is widening', { ...base(), allowedProjectRoots: ['/work'] }, { ...base(), allowedProjectRoots: ['/work', '/play'] }, { widening: [W('/allowedProjectRoots', 'changed', 'project-roots-widened')] }],
+  ['a root replaced by another is widening', { ...base(), allowedProjectRoots: ['/work'] }, { ...base(), allowedProjectRoots: ['/play'] }, { widening: [W('/allowedProjectRoots', 'changed', 'project-roots-widened')] }],
+  [
+    "an environment's list that adds a root the top-level one lacks is widening",
+    { ...base(), allowedProjectRoots: ['/work'] },
+    alphaWith({ allowedProjectRoots: ['/work', '/play'] }, { ...base(), allowedProjectRoots: ['/work'] }),
+    { widening: [W(`${A}/allowedProjectRoots`, 'added', 'project-roots-widened')] },
+  ],
+  [
+    "an environment's list inside the top-level one is narrowing",
+    { ...base(), allowedProjectRoots: ['/work', '/play'] },
+    alphaWith({ allowedProjectRoots: ['/work'] }, { ...base(), allowedProjectRoots: ['/work', '/play'] }),
+    { narrowing: [N(`${A}/allowedProjectRoots`, 'added', 'project-roots-narrowed')] },
+  ],
+  [
+    'a top-level change every environment overrides changes nothing',
+    edited((c) => (c.environments.beta.allowedProjectRoots = ['/work']), alphaWith({ allowedProjectRoots: ['/work'] },{ ...base(), allowedProjectRoots: ['/play'] })),
+    edited((c) => (c.environments.beta.allowedProjectRoots = ['/work']), alphaWith({ allowedProjectRoots: ['/work'] }, { ...base(), allowedProjectRoots: ['/elsewhere'] })),
+    {},
+  ],
+
   // Limits
   ['environment rowCap lowered is narrowing', alphaWith({ limits: { rowCap: 500 } }), alphaWith({ limits: { rowCap: 100 } }), { narrowing: [N(`${A}/limits/rowCap`, 'changed', 'limit-lowered')] }],
   ['environment rowCap raised is widening', alphaWith({ limits: { rowCap: 500 } }), alphaWith({ limits: { rowCap: 5000 } }), { widening: [W(`${A}/limits/rowCap`, 'changed', 'limit-raised')] }],

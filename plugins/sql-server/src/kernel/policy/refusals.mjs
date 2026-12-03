@@ -6,6 +6,8 @@ export const REFUSALS = Object.freeze({
     "the config file changed since its fingerprint was read; take the current fingerprint from a result's configHeld or configInvalid note when it carries one, else from describe_environments, rebuild the change on the current file, and apply it again",
   'environment-required': 'name one of the allowed environments in the environment argument; describe_environments lists them',
   'environment-not-allowed': 'use an environment from the allow-list; reaching another takes a registration a person makes',
+  'project-not-allowed':
+    "start the session from a project directory inside one of the environment's allowedProjectRoots; changing that list is a config change a person makes",
   'environment-closed':
     'a config change closed this environment, so it refuses every call until the next server start; an /mcp reconnect serves it from the config file again, and other environments are unaffected',
   'database-required': 'name the database in the database argument; describe_environments lists what the environment allows',

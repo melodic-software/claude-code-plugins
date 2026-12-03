@@ -103,6 +103,7 @@ const RAISED = {
     source.set({ ...config, environments: { alpha: { ...config.environments.alpha, databases: ['app2'] } } });
     return createServer({ state: generations }).handle(call(1, 'query', { sql: 'SELECT 1 AS n' })).then((response) => response.result);
   },
+  'project-not-allowed': () => toolResult(stack({ environments: { alpha: { allowedProjectRoots: ['/nowhere'] } } }), 'query', { sql: 'SELECT 1 AS n' }),
   'database-required': () => toolResult(stack(), 'write', { sql: 'DELETE FROM shop_orders WHERE id = 1', expectedRows: 1 }),
   'database-not-allowed': () => toolResult(stack(), 'query', { sql: 'SELECT 1 AS n', database: 'shop_west' }),
   'write-not-opted-in': () => toolResult(stack({ write: false }), 'write', { sql: 'DELETE FROM shop_orders WHERE id = 1', expectedRows: 1, database: 'app' }),

@@ -642,3 +642,11 @@ exactly, so these rules follow it.
   either is configured, so `expect` needs at least one of the two and every rule that requires
   `expect` accepts either; the first batch checks each one given, and a missing `@@SERVERNAME` never
   matches a configured name.
+- **A project fence, `allowedProjectRoots`.** Today's server refuses a session whose project lies
+  outside listed roots, so the config may list roots at the top level and per environment (the
+  environment's list replaces the top-level one). Every call resolves the project directory and the
+  roots through links and refuses with `project-not-allowed` before connecting unless the project
+  lies inside one; a fenced environment is not listed by `describe_environments`, and `apply_config`
+  refuses while any served environment fences the project. Adding the key or dropping a root
+  narrows and applies on the next call; adding a root or removing the key widens and waits for the
+  next start (amendment D).

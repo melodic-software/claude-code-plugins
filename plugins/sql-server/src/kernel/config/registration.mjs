@@ -26,6 +26,8 @@ import { ConfigError } from './model.mjs';
  * @property {{ failureThreshold?: number, breakMs?: number, maxBreakMs?: number }} [breaker]
  * @property {{ auth: object, mode?: string, maxRows?: number, confirmAbove?: number, previewTokenLifetimeMs?: number }} [write]
  *   Present only when bound with --write.
+ * @property {readonly string[]} [allowedProjectRoots] The roots a session's project directory must lie inside: the
+ *   environment's own list, else the top-level one; absent when neither is set.
  * @property {readonly string[]} [acceptedClients] The client names a write is taken from; a heuristic.
  * @property {{ keepText: boolean, scripts?: { keepText: boolean } }} [audit] Present only when the environment sets its audit block.
  * @property {{ mode?: string, maxBytes?: number, limits?: object }} [scripts] Present only when bound with --write and set.
@@ -57,7 +59,9 @@ export function bindRegistration(config, environment, { write = false } = {}) {
     );
   }
   const defaultDatabase = entry.defaultDatabase ?? (isPattern(entry.databases[0]) ? undefined : entry.databases[0]);
+  const roots = entry.allowedProjectRoots ?? config.allowedProjectRoots;
   return Object.freeze({
+    ...(roots === undefined ? {} : { allowedProjectRoots: Object.freeze([...roots]) }),
     environment,
     server: entry.server,
     port: entry.port,

@@ -129,6 +129,31 @@ function trustServerCertificate(_before, _after, context) {
   return undefined;
 }
 
+/** The roots an environment's project fence takes: its own list, else the top-level one; undefined is no fence. */
+const projectRoots = (config, name) => config.environments[name].allowedProjectRoots ?? config.allowedProjectRoots;
+
+/**
+ * Compared on each shared environment's roots in force, as written: a root no list held before,
+ * or a fence removed, widens; otherwise a root dropped, or a fence added, narrows. A list that adds
+ * one root and drops another widens, so it waits whole.
+ *
+ * @type {DirectionRule}
+ */
+function allowedProjectRoots(_before, _after, context) {
+  const shared = sharedEnvironments(context);
+  const widens = (name) => {
+    const [before, after] = [projectRoots(context.previous, name), projectRoots(context.next, name)];
+    return before !== undefined && (after === undefined || after.some((root) => !before.includes(root)));
+  };
+  const narrows = (name) => {
+    const [before, after] = [projectRoots(context.previous, name), projectRoots(context.next, name)];
+    return after !== undefined && (before === undefined || before.some((root) => !after.includes(root)));
+  };
+  if (shared.some(widens)) return [WIDENING, 'project-roots-widened'];
+  if (shared.some(narrows)) return [NARROWING, 'project-roots-narrowed'];
+  return undefined;
+}
+
 /** @type {DirectionRule} */
 const writeMode = (_before, after) => (after === 'off' ? [NARROWING, 'write-mode-off'] : [WIDENING, 'write-mode-loosened']);
 
@@ -201,6 +226,7 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   '/audit/dir': widening('audit-moved'),
   '/stats': BY_DEFAULT,
   '/stats/dir': BY_DEFAULT,
+  '/allowedProjectRoots': allowedProjectRoots,
   '/environments': LEAVES,
   [ENVIRONMENT]: block([WIDENING, 'environment-added'], [NARROWING, 'environment-removed']),
   [`${ENVIRONMENT}/server`]: ENDPOINT,
@@ -208,6 +234,7 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   [`${ENVIRONMENT}/databases`]: databases,
   [`${ENVIRONMENT}/defaultDatabase`]: defaultDatabase,
   [`${ENVIRONMENT}/readMode`]: READ_MODE,
+  [`${ENVIRONMENT}/allowedProjectRoots`]: allowedProjectRoots,
   [`${ENVIRONMENT}/local`]: widening('local-changed'),
   [`${ENVIRONMENT}/read`]: LEAVES,
   [`${ENVIRONMENT}/read/validate`]: READ_VALIDATE,

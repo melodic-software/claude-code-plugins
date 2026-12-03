@@ -90,8 +90,10 @@ const toolError = (message, refusal) => ({
  * @param {{ monotonic: () => number }} [options.clock] Stamps each tools/call when it arrives: its budget starts there.
  * @param {SkillCatalog} [options.skills] The skill files served as skill:// resources.
  * @param {{ record: (fields: object) => void }} [options.stats] Hears one record per tools/call; best effort.
+ * @param {(roots: readonly string[]) => { allowed: boolean, projectDir: string }} [options.fence] Checks the session's
+ *   project directory against an environment's allowedProjectRoots on each call; without it, such an environment refuses.
  */
-export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock, skills = NO_SKILLS, stats }) {
+export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock, skills = NO_SKILLS, stats, fence }) {
 
   const generations = typeof state.current === 'function' ? state : undefined;
   /** The name a 2025-11-25 client gave in initialize; a 2026-07-28 request carries its own. */
@@ -176,7 +178,7 @@ export function createServer({ registry, state, serverInfo = { name: 'sql-server
         try {
           const client = modern ? clientName(meta[META_CLIENT_INFO]) : initializedClient;
           const record = stats === undefined ? undefined : (fields) => stats.record(fields);
-          const data = await registry.call(served, name, params.arguments, { signal, startedAt, client, clock, stats: record });
+          const data = await registry.call(served, name, params.arguments, { signal, startedAt, client, clock, stats: record, fence });
           return complete(toolResult(withNotes(data, notes())));
         } catch (error) {
           if (error?.cancelled === true) throw error;

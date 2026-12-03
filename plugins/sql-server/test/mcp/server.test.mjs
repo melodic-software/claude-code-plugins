@@ -864,6 +864,7 @@ describe('the refusal text', () => {
     ['environment-required', twoEnvironments(false), 'query', { sql: 'SELECT 1 AS one' }],
     ['environment-not-allowed', twoEnvironments(false), 'query', { sql: 'SELECT 1 AS one', environment: 'gamma' }],
     ['environment-closed', { ...twoEnvironments(false), closed: new Map([['gamma', 'a config reload closed it']]) }, 'query', { sql: 'SELECT 1 AS one', environment: 'gamma' }],
+    ['project-not-allowed', alphaWith((binding) => ({ ...binding, allowedProjectRoots: ['/nowhere'] })), 'query', { sql: 'SELECT 1 AS one', environment: 'alpha' }],
     ['database-required', twoEnvironments(true), 'write', { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1, environment: 'alpha' }],
     ['database-not-allowed', twoEnvironments(false), 'list_objects', { environment: 'alpha', database: 'master' }],
     ['write-not-opted-in', twoEnvironments(false), 'write', { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1, environment: 'alpha', database: 'app' }],

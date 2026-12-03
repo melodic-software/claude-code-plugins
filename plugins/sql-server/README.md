@@ -133,6 +133,7 @@ and `auditFailed: true` when the audit sink could not record that outcome.
 | `preview-token-expired` | the preview token is past its lifetime; run preview_write again |
 | `preview-token-mismatch` | a preview token is good once, for the environment, database, sql and expectedRows it was issued for; run preview_write again for this write |
 | `preview-token-required` | run preview_write with the same environment, database, sql and expectedRows, and pass the previewToken it returns; the environment's write.confirmAbove asks for one above it |
+| `project-not-allowed` | start the session from a project directory inside one of the environment's allowedProjectRoots; changing that list is a config change a person makes |
 | `refused` | the call was refused before its statement ran and changed nothing; read the message for the rule |
 | `refused-identity` | the server is not the one the environment's expect block names; check the config's server and expect |
 | `result-too-wide` | select fewer or shorter-named columns, or raise limits.maxResultChars |
@@ -756,12 +757,27 @@ The rest of an environment's keys are optional:
 | `write.previewTokenLifetimeMs` | How long a preview token stays good (default `PREVIEW_TOKEN_LIFETIME_MS`). |
 | `acceptedClients` | The client names a `write` is taken from, as each client reports its own name: a heuristic, never a control. |
 | `audit.keepText` | `true` keeps each write's statement text in its audit line beside the digest; the text can hold row values. Off by default. |
+| `allowedProjectRoots` | This environment's project fence; it replaces the top-level list for this environment (see [Project fence](#project-fence)). |
 
 The config's top level may hold `limits` with `maxPools` and `maxInFlightPerHost`, the caps across
 environments described under [The executor](#the-executor); `audit` with `dir`, the absolute path of
 an existing directory outside the project where writes are recorded, required for a write to an
-environment without `local: true`; and `stats` with `dir`, where one line per tool call goes (see
-[Writes](#writes)).
+environment without `local: true`; `stats` with `dir`, where one line per tool call goes (see
+[Writes](#writes)); and `allowedProjectRoots`, the project fence below.
+
+### Project fence
+
+`allowedProjectRoots` is a list of absolute directories, at the top level and per environment; an
+environment's own list replaces the top-level one for that environment, and with neither the
+environment is not fenced. On every tool call, before any connection, the server resolves the
+session's project directory (`CLAUDE_PROJECT_DIR`, else its working directory) and each root through
+their links, junctions and short names, and refuses the call with `project-not-allowed` unless the
+project lies inside one root. The refusal names the project directory and how many roots there are,
+never the roots. A project directory or root that does not resolve matches nothing. A fenced
+environment is left out of `describe_environments`, and `apply_config` is refused while the project
+is fenced from any environment the registration serves. On reload, adding the key or dropping a
+root applies on the next call; adding a root or removing the key waits for the next start, and a
+list that both adds and drops waits whole.
 
 `describe_environments` reports each environment's `expect`, `write.mode`, `write.maxRows`, every
 limit in force and its connection settings (`caFile` only as set or not). A credential variable that is unset, empty
