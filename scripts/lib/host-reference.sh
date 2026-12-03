@@ -75,7 +75,7 @@ host_reference::cached() {
     ms=$((10#$ms))
     at=$((10#$at))
     if ((at <= EPOCHSECONDS && EPOCHSECONDS - at < host_reference_max_age_s)); then
-      ((ms > 0)) || return 2
+      ((ms > 0)) || return 3
       echo "$ms"
       return 0
     fi

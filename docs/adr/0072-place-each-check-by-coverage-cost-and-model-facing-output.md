@@ -238,8 +238,8 @@ This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
   file is missing or over an hour old. A failed run is cached too, so the unscaled 3 s applies
   for that hour without retrying. The time spent timing it is subtracted from the hook's time,
   so it never counts against the budget. An interrupted timing caches nothing. A push from a
-  dirty tree or on Windows runs no deadline, so it only reads the cache and, with none usable,
-  warns only past the 30 s cap. A push that runs no check prints no warning.
+  dirty tree or on Windows runs no deadline, so it only reads the cache and, with no fresh
+  reference and no cached failure, warns only past the 30 s cap. A push that runs no check prints no warning.
 - **An override skips it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
   sets to its own scaled budget, sets both the warning threshold and the deadline, and no
   reference is timed.

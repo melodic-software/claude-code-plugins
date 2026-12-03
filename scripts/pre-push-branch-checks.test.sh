@@ -368,6 +368,15 @@ if [[ "$out" != *"over the"* ]]; then
 else
   fail "a dirty-tree push with no cached host reference warned against an unscaled budget: $out"
 fi
+printf '0 %s %s\n' "$(date +%s)" "$here" >"$cache"
+printf 'scratch\n' >"$f/scratch.txt"
+run_hook
+rm -f "$f/scratch.txt" "$cache"
+if [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
+  ok "a dirty-tree push after a cached reference failure keeps the unscaled 3000 ms budget and warns past it"
+else
+  fail "a dirty-tree push after a cached reference failure did not warn past 3000 ms: $out"
+fi
 topic
 printf 'scratch\n' >"$f/scripts/host-reference-scratch.txt"
 commit "$f" host-reference

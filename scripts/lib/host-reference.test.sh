@@ -53,10 +53,10 @@ STUB_FAIL=1 host_reference::cached "$cache" >/dev/null || rc=$?
 read -r first _ 2>/dev/null <"$own"
 rc2=0
 STUB_FAIL=1 host_reference::cached "$cache" >/dev/null || rc2=$?
-if ((rc == 1 && rc2 == 2)) && [[ "${first:-}" == 0 && "$(runs)" == 1 ]]; then
+if ((rc == 1 && rc2 == 3)) && [[ "${first:-}" == 0 && "$(runs)" == 1 ]]; then
   ok "a failed reference run is cached as a failure, so the next push neither runs it nor reports it again"
 else
-  fail "want rc 1 then 2, a cached 0 and one run, got rc $rc then $rc2, cache '${first:-}' and $(runs) run(s)"
+  fail "want rc 1 then 3, a cached 0 and one run, got rc $rc then $rc2, cache '${first:-}' and $(runs) run(s)"
 fi
 
 reset
