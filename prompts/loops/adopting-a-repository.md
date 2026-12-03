@@ -1,7 +1,5 @@
 # Adopting a new repository
 
-## Adopting a new repository
-
 1. Land `babysit_loop_*` keys in that repo's tracked
    `docs/conventions/source-control.yaml` on the default branch. Without this the
    merge lane runs and merges nothing.
@@ -33,3 +31,6 @@
    before this stops on its first cycle rather than starting. The plugin bundles the
    adapters; the repo only declares which one it uses.
 4. Point one worker lane and one merge lane at it, on different machines.
+5. Write a sibling filled profile (`prompts/loops/loop-lane-profile-<repo>.md`) of that repository's
+   variable values and launch notes (see [loop-lane-profile-claude-code-plugins.md](loop-lane-profile-claude-code-plugins.md))
+   rather than editing the shared templates.

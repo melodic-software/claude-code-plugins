@@ -1,7 +1,5 @@
 # Known gaps that outlive any one repository
 
-## Known gaps that outlive any one repository
-
 - **No relaunch owner.** Nothing restarts a stopped lane; a cycle-budget
   hit, crash, or harness restart writes a restart-request to a surface
   with no consumer. `/schedule` is the wrong fix. It creates cloud

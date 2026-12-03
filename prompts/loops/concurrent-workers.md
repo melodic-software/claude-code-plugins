@@ -1,7 +1,5 @@
 # Concurrent workers on one repository
 
-## Concurrent workers on one repository
-
 Two worker lanes can run on one repository. Each launch line passes its own
 `--shard`, `--ordering`, and `--instance`, plus a stop mode (`--standing` or
 `--drain`), without which a headless launch stops. Flag grammar and validation live in

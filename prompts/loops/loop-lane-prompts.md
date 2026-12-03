@@ -49,4 +49,6 @@ claude --model opus --effort high     # attended queue
 
 ### Known gaps and filled profiles
 
-[known-gaps.md](known-gaps.md), [loop-lane-profile-claude-code-plugins.md](loop-lane-profile-claude-code-plugins.md)
+[known-gaps.md](known-gaps.md), [loop-lane-profile-claude-code-plugins.md](loop-lane-profile-claude-code-plugins.md).
+Adopting a new repository: follow [adopting-a-repository.md](adopting-a-repository.md) and write a
+sibling `loop-lane-profile-<repo>.md` file rather than editing the shared templates.

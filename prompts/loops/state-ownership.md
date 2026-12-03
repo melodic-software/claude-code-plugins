@@ -1,10 +1,5 @@
 # Item state ownership
 
-Reusable templates for the three-lane topology, plus one on-demand attended
-template (3b) for the parked-decision states the standing lanes deliberately
-exclude. Fill the variables, paste a block. Nothing below is specific to one
-repository except the profile you fill in yourself.
-
 The table below names every owner of every open-item state the machinery
 produces, **including the states that carry more than one owner, and the
 states that are deliberately or currently unowned, so contention and absence

@@ -73,18 +73,4 @@ into one profile.
   reached and the `||` branch would report a **malformed** binding for a repo
   that simply has none yet, the exact repo the adoption sequence is walking.
 
-- **Is a classification source present, and how many items carry one?** This
-  count is informational: the merge partition is by rung, no rung reads a
-  `work-class:` label, and the `provenance: untrusted` hold is the one class
-  hold, per `babysit-loop`. The count tells the operator how many items carry a
-  class record and how many carry only a body trailer they can label from.
-  Count labels and trailers as **separate** figures, never their union.
-
-  Match the **canonical grammar**, not a loose substring. The vocabulary is
-  C1–C5, so `C[0-9]` also counts a stray `Work-class: C9`, and a bare
-  `work-class` label test counts an unrelated `work-class: pending`. Both
-  inflate the figures the operator reads. Anchor the trailer
-  to line start and compare labels against the four strings `gh label list`
-  actually returned. Substitute them into `VALID` below:
-
 Continue: [per-repository-profile-classification.md](per-repository-profile-classification.md).

@@ -2,7 +2,7 @@
 
 **Launch every terminal from a checkout or worktree of `{{REPO}}`.**
 attend-queue takes no repository argument and binds to its working directory;
-the `Repository:` line below documents intent, it does not target anything.
+the `Repository:` line in [attended-queue-prompt.md](attended-queue-prompt.md) documents intent, it does not target anything.
 Since the shards in [attended-queue-prompt.md](attended-queue-prompt.md) want several terminals at once and two lanes must never
 share a working directory, give each terminal its own worktree.
 

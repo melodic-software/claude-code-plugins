@@ -1,9 +1,23 @@
 # Per-repository profile: classification
 
+- **Is a classification source present, and how many items carry one?** This
+  count is informational: the merge partition is by rung, no rung reads a
+  `work-class:` label, and the `provenance: untrusted` hold is the one class
+  hold, per `babysit-loop`. The count tells the operator how many items carry a
+  class record and how many carry only a body trailer they can label from.
+  Count labels and trailers as **separate** figures, never their union.
+
+  Match the **canonical grammar**, not a loose substring. The vocabulary is
+  C1–C5, so `C[0-9]` also counts a stray `Work-class: C9`, and a bare
+  `work-class` label test counts an unrelated `work-class: pending`. Both
+  inflate the figures the operator reads. Anchor the trailer
+  to line start and compare labels against the four strings `gh label list`
+  actually returned. Substitute them into `VALID` below:
+
   <!-- spellchecker:off --><!-- `labelled` is this jq program's own function name -->
   ```bash
   gh label list --limit 200 | grep -i work-class
-  # Substitute the four strings the command in per-repository-profile-commands.md actually returned.
+  # Substitute the four strings the command above actually returned.
   VALID='["work-class: read-only","work-class: mechanical","work-class: scoped",
           "work-class: structural"]'
   LIMIT=500
@@ -53,35 +67,5 @@
   A repository that records classifications only as body trailers, or not at
   all, merges exactly as one with labels: a missing label is a missing
   record, not a hold.
-
-- **`{{RUNTIME_SURFACES}}`**: paths that look like documentation but are
-  loaded by an agent at run time. This drives classification: a change to a
-  runtime surface is never mechanical, so an under-listed value is a safety
-  hole, not a cosmetic omission. It lets a behavioral change be stamped C2
-  and merged unattended.
-
-  **Define it fail-closed: every tracked `.md` in the repository is runtime
-  until proven inert.** A forward derivation, grepping the skill bodies for
-  what they load and then treating the results as the boundary, is tempting
-  and is wrong twice over. It misses every load directive that is not a markdown link (bare
-  `Read references/shared/*.md` lines, glob directives, paths built at run
-  time), and any pattern that strips the originating file yields ambiguous
-  bare names: `context/audit.md` alone names three different runtime files
-  in this repo. A boundary that silently under-reports is worse than no
-  boundary, because it reads as coverage.
-
-  So invert it. **The whole tracked `.md` set is the boundary**; subtraction
-  is per path and needs proof:
-
-  ```bash
-  git ls-files '*.md'
-  ```
-
-  **A plugin tree is not the outer edge.** Some of the most behavioral
-  files sit outside it: `docs/conventions/source-control.yaml` supplies the merge
-  rung this very profile reads, and a root `CLAUDE.md` (or `AGENTS.md`)
-  supplies operating rules every agent loads. Start the boundary at
-  `plugins/` and an issue changing either one is ordinary documentation,
-  stamped C2 and merged unattended while it changes lane or agent behavior.
 
 Continue: [per-repository-profile-surfaces.md](per-repository-profile-surfaces.md).

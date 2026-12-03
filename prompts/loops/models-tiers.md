@@ -64,11 +64,7 @@ Two consequences of that order:
   - **Recheck:** that env-vars row stops ignoring definition and per-spawn
     `model` values.
 
-```bash
-claude --model opus --effort high     # worker lane
-claude --model opus --effort medium   # merge lane
-claude --model opus --effort high     # attended queue
-```
+Launch effort pins (`--model opus --effort high` for worker and attended queue, `medium` for merge) live in [Launch effort pins](loop-lane-prompts.md#launch-effort-pins).
 
 The frontier tier stays `opus` on every lane root until the owner decides the
 Fable rung; binding it to Fable then means `fable`, since `best` names the same

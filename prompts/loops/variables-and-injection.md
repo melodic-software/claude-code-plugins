@@ -19,7 +19,7 @@ shard, never merges).
 
 `{{TIER}}` widens discovery, fixing, threads, drafts, barriers, and
 escalation. *Standing* merge authority binds only from the target repo's
-tracked config (see [per-repository-profile-classification.md](per-repository-profile-classification.md)). The skill carries one named exception. An
+tracked config (see **Merge rung** in [per-repository-profile-commands.md](per-repository-profile-commands.md)). The skill carries one named exception. An
 invocation line typing both the `autopilot` tier keyword and the dedicated
 raise argument `--merge c3-this-run` widens that invocation's merge rung to
 C3 in an already-adopted repository. The raise cannot happen by accident

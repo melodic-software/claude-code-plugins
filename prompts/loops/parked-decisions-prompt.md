@@ -131,7 +131,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > `--limit` and computes `truncated: (length >= limit)`; a truncated count
 > is a floor, not a total. Raise the limit and re-run until it reports
 > false before treating any population as fully enumerated (the profile
-> section's counting discipline applies here verbatim).
+> classification step's counting discipline in
+> `prompts/loops/per-repository-profile-classification.md` applies here verbatim).
 >
 > **Exclusions, never mutate from this session:** attention-view rows
 > (`[escalated]`, `[intake]`, since the attended queue owns them; a
