@@ -12,6 +12,12 @@ remotes:
     configs:
       - lefthook-remote.yml
 
+pre-commit:
+  # https://github.com/evilmartians/lefthook/blob/v2.2.4/internal/run/controller/job.go
+  exclude_tags:
+    - bash-format-remote-lint
+    - markdown-format-remote-format
+
 pre-push:
   jobs:
     - name: branch-checks
