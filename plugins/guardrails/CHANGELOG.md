@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.1.3] - 2026-12-03
+
+### Fixed
+
+- The merge guard judges check runs and commit statuses with the shared check rollup rule (`check-rollup.jq`): of several runs of one check, the last-created (highest id) stands, so a lower-id queued run cannot hide a failure from `--auto`; a completed run with no conclusion now holds as pending instead of passing; a status with no state holds as pending. Its policy layers (ignored checks, the skipped-run fallback, matrix supersession, the CI Status replacement) order runs the same way, and a missing rule file leaves the merge unchecked, never ready.
+
 ## [6.1.2] - 2026-12-03
 
 ### Changed
