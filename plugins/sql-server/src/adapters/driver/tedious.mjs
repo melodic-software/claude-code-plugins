@@ -38,7 +38,7 @@ export function classifyRequestError(error) {
   const message = error?.message ?? 'the request failed';
   if (error?.code === 'ECANCEL' || error?.code === 'ABORT_ERR') return new DriverError(message, { kind: 'cancel', code: 'ECANCEL' });
   if (error?.code === 'ETIMEOUT') return new DriverError(message, { kind: 'timeout', code: 'ETIMEOUT' });
-  if (error?.code === 'ECLOSE' || error?.code === 'EINVALIDSTATE') return new DriverError(message, { kind: 'closed', code: error.code });
+  if (error?.code === 'ECLOSE' || error?.code === 'EINVALIDSTATE' || error?.code === 'ESOCKET' || UNREACHABLE_CODE.has(error?.code)) return new DriverError(message, { kind: 'closed', code: error.code });
   return new DriverError(message, { kind: 'server', number: error?.number, code: error?.code });
 }
 

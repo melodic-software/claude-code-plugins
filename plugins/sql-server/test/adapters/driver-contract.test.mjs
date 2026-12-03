@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { createFakeClock } from '../../src/adapters/clock/fake.mjs';
 import { systemClock } from '../../src/adapters/clock/system.mjs';
 import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
-import { classifyConnectError, createTediousDriver, tediousConfig } from '../../src/adapters/driver/tedious.mjs';
+import { classifyConnectError, classifyRequestError, createTediousDriver, tediousConfig } from '../../src/adapters/driver/tedious.mjs';
 import { DRIVER_CONNECTION, PORTS } from '../../src/kernel/ports/ports.mjs';
 
 const TARGET = {
@@ -118,5 +118,14 @@ describe('the tedious options', () => {
     assert.deepEqual([reset.kind, reset.transient], ['unreachable', true]);
     const login = classifyConnectError(Object.assign(new Error('Login failed'), { code: 'ELOGIN' }), 18456);
     assert.deepEqual([login.kind, login.number], ['login', 18456]);
+  });
+
+  it('a request that loses its socket after it is sent is classified closed, not a server error', () => {
+    for (const code of ['ECONNRESET', 'EPIPE', 'ESOCKET']) {
+      assert.equal(classifyRequestError(Object.assign(new Error('Connection lost - read ECONNRESET'), { code })).kind, 'closed', code);
+    }
+    const server = classifyRequestError(Object.assign(new Error("Invalid object name 't'."), { code: 'EREQUEST', number: 208 }));
+    assert.deepEqual([server.kind, server.number], ['server', 208]);
+    assert.equal(classifyRequestError(Object.assign(new Error('Timeout'), { code: 'ETIMEOUT' })).kind, 'timeout');
   });
 });
