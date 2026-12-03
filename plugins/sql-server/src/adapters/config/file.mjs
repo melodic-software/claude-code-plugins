@@ -28,5 +28,11 @@ export function loadConfig(configPath, { projectDir = process.cwd() } = {}) {
       `--config ${configPath} is inside the project directory, which the agent can write; keep the config outside it`,
     );
   }
-  return parseConfig(parseConfigText(readFileSync(file, 'utf8'), `--config ${configPath}`));
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    throw new ConfigError(`cannot read --config ${configPath}: ${error.code ?? error.message}`);
+  }
+  return parseConfig(parseConfigText(text, `--config ${configPath}`));
 }
