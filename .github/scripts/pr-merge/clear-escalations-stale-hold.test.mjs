@@ -593,4 +593,48 @@ test("a fix that renames the held file still matches the held finding's previous
     }),
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
+
+  const blockRemoved = "@@ -10,5 +10,5 @@ def f():\n-    stmt_one(alpha)\n-    stmt_two(beta)\n-    run(user_input)\n+    helper()\n     c = 3\n     d = 4";
+  const movedSlightlyTweaked = "@@ -1,3 +1,5 @@\n+def moved_helper():\n+    stmt_one(alpha)\n+    stmt_two(gamma)\n+    run(user_input)\n";
+  await assertKept(
+    world({
+      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/helper.py", { status: "modified" })],
+      heldCompare: {
+        ...baseHeldCompare(),
+        files: [
+          { filename: "plugins/x/y.py", status: "modified", patch: blockRemoved },
+          { filename: "plugins/x/helper.py", status: "modified", patch: movedSlightlyTweaked },
+        ],
+      },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const movedWithinSameFile = `${rewritePatch}\n@@ -40,2 +40,5 @@ def moved_within():\n     x = 1\n+    run(user_input)\n     y = 2`;
+  await assertKept(
+    world({
+      heldCompare: {
+        ...baseHeldCompare(),
+        files: [{ filename: "plugins/x/y.py", status: "modified", patch: movedWithinSameFile }],
+      },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const withTestFile = world({
+    fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/test_y.py", { status: "added" })],
+    heldCompare: {
+      ...baseHeldCompare(),
+      files: [
+        { filename: "plugins/x/y.py", status: "modified", patch: FIX_PATCH },
+        { filename: "plugins/x/test_y.py", status: "added", patch: "@@ -0,0 +1,2 @@\n+def test_blocks():\n+    assert_rejected('run(user_input)')" },
+      ],
+    },
+  });
+  const testClear = await run(withTestFile);
+  assert.equal(testClear.code, 0);
+  assert.deepEqual(
+    withTestFile.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
 });

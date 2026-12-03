@@ -779,10 +779,13 @@ async function commitFiles(github, repo, sha) {
   return null;
 }
 
+const isSignificantLine = (text) => text.length >= 8 && !/^(\/\/|#|\/\*|\*|\*\/|[{}()[\],;]+)$/.test(text);
+
 function scanPatch(patch, [first, last]) {
   let old = 0;
   let touched = false;
   const removed = [];
+  const addedOutside = new Set();
   for (const line of String(patch).split("\n")) {
     const hunk = /^@@ -(\d+)/.exec(line);
     if (hunk !== null) {
@@ -791,20 +794,23 @@ function scanPatch(patch, [first, last]) {
       if (old >= first && old <= last) {
         touched = true;
         const text = line.slice(1).trim();
-        if (text !== "") {
+        if (isSignificantLine(text)) {
           removed.push(text);
         }
       }
       old += 1;
-    } else if (line.startsWith("+")) {
+    } else if (line.startsWith("+") && !line.startsWith("+++ ")) {
+      const text = line.slice(1).trim();
       if (old >= first && old - 1 <= last) {
         touched = true;
+      } else if (isSignificantLine(text)) {
+        addedOutside.add(text);
       }
     } else if (!line.startsWith("\\")) {
       old += 1;
     }
   }
-  return { touched, removed };
+  return { touched, removed, addedOutside };
 }
 
 export const patchTouches = (patch, range) => scanPatch(patch, range).touched;
@@ -814,7 +820,7 @@ function addedLineSet(patch) {
   for (const line of String(patch).split("\n")) {
     if (line.startsWith("+") && !line.startsWith("+++ ")) {
       const text = line.slice(1).trim();
-      if (text !== "") {
+      if (isSignificantLine(text)) {
         lines.add(text);
       }
     }
@@ -822,7 +828,8 @@ function addedLineSet(patch) {
   return lines;
 }
 
-const MOVED_STATUSES = new Set(["added", "copied", "renamed"]);
+const MOVED_STATUSES = new Set(["added", "copied", "renamed", "modified"]);
+const isTestPath = (path) => /(?:^|\/)(?:__tests__\/|tests?\/|[^/]+\.(?:test|spec)\.[^/]+$)|(?:^|\/)test_[^/]+$/i.test(String(path ?? ""));
 
 async function heldCauseUnchanged({ github, repo, base, head, threads }, held, critical) {
   const since = await compareCommits(github, repo, held, head);
@@ -880,16 +887,23 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     }
     return findFile(await ensureDiff(), filename)?.patch;
   };
-  const movedElsewhere = async (filename, removed) => {
+  const movedElsewhere = async (filename, removed, addedOutside) => {
     if (removed.length === 0) {
       return false;
+    }
+    const needed = Math.ceil(removed.length / 2);
+    if (removed.filter((line) => addedOutside.has(line)).length >= needed) {
+      return true;
     }
     const baseFiles = since.files.length >= COMPARE_FILES ? await ensureDiff() : since.files;
     if (baseFiles === null) {
       return true;
     }
     for (const file of baseFiles) {
-      if (!MOVED_STATUSES.has(file?.status) || file?.filename === filename) {
+      if (file?.filename === filename || isTestPath(file?.filename)) {
+        continue;
+      }
+      if (file?.status !== undefined && !MOVED_STATUSES.has(file.status)) {
         continue;
       }
       if (file?.status === "copied" && file?.previous_filename === filename) {
@@ -905,7 +919,7 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
       }
       if (typeof otherPatch === "string") {
         const added = addedLineSet(otherPatch);
-        if (removed.every((line) => added.has(line))) {
+        if (removed.filter((line) => added.has(line)).length >= needed) {
           return true;
         }
       }
@@ -926,8 +940,8 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
       if (thread.lines === null || typeof patch !== "string") {
         return `the lines of ${thread.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
       }
-      const { touched, removed } = scanPatch(patch, thread.lines);
-      if (!touched || (await movedElsewhere(thread.path, removed))) {
+      const { touched, removed, addedOutside } = scanPatch(patch, thread.lines);
+      if (!touched || (await movedElsewhere(thread.path, removed, addedOutside))) {
         return `the lines of ${thread.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
       }
     }
