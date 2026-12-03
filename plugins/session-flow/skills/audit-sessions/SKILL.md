@@ -97,8 +97,7 @@ Exit 2 means what Step 2 says, or that the publish redactor failed closed and no
   files are loaded either way.
 - Get the path with `pwd -W 2>/dev/null || pwd` as a Bash call of its own, and look for score
   files only with Glob or Read on literal paths under `D/scores/` (not found means no history),
-  never `ls`, `cd` or another shell probe of `D`; the projects-directory lookup above is a Glob
-  too, never a shell probe.
+  never `ls`, `cd` or another shell probe of `D`.
 - **Lane score history** (read by `trends`): `D/scores/lanes/<lane>.md`, one file per CI lane,
   that `/session-flow:retro ci-runs` appends to.
 - **Uninstall can delete the store.** Say so before the first collect on a machine: the store is the
