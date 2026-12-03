@@ -779,27 +779,50 @@ async function commitFiles(github, repo, sha) {
   return null;
 }
 
-export function patchTouches(patch, [first, last]) {
+function scanPatch(patch, [first, last]) {
   let old = 0;
+  let touched = false;
+  const removed = [];
   for (const line of String(patch).split("\n")) {
     const hunk = /^@@ -(\d+)/.exec(line);
     if (hunk !== null) {
       old = Number(hunk[1]);
     } else if (line.startsWith("-")) {
       if (old >= first && old <= last) {
-        return true;
+        touched = true;
+        const text = line.slice(1).trim();
+        if (text !== "") {
+          removed.push(text);
+        }
       }
       old += 1;
     } else if (line.startsWith("+")) {
       if (old >= first && old - 1 <= last) {
-        return true;
+        touched = true;
       }
     } else if (!line.startsWith("\\")) {
       old += 1;
     }
   }
-  return false;
+  return { touched, removed };
 }
+
+export const patchTouches = (patch, range) => scanPatch(patch, range).touched;
+
+function addedLineSet(patch) {
+  const lines = new Set();
+  for (const line of String(patch).split("\n")) {
+    if (line.startsWith("+") && !line.startsWith("+++ ")) {
+      const text = line.slice(1).trim();
+      if (text !== "") {
+        lines.add(text);
+      }
+    }
+  }
+  return lines;
+}
+
+const MOVED_STATUSES = new Set(["added", "copied", "renamed"]);
 
 async function heldCauseUnchanged({ github, repo, base, head, threads }, held, critical) {
   const since = await compareCommits(github, repo, held, head);
@@ -836,6 +859,14 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     }
   }
   let diff;
+  const ensureDiff = async () => {
+    if (diff === undefined) {
+      const text = await github("GET", `/repos/${repo}/compare/${held}...${head}`, undefined, { Accept: DIFF }).catch(() => null);
+      const parsed = diffFiles(text);
+      diff = parsed !== null && diffCovers(since, parsed) ? parsed : null;
+    }
+    return diff;
+  };
   const findFile = (files, filename) =>
     files?.find((file) => file?.status === "renamed" && file?.previous_filename === filename) ??
     files?.find((file) => file?.filename === filename && file?.status !== "renamed" && file?.status !== "copied" && file?.status !== "added");
@@ -847,12 +878,39 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     if (listed === undefined && since.files.length < COMPARE_FILES) {
       return undefined;
     }
-    if (diff === undefined) {
-      const text = await github("GET", `/repos/${repo}/compare/${held}...${head}`, undefined, { Accept: DIFF }).catch(() => null);
-      const parsed = diffFiles(text);
-      diff = parsed !== null && diffCovers(since, parsed) ? parsed : null;
+    return findFile(await ensureDiff(), filename)?.patch;
+  };
+  const movedElsewhere = async (filename, removed) => {
+    if (removed.length === 0) {
+      return false;
     }
-    return findFile(diff, filename)?.patch;
+    const baseFiles = since.files.length >= COMPARE_FILES ? await ensureDiff() : since.files;
+    if (baseFiles === null) {
+      return true;
+    }
+    for (const file of baseFiles) {
+      if (!MOVED_STATUSES.has(file?.status) || file?.filename === filename) {
+        continue;
+      }
+      if (file?.status === "copied" && file?.previous_filename === filename) {
+        return true;
+      }
+      let otherPatch = file?.patch;
+      if (typeof otherPatch !== "string") {
+        const wholeDiff = await ensureDiff();
+        if (wholeDiff === null) {
+          return true;
+        }
+        otherPatch = wholeDiff.find((entry) => entry?.filename === file?.filename)?.patch;
+      }
+      if (typeof otherPatch === "string") {
+        const added = addedLineSet(otherPatch);
+        if (removed.every((line) => added.has(line))) {
+          return true;
+        }
+      }
+    }
+    return false;
   };
   for (const { lane } of holds) {
     const findings = threads.filter((thread) => thread.lane === lane && thread.commit === held && thread.severity.includes("CRITICAL"));
@@ -865,7 +923,11 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     }
     for (const thread of findings) {
       const patch = await patchOf(thread.path);
-      if (thread.lines === null || typeof patch !== "string" || !patchTouches(patch, thread.lines)) {
+      if (thread.lines === null || typeof patch !== "string") {
+        return `the lines of ${thread.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
+      }
+      const { touched, removed } = scanPatch(patch, thread.lines);
+      if (!touched || (await movedElsewhere(thread.path, removed))) {
         return `the lines of ${thread.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
       }
     }

@@ -572,4 +572,25 @@ test("a fix that renames the held file still matches the held finding's previous
     }),
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
+
+  const rewritePatch = "@@ -10,5 +10,5 @@ def f():\n     a = 1\n     b = 2\n-    run(user_input)\n+    helper()\n     c = 3\n     d = 4";
+  const movedAsAddedPatch = "@@ -0,0 +1,5 @@\n+def f():\n+    a = 1\n+    b = 2\n+    run(user_input)\n+    c = 3";
+  await assertKept(
+    world({
+      fixFiles: [
+        commitFile("plugins/x/y.py", { status: "modified" }),
+        commitFile("plugins/x/z.py", { status: "added" }),
+        commitFile("plugins/x/w.py", { status: "removed" }),
+      ],
+      heldCompare: {
+        ...baseHeldCompare(),
+        files: [
+          { filename: "plugins/x/y.py", status: "modified", patch: rewritePatch },
+          { filename: "plugins/x/z.py", status: "added", patch: movedAsAddedPatch },
+          { filename: "plugins/x/w.py", status: "removed" },
+        ],
+      },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
 });
