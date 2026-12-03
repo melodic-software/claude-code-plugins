@@ -36,6 +36,27 @@ test("dependency-staleness exits 0 with status=gap when no manifests, runtimes, 
   }
 });
 
+test("dependency-staleness contract: valid candidate-handoff/v1, read-only, and completes in < 5s", () => {
+  const fx = createFixtureDir("dep-stale-contract-");
+  try {
+    fx.write(".nvmrc", "18\n");
+    fx.write("package.json", JSON.stringify({ name: "contract-app", dependencies: { floatingPkg: "latest" } }));
+    const before = snapshotTree(fx.dir);
+    const startedMs = performance.now();
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    const elapsedMs = performance.now() - startedMs;
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+
+    assertValidCandidateHandoff(env);
+    assert.ok(env.candidates.length > 0, "fixture must yield candidates so schema validation covers them");
+    assert.equal(snapshotTree(fx.dir), before, "must be strictly read-only");
+    assert.ok(elapsedMs < 5000, `dependency-staleness CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`);
+  } finally {
+    fx.cleanup();
+  }
+});
+
 test("dependency-staleness emits zero noise for minor/patch version differences and current runtimes", () => {
   const fx = createFixtureDir("dep-stale-clean-");
   try {
