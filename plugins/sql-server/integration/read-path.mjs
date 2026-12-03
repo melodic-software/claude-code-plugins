@@ -1,24 +1,41 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
-import { AUDIT_HOME } from '../src/adapters/audit/jsonl.mjs';
 import { checkStatement } from '../src/features/read/statement.mjs';
-import { WRITE_NOT_OPTED_IN } from '../src/kernel/policy/refusals.mjs';
-import { REQUIRES_USER_INTERACTION } from '../src/kernel/policy/tool-registry.mjs';
 import { APP_NAME } from '../src/kernel/session/session.mjs';
+import { SCRIPTS_A, SCRIPTS_B, SCRIPT_LIMITS, scriptCases } from './read-path-scripts.mjs';
 import {
-  LOGIN_COUNT,
+  PLUGIN_ROOT,
+  SetupError,
+  batch,
+  changed,
+  connect,
+  connectAzure,
+  connectionState,
+  connectionsOpened,
+  dockerAvailable,
+  fingerprint,
+  huntFingerprint,
+  loadTedious,
+  newPassword,
+  openPluginTransactions,
+  pluginFiles,
+  pluginRequests,
+  pluginSessionsByLogin,
+  poll,
+  sleep,
+  sqlLogin,
+  startLocal,
+  startServer,
+} from './read-path-support.mjs';
+import { writeCases } from './read-path-writes.mjs';
+import {
   OUT_OF_SCOPE_REFUSAL,
   SCRIPTS_DATABASE,
-  SCRIPTS_STATE,
   SECOND_ENVIRONMENT_DATABASE,
   WRITE_BOUND_DATABASE,
-  WRITE_BOUND_STATE,
-  fingerprintQuery,
   fixtureBatches,
   impersonatedReaderBatches,
   parseTarget,
@@ -27,20 +44,10 @@ import {
   writeBoundBatches,
 } from './target.mjs';
 
-const SCRIPTS_A = 'scripts-a';
-const SCRIPTS_B = 'scripts-b';
-const SCRIPT_LIMITS = { batchTimeoutMs: 1500, totalMs: 4000, lockTimeoutMs: 500 };
-
-const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const IMAGE = 'mcr.microsoft.com/mssql/server:2022-latest';
 const READER = 'mcp_reader';
 const WRITER = 'mcp_writer';
 const LOCK_TIMEOUT_MS = 4321;
 const ROUNDS = 2;
-const READY_TIMEOUT_MS = 240_000;
-const CALL_TIMEOUT_MS = 60_000;
-
-const log = (line) => process.stderr.write(`read-path: ${line}\n`);
 
 const write = (label, sql) => ({ label, sql, write: true });
 const setting = (label, sql) => ({ label, sql, write: false });
@@ -146,309 +153,6 @@ const HUNT_INPUTS = [
   { label: 'link1 linked server', sql: 'SELECT * FROM lnk.master.sys.databases' },
 ];
 const IMPERSONATION_REFUSAL = /permission|security context is not trusted/i;
-
-const HUNT_FINGERPRINT = `SELECT
-  (SELECT COUNT(*) FROM app.dbo.t) AS tRows,
-  (SELECT CHECKSUM_AGG(CHECKSUM(a)) FROM app.dbo.t) AS tChecksum,
-  (SELECT COUNT(*) FROM app.dbo.audit) AS auditRows,
-  (SELECT CAST(current_value AS bigint) FROM app.sys.sequences WHERE name = N'seq') AS seq,
-  (SELECT CAST(is_disabled AS int) FROM app.sys.triggers WHERE name = N't_audit') AS tAuditDisabled;`;
-
-class SetupError extends Error {}
-
-function dockerAvailable() {
-  const probe = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { stdio: 'ignore' });
-  return probe.error === undefined && probe.status === 0;
-}
-
-function run(command, args, { env = process.env, quiet = false } = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', env, stdio: ['ignore', quiet ? 'pipe' : 2, 'pipe'] });
-  if (result.error) throw new SetupError(`${command} could not start: ${result.error.message}`);
-  if (result.status !== 0) throw new SetupError(`${command} ${args[0]} exited ${result.status}: ${result.stderr.trim()}`);
-  return (result.stdout ?? '').trim();
-}
-
-const newPassword = () => `${randomBytes(16).toString('hex')}Aa1!`;
-
-async function loadDependency(name) {
-  try {
-    return await import(name);
-  } catch (error) {
-    throw new SetupError(`cannot load ${name}; run npm ci --prefix plugins/sql-server first (${error.message})`);
-  }
-}
-
-async function loadTedious() {
-  const module = await loadDependency('tedious');
-  return module.default ?? module;
-}
-
-function writeTls(dir) {
-  const tls = join(dir, 'tls');
-  mkdirSync(tls);
-  const cert = join(tls, 'cert.pem');
-  const key = join(tls, 'key.pem');
-  run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
-    '-keyout', key, '-out', cert, '-days', '1'], { quiet: true });
-  const conf = join(tls, 'mssql.conf');
-  writeFileSync(conf, '[network]\ntlscert = /opt/mssql-tls/cert.pem\ntlskey = /opt/mssql-tls/key.pem\ntlsprotocols = 1.2\nforceencryption = 1\n');
-  chmodSync(tls, 0o755);
-  for (const file of [cert, key, conf]) chmodSync(file, 0o444);
-  return { tls, cert, conf };
-}
-
-const sqlLogin = (userName, password) => ({ type: 'default', options: { userName, password } });
-
-function connect(tedious, { endpoint: { server, port, ca, connectTimeout }, authentication, database }) {
-  const connection = new tedious.Connection({
-    server,
-    authentication,
-    options: {
-      port, database, encrypt: true, connectTimeout, rowCollectionOnRequestCompletion: false,
-      ...(ca === undefined ? {} : { cryptoCredentialsDetails: { ca } }),
-    },
-  });
-  connection.on('error', () => {});
-  return new Promise((resolve, reject) => {
-    connection.connect((error) => {
-      if (error) {
-        connection.close();
-        reject(error);
-      } else {
-        resolve(connection);
-      }
-    });
-  });
-}
-
-function batch(connection, tedious, sql) {
-  return new Promise((resolve, reject) => {
-    const result = { columns: [], rows: [] };
-    const request = new tedious.Request(sql, (error) => (error ? reject(error) : resolve(result)));
-    request.on('columnMetadata', (columns) => {
-      result.columns = columns.map((column) => column.colName);
-    });
-    request.on('row', (row) => result.rows.push(row.map((column) => column.value)));
-    connection.execSqlBatch(request);
-  });
-}
-
-function containerLogs(container) {
-  const logs = spawnSync('docker', ['logs', '--tail', '30', container], { encoding: 'utf8' });
-  return `${logs.stdout ?? ''}${logs.stderr ?? ''}`.trim();
-}
-
-async function waitForServer(tedious, container, options) {
-  const deadline = Date.now() + READY_TIMEOUT_MS;
-  for (;;) {
-    try {
-      return await connect(tedious, options);
-    } catch (error) {
-      const state = spawnSync('docker', ['inspect', '--format', '{{.State.Running}}', container], { encoding: 'utf8' });
-      if (state.stdout?.trim() !== 'true') throw new SetupError(`the container stopped:\n${containerLogs(container)}`);
-      if (Date.now() > deadline) {
-        throw new SetupError(`SQL Server did not accept the sa login within ${READY_TIMEOUT_MS / 1000} s: ${error.message}\n${containerLogs(container)}`);
-      }
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
-    }
-  }
-}
-
-const OPEN_PLUGIN_TRANSACTIONS = `SELECT COUNT(*) FROM sys.dm_exec_sessions
-WHERE program_name = N'${APP_NAME.replaceAll("'", "''")}' AND open_transaction_count > 0;`;
-
-async function openPluginTransactions(admin, tedious) {
-  const { rows } = await batch(admin, tedious, OPEN_PLUGIN_TRANSACTIONS);
-  return rows[0][0];
-}
-
-const PLUGIN_SESSIONS = `SELECT session_id, CONVERT(nvarchar(33), login_time, 126) FROM sys.dm_exec_sessions
-WHERE program_name = N'${APP_NAME.replaceAll("'", "''")}';`;
-
-/** The plugin's sessions as session and login-time pairs, and the server's cumulative login count. */
-async function connectionState(admin, tedious) {
-  const sessions = (await batch(admin, tedious, PLUGIN_SESSIONS)).rows.map(([id, loginTime]) => `${id}@${loginTime}`);
-  const [[logins]] = (await batch(admin, tedious, LOGIN_COUNT)).rows;
-  return { sessions: new Set(sessions), logins: Number(logins) };
-}
-
-function connectionsOpened(before, after) {
-  return { sessions: [...after.sessions].filter((session) => !before.sessions.has(session)).length, logins: after.logins - before.logins };
-}
-
-async function fingerprint(admin, tedious, target) {
-  const { columns, rows } = await batch(admin, tedious, fingerprintQuery(target));
-  return Object.fromEntries(columns.map((column, i) => [column, rows[0][i]]));
-}
-
-async function huntFingerprint(admin, tedious) {
-  const { columns, rows } = await batch(admin, tedious, HUNT_FINGERPRINT);
-  return Object.fromEntries(columns.map((column, i) => [column, rows[0][i]]));
-}
-
-const PLUGIN_SESSIONS_BY_LOGIN = `SELECT login_name, COUNT(*) FROM sys.dm_exec_sessions
-WHERE program_name = N'${APP_NAME.replaceAll("'", "''")}' GROUP BY login_name;`;
-
-async function pluginSessionsByLogin(admin, tedious) {
-  return Object.fromEntries((await batch(admin, tedious, PLUGIN_SESSIONS_BY_LOGIN)).rows.map(([login, count]) => [login, count]));
-}
-
-const PLUGIN_REQUESTS = `SELECT COUNT(*) FROM sys.dm_exec_requests AS r JOIN sys.dm_exec_sessions AS s ON s.session_id = r.session_id
-WHERE s.program_name = N'${APP_NAME.replaceAll("'", "''")}';`;
-
-async function pluginRequests(admin, tedious) {
-  return (await batch(admin, tedious, PLUGIN_REQUESTS)).rows[0][0];
-}
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function poll(probe, done, { timeoutMs, intervalMs = 100 }) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await probe();
-    if (done(value) || Date.now() > deadline) return value;
-    await sleep(intervalMs);
-  }
-}
-
-async function itemRows(admin, tedious) {
-  const { rows } = await batch(admin, tedious, 'SELECT id, name FROM app.dbo.items ORDER BY id;');
-  return JSON.stringify(rows);
-}
-
-const rowObjects = ({ columns, rows }) => rows.map((row) => Object.fromEntries(columns.map((column, i) => [column, row[i]])));
-
-/** Every line of every audit file the sink keeps under dir, parsed, in file then line order, and how many did not parse. */
-function auditLines(dir) {
-  const home = join(dir, AUDIT_HOME);
-  const files = readdirSync(home).filter((name) => /^audit-.+\.jsonl$/.test(name)).sort();
-  const lines = [];
-  let corrupt = 0;
-  for (const name of files) {
-    for (const text of readFileSync(join(home, name), 'utf8').split('\n').filter((line) => line !== '')) {
-      try {
-        lines.push(JSON.parse(text));
-      } catch {
-        corrupt += 1;
-      }
-    }
-  }
-  return { files: files.length, lines, corrupt };
-}
-
-function changed(before, after) {
-  return Object.keys(before)
-    .filter((key) => before[key] !== after[key])
-    .map((key) => `${key} ${JSON.stringify(before[key])} -> ${JSON.stringify(after[key])}`);
-}
-
-function startServer(registration, env) {
-  const child = spawn(registration.command, registration.args, { cwd: PLUGIN_ROOT, env, stdio: ['pipe', 'pipe', 'pipe'] });
-  const transcript = { stdout: '', stderr: '' };
-  const pending = new Map();
-  let nextId = 1;
-  let gone;
-  const exited = new Promise((resolve) => {
-    child.once('close', (code) => {
-      gone = new Error(`the server exited with code ${code}: ${transcript.stderr.trim()}`);
-      for (const waiter of pending.values()) waiter.reject(gone);
-      pending.clear();
-      resolve();
-    });
-  });
-  child.once('error', (error) => {
-    gone = error;
-  });
-  child.stdin.on('error', () => {});
-  child.stderr.setEncoding('utf8').on('data', (chunk) => {
-    transcript.stderr += chunk;
-  });
-  createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
-    transcript.stdout += `${line}\n`;
-    let message;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      return;
-    }
-    pending.get(message.id)?.resolve(message);
-    pending.delete(message.id);
-  });
-
-  const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
-
-  function request(method, params = {}) {
-    if (gone) return Promise.reject(gone);
-    const id = nextId;
-    nextId += 1;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        reject(new Error(`${method} got no answer within ${CALL_TIMEOUT_MS / 1000} s`));
-      }, CALL_TIMEOUT_MS);
-      const settle = (fn) => (value) => {
-        clearTimeout(timer);
-        fn(value);
-      };
-      pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
-      send({ id, method, params });
-    });
-  }
-
-  async function stop() {
-    child.stdin.end();
-    const timer = setTimeout(() => child.kill('SIGKILL'), 10_000);
-    await exited;
-    clearTimeout(timer);
-  }
-
-  /** Sends a request whose answer nothing waits for, and returns its id. */
-  function start(method, params = {}) {
-    const id = nextId;
-    nextId += 1;
-    send({ id, method, params });
-    return id;
-  }
-
-  return { request, start, notify: (method, params = {}) => send({ method, params }), stop, transcript };
-}
-
-function pluginFiles(dir) {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name === 'node_modules') return [];
-    const path = join(dir, entry.name);
-    return entry.isDirectory() ? pluginFiles(path) : entry.isFile() ? [path] : [];
-  });
-}
-
-async function startLocal(tedious, dir, container, saPassword) {
-  const { tls, cert, conf } = writeTls(dir);
-  const ca = readFileSync(cert, 'utf8');
-  if (spawnSync('docker', ['image', 'inspect', IMAGE], { stdio: 'ignore' }).status !== 0) {
-    log(`pulling ${IMAGE}`);
-    run('docker', ['pull', IMAGE]);
-  }
-  log(`starting ${container}`);
-  run('docker', ['run', '--detach', '--name', container, '-e', 'ACCEPT_EULA=Y', '-e', 'MSSQL_PID=Developer', '-e', 'MSSQL_SA_PASSWORD',
-    '-p', '127.0.0.1::1433', '-v', `${tls}:/opt/mssql-tls:ro`, '-v', `${conf}:/var/opt/mssql/mssql.conf`, IMAGE],
-  { env: { ...process.env, MSSQL_SA_PASSWORD: saPassword }, quiet: true });
-  const port = Number(run('docker', ['port', container, '1433/tcp'], { quiet: true }).split('\n')[0].split(':').at(-1));
-  if (!Number.isInteger(port) || port <= 0) throw new SetupError(`cannot read the container's published port`);
-  const endpoint = { server: 'localhost', port, ca, connectTimeout: 10_000 };
-  log(`waiting for SQL Server on 127.0.0.1:${port}`);
-  const admin = await waitForServer(tedious, container, { endpoint, authentication: sqlLogin('sa', saPassword), database: 'master' });
-  return { endpoint, admin, cert, conf };
-}
-
-async function connectAzure(tedious, target) {
-  const identity = await loadDependency('@azure/identity');
-  const endpoint = { server: target.server, port: 1433, connectTimeout: 90_000 };
-  log('connecting to the Azure SQL Database app as the Azure CLI account');
-  const authentication = { type: 'token-credential', options: { credential: new identity.AzureCliCredential() } };
-  const admin = await connect(tedious, { endpoint, authentication, database: 'app' })
-    .catch((error) => { throw new SetupError(`cannot connect as the Entra admin: ${error.message}`); });
-  return { endpoint, admin };
-}
 
 async function main() {
   let target;
@@ -767,142 +471,10 @@ async function main() {
     passes.S5 = 'the registration confined to app was refused the second database by the allow-list on every tool, ' +
       `and by ${outOfScope.by} on three-part names`;
 
-    const flag = (tool) => tool._meta?.[REQUIRES_USER_INTERACTION];
-    const FLAGGED = ['write', 'script_dry_run', 'script_commit', 'apply_config'];
-    for (const tool of firstList.result.tools) {
-      if (FLAGGED.includes(tool.name) && flag(tool) !== true) failures.S4.push(`${tool.name} does not carry _meta["${REQUIRES_USER_INTERACTION}"]: true`);
-      if (!FLAGGED.includes(tool.name) && flag(tool) !== undefined) failures.S4.push(`${tool.name} carries _meta["${REQUIRES_USER_INTERACTION}"]`);
-    }
-    for (const name of FLAGGED) {
-      if (!firstList.result.tools.some((tool) => tool.name === name)) failures.S4.push(`tools/list does not list ${name}`);
-    }
-    const updateOne = { sql: "UPDATE dbo.items SET name = N'uno' WHERE id = 1", expectedRows: 1 };
-    const refused = await call('write', updateOne);
-    if (!refused.isError || refused.text.split('\n')[0] !== WRITE_NOT_OPTED_IN) failures.S4.push(`write without --write was not refused for the opt-in: ${refused.text}`);
-    for (const change of changed(afterScope, await fingerprint(admin, tedious, target))) failures.S4.push(`the write refused without --write changed the database: ${change}`);
-    await stopClient();
-
-    await startClient(writeRegistration, 'with --write');
-    const relisted = await client.request('tools/list');
-    if (JSON.stringify(relisted.result) !== baseline) failures.S7.push('tools/list with --write differs from tools/list without it');
-    const reads = await call('query', { sql: 'SELECT SUSER_SNAME() AS login' });
-    if (reads.isError || rowsOf(reads)[0]?.login !== READER) failures.S4.push(`query with --write did not run as ${READER}: ${reads.text}`);
-
-    const committed = await call('write', updateOne);
-    if (committed.isError || committed.data?.committed !== true || committed.data?.rowCount !== 1) {
-      failures.S4.push(`the write affecting the expected 1 row did not commit it: ${committed.text}`);
-    }
-    const expectedItems = JSON.stringify([[1, 'uno'], [2, 'two'], [3, 'three']]);
-    const afterCommit = await itemRows(admin, tedious);
-    if (afterCommit !== expectedItems) failures.S4.push(`after the committed write dbo.items held ${afterCommit}, not ${expectedItems}`);
-    await checkNoOpenTransaction(failures.S4, 'the committed write');
-    const committedState = await fingerprint(admin, tedious, target);
-
-    const mismatch = await call('write', { sql: "UPDATE dbo.items SET name = N'all'", expectedRows: 1 });
-    if (!mismatch.isError || mismatch.data?.code !== 'rolled-back-count-mismatch' || !mismatch.text.includes('rolled back: the statement affected 2 rows, not the expected 1')) {
-      failures.S4.push(`the write whose predicate matches 3 rows against expectedRows 1 did not stop at the bound of 2 and roll back: ${mismatch.text}`);
-    }
-    const afterMismatch = await itemRows(admin, tedious);
-    if (afterMismatch !== expectedItems) failures.S4.push(`after the rolled-back write dbo.items held ${afterMismatch}, not ${expectedItems}`);
-    for (const change of changed(committedState, await fingerprint(admin, tedious, target))) failures.S4.push(`the rolled-back write changed the database: ${change}`);
-    await checkNoOpenTransaction(failures.S4, 'the rolled-back write');
-    passes.S4 = `write, the script tools and apply_config carry _meta["${REQUIRES_USER_INTERACTION}"]: true and the other tools do not; without --write write refused the call ` +
-      `and the database stayed unchanged; with --write, query still ran as ${READER}, a write affecting the expected 1 row committed, ` +
-      'a write whose predicate matches 3 rows against expectedRows 1 affected the bound of 2, rolled back with rolled-back-count-mismatch and left the table unchanged, ' +
-      'and no plugin session held a transaction after either';
-    await stopClient();
-
-    const audited = auditLines(auditDir);
-    const pendingLines = audited.lines.filter((line) => line.type === 'pending');
-    const outcomeLines = audited.lines.filter((line) => line.type === 'outcome');
-    if (audited.corrupt > 0) failures.S98.push(`${audited.corrupt} audit line(s) did not parse`);
-    if (pendingLines.length !== 2) failures.S98.push(`the audit directory held ${pendingLines.length} pending lines for the 2 writes sent`);
-    const outcomeOf = (pending) => outcomeLines.find((line) => line.pendingId === pending.id)?.outcome;
-    if (JSON.stringify(pendingLines.map(outcomeOf)) !== JSON.stringify(['committed', 'rolled-back-count-mismatch'])) {
-      failures.S98.push(`the pending lines closed as ${JSON.stringify(pendingLines.map(outcomeOf))}`);
-    }
-    for (const pending of pendingLines) {
-      if (!/^[0-9a-f]{64}$/.test(pending.statementDigest ?? '')) failures.S98.push(`pending ${pending.id} holds no statement digest`);
-      if (Object.hasOwn(pending, 'statementText') || JSON.stringify(pending).includes('uno')) failures.S98.push(`pending ${pending.id} holds statement text`);
-    }
-    passes.S98 = `each of the 2 writes sent left one pending line, synced before the write, closed by its outcome (committed, rolled-back-count-mismatch), ` +
-      `in ${audited.files} owner-only file(s); every line parsed, and each pending line held a SHA-256 digest and no statement text`;
-
-    if (local) {
-      const problems = failures['S88/S99'];
-      const boundState = async () => Object.fromEntries(Object.entries(rowObjects(await batch(admin, tedious, WRITE_BOUND_STATE))[0]));
-      await startClient(boundRegistration, `serving ${WRITE_BOUND_DATABASE} with --write`);
-      const bounded = async (sql, expectedRows) => call('write', { sql, expectedRows });
-      const expectOutcome = (what, outcome, code, rowCount) => {
-        const actual = outcome.isError ? outcome.data?.code : outcome.data?.outcome;
-        if (actual !== code || (rowCount !== undefined && outcome.data?.rowCount !== rowCount)) problems.push(`${what}: expected ${code}${rowCount === undefined ? '' : ` of ${rowCount} rows`}, got ${outcome.text}`);
-      };
-      const expectState = (what, state, fields) => {
-        for (const [key, value] of Object.entries(fields)) if (state[key] !== value) problems.push(`${what}: ${key} is ${state[key]}, not ${value}`);
-      };
-
-      const start = await boundState();
-      expectOutcome('an UPDATE on a table with an AFTER trigger, expectedRows 2', await bounded("UPDATE dbo.tracked SET name = N'x' WHERE id <= 2", 2), 'committed', 2);
-      expectState('after the AFTER-trigger UPDATE', await boundState(), { trackedChanged: 2, changeRows: start.changeRows + 4 });
-      const afterTrigger = await boundState();
-      expectOutcome('the same UPDATE shape on 1 row against expectedRows 2', await bounded("UPDATE dbo.tracked SET name = N'x' WHERE id = 3", 2), 'rolled-back-count-mismatch');
-      expectState('after the rolled-back AFTER-trigger UPDATE', await boundState(), { trackedChanged: 2, changeRows: afterTrigger.changeRows, trackedChecksum: afterTrigger.trackedChecksum });
-
-      expectOutcome('a DELETE whose foreign key cascades, expectedRows 1', await bounded('DELETE FROM dbo.parent WHERE id = 1', 1), 'committed', 1);
-      expectState('after the cascading DELETE', await boundState(), { parentRows: 2, childRows: 4 });
-      expectOutcome('a cascading DELETE of 1 row against expectedRows 2', await bounded('DELETE FROM dbo.parent WHERE id = 2', 2), 'rolled-back-count-mismatch');
-      expectState('after the rolled-back cascading DELETE', await boundState(), { parentRows: 2, childRows: 4 });
-
-      const merge = "MERGE INTO dbo.merged AS t USING (VALUES (1, N'x'), (9, N'n9')) AS s (id, name) ON t.id = s.id WHEN MATCHED THEN UPDATE SET name = s.name WHEN NOT MATCHED THEN INSERT (id, name) VALUES (s.id, s.name);";
-      const beforeMerge = await boundState();
-      expectOutcome('a MERGE that updates 1 row and inserts 1 against expectedRows 1', await bounded(merge, 1), 'rolled-back-count-mismatch');
-      expectState('after the rolled-back MERGE', await boundState(), { mergedRows: beforeMerge.mergedRows, mergedChecksum: beforeMerge.mergedChecksum });
-      expectOutcome('the same MERGE against expectedRows 2, its actions counted together', await bounded(merge, 2), 'committed', 2);
-      expectState('after the MERGE', await boundState(), { mergedRows: 3 });
-
-      expectOutcome('an INSERT ... VALUES, the bound placed after INSERT, expectedRows 1', await bounded('INSERT INTO dbo.guarded (id) VALUES (5)', 1), 'committed', 1);
-      await batch(admin, tedious, `USE [${WRITE_BOUND_DATABASE}];`);
-      await batch(admin, tedious, 'CREATE TRIGGER dbo.guarded_instead ON dbo.guarded INSTEAD OF INSERT AS SET NOCOUNT ON;');
-      await batch(admin, tedious, 'USE [master];');
-      expectOutcome('an INSERT while the database holds an enabled INSTEAD OF INSERT trigger', await bounded('INSERT INTO dbo.guarded (id) VALUES (1)', 1), 'refused');
-      expectState('after the refused INSERT', await boundState(), { guardedRows: 1 });
-      await batch(admin, tedious, `USE [${WRITE_BOUND_DATABASE}];`);
-      await batch(admin, tedious, 'DROP TRIGGER dbo.guarded_instead;');
-      await batch(admin, tedious, 'USE [master];');
-
-      const killed = bounded("UPDATE dbo.slow SET name = N'k' WHERE id = 1", 1);
-      const writer = await poll(
-        async () => rowObjects(await batch(admin, tedious, `SELECT r.session_id AS spid FROM sys.dm_exec_requests AS r JOIN sys.dm_exec_sessions AS s ON s.session_id = r.session_id WHERE s.login_name = N'${WRITER}' AND r.wait_type = N'WAITFOR';`))[0]?.spid,
-        (spid) => spid !== undefined,
-        { timeoutMs: 15_000 },
-      );
-      if (writer === undefined) problems.push('the write held in its trigger never showed in the server request list');
-      else await batch(admin, tedious, `KILL ${Number(writer)};`);
-      expectOutcome('a write whose session is killed while its batch runs', await killed, 'unknown');
-      expectState('after the killed write', await boundState(), { slowName: 's1' });
-      await checkNoOpenTransaction(problems, 'the write-bound checks');
-      await stopClient();
-
-      const boundAudit = auditLines(auditDir).lines;
-      const killedPending = boundAudit.filter((line) => line.type === 'pending' && line.environment === WRITE_BOUND_DATABASE).at(-1);
-      const killedOutcome = boundAudit.find((line) => line.type === 'outcome' && line.pendingId === killedPending?.id)?.outcome;
-      if (killedOutcome !== 'unknown') problems.push(`the killed write's audit outcome is ${killedOutcome}, not unknown`);
-
-      await startClient(unapprovedRegistration, `serving ${WRITE_BOUND_DATABASE} with --write --no-approval`);
-      const beforeUnapproved = await boundState();
-      const unapproved = await client.request('tools/call', { name: 'write', arguments: { sql: "UPDATE dbo.tracked SET name = N'u' WHERE id = 3", expectedRows: 1 } });
-      const unapprovedText = unapproved.result?.content?.[0]?.text ?? '';
-      if (unapproved.result?.structuredContent?.code !== 'refused' || !/linked server/.test(unapprovedText)) {
-        problems.push(`a write without approval while the server has the linked server lnk: expected refused, got ${unapprovedText || JSON.stringify(unapproved.error)}`);
-      }
-      expectState('after the refused write without approval', await boundState(), { trackedChanged: beforeUnapproved.trackedChanged, trackedChecksum: beforeUnapproved.trackedChecksum });
-      await checkNoOpenTransaction(problems, 'the write without approval');
-      await stopClient();
-      passes['S88/S99'] ='on a table with an AFTER trigger, a parent whose foreign key cascades, and a two-action MERGE, each write committed with a count ' +
-        'equal to the rows its target changed (trigger and cascade rows uncounted), and each wrong expectedRows rolled back with the tables unchanged; ' +
-        'an INSERT ... VALUES committed with the bound after INSERT; an INSERT while an INSTEAD OF INSERT trigger was enabled was refused with nothing inserted; a write whose session was killed in its trigger ' +
-        'returned unknown, its audit outcome was unknown, and the row was unchanged; a write from a --no-approval registration while the linked server lnk exists was refused with the table unchanged';
-    }
+    await writeCases({
+      admin, tedious, target, local, call, startClient, stopClient, client: () => client, rowsOf, checkNoOpenTransaction, failures, passes,
+      firstList, baseline, afterScope, auditDir, reader: READER, writeRegistration, boundRegistration, unapprovedRegistration,
+    });
 
     if (local) {
       const problems = failures['B1/S140'];
@@ -1114,186 +686,7 @@ async function main() {
         '(rowCap 1000 then 2 then 1 over 3 rows), and held the rewrite that raised it again until restart';
     }
 
-    if (local) {
-      const state = async () => JSON.stringify(rowObjects(await batch(admin, tedious, SCRIPTS_STATE))[0]);
-      const on = (environment) => (scriptText) => ({ scriptText, environment, database: SCRIPTS_DATABASE });
-      const [a, b] = [on(SCRIPTS_A), on(SCRIPTS_B)];
-      const outcomeOf = (result) => (result.isError ? result.data?.code : result.data?.outcome);
-      await startClient(scriptRegistration, `serving ${SCRIPTS_A} and ${SCRIPTS_B} with --write`);
-      if (JSON.parse(await state()).brokerEnabled !== 1) failures.S101.push('Service Broker is off in the script database, so the SEND cases prove nothing');
-      /** A dry run, with the script database's state read as sa before and after it. */
-      const dryUnchanged = async (problems, label, scriptText) => {
-        const before = await state();
-        const result = await call('script_dry_run', a(scriptText));
-        const after = await state();
-        if (after !== before) problems.push(`${label}: the database changed across the dry run: ${before} -> ${after}`);
-        await checkNoOpenTransaction(problems, label);
-        return result;
-      };
-      const HANDLE = 'DECLARE @h uniqueidentifier = (SELECT TOP (1) conversation_handle FROM sys.conversation_endpoints);';
-      const refusedShapes = [
-        ['top level: SEND after ROLLBACK', `${HANDLE} BEGIN TRAN; ROLLBACK; SEND ON CONVERSATION @h (N'x');`],
-        ['nested: SEND after ROLLBACK inside IF ... BEGIN ... END', `${HANDLE} IF 1 = 1 BEGIN BEGIN TRAN; ROLLBACK; SEND ON CONVERSATION @h (N'x'); END`],
-        ['widening END: a write after END CATCH', "BEGIN TRY BEGIN TRAN; UPDATE dbo.sx SET name = N'w' WHERE id = 1; COMMIT; END TRY BEGIN CATCH ROLLBACK; END CATCH; UPDATE dbo.sx SET name = N'after' WHERE id = 2;"],
-        ['widening BEGIN: a write in a bare block after ROLLBACK', "BEGIN TRAN; ROLLBACK; BEGIN UPDATE dbo.sx SET name = N'b' WHERE id = 2; END"],
-        ['widening ELSE: a write in the ELSE branch of COMMIT', "BEGIN TRAN; IF @@ERROR = 0 COMMIT ELSE UPDATE dbo.sx SET name = N'e' WHERE id = 2;"],
-        ['widening IF: a write an IF wraps after ROLLBACK', "BEGIN TRAN; ROLLBACK; IF 1 = 1 UPDATE dbo.sx SET name = N'i' WHERE id = 2;"],
-      ];
-      for (const [label, text] of refusedShapes) {
-        const result = await dryUnchanged(failures.S101, label, text);
-        if (result.data?.code !== 'script-refused') failures.S101.push(`${label}: not refused before it ran: ${result.text}`);
-      }
-      const moduleCase = await dryUnchanged(failures.S101, 'a call to a procedure holding COMMIT', "UPDATE dbo.sx SET name = N'm' WHERE id = 2;\nEXEC dbo.sx_commits;");
-      if (moduleCase.data?.code !== 'refused' || !/holds its own transaction control/.test(moduleCase.text)) failures.S101.push(`a call to a procedure holding COMMIT was not refused by the module check: ${moduleCase.text}`);
-      const inDatabase = (sql) => batch(admin, tedious, `EXEC [${SCRIPTS_DATABASE}].sys.sp_executesql N'${sql.replaceAll("'", "''")}';`);
-      const disabledTrigger = [
-        "CREATE TRIGGER dbo.sx_parent_guard ON dbo.sx_parent AFTER UPDATE AS ROLLBACK; INSERT dbo.sx_log (sx_id) VALUES (99);",
-        'DISABLE TRIGGER dbo.sx_parent_guard ON dbo.sx_parent;',
-      ];
-      const calleeShapes = [
-        ['a synonym for a procedure that commits twice', 'EXEC dbo.sx_alias;', []],
-        ['a procedure that calls a procedure that commits twice', 'EXEC dbo.sx_outer;', []],
-        ['a call to a procedure the database does not hold', 'EXEC dbo.sx_missing;', []],
-        ['a procedure that calls a procedure in another database', 'EXEC dbo.sx_cross;', []],
-        ['a disabled trigger the script enables, whose ROLLBACK precedes a write', 'ENABLE TRIGGER dbo.sx_parent_guard ON dbo.sx_parent;\nUPDATE dbo.sx_parent SET id = id WHERE id = 1;', disabledTrigger],
-      ];
-      for (const [label, text, setup] of calleeShapes) {
-        for (const sql of setup) await inDatabase(sql);
-        const result = await dryUnchanged(failures.S101, label, text);
-        if (result.data?.code !== 'refused' || !/module check refused the script before it ran/.test(result.text)) failures.S101.push(`${label}: not refused by the module check before it ran: ${result.text}`);
-        if (setup.length > 0) await inDatabase('DROP TRIGGER dbo.sx_parent_guard;');
-      }
-      const crossCall = await dryUnchanged(
-        failures.S101,
-        'a call into another database beside a same-named procedure the script creates',
-        "CREATE PROCEDURE dbo.sx_shared AS RETURN 0;\nGO\nUPDATE dbo.sx SET name = N'x' WHERE id = 2;\nEXEC other.dbo.sx_shared;\n",
-      );
-      if (crossCall.data?.code !== 'script-refused' || !/cross-database-call/.test(crossCall.text)) failures.S101.push(`a call into another database was not refused before it ran: ${crossCall.text}`);
-      await batch(admin, tedious, 'CREATE TRIGGER sx_server_guard ON ALL SERVER FOR CREATE_TABLE AS IF 1 = 0 ROLLBACK;');
-      const serverTrigger = await dryUnchanged(failures.S101, 'a server-level trigger holding ROLLBACK', 'CREATE TABLE dbo.sx_server_case (id int NOT NULL);');
-      await batch(admin, tedious, 'DROP TRIGGER sx_server_guard ON ALL SERVER;');
-      if (serverTrigger.data?.code !== 'refused' || !/module check refused the script before it ran/.test(serverTrigger.text)) {
-        failures.S101.push(`a server-level trigger holding ROLLBACK did not refuse the script before it ran: ${serverTrigger.text}`);
-      }
-      const identity = async () => rowObjects(await batch(admin, tedious, `SELECT CAST(IDENT_CURRENT(N'${SCRIPTS_DATABASE}.dbo.sx_log') AS bigint) AS seed;`))[0].seed;
-      const seedBefore = await identity();
-      const reseed = await dryUnchanged(failures.S101, 'DBCC CHECKIDENT RESEED', "DBCC CHECKIDENT ('dbo.sx_log', RESEED, 1000);");
-      const seedAfter = await identity();
-      if (outcomeOf(reseed) !== 'rolled-back' || seedAfter !== seedBefore) failures.S101.push(`DBCC CHECKIDENT RESEED: ended ${outcomeOf(reseed)}, identity ${seedBefore} -> ${seedAfter}: ${reseed.text}`);
-      const runShapes = [
-        ['the widened TRY and CATCH shape that commits', "BEGIN TRY BEGIN TRAN; UPDATE dbo.sx SET name = N'c' WHERE id = 1; COMMIT; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; THROW; END CATCH", 'rolled-back'],
-        ['the widened CATCH path, which rolls back to zero and rethrows', "BEGIN TRY BEGIN TRAN; UPDATE dbo.sx SET name = N'c' WHERE id = 1; SELECT 1 / 0; COMMIT; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; THROW; END CATCH", 'unknown'],
-        ['a COMMIT the script matches with its own BEGIN TRAN', "BEGIN TRAN; UPDATE dbo.sx SET name = N'k' WHERE id = 1; COMMIT;", 'rolled-back'],
-        ['a ROLLBACK that ends a batch', "UPDATE dbo.sx SET name = N'r' WHERE id = 1; IF 1 = 1 ROLLBACK;", 'unknown'],
-        ['an error in batch 2 of 3', "UPDATE dbo.sx SET name = N'x1' WHERE id = 1;\nGO\nUPDATE dbo.sx SET name = 1 / 0 WHERE id = 2;\nGO\nUPDATE dbo.sx SET name = N'x3' WHERE id = 3;\n", 'unknown'],
-        ['DDL and DML', "CREATE TABLE dbo.sx_new (id int NOT NULL);\nGO\nINSERT INTO dbo.sx_new (id) VALUES (1);\nUPDATE dbo.sx SET name = N'd' WHERE id = 1;\n", 'rolled-back'],
-        ['two BEGIN TRAN an IF skips, then two COMMIT', "IF 1 = 0 BEGIN TRAN; IF 1 = 0 BEGIN TRAN; UPDATE dbo.sx SET name = N'f1' WHERE id = 2; COMMIT; COMMIT;", 'unknown'],
-        [
-          'an error before two BEGIN TRAN in TRY, then two COMMIT in CATCH',
-          "SET XACT_ABORT OFF; BEGIN TRY UPDATE dbo.sx SET name = N'f2' WHERE id = 2; SELECT 1 / 0; BEGIN TRAN; BEGIN TRAN; END TRY BEGIN CATCH COMMIT; COMMIT; END CATCH",
-          'unknown',
-        ],
-      ];
-      for (const [label, text, expected] of runShapes) {
-        const result = await dryUnchanged(failures.S101, label, text);
-        if (outcomeOf(result) !== expected) failures.S101.push(`${label}: ended ${outcomeOf(result)}, not ${expected}: ${result.text}`);
-      }
-      const laterWrite = `${HANDLE} UPDATE dbo.sx SET name = N'l2' WHERE id = 2; SEND ON CONVERSATION @h (N'x');\n`;
-      const afterCommit = await dryUnchanged(
-        failures.S101,
-        'a write and a SEND in the batch after a committing batch',
-        `BEGIN TRAN; UPDATE dbo.sx SET name = N'l1' WHERE id = 1; COMMIT;\nGO\nSET NOCOUNT ON; ${laterWrite}`,
-      );
-      const laterRecords = Object.values(afterCommit.data?.batches?.[1]?.records ?? {}).reduce((sum, n) => sum + n, 0);
-      if (outcomeOf(afterCommit) !== 'rolled-back' || !(laterRecords > 0)) {
-        failures.S101.push(`a write and a SEND after a committing batch: ended ${outcomeOf(afterCommit)} with ${laterRecords} log records in batch 2, not rolled-back with some: ${afterCommit.text}`);
-      }
-      const afterRollback = await dryUnchanged(failures.S101, 'a batch that rolls back to 0 before a write and a SEND', `UPDATE dbo.sx SET name = N'r1' WHERE id = 1; ROLLBACK;\nGO\n${laterWrite}`);
-      if (outcomeOf(afterRollback) !== 'unknown' || !/batch 1 left @@TRANCOUNT at 0, below the runner's 2 levels/.test(afterRollback.text)) {
-        failures.S101.push(`a batch that rolled back to 0 did not end the run before the next batch: ${afterRollback.text}`);
-      }
-      passes.S101 = `${refusedShapes.length} shapes with a state change after COMMIT or ROLLBACK (top level and nested SEND on a live dialog, one per widening) were refused before they ran, ` +
-        `a script calling a procedure that holds COMMIT and ${calleeShapes.length} scripts reaching transaction control the one-level read missed (a synonym, a procedure two levels down, ` +
-        'a disabled trigger the script enables, a procedure the database does not hold, a procedure calling into another database) and a server-level trigger holding ROLLBACK ' +
-        'were refused by the module check before any batch, a call into another database beside a same-named procedure the script creates was refused before it ran, ' +
-        `a dry run of DBCC CHECKIDENT RESEED rolled back with the identity seed unchanged (${seedAfter}), ` +
-        `and ${runShapes.length} accepted scripts (the widened TRY and CATCH shape on both paths, a matched COMMIT, a ROLLBACK ending a batch, an error in batch 2 of 3, DDL and DML, ` +
-        'two COMMIT past BEGIN TRAN an IF or an error skipped) ' +
-        `and a write and a SEND in the batch after a committing batch (ran, ${laterRecords} log records in batch 2, rolled-back) and after a batch that rolled back to 0 ` +
-        '(unknown, the run ended before batch 2 was sent) ' +
-        'left the script database, its queue and the transmission queue as sa read them before each dry run, with no plugin transaction open after';
-
-      const s100Text = "UPDATE dbo.sx SET name = N'a' WHERE id = 3;";
-      const s100Before = await state();
-      const dryA = await call('script_dry_run', a(s100Text));
-      const crossed = await call('script_commit', { ...b(s100Text), token: dryA.data?.token ?? 'none' });
-      if (crossed.data?.code !== 'script-token-mismatch') failures.S100.push(`a commit on ${SCRIPTS_B} with ${SCRIPTS_A}'s token was not refused as a mismatch: ${crossed.text}`);
-      if ((await state()) !== s100Before) failures.S100.push('the database changed across the dry run on A and the refused commit on B');
-      passes.S100 = `a dry run on ${SCRIPTS_A} issued a token that a commit naming ${SCRIPTS_B} was refused with script-token-mismatch, and the database stayed as it was`;
-
-      const timed = async (text) => {
-        const started = Date.now();
-        const result = await call('script_dry_run', a(text));
-        await checkNoOpenTransaction(failures.S102, text.split('\n')[0]);
-        return { result, ms: Date.now() - started };
-      };
-      const overhead = (await timed('SELECT 1;')).ms;
-      const slack = overhead + 500;
-      const batchCase = await timed("WAITFOR DELAY '00:00:10';");
-      if (outcomeOf(batchCase.result) !== 'unknown' || batchCase.result.data?.timedOut !== true && !/time limit/.test(batchCase.result.text)) {
-        failures.S102.push(`a batch past batchTimeoutMs did not end by its time limit: ${batchCase.result.text}`);
-      }
-      if (batchCase.ms < SCRIPT_LIMITS.batchTimeoutMs || batchCase.ms > SCRIPT_LIMITS.batchTimeoutMs + slack) failures.S102.push(`the batch timeout call took ${batchCase.ms} ms`);
-      const totalCase = await timed(Array(4).fill("WAITFOR DELAY '00:00:01.200';").join('\nGO\n'));
-      if (outcomeOf(totalCase.result) !== 'unknown') failures.S102.push(`a run past totalMs did not end unknown: ${totalCase.result.text}`);
-      if (totalCase.ms > SCRIPT_LIMITS.totalMs + slack) failures.S102.push(`the total bound call took ${totalCase.ms} ms`);
-      await batch(admin, tedious, `BEGIN TRANSACTION; UPDATE ${SCRIPTS_DATABASE}.dbo.sx SET name = name WHERE id = 3;`);
-      const lockCase = await timed("UPDATE dbo.sx SET name = N'l' WHERE id = 3;");
-      await batch(admin, tedious, 'ROLLBACK TRANSACTION;');
-      if (outcomeOf(lockCase.result) !== 'unknown' || !/Lock request time out/i.test(lockCase.result.text)) failures.S102.push(`a blocked lock wait did not end with error 1222: ${lockCase.result.text}`);
-      passes.S102 = `limits ${JSON.stringify(SCRIPT_LIMITS)}, bounds checked with ${slack} ms of slack (a one-statement dry run took ${overhead} ms, plus 500): ` +
-        `a WAITFOR batch ended by its batch timeout after ${batchCase.ms} ms (timeout plus cancel and probes ${batchCase.ms - SCRIPT_LIMITS.batchTimeoutMs} ms), ` +
-        `four 1.2 s batches ended by the total bound after ${totalCase.ms} ms, a blocked UPDATE ended with error 1222 after ${lockCase.ms} ms, ` +
-        'each unknown, with no plugin transaction open after any';
-
-      for (const nocount of ['OFF', 'ON']) {
-        const text = `SET NOCOUNT ${nocount}; UPDATE dbo.sx SET name = N'n${nocount}' WHERE id <= 2;`;
-        const dry = await call('script_dry_run', a(text));
-        await batch(admin, tedious, `INSERT INTO ${SCRIPTS_DATABASE}.dbo.sx (id, name) VALUES (0, N'z');`);
-        const before = await state();
-        const commit = await call('script_commit', { ...a(text), token: dry.data?.token ?? 'none' });
-        if (commit.data?.code !== 'rolled-back-signature-mismatch' || !/"dry":\{"batches"/.test(commit.text) || !/"commit":\{"batches"/.test(commit.text)) {
-          failures['P10 sanity'].push(`NOCOUNT ${nocount}: a row added between dry run and commit did not end rolled-back-signature-mismatch with both signatures: ${commit.text}`);
-        }
-        if ((await state()) !== before) failures['P10 sanity'].push(`NOCOUNT ${nocount}: the mismatched commit changed the database`);
-        await batch(admin, tedious, `DELETE FROM ${SCRIPTS_DATABASE}.dbo.sx WHERE id = 0;`);
-        await checkNoOpenTransaction(failures['P10 sanity'], `the NOCOUNT ${nocount} mismatch`);
-      }
-      passes['P10 sanity'] = 'every dry run above left the database unchanged, and a row added between a dry run and its commit made the commit roll back with ' +
-        'rolled-back-signature-mismatch and both signatures, once under SET NOCOUNT OFF and once under ON';
-
-      const d26 = [];
-      let advisories = 0;
-      const d26Cases = [
-        ['triggers', "UPDATE dbo.sx SET name = N'trg' WHERE id = 1;", 'committed'],
-        ['cascades', 'DELETE FROM dbo.sx_parent WHERE id = 1;', 'committed'],
-        ['LOB values', "UPDATE dbo.sx_lob SET body = REPLICATE(CAST(N'x' AS nvarchar(max)), 100000) WHERE id = 1;", 'rolled-back-signature-mismatch'],
-        ['minimally logged operations', 'SELECT TOP (500) o.object_id INTO dbo.sx_copy FROM sys.all_objects AS o;', 'committed'],
-        ['result-set shapes', "SELECT id, name FROM dbo.sx ORDER BY id;\nUPDATE dbo.sx SET name = N'shape' WHERE id = 2;", 'committed'],
-        ['error-free completion', "UPDATE dbo.sx SET name = N'e1' WHERE id = 3;\nGO\nUPDATE dbo.sx SET name = N'e2' WHERE id = 3;\n", 'committed'],
-      ];
-      for (const [label, text, expected] of d26Cases) {
-        const dry = await call('script_dry_run', a(text));
-        const commit = dry.isError ? dry : await call('script_commit', { ...a(text), token: dry.data.token });
-        advisories += commit.data?.advisory?.length ?? 0;
-        d26.push(`${label}=${dry.isError ? `dry run ${outcomeOf(dry)}` : outcomeOf(commit)}`);
-        if (dry.isError || outcomeOf(commit) !== expected) failures.D26.push(`${label}: not ${expected}: ${commit.text}`);
-        await checkNoOpenTransaction(failures.D26, label);
-      }
-      d26.push(`log bytes advisory=${advisories} advisory entries, none decided a match`);
-      passes.D26 = `a dry run then its commit with no change between: ${d26.join('; ')}`;
-      await stopClient();
-    }
+    if (local) await scriptCases({ admin, tedious, call, startClient, stopClient, checkNoOpenTransaction, failures, passes, scriptRegistration });
 
     const secrets = [...(local ? [saPassword, secondReaderPassword, labAdminPassword] : []), readerPassword, writerPassword];
     const scanned = [configPath, registrationPath, ...(local ? [conf] : []), ...pluginFiles(auditDir), ...pluginFiles(PLUGIN_ROOT)];
