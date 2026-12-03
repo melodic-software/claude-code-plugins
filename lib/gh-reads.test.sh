@@ -58,7 +58,7 @@ case $mode in
     printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$BODYTEXT"
     ;;
   cut) replay cut ;;
-  jq-bracket | raw-plus-json)
+  jq-bracket | raw-plus-json | raw-plus-json-bracket)
     if [[ "$*" == *If-None-Match* ]]; then
       replay 304
       echo 'gh: HTTP 304' >&2
@@ -181,6 +181,13 @@ if command -v jq >/dev/null 2>&1; then
   out=$(probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/README 2>&1)
   assert_eq "raw+json answer with a text body: served from the cache" hit "$(log_field 2 6)"
   assert_eq "raw+json answer with a text body: the caller gets the stored body" 'Hello World!' "$out"
+
+  fresh
+  echo raw-plus-json-bracket >"$STUB/mode"
+  probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/Cargo.toml >/dev/null 2>&1
+  assert_eq "raw+json answer opening with a bracket: stored" store "$(log_field 1 6)"
+  probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/Cargo.toml >/dev/null 2>&1
+  assert_eq "raw+json answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
 
   fresh
   echo jq-bracket >"$STUB/mode"
