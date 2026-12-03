@@ -727,6 +727,50 @@ test("a fix that renames the held file still matches the held finding's previous
     );
   }
 
+  for (const dangerousLine of ["else /* a */ exec(cmd) /* b */", "return /* x */ eval(q) /* y */", "return #priv in obj;"]) {
+    await assertKept(
+      world({
+        threads: [securityThread("severity: SUGGESTION"), securityThread("severity: CRITICAL", true, "plugins/x/run.mjs", OLD), codeThread],
+        headFiles: [{ filename: "plugins/x/run.mjs" }],
+        fixFiles: [commitFile("plugins/x/run.mjs", { status: "modified" }), commitFile("plugins/x/other.mjs", { status: "modified" })],
+        heldCompare: {
+          ...baseHeldCompare(),
+          files: [
+            { filename: "plugins/x/run.mjs", status: "modified", patch: `@@ -12,1 +12,1 @@\n-  ${dangerousLine}\n+  throw new Error('bad');` },
+            { filename: "plugins/x/other.mjs", status: "modified", patch: `@@ -1,1 +1,1 @@\n+  ${dangerousLine}` },
+          ],
+        },
+      }),
+      `the lines of plugins/x/run.mjs that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+    );
+  }
+
+  for (const braceComment of ["} // end if", "}); // end describe"]) {
+    await assertKept(
+      world({
+        threads: [
+          securityThread("severity: SUGGESTION"),
+          {
+            ...heldFinding(),
+            comments: {
+              nodes: [{ ...heldFinding().comments.nodes[0], originalStartLine: 11, originalLine: 12 }],
+            },
+          },
+          codeThread,
+        ],
+        fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/helper.py", { status: "modified" })],
+        heldCompare: {
+          ...baseHeldCompare(),
+          files: [
+            { filename: "plugins/x/y.py", status: "modified", patch: `@@ -10,4 +10,3 @@\n     x = 1\n-    eval(q)\n-    ${braceComment}\n+    raise ValueError('bad')\n     pass` },
+            { filename: "plugins/x/helper.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+def moved():\n+    eval(q)" },
+          ],
+        },
+      }),
+      `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+    );
+  }
+
   const guardAddedOnly = world({
     heldCompare: {
       ...baseHeldCompare(),

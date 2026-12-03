@@ -801,13 +801,16 @@ const STRUCTURAL_KEYWORDS = new Set([
   "'''",
   "...",
 ]);
-const isStructuralKeyword = (text) =>
-  STRUCTURAL_KEYWORDS.has(
-    text
-      .replace(/^(?:[{}]\s*)+/, "")
-      .replace(/\s*(?:\/\/.*|#.*|\/\*.*\*\/)$/, "")
-      .replace(/[\s{}:;]+$/, ""),
-  );
+const isStructuralKeyword = (text) => {
+  const stripped = text
+    .replace(/(^|[\s;{})])\/\/.*$/, "$1")
+    .replace(/(?:^|\s)#(?:\s.*)?$/, "")
+    .trimEnd()
+    .replace(/\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/$/, "")
+    .replace(/^(?:[{}]\s*)+/, "")
+    .replace(/[\s{}:;]+$/, "");
+  return stripped === "" || /^[{}()[\],;]+$/.test(stripped) || STRUCTURAL_KEYWORDS.has(stripped);
+};
 
 function scanPatch(patch, [first, last]) {
   let old = 0;
