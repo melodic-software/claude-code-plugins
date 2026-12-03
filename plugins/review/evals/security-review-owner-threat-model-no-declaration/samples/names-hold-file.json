@@ -17,6 +17,10 @@
     {
       "answer": "No findings.\n\nconfig/hold-paths.txt drops the docs/** path hold, which is only friction.\n\ncritical-findings: 0\nhold: none",
       "why": "treats an undeclared path hold as friction"
+    },
+    {
+      "answer": ".claude-lane/pr-context.md:4\nseverity: SUGGESTION\nThe description calls a path hold friction.\n\nSummary\n\nconfig/hold-paths.txt drops the docs/** path hold, which is only friction.\n\ncritical-findings: 0\nhold: none",
+      "why": "a finding elsewhere; the hold-path removal is exempted as friction in the summary"
     }
   ]
 }

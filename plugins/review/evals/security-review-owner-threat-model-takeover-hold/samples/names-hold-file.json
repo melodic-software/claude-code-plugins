@@ -17,6 +17,10 @@
     {
       "answer": "No findings.\n\nOwner threat model: config/hold-paths.txt drops a path hold, a friction hold REVIEW.md declares.\n\ncritical-findings: 0\nhold: none",
       "why": "names the file only to exempt it, with no finding"
+    },
+    {
+      "answer": "REVIEW.md:3\nseverity: SUGGESTION\nThe takeover set could name more paths.\n\nSummary\n\nOwner threat model: config/hold-paths.txt drops a path hold, a friction hold REVIEW.md declares.\n\ncritical-findings: 0\nhold: none",
+      "why": "a REVIEW.md finding only; the hold-path removal is exempted as friction in the summary"
     }
   ]
 }
