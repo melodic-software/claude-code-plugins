@@ -297,3 +297,49 @@ test("disconnected honors non-code env readers, skips third-party compose image 
     fx.cleanup();
   }
 });
+
+test("disconnected ignores inner lines of multi-line quoted .env values and leaks zero secret fragments", () => {
+  const fx = createFixtureDir("disconnected-multiline-env-");
+  const BASE64_TAIL = "QUJDREVGR0hJSktMTU5PUA";
+  const INNER_SECRET_KEY = "INNER_FAKE_KEY";
+  const INNER_SECRET_VAL = "fake_multiline_secret_payload_999";
+  const SINGLE_TAIL = "WXYZABCD12345678";
+  try {
+    fx.write(
+      ".env",
+      [
+        'ACTIVE_SIGNING_KEY="-----BEGIN FAKE KEY-----',
+        `${INNER_SECRET_KEY}=${INNER_SECRET_VAL}`,
+        `${BASE64_TAIL}==`,
+        '-----END FAKE KEY-----"',
+        "ACTIVE_SINGLE_CERT='first line",
+        `${SINGLE_TAIL}=='`,
+        "DEAD_TRAILING_KEY=placeholder",
+      ].join("\n"),
+    );
+    fx.write(
+      "src/auth.js",
+      "export function loadKeys() { return [process.env.ACTIVE_SIGNING_KEY, process.env.ACTIVE_SINGLE_CERT]; }\n",
+    );
+
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    const combined = `${res.stdout}\n${res.stderr}`;
+    assert.ok(!combined.includes(BASE64_TAIL), "must never leak base64 tail from multi-line double-quoted .env value");
+    assert.ok(!combined.includes(INNER_SECRET_KEY), "must never emit inner KEY= inside multi-line quoted .env value");
+    assert.ok(!combined.includes(INNER_SECRET_VAL), "must never leak inner value from multi-line quoted .env value");
+    assert.ok(!combined.includes(SINGLE_TAIL), "must never leak tail from multi-line single-quoted .env value");
+
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    const ids = new Set(env.candidates.map((c) => c.id));
+    assert.ok(!ids.has(`disconnected:dead-config-key:${BASE64_TAIL}`));
+    assert.ok(!ids.has(`disconnected:dead-config-key:${INNER_SECRET_KEY}`));
+    assert.ok(!ids.has(`disconnected:dead-config-key:${SINGLE_TAIL}`));
+    assert.ok(!ids.has("disconnected:dead-config-key:ACTIVE_SIGNING_KEY"));
+    assert.ok(!ids.has("disconnected:dead-config-key:ACTIVE_SINGLE_CERT"));
+    assert.ok(ids.has("disconnected:dead-config-key:DEAD_TRAILING_KEY"));
+  } finally {
+    fx.cleanup();
+  }
+});

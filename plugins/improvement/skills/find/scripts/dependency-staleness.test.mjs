@@ -310,3 +310,25 @@ test("dependency-staleness ignores open semver range specs vs higher lockfile ma
     fx.cleanup();
   }
 });
+
+test("dependency-staleness reflects .NET 9.0 extended 2026-11-10 EOL date", () => {
+  const fx = createFixtureDir("dep-stale-dotnet9-");
+  try {
+    fx.write("App.csproj", "<Project><PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup></Project>\n");
+    fx.write("npm-audit.json", JSON.stringify({ vulnerabilities: {} }));
+
+    const beforeEol = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    assert.equal(beforeEol.status, 0, beforeEol.stderr);
+    const beforeEnv = JSON.parse(beforeEol.stdout);
+    assertValidCandidateHandoff(beforeEnv);
+    assert.equal(beforeEnv.candidates.length, 0, "net9.0 must not be EOL in July 2026");
+
+    const afterEol = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-11-15T00:00:00Z"]);
+    assert.equal(afterEol.status, 0, afterEol.stderr);
+    const afterEnv = JSON.parse(afterEol.stdout);
+    assertValidCandidateHandoff(afterEnv);
+    assert.ok(afterEnv.candidates.some((c) => c.id === "dependency-staleness:eol-runtime:dotnet-9.0:App.csproj"));
+  } finally {
+    fx.cleanup();
+  }
+});

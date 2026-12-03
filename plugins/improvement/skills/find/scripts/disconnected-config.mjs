@@ -259,20 +259,53 @@ function parseYamlFlags(relPath, rawLines, isNamedFlagsFile) {
   return flags;
 }
 
+function hasClosingQuote(str, startIndex, quoteChar) {
+  for (let i = startIndex; i < str.length; i += 1) {
+    const ch = str[i];
+    if (quoteChar === '"' && ch === "\\") {
+      i += 1;
+      continue;
+    }
+    if (ch === quoteChar) return true;
+  }
+  return false;
+}
+
+function nextEnvQuoteState(line, eqIndex, currentQuote) {
+  if (currentQuote !== null) {
+    return hasClosingQuote(line, 0, currentQuote) ? null : currentQuote;
+  }
+  if (eqIndex === -1) return null;
+  const rhs = line.slice(eqIndex + 1).replace(/^[ \t]+/, "");
+  if (rhs.startsWith('"') || rhs.startsWith("'")) {
+    const q = rhs[0];
+    return hasClosingQuote(rhs, 1, q) ? null : q;
+  }
+  return null;
+}
+
 export function extractFlagsFromFile(relPath, content) {
   const flags = [];
   const rawLines = content.split(/\r?\n/);
   const base = basenameLower(relPath);
 
   if (isExampleEnvFile(relPath)) {
+    let inQuote = null;
     for (let i = 0; i < rawLines.length; i += 1) {
-      const trimmed = rawLines[i].trim();
+      const raw = rawLines[i];
+      if (inQuote !== null) {
+        inQuote = nextEnvQuoteState(raw, -1, inQuote);
+        continue;
+      }
+      const trimmed = raw.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
-      const eq = trimmed.indexOf("=");
+      const eq = raw.indexOf("=");
       if (eq === -1) continue;
-      const key = trimmed.slice(0, eq).trim();
+      inQuote = nextEnvQuoteState(raw, eq, null);
+      if (inQuote !== null) continue;
+      const key = raw.slice(0, eq).trim().replace(/^export\s+/, "");
       if (!FLAG_ENV_KEY_RE.test(key)) continue;
-      const rawVal = trimmed.slice(eq + 1).replace(/#.*$/, "").trim().replace(/^["']|["']$/g, "");
+      const rawVal = raw.slice(eq + 1).replace(/#.*$/, "").trim().replace(/^["']|["']$/g, "");
       const classified = classifyFlagEntry(key, rawVal, i + 1, rawLines);
       if (classified) flags.push({ ...classified, path: relPath });
     }
@@ -323,11 +356,20 @@ export function extractConfigKeysOnly(relPath, content) {
   const lines = content.split(/\r?\n/);
 
   if (base.startsWith(".env")) {
+    let inQuote = null;
     for (let i = 0; i < lines.length; i += 1) {
-      const keyPart = lines[i].split("=", 1)[0].trim().replace(/^export\s+/, "");
+      const line = lines[i];
+      if (inQuote !== null) {
+        inQuote = nextEnvQuoteState(line, -1, inQuote);
+        continue;
+      }
+      const eq = line.indexOf("=");
+      if (eq === -1) continue;
+      const keyPart = line.slice(0, eq).trim().replace(/^export\s+/, "");
       if (!keyPart || keyPart.startsWith("#")) continue;
-      if (/^[A-Za-z_][A-Za-z0-9_]{2,}$/.test(keyPart) && lines[i].includes("=")) {
+      if (/^[A-Za-z_][A-Za-z0-9_]{2,}$/.test(keyPart)) {
         keys.push({ key: keyPart, path: relPath, line: i + 1, sourceKind: "env" });
+        inQuote = nextEnvQuoteState(line, eq, null);
       }
     }
     return keys;
