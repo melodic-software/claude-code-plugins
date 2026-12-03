@@ -68,7 +68,9 @@ before the first attempt.
      `worktree add`, so a stop leaves nothing half made.
    - **Fresh paths.** Create `<root>` with `mkdir -p` when missing, then make a directory no other
      run shares, `mktemp -d <root>/<repo>-climb-<goal-slug>.XXXXXX`, `<repo>` being your
-     checkout's directory name. `<climb-path>` is `<that directory>/climb` and `<baseline-path>`
+     checkout's directory name, and take its real path with `pwd -P` in it: git records real paths,
+     and Finish's `worktree remove` finds a deleted directory only by the exact recorded path.
+     `<climb-path>` is `<that directory>/climb` and `<baseline-path>`
      is `<that directory>/baseline`; neither exists yet. Write both paths in `worktrees.txt` in
      the slice, one per line: Finish removes these two and no other.
 
@@ -77,8 +79,10 @@ before the first attempt.
    - the baseline arm: `git -C <checkout> worktree add --detach <baseline-path> <start-sha>`. It
      always sits at the last kept commit.
 
-   When either `worktree add` fails, stop and report it with both paths and which of them exists;
-   never retry into another directory.
+   When the baseline add fails, first undo the climb add: `git -C <checkout> worktree remove <climb-path>`,
+   then `git -C <checkout> branch -d climb/<goal-slug>`. When either add fails, `rmdir` the
+   `mktemp` directory, then stop and report which add failed and anything left; never retry into
+   another directory.
 
    Every attempt happens in `<climb-path>`. Nothing in this skill edits, commits in or resets your
    checkout.
@@ -187,8 +191,8 @@ those same three items. The person starts the run with that condition.
    drops the entry of every other session's worktree whose directory is missing at that moment.
    Once both are removed, `rmdir` the directory set-up made around them. The branch
    `climb/<goal-slug>` stays and holds the kept commits in commit order. When `git worktree remove`
-   refuses, leave that worktree in place, name its path and the files `git status --porcelain`
-   lists in the report, and let the person clean it. Never pass `--force`.
+   refuses, leave that worktree in place, name its path and, when its directory exists, the files
+   `git status --porcelain` lists in the report, and let the person clean it. Never pass `--force`.
 2. Report:
 
 ```text
