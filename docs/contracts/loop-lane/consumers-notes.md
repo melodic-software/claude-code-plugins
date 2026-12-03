@@ -13,4 +13,4 @@ wake, and the lane cannot end itself, so a **drain** lane there deadlocks on the
 escalation exactly as [invariants-pacing.md](invariants-pacing.md)'s terminal state exists to prevent, and runs until stopped by hand or until
 [invariants-pacing.md](invariants-pacing.md)'s `/loop` expiry (30 days for a loop created on 2.1.330 or later, 7 days for an older one). No
 lane detects the provider or the version today, so this is recorded as a known gap rather than left
-as an unstated assumption, on the model [rate-limits-binding-contract.md](rate-limits-binding-contract.md) uses for the single-account assumption.
+as an unstated assumption, on the model [rate-limits-binding-identity.md](rate-limits-binding-identity.md) uses for the single-account assumption.
