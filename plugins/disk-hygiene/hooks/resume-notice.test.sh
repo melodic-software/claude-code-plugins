@@ -4,7 +4,7 @@
 # test-scope: plugins/disk-hygiene/skills/clean/scripts/engine_context.py plugins/disk-hygiene/skills/clean/scripts/destructive_guard.py
 # test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene.py plugins/disk-hygiene/lib/engine_grammar.py
 # test-scope: plugins/disk-hygiene/lib/guard_decision_log.py plugins/disk-hygiene/lib/hook_telemetry.py
-# test-scope: plugins/disk-hygiene/lib/killswitch_config.py
+# test-scope: plugins/disk-hygiene/lib/killswitch_config.py plugins/disk-hygiene/lib/install_authority.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
