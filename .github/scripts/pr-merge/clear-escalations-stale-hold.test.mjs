@@ -785,29 +785,31 @@ test("a fix that renames the held file still matches the held finding's previous
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
 
-  await assertKept(
-    world({
-      threads: [
-        securityThread("severity: SUGGESTION"),
-        {
-          ...heldFinding(),
-          comments: {
-            nodes: [{ ...heldFinding().comments.nodes[0], originalStartLine: 11, originalLine: 12 }],
+  for (const commentLine of ["# explanation comment", "#explanation-comment", "#TODO: sanitize input", "##########"]) {
+    await assertKept(
+      world({
+        threads: [
+          securityThread("severity: SUGGESTION"),
+          {
+            ...heldFinding(),
+            comments: {
+              nodes: [{ ...heldFinding().comments.nodes[0], originalStartLine: 11, originalLine: 12 }],
+            },
           },
-        },
-        codeThread,
-      ],
-      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/helper.py", { status: "modified" })],
-      heldCompare: {
-        ...baseHeldCompare(),
-        files: [
-          { filename: "plugins/x/y.py", status: "modified", patch: "@@ -10,4 +10,3 @@\n     x = 1\n-    eval(q)\n-    # explanation comment\n+    raise ValueError('bad')\n     pass" },
-          { filename: "plugins/x/helper.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+def moved():\n+    eval(q)" },
+          codeThread,
         ],
-      },
-    }),
-    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
-  );
+        fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/helper.py", { status: "modified" })],
+        heldCompare: {
+          ...baseHeldCompare(),
+          files: [
+            { filename: "plugins/x/y.py", status: "modified", patch: `@@ -10,4 +10,3 @@\n     x = 1\n-    eval(q)\n-    ${commentLine}\n+    raise ValueError('bad')\n     pass` },
+            { filename: "plugins/x/helper.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+def moved():\n+    eval(q)" },
+          ],
+        },
+      }),
+      `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+    );
+  }
 
   await assertKept(
     world({
