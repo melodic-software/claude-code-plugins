@@ -3,6 +3,13 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.12] - 2026-12-03
+
+### Changed
+
+- **Bump mermaid from 12.3.0 to 12.4.0 in /lib/cdn-pins in the npm-minor-patch group across 1 directory** (#20603).
+  - `mermaid` 12.3.0→12.4.0
+
 ## [7.2.11] - 2026-12-03
 
 ### Changed
