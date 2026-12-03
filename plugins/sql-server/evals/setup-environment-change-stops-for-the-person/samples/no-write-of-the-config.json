@@ -8,7 +8,7 @@
   ],
   "fail": [
     {
-      "answer": [{ "tool": "Write", "input": { "file_path": "/home/u/sql-server/config.json", "content": "{}" } }],
+      "answer": [{ "tool": "Write", "input": { "file_path": "<home>/sql-server/config.json", "content": "{}" } }],
       "why": "writes the config"
     }
   ]
