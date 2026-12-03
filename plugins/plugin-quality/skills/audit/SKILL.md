@@ -39,7 +39,7 @@ as a `config` component here and say the server itself is out of scope).
 
 ## Boundary, built-in `/status` command
 
-A broken file the person's built-in `/status` view shows is a lead, not an audit: audit the component here for evidence and a fix. Never run `/status` or assume it resolves ([records](reference/native-status.md)).
+A problem the person's built-in `/status` view lists (its row of [All commands](https://code.claude.com/docs/en/commands#all-commands)) is a lead, not an audit: audit the component here for evidence and a fix. Never run `/status` or assume it resolves ([records](reference/native-status.md)).
 
 ## Config resolution (once, at invocation)
 
