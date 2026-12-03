@@ -533,30 +533,18 @@ poll_pr() {
     return 0
   fi
 
-  # Commit statuses are read separately because the check-runs endpoint omits them:
-  # https://docs.github.com/en/rest/commits/statuses
-  b='def b: (. // "") | ascii_upcase | if . == "SUCCESS" then "pass" elif . == "SKIPPED" or . == "NEUTRAL" then "skipping" elif . == "CANCELLED" then "cancel" elif . == "ERROR" or . == "FAILURE" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" or . == "STALE" or . == "STARTUP_FAILURE" then "fail" else "pending" end;'
-  checks_ok=1
-  [[ -n "${head_sha:-}" ]] || checks_ok=0
-  if [[ "$checks_ok" -eq 1 ]]; then
-    if cget "repos/$OWNER/$REPO/actions/runs?head_sha=$head_sha&per_page=$per_page"; then
-      wf=$(printf '%s' "$out" | jq -s -c '[.[].workflow_runs[] | {(.check_suite_id | tostring): "\(.name)/\(.event)"}] | add // {}') || checks_ok=0
-    else checks_ok=0; fi
+  checks_ok=0
+  if [[ -n "${head_sha:-}" ]]; then
+    read_into bash "$SCRIPT_DIR/../../../lib/gh-reads-checks.sh" commit-checks "$OWNER/$REPO" "$head_sha"
+    case $? in
+      0) checks_ok=1 ;;
+      75) [[ -n "$SNAPSHOT_FILE" ]] || rate_limited ;;
+      *) ;;
+    esac
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
-    cget "repos/$OWNER/$REPO/commits/$head_sha/check-runs?per_page=$per_page" || checks_ok=0
-    runs_raw=$out
-    if cget "repos/$OWNER/$REPO/commits/$head_sha/status?per_page=$per_page"; then
-      stat_raw=$(printf '%s' "$out" | jq -r "$b"' .statuses[] | "\(.context): \(.state | b)"') || checks_ok=0
-    else checks_ok=0; fi
-  fi
-  if [[ "$checks_ok" -eq 1 ]]; then
-    run_rows=$(printf '%s\n' "$runs_raw" | jq -s -r --argjson wf "$wf" "$b"' [.[].check_runs[] | {k: "\(.name)/\($wf[.check_suite.id | tostring] // "")", name, t: (.started_at // ""), s: (if .status == "completed" then .conclusion else .status end)}] | group_by(.k) | map(max_by(.t))[] | "\(.name): \(.s | b)"') || checks_ok=0
-    cur_checks=$({
-      printf '%s\n' "$run_rows"
-      printf '%s\n' "$stat_raw"
-    } |
-      tr -d '\r' | grep -v -e '^$' -e ': pending$' | sort || true)
+    run_rows=$(printf '%s' "$out" | jq -r 'select(.kind == "run") | "\(.name): \(.bucket)"' | tr -d '\r')
+    cur_checks=$(printf '%s' "$out" | jq -r '"\(.name): \(.bucket)"' | tr -d '\r' | grep -v ': pending$' | sort)
   fi
   if [[ -n "$SNAPSHOT_FILE" ]]; then
     if [[ "$checks_ok" -ne 1 ]]; then
