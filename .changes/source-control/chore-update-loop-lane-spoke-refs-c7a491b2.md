@@ -2,4 +2,4 @@
 bump: none
 ---
 
-No release: updates `docs/contracts/loop-lane/` raw-URL references to point directly to the split spoke files.
+No release: documents the split `docs/contracts/loop-lane/` spoke filenames beside the stable hub URL in `plugins/source-control/`.
