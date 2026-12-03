@@ -1,5 +1,12 @@
 # 2. Merge lane prompt
 
+## 2. Merge lane
+
+Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-injection.md) before pasting.
+
+`{{STOP}}` matters more than it looks. The drain-terminal state, stopping
+cleanly once every remaining item is human-gated or escalated with no PR in
+flight, is scoped to the drain shape only. Standing mode has no
 activity-timeout stop at all; its exits are the seven-day expiry, a
 cycle-budget hit, or you. Left standing, the lane sits at the one-hour
 wakeup ceiling for days rather than finishing.
@@ -108,7 +115,3 @@ wakeup ceiling for days rather than finishing.
 > mandates verbatim runs exactly as written.
 >
 > **=== COPY TO HERE ===**
-
----
-
-## 3. Attended queue

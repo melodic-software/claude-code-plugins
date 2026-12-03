@@ -1,5 +1,8 @@
 # 3. Attended queue prompt: setup
 
+**Launch every terminal from a checkout or worktree of `{{REPO}}`.**
+attend-queue takes no repository argument and binds to its working directory;
+the `Repository:` line below documents intent, it does not target anything.
 Since the shards in [attended-queue-prompt.md](attended-queue-prompt.md) want several terminals at once and two lanes must never
 share a working directory, give each terminal its own worktree.
 
@@ -29,11 +32,5 @@ marker, so the only safe answers are: run one terminal and keep telemetry, or
 shard and have every terminal skip the upsert. The prompt in [attended-queue-prompt.md](attended-queue-prompt.md) takes the
 second, since sharding is the reason to be here. Do not split the difference.
 Letting one "primary" shard write it records a partial pass as the whole.
-
-> **=== COPY FROM HERE ===**
->
-> /work-items:attend-queue
->
-> Repository: `{{REPO}}`
 
 Continue to the paste block: [attended-queue-prompt.md](attended-queue-prompt.md).

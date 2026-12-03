@@ -34,10 +34,4 @@ citations drift when inherited from an adjacent issue's body. A
 recommendation made from item text without live, fresh-context verification
 carries those errors into what the operator ratifies.
 
-> **=== COPY FROM HERE ===**
->
-> Repository: `{{REPO}}`
-> Runtime surfaces in this repo: `{{RUNTIME_SURFACES}}`
->
-
 Continue to the paste block: [parked-decisions-prompt.md](parked-decisions-prompt.md).

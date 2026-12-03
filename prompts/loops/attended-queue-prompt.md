@@ -2,6 +2,11 @@
 
 Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-injection.md) before pasting. See setup rules in [attended-queue-setup.md](attended-queue-setup.md).
 
+> **=== COPY FROM HERE ===**
+>
+> /work-items:attend-queue
+>
+> Repository: `{{REPO}}`
 > Shard: `{{SHARD}}`
 > Runtime surfaces in this repo: `{{RUNTIME_SURFACES}}`
 >
@@ -91,7 +96,3 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > path validates against a taxonomy that does not yet carry the axis.
 >
 > **=== COPY TO HERE ===**
-
----
-
-## 3b. Parked-decision burn-down (attended, on demand)

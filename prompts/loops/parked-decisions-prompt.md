@@ -2,6 +2,11 @@
 
 Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-injection.md) before pasting. See usage rules in [parked-decisions-setup.md](parked-decisions-setup.md).
 
+> **=== COPY FROM HERE ===**
+>
+> Repository: `{{REPO}}`
+> Runtime surfaces in this repo: `{{RUNTIME_SURFACES}}`
+>
 > I am present. This is the parked-decision burn-down, not the attended
 > queue: the population is the parked-decision states the attention view
 > deliberately excludes, and nothing else. This prompt invokes no skill,

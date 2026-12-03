@@ -1,5 +1,12 @@
 # 1. Worker lane prompt
 
+## 1. Worker lane
+
+Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-injection.md) before pasting.
+
+> **=== COPY FROM HERE ===**
+>
+> /loop /work-items:work-loop --standing
 >
 > Repository: `{{REPO}}`
 > Runtime surfaces in this repo: `{{RUNTIME_SURFACES}}`
@@ -158,7 +165,3 @@
 > upsert block, runs exactly as written.
 >
 > **=== COPY TO HERE ===**
-
----
-
-## 2. Merge lane
