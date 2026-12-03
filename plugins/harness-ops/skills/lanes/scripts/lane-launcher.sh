@@ -1432,7 +1432,10 @@ run_once_lock_live() {
 }
 
 claim_run_once_lock() {
-  mkdir "$1" 2>/dev/null && (set -C && : >"$1/claim") 2>/dev/null
+  mkdir "$1" 2>/dev/null && (set -C && : >"$1/claim") 2>/dev/null || return 1
+  [[ -e "$1/pid" ]] || return 0
+  rm -f "$1/claim"
+  return 1
 }
 
 take_run_once_lock() {
