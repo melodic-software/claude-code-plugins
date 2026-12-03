@@ -224,20 +224,21 @@ the recommended option (a): "go w/ recommendations". This amends the 2026-11-24 
 
 ## Addendum (2026-12-03): the push budget scales with the host
 
-Decided from the triage recommendation on
-[issue #20780](https://github.com/melodic-software/claude-code-plugins/issues/20780) under the
-owner's standing direction to decide from evidence. This amends the 2026-11-28 addendum's
-"Deadline" for `branch-checks`:
+This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
+([issue #20780](https://github.com/melodic-software/claude-code-plugins/issues/20780)):
 
 - **Scaled budget.** The push-time warning and the deadline are both 3 s times the host's
   reference ratio: the reference workload in `scripts/lib/host-reference.sh` timed on this host
-  over its 100 ms on the desk host. `scripts/pre-push-timing.test.sh` scales its budget by the
+  over its 100 ms on the desk host, capped at ten times the desk (30 s) so one slow measurement
+  cannot switch the deadline off. `scripts/pre-push-timing.test.sh` scales its budget by the
   same workload, so a host where that test passes gets no over-budget warning on a push and
   leaves no check to CI for time.
 - **Cached.** The hook reads the reference from `pre-push-host-reference` in the clone's common
-  git directory and times it again when the file is missing or over an hour old, before the
-  hook's timer and deadline start, so timing it never counts against the budget; it adds about
-  0.4 s to that push (measured 393-409 ms on the WSL2 host, 2026-12-03).
+  git directory, keyed by host name and OS type, and takes the median of three runs again when
+  the file is missing, over an hour old or from another host. A failed run is cached too, so
+  the unscaled 3 s applies for that hour without retrying. The time spent timing it is
+  subtracted from the hook's time, so it never counts against the budget. A push from a dirty
+  tree only reads the cache.
 - **An override skips it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
   sets to its own scaled budget, sets both the warning threshold and the deadline, and no
   reference is timed.

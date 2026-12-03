@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 
 host_reference_desk_ms=100
+host_reference_max_ms=1000
 host_reference_max_age_s=3600
 
 host_reference::files() {
@@ -26,28 +27,47 @@ host_reference::run() {
   return "$rc"
 }
 
-host_reference::scale() { echo $(($1 * $2 / host_reference_desk_ms)); }
+host_reference::scale() {
+  local ref=$2
+  ((ref <= host_reference_max_ms)) || ref=$host_reference_max_ms
+  echo $(($1 * ref / host_reference_desk_ms))
+}
+
+host_reference::measure() {
+  local t0 a b c v
+  host_reference_dir="$(mktemp -d "${TMPDIR:-/tmp}/host-reference.XXXXXX")" || exit 1
+  trap 'rm -rf "${host_reference_dir:?}"' EXIT
+  trap 'exit 130' INT TERM
+  host_reference::files "$host_reference_dir" || exit 1
+  for v in a b c; do
+    t0="$EPOCHREALTIME"
+    host_reference::run "$host_reference_dir" >/dev/null 2>&1 || exit 1
+    printf -v "$v" '%s' $(((${EPOCHREALTIME//[!0-9]/} - ${t0//[!0-9]/}) / 1000))
+  done
+  local lo=$a hi=$a
+  ((b < lo)) && lo=$b
+  ((c < lo)) && lo=$c
+  ((b > hi)) && hi=$b
+  ((c > hi)) && hi=$c
+  echo $((a + b + c - lo - hi))
+}
 
 host_reference::cached() {
-  local ms at dir t0 rc=0
-  [[ -n "${EPOCHREALTIME:-}" ]] || return 1
-  if read -r ms at 2>/dev/null <"$1" && [[ "$ms" =~ ^[1-9][0-9]*$ && "$at" =~ ^[0-9]+$ ]] &&
+  local ms at key here="${HOSTNAME:-}/${OSTYPE:-}"
+  [[ -n "${EPOCHREALTIME:-}" ]] || return 2
+  if read -r ms at key 2>/dev/null <"$1" && [[ "$ms" =~ ^[0-9]+$ && "$at" =~ ^[0-9]+$ && "$key" == "$here" ]] &&
     ((at <= EPOCHSECONDS && EPOCHSECONDS - at < host_reference_max_age_s)); then
+    ((ms > 0)) || return 2
     echo "$ms"
     return 0
   fi
-  command -v node >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 || return 1
-  dir="$(mktemp -d "${TMPDIR:-/tmp}/host-reference.XXXXXX")" || return 1
-  if host_reference::files "$dir"; then
-    t0="$EPOCHREALTIME"
-    host_reference::run "$dir" >/dev/null 2>&1 || rc=1
-    ms=$(((${EPOCHREALTIME//[!0-9]/} - ${t0//[!0-9]/}) / 1000))
+  [[ "${2:-}" != read ]] || return 2
+  if command -v node >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 && ms="$(host_reference::measure)"; then
+    ((ms > 0)) || ms=1
   else
-    rc=1
+    ms=0
   fi
-  rm -rf "${dir:?}"
-  ((rc == 0)) || return 1
-  ((ms > 0)) || ms=1
-  { printf '%s %s\n' "$ms" "$EPOCHSECONDS" >"$1.$$" && mv -f "$1.$$" "$1"; } 2>/dev/null || rm -f "$1.$$"
+  { printf '%s %s %s\n' "$ms" "$EPOCHSECONDS" "$here" >"$1.$$" && mv -f "$1.$$" "$1"; } 2>/dev/null || rm -f "$1.$$"
+  ((ms > 0)) || return 1
   echo "$ms"
 }

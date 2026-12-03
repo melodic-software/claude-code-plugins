@@ -336,9 +336,10 @@ TMP_OVERRIDE=""
 unset STUB_PIDS
 
 cache="$f/.git/pre-push-host-reference"
+here="${HOSTNAME:-}/${OSTYPE:-}"
 cached_reference() {
-  local ms at
-  read -r ms at 2>/dev/null <"$cache" && [[ "$ms" =~ ^[1-9][0-9]*$ && "$ms $at" != "1 0" ]] && ((at >= $1))
+  local ms at _key
+  read -r ms at _key 2>/dev/null <"$cache" && [[ "$ms" =~ ^[1-9][0-9]*$ && "$ms $at" != "1 0" ]] && ((at >= $1))
 }
 topic
 printf 'scratch\n' >"$f/scripts/host-reference-scratch.txt"
@@ -351,6 +352,25 @@ else
   fail "a push with the deadline set wrote a host reference: $(<"$cache")"
 fi
 DEADLINE_MS=""
+printf 'scratch\n' >"$f/scratch.txt"
+run_hook
+rm -f "$f/scratch.txt"
+if [[ ! -e "$cache" ]]; then
+  ok "a push from a dirty tree, which runs only the fragment checks, times no host reference"
+else
+  fail "a push from a dirty tree timed a host reference: $(<"$cache")"
+fi
+DEADLINE_MS=5s
+run_hook
+expect "a deadline that is not a whole number of ms is ignored with a notice" 0 \
+  "PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=5s is not a whole number of ms, so it is ignored"
+if [[ "$out" != *"syntax error"* && "$out" != *"value too great"* ]]; then
+  ok "a deadline that is not a whole number of ms causes no arithmetic error"
+else
+  fail "a deadline of 5s caused an arithmetic error: $out"
+fi
+DEADLINE_MS=""
+rm -f "$cache"
 before="$(date +%s)"
 run_hook
 if cached_reference "$before" && [[ "$out" != *"No such file"* ]]; then
@@ -368,7 +388,7 @@ fi
 
 printf 'setTimeout(() => {}, 3500);\n' >"$f/scripts/generate-cheatsheet.mjs"
 commit "$f" check-over-3s
-printf '1000 %s\n' "$(date +%s)" >"$cache"
+printf '1000 %s %s\n' "$(date +%s)" "$here" >"$cache"
 run_hook
 expect "a 3.5 s check within a host's 30000 ms scaled budget (reference 1000 ms) passes" 0
 if [[ "$out" != *"over the"* ]]; then
@@ -376,7 +396,7 @@ if [[ "$out" != *"over the"* ]]; then
 else
   fail "a push within the host's 30000 ms scaled budget warned or left a check to CI: $out"
 fi
-printf '10 %s\n' "$(date +%s)" >"$cache"
+printf '10 %s %s\n' "$(date +%s)" "$here" >"$cache"
 run_hook
 expect "a push past a host's 300 ms scaled budget (reference 10 ms) warns and leaves the slow check to CI" 0 \
   "cheatsheet is left to CI (over the 300 ms hook budget)" "over the 300 ms hook budget (owner-decisions L413)"

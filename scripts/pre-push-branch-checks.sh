@@ -13,13 +13,34 @@ self="${0##*/}"
 remote="${1:-origin}"
 zero=0000000000000000000000000000000000000000
 hook_budget_ms=3000
-budget_ms=""
-budget_text=""
-started=""
+budget_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-}"
+budget_text="the ${budget_ms} ms deadline"
+scaled=0
+if [[ ! "$budget_ms" =~ ^[0-9]+$ ]]; then
+  [[ -z "$budget_ms" ]] ||
+    echo "$self: PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$budget_ms is not a whole number of ms, so it is ignored." >&2
+  budget_ms=$hook_budget_ms
+  budget_text="the ${budget_ms} ms hook budget"
+  scaled=1
+fi
+started="${EPOCHREALTIME:-}"
 parallel_started=""
 
 # shellcheck disable=SC2329 # called by report_time
 since_ms() { echo $(((${EPOCHREALTIME//[!0-9]/} - ${1//[!0-9]/}) / 1000)); }
+
+scale_budget() {
+  ((scaled)) && [[ -n "$started" ]] || return 0
+  local t0="$EPOCHREALTIME" ref_ms rc=0
+  ref_ms="$(host_reference::cached "$(git rev-parse --git-common-dir)/pre-push-host-reference" "$1")" || rc=$?
+  if ((rc == 0)); then
+    budget_ms="$(host_reference::scale "$hook_budget_ms" "$ref_ms")"
+    budget_text="the ${budget_ms} ms hook budget"
+  elif ((rc == 1)); then
+    echo "$self: the host reference workload (node and python3) could not run, so the budget is the unscaled $hook_budget_ms ms until it is retried in an hour." >&2
+  fi
+  started=$((${started//[!0-9]/} + ${EPOCHREALTIME//[!0-9]/} - ${t0//[!0-9]/}))
+}
 
 # shellcheck disable=SC2329 # run by the EXIT traps below
 report_time() {
@@ -57,19 +78,6 @@ if ! changed_files::verify_base "$default"; then
   exit 0
 fi
 
-budget_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-}"
-budget_text="the ${budget_ms} ms deadline"
-if [[ -z "$budget_ms" ]]; then
-  budget_ms=$hook_budget_ms
-  if ref_ms="$(host_reference::cached "$(git rev-parse --git-common-dir)/pre-push-host-reference")"; then
-    budget_ms="$(host_reference::scale "$hook_budget_ms" "$ref_ms")"
-  elif [[ -n "${EPOCHREALTIME:-}" ]]; then
-    echo "$self: the host reference workload (node and python3) could not run, so the budget is the unscaled $hook_budget_ms ms." >&2
-  fi
-  budget_text="the ${budget_ms} ms hook budget"
-fi
-started="${EPOCHREALTIME:-}"
-
 dirty=0
 changes_dirty=0
 while IFS= read -r -d '' entry; do
@@ -101,15 +109,18 @@ esac
 
 case "$(uname -s 2>/dev/null)" in
   MINGW* | MSYS* | CYGWIN*)
+    scale_budget measure
     echo "$self: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2
     exit "$blocked"
     ;;
   *) ;;
 esac
 if ((dirty)); then
+  scale_budget read
   echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
   exit "$blocked"
 fi
+scale_budget measure
 
 parity() {
   local p="$SCRIPT_DIR/check-changelog-parity.sh"
