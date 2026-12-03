@@ -171,7 +171,7 @@ HPP_LIB="$HOOK_DIR/../lib/path-detection/hardcoded-path-patterns.sh"
 OUT=$(bash -c 'source "$1"; readonly LC_ALL=C.UTF-8; hpp::scan_text "at /r/work/x" /r/work a.txt; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
 assert_contains "readonly LC_ALL → root still flagged" "$OUT" "Machine-specific repo path"
 assert_contains "readonly LC_ALL → rc 1" "$OUT" "rc=1"
-OUT=$(bash -c 'source "$1"; readonly LC_ALL=C.UTF-8; hpp::scan_text "C:\\Us""ers\\bob\\x" "" tools/Setup.PS1; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
+OUT=$(bash -c 'source "$1"; readonly LC_ALL=C.UTF-8; hpp::scan_text "C:\\Us""ers\\kim\\x" "" tools/Setup.PS1; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
 assert_absent "readonly LC_ALL → a .PS1 file keeps its Windows exemption" "$OUT" "Windows user path"
 assert_absent "readonly LC_ALL → no readonly-variable error" "$OUT" "readonly variable"
 OUT=$(LC_ALL=xx_XX.UTF-8 bash -c 'source "$1"; exec 2>&1; hpp::scan_text a /r/work a.txt; echo "rc=$? lc=$LC_ALL"' _ "$HPP_LIB")
