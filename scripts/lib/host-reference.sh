@@ -62,14 +62,23 @@ host_reference::measure() {
   echo $((a + b + c - lo - hi))
 }
 
+host_reference::file() {
+  local here="${HOSTNAME:-}/${OSTYPE:-}"
+  echo "$1.${here//[^A-Za-z0-9._-]/_}"
+}
+
 host_reference::cached() {
-  local ms at key here="${HOSTNAME:-}/${OSTYPE:-}"
+  local ms at key here="${HOSTNAME:-}/${OSTYPE:-}" file
+  file="$(host_reference::file "$1")"
   [[ -n "${EPOCHREALTIME:-}" ]] || return 2
-  if read -r ms at key 2>/dev/null <"$1" && [[ "$ms" =~ ^[0-9]+$ && "$at" =~ ^[0-9]+$ && "$key" == "$here" ]] &&
-    ((at <= EPOCHSECONDS && EPOCHSECONDS - at < host_reference_max_age_s)); then
-    ((ms > 0)) || return 2
-    echo "$ms"
-    return 0
+  if read -r ms at key 2>/dev/null <"$file" && [[ "$ms" =~ ^[0-9]+$ && "$at" =~ ^[0-9]+$ && "$key" == "$here" ]]; then
+    ms=$((10#$ms))
+    at=$((10#$at))
+    if ((at <= EPOCHSECONDS && EPOCHSECONDS - at < host_reference_max_age_s)); then
+      ((ms > 0)) || return 2
+      echo "$ms"
+      return 0
+    fi
   fi
   [[ "${2:-}" != read ]] || return 2
   local rc=0
@@ -81,7 +90,7 @@ host_reference::cached() {
   else
     ms=0
   fi
-  { printf '%s %s %s\n' "$ms" "$EPOCHSECONDS" "$here" >"$1.$$" && mv -f "$1.$$" "$1"; } 2>/dev/null || rm -f "$1.$$"
+  { printf '%s %s %s\n' "$ms" "$EPOCHSECONDS" "$here" >"$file.$$" && mv -f "$file.$$" "$file"; } 2>/dev/null || rm -f "$file.$$"
   ((ms > 0)) || return 1
   echo "$ms"
 }

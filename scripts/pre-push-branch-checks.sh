@@ -14,9 +14,11 @@ remote="${1:-origin}"
 zero=0000000000000000000000000000000000000000
 hook_budget_ms=3000
 budget_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-}"
-budget_text="the ${budget_ms} ms deadline"
 scaled=0
-if [[ ! "$budget_ms" =~ ^[0-9]+$ ]]; then
+if [[ "$budget_ms" =~ ^[0-9]+$ ]]; then
+  budget_ms=$((10#$budget_ms))
+  budget_text="the ${budget_ms} ms deadline"
+else
   [[ -z "$budget_ms" ]] ||
     echo "$self: PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$budget_ms is not a whole number of ms, so it is ignored." >&2
   budget_ms=$hook_budget_ms
@@ -25,6 +27,7 @@ if [[ ! "$budget_ms" =~ ^[0-9]+$ ]]; then
 fi
 started="${EPOCHREALTIME:-}"
 parallel_started=""
+checks_ran=0
 
 # shellcheck disable=SC2329 # called by report_time
 since_ms() { echo $(((${EPOCHREALTIME//[!0-9]/} - ${1//[!0-9]/}) / 1000)); }
@@ -48,7 +51,7 @@ scale_budget() {
 
 # shellcheck disable=SC2329 # run by the EXIT traps below
 report_time() {
-  [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
+  ((checks_ran)) && [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
   local ms split=""
   ms="$(since_ms "$started")"
   ((ms > budget_ms)) || return 0
@@ -82,6 +85,7 @@ if ! changed_files::verify_base "$default"; then
   exit 0
 fi
 
+checks_ran=1
 dirty=0
 changes_dirty=0
 while IFS= read -r -d '' entry; do
@@ -113,7 +117,7 @@ esac
 
 case "$(uname -s 2>/dev/null)" in
   MINGW* | MSYS* | CYGWIN*)
-    scale_budget measure
+    scale_budget read
     echo "$self: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2
     exit "$blocked"
     ;;

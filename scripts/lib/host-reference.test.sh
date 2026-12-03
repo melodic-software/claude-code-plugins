@@ -30,7 +30,8 @@ export STUB_COUNTER="$TMP_ROOT/count" STUB_SLEEPS="1 0.1 0.1"
 cache="$TMP_ROOT/cache"
 here="${HOSTNAME:-}/${OSTYPE:-}"
 runs() { cat "$STUB_COUNTER" 2>/dev/null || echo 0; }
-reset() { rm -f "$cache" "$STUB_COUNTER"; }
+own="$cache.${here//[^A-Za-z0-9._-]/_}"
+reset() { rm -f "$cache".* "$STUB_COUNTER"; }
 
 reset
 ms="$(host_reference::cached "$cache")"
@@ -49,7 +50,7 @@ fi
 reset
 rc=0
 STUB_FAIL=1 host_reference::cached "$cache" >/dev/null || rc=$?
-read -r first _ 2>/dev/null <"$cache"
+read -r first _ 2>/dev/null <"$own"
 rc2=0
 STUB_FAIL=1 host_reference::cached "$cache" >/dev/null || rc2=$?
 if ((rc == 1 && rc2 == 2)) && [[ "${first:-}" == 0 && "$(runs)" == 1 ]]; then
@@ -59,7 +60,7 @@ else
 fi
 
 reset
-printf '150 %s %s\n' "$EPOCHSECONDS" "$here" >"$cache"
+printf '150 %s %s\n' "$EPOCHSECONDS" "$here" >"$own"
 ms="$(host_reference::cached "$cache")"
 if [[ "$ms" == 150 && "$(runs)" == 0 ]]; then
   ok "a fresh reference cached by this host is reused without running the workload"
@@ -68,10 +69,10 @@ else
 fi
 
 reset
-printf '150 %s other-host/msys\n' "$EPOCHSECONDS" >"$cache"
+printf '150 %s other-host/msys\n' "$EPOCHSECONDS" >"$own"
 ms="$(host_reference::cached "$cache")"
 key=""
-read -r _ _ key 2>/dev/null <"$cache"
+read -r _ _ key 2>/dev/null <"$own"
 if [[ "$ms" != 150 && "$(runs)" == 3 && "$key" == "$here" ]]; then
   ok "a reference another host cached is timed again and replaced with this host's"
 else
@@ -81,10 +82,29 @@ fi
 reset
 rc=0
 host_reference::cached "$cache" read >/dev/null || rc=$?
-if ((rc == 2)) && [[ ! -e "$cache" && "$(runs)" == 0 ]]; then
+if ((rc == 2)) && [[ ! -e "$own" && "$(runs)" == 0 ]]; then
   ok "read mode with no cached reference runs nothing and writes nothing"
 else
   fail "want rc 2, no cache and no run in read mode, got rc $rc and $(runs) run(s)"
+fi
+
+reset
+printf '0150 %s %s\n' "$EPOCHSECONDS" "$here" >"$own"
+ms="$(host_reference::cached "$cache" 2>&1)"
+if [[ "$ms" == 150 && "$(runs)" == 0 ]]; then
+  ok "a cached reference with a leading zero reads as decimal 150 ms"
+else
+  fail "want 150 from a cached 0150, got '$ms' over $(runs) run(s)"
+fi
+
+reset
+for h in host-a host-b host-a; do
+  (HOSTNAME=$h && host_reference::cached "$cache" >/dev/null)
+done
+if [[ "$(runs)" == 6 && -e "$cache.host-a_${OSTYPE:-}" && -e "$cache.host-b_${OSTYPE:-}" ]]; then
+  ok "two hosts sharing a clone keep one cached reference each, so neither times it again"
+else
+  fail "want 6 runs and one cache file per host after host-a, host-b, host-a, got $(runs) run(s) and: $(ls "$TMP_ROOT")"
 fi
 
 reset
@@ -103,10 +123,10 @@ alive=""
 while IFS= read -r p; do
   kill -0 "$p" 2>/dev/null && alive+=" $p"
 done <"$STUB_PIDS"
-if [[ ! -e "$cache" && -z "$alive" ]]; then
+if [[ ! -e "$own" && -z "$alive" ]]; then
   ok "Ctrl-C while the reference is timed caches nothing and stops the workload"
 else
-  fail "Ctrl-C while timing left the cache as '$(cat "$cache" 2>&1)' and the workload running:${alive:- none}"
+  fail "Ctrl-C while timing left the cache as '$(cat "$own" 2>&1)' and the workload running:${alive:- none}"
   for p in $alive; do kill "$p" 2>/dev/null; done
 fi
 unset STUB_PIDS

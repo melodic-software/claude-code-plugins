@@ -60,8 +60,9 @@ measure() {
   printf '%s %s %s\n' "$(median "${hooks[@]}")" "$ref" "$(host_reference::scale "$BUDGET_DESK_MS" "$ref")"
 }
 
+here="${HOSTNAME:-}/${OSTYPE:-}"
 push_with_cached_reference() {
-  printf '%s %s %s\n' "$1" "$(date +%s)" "${HOSTNAME:-}/${OSTYPE:-}" >"$f/.git/pre-push-host-reference"
+  printf '%s %s %s\n' "$1" "$(date +%s)" "$here" >"$f/.git/pre-push-host-reference.${here//[^A-Za-z0-9._-]/_}"
   out="$(cd "$f" && push_line | env -u PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS bash scripts/pre-push-branch-checks.sh origin 2>&1)"
 }
 
@@ -92,14 +93,19 @@ if [[ -z "${budget_ms:-}" ]]; then
   fail "the reference workload could not run, so the hook was not timed"
 elif ((hook_ms <= budget_ms)); then
   ok "the pre-push hook ran in ${hook_ms} ms, within its ${budget_ms} ms budget (reference ${ref_ms} ms, desk ${host_reference_desk_ms} ms)"
-  for ((r = 0; r < ROUNDS; r++)); do
+  clean=0 warned=0 warned_out=""
+  while ((clean * 2 <= ROUNDS && warned * 2 <= ROUNDS)); do
     push_with_cached_reference "$ref_ms"
-    [[ "$out" == *"over the "*" ms hook budget"* ]] || break
+    if [[ "$out" == *"over the "*" ms hook budget"* ]]; then
+      warned=$((warned + 1)) warned_out=$out
+    else
+      clean=$((clean + 1))
+    fi
   done
-  if [[ "$out" != *"over the "*" ms hook budget"* ]]; then
-    ok "with this host's ${ref_ms} ms reference cached, a push prints no budget warning and leaves no check to CI for time (attempt $((r + 1)) of ${ROUNDS})"
+  if ((clean > warned)); then
+    ok "with this host's ${ref_ms} ms reference cached, most pushes print no budget warning and leave no check to CI for time (${clean} clean, ${warned} warned)"
   else
-    fail "with this host's ${ref_ms} ms reference cached, a push within the ${budget_ms} ms budget warned or left a check to CI: $out"
+    fail "with this host's ${ref_ms} ms reference cached, most pushes within the ${budget_ms} ms budget warned or left a check to CI (${warned} of $((clean + warned))): $warned_out"
   fi
 else
   fail "the pre-push hook took ${hook_ms} ms, over its ${budget_ms} ms budget (reference ${ref_ms} ms, desk ${host_reference_desk_ms} ms): make the slow check fit or move it to CI (owner-decisions L413)"

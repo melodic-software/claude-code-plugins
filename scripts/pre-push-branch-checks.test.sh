@@ -335,8 +335,8 @@ DEADLINE_MS=600000
 TMP_OVERRIDE=""
 unset STUB_PIDS
 
-cache="$f/.git/pre-push-host-reference"
 here="${HOSTNAME:-}/${OSTYPE:-}"
+cache="$f/.git/pre-push-host-reference.${here//[^A-Za-z0-9._-]/_}"
 cached_reference() {
   local ms at _key
   read -r ms at _key 2>/dev/null <"$cache" && [[ "$ms" =~ ^[1-9][0-9]*$ && "$ms $at" != "1 0" ]] && ((at >= $1))
@@ -380,7 +380,42 @@ if [[ "$out" != *"syntax error"* && "$out" != *"value too great"* ]]; then
 else
   fail "a deadline of 5s caused an arithmetic error: $out"
 fi
+DEADLINE_MS=08
+run_hook
+if [[ "$out" != *"value too great"* && "$out" != *"syntax error"* ]]; then
+  ok "a deadline with a leading zero reads as decimal, with no arithmetic error"
+else
+  fail "a deadline of 08 caused an arithmetic error: $out"
+fi
+
+slow_git="$f/.git/slow-git"
+mkdir -p "$slow_git"
+printf '#!/bin/sh\nsleep 1.2\nexec %s "$@"\n' "$(command -v git)" >"$slow_git/git"
+chmod +x "$slow_git/git"
+PATH_OVERRIDE="$slow_git:$PATH"
 DEADLINE_MS=""
+run_hook "(delete) $ZERO refs/heads/topic $(git -C "$f" rev-parse HEAD)"
+PATH_OVERRIDE=""
+if [[ "$out" != *"over the"* ]]; then
+  ok "a push that checks nothing prints no budget warning, however slow its git calls"
+else
+  fail "a push that checked nothing warned: $out"
+fi
+
+windows_stub="$f/.git/windows-stub"
+mkdir -p "$windows_stub"
+printf '#!/bin/sh\necho MINGW64_NT-10.0-26100\n' >"$windows_stub/uname"
+chmod +x "$windows_stub/uname"
+rm -f "$f/.git/pre-push-host-reference"*
+PATH_OVERRIDE="$windows_stub:$PATH"
+run_hook
+PATH_OVERRIDE=""
+if ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; then
+  ok "a Windows push, which runs only the fragment checks, times no host reference"
+else
+  fail "a Windows push timed a host reference: $(compgen -G "$f/.git/pre-push-host-reference*")"
+fi
+
 rm -f "$cache"
 before="$(date +%s)"
 run_hook

@@ -233,13 +233,13 @@ This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
   cannot switch the deadline off. `scripts/pre-push-timing.test.sh` scales its budget by the
   same workload, so a host where that test passes gets no over-budget warning on a push and
   leaves no check to CI for time.
-- **Cached.** The hook reads the reference from `pre-push-host-reference` in the clone's common
-  git directory, keyed by host name and OS type, and takes the median of three runs again when
-  the file is missing, over an hour old or from another host. A failed run is cached too, so
-  the unscaled 3 s applies for that hour without retrying. The time spent timing it is
-  subtracted from the hook's time, so it never counts against the budget. An interrupted
-  timing caches nothing. A push from a dirty tree runs no deadline, so it only reads the cache
-  and, with none usable, warns only past the 30 s cap.
+- **Cached.** The hook reads the reference from a `pre-push-host-reference.<host>_<os>` file per
+  host in the clone's common git directory, and takes the median of three runs again when the
+  file is missing or over an hour old. A failed run is cached too, so the unscaled 3 s applies
+  for that hour without retrying. The time spent timing it is subtracted from the hook's time,
+  so it never counts against the budget. An interrupted timing caches nothing. A push from a
+  dirty tree or on Windows runs no deadline, so it only reads the cache and, with none usable,
+  warns only past the 30 s cap. A push that runs no check prints no warning.
 - **An override skips it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
   sets to its own scaled budget, sets both the warning threshold and the deadline, and no
   reference is timed.
