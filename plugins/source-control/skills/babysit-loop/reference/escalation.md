@@ -13,7 +13,7 @@ and the target's tracked hook is never consulted (§2 owns why): **launching fro
 repository's own checkout is required, not preferred, whenever that repository's endpoint is the
 one that must hear.** Launch a background lane from inside an isolated linked worktree to keep
 the record; the convention's
-[Background-job launch mode](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
+[Background-job launch mode](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/escalation-record-write-launch-mode.md)
 paragraph owns why. Telemetry is the report surface, never the escalation channel.
 
 A `claude --bg` probe from such a worktree wrote the record there; the work-loop skill's
