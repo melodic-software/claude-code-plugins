@@ -221,3 +221,25 @@ the recommended option (a): "go w/ recommendations". This amends the 2026-11-24 
   and 24,607 ms at 10%, matching real pushes of 24,870 ms and 21,202 ms (16 pushes over budget on
   2026-11-28). With the cuts and the deadline, base against head: 7,911 ms to 3,265 ms at 25%
   and 19,981 ms to 4,069 ms at 10%, where the fragment checks alone took 3,028 ms.
+
+## Addendum (2026-12-03): the push budget scales with the host
+
+This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
+([issue #20780](https://github.com/melodic-software/claude-code-plugins/issues/20780)):
+
+- **Scaled budget.** The push-time warning and the deadline are both 3 s times the host's
+  reference ratio: the reference workload in `scripts/lib/host-reference.sh` timed on this host
+  over its 100 ms on the desk host, capped at ten times the desk (30 s) so one slow measurement
+  cannot switch the deadline off. `scripts/pre-push-timing.test.sh` scales its budget by the
+  same workload, so a host where that test passes gets no over-budget warning on a push and
+  leaves no check to CI for time.
+- **Cached.** The hook reads the reference from a `pre-push-host-reference.<host>_<os>` file per
+  host in the clone's common git directory, and takes the median of three runs again when the
+  file is missing or over an hour old. A failed run is cached too, so the unscaled 3 s applies
+  for that hour without retrying. The time spent timing it is subtracted from the hook's time,
+  so it never counts against the budget. An interrupted timing caches nothing. A push from a
+  dirty tree or on Windows runs no deadline, so it only reads the cache and, with no fresh
+  reference and no cached failure, warns only past the 30 s cap. A push that runs no check prints no warning.
+- **An override skips it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
+  sets to its own scaled budget, sets both the warning threshold and the deadline, and no
+  reference is timed.

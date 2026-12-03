@@ -6,29 +6,58 @@ SCRIPT_DIR=.
 SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 0
 # shellcheck source=lib/changed-files.sh
 . "$SCRIPT_DIR/lib/changed-files.sh" || exit 0
+# shellcheck source=lib/host-reference.sh
+. "$SCRIPT_DIR/lib/host-reference.sh" || exit 0
 gate="$SCRIPT_DIR/check-changelog-fragments.sh"
 self="${0##*/}"
 remote="${1:-origin}"
 zero=0000000000000000000000000000000000000000
 hook_budget_ms=3000
-deadline_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-$hook_budget_ms}"
-deadline_text="the $((hook_budget_ms / 1000)) s hook budget"
-[[ "$deadline_ms" == "$hook_budget_ms" ]] || deadline_text="the ${deadline_ms} ms deadline"
+budget_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-}"
+scaled=0
+if [[ "$budget_ms" =~ ^[0-9]+$ ]]; then
+  budget_ms=$((10#$budget_ms))
+  budget_text="the ${budget_ms} ms deadline"
+else
+  [[ -z "$budget_ms" ]] ||
+    echo "$self: PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$budget_ms is not a whole number of ms, so it is ignored." >&2
+  budget_ms=$hook_budget_ms
+  budget_text="the ${budget_ms} ms hook budget"
+  scaled=1
+fi
 started="${EPOCHREALTIME:-}"
 parallel_started=""
+checks_ran=0
 
 # shellcheck disable=SC2329 # called by report_time
 since_ms() { echo $(((${EPOCHREALTIME//[!0-9]/} - ${1//[!0-9]/}) / 1000)); }
 
+scale_budget() {
+  ((scaled)) && [[ -n "$started" ]] || return 0
+  local t0="$EPOCHREALTIME" ref_ms rc=0
+  ref_ms="$(host_reference::cached "$(git rev-parse --git-common-dir)/pre-push-host-reference" "$1")" || rc=$?
+  [[ "$1" != read || "$rc" != 2 ]] || {
+    ref_ms=$host_reference_max_ms
+    rc=0
+  }
+  if ((rc == 0)); then
+    budget_ms="$(host_reference::scale "$hook_budget_ms" "$ref_ms")"
+    budget_text="the ${budget_ms} ms hook budget"
+  elif ((rc == 1)); then
+    echo "$self: the host reference workload (node and python3) could not run, so the budget is the unscaled $hook_budget_ms ms until it is retried in an hour." >&2
+  fi
+  started=$((${started//[!0-9]/} + ${EPOCHREALTIME//[!0-9]/} - ${t0//[!0-9]/}))
+}
+
 # shellcheck disable=SC2329 # run by the EXIT traps below
 report_time() {
-  [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
+  ((checks_ran)) && [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
   local ms split=""
   ms="$(since_ms "$started")"
-  ((ms > hook_budget_ms)) || return 0
+  ((ms > budget_ms)) || return 0
   [[ -z "$parallel_started" ]] ||
     split=" (git state and fragment checks $((ms - $(since_ms "$parallel_started"))) ms, whole-branch checks $(since_ms "$parallel_started") ms)"
-  echo "$self: this push's checks took ${ms} ms${split}, over the $((hook_budget_ms / 1000)) s hook budget (owner-decisions L413); report it so the slow check is made faster or moved to CI." >&2
+  echo "$self: this push's checks took ${ms} ms${split}, over ${budget_text} (owner-decisions L413); report it so the slow check is made faster or moved to CI." >&2
 }
 trap report_time EXIT
 
@@ -56,6 +85,7 @@ if ! changed_files::verify_base "$default"; then
   exit 0
 fi
 
+checks_ran=1
 dirty=0
 changes_dirty=0
 while IFS= read -r -d '' entry; do
@@ -87,15 +117,18 @@ esac
 
 case "$(uname -s 2>/dev/null)" in
   MINGW* | MSYS* | CYGWIN*)
+    scale_budget read
     echo "$self: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2
     exit "$blocked"
     ;;
   *) ;;
 esac
 if ((dirty)); then
+  scale_budget read
   echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
   exit "$blocked"
 fi
+scale_budget measure
 
 parity() {
   local p="$SCRIPT_DIR/check-changelog-parity.sh"
@@ -167,7 +200,7 @@ for i in "${!names[@]}"; do
   pids[i]=$!
 done
 if [[ -n "$started" ]]; then
-  left=$((deadline_ms - $(since_ms "$started")))
+  left=$((budget_ms - $(since_ms "$started")))
   ((left > 0)) || left=0
   printf -v left '%d.%03d' $((left / 1000)) $((left % 1000))
   {
@@ -197,7 +230,7 @@ for i in "${!names[@]}"; do
       } >&2
       blocked=1
       ;;
-    over) echo "$self: ${names[i]} is left to CI (over $deadline_text)." >&2 ;;
+    over) echo "$self: ${names[i]} is left to CI (over $budget_text)." >&2 ;;
     *) echo "$self: ${names[i]} could not run (exit $rc); left to CI." >&2 ;;
   esac
 done
