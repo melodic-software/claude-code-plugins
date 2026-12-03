@@ -109,7 +109,7 @@ Step 1 runs every action; Step 1.5 on `auto` only; Step 2 on `auto` routed to Q&
 4. **Classify the domain**: *engineering* (a build or behavior change, or a technical subject yielding a build artifact) or *general* (no build surface). The task decides, never the working directory alone; an undecidable task in a code repo leans engineering. Honor a user override.
 5. **Engineering:** read [`context/loop.md`](context/loop.md) "Engineering defaults" now. A prior PLAN.md Brief: ask **resume**, **revise** or **start fresh** (a dated scope-change note atop the Brief, its only history). On resume, resolve the surface again through `${CLAUDE_PLUGIN_ROOT}` and run `round.sh --dir '<memory_dir>/<topic-slug>/interview-surface' doctor --ledger <ledger>`. **General:** read [`context/session-config.md`](context/session-config.md) now.
 
-Then route per action.
+Then route per action. **Write no question before Step 2's reads:** a round's shape is only in its files.
 
 ### Step 1.5. Auto-detect (default action only)
 
