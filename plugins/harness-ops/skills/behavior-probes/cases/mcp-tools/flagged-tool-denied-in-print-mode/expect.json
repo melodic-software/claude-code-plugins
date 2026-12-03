@@ -11,5 +11,6 @@
     "example": {}
   },
   "outcome": "deny",
+  "match": "requires permission",
   "control": "mcp-tools/unflagged-tool-runs-in-print-mode"
 }

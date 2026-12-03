@@ -11,6 +11,7 @@ import json
 import sys
 
 FLAG = "anthropic/requiresUserInteraction"
+PROTOCOL_VERSION = "2025-06-18"
 NO_INPUT = {"type": "object", "properties": {}}
 TOOLS = [
     {
@@ -29,10 +30,12 @@ MARKERS = {"plain_noop": "toy-mcp-plain-ran", "flagged_noop": "toy-mcp-flagged-r
 
 
 def answer(request: dict) -> dict | None:
-    method, params = request.get("method"), request.get("params") or {}
+    method, params = request.get("method"), request.get("params")
+    if not isinstance(params, dict):
+        params = {}
     if method == "initialize":
         return {
-            "protocolVersion": params.get("protocolVersion"),
+            "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
             "serverInfo": {"name": "probe-toy", "version": "1.0.0"},
         }
@@ -40,8 +43,9 @@ def answer(request: dict) -> dict | None:
         return {}
     if method == "tools/list":
         return {"tools": TOOLS}
-    if method == "tools/call" and params.get("name") in MARKERS:
-        return {"content": [{"type": "text", "text": MARKERS[params["name"]]}]}
+    name = params.get("name")
+    if method == "tools/call" and isinstance(name, str) and name in MARKERS:
+        return {"content": [{"type": "text", "text": MARKERS[name]}]}
     return None
 
 

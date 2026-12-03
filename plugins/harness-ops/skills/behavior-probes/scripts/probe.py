@@ -452,7 +452,10 @@ def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
 
 
 def probe_paths(workdir: Path, case_dir: Path) -> dict[str, str]:
-    return {"PROBE_WORKDIR": workdir.as_posix(), "PROBE_CASE_DIR": case_dir.as_posix()}
+    return {
+        "PROBE_WORKDIR": workdir.as_posix(),
+        "PROBE_CASE_DIR": case_dir.absolute().as_posix(),
+    }
 
 
 def substitute(text: str, workdir: Path, case_dir: Path, json_escape: bool) -> str:
@@ -1291,6 +1294,7 @@ def run_case(case: dict, runner, keep: bool, live: bool) -> dict:
         }
         if case.get("turns"):
             resolved["cli_args"] = with_stream_input(list(case.get("cli_args") or []))
+        resolved["mcp_config_file"] = None
         if case.get("mcp_config"):
             mcp_file = workdir / MCP_CONFIG_FILE
             mcp_file.write_text(
