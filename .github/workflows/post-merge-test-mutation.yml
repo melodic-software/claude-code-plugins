@@ -527,6 +527,41 @@ jobs:
           path: ${{ runner.temp }}/shards
           merge-multiple: true
 
+      - name: Record shard restoration
+        id: restored
+        env:
+          SHARDS_DIR: ${{ runner.temp }}/shards
+        run: |
+          mkdir -p "$SHARDS_DIR"
+          shopt -s nullglob
+          dirty=0
+          for f in "$SHARDS_DIR"/restored-*.json; do
+            if [ "$(jq -r '.restored' "$f")" != true ]; then
+              dirty=1
+            fi
+          done
+          if [ "$dirty" -ne 0 ]; then
+            echo "restored=false" >>"$GITHUB_OUTPUT"
+            echo "::error::a shard checkout differed from the pushed head after its mutants ran"
+            exit 1
+          fi
+          echo "restored=true" >>"$GITHUB_OUTPUT"
+
+      - name: Verify every mutant shard completed
+        if: needs.build-shards.outputs.sharded == 'true'
+        env:
+          SHARDS_DIR: ${{ runner.temp }}/shards
+          SHARD_COUNT: ${{ needs.build-shards.outputs.shard-count }}
+          SHARD_RESULT: ${{ needs.run-mutant-shards.result }}
+        run: |
+          shopt -s nullglob
+          shard_files=("$SHARDS_DIR"/shard-*.json)
+          restored_files=("$SHARDS_DIR"/restored-*.json)
+          if [ "$SHARD_RESULT" != success ] || [ "${#shard_files[@]}" -lt "$SHARD_COUNT" ] || [ "${#restored_files[@]}" -lt "$SHARD_COUNT" ]; then
+            echo "::error::mutant shard execution was incomplete (result=$SHARD_RESULT, shards=${#shard_files[@]}/$SHARD_COUNT, restored=${#restored_files[@]}/$SHARD_COUNT)"
+            exit 1
+          fi
+
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -559,26 +594,6 @@ jobs:
           echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
           echo "survivors=$(jq '[.mutants[] | select(.state == "survived")] | length' "$OUT/executed.json")" >>"$GITHUB_OUTPUT"
 
-      - name: Record shard restoration
-        id: restored
-        if: always() && steps.execute.outcome != 'skipped'
-        env:
-          SHARDS_DIR: ${{ runner.temp }}/shards
-        run: |
-          shopt -s nullglob
-          dirty=0
-          for f in "$SHARDS_DIR"/restored-*.json; do
-            if [ "$(jq -r '.restored' "$f")" != true ]; then
-              dirty=1
-            fi
-          done
-          if [ "$dirty" -ne 0 ]; then
-            echo "restored=false" >>"$GITHUB_OUTPUT"
-            echo "::error::a shard checkout differed from the pushed head after its mutants ran"
-            exit 1
-          fi
-          echo "restored=true" >>"$GITHUB_OUTPUT"
-
       - name: Scan the executed mutants for credentials
         id: scan-upload
         if: steps.execute.outcome == 'success'
@@ -596,21 +611,6 @@ jobs:
           path: ${{ runner.temp }}/executed/executed.json
           retention-days: 1
           if-no-files-found: error
-
-      - name: Verify every mutant shard completed
-        if: always() && needs.build-shards.outputs.sharded == 'true'
-        env:
-          SHARDS_DIR: ${{ runner.temp }}/shards
-          SHARD_COUNT: ${{ needs.build-shards.outputs.shard-count }}
-          SHARD_RESULT: ${{ needs.run-mutant-shards.result }}
-        run: |
-          shopt -s nullglob
-          shard_files=("$SHARDS_DIR"/shard-*.json)
-          restored_files=("$SHARDS_DIR"/restored-*.json)
-          if [ "$SHARD_RESULT" != success ] || [ "${#shard_files[@]}" -lt "$SHARD_COUNT" ] || [ "${#restored_files[@]}" -lt "$SHARD_COUNT" ]; then
-            echo "::error::mutant shard execution was incomplete (result=$SHARD_RESULT, shards=${#shard_files[@]}/$SHARD_COUNT, restored=${#restored_files[@]}/$SHARD_COUNT)"
-            exit 1
-          fi
 
   triage:
     name: Triage
@@ -773,7 +773,13 @@ jobs:
           if pinned "$EXECUTED" "$EXECUTED_SUM"; then
             triage=()
             if pinned "$TRIAGE" "$TRIAGE_SUM"; then triage=("$TRIAGE"); fi
-            if result=$(node "$tool/assemble.mjs" "$EXECUTED" "${triage[@]}"); then audit=success; fi
+            if result=$(node "$tool/assemble.mjs" "$EXECUTED" "${triage[@]}"); then
+              if [ -z "$MUTATE_RESULT" ] || [ "$MUTATE_RESULT" = success ]; then
+                audit=success
+              else
+                audit=$MUTATE_RESULT
+              fi
+            fi
           elif [ -f "$EXECUTED" ]; then
             echo "::error::executed.json does not match the SHA-256 the run-mutants job recorded"
           elif [ -n "$MUTATE_RESULT" ]; then
