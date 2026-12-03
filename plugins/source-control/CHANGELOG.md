@@ -3,6 +3,31 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.3.0] - 2026-12-03
+
+### Added
+
+- The worktree review lane (`scripts/worktree-review-lane.sh`) publishes in the mode a repository's new `worktree_review_publish_mode` key in `docs/conventions/source-control.yaml` names, read from the default branch. `held`, the default, keeps the draft labeled `do-not-merge`. `ready`, after the push, files one issue describing the recovered change (titled `Land recovered work from branch <branch>`, in the Task form's Context, Proposed work and Acceptance criteria sections), then opens a ready pull request whose body's first line is `Closes #<issue>` and carries Summary, Fix, Verification and Related sections, so the repository's own review and merge lanes finish it; a failed issue keeps the worktree as `issue-failed`, with no pull request, and counts toward the publish cap; a failed pull request closes the filed issue and keeps the worktree as `pr-failed`. `ready` applies only when the repository's `/source-control:pull-request ready` gates are already covered (`pre_ready` read cleanly with `verify` off, and `code-review` and `security-review` each off or reviewed in CI, per the pull-request skill's `read-pre-ready.sh` and `review-venue.sh`); otherwise, or when either script fails, the lane publishes that worktree `held` and logs the uncovered gate. An unknown value uses `held` and logs a line. In both modes the lane now checks with `git merge-tree --write-tree` that the branch still merges cleanly into the base before anything is pushed: a conflict records the verdict as `release` (the reap's recovery ref keeps the commits), naming the conflict, and a merge-tree failure keeps the worktree as `merge-check-failed`.
+
+### Changed
+
+- `/source-control:pull-request`: each action's full description is back in `SKILL.md`. The split into phase spokes lost `pull-request-create-carries-brief-acceptance-criteria` (0.00 with the plugin and without) in its post-merge eval, so it is reverted until a re-land keeps the acceptance-criteria cue in the hub.
+
+- The `session-end-release-claims` hook caches its resolved worktree roots in the plugin data directory, so an exit whose git config has not changed starts no `git` or `realpath` process to find them. The cache is ignored when any config file it read (or an include it named that did not exist yet) changes, when `HOME`, `GIT_CONFIG_GLOBAL`, `XDG_CONFIG_HOME` or the working directory differs, and after an hour. On Windows Git Bash a no-claim exit measured p50 798 ms with the cache against 1,821 ms without it (20 interleaved pairs).
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- `/source-control:pull-request merge` reuses a worktree after merge with `git checkout --no-track -b <new-type>/<new-desc> "origin/$DEFAULT_BRANCH"`, so the next task branch no longer tracks the default branch.
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+- The `session-end-release-claims` hook runs about 8x faster on Windows, where it took 10 s or more against Claude Code's 1.5 s `SessionEnd` budget and was always cancelled ("Hook cancelled"), releasing no claim; on a busy Windows host it can still overrun the budget. It reads the payload without `jq`, finds the session's repository by walking up to `.git` instead of running `git rev-parse`, resolves worktree roots in its own shell, and releases each claim with one `git worktree unlock`; the session's own repository is released first. On a config with 64 global lines and three include files, a fire with no claims starts 4 git and realpath processes, down from 75, and the count no longer grows with config size.
+- `worktree-root-resolve.sh` resolves each config file's path once per run, in one `realpath` call, and reads root keys from the config listing it already makes, so `worktree-discover.sh`, `worktree-root-doctor.sh` and the reaper start fewer processes too.
+
+- `babysit-loop` cycle shape no longer ties lifting `--merge human-only` to "Phase 3" of a closed plan; it is the owner's call, as the skill body and bootstrap contract already say.
+
 ## [18.2.4] - 2026-12-02
 
 ### Changed
