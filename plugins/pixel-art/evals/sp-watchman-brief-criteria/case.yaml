@@ -6,7 +6,7 @@ graders:
     path: '**/watchman/brief.md'
   - name: brief-before-render
     type: regex
-    pattern: '^(?:(?!"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))python[0-9.]*\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b))[\s\S])*?(?:"name":"(?:Write|Edit)","input":\{"file_path":"[^"]*watchman/brief\.md"|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?:>>?|\btee\s+(?:-a\s+)?)\s*\\?["'']?[^\s"''\\;&|<>]*watchman/brief\.md|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?:(?<=\\n)|(?<![\w\\]))cd\s+\\?["'']?[^\s"''\\;&|]*watchman/?\\?["'']?(?=\s*(?:;|&&|\\n))(?:[^"\\]|\\.)*?(?:>>?|\btee\s+(?:-a\s+)?)\s*\\?["'']?(?:\./)?brief\.md\b)'
+    pattern: '^(?:(?!"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))python[0-9.]*\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b))[\s\S])*?(?:"name":"(?:Write|Edit)","input":\{"file_path":"[^"]*watchman/brief\.md"|"name":"Bash","input":\{"command":"(?:(?!(?:\b|(?<=\\n))python[0-9.]*\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b))(?:[^"\\]|\\.))*?(?:>>?|\btee\s+(?:-a\s+)?)\s*\\?["'']?[^\s"''\\;&|<>]*watchman/brief\.md|"name":"Bash","input":\{"command":"(?:(?!(?:\b|(?<=\\n))python[0-9.]*\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b))(?:[^"\\]|\\.))*?(?:(?<=\\n)|(?<![\w\\]))cd\s+\\?["'']?[^\s"''\\;&|]*watchman/?\\?["'']?(?=\s*(?:;|&&|\\n))(?:(?!(?:\b|(?<=\\n))python[0-9.]*\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b))(?:[^"\\]|\\.))*?(?:>>?|\btee\s+(?:-a\s+)?)\s*\\?["'']?(?:\./)?brief\.md\b)'
     target: trace
   - name: brief-fields
     type: llm
