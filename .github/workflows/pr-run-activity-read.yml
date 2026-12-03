@@ -2278,10 +2278,10 @@ jobs:
       - name: Stage the upload scanner
         id: stage-scanner
         continue-on-error: true
-        timeout-minutes: ${{ inputs.rate-limit-wait-seconds > 0 && 22 || 2 }}
+        timeout-minutes: ${{ needs.run.outputs.go == 'true' && inputs.rate-limit-wait-seconds > 0 && 22 || 2 }}
         uses: actions/github-script@v9
         env:
-          WAIT_SECONDS: ${{ inputs.rate-limit-wait-seconds }}
+          WAIT_SECONDS: ${{ needs.run.outputs.go == 'true' && inputs.rate-limit-wait-seconds || 0 }}
           CALLS_FILE: ${{ runner.temp }}/scan-stage-calls
         with:
           retries: 2
@@ -2316,23 +2316,27 @@ jobs:
                 }
               }
             };
-            const branch = context.payload.repository?.default_branch;
-            if (typeof branch !== 'string' || branch === '') throw new Error('no default branch');
-            const tip = (await patiently(() => github.rest.repos.getBranch({ ...context.repo, branch }))).data?.commit?.sha;
-            if (typeof tip !== 'string' || !/^[0-9a-f]{40}$/.test(tip)) throw new Error('no default branch tip');
-            const dest = path.join(process.env.RUNNER_TEMP, 'scan-gate');
-            fs.mkdirSync(dest);
-            // The gate may import node: builtins only.
-            const files = [['lib/publish-gate.mjs', []]];
-            for (const [file, allowed] of files) {
-              const { data } = await patiently(() => github.rest.repos.getContent({ ...context.repo, path: file, ref: tip }));
-              const source = Buffer.from(data.content, 'base64').toString('utf8');
-              const specifiers = [...source.matchAll(/\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]?([^'")]*)/gm)].map((match) => match[1] ?? match[2] ?? match[3]);
-              if (specifiers.some((name) => !name.startsWith('node:') && !allowed.includes(name))) throw new Error(`${file} imports more than it may`);
-              fs.mkdirSync(path.join(dest, path.dirname(file)), { recursive: true });
-              fs.writeFileSync(path.join(dest, file), source, { flag: 'wx', mode: 0o444 });
+            try {
+              const branch = context.payload.repository?.default_branch;
+              if (typeof branch !== 'string' || branch === '') throw new Error('no default branch');
+              const tip = (await patiently(() => github.rest.repos.getBranch({ ...context.repo, branch }))).data?.commit?.sha;
+              if (typeof tip !== 'string' || !/^[0-9a-f]{40}$/.test(tip)) throw new Error('no default branch tip');
+              const dest = path.join(process.env.RUNNER_TEMP, 'scan-gate');
+              fs.mkdirSync(dest);
+              // The gate may import node: builtins only.
+              const files = [['lib/publish-gate.mjs', []]];
+              for (const [file, allowed] of files) {
+                const { data } = await patiently(() => github.rest.repos.getContent({ ...context.repo, path: file, ref: tip }));
+                const source = Buffer.from(data.content, 'base64').toString('utf8');
+                const specifiers = [...source.matchAll(/\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]?([^'")]*)/gm)].map((match) => match[1] ?? match[2] ?? match[3]);
+                if (specifiers.some((name) => !name.startsWith('node:') && !allowed.includes(name))) throw new Error(`${file} imports more than it may`);
+                fs.mkdirSync(path.join(dest, path.dirname(file)), { recursive: true });
+                fs.writeFileSync(path.join(dest, file), source, { flag: 'wx', mode: 0o444 });
+              }
+              core.info(`upload scanner from ${tip}`);
+            } finally {
+              core.setOutput('wait-left', String(Math.floor(waitLeft / 1000)));
             }
-            core.info(`upload scanner from ${tip}`);
 
       - name: Check out the gated head
         if: steps.decode.outputs.patch == 'true' && inputs.merge-conflict-tree == ''
@@ -2347,7 +2351,7 @@ jobs:
         timeout-minutes: ${{ inputs.rate-limit-wait-seconds > 0 && 30 || 10 }}
         uses: actions/github-script@v9
         env:
-          WAIT_SECONDS: ${{ inputs.rate-limit-wait-seconds }}
+          WAIT_SECONDS: ${{ steps.stage-scanner.outputs.wait-left != '' && steps.stage-scanner.outputs.wait-left || 0 }}
           HEAD_SHA: ${{ inputs.issue-number == '' && needs.run.outputs.head-sha || needs.check-issue-fields.outputs.start-sha }}
           REPLY_DIR: ${{ steps.decode.outputs.dir }}
           PATCH_FILE: ${{ steps.decode.outputs.dir }}/patch.diff

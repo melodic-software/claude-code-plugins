@@ -3835,7 +3835,7 @@ test("pr-run-activity-read.yml: the leak scan waits out a rate-limited read with
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { createRequire } = await import("node:module");
   const step = scanSteps().find((s) => s.id === "leak-scan");
-  assert.equal(step.env.WAIT_SECONDS, "${{ inputs.rate-limit-wait-seconds }}");
+  assert.equal(step.env.WAIT_SECONDS, "${{ steps.stage-scanner.outputs.wait-left != '' && steps.stage-scanner.outputs.wait-left || 0 }}");
   const run = async (env, answers) => {
     const notices = [];
     const branches = [];
@@ -3880,10 +3880,11 @@ test("pr-run-activity-read.yml: stage-scanner waits out a rate-limited read with
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { createRequire } = await import("node:module");
   const step = scanSteps().find((s) => s.id === "stage-scanner");
-  assert.equal(step.env.WAIT_SECONDS, "${{ inputs.rate-limit-wait-seconds }}");
+  assert.equal(step.env.WAIT_SECONDS, "${{ needs.run.outputs.go == 'true' && inputs.rate-limit-wait-seconds || 0 }}");
   const run = async (env, answers) => {
     const notices = [];
     const branches = [];
+    const outputs = {};
     const file = join(root, "scan-stage-calls");
     rmSync(file, { force: true });
     rmSync(join(root, "scan-gate"), { recursive: true, force: true });
@@ -3900,11 +3901,11 @@ test("pr-run-activity-read.yml: stage-scanner waits out a rate-limited read with
         },
       },
     };
-    const core = { setOutput: () => {}, setFailed: () => {}, warning: () => {}, info: () => {}, notice: (line) => notices.push(line) };
+    const core = { setOutput: (k, v) => { outputs[k] = v; }, setFailed: () => {}, warning: () => {}, info: () => {}, notice: (line) => notices.push(line) };
     await new AsyncFunction("require", "core", "github", "context", "process", step.with.script)(createRequire(import.meta.url), core, github, SCAN_CONTEXT, {
       env: { RUNNER_TEMP: root, CALLS_FILE: file, ...env },
     }).catch(() => {});
-    return { calls: existsSync(file) ? readFileSync(file, "utf8") : null, notices, reads: branches.length, staged: existsSync(join(root, "scan-gate", "lib", "publish-gate.mjs")) };
+    return { calls: existsSync(file) ? readFileSync(file, "utf8") : null, notices, outputs, reads: branches.length, staged: existsSync(join(root, "scan-gate", "lib", "publish-gate.mjs")) };
   };
   const limited = () => Object.assign(new Error("API rate limit exceeded for installation"), { name: "HttpError", status: 403, response: { headers: { "retry-after": "0" } } });
   const tip = { data: { commit: { sha: GATE_TIP } } };
@@ -3913,9 +3914,11 @@ test("pr-run-activity-read.yml: stage-scanner waits out a rate-limited read with
   assert.equal(waited.calls, "3\n", "both getBranch reads and the gate's getContent");
   assert.equal(waited.staged, true, "publish-gate.mjs is staged after recovery");
   assert.equal(waited.notices.length, 1);
+  assert.equal(waited.outputs["wait-left"], String(WAIT_BUDGET_SECONDS.workResolveIssue - 1), "wait-left hands the remaining budget to leak-scan");
   const unset = await run({}, [limited(), tip]);
   assert.equal(unset.reads, 1, "no budget: no second read");
   assert.equal(unset.staged, false);
+  assert.equal(unset.outputs["wait-left"], "0", "wait-left is still emitted on failure");
 });
 
 const gateReadTries = () => Number(/const GATE_READ_TRIES = (\d+);/.exec(scanSteps().find((s) => s.id === "leak-scan").with.script)?.[1]);
