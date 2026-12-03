@@ -432,7 +432,7 @@ Next: merge after green.
     assert "calc" not in unsafe_pwsh.stdout
     assert "%USERNAME%" not in unsafe_pwsh.stdout
     assert "WARN:" in unsafe_pwsh.stderr
-    assert "Re-arm `/goal" in unsafe_pwsh.stderr
+    assert "run `/goal" in unsafe_pwsh.stderr
 
     posix_pct_handoff = tmp_path / "20261203T120002Z-handoff-goal-pct.md"
     posix_pct_handoff.write_text(
@@ -459,6 +459,26 @@ Next: merge after green.
 """,
         encoding="utf-8",
     )
+    pct_prompt_file = posix_pct_handoff.with_suffix(".prompt.txt")
+    pwsh_pct = run_sp(
+        "emit",
+        str(posix_pct_handoff),
+        "--relay",
+        "--checkout",
+        str(tmp_path),
+        "--shell",
+        "powershell",
+        cwd=tmp_path,
+    )
+    assert pwsh_pct.returncode == 0, pwsh_pct.stderr
+    assert "WARN:" in pwsh_pct.stderr
+    assert "/goal was not armed" in pwsh_pct.stdout
+    assert "run `/goal Coverage > 90% on main & CI green.`" in pwsh_pct.stdout
+    assert (
+        f"claude 'Read {pct_prompt_file.absolute().as_posix()} and resume from that handoff.'"
+        in pwsh_pct.stdout
+    )
+
     posix_pct = run_sp(
         "emit",
         str(posix_pct_handoff),
@@ -470,13 +490,21 @@ Next: merge after green.
         cwd=tmp_path,
     )
     assert posix_pct.returncode == 0, posix_pct.stderr
-    assert "WARN:" not in posix_pct.stderr
-    pct_prompt_file = posix_pct_handoff.with_suffix(".prompt.txt")
-    pct_pointer = (
-        "/goal Coverage > 90% on main & CI green. "
-        f"(Read {pct_prompt_file.absolute().as_posix()} and resume from that handoff.)"
-    )
-    assert f"claude '{pct_pointer}'" in posix_pct.stdout
+    if sys.platform == "win32":
+        assert "WARN:" in posix_pct.stderr
+        assert "/goal was not armed" in posix_pct.stdout
+        assert (
+            f"Read {pct_prompt_file.absolute().as_posix()} and resume from that handoff."
+            in posix_pct.stdout
+        )
+    else:
+        assert "WARN:" not in posix_pct.stderr
+        assert "/goal was not armed" not in posix_pct.stdout
+        pct_pointer = (
+            "/goal Coverage > 90% on main & CI green. "
+            f"(Read {pct_prompt_file.absolute().as_posix()} and resume from that handoff.)"
+        )
+        assert f"claude '{pct_pointer}'" in posix_pct.stdout
 
     outside = tmp_path / "outside-git"
     outside.mkdir()

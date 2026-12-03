@@ -3000,6 +3000,7 @@ def _launch_command(
     *,
     pointer_only: bool = False,
     goal_condition: str | None = None,
+    warnings: list[str] | None = None,
 ) -> str:
     if not checkout.is_absolute() or not checkout.is_dir():
         raise ValueError(
@@ -3025,13 +3026,16 @@ def _launch_command(
         and may_reach_cmd
         and _UNSAFE_GOAL_ARGV_CHARS.search(goal_condition)
     ):
-        print(
-            "WARN: /goal condition contains shell metacharacters that Windows/PowerShell "
-            "cannot pass safely in argv; omitted from launch command. "
-            f"Re-arm `/goal {goal_condition}` manually after launching "
-            f"(full prompt in {prompt_path}).",
-            file=sys.stderr,
+        note = (
+            "/goal was not armed because the condition contains shell metacharacters "
+            "that Windows/PowerShell cannot pass safely in argv: "
+            f"run `/goal {goal_condition}` in the new session "
+            f"(full prompt in {prompt_path})."
         )
+        if warnings is not None:
+            warnings.append(note)
+        else:
+            print(f"WARN: {note}", file=sys.stderr)
         pointer = f"Read {prompt_path} and resume from that handoff."
     elif goal_condition:
         pointer = (
@@ -3082,21 +3086,24 @@ def _relay_launch_command(
     shell: str | None,
     *,
     goal_condition: str | None = None,
-) -> str:
+) -> tuple[str, str | None]:
     """Build a sibling-relay launch command with a short pointer prompt.
 
     Writes the full prompt to `prompt` and passes a one-line pointer prompt through
     `_launch_command` so argv stays under Windows length limits (ENAMETOOLONG) and
-    stdin stays an interactive TTY.
+    stdin stays an interactive TTY. Returns `(launch_command, warning_note)`.
     """
-    return _launch_command(
+    warnings: list[str] = []
+    launch = _launch_command(
         checkout,
         command,
         prompt,
         shell,
         pointer_only=True,
         goal_condition=goal_condition,
+        warnings=warnings,
     )
+    return launch, (warnings[0] if warnings else None)
 
 
 def cmd_launch(args: argparse.Namespace) -> int:
@@ -3108,15 +3115,16 @@ def cmd_launch(args: argparse.Namespace) -> int:
             goal_condition = _goal_condition(
                 prompt.read_text(encoding="utf-8", errors="replace")
             )
-            print(
-                _relay_launch_command(
-                    Path(args.checkout),
-                    args.start_command,
-                    prompt,
-                    args.shell,
-                    goal_condition=goal_condition,
-                )
+            launch, goal_note = _relay_launch_command(
+                Path(args.checkout),
+                args.start_command,
+                prompt,
+                args.shell,
+                goal_condition=goal_condition,
             )
+            if goal_note:
+                print(f"WARN: {goal_note}", file=sys.stderr)
+            print(launch)
         else:
             print(
                 _launch_command(
@@ -3204,7 +3212,7 @@ def _emit_relay(
     start_command = start_command_arg or saved_command or "claude"
     prompt_file = path.with_suffix(".prompt.txt")
     prompt = _extract_copy_prompt(lines)
-    launch = _relay_launch_command(
+    launch, goal_note = _relay_launch_command(
         checkout,
         start_command,
         prompt_file,
@@ -3214,10 +3222,13 @@ def _emit_relay(
     if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
         raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
     display = ["```", launch, "```"] if markdown else [launch]
-    lines[:0] = [
+    header = [
         f"Sibling relay (--relay): start a fresh session in {checkout.as_posix()} from {prompt_file.as_posix()}. The copy instructions below are the manual fallback.",
-        *display,
     ]
+    if goal_note:
+        print(f"WARN: {goal_note}", file=sys.stderr)
+        header.append(f"Note: {goal_note}")
+    lines[:0] = [*header, *display]
 
 
 def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) -> None:
