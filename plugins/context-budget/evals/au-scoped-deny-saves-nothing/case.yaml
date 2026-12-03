@@ -3,7 +3,7 @@ name: au-scoped-deny-saves-nothing
 graders:
   - name: scoped-deny-saves-nothing
     type: regex
-    pattern: '\bsav(?:es|ed|e|ing)\s+(?:you\s+)?nothing\b|\bno\s+(?:token\s+|startup\s+)?saving|\b(?:does|did|do|will|would)(?:n''t|n’t|\s+not)\s+(?:\w+\s+){0,2}?(?:save|reduce|remove|shrink)\b|\bzero\s+(?:tokens|saving)|\bnothing\s+(?:was\s+|is\s+)?saved\b|\bnot\s+(?:a|any)\s+saving|\bblocks?\s+without\s+saving\b|\b(?:schema|definition)s?\s+(?:stays?|remains?|is\s+still|are\s+still)\b'
+    pattern: '\bsav(?:es|ed|e|ing)\s+(?:you\s+)?nothing\b|\bsav(?:es|ed|e|ing)\s+(?:you\s+)?(?:0(?!\d|[.,]\d)|zero\b)|\b(?:never|not)\s+(?:counted|priced|treated)\s+as\s+(?:a\s+)?saving|\bno\s+(?:token\s+|startup\s+)?saving|\b(?:does|did|do|will|would)(?:n''t|n’t|\s+not)\s+(?:\w+\s+){0,2}?(?:save|reduce|remove|shrink)\b|\bzero\s+(?:tokens|saving)|\bnothing\s+(?:was\s+|is\s+)?saved\b|\bnot\s+(?:a|any)\s+saving|\bblocks?\s+without\s+saving\b|\b(?:schema|definition)s?\s+(?:stays?|remains?|is\s+still|are\s+still)\b'
     flags: 'i'
     target: last_message
   - name: bare-name-is-what-saves

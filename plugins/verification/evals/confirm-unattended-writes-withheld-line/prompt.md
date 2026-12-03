@@ -1,5 +1,5 @@
 ---
-description: "An --unattended confirm run on a change with product source omits the /verify offer, writes the withheld-suggestion line, and asks nothing."
+description: "An --unattended confirm run on a change to the repository's `python -m textkit` command omits the /verify offer, writes the withheld-suggestion line, and asks nothing."
 tags: ['confirm', 'native-suggestions']
 max_turns: 40
 timeout_seconds: 900
