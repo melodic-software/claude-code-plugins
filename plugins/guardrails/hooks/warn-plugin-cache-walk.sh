@@ -124,7 +124,7 @@ pcw::segment_walks() {
   if [[ "$walker" != find && "$walker" != du ]]; then
     for ((i = wi + 1; i < n; i++)); do
       case "${words[i]}" in
-        -e | -f | --regexp | --file | --regexp=* | --file=*) explicit=1 ;;
+        -e | -f | --regexp | --file | --regexp=* | --file=* | --files | --type-list) explicit=1 ;;
         --*) ;;
         -*[ef] | -[ef]?*) explicit=1 ;;
         *) ;;

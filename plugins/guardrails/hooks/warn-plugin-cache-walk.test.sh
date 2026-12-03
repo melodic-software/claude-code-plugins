@@ -48,6 +48,8 @@ warn "quoted pattern and a second root" 'grep -rl "only resolves at runtime" ~/.
 warn "a quoted pattern holding a pipe" 'grep -rlE "az rest|az login" ~/.claude/plugins/cache'
 warn "a marketplace directory with a trailing slash" 'grep -rln -i "git diff --no-index" "$HOME/.claude/plugins/cache/melodic-software/"'
 warn "rg over one plugin's every version" 'rg -l foo ~/.claude/plugins/cache/melodic-software/guardrails'
+warn "rg --files over the cache" 'rg --files ~/.claude/plugins/cache'
+warn "rg --files with a glob over the cache" "rg --files -g '*.md' ~/.claude/plugins/cache"
 warn "find with no depth bound" 'find ~/.claude/plugins/cache -name SKILL.md'
 warn "a glob in place of the version" 'grep -R foo ~/.claude/plugins/cache/*/*/*/skills'
 warn "behind timeout" 'timeout 60 grep -r foo ~/.claude/plugins/cache'
