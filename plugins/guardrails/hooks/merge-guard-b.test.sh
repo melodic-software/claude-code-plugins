@@ -365,8 +365,9 @@ run "rollup: an ignored check never reaches the rule" 'gh pr merge 42 --squash' 
 assert_eq "ignored check -> only build fails" "Failing checks: build" "$(grep 'Failing checks:' <<<"$ERR")"
 
 NO_RULE="$TEST_TMPDIR/no-rule"
-cp -R "$HOOK_DIR" "$NO_RULE"
-rm -f "$NO_RULE/check-rollup.jq"
+mkdir -p "$NO_RULE"
+ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-utils.sh" "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" \
+  "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/merge-readiness.sh" "$HOOK" "$NO_RULE/"
 scenario none none green green
 OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$NO_RULE/merge-readiness.sh" acme/widgets 42 2>&1)
 RC=$?
@@ -378,6 +379,14 @@ run "rollup: the hook without its rule file runs unchecked" 'gh pr merge 42 --sq
 assert_contains "missing rule, hook -> says it runs unchecked" "$OUT" "will run unchecked"
 assert_contains "missing rule, hook -> names the file" "$OUT" "check-rollup.jq"
 HOOK="$HOOK_SAVED"
+NO_POLICY="$TEST_TMPDIR/no-policy"
+mkdir -p "$NO_POLICY"
+ln -sf "$NO_RULE"/* "$HOOK_DIR/check-rollup.jq" "$NO_POLICY/"
+rm -f "$NO_POLICY/merge-readiness-checks.jq"
+scenario none none green green
+OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$NO_POLICY/merge-readiness.sh" acme/widgets 42 2>&1)
+assert_exit "rollup: a missing check-run policy file is unchecked, never READY" 3 "$?"
+assert_contains "missing policy -> names the file" "$OUT" "merge-readiness-checks.jq"
 
 echo
 echo "merge-guard-b: $PASS passed, $FAIL failed"
