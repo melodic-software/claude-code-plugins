@@ -267,13 +267,12 @@ either.
 
 **Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/verification.yaml` value, read from origin's default branch by the same `setup-apply.mjs --check --ref origin/<default>` call that reads `proof_level` (`PASS native_suggestions: <value>`), wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset). A value but `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
-**Routing.** When the change has a runtime surface to drive (an `e2e-*` category above, or any
-product source), offer it to the person at the end of the run, beside the report:
+**Routing.** When the change has a runtime surface to drive (an `e2e-*` category above, or
+product source that an app, CLI or service in the repository runs), offer it to the person at the end of the run, beside the report:
 If /verify is available in your session (gate basis: which settings hide it is read live from the
 records in [reference/native-verify.md](reference/native-verify.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
-it alongside this skill to drive the change end to end. Product source counts as a runtime surface
-even when it is a library function with no app around it; skip the offer only for a diff touching
-nothing but tests or docs. With native suggestions off, the reply never names `/verify`: no offer,
+it alongside this skill to drive the change end to end. Skip the offer for a diff touching only
+tests, docs, or library code no app, CLI or service in the repository runs. With native suggestions off, the reply never names `/verify`: no offer,
 no status line, no reason. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /verify` in the output, and do not ask; without that flag
 it asks. Its result is added evidence; it replaces neither Stage 1 nor the verdict.
 
