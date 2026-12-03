@@ -59,6 +59,8 @@ const REFUSED = [
 
 const ACCEPTED = [
   ['a plain environment', config({})],
+  ['a requestTimeoutMs at or below the default lock timeout, with no lockTimeoutMs set (an old config)',
+    config({ limits: { requestTimeoutMs: 5000 } })],
   ['local true on localhost with expect, trusting the certificate and sending reads unchecked',
     config({ server: 'localhost', local: true, expect: EXPECT, connection: { trustServerCertificate: true }, read: { validate: false } })],
   ['local true on 127.0.0.1 with a named instance', config({ server: '127.0.0.1\\SQLEXPRESS', local: true, expect: EXPECT })],

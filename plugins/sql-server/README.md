@@ -391,7 +391,8 @@ reference, an environment variable or a helper command (see [Secret references](
 ```
 
 `auth.type` is `sql-login` or `entra-default` (an optional `clientId` and `tenantId`). Each environment's
-`limits` takes `requestTimeoutMs`, `lockTimeoutMs` (below `requestTimeoutMs`), `rowCap`,
+`limits` takes `requestTimeoutMs`, `lockTimeoutMs` (when set, below `requestTimeoutMs`; the
+default applies unchecked, so a config that sets only a short `requestTimeoutMs` still loads), `rowCap`,
 `wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
 `maxQueue` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
 `limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
