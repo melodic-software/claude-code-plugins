@@ -27,8 +27,9 @@ pre-commit runs on a throwaway fixture repository with 10 staged files. pre-push
 a shared clone of the real checkout, so its entries pay for the repository's size but
 not for the change's: HEAD checked out with origin/main pointed at it, one fixture
 commit adding one file on top, pushed as a new non-default branch. An entry the root
-lefthook.yml names, by its own or its group's name, under that hook's exclude_tags is not
-timed, since lefthook skips it.
+lefthook.yml names, by its own or its group's name (tags are not read), under that hook's
+exclude_tags still runs and prints its time, so the plugin's other consumers see it, but
+stays outside the hook's total, since lefthook skips it here.
 
 The budget is calibrated per hook, so a slower runner does not flake: four reference
 parts that run none of the hooks' code and do not grow with the repository are timed in
@@ -164,21 +165,15 @@ mapfile -t jobs < <(for c in "${configs[@]}"; do jobs_of "$c"; done)
 declare -A excluded=()
 while IFS= read -r x; do excluded[$x]=1; done < <(awk '
   /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); on = 0; next }
-  /^[ \t]+exclude_tags:/ { on = 1; next }
-  on && /^[ \t]+-[ \t]/ { v = $0; sub(/^[ \t]+-[ \t]+/, "", v); gsub(/["\047]|[ \t]+$/, "", v); print ev "\t" v; next }
+  function emit(v, a, n, i) {
+    sub(/[ \t]+#.*/, "", v); gsub(/[][\"\047]/, "", v)
+    n = split(v, a, /[ \t]*,[ \t]*|[ \t]+/)
+    for (i = 1; i <= n; i++) if (a[i] != "") print ev "\t" a[i]
+  }
+  /^[ \t]+exclude_tags:/ { v = $0; sub(/^[^:]*:[ \t]*/, "", v); on = (v == "" || v ~ /^#/); if (!on) emit(v); next }
+  on && /^[ \t]+-[ \t]/ { v = $0; sub(/^[ \t]+-[ \t]+/, "", v); emit(v); next }
   on && /^[ \t]+[^ \t#]/ { on = 0 }' "$config")
-if ((${#excluded[@]})); then
-  kept=()
-  for line in "${jobs[@]}"; do
-    IFS=$'\037' read -r _ e name _ _ _ grp _ <<<"$line"
-    if [[ -n "${excluded[$e$'\t'$name]:-}" || (-n "$grp" && -n "${excluded[$e$'\t'${grp#*:}]:-}") ]]; then
-      echo "not timed: $e $name (lefthook.yml exclude_tags)"
-    else
-      kept+=("$line")
-    fi
-  done
-  jobs=(${kept[@]+"${kept[@]}"})
-fi
+excluded_here() { [[ -n "${excluded[$1$'\t'$2]:-}" || (-n "$3" && -n "${excluded[$1$'\t'${3#*:}]:-}") ]]; }
 if ((${#jobs[@]} == 0)); then
   not_applicable "no hook config holds a pre-commit or pre-push entry."
 fi
@@ -473,9 +468,13 @@ time_hook() {
     ((j - i > 1)) && echo "  group ${grp#*:} (piped):"
     parts=()
     for ((k = i; k < j; k++)); do
-      IFS=$'\037' read -r _ _ name _ <<<"${rows[k]}"
+      IFS=$'\037' read -r _ _ name _ _ _ g2 _ <<<"${rows[k]}"
       judge_entry "$k" "$name" "$ev"
-      ((counted)) && parts+=("$fx/.git/m$k.us")
+      if excluded_here "$ev" "$name" "$g2"; then
+        ((counted)) && echo "    outside the total: lefthook.yml exclude_tags skips it here"
+      elif ((counted)); then
+        parts+=("$fx/.git/m$k.us")
+      fi
     done
     if ((${#parts[@]})); then
       unit_us="$(paste "${parts[@]}" | awk '{ s = 0; for (f = 1; f <= NF; f++) s += $f; print s }' | median)"
