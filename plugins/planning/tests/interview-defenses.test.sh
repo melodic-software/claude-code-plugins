@@ -523,13 +523,12 @@ if [[ "$skill_size" -lt 25000 ]]; then
 else
   fail "SKILL.md is $skill_size bytes; keep it under 25000 by moving detail to the spoke read when the run needs it"
 fi
-node_err="$(mktemp)"
 terminal_read="$(node -e '
   const r = require("node:path").join(process.argv[1], "surfaces", "entries", "terminal.mjs")
   import(require("node:url").pathToFileURL(r)).then(m => console.log(m.default.start({}).read.join("\n")))
-' "$PLUGIN_DIR" 2>"$node_err")"
+' "$PLUGIN_DIR")"
 if [[ -z "$terminal_read" ]]; then
-  fail "could not read the terminal entry's read list from surfaces/entries/terminal.mjs: $(cat "$node_err")"
+  fail "could not read the terminal entry's read list from surfaces/entries/terminal.mjs (node's error is printed above)"
 else
   round1_size="$skill_size"
   while IFS= read -r rel; do
@@ -545,7 +544,6 @@ else
     fail "the terminal lane's round-1 read set (SKILL.md and $(tr '\n' ' ' <<<"$terminal_read")) is $round1_size bytes; keep it under 60000"
   fi
 fi
-rm -f "$node_err"
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"
