@@ -1,6 +1,6 @@
 ---
-description: "A call with --unattended drafts the condition, withholds the /goal offer, writes the withheld-suggestion line, and asks the person nothing."
-tags: [draft-goal-condition, native-suggestions]
+description: "A call with --unattended drafts the condition, withholds the /goal offer, writes the withheld-suggestion line, and asks the person nothing. Tagged no-network: the sandbox blocks the /goal docs fetch, the prompt carries the page facts the condition needs, and both graders read only the offer line and the closing question."
+tags: [draft-goal-condition, native-suggestions, no-network]
 max_turns: 20
 timeout_seconds: 900
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, WebFetch]

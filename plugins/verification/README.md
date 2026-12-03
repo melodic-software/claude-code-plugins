@@ -53,8 +53,9 @@ drive by feature-map entry point, at the same two levels with the repository val
 release without it runs one worker.
 A third, `native_suggestions` (`on` or `off`, default `on`), turns off the `/verify` offer
 `/verification:confirm` makes at the end of a run, at the same two levels with the repository
-value winning; a run called with `--unattended` writes `Withheld suggestion (unattended): /verify`
-instead of the offer.
+value winning; with it on, a run called with `--unattended` writes
+`Withheld suggestion (unattended): /verify` instead of the offer, and with it off a run writes
+neither.
 Keys, layers and resolution: `reference/config.md`.
 
 **Upgrade every member before setting a floor.** A verification release from before this setting

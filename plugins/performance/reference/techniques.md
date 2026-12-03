@@ -718,7 +718,7 @@ Autonomy target: <target>. Allowed today: <current limit>.
 When: starting any multi-session push. Counter: none. Fails when: the autonomy limit is left
 implicit. Used by:
 the merge lane prompt in
-[`prompts/loops/loop-lane-prompts.md`](../../../prompts/loops/loop-lane-prompts.md), whose limit
+[`prompts/loops/merge-lane.md`](../../../prompts/loops/merge-lane.md), whose limit
 lives in [`plugins/autonomy/reference/guardrails.md`](../../autonomy/reference/guardrails.md).
 
 - **Pointer**: when writing a standing brief, fetch the post's [The brief section][brief] live; no docs page covers standing performance briefs.

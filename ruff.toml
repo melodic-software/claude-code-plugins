@@ -1,11 +1,33 @@
+line-length = 88
 # reader: an eval reads this snippet as written, and its calls to undefined names fail F821:
 # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/remove-comments/evals/evals.json
 extend-exclude = ["plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py"]
 
 [lint]
 select = [
-  "E4",
-  "E7",
-  "E9",
   "F",
+  "E", "W",
+  "ASYNC",
+  "LOG",
+  "G",
+  "FIX",
 ]
+
+ignore = [
+  # outside-limit: the formatter may exceed line-length, so E501 would flag formatted code:
+  # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
+  "E501",
+]
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[lint.flake8-tidy-imports.banned-api]
+"os.path".msg = "Use pathlib.Path."
+"glob.glob".msg = "Use pathlib.Path.glob."
+
+[format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+docstring-code-line-length = "dynamic"
