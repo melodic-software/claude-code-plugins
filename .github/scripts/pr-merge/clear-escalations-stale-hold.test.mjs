@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { bound, fakeActions, laneRun, recordEntry } from "../lib/lane-binding.fixtures.mjs";
-import { main } from "./clear-escalations.mjs";
+import { chain, DIFF_TEXT, LISTED } from "./capped-compare.fixture.mjs";
+import { main, patchTouches } from "./clear-escalations.mjs";
+import { DIFF } from "./merge-holds.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const ACTIONS_BOT = { login: "github-actions[bot]", type: "Bot" };
@@ -82,11 +84,22 @@ const baseLanes = () => ({
 const push = (actor, sha, at) => ({ activity_type: "push", actor, after: sha, timestamp: at });
 const basePushes = () => [push(PERSON, HEAD, "2026-10-18T11:00:00Z"), push(PERSON, OLD, "2026-10-18T09:50:00Z"), { activity_type: "branch_creation", actor: PERSON, after: "e".repeat(40), timestamp: "2026-10-18T08:00:00Z" }];
 
-function world({ later = {}, timeline = baseTimeline(), reviews = [], threads = baseThreads(), lanes = baseLanes(), pushes = basePushes(), headFiles = [{ filename: "plugins/x/y.py" }], heldCompare = baseHeldCompare(), ownCompare = baseOwnCompare(), fixFiles = [{ filename: "plugins/x/y.py" }], mergeBase, listings = {} } = {}) {
+function world({ later = {}, timeline = baseTimeline(), reviews = [], threads = baseThreads(), lanes = baseLanes(), pushes = basePushes(), headFiles = [{ filename: "plugins/x/y.py" }], heldCompare = baseHeldCompare(), heldDiff = null, ownCompare = baseOwnCompare(), fixFiles = [{ filename: "plugins/x/y.py" }], mergeBase, listings = {} } = {}) {
   const calls = [];
   const seen = { pull: 0, timeline: 0 };
-  const github = async (method, path, body) => {
-    calls.push({ method, path, body });
+  const pageOf = (path) => {
+    const match = /[?&]per_page=100&page=(\d+)$/.exec(path);
+    return match === null ? null : Number(match[1]);
+  };
+  const pagedCompare = (compare, page) => {
+    if (!Array.isArray(compare?.pages)) {
+      return compare;
+    }
+    return page === null ? compare.pages[0] : (compare.pages[page - 1] ?? { ...compare.pages[0], commits: [] });
+  };
+  const github = async (method, path, body, headers) => {
+    calls.push(headers === undefined ? { method, path, body } : { method, path, body, headers });
+    const page = pageOf(path);
     const route = path.replace(/[?&]per_page=100&page=\d+$/, "");
     const first = path.endsWith("page=1");
     if (method === "GET" && route === `/repos/${REPO}/git/ref/heads/main`) {
@@ -117,13 +130,18 @@ function world({ later = {}, timeline = baseTimeline(), reviews = [], threads = 
       return structuredClone(listings[listed]);
     }
     if (method === "GET" && route === `/repos/${REPO}/compare/${OLD}...${HEAD}`) {
-      return heldCompare;
+      if (headers?.Accept === DIFF) {
+        if (heldDiff === null) throw new Error(`unexpected diff read ${path}`);
+        return heldDiff;
+      }
+      return pagedCompare(heldCompare, page);
     }
     if (method === "GET" && route === `/repos/${REPO}/compare/main...${HEAD}`) {
-      return ownCompare;
+      return pagedCompare(ownCompare, page);
     }
     if (method === "GET" && route === `/repos/${REPO}/commits/${HEAD}`) {
-      return { sha: HEAD, files: fixFiles };
+      const files = page === null ? fixFiles.slice(0, 300) : fixFiles.slice((page - 1) * 100, page * 100);
+      return { ...COMMIT_SAMPLE, sha: HEAD, files };
     }
     if (method === "POST" && path === "/graphql") {
       return { data: { repository: { pullRequest: { reviewThreads: { nodes: threads, pageInfo: { hasNextPage: false } } } } } };
@@ -164,7 +182,7 @@ function world({ later = {}, timeline = baseTimeline(), reviews = [], threads = 
     }
     throw new Error(`unexpected reader ${method} ${path}`);
   };
-  return { github, checks, reader, writes: () => calls.filter((call) => call.method !== "GET" && call.path !== "/graphql") };
+  return { calls, github, checks, reader, writes: () => calls.filter((call) => call.method !== "GET" && call.path !== "/graphql") };
 }
 
 const run = async (w, laneReads = undefined) => {
@@ -257,6 +275,8 @@ test("a person's review after the label keeps a stale review hold with merge.esc
 });
 
 const LISTING = JSON.parse(readFileSync(new URL("./fixtures/contents-listing.json", import.meta.url), "utf8"));
+const COMMIT_SAMPLE = JSON.parse(readFileSync(new URL("./fixtures/commit-sample.json", import.meta.url), "utf8"));
+const commitFile = (filename, extra = {}) => ({ ...COMMIT_SAMPLE.files[0], filename, ...extra });
 const relisted = (changes) => LISTING.workflows.flatMap((entry) => (!(entry.name in changes) ? [entry] : changes[entry.name] === null ? [] : [{ ...entry, sha: changes[entry.name] }]));
 
 test("past the compare API's 300-file list, the head's lane runs count when its review-lane workflows match at its merge base", async () => {
@@ -423,4 +443,154 @@ test("legacy threads with no binding read no run", async () => {
   await run(w, actions);
   assert.deepEqual(actions.calls, []);
   assert.equal(w.writes().at(-1).method, "DELETE");
+});
+
+test("stale-hold clearing paginates compare commits past 250 commits", async () => {
+  const earlier = chain(258, MAIN);
+  const lastEarlier = earlier.at(-1).sha;
+  const all = [...earlier, { sha: OLD, parents: [{ sha: lastEarlier }] }, { sha: HEAD, parents: [{ sha: OLD }] }];
+  const pages = [0, 100, 200].map((offset) => ({ total_commits: all.length, commits: all.slice(offset, offset + 100) }));
+  const w = world({ ownCompare: { pages } });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+  assert.equal(
+    w.calls.filter((call) => call.path.startsWith(`/repos/${REPO}/compare/main...${HEAD}?per_page=100&page=`)).length,
+    3,
+  );
+});
+
+test("stale critical-security hold clears past 300 commit files and 300 compare files, up to GitHub's 3,000-file cap", async () => {
+  const extraFiles = Array.from({ length: 349 }, (_, index) => commitFile(`docs/f-${index}.md`));
+  const fixFiles = [...extraFiles, commitFile("plugins/x/y.py", { status: "modified" })];
+  const heldFiles = LISTED.files;
+  const targetDiff = `diff --git a/plugins/x/y.py b/plugins/x/y.py\nindex 1111111..2222222 100644\n--- a/plugins/x/y.py\n+++ b/plugins/x/y.py\n${FIX_PATCH}\n`;
+  const w = world({
+    fixFiles,
+    heldCompare: { total_commits: 1, commits: [{ sha: HEAD, parents: [{ sha: OLD }] }], files: heldFiles },
+    heldDiff: `${DIFF_TEXT}${targetDiff}`,
+  });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+  assert.deepEqual(
+    w.calls.filter((call) => call.path.startsWith(`/repos/${REPO}/commits/${HEAD}?per_page=100&page=`)).map((call) => call.path),
+    [`/repos/${REPO}/commits/${HEAD}?per_page=100&page=4`],
+  );
+  assert.equal(
+    w.calls.filter((call) => call.path === `/repos/${REPO}/compare/${OLD}...${HEAD}` && call.headers?.Accept === DIFF).length,
+    1,
+  );
+
+  const untouchedDiff = `diff --git a/plugins/x/y.py b/plugins/x/y.py\nindex 1111111..2222222 100644\n--- a/plugins/x/y.py\n+++ b/plugins/x/y.py\n@@ -40,3 +40,3 @@\n x = 1\n-# old note\n+# new note\n y = 2\n`;
+  await assertKept(
+    world({
+      fixFiles,
+      heldCompare: { total_commits: 1, commits: [{ sha: HEAD, parents: [{ sha: OLD }] }], files: heldFiles },
+      heldDiff: `${DIFF_TEXT}${untouchedDiff}`,
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  await assertKept(
+    world({
+      fixFiles,
+      heldCompare: { total_commits: 1, commits: [{ sha: HEAD, parents: [{ sha: OLD }] }], files: heldFiles },
+      heldDiff: null,
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const capped = Array.from({ length: 3000 }, (_, index) => commitFile(`docs/f-${index}.md`));
+  await assertKept(world({ fixFiles: capped }), `the files of ${HEAD} did not read whole`);
+});
+
+test("a <300-file compare whose listed file omits patch falls back to the diff and clears the hold", async () => {
+  const targetDiff = `diff --git a/plugins/x/y.py b/plugins/x/y.py\nindex 1111111..2222222 100644\n--- a/plugins/x/y.py\n+++ b/plugins/x/y.py\n${FIX_PATCH}\n`;
+  const w = world({
+    heldCompare: { ...baseHeldCompare(), files: [{ filename: "plugins/x/y.py", status: "modified" }] },
+    heldDiff: targetDiff,
+  });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+  assert.equal(
+    w.calls.filter((call) => call.path === `/repos/${REPO}/compare/${OLD}...${HEAD}` && call.headers?.Accept === DIFF).length,
+    1,
+  );
+});
+
+test("a fix that renames the held file still matches the held finding's previous_filename, while a copy never clears the hold", async () => {
+  const renamed = { filename: "plugins/x/y_renamed.py", previous_filename: "plugins/x/y.py", status: "renamed", patch: FIX_PATCH };
+  const w = world({
+    fixFiles: [commitFile("plugins/x/y_renamed.py", { previous_filename: "plugins/x/y.py", status: "renamed" })],
+    heldCompare: { ...baseHeldCompare(), files: [renamed] },
+  });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+
+  const copied = { filename: "plugins/x/y_copy.py", previous_filename: "plugins/x/y.py", status: "copied", patch: FIX_PATCH };
+  await assertKept(
+    world({
+      fixFiles: [commitFile("plugins/x/y_copy.py", { previous_filename: "plugins/x/y.py", status: "copied" })],
+      heldCompare: { ...baseHeldCompare(), files: [copied] },
+    }),
+    `plugins/x/y.py, which holds a CRITICAL finding at ${OLD}, is unchanged since then`,
+  );
+
+  const untouched = "@@ -40,3 +40,3 @@\n x = 1\n-# old note\n+# new note\n y = 2";
+  await assertKept(
+    world({
+      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/y_copy.py", { previous_filename: "plugins/x/y.py", status: "copied" })],
+      heldCompare: { ...baseHeldCompare(), files: [copied, { filename: "plugins/x/y.py", status: "modified", patch: untouched }] },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const movedAway = { filename: "plugins/x/z.py", previous_filename: "plugins/x/y.py", status: "renamed", patch: untouched };
+  const replacedFromOther = { filename: "plugins/x/y.py", previous_filename: "plugins/x/w.py", status: "renamed", patch: FIX_PATCH };
+  await assertKept(
+    world({
+      fixFiles: [
+        commitFile("plugins/x/z.py", { previous_filename: "plugins/x/y.py", status: "renamed" }),
+        commitFile("plugins/x/y.py", { previous_filename: "plugins/x/w.py", status: "renamed" }),
+      ],
+      heldCompare: { ...baseHeldCompare(), files: [replacedFromOther, movedAway] },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const plusPlusPatch = "@@ -8,6 +8,8 @@\n a = 1\n+++ b\n+++ c\n b = 2\n c = 3\n-    run(user_input)\n+    run(quote(user_input))\n d = 4";
+  assert.equal(patchTouches(plusPlusPatch, [11, 11]), true);
+  assert.equal(patchTouches(plusPlusPatch, [13, 13]), false);
+
+  const movedToNewFile = world({
+    fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/z.py", { status: "added" })],
+    heldCompare: {
+      ...baseHeldCompare(),
+      files: [
+        { filename: "plugins/x/y.py", status: "modified", patch: "@@ -12,1 +12,1 @@\n-    run(user_input)\n+    helper()" },
+        { filename: "plugins/x/z.py", status: "added", patch: "@@ -0,0 +1,2 @@\n+def helper():\n+    run(user_input)" },
+      ],
+    },
+  });
+  const movedRes = await run(movedToNewFile);
+  assert.equal(movedRes.code, 0);
+  assert.deepEqual(
+    movedToNewFile.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
 });
