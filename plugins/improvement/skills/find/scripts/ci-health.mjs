@@ -26,6 +26,7 @@ const DEFAULT_BUCKET_DAYS = 7;
 const DEFAULT_MAX_FILES = 5000;
 const MAX_PAGES_PER_WINDOW = 3;
 const PAGE_SIZE = 100;
+const MAX_CONCURRENT_REQUESTS = 12;
 const FLOATING_ACTION_REFS = new Set([
   "main",
   "master",
@@ -599,10 +600,18 @@ async function fetchRunsPage(owner, repoName, w, page, runCmd) {
 async function queryGitHubRuns(owner, repoName, windows, runCmd) {
   const gaps = [];
   const windowResults = [];
-  const pageNumbers = Array.from({ length: MAX_PAGES_PER_WINDOW }, (_, k) => k + 1);
-  const fetched = await Promise.all(
-    windows.map((w) => Promise.all(pageNumbers.map((page) => fetchRunsPage(owner, repoName, w, page, runCmd)))),
+  const requests = windows.flatMap((w, i) =>
+    Array.from({ length: MAX_PAGES_PER_WINDOW }, (_, k) => ({ i, w, page: k + 1 })),
   );
+  const fetched = windows.map(() => []);
+  let next = 0;
+  const worker = async () => {
+    while (next < requests.length) {
+      const { i, w, page } = requests[next++];
+      fetched[i][page - 1] = await fetchRunsPage(owner, repoName, w, page, runCmd);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT_REQUESTS, requests.length) }, worker));
 
   for (const [i, w] of windows.entries()) {
     const runs = [];

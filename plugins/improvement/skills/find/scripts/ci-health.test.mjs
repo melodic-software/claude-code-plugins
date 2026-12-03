@@ -783,6 +783,42 @@ test("ci-health reads every window page in one concurrent round and keeps only p
   }
 });
 
+test("ci-health keeps at most 12 page requests in flight when the options produce many windows", async () => {
+  const fx = createFixtureDir("ci-health-pool-");
+  try {
+    fx.git(["init", "-q", "-b", "main"]);
+    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
+    const emptyPayload = JSON.stringify(buildCapturedResponse([], 0));
+    let requests = 0;
+    let inFlight = 0;
+    let maxInFlight = 0;
+
+    const env = await runCiHealth(
+      parseArgs([
+        "--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z",
+        "--window-days", "30", "--bucket-days", "1",
+      ]),
+      {
+        runCmd: async (bin, args) => {
+          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
+          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
+          requests += 1;
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          inFlight -= 1;
+          return { status: 0, stdout: emptyPayload, stderr: "" };
+        },
+      },
+    );
+    assertValidCandidateHandoff(env);
+    assert.equal(requests, 90, "30 one-day windows times the three-page cap");
+    assert.equal(maxInFlight, 12);
+  } finally {
+    fx.cleanup();
+  }
+});
+
 test("runReadOnlyCmdAsync returns the runReadOnlyCmd result shape for exit codes and missing binaries", async () => {
   const ok = await runReadOnlyCmdAsync(process.execPath, ["-e", "process.stdout.write(process.env.GIT_TERMINAL_PROMPT)"]);
   assert.deepEqual([ok.status, ok.stdout, ok.error], [0, "0", undefined]);
