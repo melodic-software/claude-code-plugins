@@ -201,7 +201,11 @@ statistics and grading are `/evals:methodology`'s.
   arm, and that is not below that before-score by the loss floor, is a defect already on main too,
   unless the PR's own case change is the cause (above): it keeps the PR and is fixed forward with
   an issue filed (owner decision, 2026-12-03, after
-  [#20797](https://github.com/melodic-software/claude-code-plugins/pull/20797)). Any other FAIL is
+  [#20797](https://github.com/melodic-software/claude-code-plugins/pull/20797)). When the PR
+  changes none of the case's files and the before-score's run had no no-plugin arm (a compare
+  record), the suite's no-plugin arm is that before-score's no-plugin arm, since that arm loads no
+  plugin (owner decision, 2026-12-03, on
+  [#20870](https://github.com/melodic-software/claude-code-plugins/pull/20870)). Any other FAIL is
   a gain that misses the threshold: it keeps the PR and is fixed forward, with an issue filed,
   since a revert would throw the gain away (owner standing direction; Basis:
   [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67).
