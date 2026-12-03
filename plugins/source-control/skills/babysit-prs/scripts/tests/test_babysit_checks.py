@@ -221,54 +221,18 @@ class JqSpawnTests(unittest.TestCase):
         self.assertNotIn("stuck", second)
 
     def test_a_queue_snapshot_classifies_every_pr_in_one_jq_process(self) -> None:
-        rollups = {
-            1: [_run(name="a", conclusion="FAILURE")],
-            2: [_run(name="b", conclusion="SUCCESS"), _run(name="c", status="QUEUED")],
-            3: [],
-            4: [_run(name="d", conclusion="FAILURE")],
-        }
-
-        def view_pr(repo: str, number: int) -> dict[str, Any]:
-            if number == 3:
-                raise RuntimeError("view failed")
-            return {
-                "repo": repo,
-                "number": number,
-                "state": "OPEN",
-                "author": {"login": "someone"},
-                "headRefName": f"branch-{number}",
-                "headRefOid": f"{number:040x}",
-                "labels": [],
-                "reviews": [],
-                "statusCheckRollup": rollups[number],
-            }
-
-        args = argparse.Namespace(
-            pr=None,
-            owners="melodic-software",
-            author=None,
-            self_logins="someone-else",
-            extra_self_logins=None,
-            write_state=False,
-            limit=100,
-            repo=None,
+        result = _queue_snapshot(
+            {
+                1: [_run(name="a", conclusion="FAILURE")],
+                2: [
+                    _run(name="b", conclusion="SUCCESS"),
+                    _run(name="c", status="QUEUED"),
+                ],
+                3: [],
+                4: [_run(name="d", conclusion="FAILURE")],
+            },
+            unreadable=3,
         )
-        with (
-            tempfile.TemporaryDirectory() as args.state_dir,
-            mock.patch.object(gh, "resolve_authors", return_value=[]),
-            mock.patch.object(
-                gh, "discover_prs", return_value=([(REPO, n) for n in rollups], [])
-            ),
-            mock.patch.object(gh, "view_pr", side_effect=view_pr),
-            mock.patch.object(gh, "fetch_issue_comments", return_value=[]),
-            mock.patch.object(gh, "rest_hydrate_reviews"),
-            mock.patch.object(gh, "fetch_unresolved_review_comments", return_value=[]),
-            mock.patch.object(gh, "find_open_prs_for_head_ref", return_value=[]),
-            mock.patch.object(
-                snapshot, "repo_classify_config", side_effect=lambda c, a, r: c
-            ),
-        ):
-            result = snapshot.build_snapshot(args)
         self.assertEqual(self.run_spy.call_count, 1)
         self.assertEqual(
             [
@@ -278,6 +242,97 @@ class JqSpawnTests(unittest.TestCase):
             [(1, ["a"], []), (2, [], ["c"]), (4, ["d"], [])],
         )
         self.assertEqual(result["errors"], [f"{REPO}#3: view failed"])
+
+    def test_a_failed_batch_classifies_each_pr_alone_holding_only_its_failure(
+        self,
+    ) -> None:
+        _use_rule(
+            self,
+            'if .[0].name == "b" then error("broken rule") '
+            'else [{i: 0, bucket: (if .[0].name == "a" then "fail" else "pending" end)}] end',
+        )
+        result = _queue_snapshot(
+            {1: [_run(name="a")], 2: [_run(name="b")], 3: [_run(name="c")]}
+        )
+        self.assertEqual(
+            [
+                len(call.kwargs["input"].splitlines())
+                for call in self.run_spy.call_args_list
+            ],
+            [3, 1, 1, 1],
+            "one batch jq run over all three PRs, then one run per PR",
+        )
+        self.assertEqual(
+            [
+                (pr["number"], pr["checks"]["failing"], pr["checks"]["pending"])
+                for pr in result["prs"]
+            ],
+            [(1, ["a"], []), (3, [], ["c"])],
+            "the PRs whose own classification succeeds keep their own result",
+        )
+        [error] = result["errors"]
+        self.assertTrue(error.startswith(f"{REPO}#2: "), error)
+        self.assertIn("jq", error)
+        self.assertFalse(result["complete"])
+        self.assertEqual(snapshot.exit_code_for(result), 1)
+
+
+def _use_rule(test: unittest.TestCase, program: str) -> None:
+    folder = tempfile.TemporaryDirectory()
+    test.addCleanup(folder.cleanup)
+    rule = pathlib.Path(folder.name) / "check-rollup.jq"
+    rule.write_text(program, encoding="utf-8")
+    patcher = mock.patch.object(checks, "CHECK_ROLLUP_RULE", rule)
+    patcher.start()
+    test.addCleanup(patcher.stop)
+
+
+def _queue_snapshot(
+    rollups: dict[int, list[dict[str, object]]], unreadable: int | None = None
+) -> dict[str, Any]:
+    """A queue `build_snapshot` over one PR per rollup, `unreadable` failing to load."""
+
+    def view_pr(repo: str, number: int) -> dict[str, Any]:
+        if number == unreadable:
+            raise RuntimeError("view failed")
+        return {
+            "repo": repo,
+            "number": number,
+            "state": "OPEN",
+            "author": {"login": "someone"},
+            "headRefName": f"branch-{number}",
+            "headRefOid": f"{number:040x}",
+            "labels": [],
+            "reviews": [],
+            "statusCheckRollup": rollups[number],
+        }
+
+    args = argparse.Namespace(
+        pr=None,
+        owners="melodic-software",
+        author=None,
+        self_logins="someone-else",
+        extra_self_logins=None,
+        write_state=False,
+        limit=100,
+        repo=None,
+    )
+    with (
+        tempfile.TemporaryDirectory() as args.state_dir,
+        mock.patch.object(gh, "resolve_authors", return_value=[]),
+        mock.patch.object(
+            gh, "discover_prs", return_value=([(REPO, n) for n in rollups], [])
+        ),
+        mock.patch.object(gh, "view_pr", side_effect=view_pr),
+        mock.patch.object(gh, "fetch_issue_comments", return_value=[]),
+        mock.patch.object(gh, "rest_hydrate_reviews"),
+        mock.patch.object(gh, "fetch_unresolved_review_comments", return_value=[]),
+        mock.patch.object(gh, "find_open_prs_for_head_ref", return_value=[]),
+        mock.patch.object(
+            snapshot, "repo_classify_config", side_effect=lambda c, a, r: c
+        ),
+    ):
+        return snapshot.build_snapshot(args)
 
 
 class JqProbeTests(unittest.TestCase):
@@ -307,33 +362,24 @@ class JqProbeTests(unittest.TestCase):
         with mock.patch.object(checks.shutil, "which", return_value=None):
             self.assertEqual(checks.classify_checks([])["total"], 0)
 
-    def _with_rule(self, program: str) -> None:
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        rule = pathlib.Path(folder.name) / "check-rollup.jq"
-        rule.write_text(program, encoding="utf-8")
-        patcher = mock.patch.object(checks, "CHECK_ROLLUP_RULE", rule)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def test_a_failing_rule_raises_rather_than_reporting_pending(self) -> None:
-        self._with_rule('error("broken rule")')
+        _use_rule(self, 'error("broken rule")')
         with self.assertRaises(RuntimeError):
             checks.classify_checks([_run(name="ci", conclusion="FAILURE")])
 
     def test_a_failing_rule_raises_for_the_whole_batch_naming_jq(self) -> None:
-        self._with_rule('if .[0].name == "b" then error("broken rule") else [] end')
+        _use_rule(self, 'if .[0].name == "b" then error("broken rule") else [] end')
         with self.assertRaises(RuntimeError) as caught:
             checks.classify_many([[_run(name="a")], [_run(name="b")]])
         self.assertIn("jq", str(caught.exception))
 
     def test_a_bucket_outside_the_rules_vocabulary_raises(self) -> None:
-        self._with_rule('[{i: 0, bucket: "unknown"}]')
+        _use_rule(self, '[{i: 0, bucket: "unknown"}]')
         with self.assertRaises(RuntimeError):
             checks.classify_checks([_run(name="ci", conclusion="FAILURE")])
 
     def test_a_winner_index_past_the_rows_raises(self) -> None:
-        self._with_rule('[{i: length, bucket: "pass"}]')
+        _use_rule(self, '[{i: length, bucket: "pass"}]')
         with self.assertRaises(RuntimeError):
             checks.classify_checks([_run(name="ci", conclusion="FAILURE")])
 
