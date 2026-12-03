@@ -882,9 +882,6 @@ jobs:
             # holds. A dispatched run always scaffolds. last-messages.mjs keeps
             # each run's final reply beside results.json for the upload, only
             # when the leak scan blocks nothing in it, and prints no reply.
-            # A dispatched suite run runs on the default branch: there a with-arm
-            # search of its own plugin copy warns, named by path on the verdict line,
-            # instead of voiding the run. PR runs keep the strict default.
             if [ "$DISPATCHED" = true ]; then
               validity=$(python3 .base/plugins/evals/skills/plugin-eval/scripts/run-validity.py "$results" --runs "$RUNS" --scaffolded --own-copy-search-warns) || true
               bash_ran=$(printf '%s\n' "$validity" | tail -n 2 | head -n 1 | grep -xE 'bash ran: (n/a|[a-z-]+ (n/a|[0-9]+ of [0-9]+)(, [a-z-]+ (n/a|[0-9]+ of [0-9]+))*(, unknown [0-9]+)?)(, absent tool [0-9]+)?' || true)
