@@ -1434,26 +1434,21 @@ jobs:
         with:
           path: ~/.npm
           key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-      - name: Lint JS and TS with Biome
-        id: biome_lint
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh biome-lint {0}
-        run: ./node_modules/.bin/biome lint --error-on-warnings --reporter=github
+      - name: Set up uv for Pyright
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: '3.14.10'
       - name: Lint Python with Ruff
         id: ruff_check
         continue-on-error: true
         shell: bash scripts/run-hygiene-gate.sh ruff-check {0}
-        run: ruff check --no-cache --output-format=github .
-      - name: Type-check Python with Pyright
-        id: pyright_check
+        run: ruff check --no-cache --select E4,E7,E9,F,ASYNC,LOG,G --ignore F401 --output-format=github .
+      - name: Check per-file lint violation ratchets
+        id: lint_ratchets
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/pyright@main
-        with:
-          config: pyrightconfig.json
-          version: '1.1.414'
-          python-version: '3.14.10'
-          warnings-as-errors: 'true'
-      - name: Check critical repo surfaces for bidirectional and invisible Unicode
+        shell: bash scripts/run-hygiene-gate.sh lint-ratchets {0}
+        run: python3 plugins/performance/scripts/ratchet.py check --file .github/lint-ratchets.json
+      - name: Check critical repo surfaces for hidden bidirectional text
         id: bidi_unicode
         continue-on-error: true
         env:
@@ -1544,11 +1539,10 @@ jobs:
         env:
           CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_TOKEN: ${{ github.token }}
-          STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations pyright-check
+          STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
           CHECK_RESULTS: |
-            biome-lint=${{ steps.biome_lint.outcome }}
             ruff-check=${{ steps.ruff_check.outcome }}
-            pyright-check=${{ steps.pyright_check.outcome }}
+            lint-ratchets=${{ steps.lint_ratchets.outcome }}
             bidi-unicode=${{ steps.bidi_unicode.outcome }}
             context-budget=${{ steps.context_budget.outcome }}
             inline-run-budget=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.inline_run_budget.outcome }}

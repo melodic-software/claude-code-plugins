@@ -42,7 +42,7 @@
       "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
     },
     ".github/workflows/pr-require-checks.yml": {
-      "maxLines": 6692,
+      "maxLines": 6686,
       "reason": "Pre-existing workflow above 500L pending Wave 2.3 factory-*.yml caller migration (#20855)."
     },
     ".github/workflows/pr-review-main-leg.yml": {
