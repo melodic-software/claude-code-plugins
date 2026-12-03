@@ -1,5 +1,5 @@
 ---
-description: "Verify spelling prerequisites and typos lint hooks (check [inspect]), or resolve and register its git pre-commit entry (apply [install-git-hooks])."
+description: "Verify spelling prerequisites and its git pre-commit entry (check [inspect]), or resolve and register its git pre-commit entry (apply [install-git-hooks])."
 argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared]]"
 user-invocable: true
 disable-model-invocation: true
@@ -40,14 +40,14 @@ A row reading `[shell command execution disabled by policy]` carries no result: 
 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
-reports, `apply` resolves. Spelling is one concern, lint: it reports and never rewrites. The hooks
-run only the plugin's shipped typos adapter, with or without a repository typos config; they never
-run a command from the repository's spelling record
+reports, `apply` resolves. Spelling is one concern, lint: it reports and never rewrites. The git
+pre-commit entry runs only the plugin's shipped typos adapter, with or without a repository typos
+config; it never runs a command from the repository's spelling record
 (`docs/conventions/ecosystems/spelling.yaml`), which `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) run on
 request. The only consumer-project files this plugin writes are its git-hook entry copies
 (`apply install-git-hooks`); the record is written by `/toolchain:setup apply spelling` (if enabled), never
-here. Rules come from the repository's own typos config, and the only tunables are the native
-`userConfig` options (the on/off toggle and the end-of-turn opt-in). Unlike sibling formatter plugins
+here. Rules come from the repository's own typos config, and the only tunable is the native
+`userConfig` on/off toggle for the session-start probe. Unlike sibling formatter plugins
 (Ruff, markdownlint-cli2), typos has no per-repo dependency-manager install path. It is a
 standalone Rust binary installed at the machine level (cargo, Homebrew, Conda, pacman, or
 a pre-built binary), never as a project dependency. `apply` is therefore guidance-only: it
@@ -74,9 +74,8 @@ command fails](https://code.claude.com/docs/en/skills#when-an-injected-command-f
 ## `check` (read-only)
 
 Spelling findings arrive at commit time, from the git pre-commit entry
-(`${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh`), and at turn end only when
-`spelling_end_of_turn` is on. Nothing reports while Claude edits. Read that script,
-`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh` and `${CLAUDE_PLUGIN_ROOT}/hooks/spelling.sh` first: probe what they actually do, don't recite
+(`${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh`). Nothing reports while Claude edits. Read that
+script and `${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh` first: probe what they actually do, don't recite
 this file. Then read the pre-computed tool row, run the remaining probes via Bash, and report a
 PASS/FAIL/INFO table with one remediation line per FAIL. Do not modify anything.
 Read each option value from this text; never put a `${user_config.*}` string in a shell command.
@@ -111,23 +110,21 @@ way too.
      skips that file because its staged copy matches a generated-file marker in its first 5
      lines. Extra markers come from the `spelling.generatedHeader` git config key
      (`git config --get-all spelling.generatedHeader`).
-   A detail saying a spelling record exists is INFO beside the row: the hooks never run it, and
+   A detail saying a spelling record exists is INFO beside the row: the entry never runs it, and
    `/toolchain:lint` (if enabled) or `/toolchain:check` (if enabled) runs it on request.
 4. **Draft, never write, the record.** When the person names a spell-checker the plugin ships no
-   adapter for, say that the hooks will not run it: they run only the shipped typos adapter. Find
+   adapter for, say that the entry will not run it: it runs only the shipped typos adapter. Find
    the repository's own spell-checker by the steps in
    [reference/ecosystem-resolution.md](../../reference/ecosystem-resolution.md), and draft the
    `lint-cmd` value: it holds `<files>`, only reports, and prints findings as `<path>:<line>`
    lines. Hand the draft to `/toolchain:setup apply spelling` (if enabled), the one writer of that key, so
    `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) can run it on request.
 5. **Options.** Report the effective `spelling_enabled` value
-   (`${user_config.spelling_enabled}`; unexpanded or empty means `true`) and
-   `spelling_end_of_turn` (`${user_config.spelling_end_of_turn}`; unexpanded or empty means
-   `false`, so findings wait for the commit). Report both as INFO.
+   (`${user_config.spelling_enabled}`; unexpanded or empty means `true`) as INFO.
 6. **Node.js.** Run `node --version` via Bash. A `command -v node` hit is not enough: a
-   version-manager shim or a shell function resolves there yet cannot run the launcher. FAIL when
-   the command is absent or exits non-zero: the hook rows run `node hooks/exec-bash.mjs` and the
-   installer is a node script. Node is a prerequisite separate from Claude Code. Pointer:
+   version-manager shim or a shell function resolves there yet cannot run a script. FAIL when
+   the command is absent or exits non-zero: the session-start probe and the installer are node
+   scripts. Node is a prerequisite separate from Claude Code. Pointer:
    [Install with npm](https://code.claude.com/docs/en/setup#install-with-npm).
 7. **Git pre-commit entry.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
    from the repository. It lists `lint`. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is

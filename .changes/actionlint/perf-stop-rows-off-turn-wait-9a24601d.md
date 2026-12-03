@@ -1,0 +1,7 @@
+---
+bump: major
+---
+
+### Removed
+
+- **Breaking:** the end-of-turn Stop row and its `actionlint_end_of_turn` option are removed, so the plugin registers no Claude Code hook and starts no process when a turn ends. The git pre-commit `lint` entry runs the same check at commit. `actionlint_enabled` now turns only the session-start probe on or off ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).

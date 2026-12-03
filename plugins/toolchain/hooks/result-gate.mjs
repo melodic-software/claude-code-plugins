@@ -46,7 +46,7 @@ async function main() {
   }
   if (payload === null || typeof payload !== "object" || payload.hook_event_name !== "Stop") return;
   const gate = mode();
-  if (gate === "off" || !(await enabled())) return;
+  if (gate !== process.argv[2] || !(await enabled())) return;
 
   let repo;
   let tree;

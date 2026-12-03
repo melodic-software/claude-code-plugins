@@ -76,7 +76,6 @@ lib/rewrite-guard.test.sh 1
 lib/session-bridge/test_session_bridge.py 33
 lib/session-bridge/test_view_bridge.py 22
 lib/view-builder.test.sh 10
-plugins/actionlint/hooks/actionlint-check.test.sh 1
 plugins/ai-slop/skills/audit/scripts/cascade-read.test.sh 1
 plugins/ai-slop/skills/audit/scripts/cross-check.test.sh 1
 plugins/ai-slop/skills/audit/scripts/detect.test.sh 15
@@ -678,7 +677,6 @@ plugins/speech/scripts/test_assets.py 1
 plugins/speech/scripts/test_elevenlabs.py 1
 plugins/speech/scripts/test_narrate.py 1
 plugins/speech/scripts/test_speech_pydeps.py 6
-plugins/spelling/hooks/spelling.test.sh 12
 plugins/testing/hooks/test-scan.test.sh 11
 plugins/testing/hooks/test-weaken.test.sh 6
 plugins/testing/scripts/gen-hook-filters.test.sh 1

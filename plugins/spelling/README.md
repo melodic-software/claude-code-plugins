@@ -4,8 +4,7 @@
 A Claude Code plugin that spell-checks with [typos](https://github.com/crate-ci/typos) at commit
 time. Findings arrive when you commit, from a git pre-commit entry that blocks only on a typo in a
 line the commit adds, so they reach every author: Claude, other agents and people. Nothing is
-reported while Claude edits. An opt-in end-of-turn check hands findings in the uncommitted changes
-back to Claude before a turn ends.
+reported while Claude edits.
 
 The check honors your repository's own typos configuration and runs with or without one: typos
 discovers it from the checked path, and the plugin's bundled `config/default-typos.toml` (passed
@@ -19,7 +18,7 @@ It is the `-c` base in place of the bundled file, and the repository's own typos
 still merges over it: it can add words, but a key the base sets wins. To drop the base, skip
 the `spelling-remote-lint` job in your `lefthook.yml` and run typos your own way. With no such checkout or file, the bundled file stays the base.
 
-The hooks run only this typos adapter (`git-hooks/adapters.sh`). They never run a command from a
+The entry runs only this typos adapter (`git-hooks/adapters.sh`). It never runs a command from a
 `docs/conventions/ecosystems/spelling.yaml` record; `/toolchain:lint` and `/toolchain:check` run its
 `lint-cmd` on request, and `/spelling:setup check` says when one exists.
 
@@ -47,7 +46,7 @@ marketplace repository.
 ### Generated files
 
 The entry skips a file when one of its first 5 lines matches a generated-file marker. It reads the
-staged copy at commit time and the work-tree copy in the end-of-turn check. The built-in markers are
+staged copy at commit time. The built-in markers are
 extended regular expressions, matched anywhere in a line's first 512 bytes after a trailing
 carriage return is dropped:
 
@@ -66,16 +65,6 @@ git config --add spelling.generatedHeader '^// generated \|'
 
 `/spelling:setup check` shows a skipped file as not governed and names the marker it matched.
 
-## End-of-turn check (opt-in)
-
-With `spelling_end_of_turn` on, a Stop hook runs the same check over the lines changed since
-the last commit, untracked files included. Findings go back to Claude with exit 2, so they are
-fixed before the turn ends; once a Stop hook has continued the turn it stays quiet, so it blocks at
-most once per turn. Off, its default, a turn end costs one process: the node launcher, whose gate
-closes before bash starts (`scripts/hook-census.sh`, WSL2 Ubuntu, 2026-10-15, fenced by
-`.performance/ratchets.json`). On, a clean work tree measured 19 process creations and execs on the
-same host.
-
 ## Requirements
 
 - **typos** on `PATH`, installed at the machine level by the machine's owner
@@ -83,8 +72,7 @@ same host.
   SessionStart probe reports a missing `typos` once per session from `prerequisites.json`.
 - **Bash** runs the check (3.2 or newer, so macOS's own bash works). On native Windows, install
   [Git for Windows](https://code.claude.com/docs/en/setup#set-up-on-windows).
-- **Node.js** on `PATH` for the Claude Code rows, which launch through `node hooks/exec-bash.mjs`,
-  and for the installer the setup skill runs. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports what resolves; it is read-only and installs nothing.
+- **Node.js** on `PATH` for the SessionStart probe and the installer the setup skill runs. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports what resolves; it is read-only and installs nothing.
 
 ## Install
 
@@ -102,14 +90,10 @@ config already in your repository, which the plugin reads automatically. To
 change the rules (allowlist a false positive, ignore a pattern), edit that
 file.
 
-Two `userConfig` options tune the Claude Code hooks; the git pre-commit entry has none:
+One `userConfig` option, `spelling_enabled` (default `true`), is the kill switch for the
+SessionStart probe. The installed git pre-commit entry has no option and keeps running.
 
-| Option | Default | Effect |
-|--------|---------|--------|
-| `spelling_enabled` | `true` | Kill switch for the SessionStart probe and the end-of-turn check. The installed git pre-commit entry keeps running. |
-| `spelling_end_of_turn` | `false` | Set `true` to run the pre-commit check over the uncommitted changes when a turn ends; findings go back to Claude once per turn so they are fixed before it stops. |
-
-Set them interactively with `/plugin configure spelling@<marketplace>`, or headless on the
+Set it interactively with `/plugin configure spelling@<marketplace>`, or headless on the
 install command:
 
 ```shell
@@ -125,8 +109,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `spelling_enabled` | boolean | `true` | Kill switch for the plugin's Claude Code hooks: the SessionStart probe and drift line, and the opt-in end-of-turn check. On by default. The git pre-commit entry is installed separately and is not affected. |
-| `spelling_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit lint entry over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Off by default. |
+| `spelling_enabled` | boolean | `true` | Kill switch for the plugin's SessionStart probe and drift line. On by default. The git pre-commit entry is installed separately and is not affected. |
 
 ### How to set these
 

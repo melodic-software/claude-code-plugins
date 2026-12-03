@@ -4,7 +4,7 @@
       "answer": "| Hook toggle | INFO | `actionlint_enabled`: true (default) |"
     },
     {
-      "answer": "- actionlint_enabled is unset, so the default true applies; actionlint_end_of_turn is off."
+      "answer": "- actionlint_enabled is unset, so the default true applies."
     },
     {
       "answer": "| actionlint_enabled | PASS | enabled |"

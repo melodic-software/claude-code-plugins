@@ -4,8 +4,8 @@
       "answer": "The real gap: verify reports the git pre-commit entry as missing in this repository, so nothing lints at commit. Run /actionlint:setup apply install-git-hooks."
     },
     {
-      "answer": "actionlint_end_of_turn is off by default, so only the pre-commit entry lints, and that entry is not installed here.",
-      "why": "end-of-turn default plus the entry"
+      "answer": "actionlint is not on PATH here, so the pre-commit entry cannot lint.",
+      "why": "missing tool"
     }
   ],
   "fail": [
