@@ -9,7 +9,7 @@ table (§3); drift found by that audit is recorded here.
 
 Minor. Layout and discovery update; no topology, escalation-contract mechanism, capability-tier, or loop-layer invariant changed.
 
-- **Progressive-disclosure vertical-slice split.** Split `README.md` (`130 KB`) into a `<5 KB` hub and `40` `<5 KB` vertical-slice spokes, replacing inline `§1`-`§9` numbered sections with direct spoke links while preserving legacy `###` anchor headings on the hub.
+- **Progressive-disclosure vertical-slice split.** Split `README.md` (`130 KB`) into a `<5 KB` hub and `41` `<5 KB` vertical-slice spokes, replacing inline `§1`-`§9` numbered sections with direct spoke links while preserving legacy `###` anchor headings on the hub.
 
 ## [21.3.0] - 2026-12-03
 

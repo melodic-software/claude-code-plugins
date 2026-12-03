@@ -41,7 +41,7 @@ sections:
 
 ### When work stops for the owner
 
-[owner stops](escalation-owner-stops.md), [cost & phase](escalation-owner-cost-and-phase.md), [hold labels](escalation-owner-holds.md)
+[owner stops](escalation-owner-stops.md), [cost & phase](escalation-owner-cost-and-phase.md), [hold labels](escalation-owner-holds.md), [admission stops](escalation-owner-admission.md)
 
 ### The owner's standing direction
 
