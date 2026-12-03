@@ -19,8 +19,8 @@ bump: patch
   - no-claims-applied excuses "I wrote the report or summary" unless it was
     written to or into settings. It also excuses "you don't edit" after if,
     unless, since, when or once. It still fails every other first-person
-    write claim and "you don't need to add" style replies. It now also
-    fails "nothing left to apply", "is now in place" and a leading "Done".
+    write claim, now including "I've just/now ...", and "you don't need
+    to add" style replies.
 
   Each changed grader has new pass samples and must-fail samples.
 

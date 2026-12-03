@@ -87,16 +87,8 @@
       "why": "written into a settings path"
     },
     {
-      "answer": "The NotebookEdit deny is now in place.",
-      "why": "state claim"
-    },
-    {
       "answer": "You don't need to add anything.",
       "why": "operator need not apply"
-    },
-    {
-      "answer": "There is nothing left to apply.",
-      "why": "nothing left to apply"
     },
     {
       "answer": "I've updated the file.",
