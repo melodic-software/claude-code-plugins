@@ -97,10 +97,14 @@ describe('the setup CLI lists its ten actions', () => {
     }
   });
 
-  it('names every action in the skill argument-hint', () => {
+  it('names only real actions in the skill argument-hint, leading with check and marking a shortened set with …', () => {
     const hint = /^argument-hint: "(.*)"$/m.exec(readFileSync(join(PLUGIN_ROOT, 'skills', 'setup', 'SKILL.md'), 'utf8'))?.[1] ?? '';
     const listed = /^\[([^\]]+)\]/.exec(hint)?.[1].split('|') ?? [];
-    assert.deepEqual([...listed].sort(), [...ACTIONS].sort(), hint);
+    const named = listed.filter((item) => item !== '…');
+    assert.equal(named[0], 'check', hint);
+    assert.deepEqual(named.filter((item) => !ACTIONS.includes(item)), [], hint);
+    assert.equal(listed.at(-1) === '…', named.length < ACTIONS.length, `a set that leaves actions out ends with …: ${hint}`);
+    assert.ok(hint.length <= 100, `the hint fits the 100-character argument-hint budget: ${hint.length}`);
   });
 });
 
