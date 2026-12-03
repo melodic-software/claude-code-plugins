@@ -9,7 +9,7 @@
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --config) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec "${GHX_BIN:-gh}" "$@" ;; esac }
 set -u
 
-reads_version=7
+reads_version=8
 max_reset=999999999999
 all_pools='core graphql search code_search'
 
@@ -551,6 +551,15 @@ if [[ ${1:-} == api && ${ep%%\?*} != */logs ]]; then
   fi
 fi
 
+whole() {
+  local c
+  ((filt)) && return 0
+  awk -v n="$1" 'NR > n {exit} tolower($0) ~ /^content-type: *application\/(json|vnd\.github(\.v[0-9]+)?\+json) *(;|\r?$)/ {f = 1; exit} END {exit !f}' "$2" || return 0
+  command -v jq >/dev/null 2>&1 || return 1
+  c=$(LC_ALL=C tr -d ' \t\r\n' <"$3" | head -c 1)
+  [[ $c != '{' && $c != '[' ]] || jq empty "$3" >/dev/null 2>&1
+}
+
 fetch() {
   local -a a=("$@")
   local n='' etag k t0 s
@@ -560,6 +569,7 @@ fetch() {
     ((inc)) || a=(api -i "${@:2}")
     if ((read)) && [[ $kind == rest && $ep != rate_limit* && ${GHX_ETAG:-1} != 0 ]] &&
       k=$( (
+        printf 'whole\0'
         ((! paged)) || printf 'page\0'
         ((! inc)) || printf 'include\0'
         printf '%s\0' "$host" "$@"
@@ -595,7 +605,7 @@ fetch() {
       rc=0 hit=hit
       : >"$tmp/e"
       touch "$cf" 2>/dev/null
-    elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]]; then
+    elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]] && whole "$n" "$tmp/o" "$tmp/b"; then
       { printf '%s\n' "$newtag" && { ((! paged)) || printf '%s\n' "$nexturl"; } && cat "$( ((inc)) && echo "$tmp/o" || echo "$tmp/b")"; } >"$cf.tmp$$" && mv "$cf.tmp$$" "$cf" && hit=store
     fi
   fi

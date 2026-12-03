@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.9] - 2026-12-03
+
+### Changed
+
+- `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-prompting-postures` state a search scope for the run and every subagent brief: search plugin sources with Grep or Glob rooted at the installed version directory of the plugin in question, never the whole plugin cache; search transcripts with Grep rooted at one session directory; and bound any shell walk with `timeout` below the Bash tool's own. Each points at #20533 for the report behind the rule. Unscoped recursive searches from audit subagents had left grep processes with no parent on a Windows host.
+
 ## [7.3.8] - 2026-12-03
 
 ### Changed

@@ -36,9 +36,9 @@ expect() {
 }
 
 mapfile -t ARGS < <(jq -r '.hooks.Stop[0].hooks[0].args[]' "$PLUGIN/hooks/hooks.json" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN#g")
-expect "the Stop row launches node with the end-of-turn gate, in the background with rewake" \
-  "node --run-if-unset-or-true POWERSHELL_FORMAT_ENABLED --require-true POWERSHELL_FORMAT_END_OF_TURN --end-of-turn true" \
-  "$(jq -r '.hooks.Stop[0].hooks[0].command' "$PLUGIN/hooks/hooks.json") ${ARGS[1]} ${ARGS[2]} ${ARGS[3]} ${ARGS[4]} ${ARGS[6]} $(jq -r '.hooks.Stop[0].hooks[0].asyncRewake' "$PLUGIN/hooks/hooks.json")"
+expect "the Stop row launches node with the end-of-turn gate, in the background (async) with rewake" \
+  "node --run-if-unset-or-true POWERSHELL_FORMAT_ENABLED --require-true POWERSHELL_FORMAT_END_OF_TURN --end-of-turn async=true asyncRewake=true" \
+  "$(jq -r '.hooks.Stop[0].hooks[0].command' "$PLUGIN/hooks/hooks.json") ${ARGS[1]} ${ARGS[2]} ${ARGS[3]} ${ARGS[4]} ${ARGS[6]} $(jq -r '.hooks.Stop[0].hooks[0] | "async=\(.async) asyncRewake=\(.asyncRewake)"' "$PLUGIN/hooks/hooks.json")"
 
 R="$WORK/repo"
 git init -q -b main "$R"

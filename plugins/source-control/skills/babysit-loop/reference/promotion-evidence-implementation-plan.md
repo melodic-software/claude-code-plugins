@@ -29,7 +29,7 @@ merge for C2/C3 classes.
   - The autonomy plugin's `check-security-binding.fixtures.test.mjs` (`/autonomy:setup`): builds each
     fixture argv with `--probe-evidence-root` (line 80) and `--evidence` (line 81).
   - [`cycle-shape.md`](cycle-shape.md) step 3, "Rung partition", and its promotion gate.
-  - `prompts/loops/loop-lane-prompts.md`: `{{MERGE}}` guidance, "2. Merge lane", and the
+  - `prompts/loops/variables-and-injection.md`, `prompts/loops/merge-lane.md`, and `prompts/loops/known-gaps.md`: `{{MERGE}}` guidance, "2. Merge lane", and the
     "C2 auto-merge may lack its promotion evidence" known gap.
 - **As of:** 2026-09-29.
 - **Recheck:** issue #4588 changing state, or any cited file changing the quoted usage line,
@@ -39,7 +39,7 @@ merge for C2/C3 classes.
 
 1. `check-security-binding.mjs --evidence` returns a qualified read through the trusted seam when
    the operator bootstrap is configured.
-2. Repository evidence predicates in `prompts/loops/loop-lane-prompts.md` merge-lane copy-blocks can
+2. Repository evidence predicates in `prompts/loops/merge-lane.md` merge-lane copy-blocks can
    be met.
 3. A promoted cell with clean in-epoch evidence resolves promoted; contrary events still demote per
    the fail-closed table.

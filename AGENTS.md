@@ -127,7 +127,9 @@ End with four headings unless a skill defines its own report shape; an empty one
 Run node suites with `node --test --test-concurrency=4`, or `npm test` in a `.github` or `scripts`
 package, which caps itself through `scripts/node-test.mjs`; run at most one full `.github` suite (about
 8,200 tests) per machine at a time, across all sessions, only on an unloaded host: two at once can
-exhaust it.
+exhaust it. Run Python `test_*.py` suites through `bash scripts/run-test-file.sh <path/to/test_*.py>`,
+which resolves the repo's `.work/venv` interpreter via `scripts/lib/pytest-python.sh` rather than relying
+on bare `python3` having `pytest`.
 
 ## Team standards
 

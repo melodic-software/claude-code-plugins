@@ -64,16 +64,29 @@ remote="${CHECKS_ARGS%% *}"
 [[ -n "$remote" ]] || remote=origin
 mv "$CHECKS_TMP/push-ranges" "$CHECKS_TMP/all-ranges"
 seen=" "
+run=()
+scan_run() {
+  ((${#run[@]})) || return 0
+  content_scan_commits "$CHECKS_TMP/commit-findings" "${run[@]}"
+  cat "$CHECKS_TMP/commit-findings" >>"$blocking"
+  run=()
+}
 while read -r base tip <&3; do
-  git rev-list --reverse "$tip" --not "$base" --remotes="$remote" -- >"$CHECKS_TMP/commits" 2>/dev/null
+  git rev-list --reverse --parents "$tip" --not "$base" --remotes="$remote" -- >"$CHECKS_TMP/commits" 2>/dev/null
   rc=$?
   if ((rc != 0)); then
     checks_tool_failed git "$rc" "listing the commits pushed to $tip"
     continue
   fi
-  while read -r c <&4; do
+  while read -r c _ merged <&4; do
     [[ "$seen" != *" $c "* ]] || continue
     seen+="$c "
+    if [[ -z "$merged" ]]; then
+      run+=("$c")
+      ((${#run[@]} < 100)) || scan_run
+      continue
+    fi
+    scan_run
     commit_ranges "$c"
     content_scan "$CHECKS_TMP/commit-findings"
     while IFS= read -r finding; do
@@ -81,5 +94,6 @@ while read -r base tip <&3; do
     done <"$CHECKS_TMP/commit-findings" >>"$blocking"
   done 4<"$CHECKS_TMP/commits"
 done 3<"$CHECKS_TMP/all-ranges"
+scan_run
 
 content_report "$blocking" 'the commits that add them (use a placeholder, an environment variable or a portable path, and rewrite each named commit: a later commit that deletes the text still publishes it)'

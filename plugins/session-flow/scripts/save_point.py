@@ -254,8 +254,8 @@ HOT_FILE_MAX_BYTES = S3.cap_bytes
 READ_CAP_BYTES = 58_500
 _GH_REF = r"(?:\bPR\s*#?\d+|#\d+|/(?:pull|issues)/\d+)"
 _GH_STATE = (
-    r"(?:open|opened|closed|merged|draft|ready|approved|green|red|failing|passing|"
-    r"queued|blocked|reverted)"
+    r"(?:open|opened|draft|ready|approved|green|red|failing|passing|queued|blocked|"
+    r"(?:not|\w+n[’']t)(?:\s+(?:yet|been))*\s+(?:closed|merged|reverted))"
 )
 GITHUB_STATE_CLAIMS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -2967,8 +2967,40 @@ def _ps_quote(value: str) -> str:
     return "'" + re.sub("['‘’‚‛]", lambda m: m[0] * 2, value) + "'"
 
 
+_PS_QUOTED_CALL_RE = re.compile(r'^((?:Remove-Item\s+[^;]+;\s*)*)(["\'])')
+
+
+def _ps_invoke(command: str) -> str:
+    stripped = command.lstrip()
+    return _PS_QUOTED_CALL_RE.sub(r"\1& \2", stripped, count=1)
+
+
+def _goal_condition(prompt_text: str) -> str | None:
+    if not prompt_text.startswith("/goal "):
+        return None
+    body = prompt_text[len("/goal ") :].lstrip()
+    parts: list[str] = []
+    for line in body.splitlines():
+        trimmed = line.strip()
+        if trimmed.startswith("Read @"):
+            break
+        if trimmed:
+            parts.append(trimmed)
+    return " ".join(parts)
+
+
+_UNSAFE_GOAL_ARGV_CHARS = re.compile(r'["%!^&|<>]')
+
+
 def _launch_command(
-    checkout: Path, command: str, prompt: Path, shell: str | None
+    checkout: Path,
+    command: str,
+    prompt: Path,
+    shell: str | None,
+    *,
+    pointer_only: bool = False,
+    goal_condition: str | None = None,
+    warnings: list[str] | None = None,
 ) -> str:
     if not checkout.is_absolute() or not checkout.is_dir():
         raise ValueError(
@@ -2984,27 +3016,94 @@ def _launch_command(
         }
         shell = "powershell" if windows or powershell else "posix"
     prompt_path = prompt.absolute().as_posix()
+    may_reach_cmd = (
+        shell == "powershell"
+        or command.startswith("Remove-Item ")
+        or sys.platform == "win32"
+    )
+    if (
+        goal_condition
+        and may_reach_cmd
+        and _UNSAFE_GOAL_ARGV_CHARS.search(goal_condition)
+    ):
+        note = (
+            "/goal was not armed because the condition contains shell metacharacters "
+            "that Windows/PowerShell cannot pass safely in argv: "
+            f"run `/goal {goal_condition}` in the new session "
+            f"(full prompt in {prompt_path})."
+        )
+        if warnings is not None:
+            warnings.append(note)
+        else:
+            print(f"WARN: {note}", file=sys.stderr)
+        pointer = f"Read {prompt_path} and resume from that handoff."
+    elif goal_condition:
+        pointer = (
+            f"/goal {goal_condition} (Read {prompt_path} and resume from that handoff.)"
+        )
+    elif goal_condition is not None:
+        pointer = f"/goal Read {prompt_path} and resume from that handoff."
+    else:
+        pointer = f"Read {prompt_path} and resume from that handoff."
     if shell == "powershell" or command.startswith("Remove-Item "):
         if command.startswith("env "):
             command = "sh -c " + _ps_quote(command + ' "$1"') + " sh"
-        read_ps = f"(Get-Content -LiteralPath {_ps_quote(prompt_path)} -Raw -Encoding UTF8 -ErrorAction Stop)"
-        launch_ps = (
-            "if ($PSVersionTable.PSVersion -lt [version]'7.3') { throw 'Run this command in pwsh 7.3 or newer.' }; "
-            "if ((Get-Command claude -ErrorAction Ignore).Source -match '[.](cmd|bat)$') { throw "
-            "'claude here is a .cmd or .bat shim, which cuts a multi-line prompt and expands %VARS%: "
-            "start claude and paste the copy region instead.' }; "
-            f"$PSNativeCommandArgumentPassing = 'Standard'; {command} {read_ps}"
-        )
+        else:
+            command = _ps_invoke(command)
+        if pointer_only:
+            launch_ps = (
+                f"Get-Item -LiteralPath {_ps_quote(prompt_path)} -ErrorAction Stop | Out-Null; "
+                f"{command} {_ps_quote(pointer)}"
+            )
+        else:
+            read_ps = f"(Get-Content -LiteralPath {_ps_quote(prompt_path)} -Raw -Encoding UTF8 -ErrorAction Stop)"
+            launch_ps = (
+                "if ($PSVersionTable.PSVersion -lt [version]'7.3') { throw 'Run this command in pwsh 7.3 or newer.' }; "
+                "if ((Get-Command claude -ErrorAction Ignore).Source -match '[.](cmd|bat)$') { throw "
+                "'claude here is a .cmd or .bat shim, which cuts a multi-line prompt and expands %VARS%: "
+                "start claude and paste the copy region instead.' }; "
+                f"$PSNativeCommandArgumentPassing = 'Standard'; {command} {read_ps}"
+            )
         if shell == "powershell":
             return f"Set-Location -LiteralPath {_ps_quote(str(checkout))} -ErrorAction Stop; & {{ {launch_ps} }}"
         invocation = f"pwsh -NoProfile -Command {shlex.quote(launch_ps)}"
     else:
         quoted_prompt = shlex.quote(prompt_path)
-        invocation = f'{command} "$(cat {quoted_prompt})"'
-        if sys.platform == "win32":
+        arg = shlex.quote(pointer) if pointer_only else f'"$(cat {quoted_prompt})"'
+        invocation = f"{command} {arg}"
+        if sys.platform == "win32" and (
+            not pointer_only or pointer.startswith("/goal ")
+        ):
             invocation = "MSYS2_ARG_CONV_EXCL='/goal ' " + invocation
         invocation = f": < {quoted_prompt} && {invocation}"
     return f"cd {shlex.quote(checkout.as_posix())} && {invocation}"
+
+
+def _relay_launch_command(
+    checkout: Path,
+    command: str,
+    prompt: Path,
+    shell: str | None,
+    *,
+    goal_condition: str | None = None,
+) -> tuple[str, str | None]:
+    """Build a sibling-relay launch command with a short pointer prompt.
+
+    Writes the full prompt to `prompt` and passes a one-line pointer prompt through
+    `_launch_command` so argv stays under Windows length limits (ENAMETOOLONG) and
+    stdin stays an interactive TTY. Returns `(launch_command, warning_note)`.
+    """
+    warnings: list[str] = []
+    launch = _launch_command(
+        checkout,
+        command,
+        prompt,
+        shell,
+        pointer_only=True,
+        goal_condition=goal_condition,
+        warnings=warnings,
+    )
+    return launch, (warnings[0] if warnings else None)
 
 
 def cmd_launch(args: argparse.Namespace) -> int:
@@ -3012,20 +3111,53 @@ def cmd_launch(args: argparse.Namespace) -> int:
     if not prompt.is_file():
         return _die(1, f"launch prompt file does not exist: {prompt}")
     try:
-        print(
-            _launch_command(Path(args.checkout), args.start_command, prompt, args.shell)
-        )
+        if getattr(args, "relay", False):
+            goal_condition = _goal_condition(
+                prompt.read_text(encoding="utf-8", errors="replace")
+            )
+            launch, goal_note = _relay_launch_command(
+                Path(args.checkout),
+                args.start_command,
+                prompt,
+                args.shell,
+                goal_condition=goal_condition,
+            )
+            if goal_note:
+                print(f"WARN: {goal_note}", file=sys.stderr)
+            print(launch)
+        else:
+            print(
+                _launch_command(
+                    Path(args.checkout), args.start_command, prompt, args.shell
+                )
+            )
     except ValueError as exc:
         return _die(1, str(exc))
     return 0
 
 
-def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) -> None:
+def _extract_copy_prompt(lines: list[str]) -> str:
+    rails = [i for i, line in enumerate(lines) if RAIL_RE.match(line.strip())]
+    prompt = ""
+    for above, region, _ in _rail_regions(lines, rails):
+        if GOAL_COPY_LINE in above:
+            prompt = "/goal " + "\n".join(region)
+            break
+        if COPY_LINE in above:
+            prompt = "\n".join(region)
+    if not prompt:
+        raise ValueError("launch prompt has no copy region")
+    return prompt
+
+
+def _consume_saved_launch(
+    lines: list[str], doc: Doc, *, checkout_override: str | None = None
+) -> tuple[bool, Path | None, str | None]:
     path = doc.path
     if "launch" in doc.frontmatter:
         match json.loads(doc.frontmatter["launch"]):
             case []:
-                return
+                return True, None, None
             case [str(directory), str(command)]:
                 checkout = Path(directory)
             case _:
@@ -3038,31 +3170,77 @@ def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) 
             and lines[1].startswith(LAUNCH_COMMAND)
         ):
             del lines[:2]
+        return False, checkout, command
+    copy = lines.index(COPY_LINE) if COPY_LINE in lines else 0
+    if not copy or not (old := PROFILE_RELAUNCH_RE.fullmatch(lines[copy - 1])):
+        return False, None, None
+    checkout = (
+        Path(checkout_override) if checkout_override else _git_toplevel(path.parent)
+    )
+    if checkout is None:
+        raise ValueError(
+            f"cannot locate the checkout for the saved profile command in {path}"
+        )
+    del lines[copy - 1]
+    return False, checkout, old[1]
+
+
+def _emit_relay(
+    lines: list[str],
+    doc: Doc,
+    shell: str | None,
+    markdown: bool,
+    checkout_arg: str | None,
+    start_command_arg: str | None,
+) -> None:
+    path = doc.path
+    suppressed, saved_checkout, saved_command = _consume_saved_launch(
+        lines, doc, checkout_override=checkout_arg
+    )
+    if suppressed and not checkout_arg and not start_command_arg:
+        return
+    if checkout_arg:
+        checkout = Path(checkout_arg)
     else:
-        copy = lines.index(COPY_LINE) if COPY_LINE in lines else 0
-        if not copy or not (old := PROFILE_RELAUNCH_RE.fullmatch(lines[copy - 1])):
-            return
-        checkout = _git_toplevel(path.parent)
+        checkout = (
+            saved_checkout or _git_toplevel(path.parent) or _git_toplevel(Path.cwd())
+        )
         if checkout is None:
             raise ValueError(
-                f"cannot locate the checkout for the saved profile command in {path}"
+                f"cannot locate a git checkout for {path}; pass --checkout"
             )
-        command = old[1]
-        del lines[copy - 1]
+    start_command = start_command_arg or saved_command or "claude"
+    prompt_file = path.with_suffix(".prompt.txt")
+    prompt = _extract_copy_prompt(lines)
+    launch, goal_note = _relay_launch_command(
+        checkout,
+        start_command,
+        prompt_file,
+        shell,
+        goal_condition=_goal_condition(prompt),
+    )
+    if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
+        raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
+    display = ["```", launch, "```"] if markdown else [launch]
+    header = [
+        f"Sibling relay (--relay): start a fresh session in {checkout.as_posix()} from {prompt_file.as_posix()}. The copy instructions below are the manual fallback.",
+    ]
+    if goal_note:
+        print(f"WARN: {goal_note}", file=sys.stderr)
+        header.append(f"Note: {goal_note}")
+    lines[:0] = [*header, *display]
+
+
+def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) -> None:
+    path = doc.path
+    suppressed, checkout, command = _consume_saved_launch(lines, doc)
+    if suppressed or checkout is None or command is None:
+        return
 
     prompt_file = path.with_suffix(".prompt.txt")
     try:
         launch = _launch_command(checkout, command, prompt_file, shell)
-        rails = [i for i, line in enumerate(lines) if RAIL_RE.match(line.strip())]
-        prompt = ""
-        for above, region, _ in _rail_regions(lines, rails):
-            if GOAL_COPY_LINE in above:
-                prompt = "/goal " + "\n".join(region)
-                break
-            if COPY_LINE in above:
-                prompt = "\n".join(region)
-        if not prompt:
-            raise ValueError("launch prompt has no copy region")
+        prompt = _extract_copy_prompt(lines)
         if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
             raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
     except ValueError:
@@ -3131,7 +3309,17 @@ def cmd_emit(args: argparse.Namespace) -> int:
     markdown = mode in ("markdown", "mobile")
     launch_error = None
     try:
-        _emit_launch(out, doc, getattr(args, "shell", None), markdown)
+        if getattr(args, "relay", False):
+            _emit_relay(
+                out,
+                doc,
+                getattr(args, "shell", None),
+                markdown,
+                getattr(args, "checkout", None),
+                getattr(args, "start_command", None),
+            )
+        else:
+            _emit_launch(out, doc, getattr(args, "shell", None), markdown)
     except ValueError as exc:
         launch_error = str(exc)
         out[:0] = [
@@ -3728,6 +3916,12 @@ def cmd_fill(args: argparse.Namespace) -> int:
 
 
 AMEND_KEYS = ("sections", "append", "retire", "next", "floors")
+AMEND_NEW_SLOTS = {
+    "goal-new": "Original goal",
+    "trail-new": "Direction changes",
+    "rules-new": "Current rules",
+    "preferences-new": "Standing preferences",
+}
 FLOOR_KEYS = tuple(spec.floor_key for spec in ID_SPECS)
 AMENDED_HEADING = "Amended"
 _SNIPPET_RE = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
@@ -3869,9 +4063,14 @@ def _held_heading(doc: Doc) -> str | None:
 
 
 def _amend_payload(raw: dict) -> str | None:
-    unknown = sorted(key for key in raw if key not in AMEND_KEYS)
+    unknown = sorted(
+        key for key in raw if key not in AMEND_KEYS and key not in AMEND_NEW_SLOTS
+    )
     if unknown:
-        return f"key {unknown[0]!r} is not one of {', '.join(AMEND_KEYS)}"
+        return f"key {unknown[0]!r} is not one of {', '.join((*AMEND_KEYS, *AMEND_NEW_SLOTS))}"
+    for key in AMEND_NEW_SLOTS:
+        if key in raw and not (isinstance(raw[key], str) and raw[key].strip()):
+            return f"{key!r} takes the new lines as one non-empty string, as `fill` does"
     sections, append = raw.get("sections", {}), raw.get("append", {})
     if not isinstance(sections, dict) or not all(
         isinstance(v, str) for v in sections.values()
@@ -3897,6 +4096,7 @@ def _amend_payload(raw: dict) -> str | None:
     strings = [
         *sections.values(),
         *(s for v in append.values() for s in v),
+        *(raw[key] for key in AMEND_NEW_SLOTS if key in raw),
         *(raw.get("next") or []),
         *(item["reason"] for item in raw.get("retire") or []),
     ]
@@ -3959,6 +4159,19 @@ def cmd_amend(args: argparse.Namespace) -> int:
         return _die(2, f"{malformed}: {_posix(json_path)}")
     sections: dict[str, str] = raw.get("sections", {})
     append: dict[str, list[str]] = raw.get("append", {})
+    for title in append:
+        if title not in S3.retired_entry_sections:
+            return _die(
+                1,
+                f"'append' adds lines to {' or '.join(S3.retired_entry_sections)} only (got {title!r}); {', '.join(AMEND_NEW_SLOTS)} add lines to {', '.join(AMEND_NEW_SLOTS.values())}",
+            )
+    for key, title in AMEND_NEW_SLOTS.items():
+        if key in raw:
+            if title in append:
+                return _die(
+                    1, f"{key!r} and 'append' both add lines to {title!r}; use one"
+                )
+            append[title] = [raw[key]]
     retire: list[dict[str, str]] = raw.get("retire") or []
     next_lines: list[str] | None = raw.get("next")
     floors: dict[str, int] = raw.get("floors", {})
@@ -3998,11 +4211,6 @@ def cmd_amend(args: argparse.Namespace) -> int:
         if title not in doc.titles:
             return _die(1, f"section {title!r} is not in {_posix(path)}")
     for title in append:
-        if title not in S3.retired_entry_sections:
-            return _die(
-                1,
-                f"'append' adds lines to {' or '.join(S3.retired_entry_sections)} only (got {title!r})",
-            )
         if title not in doc.titles:
             return _die(1, f"section {title!r} is not in {_posix(path)}")
     for key, n in floors.items():
@@ -5462,7 +5670,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_amend.add_argument(
         "--json",
         required=True,
-        help="path to a JSON file holding an object with any of: sections {title: body}, append {title: [lines]}, retire [{ref, reason}], next [lines], floors {key: n}",
+        help="path to a JSON file holding an object with any of: sections {title: body}, append {title: [lines]}, goal-new / trail-new / rules-new / preferences-new (one string of lines added below that section), retire [{ref, reason}], next [lines], floors {key: n}",
     )
     p_amend.add_argument("--now", help="ISO-8601 UTC timestamp override (tests)")
     p_amend.add_argument(
@@ -5503,6 +5711,20 @@ def build_parser() -> argparse.ArgumentParser:
         default="rails",
         help="markdown: fenced blocks for a surface that renders markdown (Desktop, web); mobile: markdown with region lines wrapped for a phone and no terminal-only note; the file is untouched",
     )
+    p_emit.add_argument(
+        "--relay",
+        action="store_true",
+        help="opt-in sibling auto-launch: write <handoff>.prompt.txt and prepend a one-line pointer launch command",
+    )
+    p_emit.add_argument(
+        "--checkout",
+        help="absolute destination checkout for --relay (defaults to the handoff's git toplevel)",
+    )
+    p_emit.add_argument(
+        "--start-command",
+        default=None,
+        help="override the start command under --relay (defaults to saved launch command, else claude)",
+    )
     p_emit.set_defaults(func=cmd_emit)
 
     p_launch = sub.add_parser(
@@ -5518,6 +5740,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="the command returned by plugin-profiles",
     )
     p_launch.add_argument("--shell", choices=("posix", "powershell"))
+    p_launch.add_argument(
+        "--relay",
+        action="store_true",
+        help="pass a short pointer prompt telling the new session to read the prompt file instead of inlining it in argv",
+    )
     p_launch.set_defaults(func=cmd_launch)
 
     p_read = sub.add_parser(

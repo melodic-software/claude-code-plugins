@@ -51,9 +51,9 @@ home the pointer region binds (lib/resolve-convention-home.sh), else
 docs/conventions; a broken pointer exits 2. The team layer is
 <root>/<home>/testing.yaml when it exists (schema:
 schemas/testing.schema.json). Without it, the team layer is the ```yaml config
-block of <root>/<home>/testing.md when that file holds one (read for one more
-release). When both exist, <home>/testing.yaml wins and a warning naming both
-goes to stderr. Lists concatenate with the first occurrence kept; a scalar in
+block of <root>/<home>/testing.md when that file holds one, a legacy layer:
+when both exist, <home>/testing.yaml wins and a warning naming both goes to
+stderr. Lists concatenate with the first occurrence kept; a scalar in
 a later layer overrides. The format is the adapters' YAML subset, parsed by
 skills/audit/scripts/adapter-load.awk -v MODE=config (its header lists the
 keys and the block form), so no jq, yq or Python is needed. An error in the

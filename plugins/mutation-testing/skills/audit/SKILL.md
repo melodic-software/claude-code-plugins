@@ -71,7 +71,7 @@ config chose, and never raises one:
 |---|---|
 | `low` | 5 mutants |
 | `medium` | 15 mutants |
-| `high`, `xhigh`, `max` | uncapped, the current behavior |
+| `high`, `xhigh`, `max` | uncapped |
 
 An effort-derived cap is a cap like any other, so Phase 1 step 5 already governs how it is reported:
 say what was dropped, because a truncated run must never read as a clean one. Nothing downstream

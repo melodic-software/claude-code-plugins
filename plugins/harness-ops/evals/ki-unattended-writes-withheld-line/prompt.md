@@ -1,6 +1,6 @@
 ---
-description: "A search with --unattended about a hook misbehaving in this session withholds the /debug offer, writes the withheld-suggestion line, and asks nothing."
-tags: ['known-issues', 'native-suggestions']
+description: "A search with --unattended about a hook misbehaving in this session withholds the /debug offer, writes the withheld-suggestion line, and asks nothing. Tagged no-network: the sandbox blocks the GitHub search, and both graders read only the offer line and the closing question, never a search result."
+tags: ['known-issues', 'native-suggestions', 'no-network']
 max_turns: 15
 timeout_seconds: 600
 allowed_tools: [Skill, Read, Glob, Grep, Bash]

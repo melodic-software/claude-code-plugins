@@ -289,7 +289,9 @@ ladder the structure doc's write procedure shows (`"$PY" -X utf8 …`, Python 3.
 - `save_point.py amend <file> --json <path>` folds an event that arrives after emit into a
   filled shape-3, shape-4 or shape-5 tip file. The JSON object takes any of `sections` (`{title: body}`, replacing
   written sections), `append` (`{title: [lines]}`, adding lines to Original goal or Direction
-  changes), `retire` (`[{ref, reason}]`, as `fill` takes it), `next` (new `Next:` lines) and
+  changes), the `fill` keys `goal-new`, `trail-new`, `rules-new` and `preferences-new` (one
+  string, adding its lines below a section's last line, so one new rule needs no section
+  rewrite), `retire` (`[{ref, reason}]`, as `fill` takes it), `next` (new `Next:` lines) and
   `floors` (raising id floors only). It appends what it replaces to this hop's file, validates
   before it writes, prints the verdict and then the `emit` output, and never blocks on a size
   finding. It refuses a no-op, a carried section other than `Next:`, an unfilled skeleton and a

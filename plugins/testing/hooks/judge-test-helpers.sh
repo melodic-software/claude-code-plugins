@@ -77,7 +77,9 @@ n="$(date +%s)-$$-$RANDOM"
 printf '%s\0' "$@" >"$STUB_DIR/call-$n.args"
 printf '%s %s\n' "$PWD" "${TEST_JUDGE_ACTIVE:-}" >"$STUB_DIR/call-$n.env"
 sleep "${STUB_SLEEP:-0}"
-prompt="${!#}"
+prompt="$(cat)"
+[[ -n "$prompt" ]] || prompt="${!#}"
+printf '%s' "$prompt" >"$STUB_DIR/call-$n.stdin"
 file="$(sed -n '1s/^Judge these test blocks in \(.*\) (block .*$/\1/p' <<<"$prompt")"
 rel="${file#"$PWD"/}"
 case "${STUB_MODE:-ok}" in
@@ -154,6 +156,7 @@ win() { env -u CLAUDE_PROJECT_DIR PATH="$WIN_JQ:$PATH" TESTING_OSTYPE=msys "$@";
 
 stub_calls() { find "$STUB_DIR" -name 'call-*.args' | wc -l; }
 stub_args() { tr '\0' '\n' <"$(find "$STUB_DIR" -name 'call-*.args' | sort | sed -n "${1}p")"; }
+stub_stdin() { cat "$(find "$STUB_DIR" -name 'call-*.stdin' | sort | sed -n "${1}p")"; }
 stub_reset() { rm -f "$STUB_DIR"/call-*; }
 
 transcript() {
