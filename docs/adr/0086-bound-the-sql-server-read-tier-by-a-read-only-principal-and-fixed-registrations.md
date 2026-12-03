@@ -52,7 +52,7 @@ every other row. A **guarantee** holds whatever SQL the agent sends, because the
 or the engine enforces it. A **heuristic** holds only until the agent's SQL undoes or evades it.
 
 | Control | What it addresses | Label | Why |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Read-only principal | Data or schema change | guarantee | The engine refuses the statement; it is only as strong as the grants the consumer gives |
 | Request timeout | A runaway query | guarantee | The plugin cancels the request on the client side |
 | Streaming row cap with prompt cancel | A huge result; a paused partial read holding locks | guarantee | The plugin counts rows as they stream and cancels at the cap |
@@ -266,3 +266,237 @@ tool"](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool)
 [@@ROWCOUNT](https://learn.microsoft.com/en-us/sql/t-sql/functions/rowcount-transact-sql) (an
 `int`; `BEGIN TRANSACTION` and `COMMIT TRANSACTION` reset it to 0, so the batch reads it straight
 after the statement).
+
+## Amendment A (2026-12-01): one registration serves an allow-list of environments
+
+Supersedes section 2's one-environment-per-registration rule and the matching Alternatives and
+Consequences lines. The owner chose capability parity with the server this plugin replaces, which
+switches environments within one session.
+
+- **The launch arguments are the allow-list.** A registration names its config file and one or
+  more `--environment` values. One value binds one environment, as before.
+- **An optional `environment` argument on every tool.** It is checked against the allow-list before
+  any connection opens, the same way `database` is checked against its patterns. A registration with
+  one environment needs no argument.
+- **A reload never adds an environment.** A config reload can change an allowed environment's
+  values. Reaching a new environment still takes a registration a person makes, so #5940 S5's intent
+  holds: the agent cannot widen what it may reach at runtime.
+- **Nine fixed tools.** Replacing the 2026-11-01 amendment's five-tool list, the list becomes `describe_environments`, `query`, `list_objects`,
+  `describe_object`, `preview_write`, `write`, `script_dry_run`, `script_commit` and
+  `apply_config` on every registration. `describe_environments` returns the allow-list with each
+  environment's database patterns, read mode, write and script modes and effective limits.
+  `tools/list` stays the same across calls and across reloads.
+- **Client-side gating per environment is optional.** A PreToolUse hook receives `tool_input` for
+  MCP tools, so a consumer may gate calls on `tool_input.environment`, and a `--disallowedTools`
+  deny can match an MCP tool's top-level parameter by exact value. Either is a consumer choice,
+  never the server's control.
+
+Sources read on 2026-12-01: [Claude Code MCP](https://code.claude.com/docs/en/mcp),
+[Permissions](https://code.claude.com/docs/en/permissions),
+[Hooks](https://code.claude.com/docs/en/hooks).
+
+## Amendment B (2026-12-01): read mode per environment
+
+Amends section 1, and for `filtered-admin` environments the 2026-11-01 amendment's refusal of a
+`write` block that names the read principal. The owner chose to reproduce today's access exactly before tightening it, and
+today's environments use logins with more than read grants.
+
+- **`readMode` per environment.** `read-only-principal`, section 1's guarantee, is the default.
+  `filtered-admin` names a login with more than read grants, where the read reject list is the read
+  control. That list is a heuristic, so a `filtered-admin` environment is not read-only, and the
+  README says so.
+- **The assertion follows the mode.** Under `read-only-principal` the read-principal assertion is on
+  by default and the 2026-11-01 amendment's separate write principal stands. Under `filtered-admin`
+  the assertion is off and a `write` block may name the read login.
+- **`local: true` gates every relaxation.** An environment may declare the database is on this
+  machine. The server refuses that unless the host is loopback and an `expect` identity is set, so a
+  loopback tunnel to a remote server cannot claim it. `read.validate: false` (reads sent without the
+  reject list) and `trustServerCertificate` are allowed only with `local: true`.
+
+Sources read on 2026-12-01:
+[Database-level roles](https://learn.microsoft.com/en-us/sql/relational-databases/security/authentication-access/database-level-roles?view=sql-server-ver17).
+
+## Amendment C (2026-12-01): process topology for many environments
+
+Amends section 4, which assumed one environment per process.
+
+- **One pool per environment and principal**, created on first use. Connections are reset before
+  reuse, validated at checkout, discarded after an error, closed when idle (the idle bound stays
+  below 30 minutes) and optionally after a
+  maximum lifetime.
+- **Bounded load.** A session's connection count is the sum of each used environment's pool cap,
+  with optional per-host and total caps. Waiting callers are served first in, first out, each with a
+  deadline inside the call's time budget. A shared process across sessions stays deferred.
+- **Retries only where they are safe.** Connect and login failures on the driver's transient list
+  retry with backoff and jitter inside the call's time budget. Writes and scripts never retry. Each
+  environment has one circuit breaker.
+- **Target differences live in one table** keyed by `SERVERPROPERTY('EngineEdition')` and checked
+  against `expect.engineEdition`. SQL Server and Azure SQL Database are in scope.
+
+Sources read on 2026-12-01:
+[SQL Server connection pooling](https://learn.microsoft.com/en-us/sql/connect/ado-net/sql-server-connection-pooling),
+[Configurable retry logic](https://learn.microsoft.com/en-us/sql/connect/ado-net/configurable-retry-logic),
+[tedious Connection API](https://tediousjs.github.io/tedious/api-connection.html).
+
+## Amendment D (2026-12-01): config, secrets, reload and TLS
+
+Amends section 5. The schema stays version 1; every new key is optional and keeps an old config's
+meaning.
+
+- **Secret references by provider kind.** A secret is `{ env }` or `{ command: [...] }`. A command
+  runs as an argument array with no shell, and `.bat` and `.cmd` targets are refused. Provider kinds
+  are declarative; the server never loads code a config names.
+- **An optional last-known-good cache**, off by default, used only after a fetch fails softly. On
+  Windows its directory and file carry a protected DACL granting only the current user's SID and
+  SYSTEM. The file is verified on every read and the directory once per server process, and the
+  cache is refused if either is broader. On POSIX the file is mode 0600, and the directory is
+  checked on every read.
+- **Setup applies config through `apply_config`.** It carries the approval flag on every
+  registration, so each change waits on the client's permission prompt and is refused in `dontAsk`
+  mode. A host whose prompt handler approves every request approves config changes too; amendment
+  E's limit on such hosts applies to `apply_config` as well. A permission rule on a shell command is
+  not relied on, because it matches command text and is not a security boundary. Edit-deny rules on
+  the config path and the config bound are heuristics.
+- **Hot reload narrows, never widens.** A narrowing change applies on the next call. A widening
+  change, including any key not classified as narrowing, waits for the next server start. While the
+  file is invalid, reads continue under the last valid config and report why; writes and scripts
+  refuse.
+- **TLS per environment.** `encrypt` (strict, mandatory or optional), `hostNameInCertificate`,
+  `caFile`, and `trustServerCertificate` only with `local: true`.
+
+Sources read on 2026-12-01:
+[Permissions: Bash rule limits](https://code.claude.com/docs/en/permissions#bash-rule-limits),
+[Node.js child_process](https://raw.githubusercontent.com/nodejs/node/v26.x/doc/api/child_process.md),
+[icacls](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/icacls),
+[TDS 8.0](https://learn.microsoft.com/en-us/sql/relational-databases/security/networking/tds-8).
+
+## Amendment E (2026-12-01): write tier additions and where the approval flag holds
+
+Amends the 2026-11-01 amendment.
+
+- **`--write` stays the ceiling.** Per-environment config only adds checks: `write.mode`,
+  `write.maxRows` (refused before connecting), `write.confirmAbove` (a preview token required above
+  it), and an `expect` identity assertion, required on every environment that sets `write.mode`.
+  These checks apply when `write.mode` is set. A `write` block
+  without `write.mode` keeps the 2026-11-01 behavior, so existing configs keep working.
+- **The server bounds the rows a write touches** by adding `TOP (expectedRows+1)`. User-written
+  `OUTPUT` stays refused, and user-written `TOP` is refused so it cannot change the server's bound. Optional before-images use a server-added `OUTPUT deleted.* INTO`.
+- **Optional read hints.** `limits.maxDop` and `limits.maxGrantPercent` append
+  `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)` to reads after the classifier has refused any
+  user-written `OPTION`. They are unset by default.
+- **`acceptedClients` is a heuristic**, never a control.
+- **A no-prompt opt-out only for local writes.** A registration may launch with `--no-approval`
+  only when every write-enabled environment in its allow-list declares `local: true`; otherwise the
+  flag stays fixed on `write`, `script_dry_run` and `script_commit`. The opt-out never removes the
+  flag from `apply_config`, whose flag is fixed on every registration.
+- **Where the flag holds, as probed.** On Claude Code 2.1.333, a tool carrying
+  `_meta["anthropic/requiresUserInteraction"]: true`, beside an unflagged control tool:
+  - Through the SDK prompt channel (`claude -p --input-format stream-json --permission-prompt-tool
+    stdio`, the channel the docs' SDK `canUseTool` callback answers), with an allow rule naming both tools, the flagged tool raised a permission request in
+    `default`, `auto` and `bypassPermissions` modes and ran after the request was answered allow
+    (no run answered deny); the control raised no request and ran. The terminal interface itself was not driven.
+  - Under `claude -p` with no prompt handler and an allow rule naming both tools, the flagged tool
+    was refused in `default`, `auto` and `dontAsk` modes, from a subagent, and with a
+    `PermissionRequest` hook that answered allow; the control ran.
+  - With `--permission-prompt-tool` naming an MCP tool that approves every request, and no allow
+    rule, the flagged tool was refused as "not supported via --permission-prompt-tool"; the
+    control ran after that tool approved it.
+- **Hosts that answer the prompt automatically are unsupported for remote writes.** An SDK or IDE
+  host receives the request through its own prompt handler, and a handler that approves every
+  request approves writes. Remote write environments are supported only where a person answers the
+  prompt.
+
+Recheck trigger: a Claude Code changelog entry touching `requiresUserInteraction`,
+`PermissionRequest` or `--permission-prompt-tool`.
+
+Sources read on 2026-12-01: [Claude Code MCP, "Require approval for a specific
+tool"](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool),
+[Permission modes](https://code.claude.com/docs/en/permission-modes),
+[Hooks](https://code.claude.com/docs/en/hooks),
+[TOP](https://learn.microsoft.com/en-us/sql/t-sql/queries/top-transact-sql?view=sql-server-ver17),
+[OUTPUT clause](https://learn.microsoft.com/en-us/sql/t-sql/queries/output-clause-transact-sql?view=sql-server-ver17).
+
+## Amendment H (2026-12-01): protocol revision 2026-07-28 and the Skills Extension
+
+Amends section 2's capability sentence and the Consequences recheck trigger. The recheck trigger
+fired: the MCP revision changed.
+
+- **Section 2, capabilities.** Besides `tools` with `listChanged` false, the server declares
+  `resources` and, in 2026-07-28 `server/discover` only, the Skills Extension
+  (`io.modelcontextprotocol/skills`). The `initialize` result declares `tools` and `resources`; the
+  2025-11-25 capability shape has no `extensions` field. Each capability object is fixed and never
+  depends on config.
+- **Both revisions.** A stateless request carrying 2026-07-28 `_meta` is served at that revision,
+  and `initialize` selects 2025-11-25 for that process. `server/discover` and the unsupported-version
+  error list only 2026-07-28, since 2025-11-25 is reached through `initialize`, not `_meta`. Both
+  lists (`supportedVersions` and the -32022 error's `data.supported`) name the versions a client
+  may send in `_meta`, and a 2025-11-25 `_meta` request is refused, so listing 2025-11-25 there
+  would point a client at a request that fails. Every revision gets the same `tools/list`.
+- **Skills served as resources.** The plugin's instruction-only skills (a skill directory that holds
+  only Markdown files and whose `SKILL.md` frontmatter stays in a subset a YAML 1.2 parser reads the
+  same way) are served as `skill://<name>/<path>` resources through `resources/list` and
+  `resources/read`, and through `skills/list` and `skills/get` on 2026-07-28 requests. The files are
+  read once at start; a lookup matches a served URI exactly and never builds a path from request
+  text. The setup skill is excluded by name, because it runs scripts on the person's machine, so it
+  is never served or reported.
+- **Annotations are hints.** The five tools that reach no write declare `readOnlyHint`, and `write`
+  declares `destructiveHint`; every write-class tool must declare `destructiveHint` true and set
+  `_meta["anthropic/requiresUserInteraction"]` true, no write-class tool may declare `readOnlyHint`
+  or `idempotentHint`, and the tool registry refuses an entry that breaks this at load. Clients
+  treat annotations as untrusted, so the approval flag on write-class tools stays the control.
+- **Error result text, a deliberate deviation.** The Tools page says a tool returning
+  `structuredContent` SHOULD also return it serialized as JSON in a text block. An error result's
+  text is instead `<message>\n<JSON fields>`: the message, then its code, environment, phase and
+  next step as one JSON line, with `structuredContent` holding the same fields and the message.
+  Claude Code shows the model an error result's text, so the message leads it, and the fields stay
+  machine-readable on their own line and in `structuredContent`.
+- **Cache hints.** On 2026-07-28 only, `server/discover`, `tools/list`, `resources/list`,
+  `resources/templates/list`, `resources/read`, `skills/list` and `skills/get` results carry one
+  fixed `ttlMs` and `cacheScope: public`, the same on every registration, so every caller may share
+  a cached answer; 2025-11-25 results carry none. The `ttlMs` value bounds how long a client may
+  keep a cached list after an upgrade.
+- **Consequences, recheck trigger.** Add: recheck when ext-skills moves its spec out of
+  `specification/beta` or Claude Code drops its public-beta note for MCP skills, or when the
+  2026-07-28 caching rules change.
+
+Sources read on 2026-12-01:
+[MCP 2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog),
+[Versioning and Compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning),
+[Base protocol overview](https://modelcontextprotocol.io/specification/2026-07-28/basic/index),
+[Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools),
+[Resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources),
+[Caching](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching),
+[Skills Extension beta specification](https://github.com/modelcontextprotocol/ext-skills/blob/c040fe23ec084fbb540390f994a50c8c75e72f7b/specification/beta/skills.mdx),
+[SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension),
+[Claude Code MCP, "Use skills from MCP servers"](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers).
+
+## Amendment I (2026-12-02): fail-closed rules the code keeps
+
+Amends sections 1 and 5 and amendment D. Each rule picks the strict direction on purpose; loosening
+one is a change to this record, not a cleanup.
+
+- **Read statements: an allow-list, not a deny-list** (`features/read/statement.mjs`). After a
+  complete term inside one SELECT, only a word in `OPERAND_KEYWORDS` continues it; any other word is
+  an alias, at most one per term, and past that, or a reserved word, it is refused as a second
+  statement. An omission from the list refuses a valid read, which is visible and fixable; a
+  deny-list omission would run a second statement.
+- **Outside-reaching names refused by family** (`features/read/statement.mjs`). Names that compile
+  text, read a file or share, or reach another host are matched as prefixes, so a new member of a
+  family is refused without a list change.
+- **The redaction backstop errs toward redaction** (`kernel/policy/redactor.mjs`). The password-key
+  pattern counts any prefix, a camelCase boundary or an all-capitals run before the password word.
+  Over-matching ordinary text costs readability; missing a key leaks a password.
+- **Two redaction tiers by sink** (`kernel/policy/redactor.mjs`, `mcp/server.mjs`). Error text,
+  stderr and every other outgoing string take registered-value removal plus the pattern backstop.
+  Query results take registered-value removal only, so a result cell is never rewritten for its
+  shape; a success text that does not parse as JSON falls back to the full backstop.
+- **A literal password in a helper command is refused broadly** (`kernel/config/model.mjs`). Any
+  flag whose name ends in a password word counts, whatever prefix it carries; only a value shaped
+  `env:` or `file:` passes, since it names where the secret lives.
+- **Only a soft secret failure may serve the cache** (`adapters/secret/command.mjs`). A timeout
+  whose kill did not reach every descendant is hard, because a surviving process may still hold the
+  value, and a hard failure never reads the last-known-good entry. A sign-in refused while the cache
+  read was pending rejects that entry, and it is not served.
+- **An existing cache directory is checked, not trusted** (`adapters/secret/cache.mjs`). Creating
+  the directory leaves an existing one's mode unchanged, so on POSIX the server refuses a directory
+  another user owns and tightens a group- or world-accessible one before writing.

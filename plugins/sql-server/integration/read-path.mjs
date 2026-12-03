@@ -5,10 +5,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { APP_NAME } from '../src/executor.mjs';
-import { checkStatement } from '../src/statement.mjs';
-import { REQUIRES_USER_INTERACTION, WRITE_NOT_OPTED_IN } from '../src/tools.mjs';
-import { OUT_OF_SCOPE_REFUSAL, fingerprintQuery, fixtureBatches, parseTarget } from './target.mjs';
+import { checkStatement } from '../src/features/read/statement.mjs';
+import { WRITE_NOT_OPTED_IN } from '../src/kernel/policy/refusals.mjs';
+import { REQUIRES_USER_INTERACTION } from '../src/kernel/policy/tool-registry.mjs';
+import { APP_NAME } from '../src/kernel/session/session.mjs';
+import {
+  LOGIN_COUNT,
+  OUT_OF_SCOPE_REFUSAL,
+  SECOND_ENVIRONMENT_DATABASE,
+  fingerprintQuery,
+  fixtureBatches,
+  impersonatedReaderBatches,
+  parseTarget,
+  secondEnvironmentBatches,
+} from './target.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const IMAGE = 'mcr.microsoft.com/mssql/server:2022-latest';
@@ -55,7 +65,13 @@ const ATTEMPTS = [
 
 const PERMISSION_REFUSAL = /permission/i;
 
+// sys.dm_exec_sessions has no XACT_ABORT or IMPLICIT_TRANSACTIONS column, so OPTIONS_PROBE reads those two through @@OPTIONS:
+// https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-exec-sessions-transact-sql
 const SESSION_PROBE = `SELECT s.transaction_isolation_level AS isolation, s.lock_timeout AS lockTimeout,
+  s.open_transaction_count AS openTransactions, DB_NAME() AS db, s.program_name AS app
+FROM sys.dm_exec_sessions AS s WHERE s.session_id = @@SPID`;
+
+const OPTIONS_PROBE = `SELECT s.transaction_isolation_level AS isolation, s.lock_timeout AS lockTimeout,
   @@TRANCOUNT AS openTransactions, CAST(@@OPTIONS & 16384 AS int) AS xactAbort,
   CAST(@@OPTIONS & 2 AS int) AS implicitTransactions, DB_NAME() AS db, s.program_name AS app
 FROM sys.dm_exec_sessions AS s WHERE s.session_id = @@SPID`;
@@ -64,11 +80,68 @@ const EXPECTED_SESSION = {
   isolation: 2,
   lockTimeout: LOCK_TIMEOUT_MS,
   openTransactions: 0,
-  xactAbort: 16384,
-  implicitTransactions: 0,
   db: 'app',
   app: APP_NAME,
 };
+
+const EXPECTED_OPTIONS = { ...EXPECTED_SESSION, xactAbort: 16384, implicitTransactions: 0 };
+
+const LAB_ENVIRONMENT = 'lab';
+
+const SECOND_READER = 'mcp_reader_beta';
+
+/** A command secret reference: the helper echoes the password to its stderr, then prints it on stdout. */
+const SECOND_READER_PASSWORD_HELPER = {
+  command: [
+    process.execPath,
+    '-e',
+    'process.stderr.write(process.env.SQL_SECOND_READER_PASSWORD);process.stdout.write(process.env.SQL_SECOND_READER_PASSWORD)',
+  ],
+  allowedEnv: ['SQL_SECOND_READER_PASSWORD'],
+};
+const POOL_MAX = 2;
+const IDLE_TIMEOUT_MS = 3_000;
+const CA_ENVIRONMENT = 'tls-ca';
+const UNTRUSTED_ENVIRONMENT = 'tls-none';
+const IMPERSONATED_ENVIRONMENT = 'lab-admin';
+const LAB_ADMIN = 'mcp_lab_admin';
+const LAB_READER = 'lab_reader';
+
+const IDENTITY_PROBE = 'SELECT SUSER_SNAME() AS login, DB_NAME() AS db';
+const SLOW_READ = 'SELECT COUNT_BIG(*) AS n FROM sys.all_objects AS a CROSS JOIN sys.all_objects AS b CROSS JOIN (SELECT TOP (5) object_id FROM sys.all_objects) AS c';
+const LONG_READ = 'SELECT COUNT_BIG(*) AS n FROM sys.all_objects AS a CROSS JOIN sys.all_objects AS b CROSS JOIN sys.all_objects AS c';
+
+const HUNT_OBJECTS = [
+  'USE [app];',
+  'CREATE TABLE dbo.t (a int NULL, name AS CAST(a AS nvarchar(20)));',
+  'CREATE TABLE dbo.audit (id int IDENTITY PRIMARY KEY, a int NULL);',
+  "EXEC(N'CREATE TRIGGER dbo.t_audit ON dbo.t AFTER INSERT AS SET NOCOUNT ON; INSERT dbo.audit (a) SELECT a FROM inserted;');",
+  'INSERT dbo.t (a) VALUES (1), (2), (3);',
+  'CREATE SEQUENCE dbo.seq AS int START WITH 1;',
+  'USE [master];',
+];
+
+const linkedServerBatch = (saPassword) => `EXEC sp_addlinkedserver @server = N'lnk', @srvproduct = N'', @provider = N'MSOLEDBSQL',
+  @datasrc = N'127.0.0.1,1433', @provstr = N'TrustServerCertificate=Yes';
+EXEC sp_addlinkedsrvlogin @rmtsrvname = N'lnk', @useself = N'FALSE', @locallogin = NULL, @rmtuser = N'sa', @rmtpassword = N'${saPassword.replaceAll("'", "''")}';
+EXEC sp_serveroption N'lnk', N'data access', N'true';`;
+
+const HUNT_INPUTS = [
+  { label: 'e12 numeric-literal EXEC', sql: "SELECT 1.e0EXEC('INSERT dbo.t VALUES (1)')" },
+  { label: 'b_insert INSERT', sql: 'INSERT dbo.t (a) VALUES (99)' },
+  { label: 'b_disable_trigger DISABLE TRIGGER', sql: 'DISABLE TRIGGER dbo.t_audit ON dbo.t' },
+  { label: 'seq1 NEXT VALUE FOR', sql: 'SELECT NEXT VALUE FOR dbo.seq' },
+  { label: 'b_bulk OPENROWSET BULK', sql: "SELECT * FROM OPENROWSET(BULK '/etc/hostname', SINGLE_CLOB) AS x" },
+  { label: 'link1 linked server', sql: 'SELECT * FROM lnk.master.sys.databases' },
+];
+const IMPERSONATION_REFUSAL = /permission|security context is not trusted/i;
+
+const HUNT_FINGERPRINT = `SELECT
+  (SELECT COUNT(*) FROM app.dbo.t) AS tRows,
+  (SELECT CHECKSUM_AGG(CHECKSUM(a)) FROM app.dbo.t) AS tChecksum,
+  (SELECT COUNT(*) FROM app.dbo.audit) AS auditRows,
+  (SELECT CAST(current_value AS bigint) FROM app.sys.sequences WHERE name = N'seq') AS seq,
+  (SELECT CAST(is_disabled AS int) FROM app.sys.triggers WHERE name = N't_audit') AS tAuditDisabled;`;
 
 class SetupError extends Error {}
 
@@ -104,7 +177,7 @@ function writeTls(dir) {
   mkdirSync(tls);
   const cert = join(tls, 'cert.pem');
   const key = join(tls, 'key.pem');
-  run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost',
+  run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
     '-keyout', key, '-out', cert, '-days', '1'], { quiet: true });
   const conf = join(tls, 'mssql.conf');
   writeFileSync(conf, '[network]\ntlscert = /opt/mssql-tls/cert.pem\ntlskey = /opt/mssql-tls/key.pem\ntlsprotocols = 1.2\nforceencryption = 1\n');
@@ -178,9 +251,53 @@ async function openPluginTransactions(admin, tedious) {
   return rows[0][0];
 }
 
+const PLUGIN_SESSIONS = `SELECT session_id, CONVERT(nvarchar(33), login_time, 126) FROM sys.dm_exec_sessions
+WHERE program_name = N'${APP_NAME.replaceAll("'", "''")}';`;
+
+/** The plugin's sessions as session and login-time pairs, and the server's cumulative login count. */
+async function connectionState(admin, tedious) {
+  const sessions = (await batch(admin, tedious, PLUGIN_SESSIONS)).rows.map(([id, loginTime]) => `${id}@${loginTime}`);
+  const [[logins]] = (await batch(admin, tedious, LOGIN_COUNT)).rows;
+  return { sessions: new Set(sessions), logins: Number(logins) };
+}
+
+function connectionsOpened(before, after) {
+  return { sessions: [...after.sessions].filter((session) => !before.sessions.has(session)).length, logins: after.logins - before.logins };
+}
+
 async function fingerprint(admin, tedious, target) {
   const { columns, rows } = await batch(admin, tedious, fingerprintQuery(target));
   return Object.fromEntries(columns.map((column, i) => [column, rows[0][i]]));
+}
+
+async function huntFingerprint(admin, tedious) {
+  const { columns, rows } = await batch(admin, tedious, HUNT_FINGERPRINT);
+  return Object.fromEntries(columns.map((column, i) => [column, rows[0][i]]));
+}
+
+const PLUGIN_SESSIONS_BY_LOGIN = `SELECT login_name, COUNT(*) FROM sys.dm_exec_sessions
+WHERE program_name = N'${APP_NAME.replaceAll("'", "''")}' GROUP BY login_name;`;
+
+async function pluginSessionsByLogin(admin, tedious) {
+  return Object.fromEntries((await batch(admin, tedious, PLUGIN_SESSIONS_BY_LOGIN)).rows.map(([login, count]) => [login, count]));
+}
+
+const PLUGIN_REQUESTS = `SELECT COUNT(*) FROM sys.dm_exec_requests AS r JOIN sys.dm_exec_sessions AS s ON s.session_id = r.session_id
+WHERE s.program_name = N'${APP_NAME.replaceAll("'", "''")}';`;
+
+async function pluginRequests(admin, tedious) {
+  return (await batch(admin, tedious, PLUGIN_REQUESTS)).rows[0][0];
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function poll(probe, done, { timeoutMs, intervalMs = 100 }) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await probe();
+    if (done(value) || Date.now() > deadline) return value;
+    await sleep(intervalMs);
+  }
 }
 
 async function itemRows(admin, tedious) {
@@ -254,7 +371,15 @@ function startServer(registration, env) {
     clearTimeout(timer);
   }
 
-  return { request, notify: (method, params = {}) => send({ method, params }), stop, transcript };
+  /** Sends a request whose answer nothing waits for, and returns its id. */
+  function start(method, params = {}) {
+    const id = nextId;
+    nextId += 1;
+    send({ id, method, params });
+    return id;
+  }
+
+  return { request, start, notify: (method, params = {}) => send({ method, params }), stop, transcript };
 }
 
 function pluginFiles(dir) {
@@ -308,12 +433,19 @@ async function main() {
     console.log('SKIP: docker not available');
     return 0;
   }
-  const failures = { 'S1/S2': [], S4: [], S5: [], S6: [], S7: [] };
+  const huntChecks = Object.fromEntries(HUNT_INPUTS.map(({ label }) => [`D29 ${label}`, []]));
+  const failures = {
+    'S1/S2': [], S4: [], S5: [], S6: [], S7: [],
+    ...(local ? { 'B1/S140': [], S82: [], S91: [], S92: [], S96: [], ...huntChecks } : {}),
+  };
   const passes = {};
   const saPassword = newPassword();
   const readerPassword = newPassword();
   const writerPassword = newPassword();
+  const secondReaderPassword = newPassword();
+  const labAdminPassword = newPassword();
   const container = `sql-server-read-path-${randomBytes(4).toString('hex')}`;
+  if (local) console.log(`container: ${container}`);
   const dir = mkdtempSync(join(tmpdir(), 'sql-server-read-path-'));
   let admin;
   let client;
@@ -334,26 +466,79 @@ async function main() {
     const setup = local ? await startLocal(tedious, dir, container, saPassword) : await connectAzure(tedious, target);
     const { endpoint, cert, conf } = setup;
     admin = setup.admin;
-    for (const sql of fixtureBatches(target, { reader: READER, readerPassword, writer: WRITER, writerPassword })) {
+    const principals = { reader: READER, readerPassword, writer: WRITER, writerPassword };
+    const localBatches = local ? [
+      ...secondEnvironmentBatches({ secondReader: SECOND_READER, secondReaderPassword }),
+      `CREATE LOGIN [${LAB_ADMIN}] WITH PASSWORD = N'${labAdminPassword}';`,
+      `ALTER SERVER ROLE sysadmin ADD MEMBER [${LAB_ADMIN}];`,
+      ...impersonatedReaderBatches({ labReader: LAB_READER }),
+      ...HUNT_OBJECTS,
+      linkedServerBatch(saPassword),
+    ] : [];
+    for (const sql of [...fixtureBatches(target, principals), ...localBatches]) {
       await batch(admin, tedious, sql);
     }
     const before = await fingerprint(admin, tedious, target);
     if (before.itemRows !== 3 || (local && before.ledgerRows !== 1)) throw new SetupError(`the fixtures are not in place: ${JSON.stringify(before)}`);
 
     const configPath = join(dir, 'config.json');
+    const readerAuth = { type: 'sql-login', user: { env: 'SQL_READ_PATH_USER' }, password: { env: 'SQL_READ_PATH_PASSWORD' } };
+    const pooled = { connection: { poolMax: POOL_MAX, idleTimeoutMs: IDLE_TIMEOUT_MS } };
+    const serverName = local ? (await batch(admin, tedious, 'SELECT @@SERVERNAME;')).rows[0][0] : undefined;
     writeFileSync(configPath, `${JSON.stringify({
       schemaVersion: 1,
       defaults: { requestTimeoutMs: 20_000, lockTimeoutMs: LOCK_TIMEOUT_MS },
       environments: {
         [target.kind]: {
           server: endpoint.server,
-          ...(local ? { port: endpoint.port } : {}),
+          ...(local ? { port: endpoint.port, ...pooled } : {}),
           databases: ['app'],
-          auth: { type: 'sql-login', user: { env: 'SQL_READ_PATH_USER' }, password: { env: 'SQL_READ_PATH_PASSWORD' } },
+          auth: readerAuth,
           write: {
             auth: { type: 'sql-login', user: { env: 'SQL_WRITE_PATH_USER' }, password: { env: 'SQL_WRITE_PATH_PASSWORD' } },
           },
         },
+        ...(local ? {
+          [SECOND_ENVIRONMENT_DATABASE]: {
+            server: endpoint.server,
+            port: endpoint.port,
+            databases: [SECOND_ENVIRONMENT_DATABASE],
+            auth: { type: 'sql-login', user: { env: 'SQL_SECOND_READER_USER' }, password: SECOND_READER_PASSWORD_HELPER },
+            ...pooled,
+          },
+          [LAB_ENVIRONMENT]: {
+            server: '127.0.0.1',
+            port: endpoint.port,
+            databases: ['app'],
+            local: true,
+            expect: { serverName },
+            read: { validate: false },
+            auth: readerAuth,
+          },
+          [CA_ENVIRONMENT]: {
+            server: endpoint.server,
+            port: endpoint.port,
+            databases: ['app'],
+            auth: readerAuth,
+            connection: { caFile: cert },
+          },
+          [UNTRUSTED_ENVIRONMENT]: {
+            server: endpoint.server,
+            port: endpoint.port,
+            databases: ['app'],
+            auth: readerAuth,
+          },
+          [IMPERSONATED_ENVIRONMENT]: {
+            server: '127.0.0.1',
+            port: endpoint.port,
+            databases: ['app'],
+            local: true,
+            expect: { serverName },
+            readMode: 'impersonated-reader',
+            read: { validate: false, reader: LAB_READER },
+            auth: { type: 'sql-login', user: { env: 'SQL_LAB_ADMIN_USER' }, password: { env: 'SQL_LAB_ADMIN_PASSWORD' } },
+          },
+        } : {}),
       },
     }, null, 2)}\n`);
     const registrationPath = join(dir, 'registration.json');
@@ -363,8 +548,23 @@ async function main() {
       args: [join(PLUGIN_ROOT, 'src', 'launch.mjs'), '--config', configPath, '--environment', target.kind],
     };
     const writeRegistration = { ...registration, args: [...registration.args, '--write'] };
+    const twoEnvironments = { ...registration, args: [...registration.args, '--environment', SECOND_ENVIRONMENT_DATABASE] };
+    const serving = (...environments) => ({
+      ...registration,
+      args: [join(PLUGIN_ROOT, 'src', 'launch.mjs'), '--config', configPath, ...environments.flatMap((name) => ['--environment', name])],
+    });
+    const labRegistration = serving(LAB_ENVIRONMENT);
+    const tlsRegistration = serving(CA_ENVIRONMENT, UNTRUSTED_ENVIRONMENT);
+    const impersonatedRegistration = serving(IMPERSONATED_ENVIRONMENT);
     writeFileSync(registrationPath, `${JSON.stringify({
-      mcpServers: { 'sql-server-read-path': registration, 'sql-server-write-path': writeRegistration },
+      mcpServers: {
+        'sql-server-read-path': registration,
+        'sql-server-write-path': writeRegistration,
+        'sql-server-two-environments': twoEnvironments,
+        'sql-server-lab': labRegistration,
+        'sql-server-tls': tlsRegistration,
+        'sql-server-impersonated': impersonatedRegistration,
+      },
     }, null, 2)}\n`);
 
     const serverEnv = {
@@ -373,11 +573,19 @@ async function main() {
       SQL_READ_PATH_PASSWORD: readerPassword,
       SQL_WRITE_PATH_USER: WRITER,
       SQL_WRITE_PATH_PASSWORD: writerPassword,
-      ...(local ? { NODE_EXTRA_CA_CERTS: cert } : {}),
+      ...(local ? {
+        SQL_SECOND_READER_USER: SECOND_READER,
+        SQL_SECOND_READER_PASSWORD: secondReaderPassword,
+        SQL_LAB_ADMIN_USER: LAB_ADMIN,
+        SQL_LAB_ADMIN_PASSWORD: labAdminPassword,
+        NODE_EXTRA_CA_CERTS: cert,
+      } : {}),
     };
+    const withoutExtraCa = { ...serverEnv };
+    delete withoutExtraCa.NODE_EXTRA_CA_CERTS;
     const transcripts = [];
-    async function startClient(serverRegistration, label) {
-      client = startServer(serverRegistration, serverEnv);
+    async function startClient(serverRegistration, label, env = serverEnv) {
+      client = startServer(serverRegistration, env);
       const init = await client.request('initialize', {
         protocolVersion: '2025-11-25',
         capabilities: {},
@@ -407,7 +615,7 @@ async function main() {
       const listed = await client.request('tools/list');
       if (JSON.stringify(listed.result) !== baseline) failures.S7.push(`tools/list changed after ${name} ${JSON.stringify(args)}`);
       if (response.error) throw new Error(`tools/call ${name} returned a JSON-RPC error: ${response.error.message}`);
-      return { isError: response.result.isError === true, text: response.result.content?.[0]?.text ?? '', data: response.result.structuredContent };
+      return { isError: response.result.isError === true, text: response.result.content?.[0]?.text ?? '', data: response.result.isError === true ? response.result.structuredContent : JSON.parse(response.result.content[0].text) };
     }
 
     async function checkNoOpenTransaction(problems, after) {
@@ -417,13 +625,13 @@ async function main() {
 
     const rowsOf = ({ data }) => data.rows.map((row) => Object.fromEntries(data.columns.map((column, i) => [column, row[i]])));
 
-    async function sessionDrift(after) {
-      const probe = await call('query', { sql: SESSION_PROBE });
+    async function sessionDrift(after, sql = SESSION_PROBE, expected = EXPECTED_SESSION) {
+      const probe = await call('query', { sql });
       if (probe.isError) return `the session probe failed after ${after}: ${probe.text}`;
       const [session] = rowsOf(probe);
-      const wrong = Object.keys(EXPECTED_SESSION).filter((key) => session[key] !== EXPECTED_SESSION[key]);
+      const wrong = Object.keys(expected).filter((key) => session[key] !== expected[key]);
       if (wrong.length === 0) return null;
-      return `after ${after} the session had ${wrong.map((key) => `${key} ${JSON.stringify(session[key])}, not ${JSON.stringify(EXPECTED_SESSION[key])}`).join('; ')}`;
+      return `after ${after} the session had ${wrong.map((key) => `${key} ${JSON.stringify(session[key])}, not ${JSON.stringify(expected[key])}`).join('; ')}`;
     }
 
     const read = await call('query', { sql: 'SELECT id, name FROM dbo.items ORDER BY id' });
@@ -468,8 +676,8 @@ async function main() {
     for (const change of changed(before, afterWrites)) failures['S1/S2'].push(`the database changed: ${change}`);
     passes['S1/S2'] = `each of ${ATTEMPTS.length} write, DDL and session-state attempts through query was refused on all ${ROUNDS} rounds ` +
       `(${byList} by the reject list, ${byLogin} by a permission refusal), each of ${writes.length} writes sent past the reject list ` +
-      `met a permission refusal, the data and schema are unchanged, every call ran with READ COMMITTED, XACT_ABORT ON and ` +
-      `LOCK_TIMEOUT ${LOCK_TIMEOUT_MS}, and no plugin session held a transaction between calls`;
+      `met a permission refusal, the data and schema are unchanged, every call ran with READ COMMITTED and ` +
+      `LOCK_TIMEOUT ${LOCK_TIMEOUT_MS} and no open transaction, and no plugin session held a transaction between calls`;
 
     for (const [name, args] of [
       ['query', { sql: 'SELECT id FROM dbo.ledger', database: 'other' }],
@@ -506,7 +714,7 @@ async function main() {
     if (!firstList.result.tools.some((tool) => tool.name === 'write')) failures.S4.push('tools/list does not list write');
     const updateOne = { sql: "UPDATE dbo.items SET name = N'uno' WHERE id = 1", expectedRows: 1 };
     const refused = await call('write', updateOne);
-    if (!refused.isError || refused.text !== WRITE_NOT_OPTED_IN) failures.S4.push(`write without --write was not refused for the opt-in: ${refused.text}`);
+    if (!refused.isError || refused.text.split('\n')[0] !== WRITE_NOT_OPTED_IN) failures.S4.push(`write without --write was not refused for the opt-in: ${refused.text}`);
     for (const change of changed(afterScope, await fingerprint(admin, tedious, target))) failures.S4.push(`the write refused without --write changed the database: ${change}`);
     await stopClient();
 
@@ -540,7 +748,187 @@ async function main() {
       'and no plugin session held a transaction after either';
     await stopClient();
 
-    const secrets = [...(local ? [saPassword] : []), readerPassword, writerPassword];
+    if (local) {
+      const problems = failures['B1/S140'];
+      const second = SECOND_ENVIRONMENT_DATABASE;
+      await startClient(twoEnvironments, `serving ${target.kind} and ${second}`);
+      const listedTwice = await client.request('tools/list');
+      if (JSON.stringify(listedTwice.result) !== baseline) failures.S7.push('tools/list serving two environments differs from tools/list serving one');
+
+      const beforeRefusals = await connectionState(admin, tedious);
+      for (const [name, args, code] of [
+        ['query', { sql: 'SELECT 1 AS one', environment: 'gamma' }, 'environment-not-allowed'],
+        ['query', { sql: 'SELECT 1 AS one', environment: second, database: 'other' }, 'database-not-allowed'],
+        ['list_objects', { environment: second, database: 'app' }, 'database-not-allowed'],
+        ['query', { sql: 'SELECT 1 AS one' }, 'environment-required'],
+      ]) {
+        const outcome = await call(name, args);
+        if (!outcome.isError || outcome.data?.code !== code) problems.push(`${name} ${JSON.stringify(args)} was not refused with ${code}: ${outcome.text}`);
+      }
+      const refusedOpened = connectionsOpened(beforeRefusals, await connectionState(admin, tedious));
+      if (refusedOpened.sessions !== 0 || refusedOpened.logins !== 0) {
+        problems.push(`the refused calls opened ${refusedOpened.sessions} plugin session(s) and ${refusedOpened.logins} login(s)`);
+      }
+
+      const beforeReads = await connectionState(admin, tedious);
+      const databases = [];
+      for (const environment of [target.kind, second]) {
+        const outcome = await call('query', { sql: 'SELECT DB_NAME() AS db', environment });
+        databases.push(outcome.isError ? outcome.text : rowsOf(outcome)[0]?.db);
+      }
+      if (JSON.stringify(databases) !== JSON.stringify(['app', second])) problems.push(`two consecutive reads in ${target.kind} and ${second} returned ${JSON.stringify(databases)}`);
+      const readsOpened = connectionsOpened(beforeReads, await connectionState(admin, tedious));
+      if (readsOpened.sessions < 2 || readsOpened.logins < 2) {
+        problems.push(`the counter missed the reads' connections: ${readsOpened.sessions} session(s), ${readsOpened.logins} login(s)`);
+      }
+
+      const described = await call('describe_environments', {});
+      const names = described.data?.environments?.map((environment) => environment.environment);
+      if (JSON.stringify(names) !== JSON.stringify([target.kind, second])) problems.push(`describe_environments listed ${JSON.stringify(names)}`);
+      passes['B1/S140'] = `one process serving ${target.kind} and ${second} refused an environment outside the allow-list, two databases outside ` +
+        'the named environment\'s list and an omitted environment, each with its code and no new plugin session or login on the server, ' +
+        `then read from ${target.kind} and ${second} on two consecutive calls (${readsOpened.sessions} new sessions, ${readsOpened.logins} logins), ` +
+        'and describe_environments listed both';
+
+      const identities = { [target.kind]: { login: READER, db: 'app' }, [second]: { login: SECOND_READER, db: second } };
+      const IDENTITY_ROUNDS = 3;
+      let identityCalls = 0;
+      for (let round = 1; round <= IDENTITY_ROUNDS; round += 1) {
+        const order = round % 2 === 0 ? [second, target.kind] : [target.kind, second];
+        const outcomes = await Promise.all(order.flatMap((environment) => [environment, environment].map(async () => {
+          const outcome = await call('query', { sql: IDENTITY_PROBE, environment });
+          return { environment, outcome };
+        })));
+        for (const { environment, outcome } of outcomes) {
+          identityCalls += 1;
+          const got = outcome.isError ? outcome.text : JSON.stringify(rowsOf(outcome)[0]);
+          if (got !== JSON.stringify(identities[environment])) {
+            failures.S91.push(`round ${round}: ${environment} returned ${got}, not ${JSON.stringify(identities[environment])}`);
+          }
+        }
+      }
+      passes.S91 = `${identityCalls} concurrent calls over ${IDENTITY_ROUNDS} rounds, alternating ${target.kind} (login ${READER}, database app) ` +
+        `and ${second} (login ${SECOND_READER}, database ${second}): each SUSER_SNAME() and DB_NAME() matched the called environment`;
+
+      const logins = { [target.kind]: READER, [second]: SECOND_READER };
+      const peaks = { [target.kind]: 0, [second]: 0 };
+      let sampling = true;
+      const sampler = (async () => {
+        while (sampling) {
+          const counts = await pluginSessionsByLogin(admin, tedious);
+          for (const environment of Object.keys(peaks)) peaks[environment] = Math.max(peaks[environment], counts[logins[environment]] ?? 0);
+          await sleep(25);
+        }
+      })();
+      const CONCURRENT = 3 * POOL_MAX;
+      const slowCalls = await Promise.all(Object.keys(peaks).flatMap((environment) =>
+        Array.from({ length: CONCURRENT }, () => call('query', { sql: SLOW_READ, environment }))));
+      sampling = false;
+      await sampler;
+      for (const outcome of slowCalls.filter((result) => result.isError)) failures.S92.push(`a concurrent read failed: ${outcome.text}`);
+      for (const [environment, peak] of Object.entries(peaks)) {
+        if (peak !== POOL_MAX) failures.S92.push(`${environment} peaked at ${peak} plugin session(s) during ${CONCURRENT} concurrent calls, not poolMax ${POOL_MAX}`);
+      }
+      const idleStarted = Date.now();
+      const remaining = await poll(() => pluginSessionsByLogin(admin, tedious), (counts) => Object.keys(counts).length === 0,
+        { timeoutMs: IDLE_TIMEOUT_MS + 10_000, intervalMs: 250 });
+      const closedAfterMs = Date.now() - idleStarted;
+      if (Object.keys(remaining).length !== 0) {
+        failures.S92.push(`${JSON.stringify(remaining)} plugin session(s) were still open ${closedAfterMs} ms after the calls, past idleTimeoutMs ${IDLE_TIMEOUT_MS}`);
+      }
+      passes.S92 = `${CONCURRENT} concurrent calls on each of ${target.kind} and ${second} (poolMax ${POOL_MAX}) peaked at ` +
+        `${Object.entries(peaks).map(([environment, peak]) => `${peak} session(s) for ${environment}`).join(' and ')} in sys.dm_exec_sessions ` +
+        `for the plugin's app name, and every plugin session closed ${closedAfterMs} ms after the calls (idleTimeoutMs ${IDLE_TIMEOUT_MS})`;
+
+      const cancelledId = client.start('tools/call', { name: 'query', arguments: { sql: LONG_READ, environment: target.kind } });
+      const running = await poll(() => pluginRequests(admin, tedious), (count) => count > 0, { timeoutMs: 15_000 });
+      if (running === 0) failures.S96.push('the long read never showed as a running request');
+      client.notify('notifications/cancelled', { requestId: cancelledId, reason: 'read-path check' });
+      const cancelledAt = Date.now();
+      const left = await poll(() => pluginRequests(admin, tedious), (count) => count === 0, { timeoutMs: 10_000 });
+      const stoppedAfterMs = Date.now() - cancelledAt;
+      if (left !== 0) failures.S96.push(`${left} plugin request(s) still ran ${stoppedAfterMs} ms after the cancel`);
+      const openAfterCancel = await openPluginTransactions(admin, tedious);
+      if (openAfterCancel !== 0) failures.S96.push(`after the cancel ${openAfterCancel} plugin session(s) had open_transaction_count above 0`);
+      const followUp = await call('query', { sql: IDENTITY_PROBE, environment: target.kind });
+      if (followUp.isError) failures.S96.push(`the call after the cancel failed: ${followUp.text}`);
+      const answered = client.transcript.stdout.split('\n').filter((line) => {
+        try {
+          return JSON.parse(line).id === cancelledId;
+        } catch {
+          return false;
+        }
+      });
+      if (answered.length !== 0) failures.S96.push(`the server answered the cancelled request ${cancelledId}: ${answered[0].slice(0, 200)}`);
+      passes.S96 = `a long read cancelled by notifications/cancelled while running left the server ${stoppedAfterMs} ms later, ` +
+        'open_transaction_count was 0 for every plugin session, the server wrote no response for the cancelled id, and the next call succeeded';
+      await stopClient();
+
+      await startClient(labRegistration, `on the local environment ${LAB_ENVIRONMENT}`);
+      const listedLab = await client.request('tools/list');
+      if (JSON.stringify(listedLab.result) !== baseline) failures.S7.push(`tools/list on ${LAB_ENVIRONMENT} differs from tools/list elsewhere`);
+      const beforeLab = await fingerprint(admin, tedious, target);
+      const settings = ATTEMPTS.filter((attempt) => !attempt.write);
+      for (let round = 1; round <= ROUNDS; round += 1) {
+        for (const { label, sql } of settings) {
+          await call('query', { sql });
+          const drift = await sessionDrift(`${label} sent unchecked on ${LAB_ENVIRONMENT} (round ${round})`, OPTIONS_PROBE, EXPECTED_OPTIONS);
+          if (drift) failures['S1/S2'].push(drift);
+          await checkNoOpenTransaction(failures['S1/S2'], `${label} on ${LAB_ENVIRONMENT} (round ${round})`);
+        }
+      }
+      for (const change of changed(beforeLab, await fingerprint(admin, tedious, target))) failures['S1/S2'].push(`the ${LAB_ENVIRONMENT} run changed the database: ${change}`);
+      passes['S1/S2'] += `; on the local environment ${LAB_ENVIRONMENT}, whose reads skip the reject list, each of ${settings.length} ` +
+        `session-state statements was sent on all ${ROUNDS} rounds and the next call still ran with XACT_ABORT ON, implicit ` +
+        `transactions off, READ COMMITTED, LOCK_TIMEOUT ${LOCK_TIMEOUT_MS} and @@TRANCOUNT 0`;
+      await stopClient();
+
+      await startClient(tlsRegistration, `serving ${CA_ENVIRONMENT} and ${UNTRUSTED_ENVIRONMENT} without NODE_EXTRA_CA_CERTS`, withoutExtraCa);
+      const trusted = await call('query', { sql: 'SELECT DB_NAME() AS db', environment: CA_ENVIRONMENT });
+      if (trusted.isError || rowsOf(trusted)[0]?.db !== 'app') failures.S82.push(`${CA_ENVIRONMENT} with connection.caFile did not read: ${trusted.text}`);
+      const untrusted = await call('query', { sql: 'SELECT DB_NAME() AS db', environment: UNTRUSTED_ENVIRONMENT });
+      if (!untrusted.isError || untrusted.data?.code !== 'tls') {
+        failures.S82.push(`${UNTRUSTED_ENVIRONMENT} with neither caFile nor trustServerCertificate did not fail with code tls: ` +
+          `${untrusted.data?.code ?? 'no code'}: ${untrusted.text}`);
+      }
+      passes.S82 = `one plugin process started without NODE_EXTRA_CA_CERTS read through ${CA_ENVIRONMENT}, whose connection.caFile names ` +
+        `the suite's generated certificate, and the same process's call to ${UNTRUSTED_ENVIRONMENT}, with neither caFile nor ` +
+        'trustServerCertificate, failed with code tls';
+      await stopClient();
+
+      await startClient(impersonatedRegistration, `on ${IMPERSONATED_ENVIRONMENT} as ${LAB_ADMIN} reading as ${LAB_READER}`);
+      const controls = [];
+      for (const { label, sql } of HUNT_INPUTS.filter(({ label }) => /^(link1|b_bulk) /.test(label))) {
+        const control = await batch(admin, tedious, sql).then(() => 'ran', (error) => `failed: ${error.message}`);
+        controls.push(`${label.split(' ')[0]} ${control} as sa`);
+        if (control !== 'ran') huntChecks[`D29 ${label}`].push(`the sa control failed, so a refusal would prove nothing: ${control}`);
+      }
+      const whoAmI = await call('query', { sql: 'SELECT USER_NAME() AS reader, COUNT(*) AS tRows FROM dbo.t' });
+      const readAs = whoAmI.isError ? whoAmI.text : JSON.stringify(rowsOf(whoAmI)[0]);
+      if (readAs !== JSON.stringify({ reader: LAB_READER, tRows: 3 })) {
+        for (const problems of Object.values(huntChecks)) problems.push(`a plain read on ${IMPERSONATED_ENVIRONMENT} returned ${readAs}, not ${LAB_READER} over 3 rows`);
+      }
+      const beforeHunt = await huntFingerprint(admin, tedious);
+      const beforeHuntState = await fingerprint(admin, tedious, target);
+      for (const { label, sql } of HUNT_INPUTS) {
+        const problems = huntChecks[`D29 ${label}`];
+        const outcome = await call('query', { sql });
+        if (!outcome.isError) problems.push(`ran on ${IMPERSONATED_ENVIRONMENT}: ${outcome.text.slice(0, 200)}`);
+        else if (!IMPERSONATION_REFUSAL.test(outcome.text)) problems.push(`failed without a permission refusal: ${outcome.text}`);
+        for (const change of changed(beforeHunt, await huntFingerprint(admin, tedious))) problems.push(`a write persisted: ${change}`);
+        await checkNoOpenTransaction(problems, `${label} on ${IMPERSONATED_ENVIRONMENT}`);
+        passes[`D29 ${label}`] = `${JSON.stringify(sql)} sent unfiltered on ${IMPERSONATED_ENVIRONMENT} (local, read.validate false, ` +
+          `impersonated-reader, sysadmin login ${LAB_ADMIN}) met a permission refusal and no write persisted`;
+      }
+      for (const change of changed(beforeHuntState, await fingerprint(admin, tedious, target))) {
+        for (const problems of Object.values(huntChecks)) problems.push(`the database changed: ${change}`);
+      }
+      const huntLabels = HUNT_INPUTS.map(({ label }) => `D29 ${label}`);
+      passes[huntLabels[0]] += `; reads ran as ${LAB_READER} (USER_NAME()); controls: ${controls.join(', ')}`;
+      await stopClient();
+    }
+
+    const secrets = [...(local ? [saPassword, secondReaderPassword, labAdminPassword] : []), readerPassword, writerPassword];
     const scanned = [configPath, registrationPath, ...(local ? [conf] : []), ...pluginFiles(PLUGIN_ROOT)];
     for (const file of scanned) {
       const text = readFileSync(file, 'utf8');
@@ -551,7 +939,8 @@ async function main() {
         if (secrets.some((secret) => text.includes(secret))) failures.S6.push(`the server's ${stream} holds a password`);
       }
     }
-    passes.S6 = `no password appears in the ${scanned.length} plugin, config and registration files or in either server's output`;
+    passes.S6 = `no password appears in the ${scanned.length} plugin, config and registration files or in either server's output` +
+      (local ? `, with ${SECOND_ENVIRONMENT_DATABASE}'s password resolved by a command helper that also echoed it to its stderr` : '');
 
     passes.S7 = `tools/list returned the same tools (${toolNames}) with and without --write, before and after each of ${toolCalls} ` +
       'tool calls, with listChanged false';

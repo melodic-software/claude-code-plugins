@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { OUT_OF_SCOPE_REFUSAL, USAGE, fingerprintQuery, fixtureBatches, parseTarget } from '../integration/target.mjs';
+import {
+  OUT_OF_SCOPE_REFUSAL,
+  SECOND_ENVIRONMENT_DATABASE,
+  USAGE,
+  fingerprintQuery,
+  fixtureBatches,
+  impersonatedReaderBatches,
+  parseTarget,
+  secondEnvironmentBatches,
+} from '../integration/target.mjs';
 
 const AZURE = { kind: 'azure', server: 'example-dev.database.windows.net' };
 const PRINCIPALS = { reader: 'r', readerPassword: 'rp', writer: 'w', writerPassword: 'wp' };
@@ -38,6 +47,30 @@ describe('fixtureBatches', () => {
       const grants = fixtureBatches(target, PRINCIPALS).filter((sql) => /MEMBER \[r\]/.test(sql));
       assert.deepEqual(grants, ['ALTER ROLE db_datareader ADD MEMBER [r];']);
     }
+  });
+});
+
+describe('secondEnvironmentBatches', () => {
+  const SECOND = { secondReader: 'r2', secondReaderPassword: 'r2p' };
+  it('creates a second login and a third database that login can only read, and returns to master', () => {
+    const batches = secondEnvironmentBatches(SECOND);
+    assert.equal(batches[0], "CREATE LOGIN [r2] WITH PASSWORD = N'r2p';");
+    assert.equal(batches[1], `CREATE DATABASE [${SECOND_ENVIRONMENT_DATABASE}];`);
+    assert.ok(batches.includes('CREATE USER [r2] FOR LOGIN [r2];'));
+    assert.deepEqual(batches.filter((sql) => /MEMBER \[/.test(sql)), ['ALTER ROLE db_datareader ADD MEMBER [r2];']);
+    assert.equal(batches.at(-1), 'USE [master];');
+    assert.doesNotMatch(batches.join('\n'), /\[other\]|\[app\]|\[r\]|\[w\]/);
+  });
+});
+
+describe('impersonatedReaderBatches', () => {
+  it('creates a user without a login in app, in db_datareader alone, and returns to master', () => {
+    assert.deepEqual(impersonatedReaderBatches({ labReader: 'lr' }), [
+      'USE [app];',
+      'CREATE USER [lr] WITHOUT LOGIN;',
+      'ALTER ROLE db_datareader ADD MEMBER [lr];',
+      'USE [master];',
+    ]);
   });
 });
 
