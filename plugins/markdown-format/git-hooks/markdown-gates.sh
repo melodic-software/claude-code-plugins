@@ -133,15 +133,16 @@ md_collect_modules() {
     fi
     res="$(md_abs "$item")" || return 1
     case "$res" in
-      *.cjs | *.mjs | *.js) queue+=("c$res") ;;
-      *) queue+=("d$res") ;;
+      *.cjs | *.mjs | *.js) res="c$res" ;;
+      *) res="d$res" ;;
     esac
+    case "$seen_scan" in *$'\n'"$res"$'\n'*) continue ;; *) ;; esac
+    seen_scan+="$res"$'\n'
+    queue+=("$res")
   done
   while ((${#queue[@]} > 0)); do
     item="${queue[0]}"
     if ((${#queue[@]} > 1)); then queue=("${queue[@]:1}"); else queue=(); fi
-    case "$seen_scan" in *$'\n'"$item"$'\n'*) continue ;; *) ;; esac
-    seen_scan+="$item"$'\n'
     kind="${item:0:1}"
     item="${item:1}"
     scanned=$((scanned + 1))
@@ -180,10 +181,11 @@ md_collect_modules() {
           "$base/package.json" "$base/index.js" "$base/index.cjs" "$base/index.mjs"; do
           child=c
           if [[ "$kind" == d ]]; then
-            case "$cand" in
-              *.md | *.mdc | *.markdown) child=p ;;
+            case "${cand##*/}" in
+              *.cjs | *.mjs | *.js | *.node) ;;
               *.json | *.jsonc | *.yaml | *.yml | *.toml) child=d ;;
-              *) ;;
+              ?*.*) child=p ;;
+              *) child=d ;;
             esac
           fi
           [[ -f "$cand" ]] || continue
@@ -210,10 +212,25 @@ md_collect_modules() {
               MD_MODULES+=("$res")
               ;;
           esac
-          [[ "$child" == p ]] || queue+=("$child$res")
+          [[ "$child" == p ]] && continue
+          case "$seen_scan" in *$'\n'"$child$res"$'\n'*) continue ;; *) ;; esac
+          seen_scan+="$child$res"$'\n'
+          queue+=("$child$res")
+          if [[ -z "${MD_LINK_ONLY:-}" ]] && ((scanned + ${#queue[@]} > 64)); then
+            MD_TRUST_BLOCK=unpinnable
+            return 1
+          fi
         done
       done
     done < <(
+      if [[ "$item" == */package.json ]] && ! grep -Eq '\\u|"exports"' "$item" 2>/dev/null; then
+        main="$(tr -d '\r\n' <"$item" 2>/dev/null | grep -oE '"main"[[:space:]]*:[[:space:]]*"[^"]*"' |
+          sed -E 's/^"main"[[:space:]]*:[[:space:]]*/Q/')"
+        if [[ "$main" != *\\* ]]; then
+          [[ -z "$main" ]] || printf '%s\n' "$main"
+          exit 0
+        fi
+      fi
       grep -oE "\"[^\"]+\"|'[^']+'" "$item" 2>/dev/null | sed 's/^/Q/'
       grep -oE '[A-Za-z0-9_.@~/+-]+' "$item" 2>/dev/null | sed 's/^/P/'
     )

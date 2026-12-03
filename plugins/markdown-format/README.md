@@ -92,12 +92,15 @@ covers the batch row, the pre-commit entry, the end-of-turn row, an agent's comm
 The marker is content-addressed over the repository, every governing code-capable config,
 and every repository file those configs reference by a string literal or path-shaped
 token (transitively, bounded at 64 files), so a change to any of them, including a branch
-switch that swaps module bytes under an unchanged config, revokes the approval. A Markdown
-file named in a JSON or YAML file that names no `customRules`, `markdownItPlugins` or
-`outputFormatters` key is pinned, but the scan does not read it for further references and it
-does not count toward the bound; a file such a key could name is read, and checked as JavaScript
-when it is JavaScript or, whatever its extension, contains a `require(`, `import`, `eval(` or
-`exports` form. Detection
+switch that swaps module bytes under an unchanged config, revokes the approval. The scan
+stops at the 64th file as soon as more are queued. From a `package.json` it follows only the
+`main` value, the one file loading the package directory runs; a `package.json` with an
+`exports` map, a `\u` escape or an escaped `main` is read whole. A file named in a JSON or YAML
+file that names no `customRules`, `markdownItPlugins` or `outputFormatters` key is pinned, but
+unless it is a JSON, YAML, TOML, JavaScript or extensionless file the scan does not read it for
+further references and it does not count toward the bound; a file such a key could name is
+read, and checked as JavaScript when it is JavaScript or, whatever its extension, contains a
+`require(`, `import`, `eval(` or `exports` form. Detection
 is a text scan, so some states get no approval route and stay skipped: a config with a
 backslash inside a quoted string or, in YAML, an escaped line join or a `!!` tag (it can
 spell a key the scan cannot see); a JavaScript config or module that builds a path (the

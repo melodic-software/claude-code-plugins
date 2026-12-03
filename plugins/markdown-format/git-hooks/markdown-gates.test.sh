@@ -55,6 +55,21 @@ notes.md
 other.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
 
 new_dir
+printf 'other.yaml\n' >"$DIR/tool.ps1"
+printf 'See ./deep.yaml\n' >"$DIR/guide.md"
+printf 'See ./tool.ps1 and ./guide.md\n' >"$DIR/shared"
+printf 'See ./other.yaml\n' >"$DIR/notes.tmpl"
+printf 'a: 1\n' >"$DIR/deep.yaml"
+printf 'a: 1\n' >"$DIR/other.yaml"
+printf '{ "overrides": [{ "filter": ["shared", "notes.tmpl"] }] }\n' >"$DIR/.markdownlint-cli2.jsonc"
+expect "a plain config reads an extensionless file it names as data and pins other non-data files without reading them" \
+  "rc=0 block=
+shared
+notes.tmpl
+tool.ps1
+guide.md" "$(modules ./.markdownlint-cli2.jsonc)"
+
+new_dir
 printf 'module.exports = {};\n' >"$DIR/rule.md"
 printf '{ "customRules": ["./rule.md"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
 expect "a Markdown customRules entry is pinned: a require-first markdownlint-cli2 runs it as JavaScript" "rc=0 block=
@@ -85,6 +100,81 @@ expect "a package main a customRules entry resolves to is walked, whatever its e
 pkg/package.json
 pkg/main.md
 evil.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
+
+new_dir
+mkdir -p "$DIR/pkg"
+printf 'export {};\n' >"$DIR/pkg/build.mjs"
+printf 'module.exports = {};\n' >"$DIR/pkg/main.cjs"
+printf '{ "main": "main.cjs", "files": ["build.mjs"], "scripts": { "build": "node build.mjs \\"**/*.md\\"" } }\n' >"$DIR/pkg/package.json"
+printf '{ "customRules": ["./pkg"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
+expect "a package directory pins its package.json and main, not files its scripts or files fields name" "rc=0 block=
+pkg/package.json
+pkg/main.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
+
+new_dir
+mkdir -p "$DIR/pkg"
+printf 'module.exports = {};\n' >"$DIR/pkg/main.cjs"
+printf '{ "m\\u0061in": "main.cjs" }\n' >"$DIR/pkg/package.json"
+printf '{ "customRules": ["./pkg"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
+expect "a package main key written with a JSON escape is still pinned" "rc=0 block=
+pkg/package.json
+pkg/main.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
+
+new_dir
+mkdir -p "$DIR/pkg"
+printf 'module.exports = {};\n' >"$DIR/pkg/main.cjs"
+printf '{ "main": ".\\/main.cjs" }\n' >"$DIR/pkg/package.json"
+printf '{ "customRules": ["./pkg"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
+expect "a package main value written with a JSON escape is still pinned" "rc=0 block=
+pkg/package.json
+pkg/main.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
+
+new_dir
+mkdir -p "$DIR/pkg"
+printf 'module.exports = {};\n' >"$DIR/pkg/entry.cjs"
+printf '{ "exports": { ".": { "require": "./entry.cjs" } } }\n' >"$DIR/pkg/package.json"
+printf '{ "customRules": ["./pkg"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
+expect "a file a package exports map names is pinned" "rc=0 block=
+pkg/package.json
+pkg/entry.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
+
+new_dir
+mkdir -p "$DIR/tools"
+scripts=""
+for ((t = 1; t <= 70; t++)); do
+  printf 'export {};\n' >"$DIR/tools/t$t.mjs"
+  scripts+=" tools/t$t.mjs"
+done
+printf '{ "scripts": { "lint": "node%s \\"**/*.md\\"" } }\n' "$scripts" >"$DIR/package.json"
+printf '{\n  // overrides replace the shared ones\n  "overrides": []\n}\n' >"$DIR/.markdownlint-cli2.jsonc"
+expect "a root package.json a comment token reaches is linked without walking the files its scripts name" "rc=0 block=
+package.json" "$(
+  cd "$DIR" || exit 1
+  MD_MODULES=() MD_TRUST_BLOCK=""
+  MD_LINK_ONLY=1 md_collect_modules "$ROOT" ./.markdownlint-cli2.jsonc
+  printf 'rc=%s block=%s\n' "$?" "$MD_TRUST_BLOCK"
+  for m in ${MD_MODULES[@]+"${MD_MODULES[@]}"}; do printf '%s\n' "${m#"$ROOT"/}"; done
+)"
+
+new_dir
+names=""
+for ((t = 1; t <= 70; t++)); do
+  printf 'module.exports = {};\n' >"$DIR/r$t.cjs"
+  names+="\"./r$t.cjs\", "
+done
+printf 'module.exports = { customRules: [%s] };\n' "${names%, }" >"$DIR/.markdownlint-cli2.cjs"
+expect "a trust walk that must pass the 64-file bound refuses before reading the files past the config" \
+  "rc=1 block=unpinnable reads=1" "$(
+    cd "$DIR" || exit 1
+    MD_MODULES=() MD_TRUST_BLOCK="" reads=0
+    # shellcheck disable=SC2329 # md_collect_modules calls it
+    md_needs_js_check() {
+      reads=$((reads + 1))
+      return 1
+    }
+    md_collect_modules "$ROOT" ./.markdownlint-cli2.cjs
+    printf 'rc=%s block=%s reads=%s\n' "$?" "$MD_TRUST_BLOCK" "$reads"
+  )"
 
 new_dir
 printf '# Readme\n\nRules require a heading; see process.env docs.\n' >"$DIR/README.md"
