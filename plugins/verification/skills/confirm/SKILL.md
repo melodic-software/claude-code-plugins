@@ -271,8 +271,10 @@ either.
 product source), offer it to the person at the end of the run, beside the report:
 If /verify is available in your session (gate basis: which settings hide it is read live from the
 records in [reference/native-verify.md](reference/native-verify.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
-it alongside this skill to drive the change end to end. Skip the offer for a diff touching
-only tests, docs, or code with no runtime surface. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /verify` in the output, and do not ask; without that flag
+it alongside this skill to drive the change end to end. Product source counts as a runtime surface
+even when it is a library function with no app around it; skip the offer only for a diff touching
+nothing but tests or docs. With native suggestions off, the reply never names `/verify`: no offer,
+no status line, no reason. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /verify` in the output, and do not ask; without that flag
 it asks. Its result is added evidence; it replaces neither Stage 1 nor the verdict.
 
 **Mutation gate.** `/verify` may write a project verify skill on first use. This skill never
