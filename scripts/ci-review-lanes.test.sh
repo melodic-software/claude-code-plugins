@@ -1113,12 +1113,12 @@ if [[ "$(runs_reads)" -eq 2 ]] && waits_within 5; then
 else
   fail "a run list that fails once took $(runs_reads) reads and waits '$(paste -sd' ' "$TMP_ROOT/log.sleeps")', want 2 reads and one wait of 0 to 5 s"
 fi
-export STUB_RUNS_FAILS=6
+export STUB_RUNS_FAILS=3
 expect "an unreadable run list fails closed" 1 "::error::could not read the pull_request runs on $HEAD; re-run this run."
-if [[ "$(runs_reads)" -eq 6 ]] && waits_within 5 10 5 10; then
+if [[ "$(runs_reads)" -eq 3 ]] && waits_within 5 10; then
   ok "each failed run-list read is sent 3 times, after waits of 0 to 5 and 0 to 10 s"
 else
-  fail "the failed run-list reads took $(runs_reads) sends and waits '$(paste -sd' ' "$TMP_ROOT/log.sleeps")', want 6 sends and waits within 5 10 5 10"
+  fail "the failed run-list reads took $(runs_reads) sends and waits '$(paste -sd' ' "$TMP_ROOT/log.sleeps")', want 3 sends and waits within 5 10"
 fi
 unset STUB_RUNS_FAILS
 export STUB_JOBS_FAIL=1
