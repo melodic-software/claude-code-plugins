@@ -239,7 +239,8 @@ This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
   not held to the desk host's numbers. Where it checks the hook's deadline, it reads the time the
   hook reports from its own start and allows 3 s plus the whole-branch time the hook reports when
   its checks are stopped at once, the cost of starting and stopping them. Windows runs no
-  deadline, so a slower Windows host skips that check.
+  deadline and only the fragment checks, so on a slower Windows host the time the hook reports
+  must itself be within 3 s.
 - **A push that runs no check prints no warning.** A push from a dirty tree or on Windows runs
   no deadline and warns past 3 s.
 - **An override replaces it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
