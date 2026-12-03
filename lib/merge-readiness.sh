@@ -19,7 +19,7 @@ MG_T0=$SECONDS
 MG_VERIFY_WAIT_S=1800
 _mg_kill_tree() {
   local c
-  for c in $(pgrep -P "$1" 2>/dev/null); do _mg_kill_tree "$c"; done
+  for c in $(pgrep -P "$1" 2>/dev/null); do _mg_kill_tree "$c"; done # portability-ok: pgrep -P (parent PID) is procps and BSD alike, not grep -P
   kill -TERM "$1" 2>/dev/null
 }
 _mg_limited() {
