@@ -782,6 +782,8 @@ run_win "trailing 2>&1 after cp to ./x (allowed)" 'cp ./a ./x 2>&1' 0
 run_win "trailing >/dev/null after cp to C:/tmp (blocked)" 'cp a C:/tmp/x >/dev/null' 2
 run_win "trailing >/dev/null after cp to ./x (allowed)" 'cp a ./x >/dev/null' 0
 run_win "cp from C:/tmp with a trailing redirect (allowed)" 'cp C:/tmp/x ./y 2>/dev/null' 0
+run_win "one-operand cp from C:/tmp with a redirect (allowed)" '/usr/bin/cp C:/tmp/x >out' 0
+run_win "/usr/bin/cp to /c/tmp with a trailing 2>&1 (blocked)" '/usr/bin/cp ./a /c/tmp/x 2>&1' 2
 run_win "find -exec cp {} /c/tmp/ \\; (blocked)" 'find . -exec cp {} /c/tmp/ \;' 2
 run_win "find -exec cp {} ./out/ \\; (allowed)" 'find . -exec cp {} ./out/ \;' 0
 run_win "newline after cp to /c/tmp (blocked)" $'cp ./a /c/tmp/x\necho done' 2

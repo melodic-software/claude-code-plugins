@@ -281,6 +281,12 @@ segment_destination_operand_to() {
       fi
       case "$__dt_tok" in
         -exec | -execdir | -ok | -okdir) __dt_exec=1 ;;
+        */cp | */mv | */install | */cp.exe | */mv.exe | */install.exe)
+          __dt_npos=0
+          __dt_out=""
+          __dt_prev=""
+          continue
+          ;;
         *) ;;
       esac
       __dt_last="$__dt_tok"
