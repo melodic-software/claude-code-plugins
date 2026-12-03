@@ -631,11 +631,13 @@ class ViewPrRestFallbackTests(unittest.TestCase):
         if endpoint == "repos/owner/repo/pulls/7":
             return dict(self.REST_PULL)
         if endpoint.startswith("repos/owner/repo/actions/runs"):
-            return {
-                "workflow_runs": [
-                    {"check_suite_id": 11, "name": "ci", "event": "pull_request"}
-                ]
-            }
+            return [
+                {
+                    "workflow_runs": [
+                        {"check_suite_id": 11, "name": "ci", "event": "pull_request"}
+                    ]
+                }
+            ]
         if endpoint.endswith("/check-runs?per_page=100"):
             return [
                 {

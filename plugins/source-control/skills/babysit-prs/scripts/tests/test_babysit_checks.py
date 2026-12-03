@@ -1,12 +1,28 @@
 from __future__ import annotations
 
+import json
 import pathlib
+import shutil
 import sys
+import tempfile
 import unittest
+from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_checks as checks
+import babysit_gh as gh
+
+CORPUS = pathlib.Path(__file__).resolve().parents[6] / "lib/fixtures/gh-reads-checks"
+REPO = "melodic-software/claude-code-plugins"
+GH_BUCKET_CATEGORY = {
+    "pass": "success",
+    "skipping": "success",
+    "fail": "failing",
+    "cancel": "failing",
+    "pending": "pending",
+}
 
 
 def _run(**over: object) -> dict[str, object]:
@@ -15,44 +31,238 @@ def _run(**over: object) -> dict[str, object]:
     return base
 
 
-class CheckCategoryTests(unittest.TestCase):
-    def test_failure_states_are_terminal(self) -> None:
-        for state in ("FAILURE", "CANCELLED", "STALE", "TIMED_OUT", "ERROR"):
-            with self.subTest(state=state):
-                self.assertEqual(checks.check_category(state), "failing")
-
-    def test_success_and_neutral_states_pass(self) -> None:
-        for state in ("SUCCESS", "NEUTRAL", "SKIPPED"):
-            with self.subTest(state=state):
-                self.assertEqual(checks.check_category(state), "success")
-
-    def test_pending_and_empty_states_are_pending(self) -> None:
-        for state in ("IN_PROGRESS", "QUEUED", "", "SOMETHING_UNKNOWN"):
-            with self.subTest(state=state):
-                self.assertEqual(checks.check_category(state), "pending")
+def _classified(**fields: object) -> dict[str, Any]:
+    [check] = checks.classify_checks([fields])["checks"]
+    return check
 
 
-class NormalizeCheckTests(unittest.TestCase):
-    def test_status_context_uses_its_state_not_conclusion(self) -> None:
-        normalized = checks.normalize_check(
-            {"__typename": "StatusContext", "context": "gate", "state": "PENDING"}
+def replay_rollup(case: str, edit: str = "") -> list[dict[str, Any]]:
+    """`rest_check_rollup` over one recorded commit, `gh_json` serving its pages."""
+    folder = CORPUS / case
+
+    def pages(read: str) -> list[Any]:
+        answers = []
+        page = 1
+        while (folder / f"{read}-{page}.json").is_file():
+            edited = folder / f"{read}-{page}.edit-{edit}.json"
+            path = (
+                edited if edit and edited.is_file() else folder / f"{read}-{page}.json"
+            )
+            answers.append(json.loads(path.read_text(encoding="utf-8")))
+            page += 1
+        return answers
+
+    def gh_json(args: list[str], *_: Any) -> Any:
+        if args[-2:] != ["--paginate", "--slurp"]:
+            raise AssertionError(f"a read of one page only: {args}")
+        for marker, read in (
+            ("/actions/runs?", "runs"),
+            ("/check-runs?", "check-runs"),
+            ("/status?", "status"),
+        ):
+            if marker in args[1]:
+                return pages(read)
+        raise AssertionError(f"unexpected read: {args}")
+
+    sha = json.loads((folder / "status-1.json").read_text(encoding="utf-8"))["sha"]
+    with mock.patch.object(gh, "gh_json", side_effect=gh_json):
+        return gh.rest_check_rollup(REPO, sha)
+
+
+def _by_name(classified: dict[str, Any], name: str) -> list[tuple[str, str, str]]:
+    return sorted(
+        (check["workflow_name"], check["event"], check["category"])
+        for check in classified["checks"]
+        if check["name"] == name
+    )
+
+
+class RecordedCorpusTests(unittest.TestCase):
+    """Recorded GitHub answers (lib/fixtures/gh-reads-checks) through the REST rollup."""
+
+    def test_every_check_gets_the_category_of_gh_pr_checks_bucket(self) -> None:
+        for case in ("rerun", "pr-head"):
+            with self.subTest(case=case):
+                oracle = json.loads(
+                    (CORPUS / case / "gh-pr-checks.json").read_text(encoding="utf-8")
+                )
+                classified = checks.classify_checks(replay_rollup(case))
+                self.assertEqual(
+                    sorted(
+                        (c["name"], c["workflow_name"], c["event"], c["category"])
+                        for c in classified["checks"]
+                    ),
+                    sorted(
+                        (
+                            o["name"],
+                            o["workflow"],
+                            o["event"],
+                            GH_BUCKET_CATEGORY[o["bucket"]],
+                        )
+                        for o in oracle
+                    ),
+                )
+
+    def test_the_newest_runs_skip_stands_over_an_older_runs_later_cancellation(
+        self,
+    ) -> None:
+        classified = checks.classify_checks(replay_rollup("startup-failure"))
+        self.assertEqual(
+            _by_name(classified, "Mark Lanes"),
+            [("PR Require Checks", "pull_request", "success")],
         )
-        self.assertEqual(normalized["type"], "StatusContext")
-        self.assertEqual(normalized["name"], "gate")
-        self.assertEqual(normalized["effective_state"], "PENDING")
-        self.assertEqual(normalized["category"], "pending")
+        self.assertNotIn("Mark Lanes", classified["failing"])
+
+    def test_two_apps_posting_one_check_name_stay_two_checks(self) -> None:
+        classified = checks.classify_checks(
+            replay_rollup("startup-failure", "app-gitguardian")
+        )
+        self.assertEqual(
+            _by_name(classified, "CI Status"),
+            [
+                ("PR Require Checks", "pull_request", "failing"),
+                ("PR Require Checks", "pull_request", "failing"),
+            ],
+        )
+        self.assertEqual(classified["failing"].count("CI Status"), 2)
+
+    def test_a_check_run_past_the_first_100_workflow_runs_keeps_its_workflow(
+        self,
+    ) -> None:
+        classified = checks.classify_checks(replay_rollup("main-push-events"))
+        self.assertIn(
+            (
+                "PR Review Main #20779 e23f600f01ffbd5709917043f42fe64253e2dd6a",
+                "workflow_run",
+                "success",
+            ),
+            _by_name(classified, "Report Review Counts"),
+        )
+        self.assertEqual(
+            _by_name(classified, "Run Eval Subscription / Run Eval"),
+            [("PR Run Plugin Evals", "workflow_dispatch", "failing")],
+        )
+
+    def test_classify_checks_keeps_every_output_key_and_check_field(self) -> None:
+        classified = checks.classify_checks(replay_rollup("rerun"))
+        self.assertEqual(
+            set(classified),
+            {
+                "total",
+                "success",
+                "failing",
+                "pending",
+                "failing_identities",
+                "pending_identities",
+                "checks",
+            },
+        )
+        read_downstream = {
+            "name",
+            "id",
+            "type",
+            "category",
+            "effective_state",
+            "status",
+            "conclusion",
+            "state",
+            "details_url",
+            "target_url",
+            "workflow_name",
+            "event",
+            "created_at",
+        }
+        for check in classified["checks"]:
+            self.assertLessEqual(read_downstream, set(check), check["name"])
+        self.assertEqual(classified["total"], len(classified["checks"]))
+
+
+class JqProbeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        checks.jq_path.cache_clear()
+        self.addCleanup(checks.jq_path.cache_clear)
+
+    def test_without_jq_classification_raises_a_notice_naming_jq(self) -> None:
+        with (
+            mock.patch.object(checks.shutil, "which", return_value=None),
+            self.assertRaises(RuntimeError) as caught,
+        ):
+            checks.classify_checks([_run(name="ci", status="IN_PROGRESS")])
+        self.assertIn("jq", str(caught.exception))
+
+    def test_jq_is_looked_up_once_per_process(self) -> None:
+        with mock.patch.object(
+            checks.shutil, "which", return_value=shutil.which("jq")
+        ) as which:
+            checks.classify_checks([_run(name="a", conclusion="SUCCESS")])
+            checks.classify_checks([_run(name="b", conclusion="SUCCESS")])
+        self.assertEqual(which.call_count, 1)
+
+    def test_an_empty_rollup_needs_no_jq(self) -> None:
+        with mock.patch.object(checks.shutil, "which", return_value=None):
+            self.assertEqual(checks.classify_checks([])["total"], 0)
+
+    def _with_rule(self, program: str) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        rule = pathlib.Path(folder.name) / "check-rollup.jq"
+        rule.write_text(program, encoding="utf-8")
+        patcher = mock.patch.object(checks, "CHECK_ROLLUP_RULE", rule)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_failing_rule_raises_rather_than_reporting_pending(self) -> None:
+        self._with_rule('error("broken rule")')
+        with self.assertRaises(RuntimeError):
+            checks.classify_checks([_run(name="ci", conclusion="FAILURE")])
+
+    def test_a_bucket_outside_the_rules_vocabulary_raises(self) -> None:
+        self._with_rule('[{i: 0, bucket: "unknown"}]')
+        with self.assertRaises(RuntimeError):
+            checks.classify_checks([_run(name="ci", conclusion="FAILURE")])
+
+
+class CategoryTests(unittest.TestCase):
+    def test_each_state_maps_to_its_category(self) -> None:
+        cases = {
+            "failing": ("FAILURE", "CANCELLED", "STALE", "TIMED_OUT", "ERROR"),
+            "success": ("SUCCESS", "NEUTRAL", "SKIPPED"),
+        }
+        for category, states in cases.items():
+            for state in states:
+                with self.subTest(state=state):
+                    self.assertEqual(
+                        _classified(**_run(conclusion=state))["category"], category
+                    )
+        for status in ("IN_PROGRESS", "QUEUED", "SOMETHING_UNKNOWN"):
+            with self.subTest(status=status):
+                self.assertEqual(
+                    _classified(**_run(status=status))["category"], "pending"
+                )
+        self.assertEqual(_classified(**_run())["category"], "pending")
+
+    def test_status_context_uses_its_state_not_conclusion(self) -> None:
+        check = _classified(
+            __typename="StatusContext",
+            context="gate",
+            state="PENDING",
+            conclusion="SUCCESS",
+        )
+        self.assertEqual(check["type"], "StatusContext")
+        self.assertEqual(check["name"], "gate")
+        self.assertEqual(check["effective_state"], "PENDING")
+        self.assertEqual(check["category"], "pending")
 
     def test_check_run_prefers_conclusion_over_status(self) -> None:
-        normalized = checks.normalize_check(
-            {
-                "__typename": "CheckRun",
-                "name": "ci",
-                "status": "COMPLETED",
-                "conclusion": "FAILURE",
-            }
+        check = _classified(
+            __typename="CheckRun", name="ci", status="COMPLETED", conclusion="FAILURE"
         )
-        self.assertEqual(normalized["effective_state"], "FAILURE")
-        self.assertEqual(normalized["category"], "failing")
+        self.assertEqual(check["effective_state"], "FAILURE")
+        self.assertEqual(check["category"], "failing")
+
+    def test_a_conclusion_without_a_status_is_a_completed_run(self) -> None:
+        check = _classified(__typename="CheckRun", name="ci", conclusion="SUCCESS")
+        self.assertEqual(check["category"], "success")
 
 
 class DedupeIdentityTests(unittest.TestCase):
@@ -200,8 +410,7 @@ NOW_TS = "2026-07-10T00:00:00Z"
 THRESHOLD = 1800.0
 
 
-def _norm(**fields: object) -> dict[str, object]:
-    return checks.normalize_check(fields)
+_norm = _classified
 
 
 class NormalizeCreatedAtTests(unittest.TestCase):

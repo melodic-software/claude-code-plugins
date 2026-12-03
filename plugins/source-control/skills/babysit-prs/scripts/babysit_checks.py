@@ -1,51 +1,89 @@
 #!/usr/bin/env python3
-"""Status-check rollup classification: state enums, normalization, dedupe,
-durable identities, and the generic rollup classifier.
+"""Status-check rollup classification: normalization, durable identities, and
+the generic rollup classifier.
 
-The identity keying defined here is the single source both the snapshot engine
-and the guarded merge gate use, so a StatusContext can never hide -- or be
-hidden by -- a same-named CheckRun.
+Which result stands for each check, and its bucket, is decided by the shared
+check rollup rule (`lib/check-rollup.jq`, the same program the bash readers and
+the merge guard run), so babysit cannot drift from them. The identity keying
+defined here is the single source both the snapshot engine and the guarded
+merge gate use, so a StatusContext can never hide -- or be hidden by -- a
+same-named CheckRun.
 """
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
+import shutil
+import subprocess
+from pathlib import Path
 from typing import Any
 
 from babysit_util import (
+    DEFAULT_COMMAND_TIMEOUT_SECONDS,
     is_json_array,
     is_json_object,
     json_array,
     parse_timestamp,
 )
 
-CHECK_FAILURE_STATES = {
-    "ACTION_REQUIRED",
-    "CANCELLED",
-    "ERROR",
-    "FAILURE",
-    "STALE",
-    "STARTUP_FAILURE",
-    "TIMED_OUT",
-}
-CHECK_SUCCESS_STATES = {"NEUTRAL", "SKIPPED", "SUCCESS"}
-CHECK_PENDING_STATES = {
-    "EXPECTED",
-    "IN_PROGRESS",
-    "PENDING",
-    "QUEUED",
-    "REQUESTED",
-    "WAITING",
+CHECK_ROLLUP_RULE = Path(__file__).resolve().parents[3] / "lib" / "check-rollup.jq"
+BUCKET_CATEGORY = {
+    "pass": "success",
+    "skipping": "success",
+    "fail": "failing",
+    "cancel": "failing",
+    "pending": "pending",
 }
 
 
-def check_category(state: str) -> str:
-    if state in CHECK_FAILURE_STATES:
-        return "failing"
-    if state in CHECK_SUCCESS_STATES:
-        return "success"
-    return "pending"
+@functools.cache
+def jq_path() -> str | None:
+    return shutil.which("jq")
+
+
+def rollup_buckets(rows: list[dict[str, str]]) -> dict[int, str]:
+    """Run the check rollup rule over `rows`: the winning row indexes and their buckets.
+
+    Raises `RuntimeError` when jq is missing or the rule fails, so the caller
+    holds the PR rather than reading every check as pending.
+    """
+    jq = jq_path()
+    if jq is None:
+        raise RuntimeError(
+            "jq not found on PATH: babysit classifies status checks with jq "
+            f"({CHECK_ROLLUP_RULE.name}); install jq"
+        )
+    try:
+        proc = subprocess.run(
+            [jq, "-c", "-f", str(CHECK_ROLLUP_RULE)],
+            input=json.dumps(rows),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=DEFAULT_COMMAND_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"jq check rollup rule did not run: {exc}") from exc
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"jq check rollup rule failed (exit {proc.returncode}): {proc.stderr.strip()}"
+        )
+    try:
+        winners = json.loads(proc.stdout)
+        buckets = {int(w["i"]): str(w["bucket"]) for w in winners}
+    except (ValueError, TypeError, KeyError) as exc:
+        raise RuntimeError(f"jq check rollup rule answered unreadably: {exc}") from exc
+    if (
+        not all(0 <= i < len(rows) for i in buckets)
+        or not set(buckets.values()) <= BUCKET_CATEGORY.keys()
+    ):
+        raise RuntimeError(
+            f"jq check rollup rule answered out of range: {proc.stdout[:200]}"
+        )
+    return buckets
 
 
 def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
@@ -67,31 +105,45 @@ def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
     else:
         effective_state = context_state or conclusion or status
 
-    sort_key = str(
-        check.get("completedAt")
-        or check.get("startedAt")
-        or check.get("createdAt")
-        or ""
-    )
     # statusCheckRollup gives a CheckRun `startedAt` (no `createdAt`) and a StatusContext `createdAt`:
     # https://docs.github.com/en/graphql/reference/checks#checkrun
     created_at = str(check.get("startedAt") or check.get("createdAt") or "")
+    workflow_name = str(check.get("workflowName") or "")
+    event = str(check.get("event") or "")
+    check_id = str(check.get("databaseId") or "")
+
+    # "Providing conclusion will automatically set the status parameter to completed":
+    # https://docs.github.com/en/rest/checks/runs#create-a-check-run
+    row_status = status or ("COMPLETED" if conclusion else "")
+    row = {
+        "kind": "status" if typename == "StatusContext" else "run",
+        "name": name,
+        "workflow": workflow_name,
+        "event": event,
+        "app": str(check.get("app") or ""),
+        "id": check_id,
+        "status": row_status,
+        "conclusion": conclusion,
+        "state": context_state,
+        "started_at": str(check.get("startedAt") or ""),
+        "completed_at": str(check.get("completedAt") or ""),
+        "created_at": created_at,
+    }
 
     return {
         "name": name,
-        "id": str(check.get("databaseId") or ""),
+        "id": check_id,
         "type": typename,
-        "category": check_category(effective_state),
         "effective_state": effective_state,
         "status": status,
         "conclusion": conclusion,
         "state": context_state,
         "details_url": str(check.get("detailsUrl") or ""),
         "target_url": str(check.get("targetUrl") or ""),
-        "workflow_name": str(check.get("workflowName") or ""),
-        "event": str(check.get("event") or ""),
+        "workflow_name": workflow_name,
+        "event": event,
         "created_at": created_at,
-        "_sort_key": sort_key,
+        "_row": row,
     }
 
 
@@ -101,38 +153,6 @@ def summarized_state(checks: list[dict[str, Any]]) -> str:
         if category in categories:
             return category
     return "absent"
-
-
-def dedupe_latest_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep only the most recent run per (type, name, workflow_name, event).
-
-    GitHub's `statusCheckRollup` does not supersede an older `CheckRun` when a
-    same-named workflow re-runs (e.g. after a PR-metadata edit retriggers a
-    title check); both the stale and current run remain in the rollup. Ordering
-    by ISO-8601 completedAt/startedAt/createdAt (falls back to list order when
-    a timestamp is missing) and keeping the latest per key avoids a superseded
-    failure permanently blocking the gate.
-    `workflow_name` is in the key because two independent workflows can expose
-    the same job/check name (e.g. both have a `test` job); `event` is because
-    one workflow can run on both `push` and `pull_request` for the same commit.
-    Without either, a later success from one run could hide an earlier failure
-    from the other. A true rerun of the same check keeps both, so it still
-    collapses correctly. The event is known only on the REST rollup
-    (`gh pr view --json statusCheckRollup` does not export it); elsewhere it is
-    empty and the key falls back to the workflow name. StatusContext entries
-    are never merged with same-named CheckRun entries -- the two typenames
-    carry distinct signals.
-    """
-    latest: dict[tuple[str, str, str, str], dict[str, Any]] = {}
-    for index, check in enumerate(checks):
-        key = (check["type"], check["name"], check["workflow_name"], check["event"])
-        candidate = (check["_sort_key"], index)
-        existing = latest.get(key)
-        if existing is None or candidate >= (existing["_sort_key"], existing["_order"]):
-            enriched = dict(check)
-            enriched["_order"] = index
-            latest[key] = enriched
-    return [latest[key] for key in sorted(latest, key=lambda k: latest[k]["_order"])]
 
 
 _IDENTITY_FIELDS = ("type", "name", "workflow_name")
@@ -186,15 +206,26 @@ def classify_checks(status_rollup: Any) -> dict[str, Any]:
     """Classify a status-check rollup into failing/pending/success buckets.
 
     Generic: any review-gate interpretation of specific contexts is layered on
-    top by the review-trigger module, never baked in here.
+    top by the review-trigger module, never baked in here. The rollup rule
+    keeps one result per check (a re-run supersedes the run it repeats) and
+    buckets it; `gh pr view --json statusCheckRollup` exports no event or app,
+    so on that rollup the key narrows to the workflow name. Raises
+    `RuntimeError` when the rule cannot run.
     """
-    checks = dedupe_latest_checks(
-        [
-            normalize_check(check)
-            for check in json_array(status_rollup)
-            if is_json_object(check)
-        ]
+    normalized = [
+        normalize_check(check)
+        for check in json_array(status_rollup)
+        if is_json_object(check)
+    ]
+    buckets = (
+        rollup_buckets([check.pop("_row") for check in normalized])
+        if normalized
+        else {}
     )
+    checks = [
+        {**normalized[i], "category": BUCKET_CATEGORY[bucket]}
+        for i, bucket in sorted(buckets.items())
+    ]
     failing_checks = [check for check in checks if check["category"] == "failing"]
     pending_checks = [check for check in checks if check["category"] == "pending"]
 
