@@ -128,7 +128,7 @@ Code and read no toggle.
    the manifest default `false`): unless it is `true`, the batch row silently skips an edit to a
    file the repository gitignores, so a user asking why `.work/scratch.sh` was not formatted
    gets this answer. `${user_config.bash_format_end_of_turn}` (unexpanded or empty means the
-   shipped default `false`), as INFO: on, the Stop row runs the `lint` entry over the uncommitted
+   shipped default `false`), as INFO: on, the Stop row runs `git-hooks/lint.sh` over the uncommitted
    changes once per turn; off, only the batch format and the git pre-commit entries run.
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
@@ -150,11 +150,11 @@ Code and read no toggle.
    (`hook::gitignored_out_of_scope` in `${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`). Report the item 6
    value beside this.
 10. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
-    from the repository. It lists `format` and `lint`. Each line is `<state>\t<entry>[\t<detail>]`:
+    from the repository. It lists `format`, and a still-installed copy of the retired `lint` entry as `superseded`. Each line is `<state>\t<entry>[\t<detail>]`:
     `ok` is PASS, `declined` is INFO (this clone said no; silent at session start), and `missing`,
     `stale`, `modified` or `superseded` is a FAIL whose remediation is `apply install-git-hooks`; a
     `superseded` detail lists what an install under an earlier plugin or entry name left (the single
-    entry these two replaced), which that action removes on the user's yes. A
+    entry `format` replaced, or the retired `lint` entry), which that action removes on the user's yes. A
     `tool\t<tool>\tmissing` line means the installed entry cannot run here: list every such tool (the
     entry's resolved tool) with its install method from the
     `${CLAUDE_PLUGIN_ROOT}/prerequisites.json` (Read that path), so a lane or cloud setup script can
@@ -174,12 +174,12 @@ Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `bash-format`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step
-10, and the entries `format` and `lint`.
+10, and the entry `format`.
 
 The `format` entry rewrites: at commit it formats the staged shell scripts the shfmt adapter
 governs and stages the result, so tell the user that a commit can change the files it contains,
-and that a partly staged governed script is refused untouched. The `lint` entry only reports
-findings on the lines the commit adds. A decline of the earlier single entry carries to both.
+and that a partly staged governed script is refused untouched. ShellCheck no longer runs at
+commit (CI runs it); a still-wired copy of the retired `lint` entry becomes a stub that exits 0. A decline of the earlier single entry carries to `format`.
 `verify` no longer lists a copy of the retired `lint-full` entry; the README's "Git hook
 entries" names the files to remove, which you remove with your edit tools on the user's yes.
 

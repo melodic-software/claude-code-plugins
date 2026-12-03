@@ -27,13 +27,7 @@ lr_skip_keeps bash-format-remote-format b.sh $'#!/usr/bin/env bash\nif true; the
 printf '#!/usr/bin/env bash\ncd /tmp\necho finished\n' >"$REPO/c.sh"
 git -C "$REPO" add c.sh
 lr_commit lint
-lr_expect_block "lint: an added line with a shellcheck warning blocks" bash-format-remote-lint 'c.sh:2: .*SC2164'
-lr_skip pre-commit bash-format-remote-lint commit
-
-printf '#!/usr/bin/env bash\necho clean\n' >"$REPO/d.sh"
-git -C "$REPO" add d.sh
-lr_commit clean
-lr_expect_pass "a clean formatted script passes both entries"
+lr_expect_pass "an added line with a shellcheck warning does not block: ShellCheck runs in CI"
 
 {
   printf '#!/usr/bin/env bash\n'

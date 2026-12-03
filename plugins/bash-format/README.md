@@ -84,21 +84,20 @@ The plugin ships no rules of its own.
 
 ## Git hook entries
 
-The plugin ships two pre-commit git-hook entries (`git-hooks/entries.json`), and one check that
-is not an entry:
+The plugin ships one pre-commit git-hook entry (`git-hooks/entries.json`), and two checks that
+are not entries:
 
 - `format` rewrites. At commit it refuses a partly staged shell script the shfmt adapter governs,
   untouched; runs shfmt over the staged `.sh` and `.bash` files it governs; and re-stages what
   changed.
-- `lint` reports. It runs ShellCheck at its default severity (`style` and above, as CI does) unless
-  `shellcheck_severity` is set (see Configuration), over the staged shell files, and blocks the
-  commit only on a finding on a line the commit adds,
-  printed as `<path>:<line>: <message>`. A partly staged or deleted script is linted as staged, from
-  the index. A ShellCheck that exits non-zero with no such line fails the commit and shows its
-  output. Identical staged scripts are linted once when nothing path-dependent can differ. A script
-  over 2,000 lines, counting the files ShellCheck follows from its `source` lines and
+- `git-hooks/lint.sh` reports, in the opt-in end-of-turn row and in manual runs; ShellCheck at
+  commit is left to each repository's CI, since the pre-commit job took 5.3 to 6.4 s, over the
+  check-placement convention's 3 s hook budget. It runs ShellCheck at its default severity
+  (`style` and above, as CI does) unless `shellcheck_severity` is set (see Configuration), and
+  fails only on a finding on an added line, printed as `<path>:<line>: <message>`. A script over
+  2,000 lines, counting the files ShellCheck follows from its `source` lines and
   `# shellcheck source=` directives, is linted with `--extended-analysis=false`, on ShellCheck 0.10
-  or later, which keeps the commit fast and leaves its dataflow checks to `lint-full`.
+  or later, leaving its dataflow checks to `lint-full`.
 - `git-hooks/lint-full.sh` reports, in `/source-control:pull-request`'s pre-PR check and in
   this marketplace's CI (its Lint Shell job), since it is over the 3 s push budget (11.8 s on a
   44-file change). `lint-full.sh --base <default branch>` runs ShellCheck with dataflow analysis
@@ -113,19 +112,22 @@ hooks), a `bash-format-lint-full` job in `lefthook.yml` or `lefthook-local.yml`,
 `.husky/pre-push` line that runs `lint-full.sh`, and `.githooks/bash-format/lint-full.sh`
 (shared). A lefthook remote drops the job on its next fetch.
 
-They reach every author, not only Claude, once
-`/bash-format:setup apply install-git-hooks [scope=local|shared]` registers them with the
+The `format` entry reaches every author, not only Claude, once
+`/bash-format:setup apply install-git-hooks [scope=local|shared]` registers it with the
 repository's hook manager (lefthook, husky or plain git hooks). Local scope stays in this clone;
 shared scope commits the copies under `.githooks/bash-format/`. `/bash-format:setup check` reports
-drift, including a copy of the earlier single `shell-check` entry, which that action retires; a
-decline of `shell-check` carries to both.
+drift, including a copy of the earlier single `shell-check` entry or of the retired pre-commit
+`lint` entry, which that action retires (a still-wired `lint` copy becomes a stub that exits 0); a
+decline of `shell-check` carries to `format`. A lefthook remote drops the `bash-format-remote-lint`
+job on its next fetch; a `lefthook-local.yml` that skipped `bash-format-remote-format` inside the
+`bash-format-remote` group must skip it at the top level instead.
 
 When an adapter's tool is missing, an agent's commit fails with the install route; a person's
 commit gets a one-line notice and goes through. `git -c checks.skipmissing=<tool> commit ...` skips
 the entry while the tool is absent. The placement rules are the check-placement convention in the
 marketplace repository.
 
-An opt-in Stop row (`bash_format_end_of_turn`) runs the `lint` entry over the uncommitted changes
+An opt-in Stop row (`bash_format_end_of_turn`) runs `git-hooks/lint.sh` over the uncommitted changes
 at the end of a turn and hands findings back to Claude once per turn.
 
 ## Requirements
@@ -142,7 +144,7 @@ at the end of a turn and hands findings back to Claude once per turn.
 - **jq** on `PATH`. Reads the file paths from the `PostToolBatch` payload and the syntax tree for
   the subscript guard. Absent: the batch row does nothing, the `format` entry skips its rewrite,
   and the SessionStart probe reports it. [Install jq](https://jqlang.org/download/).
-- **ShellCheck** on `PATH` for the `lint` entry.
+- **ShellCheck** on `PATH` for `git-hooks/lint.sh` and `lint-full.sh`.
 - **shfmt** on `PATH` for formatting (and an `.editorconfig` section naming shell files in your
   repo to opt in). Without the opt-in, shfmt is never needed. The repo chose not to format.
 
@@ -193,7 +195,7 @@ ShellCheck reads one rc file and has no include, so any repository `.shellcheckr
 whole. Suppress a single finding with a `# shellcheck disable=` directive. With no such checkout or file, ShellCheck's own defaults apply.
 
 ShellCheck's rc file cannot set a minimum severity, so the repository sets it in
-`docs/conventions/bash-format.yaml`, read by the `lint` entry, `lint-full.sh` and the end-of-turn
+`docs/conventions/bash-format.yaml`, read by `lint.sh`, `lint-full.sh` and the end-of-turn
 run:
 
 ```yaml
@@ -214,7 +216,7 @@ Three `userConfig` options tune the hooks themselves:
 |--------|---------|--------|
 | `bash_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
 | `bash_format_lint_gitignored` | `false` | Set `true` to format files the repository gitignores; by default the batch row skips them. |
-| `bash_format_end_of_turn` | `false` | Set `true` to run the pre-commit `lint` entry over the uncommitted changes when a turn ends; findings go back to Claude once per turn so they are fixed before it stops. Nothing is rewritten. |
+| `bash_format_end_of_turn` | `false` | Set `true` to run `git-hooks/lint.sh` over the uncommitted changes when a turn ends; findings go back to Claude once per turn so they are fixed before it stops. Nothing is rewritten. |
 
 Set them interactively with `/plugin configure bash-format@<marketplace>`, or headless on the
 install command:
@@ -234,7 +236,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `bash_format_enabled` | boolean | `true` | After each batch of tool calls, run shfmt over the shell scripts it wrote, where the repository's .editorconfig opts in |
 | `bash_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten or linted, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
-| `bash_format_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit lint entry over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
+| `bash_format_end_of_turn` | boolean | `false` | At the end of each turn, run the lint script over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
 
 ### How to set these
 

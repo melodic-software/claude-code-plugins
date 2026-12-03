@@ -252,7 +252,7 @@ expect "the record's file stays as written" "$TABBED" "$(cat "$REPO/a.sh")"
 new_repo
 INSTALL="$PLUGIN/lib/git-hooks/install.mjs"
 status="$(node "$INSTALL" copy --scope local --repo "$REPO")"
-expect "the vendored installer installs every entry" '[{"entry":"format","status":"installed"},{"entry":"lint","status":"installed"}]' "$status"
+expect "the vendored installer installs only the format entry: ShellCheck runs in CI" '[{"entry":"format","status":"installed"}]' "$status"
 expect "the installed format copy carries the stamp on line 2" yes \
   "$(grep -qE '^# bash-format format sha256:[0-9a-f]{64}$' < <(sed -n 2p "$REPO/.git/hooks/bash-format/format.sh") && echo yes)"
 expect "the format entry's helpers are installed beside it" yes \
@@ -265,13 +265,26 @@ expect "the commit holds the formatted bytes" "$SPACED" "$(git -C "$REPO" show H
 expect "the work tree matches the commit" "" "$(git -C "$REPO" status --porcelain)"
 printf '%s\necho "$undefined_var"\n' "$SPACED" >"$REPO/a.sh"
 git -C "$REPO" add a.sh
-err="$(git -C "$REPO" commit -q -m finding 2>&1)"
-expect "git commit fails on a finding on an added line" "1" "$?"
-expect "the commit failure names the line" "a.sh:5: warning: undefined_var is referenced but not assigned. [SC2154]" "$(printf '%s\n' "$err" | head -1)"
-expect "verify reports every entry ok after the install" "ok	format
-ok	lint" "$(node "$INSTALL" verify --repo "$REPO")"
+git -C "$REPO" commit -q -m finding >/dev/null 2>&1
+expect "git commit passes a ShellCheck finding on an added line: ShellCheck runs in CI" "0" "$?"
+expect "verify reports every entry ok after the install" "ok	format" "$(node "$INSTALL" verify --repo "$REPO")"
 printf '# edited\n' >>"$REPO/.git/hooks/bash-format/shfmt-rewrite.sh"
 expect "verify reports a locally edited helper as modified" "modified	format" "$(node "$INSTALL" verify --repo "$REPO" | head -1 | cut -f1,2)"
+
+new_repo
+OLD="$WORK/bash-format-with-lint"
+cp -R "$PLUGIN" "$OLD"
+jq '.entries = [.entries[] | select(.name != "lint")] + [{name: "lint", event: "pre-commit", script: "lint.sh", tools: ["shellcheck"], rewrites: false, resolved: true, assets: ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]}] | del(.retiredEntries)' \
+  "$PLUGIN/git-hooks/entries.json" >"$OLD/git-hooks/entries.json"
+node "$OLD/lib/git-hooks/install.mjs" copy --scope local --repo "$REPO" >/dev/null
+expect "verify reports a lint copy installed before its retirement as superseded" yes \
+  "$(grep -q $'^superseded\tlint\t' <<<"$(node "$INSTALL" verify --repo "$REPO")" && echo yes)"
+expect "copy retires the installed lint copy and its marker" "retired|no|no" \
+  "$(node "$INSTALL" copy --scope local --repo "$REPO" | jq -r '.[] | select(.entry == "lint").status')|$([[ -e "$REPO/.git/hooks/bash-format/lint.sh" ]] && echo yes || echo no)|$([[ -e "$REPO/.git/hooks/pre-commit.d/bash-format.lint" ]] && echo yes || echo no)"
+printf '%s\necho "$undefined_var"\n' "$SPACED" >"$REPO/a.sh"
+git -C "$REPO" add a.sh
+git -C "$REPO" commit -q -m after-retire >/dev/null 2>&1
+expect "after copy, a ShellCheck finding no longer blocks the commit" "0" "$?"
 
 new_repo
 mkdir -p "$REPO/.git/hooks/bash-format"
@@ -280,8 +293,7 @@ expect "verify reports an earlier shell-check copy as superseded" yes \
   "$(grep -q '^superseded' <<<"$(node "$INSTALL" verify --repo "$REPO")" && echo yes)"
 new_repo
 git -C "$REPO" config checks.bash-format.shell-check.declined true
-expect "a decline of shell-check carries to format and lint" "declined	format
-declined	lint" "$(node "$INSTALL" verify --repo "$REPO" | cut -f1,2)"
+expect "a decline of shell-check carries to format" "declined	format" "$(node "$INSTALL" verify --repo "$REPO" | cut -f1,2)"
 
 echo "format: $PASS passed, $FAIL failed"
 ((FAIL == 0))

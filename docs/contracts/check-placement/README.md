@@ -555,6 +555,7 @@ copies of `hook-utils.sh`), 45 files (`5fdcd660b4`, 24 `.mjs`, 12 workflows); 28
 | guardrails `pre-push-content` | pre-push | 0.54 s (3 files); 0.67 s (32 files) | `8da0aa01d2`; `81495b571d` | Windows, Git Bash | 2026-11-21 |
 | guardrails `pre-commit-content` and `pre-push-content`, files streamed from `git cat-file --batch` with no stream temp file (before; after) | pre-commit; pre-push | 9.98 s; 1.89 s (pre-commit), 10.41 s; 1.87 s (pre-push), p50 of 5; 1 file 0.94-1.10 s either way | 86 files | Windows, Git Bash (`git 2.56.0.windows.4`) | 2026-11-29 |
 | guardrails `reference-verify` | pre-PR check (moved from pre-push) | 43.6-66.8 s (3 files); 47.5 s (32 files) | `8da0aa01d2`; `81495b571d` | Windows, Git Bash | 2026-11-21 |
+| bash-format `lint` (remote job `bash-format-remote-lint`) | CI only (moved from pre-commit) | 5.3-6.4 s | one staged change, host 59-91% CPU busy | Windows, Git Bash | 2026-12-02 |
 
 On Linux WSL2, `reference-verify` took 1.25 s on the 28-file sample and 10.6 s on 44 files,
 and `lint-full` 11.8 s on 44 files, both over the 3 s push budget, so both run in CI and the pre-PR
@@ -572,4 +573,6 @@ of two scripts: 12.5 s for the 6,383-line `lib/hook-utils.test.sh` and 11.3 s fo
 parallel lanes and turns dataflow analysis off above 2,000 lines, the size the ShellCheck manual
 names for it; 3.0 s. Those scripts' dataflow checks (SC2218, SC2319, SC2320 and SC2324) move to the
 `lint-full` check, which lints each changed script over 2,000 lines with full analysis in
-11.8 s on that sample, in the pre-PR check.
+11.8 s on that sample, in the pre-PR check. On native Windows the `lint` entry still took 5.3-6.4 s
+after that, so it left the hook: each consumer's CI runs ShellCheck over its scripts, and the
+`format` entry is bash-format's only commit-time job.

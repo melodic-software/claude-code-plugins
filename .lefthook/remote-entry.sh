@@ -8,7 +8,6 @@ rc=$?
 group=
 case "$job" in
   guardrails-remote-pre-commit-content | guardrails-remote-pre-push-content) exit "$rc" ;;
-  bash-format-remote-format | bash-format-remote-lint) group=bash-format-remote ;;
   javascript-format-remote-format | javascript-format-remote-lint) group=javascript-format-remote ;;
   python-format-remote-format | python-format-remote-lint) group=python-format-remote ;;
   *) ;;

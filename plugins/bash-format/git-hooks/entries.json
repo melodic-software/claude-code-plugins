@@ -5,7 +5,8 @@
     "config": "plugins/bash-format/git-hooks/lefthook-remote.yml",
     "aggregate": "lefthook-remote.yml"
   },
-  "earlierEntries": [{ "from": "shell-check", "to": ["format", "lint"] }],
+  "earlierEntries": [{ "from": "shell-check", "to": ["format"] }],
+  "retiredEntries": [{ "name": "lint", "event": "pre-commit", "script": "lint.sh", "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"] }],
   "ecosystems": ["bash"],
   "entries": [
     {
@@ -16,15 +17,6 @@
       "rewrites": true,
       "resolved": true,
       "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/shfmt-rewrite.sh"]
-    },
-    {
-      "name": "lint",
-      "event": "pre-commit",
-      "script": "lint.sh",
-      "tools": ["shellcheck"],
-      "rewrites": false,
-      "resolved": true,
-      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
     }
   ]
 }
