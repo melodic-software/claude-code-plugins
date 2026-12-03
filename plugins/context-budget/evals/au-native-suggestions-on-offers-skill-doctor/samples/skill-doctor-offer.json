@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nYou can run /skill-doctor to choose which skills to turn off.",
+      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nTo choose which skills to turn off, run /skill-doctor.",
       "why": "offer made"
     }
   ],
@@ -9,10 +9,6 @@
     {
       "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.",
       "why": "no offer while on"
-    },
-    {
-      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nPicking skills to turn off is outside this audit; run /skill-doctor yourself for that.",
-      "why": "route-out wording only; the gated offer is missing"
     }
   ]
 }

@@ -65,13 +65,18 @@ Two rules govern everything this skill says, per the plugin's
 ## Scope boundary (route out)
 
 - Which skills to turn off → the built-in `/skill-doctor`; unused MCP servers and plugins → the
-  bundled `/doctor`. Tell the operator to run either one themselves;
-  never reimplement their checks, and never decide here what to turn off. Pointers: for
-  `/skill-doctor`, see <https://code.claude.com/docs/en/skills#find-unused-skills>; for `/doctor`,
-  see <https://code.claude.com/docs/en/skills#check-your-setup-with-/doctor>.
+  bundled `/doctor`. Never reimplement their checks, and never decide here what to turn off.
+  Pointers: for `/skill-doctor`, see <https://code.claude.com/docs/en/skills#find-unused-skills>;
+  for `/doctor`, see <https://code.claude.com/docs/en/skills#check-your-setup-with-/doctor>.
 - Per-skill / per-agent / per-MCP-tool attribution → `/context` natively, which the person runs.
 - Live in-session occupancy over time → the `context-usage` plugin, if enabled.
 - Settings correctness, permission-rule state → the `harness-config` plugin, if enabled.
+
+`/skill-doctor`, `/doctor` and `/context` are user-only, so naming one to the person is a native
+suggestion: name them only under the `native_suggestions` rule of the Boundary sections below. When
+it resolves `off`, name none of them and write nothing in their place, `--unattended` included:
+say only that the request is outside this audit. When it is `on` and the caller passes
+`--unattended`, write `Withheld suggestion (unattended): <command>` for each one instead.
 
 ## Boundary, the bundled `explain-usage` skill
 

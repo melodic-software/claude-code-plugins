@@ -3,6 +3,22 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.1.2] - 2026-12-03
+
+### Changed
+
+- The secret guard on Write, Edit and NotebookEdit no longer starts grep for content that holds none of the fixed text every secret pattern needs (`AKIA`, `ghp_`, `-----BEGIN` and the rest, listed beside each pattern in `lib/secret-detection/secret-patterns.sh`), and decides such content before its path checks. A clean edit skips the grep process and, for a file in the project under a temp directory with a short Windows name, two `cygpath` processes; on one Windows host the row's p50 on a clean Write or Edit drops by about a fifth. Content holding any of that text, or longer than 32,768 characters, is scanned by grep as before. The git hooks and the Bash guard that share the library skip grep the same way. Every verdict is unchanged; `hooks/write-row-parity.test.sh` pins the Write, Edit and NotebookEdit rows' decisions and messages on 180 payloads (#20557).
+
+## [6.1.1] - 2026-12-03
+
+### Changed
+
+- Shared `check-rollup.jq` synced where this plugin carries it ([#20802](https://github.com/melodic-software/claude-code-plugins/pull/20802)); no other change to this plugin.
+
+### Fixed
+
+- The git guards (block-dangerous-git, block-no-verify, block-noncanonical-commit, block-convention-violation) now recognize git behind a variable (`$G push --force`, `"${G}" ...`), a command substitution or backticks (`"$(which git)" ...`), a path to the binary (`/usr/bin/git`, `git.exe`, `git.cmd`) and a wrapper, and give each the verdict plain `git` gets. A variable bound to a literal earlier in the command is split into its words when they add only wrappers and global options (`G="git -C /repo"; $G push ...` is judged in `/repo`); any other expansion at the command position, unless a later word is git, is judged as git only by block-dangerous-git and block-no-verify, so the commit-message and cross-domain checks never prompt on a command that may not be git. An expansion that also hides the subcommand (`$(echo git push --force)`) is still not read. No verdict is loosened.
+
 ## [6.1.0] - 2026-12-03
 
 ### Added
