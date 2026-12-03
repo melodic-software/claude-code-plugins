@@ -3807,14 +3807,24 @@ const BOT_RERUN = { run_attempt: 2, triggering_actor: ACTIONS_BOT };
 const CHAIN_RECONCILER_ID = 39320000005;
 const chainRecordName = (runId) => `reconcile-rerun-${runId}-2-${RECONCILER_HEAD}`;
 
+const captured = (name, overrides = {}) => ({ ...fixture(name), ...overrides });
+const capturedRecord = ({ name, runId, createdAt }) => {
+  const body = fixture("api-artifacts-rerun-ci-status.json");
+  return {
+    ...body,
+    artifacts: body.artifacts.map((artifact) => ({ ...artifact, name, created_at: createdAt, workflow_run: { ...artifact.workflow_run, id: runId, head_sha: RECONCILER_HEAD } })),
+  };
+};
+const capturedReconciler = (overrides) => captured("api-run-reconciler-schedule.json", { id: RECONCILER_RUN_ID, head_sha: RECONCILER_HEAD, ...overrides });
+const dispatchStart = { id: DISPATCH_RUN_ID, head_sha: RECONCILER_HEAD, run_started_at: "2026-10-19T18:50:00Z" };
+const botReconciler = capturedReconciler({ run_started_at: "2026-10-19T19:04:10Z", ...BOT_RERUN });
+
 function chainRoutes({ recorder, recordAt, reconcilerAt, id = CHAIN_RECONCILER_ID, record = true, reconciler = {} }) {
   const name = chainRecordName(recorder.id);
   return {
     [`GET /repos/${REPOSITORY}/actions/runs/${recorder.id}/attempts/2`]: recorder,
-    [artifactsByName(name)]: record
-      ? listing(rerunRecord({ id: 11800000000 + (id % 100), name, created_at: recordAt, workflow_run: { id, repository_id: 1, head_repository_id: 1, head_branch: "main", head_sha: RECONCILER_HEAD } }))
-      : listing(),
-    [`GET /repos/${REPOSITORY}/actions/runs/${id}`]: reconcilerRun({ id, run_started_at: reconcilerAt, ...reconciler }),
+    [artifactsByName(name)]: record ? capturedRecord({ name, runId: id, createdAt: recordAt }) : listing(),
+    [`GET /repos/${REPOSITORY}/actions/runs/${id}`]: capturedReconciler({ id, run_started_at: reconcilerAt, ...reconciler }),
   };
 }
 
@@ -3822,7 +3832,18 @@ const chainKinds = [
   {
     kind: "rerun-ci-status",
     routes: (chain) =>
-      ciStatusRoutes({ dispatch: BOT_RERUN, extra: chainRoutes({ recorder: dispatchRun(BOT_RERUN), recordAt: "2026-10-19T18:49:30Z", reconcilerAt: "2026-10-19T18:49:00Z", ...chain }) }),
+      ciStatusRoutes({
+        artifacts: capturedRecord({ name: ciStatusRecord(3), runId: DISPATCH_RUN_ID, createdAt: "2026-10-19T19:00:30Z" }),
+        extra: {
+          [dispatchRoute]: captured("api-run-dispatch-feedback-bot-rerun.json", dispatchStart),
+          ...chainRoutes({
+            recorder: captured("api-run-dispatch-feedback-bot-rerun-attempt-2.json", dispatchStart),
+            recordAt: "2026-10-19T18:49:30Z",
+            reconcilerAt: "2026-10-19T18:49:00Z",
+            ...chain,
+          }),
+        },
+      }),
     check: (github, sleep) => ciStatusRerun({ github, sleep }),
     refused: STOPPED("untrusted-actor"),
     recorderId: DISPATCH_RUN_ID,
@@ -3831,7 +3852,13 @@ const chainKinds = [
   {
     kind: "reconcile-rerun",
     routes: (chain) =>
-      rerunRoutes({ reconciler: BOT_RERUN, extra: chainRoutes({ recorder: reconcilerRun(BOT_RERUN), recordAt: "2026-10-19T19:04:00Z", reconcilerAt: "2026-10-19T19:03:30Z", ...chain }) }),
+      rerunRoutes({
+        artifacts: capturedRecord({ name: RERUN_RECORD, runId: RECONCILER_RUN_ID, createdAt: "2026-10-19T19:04:40Z" }),
+        extra: {
+          [reconcilerRoute]: botReconciler,
+          ...chainRoutes({ recorder: botReconciler, recordAt: "2026-10-19T19:04:00Z", reconcilerAt: "2026-10-19T19:03:30Z", ...chain }),
+        },
+      }),
     check: (github, sleep) => reconcilerRerun({ github, sleep }),
     refused: STOPPED("untrusted-rerunner"),
     recorderId: RECONCILER_RUN_ID,
@@ -3876,7 +3903,7 @@ for (const { kind, routes, check, refused, recorderId, recorderRoute } of chainK
 }
 
 test("chained re-run: the chain stops after one hop, so a reconciler run re-run by github-actions[bot] does not vouch through a second record", async () => {
-  const chainReconciler = reconcilerRun({ id: CHAIN_RECONCILER_ID, run_started_at: "2026-10-19T18:49:00Z", ...BOT_RERUN });
+  const chainReconciler = capturedReconciler({ id: CHAIN_RECONCILER_ID, run_started_at: "2026-10-19T18:49:00Z", ...BOT_RERUN });
   const secondHop = chainRoutes({ recorder: chainReconciler, recordAt: "2026-10-19T18:48:30Z", reconcilerAt: "2026-10-19T18:48:00Z", id: 39320000006 });
   const github = fakeGitHub({ ...chainKinds[0].routes({ reconciler: BOT_RERUN }), ...secondHop });
   assert.deepEqual(await ciStatusRerun({ github, sleep: fakeSleep() }), STOPPED("untrusted-actor"));
