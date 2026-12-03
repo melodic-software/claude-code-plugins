@@ -119,8 +119,8 @@ assert_eq "edit app-gitguardian: two apps posting one check name stay two checks
   '{"kind":"run","name":"CI Status","workflow":"PR Require Checks","event":"pull_request","app":"gitguardian","id":"143588516759","bucket":"fail"}
 {"kind":"run","name":"CI Status","workflow":"PR Require Checks","event":"pull_request","app":"github-actions","id":"143587769908","bucket":"cancel"}' \
   "$(line_for 'CI Status')"
-EDIT=status-in_progress-completed_at-null run commit-checks "$REPO" "$sf_sha"
-assert_eq "edit status-in_progress-completed_at-null: a re-run in progress stands over older completed failures" \
+EDIT=status-in_progress-conclusion-completed_at-null run commit-checks "$REPO" "$sf_sha"
+assert_eq "edit status-in_progress-conclusion-completed_at-null: a re-run in progress stands over older completed failures" \
   '{"kind":"run","name":"CI Status","workflow":"PR Require Checks","event":"pull_request","app":"github-actions","id":"143588516759","bucket":"pending"}' \
   "$(line_for 'CI Status')"
 

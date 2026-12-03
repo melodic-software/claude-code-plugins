@@ -42,7 +42,7 @@ serves it in place of the recorded page.
 | `rerun/check-runs-1.edit-conclusion-null.json` | check run 143910097588 (`CI Status`): `conclusion` null |
 | `rerun/status-1.edit-context-pr-verify-state-failure.json` | status 60504712911: `context` `pr-verify` (a second status for that context), `state` `failure` |
 | `startup-failure/check-runs-1.edit-app-gitguardian.json` | check run 143588516759 (`CI Status`): `app` the GitGuardian app |
-| `startup-failure/check-runs-1.edit-status-in_progress-completed_at-null.json` | check run 143588516759 (`CI Status`): `status` `in_progress`, `completed_at` null |
+| `startup-failure/check-runs-1.edit-status-in_progress-conclusion-completed_at-null.json` | check run 143588516759 (`CI Status`): `status` `in_progress`, `conclusion` and `completed_at` null, as a run still in progress reads |
 
 ## Queue
 
