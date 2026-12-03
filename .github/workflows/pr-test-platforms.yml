@@ -51,6 +51,69 @@ jobs:
         with:
           tokens: github-token
 
+  check-hook-budget-windows:
+    name: Check Hook Budget Windows
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Decide whether the git-hook time budget applies
+        id: hook_budget_scope
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo applies=true >>"$GITHUB_OUTPUT"
+          elif ! scripts/check-git-hook-time-budget.sh --base "origin/$BASE_REF" --scope-only >>"$GITHUB_OUTPUT"; then
+            echo applies=true >>"$GITHUB_OUTPUT"
+          fi
+      - name: Set up Python
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - name: Install pinned shfmt
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        uses: $/.github/actions/setup-pinned-shfmt
+      - name: Install the hook tools the Windows image lacks
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        timeout-minutes: 5
+        run: |
+          py="$(dirname "$(command -v python)")"
+          [ -e "$py/python3.exe" ] || cp "$py/python.exe" "$py/python3.exe"
+          mapfile -t pins < <(sed -n 's/^\(\(ruff\|pygments\)==[^ ]*\).*/\1/p' .github/requirements-ci.txt)
+          python -m pip install --disable-pip-version-check "${pins[@]}" typos==1.52.2 shellcheck-py==0.11.0.1
+          GOBIN="$RUNNER_TEMP/gobin" go install golang.org/x/tools/cmd/goimports@v0.52.0
+          echo "$RUNNER_TEMP/gobin" >>"$GITHUB_PATH"
+          npm ci --ignore-scripts
+          echo "$GITHUB_WORKSPACE/node_modules/.bin" >>"$GITHUB_PATH"
+      - name: Verify every git hook stays within its time budget on Windows Git Bash
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            scripts/check-git-hook-time-budget.sh --base "origin/$BASE_REF"
+          else
+            scripts/check-git-hook-time-budget.sh --force
+          fi
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
+
   test-windows-rename-1:
     name: Test Windows Rename 1
     needs: [select-tests-windows]

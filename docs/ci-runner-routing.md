@@ -1,12 +1,12 @@
 # CI runner routing
 
 This repository is public, so every lane runs on GitHub-hosted runners, free for
-public repositories: `ubuntu-24.04` for all of them except three. The required
-`check-hook-budget-windows` lane runs `windows-2025` to time the git hooks in Git
-Bash, since the 3 s hook budget (ADR 0072) binds on Windows desks too. The informational
-Windows lane `test-windows` runs `windows-2025` in its own workflow,
-`.github/workflows/pr-test-platforms.yml`, and that workflow's informational
-`test-macos-planning-shared` job runs `macos-26`. The organization's
+public repositories: `ubuntu-24.04` for all of them except the informational
+Windows lane `test-windows`, which runs `windows-2025` in its own workflow,
+`.github/workflows/pr-test-platforms.yml`, that workflow's informational
+`check-hook-budget-windows` job, which times the git hooks in Git Bash on
+`windows-2025` (ADR 0072; it joins `ci-status` once both hooks pass there, #20945),
+and its informational `test-macos-planning-shared` job, which runs `macos-26`. The organization's
 runner-policy engine refuses a governed fleet label here outright, reporting
 `public-self-hosted-routing`. There is no observer credential and no
 self-hosted exception inventory in this repository.
@@ -38,9 +38,9 @@ explicitly (`ubuntu-24.04`).
 ## Routing and failure behavior
 
 The `ci-status` required check depends on every **required** workload lane
-(`mark-lanes`, `select-tests`, `lint-repo`, `lint-shell`, `check-plugins`,
-`check-hook-budget-windows`, `check-catalog`, `check-skills`, `test-bash`, `test-python`,
-`test-node`, `check-tests`) and requires
+(`mark-lanes`, `select-tests`, `lint-repo`, `lint-shell`, `check-plugins`, `check-catalog`,
+`check-skills`, `test-bash`, `test-python`, `test-node`,
+`check-tests`) and requires
 each result to be `success`, failing closed through execution
 (`!cancelled()`, never a success-guard, so a skipped lane cannot report
 success to branch protection). The one exception is an ordered skip: a test
