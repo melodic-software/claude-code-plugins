@@ -552,10 +552,12 @@ if [[ ${1:-} == api && ${ep%%\?*} != */logs ]]; then
 fi
 
 whole() {
+  local c
   ((filt)) && return 0
-  head -n "$n" "$tmp/o" | grep -qi '^content-type:[^;]*json' || return 0
+  head -n "$1" "$2" | grep -qi '^content-type:[^;]*json' || return 0
   command -v jq >/dev/null 2>&1 || return 0
-  jq empty "$tmp/b" >/dev/null 2>&1
+  c=$(LC_ALL=C tr -d ' \t\r\n' <"$3" | head -c 1)
+  [[ $c != '{' && $c != '[' ]] || jq empty "$3" >/dev/null 2>&1
 }
 
 fetch() {
@@ -567,6 +569,7 @@ fetch() {
     ((inc)) || a=(api -i "${@:2}")
     if ((read)) && [[ $kind == rest && $ep != rate_limit* && ${GHX_ETAG:-1} != 0 ]] &&
       k=$( (
+        printf 'whole\0'
         ((! paged)) || printf 'page\0'
         ((! inc)) || printf 'include\0'
         printf '%s\0' "$host" "$@"
@@ -602,7 +605,7 @@ fetch() {
       rc=0 hit=hit
       : >"$tmp/e"
       touch "$cf" 2>/dev/null
-    elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]] && whole; then
+    elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]] && whole "$n" "$tmp/o" "$tmp/b"; then
       { printf '%s\n' "$newtag" && { ((! paged)) || printf '%s\n' "$nexturl"; } && cat "$( ((inc)) && echo "$tmp/o" || echo "$tmp/b")"; } >"$cf.tmp$$" && mv "$cf.tmp$$" "$cf" && hit=store
     fi
   fi

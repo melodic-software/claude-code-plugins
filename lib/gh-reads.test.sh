@@ -60,6 +60,14 @@ case $mode in
   cut)
     printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nEtag: "cut1"\r\nX-Ratelimit-Resource: core\r\n\r\n{"jobs":[{"name":"a'
     ;;
+  jqtitles)
+    if [[ "$*" == *'If-None-Match: "jq1"'* ]]; then
+      printf 'HTTP/2.0 304 Not Modified\r\nEtag: "jq1"\r\nX-Ratelimit-Resource: core\r\n\r\n'
+      echo 'gh: HTTP 304' >&2
+      exit 1
+    fi
+    printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nEtag: "jq1"\r\nX-Ratelimit-Resource: core\r\n\r\n[Bug] title'
+    ;;
   raw)
     if [[ "$*" == *'If-None-Match: "raw1"'* ]]; then
       printf 'HTTP/2.0 304 Not Modified\r\nEtag: "raw1"\r\nX-Ratelimit-Resource: core\r\n\r\n'
@@ -183,6 +191,14 @@ if command -v jq >/dev/null 2>&1; then
   out=$(probe api -H 'Accept: application/vnd.github.raw' repos/acme/app/contents/README.md 2>&1)
   assert_eq "raw answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
   assert_eq "raw answer opening with a bracket: the caller gets the stored body" '[![CI](x)](y)' "$out"
+
+  fresh
+  echo jqtitles >"$STUB/mode"
+  probe api repos/acme/app/issues --jq '.[].title' >/dev/null 2>&1
+  assert_eq "filtered answer opening with a bracket: stored" store "$(log_field 1 6)"
+  out=$(probe api repos/acme/app/issues --jq '.[].title' 2>&1)
+  assert_eq "filtered answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
+  assert_eq "filtered answer opening with a bracket: the caller gets the stored output" '[Bug] title' "$out"
 else
   echo "skip: cut-off answer cases need jq"
 fi
