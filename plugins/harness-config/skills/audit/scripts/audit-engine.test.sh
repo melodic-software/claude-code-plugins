@@ -2,6 +2,7 @@
 # Fixture JSON carries "$schema" keys and ${CLAUDE_PLUGIN_ROOT} placeholders that must stay unexpanded.
 # shellcheck disable=SC2016
 set -uo pipefail
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit-engine.sh"
@@ -133,7 +134,9 @@ section() {
   printf '## Other settings\n\n'
   for k in extraKnownMarketplaces disableAllHooks hooks env enableAllProjectMcpServers enabledMcpjsonServers disabledMcpjsonServers; do section "$k"; done
   section skillOverrides '* **Type**: object'
-  section voiceEnabled '* **Type**: Boolean' '<Warning>' '  Deprecated since v2.1.92, when the [`voice`](#voice) object replaced it. Claude Code still reads it so older settings files keep working, but new configurations should set `voice.enabled`.' '</Warning>'
+  section voiceEnabled '* **Type**: Boolean' '> [!WARNING]' '>' '> Deprecated since v2.1.92, when the [`voice`](#voice) object replaced it. Claude Code still reads it so older settings files keep working, but new configurations should set `voice.enabled`.'
+  section noteKey '* **Type**: Boolean' '> [!NOTE]' '> Deprecated `voiceEnabled` is still read for older files.'
+  section boldKey '* **Type**: Boolean' '> [!WARNING]' '> **Deprecated** since v2.1.92, when a newer key replaced it.'
   section laterKey '* **Type**: Boolean' '<Warning>' '  Deprecated since v2.1.281, when a newer key replaced it.' '</Warning>'
   section disableArtifact '* **Type**: Boolean' '<Warning>' '  Deprecated, and replaced by [`enableArtifact`](#enableartifact). Claude Code still honors `disableArtifact: true`.' '</Warning>'
   section disableDeepLinkRegistration '* **Type**: the string `"disable"`'
@@ -586,7 +589,7 @@ m="$(make_machine hooks)"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/fmt.sh"
 mkdir -p "$m/project/my hooks"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/my hooks/space.sh"
-printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"hooks":{"PostToolUse":[{"matcher":"Edit.*","hooks":[{"type":"command","command":"$CLAUDE_PROJECT_DIR/fmt.sh","timeout":30000},{"type":"command","command":"$CLAUDE_PROJECT_DIR/fmt.sh","timeout":30000}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/gone.sh","timeout":10},{"type":"command","command":"\"$CLAUDE_PROJECT_DIR/my hooks/space.sh\" --strict","timeout":10}]}]}}' >"$m/project/.claude/settings.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"hooks":{"PostToolUse":[{"matcher":"Edit.*","hooks":[{"type":"command","command":"$CLAUDE_PROJECT_DIR/fmt.sh","timeout":30000},{"type":"command","command":"$CLAUDE_PROJECT_DIR/fmt.sh","timeout":30000}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/gone.sh","timeout":10},{"type":"command","command":"\"$CLAUDE_PROJECT_DIR/my hooks/space.sh\" --strict","timeout":10}]}],"SessionStart":[{"hooks":[{"type":"command","shell":"bash","command":"p=/definitely/not/here x=1; [ -x \"$p\" ] || exit 0","timeout":10}]}]}}' >"$m/project/.claude/settings.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 8: exit 1 on the missing hook path" 1 "$rc"
@@ -598,6 +601,7 @@ assert_eq "case 8: unquoted placeholder flagged" "2" "$(jq '[.findings[] | selec
 assert_eq "case 8: duplicate flagged once" "1" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:"))] | length' <<<"$out")"
 assert_eq "case 8: existing path is ok" "ok" "$(jq -r '[.rows[] | select(.claim | startswith("hook-path-resolves:PostToolUse"))] | .[0].status' <<<"$out")"
 assert_eq "case 8: missing path is an error" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:PreToolUse")) | .severity' <<<"$out")"
+assert_eq "case 8: a command opening with a shell assignment is a skip, not a path check" "skip" "$(jq -r '.rows[] | select(.claim | startswith("shell-assignment:SessionStart:")) | .status' <<<"$out")"
 assert_eq "case 8: quoted placeholder is not flagged" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("unquoted-placeholder:PreToolUse"))] | length' <<<"$out")"
 
 m="$(make_machine exec-hooks)"
@@ -606,6 +610,30 @@ rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_eq "case 8b: exec-form hooks with distinct args are not duplicates" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:UserPromptSubmit:"))] | length' <<<"$out")"
 assert_eq "case 8b: exec-form hooks with identical args are flagged once" "1" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:"))] | length' <<<"$out")"
+
+m="$(make_machine assign-hooks)"
+mkdir -p "$m/project/my tools"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/my tools/run.sh"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"NODE_ENV=prod \"$CLAUDE_PROJECT_DIR\"/gone.sh","timeout":10}]}],"SessionStart":[{"hooks":[{"type":"command","command":"PATH+=:/opt/tools/bin arr[0]=/x; true","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"$CLAUDE_PROJECT_DIR/my tools/run.sh","args":["--x"],"timeout":10}]}],"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"tools=v2/run.sh","args":["--x"],"timeout":10}]}]}}' >"$m/project/.claude/settings.json"
+rc=0
+out=$(run "$m" --json 2>&1) || rc=$?
+assert_eq "case 8c: the program after an env prefix is path-checked" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:PreToolUse:")) | .severity' <<<"$out")"
+assert_eq "case 8c: += and array assignments with no program are a skip" "skip 0" "$(jq -r '"\(.rows[] | select(.claim | startswith("shell-assignment:SessionStart:")) | .status) \([.findings[] | select(.identity.claim | startswith("hook-path-missing:SessionStart:"))] | length)"' <<<"$out")"
+assert_eq "case 8c: an exec-form path with a space resolves whole" "ok" "$(jq -r '.rows[] | select(.claim | startswith("hook-path-resolves:Stop:")) | .status' <<<"$out")"
+assert_eq "case 8c: an exec-form NAME= command is a path, not an assignment" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:PostToolUse:")) | .severity' <<<"$out")"
+
+m="$(make_machine assign-parse)"
+mkdir -p "$HOME/hooks"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$HOME/hooks/check.sh"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/x.sh"
+printf '%s\n' "$CLEAN_SETTINGS" | jq --arg x "$m/project/x.sh" '. + {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":("FOO=\"it'"'"'s here\" " + $x),"timeout":10}]}],"SessionStart":[{"hooks":[{"type":"command","command":"TOKEN=$(cat /run/secret) node hook.js","timeout":10},{"type":"command","command":"X=`cat /a/b` cmd","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"NODE_ENV=prod ~/hooks/check.sh","timeout":10}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"ROOT=\"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --show-toplevel)\" /opt/gone/hook.sh","timeout":10}]}],"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"X=\"$(echo open /opt/gone/other.sh","timeout":10}]}]}}' >"$m/project/.claude/settings.json"
+rc=0
+out=$(run "$m" --json 2>&1) || rc=$?
+assert_eq "case 8d: an apostrophe inside a double-quoted value keeps the program whole" "ok" "$(jq -r '.rows[] | select(.claim | startswith("hook-path-resolves:PreToolUse:")) | .status' <<<"$out")"
+assert_eq "case 8d: command substitution in an assignment value is no path error" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("hook-path-missing:SessionStart:"))] | length' <<<"$out")"
+assert_eq "case 8d: a ~/ program after an env prefix resolves under HOME" "ok" "$(jq -r '.rows[] | select(.claim | startswith("hook-path-resolves:Stop:")) | .status' <<<"$out")"
+assert_eq "case 8d: quotes inside a quoted \$( ) leave the missing program after it checked" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:UserPromptSubmit:")) | .severity' <<<"$out")"
+assert_eq "case 8d: a command ending inside an open \$( is an explicit skip" "skip" "$(jq -r '.rows[] | select(.claim | startswith("unparsed-command:PostToolUse:")) | .status' <<<"$out")"
 
 m="$(make_machine listing)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
@@ -707,7 +735,7 @@ assert_eq "case 11: its claim carries the escaped key" "1" "$(jq '[.findings[] |
 
 m="$(make_machine plugins)"
 mkdir -p "$m/fixtures"
-printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledPlugins:{"a@mkt":true,"old@mkt":false,"x@nowhere":true},extraKnownMarketplaces:{mkt:{source:{source:"github",repo:"o/r"}}}}' >"$m/project/.claude/settings.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledPlugins:{"a@mkt":true,"old@mkt":false,"x@nowhere":true,"cc-plugin-sec-default@builtin":true},extraKnownMarketplaces:{mkt:{source:{source:"github",repo:"o/r"}}}}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"enabledPlugins":{"b@mkt":true}}' >"$m/user/settings.json"
 printf '%s\n' '{"name":"mkt","plugins":[{"name":"a"},{"name":"b"},{"name":"c"}]}' >"$m/fixtures/mkt.json"
 rc=0
@@ -718,6 +746,7 @@ out=$(SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="$m/project" SETTINGS_AUDIT_ENGINE_USER_
   bash "$SCRIPT" --json 2>&1) || rc=$?
 assert_exit "case 12: unknown marketplace exits 1" 1 "$rc"
 assert_eq "case 12: unknown marketplace is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-marketplace:x@nowhere") | .severity' <<<"$out")"
+assert_eq "case 12: a built-in mod id is not an unknown marketplace" "0" "$(jq '[.findings[] | select(.identity.claim | endswith("@builtin"))] | length' <<<"$out")"
 assert_eq "case 12: no disabled-plugin finding" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("disabled-plugin:"))] | length' <<<"$out")"
 assert_eq "case 12: a false key is an inventory row" "ok none .claude/settings.json" "$(jq -r '.rows[] | select(.claim=="disabled-plugin:old@mkt") | "\(.status) \(.severity) \(.surface)"' <<<"$out")"
 assert_eq "case 12: drift ran" "ran" "$(jq -r '.drift.state' <<<"$out")"
@@ -858,15 +887,18 @@ assert_eq "case 22: a dot in a key does not match the page's AXB" "info" "$(jq -
 assert_eq "case 22: the literal key is documented" "ok" "$(jq -r '.rows[] | select(.claim=="documented-on-env-vars:AXB") | .status' <<<"$out")"
 
 m="$(make_machine version)"
-printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {voiceEnabled:true,laterKey:true,disableArtifact:true,enforceAvailableModels:true}' >"$m/project/.claude/settings.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {voiceEnabled:true,laterKey:true,disableArtifact:true,noteKey:true,boldKey:true,enforceAvailableModels:true}' >"$m/project/.claude/settings.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 23: enforce without a list on a new enough CLI exits 1" 1 "$rc"
 assert_eq "case 23: version read" "read 2.1.281" "$(jq -r '.claude_version | "\(.state) \(.version)"' <<<"$out")"
 assert_eq "case 23: raw output kept" "2.1.281 (Claude Code)" "$(jq -r '.claude_version.raw' <<<"$out")"
-assert_eq "case 23: a key deprecated since an older version is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .severity' <<<"$out")"
-assert_contains "case 23: the Deprecated line is quoted" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .detail' <<<"$out")" "Deprecated since v2.1.92, when the"
+assert_eq "case 23: a key deprecated since an older version in a > [!WARNING] alert is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .severity' <<<"$out")"
+assert_eq "case 23: the Deprecated line is quoted without its > marker" "true" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .detail | startswith("settings-reference: \"Deprecated since v2.1.92, when the")' <<<"$out")"
+assert_eq "case 23: a key in the older <Warning> shape is a warning too" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:laterKey") | .severity' <<<"$out")"
 assert_eq "case 23: a Deprecated line with no version is an ungated warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:disableArtifact") | .severity' <<<"$out")"
+assert_eq "case 23: a Deprecated line in a > [!NOTE] alert is not a deprecation" "ok" "$(jq -r '.rows[] | select(.claim=="documented-key:noteKey") | .status' <<<"$out")"
+assert_eq "case 23: a bold **Deprecated** in a > [!WARNING] alert is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:boldKey") | .severity' <<<"$out")"
 assert_eq "case 23: the first Requires line gates enforceAvailableModels" "error" "$(jq -r '.findings[] | select(.identity.claim=="enforceAvailableModels-without-list") | .severity' <<<"$out")"
 rc=0
 out=$(CLI_BIN="$m/no-such-claude" run "$m" --json 2>&1) || rc=$?

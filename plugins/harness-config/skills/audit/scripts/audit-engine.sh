@@ -731,10 +731,13 @@ if [[ -n "$SR" ]]; then
     /^(#|##|###|####) / {
       flush()
       if ($0 ~ /^### `[^`]+`$/) { key = $0; sub(/^### `/, "", key); sub(/`$/, "", key); dep = ""; req = ""; typ = ""; body = "\001" }
+      warn = 0
       next
     }
     key == "" { next }
-    dep == "" && /^[[:space:]]*Deprecated/ { dep = $0; sub(/^[[:space:]]+/, "", dep); gsub(/\t/, " ", dep) }
+    !/^>/ { warn = 0 }
+    /^>[[:space:]]*\[!WARNING\]/ { warn = 1 }
+    dep == "" && (/^[[:space:]]*(\*\*|_)?Deprecated/ || (warn && /^>[[:space:]]*(\*\*|_)?Deprecated/)) { dep = $0; sub(/^[[:space:]]*(>[[:space:]]*)?/, "", dep); gsub(/\t/, " ", dep) }
     typ == "" && /^\* \*\*Type\*\*:/ { typ = $0; gsub(/\t/, " ", typ) }
     req == "" && match($0, /Requires Claude Code v[0-9]+\.[0-9]+\.[0-9]+/) { req = substr($0, RSTART + 22, RLENGTH - 22) }
     { body = body $0 "\001" }
@@ -1308,20 +1311,62 @@ fi
 
 SECRET_RE='(^|[^A-Za-z0-9_])ghs_[A-Za-z0-9._-]{36,}|ghs_([0-9]+_)?eyJ[A-Za-z0-9._-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{5,}|sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|xox[abp]-[A-Za-z0-9-]{10,}'
 
+ASSIGN_RE='^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?='
 resolve_hook_path() {
-  local cmd="$1" ppath="$2" tok="" c i inq=0
-  for ((i = 0; i < ${#cmd}; i++)); do
-    c="${cmd:i:1}"
-    if [[ "$c" == '"' || "$c" == "'" ]]; then
-      inq=$((1 - inq))
-      continue
+  local cmd="$1" ppath="$2" tok="" c i q="" depth=0 bt=0 qstack=""
+  HOOK_ASSIGNED=0
+  HOOK_UNPARSED=0
+  if [[ "$4" == exec ]]; then
+    tok="$cmd"
+  else
+    for ((i = 0; i <= ${#cmd}; i++)); do
+      c="${cmd:i:1}"
+      if [[ "$c" == "$q" && -n "$q" ]]; then
+        q=""
+        [[ $depth -eq 0 && $bt -eq 0 ]] || tok+="$c"
+        continue
+      fi
+      if [[ -z "$q" && ( "$c" == '"' || "$c" == "'" ) ]]; then
+        q="$c"
+        [[ $depth -eq 0 && $bt -eq 0 ]] || tok+="$c"
+        continue
+      fi
+      if [[ "$q" != "'" ]]; then
+        if [[ "$c" == '$' && "${cmd:i+1:1}" == '(' ]]; then
+          depth=$((depth + 1))
+          qstack+="${q:-_}"
+          q=""
+        elif [[ "$c" == ')' && -z "$q" && $depth -gt 0 ]]; then
+          depth=$((depth - 1))
+          q="${qstack: -1}"
+          qstack="${qstack%?}"
+          [[ "$q" != _ ]] || q=""
+        elif [[ "$c" == '`' && $bt -eq 1 ]]; then
+          bt=0
+          q="${qstack: -1}"
+          qstack="${qstack%?}"
+          [[ "$q" != _ ]] || q=""
+        elif [[ "$c" == '`' ]]; then
+          bt=1
+          qstack+="${q:-_}"
+          q=""
+        fi
+      fi
+      if [[ -z "$q" && $depth -eq 0 && $bt -eq 0 && ( -z "$c" || "$c" == [[:space:]] ) ]]; then
+        [[ -n "$tok" ]] || continue
+        [[ "$tok" =~ $ASSIGN_RE ]] || break
+        HOOK_ASSIGNED=1
+        tok=""
+        continue
+      fi
+      tok+="$c"
+    done
+    if [[ -n "$q" || $depth -ne 0 || $bt -ne 0 ]]; then
+      tok=""
+      HOOK_UNPARSED=1
     fi
-    if [[ $inq -eq 0 && "$c" == [[:space:]] ]]; then
-      [[ -n "$tok" ]] && break
-      continue
-    fi
-    tok+="$c"
-  done
+    [[ -z "${HOME:-}" ]] || tok="${tok/#\~\//$HOME/}"
+  fi
   tok="${tok//\$\{CLAUDE_PROJECT_DIR\}/$PROJECT_ROOT}"
   tok="${tok//\$CLAUDE_PROJECT_DIR/$PROJECT_ROOT}"
   if [[ -n "$ppath" ]]; then
@@ -1388,16 +1433,26 @@ while IFS=$'\t' read -r src event matcher cmd timeout htype hif hargs; do
       row D matcher-anchoring finding warning "$surface" "unanchored-regex-matcher:$event:$matcher" "matcher $matcher is a regex and is not anchored with ^...\$, so it also matches longer tool names" "$event/$matcher"
     fi
   fi
+  hform="exec"
   if [[ "$hargs" == "[]" || -z "$hargs" ]]; then
+    hform=shell
     if [[ "$cmd" =~ $PLACEHOLDER_RE ]]; then
       row D placeholder-quoting finding warning "$surface" "unquoted-placeholder:$event:$cmd_ref" "a path placeholder in shell form is not wrapped in double quotes; a space in the path breaks the hook" "$event/$matcher/$cmd"
     fi
   fi
   ppath="${PLUGIN_PATH[$src]:-}"
   first=""
-  resolve_hook_path "$cmd" "$ppath" first
+  resolve_hook_path "$cmd" "$ppath" first "$hform"
   first_shown="$first"
   [[ $cmd_public -eq 1 ]] || first_shown="the resolved first token"
+  if [[ $HOOK_UNPARSED -eq 1 ]]; then
+    row D hook-path skip none "$surface" "unparsed-command:$event:$cmd_ref" "the command ends inside an open quote, \$( or backtick, so this engine could not find its program and does not path-check it" -
+    continue
+  fi
+  if [[ $HOOK_ASSIGNED -eq 1 && "$first" != */* ]]; then
+    row D hook-path skip none "$surface" "shell-assignment:$event:$cmd_ref" "the command opens with a shell variable assignment, not a path; this engine does not path-check it" -
+    continue
+  fi
   case "$first" in
   */*)
     if [[ "$first" == *'$'* ]]; then
@@ -1597,7 +1652,7 @@ if [[ -n "$E_CTX" ]]; then
               ["disabled-plugin", "ok", "none", $x.surface, "disabled-plugin:" + $k,
                "\($k) is false in \($x.label)" + (if $h > $i and $S[$h].e[$k] == true then "; shadowed by true at \($S[$h].label)" else "" end), "-"]
             end),
-        ($S[] as $x | select($x.label != "user") | $x.e | keys[] | select(. != "") as $k | ($k | mk) as $m | select($K | has($m) | not)
+        ($S[] as $x | select($x.label != "user") | $x.e | keys[] | select(. != "") as $k | ($k | mk) as $m | select($m != "builtin" and ($K | has($m) | not))
           | ["marketplace-known", "finding", "error", $x.surface, "unknown-marketplace:" + $k, "\($k) names marketplace \($m), which no scope registers", "/enabledPlugins/" + $k]),
         ($S[] as $x | select($x.label != "user")
           | [$x.e | keys[] | select(mk as $m | ($K | has($m)) and ($PD | has($m) | not))] | select(length > 0)
