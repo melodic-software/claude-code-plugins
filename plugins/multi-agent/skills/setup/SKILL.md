@@ -45,7 +45,7 @@ Show:
    Recommend the line; do not edit `.gitignore`;
 4. each `WARN team:` row: a retired team file (the config block in
    `docs/conventions/multi-agent.md`, or `.claude/multi-agent.yaml`) that the
-   resolver no longer reads. Relay the row's next step as written.
+   resolver does not read. Relay the row's next step as written.
 
 It modifies nothing.
 
@@ -131,7 +131,7 @@ Prints the map the next workflow reads from `args.roles`.
   reason. Fix or remove the file first; setup never overwrites content it could
   not read.
 - The first `team` write creates the YAML. A retired team file, which the
-  resolver no longer reads, seeds its keys and stays as it was; `check` names
+  resolver does not read, seeds its keys and stays as it was; `check` names
   it until it is deleted.
 - Team and local layers resolve against the repository root of the working
   directory. Inside a second worktree, run from that worktree.
