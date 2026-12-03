@@ -15,14 +15,14 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const LIVE = readFileSync(join(ROOT, "docs/conventions/pr-pipeline.yaml"), "utf8");
 const HEAD = "a".repeat(40);
 const STOPPED = {
-  name: "pr-unblock / resolve-conflicts",
+  name: "pr-unblock-resolve-conflicts / resolve-conflicts",
   status: "completed",
   conclusion: "failure",
   completed_at: "2026-10-17T06:00:00Z",
   output: {
     title: "Failed",
     summary: "The activity step failed.",
-    text: `lane-outcome ${JSON.stringify({ v: 1, lane: "pr-unblock", activity: "resolve-conflicts", outcome: "failure", class: "rate-limit", credential: { secret: "CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" } })}`,
+    text: `lane-outcome ${JSON.stringify({ v: 1, lane: "pr-unblock-resolve-conflicts", activity: "resolve-conflicts", outcome: "failure", class: "rate-limit", credential: { secret: "CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" } })}`,
   },
 };
 

@@ -257,9 +257,9 @@ the broker request, and no other permission; it never holds `checks: write` or `
    `pull_request` events are skipped by the job `if:` in both files. Both files pass their
    `dispatcher-run-id` input with `dispatcher-workflow: .github/workflows/pr-unblock-dispatch.yml`
    and `dispatched-workflow` set to the caller's own file, `.github/workflows/<lane>.yml`, when its
-   lane is `pr-refine`, `pr-unblock` or a `pr-unblock-<activity>` lane
-   ([the pr-unblock activity workflows](README.md#the-pr-unblock-activity-workflows)), else
-   `.github/workflows/pr-unblock.yml`, so a `workflow_dispatch` sent by
+   lane is `pr-refine` or a `pr-unblock-<activity>` lane
+   ([the pr-unblock activity workflows](README.md#the-pr-unblock-activity-workflows)), else empty,
+   which stops every dispatcher-sent run, so a `workflow_dispatch` sent by
    `github-actions[bot]` proceeds only when it names a run of that dispatcher on the default branch
    whose window holds this run's creation and whose `pr-unblock-dispatched-<id>[-<id>...]`
    artifact lists this run's id, and this run is that file; every other bot-sent dispatch
@@ -475,8 +475,13 @@ sentence says to leave every change uncommitted for the runner to collect; a
 grants nothing: its `Bash` is only what this list allows, one rule per entry in the activity's
 `checks` and `self-checks`: `collect-base-activity` copies the base `scripts/` and
 `plugins/skill-quality/scripts/` to `$RUNNER_TEMP/lane-checks`, outside
-the working directory, writes a wrapper there that runs the copy with the entry's fixed flags,
-`CHECK_DATA_ROOT` naming the checkout, `GH_TOKEN` and `GITHUB_TOKEN` unset, and the same git config
+the working directory, with what a check would otherwise fetch from inside the sandbox, which has
+no network: `lib/org-standards.sh` with the standards org layer's lint configs, and
+comment-hygiene's `check-comment-markers` files at the base tip's pin. It writes a wrapper there that runs the
+copy with the entry's fixed flags, `CHECK_DATA_ROOT` naming the checkout, `STANDARDS_DIR` and
+`CHECK_COMMENT_HYGIENE_RAW_BASE` naming those copies and `CHECK_COMMENT_HYGIENE_PIN` that pin
+when the runner could read them,
+`GH_TOKEN` and `GITHUB_TOKEN` unset, and the same git config
 pins as a verify-script's wrapper, makes the copy read-only and denies `Edit` and `Write` on
 it, allows `Bash(<wrapper>)` with no arguments, and names the
 wrappers in `--append-system-prompt` as checks to run before reporting done, with what a check
@@ -1973,7 +1978,7 @@ such a run names `AUTOMATION_LANES_APP_PRIVATE_KEY` or `app-private-key` in a ke
 a `run:` block, whose `secrets` reference is not `secrets.<name>` with `<name>` (case-insensitive,
 `-` read as `_`) in the shared set `fallback_claude_code_oauth_token`, `claude_code_oauth_token`,
 `claude_api_key`, `github_token` or, in a workflow whose run reaches the read file, in that
-workflow's own entry of the caller map: `pr-refine.yml`, `pr-unblock.yml` and the `pr-unblock-<activity>.yml` file of each of its four model activities may also name
+workflow's own entry of the caller map: `pr-refine.yml` and the `pr-unblock-<activity>.yml` file of each of the four pr-unblock model activities may also name
 `pr_unblock_claude_code_oauth_token` and `pr_unblock_claude_api_key`, `work-resolve-issue.yml`
 `issue_lane_claude_code_oauth_token` and `issue_lane_claude_api_key`; `toJSON(secrets)`,
 `secrets[...]` and bare `secrets` fail. A workflow whose run reaches the read file and has no entry
@@ -2651,7 +2656,7 @@ here:
 - Any event other than `pull_request` whose run job gated no head SHA, including a read run whose
   `check-broker` job failed: the fallback there would be `github.sha`, the dispatch ref, not the
   PR's commit. The report job notes it in its step summary.
-- A dispatched `pr-unblock-<activity>.yml`, `pr-unblock.yml` or `pr-refine.yml` run whose dispatcher's file at the commit that
+- A dispatched `pr-unblock-<activity>.yml` or `pr-refine.yml` run whose dispatcher's file at the commit that
   run ran differs from the tip's, which the broker would refuse as `workflow-modified`. That commit
   is the run's head, or for a `pull_request_target` run the one its
   `pr-unblock-target-dispatched-<commit>-<run id>` record names, never its head, which is the PR's.

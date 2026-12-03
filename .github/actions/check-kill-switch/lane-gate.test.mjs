@@ -154,7 +154,7 @@ test("the read runner's first gate reads the caller's lane block, after installi
   const install = steps.findIndex((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? ""));
   assert.ok(install !== -1 && install < steps.indexOf(kill) && steps[install].if === undefined, "the packages are always installed before the gate");
   const callers = new Set();
-  for (const file of ["pr-refine.yml", "pr-unblock.yml", "intake-triage.yml", "work-resolve-issue.yml"]) {
+  for (const file of ["pr-refine.yml", ...PR_UNBLOCK_MODEL_LANES.map((lane) => `${lane}.yml`), "intake-triage.yml", "work-resolve-issue.yml"]) {
     for (const job of Object.values(workflow(file).jobs)) if (job.uses === "./.github/workflows/pr-run-activity-read.yml") callers.add(job.with.lane);
   }
   assert.ok(callers.has(KINDS["pull-request"]) && callers.has(KINDS.issue), [...callers].join(", "));
@@ -240,9 +240,9 @@ const LANE_GATES = {
 const PR_UNBLOCK_MODEL_LANES = ["pr-unblock-resolve-conflicts", "pr-unblock-address-feedback", "pr-unblock-review-dependency", "pr-unblock-fix-ci"];
 const PR_UNBLOCK_SCRIPT_LANES = ["pr-unblock-sync-shared-copies", "pr-unblock-fix-test-scope"];
 const PR_UNBLOCK_LANES = [...PR_UNBLOCK_MODEL_LANES, ...PR_UNBLOCK_SCRIPT_LANES];
-const READ_RUNNER_LANES = ["intake-triage", "pr-refine", "pr-unblock", ...PR_UNBLOCK_MODEL_LANES, "work-resolve-issue"];
+const READ_RUNNER_LANES = ["intake-triage", "pr-refine", ...PR_UNBLOCK_MODEL_LANES, "work-resolve-issue"];
 const UNWIRED = {
-  ...Object.fromEntries(PR_UNBLOCK_SCRIPT_LANES.map((lane) => [lane, "it runs no model and calls no read runner: its select job reads only the global lane switches, as pr-unblock.yml's run of the same activity does"])),
+  ...Object.fromEntries(PR_UNBLOCK_SCRIPT_LANES.map((lane) => [lane, "it runs no model and calls no read runner: its select job reads only the global lane switches"])),
   "pr-require-checks": "it runs no model and has no kill-switch gate: CI Status is a required check, and stopping it would block every merge",
 };
 
@@ -272,10 +272,10 @@ test("the shipped lanes: every block is on, and the merge-started model lanes ca
     if (settings.maxOpen !== null) capped[lane] = [settings.maxOpen, settings.openLabel, settings.openKind];
   }
   const held = [CONFIG.wip["held-cap"], "needs-human", "all"];
-  assert.deepEqual(capped, Object.fromEntries(["pr-unblock", ...PR_UNBLOCK_LANES, "post-merge-test-mutation"].map((lane) => [lane, held])));
+  assert.deepEqual(capped, Object.fromEntries([...PR_UNBLOCK_LANES, "post-merge-test-mutation"].map((lane) => [lane, held])));
 });
 
-for (const lane of ["pr-unblock", "pr-unblock-fix-ci", "post-merge-test-mutation"]) {
+for (const lane of ["pr-unblock-fix-ci", "post-merge-test-mutation"]) {
   test(`${lane} stops at-cap once its open-label count of issues and pull requests reaches its shipped max-open, and runs under it`, async () => {
     const cap = CONFIG.lanes[lane]["max-open"];
     const at = await runLane(lane, { fake: forge({ open: cap - 1, pulls: 1 }) });
@@ -288,30 +288,18 @@ for (const lane of ["pr-unblock", "pr-unblock-fix-ci", "post-merge-test-mutation
   });
 }
 
-test("lanes.pr-unblock.enabled false stops each pr-unblock-<activity> lane lane-off and names the family block; it stops no other lane, and a member's own block stops only that member", async () => {
+test("a pr-unblock-<activity> lane's own block stops only that lane", async () => {
   const withBlocks = (blocks) => {
     const doc = structuredClone(CONFIG);
     for (const [lane, block] of Object.entries(blocks)) doc.lanes[lane] = { ...doc.lanes[lane], ...block };
     return stringify(doc);
   };
   const quiet = () => forge({ open: 0 });
-  const familyOff = withBlocks({ "pr-unblock": { enabled: false }, "pr-unblock-fix-ci": { enabled: true } });
-  for (const lane of PR_UNBLOCK_LANES) {
-    const off = await runLane(lane, { config: familyOff, fake: quiet() });
-    assert.deepEqual([off.outputs.proceed, off.outputs.cause, off.outputs.enabled, off.calls], ["false", "lane-off", "false", []], lane);
-    assert.ok(off.lines.includes("::notice title=lane-gate::lanes.pr-unblock.enabled is false, so the lane stops (cause lane-off)"), off.lines.join("\n"));
-  }
-  for (const lane of ["pr-refine", "pr-merge", "intake-triage"]) {
-    assert.deepEqual((await runLane(lane, { config: familyOff, fake: quiet() })).outputs.cause, "ok", lane);
-  }
-  const on = await runLane("pr-unblock-fix-ci", { config: withBlocks({ "pr-unblock": { enabled: true }, "pr-unblock-fix-ci": { enabled: true } }), fake: quiet() });
-  assert.deepEqual([on.outputs.proceed, on.outputs.cause, on.outputs.enabled], ["true", "ok", "true"]);
   const memberOff = withBlocks({ "pr-unblock-fix-ci": { enabled: false } });
   const member = await runLane("pr-unblock-fix-ci", { config: memberOff, fake: quiet() });
   assert.ok(member.lines.includes("::notice title=lane-gate::lanes.pr-unblock-fix-ci.enabled is false, so the lane stops (cause lane-off)"), member.lines.join("\n"));
-  for (const lane of ["pr-unblock", "pr-unblock-resolve-conflicts"]) {
-    assert.equal((await runLane(lane, { config: memberOff, fake: quiet() })).outputs.cause, "ok", lane);
-  }
+  assert.deepEqual([member.outputs.proceed, member.outputs.cause, member.outputs.enabled, member.calls], ["false", "lane-off", "false", []]);
+  assert.equal((await runLane("pr-unblock-resolve-conflicts", { config: memberOff, fake: quiet() })).outputs.cause, "ok");
 });
 
 test("the mutation lane's cap is read before its first model step: every model job needs Check Range to proceed", () => {
@@ -326,7 +314,7 @@ test("the mutation lane's cap is read before its first model step: every model j
 });
 
 test("each pr-unblock model lane's cap is read before its first model step: each read-runner call in its workflow passes its own lane to the gate", () => {
-  for (const lane of ["pr-unblock", ...PR_UNBLOCK_MODEL_LANES]) {
+  for (const lane of PR_UNBLOCK_MODEL_LANES) {
     const calls = Object.entries(workflow(`${lane}.yml`).jobs).filter(([, job]) => job.uses === "./.github/workflows/pr-run-activity-read.yml");
     assert.ok(calls.length > 0, lane);
     for (const [id, job] of calls) assert.equal(job.with.lane, lane, `${lane} ${id}`);

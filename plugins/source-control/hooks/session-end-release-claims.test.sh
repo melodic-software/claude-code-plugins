@@ -185,4 +185,48 @@ else
   fail "the no-claim path runs at most 3 git and realpath processes" "<= 3" "$SPAWNS_1X"
 fi
 
+CACHE_DATA="$TEST_TMPDIR/cache-data"
+CACHE_FILE="$CACHE_DATA/session-end-roots.cache"
+mkdir -p "$CACHE_DATA/worktrees"
+cached_spawns() {
+  : >"$TEST_TMPDIR/spawn.log"
+  run "$CWD_REPO" "$1" CLAUDE_PLUGIN_DATA="$CACHE_DATA" PATH="$SHIM:$PATH" SPAWN_LOG="$TEST_TMPDIR/spawn.log"
+  wc -l <"$TEST_TMPDIR/spawn.log" | tr -d ' '
+}
+FIRST=$(cached_spawns sess-none)
+assert_file_exists "a fire with a plugin data dir writes the roots cache" "$CACHE_FILE"
+assert_eq "a fire on a fresh roots cache runs no git or realpath" "0" "$(cached_spawns sess-none)"
+if ((FIRST > 0)); then pass "the fire that builds the cache resolves roots ($FIRST processes)"; else fail "the fire that builds the cache resolves roots" "> 0" "$FIRST"; fi
+
+NEW_ROOT="$TEST_TMPDIR/new-root"
+mkdir -p "$NEW_ROOT"
+NEW_REPO="$(mkrepo)"
+git -C "$NEW_REPO" worktree add -q "$NEW_ROOT/mine-new" -b feat/mine-new
+git -C "$NEW_REPO" worktree lock --reason "$(reason sess-cache)" "$NEW_ROOT/mine-new"
+touch -t 200001010000 "$CACHE_FILE"
+git config --file "$FAKE_HOME/new.inc" worktreeroot.path "$NEW_ROOT"
+git config --file "$GLOBAL_CFG" --add include.path new.inc
+run "$CWD_REPO" sess-cache CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+assert_not_contains "a config edit after the cache was written invalidates it, so the new root's claim is released" "$(stanza "$NEW_REPO" mine-new)" "locked"
+
+git -C "$NEW_REPO" worktree lock --reason "$(reason sess-cache)" "$NEW_ROOT/mine-new"
+grep -v '^E$' "$CACHE_FILE" | grep -v "^R" >"$CACHE_FILE.cut"
+mv "$CACHE_FILE.cut" "$CACHE_FILE"
+run "$CWD_REPO" sess-cache CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+assert_not_contains "a cache without its end marker is ignored and the roots are resolved again" "$(stanza "$NEW_REPO" mine-new)" "locked"
+
+LINK_A="$TEST_TMPDIR/link-a" LINK_B="$TEST_TMPDIR/link-b"
+mkdir -p "$LINK_A" "$LINK_B"
+git config --file "$FAKE_HOME/a-target.inc" worktreeroot.path "$LINK_A"
+git config --file "$FAKE_HOME/b-target.inc" worktreeroot.path "$LINK_B"
+ln -s a-target.inc "$FAKE_HOME/active.inc"
+git config --file "$GLOBAL_CFG" --add include.path active.inc
+run "$CWD_REPO" sess-none CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+LINK_REPO="$(mkrepo)"
+git -C "$LINK_REPO" worktree add -q "$LINK_B/mine-link" -b feat/mine-link
+git -C "$LINK_REPO" worktree lock --reason "$(reason sess-link)" "$LINK_B/mine-link"
+ln -sfn b-target.inc "$FAKE_HOME/active.inc"
+run "$CWD_REPO" sess-link CLAUDE_PLUGIN_DATA="$CACHE_DATA"
+assert_not_contains "retargeting a symlinked include invalidates the cache, so the new root's claim is released" "$(stanza "$LINK_REPO" mine-link)" "locked"
+
 [[ $FAILED -eq 0 ]] || exit 1

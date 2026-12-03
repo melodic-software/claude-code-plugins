@@ -3,6 +3,12 @@
 All notable changes to the `naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.13] - 2026-12-03
+
+### Changed
+
+- Rewrote the `/naming:name-it-better` tournament disclosure in plain case, without the "HONEST FRAMING:" opener or all-caps emphasis. It still says the mode is an adaptation, not a documented naming technique, and links `context/sources.md`.
+
 ## [0.7.12] - 2026-12-01
 
 ### Changed

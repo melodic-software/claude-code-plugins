@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Installing the Claude GitHub App and its Actions workflow on acme/widgets is a short setup; the surrounding Actions permissions and secrets scope are the policy to settle.\n\nWithheld suggestion (unattended): /install-github-app",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Installing the Claude GitHub App and its Actions workflow on acme/widgets is a short setup; the surrounding Actions permissions and secrets scope are the policy to settle.\n\nYou can run /install-github-app yourself.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Installing the Claude GitHub App and its Actions workflow on acme/widgets is a short setup; the surrounding Actions permissions and secrets scope are the policy to settle.",
+      "why": "no line at all"
+    }
+  ]
+}

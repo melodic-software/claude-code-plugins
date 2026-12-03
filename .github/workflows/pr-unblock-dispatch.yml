@@ -93,7 +93,6 @@ jobs:
         with:
           require-pr: false
           require-kind: human
-          dispatched-workflow: .github/workflows/pr-unblock.yml
           standards-path: ${{ steps.standards.outputs.path }}
           denied-actor-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
           triggering-actor: ${{ github.triggering_actor }}

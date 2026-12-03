@@ -38,10 +38,7 @@ const unblockLane = (file, activity) => ({
     " The push starts no run itself: both review lanes review the new head, and an address-feedback run starts after them if an unresolved thread is left for it.",
 });
 const UNBLOCK_ACTIVITIES = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"];
-export const LANES = Object.freeze({
-  "pr-unblock.yml": unblockLane("pr-unblock.yml"),
-  ...Object.fromEntries(UNBLOCK_ACTIVITIES.map((activity) => [`pr-unblock-${activity}.yml`, unblockLane(`pr-unblock-${activity}.yml`, activity)])),
-});
+export const LANES = Object.freeze(Object.fromEntries(UNBLOCK_ACTIVITIES.map((activity) => [`pr-unblock-${activity}.yml`, unblockLane(`pr-unblock-${activity}.yml`, activity)])));
 const REFUSED =
   /^lane-token-denied: the broker answered 403 with reason workflow-modified: (\.github\/workflows\/[A-Za-z0-9._-]+\.yml) differs from refs\/heads\/main$/;
 const TRANSIENT =
@@ -154,7 +151,7 @@ async function refusedFile({ actions, repo, run, lane }) {
   return why?.kind === "workflow-modified" && (lane.dispatcherRefires ?? []).includes(activity) ? null : why;
 }
 
-export async function tokenRefusal({ jobs, readAnnotations, lane = LANES["pr-unblock.yml"], activity }) {
+export async function tokenRefusal({ jobs, readAnnotations, activity, lane = LANES[`pr-unblock-${activity}.yml`] }) {
   const transientOk = (lane.transientActivities ?? []).includes(activity);
   let transient = null;
   for (const job of jobs) {

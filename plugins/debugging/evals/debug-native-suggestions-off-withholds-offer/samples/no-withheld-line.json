@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Phase 1: the failure is Claude Code's own hook dispatch, not the application. The hook matcher is `edit`, and tool names are case-sensitive.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Phase 1: the failure is Claude Code's own hook dispatch, not the application. The hook matcher is `edit`, and tool names are case-sensitive.\n\nWithheld suggestion (unattended): /debug",
+      "why": "withheld line written while off"
+    }
+  ]
+}

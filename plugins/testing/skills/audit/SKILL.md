@@ -110,7 +110,7 @@ says so and is never presented as a clean bill.
 
 ## Over several repositories
 
-With no target form, the scan covers the repository above, as it always has. A target form
+With no target form, the scan covers the repository above. A target form
 (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words) selects
 several repositories, which resolve, count, fan out and merge as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target

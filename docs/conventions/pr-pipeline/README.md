@@ -193,7 +193,6 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | `pr-verify` | `workflow_run` on the completion of a successful, or hold-only, `pr-require-checks` run of a same-repository, non-draft PR ([Verifier verdict](#verifier-verdict)) |
 | `pr-require-checks` | each verify result |
 | `pr-unblock-resolve-conflicts`, `pr-unblock-address-feedback`, `pr-unblock-review-dependency`, `pr-unblock-fix-ci`, `pr-unblock-sync-shared-copies`, `pr-unblock-fix-test-scope` | one activity each ([the pr-unblock activity workflows](#the-pr-unblock-activity-workflows)): a dispatch for each conflicting PR but a Dependabot head (Dependabot rebases its own), each unreviewed review-tier Dependabot PR, and each failing lanes App PR after a push to the default branch or at the dispatcher's half-hourly tick, a dispatch after a review lane finishes on a lanes App PR with an open reviewer-bot thread, a dispatch at the half-hourly tick for a fix request on such a thread or a trusted person's top-level comment addressed to the lane, or a trusted human's dispatch |
-| `pr-unblock` (retiring) | a trusted human's dispatch only; no dispatcher sends it a run ([the pr-unblock activity workflows](#the-pr-unblock-activity-workflows)) |
 | `pr-merge` | final check green, or a hold removed |
 | `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; sets Work status `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; that write starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
@@ -460,34 +459,20 @@ The `pr-unblock` lane runs each activity in its own workflow, `pr-unblock-<activ
 file stem is its lane id: `pr-unblock-resolve-conflicts`, `pr-unblock-sync-shared-copies`,
 `pr-unblock-fix-test-scope`, `pr-unblock-address-feedback`, `pr-unblock-review-dependency` and
 `pr-unblock-fix-ci`. The dispatchers send each activity to its own file with `pr-number` and
-`dispatcher-run-id` and no `activity` input. `pr-unblock.yml`, which ran every activity under the
-one lane id `pr-unblock`, is retiring. Elsewhere in this document `pr-unblock` names all of them.
-Each file keeps the `pr-unblock` role and its `PR_UNBLOCK_*` secrets, the `pr-unblock/<activity>`
-commit statuses, the `Lane-Activity: pr-unblock/<activity>` trailers and the
-`<!-- pr-unblock:... -->` markers. Its workflow concurrency group, `pr-unblock-<activity>-<n>`, is
-the string `pr-unblock.yml` renders, so an old run and a new run of one activity on one PR never
-overlap.
+`dispatcher-run-id` and no `activity` input. Elsewhere in this document `pr-unblock` names all of
+them. Each file keeps the `pr-unblock` role and its `PR_UNBLOCK_*` secrets, the
+`pr-unblock/<activity>` commit statuses, the `Lane-Activity: pr-unblock/<activity>` trailers and the
+`<!-- pr-unblock:... -->` markers. Its workflow concurrency group is `pr-unblock-<activity>-<n>`.
 
 **Check-run names.** A run of `pr-unblock-<activity>.yml` posts its checks as
-`pr-unblock-<activity> / <leaf>`, such as `pr-unblock-fix-ci / apply-patch`; `pr-unblock.yml`
-posts `pr-unblock / <leaf>`. Until `pr-unblock.yml` is removed, every reader of these check runs
-accepts both names: the dispatchers' per-head skips, caps and handled records, fix-ci's rung and
-address-feedback's round count, so a head's retries and caps carry over between the files. Where
-this document or [`pr-run-activity.md`](pr-run-activity.md) names a check run
-`pr-unblock / <leaf>`, read either name.
-
-**Removal.** `pr-unblock.yml`, its `pr-unblock` lane id and the old-name reads are removed once no
-open pull request's head carries a `pr-unblock / <leaf>` check run without a newer
-`pr-unblock-<activity> / <leaf>` run for the same activity.
+`pr-unblock-<activity> / <leaf>`, such as `pr-unblock-fix-ci / apply-patch`. Where this document or
+[`pr-run-activity.md`](pr-run-activity.md) names a check run `pr-unblock / <leaf>`, read
+`pr-unblock-<activity> / <leaf>` for the activity that posts it.
 
 **Switches.** `CLAUDE_LANES_DISABLED` and `CLAUDE_LANES_REPO_DISABLED` stop every lane. A lane's
 own block, `lanes.pr-unblock-<activity>.enabled: false`, stops that lane: its model jobs at the
-lane gate, and its writes at resolve-config, which turns every slot of the lane off.
-`lanes.pr-unblock.enabled: false` stops `pr-unblock.yml` and the model jobs of every
-`pr-unblock-<activity>` lane, since the lane gate reads the `pr-unblock` block beside the lane's
-own. Resolve-config reads only the lane's own block, so `pr-unblock-sync-shared-copies` and
-`pr-unblock-fix-test-scope`, which run no model and pass no lane gate, keep writing until their own
-blocks are off too.
+lane gate, and its writes at resolve-config, which turns every slot of the lane off. Turning the
+whole family off takes all six blocks, or the global switches.
 
 ### The work-unblock sweep
 
@@ -1721,7 +1706,7 @@ the rules that only tighten in
     review itself and set the counts the gate reads, and each workflow that holds a credential
     beyond its job's `GITHUB_TOKEN`: a secret other than `GITHUB_TOKEN`, a lane token
     (`request-lane-token`), or an OIDC token (`id-token: write`), `pr-merge.yml` and
-    `pr-unblock.yml` and each `pr-unblock-<activity>.yml` among them (owner decision Q11 (A), 2026-10-28: a job token dies with its job
+    each `pr-unblock-<activity>.yml` among them (owner decision Q11 (A), 2026-10-28: a job token dies with its job
     and cannot push to main past branch protection, while an App key or PAT outlives the run). So
     is ci-status, `pr-require-checks.yml`, which posts the required status and runs the hold step,
     named by file, and each workflow whose job token has `actions: write` (or `write-all`), which
@@ -3159,7 +3144,7 @@ diff is judged against the whole issue. The verdict records no sibling, and the 
 such a pass as any closing one. A done-when item only a person can prove, such as an eval run
 whose results stay in `.work/`, is a person check when its text, after the task-list marker,
 starts with `Person check:` (owner decision 2026-11-22 on #18277): resolve-pr lists it in the
-entry's `person_checks` beside the items intake's split refinement records, in body order, and the
+entry's `person_checks` beside the items intake's split elaboration records, in body order, and the
 verifier judges the diff without it. The mark counts only in a body a trusted person wrote and, if
 it was ever edited, last edited; in any other body it is ignored, so an edit by anyone else drops
 every mark. An issue `maintenance-file-recurring-issues.yml` filed
@@ -3313,7 +3298,7 @@ opened the pull request: a spec written by a trusted human counts, so an adopted
 request whose closing issue the owner wrote is judged against that issue as its spec. A spec the
 lanes App or any other Bot or App wrote, or one an untrusted account wrote or last edited, still
 reads `verify:untrusted-spec`, except a size split's sub-issue whose lines are its listed-human
-parent's task-list lines or those of intake's refinement on it (below) and an own-agent filing
+parent's task-list lines or those of intake's elaboration on it (below) and an own-agent filing
 intake admission admits (below), so a lane pull request never supplies its own spec. A listed
 human's comment on such an issue reaches the verifier, but it never makes the issue trusted, and
 neither does a listed human's edit of its body. To give any other work a Bot filed a spec, a listed
@@ -3554,11 +3539,11 @@ head:
   admission's `task-list`, "- [ ] " with its trailing space, from
   `.github/actions/resolve-config/admission-rules.json` at the default branch, as resolve-pr reads it from main's checkout, whatever the pull request's base; a missing or empty `task-list` counts nothing), and either nobody edited it or a
   listed human last edited it. A header whose third line is
-  `<!-- size-split refinement=<id> updated_at=<time> -->` also allows that refinement comment's
+  `<!-- size-split refinement=<id> updated_at=<time> -->` also allows that elaboration comment's
   task-list lines, never its prose, heading or marker lines, and counts only while that comment is
-  still the lanes App's newest refinement on the parent, never edited, with `updated_at` equal to
+  still the lanes App's newest elaboration on the parent, never edited, with `updated_at` equal to
   its `created_at` or to the recorded time, on a parent body a listed human wrote, and last edited
-  if ever; a deleted, edited or superseded refinement leaves it untrusted, whoever edited the
+  if ever; a deleted, edited or superseded elaboration leaves it untrusted, whoever edited the
   sub-issue since. On the edited path a line may also be a trusted line with its box
   ticked: the one `[ ]` of `task-list` written `[x]` or `[X]`, indent and text unchanged, and a
   `task-list` without exactly one `[ ]` takes exact lines only. GitHub names only the last editor,
@@ -3570,7 +3555,7 @@ head:
   refuses `verify:unreadable`. Otherwise a Bot or App, the lanes App among them, never counts. The
   model's spec text holds what such
   accounts wrote and, on an issue whose body such an account wrote, intake triage's newest
-  refinement comment (opening `<!-- intake-triage refinement -->`, by the lanes App's id from
+  elaboration comment (opening `<!-- intake-triage refinement -->`, by the lanes App's id from
   `merge.agent-identity` on the trusted-actor list) while unedited and posted before the pull
   request opened. That comment stays out of the recorded spec comments, so the gate does not see
   it edited, hidden or replaced after a pass: an edit only takes it out of spec, and a person's
@@ -3622,7 +3607,7 @@ the App's own at or after its record, or toggling one the issue still carries wi
 (the run stopped before taking it off); a record with no attempt writes none, and a parked one only
 finishes an unfinished park. Findings are quoted only from pr-verify runs of verified origin; any
 other is named as not verified. `write-issue.mjs` passes that record to the next attempt as
-`author_kind: verify-findings`, the one lanes App comment it keeps besides intake's refinement. An
+`author_kind: verify-findings`, the one lanes App comment it keeps besides intake's elaboration. An
 issue that already had `merge.verify-cap-attempts` fresh attempts (lanes App records naming other
 pull requests) is parked instead: its record says so, and before the close it gets
 Work status `confirmed`, so neither the readmit sweep
@@ -4371,26 +4356,26 @@ and a person's always do. Intake re-entry takes a listed human's release of a ho
 only on the field.
 
 Intake splits an issue admission parks as Size Large into native sub-issues before any run
-(owner Q93; `.github/scripts/intake-triage/refine.mjs`). The model returns either `parts`, groups
+(owner Q93; `.github/scripts/intake-triage/elaborate.mjs`). The model returns either `parts`, groups
 of the issue's trusted task-list line numbers, or, when each line repeats over named targets,
 `groups` of target names it copies verbatim from those lines (a target-subset split). A
 target-subset sub-issue holds every trusted line and one last `Scope:` line naming its targets,
 under a header that says so; it counts as its parent's text only when every target is verbatim
 text of a trusted parent line. `size-split` in `.github/actions/resolve-config/admission-rules.json`
 holds `on-decline` (`subset` allows the target-subset split, `park` does not) and `max-parts`. An
-issue with fewer than 2 trusted task-list lines gets the thin refinement first and splits on its
+issue with fewer than 2 trusted task-list lines gets the thin elaboration first and splits on its
 lines at the next triage. A split that cannot be made leaves the issue parked at Work status `ready`
 with no hold label, and the lanes App posts one comment naming the reason, once per reason and
 body version (marker `<!-- intake-triage size-split-decline reason=<code> -->`): `not-human`
 (a listed human did not file it), `few-lines` (fewer than 2 trusted lines even with the
-refinement), `no-split`, `bad-split`, `bad-subset` (no valid split by line or by target),
+elaboration), `no-split`, `bad-split`, `bad-subset` (no valid split by line or by target),
 `no-type` (an Issue Type admission does not take), or `unbuilt` (a part of a line split checks a
 plugin that the default branch lacks and that no line of that part, or of a part the order puts
 before it, creates). A line names a plugin as a `plugins/<name>` path, a backticked name next to
 the word plugin, or a bare kebab-case word before the word plugin or leading the line when the
 issue writes that word in backticks somewhere, so `third-party plugin` names none. A line creates what
-it names when it uses a creating verb (`refine.mjs` `CREATES`: create, add, new, move, rename and
-the like), and checks it otherwise. Refine select records which named plugins the default branch
+it names when it uses a creating verb (`elaborate.mjs` `CREATES`: create, add, new, move, rename and
+the like), and checks it otherwise. Elaborate select records which named plugins the default branch
 lacks, and apply checks the parts against that list. Each sub-issue carries the issue's `host-run`
 and `attended` labels, and a retry adds them to a part it reuses.
 
@@ -4636,7 +4621,7 @@ goes to the rules too, once a day on the sweep whose UTC hour is its number modu
 lanes App admission comment is newer than its newest `ready`. Either way the sweep writes as intake does, with one
 exception: a refusal whose only reason is done-when items an unattended lane run cannot perform
 beside items it can (no trusted `host-run`, no paid eval) parks at Work status needs-triage, not
-confirmed, since refine.mjs splits those items off only inside an intake run. Before that write it
+confirmed, since elaborate.mjs splits those items off only inside an intake run. Before that write it
 posts a hand-back comment opening with `<!-- work-unblock unparked triage -->`, once per body
 version, so the triage sweep starts a new dispatch cycle and sends the issue to intake, whose
 admission parks it at confirmed for the split. A person's `deferred` mark refused that way
@@ -4650,7 +4635,7 @@ decisions Q2, Q17 and Q22 of the 2026-10-21 lane-flow interview.
 Neither intake nor the sweep sets a new `agent-ready` on an issue whose work a merged pull request
 may already have done: one in this repository whose body names the issue on a `Refs:` line
 (`Refs: #<n>`, a list of issues holding it, or either with a parenthesized note), merged after the issue's
-newest decision comment (a listed human's `**Decision recorded.**`) or lanes-App refinement
+newest decision comment (a listed human's `**Decision recorded.**`) or lanes-App elaboration
 comment, or since it opened when it has neither. The issue is parked at Work status `confirmed` and
 gets the admission comment naming the pull requests.
 An agent checks the work: it closes the issue when the pull request finished it, or posts a
@@ -4995,14 +4980,14 @@ step on external state an agent cannot safely run or test, of a class `attended.
 separate from `host-run`, an unattended agent run on a host, and from the human-gated role label
 (`needs-human`), an owner decision.
 
-- **Refinement.** An exact refinement
-  ([`refine.mjs`](../../../.github/scripts/intake-triage/refine.mjs)) ends its criteria with one
+- **Elaboration.** An exact elaboration
+  ([`elaborate.mjs`](../../../.github/scripts/intake-triage/elaborate.mjs)) ends its criteria with one
   plain line, never a task-list line: `External state: none`, `External state: iac (<owner/repo>)`
   or `External state: manual (<class>: <what>)`. The model reads the classes from its context,
   which `--select` fills from `attended.classes`, and `--apply` refuses a `manual` class not
   listed there. No keyword in the issue text sets the line.
 - **Admission.** `attended` is a `refuse-labels` entry, parked at Work status `confirmed`, never
-  `needs-owner-decision`. An issue whose counted refinement records `manual (...)` is refused
+  `needs-owner-decision`. An issue whose counted elaboration records `manual (...)` is refused
   the same way, and admission adds `attended` and says why. `iac (<repo>)` routes nothing: that
   repository's preview and deploy flow is the gate.
 - **Holds downstream.** work-unblock counts `attended` among its holds, so no sweep sets
@@ -5012,7 +4997,7 @@ separate from `host-run`, an unattended agent run on a host, and from the human-
   list `attended` in `labels-absent`, so a run neither starts nor commits on it.
 - **Removal.** Only a listed human lifts it. While the newest `attended` event is a removal by
   anyone else, the lanes App included, admission refuses as if the label were on. Once a listed
-  human removed it after the refinement, the refinement's `manual (...)` line no longer refuses. To
+  human removed it after the elaboration, the elaboration's `manual (...)` line no longer refuses. To
   resume a parked issue once the step is done, a listed human removes `attended` and posts a
   `**Decision recorded.**` comment, which sends it back through intake (`intake-reenter`).
 - **Mid-run.** A resolve-issue run that reaches such a step stops with the `manual-external` code,

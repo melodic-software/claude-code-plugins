@@ -275,7 +275,7 @@ test("live config: a Knowable issue runs", () => {
 });
 
 const fixCiSlot = (rung) =>
-  resolve(LIVE, { lane: "pr-unblock", activity: "fix-ci", configPath: CONFIG_PATH, basePath: ".base", facts: LIVE_FACTS, rung })
+  resolve(LIVE, { lane: "pr-unblock-fix-ci", activity: "fix-ci", configPath: CONFIG_PATH, basePath: ".base", facts: LIVE_FACTS, rung })
     .selected.models;
 
 test("live config: fix-ci one rung up runs Opus at effort xhigh", () => {
@@ -475,11 +475,11 @@ for (const rung of [2, -1, "1", 0.5]) {
 }
 
 test("live config: a script activity resolves no models", () => {
-  assert.equal(liveSlot("pr-unblock", "report-escalation").models, null);
+  assert.equal(liveSlot("pr-unblock-fix-ci", "report-escalation").models, null);
 });
 
-test("live config: pr-unblock / review-dependency runs opus high at 60 turns, the review profile", () => {
-  const slot = liveSlot("pr-unblock", "review-dependency");
+test("live config: pr-unblock-review-dependency / review-dependency runs opus high at 60 turns, the review profile", () => {
+  const slot = liveSlot("pr-unblock-review-dependency", "review-dependency");
   assert.deepEqual(slot.models, { profile: "review", model: "opus", effort: "high", "subagent-model": "inherit", "max-turns": 60 });
   assert.equal(modelArgs(slot.models), "--model opus --max-turns 60 --effort high");
 });
@@ -540,7 +540,7 @@ test("live config: the review lanes' model is never weaker than a code-writing r
 
 for (const activity of ["fix-ci", "address-feedback", "resolve-conflicts"]) {
   test(`live config: ${activity} runs as a worker on code, opus at the verifier's effort, 75 turns`, () => {
-    const slot = liveSlot("pr-unblock", activity);
+    const slot = liveSlot(`pr-unblock-${activity}`, activity);
     assert.deepEqual(slot.models, {
       profile: "code-fix",
       role: "worker",
@@ -630,7 +630,7 @@ test("live config: a role map holding a YAML alias resolves fix-ci to opus", () 
   const roleMap = "schema: 1\nroles:\n  worker: &w\n    model: sonnet\n    effort: medium\n  verifier: *w\n";
   const { models } = resolve(
     { ...LIVE, roleMap },
-    { lane: "pr-unblock", activity: "fix-ci", configPath: CONFIG_PATH, basePath: ".base", facts: LIVE_FACTS },
+    { lane: "pr-unblock-fix-ci", activity: "fix-ci", configPath: CONFIG_PATH, basePath: ".base", facts: LIVE_FACTS },
   ).selected;
   assert.equal(models.model, "opus");
   assert.equal(models.effort, null);
@@ -881,7 +881,7 @@ test("main refuses a profile whose model is default", async () => {
 async function mainOnFixCi({ dropRoleMap = false, config } = {}) {
   const env = routeEnv({
     MODEL_ROUTE: "",
-    LANE: "pr-unblock",
+    LANE: "pr-unblock-fix-ci",
     ACTIVITY: "fix-ci",
     EVENT_NAME: "pull_request",
     PR_NUMBER: "7",
@@ -925,11 +925,11 @@ test("main gives fix-ci opus and no effort when the base has no role map", async
 
 test("main writes applied-by-patch as the activity that applies the selected one's patch", async () => {
   const doc = parse(LIVE.config);
-  const applier = doc.lanes["pr-unblock"].slots
+  const applier = doc.lanes["pr-unblock-fix-ci"].slots
     .filter((slot) => (slot.needs ?? []).includes("fix-ci"))
     .map((slot) => slot.activity)
     .find((name) => doc.activities[name].prepare === "apply-patch");
-  assert.ok(applier, "pr-unblock holds no apply-patch activity");
+  assert.ok(applier, "pr-unblock-fix-ci holds no apply-patch activity");
   doc.activities["fix-ci"]["applied-by"] = { patch: applier };
   const { code, outputs } = await mainOnFixCi({ config: stringify(doc) });
   assert.equal(code, 0);

@@ -19,8 +19,8 @@ const DECIDE_REBUILD =
   ".github/scripts/release-publish-plugins/decide-rebuild.sh does not wrap its gh calls";
 const ALLOWED = new Map([
   [
-    "intake-triage.yml:dispatch-refined-triage",
-    `${NO_LOG}; step "Triage the refined issue again" calls gh without api_budget_wrap_gh`,
+    "intake-triage.yml:dispatch-elaborated-triage",
+    `${NO_LOG}; step "Triage the elaborated issue again" calls gh without api_budget_wrap_gh`,
   ],
   [
     "intake-triage.yml:triage-split-children",

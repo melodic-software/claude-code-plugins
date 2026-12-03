@@ -3,6 +3,21 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.4] - 2026-12-03
+
+### Changed
+
+- **Bump @axe-core/playwright from 4.14.0 to 4.14.1 in /plugins/testing/evals/ui-defects/harness in the npm-minor-patch group** (#20599).
+  - `@axe-core/playwright` 4.14.0→4.14.1
+
+- `/testing:audit`, `/testing:cleanup` and `reference/target-scope.md` state the no-target default directly instead of describing it against an earlier version of the skill.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- The judge-calibration opus rater passes its allow rules as one comma-separated `--allowedTools` value, `Read(//<case repo>/**),Grep(...),Glob(...)`. Claude Code 2.1.333 stops the launch on some lists given as several values, and the old single-slash rules anchored at the working directory, so they matched nothing (#20291).
+
 ## [8.0.3] - 2026-12-02
 
 ### Changed

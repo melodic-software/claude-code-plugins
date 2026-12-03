@@ -94,7 +94,7 @@ $DEFS
 Reply with one JSON object and nothing else: {\"label\": \"FLAG\", \"reason\": \"<one sentence>\"}"
   if [[ "$r" == opus ]]; then
     (cd "$t" && "$CLAUDE" -p --model opus --tools Read,Grep,Glob \
-      --allowedTools "Read($t/**)" "Grep($t/**)" "Glob($t/**)" \
+      --allowedTools "Read(/$t/**),Grep(/$t/**),Glob(/$t/**)" \
       --settings '{"disableAllHooks":true}' --setting-sources "" --strict-mcp-config \
       --disable-slash-commands --no-session-persistence --max-budget-usd 1 \
       --output-format stream-json --verbose "$prompt" </dev/null >"$TMPD/out" 2>&1)

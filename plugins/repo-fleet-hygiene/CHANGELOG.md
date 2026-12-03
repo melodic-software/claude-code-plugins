@@ -3,6 +3,12 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.50] - 2026-12-03
+
+### Changed
+
+- `worktree-root-resolve.sh` resolves each config file's path once per run, in one `realpath` call, and reads root keys from the config listing it already makes, so listing worktree roots starts a fixed number of processes however long the global git config is.
+
 ## [0.28.49] - 2026-12-02
 
 ### Fixed

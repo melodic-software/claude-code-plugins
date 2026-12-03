@@ -131,11 +131,9 @@ rdt_block() {
         'Fix: pipe find <dir> (without -printf, -ls or -exec) or git ls-files into it, through grep, sort, uniq, head or tail at most, or name the targets as operands.'
       ;;
     bare-variable)
-      # Single-quoted on purpose: the text shows a literal ${NAME:?}.
-      # shellcheck disable=SC2016
       printf -v msg '%s\n' \
         "BLOCKED: this recursive delete targets a bare variable ('$target'), whose value is not known until it runs." \
-        'Fix: write the path out literally, or use "${NAME:?}/sub" so an unset or empty value aborts the command before rm runs.'
+        'Fix: write the path out literally.'
       ;;
     outside-tree)
       printf -v msg '%s\n' \
@@ -605,6 +603,7 @@ rdt_resolved_walk() {
   HOOK_SEG_WORD_QUOTED=(${saved_q[@]+"${saved_q[@]}"})
 }
 
+# re_safe keeps the first reading's verdicts; rdt_check_case then judges ${NAME:?...} as $NAME.
 # shellcheck disable=SC2016,SC2329  # literal `$` patterns; called from the operand loop
 rdt_bare_var() {
   local s="$1" safe=1 unit inner i d n
@@ -741,6 +740,7 @@ rdt_name_set() {
   ((grounded))
 }
 
+# re_safe keeps the first reading's verdicts; rdt_check_case then judges ${NAME:?...} as $NAME.
 # shellcheck disable=SC2016,SC2329  # literal `$` patterns; called from the operand loop
 rdt_led_by_unbound() {
   local name re_plain='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9]|[@*#?$!-])' re_brace='^\$\{([A-Za-z_][A-Za-z0-9_]*)\}' re_safe='^\$\{[A-Za-z_][A-Za-z0-9_]*:\?'
@@ -4215,7 +4215,7 @@ rdt_lit_bind() {
   RDT_LIT_VAL="$lit"
 }
 rdt_lit_shape() {
-  local c="$COMMAND" stmt re i
+  local c="$1" stmt re i
   re="^[^;"$'\n'"]*[;"$'\n'"][[:space:]]*"
   c="${c#"${c%%[![:space:]]*}"}"
   c="${c%"${c##*[![:space:]]}"}"
@@ -4228,15 +4228,132 @@ rdt_lit_shape() {
     c="${c#"$stmt"}"
   done
 }
-rdt_lit_shape
+# shellcheck disable=SC2016  # literal `${` patterns
+rdt_reading_to() {
+  local __ua_s="$2" __ua_o="" __ua_in __ua_w __ua_i __ua_d __ua_n __ua_hit=1
+  local __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?([-?=+])'
+  while [[ "$__ua_s" == *'${'* ]]; do
+    __ua_o+="${__ua_s%%'${'*}"
+    __ua_s="${__ua_s#*'${'}"
+    __ua_d=1
+    __ua_n=${#__ua_s}
+    for ((__ua_i = 0; __ua_i < __ua_n; __ua_i++)); do
+      case "${__ua_s:__ua_i:1}" in
+        '$')
+          if [[ "${__ua_s:__ua_i+1:1}" == '{' ]]; then
+            __ua_d=$((__ua_d + 1))
+            __ua_i=$((__ua_i + 1))
+          fi
+          ;;
+        '}')
+          __ua_d=$((__ua_d - 1))
+          ((__ua_d == 0)) && break
+          ;;
+        *) ;;
+      esac
+    done
+    if ((__ua_i >= __ua_n)); then
+      __ua_o+='${'
+      break
+    fi
+    __ua_in="${__ua_s:0:__ua_i}"
+    if [[ "$__ua_in" =~ $__ua_re ]] && [[ "$3" == set || "${BASH_REMATCH[2]}" != '?' ]]; then
+      __ua_w="${__ua_in:${#BASH_REMATCH[0]}}"
+      if [[ -n "${4:-}" ]]; then
+        [[ "$__ua_w" == *[\'\"\\\`]* || "$__ua_w" == *'$('* ]] && return 2
+      fi
+      case "$3:${BASH_REMATCH[2]}" in
+        set:+ | unset:- | unset:=)
+          [[ "$__ua_w" == *"\$'"* || "$__ua_w" == *'$"'* ]] && return 3
+          __ua_o+="${__ua_w//[\'\"\\]/}"
+          ;;
+        unset:+) ;;
+        *) __ua_o+="\${${BASH_REMATCH[1]}}" ;;
+      esac
+      __ua_hit=0
+    else
+      __ua_o+="\${$__ua_in}"
+    fi
+    __ua_s="${__ua_s:__ua_i+1}"
+  done
+  printf -v "$1" '%s' "$__ua_o$__ua_s"
+  return "$__ua_hit"
+}
+
+rdt_join_split_to() {
+  local __js_s="$2" __js_o="" __js_m __js_hit=1
+  local __js_re='"(\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\})"(/'"$RDT_LIT_CH"'*)'
+  while [[ "$__js_s" =~ $__js_re ]]; do
+    __js_m="${BASH_REMATCH[0]}"
+    __js_o+="${__js_s%%"$__js_m"*}\"${BASH_REMATCH[1]}${BASH_REMATCH[2]}\""
+    __js_s="${__js_s#*"$__js_m"}"
+    __js_hit=0
+  done
+  printf -v "$1" '%s' "$__js_o$__js_s"
+  return "$__js_hit"
+}
+
+MAX_READING_PASSES=8
+rdt_lit_case_bind() {
+  local c="$COMMAND" k rc hit=1
+  RDT_LIT_NAME=""
+  RDT_LIT_VAL=""
+  for ((k = 0; k < MAX_READING_PASSES; k++)); do
+    rdt_reading_to c "$c" "$1" strict
+    rc=$?
+    ((rc < 2)) || return 1
+    ((rc == 0)) || break
+    hit=0
+  done
+  rdt_join_split_to c "$c" && hit=0
+  ((hit == 0)) || return 1
+  rdt_lit_shape "$c"
+}
+
+rdt_lit_shape "$COMMAND"
+RDT_LIT_SET_NAME="$RDT_LIT_NAME"
+RDT_LIT_SET_VAL="$RDT_LIT_VAL"
+RDT_LIT_UNSET_NAME="$RDT_LIT_NAME"
+RDT_LIT_UNSET_VAL="$RDT_LIT_VAL"
+if [[ -z "$RDT_LIT_NAME" ]]; then
+  rdt_lit_case_bind set
+  RDT_LIT_SET_NAME="$RDT_LIT_NAME"
+  RDT_LIT_SET_VAL="$RDT_LIT_VAL"
+  rdt_lit_case_bind unset
+  RDT_LIT_UNSET_NAME="$RDT_LIT_NAME"
+  RDT_LIT_UNSET_VAL="$RDT_LIT_VAL"
+  RDT_LIT_NAME=""
+  RDT_LIT_VAL=""
+fi
 
 # shellcheck disable=SC2329  # invoked from rdt_check_segment, itself a parser callback
 rdt_check_operand() {
-  local w="$1" norm raw
-  if [[ -n "$RDT_LIT_NAME" ]] && ((rdt_depth == 1 && rdt_in_subst == 0)); then
+  rdt_check_reading "$1" "$2" "$1" "$RDT_LIT_NAME" "$RDT_LIT_VAL"
+  [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)) || return 0
+  rdt_check_case "$1" "$2" set "$RDT_LIT_SET_NAME" "$RDT_LIT_SET_VAL"
+  rdt_check_case "$1" "$2" unset "$RDT_LIT_UNSET_NAME" "$RDT_LIT_UNSET_VAL"
+  return 0
+}
+
+rdt_check_case() {
+  local w="$1" k rc hit=1
+  for ((k = 0; k < MAX_READING_PASSES; k++)); do
+    rdt_reading_to w "$w" "$3"
+    rc=$?
+    ((rc == 3)) && rdt_block "bare-variable" "$1"
+    ((rc == 0)) || break
+    hit=0
+  done
+  ((hit == 0)) || [[ "$4" != "$RDT_LIT_NAME" ]] || return 0
+  rdt_check_reading "$w" "$2" "$1" "$4" "$5"
+}
+
+rdt_check_reading() {
+  local w="$1" n="$4" norm raw
+  if [[ -n "$n" ]] && ((rdt_depth == 1 && rdt_in_subst == 0)); then
     case "$w" in
-      "\$$RDT_LIT_NAME" | "\$$RDT_LIT_NAME"/*) w="$RDT_LIT_VAL${w#"\$$RDT_LIT_NAME"}" ;;
-      "\${$RDT_LIT_NAME}" | "\${$RDT_LIT_NAME}"/*) w="$RDT_LIT_VAL${w#"\${$RDT_LIT_NAME}"}" ;;
+      "\$$n" | "\$$n"/*) w="$5${w#"\$$n"}" ;;
+      "\${$n}" | "\${$n}"/*) w="$5${w#"\${$n}"}" ;;
       *) ;;
     esac
   fi
@@ -4246,10 +4363,10 @@ rdt_check_operand() {
   fi
   rdt_strip_tail_to raw "${w,,}"
   if rdt_bare_var "$norm" || rdt_bare_var "$raw"; then
-    rdt_block "bare-variable" "$w"
+    rdt_block "bare-variable" "$3"
   fi
   if ((${2:-0} < 2)) && { [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)); } && rdt_led_by_unbound "$w"; then
-    rdt_block "bare-variable" "$w"
+    rdt_block "bare-variable" "$3"
   fi
   if ((RDT_ARM)); then
     ((RDT_CWD_NUL)) && rdt_block "nul-field" "cwd"
