@@ -9,7 +9,7 @@ file is output.
 Every verdict here was written by a person or by a session acting on the owner's recorded
 direction, never by an unattended run. Rows are recorded per overlap between a native Claude Code
 surface and a component in this repository, and each one carries the observable event that obliges
-re-deriving it. Availability is never asserted: an observation record says what was seen, where,
+re-deriving it. Availability is never asserted. An observation record says what was seen, where,
 and when. See [`docs/contracts/native-references/`](contracts/native-references/README.md).
 
 <!-- BEGIN GENERATED: native-surfaces. Edit the native-overlap store, then run python3 ${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py generate -->
