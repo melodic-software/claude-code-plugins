@@ -290,7 +290,8 @@ proof stage ran its counts by evidence label and its `## Dismissed` lines; with 
 other producers' Not applied rows listed, not reviewed; the run file path. A run whose fix pass
 changed any file adds: "Fixes from the council's rounds are unbuilt and untested; run
 /verification:confirm (if enabled) before committing." End with the `/ultrareview` line in
-Boundary below.
+Boundary below, unless native suggestions are off: then the reply ends with no `/ultrareview`
+offer, withheld line, status line or reason for leaving it out.
 
 ## Boundary, the built-in `/ultrareview` command
 
@@ -304,7 +305,7 @@ Boundary below.
 **Routing.** If /ultrareview is available in your session (gate basis: account and provider
 requirements in [reference/native-ultrareview.md](reference/native-ultrareview.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the
 plan's limited ultra runs ([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)).
-In an unattended run, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
+In an unattended run with native suggestions on, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
 
 **Mutation gate.** This skill never starts `/code-review ultra` or `/ultrareview`; only the
 person's own run does.
