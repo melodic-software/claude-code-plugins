@@ -72,10 +72,13 @@ def test_emit_without_relay_leaves_default_behavior_unchanged(tmp_path: Path) ->
     assert not handoff.with_suffix(".prompt.txt").exists()
 
 
-def test_emit_with_relay_writes_prompt_file_and_print_mode_stdin_command(
+def test_emit_with_relay_writes_prompt_file_and_pointer_launch_command(
     tmp_path: Path,
 ) -> None:
     handoff = write_handoff(tmp_path)
+    prompt_file = handoff.with_suffix(".prompt.txt")
+    pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
+
     posix = run_sp(
         "emit",
         str(handoff),
@@ -87,13 +90,15 @@ def test_emit_with_relay_writes_prompt_file_and_print_mode_stdin_command(
         cwd=tmp_path,
     )
     assert posix.returncode == 0, posix.stderr
-    prompt_file = handoff.with_suffix(".prompt.txt")
     assert prompt_file.is_file()
     prompt_text = prompt_file.read_text(encoding="utf-8")
     assert "Next: finish verification." in prompt_text
     assert "Sibling relay (--relay):" in posix.stdout
-    assert "claude -p <" in posix.stdout
-    assert "$(cat" not in posix.stdout
+    posix_line = posix.stdout.splitlines()[1]
+    assert f"claude '{pointer}'" in posix_line or f'claude "{pointer}"' in posix_line
+    assert f": < {prompt_file.as_posix()}" in posix_line or ": < '" in posix_line
+    assert "$(cat" not in posix_line
+    assert " -p" not in posix_line
 
     pwsh = run_sp(
         "emit",
@@ -106,10 +111,12 @@ def test_emit_with_relay_writes_prompt_file_and_print_mode_stdin_command(
         cwd=tmp_path,
     )
     assert pwsh.returncode == 0, pwsh.stderr
-    assert "PSVersionTable.PSVersion -lt [version]'7.3'" in pwsh.stdout
-    assert "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)" in pwsh.stdout
-    assert "| claude -p" in pwsh.stdout
-    assert "Get-Content -LiteralPath" in pwsh.stdout
+    pwsh_line = pwsh.stdout.splitlines()[1]
+    assert "PSVersionTable.PSVersion" not in pwsh_line
+    assert "[.](cmd|bat)" not in pwsh_line
+    assert f"claude '{pointer}'" in pwsh_line
+    assert "Get-Item -LiteralPath" in pwsh_line
+    assert "Get-Content" not in pwsh_line
 
 
 def test_emit_relay_preserves_saved_launch_frontmatter_and_strips_headers(
@@ -121,6 +128,8 @@ def test_emit_relay_preserves_saved_launch_frontmatter_and_strips_headers(
     handoff = write_handoff(
         tmp_path, launch=[str(checkout), profile], launch_lines=True
     )
+    prompt_file = handoff.with_suffix(".prompt.txt")
+    pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
 
     pwsh = run_sp(
         "emit", str(handoff), "--relay", "--shell", "powershell", cwd=tmp_path
@@ -129,11 +138,8 @@ def test_emit_relay_preserves_saved_launch_frontmatter_and_strips_headers(
     assert "New session checkout:" not in pwsh.stdout
     assert "New session command:" not in pwsh.stdout
     launch_line = pwsh.stdout.splitlines()[1]
-    assert (
-        "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; Get-Content"
-        in launch_line
-    )
-    assert "| claude --settings 'review.json' -p" in launch_line
+    assert f"{profile} '{pointer}'" in launch_line
+    assert " -p" not in launch_line
 
     posix = run_sp("emit", str(handoff), "--relay", "--shell", "posix", cwd=tmp_path)
     assert posix.returncode == 0, posix.stderr
@@ -151,12 +157,15 @@ def test_emit_relay_wraps_env_command_for_powershell(tmp_path: Path) -> None:
         ],
         launch_lines=True,
     )
+    prompt_file = handoff.with_suffix(".prompt.txt")
+    pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
+
     pwsh = run_sp(
         "emit", str(handoff), "--relay", "--shell", "powershell", cwd=tmp_path
     )
     assert pwsh.returncode == 0, pwsh.stderr
     assert (
-        "| sh -c 'env -u PLUGIN_PROFILES_SESSION claude --settings ''s.json'' -p'"
+        f"sh -c 'env -u PLUGIN_PROFILES_SESSION claude --settings ''s.json'' \"$1\"' sh '{pointer}'"
         in pwsh.stdout
     )
 
@@ -180,7 +189,7 @@ def test_emit_relay_respects_empty_launch_frontmatter_and_rejects_missing_checko
     assert not bare.with_suffix(".prompt.txt").exists()
 
 
-def test_emit_relay_handles_multi_kb_prompt_and_delivers_exact_stdin(
+def test_emit_relay_handles_multi_kb_prompt_with_tiny_pointer_argv_and_tty_stdin(
     tmp_path: Path,
 ) -> None:
     large_body = "\n".join(f"- item {i}: " + ("x" * 120) for i in range(400))
@@ -201,9 +210,8 @@ def test_emit_relay_handles_multi_kb_prompt_and_delivers_exact_stdin(
     assert len(expected) > 40_000
     launch_line = pwsh.stdout.splitlines()[1]
     assert len(launch_line) < 512, (
-        "launch line references the prompt file, never inlines 40 KB in argv"
+        "launch line passes a short pointer, never inlines 40 KB in argv"
     )
-    assert "| claude -p" in launch_line
 
     bash = shutil.which("bash")
     if bash:
@@ -219,56 +227,98 @@ def test_emit_relay_handles_multi_kb_prompt_and_delivers_exact_stdin(
         )
         assert posix.returncode == 0, posix.stderr
         stub = tmp_path / "claude"
-        stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\ncat\n', encoding="utf-8")
+        stub.write_text('#!/bin/sh\nprintf "%s\\0" "$@"\ncat\n', encoding="utf-8")
         stub.chmod(0o755)
         env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
         ran = subprocess.run(
             [bash, "-c", posix.stdout.splitlines()[1]],
             cwd=tmp_path,
             env=env,
+            input="interactive-tty-input\n",
             capture_output=True,
             text=True,
             encoding="utf-8",
             check=False,
         )
         assert ran.returncode == 0, ran.stderr
-        first_line, _, stdin_body = ran.stdout.partition("\n")
-        assert first_line == "-p"
-        assert stdin_body == expected
+        pointer = (
+            f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
+        )
+        assert ran.stdout == f"{pointer}\0interactive-tty-input\n"
 
 
-def test_launch_relay_ensures_print_mode_and_rejects_bad_inputs(tmp_path: Path) -> None:
+def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checkout(
+    tmp_path: Path,
+) -> None:
     prompt_file = tmp_path / "prompt.txt"
     prompt_file.write_text("Continue work.\n", encoding="utf-8")
-    ok = run_sp(
-        "launch",
-        str(prompt_file),
-        "--checkout",
-        str(tmp_path),
-        "--shell",
-        "posix",
-        "--relay",
-        cwd=tmp_path,
-    )
-    assert ok.returncode == 0, ok.stderr
-    assert "claude -p <" in ok.stdout
-    assert "$(cat" not in ok.stdout
+    pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
 
-    explicit = run_sp(
-        "launch",
-        str(prompt_file),
+    for cmd in (
+        r"C:\Tools\bin\claude.exe --model sonnet",
+        r'"C:\Tools\claude.cmd" --permission-mode auto',
+        "npx -y @anthropic-ai/claude-code",
+        "claude --append-system-prompt 'a; b'",
+        "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; claude --append-system-prompt 'a; b'",
+    ):
+        res = run_sp(
+            "launch",
+            str(prompt_file),
+            "--checkout",
+            str(tmp_path),
+            "--start-command",
+            cmd,
+            "--shell",
+            "powershell",
+            "--relay",
+            cwd=tmp_path,
+        )
+        assert res.returncode == 0, res.stderr
+        assert f"{cmd} '{pointer}'" in res.stdout
+        assert "PSVersionTable.PSVersion" not in res.stdout
+
+    outside = tmp_path / "outside-git"
+    outside.mkdir()
+    checkout = tmp_path / "explicit-checkout"
+    checkout.mkdir()
+    legacy = outside / "20261203T120000Z-handoff-legacy-profile.md"
+    legacy.write_text(
+        f"""---
+type: handoff
+shape: 5
+session_id: 11111111-2222-3333-4444-555555555555
+created: 2026-12-03T12:00:00Z
+---
+
+# Handoff: legacy-profile
+
+## Resume prompt
+
+The next phase runs in another plugin profile: exit this session, start the next one with `claude --settings review.json`, then in it:
+`/clear`, then copy everything between the dashed lines:
+
+────────────────────────────────────────
+Read @{legacy.as_posix()}
+
+Next: continue in review profile.
+────────────────────────────────────────
+""",
+        encoding="utf-8",
+    )
+    relayed = run_sp(
+        "emit",
+        str(legacy),
+        "--relay",
         "--checkout",
-        str(tmp_path),
-        "--start-command",
-        "claude --print",
+        str(checkout),
         "--shell",
         "posix",
-        "--relay",
-        cwd=tmp_path,
+        cwd=outside,
     )
-    assert explicit.returncode == 0, explicit.stderr
-    assert "claude --print <" in explicit.stdout
-    assert " -p " not in explicit.stdout
+    assert relayed.returncode == 0, relayed.stderr
+    assert "The next phase runs in another plugin profile:" not in relayed.stdout
+    legacy_pointer = f"Read {legacy.with_suffix('.prompt.txt').absolute().as_posix()} and resume from that handoff."
+    assert f"claude --settings review.json '{legacy_pointer}'" in relayed.stdout
 
     bad = run_sp(
         "launch",

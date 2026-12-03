@@ -128,13 +128,12 @@ to stop sending, turn auto-send off.
 check that sees the command. The check reads the transcript as the main thread last sent it, which
 ends before the message that made the command, so it is also given the calls that message made
 before the command, each marked `ok`, `pending` or `failed` (refused or errored), and told to count
-only an `ok` one as a step the command needs. A finding refuses the command with the observer's note
-at most `observer_gate_refusals` times (default `1`), after which it runs and its row carries
-`repeat: true`, so the usage file shows refused commands retried unchanged. Setting
-`observer_gate_refusals` to `0` keeps the gate in observe-only mode: a finding is recorded as
-`observed` (with `finding` and `category`) and the command runs with no mid-turn tool error. No
-finding, a fork error or `observer_gate_timeout_seconds` (default 30) lets the command run: an
-observer fault never blocks work.
+only an `ok` one as a step the command needs. With `observer_gate_refusals` at its default `0`, a
+finding is recorded as `observed` (with `finding` and `category`) and the command runs with no
+mid-turn tool error. When set to `1` or higher, a finding refuses the command with the observer's
+note at most `observer_gate_refusals` times, after which it runs and its row carries `repeat: true`,
+so the usage file shows refused commands retried unchanged. No finding, a fork error or
+`observer_gate_timeout_seconds` (default 30) lets the command run: an observer fault never blocks work.
 
 **Harness checks.** With `observer_harness_check` on (off by default), the pure module
 `hooks/observer-harness.ts` (event in, findings out) runs seven scripted checks on the main thread
@@ -385,7 +384,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_gate_check` | `false` | Hold matching Bash commands until a check returns (see "Gate"). |
 | `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review`, `gh issue create\|comment`, `gh api` with a writing method | Regular expression for the held commands. |
 | `observer_gate_timeout_seconds` | `30` | Longest hold; the command then runs. |
-| `observer_gate_refusals` | `1` | Times the same command is refused before it runs; `0` records findings as `observed` without refusing. |
+| `observer_gate_refusals` | `0` | Times the same command is refused before it runs; `0` (default) records findings as `observed` without refusing, and `1` or higher blocks. |
 | `observer_request_check` | `false` | Add the `request` category to the live checks. |
 | `observer_skill_check` | `false` | Add the `skill` category; the repository's `observer.skill_check` wins. |
 | `observer_improvement_check` | `false` | Add the `improvement` category; the repository's `observer.improvement_check` wins. |

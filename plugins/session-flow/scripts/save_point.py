@@ -2968,7 +2968,12 @@ def _ps_quote(value: str) -> str:
 
 
 def _launch_command(
-    checkout: Path, command: str, prompt: Path, shell: str | None
+    checkout: Path,
+    command: str,
+    prompt: Path,
+    shell: str | None,
+    *,
+    pointer_only: bool = False,
 ) -> str:
     if not checkout.is_absolute() or not checkout.is_dir():
         raise ValueError(
@@ -2984,80 +2989,47 @@ def _launch_command(
         }
         shell = "powershell" if windows or powershell else "posix"
     prompt_path = prompt.absolute().as_posix()
+    pointer = f"Read {prompt_path} and resume from that handoff."
     if shell == "powershell" or command.startswith("Remove-Item "):
         if command.startswith("env "):
             command = "sh -c " + _ps_quote(command + ' "$1"') + " sh"
-        read_ps = f"(Get-Content -LiteralPath {_ps_quote(prompt_path)} -Raw -Encoding UTF8 -ErrorAction Stop)"
-        launch_ps = (
-            "if ($PSVersionTable.PSVersion -lt [version]'7.3') { throw 'Run this command in pwsh 7.3 or newer.' }; "
-            "if ((Get-Command claude -ErrorAction Ignore).Source -match '[.](cmd|bat)$') { throw "
-            "'claude here is a .cmd or .bat shim, which cuts a multi-line prompt and expands %VARS%: "
-            "start claude and paste the copy region instead.' }; "
-            f"$PSNativeCommandArgumentPassing = 'Standard'; {command} {read_ps}"
-        )
+        if pointer_only:
+            launch_ps = (
+                f"Get-Item -LiteralPath {_ps_quote(prompt_path)} -ErrorAction Stop | Out-Null; "
+                f"{command} {_ps_quote(pointer)}"
+            )
+        else:
+            read_ps = f"(Get-Content -LiteralPath {_ps_quote(prompt_path)} -Raw -Encoding UTF8 -ErrorAction Stop)"
+            launch_ps = (
+                "if ($PSVersionTable.PSVersion -lt [version]'7.3') { throw 'Run this command in pwsh 7.3 or newer.' }; "
+                "if ((Get-Command claude -ErrorAction Ignore).Source -match '[.](cmd|bat)$') { throw "
+                "'claude here is a .cmd or .bat shim, which cuts a multi-line prompt and expands %VARS%: "
+                "start claude and paste the copy region instead.' }; "
+                f"$PSNativeCommandArgumentPassing = 'Standard'; {command} {read_ps}"
+            )
         if shell == "powershell":
             return f"Set-Location -LiteralPath {_ps_quote(str(checkout))} -ErrorAction Stop; & {{ {launch_ps} }}"
         invocation = f"pwsh -NoProfile -Command {shlex.quote(launch_ps)}"
     else:
         quoted_prompt = shlex.quote(prompt_path)
-        invocation = f'{command} "$(cat {quoted_prompt})"'
-        if sys.platform == "win32":
+        arg = shlex.quote(pointer) if pointer_only else f'"$(cat {quoted_prompt})"'
+        invocation = f"{command} {arg}"
+        if not pointer_only and sys.platform == "win32":
             invocation = "MSYS2_ARG_CONV_EXCL='/goal ' " + invocation
         invocation = f": < {quoted_prompt} && {invocation}"
     return f"cd {shlex.quote(checkout.as_posix())} && {invocation}"
 
 
-def _ensure_print_flag(command: str) -> str:
-    if re.search(r"(?:^|\s)(?:-p|--print)(?:\s|$)", command):
-        return command
-    if re.search(r"(?:^|\s|/)(?:claude(?:\.exe)?)(?:\s|$)", command):
-        return f"{command} -p"
-    return command
-
-
 def _relay_launch_command(
     checkout: Path, command: str, prompt: Path, shell: str | None
 ) -> str:
-    """Build a headless sibling-relay launch command that reads the prompt over stdin.
+    """Build a sibling-relay launch command with a short pointer prompt.
 
-    Piping the prompt file over stdin into print-mode `claude -p` avoids command-line
-    length caps (ENAMETOOLONG on Windows) when handing off multi-kilobyte resume prompts.
+    Writes the full prompt to `prompt` and passes a one-line pointer prompt through
+    `_launch_command` so argv stays under Windows length limits (ENAMETOOLONG) and
+    stdin stays an interactive TTY.
     """
-    if not checkout.is_absolute() or not checkout.is_dir():
-        raise ValueError(
-            f"launch checkout is not an existing absolute directory: {checkout}"
-        )
-    if not command.strip() or any(c in command for c in "`\r\n"):
-        raise ValueError("--start-command must be one nonempty line without backticks")
-    command = _ensure_print_flag(command.strip())
-    if shell is None:
-        windows = sys.platform == "win32" and not os.environ.get("MSYSTEM")
-        powershell = Path(os.environ.get("SHELL", "")).stem.lower() in {
-            "pwsh",
-            "powershell",
-        }
-        shell = "powershell" if windows or powershell else "posix"
-    prompt_path = prompt.absolute().as_posix()
-    if shell == "powershell" or command.startswith("Remove-Item "):
-        if command.startswith("env "):
-            command = "sh -c " + _ps_quote(command)
-        read_ps = f"Get-Content -LiteralPath {_ps_quote(prompt_path)} -Raw -Encoding UTF8 -ErrorAction Stop"
-        if ";" in command:
-            prefix, _, tail = command.rpartition(";")
-            pipe_ps = f"{prefix.strip()}; {read_ps} | {tail.strip()}"
-        else:
-            pipe_ps = f"{read_ps} | {command}"
-        launch_ps = (
-            "if ($PSVersionTable.PSVersion -lt [version]'7.3') { throw 'Run this command in pwsh 7.3 or newer.' }; "
-            "$OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
-            f"{pipe_ps}"
-        )
-        if shell == "powershell":
-            return f"Set-Location -LiteralPath {_ps_quote(str(checkout))} -ErrorAction Stop; & {{ {launch_ps} }}"
-        invocation = f"pwsh -NoProfile -Command {shlex.quote(launch_ps)}"
-        return f"cd {shlex.quote(checkout.as_posix())} && {invocation}"
-    quoted_prompt = shlex.quote(prompt_path)
-    return f"cd {shlex.quote(checkout.as_posix())} && {command} < {quoted_prompt}"
+    return _launch_command(checkout, command, prompt, shell, pointer_only=True)
 
 
 def cmd_launch(args: argparse.Namespace) -> int:
@@ -3089,7 +3061,7 @@ def _extract_copy_prompt(lines: list[str]) -> str:
 
 
 def _consume_saved_launch(
-    lines: list[str], doc: Doc
+    lines: list[str], doc: Doc, *, checkout_override: str | None = None
 ) -> tuple[bool, Path | None, str | None]:
     path = doc.path
     if "launch" in doc.frontmatter:
@@ -3112,7 +3084,9 @@ def _consume_saved_launch(
     copy = lines.index(COPY_LINE) if COPY_LINE in lines else 0
     if not copy or not (old := PROFILE_RELAUNCH_RE.fullmatch(lines[copy - 1])):
         return False, None, None
-    checkout = _git_toplevel(path.parent)
+    checkout = (
+        Path(checkout_override) if checkout_override else _git_toplevel(path.parent)
+    )
     if checkout is None:
         raise ValueError(
             f"cannot locate the checkout for the saved profile command in {path}"
@@ -3130,7 +3104,9 @@ def _emit_relay(
     start_command_arg: str | None,
 ) -> None:
     path = doc.path
-    suppressed, saved_checkout, saved_command = _consume_saved_launch(lines, doc)
+    suppressed, saved_checkout, saved_command = _consume_saved_launch(
+        lines, doc, checkout_override=checkout_arg
+    )
     if suppressed and not checkout_arg and not start_command_arg:
         return
     if checkout_arg:
@@ -3143,7 +3119,7 @@ def _emit_relay(
             raise ValueError(
                 f"cannot locate a git checkout for {path}; pass --checkout"
             )
-    start_command = start_command_arg or saved_command or "claude -p"
+    start_command = start_command_arg or saved_command or "claude"
     prompt_file = path.with_suffix(".prompt.txt")
     prompt = _extract_copy_prompt(lines)
     launch = _relay_launch_command(checkout, start_command, prompt_file, shell)
@@ -5619,7 +5595,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_emit.add_argument(
         "--relay",
         action="store_true",
-        help="opt-in sibling auto-launch: write <handoff>.prompt.txt and prepend a stdin-piped relay launch command",
+        help="opt-in sibling auto-launch: write <handoff>.prompt.txt and prepend a one-line pointer launch command",
     )
     p_emit.add_argument(
         "--checkout",
@@ -5628,7 +5604,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_emit.add_argument(
         "--start-command",
         default=None,
-        help="override the start command under --relay (defaults to saved launch command, else claude -p)",
+        help="override the start command under --relay (defaults to saved launch command, else claude)",
     )
     p_emit.set_defaults(func=cmd_emit)
 
@@ -5648,7 +5624,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_launch.add_argument(
         "--relay",
         action="store_true",
-        help="pipe the prompt file over stdin instead of expanding it into argv",
+        help="pass a short pointer prompt telling the new session to read the prompt file instead of inlining it in argv",
     )
     p_launch.set_defaults(func=cmd_launch)
 

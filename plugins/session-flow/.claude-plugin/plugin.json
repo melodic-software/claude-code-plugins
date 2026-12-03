@@ -111,7 +111,7 @@
     "observer_gate_check": {
       "type": "boolean",
       "title": "Observer command gate",
-      "description": "Hold Bash commands matching observer_gate_pattern until a live check returns; refuses on a finding when observer_gate_refusals is 1 or higher (default 1), or records findings as observed without blocking when set to 0. Timeout or error lets it run. Off by default.",
+      "description": "Hold Bash commands matching observer_gate_pattern until a live check returns; records findings as observed without blocking when observer_gate_refusals is 0 (default), or refuses when 1 or higher. Timeout or error lets it run. Off by default.",
       "default": false
     },
     "observer_gate_pattern": {
@@ -130,8 +130,8 @@
     "observer_gate_refusals": {
       "type": "number",
       "title": "Observer gate refusals per command",
-      "description": "Times the gate refuses the same command with a tool error before letting it run; set to 0 to record findings as observed without mid-turn tool_use_error refusals. Default 1.",
-      "default": 1,
+      "description": "Times the gate refuses the same command with a tool error before letting it run; default 0 (records findings as observed without mid-turn tool_use_error refusals; set to 1 or higher to block).",
+      "default": 0,
       "min": 0
     },
     "observer_request_check": {
