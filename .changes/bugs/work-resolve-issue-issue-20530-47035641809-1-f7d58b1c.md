@@ -1,6 +1,10 @@
 ---
-bump: patch
+bump: major
 ---
+
+### Removed
+
+- `/bugs:scan` no longer reads `filing_posture` from `docs/conventions/bugs.yaml` or the other bugs layers, so the notice about it is gone too. It reads `filing_posture` only from `docs/conventions/work-items.yaml`, and uses `manual-only` when that file does not set it. A value left in a bugs layer is ignored, and `/bugs:setup check` warns about it. The config reference drops that layer from the resolution order and drops the key row, and the schema now describes the key as ignored.
 
 ### Fixed
 

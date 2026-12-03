@@ -360,9 +360,8 @@ Under `--dry-run`, skip persistence.
 ### Step 6. `--track` filing (explicit only)
 
 **Posture gate first.** Resolve `filing_posture` per the Filing posture section of
-[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md): `docs/conventions/work-items.yaml`
-first, then the deprecated bugs layers config.md lists, with their notice, else the default
-`manual-only`. On `manual-only`, file nothing: print "filing skipped: filing_posture is manual-only
+[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md): `docs/conventions/work-items.yaml`,
+else the default `manual-only`. No bugs layer is read for it. On `manual-only`, file nothing: print "filing skipped: filing_posture is manual-only
 (<layer, or bundled default>); report-only" and stop at the report. Only `allowed` continues.
 
 Apply the Step 7 ladder: on an interactive run file only the findings it routes to the tracker; on
