@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/fixtures/standards-ref-heads-main.json plugins/guardrails/hooks/fixtures/standards-trusted-actors.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json
+# test-scope: plugins/guardrails/hooks/fixtures/standards-ref-heads-main.json plugins/guardrails/hooks/fixtures/standards-trusted-actors.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json lib/check-rollup.jq lib/fixtures/gh-reads-checks/rerun/check-runs-1.json lib/fixtures/gh-reads-checks/rerun/status-1.json lib/fixtures/gh-reads-checks/rerun/check-runs-1.edit-conclusion-null.json lib/fixtures/gh-reads-checks/rerun/status-1.edit-context-pr-verify-state-failure.json lib/fixtures/gh-reads-checks/startup-failure/check-runs-1.edit-app-gitguardian.json
 
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -274,6 +274,91 @@ run "GraphQL label removal with label ids from a variable" 'gh api graphql -f qu
 assert_contains "GraphQL label removal, non-literal ids -> refused" "$ERR" "names no literal LA_ label id"
 scenario none none green green
 run "label removal, switched off" 'gh pr edit 42 --remove-label pr-verify-failed' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false
+
+ROLLUP_FIX="$HOOK_DIR/../../../lib/fixtures/gh-reads-checks"
+checks() { jq -c '{total_count: length, check_runs: .}' <<<"$1" >"$FIX/checks.json"; }
+run_ga() { jq -c "map(. + {app: {id: 15368, slug: \"github-actions\"}, status: \"completed\"})" <<<"$1"; }
+
+scenario none none green green
+cp "$ROLLUP_FIX/rerun/check-runs-1.json" "$FIX/checks.json"
+cp "$ROLLUP_FIX/rerun/status-1.json" "$FIX/status.json"
+run "rollup: a recorded commit gh reports all pass or skipping" 'gh pr merge 42 --squash' 0
+assert_eq "recorded all-pass commit -> no stderr" "" "$ERR"
+
+scenario none none green green
+cp "$ROLLUP_FIX/rerun/check-runs-1.edit-conclusion-null.json" "$FIX/checks.json"
+run "rollup: a completed run with a null conclusion holds" 'gh pr merge 42 --squash' 2
+assert_contains "completed, null conclusion -> pending" "$ERR" "Pending checks (use --auto to merge once they pass): CI Status"
+
+scenario none none green green
+cp "$ROLLUP_FIX/rerun/status-1.edit-context-pr-verify-state-failure.json" "$FIX/status.json"
+run "rollup: a context's latest status failing holds" 'gh pr merge 42 --squash' 2
+assert_contains "latest status failing -> names the context" "$ERR" "Failing checks: pr-verify"
+scenario none none green green
+jq '.statuses |= map(if .state == "failure" then .created_at = "2026-12-03T00:00:00Z" else . end)' \
+  "$ROLLUP_FIX/rerun/status-1.edit-context-pr-verify-state-failure.json" >"$FIX/status.json"
+run "rollup: an older failing status for a context still holds" 'gh pr merge 42 --squash' 2
+assert_contains "older failing status -> names the context" "$ERR" "Failing checks: pr-verify"
+scenario none none green green
+echo '{"state":"pending","statuses":[{"context":"ci/legacy","state":"","created_at":"2026-12-03T00:00:00Z"}]}' >"$FIX/status.json"
+run "rollup: a status with no state holds" 'gh pr merge 42 --squash' 2
+assert_contains "status with no state -> pending" "$ERR" "Pending checks (use --auto to merge once they pass): ci/legacy"
+
+scenario none none green green
+cp "$ROLLUP_FIX/startup-failure/check-runs-1.edit-app-gitguardian.json" "$FIX/checks.json"
+run "rollup: two apps posting one check name are two checks" 'gh pr merge 42 --squash' 2
+assert_eq "two apps -> both CI Status checks fail" 2 "$(grep 'Failing checks:' <<<"$ERR" | grep -o 'CI Status' | wc -l | tr -d ' ')"
+
+scenario none none green green
+checks "$(run_ga '[{"id":901,"name":"build","conclusion":"failure","started_at":"2026-10-14T10:05:00Z","completed_at":"2026-10-14T10:06:00Z"},
+  {"id":902,"name":"build","conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:09:00Z"}]')"
+run "rollup: the latest-started run stands, not the highest id" 'gh pr merge 42 --squash' 2
+assert_contains "latest-started failure -> names it" "$ERR" "Failing checks: build"
+
+scenario none none green green
+checks "$(run_ga '[{"id":901,"name":"test","conclusion":"failure","started_at":"2026-10-14T10:05:00Z","completed_at":"2026-10-14T10:06:00Z"},
+  {"id":902,"name":"test","conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:09:00Z"},
+  {"id":903,"name":"test","conclusion":"skipped","started_at":"2026-10-14T10:20:00Z","completed_at":"2026-10-14T10:20:00Z"}]')"
+run "rollup: past a skip, the latest-started non-skipped run stands" 'gh pr merge 42 --squash' 2
+assert_contains "skip fallback by start -> names the failure" "$ERR" "Failing checks: test"
+
+scenario none none green green
+checks "$(run_ga '[{"id":901,"name":"test","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-10-14T10:10:00Z","completed_at":"2026-10-14T10:11:00Z"},
+  {"id":903,"name":"test (0)","check_suite":{"id":2},"conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"}]')"
+run "rollup: a leg that started before the cancelled run does not clear it" 'gh pr merge 42 --squash' 2
+assert_eq "leg started earlier -> names the cancelled run" "Failing checks: test" "$(grep 'Failing checks:' <<<"$ERR")"
+scenario none none green green
+checks "$(run_ga '[{"id":905,"name":"test","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:01:00Z"},
+  {"id":903,"name":"test (0)","check_suite":{"id":2},"conclusion":"success","started_at":"2026-10-14T10:10:00Z","completed_at":"2026-10-14T10:15:00Z"}]')"
+run "rollup: a leg that started after the cancelled run supersedes it" 'gh pr merge 42 --squash' 0
+
+scenario none none ci-superseded-full-success green
+checks "$(jq -c '.check_runs |= (map(if .id == 903 then .started_at = "2026-10-14T10:30:00Z" elif .id == 902 then .started_at = "2026-10-14T10:10:00Z" | .conclusion = "failure" else .started_at = "2026-10-14T10:00:00Z" end)
+  + [.[] | select(.id == 902) | .id = 905 | .started_at = "2026-10-14T10:00:00Z"]) | .check_runs' "$FIX/checks.json")"
+run "rollup: the CI Status replacement takes the full run's latest-started check" 'gh pr merge 42 --squash' 2
+assert_contains "replacement by start -> the full run's failure" "$ERR" "Failing checks: ci-status"
+
+scenario none none green green
+checks "$(run_ga '[{"id":905,"name":"Merge","conclusion":"failure","started_at":"2026-10-14T10:30:00Z"},
+  {"id":901,"name":"build","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},
+  {"id":902,"name":"lint","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]')"
+run "rollup: an ignored check never reaches the rule" 'gh pr merge 42 --squash' 2
+assert_eq "ignored check -> only build fails" "Failing checks: build" "$(grep 'Failing checks:' <<<"$ERR")"
+
+NO_RULE="$TEST_TMPDIR/no-rule"
+cp -R "$HOOK_DIR" "$NO_RULE"
+rm -f "$NO_RULE/check-rollup.jq"
+scenario none none green green
+OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$NO_RULE/merge-readiness.sh" acme/widgets 42 2>&1)
+RC=$?
+assert_exit "rollup: a missing rule file is unchecked, never READY" 3 "$RC"
+assert_contains "missing rule -> names the file" "$OUT" "check-rollup.jq"
+HOOK_SAVED="$HOOK"
+HOOK="$NO_RULE/merge-guard.sh"
+run "rollup: the hook without its rule file runs unchecked" 'gh pr merge 42 --squash' 0
+assert_contains "missing rule, hook -> says it runs unchecked" "$OUT" "will run unchecked"
+assert_contains "missing rule, hook -> names the file" "$OUT" "check-rollup.jq"
+HOOK="$HOOK_SAVED"
 
 echo
 echo "merge-guard-b: $PASS passed, $FAIL failed"
