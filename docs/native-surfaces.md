@@ -9,7 +9,7 @@ file is output.
 Every verdict here was written by a person or by a session acting on the owner's recorded
 direction, never by an unattended run. Rows are recorded per overlap between a native Claude Code
 surface and a component in this repository, and each one carries the observable event that obliges
-re-deriving it. Availability is never asserted: an observation record says what was seen, where,
+re-deriving it. Availability is never asserted. An observation record says what was seen, where,
 and when. See [`docs/contracts/native-references/`](contracts/native-references/README.md).
 
 <!-- BEGIN GENERATED: native-surfaces. Edit the native-overlap store, then run python3 ${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py generate -->
@@ -18,7 +18,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
-| Built-in CLI commands | 33 | 33 | route 4, suggest 29 | complementary 33 |
+| Built-in CLI commands | 35 | 35 | route 4, suggest 31 | complementary 35 |
 | Bundled skills | 32 | 29 | route 17, suggest 12, wrap 3 | complementary 30, defer 2 |
 | Bundled workflows | 1 | 1 | route 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 5 | route 5, wrap 1 | complementary 6 |
@@ -31,20 +31,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `auto-mode-setup` → `harness-config:draft-auto-mode-rules`
 
-- **Verdict:** `complementary`: The native command drafts and saves autoMode.environment entries (plus optional rule tweaks); ours interviews for full allow/deny classifier rules and prints only, never writing settings. Reserved for the person to run, so ours suggests it. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.
+- **Verdict:** `complementary`: The native command drafts and saves autoMode.environment entries (plus optional rule tweaks); ours interviews for full allow/deny classifier rules and prints only, never writing settings. Reserved for the person to run, so ours suggests it. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation. Keep re-confirmed 2026-12-03 by a session acting under the owner's standing direction (issue #20824): from 2.1.329 the native command may offer allow rules drawn from recent denials, and ours already routes those rules into its allow section (#18046).
 - **Integration:** `suggest`
 - **Native surface:** `auto-mode-setup` (built-in command; markers: hidden, gated, model-invocation-disabled)
 - **Our component:** `harness-config:draft-auto-mode-rules` (skill)
 - **Evidence:**
-  - `auto-mode-setup` present in the extraction as builtin-command
+  - `auto-mode-setup` present in the v2.1.334 extraction as builtin-command
   - markers: hidden, gated, model-invocation-disabled
   - native description: Teach auto mode about your environment, plus optional rule tweaks
   - argument hint: [--request-id `<uuid>`] (--wizard posture=… scope=… depth=… --propose | --expect-sha256 `<64-hex>` --apply-file `<path>`)
-  - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local`)
+  - invocation mode (v2.1.334 extraction, 2026-12-03): user-invocable only, model invocation disabled (command type `local`)
   - detect: origin discovered, score 0.6585, invocable_by user-only, recommended integration suggest
-  - docs cross-check (commands reference, 2026-09-29): documented
-- **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
-- **Recheck trigger:** a Claude Code release renames or removes `/auto-mode-setup`, changes its argument contract or what it writes, un-hides it, or makes it model-invocable (verified 2026-09-29)
+  - docs cross-check (commands reference, 2026-12-03): documented
+  - changelog 2.1.329: `/auto-mode-setup` may offer allow rules from recent auto mode denials, each reviewed before it is saved
+- **Observation:** extraction: extracted from binary v2.1.334 on 2026-12-03 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_commands lane ok, builtin_tools and builtin_plugins lanes degraded) (2026-12-03)
+- **Recheck trigger:** a Claude Code release renames or removes `/auto-mode-setup`, changes its argument contract or what it writes, changes how it draws rules from recent denials, un-hides it, or makes it model-invocable (verified 2026-12-03)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -570,6 +571,44 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Observation:** upstream-source: d7dbd9a09f59775726ed14bbea8fc9dfdff62f7b, the anthropics/claude-code commit that added the 2.1.261 CHANGELOG entry naming /skill-doctor, plus the commands.md and skills.md pages read the same day. Not an extraction and not a live roster: this container runs 2.1.258, below the release that announced the surface, so nothing here observed the command itself. (2026-09-07)
 - **Recheck trigger:** a Claude Code release note or docs change removes /skill-doctor, folds its report back into /doctor, gives its all-commands row the bundled-skill marker (which moves this row to the bundled-skill lane and changes which switch disables it), changes its version or feature-flag gate, or gives it a multi-source reconciliation or observation-horizon discipline of its own (verified 2026-09-07)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence yes
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `status` → `harness-config:audit-permission-state`
+
+- **Verdict:** `complementary`: From 2.1.327 the built-in command lists ignored permission settings in a live session; ours merges every settings scope off a live session and its `inert` record names the rule that outranked each beaten entry, with evidence, report-only. /status lists; ours explains. User-only, so ours names it and never runs it. Ruled 2026-12-03 keep by a session acting under the owner's standing direction (issue #20824), not an owner quote.
+- **Integration:** `suggest`
+- **Native surface:** `status` (built-in command; markers: model-invocation-disabled)
+- **Our component:** `harness-config:audit-permission-state` (skill)
+- **Evidence:**
+  - `status` present in the v2.1.334 extraction as builtin-command
+  - markers: model-invocation-disabled
+  - native description: Show version, account, model, MCP servers, and setup warnings
+  - invocation mode (v2.1.334 extraction, 2026-12-03): user-invocable only, model invocation disabled (command type `local-jsx`)
+  - origin: human-added from the 2.1.327 release-lane nomination 327-004 (#16982); detect does not propose the pair
+  - changelog 2.1.327: `/status` lists broken agent, skill, command and output style files and ignored permission settings, among others
+  - docs cross-check (commands reference, 2026-12-03): documented
+- **Observation:** extraction: extracted from binary v2.1.334 on 2026-12-03 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_commands lane ok, builtin_tools and builtin_plugins lanes degraded) (2026-12-03)
+- **Recheck trigger:** a Claude Code release renames or removes `/status`, makes it model-invocable, or makes its ignored-settings list name which rule outranked each ignored entry (verified 2026-12-03)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `status` → `plugin-quality:audit`
+
+- **Verdict:** `complementary`: From 2.1.327 the built-in command lists broken agent, skill, command and output-style files in a live session; ours audits a component after use with evidence and a remediation per finding and hands them to its maintainers as a work item. /status lists; ours diagnoses and proposes the fix. User-only, so ours names it and never runs it. Ruled 2026-12-03 keep by a session acting under the owner's standing direction (issue #20824), not an owner quote.
+- **Integration:** `suggest`
+- **Native surface:** `status` (built-in command; markers: model-invocation-disabled)
+- **Our component:** `plugin-quality:audit` (skill)
+- **Evidence:**
+  - `status` present in the v2.1.334 extraction as builtin-command
+  - markers: model-invocation-disabled
+  - native description: Show version, account, model, MCP servers, and setup warnings
+  - invocation mode (v2.1.334 extraction, 2026-12-03): user-invocable only, model invocation disabled (command type `local-jsx`)
+  - origin: human-added from the 2.1.327 release-lane nomination 327-004 (#16982); detect does not propose the pair
+  - changelog 2.1.327: `/status` lists broken agent, skill, command and output style files and ignored permission settings, among others
+  - docs cross-check (commands reference, 2026-12-03): documented
+- **Observation:** extraction: extracted from binary v2.1.334 on 2026-12-03 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_commands lane ok, builtin_tools and builtin_plugins lanes degraded) (2026-12-03)
+- **Recheck trigger:** a Claude Code release renames or removes `/status`, makes it model-invocable, or adds a cause or fix to its broken-file list (verified 2026-12-03)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
 ### `subtask` → `session-flow:continue-in-background`

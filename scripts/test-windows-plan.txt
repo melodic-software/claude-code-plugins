@@ -18,6 +18,8 @@ test-windows-rename-2 scripts/check-drive-root-litter.test.sh
 test-windows-rename-2 scripts/emit-windows-path.test.sh
 test-windows-rename-2 plugins/machine-health/skills/audit/scripts/run-tests.ps1 plugins/machine-health/*.Tests.ps1
 test-windows-secrets plugins/guardrails/hooks/secret-pattern-detection.test.sh
+test-windows-secrets plugins/guardrails/hooks/secret-pattern-prefilter.test.sh
+test-windows-secrets plugins/guardrails/hooks/write-row-parity.test.sh
 test-windows-secrets plugins/guardrails/hooks/coverage-manifest.test.sh
 test-windows-secrets plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh
 test-windows-secrets plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py
@@ -39,15 +41,15 @@ test-windows-lib plugins/code-metrics/scripts/python-resolve.test.sh
 test-windows-lib plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh
 test-windows-lib plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1 plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.test.sh
 test-windows-lib plugins/kindle-dedrm/skills/manage/tests plugins/kindle-dedrm/*.Tests.ps1
-test-windows-worktree plugins/source-control/scripts/worktree-claim.test.sh
-test-windows-worktree plugins/source-control/scripts/lib/worktree-facts.test.sh
-test-windows-worktree plugins/source-control/scripts/worktree-root-scan.test.sh
 test-windows-worktree plugins/source-control/scripts/worktree-reap.test.sh plugins/source-control/scripts/worktree-reap.test.sh plugins/source-control/scripts/worktree-reap-hold.test.sh
-test-windows-worktree plugins/source-control/scripts/worktree-include.test.sh
 test-windows-worktree plugins/source-control/scripts/landed-work.test.sh
-test-windows-worktree plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh
-test-windows-worktree plugins/playbooks/skills/repo-sweep/scripts/state.test.sh
-test-windows-worktree plugins/planning/shared/tests/test_server.py plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session plugins/source-control/scripts/worktree-claim.test.sh
+test-windows-session plugins/source-control/scripts/lib/worktree-facts.test.sh
+test-windows-session plugins/source-control/scripts/worktree-root-scan.test.sh
+test-windows-session plugins/source-control/scripts/worktree-include.test.sh
+test-windows-session plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh
+test-windows-session plugins/playbooks/skills/repo-sweep/scripts/state.test.sh
+test-windows-session plugins/planning/shared/tests/test_server.py plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
 test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-build.test.sh
 test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-caches.test.sh
 test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-prune.test.sh
