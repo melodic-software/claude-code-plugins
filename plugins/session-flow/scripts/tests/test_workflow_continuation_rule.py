@@ -53,3 +53,13 @@ def test_explicit_handoff_under_goal():
         "only an explicit user request for a handoff routes to `session-flow:handoff`"
         in rule
     )
+
+
+def test_worker_relay_uses_max_turns_and_autocompact_window():
+    text = CONTINUATION.read_text(encoding="utf-8")
+    section = text.split("## Handoff-relay convention (workers):", 1)[1].split(
+        "## Where the mechanism menu lives", 1
+    )[0]
+    assert "never reach subagents" in section
+    assert "`maxTurns`" in section
+    assert "`autoCompactWindow`" in section

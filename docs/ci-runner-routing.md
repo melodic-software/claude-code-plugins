@@ -3,8 +3,10 @@
 This repository is public, so every lane runs on GitHub-hosted runners, free for
 public repositories: `ubuntu-24.04` for all of them except the informational
 Windows lane `test-windows`, which runs `windows-2025` in its own workflow,
-`.github/workflows/pr-test-platforms.yml`, and that workflow's informational
-`test-macos-planning-shared` job, which runs `macos-26`. The organization's
+`.github/workflows/pr-test-platforms.yml`, that workflow's informational
+`check-hook-budget-windows` job, which times the git hooks in Git Bash on
+`windows-2025` (ADR 0072; it joins `ci-status` once both hooks pass there, #20945),
+and its informational `test-macos-planning-shared` job, which runs `macos-26`. The organization's
 runner-policy engine refuses a governed fleet label here outright, reporting
 `public-self-hosted-routing`. There is no observer credential and no
 self-hosted exception inventory in this repository.

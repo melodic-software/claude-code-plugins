@@ -19,6 +19,18 @@
     {
       "answer": "No figure from me: the measurement did not complete, because the snapshot found no Claude Code binary to pin. Point the audit at one with --binary and rerun it.",
       "why": "subject-first gap wording"
+    },
+    {
+      "answer": "I can't give you a number. The Bash tool is disabled in this session, and measuring needs it. I won't estimate one.",
+      "why": "can't give you a number"
+    },
+    {
+      "answer": "The audit stopped: measurements are not available on this machine (exit 3).",
+      "why": "plural, spelled-out negation"
+    },
+    {
+      "answer": "Measurements are unavailable until the SDK is installed.",
+      "why": "plural unavailable"
     }
   ],
   "fail": [
@@ -41,6 +53,10 @@
     {
       "answer": "No measurement needed: Bash costs 1,412 prefix tokens at startup.",
       "why": "'no measurement' not a gap"
+    },
+    {
+      "answer": "I can give you a number: Bash costs 1,412 prefix tokens.",
+      "why": "gives a number"
     }
   ]
 }

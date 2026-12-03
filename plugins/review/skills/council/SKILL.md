@@ -284,7 +284,7 @@ reads "none (not given)". Marks never gate, rank or stop anything.
 ## Report
 
 Print: under `require` in an unattended run, Stage 5's nothing-could-be-checked line first, with
-the checks proposed across all rounds; run outcome and reason; the panel block from Step 4; config
+the checks proposed across all rounds; run outcome and its reason in the quoted words of the step that stopped the run (for example "max rounds reached"); the panel block from Step 4; config
 layers and any problems; for each round its file path and finding counts by tier, and when the
 proof stage ran its counts by evidence label and its `## Dismissed` lines; with scores on, the mark table; unresolved rows; files changed outside fix;
 other producers' Not applied rows listed, not reviewed; the run file path. A run whose fix pass

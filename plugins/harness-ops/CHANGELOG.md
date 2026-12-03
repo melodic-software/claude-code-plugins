@@ -3,6 +3,34 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.0.1] - 2026-12-03
+
+### Fixed
+
+- `/harness-ops:plugins` audit runs no longer create their scratch directory in the working directory when `TMPDIR` and `TEMP` are unset. They fall back to `TMP`, then to the system temp directory (a native path on Windows), so a run from a repository checkout no longer leaves `plugins-audit.*` behind for other checks to trip on.
+
+## [13.0.0] - 2026-12-03
+
+### Added
+
+- Every agent-side gh call goes through `lib/gh-reads.sh`, with one call log and one cool-down format.
+
+  `lib/gh.sh`, `babysit_gh.py` and `lib/gh-run.mjs` send every gh call through `lib/gh-reads.sh` except in CI (`RUNNER_TEMP` set), and `GHX_BIN` names the CLI binary in every path (a relative path resolves against the directory the script started in). `gh-reads.sh` writes only `gh-calls.v1.log` and only the per-pool cool-down files.
+
+  **Breaking:** `SOURCE_CONTROL_GH`, `GHX_READ_WRAPPER` and the `github-access` key `read_wrapper` are removed; set `GHX_BIN` to run another CLI binary. The ten-column `gh-calls.log` and the single `cooldown[-host][-token key]` file are no longer written or read.
+
+## [12.3.4] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [12.3.3] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [12.3.2] - 2026-12-03
 
 ### Changed

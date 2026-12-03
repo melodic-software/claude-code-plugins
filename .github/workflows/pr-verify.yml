@@ -31,7 +31,7 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository
       && vars.CLAUDE_API_KEYS_DISABLED != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 222
+    timeout-minutes: 94
     cache-mode: read
     permissions:
       contents: read
@@ -364,7 +364,8 @@ jobs:
           # The later chunks' step limit: one leg and a minute for each round
           # of CHUNK_PARALLELISM legs, and 3 minutes to install the CLI.
           rounds=$(((CHUNKS - 1 + CHUNK_PARALLELISM - 1) / CHUNK_PARALLELISM))
-          { echo "started-at=$(date +%s)"; echo "loop-minutes=$((3 + rounds * (LEG_MINUTES + 1)))"; } >>"$GITHUB_OUTPUT"
+          loop_minutes=$((3 + rounds * (LEG_MINUTES + 1)))
+          { echo "started-at=$(date +%s)"; echo "loop-minutes=$loop_minutes"; } >>"$GITHUB_OUTPUT"
 
       - name: Judge the pull request
         id: judge
@@ -840,7 +841,7 @@ jobs:
       || (needs.check-intent.result == 'success'
       && needs.check-intent.outputs.next-leg == 'subscription'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 222
+    timeout-minutes: 94
     cache-mode: read
     permissions:
       contents: read
@@ -1079,7 +1080,8 @@ jobs:
           # The later chunks' step limit: one leg and a minute for each round
           # of CHUNK_PARALLELISM legs, and 3 minutes to install the CLI.
           rounds=$(((CHUNKS - 1 + CHUNK_PARALLELISM - 1) / CHUNK_PARALLELISM))
-          { echo "started-at=$(date +%s)"; echo "loop-minutes=$((3 + rounds * (LEG_MINUTES + 1)))"; } >>"$GITHUB_OUTPUT"
+          loop_minutes=$((3 + rounds * (LEG_MINUTES + 1)))
+          { echo "started-at=$(date +%s)"; echo "loop-minutes=$loop_minutes"; } >>"$GITHUB_OUTPUT"
 
       - name: Judge the pull request
         id: judge
@@ -1517,7 +1519,7 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository
       && needs.check-intent-subscription.outputs.next-leg == 'fallback'
     runs-on: ubuntu-24.04
-    timeout-minutes: 222
+    timeout-minutes: 94
     cache-mode: read
     permissions:
       contents: read
@@ -1754,7 +1756,8 @@ jobs:
           # The later chunks' step limit: one leg and a minute for each round
           # of CHUNK_PARALLELISM legs, and 3 minutes to install the CLI.
           rounds=$(((CHUNKS - 1 + CHUNK_PARALLELISM - 1) / CHUNK_PARALLELISM))
-          { echo "started-at=$(date +%s)"; echo "loop-minutes=$((3 + rounds * (LEG_MINUTES + 1)))"; } >>"$GITHUB_OUTPUT"
+          loop_minutes=$((3 + rounds * (LEG_MINUTES + 1)))
+          { echo "started-at=$(date +%s)"; echo "loop-minutes=$loop_minutes"; } >>"$GITHUB_OUTPUT"
 
       - name: Judge the pull request
         id: judge

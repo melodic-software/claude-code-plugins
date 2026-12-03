@@ -213,6 +213,34 @@ EOF
   assert_contains "wrapped in a job → the read goes with -i" "$(<"$WRAP_STUB/calls.log")" "api -i repos/o/r/issues/1"
   assert_eq "wrapped in a job → a reading under github-token" "200 na 4999 na na na" \
     "$(cut -d' ' -f1-6 "$WRAP_STUB/runner/api-budget/github-token" 2>/dev/null)"
+
+  : >"$WRAP_STUB/calls.log"
+  OUT="$(GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
+    bash -c 'source "$1" && wit_emit_item o r 1' _ "$SCRIPT_DIR/common.sh")"
+  assert_eq "outside a job → the body alone reaches the caller" "github:o/r#1" "$(jq -r '.id' <<<"$OUT")"
+  assert_contains "outside a job → the read goes through gh-reads, which adds -i" "$(<"$WRAP_STUB/calls.log")" "api -i repos/o/r/issues/1"
+  assert_contains "outside a job → gh-reads logs the read" "$(cat "$WRAP_STUB/state/source-control/gh-calls.v1.log" 2>/dev/null)" "repos/o/r/issues/1"
+  for p in core graphql search code_search; do
+    printf '%s test\n' "$(($(date -u +%s) + 600))" >"$WRAP_STUB/state/source-control/cooldown-$p"
+  done
+  : >"$WRAP_STUB/calls.log"
+  ERR="$(GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
+    bash -c 'source "$1" && wit_emit_item o r 1' _ "$SCRIPT_DIR/common.sh" 2>&1 >/dev/null)"
+  assert_eq "a live cool-down → exit 8, unavailable: retry later" "8" "$?"
+  assert_contains "a live cool-down → says rate limit" "$ERR" "rate limit cool-down"
+  assert_eq "a live cool-down → gh is not called" "" "$(<"$WRAP_STUB/calls.log")"
+
+  ERR="$(GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
+    bash -c 'source "$1" && wit_gh_issue_exists o r 1' _ "$SCRIPT_DIR/common.sh" 2>&1)"
+  assert_eq "a live cool-down → an existence probe exits 8, never reads as a missing issue" "8" "$?"
+  assert_contains "a live cool-down → the probe says rate limit" "$ERR" "rate limit cool-down"
+  rm -f "$WRAP_STUB"/state/source-control/cooldown-*
+  GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
+    bash -c 'source "$1" && wit_gh_issue_exists o r 7' _ "$SCRIPT_DIR/common.sh" >/dev/null 2>&1
+  assert_contains "outside a job → an existence probe goes through gh-reads, which adds -i" \
+    "$(<"$WRAP_STUB/calls.log")" "api -i repos/o/r/issues/7 --jq .number"
+  assert_contains "outside a job → gh-reads logs the existence probe" \
+    "$(cat "$WRAP_STUB/state/source-control/gh-calls.v1.log")" "repos/o/r/issues/7"
   rm -rf "$WRAP_STUB"
 fi
 

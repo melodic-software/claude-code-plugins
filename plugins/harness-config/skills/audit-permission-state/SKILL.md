@@ -52,6 +52,9 @@ can mean any of the three.
 - **This skill (marketplace plugin).** Computes the effective merged set across every scope, off a
   live session, with source, precedence, auto mode drops, and dead config. It writes nothing.
 
+The built-in `/status` command is the person's in-session view (what it lists: its row of [All commands](https://code.claude.com/docs/en/commands#all-commands)).
+This skill never runs it; its `inert` record, naming the rule that outranked each beaten entry, is the evidence-backed answer off a live session.
+
 **Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `/permissions` offer below and write nothing in its place, not even a note that it was skipped or why.
 
 **Routing.** When the bundled `fewer-permission-prompts` skill resolves in this session, prefer it
@@ -121,6 +124,14 @@ independently invocable and composes on its own, which is what `draft-auto-mode-
 **Read the `status=` token on every summary line before the counts above it.** `status=read` means
 the stage saw every scope; `status=incomplete` means at least one could not be opened and the counts
 cover only what was read. A finding count of zero under `status=incomplete` is not a clean bill.
+
+**Search scope.** Search plugin sources with the Grep or Glob tool rooted at the installed version
+directory of the plugin in question (its `installPath` in `plugins/installed_plugins.json` under the
+config directory), never the whole plugin cache; search transcripts with Grep rooted at one session
+directory; bound any shell walk with `timeout` below the Bash tool's own. Hand this rule to any
+subagent this run starts: a recursive search of `~/.claude/plugins/cache` walks every marketplace and cached
+version. The orphaned-search report behind this rule:
+[#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
 
 ## Phase 1: Discover and inventory
 

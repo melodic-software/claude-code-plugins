@@ -585,7 +585,7 @@ async function readSplit(github, repo, { number, named, vouched, comments, since
     return null;
   }
   const atHead = named.filter((run) => COMPARE_TITLE.exec(String(run.display_title))?.[2] === head && createdAt(run) >= since);
-  const loss = await olderLoss(github, repo, atHead);
+  const loss = await olderLoss(github, repo, atHead, vouched, { checkUnvouched: false });
   if (loss !== null) {
     console.log(`release-eval-hold: #${number} split hold kept: ${loss}`);
     return { head, reason: "split-run-unsettled" };
@@ -773,7 +773,7 @@ async function readCannotStart(github, repo, named, vouched, since, head, defaul
     if (vouch === null || vouch.head !== head || vouch.plugin !== plugin) {
       return null;
     }
-    const loss = await olderLoss(github, repo, older.map((entry) => entry.run));
+    const loss = await olderLoss(github, repo, older.map((entry) => entry.run), vouched);
     if (loss !== null) {
       console.log(`release-eval-hold: run ${run.id} cannot start, but ${loss}`);
       return null;
@@ -788,27 +788,32 @@ export const LOSS_READS = 5;
 
 /**
  * Whether one complete page of GET actions/runs/{id}/jobs shows VERDICT_JOB
- * ending other than success or skipped: compare-verdict.mjs fails it on a
- * LOSS or VOID and posts no record. An unreadable or partial answer counts.
+ * did not produce a passing recorded verdict: either VERDICT_JOB ended other
+ * than success or skipped (enforcing LOSS/VOID), or VERDICT_JOB succeeded in
+ * advisory mode while RECORD_JOB did not succeed. An unreadable or partial
+ * answer counts.
  */
 export function verdictFailed(answer) {
   const jobs = Array.isArray(answer?.jobs) ? answer.jobs : null;
   if (jobs === null || !Number.isSafeInteger(answer.total_count) || answer.total_count > jobs.length) {
     return true;
   }
-  return jobs.some((job) => job?.name === VERDICT_JOB && job.conclusion !== "success" && job.conclusion !== "skipped");
+  if (jobs.some((job) => job?.name === VERDICT_JOB && job.conclusion !== "success" && job.conclusion !== "skipped")) {
+    return true;
+  }
+  return jobs.some((job) => job?.name === VERDICT_JOB && job.conclusion === "success") && !recordJobRan(answer);
 }
 
-async function olderLoss(github, repo, older) {
+async function olderLoss(github, repo, older, vouched = new Map(), { checkUnvouched = true } = {}) {
   const unsettled = older.find((run) => run.status !== "completed" || run.run_attempt !== 1);
   if (unsettled !== undefined) {
     return `run ${unsettled.id} at the same head is still going or was re-run`;
   }
-  const failed = older.filter((run) => run.conclusion !== "success");
-  if (failed.length > LOSS_READS) {
-    return `${failed.length} runs at the same head failed, past ${LOSS_READS} to read`;
+  const toCheck = older.filter((run) => run.conclusion !== "success" || (checkUnvouched && !vouched.has(String(run.id))));
+  if (toCheck.length > LOSS_READS) {
+    return `${toCheck.length} runs at the same head failed or lack a vouched record, past ${LOSS_READS} to read`;
   }
-  for (const run of failed) {
+  for (const run of toCheck) {
     let jobs;
     try {
       jobs = await github("GET", `/repos/${repo}/actions/runs/${run.id}/jobs?filter=all&per_page=${JOBS_PER_RUN}`);

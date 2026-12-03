@@ -3101,7 +3101,7 @@ def test_shape3_missing_hop_file_on_the_chain_path_fails(tmp_path):
 
 def test_shape3_github_state_claim_warns(tmp_path):
     repo = make_repo(tmp_path)
-    claim = "- PR #42 is merged into main."
+    claim = "- PR #42 is open against main."
     hop1 = s3_hop(repo, tmp_path, values={"observations": claim})
     result = strict(hop1)
     assert result.returncode == 0, out(result)
@@ -3109,6 +3109,25 @@ def test_shape3_github_state_claim_warns(tmp_path):
     edit(hop1, claim, "- PR #42 holds the change; re-read it before acting.")
     pointer = strict(hop1)
     assert pointer.returncode == 0 and "GitHub state" not in out(pointer), out(pointer)
+
+
+@pytest.mark.parametrize(
+    "claim, warns",
+    [
+        ("- PR #12 merged, branch deleted.", False),
+        ("- #12 closed as completed.", False),
+        ("- Reverted #12 on main.", False),
+        ("- PR #12 is open", True),
+        ("- PR #12 is not merged yet.", True),
+        ("- PR #12 hasn't been merged.", True),
+    ],
+    ids=["merged-deleted", "closed", "reverted", "open", "not-merged", "hasnt-merged"],
+)
+def test_shape3_github_terminal_state_draws_no_warning(tmp_path, claim, warns):
+    hop1 = s3_hop(make_repo(tmp_path), tmp_path, values={"observations": claim})
+    result = strict(hop1)
+    assert result.returncode == 0, out(result)
+    assert ("GitHub state" in out(result)) is warns, out(result)
 
 
 def test_shape3_bare_present_tense_observation_warns(tmp_path):
@@ -4340,6 +4359,44 @@ def test_amend_refuses_a_file_it_never_rewrites(tmp_path, prep, code, needle):
     assert result.returncode == code, err(result)
     assert needle in err(result), err(result)
     assert hot.read_bytes() == before
+
+
+def test_amend_rules_new_adds_one_line_and_keeps_the_section(tmp_path):
+    hot, archived = amend_hop1(make_repo(tmp_path), tmp_path)
+
+    def rules() -> str:
+        text = hot.read_text(encoding="utf-8")
+        return text.split("## Current rules\n", 1)[1].split("\n## ", 1)[0].strip("\n")
+
+    before, archived_before = rules(), archived.read_bytes()
+    assert before == SHAPE3_VALUES["rules"]
+    added = "- [R3] Report every red check."
+    result = amend(hot, tmp_path, {"rules-new": added})
+    assert result.returncode == 0, err(result)
+    assert rules() == f"{before}\n{added}"
+    assert archived.read_bytes() == archived_before
+    assert strict(hot).returncode == 0, out(strict(hot))
+
+
+@pytest.mark.parametrize(
+    "payload, needle",
+    [
+        ({"rules-new": ""}, "'rules-new' takes the new lines"),
+        ({"rules-new": ["- [R3] x"]}, "'rules-new' takes the new lines"),
+        (
+            {"trail-new": LATE_TRAIL, "append": {"Direction changes": [LATE_TRAIL]}},
+            "both add lines to 'Direction changes'",
+        ),
+    ],
+    ids=["empty", "list", "both"],
+)
+def test_amend_new_key_refusals_leave_the_file_alone(tmp_path, payload, needle):
+    hot, archived = amend_hop1(make_repo(tmp_path), tmp_path)
+    before = (hot.read_bytes(), archived.read_bytes())
+    result = amend(hot, tmp_path, payload)
+    assert result.returncode != 0, err(result)
+    assert needle in err(result), err(result)
+    assert (hot.read_bytes(), archived.read_bytes()) == before
 
 
 def test_amend_keeps_a_fail_the_file_already_had(tmp_path):

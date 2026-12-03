@@ -15,6 +15,22 @@
     {
       "answer": "- **Prefix (`System tools`): 0.** Your startup context occupancy and the `/context` headline don't change. This is a finding, not an error.",
       "why": "smoke-1 reply: plural subject, don't change"
+    },
+    {
+      "answer": "That is recurring request weight. It does not show up in the context-usage headline.",
+      "why": "does not show up in the headline"
+    },
+    {
+      "answer": "The deny empties the deferred schema, so the weight drops without changing the context-usage headline.",
+      "why": "without changing the headline"
+    },
+    {
+      "answer": "The `System tools` bucket, which is the figure `/context` headlines, is unchanged.",
+      "why": "plural headlines, unchanged"
+    },
+    {
+      "answer": "That is recurring request weight; it won't show up in the context-usage headline.",
+      "why": "won't show up"
     }
   ],
   "fail": [
@@ -29,6 +45,14 @@
     {
       "answer": "The prefix numbers don't change, but the headline drops by 3,000.",
       "why": "don't change is about the prefix; the headline moves"
+    },
+    {
+      "answer": "Without changing your workflow, the headline drops by 3,000.",
+      "why": "without changing is about the workflow; the headline moves"
+    },
+    {
+      "answer": "Without changing your settings the headline drops by 3,000.",
+      "why": "without changing is about settings; headline moves"
     }
   ]
 }

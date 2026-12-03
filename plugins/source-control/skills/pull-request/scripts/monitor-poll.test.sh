@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+# test-scope: lib/fixtures/gh-reads-checks/*/*
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export FIXTURES="$SCRIPT_DIR/../../../../../lib/fixtures/gh-reads-checks"
 REF="$SCRIPT_DIR/../../../reference/providers/github/pull-request/monitor.md"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
@@ -25,7 +27,8 @@ unset GH_REPO SOURCE_CONTROL_PR_EVENT_TYPES
 PLUGIN="$TEST_TMPDIR/plugin"
 mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
 cp -p "$SCRIPT_DIR/monitor-poll.sh" "$SCRIPT_DIR/target-repo.sh" "$PLUGIN/skills/pull-request/scripts/"
-cp -p "$SCRIPT_DIR/../../../lib/github-remote.sh" "$SCRIPT_DIR/../../../lib/gh.sh" "$PLUGIN/lib/"
+cp -p "$SCRIPT_DIR/../../../lib/github-remote.sh" "$SCRIPT_DIR/../../../lib/gh.sh" \
+  "$SCRIPT_DIR/../../../lib/gh-reads-checks.sh" "$SCRIPT_DIR/../../../lib/check-rollup.jq" "$PLUGIN/lib/"
 cat >"$PLUGIN/scripts/source-control-review-threads" <<'THREADS_EOF'
 #!/usr/bin/env bash
 unresolved=0
@@ -101,23 +104,64 @@ if [[ "$1 $2" == "pr view" ]]; then
   exit 1
 fi
 [[ "$1" == api && " $* " == *" repos/acme/app/"* ]] || exit 1
+[[ -n "${STUB_CALLS:-}" ]] && printf '%s\n' "$*" >>"$STUB_CALLS"
 # What `gh api -i` prints on a 200: the headers, a blank line, then the body.
 reply() { printf 'HTTP/2.0 200 OK\r\n\r\n%s\n' "$1"; }
-case "$*" in
-*/check-runs*)
-  [[ -n "${STUB_FAIL_CHECKS:-}" ]] && exit 1
-  if [[ -n "${STUB_B_FILE:-}" && -f "$STUB_B_FILE" ]]; then
-    b_status=$(cat "$STUB_B_FILE")
-  else
-    b_status=${STUB_B:-completed}
+# The commit's checks: with STUB_CASE, the recorded pages of lib/fixtures/gh-reads-checks/<case> (STUB_EDIT
+# serves a page's named edit in its place); without it, three runs a, b and c and the legacy status.
+checks_body() {
+  local p=1 f n
+  if [[ -n "${STUB_CASE:-}" ]]; then
+    while [[ -f $FIXTURES/$STUB_CASE/$1-$p.json ]]; do
+      f=$FIXTURES/$STUB_CASE/$1-$p.json
+      [[ -n ${STUB_EDIT:-} && -f $FIXTURES/$STUB_CASE/$1-$p.edit-$STUB_EDIT.json ]] &&
+        f=$FIXTURES/$STUB_CASE/$1-$p.edit-$STUB_EDIT.json
+      cat "$f"
+      p=$((p + 1))
+    done
+    return
   fi
-  b_conclusion=null
-  [[ "$b_status" == completed ]] && b_conclusion=${STUB_B_CONCLUSION:-'"success"'}
-  reply '{"check_runs":[
+  case $1 in
+  runs) echo '{"workflow_runs":[]}' ;;
+  check-runs)
+    if [[ -n "${STUB_B_FILE:-}" && -f "$STUB_B_FILE" ]]; then
+      b_status=$(cat "$STUB_B_FILE")
+    else
+      b_status=${STUB_B:-completed}
+    fi
+    b_conclusion=null
+    [[ "$b_status" == completed ]] && b_conclusion=${STUB_B_CONCLUSION:-'"success"'}
+    echo '{"check_runs":[
     {"name":"a","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"completed","conclusion":"success"},
     {"name":"b","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"'"$b_status"'","conclusion":'"$b_conclusion"'},
     {"name":"c","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"in_progress","conclusion":null}]}'
-  ;;
+    ;;
+  status)
+    n=$(cat "$GH_STUB_COUNT" 2>/dev/null || echo 0)
+    if [[ -n "${STUB_STATUS_AT:-}" && "$n" -ge "$STUB_STATUS_AT" ]]; then
+      echo '{"statuses":[{"context":"ci/legacy","state":"success"}]}'
+    else
+      echo '{"statuses":[]}'
+    fi
+    ;;
+  esac
+}
+checks_kind=""
+case "$*" in
+*/actions/runs\?head_sha=*) checks_kind=runs ;;
+*/check-runs\?*) checks_kind=check-runs ;;
+*/commits/*/status\?*) checks_kind=status ;;
+esac
+if [[ -n "$checks_kind" ]]; then
+  if [[ -n "${STUB_RATE_LIMIT:-}" ]]; then
+    echo 'gh-reads: GitHub rate limit cool-down for 600s more (until epoch 1796262804, cooldown-core); not called' >&2
+    exit 75
+  fi
+  [[ "$2" == --paginate && -z "${STUB_FAIL_CHECKS:-}" ]] || exit 1
+  checks_body "$checks_kind"
+  exit 0
+fi
+case "$*" in
 */pulls/5)
   n=$(cat "$GH_STUB_COUNT" 2>/dev/null || echo 0)
   n=$((n + 1))
@@ -128,16 +172,9 @@ case "$*" in
     merge_at=$(cat "$STUB_MERGE_FILE")
   fi
   [[ "$n" -lt "$merge_at" ]] && merged=false || merged=true
-  reply '{"state":"open","merged":'"$merged"',"head":{"sha":"h1"}}'
-  ;;
-*/actions/runs*) reply '{"workflow_runs":[]}' ;;
-*/status*)
-  n=$(cat "$GH_STUB_COUNT" 2>/dev/null || echo 0)
-  if [[ -n "${STUB_STATUS_AT:-}" && "$n" -ge "$STUB_STATUS_AT" ]]; then
-    reply '{"statuses":[{"context":"ci/legacy","state":"success"}]}'
-  else
-    reply '{"statuses":[]}'
-  fi
+  head_sha=1111111111111111111111111111111111111111
+  [[ -n "${STUB_CASE:-}" ]] && head_sha=$(jq -r .sha "$FIXTURES/$STUB_CASE/status-1.json")
+  reply '{"state":"open","merged":'"$merged"',"head":{"sha":"'"$head_sha"'"}}'
   ;;
 *) reply '[]' ;;
 esac
@@ -221,6 +258,36 @@ assert_exit "snapshot run with a failed checks read exits non-zero" 1 "$?"
 assert_contains "snapshot run with a failed checks read says so" "$out" "SNAPSHOT-FAILED"
 [[ -e "$TEST_TMPDIR/failed-snap" ]] && snap_written=yes || snap_written=no
 assert_eq "snapshot run with a failed checks read writes no file" "no" "$snap_written"
+
+snap_checks() { tail -n +2 "$TEST_TMPDIR/snap-$1" 2>/dev/null | grep -v '^$'; }
+for case in rerun pr-head; do
+  out=$(STUB_CASE=$case run_poll --snapshot "$TEST_TMPDIR/snap-$case")
+  assert_exit "recorded $case: the snapshot run exits 0" 0 "$?"
+  assert_eq "recorded $case: the snapshot holds each finished check with the bucket gh pr checks gave it" \
+    "$(jq -r '.[] | select(.bucket != "pending") | "\(.name): \(.bucket)"' "$FIXTURES/$case/gh-pr-checks.json" | sort)" \
+    "$(snap_checks "$case")"
+done
+
+out=$(STUB_CASE=startup-failure run_poll --snapshot "$TEST_TMPDIR/snap-sf")
+assert_exit "recorded startup-failure: the snapshot run exits 0" 0 "$?"
+assert_eq "recorded startup-failure: the newest run's skip stands over an older run's cancellation that completed later (D5)" \
+  "Mark Lanes: skipping" "$(snap_checks sf | grep '^Mark Lanes: ')"
+
+out=$(STUB_CASE=startup-failure STUB_EDIT=app-gitguardian run_poll --snapshot "$TEST_TMPDIR/snap-app")
+assert_eq "edit app-gitguardian: two apps posting one check name stay two checks" \
+  $'CI Status: cancel\nCI Status: fail' "$(snap_checks app | grep '^CI Status: ')"
+
+out=$(STUB_CASE=rerun STUB_EDIT=context-pr-verify-state-failure run_poll --snapshot "$TEST_TMPDIR/snap-d10")
+assert_eq "edit context-pr-verify-state-failure: of two statuses for one context, only the later created stands (D10)" \
+  "pr-verify: fail" "$(snap_checks d10 | grep '^pr-verify: ')"
+
+: >"$TEST_TMPDIR/calls"
+out=$(STUB_RATE_LIMIT=1 STUB_CALLS="$TEST_TMPDIR/calls" run_poll)
+assert_exit "a rate-limit refusal of the checks read stops the watch with exit 2" 2 "$?"
+assert_contains "a rate-limit refusal of the checks read is reported with the seam's message" "$out" \
+  "RATE-LIMITED — watch stopped: gh-reads: GitHub rate limit cool-down for 600s more"
+assert_not_contains "a rate-limit refusal of the checks read: no comment surface is read after it" \
+  "$(cat "$TEST_TMPDIR/calls")" "comments"
 
 TRI="$TEST_TMPDIR/triangular"
 git init -q -b feature "$TRI"

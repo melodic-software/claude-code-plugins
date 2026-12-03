@@ -1382,7 +1382,7 @@ action_status() {
 
 RUN_ONCE_LOCK=""
 remove_run_once_lock() {
-  rm -f "$1/pid" "$1/boot-id" "$1/acquired-at" "$1"/pid.tmp.* 2>/dev/null
+  rm -f "$1/pid" "$1/boot-id" "$1/acquired-at" "$1/claim" "$1"/pid.tmp.* 2>/dev/null
   rmdir "$1" 2>/dev/null
 }
 release_run_once_lock() {
@@ -1431,17 +1431,24 @@ run_once_lock_live() {
   kill -0 "$pid" 2>/dev/null
 }
 
+claim_run_once_lock() {
+  mkdir "$1" 2>/dev/null && (set -C && : >"$1/claim") 2>/dev/null || return 1
+  [[ -e "$1/pid" ]] || return 0
+  rm -f "$1/claim"
+  return 1
+}
+
 take_run_once_lock() {
   local lock="$1" pid boot
   mkdir -p "$(dirname "$lock")" 2>/dev/null
-  if ! mkdir "$lock" 2>/dev/null; then
+  if ! claim_run_once_lock "$lock"; then
     [[ -d "$lock" ]] || return 2
     run_once_lock_live "$lock" && return 1
     pid="$(lock_uint "$lock/pid")"
     ((pid)) || pid="none recorded"
     warn "reclaiming $lock: its owner (pid $pid) is no longer running"
     remove_run_once_lock "$lock"
-    mkdir "$lock" 2>/dev/null || return 1
+    claim_run_once_lock "$lock" || return 1
   fi
   RUN_ONCE_LOCK="$lock"
   trap release_run_once_lock EXIT

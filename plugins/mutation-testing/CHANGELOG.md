@@ -3,6 +3,12 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.6] - 2026-12-03
+
+### Changed
+
+- `/mutation-testing:audit`'s effort table reads "uncapped" for `high`, `xhigh` and `max`, dropping "the current behavior", which pointed at a version of the skill the model never saw.
+
 ## [0.25.5] - 2026-12-03
 
 ### Changed

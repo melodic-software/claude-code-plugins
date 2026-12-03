@@ -77,7 +77,6 @@ const kindOf = (h) => (KIND.test(h.kind ?? "") ? h.kind : "handoff");
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 const reasonOf = (h) => (typeof h.reason === "string" && oneLine(h.reason) ? oneLine(h.reason).slice(0, REASON_MAX) : "none given");
 
-// The route per lens or kind: /harness-ops:changelog CI mode, "The plan".
 export function routeOf(h) {
   const lens = lensOf(h.key);
   if (lens === "docs-lag" || h.kind === "docs-lag") return "log";

@@ -223,7 +223,8 @@ lpd::gh() {
   LPD_OUT=$(
     [[ -n "$LPD_CWD" ]] && cd "$LPD_CWD" 2>/dev/null
     export GH_PROMPT_DISABLED=1
-    ${cap[@]+"${cap[@]}"} gh "$@" 2>"$errf"
+    # shellcheck disable=SC2016  # expanded by the inner bash
+    ${cap[@]+"${cap[@]}"} "$BASH" -c '. "$1" && shift && gh "$@"' block-lane-pr-disable-auto "$_HOOK_SELF/gh.sh" "$@" 2>"$errf"
   ) || rc=$?
   LPD_ERR=""
   if [[ "$errf" != /dev/null ]]; then
@@ -231,6 +232,7 @@ lpd::gh() {
     rm -f "$errf"
   fi
   [[ -n "$LPD_ERR" ]] || LPD_ERR="gh exited $rc"
+  ((rc == 75)) && LPD_ERR="GitHub rate limit, retry after the cool-down: $LPD_ERR"
   LPD_ERR="${LPD_ERR:0:200}"
   return "$rc"
 }

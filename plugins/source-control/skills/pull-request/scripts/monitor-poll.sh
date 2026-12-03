@@ -22,14 +22,17 @@ reference/providers/github/pull-request/monitor.md "Poll checks over REST" in th
                       one file per PR, <file>.<n>
   --checkout          the checkout of the PR's repository; target-repo.sh resolves the repository
   --repo              the PR's base repository, named explicitly (a triangular flow); wins over --checkout
-  --interval          seconds between polls in fallback mode, default 90; every read is a conditional
-                      request, so a poll where nothing changed counts nothing against the REST rate limit
+  --interval          seconds between polls in fallback mode, default 90. The script's own reads are
+                      conditional requests; the three check reads (lib/gh-reads-checks.sh) are conditional
+                      when the lib/gh.sh seam runs lib/gh-reads.sh (every call outside CI) on bash 4
+                      or later. Then a poll where nothing changed counts nothing against the REST rate limit
   --safety-interval   max seconds between safety polls while gh event listen is active, default 600
                       (clamped up to --interval if --interval is larger)
   --no-events         disable gh event listen and poll on --interval (same as MONITOR_POLL_EVENTS=0)
   --baseline          re-arm only: the file a --snapshot run of this script wrote
   --snapshot          read the checks and the verdicts once, write them to this file under a marker line, then exit
-  --cache-dir         keep each read's ETag and body in a file per repository, PR and endpoint under this
+  --cache-dir         keep each of this script's own reads' ETag and body (not the check reads, which
+                      lib/gh-reads.sh caches) in a file per repository, PR and endpoint under this
                       directory, so a restarted watch, --snapshot or --verdict run sends conditional
                       requests from its first poll; a PR's files go once the watch sees it merged or
                       closed, and files older than 7 days go at start. Without it the cache lives in memory
@@ -533,30 +536,23 @@ poll_pr() {
     return 0
   fi
 
-  # Commit statuses are read separately because the check-runs endpoint omits them:
-  # https://docs.github.com/en/rest/commits/statuses
-  b='def b: (. // "") | ascii_upcase | if . == "SUCCESS" then "pass" elif . == "SKIPPED" or . == "NEUTRAL" then "skipping" elif . == "CANCELLED" then "cancel" elif . == "ERROR" or . == "FAILURE" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" or . == "STALE" or . == "STARTUP_FAILURE" then "fail" else "pending" end;'
-  checks_ok=1
-  [[ -n "${head_sha:-}" ]] || checks_ok=0
-  if [[ "$checks_ok" -eq 1 ]]; then
-    if cget "repos/$OWNER/$REPO/actions/runs?head_sha=$head_sha&per_page=$per_page"; then
-      wf=$(printf '%s' "$out" | jq -s -c '[.[].workflow_runs[] | {(.check_suite_id | tostring): "\(.name)/\(.event)"}] | add // {}') || checks_ok=0
-    else checks_ok=0; fi
+  checks_ok=0
+  if [[ -n "${head_sha:-}" ]]; then
+    read_into bash "$SCRIPT_DIR/../../../lib/gh-reads-checks.sh" commit-checks "$OWNER/$REPO" "$head_sha"
+    case $? in
+      0) checks_ok=1 ;;
+      75) [[ -n "$SNAPSHOT_FILE" ]] || rate_limited ;;
+      *) [[ -n "$SNAPSHOT_FILE" ]] || ! grep -qiE 'rate limit|HTTP 429' <<<"$errs" || rate_limited ;;
+    esac
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
-    cget "repos/$OWNER/$REPO/commits/$head_sha/check-runs?per_page=$per_page" || checks_ok=0
-    runs_raw=$out
-    if cget "repos/$OWNER/$REPO/commits/$head_sha/status?per_page=$per_page"; then
-      stat_raw=$(printf '%s' "$out" | jq -r "$b"' .statuses[] | "\(.context): \(.state | b)"') || checks_ok=0
-    else checks_ok=0; fi
-  fi
-  if [[ "$checks_ok" -eq 1 ]]; then
-    run_rows=$(printf '%s\n' "$runs_raw" | jq -s -r --argjson wf "$wf" "$b"' [.[].check_runs[] | {k: "\(.name)/\($wf[.check_suite.id | tostring] // "")", name, t: (.started_at // ""), s: (if .status == "completed" then .conclusion else .status end)}] | group_by(.k) | map(max_by(.t))[] | "\(.name): \(.s | b)"') || checks_ok=0
-    cur_checks=$({
-      printf '%s\n' "$run_rows"
-      printf '%s\n' "$stat_raw"
-    } |
-      tr -d '\r' | grep -v -e '^$' -e ': pending$' | sort || true)
+    if rows=$(printf '%s' "$out" | jq -r '"\(.kind)\t\(.name): \(.bucket)"'); then
+      rows=$(tr -d '\r' <<<"$rows")
+      run_rows=$(awk -F'\t' '$1 == "run" {print $2}' <<<"$rows")
+      cur_checks=$(cut -f2 <<<"$rows" | grep -v ': pending$' | sort)
+    else
+      checks_ok=0
+    fi
   fi
   if [[ -n "$SNAPSHOT_FILE" ]]; then
     if [[ "$checks_ok" -ne 1 ]]; then

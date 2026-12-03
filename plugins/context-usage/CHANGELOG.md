@@ -5,6 +5,14 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.0.4] - 2026-12-03
+
+### Changed
+
+- The reader contract no longer says a 400000-token window puts the auto-compact trigger at 40% of a 1M window: the window caps there and compaction runs a little before it. It also points at the default thresholds, since Claude Code 2.1.334 makes that window the `auto` default on many current 1M models (#20410).
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [7.0.3] - 2026-12-03
 
 ### Changed

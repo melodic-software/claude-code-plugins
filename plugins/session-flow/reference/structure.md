@@ -90,7 +90,8 @@ What the writer owns, since no script can judge it:
 - **No live GitHub fact.** Issue, PR, check and review state goes stale between hops. The handoff
   file lists the re-read command instead, taken from the source-control plugin's surface (for a
   pull request, `/source-control:pull-request` names its status read); `validate` warns on a
-  state claim it recognizes.
+  state claim it recognizes. A terminal state (closed, merged, reverted) does not go stale, so
+  it draws no warning; "not merged" still does.
 - **Never shorten what binds to meet the size cap.** Fitting is `fill`'s on shape 4 and 5. When binding
   content alone is over the cap, the answer is a relevance call, never a cut.
 - **Keep by relevance; retire with a reason.** Relevance is the writer's call. An amendment,

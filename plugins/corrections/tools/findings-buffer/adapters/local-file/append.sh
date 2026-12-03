@@ -63,7 +63,7 @@ write_rows() {
 take_mkdir_lock() {
   local tries=0 holder pending=0
   trap 'pending=1' HUP INT TERM
-  until mkdir "$LOCKDIR" 2>/dev/null; do
+  until mkdir "$LOCKDIR" 2>/dev/null && (set -C && printf '%s\n' "$$" >"$LOCKDIR/pid") 2>/dev/null; do
     if [[ $pending -eq 1 ]]; then
       exit 1
     fi
@@ -80,7 +80,6 @@ take_mkdir_lock() {
     sleep 0.05
   done
   HELD=1
-  printf '%s\n' "$$" >"$LOCKDIR/pid"
   trap 'exit 1' HUP INT TERM
   if [[ $pending -eq 1 ]]; then
     exit 1

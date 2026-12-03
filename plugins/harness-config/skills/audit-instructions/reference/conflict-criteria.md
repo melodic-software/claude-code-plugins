@@ -295,9 +295,8 @@ Three consequences for residency, and each one bounds a pair rather than admitti
     message as transient feedback and pair it as nothing. Reading such a handler's exit-2 stderr
     as a prohibition on the tool call it followed would manufacture an unsatisfiable conflict
     against any instruction requiring that tool. A per-edit linter on such an event can only
-    surface findings as advisory context, which is why the actionlint plugin's
-    `actionlint-check.sh` belongs in a git `pre-commit` entry that blocks the commit rather than
-    per edit
+    surface findings as advisory context, which is why the actionlint plugin's lint runs from a
+    git `pre-commit` entry that blocks the commit rather than per edit
     ([check-placement](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md#the-rubric)).
     Registered instead on an event whose cell says yes, the same handler enters the comparison
     set as the act that row prevents.

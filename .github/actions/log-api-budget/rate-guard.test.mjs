@@ -993,7 +993,7 @@ test("rerun-ci-status's rate-limit waits are WAIT_BUDGET_SECONDS.rerunCiStatusRa
   assert.ok(minutes * 60 >= WAIT_BUDGET_SECONDS.rerunCiStatusRate + 120, "the timeout holds the waits and two minutes for the rest");
 });
 
-test("work-resolve-issue's waits after the model ran, and the leak scan's cap, are WAIT_BUDGET_SECONDS.workResolveIssue", () => {
+test("work-resolve-issue's, intake-triage's and pr-refine's waits after the model ran, and the scan steps' cap, are WAIT_BUDGET_SECONDS.workResolveIssue", () => {
   const most = WAIT_BUDGET_SECONDS.workResolveIssue;
   const lane = workflow("work-resolve-issue.yml");
   for (const id of ["resolve-issue", "resolve-issue-subscription", "resolve-issue-fallback", "report-skip", "apply-issue-patch", "report-outcome"]) {
@@ -1005,10 +1005,20 @@ test("work-resolve-issue's waits after the model ran, and the leak scan's cap, a
     assert.ok(setting(job, "timeout-minutes")[0] * 60 >= 600 + most, `${id}'s timeout holds ten minutes of work and the wait`);
   }
   assert.ok(setting(lane, "rate-limit-wait-seconds").every((seconds) => seconds === most), "no other wait in the lane");
-  const read = workflow("pr-run-activity-read.yml");
-  assert.deepEqual([...read.matchAll(/Number\(WAIT_SECONDS\) : 0, ([0-9]+)\) \* 1000/g)].map((match) => Number(match[1])), [most], "the leak scan caps its wait at it");
-  for (const [, grown, base] of read.matchAll(/timeout-minutes: \$\{\{ inputs\.rate-limit-wait-seconds > 0 && ([0-9]+) \|\| ([0-9]+) \}\}/g)) {
-    assert.ok((Number(grown) - Number(base)) * 60 >= most, "the scan job's raised timeouts hold the wait");
+  const intake = workflow("intake-triage.yml");
+  for (const id of ["intake-triage", "intake-triage-subscription", "intake-triage-fallback"]) {
+    assert.deepEqual(setting(jobOf(intake, id), "rate-limit-wait-seconds"), [most], id);
   }
-  assert.equal([...read.matchAll(/inputs\.rate-limit-wait-seconds > 0 &&/g)].length, 2, "the scan job and its leak-scan step");
+  const refine = workflow("pr-refine.yml");
+  for (const id of ["fix-docs", "fix-docs-subscription", "fix-docs-fallback"]) {
+    assert.deepEqual(setting(jobOf(refine, id), "rate-limit-wait-seconds"), [most], id);
+  }
+  const read = workflow("pr-run-activity-read.yml");
+  assert.deepEqual([...read.matchAll(/Number\(WAIT_SECONDS\) : 0, ([0-9]+)\) \* 1000/g)].map((match) => Number(match[1])), [most, most], "stage-scanner and leak-scan cap their waits at it");
+  assert.match(read, /core\.setOutput\('wait-left', String\(Math\.floor\(waitLeft \/ 1000\)\)\)/, "stage-scanner passes remaining wait budget to leak-scan");
+  assert.match(read, /WAIT_SECONDS: \$\{\{ steps\.stage-scanner\.outputs\.wait-left != '' && steps\.stage-scanner\.outputs\.wait-left \|\| 0 \}\}/, "leak-scan consumes only stage-scanner's leftover budget");
+  for (const [, grown, base] of read.matchAll(/timeout-minutes: \$\{\{ inputs\.rate-limit-wait-seconds > 0 && ([0-9]+) \|\| ([0-9]+) \}\}/g)) {
+    assert.ok((Number(grown) - Number(base)) * 60 >= most, "the scan job's raised timeouts hold the shared wait");
+  }
+  assert.equal([...read.matchAll(/inputs\.rate-limit-wait-seconds > 0 &&/g)].length, 3, "the scan job, stage-scanner and leak-scan steps");
 });

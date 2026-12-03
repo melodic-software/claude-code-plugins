@@ -823,11 +823,11 @@ const chunkOneLists = (block, job) => {
   assert.equal(input(block, "CHUNK_CLASSES"), "${{ steps.judge-chunks.outputs.chunk-classes }}", job);
 };
 
-test("the chunk ceiling is set once, in chunk-diff.sh, and holds 3000 files at 40 a chunk", () => {
-  assert.equal(CEILING, 75);
+test("the chunk ceiling is set once, in chunk-diff.sh, and bounds parallel rounds", () => {
+  assert.equal(CEILING, 17);
   assert.doesNotMatch(text, /MAX_CHUNKS: /, "no step sets its own");
   const chunkBytes = Number(input(step("Write the diff"), "MAX_DIFF_BYTES").replaceAll('"', ""));
-  assert.equal(CEILING * chunkBytes, 22500000);
+  assert.equal(CEILING * chunkBytes, 5100000);
 });
 
 test("a counted fail a later chunk left before the others handed off holds the handoff and becomes the head's verdict, in every job", () => {
@@ -904,10 +904,10 @@ test("every job judges chunk 1, then every later chunk eight at once in one step
     assert.equal(input(step("Write the prompt and schema", job), "LEG_MINUTES"), `"${LEG_MINUTES}"`, job);
     assert.equal(input(later, "leg-timeout-minutes"), `"${LEG_MINUTES}"`, job);
     assert.equal([...jobText(job).matchAll(/^ {8}timeout-minutes: 22$/gm)].length, 2, job);
-    assert.equal(loopMinutes(CEILING), 163);
+    assert.equal(loopMinutes(CEILING), 35);
     const total = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobText(job))[1]);
     assert.equal(total, 22 + loopMinutes(CEILING) + 22 + 15, job);
-    assert.ok(total < 360, job);
+    assert.ok(total <= 100, job);
   }
 });
 
@@ -998,11 +998,11 @@ test("the prompt step gives each chunk its own parts and budget, a lone chunk no
   assert.match(prompt(1), /under 50000 characters/);
   const many = write(CEILING, Array.from({ length: CEILING }, () => 1));
   assert.equal(many.status, 0, many.stderr);
-  assert.match(many.prompt(75), /chunk 75 of 75/);
-  assert.ok(many.prompt(75).includes(`  - \`${many.cwd}/data/diff/chunk-75/part-001.patch\`\n`));
-  assert.ok(!many.prompt(75).includes("chunk-1/part"));
-  assert.match(many.prompt(75), /under 1333 characters/);
-  assert.match(many.outputs(), /^loop-minutes=163$/m);
+  assert.match(many.prompt(CEILING), new RegExp(`chunk ${CEILING} of ${CEILING}`));
+  assert.ok(many.prompt(CEILING).includes(`  - \`${many.cwd}/data/diff/chunk-${CEILING}/part-001.patch\`\n`));
+  assert.ok(!many.prompt(CEILING).includes("chunk-1/part"));
+  assert.match(many.prompt(CEILING), new RegExp(`under ${Math.floor(100000 / CEILING)} characters`));
+  assert.match(many.outputs(), /^loop-minutes=35$/m);
   assert.match(write(9, Array.from({ length: 9 }, () => 1)).outputs(), /^loop-minutes=19$/m);
   assert.notEqual(write(100, [1]).status, 0);
   const one = write(1, [1]);

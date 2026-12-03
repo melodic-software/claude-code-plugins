@@ -40,8 +40,8 @@ request.
   finding reported per edit costs the model attention without helping it finish. Formatting
   happens at commit, and findings arrive in CI or from the end-of-turn check.
 - **Opt-in end-of-turn check.** With `powershell_format_end_of_turn` on, a Stop row runs the
-  `lint` script over the uncommitted changes and hands the findings back once per turn. Off by
-  default.
+  `lint` script over the uncommitted changes in the background (`async` with `asyncRewake`), so
+  the turn ends without waiting for it; findings wake Claude. Off by default.
 - **Opt-in on a settings file.** PSScriptAnalyzer runs **only on a file a
   `PSScriptAnalyzerSettings.psd1` governs**, found by walking up from the file to the
   repository root and stopping at the closest one, and the entries pass that file to the
@@ -123,7 +123,8 @@ run stays skipped. A settings file without
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the plugin's always-on hook is the Stop row. With `powershell_format_end_of_turn` at its
 default (false) the `--require-true` gate closes inside the `node` launcher, so a turn end
-costs one process (`.performance/ratchets.json` holds that at 1 spawn).
+costs one process (`.performance/ratchets.json` holds that at 1 spawn). The row runs with
+`async` and `asyncRewake`, so the turn end never waits for it, whichever way the option is set.
 
 There is no `PostToolBatch` row. A row that rewrites the PowerShell a batch wrote has to start
 `pwsh` and load PSScriptAnalyzer, and the measured cost is over the 1 s per-batch ceiling.
@@ -160,7 +161,7 @@ Two behavior knobs are exposed as native `userConfig` options:
 | Option | Default | Effect |
 |--------|---------|--------|
 | `powershell_format_enabled` | `true` | Toggle for the end-of-turn check and the session-start probe; set `false` for a clean no-op. |
-| `powershell_format_end_of_turn` | `false` | Check the uncommitted changes when a turn ends. |
+| `powershell_format_end_of_turn` | `false` | Check the uncommitted changes in the background when a turn ends; findings wake Claude. |
 
 Set it interactively with `/plugin configure powershell-format@<marketplace>`, or headless
 on the install command:
@@ -179,7 +180,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `powershell_format_enabled` | boolean | `true` | Turns the end-of-turn check and the session-start probe on or off. The git pre-commit entries are registered by /powershell-format:setup apply install-git-hooks and are not affected. |
-| `powershell_format_end_of_turn` | boolean | `false` | At the end of each turn, run the lint script over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
+| `powershell_format_end_of_turn` | boolean | `false` | At the end of each turn, run the lint script in the background over the lines changed since the last commit; findings wake Claude. The turn does not wait for it. Nothing is rewritten. Off by default. |
 
 ### How to set these
 

@@ -83,7 +83,7 @@
           "heading": "Acceptance criteria",
           "kind": "textarea",
           "required": true,
-          "description": "How do we know this is done? One verifiable check per line.",
+          "description": "How do we know this is done? One verifiable, command-proof or observable check per line.",
           "placeholder": "- [ ] Criterion 1\n- [ ] Criterion 2"
         },
         {
@@ -122,7 +122,7 @@
           "heading": "Acceptance criteria",
           "kind": "textarea",
           "required": true,
-          "description": "One verifiable check per line.",
+          "description": "One verifiable, command-proof or observable check per line.",
           "placeholder": "- [ ] ..."
         },
         {
@@ -130,7 +130,7 @@
           "heading": "References",
           "kind": "textarea",
           "required": false,
-          "description": "Rules, files, pull requests, or docs this relates to."
+          "description": "Rules, files, pull requests, split-issue links (`Part of #<n>`, `Siblings: #<n>`), or docs this relates to."
         }
       ]
     },
@@ -177,11 +177,18 @@
           "description": "The types, signatures, config keys, or observable behaviors that change, named by contract rather than file path or line."
         },
         {
+          "id": "scope",
+          "heading": "Scope",
+          "kind": "input",
+          "required": false,
+          "description": "For split issues: the one-line slice boundary (`Scope: <slice>`) and sibling links (`Siblings: #<n>`)."
+        },
+        {
           "id": "acceptance-criteria",
           "heading": "Acceptance criteria",
           "kind": "textarea",
           "required": true,
-          "description": "Checks that each give a yes or no.",
+          "description": "Command-proof or observable pass/fail checks (name the command, test, or state that proves each check).",
           "placeholder": "- [ ] ..."
         },
         {

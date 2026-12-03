@@ -469,6 +469,14 @@
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
     },
+    "post-merge-test-mutation-shard-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/post-merge-test-mutation.yml run-mutants merges the parallel shard outputs, same run"
+      ],
+      "reason": "Read by its own run; 1 day is the minimum.",
+      "scan": "upload"
+    },
     "post-merge-test-mutation-executed-*": {
       "retention-days": 1,
       "readers": [

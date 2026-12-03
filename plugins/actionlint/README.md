@@ -3,18 +3,17 @@
 A Claude Code plugin that lints GitHub Actions workflow files with
 [actionlint](https://github.com/kjanat/actionlint) at git pre-commit, for every author.
 actionlint only reports, so nothing runs per edit or per batch of tool calls and no finding
-reaches Claude while it edits. An opt-in end-of-turn check shows a session its findings before
-it commits.
+reaches Claude while it edits.
 
 It ships no rules of its own and no binary. It runs the `actionlint` already on your `PATH`.
 
 ## Behavior
 
-- **Every workflow file, with or without a config.** The hooks lint each GitHub Actions workflow
+- **Every workflow file, with or without a config.** The entry lints each GitHub Actions workflow
   file a change touches. When the repository commits `.github/actionlint.yaml` or
   `.github/actionlint.yml` at its root, the config actionlint itself reads, actionlint applies it;
   without one it runs on its built-in defaults. A repository with no workflow files gets nothing.
-  The hooks never run a command from the repository's github-actions record
+  The entry never runs a command from the repository's github-actions record
   (`docs/conventions/ecosystems/github-actions.yaml`); `/toolchain:lint` and `/toolchain:check` run that on
   request. `/actionlint:setup check` reports which applies.
 - **Report only.** The check never rewrites a file. A finding prints as
@@ -33,9 +32,6 @@ It ships no rules of its own and no binary. It runs the `actionlint` already on 
   actionlint's embedded-bash ShellCheck and `shell: python` pyflakes integrations are turned off
   at commit time; run the full integrations in CI. For how the integration runs, see
   [actionlint checks: ShellCheck integration for `run:`](https://github.com/rhysd/actionlint/blob/main/docs/checks.md#shellcheck-integration-for-run).
-- **Opt-in end-of-turn check.** With `actionlint_end_of_turn` on, a Stop row runs the same check
-  over the uncommitted workflow changes (untracked files included) when a turn ends and hands
-  findings back to Claude once per turn. Nothing is rewritten. Off by default.
 
 ## Git pre-commit entry
 
@@ -58,9 +54,8 @@ marketplace repository.
 - **Bash.** The scripts run on Bash 3.2+. On native Windows, install
   [Git for Windows](https://code.claude.com/docs/en/setup#set-up-on-windows) so
   Claude Code can run them under Git Bash.
-- **Node.js** on `PATH`. Every hook row launches through `node hooks/exec-bash.mjs`, which
-  finds Bash and runs the script, and the git-hook installer is a Node script. Absent: the hooks
-  do not launch. `/actionlint:setup check` reports it. [Install Node.js](https://nodejs.org/en/download).
+- **Node.js** on `PATH`. The SessionStart probe and the git-hook installer are Node scripts.
+  Absent: neither runs. `/actionlint:setup check` reports it. [Install Node.js](https://nodejs.org/en/download).
 - **actionlint** on `PATH`. The linter itself. Absent: see the commit behavior above. Install the
   [kjanat/actionlint](https://github.com/kjanat/actionlint) fork, the release melodic-software CI
   pins: it accepts `$/` refs and `concurrency.queue`, which rhysd/actionlint 1.7.12 rejects. See
@@ -74,18 +69,13 @@ marketplace repository.
 ### Hook budget accounting
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
-the plugin registers no `PostToolUse` or `PostToolBatch` row, so an edit or a batch of tool calls
-costs nothing. The Stop row fires on every turn end; with `actionlint_end_of_turn` off (its
-default) the launcher's `--require-true` gate closes before bash starts, so it costs one `node`
-process. Measured on WSL2 Ubuntu (bash 5.3.9, actionlint 1.7.12, node 24) on 2026-10-15, spawns
-from `scripts/hook-census.sh`, wall times over ten runs after one warm-up:
+the plugin registers no Claude Code hook row, so an edit, a batch of tool calls or a turn end
+costs nothing. Measured on WSL2 Ubuntu (bash 5.3.9, actionlint 1.7.12, node 24) on 2026-10-15,
+wall times over ten runs after one warm-up:
 
-| Run | Median wall | Min-max | Spawns |
-| --- | --- | --- | --- |
-| Stop row, `actionlint_end_of_turn` off | not timed | not timed | 1 (the `node` launcher) |
-| Pre-commit entry, one staged clean workflow | 0.033 s | 0.027-0.038 s | not counted |
-
-`.performance/ratchets.json` holds the Stop row with the option off at 1 spawn.
+| Run | Median wall | Min-max |
+| --- | --- | --- |
+| Pre-commit entry, one staged clean workflow | 0.033 s | 0.027-0.038 s |
 
 ## Install
 
@@ -107,15 +97,10 @@ actionlint reads one config and has no extends, so the repository's own file rep
 
 The repository's own actionlint configuration file, when present, tunes actionlint; see
 [actionlint configuration: Configuration file](https://github.com/kjanat/actionlint/blob/v1.17.0/docs/config.md#configuration-file).
-Two `userConfig` options tune the hooks themselves:
-
-- **`actionlint_enabled`** (boolean, default `true`). Kill switch for the plugin's Claude Code
-  hooks (the end-of-turn row and the SessionStart probe). It does not govern the git pre-commit
-  entry, which `/actionlint:setup apply install-git-hooks` installs and its `decline` action
-  turns off for a clone.
-- **`actionlint_end_of_turn`** (boolean, default `false`). Set `true` to run the pre-commit check
-  over the uncommitted workflow changes when a turn ends; findings go back to Claude once per turn
-  so they are fixed before it stops. Nothing is rewritten.
+One `userConfig` option, **`actionlint_enabled`** (boolean, default `true`), turns the
+SessionStart probe on or off. It does not govern the git pre-commit entry, which
+`/actionlint:setup apply install-git-hooks` installs and its `decline` action turns off for a
+clone.
 
 Configure interactively with `/plugin configure actionlint@<marketplace>` or headless at
 install time:
@@ -133,8 +118,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `actionlint_enabled` | boolean | `true` | Turn the plugin's Claude Code hooks (the opt-in end-of-turn check and the session-start probe) on or off |
-| `actionlint_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit lint entry over the workflow lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Off by default. |
+| `actionlint_enabled` | boolean | `true` | Turn the plugin's session-start probe on or off |
 
 ### How to set these
 

@@ -50,8 +50,7 @@ otherwise nothing; they never run a command from the repository's typescript, ja
 record (`docs/conventions/ecosystems/<id>.yaml`), which `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) run on
 request. The only consumer-project files this plugin writes are its git-hook entry copies
 (`apply install-git-hooks`); a record is written by `/toolchain:setup apply <id>` (if enabled), never here. The
-tunables are the native `userConfig` options (the on/off toggle, the gitignored-file switch and the
-end-of-turn check). `apply install-biome` is the one other write path: the adapter's tool, added
+tunables are the native `userConfig` options (the on/off toggle and the gitignored-file switch). `apply install-biome` is the one other write path: the adapter's tool, added
 through the repository's own package manager as described below.
 
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
@@ -126,9 +125,6 @@ the toggle on while an entry is installed (step 8 reports it as a `tool` line be
    `${user_config.javascript_format_enabled}` (unexpanded or empty means default `true`), and the
    effective `javascript_format_lint_gitignored` value:
    `${user_config.javascript_format_lint_gitignored}` (unexpanded or empty means default `false`).
-   Also report `javascript_format_end_of_turn`: `${user_config.javascript_format_end_of_turn}`
-   (unexpanded or empty means the shipped default `false`), as INFO: on, the Stop row lints the
-   uncommitted changes once per turn; off, only the batch format and the git pre-commit entries run.
 6. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 7. **Node.js.** Run `command -v node` via Bash. FAIL when absent: every hook launch goes

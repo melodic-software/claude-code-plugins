@@ -16,7 +16,9 @@ jobs:
   check-admission:
     name: Check Admission
     if: >-
-      github.event.issue_field.id == 48484079 && github.event.issue_field_value.option.id == 84879220
+      !github.event.issue.pull_request
+      && github.event.issue.state == 'open'
+      && github.event.issue_field.id == 48484079 && github.event.issue_field_value.option.id == 84879220
       && (github.event.sender.type == 'User' || github.event.sender.id == vars.AUTOMATION_LANES_APP_SENDER_ID)
     runs-on: ubuntu-24.04
     timeout-minutes: 5

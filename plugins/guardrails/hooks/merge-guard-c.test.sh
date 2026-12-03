@@ -34,7 +34,7 @@ paged_hook() {
   local dir="$TEST_TMPDIR/per-page-$1"
   mkdir -p "$dir"
   ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-utils.sh" "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" \
-    "$HOOK_DIR/pr-verify-run.jq" "$HOOK_REAL" "$dir/"
+    "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/check-rollup.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK_REAL" "$dir/"
   sed "s/^MG_PER_PAGE=100\$/MG_PER_PAGE=$1/" "$HOOK_DIR/merge-readiness.sh" >"$dir/merge-readiness.sh"
   assert_eq "the $1-per-page copy rewrote the page size" 1 "$(grep -c "^MG_PER_PAGE=$1\$" "$dir/merge-readiness.sh")"
   HOOK="$dir/merge-guard.sh"
@@ -111,6 +111,16 @@ pv_judged 2026-01-01T00:00:00Z
 echo '{"state":"open","head":{"sha":"abc123","ref":"feat/x","repo":{"full_name":"acme/widgets"}},"base":{"ref":"main","repo":{"full_name":"acme/widgets","default_branch":"main"}},"user":{"id":9,"login":"kyle","type":"User"},"labels":[{"name":"PR-Verify-Failed"}]}' >"$FIX/pr.json"
 run "a pr-verify FAIL label outranks the no-verdict wait, in any case" 'gh pr merge 42' 2
 assert_contains "FAIL label -> named as a hold" "$ERR" "Hold labels: PR-Verify-Failed"
+
+HOOK="$HOOK_REAL"
+SEAM_STATE="$TEST_TMPDIR/seam-state/source-control"
+mkdir -p "$SEAM_STATE"
+for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$SEAM_STATE/cooldown-$p"; done
+scenario none none green green
+run "a live GitHub cool-down outside CI blocks the merge rather than letting it run unchecked" 'gh pr merge 42' 2 \
+  RUNNER_TEMP= XDG_STATE_HOME="${SEAM_STATE%/*}"
+assert_contains "a live cool-down -> says to retry after it" "$ERR" "retry the merge after the GitHub rate-limit cool-down ends"
+assert_eq "a live cool-down -> gh is not called" "" "$(calls)"
 
 echo
 echo "merge-guard-c: $PASS passed, $FAIL failed"

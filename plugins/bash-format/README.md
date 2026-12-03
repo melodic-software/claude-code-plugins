@@ -125,9 +125,6 @@ commit gets a one-line notice and goes through. `git -c checks.skipmissing=<tool
 the entry while the tool is absent. The placement rules are the check-placement convention in the
 marketplace repository.
 
-An opt-in Stop row (`bash_format_end_of_turn`) runs the `lint` entry over the uncommitted changes
-at the end of a turn and hands findings back to Claude once per turn.
-
 ## Requirements
 
 - **Bash.** The hook scripts are Bash scripts, and run on Bash 3.2+. On native Windows, install
@@ -169,8 +166,7 @@ registers it, ten fires per case; spawns are from `scripts/hook-census.sh`:
 | One `Edit` of a `.sh` file that needs a rewrite | 0.098 s | 0.089-0.122 s | 23 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds a batch that only reads a `.sh` file at 1 spawn, and the Stop row with
-`bash_format_end_of_turn` off (its default) at 1 spawn. The shfmt adapter path (one `Edit` that
+`.performance/ratchets.json` holds a batch that only reads a `.sh` file at 1 spawn. The shfmt adapter path (one `Edit` that
 needs a rewrite) measured 23 spawns before and after the resolver landed (2026-11-17, WSL2 Ubuntu,
 bash 5.3.9, shfmt v3.14.1).
 
@@ -193,8 +189,7 @@ ShellCheck reads one rc file and has no include, so any repository `.shellcheckr
 whole. Suppress a single finding with a `# shellcheck disable=` directive. With no such checkout or file, ShellCheck's own defaults apply.
 
 ShellCheck's rc file cannot set a minimum severity, so the repository sets it in
-`docs/conventions/bash-format.yaml`, read by the `lint` entry, `lint-full.sh` and the end-of-turn
-run:
+`docs/conventions/bash-format.yaml`, read by the `lint` entry and `lint-full.sh`:
 
 ```yaml
 shellcheck_severity: warning
@@ -208,13 +203,12 @@ The linting and formatting rules come from the `.shellcheckrc` and
 `.editorconfig` already in your repository, which the plugin reads automatically.
 To change the rules, edit those files.
 
-Three `userConfig` options tune the hooks themselves:
+Two `userConfig` options tune the hooks themselves:
 
 | Option | Default | Effect |
 |--------|---------|--------|
 | `bash_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
 | `bash_format_lint_gitignored` | `false` | Set `true` to format files the repository gitignores; by default the batch row skips them. |
-| `bash_format_end_of_turn` | `false` | Set `true` to run the pre-commit `lint` entry over the uncommitted changes when a turn ends; findings go back to Claude once per turn so they are fixed before it stops. Nothing is rewritten. |
 
 Set them interactively with `/plugin configure bash-format@<marketplace>`, or headless on the
 install command:
@@ -234,7 +228,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `bash_format_enabled` | boolean | `true` | After each batch of tool calls, run shfmt over the shell scripts it wrote, where the repository's .editorconfig opts in |
 | `bash_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten or linted, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
-| `bash_format_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit lint entry over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
 
 ### How to set these
 

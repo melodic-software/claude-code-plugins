@@ -47,9 +47,9 @@ command.
   collapsed into the third-party group, without adding any new consumer config. Falls back to
   goimports' plain default grouping when `go` is absent or the file isn't in a resolvable module.
 - **Opt-in end-of-turn check.** With `go_format_end_of_turn` set to `true`, a `Stop` row parses
-  the Go files changed since the last commit (untracked files included), rewrites nothing, and
-  hands back any file `goimports` cannot parse, so it is fixed before the turn ends. It blocks at
-  most once per turn. Off by default.
+  the Go files changed since the last commit (untracked files included) and rewrites nothing. It
+  runs in the background (`async` with `asyncRewake`), so the turn ends without waiting for it; a
+  file `goimports` cannot parse wakes Claude with the parse error. Off by default.
 
 ## Git pre-commit entry
 
@@ -130,10 +130,10 @@ There are no rules to configure. `goimports` runs with no consumer
 configuration to read. Three `userConfig` options tune the hooks themselves:
 
 | Option | Default | Effect |
-|--------|---------|--------|
+| -------- | --------- | -------- |
 | `go_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
 | `go_format_lint_gitignored` | `false` | Set `true` to also act on files the repository gitignores. |
-| `go_format_end_of_turn` | `false` | Set `true` to parse the uncommitted Go files when a turn ends; a file `goimports` cannot parse goes back to Claude once per turn. Nothing is rewritten. |
+| `go_format_end_of_turn` | `false` | Set `true` to parse the uncommitted Go files in the background when a turn ends; a file `goimports` cannot parse wakes Claude with the error. Nothing is rewritten. |
 
 Set it interactively with `/plugin configure go-format@<marketplace>`, or headless on the
 install command:
@@ -153,7 +153,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `go_format_enabled` | boolean | `true` | After each batch of tool calls, format the Go files it wrote with goimports (formatting and import ordering only) |
 | `go_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
-| `go_format_end_of_turn` | boolean | `false` | At the end of each turn, run goimports over the Go files changed since the last commit and hand back any file it cannot parse, so it is fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
+| `go_format_end_of_turn` | boolean | `false` | At the end of each turn, run goimports in the background over the Go files changed since the last commit; a file it cannot parse wakes Claude with the error. The turn does not wait for it. Nothing is rewritten. Off by default. |
 
 ### How to set these
 

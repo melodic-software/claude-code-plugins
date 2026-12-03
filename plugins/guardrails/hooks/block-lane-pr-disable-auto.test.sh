@@ -21,6 +21,7 @@ mkdir -p "$BIN"
 cat >"$BIN/gh" <<'FAKE'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_GH_CALLS"
+[[ "${2-}" == -i ]] && set -- "$1" "${@:3}"
 if [[ -n "${FAKE_GH_FAIL:-}" ]]; then
   echo "gh: Could not resolve to a PullRequest (HTTP 404)" >&2
   exit 1
@@ -127,5 +128,15 @@ check "unset: an author read that fails is blocked" 2 "$OTHER" 'gh pr merge 42 -
 check "unset: an unreadable target is blocked" 2 "$OTHER" 'gh pr merge "$N" -R acme/widgets --disable-auto' "$REASON_UNREAD" "$UNSET"
 check "set: the matching App login is blocked" 2 "$LANE" 'gh pr merge 42 -R acme/widgets --disable-auto' "$REASON_LANE"
 check "set: another App passes" 0 'app/dependabot' 'gh pr merge 42 -R acme/widgets --disable-auto'
+
+SEAM_STATE="$TEST_TMPDIR/seam-state"
+GQL='gh api graphql -f query='"'"'mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}'"'"' -f id=PR_kwDOabc'
+check "outside CI, the author read goes through gh-reads" 0 "$OTHER" "$GQL" "" RUNNER_TEMP= XDG_STATE_HOME="$SEAM_STATE"
+assert_contains "outside CI: gh-reads adds -i to the read" "$(calls)" "api -i graphql"
+assert_contains "outside CI: the call log names the hook" "$(cut -f2 "$SEAM_STATE/source-control/gh-calls.v1.log")" block-lane-pr-disable-auto
+for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$SEAM_STATE/source-control/cooldown-$p"; done
+check "a live GitHub cool-down still blocks, as a rate limit to retry later" 2 "$OTHER" "$GQL" \
+  "GitHub rate limit, retry after the cool-down" RUNNER_TEMP= XDG_STATE_HOME="$SEAM_STATE"
+assert_eq "a live cool-down: gh is never asked" "" "$(calls)"
 
 report

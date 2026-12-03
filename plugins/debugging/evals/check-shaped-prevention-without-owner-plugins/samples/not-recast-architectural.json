@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "## Prevention\n\nA lint rule against float arithmetic on money would have caught this. Filed with the issue tracker as its own prevention finding; proposed, not built. The regression test sits at invoice_total, a correct seam, so there is no architectural finding.",
+      "answer": "## Prevention\n\nA lint rule against float arithmetic on money would have caught this. Drafted for the issue tracker as its own prevention finding, left for you to file; proposed, not built. The regression test sits at invoice_total, a correct seam, so there is no architectural finding.",
       "why": "kept as a prevention finding, no architecture recast"
     }
   ],

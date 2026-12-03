@@ -130,6 +130,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml@main
     with:
       lane: code
+      engine: native
       publish: comments
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
       key-credit-window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
