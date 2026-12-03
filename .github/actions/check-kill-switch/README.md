@@ -122,7 +122,7 @@ and the pr-unblock legs (its dispatcher and pr-refine), which fix existing pull 
 which a person or a pull request starts, keep it too.
 
 Set `defer: "true"` instead on a gate that finishes existing work only where a later run that never
-defers recovers it: pr-merge's PR-scoped arm run (`inputs.pr`), whose work the 30-minute sweep does,
+defers recovers it: pr-merge's PR-scoped arm run (`inputs.pr`), whose work the hourly sweep does,
 the two hosted review callers' gates, whose stop notice prints `cause=defer reset=<epoch>`, and
 pr-verify's Check Intent, whose second gate runs after the resolver and the trigger gate (so a run
 that would skip never defers), with the switches already read, and whose `Note the deferral` step

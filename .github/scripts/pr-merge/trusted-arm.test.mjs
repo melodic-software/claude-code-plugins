@@ -24,6 +24,7 @@ const ENV = {
   KILL_SWITCH: "proceed",
   REPORT_ONLY: "false",
   LANES_BOT_LOGIN: "melodic-automation-lanes[bot]",
+  VERIFY_AUTHORS: "lane-or-owner",
   TRACKER_CONFIG: "/nonexistent/work-items.yaml",
   RESOLVED_CONFIG: join(HERE, "fixtures/enable-auto-merge-resolved.json"),
   TRUSTED_ACTORS: join(HERE, "fixtures/trusted-actors.json"),
@@ -1056,19 +1057,23 @@ test("labels that grow past 100 after the listing are read again whole before th
   assert.equal(armedHeads(unheld), 1, unheld.lines.join("\n"));
 });
 
-test("with VERIFY_AUTHORS=lane, unarmed trusted-author PRs skip files, cost, lane-source, and verify reads", async () => {
-  let reads = 0;
-  const count = (fn) => (...args) => {
-    reads += 1;
-    return fn(...args);
-  };
-  const result = await run([clean()], {
-    env: { VERIFY_AUTHORS: "lane" },
-    files: count(() => CLEAN_FILES),
-    laneSource: count(() => []),
-    verify: count(() => ({ refusal: null, head: CLEAN_HEAD, verdict: "pass" })),
-  });
-  assert.equal(armedHeads(result), 0);
-  assert.equal(reads, 0);
-  assert.match(leftLine(result, 500), /verify-authors is lane/);
+test("with VERIFY_AUTHORS=lane (or unset/invalid), unarmed trusted-author PRs skip files, cost, lane-source, and verify reads", async () => {
+  for (const env of [{ VERIFY_AUTHORS: "lane" }, { VERIFY_AUTHORS: "" }, { VERIFY_AUTHORS: "Lane" }]) {
+    let laneSourceReads = 0;
+    const result = await run([clean()], {
+      env,
+      laneSource: () => {
+        laneSourceReads += 1;
+        return [];
+      },
+    });
+    assert.equal(armedHeads(result), 0);
+    assert.equal(laneSourceReads, 0);
+    assert.deepEqual(result.verified, []);
+    assert.equal(
+      result.calls.some((call) => call.method === "GET" && call.path.startsWith(`/repos/${REPO}/pulls/500/files`)),
+      false,
+    );
+    assert.match(leftLine(result, 500), /verify-authors is lane/);
+  }
 });

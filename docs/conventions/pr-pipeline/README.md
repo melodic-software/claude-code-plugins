@@ -2459,7 +2459,7 @@ re-run. Before those reads, one listing read ends the wake with nothing armed wh
 full dispatch run's head commit lacks the newest commit the lanes App authored on main
 (`babysit_postmerge.py --uncovered-at`), where the fresh check would stop at exit 6; any other
 answer runs the path above. Its `api-calls` totals, which report the room came from (`report=last`, `fresh` or `none`) and
-the outcome land in one `pr-merge-wake` notice. The 30-minute schedule is the backstop that arms
+the outcome land in one `pr-merge-wake` notice. The hourly schedule is the backstop that arms
 what a wake missed and disarms what the events missed; a listed human's unlabel wakes it too. A
 `do-not-merge` label added after arming fails `ci-status` on that `labeled` event, on the pull
 request and in the merge queue, and the next scheduled run disarms. The issue lane finishing does not wake it:
@@ -2712,8 +2712,8 @@ scope: an issue read that does not answer refuses `verify:unreadable`, which hol
 In the merge queue another author pr-verify judges holds on a pr-verify FAIL only (owner decision
 2026-11-04, "Hold on FAIL only (Recommended)"), since an owner's credentials can queue a pull
 request pr-verify failed. The step judges the author as `resolve-pr.mjs` does: not a dependency
-manager's, and `merge.verify-authors` in the hold config's `pr-pipeline.yaml` (`lane-or-owner`
-there: a `User` or `Bot` whose id the trusted-actor list holds). For such an author it runs the
+manager's, and `merge.verify-authors` in the hold config's `pr-pipeline.yaml` (`lane`
+there: only the lanes App's pull requests; `lane-or-owner` covers a `User` or `Bot` whose id the trusted-actor list holds). For such an author it runs the
 same verdict reader and holds when it reports `verify:fail`, `verify:earlier-fail` or the
 `merge.max-verify-fails` cap's `verify:repeated-fail` for the head (the base module's
 `judgedAuthorHolds`; owner decision 2026-11-28, Q1 (B), holds the cap like any FAIL). A base
@@ -2909,7 +2909,7 @@ The class is `babysit_dependabot.py` beside the wrapper. Auto-merge armed with `
 entry such an arm makes never gets its `ci-status` run and never lands (#6717, #7512).
 
 `.github/workflows/pr-merge.yml` runs the lane's `merge-pr` activity with no model and no head
-checkout. A label coming off a PR, a manual dispatch and a schedule every 30 minutes each only
+checkout. A label coming off a PR, a manual dispatch and an hourly schedule each only
 wake it; it lists the candidates from the API and runs the gate on each under the lanes App token
 the broker mints for that file on `main`. A body or ready change on a PR, or a finished `ci-status`
 or review run, is picked up by the next scheduled run, not by a wake-up of its own: runs are

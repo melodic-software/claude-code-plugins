@@ -237,31 +237,15 @@ export async function reviewRunAt({ api, head, repository, settings = DEFAULTS, 
   return runs[0] ?? null;
 }
 
-function memoizeMethod(base, name, keyOf) {
-  if (typeof base[name] !== "function") {
-    return {};
-  }
-  const seen = new Map();
-  return {
-    [name]: (...args) => {
-      const key = keyOf(...args);
-      if (!seen.has(key)) {
-        seen.set(key, base[name](...args));
-      }
-      return seen.get(key);
-    },
-  };
-}
-
 export function shareWorkflowRuns(base) {
-  return {
-    ...base,
-    ...memoizeMethod(base, "listWorkflowRuns", (workflow) => workflow),
-    ...memoizeMethod(base, "pullsForCommit", (sha) => sha),
-    ...memoizeMethod(base, "listReviewThreads", (number) => number),
-    ...memoizeMethod(base, "listStatuses", (sha) => sha),
-    ...memoizeMethod(base, "listCheckRuns", ({ sha, checkName, appId }) => `${sha}\0${checkName}\0${appId}`),
+  const seen = new Map();
+  const listWorkflowRuns = (workflow) => {
+    if (!seen.has(workflow)) {
+      seen.set(workflow, base.listWorkflowRuns(workflow));
+    }
+    return seen.get(workflow);
   };
+  return { ...base, listWorkflowRuns };
 }
 
 export async function dispatchFeedback({
@@ -746,9 +730,7 @@ export function newestStatus(statuses, context) {
 async function sweepStale({ api, pull, repository, appSenderId, log, settings, rest }) {
   const head = pull.head.sha;
   const number = pull.number;
-  const held = heldLabels(pull, settings);
-  if (held.length > 0) {
-    log(`skip: #${number} is labeled ${held.join(", ")}`);
+  if (heldLabels(pull, settings).length > 0) {
     return null;
   }
   const status = newestStatus(await api.listStatuses(head), `pr-unblock/${settings.activity}`);
