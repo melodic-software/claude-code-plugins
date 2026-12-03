@@ -2295,8 +2295,8 @@ jobs:
         run: |
           py="$(dirname "$(command -v python)")"
           [ -e "$py/python3.exe" ] || cp "$py/python.exe" "$py/python3.exe"
-          ruff="$(sed -n 's/^\(ruff==[^ ]*\).*/\1/p' .github/requirements-ci.txt)"
-          python -m pip install --disable-pip-version-check "$ruff" typos==1.52.2 shellcheck-py==0.11.0.1
+          mapfile -t pins < <(sed -n 's/^\(\(ruff\|pygments\)==[^ ]*\).*/\1/p' .github/requirements-ci.txt)
+          python -m pip install --disable-pip-version-check "${pins[@]}" typos==1.52.2 shellcheck-py==0.11.0.1
           GOBIN="$RUNNER_TEMP/gobin" go install golang.org/x/tools/cmd/goimports@v0.52.0
           echo "$RUNNER_TEMP/gobin" >>"$GITHUB_PATH"
           npm ci --ignore-scripts
