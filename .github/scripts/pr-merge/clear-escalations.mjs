@@ -780,13 +780,34 @@ async function commitFiles(github, repo, sha) {
 }
 
 const isCodeLine = (text) => text !== "" && !/^(\/\/|#|\/\*|\*|\*\/|[{}()[\],;]+)$/.test(text);
-const isShortCodeLine = (text) => isCodeLine(text) && /[(=$]/.test(text);
+const STRUCTURAL_KEYWORDS = new Set([
+  "return",
+  "pass",
+  "break",
+  "continue",
+  "else",
+  "else:",
+  "end",
+  "fi",
+  "done",
+  "esac",
+  "then",
+  "do",
+  "try:",
+  "finally:",
+  "except:",
+  "default:",
+  '"""',
+  "'''",
+  "...",
+]);
 
 function scanPatch(patch, [first, last]) {
   let old = 0;
   let touched = false;
   const removedLong = [];
   const removedAny = [];
+  const removedRaw = [];
   const addedOutside = new Set();
   for (const line of String(patch).split("\n")) {
     const hunk = /^@@ -(\d+)/.exec(line);
@@ -796,10 +817,15 @@ function scanPatch(patch, [first, last]) {
       if (old >= first && old <= last) {
         touched = true;
         const text = line.slice(1).trim();
-        if (text.length >= 8 && isCodeLine(text)) {
-          removedLong.push(text);
-        } else if (isShortCodeLine(text)) {
-          removedAny.push(text);
+        if (isCodeLine(text)) {
+          removedRaw.push(text);
+          if (!STRUCTURAL_KEYWORDS.has(text)) {
+            if (text.length >= 8) {
+              removedLong.push(text);
+            } else {
+              removedAny.push(text);
+            }
+          }
         }
       }
       old += 1;
@@ -814,7 +840,7 @@ function scanPatch(patch, [first, last]) {
       old += 1;
     }
   }
-  return { touched, removed: removedLong.length > 0 ? removedLong : removedAny, addedOutside };
+  return { touched, removed: removedLong.length > 0 ? removedLong : removedAny, removedRaw, addedOutside };
 }
 
 export const patchTouches = (patch, range) => scanPatch(patch, range).touched;
@@ -891,12 +917,13 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     }
     return findFile(await ensureDiff(), filename)?.patch;
   };
-  const movedElsewhere = async (filename, removed, addedOutside) => {
-    if (removed.length === 0) {
+  const movedElsewhere = async (filename, removed, removedRaw, addedOutside) => {
+    const lines = removed.length > 0 ? removed : removedRaw;
+    if (lines.length === 0) {
       return false;
     }
-    const needed = Math.ceil(removed.length / 2);
-    if (removed.filter((line) => addedOutside.has(line)).length >= needed) {
+    const needed = Math.ceil(lines.length / 2);
+    if (lines.filter((line) => addedOutside.has(line)).length >= needed) {
       return true;
     }
     const baseFiles = since.files.length >= COMPARE_FILES ? await ensureDiff() : since.files;
@@ -923,7 +950,7 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
       }
       if (typeof otherPatch === "string") {
         const added = addedLineSet(otherPatch);
-        if (removed.filter((line) => added.has(line)).length >= needed) {
+        if (lines.filter((line) => added.has(line)).length >= needed) {
           return true;
         }
       }
@@ -944,8 +971,8 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
       if (thread.lines === null || typeof patch !== "string") {
         return `the lines of ${thread.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
       }
-      const { touched, removed, addedOutside } = scanPatch(patch, thread.lines);
-      if (!touched || (await movedElsewhere(thread.path, removed, addedOutside))) {
+      const { touched, removed, removedRaw, addedOutside } = scanPatch(patch, thread.lines);
+      if (!touched || (await movedElsewhere(thread.path, removed, removedRaw, addedOutside))) {
         return `the lines of ${thread.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
       }
     }
