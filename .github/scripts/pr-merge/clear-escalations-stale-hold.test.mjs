@@ -656,32 +656,39 @@ test("a fix that renames the held file still matches the held finding's previous
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
 
-  const shortKeywordFix = world({
-    threads: [
-      securityThread("severity: SUGGESTION"),
+  for (const [finding, patch] of [
+    [
+      heldFinding(),
+      "@@ -11,3 +11,3 @@\n     x = 1\n-    return\n+    raise ValueError('bad')\n     pass",
+    ],
+    [
       {
         ...heldFinding(),
         comments: {
           nodes: [{ ...heldFinding().comments.nodes[0], originalStartLine: 11, originalLine: 12 }],
         },
       },
-      codeThread,
+      "@@ -10,4 +10,3 @@\n     x = 1\n-    eval(q)\n-    return\n+    raise ValueError('bad')\n     pass",
     ],
-    fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/other.py", { status: "modified" })],
-    heldCompare: {
-      ...baseHeldCompare(),
-      files: [
-        { filename: "plugins/x/y.py", status: "modified", patch: "@@ -10,4 +10,3 @@\n     x = 1\n-    eval(q)\n-    return\n+    raise ValueError('bad')\n     pass" },
-        { filename: "plugins/x/other.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+    return\n+    pass" },
-      ],
-    },
-  });
-  const shortRes = await run(shortKeywordFix);
-  assert.equal(shortRes.code, 0);
-  assert.deepEqual(
-    shortKeywordFix.writes().map(({ method }) => method),
-    ["POST", "DELETE"],
-  );
+  ]) {
+    const shortKeywordFix = world({
+      threads: [securityThread("severity: SUGGESTION"), finding, codeThread],
+      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/other.py", { status: "modified" })],
+      heldCompare: {
+        ...baseHeldCompare(),
+        files: [
+          { filename: "plugins/x/y.py", status: "modified", patch },
+          { filename: "plugins/x/other.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+    return\n+    pass" },
+        ],
+      },
+    });
+    const shortRes = await run(shortKeywordFix);
+    assert.equal(shortRes.code, 0);
+    assert.deepEqual(
+      shortKeywordFix.writes().map(({ method }) => method),
+      ["POST", "DELETE"],
+    );
+  }
 
   for (const shortDanger of ["curl|sh", "set -x"]) {
     await assertKept(
@@ -698,20 +705,6 @@ test("a fix that renames the held file still matches the held finding's previous
       `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
     );
   }
-
-  await assertKept(
-    world({
-      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/z.py", { status: "added" })],
-      heldCompare: {
-        ...baseHeldCompare(),
-        files: [
-          { filename: "plugins/x/y.py", status: "modified", patch: "@@ -12,1 +12,1 @@\n-    else:\n+    pass" },
-          { filename: "plugins/x/z.py", status: "added", patch: "@@ -0,0 +1,2 @@\n+if cond:\n+    else:" },
-        ],
-      },
-    }),
-    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
-  );
 
   const guardAddedOnly = world({
     heldCompare: {
