@@ -316,6 +316,18 @@ run "rollup: the latest-started run stands, not the highest id" 'gh pr merge 42 
 assert_contains "latest-started failure -> names it" "$ERR" "Failing checks: build"
 
 scenario none none green green
+checks "$(run_ga '[{"id":902,"name":"build","status":"queued","conclusion":null,"started_at":null,"completed_at":null},
+  {"id":901,"name":"build","conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"}]' |
+  jq -c '.[0].status = "queued"')"
+run "rollup: a queued re-run holds over an older success" 'gh pr merge 42 --squash' 2
+assert_contains "queued re-run -> pending" "$ERR" "Pending checks (use --auto to merge once they pass): build"
+scenario none none green green
+checks "$(run_ga '[{"id":902,"name":"build","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},
+  {"id":901,"name":"build","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]')"
+run "rollup: of two runs started together, the higher id stands" 'gh pr merge 42 --squash' 2
+assert_contains "start-time tie -> the higher id's failure" "$ERR" "Failing checks: build"
+
+scenario none none green green
 checks "$(run_ga '[{"id":901,"name":"test","conclusion":"failure","started_at":"2026-10-14T10:05:00Z","completed_at":"2026-10-14T10:06:00Z"},
   {"id":902,"name":"test","conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:09:00Z"},
   {"id":903,"name":"test","conclusion":"skipped","started_at":"2026-10-14T10:20:00Z","completed_at":"2026-10-14T10:20:00Z"}]')"

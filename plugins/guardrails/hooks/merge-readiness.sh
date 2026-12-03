@@ -868,14 +868,15 @@ merge_readiness::check() {
           completed_at: (.completed_at // ""), created_at: ""}]
         | . + (to_entries | map(.value + {workflow: "#\(.key)"})))' <<<"$_mg_checks_raw")" || _mg_unchecked "the check runs could not be judged"
   _mg_won="$(jq -c -f "$_mg_rule" <<<"${_mg_rows#*$'\n'}")" || _mg_unchecked "the check runs could not be judged"
-  # The policy layers run on the rule's winners; `at` is the rule's sort value, so they order runs as the rule does.
+  # The policy layers run on the rule's winners; `order` is the rule's, so they order runs as the rule does.
   # shellcheck disable=SC2016
   MG_OUT="$(printf '%s\n%s\n' "${_mg_rows%%$'\n'*}" "$_mg_won" | jq -rs '
     def at: [.started_at, .created_at, .completed_at | select(. != null and . != "")][0] // "";
+    def order: [(if (.started_at // "") == "" and (.completed_at // "") == "" then 1 else 0 end), at, (.id | tonumber? // 0)];
     .[0] as $raw | .[1] as $v | ($raw | length) as $n
     | ([$v[] | select(.i >= $n) | {key: (.i - $n | tostring), value: .bucket}] | from_entries) as $b
     | if ($b | length) != $n then error("the rollup rule left a check run without a bucket") else . end
-    | [$raw | to_entries[] | .value + {_b: $b[.key | tostring], _k: [(.value | at), .key]}] as $all
+    | [$raw | to_entries[] | .value + {_b: $b[.key | tostring], _k: ((.value | order) + [.key])}] as $all
     | [$v[] | select(.i < $n) | $all[.i] as $w
       | if $w._b == "skipping"
         then ([$all[] | select(.name == $w.name and (.app.id // 0) == ($w.app.id // 0) and .status == "completed"

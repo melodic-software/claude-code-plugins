@@ -214,6 +214,24 @@ status - - pending pending
 status - - EXPECTED pending
 EOF
 
+winner_of() {
+  jq -c 'map({kind: "run", name: "x", workflow: "", event: "", app: "1", id: "", status: "completed", conclusion: "",
+      state: "", started_at: "", completed_at: "", created_at: ""} + .)' <<<"$1" |
+    jq -c -f "$SCRIPT_DIR/check-rollup.jq" | jq -r --argjson r "$1" '.[] | "\($r[.i].id) \(.bucket)"'
+}
+assert_eq "winner: a run not started yet beats an older completed run" "902 pending" \
+  "$(winner_of '[{"id":"902","status":"queued"},{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]')"
+assert_eq "winner: a run not started yet wins from either input position" "902 pending" \
+  "$(winner_of '[{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"},{"id":"902","status":"queued"}]')"
+assert_eq "winner: of two runs not started, the higher id" "902 pending" \
+  "$(winner_of '[{"id":"902","status":"queued"},{"id":"901","status":"waiting"}]')"
+assert_eq "winner: a tie on start time goes to the higher id" "902 fail" \
+  "$(winner_of '[{"id":"902","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]')"
+assert_eq "winner: a tie on start time goes to the higher id from either position" "902 fail" \
+  "$(winner_of '[{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"},{"id":"902","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"}]')"
+assert_eq "winner: a later start beats a higher id" "901 fail" \
+  "$(winner_of '[{"id":"902","conclusion":"success","started_at":"2026-10-14T10:00:00Z"},{"id":"901","conclusion":"failure","started_at":"2026-10-14T10:05:00Z"}]')"
+
 assert_eq "no case-modifying expansion, which bash 3.2 lacks (lib/config-root.sh supports 3.2)" "" \
   "$(grep -n -e ',,}' -e '\^\^}' "$CHECKS" "${BASH_SOURCE[0]}" | grep -v 'grep -n -e')"
 
