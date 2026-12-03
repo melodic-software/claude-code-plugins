@@ -39,7 +39,8 @@ median() { printf '%s\n' "$@" | sort -n | sed -n "$((($# + 1) / 2))p"; }
 
 push_line() { printf 'refs/heads/topic %s refs/heads/topic %s\n' "$(git -C "$f" rev-parse HEAD)" "$ZERO"; }
 
-hook_once() { (cd "$f" && push_line | bash scripts/pre-push-branch-checks.sh origin >/dev/null 2>"${1:-/dev/null}"); }
+deadline=""
+hook_once() { (cd "$f" && push_line | env ${deadline:+-u PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS} bash scripts/pre-push-branch-checks.sh origin >/dev/null 2>"${1:-/dev/null}"); }
 
 measure() {
   local r t0 t1 t2 hooks=() refs=() ref
@@ -106,6 +107,16 @@ elif ((hook_ms <= budget_ms)); then
     ok "with this host's ${ref_ms} ms reference cached, most pushes print no budget warning and leave no check to CI for time (${clean} clean, ${warned} warned)"
   else
     fail "with this host's ${ref_ms} ms reference cached, most pushes within the ${budget_ms} ms budget warned or left a check to CI (${warned} of $((clean + warned))): $warned_out"
+  fi
+elif ((ref_ms > host_reference_desk_ms)); then
+  full_ms=$hook_ms
+  deadline=on
+  read -r hook_ms _ _ < <(measure warmed) || true
+  deadline=""
+  if [[ -n "${hook_ms:-}" ]] && ((hook_ms <= budget_ms)); then
+    ok "on this host (reference ${ref_ms} ms) every check takes ${full_ms} ms, and with its deadline the hook finished in ${hook_ms} ms, within its ${budget_ms} ms budget, by leaving the rest to CI"
+  else
+    fail "on this host (reference ${ref_ms} ms) the pre-push hook took ${hook_ms:-?} ms with its deadline, over its ${budget_ms} ms budget (owner-decisions L413)"
   fi
 else
   fail "the pre-push hook took ${hook_ms} ms, over its ${budget_ms} ms budget (reference ${ref_ms} ms, desk ${host_reference_desk_ms} ms): make the slow check fit or move it to CI (owner-decisions L413)"
