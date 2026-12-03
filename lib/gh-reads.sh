@@ -552,7 +552,7 @@ fi
 whole() {
   local c
   ((filt)) && return 0
-  head -n "$1" "$2" | grep -qi '^content-type:[^;]*json' || return 0
+  awk -v n="$1" 'NR > n {exit} tolower($0) ~ /^content-type:[^;]*json/ {f = 1; exit} END {exit !f}' "$2" || return 0
   command -v jq >/dev/null 2>&1 || return 0
   c=$(LC_ALL=C tr -d ' \t\r\n' <"$3" | head -c 1)
   [[ $c != '{' && $c != '[' ]] || jq empty "$3" >/dev/null 2>&1
