@@ -88,11 +88,6 @@ if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
   expect "hooks.json: the batch handler has no matcher, no if, and runs the script behind the .md prefilter" \
     "node true true $EXPECTED_ROW" \
     "$(jq -r '.hooks.PostToolBatch[0] as $g | $g.hooks[0] | "\(.command) \($g | has("matcher") | not) \(has("if") | not) \(.args | tojson)"' "$HOOKS_JSON")"
-  # shellcheck disable=SC2016
-  EXPECTED_STOP='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","MARKDOWN_FORMAT_ENABLED","--run-if-unset-or-true","MARKDOWN_FORMAT_END_OF_TURN","${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh","--end-of-turn"]'
-  expect "hooks.json: the Stop row is gated on the end-of-turn option" "$EXPECTED_STOP" "$(jq -c '.hooks.Stop[0].hooks[0].args' "$HOOKS_JSON")"
-  expect "hooks.json: the end-of-turn option is a boolean with no default" "boolean false" \
-    "$(jq -r '.userConfig.markdown_format_end_of_turn | "\(.type) \(has("default"))"' "$PLUGIN_ROOT/.claude-plugin/plugin.json")"
   expect "hooks.json: no SessionStart row; harness-ops runs the probe" "false" "$(jq '.hooks | has("SessionStart")' "$HOOKS_JSON")"
 else
   fail "hooks.json assertions need jq and $HOOKS_JSON"

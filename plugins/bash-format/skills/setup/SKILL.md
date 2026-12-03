@@ -56,7 +56,7 @@ nothing; they never run a command from the repository's bash record (`docs/conve
 which `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) run on request. The only consumer-project files this
 plugin writes are its git-hook entry copies (`apply install-git-hooks`); the record is written by
 `/toolchain:setup apply bash` (if enabled), never here. The tunables are the native `userConfig` options (the
-on/off toggle, the gitignored-file switch and the end-of-turn check).
+on/off toggle and the gitignored-file switch).
 Every prerequisite is a `PATH` binary the plugin never bundles, and the plugin never installs
 system packages, so the rest of `apply` is guidance-only. It never modifies user settings or the
 plugin cache.
@@ -127,9 +127,7 @@ Code and read no toggle.
    disables the hook). `${user_config.bash_format_lint_gitignored}` (unexpanded or empty means
    the manifest default `false`): unless it is `true`, the batch row silently skips an edit to a
    file the repository gitignores, so a user asking why `.work/scratch.sh` was not formatted
-   gets this answer. `${user_config.bash_format_end_of_turn}` (unexpanded or empty means the
-   shipped default `false`), as INFO: on, the Stop row runs the `lint` entry over the uncommitted
-   changes once per turn; off, only the batch format and the git pre-commit entries run.
+   gets this answer.
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 8. **Project scope.** INFO: when `CLAUDE_PROJECT_DIR` is set, the batch row acts only
@@ -202,9 +200,8 @@ skill installs nothing:
   neither file: both are the consumer's, and `.editorconfig` governs every editor and tool in the
   repo, so the choice and the edit belong to the consumer. For a tool the plugin ships no adapter for, `check` step 5's draft, for
   `/toolchain:setup apply bash` (if enabled).
-- toggle off, gitignored files wanted, or the end-of-turn check wanted: set
-  `bash_format_enabled`, `bash_format_lint_gitignored` or `bash_format_end_of_turn` to `true`
-  through Claude Code's native flow, interactively with
+- toggle off or gitignored files wanted: set `bash_format_enabled` to `false` or
+  `bash_format_lint_gitignored` to `true` through Claude Code's native flow, interactively with
   `/plugin configure bash-format@<marketplace>` or by a headless route, as the marketplace's
   plugin-reconfiguration convention gives them in
   [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)

@@ -70,7 +70,7 @@ Every entry carries the first seven fields; `check` and `when` are optional:
 | `id` | Unique in the file, lowercase. The row key in every report and the name the gate matches. |
 | `kind` | `cli`, `runtime`, `system-lib`, `python-pkg`, `node-pkg`, `env` or `mcp`. It sets the shape of `detect`. |
 | `need` | `required` or `optional`, relative to the scopes in `for`. |
-| `for` | Who needs it: `plugin`, `skill:<name>`, `hook:<script>` or `mcp:<server>`. |
+| `for` | Who needs it: `plugin`, `skill:<name>`, `hook:<script>` or `mcp:<server>`. A `hook:` script is a Claude Code hook script or a git-hook entry script (`hook:lint.sh`); the session-start probe reports a missing entry for either. |
 | `detect` | How the checker finds it. The shape depends on `kind` (next table). |
 | `degrade` | What stops working without it, and what still works. The checker prints it. |
 | `install` | Hints keyed by package manager or `docs`. The checker prints them and never runs them. Key order is not a preference. |

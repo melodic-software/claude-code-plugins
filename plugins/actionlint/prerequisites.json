@@ -8,7 +8,7 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "hook:actionlint-check.sh"
+        "hook:lint.sh"
       ],
       "detect": {
         "any": [
@@ -18,7 +18,7 @@
       "when": {
         "config_any": ["**/.github/workflows/*.yml", "**/.github/workflows/*.yaml"]
       },
-      "degrade": "Without actionlint, the git pre-commit lint entry and the end-of-turn check cannot lint GitHub Actions workflows.",
+      "degrade": "Without actionlint, the git pre-commit lint entry cannot lint GitHub Actions workflows.",
       "install": {
         "docs": "https://github.com/kjanat/actionlint/blob/v1.17.0/docs/install.md"
       }
@@ -35,7 +35,7 @@
           "node"
         ]
       },
-      "degrade": "Without node, the actionlint hooks cannot launch, so they do nothing.",
+      "degrade": "Without node, the session-start probe cannot run and setup cannot install the git pre-commit entry.",
       "install": {
         "docs": "https://nodejs.org/en/download"
       }
