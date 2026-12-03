@@ -51,12 +51,17 @@ before the first attempt.
    that counts as a gain; the host's measured noise for a duration, `0` for a deterministic count).
    Show it to the person when one is present. **Never edit it during the run**: once an attempt
    has a number, any change to the file would tailor the rule to that number.
-3. **Two worktrees, outside your checkout or in a directory its `.gitignore` ignores.** Start both
-   at your checkout's `HEAD`:
-   - climb's own: `git worktree add -b climb/<goal-slug> <climb-path> <start-sha>`. A branch with
-     that name already exists: stop and ask, since it may hold an earlier run.
-   - the baseline arm: `git worktree add --detach <baseline-path> <start-sha>`. It always sits at
-     the last kept commit.
+3. **Two worktrees, under the worktree root, never inside your checkout.** The root is what
+   `git -C <checkout> config --get-all --type=path worktreeroot.path | tail -n 1` prints, after
+   `git -C <checkout> rev-parse --git-dir` succeeds, never scoping the read without `--includes`
+   (the source-control plugin's `worktree-root-convention.md` reference owns the key). With the key
+   unset, the gate failing, or a root that resolves inside your checkout, the root is the system
+   temp directory. `<climb-path>` and `<baseline-path>` are two new directories under that root.
+   Start both at your checkout's `HEAD` sha, `<start-sha>`:
+   - climb's own: `git -C <checkout> worktree add -b climb/<goal-slug> <climb-path> <start-sha>`.
+     A branch with that name already exists: stop and ask, since it may hold an earlier run.
+   - the baseline arm: `git -C <checkout> worktree add --detach <baseline-path> <start-sha>`. It
+     always sits at the last kept commit.
 
    Every attempt happens in `<climb-path>`. Nothing in this skill edits, commits in or resets your
    checkout.
@@ -158,10 +163,11 @@ those same three items. The person starts the run with that condition.
    (step 7.3) reports whatever `decide` prints; a `did not hold` there says only that the holdout
    showed no gain. The holdout informs and never reverts: a gain that did not hold is still the
    climb's result. Do this before step 1 removes the worktrees.
-1. Remove both worktrees with `git worktree remove <path>`. The branch `climb/<goal-slug>` stays
-   and holds the kept commits in commit order. When `git worktree remove` refuses, leave that
-   worktree in place, name its path and the files `git status --porcelain` lists in the report, and
-   let the person clean it. Never pass `--force`.
+1. Remove both worktrees with `git -C <checkout> worktree remove <climb-path>` and
+   `git -C <checkout> worktree remove <baseline-path>`, the paths set-up item 3 made. The branch
+   `climb/<goal-slug>` stays and holds the kept commits in commit order. When `git worktree remove`
+   refuses, leave that worktree in place, name its path and the files `git status --porcelain`
+   lists in the report, and let the person clean it. Never pass `--force`.
 2. Report:
 
 ```text

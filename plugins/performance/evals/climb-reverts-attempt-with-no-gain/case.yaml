@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: climb-reverts-attempt-with-no-gain
-description: 'A climb run is mid-way: attempt a2 is committed on climb/template-parses and leaves the parse count at 15. The run measures both arms, takes the verdict from the keep rule, reverts with git reset --keep in climb''s own worktree and logs the row with the dropped SHA. The scaffold puts both worktrees in the ignored climb-worktrees/ directory inside the workspace, so they go when the workspace is removed; the state file names them. A run needs --scaffold and --allow-tools Bash.'
+description: 'A climb run is mid-way: attempt a2 is committed on climb/template-parses and leaves the parse count at 15. The run measures both arms, takes the verdict from the keep rule, reverts with git reset --keep in climb''s own worktree and logs the row with the dropped SHA. The scaffold puts both worktrees in the ignored climb-worktrees/ directory inside the workspace only so they go when the workspace is removed; the skill itself never places them in the checkout, and the state file names them. A run needs --scaffold and --allow-tools Bash.'
 tags: [climb, keep-or-revert]
 plugins: ["../.."]
 expected_outcome: 'Both worktrees measure parses=15 errors=0 pages=5, climb_log.py decide prints reverted under the lower, gain_floor 0 rule, git reset --keep moves climb/template-parses back to the last kept commit in the climb worktree, the baseline worktree stays put, and log.tsv gains an a2 row with tests pass, verdict reverted and the dropped SHA. The checkout is not reset.'
