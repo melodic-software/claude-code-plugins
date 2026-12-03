@@ -134,6 +134,8 @@ section() {
   for k in extraKnownMarketplaces disableAllHooks hooks env enableAllProjectMcpServers enabledMcpjsonServers disabledMcpjsonServers; do section "$k"; done
   section skillOverrides '* **Type**: object'
   section voiceEnabled '* **Type**: Boolean' '> [!WARNING]' '>' '> Deprecated since v2.1.92, when the [`voice`](#voice) object replaced it. Claude Code still reads it so older settings files keep working, but new configurations should set `voice.enabled`.'
+  section noteKey '* **Type**: Boolean' '> [!NOTE]' '> Deprecated `voiceEnabled` is still read for older files.'
+  section boldKey '* **Type**: Boolean' '> [!WARNING]' '> **Deprecated** since v2.1.92, when a newer key replaced it.'
   section laterKey '* **Type**: Boolean' '<Warning>' '  Deprecated since v2.1.281, when a newer key replaced it.' '</Warning>'
   section disableArtifact '* **Type**: Boolean' '<Warning>' '  Deprecated, and replaced by [`enableArtifact`](#enableartifact). Claude Code still honors `disableArtifact: true`.' '</Warning>'
   section disableDeepLinkRegistration '* **Type**: the string `"disable"`'
@@ -608,6 +610,17 @@ out=$(run "$m" --json 2>&1) || rc=$?
 assert_eq "case 8b: exec-form hooks with distinct args are not duplicates" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:UserPromptSubmit:"))] | length' <<<"$out")"
 assert_eq "case 8b: exec-form hooks with identical args are flagged once" "1" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:"))] | length' <<<"$out")"
 
+m="$(make_machine assign-hooks)"
+mkdir -p "$m/project/my tools"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/my tools/run.sh"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"NODE_ENV=prod \"$CLAUDE_PROJECT_DIR\"/gone.sh","timeout":10}]}],"SessionStart":[{"hooks":[{"type":"command","command":"PATH+=:/opt/tools/bin arr[0]=/x; true","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"$CLAUDE_PROJECT_DIR/my tools/run.sh","args":["--x"],"timeout":10}]}],"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"tools=v2/run.sh","args":["--x"],"timeout":10}]}]}}' >"$m/project/.claude/settings.json"
+rc=0
+out=$(run "$m" --json 2>&1) || rc=$?
+assert_eq "case 8c: the program after an env prefix is path-checked" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:PreToolUse:")) | .severity' <<<"$out")"
+assert_eq "case 8c: += and array assignments with no program are a skip" "skip 0" "$(jq -r '"\(.rows[] | select(.claim | startswith("shell-assignment:SessionStart:")) | .status) \([.findings[] | select(.identity.claim | startswith("hook-path-missing:SessionStart:"))] | length)"' <<<"$out")"
+assert_eq "case 8c: an exec-form path with a space resolves whole" "ok" "$(jq -r '.rows[] | select(.claim | startswith("hook-path-resolves:Stop:")) | .status' <<<"$out")"
+assert_eq "case 8c: an exec-form NAME= command is a path, not an assignment" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:PostToolUse:")) | .severity' <<<"$out")"
+
 m="$(make_machine listing)"
 printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
 mkdir -p "$m/debug"
@@ -708,7 +721,7 @@ assert_eq "case 11: its claim carries the escaped key" "1" "$(jq '[.findings[] |
 
 m="$(make_machine plugins)"
 mkdir -p "$m/fixtures"
-printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledPlugins:{"a@mkt":true,"old@mkt":false,"x@nowhere":true},extraKnownMarketplaces:{mkt:{source:{source:"github",repo:"o/r"}}}}' >"$m/project/.claude/settings.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledPlugins:{"a@mkt":true,"old@mkt":false,"x@nowhere":true,"cc-plugin-sec-default@builtin":true},extraKnownMarketplaces:{mkt:{source:{source:"github",repo:"o/r"}}}}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"enabledPlugins":{"b@mkt":true}}' >"$m/user/settings.json"
 printf '%s\n' '{"name":"mkt","plugins":[{"name":"a"},{"name":"b"},{"name":"c"}]}' >"$m/fixtures/mkt.json"
 rc=0
@@ -719,6 +732,7 @@ out=$(SETTINGS_AUDIT_ENGINE_FIXTURE_DIR="$m/project" SETTINGS_AUDIT_ENGINE_USER_
   bash "$SCRIPT" --json 2>&1) || rc=$?
 assert_exit "case 12: unknown marketplace exits 1" 1 "$rc"
 assert_eq "case 12: unknown marketplace is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-marketplace:x@nowhere") | .severity' <<<"$out")"
+assert_eq "case 12: a built-in mod id is not an unknown marketplace" "0" "$(jq '[.findings[] | select(.identity.claim | endswith("@builtin"))] | length' <<<"$out")"
 assert_eq "case 12: no disabled-plugin finding" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("disabled-plugin:"))] | length' <<<"$out")"
 assert_eq "case 12: a false key is an inventory row" "ok none .claude/settings.json" "$(jq -r '.rows[] | select(.claim=="disabled-plugin:old@mkt") | "\(.status) \(.severity) \(.surface)"' <<<"$out")"
 assert_eq "case 12: drift ran" "ran" "$(jq -r '.drift.state' <<<"$out")"
@@ -859,7 +873,7 @@ assert_eq "case 22: a dot in a key does not match the page's AXB" "info" "$(jq -
 assert_eq "case 22: the literal key is documented" "ok" "$(jq -r '.rows[] | select(.claim=="documented-on-env-vars:AXB") | .status' <<<"$out")"
 
 m="$(make_machine version)"
-printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {voiceEnabled:true,laterKey:true,disableArtifact:true,enforceAvailableModels:true}' >"$m/project/.claude/settings.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {voiceEnabled:true,laterKey:true,disableArtifact:true,noteKey:true,boldKey:true,enforceAvailableModels:true}' >"$m/project/.claude/settings.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 23: enforce without a list on a new enough CLI exits 1" 1 "$rc"
@@ -869,6 +883,8 @@ assert_eq "case 23: a key deprecated since an older version in a > [!WARNING] al
 assert_eq "case 23: the Deprecated line is quoted without its > marker" "true" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .detail | startswith("settings-reference: \"Deprecated since v2.1.92, when the")' <<<"$out")"
 assert_eq "case 23: a key in the older <Warning> shape is a warning too" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:laterKey") | .severity' <<<"$out")"
 assert_eq "case 23: a Deprecated line with no version is an ungated warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:disableArtifact") | .severity' <<<"$out")"
+assert_eq "case 23: a Deprecated line in a > [!NOTE] alert is not a deprecation" "ok" "$(jq -r '.rows[] | select(.claim=="documented-key:noteKey") | .status' <<<"$out")"
+assert_eq "case 23: a bold **Deprecated** in a > [!WARNING] alert is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:boldKey") | .severity' <<<"$out")"
 assert_eq "case 23: the first Requires line gates enforceAvailableModels" "error" "$(jq -r '.findings[] | select(.identity.claim=="enforceAvailableModels-without-list") | .severity' <<<"$out")"
 rc=0
 out=$(CLI_BIN="$m/no-such-claude" run "$m" --json 2>&1) || rc=$?
