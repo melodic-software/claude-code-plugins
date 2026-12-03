@@ -3085,6 +3085,9 @@ const deferredVerify = (id, reset = RESET_S) => ({
     },
   ],
 });
+const JUDGED_DONE = "2026-10-19T19:39:00Z";
+const judgedChecks = (n) => run(500 + n, sha(n), { conclusion: "success", updated: JUDGED_DONE });
+const judgedHeads = (count) => Array.from({ length: count }, (_, i) => 20 + i);
 
 test("a deferred verify run waits until RATE_RESET_GRACE_MS past the reset its notice names, then is re-run once, recorded", async (t) => {
   const log = t.mock.method(console, "log", () => {});
@@ -3148,19 +3151,30 @@ test("a deferred verify run whose notice names no reset is read again next pass,
 
 test("a deferred verify run takes the defer band, so it goes beside a full set of re-run places", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  const runs = [windowsLost(1), windowsLost(2), windowsLost(3), deferredVerify(371)];
-  const { code, reruns, outputs } = await reconcile({ pulls: [1, 2, 3].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  const [judged] = judgedHeads(1);
+  const runs = [windowsLost(1), windowsLost(2), windowsLost(3), judgedChecks(judged), deferredVerify(371)];
+  const { code, reruns, outputs } = await reconcile({ pulls: [1, 2, 3, judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
   assert.equal(code, 0);
   assert.deepEqual(reruns, [371, 401, 402, 403], "the deferred verify run is placed before the re-run places");
   assert.ok(Object.values(outputs).includes(`reconcile-rerun-371-2-${MAIN_TIP}`), "its record is named");
   assert.ok(!log.mock.calls.some((c) => String(c.arguments[0]).includes("lane run 371 (.github/workflows/pr-verify.yml): deferred")));
 });
 
+test("a deferred verify run that pairs with no open pull request's checks run is not placed first and keeps its old place after the re-run places", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const runs = [windowsLost(1), windowsLost(2), windowsLost(3), deferredVerify(371)];
+  const { code, reruns, outputs } = await reconcile({ pulls: [1, 2, 3].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [401, 402, 403, 371], "no open head's checks run completed near it, so it judges no known head and follows the re-run places");
+  assert.ok(Object.values(outputs).includes(`reconcile-rerun-371-2-${MAIN_TIP}`), "it is still re-run, with its record named");
+});
+
 test("a deferred verify run shares DEFER_MAX with deferred reviews and takes its place first, so the last review head waits with no clean", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const heads = Array.from({ length: DEFER_MAX / 2 }, (_, i) => i + 1);
-  const runs = [...heads.flatMap((n) => bothDeferred(n)), deferredVerify(371)];
-  const { code, reruns, outputs } = await reconcile({ pulls: heads.map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  const [judged] = judgedHeads(1);
+  const runs = [...heads.flatMap((n) => bothDeferred(n)), judgedChecks(judged), deferredVerify(371)];
+  const { code, reruns, outputs } = await reconcile({ pulls: [...heads, judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
   assert.equal(code, 0);
   assert.equal(reruns.length, DEFER_MAX - 1, "the verify run and five heads' two reviews");
   assert.equal(reruns[0], 371);
@@ -3172,8 +3186,9 @@ test("a deferred verify run shares DEFER_MAX with deferred reviews and takes its
 test("a deferred verify run is recovered even when more deferred reviews wait than DEFER_MAX, and the reviews past the cap overflow as before", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const heads = Array.from({ length: DEFER_MAX / 2 + 1 }, (_, i) => i + 1);
-  const runs = [...heads.flatMap((n) => bothDeferred(n)), deferredVerify(371)];
-  const { code, reruns, outputs } = await reconcile({ pulls: heads.map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  const [judged] = judgedHeads(1);
+  const runs = [...heads.flatMap((n) => bothDeferred(n)), judgedChecks(judged), deferredVerify(371)];
+  const { code, reruns, outputs } = await reconcile({ pulls: [...heads, judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
   assert.equal(code, 0);
   const placed = heads.slice(0, DEFER_MAX / 2 - 1);
   assert.deepEqual(reruns, [371, ...placed.flatMap((n) => [200 + n, 300 + n])], `the verify run takes 1 of the ${DEFER_MAX} places, ${placed.length} review heads the next ${DEFER_MAX - 2}`);
@@ -3192,17 +3207,20 @@ const verifyIds = (count) => Array.from({ length: count }, (_, i) => 371 + i);
 test("at most half of DEFER_MAX deferred verify runs go first; the rest follow the re-run places as before", async (t) => {
   t.mock.method(console, "log", () => {});
   const ids = verifyIds(HALF + 2);
-  const runs = [windowsLost(1), ...ids.map((id) => deferredVerify(id))];
-  const { code, reruns } = await reconcile({ pulls: [pr(1)], runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  const judged = judgedHeads(ids.length);
+  const runs = [windowsLost(1), ...judged.map(judgedChecks), ...ids.map((id) => deferredVerify(id))];
+  const { code, reruns } = await reconcile({ pulls: [1, ...judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
   assert.equal(code, 0);
   assert.deepEqual(reruns, [...ids.slice(0, HALF), 401, ...ids.slice(HALF)], `${HALF} verify runs, then the lost Windows run, then the other 2 verify runs`);
 });
 
 test("a deferred verify run on a head whose deferred reviews wait is not placed first, so the reviews go before it", async (t) => {
   t.mock.method(console, "log", () => {});
-  const ownHead = { ...deferredVerify(371), head_sha: sha(1) };
-  const runs = [...bothDeferred(1), ownHead, deferredVerify(372)];
-  const { code, reruns } = await reconcile({ pulls: [pr(1)], runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  const [judged] = judgedHeads(1);
+  const judgesFirst = { ...deferredVerify(371), created_at: "2026-10-19T19:31:00Z" };
+  assert.equal(judgesFirst.head_sha, MAIN_TIP, "a verify run is a workflow_run on main, so its head is the main tip, never #1's head");
+  const runs = [...bothDeferred(1), judgesFirst, judgedChecks(judged), deferredVerify(372)];
+  const { code, reruns } = await reconcile({ pulls: [1, judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
   assert.equal(code, 0);
   assert.deepEqual(reruns, [372, 201, 301, 371], "the verify run on a head with no waiting reviews first, then #1's reviews, then #1's verify run");
 });
@@ -3211,8 +3229,9 @@ test("with more deferred verify runs than DEFER_MAX, deferred review sets still 
   const log = t.mock.method(console, "log", () => {});
   const ids = verifyIds(DEFER_MAX + 2);
   const heads = Array.from({ length: Math.floor((DEFER_MAX - HALF) / 2) }, (_, i) => i + 1);
-  const runs = [...heads.flatMap((n) => bothDeferred(n)), ...ids.map((id) => deferredVerify(id))];
-  const { code, reruns } = await reconcile({ pulls: heads.map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  const judged = judgedHeads(ids.length);
+  const runs = [...heads.flatMap((n) => bothDeferred(n)), ...judged.map(judgedChecks), ...ids.map((id) => deferredVerify(id))];
+  const { code, reruns } = await reconcile({ pulls: [...heads, ...judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
   assert.equal(code, 0);
   const left = DEFER_MAX - HALF - 2 * heads.length;
   assert.deepEqual(reruns, [...ids.slice(0, HALF), ...heads.flatMap((n) => [200 + n, 300 + n]), ...ids.slice(HALF, HALF + left)], `${HALF} verify runs, then every review head's two reviews`);
