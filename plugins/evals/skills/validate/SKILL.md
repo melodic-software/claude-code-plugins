@@ -175,7 +175,8 @@ The script reads a bounded YAML subset: scalars, quoted scalars, literal (`|`) a
 block scalars, flow lists and mappings, block lists including lists of mappings, and block mappings
 three levels deep. An anchor, an alias, a tag, a malformed block scalar header, a merge key, tab
 indentation, a nested sequence in either spelling, a backslash escape outside `\\`, `\"`, `\/`,
-`\n`, `\t`, `\r`, or nesting past three levels is reported as `frontmatter not parsed (<construct>)`
+`\n`, `\t`, `\r`, an unquoted value holding a colon followed by whitespace, or nesting past three
+levels is reported as `frontmatter not parsed (<construct>)`
 at FAIL, never waved through at exit 0, because a validator that green-lights input it could not
 read is worse than no validator. Simplify the file, or run the CLI, which carries the full parser.
 
