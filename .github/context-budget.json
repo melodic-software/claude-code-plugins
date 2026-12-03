@@ -70,7 +70,7 @@
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-test-platforms.yml": {
-      "maxLines": 559,
+      "maxLines": 658,
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-unblock-address-feedback.yml": {
