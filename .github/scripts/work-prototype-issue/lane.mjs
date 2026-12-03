@@ -40,17 +40,17 @@ export const slugOf = (title) =>
     .replace(/-+$/, "") || "issue";
 
 export function branchFor(prefix, number, title, existing) {
-  const base = `${prefix}${number}`;
-  const owned = existing.filter((name) => typeof name === "string" && (name === base || name.startsWith(`${base}-`)));
+  const key = `${prefix}${number}-`;
+  const owned = existing.filter((name) => typeof name === "string" && name.startsWith(key));
   if (owned.length > 1) {
-    throw new Error(`more than one branch starts ${base} (${owned.length}), so the issue's dossier branch is ambiguous; a person keeps one`);
+    throw new Error(`more than one branch starts ${key} (${owned.length}), so the issue's dossier branch is ambiguous; a person keeps one`);
   }
   if (owned.length === 1) {
     const [name] = owned;
     if (!SAFE_REF.test(name) || name.includes("..")) throw new Error(`the dossier branch name ${JSON.stringify(name)} is unsafe`);
     return { branch: name, created: false };
   }
-  return { branch: base, created: true };
+  return { branch: `${key}${slugOf(title)}`, created: true };
 }
 
 export const folderOf = (prefix, branch) => `${branch.slice(prefix.length)}/prototype`;

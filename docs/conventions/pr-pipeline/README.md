@@ -982,7 +982,7 @@ for credentials and hands it to `work-prototype-issue-build.yml`, whose three mo
 sandboxed with no Bash (`model-tools.json`) and return the prototype's files as structured output,
 sealed for the `Scan` job. `Push Prototype` writes them, on a lanes App token for the
 `push-prototype-branch` slot (`mutate-branch`), to the issue's folder
-`<key>/prototype` on its dossier branch `<dossier_branch_prefix><number>` (created
+`<key>-<slug>/prototype` on its dossier branch `<dossier_branch_prefix><number>-<slug>` (created
 from main on first use, reused by number after), removing the files a round leaves out and never
 force-pushing. `Post Comment`, on a token for `post-prototype-comment` (`publish-artifact`),
 posts one comment linking the folder only after it reads the branch at the pushed commit with the

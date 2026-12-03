@@ -21,17 +21,14 @@ const BASE = "a".repeat(40);
 const TIP = "b".repeat(40);
 
 describe("the issue's dossier branch", () => {
-  test("a new branch is the prefix and the issue number", () => {
-    assert.deepEqual(branchFor("dossier/", 12, "Add a Needs-Prototype verdict!", []), { branch: "dossier/12", created: true });
+  test("a new branch is the prefix, the issue number and the title slug", () => {
+    assert.deepEqual(branchFor("dossier/", 12, "Add a Needs-Prototype verdict!", []), { branch: "dossier/12-add-a-needs-prototype-verdict", created: true });
   });
 
   test("an existing branch for the number is reused whatever the title now says, and its folder keeps its name", () => {
     const found = branchFor("dossier/", 12, "A renamed title", ["dossier/120-other", "dossier/12-old-title"]);
     assert.deepEqual(found, { branch: "dossier/12-old-title", created: false });
     assert.equal(folderOf("dossier/", found.branch), "12-old-title/prototype");
-    const exact = branchFor("dossier/", 12, "A renamed title", ["dossier/120-other", "dossier/12"]);
-    assert.deepEqual(exact, { branch: "dossier/12", created: false });
-    assert.equal(folderOf("dossier/", exact.branch), "12/prototype");
   });
 
   test("two branches for one number are ambiguous and stop the run", () => {
@@ -193,7 +190,7 @@ describe("gate", () => {
     const result = await gate({ env, github: fakeGitHub().github, config: CONFIG, readStatus: at("needs-prototype"), selectComments: comments });
     assert.equal(result.reason, "start");
     assert.equal(result.context.round, "create");
-    assert.equal(result.branch, "dossier/12");
+    assert.equal(result.branch, "dossier/12-try-a-layout");
     assert.deepEqual(result.context.files, []);
   });
 

@@ -30,7 +30,7 @@
   "stages": {
     "checks": { "enabled": true },
     "intake": { "enabled": true },
-    "dossier": { "enabled": true },
+    "dossier": { "enabled": false },
     "work": { "enabled": true },
     "code-review": { "enabled": true },
     "security-review": { "enabled": true },
@@ -103,12 +103,12 @@
       }
     },
     "factory-dossier": {
-      "enabled": true,
-      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
+      "enabled": false,
+      "allowedEffects": ["read"],
       "activities": {
-        "explore": { "enabled": true, "effect": "mutate-branch" },
-        "research": { "enabled": true, "effect": "mutate-branch" },
-        "prototype": { "enabled": true, "effect": "mutate-branch" }
+        "explore": { "enabled": false, "effect": "mutate-branch" },
+        "research": { "enabled": false, "effect": "mutate-branch" },
+        "prototype": { "enabled": false, "effect": "mutate-branch" }
       }
     },
     "factory-work": {
@@ -148,8 +148,8 @@
       "bypassLabels": ["main-red", "upstream-changelog"]
     },
     "dossier": {
-      "enabled": true,
-      "branchPrefix": "dossier/"
+      "enabled": false,
+      "branchPrefix": "factory-dossier/"
     },
     "postMergeSimplifyEvery": 15
   },

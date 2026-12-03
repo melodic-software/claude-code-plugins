@@ -63,21 +63,18 @@ jobs:
           INPUT_BASE_REF: ${{ inputs.base-ref }}
         run: |
           set -euo pipefail
-          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::pr-number must be a positive integer."
-            exit 1
-          fi
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::invalid pr-number."; exit 1; }
           # shellcheck source=/dev/null
           { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
-          read -r live_head live_base <<<"$(gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json headRefOid,baseRefName --jq '[.headRefOid, .baseRefName] | @tsv')"
-          if [[ -n "$INPUT_HEAD_SHA" && "$INPUT_HEAD_SHA" != "$live_head" ]]; then
-            echo "::error::head-sha $INPUT_HEAD_SHA does not match PR #$PR_NUMBER head $live_head."
+          pr_meta="$(gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json headRefOid,baseRefName,state,isDraft,isCrossRepository --jq '[.headRefOid, .baseRefName, .state, (.isDraft | tostring), (.isCrossRepository | tostring)] | @tsv')"
+          IFS=$'\t' read -r live_head live_base live_state live_draft live_cross <<<"$pr_meta"
+          [[ "$live_head" =~ ^[0-9a-f]{40}$ && -n "$live_base" ]] || { echo "::error::invalid PR metadata for #$PR_NUMBER."; exit 1; }
+          if [[ "$live_state" != "OPEN" || "$live_draft" != "false" || "$live_cross" != "false" ]]; then
+            echo "::error::PR #$PR_NUMBER is not open, non-draft, and same-repo (state=$live_state draft=$live_draft cross=$live_cross)."
             exit 1
           fi
-          if [[ -n "$INPUT_BASE_REF" && "$INPUT_BASE_REF" != "$live_base" ]]; then
-            echo "::error::base-ref $INPUT_BASE_REF does not match PR #$PR_NUMBER base $live_base."
-            exit 1
-          fi
+          [[ -z "$INPUT_HEAD_SHA" || "$INPUT_HEAD_SHA" == "$live_head" ]] || { echo "::error::head-sha $INPUT_HEAD_SHA != $live_head."; exit 1; }
+          [[ -z "$INPUT_BASE_REF" || "$INPUT_BASE_REF" == "$live_base" ]] || { echo "::error::base-ref $INPUT_BASE_REF != $live_base."; exit 1; }
           printf 'head-sha=%s\nbase-ref=%s\n' "$live_head" "$live_base" >>"$GITHUB_OUTPUT"
 
       - name: Log the API budget at the end
