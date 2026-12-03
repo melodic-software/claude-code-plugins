@@ -139,6 +139,22 @@ pkg/package.json
 pkg/entry.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
 
 new_dir
+printf 'module.exports = {};\n' >"$DIR/rule.cjs"
+printf '{"customRules":["./rule.cjs"]}\n' >"$DIR/package.json"
+printf 'module.exports = require("./package.json");\n' >"$DIR/.markdownlint-cli2.cjs"
+expect "a package.json a JavaScript config requires as its config is walked whole" "rc=0 block=
+package.json
+rule.cjs" "$(modules ./.markdownlint-cli2.cjs)"
+
+new_dir
+printf 'module.exports = {};\n' >"$DIR/helper.cjs"
+printf '{ "lint": "./helper.cjs" }\n' >"$DIR/package.json"
+printf 'module.exports = { customRules: [require("./package.json").lint] };\n' >"$DIR/.markdownlint-cli2.cjs"
+expect "a package.json a JavaScript config reads a field from is walked whole" "rc=0 block=
+package.json
+helper.cjs" "$(modules ./.markdownlint-cli2.cjs)"
+
+new_dir
 mkdir -p "$DIR/tools"
 scripts=""
 for ((t = 1; t <= 70; t++)); do

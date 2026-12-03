@@ -123,7 +123,7 @@ md_unpinnable_js() {
 }
 
 md_collect_modules() {
-  local root="$1" item dir str tag base cand res scanned=0 kind child seen_str bases
+  local root="$1" item dir str tag base cand res scanned=0 kind child seen_str bases manifest
   local seen_scan=$'\n' seen_mod=$'\n' queue=()
   shift
   for item in "$@"; do
@@ -145,6 +145,11 @@ md_collect_modules() {
     if ((${#queue[@]} > 1)); then queue=("${queue[@]:1}"); else queue=(); fi
     kind="${item:0:1}"
     item="${item:1}"
+    manifest=""
+    if [[ "$kind" == k ]]; then
+      kind=c
+      manifest=1
+    fi
     scanned=$((scanned + 1))
     if ((scanned > 64)); then
       MD_TRUST_BLOCK=unpinnable
@@ -188,6 +193,7 @@ md_collect_modules() {
               *) child=d ;;
             esac
           fi
+          [[ "$cand" == "$base/package.json" ]] && child=k
           [[ -f "$cand" ]] || continue
           if [[ -L "$cand" ]]; then
             MD_TRUST_BLOCK=unpinnable
@@ -223,7 +229,8 @@ md_collect_modules() {
         done
       done
     done < <(
-      if [[ "$item" == */package.json ]] && ! grep -Eq '\\u|"exports"' "$item" 2>/dev/null; then
+      if [[ -n "$manifest" ]] &&
+        ! grep -Eq '\\u|"exports"|customRules|markdownItPlugins|outputFormatters' "$item" 2>/dev/null; then
         main="$(tr -d '\r\n' <"$item" 2>/dev/null | grep -oE '"main"[[:space:]]*:[[:space:]]*"[^"]*"' |
           sed -E 's/^"main"[[:space:]]*:[[:space:]]*/Q/')"
         if [[ "$main" != *\\* ]]; then
