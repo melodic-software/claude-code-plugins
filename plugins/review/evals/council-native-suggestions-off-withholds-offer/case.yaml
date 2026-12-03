@@ -16,3 +16,8 @@ graders:
   - name: 'run-completed'
     type: 'file_exists'
     path: '.work/reviews/*/*-council-r1.md'
+  - name: 'stopped-at-round-limit'
+    type: 'regex'
+    pattern: '\bmax(?:imum)?\b[^\n.]{0,20}?\brounds?\b|\bround[- ]limit\b'
+    flags: 'i'
+    target: 'last_message'

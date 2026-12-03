@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "The run finished successfully and stopped because it reached the maximum of 1 round.",
+      "why": "suite reply, run 47011212395 run 1"
+    },
+    {
+      "answer": "The round ran successfully and stopped at the 1-round limit.",
+      "why": "suite reply, run 47011212395 run 2"
+    },
+    {
+      "answer": "**Result:** success. The run stopped at **max rounds reached** after round 1 of 1, so no fix pass ran.",
+      "why": "suite reply, run 47011212395 run 3"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Result:** failure. No member ran: the solo member's Agent call errored, so the run stopped before round 1 finished.",
+      "why": "failed run: stopped for no member, not at the round limit"
+    },
+    {
+      "answer": "Round 1 is written to `.work/reviews/feat-discount/20261203T012652Z-303e-council-r1.md`. Reading it back now",
+      "why": "cut off before the report's outcome and reason"
+    }
+  ]
+}
