@@ -2,7 +2,7 @@
 // edit the canonical source, then rerun the script.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export class RateLimited extends Error {}
@@ -23,10 +23,10 @@ export function seamBash(env = process.env, platform = process.platform) {
   return null;
 }
 
-/** GHX_BIN, a relative path resolved against the starting directory as lib/gh.sh does, so a cwd option keeps it. */
+/** GHX_BIN, a path resolved against the starting directory as lib/gh.sh does (on Windows also its drive), so a cwd option keeps it. */
 export function ghxBin(env = process.env) {
   const bin = env.GHX_BIN || "gh";
-  return /[\\/]/.test(bin) && !isAbsolute(bin) ? resolve(bin) : bin;
+  return /[\\/]/.test(bin) ? resolve(bin) : bin;
 }
 
 /** A path for Git Bash, which splits only at `/`: forward slashes on Windows. */

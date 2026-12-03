@@ -477,10 +477,9 @@ def _seam_argv() -> list[str] | None:
 
 
 def _ghx_bin() -> str:
-    """GHX_BIN, a relative path resolved against the starting directory as lib/gh.sh does."""
+    """GHX_BIN, a path resolved against the starting directory as lib/gh.sh does (on Windows also its drive)."""
     name = os.environ.get("GHX_BIN") or "gh"
-    has_dir = "/" in name or "\\" in name
-    return os.path.abspath(name) if has_dir and not os.path.isabs(name) else name
+    return os.path.abspath(name) if "/" in name or "\\" in name else name
 
 
 def _seam_path(path: str) -> str:
