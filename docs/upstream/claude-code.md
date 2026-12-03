@@ -326,7 +326,7 @@ is a disagreement between two docs pages: the settings reference already states 
 The `2.1.333` through `2.1.334` read, on 2026-12-02, recorded the topics below. Each page was
 fetched that day and did not yet state the release's behavior; recheck a row when its page does.
 The mods and monitoring-usage pages fetched that day name no release newer than `2.1.332`. The last
-two rows are pages that still state the behavior the release changed.
+three rows are pages that still state the behavior the release changed.
 
 | Topic | Items | Release | Page |
 |---|---|---|---|
