@@ -45,6 +45,10 @@ on:
         type: boolean
         required: false
         default: false
+      leg-gate:
+        type: boolean
+        required: false
+        default: false
       fallback:
         required: false
         type: string
@@ -275,8 +279,8 @@ jobs:
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-          budget: ${{ inputs.start-gate && (inputs.fallback == '' || inputs.fallback == 'credit-stop' || inputs.fallback == 'no-key') && 'true' || 'false' }}
-          project: ${{ inputs.start-gate && (inputs.fallback == '' || inputs.fallback == 'credit-stop' || inputs.fallback == 'no-key') && 'true' || 'false' }}
+          budget: ${{ (inputs.leg-gate || inputs.start-gate && (inputs.fallback == '' || inputs.fallback == 'credit-stop' || inputs.fallback == 'no-key')) && 'true' || 'false' }}
+          project: ${{ (inputs.leg-gate || inputs.start-gate && (inputs.fallback == '' || inputs.fallback == 'credit-stop' || inputs.fallback == 'no-key')) && 'true' || 'false' }}
           lane: ${{ inputs.lane }}
           standards-path: ${{ steps.standards.outputs.path }}
 

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh
+# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=test-git-helpers.sh
+. "$ROOT/scripts/test-git-helpers.sh"
 
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
@@ -51,6 +53,43 @@ fi
 expect "a plugin with no eval suite is skipped" 0 "::notice::plugins/none has no eval suite; skipped." \
   "$P" LIST=plugins/none ROOT="$T/root" DETERMINISTIC=false GITHUB_OUTPUT="$T/out3" -- "$S/plugin-eval/stage-suites.sh"
 if [[ "$(cat "$T/out3")" == go=false ]]; then ok "nothing staged writes go=false"; else fail "stage-suites wrote [$(cat "$T/out3")]"; fi
+
+mkdir -p "$T/src/demo/evals/c1" "$T/copies/demo"
+printf 'hi\n' >"$T/src/demo/evals/c1/prompt.md"
+printf 'stale\n' >"$T/copies/demo/stale.txt"
+expect "a plugin is copied and its copy's path printed" 0 "$T/copies/demo" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+if [[ -f "$T/copies/demo/evals/c1/prompt.md" && ! -e "$T/copies/demo/stale.txt" ]]; then
+  ok "the copy replaces an earlier one"
+else
+  fail "the copy kept stale files or missed the suite"
+fi
+expect "HOME/.ep is the default copy root" 0 "$T/home/.ep/demo" \
+  "$P" HOME="$T/home" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+expect "a relative copy root is refused" 1 "::error::PLUGIN_COPY_ROOT must be an absolute path" \
+  "$P" PLUGIN_COPY_ROOT=copies -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+expect "a copy root inside a repository is refused" 1 "::error::$ROOT/.ep sits inside the repository at $ROOT" \
+  "$P" PLUGIN_COPY_ROOT="$ROOT/.ep" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+expect "a missing plugin directory is refused" 1 "::error::$T/src/none is not a directory" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/none"
+
+mkdir -p "$T/repo/plugins/demo/evals"
+git_init_safe "$T/repo"
+expect "a plugin in a checkout is copied" 0 "$T/copies/demo" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/repo/plugins/demo"
+repo="$(cd "$T/repo" && pwd -P)"
+if [[ "$(cat "$T/copies/demo.checkout" 2>&1)" == "$repo" ]]; then
+  ok "the copy's .checkout names the checkout it came from"
+else
+  fail "demo.checkout holds [$(cat "$T/copies/demo.checkout" 2>&1)], not $repo"
+fi
+expect "a plugin outside any checkout is copied" 0 "$T/copies/demo" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+if [[ ! -e "$T/copies/demo.checkout" ]]; then
+  ok "a copy from outside any checkout leaves no .checkout behind"
+else
+  fail "demo.checkout outlived a copy from outside any checkout"
+fi
 
 expect "a missing bwrap is refused" 1 "::error::bwrap is not on PATH: the Bash sandbox needs it" \
   PATH="$T/empty" -- "$S/plugin-eval/check-bwrap.sh"

@@ -84,11 +84,12 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   changes how the shell or a reader works, an unquoted glob, brace or `$`, or a path outside that
   directory), a write, or any other
   path in the config directory (`settings.json` included) keeps the rules below. The third applies
-  only under `--own-copy-search-warns`, which the broken side of a negative control passes: a
+  only under `--own-copy-search-warns`, which the broken side of a negative control passes, as
+  may a caller re-running an already merged plugin: a
   `Read`, `Grep` or `Glob` aimed only at or under the plugin copy the run's init line lists as loaded
   (a `suite.root` or `suite.plugins` path), in a run that finished, when no `tool_used` grader of its
-  case names that tool. The gutted skill sends the session searching its own copy for the text it
-  lost. Without the flag that denial is a FAIL, since in a normal run it usually means the skill
+  case names that tool. The verdict line names each such search by path. The gutted skill sends
+  the session searching its own copy for the text it lost. Without the flag that denial is a FAIL, since in a normal run it usually means the skill
   references a file it cannot read. A rooted `Glob` pattern or one holding `..`, any other tool,
   and a run that did not finish keep the rules below even with the flag. Compare a run with any of
   these denials only with runs denied the same way. A negative control compares the degraded side
