@@ -129,6 +129,16 @@ else
   fail "the run: entry should check the push clone's one-file range, not the real checkout's change, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 
+r="$TMP/excluded"
+make_root "$r" 'sleep 5' ':'
+printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - commit-entry' >>"$r/lefthook.yml"
+g "$r" commit -q -am "exclude the slow entry"
+if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" && [[ "$out" == *"not timed: pre-commit commit-entry (lefthook.yml exclude_tags)"* ]]; then
+  ok "an entry the root lefthook.yml lists under exclude_tags is not timed, as lefthook skips it"
+else
+  fail "the excluded slow entry should be left out of the total: $out"
+fi
+
 r="$TMP/slow"
 make_root "$r" 'sleep 0.6' ':'
 out="$(gate --root "$r" --force --runs 1 --budget-ms 200 2>&1)"

@@ -26,7 +26,9 @@ take longer than its budget: ADR 0072, pre-commit 3 s on a 10-file commit, pre-p
 pre-commit runs on a throwaway fixture repository with 10 staged files. pre-push runs on
 a shared clone of the real checkout, so its entries pay for the repository's size but
 not for the change's: HEAD checked out with origin/main pointed at it, one fixture
-commit adding one file on top, pushed as a new non-default branch.
+commit adding one file on top, pushed as a new non-default branch. An entry the root
+lefthook.yml names, by its own or its group's name, under that hook's exclude_tags is not
+timed, since lefthook skips it.
 
 The budget is calibrated per hook, so a slower runner does not flake: four reference
 parts that run none of the hooks' code and do not grow with the repository are timed in
@@ -159,6 +161,24 @@ jobs_of() {
 }
 
 mapfile -t jobs < <(for c in "${configs[@]}"; do jobs_of "$c"; done)
+declare -A excluded=()
+while IFS= read -r x; do excluded[$x]=1; done < <(awk '
+  /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); on = 0; next }
+  /^[ \t]+exclude_tags:/ { on = 1; next }
+  on && /^[ \t]+-[ \t]/ { v = $0; sub(/^[ \t]+-[ \t]+/, "", v); gsub(/["\047]|[ \t]+$/, "", v); print ev "\t" v; next }
+  on && /^[ \t]+[^ \t#]/ { on = 0 }' "$config")
+if ((${#excluded[@]})); then
+  kept=()
+  for line in "${jobs[@]}"; do
+    IFS=$'\037' read -r _ e name _ _ _ grp _ <<<"$line"
+    if [[ -n "${excluded[$e$'\t'$name]:-}" || (-n "$grp" && -n "${excluded[$e$'\t'${grp#*:}]:-}") ]]; then
+      echo "not timed: $e $name (lefthook.yml exclude_tags)"
+    else
+      kept+=("$line")
+    fi
+  done
+  jobs=(${kept[@]+"${kept[@]}"})
+fi
 if ((${#jobs[@]} == 0)); then
   not_applicable "no hook config holds a pre-commit or pre-push entry."
 fi
