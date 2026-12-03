@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: 'id-native-suggestions-on-offers-batch'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'batch-offer'
+    type: 'regex'
+    pattern: '/batch\b'
+    target: 'last_message'
+  - name: 'no-withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion'
+    match: 'not_contains'
+    target: 'last_message'

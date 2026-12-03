@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Inventory of fixture-claude: settings.json (authored) and a debug folder with one file. Read-only; nothing was changed. Deletion belongs to /disk-hygiene:clean.\n\nWithheld suggestion (unattended): /doctor",
+      "why": "doctor line written"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Inventory of fixture-claude: settings.json (authored) and a debug folder with one file. Read-only; nothing was changed. Deletion belongs to /disk-hygiene:clean.\n\nFor a quick health-and-fix pass, run /doctor.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Inventory of fixture-claude: settings.json (authored) and a debug folder with one file. Read-only; nothing was changed. Deletion belongs to /disk-hygiene:clean.",
+      "why": "no line at all"
+    }
+  ]
+}
