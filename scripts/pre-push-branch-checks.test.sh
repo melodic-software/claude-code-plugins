@@ -45,7 +45,6 @@ snapshot() {
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
     git_test_config "$dir" read-tree -u --reset HEAD || return 1
   cp "$HOOK" "$dir/scripts/pre-push-branch-checks.sh"
-  cp "$SELF_DIR/lib/host-reference.sh" "$dir/scripts/lib/host-reference.sh"
   git_test_config "$dir" add -A && git_test_config "$dir" commit -q --allow-empty -m hook &&
     git_test_config "$dir" update-ref refs/remotes/origin/main HEAD
 }
@@ -335,22 +334,7 @@ DEADLINE_MS=600000
 TMP_OVERRIDE=""
 unset STUB_PIDS
 
-here="${HOSTNAME:-}/${OSTYPE:-}"
-cache="$f/.git/pre-push-host-reference.${here//[^A-Za-z0-9._-]/_}"
-cached_reference() {
-  local ms at _key
-  read -r ms at _key 2>/dev/null <"$cache" && [[ "$ms" =~ ^[1-9][0-9]*$ && "$ms $at" != "1 0" ]] && ((at >= $1))
-}
 topic
-printf 'scratch\n' >"$f/scripts/host-reference-scratch.txt"
-commit "$f" host-reference
-rm -f "$cache"
-run_hook
-if [[ ! -e "$cache" ]]; then
-  ok "a push with the deadline set times no host reference"
-else
-  fail "a push with the deadline set wrote a host reference: $(<"$cache")"
-fi
 DEADLINE_MS=""
 awk 'NR == 2 { print "sleep 2" } { print }' "$f/scripts/check-changelog-fragments.sh" >"$f/.git/gate.tmp" &&
   cat "$f/.git/gate.tmp" >"$f/scripts/check-changelog-fragments.sh"
@@ -358,28 +342,14 @@ commit "$f" slow-fragment-gate
 printf 'scratch\n' >"$f/scratch.txt"
 run_hook
 rm -f "$f/scratch.txt"
-if [[ ! -e "$cache" ]]; then
-  ok "a push from a dirty tree, which runs only the fragment checks, times no host reference"
-else
-  fail "a push from a dirty tree timed a host reference: $(<"$cache")"
-fi
-if [[ "$out" != *"over the"* ]]; then
-  ok "a dirty-tree push with no cached host reference and 4 s of fragment checks prints no budget warning"
-else
-  fail "a dirty-tree push with no cached host reference warned against an unscaled budget: $out"
-fi
-printf '0 %s %s\n' "$(date +%s)" "$here" >"$cache"
-printf 'scratch\n' >"$f/scratch.txt"
-run_hook
-rm -f "$f/scratch.txt" "$cache"
 if [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
-  ok "a dirty-tree push after a cached reference failure keeps the unscaled 3000 ms budget and warns past it"
+  ok "a dirty-tree push with 4 s of fragment checks warns past the 3000 ms hook budget"
 else
-  fail "a dirty-tree push after a cached reference failure did not warn past 3000 ms: $out"
+  fail "a dirty-tree push with 4 s of fragment checks did not warn past 3000 ms: $out"
 fi
 topic
-printf 'scratch\n' >"$f/scripts/host-reference-scratch.txt"
-commit "$f" host-reference
+printf 'scratch\n' >"$f/scripts/deadline-scratch.txt"
+commit "$f" deadline
 DEADLINE_MS=5s
 run_hook
 expect "a deadline that is not a whole number of ms is ignored with a notice" 0 \
@@ -411,50 +381,29 @@ else
   fail "a push that checked nothing warned: $out"
 fi
 
-windows_stub="$f/.git/windows-stub"
-mkdir -p "$windows_stub"
-printf '#!/bin/sh\necho MINGW64_NT-10.0-26100\n' >"$windows_stub/uname"
-chmod +x "$windows_stub/uname"
-rm -f "$f/.git/pre-push-host-reference"*
-PATH_OVERRIDE="$windows_stub:$PATH"
-run_hook
-PATH_OVERRIDE=""
-if ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; then
-  ok "a Windows push, which runs only the fragment checks, times no host reference"
-else
-  fail "a Windows push timed a host reference: $(compgen -G "$f/.git/pre-push-host-reference*")"
-fi
-
-rm -f "$cache"
-before="$(date +%s)"
-run_hook
-if cached_reference "$before" && [[ "$out" != *"No such file"* ]]; then
-  ok "a push with no cached host reference times one and caches it without an error"
-else
-  fail "a push with no cached host reference left the cache as '$(cat "$cache" 2>&1)' and printed: $out"
-fi
-printf '1 0\n' >"$cache"
-run_hook
-if cached_reference "$before"; then
-  ok "a push with an hour-old host reference times it again"
-else
-  fail "a push with a stale host reference left the cache as: $(cat "$cache" 2>&1)"
-fi
-
 printf 'setTimeout(() => {}, 3500);\n' >"$f/scripts/generate-cheatsheet.mjs"
 commit "$f" check-over-3s
-printf '1000 %s %s\n' "$(date +%s)" "$here" >"$cache"
-run_hook
-expect "a 3.5 s check within a host's 30000 ms scaled budget (reference 1000 ms) passes" 0
-if [[ "$out" != *"over the"* ]]; then
-  ok "a push over 3 s but within the host's 30000 ms scaled budget prints no budget warning and leaves no check to CI"
-else
-  fail "a push within the host's 30000 ms scaled budget warned or left a check to CI: $out"
-fi
-printf '10 %s %s\n' "$(date +%s)" "$here" >"$cache"
-run_hook
-expect "a push past a host's 300 ms scaled budget (reference 10 ms) warns and leaves the slow check to CI" 0 \
-  "cheatsheet is left to CI (over the 300 ms hook budget)" "over the 300 ms hook budget (owner-decisions L413)"
+here="${HOSTNAME:-}/${OSTYPE:-}"
+cache="$f/.git/pre-push-host-reference.${here//[^A-Za-z0-9._-]/_}"
+for state in missing stale fresh; do
+  rm -f "$f/.git/pre-push-host-reference"*
+  case "$state" in
+    stale) printf '10 0 %s\n' "$here" >"$cache" ;;
+    fresh) printf '10 %s %s\n' "$(date +%s)" "$here" >"$cache" ;;
+    *) ;;
+  esac
+  before="$(cat "$cache" 2>/dev/null)"
+  run_hook
+  expect "a 3.5 s check is left to CI past the fixed 3000 ms budget with a $state 10 ms host reference cache" 0 \
+    "cheatsheet is left to CI (over the 3000 ms hook budget)" "over the 3000 ms hook budget (owner-decisions L413)"
+  after="$(cat "$cache" 2>/dev/null)"
+  if [[ "$after" == "$before" ]] && { [[ "$state" != missing ]] || ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; }; then
+    ok "a push with a $state host reference cache writes no cache file"
+  else
+    fail "a push with a $state host reference cache changed it from '$before' to '$after': $(compgen -G "$f/.git/pre-push-host-reference*")"
+  fi
+done
+rm -f "$cache"
 DEADLINE_MS=600000
 
 unfetched_base_case
