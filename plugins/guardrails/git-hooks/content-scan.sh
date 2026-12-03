@@ -250,9 +250,9 @@ secret_findings() {
 
 hpp_judge() {
   hpp::scan_text "${texts[$1]}" "$scan_root" "$PWD/${names[$1]}" |
-    awk -v f="${shown[$1]}" -v tag="${order[$1]}" '
+    HPP_FILE="${shown[$1]}" awk -v tag="${order[$1]}" '
       /^[^ \t].*:$/ && !/^[0-9]+:/ { label = substr($0, 1, length($0) - 1); next }
-      match($0, /^[0-9]+:/) { printf "%s\t1\t%s:%s: machine-specific path (%s)\n", tag, f, substr($0, 1, RLENGTH - 1), label }' >>"${sinks[$1]}"
+      match($0, /^[0-9]+:/) { printf "%s\t1\t%s:%s: machine-specific path (%s)\n", tag, ENVIRON["HPP_FILE"], substr($0, 1, RLENGTH - 1), label }' >>"${sinks[$1]}"
 }
 
 # Windows caps a command line at 32,767 characters; awk gets the matched line numbers in one argument.
@@ -320,6 +320,7 @@ content_scan() {
         '' | $'\n') continue ;;
         *)
           while ((k < ${#scan_ids[@]})) && [[ "${scan_ids[k]}" != "$meta" ]]; do k=$((k + 1)); done
+          ((k < ${#scan_ids[@]})) || checks_tool_failed git 1 'matching a listed commit to the pushed commits'
           printf -v tag '%06d/' "$((k + 1))"
           continue
           ;;
@@ -541,9 +542,13 @@ content_scan_commits() {
   content_scan "$CHECKS_TMP/scan-tagged"
   scan_ids=()
   while IFS= read -r f; do
-    k=$((10#${f%%/*}))
-    c="${!k}"
-    printf '%s (commit %s)\n' "${f#*/}" "${c:0:12}"
+    if [[ "$f" =~ ^([0-9]{6})/(.*)$ ]]; then
+      k=$((10#${BASH_REMATCH[1]}))
+      c="${!k}"
+      printf '%s (commit %s)\n' "${BASH_REMATCH[2]}" "${c:0:12}"
+    else
+      printf '%s\n' "$f"
+    fi
   done <"$CHECKS_TMP/scan-tagged" >"$result"
 }
 
@@ -560,7 +565,7 @@ parent_diff() {
 
 drop_unchanged() {
   local LC_ALL=C f differ=$'\n' i
-  local -a kept=() kept_blobs=()
+  local -a kept=() kept_tagged=() kept_blobs=()
   ((${#staged[@]})) || return 0
   parent_diff "$1" --raw --no-abbrev --no-renames -z -- >"$CHECKS_TMP/parent-diff" 2>/dev/null || return 0
   while IFS= read -r -d '' _ && IFS= read -r -d '' f; do
@@ -574,10 +579,11 @@ drop_unchanged() {
       [[ "$differ" == *$'\n'"$f"$'\n'* ]] || continue
     fi
     kept+=("$f")
+    kept_tagged+=("${tagged[i]}")
     kept_blobs+=("${blobs[i]}")
   done
   staged=(${kept[@]+"${kept[@]}"})
-  tagged=(${kept[@]+"${kept[@]}"})
+  tagged=(${kept_tagged[@]+"${kept_tagged[@]}"})
   blobs=(${kept_blobs[@]+"${kept_blobs[@]}"})
 }
 

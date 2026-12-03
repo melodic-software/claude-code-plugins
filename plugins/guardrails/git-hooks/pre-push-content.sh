@@ -83,6 +83,7 @@ while read -r base tip <&3; do
     seen+="$c "
     if [[ -z "$merged" ]]; then
       run+=("$c")
+      ((${#run[@]} < 100)) || scan_run
       continue
     fi
     scan_run
