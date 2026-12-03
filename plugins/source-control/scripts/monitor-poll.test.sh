@@ -531,11 +531,11 @@ printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM/path/gh"
 chmod +x "$SEAM/path/gh"
 runs_json a >"$SEAM/fx/checks.1"
 echo 9 >"$SEAM/fx/merged_at"
-(cd "$TEST_TMPDIR" && FX="$SEAM/fx" TMPDIR="$POLL_TMP" PATH="$SEAM/path:$PATH" SOURCE_CONTROL_GH="$SEAM/gh-on-seam" \
+(cd "$TEST_TMPDIR" && FX="$SEAM/fx" TMPDIR="$POLL_TMP" PATH="$SEAM/path:$PATH" GHX_BIN="$SEAM/gh-on-seam" \
   timeout 60 bash "$POLL" --pr 7 --repo owner/repo --snapshot "$SEAM/snap" >/dev/null 2>&1)
-assert_exit "SOURCE_CONTROL_GH: the snapshot is read while the gh on PATH fails" 0 "$?"
-assert_contains "SOURCE_CONTROL_GH: the named gh answered the PR read" "$(cat "$SEAM/fx/calls" 2>/dev/null)" "repos/owner/repo/pulls/7"
-assert_contains "SOURCE_CONTROL_GH: the snapshot holds the named gh's check" "$(cat "$SEAM/snap" 2>/dev/null)" "a: pass"
+assert_exit "GHX_BIN: the snapshot is read while the gh on PATH fails" 0 "$?"
+assert_contains "GHX_BIN: the named gh answered the PR read" "$(cat "$SEAM/fx/calls" 2>/dev/null)" "repos/owner/repo/pulls/7"
+assert_contains "GHX_BIN: the snapshot holds the named gh's check" "$(cat "$SEAM/snap" 2>/dev/null)" "a: pass"
 
 FX5="$TEST_TMPDIR/fx5"
 mkdir -p "$FX5"

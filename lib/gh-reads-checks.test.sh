@@ -12,11 +12,12 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "$SCRIPT_DIR/hook-test-helpers.sh"
 for v in $(compgen -e GHX_); do unset "$v"; done
 export FIXTURES="$SCRIPT_DIR/fixtures/gh-reads-checks"
-export SOURCE_CONTROL_GH="$TEST_TMPDIR/gh"
+export RUNNER_TEMP="$TEST_TMPDIR"
+export GHX_BIN="$TEST_TMPDIR/gh"
 export STUB_CALLS="$TEST_TMPDIR/calls"
 REPO=melodic-software/claude-code-plugins
 
-cat >"$SOURCE_CONTROL_GH" <<'EOF'
+cat >"$GHX_BIN" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_CALLS"
 if [[ ${STUB_MODE:-} == cooldown ]]; then
@@ -46,7 +47,7 @@ while [[ -f $FIXTURES/$CASE/$kind-$p.json ]]; do
   p=$((p + 1))
 done
 EOF
-chmod +x "$SOURCE_CONTROL_GH"
+chmod +x "$GHX_BIN"
 
 sha_of() { jq -r .sha "$FIXTURES/$1/status-1.json"; }
 gh_pr_checks_fields() { jq -c '{name, workflow, event, bucket}' | LC_ALL=C sort; }
