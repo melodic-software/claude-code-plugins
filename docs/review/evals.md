@@ -199,7 +199,7 @@ statistics and grading are `/evals:methodology`'s.
   its case fixed, and its score is never a before-score.
   A FAIL at or below the no-plugin arm whose before-score was also at or below its own no-plugin
   arm, and that is not below that before-score by the loss floor, is a defect already on main too,
-  whatever the PR changes: it keeps the PR and is fixed forward with an issue filed (owner decision,
+  unless the PR's own case change is the cause (above): it keeps the PR and is fixed forward with an issue filed (owner decision,
   2026-12-03, after [#20797](https://github.com/melodic-software/claude-code-plugins/pull/20797)).
   Any other FAIL is a gain that
   misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
