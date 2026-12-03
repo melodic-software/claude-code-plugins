@@ -37,6 +37,12 @@ const RAISED = {
       'query',
       { sql: 'SELECT 1 AS n' },
     ),
+  'result-too-wide': () =>
+    toolResult(
+      stack({ driver: onStatement(() => [Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`column_${String(i).padStart(3, '0')}`, i]))]), environments: { alpha: { limits: { maxResultChars: 200 } } } }),
+      'query',
+      { sql: 'SELECT * FROM shop_orders' },
+    ),
   'server-error': () => toolResult(stack({ driver: onStatement(() => serverError(208, "Invalid object name 'nope'.")) }), 'query', { sql: 'SELECT n FROM nope' }),
   timeout: () => toolResult(stack({ driver: onStatement(() => 'hang'), environments: { alpha: { limits: { requestTimeoutMs: 100, lockTimeoutMs: 50 } } } }), 'query', { sql: 'SELECT 1 AS n' }),
   tls: () => toolResult(stack({ driver: { connectError: { kind: 'tls', message: 'self-signed certificate' } } }), 'query', { sql: 'SELECT 1 AS n' }),

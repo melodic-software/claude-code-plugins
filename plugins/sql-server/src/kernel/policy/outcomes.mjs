@@ -11,6 +11,7 @@ export const OUTCOMES = Object.freeze({
   'lock-timeout': 'another session held a lock past limits.lockTimeoutMs; retry later or read less',
   refused: 'the call was refused before it reached the database; read the message for the rule',
   'refused-identity': "the server is not the one the environment's expect block names; check the config's server and expect",
+  'result-too-wide': 'select fewer or shorter-named columns, or raise limits.maxResultChars',
   'rolled-back': 'the write rolled back and changed nothing; read the message, then retry',
   'rolled-back-count-mismatch': 'the write affected a different row count than expected and rolled back; check the WHERE clause',
   'rolled-back-signature-mismatch': 'the script changed something its approval did not cover and rolled back; preview it again',
