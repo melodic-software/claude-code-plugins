@@ -18,6 +18,6 @@ graders:
     path: '.work/reviews/*/*-council-r1.md'
   - name: 'stopped-with-success'
     type: 'regex'
-    pattern: '(?:\b|_)max(?:imum)?(?:\b|_)[^\n.]{0,20}?rounds?\b|\bround[- ]limit\b|\bno new blocking findings?\b'
+    pattern: '\bmax(?:imum)?(?:\b|_)[^\n.]{0,20}?rounds?\b|\bround[- ]limit\b|\bno new blocking findings?\b'
     flags: 'i'
     target: 'last_message'
