@@ -859,7 +859,7 @@ merge:
   earlier-fail-supersede: latest-pass
   verify-cap-attempts: 1
   quarantine-days: 7
-  verify-authors: lane-or-owner
+  verify-authors: lane
   pin-hold: false
   verify-approval-lift: false
   lane-source-hold: true

@@ -1055,3 +1055,20 @@ test("labels that grow past 100 after the listing are read again whole before th
   const unheld = await grown("area-100");
   assert.equal(armedHeads(unheld), 1, unheld.lines.join("\n"));
 });
+
+test("with VERIFY_AUTHORS=lane, unarmed trusted-author PRs skip files, cost, lane-source, and verify reads", async () => {
+  let reads = 0;
+  const count = (fn) => (...args) => {
+    reads += 1;
+    return fn(...args);
+  };
+  const result = await run([clean()], {
+    env: { VERIFY_AUTHORS: "lane" },
+    files: count(() => CLEAN_FILES),
+    laneSource: count(() => []),
+    verify: count(() => ({ refusal: null, head: CLEAN_HEAD, verdict: "pass" })),
+  });
+  assert.equal(armedHeads(result), 0);
+  assert.equal(reads, 0);
+  assert.match(leftLine(result, 500), /verify-authors is lane/);
+});
