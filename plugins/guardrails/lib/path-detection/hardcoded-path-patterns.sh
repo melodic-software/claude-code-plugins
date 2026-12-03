@@ -46,6 +46,38 @@ hpp::prefilter() {
   fi
 }
 
+HPP_POSIX_BOUNDARY="(^|[[:space:]\"'\`(=:]|file://)"
+
+hpp::_path_context() {
+  HPP_CONTEXT=""
+  case "$1" in
+    *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
+      HPP_CONTEXT+=w
+      ;;
+    *) ;;
+  esac
+  case "$1" in
+    */scripts/macos/* | *-macos.* | *-osx.* | *-darwin.*) HPP_CONTEXT+=m ;;
+    *) ;;
+  esac
+  case "$1" in
+    */scripts/linux/* | *-linux.*) HPP_CONTEXT+=l ;;
+    *) ;;
+  esac
+}
+
+hpp::_root_candidates() {
+  local root_fwd root_bslash root_escaped candidate
+  root_fwd=${1//\\//}
+  root_fwd=${root_fwd%/}
+  root_bslash=${root_fwd//\//\\}
+  root_escaped=${root_bslash//\\/\\\\}
+  HPP_ROOT_CANDIDATES=()
+  for candidate in "$root_fwd" "$root_bslash" "$root_escaped"; do
+    [[ -z "$candidate" ]] || HPP_ROOT_CANDIDATES+=("$candidate")
+  done
+}
+
 hpp::_drop_exempt() {
   local cands="$1" exempt="$2" defused="$3" regex="$4" keep
   if [[ "$cands" != *"$exempt"* ]]; then
@@ -74,33 +106,16 @@ hpp::scan_text() {
   fi
 
   local norm_file="${file_path//\\//}"
-  norm_file=$(printf '%s' "$norm_file" | tr '[:upper:]' '[:lower:]')
+  norm_file=$(printf '%s' "$norm_file" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+  hpp::_path_context "$norm_file"
 
-  local windows_context="" macos_context="" linux_context=""
-  case "$norm_file" in
-    *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
-      windows_context=1
-      ;;
-    *) ;;
-  esac
-  case "$norm_file" in
-    */scripts/macos/* | *-macos.* | *-osx.* | *-darwin.*) macos_context=1 ;;
-    *) ;;
-  esac
-  case "$norm_file" in
-    */scripts/linux/* | *-linux.*) linux_context=1 ;;
-    *) ;;
-  esac
-
-  if [[ -z "$windows_context" ]]; then
+  if [[ $HPP_CONTEXT != *w* ]]; then
     match=$(printf '%s' "$content" | grep -nE "$HPP_WIN_USER_BODY" 2>/dev/null | head -3)
     [[ -n "$match" ]] && violations+="Windows user path detected:${nl}${match}${nl}${nl}"
   fi
 
-  local _posix_boundary="(^|[[:space:]\"'\`(=:]|file://)"
-
-  if [[ -z "$macos_context" ]]; then
-    re="${_posix_boundary}${HPP_MACOS_USER_BODY}"
+  if [[ $HPP_CONTEXT != *m* ]]; then
+    re="${HPP_POSIX_BOUNDARY}${HPP_MACOS_USER_BODY}"
     cands=$(printf '%s' "$content" | grep -nE "$re" 2>/dev/null | grep -vE '[A-Za-z]:[/\\]') || true
     if [[ -n "$cands" ]]; then
       match=$(hpp::_drop_exempt "$cands" '/Use''rs/Shared' '/Use''rs-Shared' "$re")
@@ -108,8 +123,8 @@ hpp::scan_text() {
     fi
   fi
 
-  if [[ -z "$linux_context" ]]; then
-    re="${_posix_boundary}${HPP_LINUX_USER_BODY}"
+  if [[ $HPP_CONTEXT != *l* ]]; then
+    re="${HPP_POSIX_BOUNDARY}${HPP_LINUX_USER_BODY}"
     cands=$(printf '%s' "$content" | grep -nE "$re" 2>/dev/null) || true
     if [[ -n "$cands" ]]; then
       match=$(hpp::_drop_exempt "$cands" '/ho''me/runner' '/ho''me-runner' "$re")
@@ -117,7 +132,7 @@ hpp::scan_text() {
     fi
   fi
 
-  if [[ -z "$windows_context" ]]; then
+  if [[ $HPP_CONTEXT != *w* ]]; then
     match=$(printf '%s' "$content" | grep -nE "$HPP_WIN_REPO_BODY" 2>/dev/null | head -3)
     [[ -n "$match" ]] && violations+="Windows repo path detected:${nl}${match}${nl}${nl}"
 
@@ -126,14 +141,9 @@ hpp::scan_text() {
   fi
 
   if [[ -n "$project_root" ]]; then
-    local root_fwd root_bslash root_escaped candidate
-    root_fwd=${project_root//\\//}
-    root_fwd=${root_fwd%/}
-    root_bslash=${root_fwd//\//\\}
-    root_escaped=${root_bslash//\\/\\\\}
-
-    for candidate in "$root_fwd" "$root_bslash" "$root_escaped"; do
-      [[ -n "$candidate" ]] || continue
+    local candidate
+    hpp::_root_candidates "$project_root"
+    for candidate in ${HPP_ROOT_CANDIDATES[@]+"${HPP_ROOT_CANDIDATES[@]}"}; do
       match=$(printf '%s' "$content" | grep -nFi -- "$candidate" 2>/dev/null | head -3)
       [[ -n "$match" ]] && violations+="Machine-specific repo path detected:${nl}${match}${nl}${nl}"
     done
@@ -147,8 +157,11 @@ hpp::scan_text() {
 hpp::scan_files() {
   local project_root="$1" dir="$2" id norm re cands text label exempt defused ex k all os
   local win_ex=" " mac_ex=" " lin_ex=" " nwin=0 nmac=0 nlin=0 nl=$'\n'
-  local _posix_boundary="(^|[[:space:]\"'\`(=:]|file://)"
   local -a ids=() norms=() gids=() gtexts=()
+  if [[ ! -d "$dir" || ! -r "$dir" || ! -x "$dir" ]]; then
+    printf 'hardcoded-path-patterns: cannot read the directory of files to judge: %s\n' "$dir" >&2
+    return 2
+  fi
   shift 2
   while (($# > 1)); do
     ids+=("$1")
@@ -161,21 +174,11 @@ hpp::scan_files() {
     while [[ "$norm" == *"$nl" ]]; do norm=${norm%"$nl"}; done
     id=${ids[k]}
     k=$((k + 1))
-    case "$norm" in
-      *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
-        win_ex+="$id " nwin=$((nwin + 1))
-        ;;
-      *) ;;
-    esac
-    case "$norm" in
-      */scripts/macos/* | *-macos.* | *-osx.* | *-darwin.*) mac_ex+="$id " nmac=$((nmac + 1)) ;;
-      *) ;;
-    esac
-    case "$norm" in
-      */scripts/linux/* | *-linux.*) lin_ex+="$id " nlin=$((nlin + 1)) ;;
-      *) ;;
-    esac
-  done < <(printf '%s\0' "${norms[@]}" | tr '[:upper:]' '[:lower:]')
+    hpp::_path_context "$norm"
+    [[ $HPP_CONTEXT != *w* ]] || win_ex+="$id " nwin=$((nwin + 1))
+    [[ $HPP_CONTEXT != *m* ]] || mac_ex+="$id " nmac=$((nmac + 1))
+    [[ $HPP_CONTEXT != *l* ]] || lin_ex+="$id " nlin=$((nlin + 1))
+  done < <(printf '%s\0' "${norms[@]}" | LC_ALL=C tr '[:upper:]' '[:lower:]')
   all=${#ids[@]}
   if ((k != all)); then
     printf 'hardcoded-path-patterns: could not read the file paths to judge\n' >&2
@@ -190,11 +193,11 @@ hpp::scan_files() {
     for os in macos linux; do
       if [[ $os == macos ]]; then
         ((nmac < all)) || continue
-        label="macOS user path detected" re="${_posix_boundary}${HPP_MACOS_USER_BODY}" ex=$mac_ex
+        label="macOS user path detected" re="${HPP_POSIX_BOUNDARY}${HPP_MACOS_USER_BODY}" ex=$mac_ex
         exempt='/Use''rs/Shared' defused='/Use''rs-Shared'
       else
         ((nlin < all)) || continue
-        label="Linux user path detected" re="${_posix_boundary}${HPP_LINUX_USER_BODY}" ex=$lin_ex
+        label="Linux user path detected" re="${HPP_POSIX_BOUNDARY}${HPP_LINUX_USER_BODY}" ex=$lin_ex
         exempt='/ho''me/runner' defused='/ho''me-runner'
       fi
       printf '\001%s\001%s\n' "$label" "$ex"
@@ -234,13 +237,9 @@ hpp::scan_files() {
       (cd "$dir" && grep -rnE -e "$HPP_ESCAPED_WIN_REPO_BODY" .) 2>/dev/null
     fi
     if [[ -n "$project_root" ]]; then
-      local root_fwd root_bslash root_escaped candidate
-      root_fwd=${project_root//\\//}
-      root_fwd=${root_fwd%/}
-      root_bslash=${root_fwd//\//\\}
-      root_escaped=${root_bslash//\\/\\\\}
-      for candidate in "$root_fwd" "$root_bslash" "$root_escaped"; do
-        [[ -n "$candidate" ]] || continue
+      local candidate
+      hpp::_root_candidates "$project_root"
+      for candidate in ${HPP_ROOT_CANDIDATES[@]+"${HPP_ROOT_CANDIDATES[@]}"}; do
         printf '\001Machine-specific repo path detected\001 \n'
         (cd "$dir" && grep -rnFi -e "$candidate" .) 2>/dev/null
       done
