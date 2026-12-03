@@ -10,7 +10,6 @@ const read = (relative) => readFileSync(new URL(relative, import.meta.url), "utf
 const CONFIG = parse(read("../../../docs/conventions/pr-pipeline.yaml"));
 const LANE_RULES = JSON.parse(read("./lane-rules.json"));
 const GRANTS = JSON.parse(read("./lane-grants.json"))["1277265216"].lanes;
-const FAMILY = "pr-unblock";
 
 const ACTIVITIES = {
   "pr-unblock-resolve-conflicts": ["resolve-conflicts", "apply-conflict-patch", "report-escalation"],
@@ -21,30 +20,63 @@ const ACTIVITIES = {
   "pr-unblock-fix-test-scope": ["fix-test-scope", "apply-test-scope", "report-escalation"],
 };
 
-const familySlot = (activity) => CONFIG.lanes[FAMILY].slots.find((slot) => slot.activity === activity);
+const RETIRED_BLOCK = { stage: "fix", "max-open": 10, "open-label": "needs-human", "open-kind": "all" };
+const RETIRED_RULE = { stage: "fix", "forbidden-effects": ["merge"], never: "Merges" };
+const RETIRED_NEEDS = {
+  "apply-conflict-patch": ["resolve-conflicts"],
+  "apply-feedback-patch": ["address-feedback"],
+  "publish-feedback": ["address-feedback", "apply-feedback-patch"],
+  "resolve-feedback-threads": ["publish-feedback"],
+  "apply-dependency-patch": ["review-dependency"],
+  "apply-dependency-verdict": ["review-dependency", "apply-dependency-patch"],
+  "apply-patch": ["fix-ci"],
+  "apply-shared-copies": ["sync-shared-copies"],
+  "apply-test-scope": ["fix-test-scope"],
+  "report-escalation": ["resolve-conflicts", "apply-conflict-patch", "address-feedback", "publish-feedback", "review-dependency", "apply-dependency-verdict", "fix-ci", "apply-patch", "sync-shared-copies", "apply-shared-copies", "fix-test-scope", "apply-test-scope"],
+};
+const RETIRED_EFFECTS = {
+  "resolve-conflicts": "read",
+  "apply-conflict-patch": "mutate-branch",
+  "address-feedback": "read",
+  "apply-feedback-patch": "mutate-branch",
+  "publish-feedback": "publish-artifact",
+  "resolve-feedback-threads": "mutate-branch",
+  "review-dependency": "read",
+  "apply-dependency-patch": "mutate-branch",
+  "apply-dependency-verdict": "publish-artifact",
+  "fix-ci": "read",
+  "apply-patch": "mutate-branch",
+  "sync-shared-copies": "read",
+  "apply-shared-copies": "mutate-branch",
+  "fix-test-scope": "read",
+  "apply-test-scope": "mutate-branch",
+  "report-escalation": "publish-artifact",
+};
 
-test("each pr-unblock-<activity> lane block holds only its own slots, with the family block's needs cut to them, and copies the family's stage and cap", () => {
+test("each pr-unblock-<activity> lane block holds only its own slots, with the retired lane's needs cut to them, and its stage and cap", () => {
+  assert.deepEqual(CONFIG.lanes["pr-unblock"], { stage: "fix" }, "pr-unblock is only the sandbox's lane here: a stage, no slots");
   for (const [lane, activities] of Object.entries(ACTIVITIES)) {
     const block = CONFIG.lanes[lane];
     assert.ok(block, `${lane} has a lanes block`);
-    for (const key of ["stage", "max-open", "open-label", "open-kind"]) assert.equal(block[key], CONFIG.lanes[FAMILY][key], `${lane} ${key}`);
+    for (const [key, value] of Object.entries(RETIRED_BLOCK)) assert.equal(block[key], value, `${lane} ${key}`);
     assert.deepEqual(block.slots.map((slot) => slot.activity), activities, lane);
     for (const slot of block.slots) {
-      const own = (familySlot(slot.activity).needs ?? []).filter((need) => activities.includes(need));
+      const own = (RETIRED_NEEDS[slot.activity] ?? []).filter((need) => activities.includes(need));
       assert.deepEqual(slot.needs ?? [], own, `${lane}/${slot.activity} needs`);
     }
   }
 });
 
-test("each pr-unblock-<activity> lane has the family's lane rule", () => {
-  for (const lane of Object.keys(ACTIVITIES)) assert.deepEqual(LANE_RULES[lane], LANE_RULES[FAMILY], lane);
+test("each pr-unblock-<activity> lane has the retired lane's rule", () => {
+  for (const lane of Object.keys(ACTIVITIES)) assert.deepEqual(LANE_RULES[lane], RETIRED_RULE, lane);
 });
 
-test("each pr-unblock-<activity> grant row lists only its own activities, each at the family row's effect, so the six together grant nothing the family row does not", () => {
+test("each pr-unblock-<activity> grant row lists only its own activities, each at the retired row's effect, and the retired row is gone", () => {
+  assert.equal(GRANTS["pr-unblock"], undefined);
   for (const [lane, activities] of Object.entries(ACTIVITIES)) {
     assert.deepEqual(Object.keys(GRANTS[lane] ?? {}).sort(), [...activities].sort(), lane);
-    for (const activity of activities) assert.equal(GRANTS[lane][activity], GRANTS[FAMILY][activity], `${lane}/${activity}`);
+    for (const activity of activities) assert.equal(GRANTS[lane][activity], RETIRED_EFFECTS[activity], `${lane}/${activity}`);
   }
   const union = new Set(Object.values(ACTIVITIES).flat());
-  assert.deepEqual([...union].sort(), Object.keys(GRANTS[FAMILY]).sort(), "the six lanes cover every activity of the family row");
+  assert.deepEqual([...union].sort(), Object.keys(RETIRED_EFFECTS).sort(), "the six lanes cover every activity of the retired row");
 });

@@ -170,7 +170,7 @@ Then four checks before the first edit, because acting on a stale artifact edits
 
 ## Over several repositories
 
-With no target form, the run applies this checkout's findings, as it always has. A target form
+With no target form, the run applies this checkout's findings. A target form
 selects the repositories a multi-repository `audit` covered, resolved as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target forms"
 and "Resolving repositories" say. What differs here:

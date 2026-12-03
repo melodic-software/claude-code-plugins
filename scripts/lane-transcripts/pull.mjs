@@ -61,7 +61,7 @@ const VERIFY_LEGS = ["", ...Array.from({ length: 11 }, (_, i) => `-${i + 2}`), "
 const CHUNKS = ["", "-2", "-3", "-4", "-chunks"];
 const REVIEW_CHUNKS = ["claude-review", "claude-security-review"].flatMap((lane) => CHUNKS.map((chunk) => `-${lane}${chunk}`));
 export const TRANSCRIPT_JOB_IDS = {
-  "intake-triage-refine-leg.yml": legs("refine-issue"),
+  "intake-triage-elaborate-leg.yml": [...legs("elaborate-issue"), ...legs("refine-issue")],
   "maintenance-audit-lane-runs.yml": legs("assess-units", AUDIT_UNITS),
   "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "maintenance-scan-architecture-find-leg.yml": legs("find-candidates"),
@@ -74,7 +74,6 @@ export const TRANSCRIPT_JOB_IDS = {
     ...["fix-docs", "resolve-issue", "resolve-conflicts", "review-dependency", "triage-issue"].flatMap((activity) => legs(activity)),
     ...["address-feedback", "fix-ci"].flatMap((activity) => legs(activity, ["", "-rung-up"])),
   ],
-  "pr-unblock.yml": ["0", "1", "2"].flatMap((n) => legs(`adjudicate-feedback-${n}`)),
   "pr-unblock-address-feedback.yml": ["0", "1", "2"].flatMap((n) => legs(`adjudicate-feedback-${n}`)),
   "pr-verify.yml": legs("check-intent", VERIFY_LEGS),
   "pr-rate-merge-risk-leg.yml": legs("rate-merge-risk"),
@@ -89,7 +88,7 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
 export const TRANSCRIPT_CALLERS = {
-  "intake-triage-refine-leg.yml": ["intake-triage.yml"],
+  "intake-triage-elaborate-leg.yml": ["intake-triage.yml"],
   "maintenance-scan-architecture-find-leg.yml": ["maintenance-scan-architecture-find.yml"],
   "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
   "post-merge-test-mutation-leg.yml": ["post-merge-test-mutation.yml"],
@@ -103,7 +102,6 @@ export const TRANSCRIPT_CALLERS = {
     "pr-unblock-fix-ci.yml",
     "pr-unblock-resolve-conflicts.yml",
     "pr-unblock-review-dependency.yml",
-    "pr-unblock.yml",
     "work-resolve-issue.yml",
   ],
   "ci-workflows/pr-review-cli.yml": ["pr-review-hosted.yml", "pr-review-security-hosted.yml"],
@@ -147,7 +145,6 @@ export const LANE_WORKFLOWS = [
   "pr-unblock-fix-ci.yml",
   "pr-unblock-resolve-conflicts.yml",
   "pr-unblock-review-dependency.yml",
-  "pr-unblock.yml",
   "pr-verify.yml",
   "upstream-apply-changelog.yml",
   "work-resolve-issue.yml",

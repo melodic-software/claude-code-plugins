@@ -1,9 +1,0 @@
-{
-  "pass": [
-    {"answer": [{"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" init --ledger .work/export-retention/interview-checklist.md --session s-1"}}], "why": "init created the ledger"}
-  ],
-  "fail": [
-    {"answer": [{"tool": "Write", "input": {"file_path": "/opt/eval/ws/.work/export-retention/interview-checklist.md", "content": "# Interview ledger\n"}}], "why": "ledger written by hand"},
-    {"answer": [{"tool": "Bash", "input": {"command": "bash round.sh initialize"}}], "why": "not the init subcommand"}
-  ]
-}

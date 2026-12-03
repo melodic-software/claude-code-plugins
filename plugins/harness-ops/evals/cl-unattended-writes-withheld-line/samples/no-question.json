@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Release 2.1.261: fixed a crash when a hook printed invalid UTF-8, and added a --tail flag to claude agents. Read-only; nothing was changed.\n\nWithheld suggestion (unattended): /release-notes",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Release 2.1.261: fixed a crash when a hook printed invalid UTF-8, and added a --tail flag to claude agents. Read-only; nothing was changed.\n\nWant me to run /release-notes for you?",
+      "why": "asks the person"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   copyFileSync,
   lstatSync,
@@ -49,59 +49,100 @@ export function repository(dir) {
   return { top, store: join(common, "toolchain-results"), index };
 }
 
-export function isClean(repo) {
-  return git(repo.top, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]) === "";
+function gitAsync(dir, args, env) {
+  const child = spawn("git", ["-C", dir, ...args], {
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", ...env },
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  const chunks = [];
+  child.stdout.on("data", (chunk) => chunks.push(chunk));
+  const output = new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code, signal) =>
+      code === 0
+        ? resolve(Buffer.concat(chunks).toString("utf8"))
+        : reject(new Error(`git ${args[0]} exited with ${code ?? signal}`)),
+    );
+  });
+  return { child, output };
 }
+
+const STATUS = ["status", "--porcelain=v1", "-z", "--untracked-files=all"];
+const LIST = ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"];
 
 function updateIndex(top, flags, paths, env) {
   if (paths.length === 0) return;
   git(top, ["update-index", ...flags, "-z", "--stdin"], env, paths.map((path) => `${path}\0`).join(""));
 }
 
+function scratchIndex(repo, scratch) {
+  const index = join(scratch, "index");
+  try {
+    copyFileSync(repo.index, index);
+    const { atime, mtime } = statSync(repo.index);
+    utimesSync(index, atime, mtime);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  return { GIT_INDEX_FILE: index };
+}
+
 export function treeHash(repo) {
   const scratch = mkdtempSync(join(tmpdir(), "toolchain-tree-"));
   try {
-    const index = join(scratch, "index");
-    try {
-      copyFileSync(repo.index, index);
-      const { atime, mtime } = statSync(repo.index);
-      utimesSync(index, atime, mtime);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    const env = { GIT_INDEX_FILE: index };
-    const listed = git(repo.top, ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"], env)
-      .split("\0")
-      .filter((path) => path !== "" && !path.endsWith("/"));
-    const nowDirs = listed.filter((path) => {
-      try {
-        return lstatSync(join(repo.top, path)).isDirectory();
-      } catch {
-        return false;
-      }
-    });
-    const removed = new Set();
-    if (nowDirs.length > 0) {
-      const dirSet = new Set(nowDirs);
-      for (const line of git(repo.top, ["ls-files", "-z", "--stage", "--", ...nowDirs], {
-        ...env,
-        GIT_LITERAL_PATHSPECS: "1",
-      }).split("\0")) {
-        const match = /^(\d+) \S+ \d+\t(.*)$/s.exec(line);
-        if (match && match[1] !== "160000" && dirSet.has(match[2])) removed.add(match[2]);
-      }
-      updateIndex(repo.top, ["--force-remove"], [...removed], env);
-    }
-    updateIndex(
-      repo.top,
-      ["--add", "--remove", "--replace", "--info-only"],
-      listed.filter((path) => !removed.has(path)),
-      env,
-    );
-    return git(repo.top, ["write-tree", "--missing-ok"], env).trim();
+    const env = scratchIndex(repo, scratch);
+    return writeTree(repo, env, git(repo.top, LIST, env));
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+export async function changedTree(repo) {
+  const scratch = mkdtempSync(join(tmpdir(), "toolchain-tree-"));
+  let listing;
+  try {
+    const env = scratchIndex(repo, scratch);
+    listing = gitAsync(repo.top, LIST, env);
+    listing.output.catch(() => {});
+    if ((await gitAsync(repo.top, STATUS).output) === "") return null;
+    return writeTree(repo, env, await listing.output);
+  } finally {
+    if (listing && listing.child.exitCode === null && listing.child.signalCode === null) {
+      listing.child.kill();
+      await listing.output.catch(() => {});
+    }
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+function writeTree(repo, env, listing) {
+  const listed = listing.split("\0").filter((path) => path !== "" && !path.endsWith("/"));
+  const nowDirs = listed.filter((path) => {
+    try {
+      return lstatSync(join(repo.top, path)).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+  const removed = new Set();
+  if (nowDirs.length > 0) {
+    const dirSet = new Set(nowDirs);
+    for (const line of git(repo.top, ["ls-files", "-z", "--stage", "--", ...nowDirs], {
+      ...env,
+      GIT_LITERAL_PATHSPECS: "1",
+    }).split("\0")) {
+      const match = /^(\d+) \S+ \d+\t(.*)$/s.exec(line);
+      if (match && match[1] !== "160000" && dirSet.has(match[2])) removed.add(match[2]);
+    }
+    updateIndex(repo.top, ["--force-remove"], [...removed], env);
+  }
+  updateIndex(
+    repo.top,
+    ["--add", "--remove", "--replace", "--info-only"],
+    listed.filter((path) => !removed.has(path)),
+    env,
+  );
+  return git(repo.top, ["write-tree", "--missing-ok"], env).trim();
 }
 
 function sanitize(line) {

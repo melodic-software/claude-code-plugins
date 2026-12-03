@@ -173,7 +173,7 @@ if [[ "$mode" == --check-required ]]; then
     if [[ "${CHANGELOG_PR_AUTHOR:-}" == 'dependabot[bot]' ]]; then
       if [[ -n "${CF_BOT_BLOCKER:-}" ]]; then
         echo "  Dependabot opened this pull request, but it is not Dependabot's alone ($CF_BOT_BLOCKER)." >&2
-        echo "  Do not add a fragment: the dependency lane refuses a Dependabot head carrying a commit that is not Dependabot's. Comment '@dependabot recreate' to drop a base merge or a hand-added commit, then scripts/dependabot-fragments.sh writes the fragment after the merge." >&2
+        echo "  Do not add a fragment: the dependency lane refuses a Dependabot head carrying a commit that is neither Dependabot's nor its own verified pin sync. Comment '@dependabot recreate' to drop a base merge or a hand-added commit, then scripts/dependabot-fragments.sh writes the fragment after the merge." >&2
       else
         echo "  Dependabot opened this pull request, but its commits could not be checked: the git or GitHub API lookup failed." >&2
         echo "  Do not add a fragment: re-run this job once the GitHub API answers, then scripts/dependabot-fragments.sh writes the fragment after the merge." >&2

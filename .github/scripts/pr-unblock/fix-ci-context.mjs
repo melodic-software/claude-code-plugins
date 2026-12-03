@@ -8,7 +8,7 @@ import { loadRules, webHostsFrom } from "../intake-triage/admit.mjs";
 import { timeLimitNoted } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
 import { linkedIssues } from "../pr-verify/resolve-pr.mjs";
 import { anyListed, guardedFetch, createGitHubApi, humanGatedLabelFrom, keepThreads, laneReader, need, positive, readTriggers, reviewedHeads, reviewerIdFrom, reviewerIdsFrom, SHA, trustedHumansFrom, withLaneBinding } from "./address-feedback.mjs";
-import { failingChecks, latestRuns, prHold, reviewReader, unblockCheckNames } from "./gate-source.mjs";
+import { failingChecks, latestRuns, prHold, reviewReader, unblockCheckName } from "./gate-source.mjs";
 import { ACTIONS_APP_ID, retryRung, stopSkip } from "./escalation-routes.mjs";
 import { FIX_TRAILER as FEEDBACK_TRAILER } from "./publish-feedback.mjs";
 
@@ -35,9 +35,8 @@ export const WEAKEN_BRIEF =
   "Find a fix in the code under test that keeps every test's assertions and expected values unchanged. " +
   "If the only way to green still weakens a check, escalate weaken-required: this round is the last before a person.";
 
-const APPLY_CHECKS = unblockCheckNames("fix-ci", "apply-patch");
-const FIX_CI_CHECKS = unblockCheckNames("fix-ci", "fix-ci");
-const listNamed = async (api, sha, names) => (await Promise.all(names.map((name) => api.listCheckRuns(sha, name)))).flat();
+const APPLY_CHECK = unblockCheckName("fix-ci", "apply-patch");
+const FIX_CI_CHECK = unblockCheckName("fix-ci", "fix-ci");
 
 const earlierAttempt = (run) => run?.status === "completed" && run.app?.id === ACTIONS_APP_ID;
 
@@ -260,7 +259,7 @@ export async function select({ api, pr, repository, appId, reviewerId, reviewerI
       log(`::warning::the last address-feedback commit could not be read (${error.message}); the context holds null`);
     }
   }
-  const modelRung = retryRung(await listNamed(api, headSha, APPLY_CHECKS));
+  const modelRung = retryRung(await api.listCheckRuns(headSha, APPLY_CHECK));
   const file = { pr, head_sha: headSha, checks, review_findings, spec, feedback_lines };
   if (modelRung === "1" && weakenStopped(await api.listCommitStatuses(headSha))) {
     file.retry = { after: WEAKEN_RETRY, brief: WEAKEN_BRIEF };
@@ -271,7 +270,7 @@ export async function select({ api, pr, repository, appId, reviewerId, reviewerI
     log("::warning::the context file would pass 1 MiB; it holds no spec or feedback lines");
   }
   let fixRuns;
-  const fixCiRuns = async () => (fixRuns ??= await listNamed(api, headSha, FIX_CI_CHECKS));
+  const fixCiRuns = async () => (fixRuns ??= await api.listCheckRuns(headSha, FIX_CI_CHECK));
   const weakenRetry = modelRung === "" && !(await fixCiRuns()).some(earlierAttempt);
   const staleBaseSha = await staleBase(api, { headSha, tipSha, names: checks.map((check) => check.name), fixCiRuns, log });
   return { decision: staleBaseSha ? "stale-base" : "proceed", rounds, headSha, laneEscalated, modelRung, weakenRetry, file, staleBaseSha };

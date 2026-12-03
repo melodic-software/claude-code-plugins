@@ -252,18 +252,18 @@ checks_tip_arg() {
 }
 
 checks_regular_file() {
-  local tip path entry
+  local tip path entry="" rec
   checks_tip_arg "$@"
   if [[ -n "$tip" || "$CHECKS_MODE" == pre-push ]]; then
     [[ -n "$tip" ]] || tip="$(checks_range_tip "$path")" || return 1
-    entry="$(git ls-tree -z "$tip" -- "$path" 2>/dev/null | tr -d '\0')"
+    while IFS= read -r -d '' rec; do entry+=$rec; done < <(git ls-tree -z "$tip" -- "$path" 2>/dev/null)
   elif [[ "$CHECKS_MODE" == worktree ]]; then
     [[ -f "$path" && ! -L "$path" ]]
     return
   else
-    entry="$(git ls-files -s -z -- ":(literal)$path" 2>/dev/null | tr -d '\0')"
+    while IFS= read -r -d '' rec; do entry+=$rec; done < <(git ls-files -s -z -- ":(literal)$path" 2>/dev/null)
   fi
-  [[ "$entry" == 100* && "${entry#*$'\t'}" == "$path" ]]
+  [[ "$entry" == 100* && "${entry#*$'\t'}" == "$path" && "$path" != *$'\n' ]]
 }
 
 checks_file_text() {
@@ -459,6 +459,11 @@ checks_changed_lines() {
   fi
   local bin="$CHECKS_TMP/binary"
   checks_binary_paths "$raw" "$bin" || rc=1
+  if [[ ! -s "$bin" ]]; then
+    local l n=0
+    { while IFS= read -r l && ((++n <= 256)); do printf '%s\n' "$l" || n=257; done <"$raw" >"$out"; } 2>/dev/null || n=257
+    ((n > 256)) || return "$rc"
+  fi
   awk -F '\t' -v bin="$bin" '
     BEGIN { while ((got = (getline b < bin)) > 0) drop[b] = 1; if (got < 0) exit 2 }
     !($1 in drop)' "$raw" >"$out" || {
@@ -496,11 +501,32 @@ checks_worktree_has_nul() {
   IFS= read -r -d '' -n 8000 chunk <"$1" && ((${#chunk} < 8000))
 }
 
+# A Windows command line holds at most 32,767 characters; paths past that leave the listing whole:
+# https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
+checks_path_spec() {
+  local LC_ALL=C l p prev="" len=0
+  CHECKS_SPEC=()
+  while IFS= read -r l; do
+    p="${l%%$'\t'*}"
+    [[ -z "$p" || "$p" == "$prev" ]] && continue
+    prev="$p"
+    len=$((len + ${#p} + 3))
+    if ((len > 16384)) || [[ "$p" == *[!\ -~]* ]]; then
+      CHECKS_SPEC=()
+      return 0
+    fi
+    CHECKS_SPEC+=("$p")
+  done <"$1"
+  ((${#CHECKS_SPEC[@]} == 0)) || CHECKS_SPEC=(-- "${CHECKS_SPEC[@]}")
+}
+
 checks_nul_blobs() {
   local ranges="$1" out="$2" field="$3" sel="$CHECKS_TMP/nul-blobs"
   shift 3
   : >"$sel"
-  git -c core.quotePath=false "$@" </dev/null 2>/dev/null |
+  local -a CHECKS_SPEC
+  checks_path_spec "$ranges"
+  git -c core.quotePath=false --literal-pathspecs "$@" ${CHECKS_SPEC[@]+"${CHECKS_SPEC[@]}"} </dev/null 2>/dev/null |
     LC_ALL=C awk -v BINMODE=rw -v ranges="$ranges" -v sel="$sel" -v field="$field" '
       BEGIN {
         while ((got = (getline r < ranges)) > 0) want[substr(r, 1, index(r, "\t") - 1)] = 1

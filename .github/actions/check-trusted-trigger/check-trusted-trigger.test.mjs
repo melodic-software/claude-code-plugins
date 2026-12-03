@@ -568,7 +568,7 @@ const DISPATCHER_HEAD = "4444444444444444444444444444444444444444";
 const pullRoute = `GET /repos/${REPOSITORY}/pulls/42`;
 const dispatcherRoute = `GET /repos/${REPOSITORY}/actions/runs/${DISPATCHER_RUN_ID}`;
 const selfRoute = `GET /repos/${REPOSITORY}/actions/runs/${SELF_RUN_ID}`;
-const DISPATCHED_WORKFLOW = ".github/workflows/pr-unblock.yml";
+const DISPATCHED_WORKFLOW = ".github/workflows/pr-unblock-fix-ci.yml";
 const TIP_SHA = "5555555555555555555555555555555555555555";
 const tipRoute = `GET /repos/${REPOSITORY}/git/ref/heads/main`;
 const tagRoute = `GET /repos/${REPOSITORY}/git/ref/tags/main`;
@@ -2384,7 +2384,7 @@ test("createGitHub never aborts a slow POST and sends it once", async () => {
     sleep: async () => {},
     log: () => {},
   });
-  assert.equal(await github("POST", "/repos/o/r/actions/workflows/pr-unblock.yml/dispatches", {}), null);
+  assert.equal(await github("POST", "/repos/o/r/actions/workflows/pr-unblock-fix-ci.yml/dispatches", {}), null);
   assert.deepEqual(sent, ["POST"]);
 });
 
@@ -3047,7 +3047,7 @@ test("pull_request_target dispatcher: a push-form record naming a short commit r
   assert.deepEqual(await targetDispatched({ github }), STOPPED("untrusted-actor"));
 });
 
-test("pull_request_target dispatcher: a pr-unblock.yml run refuses, whatever dispatched-workflow says", async () => {
+test("pull_request_target dispatcher: a pr-unblock-fix-ci.yml run refuses, whatever dispatched-workflow says", async () => {
   const github = fakeGitHub({ ...targetRoutes(), [selfRoute]: fixture("api-run-self.json") });
   assert.deepEqual(await targetDispatched({ github, dispatchedWorkflow: DISPATCHED_WORKFLOW }), STOPPED("untrusted-actor"));
 });
@@ -3731,7 +3731,7 @@ test("ci-status re-run: a listing that answers another run's record by the right
 });
 
 for (const [label, dispatch] of [
-  ["another workflow", { path: ".github/workflows/pr-unblock.yml" }],
+  ["another workflow", { path: ".github/workflows/pr-unblock-fix-ci.yml" }],
   ["the reconciler", { path: RECONCILER_WORKFLOW, event: "schedule" }],
   ["a pull_request run of the file", { event: "pull_request" }],
   ["a run off the default branch", { head_branch: "feat/lane-probe" }],

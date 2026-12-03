@@ -39,7 +39,6 @@ const INTAKE_SECRETS = new Set([
 ]);
 const CALLER_SECRETS = new Map([
   ["pr-refine.yml", PR_UNBLOCK_SECRETS],
-  ["pr-unblock.yml", PR_UNBLOCK_SECRETS],
   ...["address-feedback", "fix-ci", "resolve-conflicts", "review-dependency"].map((activity) => [`pr-unblock-${activity}.yml`, PR_UNBLOCK_SECRETS]),
   ["work-resolve-issue.yml", ISSUE_LANE_SECRETS],
   ["intake-triage.yml", INTAKE_SECRETS],

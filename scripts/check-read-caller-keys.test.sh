@@ -49,14 +49,14 @@ jobs:
         with:
           private-key: ${{ secrets.app-private-key }}
 EOF
-  cat >"$dir/.github/workflows/pr-unblock.yml" <<'EOF'
+  cat >"$dir/.github/workflows/pr-unblock-fix-ci.yml" <<'EOF'
 on: pull_request
 jobs:
   claude:
     # A caller of this file must not pass app-private-key.
     uses: ./.github/workflows/pr-run-activity-read.yml
     with:
-      lane: pr-unblock
+      lane: pr-unblock-fix-ci
       activity: claude
     secrets:
       claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -73,7 +73,7 @@ EOF
 
 run_case() { test_harness::check_case mk_tree check-read-caller-keys.sh "$@"; }
 
-CALLER=.github/workflows/pr-unblock.yml
+CALLER=.github/workflows/pr-unblock-fix-ci.yml
 REFINE=.github/workflows/pr-refine.yml
 ISSUE=.github/workflows/work-resolve-issue.yml
 READ=.github/workflows/pr-run-activity-read.yml
@@ -156,9 +156,9 @@ run_case "pr-refine passing the pr-unblock role's secrets passes" 0 \
 run_case "a read caller passing the fallback Claude Code OAuth token passes" 0 \
   "printf '      fallback-claude-code-oauth-token: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}\n' >>$CALLER"
 
-run_case "pr-unblock passing the issue lane's Claude Code OAuth token fails" 1 \
+run_case "pr-unblock-fix-ci passing the issue lane's Claude Code OAuth token fails" 1 \
   "printf '      other: \${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}\n' >>$CALLER" \
-  "$CALLER:11: reads secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN, which is in neither the shared read-run set nor pr-unblock.yml's CALLER_SECRETS entry"
+  "$CALLER:11: reads secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN, which is in neither the shared read-run set nor pr-unblock-fix-ci.yml's CALLER_SECRETS entry"
 
 run_case "the issue lane passing the pr-unblock role's Claude API key fails" 1 \
   "cp $CALLER $ISSUE && printf '      claude-api-key: \${{ secrets.PR_UNBLOCK_CLAUDE_API_KEY }}\n' >>$ISSUE" \
@@ -178,7 +178,7 @@ run_case "a role secret in the read workflow itself fails" 1 \
 
 run_case "a read caller passing another role's Claude API key fails" 1 \
   "printf '      claude-api-key: \${{ secrets.INTAKE_CLAUDE_API_KEY }}\n' >>$CALLER" \
-  "$CALLER:11: reads secrets.INTAKE_CLAUDE_API_KEY, which is in neither the shared read-run set nor pr-unblock.yml's CALLER_SECRETS entry"
+  "$CALLER:11: reads secrets.INTAKE_CLAUDE_API_KEY, which is in neither the shared read-run set nor pr-unblock-fix-ci.yml's CALLER_SECRETS entry"
 
 run_case "secrets: inherit in a read caller fails" 1 \
   "sed 's/^    secrets:\$/    secrets: inherit/; /claude-code-oauth-token/d' $CALLER >$CALLER.new && mv $CALLER.new $CALLER" \
@@ -224,7 +224,7 @@ run_case "a reusable with another trigger reading a secret it declares fails" 1 
 run_case "a read caller with another trigger reading secrets it declares under workflow_call fails" 1 \
   "{ printf 'on:\n  pull_request:\n  workflow_call:\n    secrets:\n      deploy_token:\n        required: false\n      issue_lane_claude_api_key:\n        required: false\n'; tail -n +2 $CALLER; } >$CALLER.new && mv $CALLER.new $CALLER &&
    printf '  model:\n    permissions: {}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo model\n        env:\n          KEY: \${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}\n          OTHER: \${{ secrets.DEPLOY_TOKEN }}\n' >>$CALLER" \
-  "$CALLER:24: reads secrets.ISSUE_LANE_CLAUDE_API_KEY, which is in neither the shared read-run set nor pr-unblock.yml's CALLER_SECRETS entry" \
+  "$CALLER:24: reads secrets.ISSUE_LANE_CLAUDE_API_KEY, which is in neither the shared read-run set nor pr-unblock-fix-ci.yml's CALLER_SECRETS entry" \
   "$CALLER:25: reads secrets.DEPLOY_TOKEN, which is not on the read-run allowlist"
 
 append_check_job() {

@@ -204,7 +204,7 @@ const REASON_LINE = /^- (?:Lane code|Reason): `([a-z][a-z-]*)`$/;
 export { escalationActivity, escalationRoute, ROUTES } from "./escalation-routes.mjs";
 
 export const unblockLane = (activity) => `pr-unblock-${activity}`;
-export const unblockCheckNames = (activity, leaf) => [`${unblockLane(activity)} / ${leaf}`, `pr-unblock / ${leaf}`];
+export const unblockCheckName = (activity, leaf) => `${unblockLane(activity)} / ${leaf}`;
 
 export const FAILING = new Set(["failure", "timed_out", "startup_failure"]);
 const AGGREGATE_JOBS = new Set(["CI Status", "ci-status"]);

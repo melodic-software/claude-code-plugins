@@ -246,7 +246,7 @@ resolve_config() {
     CONFIG="${HARNESS_OPS_LANES_CONFIG:-$REPO/.work/lanes/lanes.json}"
     if [[ -z "${HARNESS_OPS_LANES_CONFIG:-}" && ! -f "$CONFIG" && -f "$REPO/.work/lanes.json" ]]; then
       warn "reading the pre-move lane config at $REPO/.work/lanes.json"
-      warn "  move it (and the lane prompt files) to $REPO/.work/lanes/ — this fallback is temporary"
+      warn "  move it (and the lane prompt files) to $REPO/.work/lanes/"
       CONFIG="$REPO/.work/lanes.json"
     fi
   fi
