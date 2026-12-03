@@ -303,6 +303,8 @@ test("disconnected ignores inner lines of multi-line quoted .env values and leak
   const BASE64_TAIL = "QUJDREVGR0hJSktMTU5PUA";
   const SHORT_ENTRY_TAIL = "MULTILINE_TAIL_TOKEN";
   const DOTTED_INNER_NAME = "INNER_DECLARED_NAME";
+  const BACKTICK_TAIL = "BACKTICK_TAIL_LINE";
+  const BACKTICK_INNER = "BACKTICK_INNER_ITEM";
   const INNER_SECRET_KEY = "INNER_FAKE_KEY";
   const INNER_SECRET_VAL = "fake_multiline_secret_payload_999";
   const SINGLE_TAIL = "WXYZABCD12345678";
@@ -322,12 +324,16 @@ test("disconnected ignores inner lines of multi-line quoted .env values and leak
         'app.note="first line under dotted name',
         `${DOTTED_INNER_NAME}=value`,
         'last line"',
+        "ACTIVE_BACKTICK_VAL=`first line under backtick",
+        `${BACKTICK_TAIL}==`,
+        `${BACKTICK_INNER}=value`,
+        "last line`",
         "DEAD_TRAILING_KEY=placeholder",
       ].join("\n"),
     );
     fx.write(
       "src/auth.js",
-      "export function loadKeys() { return [process.env.ACTIVE_SIGNING_KEY, process.env.ACTIVE_SINGLE_CERT]; }\n",
+      "export function loadKeys() { return [process.env.ACTIVE_SIGNING_KEY, process.env.ACTIVE_SINGLE_CERT, process.env.ACTIVE_BACKTICK_VAL]; }\n",
     );
 
     const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
@@ -336,6 +342,8 @@ test("disconnected ignores inner lines of multi-line quoted .env values and leak
     assert.ok(!combined.includes(BASE64_TAIL), "must never leak base64 tail from multi-line double-quoted .env value");
     assert.ok(!combined.includes(SHORT_ENTRY_TAIL), "must never leak padded tail under short key AB");
     assert.ok(!combined.includes(DOTTED_INNER_NAME), "must never leak inner declaration under dotted key app.note");
+    assert.ok(!combined.includes(BACKTICK_TAIL), "must never leak padded tail from backtick-quoted .env value");
+    assert.ok(!combined.includes(BACKTICK_INNER), "must never leak inner KEY= from backtick-quoted .env value");
     assert.ok(!combined.includes(INNER_SECRET_KEY), "must never emit inner KEY= inside multi-line quoted .env value");
     assert.ok(!combined.includes(INNER_SECRET_VAL), "must never leak inner value from multi-line quoted .env value");
     assert.ok(!combined.includes(SINGLE_TAIL), "must never leak tail from multi-line single-quoted .env value");
@@ -346,11 +354,68 @@ test("disconnected ignores inner lines of multi-line quoted .env values and leak
     assert.ok(!ids.has(`disconnected:dead-config-key:${BASE64_TAIL}`));
     assert.ok(!ids.has(`disconnected:dead-config-key:${SHORT_ENTRY_TAIL}`));
     assert.ok(!ids.has(`disconnected:dead-config-key:${DOTTED_INNER_NAME}`));
+    assert.ok(!ids.has(`disconnected:dead-config-key:${BACKTICK_TAIL}`));
+    assert.ok(!ids.has(`disconnected:dead-config-key:${BACKTICK_INNER}`));
     assert.ok(!ids.has(`disconnected:dead-config-key:${INNER_SECRET_KEY}`));
     assert.ok(!ids.has(`disconnected:dead-config-key:${SINGLE_TAIL}`));
     assert.ok(!ids.has("disconnected:dead-config-key:ACTIVE_SIGNING_KEY"));
     assert.ok(!ids.has("disconnected:dead-config-key:ACTIVE_SINGLE_CERT"));
+    assert.ok(!ids.has("disconnected:dead-config-key:ACTIVE_BACKTICK_VAL"));
     assert.ok(ids.has("disconnected:dead-config-key:DEAD_TRAILING_KEY"));
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("disconnected ignores ASP.NET framework appsettings sections, supports $ imports, and preserves strings during comment stripping", () => {
+  const fx = createFixtureDir("disconnected-edge-cases-");
+  try {
+    fx.write(
+      "appsettings.json",
+      JSON.stringify(
+        {
+          Logging: { LogLevel: { Default: "Information" } },
+          AllowedHosts: "*",
+          ConnectionStrings: { Default: "Server=localhost;" },
+          UnusedCustomFeatureOption: "abc",
+        },
+        null,
+        2,
+      ),
+    );
+    fx.write("src/s.js", "export const user$ = { id: 1 };\nexport function handler() { return 1; }\n");
+    fx.write(
+      "src/routes.js",
+      [
+        'import $ from "jquery";',
+        'import { user$, handler } from "./s.js";',
+        "export function wire(app) {",
+        '  app.get("/api/*", handler); /** route docs */',
+        '  const cdn = "//cdn.example.com/";',
+        '  return $(user$) + cdn;',
+        "}",
+      ].join("\n"),
+    );
+    fx.write("pkg/util.py", "def py_helper(x):\n    return x\n");
+    fx.write(
+      "pkg/use_util.py",
+      'from pkg.util import py_helper\nval = "# not a comment"\nres = py_helper(val)\n',
+    );
+
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    const ids = new Set(env.candidates.map((c) => c.id));
+
+    assert.ok(!ids.has("disconnected:dead-config-key:Logging"));
+    assert.ok(!ids.has("disconnected:dead-config-key:AllowedHosts"));
+    assert.ok(!ids.has("disconnected:dead-config-key:ConnectionStrings"));
+    assert.ok(ids.has("disconnected:dead-config-key:UnusedCustomFeatureOption"));
+    assert.ok(!ids.has("disconnected:unused-import:src/routes.js:$"));
+    assert.ok(!ids.has("disconnected:unused-import:src/routes.js:user$"));
+    assert.ok(!ids.has("disconnected:unused-import:src/routes.js:handler"));
+    assert.ok(!ids.has("disconnected:unused-import:pkg/use_util.py:py_helper"));
   } finally {
     fx.cleanup();
   }

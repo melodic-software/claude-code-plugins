@@ -426,7 +426,7 @@ export function evaluateRunHistory(windowResults) {
     if (Number(r.run_attempt) > 1) attemptRetries += 1;
     const ev = typeof r.event === "string" ? r.event.toLowerCase() : "";
     if (r.head_sha && ev === "push") {
-      const wfKey = `${r.workflow_id ?? r.name ?? "workflow"}::${r.head_sha}`;
+      const wfKey = `${r.workflow_id ?? r.name ?? "workflow"}::${r.head_sha}::${r.head_branch ?? ""}`;
       let list = byPushWorkflowSha.get(wfKey);
       if (!list) {
         list = [];

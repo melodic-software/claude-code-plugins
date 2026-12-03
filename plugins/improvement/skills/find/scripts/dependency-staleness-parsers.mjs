@@ -88,10 +88,48 @@ export function parseSemver(raw) {
   };
 }
 
+function parseVersionTuple(raw) {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(String(raw).trim());
+  if (!m) return null;
+  return [Number(m[1]), m[2] !== undefined ? Number(m[2]) : 0];
+}
+
+function compareTuples(a, b) {
+  return a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1];
+}
+
+function findFloorEolDate(runtime, versionKey, table) {
+  let prefix = "";
+  let verStr = String(versionKey).trim();
+  if (runtime === "os") {
+    const colon = verStr.indexOf(":");
+    if (colon === -1) return null;
+    prefix = verStr.slice(0, colon + 1);
+    verStr = verStr.slice(colon + 1);
+  }
+  const target = parseVersionTuple(verStr);
+  if (!target) return null;
+
+  const entries = [];
+  for (const [k, date] of Object.entries(table)) {
+    if (prefix && !k.startsWith(prefix)) continue;
+    const rawPart = prefix ? k.slice(prefix.length) : k;
+    const tuple = parseVersionTuple(rawPart);
+    if (tuple) entries.push({ tuple, date });
+  }
+  if (entries.length === 0) return null;
+
+  const sameMajor = entries.filter((e) => e.tuple[0] === target[0]);
+  const pool = sameMajor.length > 0 ? sameMajor : entries;
+  pool.sort((a, b) => compareTuples(a.tuple, b.tuple));
+  const lowest = pool[0];
+  return compareTuples(target, lowest.tuple) < 0 ? lowest.date : null;
+}
+
 export function isEol(runtime, versionKey, nowMs) {
   const table = EOL_RUNTIMES[runtime];
   if (!table) return null;
-  const eolDate = table[String(versionKey)];
+  const eolDate = table[String(versionKey)] ?? findFloorEolDate(runtime, versionKey, table);
   if (!eolDate) return null;
   const eolMs = Date.parse(`${eolDate}T00:00:00Z`);
   if (Number.isNaN(eolMs)) return null;
@@ -165,8 +203,10 @@ export function parseAuditJson(rawText, sourceRelPath) {
     return { ok: false, advisories: [], error: "expected top-level JSON object" };
   }
   const advisories = [];
+  let recognized = false;
 
   if (parsed?.vulnerabilities && typeof parsed.vulnerabilities === "object" && !Array.isArray(parsed.vulnerabilities)) {
+    recognized = true;
     if (Array.isArray(parsed.vulnerabilities.list)) {
       for (const item of parsed.vulnerabilities.list) {
         const adv = item?.advisory;
@@ -181,22 +221,43 @@ export function parseAuditJson(rawText, sourceRelPath) {
       }
     } else {
       for (const [pkg, info] of Object.entries(parsed.vulnerabilities)) {
-        const sev = String(info?.severity ?? "").toLowerCase();
-        if (sev !== "high" && sev !== "critical" && sev !== "moderate") continue;
         const viaList = Array.isArray(info?.via) ? info.via : [];
-        const advObj = viaList.find((v) => v && typeof v === "object");
-        advisories.push({
-          id: String(advObj?.source ?? advObj?.url ?? `${pkg}-${sev}`),
-          pkg,
-          severity: sev,
-          title: String(advObj?.title ?? `${sev} vulnerability in ${pkg}`),
-          path: sourceRelPath,
-        });
+        const advObjs = viaList.filter((v) => v && typeof v === "object");
+        if (advObjs.length === 0) continue;
+        for (const advObj of advObjs) {
+          const sev = String(advObj.severity ?? info?.severity ?? "").toLowerCase();
+          if (sev !== "high" && sev !== "critical" && sev !== "moderate") continue;
+          advisories.push({
+            id: String(advObj.source ?? advObj.url ?? advObj.name ?? `${pkg}-${sev}`),
+            pkg,
+            severity: sev,
+            title: String(advObj.title ?? `${sev} vulnerability in ${pkg}`),
+            path: sourceRelPath,
+          });
+        }
       }
     }
   }
 
+  if (parsed?.advisories && typeof parsed.advisories === "object" && !Array.isArray(parsed.advisories)) {
+    recognized = true;
+    for (const [advKey, adv] of Object.entries(parsed.advisories)) {
+      if (!adv || typeof adv !== "object") continue;
+      const sev = String(adv.severity ?? "").toLowerCase();
+      if (sev !== "high" && sev !== "critical" && sev !== "moderate") continue;
+      const pkg = String(adv.module_name ?? adv.package ?? "unknown");
+      advisories.push({
+        id: String(adv.github_advisory_id ?? adv.id ?? adv.url ?? advKey),
+        pkg,
+        severity: sev,
+        title: String(adv.title ?? `${sev} vulnerability in ${pkg}`),
+        path: sourceRelPath,
+      });
+    }
+  }
+
   if (Array.isArray(parsed?.dependencies)) {
+    recognized = true;
     for (const dep of parsed.dependencies) {
       if (!Array.isArray(dep?.vulns)) continue;
       for (const v of dep.vulns) {
@@ -212,6 +273,7 @@ export function parseAuditJson(rawText, sourceRelPath) {
   }
 
   if (Array.isArray(parsed?.results)) {
+    recognized = true;
     for (const res of parsed.results) {
       for (const p of res?.packages ?? []) {
         for (const v of p?.vulnerabilities ?? []) {
@@ -228,6 +290,7 @@ export function parseAuditJson(rawText, sourceRelPath) {
   }
 
   if (Array.isArray(parsed?.Results)) {
+    recognized = true;
     for (const res of parsed.Results) {
       for (const v of res?.Vulnerabilities ?? []) {
         const sev = String(v?.Severity ?? "").toLowerCase();
@@ -241,6 +304,27 @@ export function parseAuditJson(rawText, sourceRelPath) {
         });
       }
     }
+  }
+
+  if (Array.isArray(parsed?.matches)) {
+    recognized = true;
+    for (const m of parsed.matches) {
+      const v = m?.vulnerability;
+      if (!v) continue;
+      const sev = String(v.severity ?? "").toLowerCase();
+      if (sev !== "high" && sev !== "critical" && sev !== "medium") continue;
+      advisories.push({
+        id: String(v.id ?? "advisory"),
+        pkg: String(m?.artifact?.name ?? "unknown"),
+        severity: sev,
+        title: String(v.description ?? v.id ?? "vulnerability").slice(0, 120),
+        path: sourceRelPath,
+      });
+    }
+  }
+
+  if (!recognized) {
+    return { ok: false, advisories: [], error: "unrecognized audit format" };
   }
 
   return { ok: true, advisories, error: null };

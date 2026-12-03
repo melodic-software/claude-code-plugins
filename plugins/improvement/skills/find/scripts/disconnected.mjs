@@ -162,13 +162,110 @@ export function parseArgs(argv) {
 }
 
 function stripJsComments(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, (m, p1) => p1 + " ".repeat(m.length - p1.length));
+  let out = "";
+  let i = 0;
+  let quote = null;
+  while (i < src.length) {
+    const ch = src[i];
+    const next = src[i + 1];
+    if (quote !== null) {
+      out += ch;
+      if (ch === "\\" && i + 1 < src.length) {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      while (i < src.length && src[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      out += "  ";
+      i += 2;
+      while (i < src.length) {
+        if (src[i] === "*" && src[i + 1] === "/") {
+          out += "  ";
+          i += 2;
+          break;
+        }
+        out += src[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
 }
 
 function stripPyComments(src) {
-  return src.replace(/#[^\n]*/g, (m) => " ".repeat(m.length));
+  let out = "";
+  let i = 0;
+  let quote = null;
+  while (i < src.length) {
+    const ch = src[i];
+    if (quote !== null) {
+      if (quote.length === 3) {
+        if (src.slice(i, i + 3) === quote) {
+          out += quote;
+          i += 3;
+          quote = null;
+          continue;
+        }
+      } else {
+        if (ch === "\\" && i + 1 < src.length) {
+          out += ch + src[i + 1];
+          i += 2;
+          continue;
+        }
+        if (ch === quote) {
+          out += ch;
+          i += 1;
+          quote = null;
+          continue;
+        }
+      }
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      if (src.slice(i, i + 3) === ch.repeat(3)) {
+        quote = ch.repeat(3);
+        out += quote;
+        i += 3;
+      } else {
+        quote = ch;
+        out += ch;
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "#") {
+      while (i < src.length && src[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
 }
 
 function readPackageEntryPoints(root) {
@@ -225,7 +322,7 @@ export function extractJsSymbols(relPath, content) {
         if (!cleaned) continue;
         const asParts = cleaned.split(/\s+as\s+/);
         const local = (asParts[1] ?? asParts[0]).trim();
-        if (local && local !== "*" && local.length >= 2) names.push(local);
+        if (local && local !== "*" && (local.length >= 2 || local === "$")) names.push(local);
       }
     }
     const defaultPart = clause.replace(/\{[^}]*\}/, "").replace(/,/g, "").trim();
@@ -234,7 +331,8 @@ export function extractJsSymbols(relPath, content) {
     }
 
     for (const local of names) {
-      const usageRe = new RegExp(`\\b${local.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+      const esc = local.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const usageRe = new RegExp(`(?<![A-Za-z0-9_$])${esc}(?![A-Za-z0-9_$])`);
       if (!usageRe.test(restOfFile)) {
         unusedImports.push({ name: local, line: importLine });
       }

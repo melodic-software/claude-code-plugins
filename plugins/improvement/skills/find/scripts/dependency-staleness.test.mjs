@@ -332,3 +332,73 @@ test("dependency-staleness reflects .NET 9.0 extended 2026-11-10 EOL date", () =
     fx.cleanup();
   }
 });
+
+test("dependency-staleness flags runtimes older than EOL table floor and handles npm v6 advisories, npm v7 transitive via chains, and unrecognized audit JSON", () => {
+  const fx = createFixtureDir("dep-stale-edge-");
+  try {
+    fx.write(".nvmrc", "10\n");
+    fx.write("go.mod", "module example.com/old\n\ngo 1.16\n");
+    fx.write("pyproject.toml", '[project]\nname = "old"\nrequires-python = "==3.5.*"\n');
+    fx.write(
+      "npm-audit.json",
+      JSON.stringify({
+        vulnerabilities: {
+          "nth-check": {
+            severity: "high",
+            via: [
+              { source: "GHSA-first", severity: "high", title: "ReDoS in nth-check" },
+              { source: "GHSA-second", severity: "moderate", title: "Second issue in nth-check" },
+            ],
+          },
+          "css-select": { severity: "high", via: ["nth-check"] },
+          svgo: { severity: "high", via: ["css-select"] },
+        },
+      }),
+    );
+    fx.write(
+      "audit-report.json",
+      JSON.stringify({
+        advisories: {
+          "1001": {
+            id: 1001,
+            module_name: "legacy-pnpm-pkg",
+            severity: "high",
+            title: "Legacy advisories map finding",
+          },
+        },
+      }),
+    );
+
+    const res = runCli(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-01T00:00:00Z"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "ok");
+
+    const ids = new Set(env.candidates.map((c) => c.id));
+    assert.ok(ids.has("dependency-staleness:eol-runtime:node-10:.nvmrc"));
+    assert.ok(ids.has("dependency-staleness:eol-runtime:go-1.16:go.mod"));
+    assert.ok(ids.has("dependency-staleness:eol-runtime:python-3.5:pyproject.toml"));
+    assert.ok(ids.has("dependency-staleness:advisory:nth-check:GHSA-first"));
+    assert.ok(ids.has("dependency-staleness:advisory:nth-check:GHSA-second"));
+    assert.ok(!env.candidates.some((c) => c.id.startsWith("dependency-staleness:advisory:css-select:")));
+    assert.ok(!env.candidates.some((c) => c.id.startsWith("dependency-staleness:advisory:svgo:")));
+    assert.ok(ids.has("dependency-staleness:advisory:legacy-pnpm-pkg:1001"));
+  } finally {
+    fx.cleanup();
+  }
+
+  const fxBad = createFixtureDir("dep-stale-unknown-audit-");
+  try {
+    fxBad.write("package.json", JSON.stringify({ name: "app", dependencies: { a: "^1.0.0" } }));
+    fxBad.write("npm-audit.json", JSON.stringify({ unexpected: true }));
+    const res = runCli(["--repo", fxBad.dir, "--json", "--unattended"]);
+    assert.equal(res.status, 0, res.stderr);
+    const env = JSON.parse(res.stdout);
+    assertValidCandidateHandoff(env);
+    assert.equal(env.status, "partial");
+    assert.ok(env.gaps.some((g) => g.code === "audit-file-invalid" && g.surface === "npm-audit.json"));
+  } finally {
+    fxBad.cleanup();
+  }
+});

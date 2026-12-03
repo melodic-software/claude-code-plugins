@@ -613,6 +613,91 @@ test("ci-health emits slow-duration without duration-trend grew wording when med
   }
 });
 
+test("ci-health does not flag branch push and tag push on the same SHA as retries", () => {
+  const fx = createFixtureDir("ci-health-ref-push-");
+  try {
+    fx.git(["init", "-q", "-b", "main"]);
+    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
+    fx.write(
+      ".github/workflows/ci.yml",
+      [
+        "name: CI",
+        "on:",
+        "  push:",
+        "    paths-ignore: ['**.md']",
+        "jobs:",
+        "  test:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+      ].join("\n"),
+    );
+
+    const sameSha = "5555555555555555555555555555555555555555";
+    const runs = buildCapturedResponse([
+      buildCapturedRun({
+        id: 5001,
+        name: "CI",
+        workflow_id: 418733306,
+        event: "push",
+        head_branch: "main",
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        head_sha: sameSha,
+        run_started_at: "2026-07-24T00:00:00Z",
+        updated_at: "2026-07-24T00:02:00Z",
+      }),
+      buildCapturedRun({
+        id: 5002,
+        name: "CI",
+        workflow_id: 418733306,
+        event: "push",
+        head_branch: "v1.2.0",
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        head_sha: sameSha,
+        run_started_at: "2026-07-24T00:05:00Z",
+        updated_at: "2026-07-24T00:07:00Z",
+      }),
+      buildCapturedRun({
+        id: 5003,
+        name: "CI",
+        workflow_id: 418733306,
+        event: "push",
+        head_branch: "release-branch",
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        head_sha: sameSha,
+        run_started_at: "2026-07-24T00:10:00Z",
+        updated_at: "2026-07-24T00:12:00Z",
+      }),
+    ]);
+    const emptyPayload = buildCapturedResponse([], 0);
+
+    const env = runCiHealth(
+      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
+      {
+        runCmd: (bin, args) => {
+          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
+          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
+          if (bin === "gh" && args[0] === "api") {
+            const payload = args[1].includes("2026-07-22..2026-07-28") ? runs : emptyPayload;
+            return { status: 0, stdout: JSON.stringify(payload), stderr: "" };
+          }
+          throw new Error(`unexpected ${bin} ${args.join(" ")}`);
+        },
+      },
+    );
+    assertValidCandidateHandoff(env);
+    assert.equal(env.candidates.filter((c) => c.id === "ci-health:retry-rate").length, 0);
+  } finally {
+    fx.cleanup();
+  }
+});
+
 test("ci-health rejects unknown flags and missing --repo with non-zero exit and no stdout envelope", () => {
   const badFlag = runCli(["--not-a-flag"]);
   assert.notEqual(badFlag.status, 0);

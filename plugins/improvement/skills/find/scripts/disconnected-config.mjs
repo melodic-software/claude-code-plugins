@@ -36,6 +36,18 @@ export const IMPLICIT_ENV_KEYS = new Set([
   "LOG_LEVEL",
 ]);
 
+export const IMPLICIT_APPSETTINGS_KEYS = new Set([
+  "Logging",
+  "AllowedHosts",
+  "ConnectionStrings",
+  "Kestrel",
+  "Urls",
+  "DetailedErrors",
+  "ApplicationName",
+  "Environment",
+  "ContentRoot",
+]);
+
 export function isSecretEnvFile(relPath) {
   const base = basenameLower(relPath);
   if (!base.startsWith(".env")) return false;
@@ -65,7 +77,7 @@ export function isConfigManifestFile(relPath) {
   return (
     base === "config.example.json" ||
     base === "config.default.json" ||
-    base === "appsettings.json" ||
+    /^appsettings(\.[^/]+)?\.json$/i.test(base) ||
     /^(docker-)?compose(\.[^/]+)?\.ya?ml$/i.test(base)
   );
 }
@@ -277,7 +289,7 @@ function nextEnvQuoteState(line, eqIndex, currentQuote) {
   }
   if (eqIndex === -1) return null;
   const rhs = line.slice(eqIndex + 1).replace(/^[ \t]+/, "");
-  if (rhs.startsWith('"') || rhs.startsWith("'")) {
+  if (rhs.startsWith('"') || rhs.startsWith("'") || rhs.startsWith("`")) {
     const q = rhs[0];
     return hasClosingQuote(rhs, 1, q) ? null : q;
   }
@@ -398,7 +410,8 @@ export function extractConfigKeysOnly(relPath, content) {
     return keys;
   }
 
-  if (base === "config.example.json" || base === "config.default.json" || base === "appsettings.json") {
+  const isAppSettings = /^appsettings(\.[^/]+)?\.json$/i.test(base);
+  if (base === "config.example.json" || base === "config.default.json" || isAppSettings) {
     let parsed;
     try {
       parsed = JSON.parse(content);
@@ -408,6 +421,7 @@ export function extractConfigKeysOnly(relPath, content) {
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       for (const key of Object.keys(parsed)) {
         if (key.length < 3 || key.startsWith("$") || key === "flags" || key === "features") continue;
+        if (isAppSettings && IMPLICIT_APPSETTINGS_KEYS.has(key)) continue;
         const m = new RegExp(`"${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\s*:`).exec(content);
         keys.push({
           key,
