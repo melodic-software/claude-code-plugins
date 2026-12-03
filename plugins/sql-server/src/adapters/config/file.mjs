@@ -62,25 +62,27 @@ const realOrUndefined = (path) => {
 };
 
 /**
- * Whether the project directory lies inside one of the roots, each resolved through its links,
- * junctions and short names on every call, so a link moved since the last call counts as it now
- * points. A project directory that does not resolve is outside every root, and a root that does
- * not resolve holds nothing; nothing is ever compared as written.
+ * An allowedProjectRoots entry resolved through its links, junctions and short names, read once
+ * per config in force; undefined when it is relative or does not resolve.
+ *
+ * @param {string} root
+ * @returns {string | undefined}
+ */
+export const resolveProjectRoot = (root) => (isAbsolute(root) ? realOrUndefined(root) : undefined);
+
+/**
+ * Whether the project directory, resolved through its links on this call, lies inside one of the
+ * roots resolveProjectRoot returned. A project directory that does not resolve is outside every
+ * root; nothing is ever compared as written.
  *
  * @param {string} projectDir
- * @param {readonly string[]} roots Absolute paths.
+ * @param {readonly string[]} roots Resolved paths.
  * @returns {{ allowed: boolean, projectDir: string }} projectDir: the resolved path, or the given one when it does not resolve.
  */
 export function projectInsideRoots(projectDir, roots) {
   const project = realOrUndefined(projectDir);
   if (project === undefined) return { allowed: false, projectDir };
-  return {
-    allowed: roots.some((root) => {
-      const dir = isAbsolute(root) ? realOrUndefined(root) : undefined;
-      return dir !== undefined && isInside(project, dir);
-    }),
-    projectDir: project,
-  };
+  return { allowed: roots.some((root) => isInside(project, root)), projectDir: project };
 }
 
 export function loadConfig(configPath, { projectDir = projectDirOf() } = {}) {

@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createJsonlAuditSink } from './adapters/audit/jsonl.mjs';
 import { systemClock } from './adapters/clock/system.mjs';
-import { createFileConfigSource, parseConfigBytes, projectDirOf, projectInsideRoots, writeReloadState } from './adapters/config/file.mjs';
+import { createFileConfigSource, parseConfigBytes, projectDirOf, projectInsideRoots, resolveProjectRoot, writeReloadState } from './adapters/config/file.mjs';
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
 import { createEntraDefaultIdentity } from './adapters/identity/entra-default.mjs';
 import { createSqlLoginIdentity } from './adapters/identity/sql-login.mjs';
@@ -395,6 +395,7 @@ export async function main({
     serve,
     retire,
     clock,
+    resolveRoot: resolveProjectRoot,
     log: writeLine,
     publish: dataDir === undefined ? undefined : (state) => writeReloadState(dataDir, state),
   });

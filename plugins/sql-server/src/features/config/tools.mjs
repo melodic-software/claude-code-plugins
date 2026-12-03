@@ -31,5 +31,5 @@ export const APPLY_CONFIG = {
     _meta: { [REQUIRES_USER_INTERACTION]: true },
   },
   statementClass: 'config',
-  handler: async ({ args, config }) => config.apply({ configText: args.configText, expectedFingerprint: args.expectedFingerprint }),
+  handler: async ({ args, config, inside }) => config.apply({ configText: args.configText, expectedFingerprint: args.expectedFingerprint, inside }),
 };

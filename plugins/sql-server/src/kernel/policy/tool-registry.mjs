@@ -1,5 +1,6 @@
 import { MAX_RESULT_CHARS } from '../config/defaults.mjs';
 import { decide } from './engine.mjs';
+import { fenceRefusal } from './project-fence.mjs';
 import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
 
 /**
@@ -39,6 +40,8 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  * @property {ReadonlyMap<string, ServedEnvironment>} environments
  * @property {ReadonlyMap<string, string>} [closed] The allow-list names a config change closed until the next start, each
  *   with its reason; every call naming one refuses.
+ * @property {ReadonlyMap<string, import('./project-fence.mjs').Fence>} [fences] Each fenced environment of the config in
+ *   force, its allowedProjectRoots resolved when that config was loaded.
  * @property {{ fingerprint: () => string | undefined, apply: (args: object) => object }} [config] The config file this
  *   state was read from, when the server reads one: what a config tool works on.
  */
@@ -64,8 +67,8 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  * @property {string} [client]
  * @property {import('../ports/ports.mjs').Clock} [clock]
  * @property {(fields: object) => void} [stats] Hears one record per call; best effort.
- * @property {(roots: readonly string[]) => { allowed: boolean, projectDir: string }} [fence] Whether the session's project
- *   directory lies inside one of the roots, both resolved through links. Without it, an environment that lists roots refuses.
+ * @property {import('./project-fence.mjs').ProjectInside} [fence] Whether the session's project directory, resolved
+ *   on this call, lies inside one of the resolved roots. Without it, an environment that lists roots refuses.
  */
 
 /**
@@ -168,22 +171,18 @@ function policyDecision(state, statementClass, args) {
 
 /**
  * Why the session's project directory may not reach the environment (allowedProjectRoots), or
- * undefined when it may: the environment lists no roots, or the project lies inside one. It names
- * the project directory and how many roots there are, never the roots.
+ * undefined when it may, against the roots as they resolved when the config in force was loaded.
+ * A binding that lists roots with no resolved fence in the state refuses.
  *
  * @param {import('../config/registration.mjs').BoundEnvironment} binding
+ * @param {ServerState} state
  * @param {CallContext} context
  */
-function projectRefusal(binding, context) {
+function projectRefusal(binding, state, context) {
   const roots = binding.allowedProjectRoots;
   if (roots === undefined) return undefined;
-  const verdict = context.fence?.(roots);
-  if (verdict?.allowed === true) return undefined;
-  const where = verdict?.projectDir === undefined ? 'the project directory' : `the project directory ${verdict.projectDir}`;
-  return new ToolInputError(`${where} is not inside any of the ${roots.length} allowedProjectRoots environment ${binding.environment} lists, so nothing was sent`, {
-    code: 'project-not-allowed',
-    environment: binding.environment,
-  });
+  const fence = state.fences?.get(binding.environment) ?? { unresolved: roots.length, count: roots.length };
+  return fenceRefusal(binding.environment, fence, context.fence);
 }
 
 /** A write definition without the approval flag, for a registration whose --no-approval opt-out is valid. */
@@ -237,15 +236,11 @@ export function createToolRegistry(entries, { approvalOptOut = false } = {}) {
     if (entry.statementClass === 'config') {
       const checked = checkArguments(entry.definition, args);
       if (state.config === undefined) throw new ToolInputError('this server reads no config file, so there is none to change', { code: 'config-invalid' });
-      for (const { binding } of state.environments?.values() ?? []) {
-        const refusal = projectRefusal(binding, context);
-        if (refusal !== undefined) throw refusal;
-      }
-      return entry.handler({ args: checked, config: state.config });
+      return entry.handler({ args: checked, config: state.config, inside: context.fence });
     }
     if (state.failure !== undefined) throw new ToolInputError(state.failure, { code: 'config-invalid' });
     if (entry.statementClass === 'registration') {
-      const reachable = new Map([...state.environments].filter(([, served]) => projectRefusal(served.binding, context) === undefined));
+      const reachable = new Map([...state.environments].filter(([, served]) => projectRefusal(served.binding, state, context) === undefined));
       return entry.handler({ environments: reachable, closed: state.closed, config: state.config });
     }
     if (entry.statementClass === 'write' && state.invalid !== undefined) throw new ToolInputError(state.invalid, { code: 'config-invalid' });
@@ -259,12 +254,12 @@ export function createToolRegistry(entries, { approvalOptOut = false } = {}) {
     } catch (error) {
       // A refusal about a fenced environment's databases or write settings would describe them; the fence answers first.
       const served = typeof error?.environment === 'string' ? state.environments.get(error.environment) : undefined;
-      throw (served === undefined ? undefined : projectRefusal(served.binding, context)) ?? error;
+      throw (served === undefined ? undefined : projectRefusal(served.binding, state, context)) ?? error;
     }
     const { environment, database } = decided;
     fields.environment = environment;
     const { binding, executor, writeExecutor, audit } = state.environments.get(environment);
-    const fenced = projectRefusal(binding, context);
+    const fenced = projectRefusal(binding, state, context);
     if (fenced !== undefined) throw fenced;
     const unapproved = approvalOptOut && entry.statementClass === 'write';
     if (unapproved && !binding.local) {

@@ -90,8 +90,9 @@ const toolError = (message, refusal) => ({
  * @param {{ monotonic: () => number }} [options.clock] Stamps each tools/call when it arrives: its budget starts there.
  * @param {SkillCatalog} [options.skills] The skill files served as skill:// resources.
  * @param {{ record: (fields: object) => void }} [options.stats] Hears one record per tools/call; best effort.
- * @param {(roots: readonly string[]) => { allowed: boolean, projectDir: string }} [options.fence] Checks the session's
- *   project directory against an environment's allowedProjectRoots on each call; without it, such an environment refuses.
+ * @param {import('../kernel/policy/project-fence.mjs').ProjectInside} [options.fence] Checks the session's project
+ *   directory, on each call, against an environment's allowedProjectRoots as the config in force resolved them; without
+ *   it, such an environment refuses.
  */
 export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock, skills = NO_SKILLS, stats, fence }) {
 

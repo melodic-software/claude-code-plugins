@@ -2,6 +2,7 @@ import { effectiveSettings } from '../config/defaults.mjs';
 import { ConfigError } from '../config/model.mjs';
 import { bindAllowList, bindReload, reloadProblems } from '../config/registration.mjs';
 import { planReload } from '../policy/config-diff.mjs';
+import { anyFenceRefusal, resolveFences } from '../policy/project-fence.mjs';
 import { ToolInputError } from '../policy/refusals.mjs';
 import { configFingerprint, fileFingerprint } from './config-fingerprint.mjs';
 import { compareConnectionIdentity } from './pool-registry.mjs';
@@ -52,11 +53,13 @@ const encoder = new TextEncoder();
  *   An applied change removed an environment or role, or changed its connection identity: its pooled
  *   connections and remembered secrets must not serve another call.
  * @param {import('../ports/ports.mjs').Clock} options.clock
+ * @param {import('../policy/project-fence.mjs').ResolveRoot} [options.resolveRoot] Resolves each allowedProjectRoots entry
+ *   once per config in force; without it, every fenced environment refuses.
  * @param {(line: string) => void} [options.log]
  * @param {(state: { fingerprint?: string, pending: string[], narrowingHeld?: string[], closed?: string[], since: string } | undefined) => void} [options.publish]
  *   Hears the held keys and closed environments after each reload attempt, undefined when none is held or closed.
  */
-export function createConfigGenerations({ source, parse, launch, serve, retire, clock, log = () => {}, publish = () => {} }) {
+export function createConfigGenerations({ source, parse, launch, serve, retire, clock, resolveRoot, log = () => {}, publish = () => {} }) {
   /** @type {Generation | undefined} */
   let inForce;
   let startFailure;
@@ -110,7 +113,7 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
       judged = fileFingerprint(bytes);
       const config = parse(bytes, `--config ${source.path}`);
       const bound = bindAllowList(config, launch.environments, { write: launch.write });
-      inForce = { number: 1, config, fingerprint: judged, state: Object.freeze({ write: launch.write, environments: serve(bound, { config }), closed: NO_CLOSED }) };
+      inForce = { number: 1, config, fingerprint: judged, state: Object.freeze({ write: launch.write, environments: serve(bound, { config }), closed: NO_CLOSED, fences: resolveFences(config, resolveRoot) }) };
     } catch (error) {
       if (!(error instanceof ConfigError)) throw error;
       startFailure = `no environment is served: the config ${source.path} is not in force: ${firstProblem(error.message)}`;
@@ -177,7 +180,7 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
       number: inForce.number + 1,
       config: plan.config,
       fingerprint: held ? configFingerprint(plan.config) : fingerprint,
-      state: Object.freeze({ write: launch.write, environments: serve(bound, { config: plan.config }), closed: new Map(closed) }),
+      state: Object.freeze({ write: launch.write, environments: serve(bound, { config: plan.config }), closed: new Map(closed), fences: resolveFences(plan.config, resolveRoot) }),
     };
     retireChanged(previous, bound);
     report(held ? 'partial' : 'applied', named);
@@ -256,9 +259,15 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
     /**
      * apply_config: writes configText over the config file when the file's fingerprint is
      * expectedFingerprint and the text is a valid config, then reloads it under the same plan as
-     * any reload. Returns what applied and what is held by pointer and rule, never a value.
+     * any reload. Refused (project-not-allowed) while any environment of the config in force fences
+     * the session's project, or, with none in force, any environment of configText does. Returns
+     * what applied and what is held by pointer and rule, never a value.
+     *
+     * @param {{ configText: string, expectedFingerprint: string, inside?: import('../policy/project-fence.mjs').ProjectInside }} change
      */
-    apply({ configText, expectedFingerprint }) {
+    apply({ configText, expectedFingerprint, inside }) {
+      const fenced = inForce === undefined ? undefined : anyFenceRefusal(inForce.state.fences, inside);
+      if (fenced !== undefined) throw fenced;
       const bytes = encoder.encode(configText);
       let config;
       try {
@@ -269,6 +278,8 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
         if (!(error instanceof ConfigError)) throw error;
         throw new ToolInputError(`configText is not a valid config, so nothing was written: ${firstProblem(error.message)}`);
       }
+      const candidate = inForce === undefined ? anyFenceRefusal(resolveFences(config, resolveRoot), inside) : undefined;
+      if (candidate !== undefined) throw candidate;
       let current;
       try {
         current = fileFingerprint(source.read());

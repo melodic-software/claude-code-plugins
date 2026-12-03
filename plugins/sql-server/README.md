@@ -774,17 +774,18 @@ environment without `local: true`; `stats` with `dir`, where one line per tool c
 
 ### Project fence
 
-`allowedProjectRoots` is a list of absolute directories, at the top level and per environment; an
-environment's own list replaces the top-level one for that environment, and with neither the
-environment is not fenced. On every tool call, before any connection, the server resolves the
-session's project directory (`CLAUDE_PROJECT_DIR`, else its working directory) and each root through
-their links, junctions and short names, and refuses the call with `project-not-allowed` unless the
-project lies inside one root. The refusal names the project directory and how many roots there are,
-never the roots. A project directory or root that does not resolve matches nothing. A fenced
-environment is left out of `describe_environments`, and `apply_config` is refused while the project
-is fenced from any environment the registration serves. On reload, adding the key or dropping a
-root applies on the next call; adding a root or removing the key waits for the next start, and a
-list that both adds and drops waits whole.
+`allowedProjectRoots` lists absolute directories, at the top level and per environment (an
+environment's list replaces the top-level one; with neither, no fence). Roots resolve through links,
+junctions and short names once per config load or applied reload; a root that does not resolve makes
+its environment refuse every call until the next. Each call, before connecting, resolves the session's
+project directory (`CLAUDE_PROJECT_DIR`, else the working directory) and refuses with
+`project-not-allowed` unless it lies inside a root, naming the project and root counts, never a root.
+`describe_environments` omits a fenced environment. `apply_config` is refused while any environment
+of the config in force fences the project, served or not, or, with none in force, any of the new
+config's would. On reload, adding the key or dropping a root applies on the next call; adding a root
+or removing the key waits for the next start, as does a list that both adds and drops. The fence
+guards against running from the wrong project; it is not a security boundary against an agent that
+can rewrite the project's parent directory or links on the path.
 
 `describe_environments` reports each environment's `expect`, `write.mode`, `write.maxRows`, every
 limit in force and its connection settings (`caFile` only as set or not). A credential variable that is unset, empty

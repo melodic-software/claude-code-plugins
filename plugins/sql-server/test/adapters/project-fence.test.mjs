@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, parse, relative, sep } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { projectInsideRoots } from '../../src/adapters/config/file.mjs';
+import { projectInsideRoots, resolveProjectRoot } from '../../src/adapters/config/file.mjs';
+import { fenceRefusal, resolveFences } from '../../src/kernel/policy/project-fence.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'sql-server-fence-')));
@@ -21,9 +22,13 @@ link(outside, linkedOut);
 const linkedIn = join(outside, 'link-in');
 link(project, linkedIn);
 
-const allowed = (projectDir, roots) => projectInsideRoots(projectDir, roots).allowed;
+/** Whether an environment listing the roots, resolved as a config load resolves them, takes a call from the project. */
+const allowed = (projectDir, roots) => {
+  const fence = resolveFences({ environments: { e: { allowedProjectRoots: roots } } }, resolveProjectRoot).get('e');
+  return fenceRefusal('e', fence, (resolved) => projectInsideRoots(projectDir, resolved)) === undefined;
+};
 
-describe('projectInsideRoots', () => {
+describe('resolveProjectRoot and projectInsideRoots', () => {
   it('allows a project inside a root, at any depth, and the root itself', () => {
     assert.equal(allowed(project, [root]), true);
     assert.equal(allowed(join(project, 'sub'), [root]), true);
@@ -60,11 +65,13 @@ describe('projectInsideRoots', () => {
     assert.equal(allowed(outside, [`${root}${sep}..`]), true, 'a root written with .. means the directory it resolves to');
   });
 
-  it('refuses a project directory that does not resolve, and skips a root that does not resolve or is relative', () => {
+  it('refuses a project directory that does not resolve, and a list holding a root that does not resolve or is relative', () => {
     assert.deepEqual(projectInsideRoots(join(base, 'missing'), [base]), { allowed: false, projectDir: join(base, 'missing') });
+    assert.equal(resolveProjectRoot(join(base, 'missing')), undefined);
+    assert.equal(resolveProjectRoot(relative(process.cwd(), root) || '.'), undefined);
     assert.equal(allowed(project, [join(base, 'missing')]), false);
     assert.equal(allowed(project, [relative(process.cwd(), root) || '.']), false);
-    assert.equal(allowed(project, [join(base, 'missing'), root]), true, 'one root that holds the project is enough');
+    assert.equal(allowed(project, [join(base, 'missing'), root]), false, 'a root that does not resolve refuses the environment, whatever the others hold');
   });
 
   it('reads a relative project directory against the working directory', () => {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -10,9 +10,11 @@ after(() => rmSync(base, { recursive: true, force: true }));
 const allowedRoot = join(base, 'work');
 const inside = join(allowedRoot, 'repo');
 const outside = join(base, 'elsewhere', 'repo');
-for (const dir of [inside, outside]) mkdirSync(dir, { recursive: true });
+for (const dir of [inside, outside, join(base, 'other-root'), join(base, 'third')]) mkdirSync(dir, { recursive: true });
+/** A directory link: a junction on Windows, which needs no privilege, a symlink elsewhere. */
+const link = (target, path) => symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir');
 const linkedOutside = join(allowedRoot, 'link');
-symlinkSync(outside, linkedOutside, process.platform === 'win32' ? 'junction' : 'dir');
+link(outside, linkedOutside);
 
 const config = (top = {}, alpha = {}, beta = {}) => ({
   schemaVersion: 1,
@@ -23,8 +25,8 @@ const config = (top = {}, alpha = {}, beta = {}) => ({
   },
 });
 
-const start = (initial, projectDir) => {
-  const s = startMain({ config: initial, configPath: join(base, 'config.json'), projectDir });
+const start = (initial, projectDir, environments) => {
+  const s = startMain({ config: initial, configPath: join(base, 'config.json'), projectDir, ...(environments === undefined ? {} : { environments }) });
   return { ...s, read: (environment) => s.call('query', { sql: 'SELECT n FROM t', environment }) };
 };
 
@@ -71,6 +73,67 @@ describe('allowedProjectRoots fences each call by the session project directory'
     assert.equal(code(await unfenced.read('alpha')), 'project-not-allowed');
     assert.equal(code(await unfenced.read('beta')), 'ok');
     await unfenced.stop();
+  });
+
+  it('refuses apply_config while any environment of the config in force fences the project, served or not', async () => {
+    const s = start(config({}, {}, { allowedProjectRoots: [allowedRoot] }), outside, ['alpha']);
+    assert.equal(code(await s.read('alpha')), 'ok');
+    const fingerprint = JSON.parse((await s.call('describe_environments')).content[0].text).fingerprint;
+    const applied = await s.call('apply_config', { configText: JSON.stringify(config()), expectedFingerprint: fingerprint });
+    assert.equal(code(applied), 'project-not-allowed', applied.content[0].text);
+    assert.equal(s.source.counts.replaces, 0);
+    await s.stop();
+  });
+
+  it('refuses apply_config when an unserved environment takes the top-level list that fences the project', async () => {
+    const s = start(config({ allowedProjectRoots: [allowedRoot] }, { allowedProjectRoots: [join(base, 'elsewhere')] }), outside, ['alpha']);
+    assert.equal(code(await s.read('alpha')), 'ok');
+    const fingerprint = JSON.parse((await s.call('describe_environments')).content[0].text).fingerprint;
+    const applied = await s.call('apply_config', { configText: JSON.stringify(config()), expectedFingerprint: fingerprint });
+    assert.equal(code(applied), 'project-not-allowed', applied.content[0].text);
+    assert.equal(s.source.counts.replaces, 0);
+    await s.stop();
+  });
+
+  it('with no valid config in force, refuses apply_config of a config that fences the project, and applies one that does not', async () => {
+    const s = start('{ "schemaVersion": 1, ', outside);
+    const { fingerprint } = (await s.call('describe_environments')).structuredContent.configInvalid;
+    const fencing = await s.call('apply_config', { configText: JSON.stringify(config({}, {}, { allowedProjectRoots: [allowedRoot] })), expectedFingerprint: fingerprint });
+    assert.equal(code(fencing), 'project-not-allowed', fencing.content[0].text);
+    assert.equal(s.source.counts.replaces, 0);
+    const holding = await s.call('apply_config', { configText: JSON.stringify(config({ allowedProjectRoots: [join(base, 'elsewhere')] })), expectedFingerprint: fingerprint });
+    assert.equal(holding.isError, false, holding.content[0].text);
+    assert.equal(s.source.counts.replaces, 1);
+    await s.stop();
+  });
+
+  it('resolves each root once per config generation: a root link repointed after load changes nothing until a reload applies', async () => {
+    const rootLink = join(base, 'root-link');
+    link(join(base, 'elsewhere'), rootLink);
+    const s = start(config({}, { allowedProjectRoots: [rootLink, join(base, 'other-root')] }), inside);
+    assert.equal(code(await s.read('alpha')), 'project-not-allowed');
+    unlinkSync(rootLink);
+    link(allowedRoot, rootLink);
+    assert.equal(code(await s.read('alpha')), 'project-not-allowed', 'the root keeps the place it resolved to at load');
+    s.source.set(config({}, { allowedProjectRoots: [rootLink] }));
+    assert.equal(code(await s.read('alpha')), 'ok', 'a reload that applies resolves the root again');
+    assert.equal(s.fake.connects(), 1);
+    await s.stop();
+  });
+
+  it('refuses every call to an environment one of whose roots did not resolve at load, until a reload applies, and leaves the others alone', async () => {
+    const later = join(base, 'later');
+    const s = start(config({}, { allowedProjectRoots: [allowedRoot, later] }), inside);
+    const refused = await s.read('alpha');
+    assert.equal(code(refused), 'project-not-allowed');
+    assert.match(refused.content[0].text, /1 of the 2 allowedProjectRoots environment alpha lists did not resolve/);
+    assert.doesNotMatch(refused.content[0].text, /later/);
+    assert.equal(code(await s.read('beta')), 'ok');
+    mkdirSync(later);
+    assert.equal(code(await s.read('alpha')), 'project-not-allowed', 'a root created after load is not resolved until a reload');
+    s.source.set(config({}, { allowedProjectRoots: [allowedRoot, later] }, { allowedProjectRoots: [allowedRoot] }));
+    assert.equal(code(await s.read('alpha')), 'ok');
+    await s.stop();
   });
 
   it('refuses apply_config while the project is fenced from any served environment', async () => {
