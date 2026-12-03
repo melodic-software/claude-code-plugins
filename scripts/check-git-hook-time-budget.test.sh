@@ -13,6 +13,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 gate() { bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 "$@"; }
 
+x=1
+case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) x=10 ;; esac
+
 g() { git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "${@:2}"; }
 
 make_root() {
@@ -27,7 +30,7 @@ make_root() {
   printf '%s\n' "$3" >"$r/.lefthook/pre-push/push-entry.sh"
   # shellcheck disable=SC2016
   printf '%s\n' 'case ",$(git config --get checks.skipmissing)," in' \
-    '*,no-such-tool,*) echo "SKIPPED: no-such-tool (missing)" >&2 && exit 0 ;;' 'esac' 'sleep 0.6' >"$r/.lefthook/pre-commit/skip-entry.sh"
+    '*,no-such-tool,*) echo "SKIPPED: no-such-tool (missing)" >&2 && exit 0 ;;' 'esac' 'sleep 5' >"$r/.lefthook/pre-commit/skip-entry.sh"
   echo rec >"$r/.gitignore"
   printf 'root\n' >"$r/README.md"
   g "$r" init -q -b main && g "$r" add -A && g "$r" commit -q -m base
@@ -38,7 +41,7 @@ RECORD_PUSH="printf '%s %s\n' \"\$1\" \"\$2\" >'$TMP/REC/args'; cat >'$TMP/REC/s
 
 r="$TMP/fast"
 make_root "$r" "${RECORD_COMMIT//REC/fast/rec}" "${RECORD_PUSH//REC/fast/rec}"
-if out="$(gate --root "$r" --force --runs 1 --budget-ms 400 2>&1)"; then
+if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"; then
   ok "fast entries pass, with the entry whose tool is missing left out of the total"
 else
   fail "fast entries should pass: $out"
@@ -72,6 +75,16 @@ fi
 
 # shellcheck disable=SC2016
 RECORD_RANGE='git diff --name-only "$(git symbolic-ref --short refs/remotes/origin/HEAD)...HEAD" | wc -l | tr -d " " >'"'$TMP/wide/rec/range'"
+r="$TMP/linked"
+# shellcheck disable=SC2016
+make_root "$r" 'touch "${0%/*}/seen-through-link"' ':'
+env -u MSYS bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 >/dev/null 2>&1
+if [[ -e "$r/.lefthook/pre-commit/seen-through-link" ]]; then
+  ok "a remote entry runs from a link to the real root, not a copy of it, with MSYS unset as on an Actions runner"
+else
+  fail "the remote entry should run through a link to $r; its write did not land there, so the root was copied"
+fi
+
 r="$TMP/wide"
 make_root "$r" ':' "$RECORD_RANGE"
 g "$r" update-ref refs/remotes/origin/main HEAD
@@ -160,6 +173,19 @@ if [[ $rc -eq 1 && "$out" == *"FAIL: push-entry did not run every check on the p
 else
   fail "expected exit 1 for a skipped pre-push check under GITHUB_ACTIONS=true (rc $rc): $out"
 fi
+r="$TMP/winonly"
+make_root "$r" ':' 'echo "pre-push-branch-checks: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2'
+rm -r "$r/plugins/absent"
+g "$r" commit -q -am "no absent tool"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" != *"did not run every check"* ]]; then
+  ok "in CI the checks branch-checks never runs on Windows (ADR 0072) do not fail the Windows timing"
+else
+  fail "expected exit 0 for the Windows-only fragment checks under GITHUB_ACTIONS=true (rc $rc): $out"
+fi
+
+r="$TMP/leftci"
 out="$(gate --root "$r" --force --runs 1 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"WARNING: push-entry did not run every check"* ]]; then
@@ -172,7 +198,7 @@ fi
 WHOLE_TREE='git ls-files | while read -r f; do git hash-object "$f" >/dev/null; done'
 r="$TMP/small"
 make_root "$r" ':' "$WHOLE_TREE"
-small="$(bash "$SCRIPT" --root "$r" --force --runs 1 --budget-ms 300 2>&1)"
+small="$(bash "$SCRIPT" --root "$r" --force --runs 1 --budget-ms $((300 * x)) 2>&1)"
 small_rc=$?
 r="$TMP/big"
 make_root "$r" ':' "$WHOLE_TREE"
@@ -180,7 +206,7 @@ mkdir -p "$r/plugins/bulk"
 for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/bulk/f$i.txt"; done
 g "$r" add -A
 g "$r" commit -q -m "a bigger repository"
-big="$(bash "$SCRIPT" --root "$r" --force --runs 1 --budget-ms 300 2>&1)"
+big="$(bash "$SCRIPT" --root "$r" --force --runs 1 --budget-ms $((300 * x)) 2>&1)"
 big_rc=$?
 ref_small="$(sed -n 's/^reference workload: \([0-9]*\) ms.*/\1/p' <<<"$small")"
 ref_big="$(sed -n 's/^reference workload: \([0-9]*\) ms.*/\1/p' <<<"$big")"

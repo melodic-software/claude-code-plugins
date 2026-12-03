@@ -185,7 +185,9 @@ alone can trip it. Each run times four reference parts that run no hook code and
 grow with the repository: a pwsh start compiling a one-line type with Add-Type, bare starts
 of python3, node, bash and git, a fixed git and node file part, and one short process
 spawn. Each hook's budget is 3 s x its reference ratio: each part's time / its time on the
-desk that set the budget (Linux on WSL2, 2026-11-24), weighted by the share of that hook's
+desk that set the budget (Linux on WSL2, 2026-11-24; under Windows Git Bash, a Windows 11
+desk, 2026-12-03, so Windows' costlier process starts do not widen the budget, and a required
+`windows-2025` job times the hooks there too), weighted by the share of that hook's
 time the same kind of work takes. pre-commit is about a quarter pwsh; pre-push runs none
 and is mostly short process spawns, so one reference cannot track both. A slower runner therefore does not flake; each run also prints the hooks'
 own ratio to that desk, and CI warns when the two ratios differ by more than 30%. It fails a

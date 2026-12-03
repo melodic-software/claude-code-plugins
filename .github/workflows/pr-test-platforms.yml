@@ -82,6 +82,9 @@ jobs:
       - name: Time the pre-push hook on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'scripts/pre-push-timing.test.sh')
         run: bash scripts/pre-push-timing.test.sh
+      - name: Test the git-hook time budget on Windows
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'scripts/check-git-hook-time-budget.test.sh')
+        run: bash scripts/check-git-hook-time-budget.test.sh
 
       - name: Log the API budget at the end
         if: always()
