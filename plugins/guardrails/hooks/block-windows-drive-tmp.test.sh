@@ -670,7 +670,8 @@ fi
 exit 1
 EOF
 chmod +x "$USERTEMP_STUB/cygpath"
-USERTEMP_ENV=(PATH="$USERTEMP_STUB:$PATH" TEMP='C:\Users\<user>\AppData\Local\Temp') # portability-ok: placeholder Windows profile, not a redirection
+NO_MOUNTS="$TEST_TMPDIR/no-such-mounts"
+USERTEMP_ENV=(PATH="$USERTEMP_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$NO_MOUNTS" TEMP='C:\Users\<user>\AppData\Local\Temp') # portability-ok: placeholder Windows profile, not a redirection
 run_win "usertemp: mkdir /tmp/x (allowed)" 'mkdir -p /tmp/x' 0 "${USERTEMP_ENV[@]}"
 run_win "usertemp: redirect >/tmp/x (allowed)" 'echo x > /tmp/x' 0 "${USERTEMP_ENV[@]}"
 run_win "usertemp: curl -o /tmp/x (allowed)" \
@@ -720,18 +721,84 @@ MOUNT_ROOT='C:/Program Files/Git on / type ntfs (binary,noacl,posix=0)'
 MOUNT_TMP_USERTEMP='C:/Users/<user>/AppData/Local/Temp on /tmp type ntfs (binary,noacl,posix=0,usertemp)'
 MOUNT_TMP_PLAIN='C:/tmp on /tmp type ntfs (binary,noacl,posix=0)'
 MOUNT_OTHER_USERTEMP='C:/Users/<user>/AppData/Local/Temp on /other type ntfs (binary,noacl,posix=0,usertemp)'
+MOUNT_ENV=(PATH="$MOUNT_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$NO_MOUNTS")
 run_win_payload "mount fallback: usertemp on the /tmp line (allowed)" \
-  "$(msys_command_json 'echo x > /tmp/x')" 0 PATH="$MOUNT_STUB:$PATH" \
+  "$(msys_command_json 'echo x > /tmp/x')" 0 "${MOUNT_ENV[@]}" \
   STUB_MOUNT_LINES="$MOUNT_ROOT"$'\n'"$MOUNT_TMP_USERTEMP"
 run_win_payload "mount fallback: usertemp on another line only (blocked)" \
-  "$(msys_command_json 'echo x > /tmp/x')" 2 PATH="$MOUNT_STUB:$PATH" \
+  "$(msys_command_json 'echo x > /tmp/x')" 2 "${MOUNT_ENV[@]}" \
   STUB_MOUNT_LINES="$MOUNT_ROOT"$'\n'"$MOUNT_TMP_PLAIN"$'\n'"$MOUNT_OTHER_USERTEMP"
 run_win_payload "mount fallback: usertemp before the /tmp line, on a different line (blocked)" \
-  "$(msys_command_json 'echo x > /tmp/x')" 2 PATH="$MOUNT_STUB:$PATH" \
+  "$(msys_command_json 'echo x > /tmp/x')" 2 "${MOUNT_ENV[@]}" \
   STUB_MOUNT_LINES="$MOUNT_OTHER_USERTEMP"$'\n'"$MOUNT_TMP_PLAIN"
 run_win_payload "mount fallback: no usertemp anywhere (blocked)" \
-  "$(msys_command_json 'echo x > /tmp/x')" 2 PATH="$MOUNT_STUB:$PATH" \
+  "$(msys_command_json 'echo x > /tmp/x')" 2 "${MOUNT_ENV[@]}" \
   STUB_MOUNT_LINES="$MOUNT_ROOT"$'\n'"$MOUNT_TMP_PLAIN"
+
+# The mount table, when readable, decides alone: the stubs here would answer the opposite way.
+mounts_file() {
+  local f
+  f="$(mktemp "$TEST_TMPDIR/mounts.XXXXXX")"
+  printf '%s\n' "$@" >"$f"
+  printf '%s' "$f"
+}
+PROC_ROOT='C:/Program\040Files/Git / ntfs binary,noacl,auto 1 1'
+PROC_TMP_USERTEMP='C:/Users/<user>/AppData/Local/Temp /tmp ntfs binary,noacl,posix=0,usertemp 1 1'
+PROC_TMP_PLAIN='C:/tmp /tmp ntfs binary,noacl,posix=0 1 1'
+PROC_OTHER_USERTEMP='C:/Users/<user>/AppData/Local/Temp /other ntfs binary,noacl,posix=0,usertemp 1 1'
+MOUNTS_USERTEMP="$(mounts_file "$PROC_ROOT" "$PROC_TMP_USERTEMP")"
+MOUNTS_PLAIN="$(mounts_file "$PROC_ROOT" "$PROC_TMP_PLAIN" "$PROC_OTHER_USERTEMP")"
+MOUNTS_NO_TMP="$(mounts_file "$PROC_ROOT")"
+MOUNTS_TEMP_SOURCE="$(mounts_file "$PROC_ROOT" 'C:/Temp\040Dir /tmp ntfs binary,noacl,posix=0 1 1')"
+run_win_payload "proc mounts: usertemp /tmp line wins over a plain mount stub (allowed)" \
+  "$(msys_command_json 'echo x > /tmp/x')" 0 PATH="$MOUNT_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" \
+  STUB_MOUNT_LINES="$MOUNT_TMP_PLAIN"
+run_win_payload "proc mounts: plain /tmp line wins over a usertemp cygpath stub (blocked)" \
+  "$(msys_command_json 'echo x > /tmp/x')" 2 "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN"
+run_win_payload "proc mounts: /tmp source equal to TEMP without the flag (allowed)" \
+  "$(msys_command_json 'mkdir -p /tmp/x')" 0 PATH="$MOUNT_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$MOUNTS_TEMP_SOURCE" \
+  STUB_MOUNT_LINES="$MOUNT_TMP_PLAIN" TEMP='C:\Temp Dir'
+run_win_payload "proc mounts: TEMP=/tmp counts as usertemp (allowed)" \
+  "$(msys_command_json 'mkdir -p /tmp/x')" 0 PATH="$MOUNT_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN" \
+  STUB_MOUNT_LINES="$MOUNT_TMP_PLAIN" TEMP=/tmp
+run_win_payload "proc mounts: no /tmp line falls back to the mount probe (allowed)" \
+  "$(msys_command_json 'echo x > /tmp/x')" 0 PATH="$MOUNT_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$MOUNTS_NO_TMP" \
+  STUB_MOUNT_LINES="$MOUNT_TMP_USERTEMP"
+run_win_payload "proc mounts: no /tmp line falls back to the mount probe (blocked)" \
+  "$(msys_command_json 'echo x > /tmp/x')" 2 PATH="$MOUNT_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$MOUNTS_NO_TMP" \
+  STUB_MOUNT_LINES="$MOUNT_TMP_PLAIN"
+proc_trace() {
+  env OSTYPE=msys "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" bash -x "$HOOK" \
+    <<<"$(msys_command_json "$1")" 2>&1 >/dev/null
+}
+assert_absent "proc mounts: a /tmp command forks no cygpath when the table answers" \
+  "$(proc_trace 'mkdir -p /tmp/x')" "cygpath -w"
+assert_absent "proc mounts: a /tmp command runs no mount when the table answers" \
+  "$(proc_trace 'mkdir -p /tmp/x')" "+ mount"
+
+# Each gap pairs a denied write into drive-root tmp with its allowed twin into ./x.
+run_win "trailing 2>&1 after cp to /c/tmp (blocked)" 'cp ./a /c/tmp/x 2>&1' 2
+run_win "trailing 2>&1 after cp to ./x (allowed)" 'cp ./a ./x 2>&1' 0
+run_win "trailing >/dev/null after cp to C:/tmp (blocked)" 'cp a C:/tmp/x >/dev/null' 2
+run_win "trailing >/dev/null after cp to ./x (allowed)" 'cp a ./x >/dev/null' 0
+run_win "cp from C:/tmp with a trailing redirect (allowed)" 'cp C:/tmp/x ./y 2>/dev/null' 0
+run_win "find -exec cp {} /c/tmp/ \\; (blocked)" 'find . -exec cp {} /c/tmp/ \;' 2
+run_win "find -exec cp {} ./out/ \\; (allowed)" 'find . -exec cp {} ./out/ \;' 0
+run_win "newline after cp to /c/tmp (blocked)" $'cp ./a /c/tmp/x\necho done' 2
+run_win "newline after cp to ./x (allowed)" $'cp ./a ./x\necho done' 0
+run_win "heredoc body naming /c/tmp stays data (allowed)" $'cat > notes.md <<EOF\ncp a /c/tmp/x\nEOF' 0
+run_win "comment line naming /c/tmp (allowed)" $'# cp a /c/tmp/x\nls' 0
+run_win "subshell mkdir /c/tmp (blocked)" '(mkdir -p /c/tmp/x)' 2
+run_win "subshell mkdir ./x (allowed)" '(mkdir -p ./x)' 0
+# shellcheck disable=SC2016  # the substitutions are command text under test, never expanded
+{
+  run_win "\$(touch C:/tmp/y) (blocked)" 'echo $(touch C:/tmp/y)' 2
+  run_win "\$(touch ./y) (allowed)" 'echo $(touch ./y)' 0
+  run_win_payload "backtick tee /tmp where /tmp is not usertemp (blocked)" \
+    "$(msys_command_json 'echo `tee /tmp/z </dev/null`')" 2 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN"
+  run_win_payload "backtick tee ./z where /tmp is not usertemp (allowed)" \
+    "$(msys_command_json 'echo `tee ./z </dev/null`')" 0 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN"
+}
 
 run_win_pwsh "PS: Copy-Item to C:\\tmp (blocked)" 'Copy-Item .\a C:\tmp\a' 2
 run_win_pwsh "PS: Move-Item to C:\\tmp (blocked)" 'Move-Item .\a C:\tmp\a' 2
