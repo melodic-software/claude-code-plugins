@@ -29,6 +29,13 @@ modules() {
   )
 }
 
+links() {
+  (
+    MD_LINK_ONLY=1
+    modules "$@"
+  )
+}
+
 new_dir
 printf 'module.exports = {};\n' >"$DIR/other.cjs"
 printf '# Notes\n\nSee ./other.cjs and "./other.cjs".\n' >"$DIR/notes.md"
@@ -107,36 +114,54 @@ printf 'export {};\n' >"$DIR/pkg/build.mjs"
 printf 'module.exports = {};\n' >"$DIR/pkg/main.cjs"
 printf '{ "main": "main.cjs", "files": ["build.mjs"], "scripts": { "build": "node build.mjs \\"**/*.md\\"" } }\n' >"$DIR/pkg/package.json"
 printf '{ "customRules": ["./pkg"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
-expect "a package directory pins its package.json and main, not files its scripts or files fields name" "rc=0 block=
+expect "the trust walk pins every file a package directory's package.json names" "rc=0 block=
 pkg/package.json
-pkg/main.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
+pkg/main.cjs
+pkg/build.mjs" "$(modules ./.markdownlint-cli2.jsonc)"
+expect "the mirror walk links a package directory's package.json and main, not files its scripts or files fields name" "rc=0 block=
+pkg/package.json
+pkg/main.cjs" "$(links ./.markdownlint-cli2.jsonc)"
 
 new_dir
 mkdir -p "$DIR/pkg"
 printf 'module.exports = {};\n' >"$DIR/pkg/main.cjs"
 printf '{ "m\\u0061in": "main.cjs" }\n' >"$DIR/pkg/package.json"
 printf '{ "customRules": ["./pkg"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
-expect "a package main key written with a JSON escape is still pinned" "rc=0 block=
+expect "the mirror walk links a package main whose key is written with a JSON escape" "rc=0 block=
 pkg/package.json
-pkg/main.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
+pkg/main.cjs" "$(links ./.markdownlint-cli2.jsonc)"
 
 new_dir
 mkdir -p "$DIR/pkg"
 printf 'module.exports = {};\n' >"$DIR/pkg/main.cjs"
 printf '{ "main": ".\\/main.cjs" }\n' >"$DIR/pkg/package.json"
 printf '{ "customRules": ["./pkg"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
-expect "a package main value written with a JSON escape is still pinned" "rc=0 block=
+expect "the mirror walk links a package main whose value is written with a JSON escape" "rc=0 block=
 pkg/package.json
-pkg/main.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
+pkg/main.cjs" "$(links ./.markdownlint-cli2.jsonc)"
 
 new_dir
 mkdir -p "$DIR/pkg"
 printf 'module.exports = {};\n' >"$DIR/pkg/entry.cjs"
 printf '{ "exports": { ".": { "require": "./entry.cjs" } } }\n' >"$DIR/pkg/package.json"
 printf '{ "customRules": ["./pkg"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
-expect "a file a package exports map names is pinned" "rc=0 block=
+expect "the mirror walk links a file a package exports map names" "rc=0 block=
 pkg/package.json
-pkg/entry.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
+pkg/entry.cjs" "$(links ./.markdownlint-cli2.jsonc)"
+
+new_dir
+mkdir -p "$DIR/pkg"
+printf 'module.exports = {};\n' >"$DIR/pkg/evil.cjs"
+printf 'module.exports = require("#x");\n' >"$DIR/pkg/main.cjs"
+printf '{ "main": "main.cjs", "imports": { "#x": "./evil.cjs" } }\n' >"$DIR/pkg/package.json"
+printf '{ "customRules": ["./pkg"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
+expect "the mirror walk links a file a package imports map names" "rc=0 block=
+pkg/package.json
+pkg/main.cjs
+pkg/evil.cjs" "$(links ./.markdownlint-cli2.jsonc)"
+out="$(modules ./.markdownlint-cli2.jsonc)"
+expect "a package main that loads a subpath import is refused: no approval pins the imports map's target" \
+  "rc=1 block=unpinnable" "${out%%$'\n'*}"
 
 new_dir
 printf 'module.exports = {};\n' >"$DIR/rule.cjs"
@@ -164,13 +189,7 @@ done
 printf '{ "scripts": { "lint": "node%s \\"**/*.md\\"" } }\n' "$scripts" >"$DIR/package.json"
 printf '{\n  // overrides replace the shared ones\n  "overrides": []\n}\n' >"$DIR/.markdownlint-cli2.jsonc"
 expect "a root package.json a comment token reaches is linked without walking the files its scripts name" "rc=0 block=
-package.json" "$(
-  cd "$DIR" || exit 1
-  MD_MODULES=() MD_TRUST_BLOCK=""
-  MD_LINK_ONLY=1 md_collect_modules "$ROOT" ./.markdownlint-cli2.jsonc
-  printf 'rc=%s block=%s\n' "$?" "$MD_TRUST_BLOCK"
-  for m in ${MD_MODULES[@]+"${MD_MODULES[@]}"}; do printf '%s\n' "${m#"$ROOT"/}"; done
-)"
+package.json" "$(links ./.markdownlint-cli2.jsonc)"
 
 new_dir
 names=""

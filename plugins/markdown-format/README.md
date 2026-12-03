@@ -93,10 +93,7 @@ The marker is content-addressed over the repository, every governing code-capabl
 and every repository file those configs reference by a string literal or path-shaped
 token (transitively, bounded at 64 files), so a change to any of them, including a branch
 switch that swaps module bytes under an unchanged config, revokes the approval. The scan
-stops at the 64th file as soon as more are queued. From a `package.json` reached by resolving a
-package directory it follows only the `main` value, the one file loading the directory runs. A
-`package.json` a file names directly, or one with an `exports` map, a loader key, a `\u` escape
-or an escaped `main`, is read whole. A file named in a JSON or YAML
+stops at the 64th file as soon as more are queued. A file named in a JSON or YAML
 file that names no `customRules`, `markdownItPlugins` or `outputFormatters` key is pinned, but
 unless it is a JSON, YAML, TOML, JavaScript or extensionless file the scan does not read it for
 further references and it does not count toward the bound; a file such a key could name is

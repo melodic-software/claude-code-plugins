@@ -229,8 +229,8 @@ md_collect_modules() {
         done
       done
     done < <(
-      if [[ -n "$manifest" ]] &&
-        ! grep -Eq '\\u|"exports"|customRules|markdownItPlugins|outputFormatters' "$item" 2>/dev/null; then
+      if [[ -n "$manifest" && -n "${MD_LINK_ONLY:-}" ]] &&
+        ! grep -Eq '\\u|"exports"|"imports"|customRules|markdownItPlugins|outputFormatters' "$item" 2>/dev/null; then
         main="$(tr -d '\r\n' <"$item" 2>/dev/null | grep -oE '"main"[[:space:]]*:[[:space:]]*"[^"]*"' |
           sed -E 's/^"main"[[:space:]]*:[[:space:]]*/Q/')"
         if [[ "$main" != *\\* ]]; then
