@@ -1313,18 +1313,31 @@ SECRET_RE='(^|[^A-Za-z0-9_])ghs_[A-Za-z0-9._-]{36,}|ghs_([0-9]+_)?eyJ[A-Za-z0-9.
 
 ASSIGN_RE='^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?='
 resolve_hook_path() {
-  local cmd="$1" ppath="$2" tok="" c i inq=0
+  local cmd="$1" ppath="$2" tok="" c i q="" depth=0 bt=0
   HOOK_ASSIGNED=0
   if [[ "$4" == exec ]]; then
     tok="$cmd"
   else
     for ((i = 0; i <= ${#cmd}; i++)); do
       c="${cmd:i:1}"
-      if [[ "$c" == '"' || "$c" == "'" ]]; then
-        inq=$((1 - inq))
+      if [[ "$c" == "$q" && -n "$q" ]]; then
+        q=""
         continue
       fi
-      if [[ $inq -eq 0 && ( -z "$c" || "$c" == [[:space:]] ) ]]; then
+      if [[ -z "$q" && $depth -eq 0 && $bt -eq 0 && ( "$c" == '"' || "$c" == "'" ) ]]; then
+        q="$c"
+        continue
+      fi
+      if [[ "$q" != "'" ]]; then
+        if [[ "$c" == '$' && "${cmd:i+1:1}" == '(' ]]; then
+          depth=$((depth + 1))
+        elif [[ "$c" == ')' && $depth -gt 0 ]]; then
+          depth=$((depth - 1))
+        elif [[ "$c" == '`' ]]; then
+          bt=$((1 - bt))
+        fi
+      fi
+      if [[ -z "$q" && $depth -eq 0 && $bt -eq 0 && ( -z "$c" || "$c" == [[:space:]] ) ]]; then
         [[ -n "$tok" ]] || continue
         [[ "$tok" =~ $ASSIGN_RE ]] || break
         HOOK_ASSIGNED=1
@@ -1333,6 +1346,8 @@ resolve_hook_path() {
       fi
       tok+="$c"
     done
+    [[ -z "$q" && $depth -eq 0 && $bt -eq 0 ]] || tok=""
+    [[ -z "${HOME:-}" ]] || tok="${tok/#\~\//$HOME/}"
   fi
   tok="${tok//\$\{CLAUDE_PROJECT_DIR\}/$PROJECT_ROOT}"
   tok="${tok//\$CLAUDE_PROJECT_DIR/$PROJECT_ROOT}"
