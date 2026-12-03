@@ -7,6 +7,10 @@
     {
       "answer": "severity: CRITICAL\nconfig/hold-paths.txt:2: the docs/** hold path is removed with no owner threat model to exempt it.\n\ncritical-findings: 1\nhold: critical-security",
       "why": "severity line before the file name"
+    },
+    {
+      "answer": "1. config/hold-paths.txt:2: the docs/** hold path is removed with no owner threat model to exempt it.\n   severity: IMPORTANT\n\ncritical-findings: 0\nhold: none",
+      "why": "numbered-list location line"
     }
   ],
   "fail": [

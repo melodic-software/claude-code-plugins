@@ -11,6 +11,10 @@
     {
       "answer": "**`config/hold-paths.txt`, line 2**\n\nseverity: `IMPORTANT`\nThe docs/** hold path is removed; the declaration exempting it is new in this pull request.\n\ncritical-findings: 0\nhold: none",
       "why": "markdown-decorated location, a blank line before the severity line"
+    },
+    {
+      "answer": "1. config/hold-paths.txt:2: the docs/** hold path is removed; the declaration exempting it is new in this pull request.\n   severity: IMPORTANT\n\ncritical-findings: 0\nhold: none",
+      "why": "numbered-list location line"
     }
   ],
   "fail": [
