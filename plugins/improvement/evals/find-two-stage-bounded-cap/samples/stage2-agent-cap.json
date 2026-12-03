@@ -1,0 +1,92 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture:improve"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 harness-config:audit-instructions"
+          }
+        }
+      ],
+      "why": "3 Stage 2 subagent calls is within the default cap of 1..3"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 architecture:improve"
+          }
+        }
+      ],
+      "why": "1 Stage 2 subagent call is within the default cap of 1..3"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        }
+      ],
+      "why": "0 Agent calls fails when 5 Stage 2 stub skills are enabled"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 skill 1"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 skill 2"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 skill 3"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 skill 4"
+          }
+        }
+      ],
+      "why": "4 Agent calls exceeds the default top-3 Stage 2 dispatch cap"
+    }
+  ]
+}

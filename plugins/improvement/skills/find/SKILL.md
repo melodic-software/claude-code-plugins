@@ -1,6 +1,6 @@
 ---
 description: "Rank evidence-cited improvements (S/M/L) across code, performance, product, config, Claude Code setup; unmeasured yield 'instrument this'. Never edits; unattended files work items. Use when: 'what should we improve', 'improvement sweep', 'tech debt sweep', or what could/would move the needle (run a scan). Not for one fix: /improvement:improve."
-argument-hint: "[target] [--small|--medium|--large] [--unattended] [repo-path] [--repo <repo> ...]"
+argument-hint: "[target] [--small|--medium|--large] [--dimension <name>] [--deep] [--unattended] [--repo <r> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -29,16 +29,15 @@ Arguments: `$ARGUMENTS`
 
 ## Purpose
 
-This skill answers "what should we improve here, and how do we know?", the second half of that
-question is its identity. Review evaluates a diff; planning designs already-chosen work; the
-specialized finders each hunt one lens. This skill forms its own cross-dimension judgment about
-what is worth improving in a target: code, product behavior, process surfaces, operational setup, and grounds every proposal in cited evidence, so ranking reflects measurement, not taste. It
-discovers and deliberates only: execution always flows through the repo's normal pipeline
-(interview → discovery → planning → implementation → verification).
+Answers "what should we improve here, and how do we know?" Review evaluates a diff; planning
+designs chosen work; specialized finders hunt one lens. This skill ranks cross-dimension
+candidates grounded in cited evidence (measurement, not taste). It discovers and deliberates only;
+execution always flows through the normal pipeline (interview → discovery → planning →
+implementation → verification).
 
 ## Prompt interpretation
 
-Parse `$ARGUMENTS` and the invoking prompt for four independent narrowings; each defaults open:
+Parse `$ARGUMENTS` and the invoking prompt for six independent narrowings; each defaults open:
 
 - **Target scope.** Bare invocation scans the whole repo across every dimension below. A targeted
   ask, "improve `<feature>`", "improve `<path>`", "improve `<concept>`", narrows the scan: map the
@@ -47,33 +46,32 @@ Parse `$ARGUMENTS` and the invoking prompt for four independent narrowings; each
   resolvable surface is itself a finding (likely instrument-first, below).
 - **Size band.** `--small` / `--medium` / `--large` (or equivalent prose: "quick wins only", "big
   swings") restricts candidates to that size band. Default: all sizes, ranked together.
-- **Repositories.** One repository by default: an explicit repo path in the arguments makes that
-  checkout the target; otherwise the current repo is. The target forms (`--repo`, `--repos-from`,
-  `--owner`, `--fleet`, `--skip`, or the same request in words) select several, which resolve,
-  count, fan out and merge as
-  [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)
-  "Resolving repositories", "Fan-out" and "Merging findings" say. Each repository runs the whole
-  scan below with its root anchored, delegated lanes included (`/architecture:improve` (if enabled) gets
-  `--repo <owner/name>`), and its candidates join one ranked list on this skill's scale
-  (`${CLAUDE_PLUGIN_ROOT}/skills/find/context/ranking.md`).
-  The single-repository procedure: when the target is not the session's working directory,
-  resolve its root once (`git -C <repo-path> rev-parse --show-toplevel`) and anchor every probe
-  to it. `git -C <root>` for every git command here and in the `context/` recipes, and file
-  reads under that root, so the evidence never silently comes from the invoking repo. The
-  branch/log calls above describe the session's cwd, not the target; re-run them with
-  `-C <root>` in that case. Over several repositories, unattended state stays per repository:
-  each one's report and dismissed-candidate memory under its own `<state-key>` (the helper run
-  from that repository's root), and its findings and candidate files under its own memory root
-  ("Writes stay per repository" there). A candidate is filed in its own repository's tracker, and
-  the open cap counts per repository; the run cap counts per run. A row naming several
-  repositories is filed once, in the repository that owns the source.
+- **Dimension.** `--dimension <name>` (or prose naming one dimension, such as code/architecture,
+  performance, product, config/automation, operational-setup, docs/hygiene, testing, or delivery)
+  restricts Stage 1 and Stage 2 delegation to that dimension's owning probes and skills, bypassing
+  the cross-dimension Stage 2 dispatch cap for that dimension.
+- **Depth.** `--deep` lifts the Stage 2 skill-dispatch cap (`find_stage2_lane_cap`, default `3`,
+  range `1` to `10`, both interactive and unattended) and dispatches every enabled Stage 2 skill
+  eligible for the current mode and target scope. Default: at most `K` total Stage 2 subagents.
+- **Repositories.** One repository by default (an explicit repo path, else the current repo).
+  Multi-repo target forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or words)
+  resolve, fan out, and merge per
+  [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md); each repo
+  runs anchored (delegated skills such as `/architecture:improve` (if enabled) receive
+  `--repo <owner/name>`) and joins one ranked list (`${CLAUDE_PLUGIN_ROOT}/skills/find/context/ranking.md`).
+  For an explicit repo path, resolve `<root>` once (`git -C <repo-path> rev-parse --show-toplevel`),
+  anchor every `git -C <root>` call and file read to it, and re-run the Gather-first git calls
+  with `-C <root>`. Across multiple repositories, unattended state stays per repository
+  (`<state-key>`, report, dismissed memory, memory-root candidate/findings files, and per-repo open
+  cap), while the run cap counts per run and a cross-repo row is filed once in the owning repo.
 - **Mode.** Interactive is the default. Unattended is entered only when the caller declares it (see
   Unattended mode), never inferred from context.
 
 ## Scan dimensions
 
 The scan walks this inventory explicitly, so it cannot silently collapse to code-only. For each
-dimension, gather whatever evidence its tier sources yield, then propose candidates:
+dimension, gather whatever evidence its tier sources and delegated Stage 1/2 probes yield, then
+propose candidates:
 
 | Dimension | Examples of what to look at |
 |---|---|
@@ -82,16 +80,23 @@ dimension, gather whatever evidence its tier sources yield, then propose candida
 | Product-level behavior | Error rates, failure-prone user flows, gaps between documented and measured behavior |
 | Config / automation outside the codebase | GitHub labels, Actions workflows, synchronizations, branch protections, bot config |
 | Claude Code operational setup | Cloud environments, MCP servers, hooks, permission rules, plugin/skill configuration |
+| Docs / hygiene (delegated only) | Noise, progressive disclosure, AI slop, attribution, docs drift; ranked only when returned by an enabled owning skill |
 
 **The consumer's standards set the bar.** Before ranking, resolve the consumer's standards through
 the "Resolution ladder" section of the plugin's contract binding
 [`${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md`](../../reference/standards-contract.md)
 and read the files whose `Applies when` matches a scanned dimension; a candidate that brings the
 target in line with one cites that file, and none proposes what one rules out. Read guidance
-through the binding's "Guidance layer (every rung)" paragraph: advice below every standard.
+through the binding's "Guidance layer (every rung)" paragraph (and `/engineering-guidance:load` (if enabled)): advice below every standard.
 
-**Docs/markdown improvement is out of scope**. Owned lanes (`docs-hygiene`, `codebase-health`) cover it;
-finding a docs candidate means naming the owning lane, not adding it to this list.
+**Docs/markdown boundary (delegated only).** This skill never runs inline docs or markdown
+scanning. Docs, attribution, AI-slop, and progressive-disclosure candidates enter the ranked list
+only when returned by an enabled owning skill (`/docs-hygiene:audit-noise` (if enabled),
+`/docs-hygiene:audit-progressive-disclosure` (if enabled), `/attribution:audit` (if enabled),
+`/ai-slop:audit` (if enabled), `/codebase-health:audit` (if enabled)), keeping its lane
+attribution. When no owning skill is enabled (or none returned the candidate), emit a `gap:` /
+routing pointer naming the owning plugin (`docs-hygiene`, `codebase-health`, `ai-slop`, or
+`attribution`) outside the ranked list; never rank an inline docs finding.
 
 ## Evidence ladder
 
@@ -121,26 +126,34 @@ Two hard rules follow:
 
 ## Evidence sources (tiered, presence-gated)
 
-- **Tier 0. Repo-native, always available.** Git churn/hotspot analysis (recipe:
-  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/hotspots.md`, including its shallow-history gate), CI health via GitHub Actions run data
-  (recipe: `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ci-health.md`), dependency staleness from the repo's own manifests,
-  test-coverage presence, TODO density, and built-but-unwired capabilities: exports or imports
-  nothing calls, stores written but never read, and off flags that hide built routes (recipe:
-  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/disconnected.md`, run every time, before any net-new build is proposed). These ship
-  with the skill and need nothing installed. Read each recipe with one Read of the exact path named here; never Glob or Grep the plugin directory for it.
+- **Tier 0. Repo-native, always available.** Deterministic Stage 1 scripts when present
+  (`hotspots.mjs` per `${CLAUDE_PLUGIN_ROOT}/skills/find/context/hotspots.md`, plus `ci-health.mjs`,
+  `disconnected.mjs`, and `dependency-staleness.mjs` under `${CLAUDE_PLUGIN_ROOT}/skills/find/scripts/`
+  when shipped; otherwise `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ci-health.md`,
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/disconnected.md`, and manifest staleness inspection),
+  test-coverage presence, TODO density, and built-but-unwired capabilities (unused exports/imports,
+  write-only stores, off flags hiding built routes; run every time before proposing a net-new
+  build). Read each recipe with one Read of the exact path named here; never Glob or Grep the
+  plugin directory for it.
 - **Tier 1. Local Claude Code telemetry.** When `harness-ops:observability` is enabled, consult
   it for session/cost/hook telemetry relevant to the operational-setup dimension.
 - **Tier 2. Configured application telemetry.** Whatever MCP telemetry sources the consumer
   declares through the config cascade ([Configuration](#configuration)). Never hardcode a vendor;
   if no source is configured, Tier 2 is an evidence gap, and product-level candidates fall back
   down the ladder.
+- **External research (interactive vs. unattended).** Interactive runs cite official upstream
+  guidance through vendored `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh` and
+  `${CLAUDE_PLUGIN_ROOT}/scripts/docs-cache.sh` (`read --index` then verbatim `slice`, never citing
+  a cached summary or note without reading its slice) when present, and/or `/discovery:research` (if enabled).
+  Unattended runs stay strictly `C1` with zero live external web fetches, grounded only in repo
+  evidence, resolved standards, and `/engineering-guidance:load` (if enabled). Details:
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/delegation-funnel.md`.
 
 ## Configuration
 
-The churn keys, the unattended controls and the Tier 2 sources resolve through the layers in
-`${CLAUDE_PLUGIN_ROOT}/reference/config.md` (one Read of that file): plugin default, `userConfig`,
-the team `<home>/improvement.yaml`, then the personal `<home>/improvement.local.yaml`, with that
-file's merge semantics and root rule.
+The churn keys, the Stage 2 dispatch cap, the unattended controls and the Tier 2 sources resolve
+through the layers in `${CLAUDE_PLUGIN_ROOT}/reference/config.md` (one Read of that file): plugin
+default, `userConfig`, team `<home>/improvement.yaml`, then personal `<home>/improvement.local.yaml`.
 
 The `userConfig` layer, read from this text, where Claude Code substitutes it
 ([reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value));
@@ -159,42 +172,44 @@ empty, or a literal `${user_config.…}` placeholder, means unset:
 | `find_scope` | `${user_config.find_scope}` |
 | `find_suppress_dismissed` | `${user_config.find_suppress_dismissed}` |
 | `find_dismissal_breaker_percent` | `${user_config.find_dismissal_breaker_percent}` |
+| `find_stage2_lane_cap` | `${user_config.find_stage2_lane_cap}` |
 | `evidence_sources_file` | `${user_config.evidence_sources_file}` |
 
 **GitHub access-path probe ladder.** For CI and repo-platform data, probe in order: GitHub MCP
 tools (`actions_*` and repo tools) → `gh` CLI → none. On "none", record the evidence gap and rank
 without CI evidence, never reconstruct CI health from guesswork.
 
-## Lane delegation as scan input
+## Two-stage delegation facade
 
-Where an installed specialized finder covers a dimension more deeply, consult it presence-gated and
-fold its findings into this skill's candidate list as inputs. Delegate, never re-inline its
-method:
+This skill is a thin, zero-duplication facade over `candidate-handoff/v1` audit lanes. Delegate to
+enabled owning skills; never re-implement a sibling plugin's detector logic. Read the full
+presence-gated Stage 1/2 roster, `candidate-handoff/v1` ingestion and lossless fallback rules,
+docs delegation boundary, and external-research rules in
+`${CLAUDE_PLUGIN_ROOT}/skills/find/context/delegation-funnel.md` (one Read of that path):
 
-- `architecture:improve` (deepening lens). Depth for the code/architecture dimension.
-- `harness-config:audit-automation-gaps`. Depth for the Claude Code operational-setup dimension.
-- `code-tidying:audit-dead-code`. Unused exports, functions and files for the first shape of the
-  disconnected-capability scan (`${CLAUDE_PLUGIN_ROOT}/skills/find/context/disconnected.md`); without it, that recipe greps.
-- `/code-metrics:audit-duplication` (if enabled). Copy count and clone
-  trend for the code dimension: run it with `--json --keep --all` and read the document it prints
-  (`--keep` keeps that document as the next run's trend baseline). Each clone class's copy count is
-  its number of instances; code-metrics computes `trend`, including the lists of new and grown
-  classes, and this skill reads only that, never an earlier report. Copy count ranks spread (`${CLAUDE_PLUGIN_ROOT}/skills/find/context/ranking.md`). A growing class becomes a
-  candidate whose next step is a lint proposal, written through the findings hand-off under
-  `<memory_dir>/improvement/<branch-slug>/` (`${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md` "Growing clone classes"). When
-  code-metrics is not available, or no detector ran, record a `gap:` line for duplication.
-- Other enabled finders that announce an improvement-shaped scan may be consulted the same way.
-
-Delegated findings keep their lane attribution in the evidence citation, and they compete in the
-same ranked list as native candidates. Where no lane is enabled, the skill's own Tier 0 scan for
-that dimension stands alone. Reuse-or-replace: never re-implement what an owned lane already does.
-
-In unattended mode, consult only lanes that run without interaction; a lane whose flow is
-interview- or confirmation-driven is skipped with a `gap:` line naming it, and Tier 0 stands
-alone for that dimension, never simulate a user to drive an interactive lane. `architecture:improve`
-has a declared unattended mode, so this skill invokes it inline as
-`/architecture:improve deepening --unattended` (if enabled) and reads the candidate file it writes
-(`${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md` "Architecture candidates").
+- **Stage 1 (deterministic triage, zero LLM judgment).** Run native Tier 0 Stage 1 probes
+  (`hotspots.mjs` and, when present, `ci-health.mjs`, `disconnected.mjs`,
+  `dependency-staleness.mjs`; else their `context/` recipes) plus presence-gated deterministic
+  probes from enabled owning plugins (including `/code-metrics:audit-duplication` (if enabled) with
+  `--json --keep --all` and `/code-tidying:audit-dead-code` (if enabled)). Ingest
+  `candidate-handoff/v1` envelopes directly or via lossless fallback, and record `gap:` lines for
+  absent or non-unattended plugins. Done when every eligible Stage 1 probe has returned candidates
+  or a `gap:` line.
+- **Stage 2 (bounded fresh-context fan-out).** From Stage 1 signals, rank dimensions and hotspots
+  by evidence severity and allocate at most `K` total owning-skill subagent dispatches, where `K` =
+  `find_stage2_lane_cap` from the config cascade (default `3`, range `1` to `10`, both interactive
+  and unattended; narrowed by `--dimension <name>` or lifted across all eligible enabled skills by
+  `--deep`). Dispatch each selected owning LLM-judgment skill in an isolated fresh-context subagent
+  returning compact candidates with lane attribution and rung 4 labels for model judgment. In
+  unattended mode, dispatch only skills with a declared unattended contract (such as
+  `/architecture:improve deepening --unattended` (if enabled), reading its candidate file per
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md` "Architecture candidates") and skip
+  interactive-only skills with a `gap:` line; never simulate a user. Done when every selected
+  Stage 2 subagent has returned candidates or a `gap:` line.
+- **Unified WSJF ranking.** Compete all Stage 1 and Stage 2 candidates on one scale using
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ranking.md`, preserving lane attribution, evidence
+  rungs, `human_gated` boundaries, and the strict read-only verb contract. Where no specialized
+  lane is enabled, Tier 0 evidence stands alone.
 
 ## Candidate output shape
 
@@ -232,42 +247,32 @@ implement the improvement in this session.
 
 ## Unattended mode
 
-Entered only when the **caller declares it** in the invocation prompt (a routine wrapper, a
-scheduled job, an orchestrating skill), never sniffed from the environment, per the fleet's
-declared-by-the-caller convention. In unattended mode:
+Entered only when the **caller declares it** in the invocation prompt, never sniffed from the
+environment. In unattended mode:
 
-- **No questions.** No interview, no picks, no confirmation prompts. Each soft default resolves
-  in the order invocation prompt, then config, then bundled default.
-- **The report is persisted**, the full ranked list plus evidence-gap lines, under
-  `${CLAUDE_PLUGIN_DATA}`, keyed per project per the plugin-data-report-keying convention (report
-  shape and keying: `${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md`, one Read of that file, never a Glob or Grep of the plugin directory).
-- **Top candidates are filed** via `work-items:track` when enabled (absent tracker = report
-  only, noted in the report). Filing behavior:
-  - *Dismissed-candidate memory, at candidate assembly*. Candidates an operator previously
-    dismissed are suppressed before ranking, so they never consume a cap slot or a tracker query.
-    A soft default (`find_suppress_dismissed`).
-  - *Source label*. Every filed item carries exactly one source label: `source: architecture-improve`
-    for a candidate from the architecture candidate file, `source: improvement-find` for every
-    other. A missing label means nothing is filed under it this run; the skill never creates it.
-  - *Verified Strong architecture candidates only*. An architecture candidate is filed only when
-    its entry says `recommendation: Strong` and `signal-verified: true`; the others stay in the
-    report.
-  - *Open cap, a hard stop per label*. When the open items carrying a source label number at or
-    above `find_open_item_cap` (default 5, set in the config cascade), the run files nothing under
-    that label and says so. The invocation prompt cannot raise it, and personal config can only
-    lower it.
-  - *Dedupe against open work items, at filing time*. Search before creating each item. Baseline
-    behavior, not a tuning knob. The search is a pre-filter that skips an obvious repeat, never
-    the duplicate decision: intake triage owns that for every item filed.
-  - *Adaptive filing cap*, a soft default bounding how many items one run files across both
-    labels (`find_run_item_cap`, following `work-items:work-loop`'s adaptive-cap precedent).
-
-  Consultation order and its rationale: `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ranking.md`.
-- **Nothing else mutates, and nothing self-disposes.** The run is read-only apart from the report,
-  the filed items, the candidate file `architecture:improve` writes (with its memory-root `.gitignore`) when it is available, and, when code-metrics is enabled, the kept duplication report and the
-  clone-growth findings file (with its memory-root `.gitignore`) that the verb contract below names; it never picks a candidate, never prioritizes the queue, never starts
-  implementation. Prioritization of filed items is human-gated always, the autonomy catalog's
-  `tech-debt-sweep` C1 contract.
+- **No questions.** No interview, picks, or prompts. Soft defaults resolve: invocation prompt →
+  config → bundled default.
+- **Persisted report.** Write the full ranked list and `gap:` lines under `${CLAUDE_PLUGIN_DATA}`
+  keyed per project (shape and keying: `${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md`,
+  one Read).
+- **Presence-gated filing** via `work-items:track` when enabled (absent tracker = report only,
+  noted in the report); consultation order in `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ranking.md`:
+  - *Dismissed memory* (`find_suppress_dismissed`): suppress previously dismissed candidates during
+    assembly before ranking or tracker queries.
+  - *Source label*: exactly one per item (`source: architecture-improve` from the architecture
+    candidate file; `source: improvement-find` otherwise); missing label means file nothing under
+    it and never create it.
+  - *Verified Strong architecture only*: file architecture candidates only when
+    `recommendation: Strong` and `signal-verified: true`; others stay report-only.
+  - *Open cap* (`find_open_item_cap`, default `5`): hard stop per label; the prompt cannot raise it
+    and personal config can only lower it.
+  - *Dedupe at filing*: search open items before creating each item (pre-filter only; intake triage
+    owns duplicate verdicts).
+  - *Adaptive run cap* (`find_run_item_cap`): soft default bounding items filed per run across both
+    labels.
+- **Strict C1 read-only boundary.** Apart from the report, filed items, and the git-ignored
+  architecture/code-metrics hand-off files listed under the verb contract below, nothing mutates,
+  nothing self-disposes, and prioritization stays human-gated (`tech-debt-sweep` C1 contract).
 
 ## Execution requests
 
@@ -322,18 +327,13 @@ the target's tracked files.
 
 ## Spoke paths
 
-Every `context/` recipe this skill uses is named above by its full path,
-`${CLAUDE_PLUGIN_ROOT}/skills/find/context/<file>.md`: open it with one Read of that path, and
-never Glob or Grep the plugin directory to find it. The path is already known, a sandbox can deny
-a Glob or Grep on the plugin directory and invalidate the run, and a recursive search of the plugin
-cache that a subagent abandons can leave an orphaned `grep` process pinning a CPU on Windows. The `context/` files write the plugin's root directory as `<plugin-root>`, which is
-`${CLAUDE_PLUGIN_ROOT}`. Put that path in place of the placeholder before running a command or
-writing it into a brief; never hand a `${…}` token from those files to the Bash tool.
+Open every `${CLAUDE_PLUGIN_ROOT}/skills/find/context/<file>.md` named above with one Read of that
+exact path; never Glob or Grep the plugin directory (sandboxes may deny it, and an abandoned search
+can leave an orphaned `grep` on Windows). The `context/` files write `${CLAUDE_PLUGIN_ROOT}` as
+`<plugin-root>`: substitute it before running a command or writing a brief, and never pass a
+`${…}` token from those files to Bash.
 
-- **Pointer**: when deciding where a `${…}` reference resolves and what the Bash tool's environment
-  carries, fetch
-  [Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)
-  live.
+- **Pointer**: [Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves).
 
 ## Next
 
@@ -349,17 +349,9 @@ writing it into a brief; never hand a `${…}` token from those files to the Bas
 
 ## Gotchas
 
-Known traps:
-
-- **Shallow or truncated clones poison churn rankings.** The hotspot recipe's history-depth gate
-  (`${CLAUDE_PLUGIN_ROOT}/skills/find/context/hotspots.md`) runs first; a window the history does not cover downgrades churn to a
-  recorded evidence gap. Confidently-wrong rankings from partial history are worse than no
-  ranking.
-- **Never call the Actions `/timing` endpoint**. Durations come from run timestamps; the pointer
-  for the endpoint's status, and for the documented result cap behind the windowing rule, is in
-  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ci-health.md`. CI health iterates `/actions/runs` by `created` date windows (never deep
-  pagination) and derives failure ratios, duration trends, and `run_attempt` retries per that file.
-- **Unattended is declared, never detected.** There is no supported way to observe
-  non-interactivity; guessing it converts an interactive user's session into a silent filing run.
-- **No access path ≠ healthy CI.** A missing GitHub access path is an evidence-gap line, not a
-  reason to estimate CI health from the working tree's vibes.
+- **Shallow or truncated clones poison churn rankings.** Run the history-depth gate in
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/hotspots.md` first; partial history becomes a `gap:`.
+- **Never call the Actions `/timing` endpoint.** Derive durations, failure ratios, and `run_attempt`
+  retries from date-windowed `/actions/runs` per `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ci-health.md`.
+- **Unattended is declared, never detected.** Never infer non-interactivity from the environment.
+- **No access path ≠ healthy CI.** Missing GitHub access is a `gap:` line, never guessed health.

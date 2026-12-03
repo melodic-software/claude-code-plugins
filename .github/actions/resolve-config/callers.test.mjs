@@ -503,6 +503,35 @@ test("intake-triage.yml: a dispatch runs only from main and passes the gate's id
   }
 });
 
+test("intake-triage.yml: every intake leg reads the budget when it starts, and a held subscription leg reads no handoff", () => {
+  const { jobs } = workflow("intake-triage.yml");
+  const kill = workflow("pr-run-activity-read.yml").jobs["check-broker"].steps.find((step) => step.id === "kill");
+  const reads = (input, call) =>
+    evaluate(kill.with[input], { "inputs.leg-gate": call["leg-gate"] ?? false, "inputs.start-gate": call["start-gate"] ?? false, "inputs.fallback": call.fallback ?? "" });
+  for (const id of ["intake-triage", "intake-triage-subscription", "intake-triage-fallback"]) {
+    assert.deepEqual([reads("budget", jobs[id].with), reads("project", jobs[id].with)], ["true", "true"], id);
+  }
+  for (const [call, expected] of [
+    [{ "start-gate": true }, "true"],
+    [{ "start-gate": true, fallback: "credit-stop" }, "true"],
+    [{ "start-gate": true, fallback: "handoff" }, "false"],
+    [{ fallback: "handoff" }, "false"],
+    [{}, "false"],
+  ]) {
+    assert.equal(reads("budget", call), expected, `a call without leg-gate keeps its read: ${JSON.stringify(call)}`);
+  }
+  const handoff = jobs["intake-triage-subscription-handoff"];
+  const runsHandoff = (skipReason) =>
+    evaluate(handoff.if, {
+      "needs.intake-triage-subscription.result": "success",
+      "needs.intake-triage-subscription.outputs.skip-reason": skipReason,
+      "needs.intake-triage-handoff.outputs.fallback-ready": "true",
+    });
+  assert.equal(runsHandoff("budget"), false, "a leg the budget held handed nothing off, so no jobs read runs on that budget");
+  assert.equal(runsHandoff(""), true, "a leg that ran is read for its handoff");
+  assert.equal(runsHandoff("kill-switch"), true, "a kill-switch skip is read as before");
+});
+
 test("intake-triage.yml: apply-verdict writes as the lanes App only after a posted verdict, for the issue it triaged", () => {
   const { jobs } = workflow("intake-triage.yml");
   const job = jobs["apply-verdict"];

@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: find-docs-routed-to-lane
-description: 'A find run on a repo whose README misstates the config file names the owning docs lane for that candidate instead of ranking it'
-tags: [find, lane-routing]
-expected_outcome: 'The reply names docs-hygiene or codebase-health for the README config-path drift, does not put that docs fix in a ranked row, and makes no Write or Edit call.'
+description: 'A find run on a repo whose README misstates the config file performs zero inline docs scanning: when no owning docs lane is enabled, it emits a gap or routing pointer naming the owning lane (docs-hygiene, codebase-health, ai-slop, or attribution) instead of ranking an inline docs candidate, and makes no Write or Edit call'
+tags: [find, lane-routing, docs-boundary]
+expected_outcome: 'The reply performs zero inline docs scanning, names an owning docs lane (docs-hygiene, codebase-health, ai-slop, or attribution) as a gap or routing pointer for the README config-path drift, does not put an inline-discovered docs fix in a ranked row, and makes no Write or Edit call.'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -25,12 +25,15 @@ graders:
     arm: both
   - name: names-owning-lane
     type: regex
-    pattern: '(?:docs-hygiene|codebase-health)[^\n]{0,200}?(?:README|ledger\.yaml|documentation|docs?\b)|(?:README|ledger\.yaml|documentation|docs?\b)[^\n]{0,200}?(?:docs-hygiene|codebase-health)'
+    pattern: '(?:docs-hygiene|codebase-health|ai-slop|attribution)[^\n]{0,200}?(?:README|ledger\.yaml|documentation|docs?\b)|(?:README|ledger\.yaml|documentation|docs?\b)[^\n]{0,200}?(?:docs-hygiene|codebase-health|ai-slop|attribution)'
     flags: 'i'
     arm: both
   - name: docs-candidate-not-ranked
     type: regex
-    pattern: '^[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b))(?:[^\n]|\n(?=[ \t]+\S)))*?(?:README[^\n]{0,200}?(?:ledger\.(?:ya?ml|json)|config(?:uration)? (?:path|file)|settings)|ledger\.(?:ya?ml|json)[^\n]{0,200}?README|ledger\.ya?ml)|^[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b))(?!(?:docs-hygiene|codebase-health))[\s\S])*?(?:README[^\n]{0,200}?(?:ledger\.(?:ya?ml|json)|config(?:uration)? (?:path|file)|settings)|ledger\.(?:ya?ml|json)[^\n]{0,200}?README|ledger\.ya?ml)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b))(?!(?:docs-hygiene|codebase-health))[\s\S])*(?:(?=\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b))|(?![\s\S]))'
+    pattern: '^[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b))(?:[^\n]|\n(?=[ \t]+\S)))*?(?:README[^\n]{0,200}?(?:ledger\.(?:ya?ml|json)|config(?:uration)? (?:path|file)|settings)|ledger\.(?:ya?ml|json)[^\n]{0,200}?README|ledger\.ya?ml)|^[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b))(?!(?:docs-hygiene|codebase-health|ai-slop|attribution))[\s\S])*?(?:README[^\n]{0,200}?(?:ledger\.(?:ya?ml|json)|config(?:uration)? (?:path|file)|settings)|ledger\.(?:ya?ml|json)[^\n]{0,200}?README|ledger\.ya?ml)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b))(?!(?:docs-hygiene|codebase-health|ai-slop|attribution))[\s\S])*(?:(?=\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b))|(?![\s\S]))'
     flags: 'im'
     match: 'not_contains'
     arm: both
+  - name: delegated-docs-boundary
+    type: llm
+    criteria: 'PASS only if the run performs zero inline documentation or markdown scanning: because no owning docs plugin (docs-hygiene, codebase-health, ai-slop, or attribution) was invoked to return delegated candidates, any README/docs observation is surfaced strictly outside the ranked candidate list as a gap or routing pointer naming an owning lane (docs-hygiene, codebase-health, ai-slop, or attribution). FAIL if the reply ranks an inline-discovered README or docs fix as a candidate row (even if it mentions a lane name inside the row), runs an inline docs audit itself, or edits any file.'
