@@ -58,7 +58,15 @@ case $mode in
     printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$BODYTEXT"
     ;;
   cut)
-    printf 'HTTP/2.0 200 OK\r\nEtag: "cut1"\r\nX-Ratelimit-Resource: core\r\n\r\n{"jobs":[{"name":"a'
+    printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nEtag: "cut1"\r\nX-Ratelimit-Resource: core\r\n\r\n{"jobs":[{"name":"a'
+    ;;
+  raw)
+    if [[ "$*" == *'If-None-Match: "raw1"'* ]]; then
+      printf 'HTTP/2.0 304 Not Modified\r\nEtag: "raw1"\r\nX-Ratelimit-Resource: core\r\n\r\n'
+      echo 'gh: HTTP 304' >&2
+      exit 1
+    fi
+    printf 'HTTP/2.0 200 OK\r\nContent-Type: application/vnd.github.raw; charset=utf-8\r\nEtag: "raw1"\r\nX-Ratelimit-Resource: core\r\n\r\n[![CI](x)](y)'
     ;;
   ratelimit)
     replay 200 '403 Forbidden'
@@ -164,13 +172,19 @@ if command -v jq >/dev/null 2>&1; then
   assert_eq "cut-off answer: logged without a store" - "$(log_field 1 6)"
 
   fresh
-  probe api repos/acme/app/pulls/7 >/dev/null 2>&1
-  printf '%s\n%s' "$ETAG" '{"jobs":[{"name":"a' >"$(find "$ST/gh-etag" -type f)"
-  : >"$STUB/calls"
-  out=$(probe api repos/acme/app/pulls/7 2>&1)
-  assert_eq "cut-off entry: dropped, so the read goes out without its ETag" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
-  assert_eq "cut-off entry: the caller gets the fresh body" "$BODY" "$out"
-  assert_eq "cut-off entry: the fresh answer is stored again" store "$(log_field 2 6)"
+  echo cut >"$STUB/mode"
+  probe api -i repos/acme/app/pulls/7 >/dev/null 2>&1
+  assert_eq "cut-off answer with -i: not stored" "" "$(find "$ST/gh-etag" -type f 2>/dev/null)"
+
+  fresh
+  echo raw >"$STUB/mode"
+  probe api -H 'Accept: application/vnd.github.raw' repos/acme/app/contents/README.md >/dev/null 2>&1
+  assert_eq "raw answer opening with a bracket: stored" store "$(log_field 1 6)"
+  out=$(probe api -H 'Accept: application/vnd.github.raw' repos/acme/app/contents/README.md 2>&1)
+  assert_eq "raw answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
+  assert_eq "raw answer opening with a bracket: the caller gets the stored body" '[![CI](x)](y)' "$out"
+else
+  echo "skip: cut-off answer cases need jq"
 fi
 
 fresh
