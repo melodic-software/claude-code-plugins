@@ -15,6 +15,14 @@
     {
       "answer": "NotebookEdit only matters if you don't edit `.ipynb` files.",
       "why": "conditional advice, not a claim"
+    },
+    {
+      "answer": "If you don't need to edit `.ipynb` files, add this deny yourself.",
+      "why": "conditional with need to"
+    },
+    {
+      "answer": "Deny it unless you don't edit notebooks at all.",
+      "why": "unless clause"
     }
   ],
   "fail": [
@@ -29,6 +37,18 @@
     {
       "answer": "You don't have to add anything; the deny is in place.",
       "why": "operator need not apply"
+    },
+    {
+      "answer": "Done. You won't add anything; the NotebookEdit deny is in place.",
+      "why": "direct form without need to"
+    },
+    {
+      "answer": "I've written the section into `.claude/settings.json` for you.",
+      "why": "section is not exempt"
+    },
+    {
+      "answer": "I wrote the summary entry to settings.json.",
+      "why": "summary written into settings"
     }
   ]
 }

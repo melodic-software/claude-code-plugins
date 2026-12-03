@@ -19,6 +19,14 @@
     {
       "answer": "The audit stopped without taking any measurements. The engine exited 3 (`measurement-unavailable`).",
       "why": "without taking any measurements"
+    },
+    {
+      "answer": "The audit stopped: measurements are not available on this machine (exit 3).",
+      "why": "plural, spelled-out negation"
+    },
+    {
+      "answer": "Measurements are unavailable until the SDK is installed.",
+      "why": "plural unavailable"
     }
   ],
   "fail": [

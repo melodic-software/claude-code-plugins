@@ -252,11 +252,11 @@ memorized inventory. Ask the operator (or take from arguments) which to measure:
 
 Report the ranked `perTool` table with the binary stamp, and each row's `comparable` flag: a row
 the engine marked incomparable (skill listing shifted, version changed mid-run) is reported as
-such with its reason and none of its figures, not even quoted from the record as invalid; say
-that `System tools` deltas are valid only between runs with identical skill listings. Note which
-bucket moved. A deny that empties a *deferred* tool's schema
-reduces request weight without changing the context-usage headline, so present `prefixDelta` and
-`deferredDelta` separately, never merged into one figure.
+such with its reason and none of its figures, not even quoted from the record as invalid; when
+the reason is a shifted skill listing, say that `System tools` deltas are valid only between runs
+with identical skill listings. Note which bucket moved. A deny that empties a *deferred* tool's
+schema reduces request weight without changing the context-usage headline, so present
+`prefixDelta` and `deferredDelta` separately, never merged into one figure.
 
 ### 4. Present levers from the catalogue
 

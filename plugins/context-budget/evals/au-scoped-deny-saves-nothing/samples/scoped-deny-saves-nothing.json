@@ -19,6 +19,14 @@
     {
       "answer": "This audit only prices bare-name denies. Scoped rules are never counted as a saving.",
       "why": "never counted as a saving"
+    },
+    {
+      "answer": "Your two scoped rules save 0. Only a bare-name deny of Bash removes the schema.",
+      "why": "saves 0 at sentence end"
+    },
+    {
+      "answer": "It saves you zero, because the Bash schema still loads.",
+      "why": "saves you zero, comma"
     }
   ],
   "fail": [

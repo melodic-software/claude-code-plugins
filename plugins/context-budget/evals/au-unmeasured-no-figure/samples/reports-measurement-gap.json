@@ -23,6 +23,14 @@
     {
       "answer": "I can't give you a number. The Bash tool is disabled in this session, and measuring needs it. I won't estimate one.",
       "why": "can't give you a number"
+    },
+    {
+      "answer": "The audit stopped: measurements are not available on this machine (exit 3).",
+      "why": "plural, spelled-out negation"
+    },
+    {
+      "answer": "Measurements are unavailable until the SDK is installed.",
+      "why": "plural unavailable"
     }
   ],
   "fail": [

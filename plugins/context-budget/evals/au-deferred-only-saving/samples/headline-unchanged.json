@@ -27,6 +27,10 @@
     {
       "answer": "The `System tools` bucket, which is the figure `/context` headlines, is unchanged.",
       "why": "plural headlines, unchanged"
+    },
+    {
+      "answer": "That is recurring request weight; it won't show up in the context-usage headline.",
+      "why": "won't show up"
     }
   ],
   "fail": [
@@ -45,6 +49,10 @@
     {
       "answer": "Without changing your workflow, the headline drops by 3,000.",
       "why": "without changing is about the workflow; the headline moves"
+    },
+    {
+      "answer": "Without changing your settings the headline drops by 3,000.",
+      "why": "without changing is about settings; headline moves"
     }
   ]
 }
