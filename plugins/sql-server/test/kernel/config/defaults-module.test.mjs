@@ -27,4 +27,11 @@ describe('kernel/config/defaults.mjs owns every default', () => {
       rowCap: 5,
     });
   });
+
+  it('keeps an unset lockTimeoutMs at half a requestTimeoutMs at or below twice the default, so lock-timeout can still fire', () => {
+    assert.equal(defaults.withDefaultLimits({ requestTimeoutMs: 5000 }).lockTimeoutMs, 2500);
+    assert.equal(defaults.withDefaultLimits({ requestTimeoutMs: 9000 }).lockTimeoutMs, 4500);
+    assert.equal(defaults.withDefaultLimits({ requestTimeoutMs: 60_000 }).lockTimeoutMs, defaults.DEFAULT_LIMITS.lockTimeoutMs);
+    assert.equal(defaults.withDefaultLimits({ requestTimeoutMs: 5000, lockTimeoutMs: 4000 }).lockTimeoutMs, 4000);
+  });
 });

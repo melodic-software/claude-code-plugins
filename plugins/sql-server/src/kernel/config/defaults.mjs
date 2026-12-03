@@ -17,7 +17,14 @@ export const SECRET_COMMAND_TIMEOUT_MS = 8_000;
 export const SECRET_COMMAND_MAX_STDOUT_BYTES = 65_536;
 export const SECRET_CACHE_ACL_TIMEOUT_MS = 20_000;
 
-export const withDefaultLimits = (limits) => ({ ...DEFAULT_LIMITS, ...limits });
+/** An unset lockTimeoutMs stays below a short requestTimeoutMs (half of it), so a lock wait can still end as lock-timeout. */
+export const withDefaultLimits = (limits) => {
+  const merged = { ...DEFAULT_LIMITS, ...limits };
+  if (limits?.lockTimeoutMs === undefined) {
+    merged.lockTimeoutMs = Math.min(DEFAULT_LIMITS.lockTimeoutMs, Math.floor(merged.requestTimeoutMs / 2));
+  }
+  return merged;
+};
 
 /**
  * Every per-call setting of a bound environment, its own values over the server defaults.
