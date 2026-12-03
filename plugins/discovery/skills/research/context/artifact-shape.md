@@ -90,6 +90,15 @@ nothing else from the claim: `Settled: M1 (HIGH (single source)), K9.` A line of
 that names a claim's ID carries no sweep word (`every`, `all`, `none`, `only`), because a sweep
 word on a pointer widens the claim it names.
 
+**A Summary or handoff sentence that draws on a content claim and names no ID is a bare fact.**
+Before running the restatement check, reread each sentence of the Summary and the
+Next-stage-handoff for one that draws on a `claim_kind: content` claim without naming its ID: it
+states what a page or file says as product behavior, or it drops a qualifier the claim records.
+Rewrite it as that claim's ID pointer with its label, as above; the attribution ("`<publisher>`
+states", "per `<source>`") belongs in the claim's own `claim:` text, which the pointer cites. The
+check then grades the pointer. It cannot see the sentence before the rewrite, and the verifier
+fails one left in place on row 12.
+
 **A sidecar line that cites a claim quotes it verbatim.** A paraphrase in a decision or evidence
 bullet, a process table cell, a conflict note or a sidecar abstract can drop a condition or turn
 "prefer" into a rule with no sweep word and no missing label to show it.
