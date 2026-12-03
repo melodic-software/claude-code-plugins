@@ -2,7 +2,7 @@
 // edit the canonical source, then rerun the script.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export class RateLimited extends Error {}
@@ -24,15 +24,14 @@ export function seamBash(env = process.env, platform = process.platform) {
 }
 
 /**
- * GHX_BIN by lib/gh.sh's rule, so a cwd option keeps it: a relative path gets the starting directory
- * in front, unnormalized; a rooted one (`/c/tools/ghx` in Git Bash form included) stays as given.
- * On Windows, `\tools\ghx.exe` takes the starting directory's drive.
+ * GHX_BIN against the starting directory, so a cwd option keeps it. POSIX follows lib/gh.sh: a relative
+ * path gets the directory in front, unnormalized; a rooted one stays as given. Windows resolves it as
+ * Windows does (drive-less, drive-relative and UNC forms), and keeps a Git Bash `/c/...` value as given.
  */
 export function ghxBin(env = process.env, platform = process.platform, cwd = process.cwd()) {
   const bin = env.GHX_BIN || "gh";
   if (platform !== "win32") return bin.includes("/") && !bin.startsWith("/") ? `${cwd}/${bin}` : bin;
-  if (!/[\\/]/.test(bin) || /^([A-Za-z]:|\/|\\\\)/.test(bin)) return bin;
-  return bin.startsWith("\\") ? `${cwd.slice(0, 2)}${bin}` : `${cwd}\\${bin}`;
+  return !/[\\/]/.test(bin) || bin.startsWith("/") ? bin : win32.resolve(cwd, bin);
 }
 
 /** A path for Git Bash, which splits only at `/`: forward slashes on Windows. */

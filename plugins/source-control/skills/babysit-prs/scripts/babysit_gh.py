@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import math
+import ntpath
 import os
 import random
 import re
@@ -477,16 +478,17 @@ def _seam_argv() -> list[str] | None:
 
 
 def _ghx_bin(cwd: str | None = None) -> str:
-    """GHX_BIN by lib/gh.sh's rule: a relative path gets the starting directory in
-    front, unnormalized; a rooted one (`/c/tools/ghx` in Git Bash form included)
-    stays as given. On Windows, `\\tools\\ghx.exe` takes the starting directory's drive."""
+    """GHX_BIN against the starting directory. POSIX follows lib/gh.sh: a relative
+    path gets the directory in front, unnormalized; a rooted one stays as given.
+    Windows resolves it as Windows does (drive-less, drive-relative and UNC forms),
+    and keeps a Git Bash `/c/...` value as given, as lib/gh-run.mjs does."""
     name = os.environ.get("GHX_BIN") or "gh"
     cwd = cwd or os.getcwd()
     if not _WINDOWS:
         return f"{cwd}/{name}" if "/" in name and not name.startswith("/") else name
-    if not re.search(r"[\\/]", name) or re.match(r"[A-Za-z]:|/|\\\\", name):
+    if not re.search(r"[\\/]", name) or name.startswith("/"):
         return name
-    return f"{cwd[:2]}{name}" if name.startswith("\\") else f"{cwd}\\{name}"
+    return ntpath.abspath(ntpath.join(cwd, name))
 
 
 def _seam_path(path: str) -> str:

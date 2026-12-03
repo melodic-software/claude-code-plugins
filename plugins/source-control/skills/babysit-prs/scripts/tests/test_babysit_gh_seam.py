@@ -94,6 +94,13 @@ class SeamPath(SeamCase):
                 "\\tools\\ghx.exe": "D:\\tools\\ghx.exe",
             },
         }
+        with (
+            mock.patch.object(gh, "_WINDOWS", True),
+            mock.patch.dict(os.environ, {"GHX_BIN": "\\tools\\ghx.exe"}),
+        ):
+            self.assertEqual(
+                gh._ghx_bin("\\\\host\\share\\w"), "\\\\host\\share\\tools\\ghx.exe"
+            )
         for windows, table in cases.items():
             cwd = "D:\\w" if windows else "/w"
             for given, want in table.items():
