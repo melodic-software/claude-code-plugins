@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/gh-reads-checks.sh lib/check-rollup.jq lib/fixtures/gh-reads-checks/*
+# test-scope: lib/gh-reads-checks.sh lib/check-rollup.jq lib/gh.sh lib/fixtures/gh-reads-checks/* lib/fixtures/gh-reads-checks/*/*
 
 set -uo pipefail
 
