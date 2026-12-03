@@ -3,7 +3,7 @@ set -uo pipefail
 
 usage() {
   cat <<'TXT'
-Bare-code gate for a drafted /planning:interview round: flags each ledger code or term first used with no name.
+Bare-code gate for a drafted /planning:interview round: flags each ledger id used with no name, and each term first used with none.
 
 Usage: bash check-round-codes.sh --ledger <interview-checklist.md> [--pacing round|single] [--cap <n>] <round.md>
   --ledger  the interview ledger the codes and terms are read from
@@ -16,8 +16,8 @@ Exit 0 no bare code and no structure failure; 1 at least one; 2 usage error, a m
 A person reading a round has none of the session's legend. A ledger id
 (Q14, C3, F2, S1) or a session-shorthand term shown with nothing beside it
 makes them ask what it means before they can answer. This gate reads the
-ledger for every code and term, then flags each one whose first use in a
-question block carries no name.
+ledger for every code and term, then flags each use of a ledger id, and the
+first use in a question block of a term, that carries no name.
 
   code            a ledger row id (`- Q<N> |`, `- C<N> |`, `- F<N> |`,
                   `- S<N> |`), a `Q<N>` that opens a question in the round,
@@ -33,10 +33,11 @@ question block carries no name.
                   connective such as `so` or `and` (`C3: scoped change`,
                   `question Q14, retry budget`, `lane (one builder
                   session)`), or sits in parentheses after words
-                  (`scoped change (C3)`). The `Q<N>` that opens a question
-                  line is named by that question, whether `:`, `.` or `)`
-                  follows it. `Checked against: C1, C3` is bare twice; each
-                  later use in the same block is not checked
+                  (`scoped change (C3)`). A question's own `Q<N>` is named
+                  by that question, anywhere in its block. `Checked against:
+                  C1, C3` is bare twice, and so is a later `your answers to
+                  Q3 and Q4`; a term's later uses in the same block are not
+                  checked
   scenario id     a scenario walk's `S<N>` qualified by its question
                   (`Q17.S1`) is not a ledger code and is skipped; a line
                   opened by a bare `S<N>:` whose `S<N>` is a sweep row is
@@ -46,7 +47,9 @@ Lines inside fenced code blocks are ignored, in the ledger and the round; a
 fence left open exits 2.
 
 Output (stdout, greppable): one `bare=<round line>:<code>` line per bare
-code, then a closing `codes=<n> bare=<n> status=<ok|fail>` line.
+code, then a closing `codes=<n> bare=<n> status=<ok|fail>` line. On exit 1,
+one `fix=<kind>: <what to change>` line follows per failure kind printed
+(`missing` and `preview` keyed with their sub-kind, as `missing:scope-check`).
 
 Structure checks run beside the bare-code check:
 
@@ -81,7 +84,7 @@ Structure checks run beside the bare-code check:
                   line naming an open/unknown fact on a recommended question
                   requires one (`missing=<line>:flips-if`)
   header          a header line shaped like a label (up to four words, then
-                  `:`) other than `Scope check:`, `Wayfind:`, `Open:`,
+                  `:`) other than `Scope check:`, `Open:`,
                   `Next round:` (`Next round (over the cap of N):` too),
                   `Later:` and `Term:` prints `extra=<line>:header`, so a
                   `Held:` or `Settled by evidence:` line fails
@@ -170,7 +173,28 @@ for f in "$ledger" "$round"; do
 done
 [[ "$ledger" != "$round" ]] || die "the round file and the ledger are the same file"
 
-LC_ALL=C awk '
+fix_hint() {
+  case "$1" in
+    bare) echo "give each listed code its name beside it (\`C3: scoped change\`)" ;;
+    missing:scope-check) echo "add the header's one \`Scope check:\` line as round.sh printed it" ;;
+    missing:single-scope-check) echo "keep one \`Scope check:\` line in the header and drop the rest" ;;
+    missing:recommendation) echo "give the question its one answer line (\`My recommendation:\`, \`Withheld:\` or \`No recommendation:\`)" ;;
+    missing:single-recommendation) echo "keep one answer line in the question and drop the rest" ;;
+    missing:answer-settles) echo "add the \`Your answer settles:\` line after \`No recommendation:\`" ;;
+    missing:flips-if) echo "add a \`Flips if:\` line naming the open fact its Context names" ;;
+    undefined) echo "define the term in that question's own Context, even when another question defines it" ;;
+    extra) echo "move the line out of the header, which holds only the round title, Scope check, Open, Next round, Later and Term lines (under single pacing, one restate line after the title too)" ;;
+    over-cap) echo "move the questions past the cap to the next round and name them on the \`Next round\` line" ;;
+    emphasis) echo "keep bold only on the title and answer lines; drop italics and strikethrough" ;;
+    preview:later) echo "drop that topic from \`Later:\`: it is another question of this round or open in the ledger" ;;
+    preview:overlap) echo "reword the line to this question's decision alone" ;;
+    basis) echo "cite a sourced fact for the deciding step (a file:line, URL, the user's words, a tool check with what it showed, or a sourced Context line); else research it or ask the question withheld" ;;
+    flips-if) echo "make the \`Flips if:\` line name a fact the user can confirm" ;;
+    *) echo "see --help" ;;
+  esac
+}
+
+out="$(LC_ALL=C awk '
   BEGIN {
     sw_n = split("a about after again all also am an and another any are as at be because been before being between both but by can could did do does doing done down each else every few for from get gets give given go goes going good got had has have having he her here hers him his how if in into is it its just keep keeps kept know known last less let like long made make makes may me more most much must my need needs never new next no none nor not now of off often on once one only or other our out over own per put same say says see seen set shall she should since so some still such take takes than that the their them then there these they thing things think this those through time to too two under until up us use used uses very want wants was way we well were what when where whether which while who why will with within without would yet you your", sw_a, " ")
     for (sw_i = 1; sw_i <= sw_n; sw_i++) stop[sw_a[sw_i]] = 1
@@ -249,7 +273,7 @@ LC_ALL=C awk '
   function grade(line, lno,    i, hay, c, pos, off, len, prev, next1, wordch) {
     for (i = 1; i <= n_codes; i++) {
       c = code[i]
-      if (c in used) continue
+      if (c in used || c == block_id) continue
       hay = fold[i] ? tolower(line) : line
       wordch = fold[i] ? "[A-Za-z0-9_-]" : "[A-Za-z0-9_]"
       off = 0
@@ -262,11 +286,13 @@ LC_ALL=C awk '
         off = pos + len - 1
         if (prev ~ wordch || next1 ~ wordch) continue
         if (prev == "." && substr(hay, 1, pos - 2) ~ /Q[0-9]+$/) continue
-        used[c] = 1
         if ((c ~ /^S[0-9]+$/ && substr(line, 1, pos - 1) ~ /^[^A-Za-z0-9]*$/ && substr(line, pos + len) ~ /^[`*_"]*:/) || !named(line, pos, len)) {
           bare++
           printf "bare=%d:%s\n", lno, substr(line, pos, length(c))
         }
+        # A ledger id is checked at every use; a shorthand term only at its first.
+        if (!fold[i]) continue
+        used[c] = 1
         break
       }
     }
@@ -690,7 +716,7 @@ LC_ALL=C awk '
     return line ~ /^[^ -~]*[ \t]*(\*\*|__)?(My recommendation|Withheld|Discovery|Strong answer|No recommendation)(\*\*|__)?:/
   }
   function header_ok(line) {
-    return line ~ /^[^ -~]*[ \t]*(\*\*|__)?(Scope check|Wayfind|Open|Next round( \([^)]*\))?|Later|Term)(\*\*|__)?:/
+    return line ~ /^[^ -~]*[ \t]*(\*\*|__)?(Scope check|Open|Next round( \([^)]*\))?|Later|Term)(\*\*|__)?:/
   }
   # A line shaped like a label: up to four words, the first capitalized, then `:`.
   function label_shaped(line) {
@@ -726,9 +752,6 @@ LC_ALL=C awk '
       delete seen_ctx_path
       n_ctx_paths = 0
       delete used
-      # The Q<N> that opens a question line is the handle of that question,
-      # named by the question itself whatever separator follows it.
-      used[c] = 1
       delete tused
       delete tctx
       in_ctx = 0
@@ -833,8 +856,17 @@ LC_ALL=C awk '
     printf "codes=%d bare=%d status=%s structure=%d\n", n_codes, bare, ((bare || missing) ? "fail" : "ok"), missing
     exit ((bare || missing) ? 1 : 0)
   }
-' ledger_file="$ledger" pacing="$pacing" cap="$cap" "$ledger" pass=1 "$round" pass=2 "$round"
+' ledger_file="$ledger" pacing="$pacing" cap="$cap" "$ledger" pass=1 "$round" pass=2 "$round")"
 status=$?
+[[ -z "$out" ]] || printf '%s\n' "$out"
+if [[ $status -eq 1 ]]; then
+  printf '%s\n' "$out" |
+    sed -n -E 's/^(bare|undefined|extra|over-cap|emphasis|basis|flips-if)=.*/\1/p; s/^missing=[0-9]+:([a-z-]+)$/missing:\1/p; s/^preview=[0-9]+:([a-z]+):.*/preview:\1/p' |
+    awk '!seen[$0]++' |
+    while IFS= read -r kind; do
+      printf 'fix=%s: %s\n' "$kind" "$(fix_hint "$kind")"
+    done
+fi
 case $status in
   0 | 1) exit "$status" ;;
   4) die "unterminated fenced block (every line after it is hidden; close the fence)" ;;
