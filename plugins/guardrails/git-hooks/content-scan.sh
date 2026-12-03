@@ -203,11 +203,6 @@ byte_count() {
   blob_len=${#b_packed[$1]}
 }
 
-ascii_text() {
-  local LC_ALL=C non_ascii=$'[!\x01-\x7f]'
-  [[ $1 != *$non_ascii* ]]
-}
-
 added_only() {
   LC_ALL=C awk -v ranges="$CHECKS_TMP/ranges" -v dir="$CHECKS_TMP/scan" '
     BEGIN { while ((got = (getline l < ranges)) > 0) { split(l, r, "\t"); k = ++n[r[1]]; s[r[1], k] = r[2] + 0; e[r[1], k] = r[3] + 0 } if (got < 0) exit 2 }
@@ -255,28 +250,6 @@ hpp_judge() {
       match($0, /^[0-9]+:/) { printf "%s\t1\t%s:%s: machine-specific path (%s)\n", tag, ENVIRON["HPP_FILE"], substr($0, 1, RLENGTH - 1), label }' >>"${sinks[$1]}"
 }
 
-# Windows caps a command line at 32,767 characters; awk gets the matched line numbers in one argument.
-# https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
-JOIN_MAX=32768
-hpp_sweep() {
-  local from=$1 to=$2 i t joined="" mid
-  if ((to - from == 1)); then
-    hpp_judge "${pool[from]}"
-    return
-  fi
-  for ((i = from; i < to && ${#joined} <= JOIN_MAX; i++)); do
-    t="${texts[pool[i]]}"
-    joined+="$t"
-    [[ "${t: -1}" == $'\n' ]] || joined+=$'\n'
-  done
-  if ((${#joined} <= JOIN_MAX)); then
-    hpp::scan_text "$joined" "$scan_root" >/dev/null && return
-  fi
-  mid=$(((from + to) / 2))
-  hpp_sweep "$from" "$mid"
-  hpp_sweep "$mid" "$to"
-}
-
 retyped_ranges() {
   local f p all="$CHECKS_TMP/retyped"
   : >"$all" || scan_failed .
@@ -300,8 +273,8 @@ content_scan() {
   labels=()
   keeps=()
   psizes=()
-  rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul"
-  mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" || scan_failed .
+  rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp"
+  mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp" || scan_failed .
   if [[ "$CHECKS_MODE" == worktree ]]; then
     while IFS= read -r -d '' f; do
       [[ -f "$f" && ! -L "$f" ]] || continue
@@ -457,18 +430,27 @@ content_scan() {
     secrets::scan_text "${texts[i]}" | secret_findings "${shown[i]}" "${order[i]}" >>"${sinks[i]}"
   done
 
-  pool=()
+  local n label
+  local -a judged=()
   for ((i = 0; i < scanned; i++)); do
     path_exempt "${names[i]}" && continue
     hpp::prefilter "${texts[i]}" "$scan_root"
-    [[ $HPP_GATE == clean ]] && continue
-    if ascii_text "${texts[i]}"; then
-      pool+=("$i")
-    else
-      hpp_judge "$i"
-    fi
+    case $HPP_GATE in
+      clean) ;;
+      scan)
+        printf '%s' "${texts[i]}" >"$CHECKS_TMP/hpp/$i" || scan_failed "${names[i]}"
+        judged+=("$i" "$PWD/${names[i]}")
+        ;;
+      *) hpp_judge "$i" ;;
+    esac
   done
-  ((${#pool[@]} == 0)) || hpp_sweep 0 "${#pool[@]}"
+  if ((${#judged[@]})); then
+    hpp::scan_files "$scan_root" "$CHECKS_TMP/hpp" "${judged[@]}" >"$CHECKS_TMP/hpp-rows" ||
+      printf 'guardrails: the machine-specific path scan exited %s\n' "$?" >>"$scan_error"
+    while IFS="$tab" read -r i n label; do
+      printf '%s\t1\t%s:%s: machine-specific path (%s)\n' "${order[i]}" "${shown[i]}" "$n" "$label" >>"${sinks[i]}"
+    done <"$CHECKS_TMP/hpp-rows"
+  fi
 
   {
     awk -F "$tab" '$2 != 1' "$out" | untag - | checks_filter_findings

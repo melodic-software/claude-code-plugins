@@ -1,5 +1,31 @@
 # Changelog: session-flow plugin
 
+## [11.0.0] - 2026-12-03
+
+### Added
+
+- `save_point.py amend` takes the `fill` keys `goal-new`, `trail-new`, `rules-new` and `preferences-new`, each adding its lines below the section's last line, so one new rule no longer needs a full `sections` rewrite of Current rules.
+- The `continue-in-background --cloud` launch report says that user-level settings with their hooks and permission rules, user-only plugins and MCP servers, and the user `~/.claude/CLAUDE.md` stay behind, while the repository's `CLAUDE.md`, its `.claude/settings.json` hooks and permission rules in a session with one repository, and server-managed settings apply.
+
+- Add opt-in `--relay` sibling handoff auto-launch to `/session-flow:handoff`, `save_point.py emit --relay`, and `save_point.py launch --relay`, writing `<handoff>.prompt.txt` and passing a one-line pointer prompt (`Read <prompt-file> and resume from that handoff.`) so interactive sibling sessions keep a TTY and stay under Windows `ENAMETOOLONG` limits (honored only from the user's own `/session-flow:handoff` invocation).
+
+### Changed
+
+- `validate` no longer warns on a GitHub reference paired with a terminal state (`closed`, `merged`, `reverted`), which does not go stale; a negated one ("not merged", "hasn't been merged") and live states such as "open" still warn.
+
+- **Breaking:** `observer_gate_refusals` now defaults to `0` so `observer_gate_check` records gate findings as `outcome: "observed"` (with `finding` and `category`) without emitting mid-turn `<tool_use_error>` refusals during normal tool execution. Set `observer_gate_refusals: 1` (or higher) to restore mid-turn blocking refusals.
+- Update `/session-flow:workflow` worker relay guidance (`continuation.md`) to bound delegated subagents with explicit `maxTurns` and `autoCompactWindow` frontmatter because `context-usage` zone lines reach only the main conversation.
+
+### Fixed
+
+- check score history with Glob and Read, not shell probes
+
+  trends runs chained cd, pwd -W and ls of the plugin data directory into
+  one Bash call, which the eval sandbox denies. Slug discovery now runs
+  `pwd -W 2>/dev/null || pwd` on its own, score files are found with Glob
+  or Read, and the ~/.claude/projects fallback applies only when other
+  project score files exist; lane files are loaded either way.
+
 ## [10.21.7] - 2026-12-03
 
 ### Changed
