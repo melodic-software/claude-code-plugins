@@ -1245,7 +1245,11 @@ export async function main({ env = process.env, github, actions, laneReads, veri
     const pathHolds = switches["merge.diff-check.path-holds"];
     const pinHold = switches["merge.pin-hold"];
     const rawVerifyAuthors = env.VERIFY_AUTHORS?.trim() || "lane-or-owner";
-    const verifyAuthors = VERIFY_AUTHORS.includes(rawVerifyAuthors) ? rawVerifyAuthors : "lane-or-owner";
+    const validVerifyAuthors = VERIFY_AUTHORS.includes(rawVerifyAuthors);
+    if (!validVerifyAuthors) {
+      console.log(`::warning::enable-auto-merge: unknown VERIFY_AUTHORS=${JSON.stringify(rawVerifyAuthors)}; falling back to lane-or-owner`);
+    }
+    const verifyAuthors = validVerifyAuthors ? rawVerifyAuthors : "lane-or-owner";
     const trustedSwitches = { pinHold, laneSourceHold: switches["merge.lane-source-hold"], verifyAuthors };
     const freezeOnComment = switches["merge.escalation-freeze-on-comment"];
     if (holdPaths === null && pathHolds === false) {

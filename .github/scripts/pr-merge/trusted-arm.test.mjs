@@ -24,7 +24,6 @@ const ENV = {
   KILL_SWITCH: "proceed",
   REPORT_ONLY: "false",
   LANES_BOT_LOGIN: "melodic-automation-lanes[bot]",
-  VERIFY_AUTHORS: "lane-or-owner",
   TRACKER_CONFIG: "/nonexistent/work-items.yaml",
   RESOLVED_CONFIG: join(HERE, "fixtures/enable-auto-merge-resolved.json"),
   TRUSTED_ACTORS: join(HERE, "fixtures/trusted-actors.json"),
