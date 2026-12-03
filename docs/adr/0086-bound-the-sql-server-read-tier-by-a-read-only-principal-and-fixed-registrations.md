@@ -627,3 +627,14 @@ Sources read on 2026-12-02:
 [DBCC SQLPERF](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-sqlperf-transact-sql),
 [sys.server_triggers](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-server-triggers-transact-sql),
 [Metadata visibility configuration](https://learn.microsoft.com/en-us/sql/relational-databases/security/metadata-visibility-configuration).
+
+## Amendment J (2026-12-03): parity with the server this plugin replaces
+
+Amends amendments B and D. By owner direction, a config must be able to reproduce today's server
+exactly, so these rules follow it.
+
+- **Certificate trust follows the host, not `local`.** `trustServerCertificate: true` is allowed
+  when the environment's server is a loopback host (amendment B's test), with or without
+  `local: true`, so a loopback tunnel keeps today's setting; a non-loopback host and `encrypt:
+  strict` still refuse it. `local: true` alone still allows `read.validate: false`, `encrypt:
+  optional` and `--no-approval` writes.

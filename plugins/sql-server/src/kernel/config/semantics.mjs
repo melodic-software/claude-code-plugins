@@ -52,8 +52,8 @@ export function validateSemantics(config) {
       else if (!compileAllowList(entry.databases)(entry.defaultDatabase)) errors.push(`${at}/defaultDatabase: matches no item of databases`);
     }
 
-    if (connection.trustServerCertificate === true && !local) {
-      errors.push(`${at}/connection/trustServerCertificate: true is allowed only with local true`);
+    if (connection.trustServerCertificate === true && !isLoopback(entry.server)) {
+      errors.push(`${at}/connection/trustServerCertificate: true is allowed only on a loopback host`);
     }
     if (connection.trustServerCertificate === true && connection.encrypt === 'strict') {
       errors.push(`${at}/connection/trustServerCertificate: true is ignored under encrypt strict, so it is refused there`);

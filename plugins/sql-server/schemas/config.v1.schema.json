@@ -141,7 +141,7 @@
           "enum": ["strict", "mandatory", "optional"]
         },
         "trustServerCertificate": {
-          "description": "true accepts the server's certificate without checking it. Allowed only on an environment with local true, and not with encrypt strict.",
+          "description": "true accepts the server's certificate without checking it. Allowed only when the environment's server is a loopback host (localhost, 127.0.0.0/8 or ::1, such as a tunnel's local end), with or without local true, and not with encrypt strict.",
           "type": "boolean"
         },
         "hostNameInCertificate": {
@@ -236,7 +236,7 @@
         },
         "readMode": { "$ref": "#/$defs/readMode" },
         "local": {
-          "description": "true declares the database is on this machine. Allowed only on a loopback host with expect set. It is what allows read.validate false, connection.trustServerCertificate and connection.encrypt optional.",
+          "description": "true declares the database is on this machine. Allowed only on a loopback host with expect set. It is what allows read.validate false, connection.encrypt optional and writes from a --no-approval registration.",
           "type": "boolean"
         },
         "read": { "$ref": "#/$defs/read" },

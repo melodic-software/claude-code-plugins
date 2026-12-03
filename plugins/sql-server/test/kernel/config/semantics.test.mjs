@@ -13,8 +13,8 @@ const config = (alpha, defaults) => ({
 });
 
 const REFUSED = [
-  ['trustServerCertificate without local true', config({ connection: { trustServerCertificate: true } }),
-    '/environments/alpha/connection/trustServerCertificate: true is allowed only with local true'],
+  ['trustServerCertificate on a non-loopback host', config({ connection: { trustServerCertificate: true } }),
+    '/environments/alpha/connection/trustServerCertificate: true is allowed only on a loopback host'],
   ['read.validate false without local true', config({ read: { validate: false } }),
     '/environments/alpha/read/validate: false is allowed only with local true'],
   ['read.validate false from defaults without local true', config({}, { read: { validate: false } }),
@@ -46,8 +46,16 @@ const REFUSED = [
     '/environments/alpha/connection/trustServerCertificate: true is ignored under encrypt strict, so it is refused there'],
   ['CFG6 encrypt optional without local true', config({ connection: { encrypt: 'optional' } }),
     '/environments/alpha/connection/encrypt: optional sends the login without TLS, so it is allowed only with local true'],
-  ['CFG6 trustServerCertificate from defaults without local true', config({}, { connection: { trustServerCertificate: true } }),
-    '/environments/alpha/connection/trustServerCertificate: true is allowed only with local true'],
+  ['CFG6 trustServerCertificate from defaults on a non-loopback host', config({}, { connection: { trustServerCertificate: true } }),
+    '/environments/alpha/connection/trustServerCertificate: true is allowed only on a loopback host'],
+  ['encrypt strict with trustServerCertificate on a loopback host without local true',
+    config({ server: '127.0.0.1', connection: { encrypt: 'strict', trustServerCertificate: true } }),
+    '/environments/alpha/connection/trustServerCertificate: true is ignored under encrypt strict, so it is refused there'],
+  ['encrypt optional on a loopback host still needs local true, even with trustServerCertificate allowed there',
+    config({ server: 'localhost', connection: { encrypt: 'optional', trustServerCertificate: true } }),
+    '/environments/alpha/connection/encrypt: optional sends the login without TLS, so it is allowed only with local true'],
+  ['read.validate false on a loopback host still needs local true', config({ server: '127.0.0.1', read: { validate: false } }),
+    '/environments/alpha/read/validate: false is allowed only with local true'],
   ['CFG6 maxGrantPercent 0', config({ limits: { maxGrantPercent: 0 } }), '/environments/alpha/limits/maxGrantPercent: must be above 0'],
   ['CFG6 impersonated-reader without a reader', config({ readMode: 'impersonated-reader' }),
     '/environments/alpha/read/reader: impersonated-reader requires the reader user'],
@@ -75,22 +83,28 @@ const ACCEPTED = [
   ['CFG6 maxGrantPercent 100 and maxDop 1', config({ limits: { maxGrantPercent: 100, maxDop: 1 } })],
 ];
 
-describe('S82 certificate trust only on a loopback host with local true', () => {
+describe('S82 certificate trust only on a loopback host, local true or not', () => {
   const trust = (server, extra = {}) => config({ server, connection: { trustServerCertificate: true }, ...extra });
   const local = { local: true, expect: EXPECT };
+  const notLoopback = ['/environments/alpha/connection/trustServerCertificate: true is allowed only on a loopback host'];
   const cases = [
     ['localhost', local, []],
     ['127.0.0.1', local, []],
     ['127.255.255.254', local, []],
     ['::1', local, []],
-    ['db.example.test', {}, ['/environments/alpha/connection/trustServerCertificate: true is allowed only with local true']],
-    ['db.example.test', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
-    ['10.0.0.5', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
-    ['::2', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
-    ['127.256.0.1', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
-    ['localhost.example', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
-    ['127.0.0.1.example', local, ['/environments/alpha/local: true is allowed only on a loopback host']],
-    ['127.0.0.1', {}, ['/environments/alpha/connection/trustServerCertificate: true is allowed only with local true']],
+    ['localhost', {}, []],
+    ['127.0.0.1', {}, []],
+    ['127.9.9.9\\SQLEXPRESS', {}, []],
+    ['::1', {}, []],
+    ['db.example.test', {}, notLoopback],
+    ['10.0.0.5', {}, notLoopback],
+    ['localhost.example', {}, notLoopback],
+    ['127.0.0.1.example', {}, notLoopback],
+    ...['db.example.test', '10.0.0.5', '::2', '127.256.0.1', 'localhost.example', '127.0.0.1.example'].map((server) => [
+      server,
+      local,
+      [...notLoopback, '/environments/alpha/local: true is allowed only on a loopback host'],
+    ]),
   ];
   for (const [server, extra, expected] of cases) {
     it(`S82 ${server}${extra.local ? ' with local true' : ''}: ${expected.length === 0 ? 'accepted' : expected[0].split(':')[0]}`, () => {
