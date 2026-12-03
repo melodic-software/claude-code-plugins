@@ -27,14 +27,12 @@ describe('isolation between environments in one process', () => {
     assert.deepEqual(h.identity.calls, [alpha.auth, beta.auth, beta.write.auth]);
   });
 
-  it("S91 (2) with alpha's connect hung, its credentials hung and its pool full, every beta call finishes before alpha's budget", async () => {
+  it("S91 (2) with alpha's connect hung and its pool full, every beta call finishes before alpha's budget", async () => {
     const h = harness({ driver: { connectHang: (attempt, target) => target.server.startsWith('alpha') } });
     const alpha = bind('alpha', { connection: { poolMax: 1 }, limits: { requestTimeoutMs: 1_000, wallClockMs: 1_000, lockTimeoutMs: 100 } });
     const beta = bind('beta', { limits: { requestTimeoutMs: 1_000, wallClockMs: 1_000, lockTimeoutMs: 100 } });
     const hungConnect = track(h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]));
     const queued = track(h.session(alpha).run('app', [{ sql: 'SELECT 2 AS n' }]));
-    const hungIdentity = harness({ identity: { hang: true } });
-    void hungIdentity;
     await flush();
     const betaCalls = [1, 2, 3].map((n) => track(h.session(beta).run('app', [{ sql: `SELECT ${n} AS n` }])));
     await flush();
@@ -141,15 +139,15 @@ describe('connection caps', () => {
   it('S92 opens per pool stay at poolMax, an unused environment opens nothing, idle connections close, and a waiter past the cap is busy', async () => {
     const h = harness({ driver: { answer: (sql, { batch }) => (batch ? undefined : 'hang') } });
     const alpha = bind('alpha', { connection: { poolMax: 2, idleTimeoutMs: 5_000 }, limits: { requestTimeoutMs: 1_000, wallClockMs: 1_000, lockTimeoutMs: 100 } });
-    const unused = bind('gamma');
-    void unused;
+    h.session(bind('gamma'));
     const calls = [1, 2, 3, 4].map((n) => track(h.session(alpha).run('app', [{ sql: `SELECT ${n} AS n` }])));
     await flush();
     assert.equal(h.driver.state.maxOpen, 2);
     h.clock.advance(1_000);
     await flush();
     assert.deepEqual(calls.map((call) => call.error?.code), ['timeout', 'timeout', 'busy', 'busy']);
-    assert.ok(opens(h.driver).every(({ target }) => target.server.startsWith('alpha')), 'gamma opened nothing');
+    assert.ok(opens(h.driver).every(({ target }) => target.server.startsWith('alpha')), 'gamma, a session never called, opened nothing');
+    assert.deepEqual(Object.keys(h.registry.stats().pools), [poolOf('alpha', READER)]);
     const idle = harness();
     await idle.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
     assert.equal(idle.driver.state.open, 1);

@@ -80,13 +80,13 @@ describe('the session lease', () => {
     const h = harness({ driver: { answer: (sql, { batch }) => (batch && /WAITFOR/.test(sql) ? 'hang' : undefined) } });
     const controller = new AbortController();
     const lease = await h.session(bind('alpha')).lease('app', { signal: controller.signal });
-    const running = track(lease.request('WAITFOR DELAY \'00:10\';'));
+    const running = assert.rejects(lease.request('WAITFOR DELAY \'00:10\';'), { kind: 'cancel', code: 'ECANCEL' });
     await flush();
     controller.abort();
     await flush();
     assert.ok(h.driver.log.some((entry) => entry.event === 'cancel'));
     assert.deepEqual(closed(h.driver), [1]);
-    void running;
+    await running;
   });
 
   for (const how of ['the signal', 'abort()']) {
