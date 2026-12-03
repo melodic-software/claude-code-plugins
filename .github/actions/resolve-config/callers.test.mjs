@@ -1375,6 +1375,8 @@ test("work-resolve-issue.yml: at most 3 resolve-issue runs at once, the rest que
   for (const [name, option, runs] of [["agent-ready", AGENT_READY_OPTION, true], ["another option", 86380002, false]]) {
     const event = {
       ...AGENT_READY_FIELD,
+      "github.event.issue.pull_request": null,
+      "github.event.issue.state": "open",
       "github.event.issue_field_value.option.id": option,
       "github.event.sender.type": "User",
       "github.event.sender.id": 1,
@@ -1407,17 +1409,22 @@ test("work-resolve-issue.yml: a Work status field write to agent-ready from a pe
   const { on, jobs, concurrency } = workflow("work-resolve-issue.yml");
   assert.deepEqual(on.issues.types, ["field_added"]);
   const group = concurrency.group.replace(/^work-resolve-issue-\$\{\{ github\.event\.issue\.number \}\}-/, "");
-  const field = (fieldId, optionId, type, id) => ({
+  const field = (fieldId, optionId, type, id, extra = {}) => ({
+    "github.event.issue.pull_request": null,
+    "github.event.issue.state": "open",
     "github.event.issue_field.id": fieldId,
     "github.event.issue_field_value.option.id": optionId,
     "github.event.sender.type": type,
     "github.event.sender.id": id,
     "vars.AUTOMATION_LANES_APP_SENDER_ID": String(LANES_APP_ID),
+    ...extra,
   });
   const fieldId = ISSUE_STATUS["field-id"];
   const cases = [
     ["a person's agent-ready field", field(fieldId, AGENT_READY_OPTION, "User", 1), true, true],
     ["the lanes App's agent-ready field", field(fieldId, AGENT_READY_OPTION, "Bot", LANES_APP_ID), true, true],
+    ["a closed issue", field(fieldId, AGENT_READY_OPTION, "User", 1, { "github.event.issue.state": "closed" }), false, true],
+    ["a pull request", field(fieldId, AGENT_READY_OPTION, "User", 1, { "github.event.issue.pull_request": { url: "x" } }), false, true],
     ["another Bot's agent-ready field", field(fieldId, AGENT_READY_OPTION, "Bot", 41898282), false, true],
     ["another option", field(fieldId, 86380002, "User", 1), false, false],
     ["another field", field(1, AGENT_READY_OPTION, "User", 1), false, false],

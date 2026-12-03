@@ -188,7 +188,13 @@ export function comment(result, { base, head, runId, runUrl }) {
 export function main(argv = process.argv.slice(2)) {
   let values;
   try {
-    ({ values } = parseArgs({ args: argv, options: Object.fromEntries(["before", "after", "base", "head", "run-id", "run-url", "out"].map((k) => [k, { type: "string" }])) }));
+    ({ values } = parseArgs({
+      args: argv,
+      options: {
+        ...Object.fromEntries(["before", "after", "base", "head", "run-id", "run-url", "out"].map((k) => [k, { type: "string" }])),
+        advisory: { type: "boolean", default: false },
+      },
+    }));
   } catch (error) {
     console.error(`compare-verdict: ${error.message}`);
     return 2;
@@ -208,6 +214,10 @@ export function main(argv = process.argv.slice(2)) {
   const result = judge({ before: arms.before.results, after: arms.after.results, beforeValidity: arms.before.validity, afterValidity: arms.after.validity });
   writeFileSync(values.out, comment(result, { base: values.base, head: values.head, runId: values["run-id"], runUrl: values["run-url"] }));
   console.log(`compare-verdict: ${result.verdict} cases=${result.cases.length} blind=${result.blind} cost=${result.cost.toFixed(2)}`);
+  if (result.verdict !== "PASS" && values.advisory) {
+    console.log(`::warning title=Compare Verdict (advisory)::${verdictLine(result)}`);
+    return 0;
+  }
   return result.verdict === "PASS" ? 0 : 1;
 }
 

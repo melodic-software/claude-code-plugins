@@ -107,7 +107,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(inputs.matrix) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 197
+    timeout-minutes: 69
     cache-mode: read
     permissions:
       contents: read
@@ -293,7 +293,7 @@ jobs:
           DATA: ${{ github.workspace }}/pr-review-main-data
           SRC: ${{ runner.temp }}/pr-review-main-src
           MAX_DIFF_BYTES: "300000"
-          MAX_CHUNKS: "75"
+          MAX_CHUNKS: "17"
           # One Read returns at most 25,000 tokens by default: https://code.claude.com/docs/en/tools-reference#large-files
           PART_BYTES: "15000"
           PART_LINES: "1000"
@@ -564,7 +564,8 @@ jobs:
           # The later chunks' step limit: one leg and a minute for each round
           # of CHUNK_PARALLELISM legs, and 3 minutes to install the CLI.
           rounds=$(((CHUNKS - 1 + CHUNK_PARALLELISM - 1) / CHUNK_PARALLELISM))
-          { echo "started-at=$(date +%s)"; echo "loop-minutes=$((3 + rounds * (LEG_MINUTES + 1)))"; } >>"$GITHUB_OUTPUT"
+          loop_minutes=$((3 + rounds * (LEG_MINUTES + 1)))
+          { echo "started-at=$(date +%s)"; echo "loop-minutes=$loop_minutes"; } >>"$GITHUB_OUTPUT"
           printf '%s\n' '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"enum":["CRITICAL","IMPORTANT","SUGGESTION"]},"path":{"type":"string"},"line":{"type":"integer","minimum":0},"title":{"type":"string"},"body":{"type":"string"}},"required":["severity","path","line","title","body"],"additionalProperties":false}},"summary":{"type":"string"}},"required":["findings","summary"],"additionalProperties":false}' >"$SCHEMA_FILE"
 
       - name: Review chunk 1
