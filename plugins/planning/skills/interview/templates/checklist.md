@@ -1,6 +1,6 @@
 # /planning:interview Checklist
 
-Copy the `Planning version:` line, `## Steps`, `## Constraint ledger` and `## Open-question register` into `<memory_dir>/<topic-slug>/interview-checklist.md` (default `.work/`; the topic's memory slice). Tick each step as it completes; a resuming session reads the unticked boxes to know where to continue.
+`round.sh init` creates `<memory_dir>/<topic-slug>/interview-checklist.md` (default `.work/`; the topic's memory slice) from this template: the `Planning version:` line, the `## Owner session` line, `## Steps`, `## Constraint ledger` and `## Open-question register`; never copy them by hand. Tick each step as it completes; a resuming session reads the unticked boxes to know where to continue.
 
 Every other section is added when its first entry is written, never as an empty heading, under the heading and in the line shape below; the rules for each are in `context/loop.md` unless named otherwise:
 

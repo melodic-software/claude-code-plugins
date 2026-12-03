@@ -96,7 +96,7 @@ class TestValidSamples(unittest.TestCase):
 
 
 class TestOptionCounts(unittest.TestCase):
-    """question-shape.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
+    """lane-shared.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
     stored bounds state one option count per format: stored adds Something else, and on a multi
     question None of these."""
 

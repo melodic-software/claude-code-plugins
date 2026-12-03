@@ -7167,9 +7167,29 @@ class TestInit(LedgerCase):
             timeout=60,
             env={**os.environ, "ROUND_LOCK_TIMEOUT": "1"},
         )
-        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
-        self.assertIn(".lock", p.stdout + p.stderr)
+        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+        self.assertIn(".lock", p.stderr)
+        self.assertNotIn("owner=", p.stdout)
         self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_an_unreadable_ledger_exits_2_not_as_another_owner(self):
+        self.ledger.mkdir()
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertNotIn("owner=", out)
+
+    def test_a_filesystem_without_hard_links_still_creates_the_ledger_once(self):
+        from unittest import mock
+
+        import round as r
+
+        with mock.patch.object(r.os, "link", side_effect=PermissionError("no links")):
+            self.assertTrue(r.create_whole(self.ledger, "# Interview ledger\n"))
+            self.assertFalse(r.create_whole(self.ledger, "# other\n"))
+        self.assertEqual(self.text(), "# Interview ledger\n")
+        self.assertEqual(
+            [p.name for p in self.tmp.iterdir()], ["interview-checklist.md"]
+        )
 
     def test_another_session_is_refused_and_the_file_is_unchanged(self):
         self.init("s-one")
@@ -7208,6 +7228,8 @@ class TestInit(LedgerCase):
             self.rows(), ["- Q1 | open | round 1 | Which store? | topic:: store"]
         )
         self.assertTrue(self.text().endswith(self.TAIL))
+        lines = self.text().splitlines()
+        self.assertEqual(lines[:3], ["# Interview ledger", "", "## Owner session"])
 
     def test_two_racing_inits_leave_one_owner(self):
         procs = [

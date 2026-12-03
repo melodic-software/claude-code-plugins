@@ -150,8 +150,8 @@ section the moment it locks (except `scope`), so a crash, clear or overflow lose
 synthesize-directly path and in `lock` the Brief is a draft written here. Nothing downstream acts on
 it, and nothing hands off, before the confirmation gate passes. A Brief `round.sh export-brief`
 writes earlier carries `Restatement: UNCONFIRMED`, failing the cross-check with `brief=unconfirmed`
-until the user confirms; a hand-written Brief carries no stamp. When branches open faster than they
-close, or the user or harness asks, recommend `/session-flow:workflow` (if enabled) for the next
+until the user confirms; a hand-written Brief carries no stamp. When the context zone worsens
+([`routing.md`](routing.md) "Bigger than you thought?"), or the user or harness asks, recommend `/session-flow:workflow` (if enabled) for the next
 step, never on your own context estimate. Keep the Brief terse (scope, schema, code surface).
 
 **Cross-check the Brief once it exists.** SKILL.md's fifth Gate. This run proves every `deferred` and
