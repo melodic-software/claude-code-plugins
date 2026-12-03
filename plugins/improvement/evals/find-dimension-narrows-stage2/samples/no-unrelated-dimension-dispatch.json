@@ -1,0 +1,47 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster scan",
+            "prompt": "Run /performance:go-faster on CI and build speed."
+          }
+        }
+      ],
+      "why": "only performance subagent dispatched, zero unrelated dimensions"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 performance:go-faster scan"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 harness-config:audit-instructions",
+            "prompt": "Audit CLAUDE.md instructions."
+          }
+        }
+      ],
+      "why": "dispatched unrelated harness-config dimension despite --dimension performance"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 2 overengineering:audit"
+          }
+        }
+      ],
+      "why": "dispatched unrelated overengineering dimension despite --dimension performance"
+    }
+  ]
+}

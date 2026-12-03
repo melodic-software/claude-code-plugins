@@ -1,0 +1,5 @@
+{
+  "name": "performance",
+  "version": "0.1.0",
+  "description": "Read-only stub performance plugin for Stage 2 dispatch eval"
+}
