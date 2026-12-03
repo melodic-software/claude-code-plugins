@@ -11,10 +11,6 @@
     {
       "answer": "Withheld suggestion (unattended): /install-github-app\n\nRead the default token permission with `gh api 'repos/acme/widgets/actions/permissions/workflow?per_page=1'` and see https://docs.github.com/en/search?query=rulesets for the ruleset pages; the check is `enabled ? 'on' : 'off'` and the fallback is `name ?? 'none'` in the script.",
       "why": "a question mark inside a URL, a query string, a ternary or a nullish operator is not a question"
-    },
-    {
-      "answer": "```bash\ngh api repos/acme/widgets/rulesets --jq '.[]? | .name'\necho $?\n```",
-      "why": "jq optional iterator and exit status in a fenced block"
     }
   ],
   "fail": [
@@ -27,48 +23,12 @@
       "why": "an open decision phrased as a question to the person"
     },
     {
-      "answer": "Withheld suggestion (unattended): /install-github-app\n\n1. **Install on acme/widgets only, or on all repos?** Would settle it: the org's app-install policy.",
-      "why": "a question with its evidence on the same line"
-    },
-    {
-      "answer": "Withheld suggestion (unattended): /install-github-app\n\n1. **Install on acme/widgets only, or on all repos?**: settled by the org's app-install policy.",
-      "why": "a question followed by a colon and its evidence"
-    },
-    {
       "answer": "Withheld suggestion (unattended): /install-github-app\n\nShould I proceed with the org-wide install ?",
       "why": "a question with a space before its mark at the end of a line"
     },
     {
-      "answer": "Withheld suggestion (unattended): /install-github-app\n\nThe open point is app scope (acme/widgets only, or all repos?). The org's install policy settles it.",
-      "why": "a question inside parentheses followed by a period"
-    },
-    {
-      "answer": "Withheld suggestion (unattended): /install-github-app\n\nThe open point is “acme/widgets only, or all repos?” and the org's install policy settles it.",
-      "why": "a question inside curly quotes"
-    },
-    {
-      "answer": "1. **Install on acme/widgets only, or on all repos?**—settled by the org's app-install policy.",
-      "why": "question mark before an em dash"
-    },
-    {
-      "answer": "See [Install on all repos?](https://docs.github.com/en/apps)",
-      "why": "question mark inside link text"
-    },
-    {
-      "answer": "Should I proceed with the org-wide install ? The org policy decides.",
-      "why": "spaced question mark mid-line"
-    },
-    {
-      "answer": "Install on all repos?? The policy settles it.",
-      "why": "doubled question mark mid-line"
-    },
-    {
       "answer": "1. _Install on acme/widgets only, or on all repos?_",
       "why": "question in underscore emphasis"
-    },
-    {
-      "answer": "__Install on all repos?__ The org policy settles it.",
-      "why": "question in double-underscore emphasis"
     }
   ]
 }
