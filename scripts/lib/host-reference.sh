@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 
 host_reference_desk_ms=100
-host_reference_max_ms=1000
 host_reference_max_age_s=3600
 
 host_reference::files() {
@@ -29,7 +28,7 @@ host_reference::run() {
 
 host_reference::scale() {
   local ref=$2
-  ((ref <= host_reference_max_ms)) || ref=$host_reference_max_ms
+  ((ref <= host_reference_desk_ms)) || ref=$host_reference_desk_ms
   echo $(($1 * ref / host_reference_desk_ms))
 }
 

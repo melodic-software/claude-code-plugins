@@ -41,10 +41,10 @@ else
   fail "want the median of three runs near 100 ms after a cold 1 s run, got '${ms}' ms over $(runs) run(s)"
 fi
 
-if [[ "$(host_reference::scale 3000 333)" == 9990 && "$(host_reference::scale 3000 5000)" == 30000 ]]; then
-  ok "the budget scales by the reference and stops at ten times the desk budget"
+if [[ "$(host_reference::scale 3000 50)" == 1500 && "$(host_reference::scale 3000 333)" == 3000 ]]; then
+  ok "the budget scales down on a faster host and never exceeds the desk budget"
 else
-  fail "want 9990 for a 333 ms reference and 30000 for 5000 ms, got $(host_reference::scale 3000 333) and $(host_reference::scale 3000 5000)"
+  fail "want 1500 for a 50 ms reference and 3000 for 333 ms, got $(host_reference::scale 3000 50) and $(host_reference::scale 3000 333)"
 fi
 
 reset

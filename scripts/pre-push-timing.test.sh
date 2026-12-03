@@ -42,7 +42,7 @@ push_line() { printf 'refs/heads/topic %s refs/heads/topic %s\n' "$(git -C "$f" 
 hook_once() { (cd "$f" && push_line | bash scripts/pre-push-branch-checks.sh origin >/dev/null 2>"${1:-/dev/null}"); }
 
 measure() {
-  local r t0 t1 t2 hooks=() refs=() ref budget
+  local r t0 t1 t2 hooks=() refs=() ref
   if [[ "${1:-warm}" == warm ]]; then
     hook_once
     reference || return 2
@@ -57,9 +57,7 @@ measure() {
     refs+=($((t2 - t1)))
   done
   ref="$(median "${refs[@]}")"
-  budget="$(host_reference::scale "$BUDGET_DESK_MS" "$ref")"
-  ((budget <= BUDGET_DESK_MS)) || budget=$BUDGET_DESK_MS
-  printf '%s %s %s\n' "$(median "${hooks[@]}")" "$ref" "$budget"
+  printf '%s %s %s\n' "$(median "${hooks[@]}")" "$ref" "$(host_reference::scale "$BUDGET_DESK_MS" "$ref")"
 }
 
 here="${HOSTNAME:-}/${OSTYPE:-}"
