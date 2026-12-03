@@ -801,7 +801,11 @@ const STRUCTURAL_KEYWORDS = new Set([
   "'''",
   "...",
 ]);
-const isStructuralKeyword = (text) => {
+const isCommentOnly = (text) => /^(?:\/\/|#)/.test(text) || /^(?:\s*\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/)+$/.test(text);
+const lineKind = (text) => {
+  if (isCommentOnly(text)) {
+    return "comment";
+  }
   const stripped = text
     .replace(/(^|[\s;{})])\/\/.*$/, "$1")
     .replace(/(?:^|\s)#(?:\s.*)?$/, "")
@@ -809,7 +813,10 @@ const isStructuralKeyword = (text) => {
     .replace(/\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/$/, "")
     .replace(/^(?:[{}]\s*)+/, "")
     .replace(/[\s{}:;]+$/, "");
-  return stripped === "" || /^[{}()[\],;]+$/.test(stripped) || STRUCTURAL_KEYWORDS.has(stripped);
+  if (stripped === "" || /^[{}()[\],;]+$/.test(stripped) || STRUCTURAL_KEYWORDS.has(stripped)) {
+    return "structural";
+  }
+  return "code";
 };
 
 function scanPatch(patch, [first, last]) {
@@ -817,6 +824,7 @@ function scanPatch(patch, [first, last]) {
   let touched = false;
   const removedLong = [];
   const removedAny = [];
+  const removedComment = [];
   const addedOutside = new Set();
   for (const line of String(patch).split("\n")) {
     const hunk = /^@@ -(\d+)/.exec(line);
@@ -826,11 +834,16 @@ function scanPatch(patch, [first, last]) {
       if (old >= first && old <= last) {
         touched = true;
         const text = line.slice(1).trim();
-        if (isCodeLine(text) && !isStructuralKeyword(text)) {
-          if (text.length >= 8) {
-            removedLong.push(text);
-          } else {
-            removedAny.push(text);
+        if (isCodeLine(text)) {
+          const kind = lineKind(text);
+          if (kind === "code") {
+            if (text.length >= 8) {
+              removedLong.push(text);
+            } else {
+              removedAny.push(text);
+            }
+          } else if (kind === "comment") {
+            removedComment.push(text);
           }
         }
       }
@@ -846,7 +859,8 @@ function scanPatch(patch, [first, last]) {
       old += 1;
     }
   }
-  return { touched, removed: removedLong.length > 0 ? removedLong : removedAny, addedOutside };
+  const removed = removedLong.length > 0 ? removedLong : removedAny.length > 0 ? removedAny : removedComment;
+  return { touched, removed, addedOutside };
 }
 
 export const patchTouches = (patch, range) => scanPatch(patch, range).touched;
