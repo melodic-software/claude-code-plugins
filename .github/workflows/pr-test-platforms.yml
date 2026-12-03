@@ -126,11 +126,17 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
+          rc=0
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            scripts/check-git-hook-time-budget.sh --base "origin/$BASE_REF"
+            scripts/check-git-hook-time-budget.sh --base "origin/$BASE_REF" || rc=$?
           else
-            scripts/check-git-hook-time-budget.sh --force
+            scripts/check-git-hook-time-budget.sh --force || rc=$?
           fi
+          if [ "$rc" -eq 1 ]; then
+            echo "::warning title=Git hooks over budget on Windows::see the FAIL lines above; this job reports until #20945 makes it required"
+            exit 0
+          fi
+          exit "$rc"
 
       - name: Log the API budget at the end
         if: always()
