@@ -348,8 +348,9 @@ meaning.
   are declarative; the server never loads code a config names.
 - **An optional last-known-good cache**, off by default, used only after a fetch fails softly. On
   Windows its directory and file carry a protected DACL granting only the current user's SID and
-  SYSTEM, verified on every read, and the cache is refused if broader. On POSIX the file is mode
-  0600.
+  SYSTEM. The file is verified on every read and the directory once per server process, and the
+  cache is refused if either is broader. On POSIX the file is mode 0600, and the directory is
+  checked on every read.
 - **Setup applies config through `apply_config`.** It carries the approval flag on every
   registration, so each change waits on the client's permission prompt and is refused in `dontAsk`
   mode. A host whose prompt handler approves every request approves config changes too; amendment

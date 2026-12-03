@@ -576,9 +576,10 @@ and explicit entries removed and an access list granting only the current user a
 each file gets the same list of its own; any directory or file another principal owns (an
 elevated server's new files belong to Administrators) is given to the current user and checked
 again. Every write goes to a temporary file in that directory and is then renamed over the old
-one, so two writers leave one whole file. Every read checks the protection again (on Windows:
+one, so two writers leave one whole file. Every read checks the file's protection again (on Windows:
 protected, no inherited entry, only allow entries for the current user and SYSTEM, owned by the
-current user), and a file that fails the check, is torn or cannot be read counts as a miss, never
+current user). The directory is checked on every read on POSIX and once per server process on
+Windows. A file that fails the check, is torn or cannot be read counts as a miss, never
 as an error that shows its content.
 
 Residual risks: another process running as the same user, and an administrator, can read the
