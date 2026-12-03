@@ -82,11 +82,11 @@ export function verifyState(combined, number) {
   const status = statuses.find((entry) => entry?.context === "pr-verify");
   return String(status?.description ?? "").startsWith(`#${number}: `) ? String(status.state) : "";
 }
-/** ci-status's hold line for pull request `number` at `head` from the head's combined status, or null once its pr-verify state is success. */
+/** ci-status's hold line for pull request `number` at `head` from the head's combined status, or null when pr-verify passed or has not judged this head yet. */
 export function verifyHold(combined, number, head) {
   const state = verifyState(combined, number);
-  if (state === "success") return null;
-  return state === "" ? verifyMissingLine(number, head) : verifyNotPassedLine(number, head, state);
+  if (state === "" || state === "success") return null;
+  return verifyNotPassedLine(number, head, state);
 }
 
 const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
