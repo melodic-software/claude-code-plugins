@@ -2,6 +2,8 @@
 set -uo pipefail
 
 [[ "${CLAUDE_PLUGIN_OPTION_SESSION_END_RELEASE_CLAIMS_ENABLED:-true}" == "true" ]] || exit 0
+WARM_ONLY=0
+[[ "${1:-}" == --warm-roots ]] && WARM_ONLY=1
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
 SCRIPTS="$HOOK_DIR/../scripts"
@@ -183,11 +185,13 @@ roots_cache_store() {
   ((${#expired[@]} == 0)) || rm -f -- "${expired[@]}" 2>/dev/null || :
 }
 
+((WARM_ONLY)) && [[ -z "$ROOTS_CACHE" ]] && exit 0
 if ! roots_cache_load; then
   worktree_root_collect_all 2>/dev/null
   ROOTS=(${WORKTREE_ROOT_ALL[@]+"${WORKTREE_ROOT_ALL[@]}"})
   roots_cache_store
 fi
+((WARM_ONLY)) && exit 0
 option_root="${CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT:-}"
 # shellcheck disable=SC2016  # the unexpanded placeholder is matched literally
 [[ "$option_root" == *'${user_config'* ]] && option_root=""
