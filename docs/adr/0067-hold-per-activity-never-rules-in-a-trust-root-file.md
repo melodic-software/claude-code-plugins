@@ -1,6 +1,6 @@
 # Hold per-activity never-rules in a trust-root file
 
-- Status: accepted
+- Status: superseded by [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md)
 - Date: 2026-10-12
 
 ## Context

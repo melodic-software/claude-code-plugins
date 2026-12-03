@@ -1,6 +1,6 @@
 # Run each pipeline activity as a model job and a scripted report job
 
-- Status: accepted
+- Status: superseded by [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md)
 - Date: 2026-10-04
 - Amended by [ADR 0069](0069-trust-the-default-branch-tip-for-a-conflicting-pr.md): point 1, for
   callers that pass `trusted-base: default-tip`

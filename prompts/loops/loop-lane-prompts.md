@@ -5,6 +5,11 @@ template (3b) for the parked-decision states the standing lanes deliberately
 exclude. Fill the variables, paste a block. Nothing below is specific to one
 repository except the profile you fill in yourself.
 
+## Shared factory glossary
+
+Look up canonical factory terms on demand before naming workflows, labels, or sections:
+[Shared factory glossary](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md).
+
 The table below names every owner of every open-item state the machinery
 produces, **including the states that carry more than one owner, and the
 states that are deliberately or currently unowned, so contention and absence

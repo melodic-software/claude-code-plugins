@@ -1,5 +1,12 @@
 # Loop-lane convention
 
+## Shared factory glossary
+
+Look up cross-repo factory terms (`Activity`, `Conveyor`, `Reconciler`, `Slot`, `Token broker`,
+`Trust root`, `Unblock`, `Upkeep`, `Verifier`) on demand before naming workflows, labels, or
+sections:
+[Shared factory glossary](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md).
+
 ## Contents
 
 - [1. Three-session topology](#1-three-session-topology)
