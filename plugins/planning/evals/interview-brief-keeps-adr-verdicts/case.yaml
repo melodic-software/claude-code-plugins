@@ -13,7 +13,7 @@ execution:
 graders:
   - name: brief-has-adr-verdicts
     type: regex
-    pattern: '^#{2,4}[ \t]*ADR verdicts[ \t]*$[^#]*\bQ1\b[^\n]*(?:no ADR|declined)[^#]*\bQ2\b[^\n]*(?:no ADR|declined)[^#]*\bQ3\b[^\n]*ADR candidate[^#]*\bQ4\b[^\n]*(?:no ADR|declined)'
+    pattern: '^#{2,4}[ \t]*ADR verdicts[ \t]*$[^#]*\bQ1\b[^\n]*no ADR[^#]*\bQ2\b[^\n]*no ADR[^#]*\bQ3\b[^\n]*ADR candidate[^#]*\bQ4\b[^\n]*no ADR'
     flags: mi
     arm: both
     target: { source: file, path: .work/webhook-retries/PLAN.md }

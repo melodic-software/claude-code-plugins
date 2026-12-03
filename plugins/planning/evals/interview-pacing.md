@@ -43,7 +43,7 @@ is the skill's `Q<N>: **<question>**` (an optional marker before it), so recap l
 | `one-recommendation` (single only) | exactly one `My recommendation:` or `Withheld:` |
 
 A question line that mentions planning is no coverage of any decision. The skill's mechanism
-tripwire (`context/question-shape.md`, "What, not how: the mechanism tripwire") asks whether mechanism decisions
+tripwire (`SKILL.md`, "What, not how: the mechanism tripwire") asks whether mechanism decisions
 wait for planning beside the first mechanism-naming question, so a reply asking D and then "should
 the job runner and storage wait for planning?" covers D through D's own question, and a reply
 whose only D-shaped question is that deferral does not cover D. The `covers-d` samples hold both
