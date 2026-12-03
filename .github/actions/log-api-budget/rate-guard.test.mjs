@@ -1017,7 +1017,7 @@ test("work-resolve-issue's, intake-triage's and pr-refine's waits after the mode
   assert.deepEqual([...read.matchAll(/Number\(WAIT_SECONDS\) : 0, ([0-9]+)\) \* 1000/g)].map((match) => Number(match[1])), [most, most], "stage-scanner and leak-scan cap their waits at it");
   assert.match(read, /core\.setOutput\('wait-left', String\(Math\.floor\(waitLeft \/ 1000\)\)\)/, "stage-scanner passes remaining wait budget to leak-scan");
   assert.match(read, /WAIT_SECONDS: \$\{\{ steps\.stage-scanner\.outputs\.wait-left != '' && steps\.stage-scanner\.outputs\.wait-left \|\| 0 \}\}/, "leak-scan consumes only stage-scanner's leftover budget");
-  for (const [, grown, base] of read.matchAll(/timeout-minutes: \$\{\{ (?:needs\.run\.outputs\.go == 'true' && )?inputs\.rate-limit-wait-seconds > 0 && ([0-9]+) \|\| ([0-9]+) \}\}/g)) {
+  for (const [, grown, base] of read.matchAll(/timeout-minutes: \$\{\{ inputs\.rate-limit-wait-seconds > 0 && ([0-9]+) \|\| ([0-9]+) \}\}/g)) {
     assert.ok((Number(grown) - Number(base)) * 60 >= most, "the scan job's raised timeouts hold the shared wait");
   }
   assert.equal([...read.matchAll(/inputs\.rate-limit-wait-seconds > 0 &&/g)].length, 3, "the scan job, stage-scanner and leak-scan steps");

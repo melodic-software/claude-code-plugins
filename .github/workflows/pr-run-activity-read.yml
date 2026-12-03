@@ -2278,10 +2278,10 @@ jobs:
       - name: Stage the upload scanner
         id: stage-scanner
         continue-on-error: true
-        timeout-minutes: ${{ needs.run.outputs.go == 'true' && inputs.rate-limit-wait-seconds > 0 && 22 || 2 }}
+        timeout-minutes: ${{ inputs.rate-limit-wait-seconds > 0 && 22 || 2 }}
         uses: actions/github-script@v9
         env:
-          WAIT_SECONDS: ${{ needs.run.outputs.go == 'true' && inputs.rate-limit-wait-seconds || 0 }}
+          WAIT_SECONDS: ${{ inputs.rate-limit-wait-seconds }}
           CALLS_FILE: ${{ runner.temp }}/scan-stage-calls
         with:
           retries: 2
@@ -2377,10 +2377,11 @@ jobs:
             };
             // A gate read that fails with an HttpError is sent again, up to
             // GATE_READ_TRIES sends in all, each after the reset or
-            // retry-after its answer names, else one minute, when the waits,
-            // summed, fit WAIT_SECONDS (at most rate-guard.mjs's
+            // retry-after its answer names, else one minute, when the waits
+            // fit WAIT_SECONDS (the remainder of stage-scanner's shared
+            // rate-limit-wait-seconds budget, capped at rate-guard.mjs's
             // WAIT_BUDGET_SECONDS.workResolveIssue, which rate-guard.test.mjs
-            // pins this cap to, inside the step's timeout): the model's
+            // pins this cap to, inside the scan job's timeout): the model's
             // output is finished, and failing here drops it. The step itself
             // waits, so no lane restart can come before the reset.
             const GATE_READ_TRIES = 3;

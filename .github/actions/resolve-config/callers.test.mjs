@@ -3880,7 +3880,7 @@ test("pr-run-activity-read.yml: stage-scanner waits out a rate-limited read with
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { createRequire } = await import("node:module");
   const step = scanSteps().find((s) => s.id === "stage-scanner");
-  assert.equal(step.env.WAIT_SECONDS, "${{ needs.run.outputs.go == 'true' && inputs.rate-limit-wait-seconds || 0 }}");
+  assert.equal(step.env.WAIT_SECONDS, "${{ inputs.rate-limit-wait-seconds }}");
   const run = async (env, answers) => {
     const notices = [];
     const branches = [];
