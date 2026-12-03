@@ -55,7 +55,8 @@ const RUNS = [
 const LATER = RUNS[1];
 const LEG_MINUTES = 15;
 const PARALLELISM = Number(/^ {2}CHUNK_PARALLELISM: "(\d+)"$/m.exec(legText)?.[1]);
-const loopMinutes = (chunks) => 3 + Math.ceil((chunks - 1) / PARALLELISM) * (LEG_MINUTES + 1);
+const LOOP_CAP = 30;
+const loopMinutes = (chunks) => Math.min(LOOP_CAP, 3 + Math.ceil((chunks - 1) / PARALLELISM) * (LEG_MINUTES + 1));
 
 test("each leg reviews chunk 1, then every later chunk eight at once in one step, and stops at a handoff or a failure", () => {
   assert.equal(MAX_CHUNKS, 75);
@@ -93,9 +94,9 @@ test("each leg reviews chunk 1, then every later chunk eight at once in one step
   assert.equal(input(step(RUNS[0].transcript), "job-id"), "${{ inputs.job-id }}-${{ matrix.lane }}");
   assert.equal(input(step(LATER.transcript), "execution-file"), "${{ steps.review-chunks.outputs.transcript-file }}");
   assert.equal(input(step(LATER.transcript), "job-id"), "${{ inputs.job-id }}-${{ matrix.lane }}-chunks");
-  assert.equal(loopMinutes(MAX_CHUNKS), 163);
+  assert.equal(loopMinutes(MAX_CHUNKS), LOOP_CAP);
   const timeout = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(legWf.job("review"))[1]);
-  assert.ok(timeout >= 22 + loopMinutes(MAX_CHUNKS) + 5 && timeout < 360, `leg ${timeout}`);
+  assert.ok(timeout >= 22 + loopMinutes(MAX_CHUNKS) + 3 && timeout <= 60, `leg ${timeout}`);
   const prompts = step("Write the prompt and schema");
   assert.match(prompts, /printf '%s\\n' "\$prompt" >"\$PROMPT_STEM-\$k\.md"/);
   assert.equal(input(prompts, "PROMPT_STEM"), "${{ runner.temp }}/pr-review-main-prompts/prompt");
@@ -130,9 +131,9 @@ test("the prompt step writes a prompt for each of 75 chunks and the later chunks
   assert.equal(most.status, 0);
   assert.equal(most.written, 75);
   assert.ok(most.last.includes("These parts are chunk 75 of 75"));
-  assert.match(most.outputs, /^loop-minutes=163$/m);
+  assert.match(most.outputs, /^loop-minutes=30$/m);
   assert.match(promptsFor(9).outputs, /^loop-minutes=19$/m);
-  assert.match(promptsFor(10).outputs, /^loop-minutes=35$/m);
+  assert.match(promptsFor(10).outputs, /^loop-minutes=30$/m);
   assert.notEqual(promptsFor(100).status, 0);
 });
 

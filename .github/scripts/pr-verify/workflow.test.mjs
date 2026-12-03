@@ -813,7 +813,8 @@ const chain = (build) => RUN_IDS.map(build).join(" || ");
 const LATER_IF = "steps.credential.outputs.present == 'true' && fromJSON(steps.diff.outputs.chunks || '0') >= 2 && steps.judge.outcome == 'success' && steps.judge.outputs.handoff != 'true' && steps.chunk-fail.outputs.fail != 'true'";
 const PARALLELISM = Number(input(step("Write the prompt and schema"), "CHUNK_PARALLELISM")?.replaceAll('"', ""));
 const LEG_MINUTES = 15;
-const loopMinutes = (chunks) => 3 + Math.ceil((chunks - 1) / PARALLELISM) * (LEG_MINUTES + 1);
+const LOOP_CAP = 30;
+const loopMinutes = (chunks) => Math.min(LOOP_CAP, 3 + Math.ceil((chunks - 1) / PARALLELISM) * (LEG_MINUTES + 1));
 const chunkOneLists = (block, job) => {
   assert.deepEqual(list(block, "EXECUTION_FILES"), ["${{ steps.judge.outputs.execution-file }}"], job);
   assert.deepEqual(list(block, "LOG_FILES"), ["${{ steps.judge.outputs.log-file }}"], job);
@@ -904,10 +905,10 @@ test("every job judges chunk 1, then every later chunk eight at once in one step
     assert.equal(input(step("Write the prompt and schema", job), "LEG_MINUTES"), `"${LEG_MINUTES}"`, job);
     assert.equal(input(later, "leg-timeout-minutes"), `"${LEG_MINUTES}"`, job);
     assert.equal([...jobText(job).matchAll(/^ {8}timeout-minutes: 22$/gm)].length, 2, job);
-    assert.equal(loopMinutes(CEILING), 163);
+    assert.equal(loopMinutes(CEILING), LOOP_CAP);
     const total = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobText(job))[1]);
-    assert.equal(total, 22 + loopMinutes(CEILING) + 22 + 15, job);
-    assert.ok(total < 360, job);
+    assert.equal(total, 60, job);
+    assert.ok(total >= 22 + loopMinutes(CEILING) + 8 && total <= 60, job);
   }
 });
 
@@ -1002,7 +1003,7 @@ test("the prompt step gives each chunk its own parts and budget, a lone chunk no
   assert.ok(many.prompt(75).includes(`  - \`${many.cwd}/data/diff/chunk-75/part-001.patch\`\n`));
   assert.ok(!many.prompt(75).includes("chunk-1/part"));
   assert.match(many.prompt(75), /under 1333 characters/);
-  assert.match(many.outputs(), /^loop-minutes=163$/m);
+  assert.match(many.outputs(), /^loop-minutes=30$/m);
   assert.match(write(9, Array.from({ length: 9 }, () => 1)).outputs(), /^loop-minutes=19$/m);
   assert.notEqual(write(100, [1]).status, 0);
   const one = write(1, [1]);

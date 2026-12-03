@@ -24,6 +24,7 @@ jobs:
                || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
           || (github.event_name == 'issues'
               && github.event.issue_field.id == 48484079
+              && (github.event.action == 'field_removed' || github.event.issue_field_value.option.id == 84879216)
               && github.event.sender.type == 'User'))
     runs-on: ubuntu-24.04
     timeout-minutes: 9
