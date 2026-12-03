@@ -483,7 +483,7 @@ comes from these rows. A hook over or near its budget follows the "Over or near 
 
 | Budget | Value | Basis |
 | --- | --- | --- |
-| In-session formatter (`PostToolUse`, per matching edit) | 1 s median per fire | judgment from the measured spread; revisit after the rollout's per-batch measurements |
+| In-session formatter (`PostToolUse`, per matching edit) | 1 s median per fire | judgment from the measured spread; revisit after per-edit measurements on a Windows host |
 | Commit (`pre-commit` set) | 3 s for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | a course instructor's 3 s guidance ([ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md)); measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). Over it, the pre-PR check or CI |
 | Push (`pre-push`) | 3 s for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` ([ADR 0072, 2026-11-24 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-a-changelog-fragment-entry-in-pre-push)) | the same guidance; `pre-push-content` measured 0.17 s on a 28-file push. Over it, the order in that addendum |
 

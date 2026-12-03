@@ -258,7 +258,10 @@ as `Edit(//**/*.py)`; eol-normalizer runs from one `PostToolUse` row on exactly
   now a `Read`, `Grep`, `Glob` or `Bash` call, or an edit of another file type, starts no
   formatter process, and a matching edit starts at most one per plugin.
 - **Same file set for one edit.** The `//**/` anchor matches the file at any path on any drive,
-  as the scripts' own path filters do. `if` cannot name `MultiEdit`, so the five per-type
+  as the scripts' own path filters do. In a hook `if`, an `Edit(...)` rule matches only Edit calls
+  and a `Write(...)` rule only Write calls, each at absolute paths outside the working directory
+  under the root-anchored recursive glob (probe on Claude Code 2.1.285, Windows, recorded in
+  [the guardrails README](../../plugins/guardrails/README.md)), hence two handlers per extension. `if` cannot name `MultiEdit`, so the five per-type
   formatters no longer see it; eol-normalizer's matcher still does.
 - **Cost accepted.** The Context's probe found a per-edit formatter broke 2 to 3 of 5 batched
   edits to one partly formatted file, because a rewrite landed between sibling edits. That risk

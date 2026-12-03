@@ -6,23 +6,25 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// The path filter each formatter script applies with jq; eol-normalizer takes every path.
-const FILE_SETS = {
-  'bash-format': /\.(sh|bash)$/,
-  'go-format': /\.go$/,
-  'javascript-format': /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|json|jsonc)$/,
-  'markdown-format': /\.(md|mdc)$/,
-  'python-format': /\.pyi?$/,
-  'eol-normalizer': /^/,
-}
-const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
-
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..')
 const rows = (plugin) => JSON.parse(readFileSync(join(repo, 'plugins', plugin, 'hooks', 'hooks.json'), 'utf8')).hooks
 
+// The file set is the path filter each script applies with jq, read from the script itself so the
+// rows cannot drift from it; a script without one (eol-normalizer) takes every path.
+function fileSet(plugin) {
+  const script = readFileSync(join(repo, 'plugins', plugin, 'hooks', `${plugin}.sh`), 'utf8')
+  const m = /\| select\(test\("((?:[^"\\]|\\.)*)"\)\)' <<<"\$INPUT"/.exec(script)
+  return m ? new RegExp(JSON.parse(`"${m[1]}"`)) : /^/
+}
+const PLUGINS = ['bash-format', 'go-format', 'javascript-format', 'markdown-format', 'python-format', 'eol-normalizer']
+const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
+
 // Claude Code evaluates matcher and `if` before it starts a handler, so a handler whose matcher or
-// `if` fails costs no process. Only the `if` shape `<Tool>(//**/*.<ext>)` is modeled; any other
-// shape fails the test so the model cannot silently drift from the rows.
+// `if` fails costs no process. This is a model of that evaluation, not Claude Code itself: an `if`
+// `Edit(...)` rule matches only Edit calls and `Write(...)` only Write calls, and the `//` anchored
+// recursive glob matches absolute paths outside the working directory (the probe recorded in
+// plugins/guardrails/README.md, Claude Code 2.1.285 on Windows). Only the shape
+// `<Tool>(//**/*.<ext>)` is modeled; any other shape fails the test.
 const IF_SHAPE = /^(Edit|Write)\(\/\/\*\*\/\*(\.[A-Za-z0-9]+)\)$/
 function startsFor(plugin, call) {
   let n = 0
@@ -57,7 +59,13 @@ const CALLS = [
     ])),
 ]
 
-for (const plugin of Object.keys(FILE_SETS)) {
+test('each per-type script exposes the jq path filter the file set is read from', () => {
+  for (const plugin of PLUGINS.filter((p) => p !== 'eol-normalizer')) {
+    assert.notEqual(fileSet(plugin).source, '^', `${plugin}: no jq path filter found`)
+  }
+})
+
+for (const plugin of PLUGINS) {
   test(`${plugin}: no PostToolBatch row remains`, () => {
     assert.equal(rows(plugin).PostToolBatch, undefined)
   })
@@ -65,7 +73,7 @@ for (const plugin of Object.keys(FILE_SETS)) {
   test(`${plugin}: starts one process for a Write or Edit of a file in its set and none otherwise`, () => {
     for (const call of CALLS) {
       const path = call.tool_input.file_path
-      const want = WRITE_TOOLS.has(call.tool_name) && typeof path === 'string' && FILE_SETS[plugin].test(path) ? 1 : 0
+      const want = WRITE_TOOLS.has(call.tool_name) && typeof path === 'string' && fileSet(plugin).test(path) ? 1 : 0
       assert.equal(startsFor(plugin, call), want, `${call.tool_name} ${path ?? JSON.stringify(call.tool_input)}`)
     }
   })
