@@ -37,7 +37,7 @@ import {
   spoken,
 } from "../pr-unblock/gate-source.mjs";
 import { isProtectedPath } from "../pr-unblock/thread-scope.mjs";
-import { branchActivity, changedPaths, LANES_APP_LOGIN as DEFAULT_BOT, laneChangeIn, OUTSIDE_ACTOR_LABEL as OUTSIDE_ACTOR, readHoldSwitches, readStatuses, REVIEW_LANES } from "./merge-holds.mjs";
+import { branchActivity, changedPaths, DIFF, diffCovers, diffFiles, LANES_APP_LOGIN as DEFAULT_BOT, laneChangeIn, OUTSIDE_ACTOR_LABEL as OUTSIDE_ACTOR, readHoldSwitches, readStatuses, REVIEW_LANES, wholeCommits } from "./merge-holds.mjs";
 import { REFUSAL_MARKER, refusalReasons } from "./enable-auto-merge.mjs";
 import { escapeCommand, pythonVerify, READER_HOLDS, rotated, verifyHold } from "./verifier.mjs";
 
@@ -749,11 +749,34 @@ export function holdsSince(timeline, lifted) {
 }
 
 async function compareCommits(github, repo, from, to) {
-  const compare = await github("GET", `/repos/${repo}/compare/${from}...${to}`);
+  const path = `/repos/${repo}/compare/${from}...${to}`;
+  const compare = await wholeCommits((nextPath) => github("GET", nextPath), path, await github("GET", path));
   const commits = compare?.commits;
   return Array.isArray(commits) && commits.length === compare.total_commits && commits.every((commit) => SHA.test(String(commit?.sha)))
     ? { commits, files: Array.isArray(compare.files) ? compare.files : [] }
     : null;
+}
+
+async function commitFiles(github, repo, sha) {
+  const first = (await github("GET", `/repos/${repo}/commits/${sha}`))?.files;
+  if (!Array.isArray(first)) {
+    return null;
+  }
+  if (first.length < COMPARE_FILES) {
+    return first;
+  }
+  const all = [];
+  for (let page = 1; page <= FILES_CAP / 100; page += 1) {
+    const batch = (await github("GET", `/repos/${repo}/commits/${sha}?per_page=100&page=${page}`))?.files;
+    if (!Array.isArray(batch)) {
+      return null;
+    }
+    all.push(...batch);
+    if (batch.length < 100) {
+      return all;
+    }
+  }
+  return null;
 }
 
 export function patchTouches(patch, [first, last]) {
@@ -798,14 +821,26 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
   }
   const changed = new Set();
   for (const { sha } of fixes) {
-    const files = (await github("GET", `/repos/${repo}/commits/${sha}`))?.files;
-    if (!Array.isArray(files) || files.length >= COMPARE_FILES) {
+    const files = await commitFiles(github, repo, sha);
+    if (files === null) {
       return `the files of ${sha} did not read whole`;
     }
     for (const file of files) {
       changed.add(file?.filename);
     }
   }
+  let diff;
+  const patchOf = async (filename) => {
+    const listed = since.files.find((file) => file?.filename === filename)?.patch;
+    if (typeof listed === "string" || since.files.length < COMPARE_FILES) {
+      return listed;
+    }
+    if (diff === undefined) {
+      const parsed = diffFiles(await github("GET", `/repos/${repo}/compare/${held}...${head}`, undefined, { Accept: DIFF }));
+      diff = parsed !== null && diffCovers(since, parsed) ? parsed : null;
+    }
+    return diff?.find((file) => file?.filename === filename)?.patch;
+  };
   for (const { lane } of holds) {
     const findings = threads.filter((thread) => thread.lane === lane && thread.commit === held && thread.severity.includes("CRITICAL"));
     if (findings.length === 0) {
@@ -815,12 +850,11 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     if (unchanged !== undefined) {
       return `${unchanged.path}, which holds a CRITICAL finding at ${held}, is unchanged since then`;
     }
-    const untouched = findings.find((thread) => {
-      const patch = since.files.find((file) => file?.filename === thread.path)?.patch;
-      return thread.lines === null || typeof patch !== "string" || !patchTouches(patch, thread.lines);
-    });
-    if (untouched !== undefined) {
-      return `the lines of ${untouched.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
+    for (const thread of findings) {
+      const patch = await patchOf(thread.path);
+      if (thread.lines === null || typeof patch !== "string" || !patchTouches(patch, thread.lines)) {
+        return `the lines of ${thread.path} that hold a CRITICAL finding at ${held} are unchanged since then`;
+      }
     }
   }
   return null;
