@@ -944,8 +944,8 @@ test("a verify run none of whose first-attempt jobs started is never re-run or r
   }
 });
 
-// The jobs API may list a job with no steps or one cut short before its judge step:
-// https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
+// A listed job's `steps` is optional (https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run),
+// and a job cut short before its judge step lists none either; neither shows the judge step started.
 test("a verify run with a final job listing and unknown steps is held and carried", async () => {
   const cut = [{ name: "Check the trigger", status: "completed", conclusion: "cancelled" }];
   const midCut = [
