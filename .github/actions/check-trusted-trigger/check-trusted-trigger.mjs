@@ -422,6 +422,7 @@ async function verifyDispatcher({
         runId: found,
         runAttempt: String(upstream.run_attempt),
         sleep,
+        reconcilerWorkflow,
         refuse: "untrusted-actor",
       });
     }
@@ -465,7 +466,7 @@ function checkDispatchedRerunner({ ids }, deniedIds, own) {
   }
 }
 
-async function verifyRecordedRerun({ github, repository, event, list, deniedIds, recorders, runId, runAttempt, sleep, refuse = "untrusted-rerunner" }) {
+async function verifyRecordedRerun({ github, repository, event, list, deniedIds, recorders, runId, runAttempt, sleep, reconcilerWorkflow = "", refuse = "untrusted-rerunner" }) {
   const defaultBranch = event.repository?.default_branch;
   const attempt = Number(runAttempt);
   const usable = RUN_ATTEMPT.test(runAttempt) ? recorders.filter((recorder) => recorder.workflow !== "" && recorder.attempts(attempt)) : [];
@@ -526,10 +527,16 @@ async function verifyRecordedRerun({ github, repository, event, list, deniedIds,
       SHA.test(run.head_sha ?? "") &&
       Number.isInteger(run.run_attempt) &&
       run.run_attempt >= 1 &&
-      (run.run_attempt === 1 || isListedHuman(run.triggering_actor)) &&
       started <= ownStarted &&
       (recorder.fromRecord ? started <= recorded && ownStarted <= recorded + WINDOW_MS : ownStarted <= started + WINDOW_MS);
     if (!trusted) {
+      return false;
+    }
+    if (
+      run.run_attempt !== 1 &&
+      !isListedHuman(run.triggering_actor) &&
+      !(await reconcilerRecordVouches({ github, repository, defaultBranch, list, deniedIds, reconcilerWorkflow, runId: run.id, runAttempt: run.run_attempt, sleep }))
+    ) {
       return false;
     }
     await requireOnDefaultBranch(github, repository, defaultBranch, run.head_sha, refuse);
@@ -569,7 +576,7 @@ async function verifyRecordedRerun({ github, repository, event, list, deniedIds,
   throw new Stop(refuse);
 }
 
-export async function reconcilerRecordVouches({ github, repository, defaultBranch, list, deniedIds, reconcilerWorkflow, runId, sleep = defaultSleep }) {
+export async function reconcilerRecordVouches({ github, repository, defaultBranch, list, deniedIds, reconcilerWorkflow, runId, runAttempt = RERUN_ATTEMPT, sleep = defaultSleep }) {
   if (reconcilerWorkflow === "") {
     return false;
   }
@@ -582,7 +589,7 @@ export async function reconcilerRecordVouches({ github, repository, defaultBranc
       deniedIds,
       recorders: [reconcilerRecorder(reconcilerWorkflow)],
       runId: String(runId),
-      runAttempt: String(RERUN_ATTEMPT),
+      runAttempt: String(runAttempt),
       sleep,
     });
     return true;
@@ -789,12 +796,13 @@ export async function evaluateTrigger({
         runId: String(upstream.id),
         runAttempt: String(upstream.run_attempt),
         sleep,
+        reconcilerWorkflow,
         refuse: "untrusted-actor",
       });
     }
     if (reconcilerWorkflow !== "" && String(triggeringActor).toLowerCase() === "github-actions[bot]") {
       const reconciler = [reconcilerRecorder(reconcilerWorkflow)];
-      await verifyRecordedRerun({ github, repository, event, list, deniedIds, recorders: reconciler, runId, runAttempt, sleep });
+      await verifyRecordedRerun({ github, repository, event, list, deniedIds, recorders: reconciler, runId, runAttempt, sleep, reconcilerWorkflow });
     } else {
       await checkRerunner({ github, repository, runId, runAttempt, pool: ids, deniedIds });
     }

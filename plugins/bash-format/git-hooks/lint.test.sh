@@ -169,6 +169,25 @@ expect "partly staged over 2,000 lines: the index call carries the flag" "-x -f 
   "$(grep -- ' -$' "$WORK/sc.log.argv")"
 
 new_repo
+mkdir -p "$REPO/lib"
+{
+  printf '%s\n' "$SHEBANG"
+  for i in {1..2000}; do printf 'echo %s\n' "$i"; done
+} >"$REPO/lib/big.sh"
+printf '%s\necho helper\n' "$SHEBANG" >"$REPO/lib/small.sh"
+git -C "$REPO" add lib
+git -C "$REPO" commit -q -m lib --no-verify
+printf '%s\n# shellcheck source=lib/big.sh\nsource "$(dirname "$0")/lib/big.sh"\n' "$SHEBANG" >"$REPO/uses-big.sh"
+printf '%s\n. ./big.sh\n' "$SHEBANG" >"$REPO/lib/dot-big.sh"
+printf '%s\n# shellcheck source=lib/small.sh\nsource "$(dirname "$0")/lib/small.sh"\n' "$SHEBANG" >"$REPO/uses-small.sh"
+git -C "$REPO" add uses-big.sh lib/dot-big.sh uses-small.sh
+expect "a short script whose sources take it over 2,000 lines is linted without dataflow analysis" "0||lib/dot-big.sh
+uses-big.sh" "$(sc_stub "$REPO")|$(sort "$WORK/sc.log.dfa-off")"
+expect "a short script with a short source keeps dataflow analysis and is still linted" "lib/dot-big.sh
+uses-big.sh
+uses-small.sh" "$(grep -vx -- -- "$WORK/sc.log" | sort)"
+
+new_repo
 mkdir -p "$REPO/x" "$REPO/y"
 {
   printf '%s\n' "$SHEBANG"

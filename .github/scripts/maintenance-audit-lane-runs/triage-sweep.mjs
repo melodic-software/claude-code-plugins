@@ -155,13 +155,17 @@ const HELD = /^held: /;
 const EXIT_LINE = /^Process completed with exit code \d+\.$/;
 export const VOIDED_STEP = "Report the voided verdict";
 export const voidedVerdict = (jobs) => Boolean(applyJob(jobs ?? [])?.steps?.some((s) => s?.name === VOIDED_STEP && s.conclusion === "success"));
+const LEG_BROKER = /^Intake Triage(?: Subscription| Fallback)? \/ Check Broker$/;
+const BUDGET_HOLD_STEP = /^Stop on a low GITHUB_TOKEN budget(?: until .*)?$/;
+export const budgetHeld = (jobs) =>
+  (jobs ?? []).some((j) => LEG_BROKER.test(String(j.name ?? "")) && j.steps?.some((s) => BUDGET_HOLD_STEP.test(String(s?.name ?? "")) && s.conclusion === "success"));
 const checkRunPath = (job) => {
   const id = /\/check-runs\/([0-9]+)$/.exec(String(job?.check_run_url ?? ""))?.[1];
   return id ? `/check-runs/${id}/annotations?per_page=100` : null;
 };
 export async function classifyRun(jobs, annotations) {
   if (!reachedIntake(jobs)) return "-";
-  if (voidedVerdict(jobs)) return "~";
+  if (voidedVerdict(jobs) || budgetHeld(jobs)) return "~";
   const apply = applyJob(jobs);
   if (apply?.conclusion === "skipped") {
     const reusable = jobs.find((j) => INTAKE_APPLY_JOB.test(String(j.name ?? "")) && j.conclusion === "success");

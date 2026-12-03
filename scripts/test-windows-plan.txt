@@ -40,15 +40,15 @@ test-windows-lib plugins/code-tidying/skills/remove-comments/scripts/detect.test
 test-windows-lib plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1 plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.test.sh
 test-windows-lib plugins/kindle-dedrm/skills/manage/tests plugins/kindle-dedrm/*.Tests.ps1
 test-windows-lib plugins/sql-server plugins/sql-server/*.test.mjs
-test-windows-worktree plugins/source-control/scripts/worktree-claim.test.sh
-test-windows-worktree plugins/source-control/scripts/lib/worktree-facts.test.sh
-test-windows-worktree plugins/source-control/scripts/worktree-root-scan.test.sh
 test-windows-worktree plugins/source-control/scripts/worktree-reap.test.sh plugins/source-control/scripts/worktree-reap.test.sh plugins/source-control/scripts/worktree-reap-hold.test.sh
-test-windows-worktree plugins/source-control/scripts/worktree-include.test.sh
 test-windows-worktree plugins/source-control/scripts/landed-work.test.sh
-test-windows-worktree plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh
-test-windows-worktree plugins/playbooks/skills/repo-sweep/scripts/state.test.sh
-test-windows-worktree plugins/planning/shared/tests/test_server.py plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session plugins/source-control/scripts/worktree-claim.test.sh
+test-windows-session plugins/source-control/scripts/lib/worktree-facts.test.sh
+test-windows-session plugins/source-control/scripts/worktree-root-scan.test.sh
+test-windows-session plugins/source-control/scripts/worktree-include.test.sh
+test-windows-session plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh
+test-windows-session plugins/playbooks/skills/repo-sweep/scripts/state.test.sh
+test-windows-session plugins/planning/shared/tests/test_server.py plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
 test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-build.test.sh
 test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-caches.test.sh
 test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-prune.test.sh

@@ -25,13 +25,6 @@ marketplace already ships and adds no mechanism of its own: the section catalog 
 [`reference/sections.md`](reference/sections.md) is its content, read before `plan` reports or
 `apply` writes anything.
 
-## Invocation mode
-
-`disable-model-invocation: false`, the fleet default. No exception class in the invocation-mode
-rubric fits: this is not a `setup` skill, not maintainer-only, and not a manual-timing workflow,
-since the person decides every write at the gate below rather than the timing of an unattended
-mutation.
-
 ## Actions
 
 | Action | What it does |
@@ -100,8 +93,8 @@ Migrate owns the instruction-file layout of a hub that already tracks instructio
 for the shim and the content split rather than writing either by hand. Migrate plans only from
 files git tracks, so on a new hub, where neither file is tracked yet, it has nothing to act on:
 there this skill writes `CLAUDE.md` as the single line `@AGENTS.md` itself, as one of the changes
-it shows. Record-decision owns the decision-record convention and asks for a shape
-when none exists; write the hub's record only when that convention resolves inside the hub. When it
+it shows. `/architecture:adr` (if enabled) owns the decision-record convention and asks for a
+shape when none exists; write the hub's record only when that convention resolves inside the hub. When it
 lives in another repository, or none resolves and the person does not choose the hub, the record's
 text goes under "Proposed, not written".
 

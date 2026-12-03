@@ -73,7 +73,7 @@ test("a dispatched run writes the validity bash ran and verdict lines and the no
   const summarize = step("Summarize the results");
   assert.match(summarize, /DISPATCHED: \$\{\{ inputs\.event-name == 'workflow_dispatch' \}\}\n/);
   assert.match(summarize, /RUNS: \$\{\{ inputs\.runs \}\}\n/);
-  assert.match(summarize, /if \[ "\$DISPATCHED" = true \]; then\n\s+validity=\$\(python3 \.base\/plugins\/evals\/skills\/plugin-eval\/scripts\/run-validity\.py "\$results" --runs "\$RUNS" --scaffolded\) \|\| true\n/);
+  assert.match(summarize, /if \[ "\$DISPATCHED" = true \]; then\n\s+validity=\$\(python3 \.base\/plugins\/evals\/skills\/plugin-eval\/scripts\/run-validity\.py "\$results" --runs "\$RUNS" --scaffolded --own-copy-search-warns\) \|\| true\n/);
   assert.match(summarize, /bash_ran=\$\(printf '%s\\n' "\$validity" \| tail -n 2 \| head -n 1 \| grep -xE 'bash ran: \(n\/a\|\[a-z-\]\+ /);
   assert.match(summarize, /\(, unknown \[0-9\]\+\)\?\)\(, absent tool \[0-9\]\+\)\?' \|\| true\)\n/);
   assert.match(summarize, /verdict=\$\(printf '%s\\n' "\$validity" \| tail -n 1\)\n/);
@@ -391,6 +391,7 @@ test("stage-suites.sh stages evals-selected when CASES is set on a non-determini
   try {
     symlinkSync(repoRoot, join(work, ".base"));
     const plugin = join(work, "root/plugins/demo");
+    const copy = join(work, "copies/demo");
     const write = (rel, body) => {
       const full = join(plugin, rel);
       mkdirSync(join(full, ".."), { recursive: true });
@@ -407,7 +408,7 @@ test("stage-suites.sh stages evals-selected when CASES is set on a non-determini
       writeFileSync(out, "");
       const res = spawnSync("bash", [stageScript], {
         cwd: work,
-        env: { PATH: process.env.PATH, LIST: "plugins/demo", ROOT: "root", GITHUB_OUTPUT: out, ...env },
+        env: { PATH: process.env.PATH, LIST: "plugins/demo", ROOT: "root", GITHUB_OUTPUT: out, PLUGIN_COPY_ROOT: join(work, "copies"), ...env },
         encoding: "utf8",
       });
       return { res, output: readFileSync(out, "utf8") };
@@ -415,20 +416,21 @@ test("stage-suites.sh stages evals-selected when CASES is set on a non-determini
 
     const plain = runStage({ DETERMINISTIC: "false", CASES: "" });
     assert.equal(plain.res.status, 0, plain.res.stderr);
-    assert.match(plain.output, /root\/plugins\/demo\tevals\n/);
+    assert.ok(plain.output.includes(`\n${copy}\tevals\n`), plain.output);
+    assert.ok(existsSync(join(copy, "evals/det/prompt.md")), "the eval loads a copy outside the checkout");
     assert.ok(!existsSync(join(plugin, "evals-selected")));
 
     const selected = runStage({ DETERMINISTIC: "false", CASES: "judged" });
     assert.equal(selected.res.status, 0, selected.res.stderr);
-    assert.match(selected.output, /root\/plugins\/demo\tevals-selected\n/);
-    assert.ok(existsSync(join(plugin, "evals-selected/judged/graders/clear.md")));
-    assert.ok(!existsSync(join(plugin, "evals-selected/det")));
+    assert.ok(selected.output.includes(`\n${copy}\tevals-selected\n`), selected.output);
+    assert.ok(existsSync(join(copy, "evals-selected/judged/graders/clear.md")));
+    assert.ok(!existsSync(join(copy, "evals-selected/det")));
 
     const detSelected = runStage({ DETERMINISTIC: "true", CASES: "det" });
     assert.equal(detSelected.res.status, 0, detSelected.res.stderr);
-    assert.match(detSelected.output, /root\/plugins\/demo\tevals-deterministic\n/);
-    assert.ok(existsSync(join(plugin, "evals-deterministic/det/graders/says-hi.md")));
-    assert.ok(!existsSync(join(plugin, "evals-deterministic/judged")));
+    assert.ok(detSelected.output.includes(`\n${copy}\tevals-deterministic\n`), detSelected.output);
+    assert.ok(existsSync(join(copy, "evals-deterministic/det/graders/says-hi.md")));
+    assert.ok(!existsSync(join(copy, "evals-deterministic/judged")));
 
     write("evals/stage.sh", 'echo staged >"$(dirname "${BASH_SOURCE[0]}")/judged/made.txt"\n');
     const unhooked = runStage({ DETERMINISTIC: "false", CASES: "judged" });
