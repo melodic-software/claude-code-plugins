@@ -295,10 +295,12 @@ plugins/guardrails/hooks/require-jq-notice-isolation.test.sh 1
 plugins/guardrails/hooks/require-jq-posture.test.sh 1
 plugins/guardrails/hooks/run-guards.test.sh 33
 plugins/guardrails/hooks/secret-pattern-detection.test.sh 22
+plugins/guardrails/hooks/secret-pattern-prefilter.test.sh 1
 plugins/guardrails/hooks/settings-write-ask.test.sh 1
 plugins/guardrails/hooks/skill-reference-verify.test.sh 5
 plugins/guardrails/hooks/stale-path-verify.test.sh 4
 plugins/guardrails/hooks/workflow-resilience-check.test.sh 1
+plugins/guardrails/hooks/write-row-parity.test.sh 24
 plugins/harness-config/lib/check-retirements.test.sh 2
 plugins/harness-config/lib/managed-scope.test.sh 1
 plugins/harness-config/lib/permission-patterns.test.sh 1
