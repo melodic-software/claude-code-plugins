@@ -133,7 +133,7 @@ jobs:
           else
             scripts/check-git-hook-time-budget.sh --force 2>&1 | tee "$out" || rc=${PIPESTATUS[0]}
           fi
-          if [ "$rc" -eq 1 ] && grep -q '^FAIL: .* over its scaled budget' "$out" && ! grep '^FAIL:' "$out" | grep -qv 'over its scaled budget'; then
+          if [ "$rc" -eq 1 ] && grep -q 'FAIL: .* over its scaled budget' "$out" && ! grep 'FAIL:' "$out" | grep -qv 'over its scaled budget'; then
             echo "::warning title=Git hooks over budget on Windows::see the FAIL lines above; this job reports until #20945 makes it required"
             exit 0
           fi
