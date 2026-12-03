@@ -229,8 +229,14 @@ assert_eq "winner: a tie on start time goes to the higher id" "902 fail" \
   "$(winner_of '[{"id":"902","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]')"
 assert_eq "winner: a tie on start time goes to the higher id from either position" "902 fail" \
   "$(winner_of '[{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"},{"id":"902","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"}]')"
-assert_eq "winner: a later start beats a higher id" "901 fail" \
-  "$(winner_of '[{"id":"902","conclusion":"success","started_at":"2026-10-14T10:00:00Z"},{"id":"901","conclusion":"failure","started_at":"2026-10-14T10:05:00Z"}]')"
+assert_eq "winner: a higher id beats a later start" "902 fail" \
+  "$(winner_of '[{"id":"902","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},{"id":"901","conclusion":"success","started_at":"2026-10-14T10:05:00Z"}]')"
+assert_eq "winner: rows with no id fall back to start time" "fail" \
+  "$(winner_of '[{"id":"","conclusion":"failure","started_at":"2026-10-14T10:05:00Z"},{"id":"","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]' | cut -d' ' -f2)"
+assert_eq "winner: a lower-id run queued after a failure does not hide it" "101 fail" \
+  "$(winner_of '[{"id":"101","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},{"id":"100","status":"queued"}]')"
+assert_eq "winner: a lower-id queued run does not hide a failure from either position" "101 fail" \
+  "$(winner_of '[{"id":"100","status":"queued"},{"id":"101","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"}]')"
 
 assert_eq "no case-modifying expansion, which bash 3.2 lacks (lib/config-root.sh supports 3.2)" "" \
   "$(grep -n -e ',,}' -e '\^\^}' "$CHECKS" "${BASH_SOURCE[0]}" | grep -v 'grep -n -e')"

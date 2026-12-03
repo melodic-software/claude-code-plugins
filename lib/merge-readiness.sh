@@ -870,7 +870,7 @@ merge_readiness::check() {
   # shellcheck disable=SC2016
   MG_OUT="$(printf '%s\n%s\n' "${_mg_rows%%$'\n'*}" "$_mg_won" | jq -rs '
     def at: [.started_at, .created_at, .completed_at | select(. != null and . != "")][0] // "";
-    def order: [(if (.started_at // "") == "" and (.completed_at // "") == "" then 1 else 0 end), at, (.id | tonumber? // 0)];
+    def order: [(.id | tonumber? // -1), at];
     .[0] as $raw | .[1] as $v | ($raw | length) as $n
     | ([$v[] | select(.i >= $n) | {key: (.i - $n | tostring), value: .bucket}] | from_entries) as $b
     | if ($b | length) != $n then error("the rollup rule left a check run without a bucket") else . end

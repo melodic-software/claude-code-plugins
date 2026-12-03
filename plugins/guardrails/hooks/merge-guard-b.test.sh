@@ -310,10 +310,10 @@ run "rollup: two apps posting one check name are two checks" 'gh pr merge 42 --s
 assert_eq "two apps -> both CI Status checks fail" 2 "$(grep 'Failing checks:' <<<"$ERR" | grep -o 'CI Status' | wc -l | tr -d ' ')"
 
 scenario none none green green
-checks "$(run_ga '[{"id":901,"name":"build","conclusion":"failure","started_at":"2026-10-14T10:05:00Z","completed_at":"2026-10-14T10:06:00Z"},
-  {"id":902,"name":"build","conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:09:00Z"}]')"
-run "rollup: the latest-started run stands, not the highest id" 'gh pr merge 42 --squash' 2
-assert_contains "latest-started failure -> names it" "$ERR" "Failing checks: build"
+checks "$(run_ga '[{"id":902,"name":"build","conclusion":"failure","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:06:00Z"},
+  {"id":901,"name":"build","conclusion":"success","started_at":"2026-10-14T10:05:00Z","completed_at":"2026-10-14T10:09:00Z"}]')"
+run "rollup: the highest id stands, not the latest-started run" 'gh pr merge 42 --squash' 2
+assert_contains "highest-id failure -> names it" "$ERR" "Failing checks: build"
 
 scenario none none green green
 checks "$(run_ga '[{"id":902,"name":"build","status":"queued","conclusion":null,"started_at":null,"completed_at":null},
@@ -321,6 +321,13 @@ checks "$(run_ga '[{"id":902,"name":"build","status":"queued","conclusion":null,
   jq -c '.[0].status = "queued"')"
 run "rollup: a queued re-run holds over an older success" 'gh pr merge 42 --squash' 2
 assert_contains "queued re-run -> pending" "$ERR" "Pending checks (use --auto to merge once they pass): build"
+for order in '.' 'reverse'; do
+  scenario none none green green
+  checks "$(run_ga '[{"id":101,"name":"build","conclusion":"failure","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"},
+    {"id":100,"name":"build","conclusion":null,"started_at":null,"completed_at":null}]' | jq -c ".[1].status = \"queued\" | $order")"
+  run "rollup: --auto still refuses a failure beside a lower-id queued run ($order)" 'gh pr merge 42 --auto --squash' 2
+  assert_contains "lower-id queued run, --auto ($order) -> the failure stands" "$ERR" "Failing checks: build"
+done
 scenario none none green green
 checks "$(run_ga '[{"id":902,"name":"build","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},
   {"id":901,"name":"build","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]')"
@@ -328,27 +335,27 @@ run "rollup: of two runs started together, the higher id stands" 'gh pr merge 42
 assert_contains "start-time tie -> the higher id's failure" "$ERR" "Failing checks: build"
 
 scenario none none green green
-checks "$(run_ga '[{"id":901,"name":"test","conclusion":"failure","started_at":"2026-10-14T10:05:00Z","completed_at":"2026-10-14T10:06:00Z"},
-  {"id":902,"name":"test","conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:09:00Z"},
+checks "$(run_ga '[{"id":902,"name":"test","conclusion":"failure","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:06:00Z"},
+  {"id":901,"name":"test","conclusion":"success","started_at":"2026-10-14T10:05:00Z","completed_at":"2026-10-14T10:09:00Z"},
   {"id":903,"name":"test","conclusion":"skipped","started_at":"2026-10-14T10:20:00Z","completed_at":"2026-10-14T10:20:00Z"}]')"
-run "rollup: past a skip, the latest-started non-skipped run stands" 'gh pr merge 42 --squash' 2
-assert_contains "skip fallback by start -> names the failure" "$ERR" "Failing checks: test"
+run "rollup: past a skip, the highest-id non-skipped run stands" 'gh pr merge 42 --squash' 2
+assert_contains "skip fallback by id -> names the failure" "$ERR" "Failing checks: test"
 
-scenario none none green green
-checks "$(run_ga '[{"id":901,"name":"test","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-10-14T10:10:00Z","completed_at":"2026-10-14T10:11:00Z"},
-  {"id":903,"name":"test (0)","check_suite":{"id":2},"conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"}]')"
-run "rollup: a leg that started before the cancelled run does not clear it" 'gh pr merge 42 --squash' 2
-assert_eq "leg started earlier -> names the cancelled run" "Failing checks: test" "$(grep 'Failing checks:' <<<"$ERR")"
 scenario none none green green
 checks "$(run_ga '[{"id":905,"name":"test","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:01:00Z"},
   {"id":903,"name":"test (0)","check_suite":{"id":2},"conclusion":"success","started_at":"2026-10-14T10:10:00Z","completed_at":"2026-10-14T10:15:00Z"}]')"
-run "rollup: a leg that started after the cancelled run supersedes it" 'gh pr merge 42 --squash' 0
+run "rollup: a leg with a lower id than the cancelled run does not clear it, whatever its start" 'gh pr merge 42 --squash' 2
+assert_eq "lower-id leg -> names the cancelled run" "Failing checks: test" "$(grep 'Failing checks:' <<<"$ERR")"
+scenario none none green green
+checks "$(run_ga '[{"id":901,"name":"test","check_suite":{"id":1},"conclusion":"cancelled","started_at":"2026-10-14T10:10:00Z","completed_at":"2026-10-14T10:11:00Z"},
+  {"id":903,"name":"test (0)","check_suite":{"id":2},"conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"}]')"
+run "rollup: a leg with a higher id supersedes the cancelled run, whatever its start" 'gh pr merge 42 --squash' 0
 
 scenario none none ci-superseded-full-success green
-checks "$(jq -c '.check_runs |= (map(if .id == 903 then .started_at = "2026-10-14T10:30:00Z" elif .id == 902 then .started_at = "2026-10-14T10:10:00Z" | .conclusion = "failure" else .started_at = "2026-10-14T10:00:00Z" end)
-  + [.[] | select(.id == 902) | .id = 905 | .started_at = "2026-10-14T10:00:00Z"]) | .check_runs' "$FIX/checks.json")"
-run "rollup: the CI Status replacement takes the full run's latest-started check" 'gh pr merge 42 --squash' 2
-assert_contains "replacement by start -> the full run's failure" "$ERR" "Failing checks: ci-status"
+checks "$(jq -c '.check_runs |= (map(if .id == 902 then .started_at = "2026-10-14T10:00:00Z" | .conclusion = "failure" else .started_at = "2026-10-14T10:20:00Z" end)
+  + [.[] | select(.id == 902) | .id = 900 | .started_at = "2026-10-14T10:10:00Z"]) | .check_runs' "$FIX/checks.json")"
+run "rollup: the CI Status replacement takes the full run's highest-id check" 'gh pr merge 42 --squash' 2
+assert_contains "replacement by id -> the full run's failure" "$ERR" "Failing checks: ci-status"
 
 scenario none none green green
 checks "$(run_ga '[{"id":905,"name":"Merge","conclusion":"failure","started_at":"2026-10-14T10:30:00Z"},

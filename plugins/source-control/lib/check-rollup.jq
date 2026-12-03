@@ -13,12 +13,10 @@ def bucket:
      TIMED_OUT: "fail", ACTION_REQUIRED: "fail", STALE: "fail", STARTUP_FAILURE: "fail"}[.]
   // "pending";
 
-# The latest-started run stands, as in gh's eliminateDuplicates:
-# https://github.com/cli/cli/blob/trunk/pkg/cmd/pr/checks/aggregate.go
-# A run not started yet (queued, waiting) is newer than any that started. Check-run ids rise over time, so a tie
-# goes to the higher id, then to the later row.
+# The last-created run stands: check-run ids rise in creation order, so a queued re-run cannot hide a newer failure.
+# A row with no numeric id falls back to its start time, then its input position.
 def at: [.started_at, .created_at, .completed_at | select(. != null and . != "")][0] // "";
-def order: [(if (.started_at // "") == "" and (.completed_at // "") == "" then 1 else 0 end), at, (.id | tonumber? // 0)];
+def order: [(.id | tonumber? // -1), at];
 
 # Runs of one workflow on two events, or from two apps, are separate checks. A context's latest-created status
 # stands, since the combined-status endpoint states no order: https://docs.github.com/en/rest/commits/statuses
