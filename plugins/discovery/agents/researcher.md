@@ -311,12 +311,12 @@ Write the artifact in stages:
 3. The final write, after the outcome gate below, replaces the marker line with
    `Run status: complete` and sets the frontmatter's `accepted:` count, which counts the
    claims in neither Gaps nor an unresolved Conflicts entry. Before the write-time checks above,
-   reread each Summary and handoff sentence: one that draws on a `claim_kind: content` claim
-   without its ID becomes that claim's ID pointer with its label, never a bare fact, and the
-   claim's own `claim:` text carries the attribution. Neither check sees the sentence before that
-   rewrite; the verifier fails it on row 12
-   (`${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md`, "A Summary or handoff
-   sentence that draws on a content claim and names no ID is a bare fact").
+   reread each Summary and handoff sentence and each catalog or table cell: one that draws on an
+   accepted claim without its ID becomes that claim's ID pointer with its label, never a bare
+   fact. Change only the index line, never the claim's `claim:` text, and run both checks again
+   after any rewrite. Neither check sees the line before that rewrite; the verifier fails it on
+   row 12 (`${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md`, "An index line that
+   draws on an accepted claim and names no ID is a bare fact").
    Nothing earlier sets the marker or the count. The parent's gate
    refuses an index still carrying the marker, which is how a stop at the limit reaches the parent
    even when no payload does.
