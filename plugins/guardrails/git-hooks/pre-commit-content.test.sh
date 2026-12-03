@@ -435,7 +435,7 @@ for c in \
   'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
   'the added-lines filter|left == 1|token=%s\n' \
   'the findings filter|match($0, /:[0-9]+: /)|token=%s\n' \
-  'the path findings|found[id]|see'"$FAKE_LINUX"' here %.0s\n' \
+  'the path findings|found[id]|see '"$FAKE_LINUX"' here %.0s\n' \
   'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"' %.0s\n' \
   'the secret prefilter grep|-qE|token=%s\n' \
   'the secret findings sed|(line|token=%s\n' \
