@@ -53,7 +53,7 @@ point 4).
   the item, so the loop-lane contract is not met. Basis: loop-lane README, "2. Escalation
   contract".
 - **An `escalation` object in `verdict.json`.** Rejected: the verdict is untrusted, so its reason
-  and resume key would be model-influenced text in a comment. Basis: ADR 0053 point 4.
+  and resume key would be model-influenced text in a comment. Basis: [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0053 point 4).
 
 ## Consequences
 

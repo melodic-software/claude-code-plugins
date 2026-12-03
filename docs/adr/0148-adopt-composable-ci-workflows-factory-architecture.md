@@ -120,15 +120,19 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
      through `ci-status` (superseding `ADR 0037` Decision 2).
    - **Two-job read/write privilege split and per-leaf `never-rules` (formerly `ADR 0053`,
      `ADR 0066`, `ADR 0067`):** Model jobs in `pr-run-activity-read.yml`, `pr-run-activity-write.yml`,
-     and `pr-unblock-*.yml` hold zero `checks: write` or `workflows` scope; `ci-status` and
-     activity checks are written strictly by scripted report jobs with no model step; and
-     `.github/actions/resolve-config/activity-rules.json` per-leaf `never-rules` (`mutate-branch`
-     and `merge` forbidden on `report-escalation`, etc.) stay enforced until Wave 2.3 retires those
-     workflows.
+     and `pr-unblock-*.yml` receive only a read-only token and model credential with zero write
+     scope (`checks: write` and `workflows` forbidden); any `verdict.json` written after untrusted
+     processing inside a model job is never trusted by downstream write or report steps;
+     `ci-status` and activity checks are written strictly by scripted report jobs with no model
+     step; and `.github/actions/resolve-config/activity-rules.json` per-leaf `never-rules`
+     (`mutate-branch` and `merge` forbidden on `report-escalation`, etc.) stay enforced until Wave
+     2.3 retires those workflows.
    - **Central `lane-grants.json` and `trusted-actors.json` patch refusal (formerly `ADR 0085`
-     Decision 6):** Every `patch-rules.json` row continues to refuse `.github/actions/resolve-config/lane-grants.json`
-     and `.github/standards/trusted-actors/trusted-actors.json` (`lane-grants` refusal class)
-     while legacy token-broker lanes remain in service.
+     Decisions 2, 6, and 7):** `.github/actions/resolve-config/lane-grants.json` stays keyed by
+     repository id (`repository`, `lanes`, `trusted-actors`), read by the lanes token broker only
+     after its one-time broker cutover, and every `patch-rules.json` row continues to refuse
+     `lane-grants.json` and `.github/standards/trusted-actors/trusted-actors.json` (`lane-grants`
+     refusal class) while legacy token-broker lanes remain in service.
    - **No C4 rung and verifier-verdict merge (formerly `ADR 0082`):** No `merge.rung` reaches C4
      (`merge.rung` stays `off`, `C2`, or `C3`), superseding [ADR 0050](0050-let-merge-authority-reach-c4-by-evidence-and-drop-the-vendor-hosted-cap.md)
      Decision 2 while keeping ADR 0050 Decisions 1 and 3 in force. `pr-merge` reads no `work-class:`

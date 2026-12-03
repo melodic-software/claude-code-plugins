@@ -29,7 +29,7 @@ repository may run, mapping each activity to its effect, which `effect-grants.js
 permissions) and `trusted-actors` (actors trusted in that repository beyond the trusted-actor
 list, in its `actors` entry shape). A repository with no row, or a lane or activity missing from its row, gets no
 token. Today's rows reproduce what each repository's own configuration grants; this action does
-not read the file, and the broker reads it only after its one-time change (ADR 0085 Decision 7).
+not read the file, and the broker reads it only after its one-time change ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0085 Decision 7).
 No lane patch can change it or the trusted-actor list: every [patch rules](patch-rules.json) row
 refuses both (`lane-grants`).
 

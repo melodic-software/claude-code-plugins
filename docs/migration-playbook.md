@@ -440,7 +440,7 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   who installed from a Git-hosted marketplace receives a change only after the plugin's semver
   `version` increases. The version is the update cache key, so an unreleased change never delivers,
   even when its files changed (see
-  [ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md) and `scripts/shared-copies.txt`).
+  [ADR 0048](adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md) and "Which marketplaces and plugins auto-update" below).
 - **A pull request records the release in a changelog fragment, not in the version.** For a plugin
   listed in `scripts/fragment-plugins.txt`, a pull request adds
   `.changes/<plugin>/<branch-slug>-<8 hex>.md` with `scripts/new-changelog-fragment.sh <plugin>
