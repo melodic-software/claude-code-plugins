@@ -92,6 +92,15 @@ printf 'shellcheck_severity: warning\n' >"$REPO/docs/conventions/bash-format.yam
 expect "shellcheck_severity: warning reaches the full-analysis run" "0||-x -f gcc -S warning -- big.sh" "$(stub "$REPO")"
 
 new_repo
+big "$REPO/lib.sh" 2000
+commit
+BASE="$(git -C "$REPO" rev-parse HEAD)"
+printf '%s\n# shellcheck source=lib.sh\nsource "$(dirname "$0")/lib.sh"\n' "$SHEBANG" >"$REPO/uses-lib.sh"
+commit
+expect "a pushed short script whose sources take it over 2,000 lines gets the full-analysis run" \
+  "0||-x -f gcc -- uses-lib.sh" "$(stub "$REPO")"
+
+new_repo
 big "$REPO/big.sh" 2000
 commit
 BASE="$(git -C "$REPO" rev-parse HEAD)"

@@ -63,7 +63,7 @@ for ((i = 0; i < RT_GN; i++)); do
       tip="$(checks_range_tip "$f")" || continue
     fi
     checks_file_text --tip "$tip" "$f" >"$CHECKS_TMP/text" || continue
-    (($(bf_lines <"$CHECKS_TMP/text") > BF_SC_LARGE_LINES)) || continue
+    (($(bf_units -t "$CHECKS_TMP/text" "$f") > BF_SC_LARGE_LINES)) || continue
     if [[ -z "$tip" || ("$(git hash-object --no-filters -- "$f" 2>/dev/null)" == "$(git hash-object --no-filters -- "$CHECKS_TMP/text")" && ! -L "$f") ]]; then
       roots+=("$PWD")
       targets+=("$f")
