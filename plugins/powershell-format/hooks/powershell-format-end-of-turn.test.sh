@@ -92,6 +92,9 @@ for t in node git bash sh sed awk cat mktemp rm dirname grep tr jq; do
 done
 expect "on: a missing pwsh passes silently" "0|" \
   "$(stop false CLAUDE_PLUGIN_OPTION_POWERSHELL_FORMAT_END_OF_TURN=true PATH="$NOTOOL")"
+SID=back stop false "$ON" PATH="$NOTOOL" >/dev/null
+expect "rewake guard: a run with pwsh missing keeps the record, so the same finding stays quiet" "0|" \
+  "$(SID=back stop false "$ON")"
 NOMOD="$WORK/no-module"
 mkdir -p "$NOMOD"
 printf '#!/usr/bin/env bash\nexit 3\n' >"$NOMOD/pwsh"

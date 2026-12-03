@@ -43,9 +43,10 @@ and what reaches the model.
 6. **One local place per report-only check.** Each report-only check runs in exactly one local
    place, and CI re-runs it on the change only. Formatters are the one exception: they run once
    per batch in session (when within the ceiling below) and again at `pre-commit`. go-format's
-   opt-in end-of-turn row is a second exception: it runs the `format` entry's parse check on
-   uncommitted files, to report a parse error before the commit. powershell-format's has no
-   `pre-commit` counterpart, so it is not an exception.
+   opt-in end-of-turn row is a second exception: go-format has no lint, and the row runs its
+   `format` entry over uncommitted files so a file `goimports` cannot parse is reported before
+   the commit. powershell-format's row has no `pre-commit` counterpart, so it is not an
+   exception.
 
    Blocking guards that stop a tool call are a separate class and are not counted here.
 7. **CI never skips a check because a local hook reported a pass.** A hook can be missing,
@@ -82,15 +83,16 @@ see the [hooks reference](https://code.claude.com/docs/en/hooks). As of 2026-10-
 
 - The `pre-commit` gate blocks only on findings in changed lines, and only once setup installed
   it. A finding on a line the commit did not touch never blocks.
-- **End-of-turn report mode, only where pre-commit has no lint entry.** A plugin with a
-  `pre-commit` `lint` entry, or whose `format` entry carries its lint, has no `Stop` row
+- **End-of-turn report mode, only where no lint runs at pre-commit.** A plugin whose `pre-commit`
+  hook runs its lint, from a `lint` entry or a `format` entry that carries it (markdown-format),
+  has no `Stop` row
   ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550#issuecomment-7368791255)).
-  go-format and powershell-format have neither and keep one, behind a `<plugin>_end_of_turn`
-  userConfig boolean, default `false`. go-format's row reports a file `goimports` cannot parse
-  before it is committed; powershell-format's lint is too slow for the git-hook duration budget.
-  The check script runs with `--worktree` (changed lines in the uncommitted diff against `HEAD`)
-  in the background (`asyncRewake`), and a finding exits 2 and wakes the model, at most once per
-  distinct set of findings in a session (`lib/end-of-turn-seen.sh`).
+  go-format (no lint at all; its row reports a file `goimports` cannot parse before it is
+  committed) and powershell-format (its lint is too slow for the git-hook duration budget) keep
+  one, behind a `<plugin>_end_of_turn` userConfig boolean, default `false`. The check script runs
+  with `--worktree` (changed lines in the uncommitted diff against `HEAD`) in the background
+  (`asyncRewake`), and a finding exits 2 and wakes the model. It does not wake it again for the
+  same findings in that session until a clean check clears the record (`lib/end-of-turn-seen.sh`).
 
 ### Where verification blocks
 

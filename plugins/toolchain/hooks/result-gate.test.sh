@@ -92,6 +92,8 @@ expect "a changed tree is reported and leaves no scratch index behind" "yes|" \
 expect "a changed tree with no record says so" "yes" \
   "$([[ "$(message "$out")" == *"no /toolchain:check or /toolchain:lint result is recorded for this tree"* ]] && echo yes)"
 expect "no record never blocks" "none" "$(decision "$out")"
+expect "advisory, read by Claude, carries no instruction to run a skill" "" \
+  "$([[ "$(message "$out")" == *"Run /toolchain:check"* ]] && echo yes)"
 
 for verdict in FAIL INCOMPLETE STOPPED; do
   rm -rf "$(store)"
@@ -184,6 +186,8 @@ rm -rf "$(store)"
 out="$(stop false)"
 expect "AC6: enforce reports a missing record and does not block it" "none|yes" \
   "$(decision "$out")|$([[ "$(message "$out")" == *"$NO_RECORD"* ]] && echo yes)"
+expect "enforce, shown to the person, names the next step for a missing record" "yes" \
+  "$([[ "$(message "$out")" == *"Run /toolchain:check"* ]] && echo yes)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 for f in "$(store)"/*/check; do printf 'garbage\n' >"$f"; done
 out="$(stop false)"

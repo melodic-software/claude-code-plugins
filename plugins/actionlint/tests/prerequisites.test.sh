@@ -9,12 +9,10 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MANIFEST="$PLUGIN_ROOT/prerequisites.json"
 
-for tool in node jq; do
-  command -v "$tool" >/dev/null 2>&1 || {
-    echo "SKIP: $tool not on PATH -- actionlint prerequisites tests skipped"
-    exit 0
-  }
-done
+command -v node >/dev/null 2>&1 || {
+  echo "SKIP: node not on PATH -- actionlint prerequisites tests skipped"
+  exit 0
+}
 
 PASS=0
 FAIL=0
@@ -28,15 +26,19 @@ expect() {
   fi
 }
 
-expect "manifest: declares exactly actionlint and node" "actionlint,node" \
-  "$(jq -r '.requires | map(.id) | join(",")' "$MANIFEST" | tr -d '\r')"
-expect "manifest: session_probe is gated on actionlint_enabled" "ACTIONLINT_ENABLED" \
-  "$(jq -r '.session_probe.run_if_unset_or_true' "$MANIFEST" | tr -d '\r')"
-expect "manifest: actionlint is needed only where a workflow file is" \
-  '["**/.github/workflows/*.yml","**/.github/workflows/*.yaml"]' \
-  "$(jq -c '.requires[] | select(.id == "actionlint") | .when.config_any' "$MANIFEST" | tr -d '\r')"
-expect "the git-hook entry is a report-only pre-commit entry" "pre-commit false" \
-  "$(jq -r '.entries[0] | "\(.event) \(.rewrites)"' "$PLUGIN_ROOT/git-hooks/entries.json" | tr -d '\r')"
+if command -v jq >/dev/null 2>&1; then
+  expect "manifest: declares exactly actionlint and node" "actionlint,node" \
+    "$(jq -r '.requires | map(.id) | join(",")' "$MANIFEST" | tr -d '\r')"
+  expect "manifest: session_probe is gated on actionlint_enabled" "ACTIONLINT_ENABLED" \
+    "$(jq -r '.session_probe.run_if_unset_or_true' "$MANIFEST" | tr -d '\r')"
+  expect "manifest: actionlint is needed only where a workflow file is" \
+    '["**/.github/workflows/*.yml","**/.github/workflows/*.yaml"]' \
+    "$(jq -c '.requires[] | select(.id == "actionlint") | .when.config_any' "$MANIFEST" | tr -d '\r')"
+  expect "the git-hook entry is a report-only pre-commit entry" "pre-commit false" \
+    "$(jq -r '.entries[0] | "\(.event) \(.rewrites)"' "$PLUGIN_ROOT/git-hooks/entries.json" | tr -d '\r')"
+else
+  echo "SKIP: jq not on PATH -- the manifest cases did not run"
+fi
 
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
   echo "SKIP: the probe cases run git alone on PATH, which Git for Windows cannot"

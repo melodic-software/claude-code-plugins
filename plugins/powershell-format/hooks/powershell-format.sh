@@ -13,8 +13,9 @@ source "$HOOK_DIR/hook-utils.sh"
 hook::git_untrusted_env || exit 0
 # shellcheck source=end-of-turn-seen.sh
 source "$HOOK_DIR/end-of-turn-seen.sh"
+eot_start
 err="$("${BASH:-bash}" "$HOOK_DIR/../git-hooks/lint.sh" --worktree 2>&1 >/dev/null)" && {
-  eot_clear powershell-format "$INPUT"
+  eot_clear powershell-format "$INPUT" "$err"
   exit 0
 }
 report=""
@@ -24,10 +25,7 @@ while IFS= read -r line; do
     *) report+="$line"$'\n' ;;
   esac
 done <<<"$err"
-if [[ -z "${report//[[:space:]]/}" ]]; then
-  eot_clear powershell-format "$INPUT"
-  exit 0
-fi
+[[ -n "${report//[[:space:]]/}" ]] || exit 0
 eot_seen_before powershell-format "$INPUT" "$report" && exit 0
 printf '%s' "$report" >&2
 exit 2

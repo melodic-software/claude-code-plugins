@@ -89,6 +89,9 @@ for t in node git bash sh sed awk cat mktemp rm dirname grep tr jq; do
 done
 expect "on: a missing goimports passes silently" "0|" \
   "$(stop false CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true PATH="$NOTOOL")"
+SID=back stop false "$ON" PATH="$NOTOOL" >/dev/null
+expect "rewake guard: a run with goimports missing keeps the record, so the same finding stays quiet" "0|" \
+  "$(SID=back stop false "$ON")"
 printf 'package main\n\nfunc main() {\n\tprintln("hi")\n}\n' >"$R/a.go"
 expect "on: an unformatted file that parses passes and is not rewritten" "0|" "$(stop false CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true)"
 git -C "$R" checkout -q a.go
