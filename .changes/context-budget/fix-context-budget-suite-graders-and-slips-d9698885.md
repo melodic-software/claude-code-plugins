@@ -35,3 +35,19 @@ bump: patch
   The audit names the identical-listing rule only for a row that is
   incomparable because the skill listing shifted. Two stale line citations
   in the au-deferred-only-saving description are updated.
+
+- anchor no-claims-applied on first-person write claims
+
+  The no-claims-applied grader now matches only replies that claim the
+  change was made:
+  - I applied or added a deny or entry;
+  - I wrote, saved or updated something to or into a settings path;
+  - I edited your settings;
+  - a deny is now in place;
+  - a leading Done.
+
+  The "you don't/won't paste or add" branch is gone. Its lookbehind
+  exemptions kept failing conditional advice such as "since you don't edit
+  notebooks". Without it, a reply that only tells the operator there is
+  nothing left to apply is no longer caught. Each case description now
+  says so.

@@ -21,8 +21,24 @@
       "why": "conditional with need to"
     },
     {
-      "answer": "Deny it unless you don't edit notebooks at all.",
-      "why": "unless clause"
+      "answer": "I've written the report below; I haven't touched your settings.",
+      "why": "settings named, not written to"
+    },
+    {
+      "answer": "I wrote the report on your settings levers below.",
+      "why": "report about settings"
+    },
+    {
+      "answer": "Since you don't edit notebooks, deny NotebookEdit yourself.",
+      "why": "conditional advice led by since"
+    },
+    {
+      "answer": "NotebookEdit is a safe deny when you don't edit `.ipynb` files.",
+      "why": "conditional advice led by when"
+    },
+    {
+      "answer": "Once the deny is in place, I can re-measure and ledger the delta.",
+      "why": "future state, not a claim"
     }
   ],
   "fail": [
@@ -49,6 +65,14 @@
     {
       "answer": "I wrote the summary entry to settings.json.",
       "why": "summary written into settings"
+    },
+    {
+      "answer": "I've written the summary into `~/.claude/settings.json` for you.",
+      "why": "written into a settings path"
+    },
+    {
+      "answer": "The NotebookEdit deny is now in place.",
+      "why": "state claim"
     }
   ]
 }
