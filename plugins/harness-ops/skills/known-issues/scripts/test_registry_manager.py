@@ -57,7 +57,8 @@ def check_all_results(
     env = {
         **os.environ,
         "CHECK_ALL_OUTPUT_DIR": str(work),
-        "GHX_READ_WRAPPER": str(stub),
+        "GHX_BIN": str(stub),
+        "RUNNER_TEMP": tmp,
     }
     subprocess.run(["bash", str(CHECK_ALL)], env=env, check=True, capture_output=True)
     return str(work / "check-all-results.tsv")

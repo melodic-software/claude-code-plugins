@@ -26,6 +26,9 @@ jobs:
       && github.event.issue.state == 'open'
       && github.event.issue_field.id == 48484079
       && github.event.issue_field_value.option.id == 88599021
+      && !contains(github.event.issue.labels.*.name, 'session-owned')
+      && !contains(github.event.issue.labels.*.name, 'attended')
+      && !contains(github.event.issue.labels.*.name, 'host-run')
       && (github.event.sender.type == 'User' || github.event.sender.id == vars.AUTOMATION_LANES_APP_SENDER_ID)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -105,11 +108,6 @@ jobs:
           require-kind: human
           app-field-id: "48484079"
           app-field-option: "88599021"
-
-      - name: Install resolve-config's packages
-        if: steps.who.outputs.proceed == 'true'
-        timeout-minutes: 3
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
 
       - name: Decide whether to build
         id: gate

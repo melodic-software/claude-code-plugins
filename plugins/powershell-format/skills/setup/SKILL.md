@@ -124,7 +124,8 @@ restores the FAIL semantics. A missing `node` stays FAIL in either state: every 
    `${user_config.powershell_format_enabled}` (unexpanded or empty means default `true`; any
    value other than `true` disables the hooks). Also report `powershell_format_end_of_turn`:
    `${user_config.powershell_format_end_of_turn}` (unexpanded or empty means the shipped default
-   `false`), as INFO: on, the Stop row lints the uncommitted changes once per turn; off, only the
+   `false`), as INFO: on, the Stop row lints the uncommitted changes in the background at each
+   turn end and wakes Claude on a finding; off, only the
    git pre-commit entries run.
 8. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.

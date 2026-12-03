@@ -376,10 +376,9 @@ The owner's standing direction on cost and other stops (the owner's section 3), 
 > "Any other stop is a defect to fix, not a reason to ask me."
 <!-- spellchecker:on -->
 
-The owner's standing direction section 10, 2026-10-29, verbatim. The security review lane reads
-its threat model from this record
-([`/review:security-review`](../../../plugins/review/skills/security-review/SKILL.md), "Owner
-threat model: throughput phase"):
+The owner's standing direction section 10, 2026-10-29, verbatim. The code-review and security
+review lanes apply it through this repository's
+[owner threat model declaration](../../review/owner-threat-model.md):
 
 <!-- spellchecker:off -->
 > The only actors are me, our bots, our agents and our GitHub Apps. There are no outside contributors. Holds that guard against our own actors (path holds, trust-path holds, person-approval holds, bot-author holds, pin/repin ceremony) are friction, not security boundaries, and come off now.

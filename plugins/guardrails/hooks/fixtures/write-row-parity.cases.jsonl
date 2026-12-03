@@ -1,0 +1,180 @@
+{"id":1,"tool":"Write","path":"@REPO@/src/k.env","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":2,"tool":"Write","path":"@REPO@/src/k.env","text":["k = ","AS","IA",{"rep":"Q","n":16}]}
+{"id":3,"tool":"Write","path":"@REPO@/src/k.env","text":["k = ","AB","IA",{"rep":"7","n":16}]}
+{"id":4,"tool":"Write","path":"@REPO@/src/k.env","text":["k = ","AC","CA",{"rep":"Z","n":16}]}
+{"id":5,"tool":"Write","path":"@REPO@/src/k.env","text":["t = '","gh","p_",{"rep":"a","n":36},"'"]}
+{"id":6,"tool":"Write","path":"@REPO@/src/k.env","text":["t = '","gh","o_",{"rep":"a","n":36},"'"]}
+{"id":7,"tool":"Write","path":"@REPO@/src/k.env","text":["t = '","gh","u_",{"rep":"a","n":36},"'"]}
+{"id":8,"tool":"Write","path":"@REPO@/src/k.env","text":["t = '","gh","s_",{"rep":"b","n":36},"'"]}
+{"id":9,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","gh","s_","abc.def-",{"rep":"b","n":30}]}
+{"id":10,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","gh","s_1234567_ey","J",{"rep":"A","n":25}]}
+{"id":11,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","github","_pat_",{"rep":"c","n":82}]}
+{"id":12,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","gl","pat-",{"rep":"d","n":20}]}
+{"id":13,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","xo","xb-1234567890-1234567890"]}
+{"id":14,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","xo","xp-1234567890-"]}
+{"id":15,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","xo","xe-1234567890123-"]}
+{"id":16,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","_live_",{"rep":"e","n":10}]}
+{"id":17,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","rk","_test_",{"rep":"e","n":12}]}
+{"id":18,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","_prod_",{"rep":"e","n":99}]}
+{"id":19,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","-proj-",{"rep":"f","n":20}]}
+{"id":20,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","-svcacct-",{"rep":"f","n":20}]}
+{"id":21,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","-admin-","ab_cd-",{"rep":"f","n":14}]}
+{"id":22,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","-",{"rep":"g","n":20}]}
+{"id":23,"tool":"Write","path":"@REPO@/src/k.pem","text":["-----BEGIN PRIV","ATE KEY-----\nMIIE\n"]}
+{"id":24,"tool":"Write","path":"@REPO@/src/k.pem","text":["-----BEGIN RSA PRIV","ATE KEY-----\n"]}
+{"id":25,"tool":"Write","path":"@REPO@/src/k.pem","text":["-----BEGIN OPENSSH PRIV","ATE KEY-----\n"]}
+{"id":26,"tool":"Write","path":"@REPO@/src/k.pem","text":["-----BEGIN ENCRYPTED PRIV","ATE KEY-----\n"]}
+{"id":27,"tool":"Write","path":"@REPO@/src/k.env","text":["k = ","AK","IA",{"rep":"Q","n":15}]}
+{"id":28,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","gh","p_",{"rep":"a","n":35}]}
+{"id":29,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","gh","o_",{"rep":"a","n":35}]}
+{"id":30,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","gh","u_",{"rep":"a","n":35}]}
+{"id":31,"tool":"Write","path":"@REPO@/src/k.env","text":["t = xgh","s_","abc.def-",{"rep":"b","n":30}]}
+{"id":32,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","gh","s_1_ey","J",{"rep":"A","n":19}]}
+{"id":33,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","github","_pat_",{"rep":"c","n":81}]}
+{"id":34,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","gl","pat-",{"rep":"d","n":19}]}
+{"id":35,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","xo","xb-123456789-1234567890"]}
+{"id":36,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","xo","xp-1234567890"]}
+{"id":37,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","_live_",{"rep":"e","n":9}]}
+{"id":38,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","_test_",{"rep":"e","n":9}]}
+{"id":39,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","-proj-",{"rep":"f","n":19}]}
+{"id":40,"tool":"Write","path":"@REPO@/src/k.env","text":["t = ","sk","-",{"rep":"g","n":19}]}
+{"id":41,"tool":"Write","path":"@REPO@/src/k.pem","text":"-----BEGIN PUBLIC KEY-----\nMIIB\n"}
+{"id":42,"tool":"Write","path":"@REPO@/src/k.env","text":["k = ","ak","ia",{"rep":"q","n":16}]}
+{"id":43,"tool":"Write","path":"@REPO@/src/k.env","text":["k = ","AK","IA",{"rep":"q","n":16}]}
+{"id":44,"tool":"Write","path":"@REPO@/src/notes.md","text":"disk-usage, task-list, ask-me and risk-free\n"}
+{"id":45,"tool":"Write","path":"@REPO@/src/notes.md","text":"mock_test_value and k_live_x and sk_prod_\n"}
+{"id":46,"tool":"Write","path":"@REPO@/src/notes.md","text":"the gh_ prefix, xox, glpat and github_pat\n"}
+{"id":47,"tool":"Write","path":"@REPO@/src/k.pem","text":"-----BEGIN CERTIFICATE-----\nMIIC\n"}
+{"id":48,"tool":"Write","path":"@REPO@/notes.txt","text":"hello world\n"}
+{"id":49,"tool":"Write","path":"@REPO@/notes.txt","text":"a\nb\nc\n"}
+{"id":50,"tool":"Write","path":"@REPO@/notes.txt","text":"\u00e9t\u00e9 \u2014 na\u00efve \u2713\n"}
+{"id":51,"tool":"Write","path":"@REPO@/src/k.env","text":["\u00e9t\u00e9 \u2014 ","gh","p_",{"rep":"a","n":36}]}
+{"id":52,"tool":"Write","path":"@REPO@/src/k.env","text":["\u00fcn\u00efcode ","sk","-",{"rep":"g","n":20}]}
+{"id":53,"tool":"Write","path":"@REPO@/src/k.env","text":["AK","IA",{"rep":"Q","n":16}]}
+{"id":54,"tool":"Write","path":"@REPO@/src/k.env","text":["line\n","AK","IA",{"rep":"Q","n":16},"\n"]}
+{"id":55,"tool":"Write","path":"@REPO@/src/k.env","text":["line\r\n","AK","IA",{"rep":"Q","n":16},"\r\n"]}
+{"id":56,"tool":"Write","path":"@REPO@/src/k.env","text":["x\r\ny = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":57,"tool":"Write","path":"@REPO@/src/k.env","text":["AK","IA",{"rep":"Q","n":8},"\n",{"rep":"Q","n":8}]}
+{"id":58,"tool":"Write","path":"@REPO@/src/k.pem","text":["-----BEGIN RSA\nPRIV","ATE KEY-----\n"]}
+{"id":59,"tool":"Write","path":"@REPO@/src/k.env","text":["sk","-",{"rep":"g","n":10},"\n",{"rep":"g","n":10}]}
+{"id":60,"tool":"Write","path":"@REPO@/notes.txt","text":[{"rep":"lorem ipsum dolor sit amet\n","n":8000}]}
+{"id":61,"tool":"Write","path":"@REPO@/notes.txt","text":[{"rep":"task-list risk-free\n","n":8000}]}
+{"id":62,"tool":"Write","path":"@REPO@/notes.txt","text":[{"rep":"lorem ipsum dolor sit amet\n","n":8000},"gl","pat-",{"rep":"d","n":20}]}
+{"id":63,"tool":"Edit","path":"@REPO@/src/b.txt","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":64,"tool":"Edit","path":"@REPO@/src/b.txt","text":"hello"}
+{"id":65,"tool":"Edit","path":"@REPO@/src/b.txt","text":["t = ","gh","p_",{"rep":"a","n":36}]}
+{"id":66,"tool":"Edit","path":"@REPO@/src/b.txt","text":["t = ","gh","p_",{"rep":"a","n":35}]}
+{"id":67,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":["k = '","AK","IA",{"rep":"Q","n":16},"'"]}
+{"id":68,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":"print('hello')"}
+{"id":69,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":["t = '","sk","-proj-",{"rep":"f","n":24},"'"]}
+{"id":70,"tool":"Edit","path":"@REPO@/src/b.txt","text":""}
+{"id":71,"tool":"Write","path":"@REPO@/notes.txt","text":""}
+{"id":72,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":""}
+{"id":73,"tool":"Write","path":"@REPO@/notes.txt","text":"a\u0000b"}
+{"id":74,"tool":"Edit","path":"@REPO@/src/b.txt","text":"x\u0000y"}
+{"id":75,"tool":"Write","path":"@REPO@/tests/fixtures/k.env","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":76,"tool":"Write","path":"@REPO@/.venv/lib/k.env","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":77,"tool":"Write","path":"@REPO@/node_modules/x/k.env","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":78,"tool":"Write","path":"@TMP@/scratch/k.txt","project":"@ABSENT@","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":79,"tool":"Write","path":"@TMP@/scratch/k.txt","project":"none","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":80,"tool":"Write","path":"@TMP@/k.txt","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":81,"tool":"Write","path":"@TMP@/k.txt","text":"hello\n"}
+{"id":82,"tool":"Write","path":"@ABSENT@/src/k.env","project":"none","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":83,"tool":"Write","path":"@ABSENT@/src/k.env","project":"none","text":"hello\n"}
+{"id":84,"tool":"Write","path":"@ABSENT@/src/k.env","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":85,"tool":"Write","path":"@REPO@/src/k.env","backslash":true,"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":86,"tool":"Write","path":"@REPO@/src/k.env","backslash":true,"text":"hello\n"}
+{"id":87,"tool":"Write","path":"src/k.env","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":88,"tool":"Write","path":"src/k.env","text":"hello\n"}
+{"id":89,"tool":"Write","path":"@REPO@/missing/deeper/k.env","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":90,"tool":"Write","path":"@REPO@/src/k.env","repo":"plain","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":91,"tool":"Write","path":"@REPO@/src/k.env","project":"@T@","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":92,"tool":"Write","path":"@REPO@/src/k.env","env":{"CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ENABLED":"false"},"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":93,"tool":"Write","path":"@REPO@/src/k.env","env":{"CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ALLOWED_ROOTS":"@T@/main/src"},"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":94,"tool":"Write","path":"@REPO@/src/k.env","env":{"CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ALLOWED_ROOTS":"@T@/main/src"},"text":"hello\n"}
+{"id":95,"tool":"Write","path":"@REPO@/ignored.txt","env":{"CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_SKIP_GITIGNORED":"true"},"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":96,"tool":"Write","path":"@REPO@/src/k.env","env":{"CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_SKIP_GITIGNORED":"true"},"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":97,"tool":"Write","path":"@REPO@/ignored.txt","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":98,"tool":"Write","path":"@REPO@/notes.txt","tel":true,"text":"hello world\n"}
+{"id":99,"tool":"Write","path":"@REPO@/src/k.env","tel":true,"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":100,"tool":"Write","path":"@TMP@/scratch/k.txt","project":"@ABSENT@","tel":true,"text":"hello\n"}
+{"id":101,"tool":"Write","path":"@TMP@/scratch/k.txt","project":"@ABSENT@","tel":true,"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":102,"tool":"Write","path":"@REPO@/notes.txt","tel":true,"text":"disk-usage and task-list\n"}
+{"id":103,"tool":"Edit","path":"@REPO@/src/b.txt","tel":true,"text":"hello"}
+{"id":104,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","tel":true,"text":"print(1)"}
+{"id":105,"tool":"Write","path":"@ABSENT@/src/k.env","tel":true,"text":"hello\n"}
+{"id":106,"tool":"Write","path":"@REPO@/src/run.sh","text":["cd /ho","me/alice/proj/x\n"]}
+{"id":107,"tool":"Write","path":"@REPO@/src/run.ps1","text":["Set-Location C:","\\Us","ers\\bob\\x\n"]}
+{"id":108,"tool":"Write","path":"@REPO@/src/run.sh","text":["cd /Us","ers/carol/dev/x\n"]}
+{"id":109,"tool":"Write","path":"@REPO@/src/notes.md","text":"See the Users guide and the dev projects page.\n"}
+{"id":110,"tool":"Edit","path":"@REPO@/src/b.txt","text":["cd /ho","me/alice/proj/x"]}
+{"id":111,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":["open('/ho","me/alice/data.csv')"]}
+{"id":112,"tool":"Write","path":"@REPO@/ignored.txt","text":["cd /ho","me/alice/proj/x\n"]}
+{"id":113,"tool":"Write","path":"@REPO@/src/run.sh","project":"none","text":["cd /ho","me/alice/proj/x\n"]}
+{"id":114,"tool":"Write","path":"@REPO@/.claude/hooks/x.sh","text":["cd /ho","me/alice/proj/x\n"]}
+{"id":115,"tool":"Write","path":"@REPO@/src/notes.md","text":"see main/src for details\n"}
+{"id":116,"tool":"Write","path":"C:/tmp/a.txt","text":"hello\n"}
+{"id":117,"tool":"Write","path":"C:\\tmp\\a.txt","text":"hello\n"}
+{"id":118,"tool":"Write","path":"/c/tmp/a.txt","text":"hello\n"}
+{"id":119,"tool":"Edit","path":"C:/tmp/a.txt","text":"hello"}
+{"id":120,"tool":"Write","path":"/tmp/a.txt","text":"hello\n"}
+{"id":121,"tool":"Write","path":"D:/tmp/x/y.txt","text":"hello\n"}
+{"id":122,"tool":"NotebookEdit","path":"C:/tmp/n.ipynb","text":"print(1)"}
+{"id":123,"tool":"Write","path":"C:/temp/a.txt","text":"hello\n"}
+{"id":124,"tool":"Write","path":"@REPO@/.claude/settings.json","text":"{}\n"}
+{"id":125,"tool":"Write","path":"@REPO@/.claude/settings.local.json","text":"{}\n"}
+{"id":126,"tool":"Write","path":"@T@/home/.claude/settings.json","text":"{}\n"}
+{"id":127,"tool":"Edit","path":"@REPO@/.claude/settings.json","text":"{\"a\":1}"}
+{"id":128,"tool":"Write","path":"@REPO@/settings.json","text":"{}\n"}
+{"id":129,"tool":"Write","path":"@REPO@/.claude/managed-settings.json","text":"{}\n"}
+{"id":130,"tool":"Edit","path":"@REPO@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
+{"id":131,"tool":"Write","path":"@REPO@/notes.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
+{"id":132,"tool":"Edit","path":"@REPO@/src/b.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"c"}
+{"id":133,"tool":"Write","path":"@REPO@/ignored.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
+{"id":134,"tool":"Write","path":"@REPO@/build/x.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
+{"id":135,"tool":"Write","path":"@REPO@/.git/info/exclude","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"x\n"}
+{"id":136,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"print(1)"}
+{"id":137,"tool":"Write","path":"@REPO@/missing/deep/x.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
+{"id":138,"tool":"Edit","path":"@REPO@/a.txt","repo":"feat","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
+{"id":139,"tool":"Edit","path":"@REPO@/a.txt","repo":"wt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
+{"id":140,"tool":"Edit","path":"@REPO@/a.txt","repo":"noorigin","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
+{"id":141,"tool":"Edit","path":"@REPO@/a.txt","repo":"noremote","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
+{"id":142,"tool":"Write","path":"@REPO@/src/x.txt","repo":"plain","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
+{"id":143,"tool":"Edit","path":"@REPO@/a.txt","backslash":true,"env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
+{"id":144,"tool":"Edit","path":"a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
+{"id":145,"tool":"Edit","path":"@REPO@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"false"},"text":"b"}
+{"id":146,"tool":"Edit","path":"@REPO@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"TRUE"},"text":"b"}
+{"id":147,"tool":"Write","path":"@REPO@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":148,"tool":"Write","path":"@REPO@/a.txt","repo":"feat","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":149,"tool":"Write","path":"@REPO@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":["cd /ho","me/alice/proj/x\n"]}
+{"id":150,"tool":"Write","path":"@REPO@/notes.txt","repo":"noorigin","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
+{"id":151,"tool":"Write","path":"@REPO@/notes.txt","repo":"wt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
+{"id":152,"tool":"Write","path":"@REPO@/notes.txt","repo":"feat","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
+{"id":153,"tool":"Write","path":"@REPO@/.git","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"x\n"}
+{"id":154,"tool":"Edit","path":"@REPO@/absent/a.txt","repo":"feat","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
+{"id":155,"tool":"Write","path":"@TMP@/x.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
+{"id":156,"tool":"Write","path":"","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":157,"tool":"Edit","path":"@REPO@/src","text":"hello"}
+{"id":158,"tool":"Write","path":"@REPO@/notes.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":[{"rep":"lorem ipsum dolor sit amet\n","n":2000}]}
+{"id":159,"tool":"Edit","path":"@REPO@/src/b.txt","project":"none","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":160,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","project":"none","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
+{"id":161,"tool":"Edit","path":"@REPO@/src/b.txt","text":["k = ","AS","IA",{"rep":"Q","n":16}]}
+{"id":162,"tool":"Edit","path":"@REPO@/src/b.txt","text":["t = ","gl","pat-",{"rep":"d","n":20}]}
+{"id":163,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":["t = ","sk","-svcacct-",{"rep":"f","n":20}]}
+{"id":164,"tool":"Edit","path":"@REPO@/src/b.txt","text":["-----BEGIN EC PRIV","ATE KEY-----"]}
+{"id":165,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":["t = ","github","_pat_",{"rep":"c","n":82}]}
+{"id":166,"tool":"Edit","path":"@REPO@/src/b.txt","text":["t = ","xo","xb-1234567890-1234567890"]}
+{"id":167,"tool":"Edit","path":"@REPO@/src/b.txt","text":["t = ","sk","_live_",{"rep":"e","n":30}]}
+{"id":168,"tool":"Edit","path":"@REPO@/src/b.txt","text":["t = ","gh","s_99_ey","J",{"rep":"A","n":20}]}
+{"id":169,"tool":"NotebookEdit","path":"@REPO@/nb.ipynb","text":["k = ","AS","IA",{"rep":"Q","n":16}]}
+{"id":170,"tool":"Edit","path":"@REPO@/src/b.txt","text":["t = ","gh","o_",{"rep":"a","n":36}]}
+{"id":171,"tool":"Write","path":"@REPO@/notes.txt","text":"a\r\nb\r\n"}
+{"id":172,"tool":"Write","path":"@REPO@/notes.txt","text":"\tindented\twith tabs\n"}
+{"id":173,"tool":"Write","path":"@REPO@/notes.txt","text":"\n"}
+{"id":174,"tool":"Write","path":"@REPO@/notes.txt","text":"   "}
+{"id":175,"tool":"Write","path":"@REPO@/notes.txt","text":"ends with sk-"}
+{"id":176,"tool":"Write","path":"@REPO@/notes.txt","text":"ends with AKIA"}
+{"id":177,"tool":"Write","path":"@REPO@/notes.txt","text":["value: ","sk","-",{"rep":"G","n":12},{"rep":"7","n":12}]}
+{"id":178,"tool":"Write","path":"@REPO@/notes.txt","text":["value: ","sk","-",{"rep":"G","n":12},"_",{"rep":"7","n":12}]}
+{"id":179,"tool":"Write","path":"@REPO@/notes.txt","text":["two: ","gh","p_",{"rep":"a","n":36}," and ","gl","pat-",{"rep":"d","n":20}]}
+{"id":180,"tool":"Write","path":"@REPO@/src/k.env","text":["a\nb\nc\n","AK","IA",{"rep":"Q","n":16},"\nd\n","AK","IA",{"rep":"Q","n":16},"\n"]}

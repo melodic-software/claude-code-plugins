@@ -5,6 +5,18 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.8] - 2026-12-03
+
+### Changed
+
+- `/harness-config:audit-instructions`' conflict criteria no longer name actionlint's removed `actionlint-check.sh` hook script; the example now points at the plugin's git `pre-commit` lint entry ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+
+## [7.3.7] - 2026-12-03
+
+### Changed
+
+- audit-permission-state's Boundary section adds lines naming the built-in `/status` command: the skill never runs it, and its `inert` record stays the evidence-backed answer to why a permission setting was ignored. Its records file holds the decision and pointers.
+
 ## [7.3.6] - 2026-12-03
 
 ### Changed

@@ -3,6 +3,27 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.12.1] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [16.12.0] - 2026-12-03
+
+### Added
+
+- `/work-items:measure-delivery --pr-cycle-time` (`pr-cycle-time.mjs`): opt-in weekly/monthly median and p90 PR open-to-merged (and ready-to-merge within budget) cycle-time trend routed through `lib/gh-run.mjs` with bounded `CALL_BUDGET`, adaptive date-slice splitting, offline `--snapshot` support, and paired revert PR counter-metrics.
+- `--unattended` and `--json` / `--handoff-json` (`candidate-handoff/v1`) output on `delivery-metrics.sh` and `pr-cycle-time.mjs`, emitting Rung 2 delivery/PR-cycle-time degradation candidates paired with rework/revert counter-metrics and failing open into `gaps[]` on missing prerequisites, missing forge access, or rate limits.
+- `squash_same_timestamp_share` and `lead_time_caveat` metadata in `delivery-metrics.sh` flagging when squash landings collapse author and committer timestamps (`at == ct`).
+
+### Fixed
+
+- `/work-items:work --ci` marks a required check it could not run in the sandbox `"left_to_ci": true` in `not_done` when the PR's CI runs it (the check's output names it `CI only` or left to CI, or the issue names it as a PR or CI check), and does not stop for it, so the lane opens the PR and CI gates the check. A check that ran and failed, or one no CI job runs, still stops the run.
+
+- Replaced O(N^2) revert-target and subject scans in `delivery-metrics.sh` with O(N) indexing and revert-filtered body reads, reducing an 84-day ~10,000-commit run from >25s to under 3s while preserving totals and trend counts.
+- `merge-risk-failures.mjs` now adaptively splits date slices approaching the 1,000-PR search cap instead of truncating 7-day windows, and resolves `pr-pipeline.yaml` through the repository's convention home (`lib/resolve-convention-home.sh`).
+
 ## [16.11.3] - 2026-12-03
 
 ### Changed

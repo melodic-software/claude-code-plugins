@@ -264,27 +264,28 @@ test("every lane with a workflow here has a gate that reads its block, or a reco
   }
 });
 
-test("the shipped lanes: every block is on, and the merge-started model lanes cap at wip.held-cap; the scan caps per scan entry in its own gate", () => {
+test("the shipped lanes: every block is on, and parked needs-human items do not cap pr-unblock or post-merge-test-mutation; the scan caps per scan entry in its own gate", () => {
   const capped = {};
   for (const lane of Object.keys(CONFIG.lanes)) {
     const settings = laneSettings(CONFIG, lane);
     assert.equal(settings.enabled, true, lane);
     if (settings.maxOpen !== null) capped[lane] = [settings.maxOpen, settings.openLabel, settings.openKind];
   }
-  const held = [CONFIG.wip["held-cap"], "needs-human", "all"];
-  assert.deepEqual(capped, Object.fromEntries([...PR_UNBLOCK_LANES, "post-merge-test-mutation"].map((lane) => [lane, held])));
+  assert.deepEqual(capped, {});
 });
 
 for (const lane of ["pr-unblock-fix-ci", "post-merge-test-mutation"]) {
-  test(`${lane} stops at-cap once its open-label count of issues and pull requests reaches its shipped max-open, and runs under it`, async () => {
-    const cap = CONFIG.lanes[lane]["max-open"];
-    const at = await runLane(lane, { fake: forge({ open: cap - 1, pulls: 1 }) });
-    assert.deepEqual([at.outputs.proceed, at.outputs.cause, at.outputs.open], ["false", "at-cap", String(cap)]);
+  test(`${lane} proceeds even when many needs-human items are open, and still honors an explicit max-open block`, async () => {
+    const uncapped = await runLane(lane, { fake: forge({ open: 20, pulls: 20 }) });
+    assert.deepEqual([uncapped.outputs.proceed, uncapped.outputs.cause, uncapped.calls], ["true", "ok", []]);
+    const block = { "max-open": 10, "open-label": "needs-human", "open-kind": "all" };
+    const at = await runLane(lane, { block, fake: forge({ open: 9, pulls: 1 }) });
+    assert.deepEqual([at.outputs.proceed, at.outputs.cause, at.outputs.open], ["false", "at-cap", "10"]);
     assert.match(at.calls[0], /\/repos\/o\/r\/issues\?state=open&labels=needs-human&/);
-    const pullsOnly = await runLane(lane, { fake: forge({ open: 0, pulls: cap }) });
-    assert.deepEqual([pullsOnly.outputs.proceed, pullsOnly.outputs.cause, pullsOnly.outputs.open], ["false", "at-cap", String(cap)], "escalated pull requests alone reach the cap");
-    const under = await runLane(lane, { fake: forge({ open: cap - 2, pulls: 1 }) });
-    assert.deepEqual([under.outputs.proceed, under.outputs.cause, under.outputs.open], ["true", "ok", String(cap - 1)]);
+    const pullsOnly = await runLane(lane, { block, fake: forge({ open: 0, pulls: 10 }) });
+    assert.deepEqual([pullsOnly.outputs.proceed, pullsOnly.outputs.cause, pullsOnly.outputs.open], ["false", "at-cap", "10"], "escalated pull requests alone reach an explicit cap");
+    const under = await runLane(lane, { block, fake: forge({ open: 8, pulls: 1 }) });
+    assert.deepEqual([under.outputs.proceed, under.outputs.cause, under.outputs.open], ["true", "ok", "9"]);
   });
 }
 
@@ -330,5 +331,5 @@ test("a gate counting open-kind all holds pull-requests read, since the issues l
     needing.push(at);
     assert.ok(["read", "write"].includes(workflow(file).jobs[id].permissions?.["pull-requests"]), `${at} holds pull-requests read`);
   }
-  assert.deepEqual(needing, ["post-merge-test-mutation.yml check-range", "pr-run-activity-read.yml check-broker"]);
+  assert.deepEqual(needing, []);
 });

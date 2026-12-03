@@ -30,6 +30,7 @@ class GhCaptureTests(unittest.TestCase):
             mock.patch.object(util.shutil, "which", return_value="/bin/gh"),
             mock.patch.object(util.subprocess, "run", return_value=failed) as run,
             mock.patch.dict("os.environ", {"INHERITED": "1"}, clear=True),
+            mock.patch.object(gh, "_seam_argv", return_value=None),
         ):
             proc = gh.gh_capture(["api", "user"], **kwargs)
         return proc, run.call_args.kwargs
@@ -631,11 +632,13 @@ class ViewPrRestFallbackTests(unittest.TestCase):
         if endpoint == "repos/owner/repo/pulls/7":
             return dict(self.REST_PULL)
         if endpoint.startswith("repos/owner/repo/actions/runs"):
-            return {
-                "workflow_runs": [
-                    {"check_suite_id": 11, "name": "ci", "event": "pull_request"}
-                ]
-            }
+            return [
+                {
+                    "workflow_runs": [
+                        {"check_suite_id": 11, "name": "ci", "event": "pull_request"}
+                    ]
+                }
+            ]
         if endpoint.endswith("/check-runs?per_page=100"):
             return [
                 {

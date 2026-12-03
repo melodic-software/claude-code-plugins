@@ -220,11 +220,10 @@ the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`,
 `pr-run-plugin-evals` reads its section beside `CLAUDE_EVALS_DISABLED` at its trigger and compare
 gates and, through the eval leg's `lane-block` input, before each eval leg's model.
 `pr-require-checks` runs no model and keeps no gate; `lane-gate.test.mjs` records why.
-`pr-unblock`, its four model lanes and `post-merge-test-mutation`, the model lanes a merge starts
-that pass no WIP cap,
-cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`; their `open-kind:
-all` counts pull requests as well as issues, since pr-unblock puts `needs-human` on the pull
-request it escalates (`open-kind` defaults to `issues`).
+`pr-unblock` activity lanes and `post-merge-test-mutation` do not pause globally on `needs-human`
+items (`wip.held-cap` is alert-only, so parked escalations emit warnings without freezing unrelated
+PR unblock or mutation runs). A lane block may still set `max-open` explicitly (`open-kind` defaults
+to `issues`; `open-kind: all` counts pull requests as well as issues).
 `maintenance-scan-architecture` is on. It runs `/improvement:find` once and files under each entry
 of its `scans` list, each a source `label`, a `max-open` cap and a one-line `select` rule naming the
 candidates the entry takes: `source: architecture-improve` takes find's verified `Strong`
@@ -4558,16 +4557,16 @@ label (`needs-human`, `needs-owner-decision`, `needs-reporter-info`).
 | `min-cap` | 1 | Floor under the computed WIP cap, so a day with few merges cannot shrink the cap until the lane stalls. This repository's value is in `docs/conventions/pr-pipeline.yaml` `wip`. |
 | `merge-rate-window-hours` | 24 | Rolling window for the merged and opened counts. |
 | `opened-to-merged-ratio` | 0.8 | Lane PRs opened in the window may be at most this share of those merged in it. Not `limits.admission-factor`, which sizes the queued cap. |
-| `held-cap` | 60 | Held lane PRs at or above which the held buffer is over its cap; on or after `pause-from` the lane pauses there. This repository sets 10. |
+| `held-cap` | 60 | Held lane PRs at or above which the held buffer raises a warning alert (does not pause admission). This repository sets 10. |
 | `held-alarm-hours` | 24 | Age past which a held lane PR raises the alarm. |
-| `pause-from` | empty | UTC date or date-time from which runs pause over the WIP cap or the held cap, and new admissions over the queued cap; empty never pauses, so intake admission has no queued cap. This repository sets 2026-10-22. |
+| `pause-from` | empty | UTC date or date-time from which runs pause over the WIP cap, and new admissions over the queued cap; empty never pauses, so intake admission has no queued cap. This repository sets 2026-10-22. |
 
 A held lane PR carries `needs-human` or `do-not-merge` in any case. Held PRs never count against the WIP cap; countable PRs are the open
 lane PRs that are not held. Over the WIP cap (countable at or above it), over the held cap, over
 the admission share, at or over the queued cap, or with a held PR past the alarm age, the check
-writes a warning annotation. Over the WIP cap or the held cap on or after `pause-from` it pauses runs: work-resolve-issue
+writes a warning annotation. Over the WIP cap on or after `pause-from` it pauses runs: work-resolve-issue
 starts no run, work-unblock re-fires none, and the log and step summary carry one line
-`admission paused: reason=<wip|held-cap|wip,held-cap> countable=<n> wip_cap=<n> held=<n> held_cap=<n>`
+`admission paused: reason=wip countable=<n> wip_cap=<n> held=<n> held_cap=<n>`
 (a `::notice` annotation titled `admission paused`). When the open listing or
 the base config cannot be read, or a search answers `incomplete_results: true`, the pause is
 unknown and the run holds ([outage posture](#outage-posture) elements 2 and 3):
@@ -4699,7 +4698,7 @@ open listing and the merged count, and leaves the admission fields null with `ad
 | `wip_over`, `held_over`, `admission_over`, `queued_over`, `held_alarm` | Which limit is crossed. |
 | `alert` | Any of the five. |
 | `pause_from`, `paused` | The pause date and whether the lane pauses now. |
-| `pause_reason` | `wip`, `held-cap` or `wip,held-cap` while paused; null otherwise. |
+| `pause_reason` | `wip` while paused; null otherwise. |
 | `pause_basis` | `read` from this run's reads; `unknown` when a read the pause depends on failed, so the run holds. |
 | `admission_open`, `admission_reason`, `admission_room` | Whether new admissions are open; `queued`, `search-incomplete` or `config-unreadable` while paused, null otherwise; admissions left before the cap, null when nothing gates them. |
 | `admission_basis` | `read`; `fail-open` when the queued count could not be read; `search-incomplete` when a search answered `incomplete_results: true`; `config-unreadable` when the base config could not be read; otherwise `not-read` under `reads: pause`. |

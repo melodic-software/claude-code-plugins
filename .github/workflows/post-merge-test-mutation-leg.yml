@@ -81,7 +81,7 @@ jobs:
   leg:
     name: Mutation Leg
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 50
     cache-mode: read
     permissions:
       contents: read

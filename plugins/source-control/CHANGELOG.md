@@ -3,6 +3,49 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [18.3.4] - 2026-12-03
+
+### Changed
+
+- babysit-prs classifies status checks with the shared rule, `lib/check-rollup.jq`, run through `jq`: of overlapping runs of one check the last started now stands (not the last completed), and two apps posting one check name stay two checks. Without `jq` on PATH, or when the rule fails, the PR is held with an error naming `jq` rather than read as pending.
+
+### Fixed
+
+- babysit-prs's REST check rollup reads every page of the commit's workflow runs, so a check run whose workflow run falls past the first 100 keeps its workflow name and event.
+
+## [18.3.3] - 2026-12-03
+
+### Fixed
+
+- The shared check rollup rule (`check-rollup.jq`) keeps the last-created run of each check (highest check-run id; start time only for a row with no id), so a queued run with a lower id no longer hides a newer failure.
+- `pull-request` merge readiness judges check runs and commit statuses with that rule: a completed run with no conclusion now holds as pending instead of passing; a status with no state holds as pending. A missing rule file reports UNCHECKED, never READY.
+
+## [18.3.2] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept, and comments outside the necessary posture are removed from the gh-forge eval stand-ins; no behavior change.
+
+## [18.3.1] - 2026-12-03
+
+### Added
+
+- `lib/check-rollup.jq`: one rule for which result stands for each check on a commit (gh's `pass`, `fail`, `pending`, `skipping` and `cancel` buckets; runs keyed by name, workflow, event and app, the last started winning; a context's last-created status winning), for the monitor, babysit and the merge guard to share.
+- `lib/gh-reads-checks.sh commit-checks OWNER/REPO SHA`: reads a commit's workflow runs, check runs and statuses in full through the `lib/gh.sh` seam and prints one JSON line per check with its bucket; it prints nothing unless every page was read, and passes a rate-limit cool-down's exit 75 through.
+
+### Changed
+
+- The `session-end-release-claims` hook keeps one roots cache per working directory, for a day instead of an hour, so exits from sessions in different repositories, or more than an hour apart, no longer resolve the roots again. A rebuild removes other directories' caches older than a day.
+
+- The worktree-add containment gate and claim hook now also recognize `git worktree add` when git comes from a variable bound to git earlier in the same command (`G=git; $G worktree add ...`) or from `git.exe`/`git.cmd` on any OS, through the shared hook library's git command-word resolver. A command substitution or unbound variable at the command position is still not treated as git there.
+
+- The `session-end-release-claims` roots cache is built in the background at session start and on a working-directory change, so the exit finds it current and stays inside the 1.5 s SessionEnd budget after a git config change between sessions or a day-old cache; only a config change during the session leaves the exit to rebuild it.
+
+### Fixed
+
+- `/source-control:pull-request monitor` (`monitor-poll.sh`) now reports a check run that ends `stale` or `startup_failure` as `fail` instead of leaving it pending forever, and reads a completed run with no conclusion as pending instead of failing the whole checks read.
+- `/source-control:babysit-prs`: the REST check rollup reads every commit status, not only the first 30, and keeps a workflow's `push` and `pull_request` runs apart, so a later success on one event no longer hides a failure on the other.
+
 ## [18.3.0] - 2026-12-03
 
 ### Added

@@ -3,6 +3,19 @@
 All notable changes to the `actionlint` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.0] - 2026-12-03
+
+### Removed
+
+- **Breaking:** the end-of-turn Stop row and its `actionlint_end_of_turn` option are removed, so the plugin registers no Claude Code hook and starts no process when a turn ends. The git pre-commit `lint` entry runs the same check at commit. `actionlint_enabled` now turns only the session-start probe on or off ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+- The commit-time check runs only once the plugin's git `pre-commit` entry is installed in the repository: run `/actionlint:setup apply install-git-hooks` there to install it.
+
+## [3.0.7] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [3.0.6] - 2026-12-03
 
 ### Changed

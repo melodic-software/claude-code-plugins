@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.13] - 2026-12-03
+
+### Changed
+
+- The Boris auto-compact window tip (tip 64 in `reference/autonomy.md` and its row in `SKILL.md`) now points at the default auto-compact thresholds before suggesting `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: since Claude Code 2.1.334 the default window on current 1M models may already be the one the tip sets, and the variable overrides `/autocompact` while set (#20411, #20412).
+
 ## [0.37.12] - 2026-12-02
 
 ### Fixed

@@ -49,8 +49,8 @@ plugin's shipped adapter, where that tool's own config governs the file, and oth
 never run a command from the repository's python record (`docs/conventions/ecosystems/python.yaml`), which
 `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) run on request. The only consumer-project files this plugin
 writes are its git-hook entry copies (`apply install-git-hooks`); the record is written by
-`/toolchain:setup apply python` (if enabled), never here. The tunables are the native `userConfig` options (the on/off toggle, the
-gitignored-file switch and the end-of-turn check). `apply install-ruff` is the one other write
+`/toolchain:setup apply python` (if enabled), never here. The tunables are the native `userConfig` options (the on/off toggle and the
+gitignored-file switch). `apply install-ruff` is the one other write
 path: the adapter's tool, installed into the repo's existing managed environment as described
 below.
 
@@ -114,10 +114,7 @@ or `modified` entry): the entry runs at commit outside Claude Code and reads no 
    `/toolchain:setup apply python` (if enabled), the one writer of those keys, so `/toolchain:lint` (if enabled) and
    `/toolchain:check` (if enabled) can run them on request.
 5. **Hook toggle.** Report the effective `python_format_enabled` value:
-   `${user_config.python_format_enabled}` (unexpanded or empty means default `true`). Also report
-   `python_format_end_of_turn`: `${user_config.python_format_end_of_turn}` (unexpanded or empty means
-   the shipped default `false`), as INFO: on, the Stop row checks the uncommitted changes once per
-   turn; off, only the batch rewrite and the git pre-commit entries run.
+   `${user_config.python_format_enabled}` (unexpanded or empty means default `true`).
 6. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 7. **Node.js.** Run `command -v node` via Bash. FAIL when absent: every hook launch goes

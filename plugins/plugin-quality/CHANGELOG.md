@@ -5,6 +5,12 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.16] - 2026-12-03
+
+### Changed
+
+- The audit skill gains a Boundary section that names the built-in `/status` command: a broken file `/status` shows is a lead, and the audit is where the component gets evidence and a fix. The skill never runs `/status`; the decision and its pointers live in `reference/native-status.md`.
+
 ## [1.0.15] - 2026-12-02
 
 ### Fixed
