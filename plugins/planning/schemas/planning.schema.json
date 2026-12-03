@@ -47,7 +47,7 @@
       "default": "round"
     },
     "question_detail": {
-      "description": "How much of each question /planning:interview prints from the saved round file, which always holds the full block. full: every line. standard: drops Origin:, Basis:, Checked against: and the Source: quote's body (its link stays), one line per alternative. lightning: each question as a condensed entry (question line, a few-word bold answer, its basis after a dash, the alternatives' letters), major questions tagged, the round cap 8 and the whole round in one message. minimal is read as lightning. No level hides a line the interview skill's context/lane-terminal.md \"Detail levels\" protects. A request in the session overrides it for that session.",
+      "description": "How much of each question /planning:interview prints from the saved round file, which always holds the full block. full: every line. standard: drops Origin:, Basis:, Checked against: and the Source: quote's body (its link stays), one line per alternative. lightning: each question as a condensed entry (question line, a few-word bold answer, its basis after a dash, the alternatives' letters), major questions tagged, the round cap 8 and the whole round in one message. minimal is read as lightning. No level hides a line the interview skill's \"Save the full block; print it at the detail level\" protects. A request in the session overrides it for that session.",
       "enum": ["full", "standard", "lightning", "minimal"],
       "default": "standard"
     },

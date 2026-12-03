@@ -1,6 +1,7 @@
 # Session-config recommendation: model and effort
 
-Read when SKILL.md Step 1 (general sessions) or [`confirm.md`](confirm.md) "Session configuration" says.
+Reference detail for the `## Session-config recommendation (model and effort)`
+section of `SKILL.md`.
 Read on demand when forming the recommendation, at the stop/handoff boundary for an
 engineering session, or at the early post-survey surface (and again at the stop
 boundary) for a general/terminal session. The interview already reads task complexity
