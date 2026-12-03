@@ -870,8 +870,9 @@ git-ignored `docs/conventions/source-control.local.yaml`, never merged with a te
 Drafting reads that file as the personal override, which wins over team per key. Enforcement resolves to **POSIX ERE
 only**, and treats an unresolved key as **no enforcement**, never the bundled Conventional Commits
 default. That contract, the regex-dialect
-normalization, and the resolver (`lib/resolve-convention-pattern.sh`) live in the
-[commit-convention enforcement README](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/commit-convention/README.md).
+normalization, and the resolver live in the
+[commit-convention enforcement README](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/commit-convention/README.md);
+this plugin ships the resolver at `${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-pattern.sh`.
 
 ## Consumer `.gitignore`
 

@@ -178,8 +178,8 @@ lib/state-key.sh -> plugins/*/lib/state-key.sh
 lib/index-regen.sh -> plugins/*/scripts/index-regen.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and its copy.
-lib/resolve-convention-pattern.sh -> plugins/*/hooks/resolve-convention-pattern.sh
+# Cluster line for the duplication audit: the root canonical and its copies.
+lib/resolve-convention-pattern.sh -> plugins/*/hooks/resolve-convention-pattern.sh plugins/*/lib/resolve-convention-pattern.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line
 # for the duplication audit: the copies sit at two shapes within a plugin.

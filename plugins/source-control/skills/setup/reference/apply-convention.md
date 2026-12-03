@@ -269,8 +269,9 @@ With no argument in an interactive session, run the interview:
    the team file key by key. Carry only the keys that differ from the team layer. Confirm each with
    `bash "<plugin-root>/lib/convention-key.sh" local-value "$REPO_ROOT" <key>` (`local-list` for a
    list key), which must print the written value. Where the team file sets no `subject_pattern`, the
-   guardrails commit-convention gate enforces this file's `subject_pattern` too
-   (`lib/resolve-convention-pattern.sh`); say so when writing that key.
+   guardrails commit-convention gate enforces this file's `subject_pattern` too, through the shared
+   resolver this plugin also ships (`<plugin-root>/lib/resolve-convention-pattern.sh`); say so when
+   writing that key.
 
 6. **Verify the write, per layer.** The post-write check inverts between layers and there is no
    shared shortcut: the team file must be tracked and the personal override must be ignored. Run
@@ -419,9 +420,8 @@ this skill's part:
   `docs/conventions/source-control/commit-convention.yml` (the marketplace's own dogfooded
   `docs/conventions/<concern>/` layout), where the resolver finds it with no pointer (rung 2).
   Setup offers no other location: the `## convention_source` relocation pointer lives in the
-  retired `.claude/source-control.md`, so writing one would recreate that file. A repository that
-  insists on another path keeps its own pointer by hand until the guardrails resolver drops that
-  read. Write the YAML
+  retired `.claude/source-control.md`, so writing one would recreate that file, and the resolver
+  reads no pointer, so a neutral file at another path is not enforced. Write the YAML
   with machine keys (`subject_pattern`, `pr_title_pattern`, optionally `pr_body_required_sections`,
   `dialect: posix-ere`) plus a **1–2 line** `#` header (what the file is, who reads it), not a
   multi-line preamble; the flat YAML is self-describing and the human document proper lives in
@@ -431,15 +431,12 @@ this skill's part:
   neutral value anyway, but leaving both invites hand-edit drift, which is the disease this shape
   cures. Plugin-only keys (`trailer_policy`, `pr_body_attribution`) stay in the team YAML.
 - **Verification adds two probes.** (1) The neutral file round-trips through the enforcement
-  resolver (`lib/resolve-convention-pattern.sh <repo_root> subject_pattern` emits the expected
-  pattern). This exercises the whole precedence chain, so it confirms resolution whether the file
-  sits at the well-known default path (no pointer) or at a relocated `convention_source` target; a
-  broken file or pointer fails closed to no-enforcement by contract, so surface it at write time, not
-  at the team's first blocked commit. (2) The neutral file is **staged**, by explicit path, in the
+  resolver (`sh "<plugin-root>/lib/resolve-convention-pattern.sh" <repo_root> subject_pattern` emits the expected
+  pattern). This exercises the whole precedence chain, so it confirms the file resolves at the
+  well-known path; a broken file fails closed to no-enforcement by contract, so surface it at write
+  time, not at the team's first blocked commit. (2) The neutral file is **staged**, by explicit path, in the
   same team-write verification (step 6's team guard covers only the team YAML). A
-  commit that resolves to a neutral file whose tracked target is absent (an unstaged well-known file,
-  or a `convention_source` pointer without its YAML) would hand every fresh checkout the missing-file
-  fail-closed path and silently disable enforcement repo-wide. Run the same ignore-check + stage +
-  `git diff --quiet` sequence against the neutral file's path (the well-known default path, or the
-  pointer target when relocated), and treat an ignore-rule match on it as the same hard stop as an
+  commit without the neutral file staged hands every fresh checkout no neutral file, which silently
+  disables enforcement repo-wide. Run the same ignore-check + stage + `git diff --quiet` sequence
+  against the well-known path, and treat an ignore-rule match on it as the same hard stop as an
   ignored team file.
