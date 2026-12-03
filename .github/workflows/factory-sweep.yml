@@ -1,8 +1,6 @@
 name: Factory Sweep
 
 on:
-  schedule:
-    - cron: '23 4 * * *'
   workflow_dispatch:
     inputs:
       sweep-kind:
@@ -24,8 +22,9 @@ jobs:
     name: Sweep
     if: >-
       github.ref == 'refs/heads/main' &&
-      vars.CLAUDE_LANES_DISABLED != 'true' &&
-      vars.CLAUDE_LANES_REPO_DISABLED != 'true'
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false'
+    cache-mode: none
     permissions:
       contents: write
       issues: read

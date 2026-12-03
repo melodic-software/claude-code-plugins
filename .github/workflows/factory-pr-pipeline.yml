@@ -1,25 +1,38 @@
 name: Factory PR Pipeline
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, ready_for_review, reopened]
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to run through the PR pipeline.
+        required: true
+        type: string
+      head-sha:
+        description: Full 40-character head commit SHA of the pull request.
+        required: true
+        type: string
+      base-ref:
+        description: Base branch ref for the pull request.
+        required: false
+        type: string
+        default: main
 
 permissions:
   contents: read
 
 concurrency:
-  group: factory-pr-pipeline-${{ github.event.pull_request.number || github.run_id }}
+  group: factory-pr-pipeline-${{ inputs.pr-number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   pr-pipeline:
     name: PR Pipeline
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft &&
-      vars.CLAUDE_LANES_DISABLED != 'true' &&
-      vars.CLAUDE_LANES_REPO_DISABLED != 'true'
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      vars.CLAUDE_REVIEW_DISABLED != 'true' &&
+      vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true'
+    cache-mode: none
     permissions:
       contents: read
       pull-requests: write
@@ -28,9 +41,9 @@ jobs:
     with:
       runner: ubuntu-24.04
       role: reviews
-      pr-number: ${{ format('{0}', github.event.pull_request.number) }}
-      head-sha: ${{ github.event.pull_request.head.sha }}
-      base-ref: ${{ github.event.pull_request.base.ref }}
+      pr-number: ${{ inputs.pr-number }}
+      head-sha: ${{ inputs.head-sha }}
+      base-ref: ${{ inputs.base-ref || 'main' }}
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}

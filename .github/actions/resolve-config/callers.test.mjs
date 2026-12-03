@@ -2298,7 +2298,6 @@ const DISPATCH = "github.event_name == 'workflow_dispatch'";
 const TRUSTED_TRIGGER = "./.base/.github/actions/check-trusted-trigger";
 const ELABORATE_SELECT = "node .base/.github/scripts/intake-triage/elaborate.mjs --select";
 const INTAKE_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/intake-triage\.yml@main$/;
-const FACTORY_ISSUES_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/factory-(?:intake|dossier|work)\.yml@main$/;
 function orBranches(expression) {
   const branches = [];
   let depth = 0;
@@ -2344,7 +2343,6 @@ function jobGates(doc, job) {
     if (selectId && (gateJob.steps ?? []).some((step) => step.id === selectId && String(step.run ?? "").split("\n").some((line) => line.trim() === ELABORATE_SELECT))) gates.add("author");
   }
   if (INTAKE_REUSABLE.test(String(job.uses ?? "")) && String(job.with?.["allowed-author-ids"] ?? "").trim() !== "") gates.add("author");
-  if (FACTORY_ISSUES_REUSABLE.test(String(job.uses ?? ""))) gates.add("author");
   if (job.uses === READ_RUNNER && job.with?.["issue-verdict"] === true) gates.add("author");
   return [...gates].sort();
 }
@@ -2593,6 +2591,7 @@ test("the trigger-gate check names an ungated job and accepts only the lanes' ga
     "the intake reusable with no author ids": [{ issues: {} }, { triage: intake(AT_MAIN, "") }, { "f.yml triage": [] }],
     "an intake reusable from another owner": [{ issues: {} }, { triage: intake(AT_MAIN.replace("melodic-software", "someone-else"), "1") }, { "f.yml triage": [] }],
     "an intake reusable at a ref other than main": [{ issues: {} }, { triage: intake(AT_MAIN.replace(/@.*/, "@feature"), "1") }, { "f.yml triage": [] }],
+    "a factory reusable on issues with no gate": [{ issues: {} }, { intake: { uses: "melodic-software/ci-workflows/.github/workflows/factory-intake.yml@main", secrets: { CLAUDE_API_KEY: "${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}" } } }, { "f.yml intake": [] }],
     "a pull_request job": [{ pull_request: {} }, { run: { steps: [launcher] } }, {}],
     "a gated trigger with no Claude credential": [{ issues: {} }, { run: { steps: [{ run: "true" }] } }, {}],
   };

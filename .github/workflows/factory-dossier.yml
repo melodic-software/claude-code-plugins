@@ -1,8 +1,6 @@
 name: Factory Dossier
 
 on:
-  issues:
-    types: [labeled, closed]
   workflow_dispatch:
     inputs:
       issue-number:
@@ -19,22 +17,17 @@ on:
 permissions:
   contents: read
 
-cache-mode: none
-
 concurrency:
-  group: factory-dossier-${{ inputs.issue-number || github.event.issue.number || github.run_id }}
+  group: factory-dossier-${{ inputs.issue-number || github.run_id }}-${{ inputs.command-label || 'needs-exploration' }}
   cancel-in-progress: false
 
 jobs:
   dossier:
     name: Dossier
     if: >-
-      vars.CLAUDE_LANES_DISABLED != 'true' &&
-      vars.CLAUDE_LANES_REPO_DISABLED != 'true' &&
-      (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issues' && github.event.action == 'closed') ||
-      (github.event_name == 'issues' && github.event.action == 'labeled' &&
-      contains(fromJSON('["needs-exploration","needs-research","needs-prototype"]'), github.event.label.name)))
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false'
+    cache-mode: none
     permissions:
       contents: write
       issues: write
@@ -42,8 +35,8 @@ jobs:
     with:
       runner: ubuntu-24.04
       role: automations
-      issue-number: ${{ inputs.issue-number || format('{0}', github.event.issue.number) }}
-      command-label: ${{ inputs.command-label || (github.event.action == 'closed' && 'prune' || github.event.label.name) }}
+      issue-number: ${{ inputs.issue-number }}
+      command-label: ${{ inputs.command-label || 'needs-exploration' }}
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}

@@ -92,7 +92,10 @@ to 3. `pull.test.mjs` fails when a workflow that calls `upload-lane-transcript`,
 job-id is (an expression in it matches any text; the read runner's activities are checked against
 its callers),
 so a new upload step adds its job-id there, and a job-id holds no value a fixed list cannot name,
-such as an issue number; a job-id that changes inside a reusable is not checked.
+such as an issue number; a job-id that changes inside a reusable is not checked. For the
+`ci-workflows/factory-*.yml` reusables, `dossier` `prototype` shares the `explore` and `research`
+legs, while `sweep` `replenish` and `pr-pipeline` `merge-risk` run no `_agent-leg` model job and
+upload no transcript.
 
 Each pull first lists the newest 100 runs of every workflow in `RUN_WORKFLOWS`, the workflows
 whose runs upload transcripts (a reusable's callers stand in for it, `TRANSCRIPT_CALLERS`), with

@@ -1,8 +1,6 @@
 name: Factory Intake
 
 on:
-  issues:
-    types: [opened, reopened, labeled]
   workflow_dispatch:
     inputs:
       issue-number:
@@ -13,37 +11,17 @@ on:
 permissions:
   contents: read
 
-cache-mode: none
-
 concurrency:
-  group: factory-intake-${{ inputs.issue-number || github.event.issue.number || github.run_id }}
+  group: factory-intake-${{ inputs.issue-number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
-  label-needs-triage:
-    name: Label Needs Triage
-    if: >-
-      github.event_name == 'issues' &&
-      (github.event.action == 'opened' || github.event.action == 'reopened')
-    permissions:
-      issues: write
-    uses: melodic-software/ci-workflows/.github/workflows/intake-label-needs-triage.yml@main
-    with:
-      runner: ubuntu-24.04
-
   intake:
     name: Intake
-    needs: [label-needs-triage]
     if: >-
-      !cancelled() &&
-      vars.CLAUDE_LANES_DISABLED != 'true' &&
-      vars.CLAUDE_LANES_REPO_DISABLED != 'true' &&
-      (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issues' &&
-      ((github.event.action == 'labeled' && github.event.label.name == 'needs-triage') ||
-      ((github.event.action == 'opened' || github.event.action == 'reopened') &&
-      needs.label-needs-triage.result == 'success' &&
-      !contains(github.event.issue.labels.*.name, 'needs-human')))))
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false'
+    cache-mode: none
     permissions:
       contents: read
       issues: write
@@ -51,7 +29,7 @@ jobs:
     with:
       runner: ubuntu-24.04
       role: issue-lane
-      issue-number: ${{ inputs.issue-number || format('{0}', github.event.issue.number) }}
+      issue-number: ${{ inputs.issue-number }}
       allowed-labels: 'needs-human,needs-owner-decision,needs-spec,needs-reporter-info,area: security,duplicate'
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
     secrets:

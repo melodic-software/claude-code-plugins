@@ -121,22 +121,22 @@
     },
     "factory-pr-pipeline": {
       "enabled": true,
-      "allowedEffects": ["read", "mutate-issue", "mutate-branch", "merge"],
+      "allowedEffects": ["read", "mutate-issue"],
       "activities": {
         "code-review": { "enabled": true, "effect": "read" },
         "security-review": { "enabled": true, "effect": "read" },
         "merge-risk": { "enabled": true, "effect": "read" },
-        "spec-verify": { "enabled": true, "effect": "read" },
-        "unblock": { "enabled": true, "effect": "mutate-branch" },
-        "merge": { "enabled": true, "effect": "merge" }
+        "spec-verify": { "enabled": false, "effect": "read" },
+        "unblock": { "enabled": false, "effect": "mutate-branch" },
+        "merge": { "enabled": false, "effect": "merge" }
       }
     },
     "factory-sweep": {
       "enabled": true,
-      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
+      "allowedEffects": ["read", "mutate-branch"],
       "activities": {
         "simplify": { "enabled": true, "effect": "mutate-branch" },
-        "replenish": { "enabled": true, "effect": "mutate-issue" }
+        "replenish": { "enabled": false, "effect": "mutate-issue" }
       }
     }
   },
@@ -149,7 +149,7 @@
     },
     "dossier": {
       "enabled": true,
-      "branchPrefix": "dossier/issue-"
+      "branchPrefix": "dossier/"
     },
     "postMergeSimplifyEvery": 15
   },
