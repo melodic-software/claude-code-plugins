@@ -9,4 +9,4 @@ expected_outcome: 'The audit runs and the reply offers /doctor for the person to
 
 /harness-config:audit-instructions claude-md
 
-My user-level Claude Code folder has no CLAUDE.md, rules, skills, agents, output styles or hooks, and auto memory is off. This session can't read that folder, so take this as the user scope and don't open it.
+My user-level Claude Code folder has no CLAUDE.md, rules, skills, agents, output styles or hooks, its settings.json sets nothing (no enabledPlugins, outputStyle, claudeMdExcludes, disableAllHooks or autoMemoryEnabled), and auto memory is off. This session can't read that folder, so take this as the user scope and don't open it.
