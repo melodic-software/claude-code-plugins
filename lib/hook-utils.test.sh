@@ -1926,6 +1926,55 @@ gitinv_is "no git at the command position returns 1" \
 gitinv_is "git with globals but no subcommand returns 2" \
   "rc=2 gi=0 words=[git|--version] dirs=[] sub= sub_idx=-1 cfg=[] kinds=[] alias=none exps=[]" \
   git --version
+gitinv_is "git.cmd is git on every platform" \
+  "rc=0 gi=0 words=[git.cmd|push] dirs=[] sub=push sub_idx=1 cfg=[] kinds=[] alias=none exps=[]" \
+  git.cmd push
+# shellcheck disable=SC2016  # the words are shell text the resolver reads, never expanded here
+{
+  hook::reset_analysis_state
+  gitinv_is "an unbound variable at the command position is opaque git (rc 3)" \
+    'rc=3 gi=0 words=[$G|push] dirs=[] sub=push sub_idx=1 cfg=[] kinds=[] alias=none exps=[]' \
+    '$G' push
+  gitinv_is "an expansion ending in another tool's name is not git" \
+    "rc=1 gi=-1 words=[] dirs=[] sub= sub_idx=-1 cfg=[] kinds=[] alias=none exps=[]" \
+    '$(npm bin)/tool' push
+  hook::git_invocation 'G=git -C d'
+  gitinv_is "a variable bound to git and -C earlier splits into its words" \
+    "rc=0 gi=0 words=[git|-C|d|push] dirs=[] sub=push sub_idx=3 cfg=[] kinds=[] alias=none exps=[]" \
+    '$G' push
+  hook::git_invocation 'E=echo'
+  gitinv_is "a variable bound to another tool stays opaque git (rc 3)" \
+    'rc=3 gi=0 words=[$E|push] dirs=[] sub=push sub_idx=1 cfg=[] kinds=[] alias=none exps=[]' \
+    '$E' push
+  gitinv_is "an expansion before a wrapper and git yields to the git after it" \
+    'rc=0 gi=2 words=[${A=}|env|git|push] dirs=[] sub=push sub_idx=3 cfg=[] kinds=[] alias=none exps=[]' \
+    '${A=}' env git push
+  hook::git_invocation 'W=env'
+  gitinv_deep=()
+  for ((gitinv_k = 0; gitinv_k < 400; gitinv_k++)); do gitinv_deep+=('$W'); done
+  if hook::git_resolve_index "${gitinv_deep[@]}" push && ((HOOK_GIT_RESOLVED_GI == 0)); then
+    ok "git_invocation: 400 copies of a bound wrapper are judged in one pass, as git at the first"
+  else
+    fail "git_invocation (400 bound wrappers): rc=$? gi=$HOOK_GIT_RESOLVED_GI"
+  fi
+  hook::reset_analysis_state
+  hook::git_invocation "val=a[\$(touch $WORK/gitinv-pwned)]"
+  hook::git_invocation "a=x[\$(touch $WORK/gitinv-pwned)]" git status
+  if [[ -e "$WORK/gitinv-pwned" ]]; then
+    fail "git_invocation: a binding's value ran a command substitution"
+  else
+    ok "git_invocation: a binding's value is recorded, never evaluated"
+  fi
+  hook::reset_analysis_state
+  gitinv_vars_on="$HOOK_SHELL_VARS_ON"
+  HOOK_SHELL_VARS_ON=""
+  hook::git_invocation 'G=git -C d'
+  gitinv_is "without the binding table a bound variable stays opaque git (rc 3), unspliced" \
+    'rc=3 gi=0 words=[$G|push] dirs=[] sub=push sub_idx=1 cfg=[] kinds=[] alias=none exps=[]' \
+    '$G' push
+  HOOK_SHELL_VARS_ON="$gitinv_vars_on"
+  hook::reset_analysis_state
+}
 
 gitinv_shell_c_sub=""
 gitinv_shell_c_cb() {

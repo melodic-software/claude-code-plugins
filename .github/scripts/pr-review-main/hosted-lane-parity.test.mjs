@@ -18,6 +18,7 @@ const PER_LANE_DIFFERENCES = [
   { what: "notice wording", code: "stops this review (", security: "stops this security review (" },
   { what: "review job id and name", code: "\n  pr-review:\n    name: PR Review\n", security: "\n  pr-review-security:\n    name: PR Review Security\n" },
   { what: "reusable-workflow lane", code: "\n      lane: code\n", security: "\n      lane: security\n" },
+  { what: "review engine", code: "      engine: native\n", security: "" },
   { what: "author allowlist", code: "      allowed-author-ids: '153232337'\n", security: "" },
 ];
 

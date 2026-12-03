@@ -236,6 +236,7 @@ jobs:
     cache-mode: read
     uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
+      leg-gate: true
       lane: intake-triage
       role: intake
       activity: triage-issue
@@ -400,6 +401,7 @@ jobs:
     cache-mode: read
     uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
+      leg-gate: true
       lane: intake-triage
       role: intake
       activity: triage-issue
@@ -416,7 +418,10 @@ jobs:
   intake-triage-subscription-handoff:
     name: Intake Triage Subscription Handoff
     needs: [intake-triage-handoff, intake-triage-subscription]
-    if: ${{ !cancelled() && needs.intake-triage-subscription.result != 'skipped' && needs.intake-triage-handoff.outputs.fallback-ready == 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.intake-triage-subscription.result != 'skipped'
+      && needs.intake-triage-subscription.outputs.skip-reason != 'budget'
+      && needs.intake-triage-handoff.outputs.fallback-ready == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -477,6 +482,7 @@ jobs:
     cache-mode: read
     uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
+      leg-gate: true
       lane: intake-triage
       role: intake
       activity: triage-issue
@@ -496,7 +502,11 @@ jobs:
       ${{ !cancelled() && needs.intake-triage.result != 'skipped'
       && needs.intake-triage.outputs.skip-reason == ''
       && needs.intake-triage-subscription.outputs.skip-reason == ''
-      && needs.intake-triage-fallback.outputs.skip-reason == '' }}
+      && needs.intake-triage-fallback.outputs.skip-reason == ''
+      && (needs.intake-triage.outputs.triage-verdict-sha256 != ''
+      || needs.intake-triage-subscription.outputs.triage-verdict-sha256 != ''
+      || needs.intake-triage-fallback.outputs.triage-verdict-sha256 != ''
+      || !failure()) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
@@ -797,21 +807,21 @@ jobs:
         with:
           tokens: lanes-app github-token
 
-  refine-select:
-    name: Refine Select
+  elaborate-select:
+    name: Elaborate Select
     needs: [check-born-triaged, apply-verdict]
     if: ${{ !cancelled() && needs.apply-verdict.result == 'success' && needs.apply-verdict.outputs.stopped == '' && needs.apply-verdict.outputs.held == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     concurrency:
-      group: intake-refine-select-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
+      group: intake-elaborate-select-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: read
       issues: read
       pull-requests: read
     outputs:
-      refine: ${{ steps.select.outputs.refine }}
+      elaborate: ${{ steps.select.outputs.elaborate }}
       mode: ${{ steps.select.outputs.mode }}
       context-sha256: ${{ steps.hash.outputs.sha256 }}
       standards-sha: ${{ steps.standards.outputs.sha }}
@@ -883,33 +893,33 @@ jobs:
           VERDICT: ${{ needs.apply-verdict.outputs.verdict }}
           KILL_SWITCH: proceed
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
-          CONTEXT_PATH: ${{ runner.temp }}/refine-context/context.json
+          CONTEXT_PATH: ${{ runner.temp }}/elaborate-context/context.json
           BASE_PATH: .base
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: |
-          mkdir -p "$RUNNER_TEMP/refine-context"
-          node .base/.github/scripts/intake-triage/refine.mjs --select
+          mkdir -p "$RUNNER_TEMP/elaborate-context"
+          node .base/.github/scripts/intake-triage/elaborate.mjs --select
 
       - name: Hash the context
         id: hash
-        if: steps.select.outputs.refine == 'true'
-        run: echo "sha256=$(sha256sum "$RUNNER_TEMP/refine-context/context.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        if: steps.select.outputs.elaborate == 'true'
+        run: echo "sha256=$(sha256sum "$RUNNER_TEMP/elaborate-context/context.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Scan the upload for credentials
         id: scan-upload
-        if: steps.select.outputs.refine == 'true'
+        if: steps.select.outputs.elaborate == 'true'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/refine-context/context.json
+          path: ${{ runner.temp }}/elaborate-context/context.json
 
       - name: Upload the context
         if: >-
-          (steps.select.outputs.refine == 'true') && steps.scan-upload.outputs.clean == 'true'
+          (steps.select.outputs.elaborate == 'true') && steps.scan-upload.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: refine-context-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/refine-context/context.json
+          name: elaborate-context-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/elaborate-context/context.json
           retention-days: 1
           if-no-files-found: error
 
@@ -921,10 +931,10 @@ jobs:
         with:
           tokens: github-token
 
-  refine-key-credit:
-    name: Refine Key Credit
-    needs: [refine-select]
-    if: ${{ !cancelled() && needs.refine-select.outputs.refine == 'true' && needs.refine-select.outputs.mode != 'size-decline' }}
+  elaborate-key-credit:
+    name: Elaborate Key Credit
+    needs: [elaborate-select]
+    if: ${{ !cancelled() && needs.elaborate-select.outputs.elaborate == 'true' && needs.elaborate-select.outputs.mode != 'size-decline' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -942,7 +952,7 @@ jobs:
         with:
           leg: start
           role: intake
-          key-job: refine-issue
+          key-job: elaborate-issue
           window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
           reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
           probe-minutes: "0"
@@ -953,42 +963,42 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
         with:
           outcome: skipped
-          lane: Refine issue
-          lane-id: refine-issue
+          lane: Elaborate issue
+          lane-id: elaborate-issue
           credential: INTAKE_CLAUDE_API_KEY
           known-failure-class: credit-stop
           handoff: "true"
 
-  refine-issue:
-    name: Refine Issue
-    needs: [refine-select, refine-key-credit]
+  elaborate-issue:
+    name: Elaborate Issue
+    needs: [elaborate-select, elaborate-key-credit]
     if: >-
-      ${{ !cancelled() && needs.refine-select.outputs.refine == 'true' && needs.refine-select.outputs.mode != 'size-decline'
-      && needs.refine-key-credit.outputs.next-leg != 'subscription' }}
+      ${{ !cancelled() && needs.elaborate-select.outputs.elaborate == 'true' && needs.elaborate-select.outputs.mode != 'size-decline'
+      && needs.elaborate-key-credit.outputs.next-leg != 'subscription' }}
     cache-mode: read
     concurrency:
-      group: intake-refine-issue-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
+      group: intake-elaborate-issue-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: read
-    uses: ./.github/workflows/intake-triage-refine-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: ./.github/workflows/intake-triage-elaborate-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       leg: key
-      job-id: refine-issue
+      job-id: elaborate-issue
       issue-number: ${{ format('{0}', github.event.issue.number || inputs.issue-number) }}
-      mode: ${{ needs.refine-select.outputs.mode }}
-      context-sha256: ${{ needs.refine-select.outputs.context-sha256 }}
-      standards-sha: ${{ needs.refine-select.outputs.standards-sha }}
-      marker: ${{ needs.refine-key-credit.outputs.marker }}
+      mode: ${{ needs.elaborate-select.outputs.mode }}
+      context-sha256: ${{ needs.elaborate-select.outputs.context-sha256 }}
+      standards-sha: ${{ needs.elaborate-select.outputs.standards-sha }}
+      marker: ${{ needs.elaborate-key-credit.outputs.marker }}
     secrets:
       credential: ${{ secrets.INTAKE_CLAUDE_API_KEY }}
 
-  refine-issue-handoff:
-    name: Refine Issue Handoff
-    needs: [refine-select, refine-key-credit, refine-issue]
+  elaborate-issue-handoff:
+    name: Elaborate Issue Handoff
+    needs: [elaborate-select, elaborate-key-credit, elaborate-issue]
     if: >-
-      ${{ !cancelled() && needs.refine-select.outputs.refine == 'true' && needs.refine-select.outputs.mode != 'size-decline'
-      && (needs.refine-issue.outputs.next-leg == 'subscription' || needs.refine-key-credit.outputs.next-leg == 'subscription') }}
+      ${{ !cancelled() && needs.elaborate-select.outputs.elaborate == 'true' && needs.elaborate-select.outputs.mode != 'size-decline'
+      && (needs.elaborate-issue.outputs.next-leg == 'subscription' || needs.elaborate-key-credit.outputs.next-leg == 'subscription') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -1001,67 +1011,67 @@ jobs:
           SET: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
         run: echo "ready=$SET" >>"$GITHUB_OUTPUT"
 
-  refine-issue-subscription:
-    name: Refine Issue Subscription
-    needs: [refine-select, refine-key-credit, refine-issue, refine-issue-handoff]
+  elaborate-issue-subscription:
+    name: Elaborate Issue Subscription
+    needs: [elaborate-select, elaborate-key-credit, elaborate-issue, elaborate-issue-handoff]
     if: >-
-      ${{ !cancelled() && needs.refine-select.outputs.refine == 'true' && needs.refine-select.outputs.mode != 'size-decline'
-      && (needs.refine-issue.outputs.next-leg == 'subscription' || needs.refine-key-credit.outputs.next-leg == 'subscription') }}
+      ${{ !cancelled() && needs.elaborate-select.outputs.elaborate == 'true' && needs.elaborate-select.outputs.mode != 'size-decline'
+      && (needs.elaborate-issue.outputs.next-leg == 'subscription' || needs.elaborate-key-credit.outputs.next-leg == 'subscription') }}
     cache-mode: read
     concurrency:
-      group: intake-refine-issue-subscription-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
+      group: intake-elaborate-issue-subscription-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: read
-    uses: ./.github/workflows/intake-triage-refine-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: ./.github/workflows/intake-triage-elaborate-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       leg: subscription
-      job-id: refine-issue-subscription
+      job-id: elaborate-issue-subscription
       issue-number: ${{ format('{0}', github.event.issue.number || inputs.issue-number) }}
-      mode: ${{ needs.refine-select.outputs.mode }}
-      context-sha256: ${{ needs.refine-select.outputs.context-sha256 }}
-      standards-sha: ${{ needs.refine-select.outputs.standards-sha }}
-      reason: ${{ needs.refine-issue.outputs.next-reason || needs.refine-key-credit.outputs.next-reason }}
-      fallback-set: ${{ needs.refine-issue-handoff.outputs.fallback-set == 'true' }}
+      mode: ${{ needs.elaborate-select.outputs.mode }}
+      context-sha256: ${{ needs.elaborate-select.outputs.context-sha256 }}
+      standards-sha: ${{ needs.elaborate-select.outputs.standards-sha }}
+      reason: ${{ needs.elaborate-issue.outputs.next-reason || needs.elaborate-key-credit.outputs.next-reason }}
+      fallback-set: ${{ needs.elaborate-issue-handoff.outputs.fallback-set == 'true' }}
     secrets:
       credential: ${{ secrets.INTAKE_CLAUDE_CODE_OAUTH_TOKEN }}
 
-  refine-issue-fallback:
-    name: Refine Issue Fallback
-    needs: [refine-select, refine-issue-subscription]
+  elaborate-issue-fallback:
+    name: Elaborate Issue Fallback
+    needs: [elaborate-select, elaborate-issue-subscription]
     if: >-
-      ${{ !cancelled() && needs.refine-select.outputs.refine == 'true' && needs.refine-select.outputs.mode != 'size-decline'
-      && needs.refine-issue-subscription.outputs.next-leg == 'fallback' }}
+      ${{ !cancelled() && needs.elaborate-select.outputs.elaborate == 'true' && needs.elaborate-select.outputs.mode != 'size-decline'
+      && needs.elaborate-issue-subscription.outputs.next-leg == 'fallback' }}
     cache-mode: read
     concurrency:
-      group: intake-refine-issue-fallback-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
+      group: intake-elaborate-issue-fallback-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: read
-    uses: ./.github/workflows/intake-triage-refine-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: ./.github/workflows/intake-triage-elaborate-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       leg: fallback
-      job-id: refine-issue-fallback
+      job-id: elaborate-issue-fallback
       issue-number: ${{ format('{0}', github.event.issue.number || inputs.issue-number) }}
-      mode: ${{ needs.refine-select.outputs.mode }}
-      context-sha256: ${{ needs.refine-select.outputs.context-sha256 }}
-      standards-sha: ${{ needs.refine-select.outputs.standards-sha }}
-      reason: ${{ needs.refine-issue-subscription.outputs.next-reason }}
+      mode: ${{ needs.elaborate-select.outputs.mode }}
+      context-sha256: ${{ needs.elaborate-select.outputs.context-sha256 }}
+      standards-sha: ${{ needs.elaborate-select.outputs.standards-sha }}
+      reason: ${{ needs.elaborate-issue-subscription.outputs.next-reason }}
     secrets:
       credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
-  apply-refinement:
-    name: Apply Refinement
-    needs: [check-born-triaged, refine-select, refine-issue, refine-issue-subscription, refine-issue-fallback]
+  apply-elaboration:
+    name: Apply Elaboration
+    needs: [check-born-triaged, elaborate-select, elaborate-issue, elaborate-issue-subscription, elaborate-issue-fallback]
     if: >-
-      ${{ !cancelled() && (needs.refine-issue.outputs.refined == 'true'
-      || needs.refine-issue-subscription.outputs.refined == 'true'
-      || needs.refine-issue-fallback.outputs.refined == 'true'
-      || (needs.refine-select.outputs.refine == 'true' && needs.refine-select.outputs.mode == 'size-decline')) }}
+      ${{ !cancelled() && (needs.elaborate-issue.outputs.elaborated == 'true'
+      || needs.elaborate-issue-subscription.outputs.elaborated == 'true'
+      || needs.elaborate-issue-fallback.outputs.elaborated == 'true'
+      || (needs.elaborate-select.outputs.elaborate == 'true' && needs.elaborate-select.outputs.mode == 'size-decline')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
-      group: intake-apply-refinement-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
+      group: intake-apply-elaboration-${{ github.event.issue.number || inputs.issue-number || github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -1118,25 +1128,25 @@ jobs:
         if: steps.who.outputs.proceed == 'true'
         uses: actions/download-artifact@v8
         with:
-          name: refine-context-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/refine-data
+          name: elaborate-context-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/elaborate-data
 
-      - name: Download the refinement
-        if: steps.who.outputs.proceed == 'true' && needs.refine-select.outputs.mode != 'size-decline'
+      - name: Download the elaboration
+        if: steps.who.outputs.proceed == 'true' && needs.elaborate-select.outputs.mode != 'size-decline'
         uses: actions/download-artifact@v8
         with:
-          name: refinement-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/refinement
+          name: elaboration-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/elaboration
 
       - name: Check the context
         id: context
         if: steps.who.outputs.proceed == 'true'
         env:
-          EXPECTED: ${{ needs.refine-select.outputs.context-sha256 }}
+          EXPECTED: ${{ needs.elaborate-select.outputs.context-sha256 }}
         run: |
-          actual=$(sha256sum "$RUNNER_TEMP/refine-data/context.json" | cut -d' ' -f1)
+          actual=$(sha256sum "$RUNNER_TEMP/elaborate-data/context.json" | cut -d' ' -f1)
           if ! [[ $EXPECTED =~ ^[0-9a-f]{64}$ ]] || [ "$actual" != "$EXPECTED" ]; then
-            echo "::error::the context file is not the one refine-select wrote"
+            echo "::error::the context file is not the one elaborate-select wrote"
             exit 1
           fi
 
@@ -1148,7 +1158,7 @@ jobs:
         uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: intake-triage
-          activity: apply-refinement
+          activity: apply-elaboration
           base-path: .base
           output-path: ${{ runner.temp }}/resolved-config.json
           standards-path: ${{ steps.standards.outputs.path }}
@@ -1157,7 +1167,7 @@ jobs:
         if: steps.config.outcome == 'success' && steps.config.outputs.applies != 'true'
         env:
           REASON: ${{ steps.config.outputs.skip-reason }}
-        run: echo "::notice::apply-refinement does not apply (${REASON:-no reason}); nothing written"
+        run: echo "::notice::apply-elaboration does not apply (${REASON:-no reason}); nothing written"
 
       - name: Request the lane token
         id: lane-token
@@ -1167,7 +1177,7 @@ jobs:
           broker-url: ${{ vars.LANES_BROKER_URL }}
           audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           lane: intake-triage
-          activity: apply-refinement
+          activity: apply-elaboration
           issue-number: ${{ format('{0}', github.event.issue.number || inputs.issue-number) }}
           effect: ${{ steps.config.outputs.effect }}
           contents: ${{ steps.config.outputs.contents }}
@@ -1175,7 +1185,7 @@ jobs:
           issues: ${{ steps.config.outputs.issues }}
           kill-switch-ok: true
 
-      - name: Post the refinement
+      - name: Post the elaboration
         id: apply
         if: steps.lane-token.outputs.token != ''
         env:
@@ -1185,9 +1195,9 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue-number }}
           KILL_SWITCH: proceed
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
-          CONTEXT_PATH: ${{ runner.temp }}/refine-data/context.json
+          CONTEXT_PATH: ${{ runner.temp }}/elaborate-data/context.json
           BASE_PATH: .base
-          REFINEMENT_PATH: ${{ runner.temp }}/refinement/refinement.json
+          ELABORATION_PATH: ${{ runner.temp }}/elaboration/elaboration.json
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: node ".base/$SCRIPT" --apply
 
@@ -1206,16 +1216,16 @@ jobs:
         with:
           tokens: lanes-app
 
-  dispatch-refined-triage:
-    name: Dispatch Refined Triage
-    needs: [apply-refinement]
-    if: ${{ !cancelled() && needs.apply-refinement.outputs.redispatch == 'true' }}
+  dispatch-elaborated-triage:
+    name: Dispatch Elaborated Triage
+    needs: [apply-elaboration]
+    if: ${{ !cancelled() && needs.apply-elaboration.outputs.redispatch == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - name: Triage the refined issue again
+      - name: Triage the elaborated issue again
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue-number }}
@@ -1238,8 +1248,8 @@ jobs:
 
   triage-split-children:
     name: Triage Split Children
-    needs: [apply-refinement]
-    if: ${{ !cancelled() && needs.apply-refinement.outputs.children != '' }}
+    needs: [apply-elaboration]
+    if: ${{ !cancelled() && needs.apply-elaboration.outputs.children != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -1248,7 +1258,7 @@ jobs:
       - name: Triage each sub-issue
         env:
           GH_TOKEN: ${{ github.token }}
-          CHILDREN: ${{ needs.apply-refinement.outputs.children }}
+          CHILDREN: ${{ needs.apply-elaboration.outputs.children }}
         run: |
           read -ra children <<< "$CHILDREN"
           for child in "${children[@]}"; do

@@ -3,7 +3,7 @@ set -uo pipefail
 
 usage() {
   cat <<'TXT'
-Bare-code gate for a drafted /planning:interview round: flags each ledger code or term first used with no name.
+Bare-code gate for a drafted /planning:interview round: flags each ledger id used with no name, and each term first used with none.
 
 Usage: bash check-round-codes.sh --ledger <interview-checklist.md> [--pacing round|single] [--cap <n>] <round.md>
   --ledger  the interview ledger the codes and terms are read from
@@ -16,8 +16,8 @@ Exit 0 no bare code and no structure failure; 1 at least one; 2 usage error, a m
 A person reading a round has none of the session's legend. A ledger id
 (Q14, C3, F2, S1) or a session-shorthand term shown with nothing beside it
 makes them ask what it means before they can answer. This gate reads the
-ledger for every code and term, then flags each one whose first use in a
-question block carries no name.
+ledger for every code and term, then flags each use of a ledger id, and the
+first use in a question block of a term, that carries no name.
 
   code            a ledger row id (`- Q<N> |`, `- C<N> |`, `- F<N> |`,
                   `- S<N> |`), a `Q<N>` that opens a question in the round,
@@ -33,10 +33,11 @@ question block carries no name.
                   connective such as `so` or `and` (`C3: scoped change`,
                   `question Q14, retry budget`, `lane (one builder
                   session)`), or sits in parentheses after words
-                  (`scoped change (C3)`). The `Q<N>` that opens a question
-                  line is named by that question, whether `:`, `.` or `)`
-                  follows it. `Checked against: C1, C3` is bare twice; each
-                  later use in the same block is not checked
+                  (`scoped change (C3)`). A question's own `Q<N>` is named
+                  by that question, anywhere in its block. `Checked against:
+                  C1, C3` is bare twice, and so is a later `your answers to
+                  Q3 and Q4`; a term's later uses in the same block are not
+                  checked
   scenario id     a scenario walk's `S<N>` qualified by its question
                   (`Q17.S1`) is not a ledger code and is skipped; a line
                   opened by a bare `S<N>:` whose `S<N>` is a sweep row is
@@ -272,7 +273,7 @@ out="$(LC_ALL=C awk '
   function grade(line, lno,    i, hay, c, pos, off, len, prev, next1, wordch) {
     for (i = 1; i <= n_codes; i++) {
       c = code[i]
-      if (c in used) continue
+      if (c in used || c == block_id) continue
       hay = fold[i] ? tolower(line) : line
       wordch = fold[i] ? "[A-Za-z0-9_-]" : "[A-Za-z0-9_]"
       off = 0
@@ -285,11 +286,13 @@ out="$(LC_ALL=C awk '
         off = pos + len - 1
         if (prev ~ wordch || next1 ~ wordch) continue
         if (prev == "." && substr(hay, 1, pos - 2) ~ /Q[0-9]+$/) continue
-        used[c] = 1
         if ((c ~ /^S[0-9]+$/ && substr(line, 1, pos - 1) ~ /^[^A-Za-z0-9]*$/ && substr(line, pos + len) ~ /^[`*_"]*:/) || !named(line, pos, len)) {
           bare++
           printf "bare=%d:%s\n", lno, substr(line, pos, length(c))
         }
+        # A ledger id is checked at every use; a shorthand term only at its first.
+        if (!fold[i]) continue
+        used[c] = 1
         break
       }
     }
@@ -749,9 +752,6 @@ out="$(LC_ALL=C awk '
       delete seen_ctx_path
       n_ctx_paths = 0
       delete used
-      # The Q<N> that opens a question line is the handle of that question,
-      # named by the question itself whatever separator follows it.
-      used[c] = 1
       delete tused
       delete tctx
       in_ctx = 0

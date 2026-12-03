@@ -3,6 +3,13 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.11] - 2026-12-03
+
+### Changed
+
+- **Bump unpdf from 2.2.1 to 2.2.3 in /plugins/ai-briefing/skills/generate/output/build in the npm-minor-patch group** (#20598).
+  - `unpdf` 2.2.1→2.2.3
+
 ## [2.0.10] - 2026-12-02
 
 ### Fixed

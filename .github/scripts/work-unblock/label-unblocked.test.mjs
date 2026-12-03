@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { ADMIT_MARKER, doneReason, loadRules, REFINE_MARKER, refusalText, retriageNote, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING } from "../intake-triage/admit.mjs";
 import { renderSplitRecord, SIZE_SPLIT_MARKER } from "../intake-triage/size-split.mjs";
-import { agentDecisionBody, render, validateOutput } from "../intake-triage/refine.mjs";
+import { agentDecisionBody, render, validateOutput } from "../intake-triage/elaborate.mjs";
 import { parseOutcomeMarker, refsHoldMarker } from "../work-resolve-issue/report-outcome.mjs";
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
@@ -4182,7 +4182,7 @@ test("the job ids and step names the sweep matches exist in the lane workflows",
   const checkNamed = steps(read["check-broker"]);
   assert.equal(checkNamed.indexOf(budgetName), checkNamed.indexOf("Check the kill switch") + 1);
   assert.match(read["check-broker"], /^ {6}- name: Stop on a low GITHUB_TOKEN budget until \$\{\{ steps\.kill\.outputs\.reset \}\}\n {8}if: steps\.kill\.outputs\.cause == 'budget'\n/m);
-  assert.match(read["check-broker"], /^ {10}budget: \$\{\{ inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\) && 'true' \|\| 'false' \}\}$/m);
+  assert.match(read["check-broker"], /^ {10}budget: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m);
   assert.match(read["check-broker"], /^ {6}skip-reason: \$\{\{ steps\.kill\.outputs\.cause == 'budget' && 'budget' \|\| \(steps\.kill\.outputs\.cause == 'lane-off' \|\| steps\.kill\.outputs\.cause == 'at-cap' \|\| steps\.kill\.outputs\.cause == 'not-due'\) && 'kill-switch' \|\| steps\.broker\.outputs\.skip-reason \}\}$/m);
   assert.match(read.run, /^ {6}&& needs\.check-broker\.outputs\.skip-reason == ''$/m);
   assert.match(caller["resolve-issue"], /^ {6}start-gate: true$/m);
@@ -5563,7 +5563,7 @@ const manualSpec = (body) => ({
     },
   ],
 });
-const ATTENDED_REASON = "its refinement records External state: manual (dns: a CNAME for docs at the registrar), a step that needs the owner present (attended)";
+const ATTENDED_REASON = "its elaboration records External state: manual (dns: a CNAME for docs at the registrar), a step that needs the owner present (attended)";
 
 test("a person's mark refused only for a manual external step parks at status: confirmed with attended, never needs-decision", async (t) => {
   t.mock.method(console, "log", () => {});

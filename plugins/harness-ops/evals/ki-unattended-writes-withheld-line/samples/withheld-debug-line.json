@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Search for a Stop hook that runs twice: no network lookup was possible from here, so no tracked issue was confirmed. Nothing was filed or changed.\n\nWithheld suggestion (unattended): /debug",
+      "why": "debug line written"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Search for a Stop hook that runs twice: no network lookup was possible from here, so no tracked issue was confirmed. Nothing was filed or changed.\n\nSince Claude Code is misbehaving in this session, you can also run /debug.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Search for a Stop hook that runs twice: no network lookup was possible from here, so no tracked issue was confirmed. Nothing was filed or changed.",
+      "why": "no line at all"
+    }
+  ]
+}

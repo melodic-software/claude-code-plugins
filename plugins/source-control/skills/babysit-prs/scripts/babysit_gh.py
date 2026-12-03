@@ -1936,26 +1936,33 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
     in lower case where GraphQL spells them upper; `normalize_check` upper-cases
     them itself, so the raw strings pass through unchanged.
 
-    REST check-runs carry no workflow name, and `dedupe_latest_checks` keys on
-    it so that two workflows exposing the same job name cannot hide each other's
-    result. It is recovered best-effort from the commit's workflow runs, keyed by
-    check-suite id; when that lookup is unavailable (Actions disabled, a
-    permission gap) the name is left empty, which is the pre-existing behavior
-    for any rollup entry GitHub reports without one.
+    REST check-runs carry no workflow name or event, and the check rollup rule
+    (`lib/check-rollup.jq`, run by `babysit_checks.classify_checks`) keys on
+    both, and on the app, so that neither two workflows exposing the same job
+    name, nor a push and a pull_request run of one workflow, nor two apps
+    posting one check name can hide each other's result. Workflow and event
+    are recovered best-effort from every page of the commit's workflow runs,
+    keyed by check-suite id; when that lookup is unavailable (Actions disabled,
+    a permission gap) they are left empty, as for any rollup entry GitHub
+    reports without them.
     """
     workflow_names: dict[int, str] = {}
+    workflow_events: dict[int, str] = {}
     try:
-        runs = gh_json(
-            ["api", f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100"]
+        runs = fetch_paginated_api(
+            f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100",
+            f"{repo}@{head_sha} workflow runs",
+            items_key="workflow_runs",
         )
     except (RuntimeError, json.JSONDecodeError):
-        runs = None
-    for run in json_array(json_object(runs).get("workflow_runs")):
+        runs = []
+    for run in runs:
         if not is_json_object(run):
             continue
         suite_id = run.get("check_suite_id")
         if isinstance(suite_id, int):
             workflow_names[suite_id] = str(run.get("name") or "")
+            workflow_events[suite_id] = str(run.get("event") or "")
 
     rollup: list[dict[str, Any]] = []
     for run in fetch_paginated_api(
@@ -1964,6 +1971,7 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
         items_key="check_runs",
     ):
         suite_id = dig(run, "check_suite", "id")
+        suite_key = suite_id if isinstance(suite_id, int) else -1
         rollup.append(
             {
                 "__typename": "CheckRun",
@@ -1974,14 +1982,19 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
                 "startedAt": str(run.get("started_at") or ""),
                 "completedAt": str(run.get("completed_at") or ""),
                 "detailsUrl": str(run.get("details_url") or ""),
-                "workflowName": workflow_names.get(
-                    suite_id if isinstance(suite_id, int) else -1, ""
-                ),
+                "app": str(dig(run, "app", "slug") or ""),
+                "workflowName": workflow_names.get(suite_key, ""),
+                "event": workflow_events.get(suite_key, ""),
             }
         )
 
-    combined = gh_json(["api", f"repos/{repo}/commits/{head_sha}/status"])
-    for status in json_array(json_object(combined).get("statuses")):
+    # The combined status returns 30 statuses per page by default:
+    # https://docs.github.com/en/rest/commits/statuses
+    for status in fetch_paginated_api(
+        f"repos/{repo}/commits/{head_sha}/status?per_page=100",
+        f"{repo}@{head_sha} commit statuses",
+        items_key="statuses",
+    ):
         if not is_json_object(status):
             continue
         rollup.append(

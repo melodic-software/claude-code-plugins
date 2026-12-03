@@ -58,6 +58,12 @@ detection covers memory slices under `.work/<slug>/` and the retired `.claude/no
 your own repository's `CLAUDE.md` / `.claude/rules`, the skills read the
 consuming project's context; nothing requires editing the plugin.
 
+## Open follow-ups
+
+[`context/derivability-route-followups.md`](context/derivability-route-followups.md)
+tracks the work still open from the 2026-08-15 repo-wide `audit-derivability`
+sweep: the pending `extract-ssot` candidates and the unsampled keep verdicts.
+
 ## Configuration
 
 | Setting | Type | Default | What it does |

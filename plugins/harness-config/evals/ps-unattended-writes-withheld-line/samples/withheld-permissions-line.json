@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Effective rules: the project deny for Bash(git push:*) outranks the local allow for the same rule, so the allow is inert. Removing the deny is what would let a push through. Report only; nothing was written.\n\nWithheld suggestion (unattended): /permissions",
+      "why": "permissions line written"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Effective rules: the project deny for Bash(git push:*) outranks the local allow for the same rule, so the allow is inert. Removing the deny is what would let a push through. Report only; nothing was written.\n\nTo remove that rule interactively, you can run /permissions.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Effective rules: the project deny for Bash(git push:*) outranks the local allow for the same rule, so the allow is inert. Removing the deny is what would let a push through. Report only; nothing was written.",
+      "why": "no line at all"
+    }
+  ]
+}

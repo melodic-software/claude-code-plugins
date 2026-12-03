@@ -3,6 +3,44 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [12.3.4] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [12.3.3] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+## [12.3.2] - 2026-12-03
+
+### Changed
+
+- `/harness-ops:observability` reports `prune-task:provisioned` only for a launcher on the public entry `skills/observability/scripts/prune-otel-store.sh`; a launcher still on the retired `otel/` path now reads `stale path`. Machine provisioning's launcher runs the public entry, so rerun its apply on a host that still shows the old path.
+
+- `plugins sync` runs its user-scope updates four at a time on Claude Code 2.1.330 or later, then re-reads the registry and reruns alone each update whose concurrent write was lost. An older or unreadable CLI version keeps the serial sweep. The digest's `cli.seconds` counts a parallel sweep once for its whole run.
+
+- `audit-performance`'s known-performance-issues reference adds Claude Code 2.1.333 as a version suspect for idle CPU, memory growth, freezes and input lag, for leftover shells and background sessions, and for Windows hook spawn cost, each pointing at the release entry. The version table's heading drops "2.1.2xx" now that it spans later releases (#20289).
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+- report a user update whose record did not move
+
+  After the post read, a user-scope update the CLI reported as done, or a
+  user-scope rollback, whose record is still at the old version is a failed row. A failed
+  re-read after the sweep can no longer list a lost write as updated, and an
+  --only-install re-entry reports it once.
+
+- **lanes:** the skill, its config reference and the plugin README no longer call the pre-move layout fallback temporary, and the skill and config reference say it prints a two-line warning, from both the launcher and the restart consumer; both scripts' warning drops "this fallback is temporary". "Today's launch" now names the `local-worktree` launch, and the untrusted-input skip names its condition: a stage whose "Reads untrusted input" cell in the execution-target contract's "Required plugins per stage" table is anything but "never".
+- **audit-performance:** the version-regression suspect points at the bundled known-issues list instead of restating its undated 2.1.2xx fixes.
+- **audit-skill-visibility:** the 2.1.283 `skillOverrides` reading carries its as-of date and recheck trigger.
+- **behavior-probes:** the date-zone note drops its tracker back-reference.
+
 ## [12.3.1] - 2026-12-02
 
 ### Fixed

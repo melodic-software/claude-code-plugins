@@ -355,7 +355,7 @@ plan -- .github/workflows/pr-verify.yml
 is "$(key node_packages)" "${EVERY_WORKFLOW% *} .github/scripts/pr-verify scripts/lane-transcripts" && is "$(key node)" true
 check "a change to pr-verify.yml alone runs the pr-verify package" $?
 
-plan -- .github/workflows/pr-unblock.yml
+plan -- .github/workflows/pr-unblock-fix-ci.yml
 rc=0
 [[ " $(key node_packages) " != *" .github/scripts/pr-verify "* ]] || rc=1
 check "another workflow does not run the pr-verify package" "$rc"
@@ -502,6 +502,12 @@ yml_jobs="$(awk '
   }' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" | LC_ALL=C sort -u)"
 same "$yml_jobs" "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
 check "live: every pr-test-platforms.yml job gates on the plan's job list under its own name" $?
+multi_job_keys="$(awk '$1 ~ /^test-windows-/ { print $2 }' <<<"$plan_pairs" | LC_ALL=C sort | uniq -d)"
+is "$multi_job_keys" plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
+check "live: every scripts/test-windows-plan.txt step key maps to exactly one Windows job, the two rename shards aside" $?
+is "$(sed -n 's/^windows_jobs=//p' <<<"$live_plan" | jq -r '.[]' | tr -d '\r' | LC_ALL=C sort)" \
+  "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
+check "live: the whole-tree plan runs every Windows job the plan names" $?
 
 caps="$(awk '
   /^  [A-Za-z0-9_-]+:[[:blank:]]*$/ { job = $1 }

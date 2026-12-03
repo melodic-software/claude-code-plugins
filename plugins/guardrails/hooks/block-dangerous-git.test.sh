@@ -2166,4 +2166,96 @@ AUTO_PAYLOAD=$(MSYS_NO_PATHCONV=1 jq -n --arg d "$REPO_SHA1" \
   '{tool_name:"Bash",tool_input:{command:"git reset --hard"},cwd:$d,permission_mode:"auto"}')
 expect_both "auto mode: git reset --hard still blocks" 2 --payload "$AUTO_PAYLOAD" --chdir "$REPO_SHA1"
 
+same_verdict() {
+  local label="$1" expected="$2" control="$3" variant="$4" via crc cerr
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --command "$control" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
+    crc=$GUARD_RC cerr=$GUARD_ERR
+    assert_exit "$label ($via): control [$control]" "$expected" "$crc" "$cerr"
+    guard_invoke --via "$via" --command "$variant" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
+    assert_exit "$label ($via): [$variant] exits as the control" "$crc" "$GUARD_RC" "$GUARD_ERR"
+    assert_eq "$label ($via): [$variant] gives the control's reason" "$cerr" "$GUARD_ERR"
+  done
+}
+
+# shellcheck disable=SC2016  # the commands are shell text the guard reads, never expanded here
+{
+  same_verdict "git bound to a variable earlier in the command" 2 \
+    "git reset --hard origin/main" 'GIT=git; $GIT reset --hard origin/main'
+  same_verdict "an absolute path to git" 2 \
+    "git reset --hard origin/main" "/usr/bin/git reset --hard origin/main"
+  same_verdict "a variable bound to git and a global option, split into words" 2 \
+    "git -C /abs/repo push --force origin feature/x" 'G="git -C /abs/repo"; $G push --force origin feature/x'
+  same_verdict "a command substitution as the command word" 2 \
+    "git push --force origin feature/x" '"$(which git)" push --force origin feature/x'
+  same_verdict "an unbound variable as the command word" 2 "git push --force" '$g push --force'
+  same_verdict "an unbound braced, quoted variable" 2 "git push --force" '"${G}" push --force'
+  same_verdict "a bound braced, quoted variable" 2 "git push --force" 'G=git; "${G}" push --force'
+  same_verdict "backticks as the command word" 2 "git push --force" '`which git` push --force'
+  same_verdict "a default-value expansion as the command word" 2 "git push --force" '"${G:=git}" push --force'
+  same_verdict "a substitution holding an assignment" 2 "git push --force" '"$(env X=1 which git)" push --force'
+  same_verdict "an assignment-shaped expansion before a wrapper and git" 2 "git push --force" '${A=} env git push --force'
+  same_verdict "two assignment-shaped expansions before git" 2 "git push --force" '${A=} ${B=} git push --force'
+  same_verdict "eval of a variable bound to a git command" 2 "git push --force" 'C="git push --force"; eval $C'
+  same_verdict "a binding that would supply the subcommand is not spliced" 2 "git push --force" 'G="git status"; $G push --force'
+  same_verdict "a binding that would swallow the subcommand is not spliced" 2 "git push --force" 'G="git -C"; $G push --force'
+  same_verdict "REPLY, which read binds without a NAME= word, is not spliced" 2 \
+    "git push --force origin main" "REPLY='git status'; read <<<git; \$REPLY push --force origin main"
+  same_verdict "a bound wrapper before git keeps its chdir" 2 \
+    "sudo -D $REPO_SHA256 git push --force-with-lease=main:$SHA1_OID origin main" \
+    "G=\"sudo -D $REPO_SHA256\"; \$G git push --force-with-lease=main:$SHA1_OID origin main"
+  same_verdict "an unbound word before a bound git" 2 "git push --force" 'G=git; $X $G push --force'
+  same_verdict "an expansion ending in /git" 2 "git push --force" '"$(dirname "$x")/git" push --force'
+  same_verdict "a Windows path to git.exe" 2 "git push --force" '"C:/Program Files/Git/cmd/git.exe" push --force'
+  same_verdict "git.exe" 2 "git push --force" "git.exe push --force"
+  same_verdict "git.cmd" 2 "git push --force" "git.cmd push --force"
+  same_verdict "command git" 2 "git push --force" "command git push --force"
+  same_verdict "env git" 2 "git push --force" "env git push --force"
+  same_verdict "exec git" 2 "git push --force" "exec git push --force"
+  same_verdict "an unbound wrapper before git" 2 "git push --force" '$SUDO git push --force'
+  same_verdict "a variable bound to a wrapper and git" 2 "git push --force" 'G="env git"; $G push --force'
+  same_verdict "a name bound to two values" 2 "git push --force" 'G=git; true || G=echo; $G push --force'
+  same_verdict "a name read after its binding" 2 "git reset --hard" 'G=echo; read -r G; $G reset --hard'
+  same_verdict "a name bound to a substitution" 2 "git push --force" 'G=$(which git); $G push --force'
+  same_verdict "a prefix assignment binds nothing for its own command" 2 "git push --force" 'G=echo $G push --force'
+  same_verdict "a name bound to another tool" 2 "git push --force" 'CMD=echo; $CMD push --force'
+  same_verdict "a binding inside a subshell" 2 "git push --force" '(G=echo); $G push --force'
+  same_verdict "a binding inside a substitution" 2 "git push --force" 'x=$(G=echo); $G push --force'
+  same_verdict "a binding inside bash -c" 2 "git push --force" "bash -c 'G=echo'; \$G push --force"
+  same_verdict "a binding that never ran" 2 "git push --force" 'false && G=echo; $G push --force'
+  same_verdict "a binding after the use" 2 "git push --force" '$G push --force; G=echo'
+  same_verdict "-C from the bound value names the repository (40-hex is a name there)" 2 \
+    "git -C $REPO_SHA256 push --force-with-lease=main:$SHA1_OID origin main" \
+    "G=\"git -C $REPO_SHA256\"; \$G push --force-with-lease=main:$SHA1_OID origin main"
+  same_verdict "-C from the bound value names the repository (64-hex is an object id there)" 0 \
+    "git -C $REPO_SHA256 push --force-with-lease=main:$SHA256_OID origin main" \
+    "G=\"git -C $REPO_SHA256\"; \$G push --force-with-lease=main:$SHA256_OID origin main"
+  for rebind in 'read -r G' 'unset G' 'for G in x; do :; done' 'mapfile G </dev/null' 'printf -v G %s x' \
+    'eval :' 'source /dev/null'; do
+    same_verdict "a binding dropped by [$rebind] is not spliced" 2 \
+      "git push --force-with-lease=main:$SHA256_OID origin main" \
+      "G=\"git -C $REPO_SHA256\"; $rebind; \$G push --force-with-lease=main:$SHA256_OID origin main"
+  done
+  same_verdict "a name bound to two git -C values is not spliced" 2 \
+    "git push --force-with-lease=main:$SHA256_OID origin main" \
+    "G=\"git -C $REPO_SHA1\"; true || G=\"git -C $REPO_SHA256\"; \$G push --force-with-lease=main:$SHA256_OID origin main"
+  same_verdict "an unbound variable before clean -f" 2 "git clean -fd" '$G clean -fd'
+  same_verdict "a command substitution before checkout -f" 2 "git checkout -f" '"$(which git)" checkout -f'
+  same_verdict "an unbound variable before a routine push" 0 "git push origin feature/x" '$GIT push origin feature/x'
+  same_verdict "a command substitution before status" 0 "git status" '"$(which git)" status'
+
+  run "an expansion ending in a path to another tool" '$(npm bin)/tool push --force' 0
+  run "an assignment-shaped expansion before git is skipped to git" '${A=x} git push --force' 2
+  run "a dotted assignment word before git is still skipped" 'a.b=c git push --force' 2
+  run "an expansion holding '=' before git is skipped to git" "X='env A'; \$X=/a git push --force origin main" 2
+  run "an expansion holding '=' and ending in /git is skipped to git" "X='env A'; \$X=/git git reset --hard" 2
+  run "an expansion holding '=' alone is the fallback git" '$X=/a push --force' 2
+
+  expect "attended: a variable bound to git asks like the plain form" 0 \
+    --command 'GIT=git; $GIT reset --hard origin/main' --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
+    CLAUDE_CODE_SESSION_ATTENDED=1
+  assert_eq "attended: a variable bound to git, the decision is ask" ask \
+    "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
+}
+
 report

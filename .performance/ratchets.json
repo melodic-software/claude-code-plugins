@@ -18,8 +18,15 @@
       "name": "guardrails-pretooluse-write-edit-spawns",
       "command": "bash scripts/hook-census.sh guardrails PreToolUse secret-pattern-detection.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
-      "ceiling": 7,
-      "goal": "A clean Write inside a git repository costs the Write|Edit|NotebookEdit PreToolUse row (the first PreToolUse handler naming secret-pattern-detection.sh) at most this many processes; an Edit measures the same. The row fires on every file edit. Ideal k x S is 1 x S: exec form gives k = 1 (docs/contracts/hook-budget/README.md, The budget). The programs this check starts today are 3 execs (node, bash, grep), the floor recorded in plugins/guardrails/reference/edit-write-guards/PLAN.md; the rest are bash forks. Clean content skips both git probes in hardcoded-path-check. Lowering the count is #4390's spawn-reduction work, and agents lower this ceiling as it falls. Measured 7 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.53.0, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
+      "ceiling": 3,
+      "goal": "A clean Write inside a git repository costs the Write|Edit|NotebookEdit PreToolUse row (the first PreToolUse handler naming secret-pattern-detection.sh) at most this many processes; an Edit measures the same. The row fires on every file edit. Ideal k x S is 1 x S: exec form gives k = 1 (docs/contracts/hook-budget/README.md, The budget). The programs this check starts today are 2 execs (node, bash) and the launcher's one creation, the floor recorded in plugins/guardrails/reference/edit-write-guards/PLAN.md. Clean content skips both git probes in hardcoded-path-check and the secret guard's grep (secrets::may_match). Agents lower this ceiling as it falls. Measured 3 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.55.0, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
+    },
+    {
+      "name": "guardrails-pretooluse-write-edit-main-checkout-spawns",
+      "command": "bash scripts/hook-census.sh guardrails PreToolUse secret-pattern-detection.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --env CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED=true --setup 'git remote add origin https://example.invalid/r.git && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && git symbolic-ref HEAD refs/heads/feat/census' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "field": "spawns",
+      "ceiling": 3,
+      "goal": "With block_main_checkout_edit_enabled on, a clean Write in a main checkout on a branch other than its origin/HEAD costs the Write|Edit|NotebookEdit PreToolUse row at most this many processes, so the main-checkout guard's pass path stays on bash builtins (it reads HEAD and origin/HEAD as files; git runs only on the default branch). Same row and payload as guardrails-pretooluse-write-edit-spawns, which runs with the option off. Ideal k x S is 1 x S (docs/contracts/hook-budget/README.md, The budget). Measured 3 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.55.0, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
     },
     {
       "name": "plugin-diagnostics-stop-hook-failure-audit-growth",
@@ -51,10 +58,10 @@
     },
     {
       "name": "python-format-posttoolbatch-no-python-spawns",
-      "command": "bash scripts/hook-census.sh python-format PostToolBatch python-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"# readme\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "command": "bash scripts/hook-census.sh python-format PostToolBatch python-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/main.py\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\timport os\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch whose payload never mentions .py costs only the node launcher: --skip-unless-stdin-contains closes before bash starts. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes no .py or .pyi file, here one that only reads a .py file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code for the read-a-.py payload; a batch without .py measured 1 before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "python-format-stop-end-of-turn-option-off-spawns",
@@ -86,10 +93,10 @@
     },
     {
       "name": "javascript-format-posttoolbatch-no-biome-file-spawns",
-      "command": "bash scripts/hook-census.sh javascript-format PostToolBatch javascript-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"# readme\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "command": "bash scripts/hook-census.sh javascript-format PostToolBatch javascript-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/a.ts\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\texport const a=1\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
-      "ceiling": 3,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session, and it carries no --skip-unless-stdin-contains because Biome covers ten extensions. A batch of a Read with no Biome extension costs the node launcher, bash and nothing else: the extension test in javascript-format.sh exits before jq runs. Measured 3 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "ceiling": 1,
+      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes none of the ten Biome extensions, here one that only reads a .ts file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code, not yet measured with this row; it measured 3 (node and bash) before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19. Correlation: unproven: not measured"
     },
     {
       "name": "javascript-format-stop-end-of-turn-option-off-spawns",
@@ -100,10 +107,10 @@
     },
     {
       "name": "go-format-posttoolbatch-no-go-spawns",
-      "command": "bash scripts/hook-census.sh go-format PostToolBatch go-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"# readme\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "command": "bash scripts/hook-census.sh go-format PostToolBatch go-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/main.go\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\tpackage main\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch whose payload never mentions .go costs only the node launcher: --skip-unless-stdin-contains closes before bash starts. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes no .go file, here one that only reads a .go file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code for the read-a-.go payload; a batch without .go measured 1 before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "go-format-stop-end-of-turn-option-off-spawns",
@@ -114,10 +121,10 @@
     },
     {
       "name": "bash-format-posttoolbatch-no-shell-spawns",
-      "command": "bash scripts/hook-census.sh bash-format PostToolBatch bash-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"# readme\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "command": "bash scripts/hook-census.sh bash-format PostToolBatch bash-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/run.sh\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\techo hi\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch whose payload never mentions a .sh or .bash path costs only the node launcher: --skip-unless-stdin-contains closes before bash starts. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes no .sh or .bash file, here one that only reads a .sh file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code for the read-a-.sh payload; a batch without a shell path measured 1 before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "bash-format-stop-end-of-turn-option-off-spawns",
@@ -131,14 +138,14 @@
       "command": "bash scripts/hook-census.sh eol-normalizer PostToolBatch eol-normalizer.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"true\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch whose payload never mentions file_path costs only the node launcher: --skip-unless-stdin-contains closes before bash starts. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch with no Write, Edit or MultiEdit costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "eol-normalizer-posttoolbatch-read-only-spawns",
       "command": "bash scripts/hook-census.sh eol-normalizer PostToolBatch eol-normalizer.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"# readme\"}]}' --setup 'printf \"x\\r\\n\" >README.md && printf \"* text=auto eol=lf\\n\" >.gitattributes' --check 'test ! -s \"$HOOK_STDOUT\" && test \"$(wc -c <README.md)\" -eq 3'",
       "field": "spawns",
-      "ceiling": 3,
-      "goal": "A batch of only a Read names a file_path, so it passes the launcher's stdin test and starts bash; the hook exits before jq because no Write or Edit is in the payload, so the cost is the node launcher and that one bash. The setup gives the read file CRLF endings under an eol=lf .gitattributes, and the check asserts the Read left them alone. Measured 3 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "ceiling": 1,
+      "goal": "A batch of only a Read names a file_path but writes nothing, so --skip-unless-batch-writes closes before bash starts and the cost is the node launcher. The setup gives the read file CRLF endings under an eol=lf .gitattributes, and the check asserts the Read left them alone. Counted from the code, not yet measured with this row; it measured 3 (node and bash) before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19. Correlation: unproven: not measured"
     },
     {
       "name": "actionlint-stop-end-of-turn-option-off-spawns",
@@ -149,10 +156,10 @@
     },
     {
       "name": "markdown-format-posttoolbatch-no-markdown-spawns",
-      "command": "bash scripts/hook-census.sh markdown-format PostToolBatch markdown-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/a.txt\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"# readme\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "command": "bash scripts/hook-census.sh markdown-format PostToolBatch markdown-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\t# readme\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch whose payload never mentions .md costs only the node launcher: --skip-unless-stdin-contains closes before bash starts. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes no .md or .mdc file, here one that only reads a .md file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code for the read-a-.md payload; a batch without .md measured 1 before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "markdown-format-stop-end-of-turn-option-off-spawns",

@@ -1,5 +1,4 @@
 import { clean } from "./budget-policy.mjs";
-import { laneFamily } from "./lane-family.mjs";
 
 export const DEFAULT_EVERY_DAYS = 1;
 export const RUNS_PAGE = 100;
@@ -21,7 +20,7 @@ export function laneSettings(doc, lane) {
   }
   const openKind = section["open-kind"] ?? "issues";
   if (!OPEN_KINDS.includes(openKind)) throw new Error(`lanes.${lane}.open-kind must be one of ${OPEN_KINDS.join(", ")}`);
-  const offBlock = [...new Set([lane, laneFamily(lane)])].find((id) => !(doc.lanes[id]?.enabled ?? true)) ?? null;
+  const offBlock = (section.enabled ?? true) ? null : lane;
   return {
     enabled: offBlock === null,
     offBlock,

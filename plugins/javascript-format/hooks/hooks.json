@@ -11,6 +11,8 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "JAVASCRIPT_FORMAT_ENABLED",
+              "--skip-unless-batch-writes",
+              "\\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|json|jsonc)$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
             ],
             "timeout": 15

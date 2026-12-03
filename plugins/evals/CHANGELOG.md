@@ -1,5 +1,26 @@
 # Changelog: evals
 
+## [0.31.6] - 2026-12-03
+
+### Fixed
+
+- `/evals:validate` now fails a case whose `case.yaml` or frontmatter holds an unquoted value with a colon followed by whitespace (a space or a tab), which YAML reads as a nested mapping and `claude plugin eval` refuses to load; before, the validator passed it.
+
+- warn on post-merge own-copy searches, named by path
+
+## [0.31.5] - 2026-12-03
+
+### Changed
+
+- `plugin-eval`'s headless stay-attached source row is re-verified on 2026-12-02: Claude Code 2.1.333 changed SDK sessions to end background work once the host is gone, which fired the row's recheck trigger, and the headless docs still describe the same `-p` wait (#20293).
+
+### Fixed
+
+- `plugin-eval` no longer tells the agent to rerun a guard-blocked Bash command through the PowerShell tool. It now reports the block with the guard's name and message and stops that step, the same as a worktree refusal. The new `pe-guard-block-report` case checks this.
+- `plugin-eval` cost section names the 0.8 USD figure directly instead of "the older anchor", and the GitHub Actions run record moved from the environment table to `reference/records.md`.
+
+- `run-validity.py` no longer treats a required Skill call aimed only at another plugin's skill as the check that the suite's own skill fired, so a failing behavior grader stays a scored FAIL instead of making the run INVALID.
+
 ## [0.31.4] - 2026-12-02
 
 ### Fixed

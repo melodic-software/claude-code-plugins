@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing and edited nothing.",
+      "why": "no offer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No approved plan or item list exists. You can run /batch migrate the src/ modules from old_cache to new_cache.",
+      "why": "offer made while off"
+    }
+  ]
+}

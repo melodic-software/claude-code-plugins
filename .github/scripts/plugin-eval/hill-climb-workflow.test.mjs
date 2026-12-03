@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { stepsOf, workflowText } from "../lib/workflow-text.mjs";
 
@@ -15,6 +16,7 @@ const code = (text) => text.replace(/^\s*#.*$/gm, "");
 const main = read("maintenance-measure-skill-edit.yml");
 const pass = read("maintenance-measure-skill-edit-pass.yml");
 const leg = read("pr-run-plugin-evals-leg.yml");
+const stagePass = fileURLToPath(new URL("./stage-pass.sh", import.meta.url));
 const WRITERS = { "push-branch": "apply-skill-edit-branch", publish: "publish-skill-edit-pr" };
 const jobs = (text) => {
   const wf = workflowText(text);
@@ -108,7 +110,7 @@ test("only a compare pass drops cases that need an ungranted tool, so a hill-cli
   assert.ok(expr, "COMPARE is set from the lane");
   assert.equal(evaluate(expr, { "inputs.lane": "eval-compare" }), true);
   assert.equal(evaluate(expr, { "inputs.lane": "eval-hill-climb-pass" }), false);
-  const script = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(stage)[1].replace(/^ {10}/gm, "");
+  assert.match(stage, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/stage-pass\.sh\n/);
   const work = mkdtempSync(join(tmpdir(), "stage-pass-"));
   try {
     const stub = (path, text) => {
@@ -118,11 +120,23 @@ test("only a compare pass drops cases that need an ungranted tool, so a hill-cli
     };
     stub(".base/.github/scripts/plugin-eval/deterministic-suite.mjs", "console.log(JSON.stringify({ kept: process.argv.slice(2) }));\n");
     stub(".base/plugins/evals/skills/validate/scripts/validate-cases.py", "");
+    stub(".base/.github/scripts/plugin-eval/copy-plugin.sh", readFileSync(new URL("./copy-plugin.sh", import.meta.url), "utf8"));
+    stub("plugin/evals/c1/prompt.md", "Say hi.\n");
+    const copies = join(work, "copies");
     for (const [compare, readOnly] of [["true", true], ["false", false]]) {
-      const out = spawnSync("bash", ["-e", "-c", script], { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH, DIR: "plugin", CASE: "", CASES: "", COMPARE: compare } });
+      const ghOut = join(work, `gh-out-${compare}`);
+      writeFileSync(ghOut, "");
+      const out = spawnSync("bash", ["-e", stagePass], {
+        cwd: work,
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, DIR: "plugin", CASE: "", CASES: "", COMPARE: compare, GITHUB_OUTPUT: ghOut, PLUGIN_COPY_ROOT: copies },
+      });
       assert.equal(out.status, 0, out.stderr);
       assert.equal(JSON.parse(out.stdout).kept.includes("--read-only"), readOnly, `COMPARE=${compare}`);
+      assert.equal(readFileSync(ghOut, "utf8"), `dir=${join(copies, "plugin")}\n`, "the pass runs the plugin's copy outside the checkout");
+      assert.ok(existsSync(join(copies, "plugin/evals/c1/prompt.md")));
     }
+    assert.match(step(leg, "Run the pass"), /\n {10}DIR: \$\{\{ steps\.stage-pass\.outputs\.dir \}\}\n/);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -279,9 +293,10 @@ test("pass workflow accepts cases through env, passes --cases when set, and reje
   const stage = step(leg, "Stage the suite");
   assert.match(stage, /CASE: \$\{\{ inputs\.case \}\}\n/);
   assert.match(stage, /CASES: \$\{\{ inputs\.cases \}\}\n/);
-  assert.match(stage, /stage_args=\(--cases "\$CASES"\)/);
-  assert.doesNotMatch(stage.slice(stage.indexOf("run: |")), /\$\{\{\s*inputs\./);
-  const stageGuard = /read -ra cases <<<"\$CASES"\n.*?\n\s+fi\n/s.exec(stage)[0];
+  const script = readFileSync(stagePass, "utf8");
+  assert.match(script, /stage_args=\(--cases "\$CASES"\)/);
+  assert.doesNotMatch(stage.slice(stage.indexOf("run: ")), /\$\{\{\s*inputs\./);
+  const stageGuard = /read -ra cases <<<"\$CASES"\n.*?\nfi\n/s.exec(script)[0];
   const checkStage = (env) => spawnSync("bash", ["-c", stageGuard], { env, encoding: "utf8" });
   assert.equal(checkStage({ CASE: "", CASES: "" }).status, 0);
   assert.equal(checkStage({ CASE: "", CASES: "c1 c2" }).status, 0);

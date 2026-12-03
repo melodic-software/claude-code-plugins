@@ -130,6 +130,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml@main
     with:
       lane: code
+      engine: native
       publish: comments
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
       key-credit-window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
@@ -307,13 +308,13 @@ jobs:
         docs/standards/**
         docs/review/**
         docs/conventions/work-items.md
-        .github/scripts/intake-triage/refine-schema.json
+        .github/scripts/intake-triage/elaborate-schema.json
         .github/scripts/plugin-eval/policy-probe-prompt.txt
         .github/scripts/pr-unblock/test-scope.mjs
         .github/scripts/pr-unblock/declare-test-scope.mjs
         plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py
         .github/workflows/intake-reenter.yml
-        .github/workflows/intake-triage-refine-leg.yml
+        .github/workflows/intake-triage-elaborate-leg.yml
         .github/workflows/intake-triage.yml
         .github/workflows/maintenance-audit-lane-runs.yml
         .github/workflows/maintenance-measure-skill-edit-pass.yml
@@ -350,7 +351,6 @@ jobs:
         .github/workflows/pr-unblock-resolve-conflicts.yml
         .github/workflows/pr-unblock-review-dependency.yml
         .github/workflows/pr-unblock-sync-shared-copies.yml
-        .github/workflows/pr-unblock.yml
         .github/workflows/pr-verify.yml
         .github/workflows/release-generate-dependabot-changelog-fragments.yml
         .github/workflows/release-publish-plugins.yml

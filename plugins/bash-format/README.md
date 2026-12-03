@@ -96,12 +96,13 @@ is not an entry:
   printed as `<path>:<line>: <message>`. A partly staged or deleted script is linted as staged, from
   the index. A ShellCheck that exits non-zero with no such line fails the commit and shows its
   output. Identical staged scripts are linted once when nothing path-dependent can differ. A script
-  over 2,000 lines is linted with `--extended-analysis=false`, on ShellCheck 0.10 or later, which
-  keeps the commit fast and leaves its dataflow checks to `lint-full`.
+  over 2,000 lines, counting the files ShellCheck follows from its `source` lines and
+  `# shellcheck source=` directives, is linted with `--extended-analysis=false`, on ShellCheck 0.10
+  or later, which keeps the commit fast and leaves its dataflow checks to `lint-full`.
 - `git-hooks/lint-full.sh` reports, in `/source-control:pull-request`'s pre-PR check and in
   this marketplace's CI (its Lint Shell job), since it is over the 3 s push budget (11.8 s on a
   44-file change). `lint-full.sh --base <default branch>` runs ShellCheck with dataflow analysis
-  on each script over 2,000 lines the branch changes from its merge-base with that ref, as the
+  on each script over 2,000 lines (sources counted as at commit) the branch changes from its merge-base with that ref, as the
   branch tip holds it, and fails only on a finding on a line the branch adds. A script the branch
   does not change, or one of 2,000 lines or fewer, is not linted again.
 
@@ -155,19 +156,20 @@ to see which binaries resolve; it is read-only and installs nothing.
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-stdin-contains 'sh"'` closes before bash starts when the
-payload holds no string ending in `sh`. Measured on WSL2 Ubuntu (bash 5.3.9, shfmt v3.14.1,
-node 24) on 2026-10-15, with the row launched as `hooks.json` registers it, ten fires per case;
-spawns are from `scripts/hook-census.sh`:
+session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts unless a
+`Write`, `Edit` or `MultiEdit` call in the batch names a `.sh` or `.bash` file, so a batch that
+only reads shell scripts costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash 5.3.9,
+shfmt v3.14.1, node 24) on 2026-10-15, before that flag, with the row launched as `hooks.json`
+registers it, ten fires per case; spawns are from `scripts/hook-census.sh`:
 
 | Batch | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
 | No shell file in the payload | 0.068 s | 0.060-0.087 s | 1 (the `node` launcher) |
-| A `Read` of a `.sh` file, nothing to rewrite | 0.065 s | 0.058-0.086 s | 6 |
+| A `Read` of a `.sh` file, nothing to rewrite | 0.065 s | 0.058-0.086 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.sh` file that needs a rewrite | 0.098 s | 0.089-0.122 s | 23 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds the no-shell-file row at 1 spawn, and the Stop row with
+`.performance/ratchets.json` holds a batch that only reads a `.sh` file at 1 spawn, and the Stop row with
 `bash_format_end_of_turn` off (its default) at 1 spawn. The shfmt adapter path (one `Edit` that
 needs a rewrite) measured 23 spawns before and after the resolver landed (2026-11-17, WSL2 Ubuntu,
 bash 5.3.9, shfmt v3.14.1).

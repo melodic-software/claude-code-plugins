@@ -59,7 +59,7 @@ done
 head_paths=(${kept[@]+"${kept[@]}"})
 
 overlap="$(
-  comm -12 \
+  LC_ALL=C comm -12 \
     <(printf '%s\n' ${base_paths[@]+"${base_paths[@]}"} | LC_ALL=C sort -u) \
     <(printf '%s\n' ${head_paths[@]+"${head_paths[@]}"} | LC_ALL=C sort -u)
 )"

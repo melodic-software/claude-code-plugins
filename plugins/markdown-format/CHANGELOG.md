@@ -3,6 +3,39 @@
 All notable changes to the `markdown-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.5] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+### Fixed
+
+- The pre-commit format entry and the lint entry link fewer files into their mirror. From a `package.json` reached by resolving a package directory, the mirror scan follows only `main`, the file loading the directory runs; it reads the whole file when a file names the `package.json` directly, or when it has an `exports` or `imports` map, a `customRules`, `markdownItPlugins` or `outputFormatters` key, a `\u` escape or an escaped `main`. A plain JSON or YAML markdownlint config's named files are read further only when they are JSON, YAML, TOML, JavaScript or extensionless; other files it names are linked unread. The trust scan still reads every `package.json` whole, and now refuses as soon as it queues a 65th file instead of reading 64 first. In a dotfiles repository the format entry fell from about 118 s to about 7 s per commit.
+
+## [3.1.4] - 2026-12-03
+
+### Changed
+
+- Git hooks start fewer processes per check: the binary-content test lists only the changed
+  paths instead of the whole index or pushed tree, a check with no binary file keeps its
+  changed-line list without another awk, and reading a staged file no longer pipes its index
+  entry through tr.
+
+- The `PostToolBatch` row starts bash only when a `Write`, `Edit` or `MultiEdit` call in the batch names a file this plugin handles, through the shared launcher's new `--skip-unless-batch-writes` flag. A batch of only reads, greps and globs now costs the `node` launcher alone, even when it reads such a file. What the hook rewrites, and when, is unchanged.
+
+### Fixed
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads a copy stamped over an older, shorter asset list as `stale`, not `modified`, when at most 8 of the entry's assets are installed, the stamp matches a subset of them, and each asset the stamp leaves out has an mtime no newer than the script copy. A hand edit to the script, `check-lib.sh`, a stamped asset, or a left-out asset with a newer mtime still reads `modified`. `copy` and `config-hook` judge every entry they copy before the first write, so refreshing one entry's shared `check-lib.sh` no longer makes the other entries in the same run read `modified` and get refused.
+
+- The vendored git-hook installer's `config-hook` no longer deletes a file the same run wrote when a retired entry's script name equals a current entry's script or asset name: it deletes a retired copy only while the file still holds that retired copy or its stub.
+- `config-hook` replaces a retired copy with a stub that exits 0, and reports `stubbed`, while a `hook.<plugin>-<entry>.*` git config key outside its own include still runs it, so that hook no longer fails on a missing file; it deletes the stub once no such key remains.
+- A retired check whose carrying entry is installed and wired but edited or out of date is said to run through that entry, naming the copy's state, instead of not running until the entry is installed; a carrier no longer wired into its hook manager is still said not to run it. `plan`'s retired `superseded` decision carries the carrier's state as `carrierState` (`missing` for an unwired carrier).
+- A lefthook job for a retired entry under a quoted hook key (`"pre-commit":`) or a dotted top-level block (`.common:`) is credited to that key instead of the hook above it.
+- The plugin description says the pre-commit `format` entry also blocks on lint findings in added lines, instead of calling formatting and linting separate.
+
+- The pre-commit format entry and the lint entry no longer read a Markdown file for further paths when it is named in a JSON or YAML markdownlint config that names no `customRules`, `markdownItPlugins` or `outputFormatters` key. Walking such files and every path they mention cost about a minute per commit in a large repository. The file itself is still pinned. Everything a code-capable config, a JavaScript module or a `package.json` reaches is still read. Any such file written as JavaScript, whatever its extension (`.md` and `.yaml` included), is now checked as JavaScript. A file the trust check refuses no longer stops the mirror from linking the modules after it.
+
 ## [3.1.3] - 2026-12-02
 
 ### Changed

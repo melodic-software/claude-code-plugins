@@ -36,7 +36,7 @@ The write runner takes a caller input `trusted-base`, `pr-base` by default or `d
    job `run`: its `base-sha` output and the `Assert the base is on the default branch` step.
 3. Both pr-unblock jobs pass `trusted-base: default-tip`; no other caller passes the input, so
    every other lane keeps the `pr-base` default. Basis:
-   [`pr-unblock.yml`](../../.github/workflows/pr-unblock.yml), the `trusted-base: default-tip`
+   [`pr-unblock-resolve-conflicts.yml`](../../.github/workflows/pr-unblock-resolve-conflicts.yml), the `trusted-base: default-tip`
    input of each job that calls a runner; `pr-run-activity.md:61`.
 
 ## Alternatives considered
@@ -63,7 +63,7 @@ The write runner takes a caller input `trusted-base`, `pr-base` by default or `d
   the dispatcher's half-hourly tick (ADR 0071) or a hand run of the dispatcher. Basis:
   [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs), `DEFAULTS` and
   `dispatchConflicting`;
-  `pr-unblock.yml`, the workflow `concurrency` group and each job's `queue: max`;
+  `pr-unblock-resolve-conflicts.yml`, the workflow `concurrency` group and each job's `queue: max`;
   [`check-trusted-trigger.mjs:316-320`](../../.github/actions/check-trusted-trigger/check-trusted-trigger.mjs);
   the check run is posted only by the report job (`pr-run-activity-write.yml` job `report`,
   [`report-check-run.mjs:101`](../../.github/actions/report-check-run/report-check-run.mjs)).

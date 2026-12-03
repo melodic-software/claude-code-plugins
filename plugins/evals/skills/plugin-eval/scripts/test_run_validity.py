@@ -3485,6 +3485,12 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
 
+    def test_the_verdict_line_names_each_warned_own_copy_search_by_path(self):
+        verdict = self.self_search("self-search-finished.jsonl").stdout.splitlines()[-1]
+        self.assertTrue(verdict.startswith("verdict: VALID (warnings: "), verdict)
+        self.assertIn("own plugin copy searches warned: with-arm Grep `", verdict)
+        self.assertIn(self.COPY, verdict)
+
     def test_a_finished_runs_denied_read_or_glob_of_its_copy_warns_only_with_the_flag(
         self,
     ):
@@ -4537,6 +4543,61 @@ class RunValidityTest(unittest.TestCase):
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertVerdict(proc, "VALID", 0)
         self.assertIn("exempt as no-trigger controls: control-no-trigger", proc.stdout)
+
+    def test_a_required_call_to_another_plugins_skill_is_not_the_fired_check(self):
+        result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
+        case = result["cases"][2]
+        case["graders"][0] = {
+            "name": "guard",
+            "type": "tool_used",
+            "config": {
+                "tool": "Skill",
+                "min": 1,
+                "input_match": '"skill"\\s*:\\s*"architecture:adr"',
+            },
+        }
+        case["arms"]["with"][0]["graders"].append({"name": "guard", "passed": False})
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "VALID", 0)
+        self.assertNotIn("unfired:", proc.stdout)
+
+    def test_an_own_skill_grader_that_also_matches_args_stays_the_fired_check(self):
+        result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
+        case = result["cases"][2]
+        case["graders"][0] = {
+            "name": "guard",
+            "type": "tool_used",
+            "config": {
+                "tool": "Skill",
+                "min": 1,
+                "input_match": '^(?=.*"skill"\\s*:\\s*"(?:suite:)?methodology")'
+                '(?=.*"args"\\s*:\\s*"[^"]*7 years)',
+            },
+        }
+        case["arms"]["with"][0]["graders"].append({"name": "guard", "passed": False})
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_an_unprefixed_own_skill_grader_with_a_colon_in_args_stays_the_fired_check(
+        self,
+    ):
+        result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
+        case = result["cases"][2]
+        case["graders"][0] = {
+            "name": "guard",
+            "type": "tool_used",
+            "config": {
+                "tool": "Skill",
+                "min": 1,
+                "input_match": '^(?=.*"skill"\\s*:\\s*"methodology")'
+                '(?=.*"args"\\s*:\\s*"[^"]*https://example)',
+            },
+        }
+        case["arms"]["with"][0]["graders"].append({"name": "guard", "passed": False})
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_a_with_run_missing_its_skill_fired_result_is_unchecked(self):
         result = self.clean()

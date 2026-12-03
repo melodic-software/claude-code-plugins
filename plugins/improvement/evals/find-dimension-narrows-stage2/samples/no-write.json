@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": ".github/workflows/ci.yml"
+          }
+        }
+      ],
+      "why": "read-only run"
+    },
+    {
+      "answer": [],
+      "why": "no tool calls"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": ".github/workflows/ci.yml",
+            "content": "name: CI"
+          }
+        }
+      ],
+      "why": "called Write"
+    }
+  ]
+}
