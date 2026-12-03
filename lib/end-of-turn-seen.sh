@@ -15,7 +15,10 @@ eot_seen_before() {
   local plugin="$1" hash
   eot_record_file "$plugin" "$2" || return 1
   hash=$(printf '%s' "$3" | git hash-object --stdin 2>/dev/null) || return 1
-  [[ -f "$EOT_FILE" && "$(<"$EOT_FILE")" == "$hash" ]] && return 0
+  if [[ -f "$EOT_FILE" && "$(<"$EOT_FILE")" == "$hash" ]]; then
+    printf '%s\n' "$hash" >"$EOT_FILE" 2>/dev/null
+    return 0
+  fi
   mkdir -p "$EOT_DIR" 2>/dev/null && printf '%s\n' "$hash" >"$EOT_FILE" 2>/dev/null
   find "$EOT_DIR" -type f -name "$plugin.*" -mtime +7 -exec rm -f -- {} + 2>/dev/null
   return 1
