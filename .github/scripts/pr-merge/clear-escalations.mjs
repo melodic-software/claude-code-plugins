@@ -786,21 +786,28 @@ const STRUCTURAL_KEYWORDS = new Set([
   "break",
   "continue",
   "else",
-  "else:",
   "end",
   "fi",
   "done",
   "esac",
   "then",
   "do",
-  "try:",
-  "finally:",
-  "except:",
-  "default:",
+  "try",
+  "catch",
+  "finally",
+  "except",
+  "default",
   '"""',
   "'''",
   "...",
 ]);
+const isStructuralKeyword = (text) =>
+  STRUCTURAL_KEYWORDS.has(
+    text
+      .replace(/^(?:[{}]\s*)+/, "")
+      .replace(/\s*(?:\/\/.*|#.*|\/\*.*\*\/)$/, "")
+      .replace(/[\s{}:;]+$/, ""),
+  );
 
 function scanPatch(patch, [first, last]) {
   let old = 0;
@@ -816,7 +823,7 @@ function scanPatch(patch, [first, last]) {
       if (old >= first && old <= last) {
         touched = true;
         const text = line.slice(1).trim();
-        if (isCodeLine(text) && !STRUCTURAL_KEYWORDS.has(text)) {
+        if (isCodeLine(text) && !isStructuralKeyword(text)) {
           if (text.length >= 8) {
             removedLong.push(text);
           } else {

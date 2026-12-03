@@ -656,12 +656,17 @@ test("a fix that renames the held file still matches the held finding's previous
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
 
-  for (const [finding, patch] of [
+  for (const [path, otherPath, finding, patch, otherPatch] of [
     [
+      "plugins/x/y.py",
+      "plugins/x/other.py",
       heldFinding(),
       "@@ -11,3 +11,3 @@\n     x = 1\n-    return\n+    raise ValueError('bad')\n     pass",
+      "@@ -1,1 +1,2 @@\n+    return\n+    pass",
     ],
     [
+      "plugins/x/y.py",
+      "plugins/x/other.py",
       {
         ...heldFinding(),
         comments: {
@@ -669,16 +674,32 @@ test("a fix that renames the held file still matches the held finding's previous
         },
       },
       "@@ -10,4 +10,3 @@\n     x = 1\n-    eval(q)\n-    return\n+    raise ValueError('bad')\n     pass",
+      "@@ -1,1 +1,2 @@\n+    return\n+    pass",
+    ],
+    [
+      "plugins/x/run.mjs",
+      "plugins/x/other.mjs",
+      securityThread("severity: CRITICAL", true, "plugins/x/run.mjs", OLD),
+      "@@ -11,3 +11,3 @@\n   const x = 1;\n-  return; // early exit\n+  throw new Error('bad');\n   }",
+      "@@ -1,1 +1,3 @@\n+  return; // early exit\n+  } else {\n+  break;",
+    ],
+    [
+      "plugins/x/run.mjs",
+      "plugins/x/other.mjs",
+      securityThread("severity: CRITICAL", true, "plugins/x/run.mjs", OLD),
+      "@@ -11,3 +11,3 @@\n   if (ok) {\n-  } else {\n+  } else if (safe) {\n   }",
+      "@@ -1,1 +1,2 @@\n+  } else {\n+  continue;",
     ],
   ]) {
     const shortKeywordFix = world({
       threads: [securityThread("severity: SUGGESTION"), finding, codeThread],
-      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/other.py", { status: "modified" })],
+      headFiles: [{ filename: path }],
+      fixFiles: [commitFile(path, { status: "modified" }), commitFile(otherPath, { status: "modified" })],
       heldCompare: {
         ...baseHeldCompare(),
         files: [
-          { filename: "plugins/x/y.py", status: "modified", patch },
-          { filename: "plugins/x/other.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+    return\n+    pass" },
+          { filename: path, status: "modified", patch },
+          { filename: otherPath, status: "modified", patch: otherPatch },
         ],
       },
     });
