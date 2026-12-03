@@ -30,7 +30,8 @@
    tracker seam hard-errors (exit 3) with no binding, so a lane launched
    before this stops on its first cycle rather than starting. The plugin bundles the
    adapters; the repo only declares which one it uses.
-4. Point one worker lane and one merge lane at it, on different machines.
-5. Write a sibling filled profile (`prompts/loops/loop-lane-profile-<repo>.md`) of that repository's
-   variable values and launch notes (see [loop-lane-profile-claude-code-plugins.md](loop-lane-profile-claude-code-plugins.md))
-   rather than editing the shared templates.
+4. **Write a sibling filled profile** (`prompts/loops/loop-lane-profile-<repo>.md`) of that
+   repository's variable values and launch notes (see
+   [loop-lane-profile-claude-code-plugins.md](loop-lane-profile-claude-code-plugins.md)) rather
+   than editing the shared templates.
+5. Point one worker lane and one merge lane at it, on different machines.
