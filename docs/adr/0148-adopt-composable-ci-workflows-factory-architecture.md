@@ -133,42 +133,55 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
    - **Two-job read/write privilege split and per-leaf `never-rules` (formerly `ADR 0053`,
      `ADR 0066`, `ADR 0067`):** Model jobs in `pr-run-activity-read.yml`, `pr-run-activity-write.yml`,
      and `pr-unblock-*.yml` receive only a read-only token and model credential with zero write
-     scope (`checks: write` and `workflows` forbidden). The run job accepts only a PR into the
-     default branch whose `base-sha` is held by the default branch (`check-trusted-base`, ADR 0053
-     point 1), except when a caller passes `trusted-base: default-tip` for a conflicting PR
-     ([ADR 0069](0069-trust-the-default-branch-tip-for-a-conflicting-pr.md)). The scripted report
-     job has no model step, refuses any check name part `ci-status` (`decide.mjs`), trusts only
-     runner-computed `workflow_call` and pre-head step outputs (`needs.run.result`, `base-sha`,
-     `head-sha`, `head-ref`, `pr-number`, `gate-reason`, `can-commit`, `run-failure`, `skip-reason`,
-     plus `act-outcome`, noting that a gate skill's `act-outcome` verdict step runs *after* the
-     skill so a gate skill must not execute head code per
-     [ADR 0055](0055-load-nothing-head-controlled-into-a-pipeline-skill-activity.md)), reads
-     `verdict.json` strictly as a cross-check (missing, malformed, or mismatched `lane`, `activity`,
-     gate stop reason, or `head-sha` fails; `dirty-tree: true` fails; a cancelled run job posts
-     neutral `superseded-sha` only when superseded by a newer PR head; success requires
-     `act-outcome` == `success`; verdict outcome text never reaches the check), runs inline
-     `git merge-base --is-ancestor` on `base-sha` and checks out `base-sha` only when held by the
-     default branch (falling back to the default-branch tip), and runs `check-signed-commits` with
-     its own `GITHUB_TOKEN` unless `can-commit` is `false`. Lanes chain by
-     `workflow_dispatch`/`repository_dispatch` (never `check_run`) with non-cancelling per-PR
-     queue concurrency; `activities:` uses one flat map where effects, inputs, and grants belong
-     strictly to leaves (zero composite jobs, grants, or checks per `resolve.mjs`); and
+     scope (`checks: write` and `workflows` forbidden); any `verdict.json` written by a model job
+     or after untrusted processing is never trusted by downstream write or report steps. For PR
+     runs, `check-trusted-base` accepts only a PR targeting the default branch or a stack layer
+     whose `stack.base.ref` is the default branch, and verifies `git merge-base --is-ancestor` on
+     `base-sha` (ADR 0053 point 1); passing `trusted-base: default-tip`
+     ([ADR 0069](0069-trust-the-default-branch-tip-for-a-conflicting-pr.md)) does not bypass those
+     target or ancestor checks for a PR and changes only the checked-out trusted base to the
+     default-branch tip (used for conflicting PRs, and required for issue or no-PR runs). The
+     scripted report job has no model step and refuses any check name part `ci-status`
+     (`decide.mjs`). Its trusted inputs are its `workflow_call` inputs, `needs.run.result` (plus
+     `needs.scan.result` and `needs.check-broker.result` in `pr-run-activity-read.yml`), and
+     pre-head step outputs (`base-sha`, `head-sha`, `pr-number`, `gate-reason`, `can-commit`, and
+     write-only `head-ref`, `run-failure`), alongside bounded post-head exceptions: `act-outcome`
+     (a gate skill's verdict step runs *after* the skill, so gate skills must not execute head code
+     per [ADR 0055](0055-load-nothing-head-controlled-into-a-pipeline-skill-activity.md)),
+     `skip-reason` (in `pr-run-activity-read.yml`, writable by `steps.act-script` via
+     `$RUNNER_TEMP/skip-reason`), `dirty-tree` (post-act tree check), and read-workflow `record`
+     (`lane-outcome`). `decide.mjs` validates `verdict.json` and cross-checks `lane`, `activity`,
+     gate stop reason, and `head-sha` against its inputs (missing, malformed, or mismatched
+     verdict fails; `dirty-tree: true` fails; a cancelled run posts neutral `superseded-sha` only
+     when superseded by a newer PR head; `outcome` and `run-url` are unused), while verdict fields
+     decide check outcomes and titles (`config: invalid` fails; a schema-enum `skip-reason` with
+     `run-result: success` and `act-outcome` `success` or `skipped` posts neutral
+     `Skipped: <reason>`; `patch` `written` or `empty` sets the success title). In
+     `pr-run-activity-write.yml`, the report job runs inline `git merge-base --is-ancestor` on
+     `base-sha` to check it out when on the default branch (falling back to the default-branch tip)
+     and runs `check-signed-commits` with `GITHUB_TOKEN` when `can-commit != 'false'` and
+     `pr-number != ''`; in `pr-run-activity-read.yml`, the report job always checks out the
+     default-branch tip and runs `check-signed-commits` only when `can-commit == 'true'`. Lanes
+     chain by `workflow_dispatch`/`repository_dispatch` (never `check_run`) with non-cancelling
+     per-PR queue concurrency; `activities:` uses one flat map where effects, inputs, and grants
+     belong strictly to leaves (zero composite jobs, grants, or checks per `resolve.mjs`); and
      `.github/actions/resolve-config/activity-rules.json` is a trust-root path read from the
      trusted checkout and broker default-branch tip enforcing per-leaf `never-rules`
      (`mutate-branch` and `merge` forbidden on `report-escalation`, etc.) until Wave 2.3 retires
      those workflows.
    - **Central `lane-grants.json`, `trusted-actors.json`, and patch refusal (formerly `ADR 0085`
-     Decisions 2, 6, and 8; Decision 3 unshipped):** `.github/actions/resolve-config/lane-grants.json`
-     mirrors each repository's grant row keyed by repository id (`repository`, `lanes`,
-     `trusted-actors`); per
+     Decisions 2, 3, 6, and 8):** Both `resolve-config` (`resolve-config.mjs`) and the deployed token
+     broker (`broker-vendored-lists.json`) read `components/trusted-actors/trusted-actors.json`
+     centrally from `melodic-software/standards`, never from a caller's default branch, so
+     consumers cannot admit their own actors (Decision 3 continues to hold through that central
+     list; only per-repository `lane-grants.json` `trusted-actors` additions went unshipped with
+     the dropped Decision 7 cutover). `.github/actions/resolve-config/lane-grants.json` mirrors each
+     repository's grant row keyed by repository id (`repository`, `lanes`, `trusted-actors`); per
      [ADR 0129](0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md), the
      deployed broker never reads `lane-grants.json`, and the planned Decision 7 broker cutover was
-     dropped in favor of `repo_property_lanes_broker` per Decision 1 above. Because Decision 3
-     (central `trusted-actors` additions in `lane-grants.json`) depended on that unshipped cutover,
-     it is not an active guarantee and is dropped: the deployed broker reads `trusted-actors.json`
-     from the caller's own default branch. Consumers outside the organization receive no token from
-     this App and supply their own write token (Decision 8); and every `patch-rules.json` row
-     continues to refuse `lane-grants.json` and
+     dropped in favor of `repo_property_lanes_broker` per Decision 1 above. Consumers outside the
+     organization receive no token from this App and supply their own write token (Decision 8);
+     and every `patch-rules.json` row continues to refuse `lane-grants.json` and
      `.github/standards/trusted-actors/trusted-actors.json` (`lane-grants` refusal class,
      Decision 6) while legacy token-broker lanes remain in service.
    - **No C4 rung and verifier-verdict merge (formerly `ADR 0082`):** No `merge.rung` reaches C4
