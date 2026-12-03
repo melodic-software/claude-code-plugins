@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { EOL_TABLE_AS_OF } from "./dependency-staleness-parsers.mjs";
 import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -167,6 +168,7 @@ test("dependency-staleness emits candidates for EOL runtimes, unpinned tags, act
     );
 
     const before = snapshotTree(fx.dir);
+    const startedMs = performance.now();
     const res = runCli([
       "--repo",
       fx.dir,
@@ -175,13 +177,18 @@ test("dependency-staleness emits candidates for EOL runtimes, unpinned tags, act
       "--now",
       "2026-07-01T00:00:00Z",
     ]);
+    const elapsedMs = performance.now() - startedMs;
     assert.equal(res.status, 0, res.stderr);
+    assert.ok(elapsedMs < 5000, `dependency-staleness CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`);
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
+    assert.ok(env.elapsed_ms < 5000, `dependency-staleness envelope elapsed_ms must be < 5000 (got ${env.elapsed_ms})`);
     assert.equal(env.status, "ok");
 
     const ids = new Set(env.candidates.map((c) => c.id));
     assert.ok(ids.has("dependency-staleness:eol-runtime:node-18:.nvmrc"));
+    const nodeEolCand = env.candidates.find((c) => c.id === "dependency-staleness:eol-runtime:node-18:.nvmrc");
+    assert.equal(nodeEolCand.metrics.eol_table_as_of, EOL_TABLE_AS_OF);
     assert.ok(ids.has("dependency-staleness:eol-runtime:go-1.20:go.mod"));
     assert.ok(ids.has("dependency-staleness:eol-runtime:python-3.8:pyproject.toml"));
     assert.ok(ids.has("dependency-staleness:eol-runtime:ubuntu:20.04-20.04:Dockerfile"));

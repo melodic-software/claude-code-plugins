@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { buildDateWindows, parseArgs, runCiHealth } from "./ci-health.mjs";
+import { runReadOnlyCmd } from "./stage1-lib.mjs";
 import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -57,10 +58,14 @@ test("ci-health exits 0 with status=gap when not a git repo and no CI files exis
   try {
     fx.write("README.md", "# empty project\n");
     const before = snapshotTree(fx.dir);
+    const startedMs = performance.now();
     const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    const elapsedMs = performance.now() - startedMs;
     assert.equal(res.status, 0, res.stderr);
+    assert.ok(elapsedMs < 5000, `ci-health CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`);
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
+    assert.ok(env.elapsed_ms < 5000, `ci-health envelope elapsed_ms must be < 5000 (got ${env.elapsed_ms})`);
     assert.equal(env.status, "gap");
     assert.equal(env.candidates.length, 0);
     assert.ok(env.gaps.some((g) => g.code === "not-a-repository"));
@@ -202,7 +207,7 @@ test("ci-health queries bounded created date windows using captured workflow_run
       buildCapturedRun({
         id: 1001,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         status: "completed",
         conclusion: "success",
@@ -214,7 +219,7 @@ test("ci-health queries bounded created date windows using captured workflow_run
       buildCapturedRun({
         id: 1002,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         status: "completed",
         conclusion: "failure",
@@ -229,7 +234,7 @@ test("ci-health queries bounded created date windows using captured workflow_run
       buildCapturedRun({
         id: 1003,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         status: "completed",
         conclusion: "failure",
@@ -241,7 +246,7 @@ test("ci-health queries bounded created date windows using captured workflow_run
       buildCapturedRun({
         id: 1004,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         status: "completed",
         conclusion: "success",
@@ -253,7 +258,7 @@ test("ci-health queries bounded created date windows using captured workflow_run
       buildCapturedRun({
         id: 1005,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         status: "completed",
         conclusion: "success",
@@ -349,7 +354,7 @@ test("ci-health does not flag healthy first-attempt runs across push, pull_reque
       buildCapturedRun({
         id: 2001,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         status: "completed",
         conclusion: "success",
@@ -361,7 +366,7 @@ test("ci-health does not flag healthy first-attempt runs across push, pull_reque
       buildCapturedRun({
         id: 2002,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "pull_request",
         status: "completed",
         conclusion: "success",
@@ -373,7 +378,7 @@ test("ci-health does not flag healthy first-attempt runs across push, pull_reque
       buildCapturedRun({
         id: 2003,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "schedule",
         status: "completed",
         conclusion: "success",
@@ -385,7 +390,7 @@ test("ci-health does not flag healthy first-attempt runs across push, pull_reque
       buildCapturedRun({
         id: 2004,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "schedule",
         status: "completed",
         conclusion: "success",
@@ -467,7 +472,7 @@ test("ci-health does not flag repeated first-attempt issue_comment or workflow_d
       buildCapturedRun({
         id: 3001,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "issue_comment",
         status: "completed",
         conclusion: "success",
@@ -479,7 +484,7 @@ test("ci-health does not flag repeated first-attempt issue_comment or workflow_d
       buildCapturedRun({
         id: 3002,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "issue_comment",
         status: "completed",
         conclusion: "success",
@@ -491,7 +496,7 @@ test("ci-health does not flag repeated first-attempt issue_comment or workflow_d
       buildCapturedRun({
         id: 3003,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "workflow_dispatch",
         status: "completed",
         conclusion: "success",
@@ -503,7 +508,7 @@ test("ci-health does not flag repeated first-attempt issue_comment or workflow_d
       buildCapturedRun({
         id: 3004,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "workflow_dispatch",
         status: "completed",
         conclusion: "success",
@@ -560,7 +565,7 @@ test("ci-health emits slow-duration without duration-trend grew wording when med
       buildCapturedRun({
         id: 4001,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         status: "completed",
         conclusion: "success",
@@ -574,7 +579,7 @@ test("ci-health emits slow-duration without duration-trend grew wording when med
       buildCapturedRun({
         id: 4002,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         status: "completed",
         conclusion: "success",
@@ -638,7 +643,7 @@ test("ci-health does not flag branch push and tag push on the same SHA as retrie
       buildCapturedRun({
         id: 5001,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         head_branch: "main",
         status: "completed",
@@ -651,7 +656,7 @@ test("ci-health does not flag branch push and tag push on the same SHA as retrie
       buildCapturedRun({
         id: 5002,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         head_branch: "v1.2.0",
         status: "completed",
@@ -664,7 +669,7 @@ test("ci-health does not flag branch push and tag push on the same SHA as retrie
       buildCapturedRun({
         id: 5003,
         name: "CI",
-        workflow_id: 418733306,
+        workflow_id: 200001,
         event: "push",
         head_branch: "release-branch",
         status: "completed",
@@ -706,4 +711,17 @@ test("ci-health rejects unknown flags and missing --repo with non-zero exit and 
   const badRepo = runCli(["--repo", "/nonexistent-path-ci-health-xyz", "--json"]);
   assert.notEqual(badRepo.status, 0);
   assert.equal(badRepo.stdout, "");
+});
+
+test("runReadOnlyCmd merges caller env without dropping process.env or GIT_TERMINAL_PROMPT=0", () => {
+  const res = runReadOnlyCmd(
+    process.execPath,
+    ["-e", "process.stdout.write(JSON.stringify({ prompt: process.env.GIT_TERMINAL_PROMPT, extra: process.env.STAGE1_EXTRA_VAR, pathPresent: Boolean(process.env.PATH) }))"],
+    { env: { STAGE1_EXTRA_VAR: "merged-value" } },
+  );
+  assert.equal(res.status, 0, res.stderr);
+  const parsed = JSON.parse(res.stdout);
+  assert.equal(parsed.prompt, "0");
+  assert.equal(parsed.extra, "merged-value");
+  assert.equal(parsed.pathPresent, true);
 });

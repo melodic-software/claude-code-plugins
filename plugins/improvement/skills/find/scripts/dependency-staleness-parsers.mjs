@@ -2,6 +2,8 @@ import { cmp } from "./stage1-lib.mjs";
 
 export const DEFAULT_MAJOR_LAG = 2;
 
+export const EOL_TABLE_AS_OF = "2026-12-02";
+
 export const EOL_RUNTIMES = {
   node: {
     12: "2022-04-30",

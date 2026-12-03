@@ -88,11 +88,12 @@ export function resolveReadRoot(repoArg) {
 }
 
 export function runReadOnlyCmd(bin, args, options = {}) {
+  const { env: extraEnv, ...restOptions } = options ?? {};
   return spawnSync(bin, args, {
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...(options.env ?? {}) },
-    ...options,
+    ...restOptions,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...(extraEnv ?? {}) },
   });
 }
 

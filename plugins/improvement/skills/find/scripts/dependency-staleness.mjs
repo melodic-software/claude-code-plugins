@@ -24,6 +24,7 @@ import {
 
 import {
   DEFAULT_MAJOR_LAG,
+  EOL_TABLE_AS_OF,
   evaluateOutdatedEntries,
   isEol,
   parseAuditJson,
@@ -31,7 +32,7 @@ import {
   parseSemver,
 } from "./dependency-staleness-parsers.mjs";
 
-export { evaluateOutdatedEntries, isEol, parseAuditJson, parseOutdatedJson, parseSemver };
+export { EOL_TABLE_AS_OF, evaluateOutdatedEntries, isEol, parseAuditJson, parseOutdatedJson, parseSemver };
 
 const SCRIPT_REL = "skills/find/scripts/dependency-staleness.mjs";
 const DIMENSION = "dependency-staleness";
@@ -552,6 +553,7 @@ export function runDependencyStaleness(opts) {
           runtime: item.runtime,
           version: item.version,
           eol_date: item.eolDate,
+          eol_table_as_of: EOL_TABLE_AS_OF,
           recorded_ecosystems: recordedEcosystems.map((e) => e.ecosystem),
         },
         size_hint: "M",

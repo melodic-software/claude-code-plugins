@@ -141,8 +141,11 @@ test("disconnected detects dark flags, permanently-on stale flags (excluding ops
     );
 
     const before = snapshotTree(fx.dir);
+    const startedMs = performance.now();
     const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    const elapsedMs = performance.now() - startedMs;
     assert.equal(res.status, 0, res.stderr);
+    assert.ok(elapsedMs < 5000, `disconnected CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`);
 
     assert.ok(!res.stdout.includes(SECRET_A), "must never leak secret value A");
     assert.ok(!res.stdout.includes(SECRET_B), "must never leak secret value B");
@@ -151,6 +154,7 @@ test("disconnected detects dark flags, permanently-on stale flags (excluding ops
 
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
+    assert.ok(env.elapsed_ms < 5000, `disconnected envelope elapsed_ms must be < 5000 (got ${env.elapsed_ms})`);
     assert.equal(env.status, "ok");
 
     const ids = new Set(env.candidates.map((c) => c.id));
