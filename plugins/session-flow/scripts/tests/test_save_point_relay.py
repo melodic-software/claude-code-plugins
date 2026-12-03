@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,21 +25,33 @@ def run_sp(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def write_handoff(root: Path, prompt_body: str = "Next: finish verification.") -> Path:
+def write_handoff(
+    root: Path,
+    prompt_body: str = "Next: finish verification.",
+    *,
+    launch: list[str] | None = None,
+    launch_lines: bool = False,
+) -> Path:
     handoff = root / "20261203T120000Z-handoff-relay-check.md"
+    launch_fm = f"launch: {json.dumps(launch)}\n" if launch is not None else ""
+    header = ""
+    if launch_lines and launch and len(launch) == 2:
+        header = (
+            f"New session checkout: {launch[0]}\nNew session command: {launch[1]}\n\n"
+        )
     handoff.write_text(
         f"""---
 type: handoff
 shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
----
+{launch_fm}---
 
 # Handoff: relay-check
 
 ## Resume prompt
 
-`/clear`, then copy everything between the dashed lines:
+{header}`/clear`, then copy everything between the dashed lines:
 
 ────────────────────────────────────────
 Read @{handoff.as_posix()}
@@ -57,7 +72,7 @@ def test_emit_without_relay_leaves_default_behavior_unchanged(tmp_path: Path) ->
     assert not handoff.with_suffix(".prompt.txt").exists()
 
 
-def test_emit_with_relay_writes_prompt_file_and_stdin_launch_command(
+def test_emit_with_relay_writes_prompt_file_and_print_mode_stdin_command(
     tmp_path: Path,
 ) -> None:
     handoff = write_handoff(tmp_path)
@@ -77,7 +92,7 @@ def test_emit_with_relay_writes_prompt_file_and_stdin_launch_command(
     prompt_text = prompt_file.read_text(encoding="utf-8")
     assert "Next: finish verification." in prompt_text
     assert "Sibling relay (--relay):" in posix.stdout
-    assert f"< {prompt_file.as_posix()}" in posix.stdout or "< '" in posix.stdout
+    assert "claude -p <" in posix.stdout
     assert "$(cat" not in posix.stdout
 
     pwsh = run_sp(
@@ -91,16 +106,86 @@ def test_emit_with_relay_writes_prompt_file_and_stdin_launch_command(
         cwd=tmp_path,
     )
     assert pwsh.returncode == 0, pwsh.stderr
-    assert "| claude" in pwsh.stdout
+    assert "PSVersionTable.PSVersion -lt [version]'7.3'" in pwsh.stdout
+    assert "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)" in pwsh.stdout
+    assert "| claude -p" in pwsh.stdout
     assert "Get-Content -LiteralPath" in pwsh.stdout
 
 
-def test_emit_relay_handles_multi_kb_prompt_without_inlining_argv(
+def test_emit_relay_preserves_saved_launch_frontmatter_and_strips_headers(
+    tmp_path: Path,
+) -> None:
+    checkout = tmp_path / "target-repo"
+    checkout.mkdir()
+    profile = "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; claude --settings 'review.json'"
+    handoff = write_handoff(
+        tmp_path, launch=[str(checkout), profile], launch_lines=True
+    )
+
+    pwsh = run_sp(
+        "emit", str(handoff), "--relay", "--shell", "powershell", cwd=tmp_path
+    )
+    assert pwsh.returncode == 0, pwsh.stderr
+    assert "New session checkout:" not in pwsh.stdout
+    assert "New session command:" not in pwsh.stdout
+    launch_line = pwsh.stdout.splitlines()[1]
+    assert (
+        "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; Get-Content"
+        in launch_line
+    )
+    assert "| claude --settings 'review.json' -p" in launch_line
+
+    posix = run_sp("emit", str(handoff), "--relay", "--shell", "posix", cwd=tmp_path)
+    assert posix.returncode == 0, posix.stderr
+    assert "pwsh -NoProfile -Command" in posix.stdout.splitlines()[1]
+
+
+def test_emit_relay_wraps_env_command_for_powershell(tmp_path: Path) -> None:
+    checkout = tmp_path / "env-repo"
+    checkout.mkdir()
+    handoff = write_handoff(
+        tmp_path,
+        launch=[
+            str(checkout),
+            "env -u PLUGIN_PROFILES_SESSION claude --settings 's.json'",
+        ],
+        launch_lines=True,
+    )
+    pwsh = run_sp(
+        "emit", str(handoff), "--relay", "--shell", "powershell", cwd=tmp_path
+    )
+    assert pwsh.returncode == 0, pwsh.stderr
+    assert (
+        "| sh -c 'env -u PLUGIN_PROFILES_SESSION claude --settings ''s.json'' -p'"
+        in pwsh.stdout
+    )
+
+
+def test_emit_relay_respects_empty_launch_frontmatter_and_rejects_missing_checkout(
+    tmp_path: Path,
+) -> None:
+    empty = write_handoff(tmp_path, launch=[])
+    suppressed = run_sp("emit", str(empty), "--relay", "--shell", "posix", cwd=tmp_path)
+    assert suppressed.returncode == 0, suppressed.stderr
+    assert "Sibling relay (--relay):" not in suppressed.stdout
+    assert not empty.with_suffix(".prompt.txt").exists()
+
+    outside = tmp_path / "no-repo"
+    outside.mkdir()
+    bare = write_handoff(outside)
+    missing = run_sp("emit", str(bare), "--relay", "--shell", "posix", cwd=outside)
+    assert missing.returncode == 1
+    assert "No launch command:" in missing.stdout
+    assert "pass --checkout" in missing.stdout
+    assert not bare.with_suffix(".prompt.txt").exists()
+
+
+def test_emit_relay_handles_multi_kb_prompt_and_delivers_exact_stdin(
     tmp_path: Path,
 ) -> None:
     large_body = "\n".join(f"- item {i}: " + ("x" * 120) for i in range(400))
     handoff = write_handoff(tmp_path, prompt_body=large_body)
-    result = run_sp(
+    pwsh = run_sp(
         "emit",
         str(handoff),
         "--relay",
@@ -110,17 +195,49 @@ def test_emit_relay_handles_multi_kb_prompt_without_inlining_argv(
         "powershell",
         cwd=tmp_path,
     )
-    assert result.returncode == 0, result.stderr
+    assert pwsh.returncode == 0, pwsh.stderr
     prompt_file = handoff.with_suffix(".prompt.txt")
-    assert len(prompt_file.read_text(encoding="utf-8")) > 40_000
-    launch_line = result.stdout.splitlines()[1]
+    expected = prompt_file.read_text(encoding="utf-8")
+    assert len(expected) > 40_000
+    launch_line = pwsh.stdout.splitlines()[1]
     assert len(launch_line) < 512, (
         "launch line references the prompt file, never inlines 40 KB in argv"
     )
-    assert "| claude" in launch_line
+    assert "| claude -p" in launch_line
+
+    bash = shutil.which("bash")
+    if bash:
+        posix = run_sp(
+            "emit",
+            str(handoff),
+            "--relay",
+            "--checkout",
+            str(tmp_path),
+            "--shell",
+            "posix",
+            cwd=tmp_path,
+        )
+        assert posix.returncode == 0, posix.stderr
+        stub = tmp_path / "claude"
+        stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\ncat\n', encoding="utf-8")
+        stub.chmod(0o755)
+        env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
+        ran = subprocess.run(
+            [bash, "-c", posix.stdout.splitlines()[1]],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert ran.returncode == 0, ran.stderr
+        first_line, _, stdin_body = ran.stdout.partition("\n")
+        assert first_line == "-p"
+        assert stdin_body == expected
 
 
-def test_launch_relay_pipes_stdin_and_rejects_bad_inputs(tmp_path: Path) -> None:
+def test_launch_relay_ensures_print_mode_and_rejects_bad_inputs(tmp_path: Path) -> None:
     prompt_file = tmp_path / "prompt.txt"
     prompt_file.write_text("Continue work.\n", encoding="utf-8")
     ok = run_sp(
@@ -128,8 +245,6 @@ def test_launch_relay_pipes_stdin_and_rejects_bad_inputs(tmp_path: Path) -> None
         str(prompt_file),
         "--checkout",
         str(tmp_path),
-        "--start-command",
-        "claude -p",
         "--shell",
         "posix",
         "--relay",
@@ -138,6 +253,22 @@ def test_launch_relay_pipes_stdin_and_rejects_bad_inputs(tmp_path: Path) -> None
     assert ok.returncode == 0, ok.stderr
     assert "claude -p <" in ok.stdout
     assert "$(cat" not in ok.stdout
+
+    explicit = run_sp(
+        "launch",
+        str(prompt_file),
+        "--checkout",
+        str(tmp_path),
+        "--start-command",
+        "claude --print",
+        "--shell",
+        "posix",
+        "--relay",
+        cwd=tmp_path,
+    )
+    assert explicit.returncode == 0, explicit.stderr
+    assert "claude --print <" in explicit.stdout
+    assert " -p " not in explicit.stdout
 
     bad = run_sp(
         "launch",

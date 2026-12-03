@@ -441,7 +441,7 @@ judge::harvest_orphans() {
     for r in "$DATA/verdicts/$PKEY/$s"/.run-*.keys; do
       [[ -f "$r" ]] || continue
       r="${r%.keys}"
-      [[ -s "$r" ]] && judge::harvest "$r" && rm -f "$r" "$r.keys" "$r.err"
+      [[ -s "$r" ]] && judge::harvest "$r" && rm -f "$r" "$r.keys" "$r.err" "$r.prompt"
     done
   done
 }

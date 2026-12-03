@@ -3007,13 +3007,21 @@ def _launch_command(
     return f"cd {shlex.quote(checkout.as_posix())} && {invocation}"
 
 
+def _ensure_print_flag(command: str) -> str:
+    if re.search(r"(?:^|\s)(?:-p|--print)(?:\s|$)", command):
+        return command
+    if re.search(r"(?:^|\s|/)(?:claude(?:\.exe)?)(?:\s|$)", command):
+        return f"{command} -p"
+    return command
+
+
 def _relay_launch_command(
     checkout: Path, command: str, prompt: Path, shell: str | None
 ) -> str:
-    """Build a sibling-relay launch command that reads the prompt from a file over stdin.
+    """Build a headless sibling-relay launch command that reads the prompt over stdin.
 
-    Piping the prompt file over stdin avoids command-line length caps (ENAMETOOLONG on Windows)
-    when handing off multi-kilobyte resume prompts.
+    Piping the prompt file over stdin into print-mode `claude -p` avoids command-line
+    length caps (ENAMETOOLONG on Windows) when handing off multi-kilobyte resume prompts.
     """
     if not checkout.is_absolute() or not checkout.is_dir():
         raise ValueError(
@@ -3021,6 +3029,7 @@ def _relay_launch_command(
         )
     if not command.strip() or any(c in command for c in "`\r\n"):
         raise ValueError("--start-command must be one nonempty line without backticks")
+    command = _ensure_print_flag(command.strip())
     if shell is None:
         windows = sys.platform == "win32" and not os.environ.get("MSYSTEM")
         powershell = Path(os.environ.get("SHELL", "")).stem.lower() in {
@@ -3029,12 +3038,24 @@ def _relay_launch_command(
         }
         shell = "powershell" if windows or powershell else "posix"
     prompt_path = prompt.absolute().as_posix()
-    if shell == "powershell":
+    if shell == "powershell" or command.startswith("Remove-Item "):
+        if command.startswith("env "):
+            command = "sh -c " + _ps_quote(command)
         read_ps = f"Get-Content -LiteralPath {_ps_quote(prompt_path)} -Raw -Encoding UTF8 -ErrorAction Stop"
-        return (
-            f"Set-Location -LiteralPath {_ps_quote(str(checkout))} -ErrorAction Stop; "
-            f"{read_ps} | {command}"
+        if ";" in command:
+            prefix, _, tail = command.rpartition(";")
+            pipe_ps = f"{prefix.strip()}; {read_ps} | {tail.strip()}"
+        else:
+            pipe_ps = f"{read_ps} | {command}"
+        launch_ps = (
+            "if ($PSVersionTable.PSVersion -lt [version]'7.3') { throw 'Run this command in pwsh 7.3 or newer.' }; "
+            "$OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+            f"{pipe_ps}"
         )
+        if shell == "powershell":
+            return f"Set-Location -LiteralPath {_ps_quote(str(checkout))} -ErrorAction Stop; & {{ {launch_ps} }}"
+        invocation = f"pwsh -NoProfile -Command {shlex.quote(launch_ps)}"
+        return f"cd {shlex.quote(checkout.as_posix())} && {invocation}"
     quoted_prompt = shlex.quote(prompt_path)
     return f"cd {shlex.quote(checkout.as_posix())} && {command} < {quoted_prompt}"
 
@@ -3067,37 +3088,14 @@ def _extract_copy_prompt(lines: list[str]) -> str:
     return prompt
 
 
-def _emit_relay(
-    lines: list[str],
-    doc: Doc,
-    shell: str | None,
-    markdown: bool,
-    checkout_arg: str | None,
-    start_command: str,
-) -> None:
-    path = doc.path
-    if checkout_arg:
-        checkout = Path(checkout_arg)
-    else:
-        checkout = _git_toplevel(path.parent) or path.parent.resolve()
-    prompt_file = path.with_suffix(".prompt.txt")
-    prompt = _extract_copy_prompt(lines)
-    if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
-        raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
-    launch = _relay_launch_command(checkout, start_command, prompt_file, shell)
-    display = ["```", launch, "```"] if markdown else [launch]
-    lines[:0] = [
-        f"Sibling relay (--relay): start a fresh session in {checkout.as_posix()} from {prompt_file.as_posix()}. The copy instructions below are the manual fallback.",
-        *display,
-    ]
-
-
-def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) -> None:
+def _consume_saved_launch(
+    lines: list[str], doc: Doc
+) -> tuple[bool, Path | None, str | None]:
     path = doc.path
     if "launch" in doc.frontmatter:
         match json.loads(doc.frontmatter["launch"]):
             case []:
-                return
+                return True, None, None
             case [str(directory), str(command)]:
                 checkout = Path(directory)
             case _:
@@ -3110,31 +3108,64 @@ def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) 
             and lines[1].startswith(LAUNCH_COMMAND)
         ):
             del lines[:2]
+        return False, checkout, command
+    copy = lines.index(COPY_LINE) if COPY_LINE in lines else 0
+    if not copy or not (old := PROFILE_RELAUNCH_RE.fullmatch(lines[copy - 1])):
+        return False, None, None
+    checkout = _git_toplevel(path.parent)
+    if checkout is None:
+        raise ValueError(
+            f"cannot locate the checkout for the saved profile command in {path}"
+        )
+    del lines[copy - 1]
+    return False, checkout, old[1]
+
+
+def _emit_relay(
+    lines: list[str],
+    doc: Doc,
+    shell: str | None,
+    markdown: bool,
+    checkout_arg: str | None,
+    start_command_arg: str | None,
+) -> None:
+    path = doc.path
+    suppressed, saved_checkout, saved_command = _consume_saved_launch(lines, doc)
+    if suppressed and not checkout_arg and not start_command_arg:
+        return
+    if checkout_arg:
+        checkout = Path(checkout_arg)
     else:
-        copy = lines.index(COPY_LINE) if COPY_LINE in lines else 0
-        if not copy or not (old := PROFILE_RELAUNCH_RE.fullmatch(lines[copy - 1])):
-            return
-        checkout = _git_toplevel(path.parent)
+        checkout = (
+            saved_checkout or _git_toplevel(path.parent) or _git_toplevel(Path.cwd())
+        )
         if checkout is None:
             raise ValueError(
-                f"cannot locate the checkout for the saved profile command in {path}"
+                f"cannot locate a git checkout for {path}; pass --checkout"
             )
-        command = old[1]
-        del lines[copy - 1]
+    start_command = start_command_arg or saved_command or "claude -p"
+    prompt_file = path.with_suffix(".prompt.txt")
+    prompt = _extract_copy_prompt(lines)
+    launch = _relay_launch_command(checkout, start_command, prompt_file, shell)
+    if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
+        raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
+    display = ["```", launch, "```"] if markdown else [launch]
+    lines[:0] = [
+        f"Sibling relay (--relay): start a fresh session in {checkout.as_posix()} from {prompt_file.as_posix()}. The copy instructions below are the manual fallback.",
+        *display,
+    ]
+
+
+def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) -> None:
+    path = doc.path
+    suppressed, checkout, command = _consume_saved_launch(lines, doc)
+    if suppressed or checkout is None or command is None:
+        return
 
     prompt_file = path.with_suffix(".prompt.txt")
     try:
         launch = _launch_command(checkout, command, prompt_file, shell)
-        rails = [i for i, line in enumerate(lines) if RAIL_RE.match(line.strip())]
-        prompt = ""
-        for above, region, _ in _rail_regions(lines, rails):
-            if GOAL_COPY_LINE in above:
-                prompt = "/goal " + "\n".join(region)
-                break
-            if COPY_LINE in above:
-                prompt = "\n".join(region)
-        if not prompt:
-            raise ValueError("launch prompt has no copy region")
+        prompt = _extract_copy_prompt(lines)
         if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
             raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
     except ValueError:
@@ -3210,7 +3241,7 @@ def cmd_emit(args: argparse.Namespace) -> int:
                 getattr(args, "shell", None),
                 markdown,
                 getattr(args, "checkout", None),
-                getattr(args, "start_command", None) or "claude",
+                getattr(args, "start_command", None),
             )
         else:
             _emit_launch(out, doc, getattr(args, "shell", None), markdown)
@@ -5596,8 +5627,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_emit.add_argument(
         "--start-command",
-        default="claude",
-        help="command to start the sibling session under --relay (default: claude)",
+        default=None,
+        help="override the start command under --relay (defaults to saved launch command, else claude -p)",
     )
     p_emit.set_defaults(func=cmd_emit)
 

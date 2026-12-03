@@ -104,7 +104,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     gateCheck: bool('observer_gate_check', false),
     gatePattern: new RegExp(pick('observer_gate_pattern', GATE_PATTERN, regex)),
     gateTimeoutMs: int('observer_gate_timeout_seconds', 30, 1) * 1000,
-    gateRefusals: int('observer_gate_refusals', 0, 0),
+    gateRefusals: int('observer_gate_refusals', 1, 0),
     requestCheck: bool('observer_request_check', false),
     skillCheck: bool('observer_skill_check', false),
     improvementCheck: bool('observer_improvement_check', false),
