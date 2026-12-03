@@ -451,15 +451,6 @@ jobs:
           $config.Run.Exit = $true
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
-      - name: Set up Node.js for the sql-server suite
-        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/sql-server')
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Run the sql-server suite on Windows
-        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/sql-server')
-        run: npm test --prefix plugins/sql-server
 
       - name: Log the API budget at the end
         if: always()

@@ -12,7 +12,6 @@ workflows:
     '.github/workflows/pr-test-platforms.yml':
         - 'actions/checkout@v7'
         - 'actions/setup-go@v7.1.0'
-        - 'actions/setup-node@v7'
         - 'actions/setup-python@v7'
     '.github/workflows/release-generate-dependabot-changelog-fragments.yml':
         - 'actions/checkout@v7'
