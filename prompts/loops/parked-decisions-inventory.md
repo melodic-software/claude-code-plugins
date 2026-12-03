@@ -55,3 +55,5 @@
 >    its trigger restated. The sweep never reaches into other lanes'
 >    populations: an autonomous-eligible item or a raw-intake item with
 >    trigger-shaped text belongs to its own lane, not here.
+
+Continue: [parked-decisions-queries.md](parked-decisions-queries.md).

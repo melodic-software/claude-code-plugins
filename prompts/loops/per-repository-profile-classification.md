@@ -83,3 +83,5 @@
   supplies operating rules every agent loads. Start the boundary at
   `plugins/` and an issue changing either one is ordinary documentation,
   stamped C2 and merged unattended while it changes lane or agent behavior.
+
+Continue: [per-repository-profile-surfaces.md](per-repository-profile-surfaces.md).

@@ -78,3 +78,5 @@ as of 2026-11-09; recheck when that table changes what `best` resolves to).
 Do not drive the headless text form
 `/advisor`, `/advisor <model>`, or `/advisor off` from a lane prompt: any
 advisor pairing is a settings value fixed at launch.
+
+Continue: [models-effort.md](models-effort.md).

@@ -67,3 +67,5 @@
 > comes back still wearing that role, and an item wearing both canonical
 > roles is a contradiction every consumer reads differently: this is Flip's
 > clearing rule run in the opposite direction. Two surfaces:
+
+Continue: [parked-decisions-outcomes.md](parked-decisions-outcomes.md).

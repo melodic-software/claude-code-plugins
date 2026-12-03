@@ -86,3 +86,5 @@ into one profile.
   inflate the figures the operator reads. Anchor the trailer
   to line start and compare labels against the four strings `gh label list`
   actually returned. Substitute them into `VALID` below:
+
+Continue: [per-repository-profile-classification.md](per-repository-profile-classification.md).

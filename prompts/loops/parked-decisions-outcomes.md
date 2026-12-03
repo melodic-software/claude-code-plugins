@@ -62,3 +62,5 @@
 > classifies everything this session writes the same way:
 > `*This <comment|item> was written by an AI agent on the operator's behalf
 > (parked-decision burn-down).*`):
+
+Continue: [parked-decisions-classes.md](parked-decisions-classes.md).

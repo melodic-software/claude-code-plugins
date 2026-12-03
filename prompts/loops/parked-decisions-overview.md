@@ -62,3 +62,5 @@ carries those errors into what the operator ratifies.
 > decide. On `field`, run `work-item-tracker.sh get-statuses --field "Work status" <id>...` (item
 > ids as `list-items` prints them, at most 100 per call) over the open items. Any non-zero exit
 > stops the inventory: report status unread, never fall back to labels.
+
+Continue: [parked-decisions-inventory.md](parked-decisions-inventory.md).

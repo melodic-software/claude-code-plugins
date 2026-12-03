@@ -72,3 +72,5 @@
 > **Worktrees are not yours to remove.** The worker's worktree persists
 > through the whole PR lifecycle and is cleaned up only by whoever merges,
 > never mid-lifecycle, never by this lane. Report accumulation instead.
+
+Continue: [worker-lane-boundaries.md](worker-lane-boundaries.md).

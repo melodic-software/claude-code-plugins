@@ -74,3 +74,5 @@ wakeup ceiling for days rather than finishing.
 > (babysit-loop, `reference/pre-escalation-dispatch.md`) dispatches only at the frontier tier, never
 > at the review-work model. While the frontier rung is off, no frontier alias can be dispatched,
 > so that run escalates instead of dispatching, as the reference requires.
+
+Continue: [merge-lane-rules.md](merge-lane-rules.md).

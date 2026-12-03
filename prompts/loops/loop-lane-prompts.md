@@ -1,7 +1,14 @@
 # Loop-lane launch prompts
 
 Reusable templates for the three-lane topology plus on-demand parked-decision burn-down (3b).
-Load only the spoke for the lane you are launching.
+Load only the spokes for the lane you are launching.
+
+## Prompt assembly order
+
+When pasting a complete launch prompt for a lane split across multiple spokes, concatenate that
+lane's spokes in the left-to-right order listed in [Spokes](#spokes) below (following each spoke's
+`Continue:` link from `=== COPY FROM HERE ===` through `=== COPY TO HERE ===`), then replace every
+`{{...}}` placeholder per [variables-and-injection.md](variables-and-injection.md).
 
 ## Shared factory glossary
 

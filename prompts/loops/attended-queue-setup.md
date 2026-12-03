@@ -86,3 +86,5 @@ Letting one "primary" shard write it records a partial pass as the whole.
 > write a `Work-class: C<n>` trailer into a body, not even to transcribe a
 > class I already ratified. Hand me the exact command to paste, for whichever
 > surface this repository records classes in.
+
+Continue: [attended-queue-prompt.md](attended-queue-prompt.md).

@@ -44,3 +44,5 @@
 > higher class; `mechanical` is narrow (deterministic, trivially reversible
 > maintenance), and nothing on the `Runtime surfaces` line is mechanical no
 > matter how doc-shaped it looks.
+
+Continue: [parked-decisions-rate-limit-floor.md](parked-decisions-rate-limit-floor.md).

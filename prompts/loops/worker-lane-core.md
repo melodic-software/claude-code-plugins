@@ -80,3 +80,5 @@
 > <https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model>.
 > As of: 2026-09-28. Recheck: that env-vars row stops ignoring definition and
 > per-spawn `model` values.
+
+Continue: [worker-lane-dispatch.md](worker-lane-dispatch.md).
