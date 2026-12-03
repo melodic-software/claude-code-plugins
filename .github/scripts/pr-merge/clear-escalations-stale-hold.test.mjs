@@ -529,7 +529,7 @@ test("a <300-file compare whose listed file omits patch falls back to the diff a
   );
 });
 
-test("a fix that renames the held file still matches the held finding's previous_filename", async () => {
+test("a fix that renames the held file still matches the held finding's previous_filename, while a copy never clears the hold", async () => {
   const renamed = { filename: "plugins/x/y_renamed.py", previous_filename: "plugins/x/y.py", status: "renamed", patch: FIX_PATCH };
   const w = world({
     fixFiles: [commitFile("plugins/x/y_renamed.py", { previous_filename: "plugins/x/y.py", status: "renamed" })],
@@ -540,5 +540,23 @@ test("a fix that renames the held file still matches the held finding's previous
   assert.deepEqual(
     w.writes().map(({ method }) => method),
     ["POST", "DELETE"],
+  );
+
+  const copied = { filename: "plugins/x/y_copy.py", previous_filename: "plugins/x/y.py", status: "copied", patch: FIX_PATCH };
+  await assertKept(
+    world({
+      fixFiles: [commitFile("plugins/x/y_copy.py", { previous_filename: "plugins/x/y.py", status: "copied" })],
+      heldCompare: { ...baseHeldCompare(), files: [copied] },
+    }),
+    `plugins/x/y.py, which holds a CRITICAL finding at ${OLD}, is unchanged since then`,
+  );
+
+  const untouched = "@@ -40,3 +40,3 @@\n x = 1\n-# old note\n+# new note\n y = 2";
+  await assertKept(
+    world({
+      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/y_copy.py", { previous_filename: "plugins/x/y.py", status: "copied" })],
+      heldCompare: { ...baseHeldCompare(), files: [copied, { filename: "plugins/x/y.py", status: "modified", patch: untouched }] },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
 });

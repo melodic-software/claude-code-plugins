@@ -827,15 +827,17 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
     }
     for (const file of files) {
       changed.add(file?.filename);
-      if (typeof file?.previous_filename === "string") {
+      if (file?.status === "renamed" && typeof file?.previous_filename === "string") {
         changed.add(file.previous_filename);
       }
     }
   }
   let diff;
-  const matchesPath = (file, filename) => file?.filename === filename || file?.previous_filename === filename;
+  const findFile = (files, filename) =>
+    files?.find((file) => file?.filename === filename) ??
+    files?.find((file) => file?.status === "renamed" && file?.previous_filename === filename);
   const patchOf = async (filename) => {
-    const listed = since.files.find((file) => matchesPath(file, filename));
+    const listed = findFile(since.files, filename);
     if (typeof listed?.patch === "string") {
       return listed.patch;
     }
@@ -847,7 +849,7 @@ async function heldCauseUnchanged({ github, repo, base, head, threads }, held, c
       const parsed = diffFiles(text);
       diff = parsed !== null && diffCovers(since, parsed) ? parsed : null;
     }
-    return diff?.find((file) => matchesPath(file, filename))?.patch;
+    return findFile(diff, filename)?.patch;
   };
   for (const { lane } of holds) {
     const findings = threads.filter((thread) => thread.lane === lane && thread.commit === held && thread.severity.includes("CRITICAL"));
