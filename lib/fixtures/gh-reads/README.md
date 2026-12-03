@@ -17,6 +17,10 @@ the public `octocat/Hello-World` repository, which has three branches.
 | `paginate-gql-p2.txt` | `gh api -i graphql -f query=<Q> -f endCursor=Mg` |
 | `paginate-gql.out` | `gh api graphql --paginate -f query=<Q>` |
 | `paginate-gql-slurp.out` | the same with `--slurp` |
+| `raw-plus-json.txt` | `gh api -i -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/README` (a text body under a `+json` Content-Type) |
+| `raw-plus-json-bracket.txt` | `raw-plus-json.txt` with its body replaced by a TOML file's opening lines: a raw file that opens with a bracket |
+| `jq-bracket.txt` | `gh api -i 'repos/octocat/Hello-World/branches?per_page=2' --jq '"[" + .[0].name'` (filtered output that opens with a bracket) |
+| `cut.txt` | `paginate-rest-p1.txt` with its body cut after 40 bytes: the shape of an answer cut off in transit |
 
 `<Q>` is `GQL_Q` in `lib/gh-reads.test.sh`: `refs(refPrefix: "refs/heads/", first: 2, after: $endCursor)`
 with `pageInfo { hasNextPage endCursor }`.

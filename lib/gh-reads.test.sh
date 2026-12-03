@@ -57,6 +57,15 @@ case $mode in
   gqlbody)
     printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$BODYTEXT"
     ;;
+  cut) replay cut ;;
+  jq-bracket | raw-plus-json | raw-plus-json-bracket)
+    if [[ "$*" == *If-None-Match* ]]; then
+      replay 304
+      echo 'gh: HTTP 304' >&2
+      exit 1
+    fi
+    replay "$mode"
+    ;;
   ratelimit)
     replay 200 '403 Forbidden'
     echo 'gh: API rate limit exceeded for user ID 1. (HTTP 403)' >&2
@@ -152,6 +161,44 @@ assert_eq "etag-with-include: the answer differs from the first only in rate-lim
 assert_eq "etag-with-include: the repeat is logged as a hit" hit "$(log_field 2 6)"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_eq "etag-with-include: a read without -i keeps its own entry" "api -i repos/acme/app/pulls/7" "$(tail -1 "$STUB/calls")"
+
+if command -v jq >/dev/null 2>&1; then
+  fresh
+  echo cut >"$STUB/mode"
+  probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+  assert_eq "cut-off answer: a 200 whose JSON does not parse is not stored" "" "$(find "$ST/gh-etag" -type f 2>/dev/null)"
+  assert_eq "cut-off answer: logged without a store" - "$(log_field 1 6)"
+
+  fresh
+  echo cut >"$STUB/mode"
+  probe api -i repos/acme/app/pulls/7 >/dev/null 2>&1
+  assert_eq "cut-off answer with -i: not stored" "" "$(find "$ST/gh-etag" -type f 2>/dev/null)"
+
+  fresh
+  echo raw-plus-json >"$STUB/mode"
+  probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/README >/dev/null 2>&1
+  assert_eq "raw+json answer with a text body: stored" store "$(log_field 1 6)"
+  out=$(probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/README 2>&1)
+  assert_eq "raw+json answer with a text body: served from the cache" hit "$(log_field 2 6)"
+  assert_eq "raw+json answer with a text body: the caller gets the stored body" 'Hello World!' "$out"
+
+  fresh
+  echo raw-plus-json-bracket >"$STUB/mode"
+  probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/Cargo.toml >/dev/null 2>&1
+  assert_eq "raw+json answer opening with a bracket: stored" store "$(log_field 1 6)"
+  probe api -H 'Accept: application/vnd.github.raw+json' repos/octocat/Hello-World/contents/Cargo.toml >/dev/null 2>&1
+  assert_eq "raw+json answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
+
+  fresh
+  echo jq-bracket >"$STUB/mode"
+  probe api 'repos/octocat/Hello-World/branches?per_page=2' --jq '"[" + .[0].name' >/dev/null 2>&1
+  assert_eq "filtered answer opening with a bracket: stored" store "$(log_field 1 6)"
+  out=$(probe api 'repos/octocat/Hello-World/branches?per_page=2' --jq '"[" + .[0].name' 2>&1)
+  assert_eq "filtered answer opening with a bracket: served from the cache" hit "$(log_field 2 6)"
+  assert_eq "filtered answer opening with a bracket: the caller gets the stored output" '[master' "$out"
+else
+  echo "skip: cut-off answer cases need jq"
+fi
 
 fresh
 PARENT="$TEST_TMPDIR/parent.sh"
@@ -659,6 +706,12 @@ for f in /usr/bin/* /bin/*; do [[ ${f##*/} == jq || -e $NOJQ/${f##*/} ]] || ln -
 out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB/bin:$NOJQ" "$BASH" "$PROBE" "$SEAM" api graphql --paginate -f "query=$GQL_Q")
 assert_eq "paginate-cursor without jq: GraphQL keeps gh's own --paginate rather than stop after page 1" \
   "api graphql --paginate -f query=$GQL_Q" "$(cat "$STUB/calls")"
+
+fresh
+out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB/bin:$NOJQ" "$BASH" "$PROBE" "$SEAM" api repos/acme/app/pulls/7 2>&1)
+assert_exit "no-jq REST read: the read succeeds" 0 "$?"
+assert_eq "no-jq REST read: the caller gets the body" "$BODY" "$out"
+assert_eq "no-jq REST read: a JSON reply that cannot be checked is not stored" "- " "$(log_field 1 6) $(find "$ST/gh-etag" -type f 2>/dev/null)"
 
 pages
 probe api repos/octocat/Hello-World/branches --paginate >/dev/null
