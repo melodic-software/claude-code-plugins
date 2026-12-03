@@ -23,9 +23,13 @@ Route the request through the area router at `${CLAUDE_PLUGIN_ROOT}/reference/ar
 - `$ARGUMENTS` (or the user's phrasing when model-invoked) names the topic; map it to one or more
   area keys.
 - A topic spanning several areas is fine. Name the areas involved and advise across them.
-- No topic given: ask what the user wants to design or set up. Do not pick one.
-- `--unattended`, anywhere in the arguments, is not the topic: it is the caller declaring that nobody is present,
-  which governs the `/install-github-app` offer under "Boundary". Take it out before mapping.
+- No topic given: ask what the user wants to design or set up. Do not pick one. Under
+  `--unattended`, report that no topic was given instead.
+- `--unattended`, anywhere in the arguments, is not the topic: it is the caller declaring that nobody is present.
+  Take it out before mapping. The reply then asks nothing: state each open decision as a decision
+  point (the options and the evidence that would settle it), never phrased as a question. A blocked
+  doc fetch or `gh` read is reported under step 2 and the reply still finishes. It also governs the
+  `/install-github-app` offer under "Boundary".
 
 ## 2. Ground every recommendation
 
@@ -93,7 +97,7 @@ repository, offer it to the person: If /install-github-app is available in your 
 [reference/native-install-github-app.md](reference/native-install-github-app.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it
 instead of or alongside this skill. Keep this skill for the surrounding policy: Actions permissions, secrets scope, rulesets,
 and app access. When the caller passes `--unattended`, omit the offer, write
-`Withheld suggestion (unattended): /install-github-app` in the output, and do not ask; without that flag it asks.
+`Withheld suggestion (unattended): /install-github-app` in the output, and ask nothing (step 1); without that flag it asks.
 
 **Mutation gate.** `/install-github-app` changes the repository outside this skill's gate. This
 skill never runs it on the person's behalf, and `--apply` never stands in for it.
