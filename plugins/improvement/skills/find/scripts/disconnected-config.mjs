@@ -367,9 +367,9 @@ export function extractConfigKeysOnly(relPath, content) {
       if (eq === -1) continue;
       const keyPart = line.slice(0, eq).trim().replace(/^export\s+/, "");
       if (!keyPart || keyPart.startsWith("#")) continue;
+      inQuote = nextEnvQuoteState(line, eq, null);
       if (/^[A-Za-z_][A-Za-z0-9_]{2,}$/.test(keyPart)) {
         keys.push({ key: keyPart, path: relPath, line: i + 1, sourceKind: "env" });
-        inQuote = nextEnvQuoteState(line, eq, null);
       }
     }
     return keys;

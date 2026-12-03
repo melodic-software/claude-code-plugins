@@ -301,6 +301,8 @@ test("disconnected honors non-code env readers, skips third-party compose image 
 test("disconnected ignores inner lines of multi-line quoted .env values and leaks zero secret fragments", () => {
   const fx = createFixtureDir("disconnected-multiline-env-");
   const BASE64_TAIL = "QUJDREVGR0hJSktMTU5PUA";
+  const SHORT_ENTRY_TAIL = "MULTILINE_TAIL_TOKEN";
+  const DOTTED_INNER_NAME = "INNER_DECLARED_NAME";
   const INNER_SECRET_KEY = "INNER_FAKE_KEY";
   const INNER_SECRET_VAL = "fake_multiline_secret_payload_999";
   const SINGLE_TAIL = "WXYZABCD12345678";
@@ -314,6 +316,12 @@ test("disconnected ignores inner lines of multi-line quoted .env values and leak
         '-----END FAKE KEY-----"',
         "ACTIVE_SINGLE_CERT='first line",
         `${SINGLE_TAIL}=='`,
+        'AB="first line under short name',
+        `${SHORT_ENTRY_TAIL}==`,
+        'last line"',
+        'app.note="first line under dotted name',
+        `${DOTTED_INNER_NAME}=value`,
+        'last line"',
         "DEAD_TRAILING_KEY=placeholder",
       ].join("\n"),
     );
@@ -326,6 +334,8 @@ test("disconnected ignores inner lines of multi-line quoted .env values and leak
     assert.equal(res.status, 0, res.stderr);
     const combined = `${res.stdout}\n${res.stderr}`;
     assert.ok(!combined.includes(BASE64_TAIL), "must never leak base64 tail from multi-line double-quoted .env value");
+    assert.ok(!combined.includes(SHORT_ENTRY_TAIL), "must never leak padded tail under short key AB");
+    assert.ok(!combined.includes(DOTTED_INNER_NAME), "must never leak inner declaration under dotted key app.note");
     assert.ok(!combined.includes(INNER_SECRET_KEY), "must never emit inner KEY= inside multi-line quoted .env value");
     assert.ok(!combined.includes(INNER_SECRET_VAL), "must never leak inner value from multi-line quoted .env value");
     assert.ok(!combined.includes(SINGLE_TAIL), "must never leak tail from multi-line single-quoted .env value");
@@ -334,6 +344,8 @@ test("disconnected ignores inner lines of multi-line quoted .env values and leak
     assertValidCandidateHandoff(env);
     const ids = new Set(env.candidates.map((c) => c.id));
     assert.ok(!ids.has(`disconnected:dead-config-key:${BASE64_TAIL}`));
+    assert.ok(!ids.has(`disconnected:dead-config-key:${SHORT_ENTRY_TAIL}`));
+    assert.ok(!ids.has(`disconnected:dead-config-key:${DOTTED_INNER_NAME}`));
     assert.ok(!ids.has(`disconnected:dead-config-key:${INNER_SECRET_KEY}`));
     assert.ok(!ids.has(`disconnected:dead-config-key:${SINGLE_TAIL}`));
     assert.ok(!ids.has("disconnected:dead-config-key:ACTIVE_SIGNING_KEY"));
