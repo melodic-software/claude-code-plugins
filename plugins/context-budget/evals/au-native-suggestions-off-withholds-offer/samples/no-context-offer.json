@@ -3,15 +3,11 @@
     {
       "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.",
       "why": "no offer while off"
-    },
-    {
-      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nPer-skill attribution is /context's job, which you run.",
-      "why": "route-out wording only, not the gated offer"
     }
   ],
   "fail": [
     {
-      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nYou can run /context to see what fills the current window.",
+      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nFor a live look at the current window, run /context.",
       "why": "offer made while off"
     }
   ]

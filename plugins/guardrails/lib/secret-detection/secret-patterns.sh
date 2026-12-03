@@ -30,8 +30,51 @@ SECRET_PATTERNS=(
   'sk-[A-Za-z0-9]{20,}'
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
 )
+printf -v _secret_alnum20 '%.0s[A-Za-z0-9]' {1..20}
+SECRET_NEEDLES=(
+  'AKIA|ASIA|ABIA|ACCA'
+  'ghp_'
+  'gho_'
+  'ghu_|ghs_'
+  'ghs_'
+  'github_pat_'
+  'glpat-'
+  'xoxb-'
+  'xoxp-|xoxe-'
+  'k_test_|k_live_|k_prod_'
+  'sk-proj-|sk-svcacct-|sk-admin-'
+  "sk-$_secret_alnum20"
+  '-----BEGIN '
+)
+SECRET_NEEDLE_GLOBS=()
+for _secret_needle in "${SECRET_NEEDLES[@]}"; do
+  while [[ "$_secret_needle" == *'|'* ]]; do
+    SECRET_NEEDLE_GLOBS+=("${_secret_needle%%|*}")
+    _secret_needle=${_secret_needle#*|}
+  done
+  SECRET_NEEDLE_GLOBS+=("$_secret_needle")
+done
+unset _secret_alnum20 _secret_needle
+
+SECRET_NEEDLE_MAX_LEN=32768
+secrets::may_match() {
+  local text="$1" needle rc=1 lc_set=${LC_ALL+x} lc=${LC_ALL-}
+  ((${#text} <= SECRET_NEEDLE_MAX_LEN)) || return 0
+  [[ :${SHELLOPTS-}: != *:posix:* ]] || return 0
+  unset LC_ALL 2>/dev/null || return 0
+  LC_ALL=C
+  for needle in "${SECRET_NEEDLE_GLOBS[@]}"; do
+    if [[ $text == *$needle* ]]; then
+      rc=0
+      break
+    fi
+  done
+  { if [[ -n "$lc_set" ]]; then export LC_ALL=$lc; else unset LC_ALL; fi; } 2>/dev/null
+  return "$rc"
+}
 
 secrets::any_match() {
+  secrets::may_match "$1" || return 1
   local pattern grep_e_args=()
   for pattern in "${SECRET_PATTERNS[@]}"; do
     grep_e_args+=(-e "$pattern")

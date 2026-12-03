@@ -1648,6 +1648,8 @@ jobs:
     permissions:
       contents: read
       checks: read
+    env:
+      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -1676,6 +1678,11 @@ jobs:
         with:
           path: ~/.cache/pip
           key: ${{ steps.pip_cache.outputs.cache-primary-key }}
+      - name: Check out the run's standards commit
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
 
       - name: Check that hooks exit early before sourcing any library
         id: killswitch_hoist
@@ -1759,12 +1766,14 @@ jobs:
         with:
           files: ${{ steps.changed_shell.outputs.files }}
           rcfile: .shellcheckrc
+          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
 
       - name: Lint changed shell scripts over 2,000 lines with dataflow analysis
         id: lint_full
         continue-on-error: true
         env:
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         shell: bash scripts/run-hygiene-gate.sh lint-full {0}
         run: |
           if [ -z "$DIFF_BASE" ]; then

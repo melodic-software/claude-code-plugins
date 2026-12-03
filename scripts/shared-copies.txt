@@ -914,6 +914,8 @@ lib/node-or-skip.sh plugins/speech/lib/node-or-skip.sh
 lib/node-or-skip.ps1 plugins/speech/lib/node-or-skip.ps1
 lib/node-or-skip.sh plugins/plugin-diagnostics/lib/node-or-skip.sh
 lib/node-or-skip.ps1 plugins/plugin-diagnostics/lib/node-or-skip.ps1
+lib/node-or-skip.sh plugins/source-control/lib/node-or-skip.sh
+lib/node-or-skip.ps1 plugins/source-control/lib/node-or-skip.ps1
 lib/read-verification.sh plugins/verification/lib/read-verification.sh
 lib/config-root.sh plugins/verification/lib/config-root.sh
 lib/read-verification.sh plugins/implementation/lib/read-verification.sh
