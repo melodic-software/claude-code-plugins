@@ -59,7 +59,7 @@ async function main() {
   } catch {
     return;
   }
-  const seen = [tree, ...found.map((entry) => `${entry.skill}=${entry.line}`)].join("\t");
+  const seen = [gate, tree, ...found.map((entry) => `${entry.skill}=${entry.line}`)].join("\t");
   const session = typeof payload.session_id === "string" ? payload.session_id : "";
   if (lastSeen(repo, session) === seen) return;
   remember(repo, session, seen);
@@ -67,7 +67,7 @@ async function main() {
   const short = tree.slice(0, 12);
   if (found.length === 0) {
     emit({
-      systemMessage: `toolchain: no /toolchain:check or /toolchain:lint result is recorded for this tree (${short}). Run /toolchain:check to verify the changes.`,
+      systemMessage: `toolchain: no /toolchain:check or /toolchain:lint result is recorded for this tree (${short}).`,
     });
     return;
   }

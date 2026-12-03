@@ -327,7 +327,7 @@ These rows do not set `block`:
 | Row | Why not |
 | --- | --- |
 | Every `SessionStart` row, the shell-form node-notice row included | `SessionStart` cannot block: exit 2 only shows stderr to the user, so the key changes nothing. The node-notice row has to stay a notice so that it can report a missing `node` |
-| `Stop` rows, such as autonomy's lane-stop gate and toolchain's `enforce` result gate, and rows with `async` or `asyncRewake`, such as disk-hygiene's guard-launch monitor, the go-format and powershell-format end-of-turn checks, and plugin-diagnostics' hook-failure audit | The hooks page lists `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` and background hooks as ignoring the key |
+| `Stop` rows, such as disk-hygiene's guard-launch monitor, autonomy's lane-stop gate and toolchain's `enforce` result gate, and rows with `async` or `asyncRewake`, such as the go-format and powershell-format end-of-turn checks, and plugin-diagnostics' hook-failure audit | The hooks page lists `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` and background hooks as ignoring the key |
 | Advisory rows: guardrails `Workflow`, discovery's `PostToolUse` `WebFetch` truncation note, disk-hygiene's `PreToolUse` `Skill` marker row, and disk-hygiene's `UserPromptExpansion` engine-context row | These rows judge nothing. With `block`, a row that only adds context or writes a marker would deny the call or expansion it was meant to annotate. The `Skill` row matches every Skill call. The engine-context row hands the skill its interpreter, and the `hygiene.py` rows above deny the engine call |
 | guardrails `PreToolUse` `Monitor`, the PR-poller row | It guards the GitHub API budget, not a security boundary, and the guard fails open by design. With `block`, a launch failure would deny every Monitor call |
 | disk-hygiene `PreToolUse` `PowerShell(*python*$*)` and `PowerShell(*& $*)` | These rows match commands that do not name the engine. With no Python, the launcher lets such a call go ahead with a notice, because denying every `& $` call on a host without Python stops work. `block` would deny them on every launch failure |
@@ -399,25 +399,33 @@ guardrails dispatcher denies with its own `jq is not on PATH` verdict, and that 
 
 ## Gated Stop rows at the exec-form floor
 
-A Stop row that cannot block the stop either leaves the turn-end wait or is removed (owner
-decision of 2026-12-03,
-[#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550#issuecomment-7368791255)):
+A Stop row that cannot block the stop either leaves the turn-end wait or is removed
+([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550#issuecomment-7368791255)),
+unless its output is a person-facing safety alert:
 
 - **Removed:** the end-of-turn rows of actionlint, bash-format, javascript-format, python-format,
   spelling and markdown-format, and their `<plugin>_end_of_turn` options. Each plugin's git
-  `pre-commit` hook runs the same lint (markdown-format's `format` entry carries its lint), so a
-  turn end starts no process for them.
+  `pre-commit` entry, once `/<plugin>:setup apply install-git-hooks` installs it, runs the same
+  lint (markdown-format's `format` entry carries its lint), so a turn end starts no process for
+  them.
 - **Background:** go-format's and powershell-format's end-of-turn rows run with `asyncRewake`: a
   finding still exits 2 and wakes Claude, once per distinct set of findings in a session: the
   hooks docs do not say whether a rewake turn carries `stop_hook_active`, so each script records
   a hash of the findings it last reported per session (`lib/end-of-turn-seen.sh`, in
   `CLAUDE_PLUGIN_DATA` or else the git dir) and exits 0 on a repeat, so a finding Claude cannot
-  fix does not wake it at every turn end. go-format checks only `format` at pre-commit, and
-  powershell-format's whole-file analysis exceeds the 3 s git-hook budget, so these rows stay.
-  disk-hygiene's guard-launch monitor, plugin-diagnostics' hook-failure audit and toolchain's
-  `advisory` result gate run with `async: true`.
+  fix does not wake it at every turn end. A clean check clears the record, so a finding that
+  comes back wakes Claude again. A hook cannot see whether its wake was delivered, so a wake lost
+  at a `-p` teardown or a session exit still counts as reported, and resuming that session does
+  not repeat it until the findings change or a clean check clears the record. Neither plugin has a `pre-commit` lint entry: go-format's
+  row reports a file `goimports` cannot parse before it is committed, and powershell-format's
+  whole-file analysis exceeds the 3 s git-hook budget. plugin-diagnostics' hook-failure audit and
+  toolchain's `advisory` result gate run with `async: true`.
 - **Synchronous:** autonomy's lane-stop gate (a lane's Stop decision must block), toolchain's
-  `enforce` result gate (it blocks once on a recorded `FAIL`) and session-flow's step-away row.
+  `enforce` result gate (it blocks once on a recorded `FAIL`), session-flow's step-away row, and
+  disk-hygiene's guard-launch monitor: its `systemMessage` tells the person that the destructive
+  guard failed to run (`plugins/disk-hygiene/skills/clean/reference/safety-model.md`), and an
+  async hook's `systemMessage` reaches only Claude and is lost in `-p` mode, so moving it off the
+  wait would loosen a safety control.
 
 A synchronous Stop row whose gate is closed sits at its shape's floor, k = 1: `node` starts, finds
 the gate closed and exits 0 before it starts anything else. One process is the fewest such a row
@@ -451,7 +459,7 @@ registers its own `hooks.json`.
   ([hooks docs](https://code.claude.com/docs/en/hooks)), so a closed-gate row adds one node start
   that runs beside the other Stop hooks, not after them. A 2026-10-20 `/performance:go-faster` run
   on a loaded Windows host (5 to 10 concurrent sessions) timed 104 Stop samples per hook: the
-  closed-gate end-of-turn rows of that time cost 283 to 378 ms p50 and 991 to 1,472 ms p95 each, which is a node cold start under
+  closed-gate end-of-turn rows it timed cost 283 to 378 ms p50 and 991 to 1,472 ms p95 each, which is a node cold start under
   contention. The run captured no S, so these figures have no S conversion. The same run's 125
   Stops measured the wall at p50 576 ms and p95 2,072 ms. The run attributes the p95 to two rows
   that did real work, disk-hygiene's destructive-guard audit

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # test-scope: lib/end-of-turn-seen.sh
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_PLUGIN_DATA
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_DATA
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 command -v git >/dev/null 2>&1 || {
   echo "SKIP: git not on PATH -- end-of-turn-seen tests skipped"

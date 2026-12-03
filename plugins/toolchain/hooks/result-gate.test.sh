@@ -165,7 +165,11 @@ printf '{not json' >"$CONFIG/settings.json"
 expect "an unreadable settings file reads as advisory" "none|yes" \
   "$(decision "$(stop false)")|$([[ -n "$(message "$(stop false)")" ]] && echo yes)"
 
+set_mode advisory
+SESSION=switch stop false >/dev/null
 set_mode enforce
+expect "a FAIL advisory already reported still blocks once the mode is enforce" "block" \
+  "$(decision "$(SESSION=switch ROW=enforce stop false)")"
 expect "enforce: the background advisory row prints nothing" "0|" "$(stop false)"
 ROW=enforce
 out="$(stop false)"

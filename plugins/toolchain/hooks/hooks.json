@@ -9,7 +9,7 @@
             "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs", "enforce"],
             "timeout": 30,
-            "statusMessage": "Checking the recorded check result for this tree..."
+            "statusMessage": "Running the turn-end result gate..."
           },
           {
             "type": "command",

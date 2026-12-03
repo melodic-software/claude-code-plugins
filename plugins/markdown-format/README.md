@@ -220,6 +220,7 @@ Two `userConfig` options tune the hooks:
 |--------|------|---------|--------|
 | `markdown_format_enabled` | boolean | `true` | Kill switch for the hooks. Set `false` for a clean no-op. |
 | `markdown_format_lint_gitignored` | boolean | `false` | Bypass the batch row's git-ignore check. Off by default: an excluded path is not rewritten. It does not override markdownlint-cli2's own `ignores` / `gitignore` config. |
+
 Set them interactively with `/plugin configure markdown-format@<marketplace>`, or headless on
 the install command:
 

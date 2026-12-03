@@ -75,6 +75,12 @@ out="$(SID=loop stop false "$ON")"
 expect "rewake guard: a changed finding in the first session exits 2 again" "2|yes" \
   "${out%%|*}|$([[ "$out" == *"a.ps1:3:"* ]] && echo yes)"
 printf 'Get-Date\n$global:foo = 1\n' >"$R/a.ps1"
+SID=back stop false "$ON" >/dev/null
+git -C "$R" checkout -q a.ps1
+expect "rewake guard: a clean check in that session exits 0" "0|" "$(SID=back stop false "$ON")"
+printf 'Get-Date\n$global:foo = 1\n' >"$R/a.ps1"
+expect "rewake guard: a finding that comes back after a clean check exits 2 again" "2|$FINDING" \
+  "$(findings "$(SID=back stop false "$ON")")"
 expect "on: stop_hook_active means it already blocked this turn" "0|" \
   "$(stop true CLAUDE_PLUGIN_OPTION_POWERSHELL_FORMAT_END_OF_TURN=true)"
 expect "on: the plugin kill switch wins" "0|" \

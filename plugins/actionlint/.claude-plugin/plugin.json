@@ -21,7 +21,7 @@
   "userConfig": {
     "actionlint_enabled": {
       "type": "boolean",
-      "title": "Check workflows",
+      "title": "Session-start prerequisite notice",
       "description": "Turn the plugin's session-start probe on or off",
       "default": true
     }

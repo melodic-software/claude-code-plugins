@@ -20,7 +20,7 @@
   "userConfig": {
     "spelling_enabled": {
       "type": "boolean",
-      "title": "Spell-check session hooks",
+      "title": "Session-start prerequisite notice",
       "description": "Kill switch for the plugin's SessionStart probe and drift line. On by default. The git pre-commit entry is installed separately and is not affected.",
       "default": true
     }

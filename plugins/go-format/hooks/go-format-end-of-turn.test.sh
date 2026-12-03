@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/go-format/hooks/hooks.json plugins/go-format/git-hooks/format.sh plugins/go-format/git-hooks/adapters.sh plugins/go-format/.claude-plugin/plugin.json plugins/go-format/hooks/end-of-turn-seen.sh
+# test-scope: plugins/go-format/hooks/hooks.json plugins/go-format/git-hooks/format.sh plugins/go-format/git-hooks/adapters.sh plugins/go-format/.claude-plugin/plugin.json plugins/go-format/hooks/end-of-turn-seen.sh plugins/go-format/hooks/exec-bash.mjs
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN CLAUDE_PLUGIN_OPTION_GO_FORMAT_ENABLED
 
@@ -70,6 +70,12 @@ out="$(SID=loop stop false "$ON")"
 expect "rewake guard: a changed finding in the first session exits 2 again" "2|yes" \
   "${out%%|*}|$([[ "$out" == *"a.go:6:"* ]] && echo yes)"
 printf '%s\n' "$BROKEN" >"$R/a.go"
+SID=back stop false "$ON" >/dev/null
+git -C "$R" checkout -q a.go
+expect "rewake guard: a clean check in that session exits 0" "0|" "$(SID=back stop false "$ON")"
+printf '%s\n' "$BROKEN" >"$R/a.go"
+expect "rewake guard: a finding that comes back after a clean check exits 2 again" "2|$FINDING" \
+  "$(findings "$(SID=back stop false "$ON")")"
 expect "on: stop_hook_active means it already blocked this turn" "0|" \
   "$(stop true CLAUDE_PLUGIN_OPTION_GO_FORMAT_END_OF_TURN=true)"
 expect "on: the plugin kill switch wins" "0|" \
