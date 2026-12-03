@@ -825,6 +825,7 @@ jobs:
   compare-record:
     name: Compare Record
     needs: [compare-prepare, compare-verdict]
+    if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -876,8 +877,8 @@ jobs:
           VERDICT: ${{ needs.compare-verdict.outputs.verdict }}
         run: |
           if [ "$VERDICT" != PASS ]; then
-            echo "::notice::Compare Verdict ended ${VERDICT:-UNKNOWN} in advisory mode; no eval-pair record posted."
-            exit 0
+            echo "::error::compare-record requires VERDICT=PASS, got ${VERDICT:-empty}"
+            exit 1
           fi
           if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
             echo "::error::rerun-refused: a re-run of failed jobs re-samples an arm, so it posts no record; dispatch again"

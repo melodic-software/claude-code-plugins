@@ -5,7 +5,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { violations } from "./report.mjs";
+import { violations } from "./schema-check.mjs";
 
 const GENERATE_SCHEMA = JSON.parse(readFileSync(new URL("./generate.schema.json", import.meta.url), "utf8"));
 export const BASELINE_TIMEOUT_MS = 240000;

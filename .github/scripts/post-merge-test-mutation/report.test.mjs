@@ -244,10 +244,10 @@ const legJob = () => jobsOf(LEG).leg;
 
 test("only the model-free report job writes, the model jobs read contents only, and the mutants run in a job with no secret", () => {
   const jobs = jobsOf(LANE);
-  assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", "generate", "generate-handoff", "generate-subscription", "generate-fallback", "plan-shards", "run-mutant-shards", "run-mutants", "triage", "triage-handoff", "triage-subscription", "triage-fallback", "report"]);
+  assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", "generate", "generate-handoff", "generate-subscription", "generate-fallback", "build-shards", "run-mutant-shards", "run-mutants", "triage", "triage-handoff", "triage-subscription", "triage-fallback", "report"]);
   assert.deepEqual(Object.keys(jobsOf(LEG)), ["leg"]);
   const leg = legJob();
-  for (const block of [...Object.values(jobsOf(GATE)), jobs["check-range"], jobs["check-key-credit"], jobs["plan-shards"], jobs["run-mutant-shards"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
+  for (const block of [...Object.values(jobsOf(GATE)), jobs["check-range"], jobs["check-key-credit"], jobs["build-shards"], jobs["run-mutant-shards"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
     assert.ok(Object.values(permissionsOf(block)).every((value) => value === "read"), block.split("\n")[0]);
   }
   for (const id of MODEL_JOBS) {
@@ -264,7 +264,7 @@ test("only the model-free report job writes, the model jobs read contents only, 
   assert.match(leg, /run-claude-cli@main\b/);
   assert.match(leg, /\n {10}permission-mode: dontAsk\n/);
   assert.doesNotMatch(leg.replace(/^\s*#.*$/gm, ""), /run-covering-tests|execute\.mjs|setup-env\.sh/, "the leg runs no test and no head install");
-  for (const id of ["plan-shards", "run-mutant-shards", "run-mutants"]) {
+  for (const id of ["build-shards", "run-mutant-shards", "run-mutants"]) {
     assert.deepEqual(permissionsOf(jobs[id]), { contents: "read" }, id);
     assert.doesNotMatch(jobs[id], /secrets\.|github\.token|run-claude-cli/, `${id} holds no secret and runs no model`);
   }

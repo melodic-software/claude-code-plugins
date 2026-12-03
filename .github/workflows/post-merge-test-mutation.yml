@@ -276,8 +276,8 @@ jobs:
     secrets:
       credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
-  plan-shards:
-    name: Plan Mutant Shards
+  build-shards:
+    name: Build Mutant Shards
     needs: [check-range, generate, generate-subscription, generate-fallback]
     if: >-
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
@@ -338,17 +338,17 @@ jobs:
           } >>"$GITHUB_OUTPUT"
 
   run-mutant-shards:
-    name: Run Mutants (shard ${{ matrix.shard.index }})
-    needs: [check-range, generate, generate-subscription, generate-fallback, plan-shards]
+    name: Run Mutant Shards (${{ matrix.shard.index }})
+    needs: [check-range, generate, generate-subscription, generate-fallback, build-shards]
     if: >-
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
-      && needs.plan-shards.outputs.sharded == 'true' }}
+      && needs.build-shards.outputs.sharded == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.plan-shards.outputs.shards) }}
+        shard: ${{ fromJSON(needs.build-shards.outputs.shards) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 28
     cache-mode: read
     permissions:
       contents: read
@@ -423,7 +423,7 @@ jobs:
           HARNESS: ${{ runner.temp }}/mutation-harness
           OUT: ${{ runner.temp }}/executed
           SHARD_INDICES: ${{ toJSON(matrix.shard.indices) }}
-          MAX_WALL_MS: "900000"
+          MAX_WALL_MS: "420000"
         run: |
           mkdir -p "$HARNESS" "$OUT"
           cp -R scripts "$HARNESS/"
@@ -434,22 +434,26 @@ jobs:
       - name: Check the checkout is restored
         id: restored
         if: always() && steps.execute.outcome != 'skipped'
+        env:
+          OUT: ${{ runner.temp }}/executed
         run: |
+          mkdir -p "$OUT"
           if git diff --quiet HEAD; then
             echo "restored=true" >>"$GITHUB_OUTPUT"
+            printf '{"restored":true}\n' >"$OUT/restored-${{ matrix.shard.index }}.json"
           else
             git diff --stat HEAD | tail -20
             echo "restored=false" >>"$GITHUB_OUTPUT"
+            printf '{"restored":false}\n' >"$OUT/restored-${{ matrix.shard.index }}.json"
             echo "::error::the checkout differs from the pushed head after the mutants ran"
-            exit 1
           fi
 
       - name: Clear the trusted checkout path
-        if: steps.execute.outcome == 'success'
+        if: always() && steps.execute.outcome == 'success'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
       - name: Check out main for the scanner
-        if: steps.execute.outcome == 'success'
+        if: always() && steps.execute.outcome == 'success'
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
@@ -458,29 +462,32 @@ jobs:
 
       - name: Scan the shard result for credentials
         id: scan-upload
-        if: steps.execute.outcome == 'success'
+        if: always() && steps.execute.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/executed/shard-${{ matrix.shard.index }}.json
+          path: ${{ runner.temp }}/executed
 
       - name: Upload the shard result
         id: upload
-        if: (steps.execute.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
+        if: always() && (steps.execute.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: post-merge-test-mutation-shard-${{ github.run_id }}-${{ matrix.shard.index }}
-          path: ${{ runner.temp }}/executed/shard-${{ matrix.shard.index }}.json
+          path: ${{ runner.temp }}/executed
           retention-days: 1
           if-no-files-found: error
 
+      - name: Fail if the checkout was not restored
+        if: always() && steps.restored.outputs.restored == 'false'
+        run: exit 1
+
   run-mutants:
     name: Run Mutants
-    needs: [check-range, generate, generate-subscription, generate-fallback, plan-shards, run-mutant-shards]
+    needs: [check-range, generate, generate-subscription, generate-fallback, build-shards, run-mutant-shards]
     if: >-
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
-      && needs.plan-shards.outputs.has-artifact == 'true'
-      && (needs.run-mutant-shards.result == 'success' || needs.run-mutant-shards.result == 'skipped') }}
+      && needs.build-shards.outputs.has-artifact == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     cache-mode: read
@@ -511,7 +518,8 @@ jobs:
           path: ${{ runner.temp }}/generate
 
       - name: Download the shard results
-        if: needs.plan-shards.outputs.sharded == 'true'
+        if: needs.build-shards.outputs.sharded == 'true'
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           pattern: post-merge-test-mutation-shard-${{ github.run_id }}-*
@@ -540,7 +548,7 @@ jobs:
             echo "::error::generate.json does not match the SHA-256 its leg recorded"
             exit 1
           fi
-          mkdir -p "$OUT"
+          mkdir -p "$OUT" "$SHARDS_DIR"
           shopt -s nullglob
           shard_files=("$SHARDS_DIR"/shard-*.json)
           node .base/.github/scripts/post-merge-test-mutation/execute.mjs merge "$GENERATION" "$OUT/executed.json" "${shard_files[@]}"
@@ -552,9 +560,16 @@ jobs:
         id: restored
         if: always() && steps.execute.outcome != 'skipped'
         env:
-          OUT_FILE: ${{ runner.temp }}/executed/executed.json
+          SHARDS_DIR: ${{ runner.temp }}/shards
         run: |
-          if [ -f "$OUT_FILE" ] && [ "$(jq -r '.outcome' "$OUT_FILE")" = restore-failed ]; then
+          shopt -s nullglob
+          dirty=0
+          for f in "$SHARDS_DIR"/restored-*.json; do
+            if [ "$(jq -r '.restored' "$f")" != true ]; then
+              dirty=1
+            fi
+          done
+          if [ "$dirty" -ne 0 ]; then
             echo "restored=false" >>"$GITHUB_OUTPUT"
             echo "::error::a shard checkout differed from the pushed head after its mutants ran"
             exit 1

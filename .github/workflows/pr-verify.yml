@@ -31,7 +31,7 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository
       && vars.CLAUDE_API_KEYS_DISABLED != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 94
     cache-mode: read
     permissions:
       contents: read
@@ -365,7 +365,6 @@ jobs:
           # of CHUNK_PARALLELISM legs, and 3 minutes to install the CLI.
           rounds=$(((CHUNKS - 1 + CHUNK_PARALLELISM - 1) / CHUNK_PARALLELISM))
           loop_minutes=$((3 + rounds * (LEG_MINUTES + 1)))
-          [ "$loop_minutes" -le 30 ] || loop_minutes=30
           { echo "started-at=$(date +%s)"; echo "loop-minutes=$loop_minutes"; } >>"$GITHUB_OUTPUT"
 
       - name: Judge the pull request
@@ -842,7 +841,7 @@ jobs:
       || (needs.check-intent.result == 'success'
       && needs.check-intent.outputs.next-leg == 'subscription'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 94
     cache-mode: read
     permissions:
       contents: read
@@ -1082,7 +1081,6 @@ jobs:
           # of CHUNK_PARALLELISM legs, and 3 minutes to install the CLI.
           rounds=$(((CHUNKS - 1 + CHUNK_PARALLELISM - 1) / CHUNK_PARALLELISM))
           loop_minutes=$((3 + rounds * (LEG_MINUTES + 1)))
-          [ "$loop_minutes" -le 30 ] || loop_minutes=30
           { echo "started-at=$(date +%s)"; echo "loop-minutes=$loop_minutes"; } >>"$GITHUB_OUTPUT"
 
       - name: Judge the pull request
@@ -1521,7 +1519,7 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository
       && needs.check-intent-subscription.outputs.next-leg == 'fallback'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 94
     cache-mode: read
     permissions:
       contents: read
@@ -1759,7 +1757,6 @@ jobs:
           # of CHUNK_PARALLELISM legs, and 3 minutes to install the CLI.
           rounds=$(((CHUNKS - 1 + CHUNK_PARALLELISM - 1) / CHUNK_PARALLELISM))
           loop_minutes=$((3 + rounds * (LEG_MINUTES + 1)))
-          [ "$loop_minutes" -le 30 ] || loop_minutes=30
           { echo "started-at=$(date +%s)"; echo "loop-minutes=$loop_minutes"; } >>"$GITHUB_OUTPUT"
 
       - name: Judge the pull request
