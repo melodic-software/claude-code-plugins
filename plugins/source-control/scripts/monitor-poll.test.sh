@@ -363,6 +363,7 @@ out4="$(run_poll "$FX4")"
 rc4=$?
 assert_eq "rate limit: exit status" "2" "$rc4"
 assert_contains "rate limit: RATE-LIMITED line" "$out4" "RATE-LIMITED"
+assert_eq "rate limit: no comment or review read after the refused checks read" "" "$(grep -E 'comments|reviews' "$FX4/calls")"
 
 FX6="$TEST_TMPDIR/fx6"
 mkdir -p "$FX6"

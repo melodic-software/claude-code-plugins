@@ -206,7 +206,9 @@ follows this cadence:
   never run `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
   watchers, poll every 2 s × watchers × counted requests per poll or slower, which keeps them near
   a third of the hourly REST budget. A `304 Not Modified` answer to a conditional request is not
-  counted, so the pull-request monitor's seven reads count only when their answer changed. Measured
+  counted, so the pull-request monitor's seven reads count only when their answer changed; its three
+  check reads are conditional only through `lib/gh-reads.sh` (outside CI, on bash 4 or later), so in
+  CI or on bash 3 they count on every poll, three or more each. Measured
   on 2026-11-23: none on an idle poll, and two, three and four (an average of three) on polls while
   CI ran; the worst case is seven, every read changed, plus one request per extra page, and a push
   alone changes at least four (the PR, and the runs, check runs and status of the new head). Ten

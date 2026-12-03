@@ -58,7 +58,7 @@ count an authorized 304 against the primary rate limit
 The three check reads go through
 [`lib/gh-reads-checks.sh`](../../../../lib/gh-reads-checks.sh) `commit-checks`, and are
 conditional, one cache entry per page, only when the `lib/gh.sh` seam runs `lib/gh-reads.sh`
-(`GHX_READ_WRAPPER=reads`) on bash 4 or later; otherwise each poll reads them in full. When every
+(every call outside CI, on bash 4 or later); otherwise each poll reads them in full. When every
 read is conditional, a poll where nothing changed costs nothing. The comment reads keep `since` at the watch's
 start, because a changed query string gets a new ETag. With `--cache-dir`, the script's own reads
 (the PR, comments, reviews and verdicts) write each ETag and the body it replays together, by a
@@ -111,7 +111,7 @@ script once with `--snapshot <file>` and read the lines after the file's marker 
 `name: bucket` line per finished check, none for a pending one. The buckets and which result
 stands for each check come from the shared rule,
 [`lib/check-rollup.jq`](../../../../lib/check-rollup.jq): runs are keyed by name, workflow, event
-and app, and the latest-started run wins; for each status context the latest-created status wins.
+and app, and the last-created run (highest id) wins; for each status context the latest-created status wins.
 
 ## Why polling uses REST
 

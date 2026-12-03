@@ -542,12 +542,17 @@ poll_pr() {
     case $? in
       0) checks_ok=1 ;;
       75) [[ -n "$SNAPSHOT_FILE" ]] || rate_limited ;;
-      *) ;;
+      *) [[ -n "$SNAPSHOT_FILE" ]] || ! grep -qiE 'rate limit|HTTP 429' <<<"$errs" || rate_limited ;;
     esac
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
-    run_rows=$(printf '%s' "$out" | jq -r 'select(.kind == "run") | "\(.name): \(.bucket)"' | tr -d '\r')
-    cur_checks=$(printf '%s' "$out" | jq -r '"\(.name): \(.bucket)"' | tr -d '\r' | grep -v ': pending$' | sort)
+    if rows=$(printf '%s' "$out" | jq -r '"\(.kind)\t\(.name): \(.bucket)"'); then
+      rows=$(tr -d '\r' <<<"$rows")
+      run_rows=$(awk -F'\t' '$1 == "run" {print $2}' <<<"$rows")
+      cur_checks=$(cut -f2 <<<"$rows" | grep -v ': pending$' | sort)
+    else
+      checks_ok=0
+    fi
   fi
   if [[ -n "$SNAPSHOT_FILE" ]]; then
     if [[ "$checks_ok" -ne 1 ]]; then
