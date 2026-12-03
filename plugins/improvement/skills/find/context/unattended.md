@@ -115,7 +115,7 @@ papered over. The report is complete without a tracker: filing is additive to it
 ## Growing clone classes
 
 Applies in both modes, when `/code-metrics:audit-duplication` ran and its document carries a
-`trend` (SKILL.md "Lane delegation as scan input").
+`trend` (SKILL.md "Two-stage delegation facade" and `context/delegation-funnel.md`).
 
 - **Growing.** code-metrics computes the trend and this skill only reads it: a clone class is
   growing when it is listed in `trend.new_classes` (no counterpart in the earlier run) or

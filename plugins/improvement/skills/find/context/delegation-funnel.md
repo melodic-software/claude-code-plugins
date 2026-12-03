@@ -31,15 +31,18 @@ and accepts `--repo` and `--json` without `--unattended` (passing `--unattended`
 ### Presence-gated Stage 1 probes from owning plugins
 
 Consult each probe below only when its skill is enabled in the session, and keep Stage 1 strictly
-deterministic and read-only (zero LLM judgment, zero subagents, zero writes). Never duplicate a
-missing plugin's detector inline; when an optional plugin is absent, disabled, or lacks an
-unattended contract during an unattended run, emit an explicit `gap:` line naming the plugin and
-reason.
+deterministic (zero LLM judgment, zero subagents, and read-only on tracked files; the only
+permitted Stage 1 writes are the kept duplication baseline and clone-growth findings hand-off when
+`/code-metrics:audit-duplication` (if enabled) runs with `--keep`, per `SKILL.md` "Verb contract").
+Judgment-based docs, AI-slop, and attribution skills belong strictly in Stage 2, never Stage 1.
+Never duplicate a missing plugin's detector inline; when an optional plugin is absent, disabled, or
+lacks an unattended contract during an unattended run, emit an explicit `gap:` line naming the
+plugin and reason.
 
 | Dimension / signal | Owning skill or deterministic probe (presence-gated) | Invocation notes and fallback |
 |---|---|---|
-| Code size, complexity, type debt | `/code-metrics:audit` (if enabled) | Deterministic `--json --all`; absent -> `gap:` line, hotspots stand alone |
-| Duplication and clone growth | `/code-metrics:audit-duplication` (if enabled) | Run with `--json --keep --all`; growing clone classes write the hand-off per `<plugin-root>/skills/find/context/unattended.md` "Growing clone classes"; absent or no detector -> `gap:` line |
+| Code size, complexity, type debt | `/code-metrics:audit` (if enabled) | Pass the required subcommand (`size`, `complexity`, or `type-debt`) with `--json --all`; absent -> `gap:` line, hotspots stand alone |
+| Duplication and clone growth | `/code-metrics:audit-duplication` (if enabled) | Run with `--json --keep --all` (allowed write: kept trend baseline plus growing-clone findings hand-off per `<plugin-root>/skills/find/context/unattended.md` "Growing clone classes"); absent or no detector -> `gap:` line |
 | Coverage and suppressions | `/code-metrics:audit-coverage` (if enabled), `/code-metrics:audit-suppressions` (if enabled) | Deterministic `--json --all`; absent -> `gap:` line |
 | Dead code and comment residue | `/code-tidying:audit-dead-code` (if enabled), `/code-tidying:audit-comment-residue` (if enabled) | `audit-dead-code` feeds shape 1 of `<plugin-root>/skills/find/context/disconnected.md`; absent -> `disconnected.md` greps and records `gap:` |
 | Coupling signals (read-only deterministic only) | Deterministic coupling probes only if exposed read-only (e.g. `collision-hotspots.sh --dry-run` / `value-sites.py` with no ledger write and no subagents) | Never run `/coupling:reduce` (if enabled) in Stage 1 (even `dry-run` spawns Explore subagents and writes a ledger); route `/coupling:reduce` (if enabled) strictly to Stage 2, or record a `gap:` line when absent |
@@ -47,7 +50,6 @@ reason.
 | Test-suite health | `/testing:audit` (if enabled) | Deterministic audit (omit LLM judge in Stage 1); absent -> `gap:` line |
 | Delivery and queue flow | `/work-items:measure-delivery` (if enabled), `/work-items:morning-brief` (if enabled) | Cycle-time and queue signals (pass `--unattended` only to probes declaring it, e.g. `delivery-metrics.sh`, `pr-cycle-time.mjs`); absent -> `gap:` line |
 | Startup context payload | `/context-budget:audit` (if enabled) | Pass `--measure-only` (writes nothing, installs nothing; exit 4 means SDK absent -> `gap:`); absent -> `gap:` line |
-| Docs noise, progressive disclosure, slop, attribution | `/docs-hygiene:audit-noise` (if enabled), `/docs-hygiene:audit-progressive-disclosure` (if enabled), `/ai-slop:audit` (if enabled), `/attribution:audit` (if enabled) | Owning plugins only; absent -> `gap:` / pointer line, never inline docs scanning |
 
 ### Consuming `candidate-handoff/v1` envelopes and fallbacks
 
@@ -101,7 +103,7 @@ carries the full Stage 1 transcript). Seed each subagent with only:
 |---|---|---|
 | Code / architecture | `/architecture:improve` (if enabled), `/overengineering:audit` (if enabled), `/bugs:scan` (if enabled), `/coupling:reduce` (if enabled) | `/architecture:improve` (if enabled) (`deepening --unattended`, reading its candidate file per `<plugin-root>/skills/find/context/unattended.md` "Architecture candidates"), `/overengineering:audit` (if enabled), and `/bugs:scan` (if enabled) declare `--unattended`; `/coupling:reduce` (if enabled) writes a memory-tier ledger even in `dry-run` mode and declares no `--unattended` contract, so unattended runs skip it with a `gap:` line |
 | Performance | `/performance:go-faster` (if enabled) | Declares `--unattended` |
-| Docs, attribution, drift (delegated only) | `/docs-hygiene:audit-noise` (if enabled), `/docs-hygiene:audit-progressive-disclosure` (if enabled), `/docs-hygiene:audit-encapsulation` (if enabled), `/docs-hygiene:audit-derivability` (if enabled), `/attribution:audit` (if enabled), `/codebase-health:audit` (if enabled) | Consult only those declaring unattended mode in `--unattended` runs; skip interactive-only ones with a `gap:` line |
+| Docs, attribution, slop, drift (delegated only) | `/docs-hygiene:audit-noise` (if enabled), `/docs-hygiene:audit-progressive-disclosure` (if enabled), `/docs-hygiene:audit-encapsulation` (if enabled), `/docs-hygiene:audit-derivability` (if enabled), `/ai-slop:audit` (if enabled), `/attribution:audit` (if enabled), `/codebase-health:audit` (if enabled) | Consult only those declaring unattended mode in `--unattended` runs; skip interactive-only ones with a `gap:` line |
 | Operational setup and developer tooling | `/harness-config:audit-instructions` (if enabled), `/harness-config:unhobble` (if enabled), `/harness-config:audit-automation-gaps` (if enabled), `/developer-experience:audit-tools` (if enabled) | `/harness-config:audit-instructions` (if enabled) declares `--unattended`; interactive-only skills (`unhobble`, `audit-automation-gaps`, `audit-tools`) are skipped in unattended runs with a `gap:` line |
 
 **Unattended gate:** in `--unattended` mode, never simulate a user to drive an interactive-only
