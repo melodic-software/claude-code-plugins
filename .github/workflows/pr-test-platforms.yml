@@ -429,6 +429,7 @@ jobs:
           python-version-file: .python-version
       - name: Test the shared session API on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/planning/shared/tests/test_server.py')
+        timeout-minutes: 15
         run: python -m unittest discover -v -s plugins/planning/shared/tests -p 'test_s*.py'
       - name: Test the shared session tunnel on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/planning/shared/tests/test_server.py')
