@@ -118,8 +118,7 @@ repeat is where a flag, an attribution or a qualifier gets dropped. Each one sho
 restatement of an accepted claim that drops its label, its attribution or a recorded qualifier, or
 that states a page's content as product behavior, fails row 12 for that claim; name the file and
 line. A `MEDIUM` or `LOW` claim is a Gap, not an accepted claim, so row 12 never grades it: a line
-that presents one without its label, as a settled fact, fails row 7 instead, and so does a
-pointer to one in the Settled list, label or not, since the list presents it as settled. The parent's
+that presents one without its label, as a settled fact, fails row 7 instead. The parent's
 restatement check has already passed: every pointer carries its label, no index pointer
 carries a sweep word, every sidecar line that names a claim quotes its `claim:` text byte for
 byte, and every abstract of a sidecar that declares a claim with an `id:` quotes one of its claims

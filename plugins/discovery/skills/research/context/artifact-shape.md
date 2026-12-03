@@ -90,9 +90,10 @@ nothing else from the claim: `Settled: M1 (HIGH (single source)), K9.` The Settl
 accepted claims and no others. A pointer to a Gap claim or to a claim left unresolved in Conflicts
 sits with the open decisions, never in the Settled list, whether the writer put it there or the
 reread below created it, so a contested or Gap claim never reads as settled. The restatement check
-passes such a pointer once it carries its label, so before hand-back check every Settled pointer
-against the Gaps and the unresolved Conflicts entries: the verifier fails a Settled pointer to a
-Gap claim on row 7, and no row grades one to an unresolved Conflicts claim. A line of `RESEARCH.md`
+passes such a pointer once it carries its label, and a slice root that adds no claims gets no
+verifier ([dispatch.md](dispatch.md)), so before hand-back check every Settled pointer against the
+Gaps and the unresolved Conflicts entries; a slice root checks its pointers against those of every
+sub-slice it cites. A line of `RESEARCH.md`
 that names a claim's ID carries no sweep word (`every`, `all`, `none`, `only`), because a sweep
 word on a pointer widens the claim it names.
 

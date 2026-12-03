@@ -159,6 +159,9 @@ the bundled workflow, none of the steps below run.
    Gap claim or an unresolved Conflicts claim to the open decisions, since the checks pass it once
    it carries its label
    (artifact-shape.md, "An index line that draws on a claim and names no ID is a bare fact").
+   A sidecar line that draws on an unresolved Conflicts claim, from `dissent` or `refuted`,
+   without its ID takes the quote form `K9: "<claim>"`, with the claim's label when it has one,
+   as you write it, since no verifier row grades it.
 6. **Close the post-dispatch boundary below**, as for any other dispatch. A gate that fails routes
    the topic to the researcher fallback.
 
