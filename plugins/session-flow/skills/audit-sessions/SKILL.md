@@ -94,9 +94,9 @@ Exit 2 means what Step 2 says, or that the publish redactor failed closed and no
   `[A-Za-z0-9]` replaced by `-`. When no score file exists at that slug but other project files
   (`D/scores/*.md`) do, use the name of the `projects/` directory that holds the current session's
   JSONL as the slug. Find it the way `/session-flow:retro` does: run
-  `"$PY" "$P/transcript_sources.py" local-config-dir --sources-file '${user_config.transcript_sources_file}'`
-  as a Bash call of its own (pass `''` as "Options" says), then, for each directory it prints in
-  order, Glob `<config dir>/projects/*/${CLAUDE_SESSION_ID}.jsonl` with that printed path written
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/transcript_sources.py" local-config-dir --sources-file '${user_config.transcript_sources_file}'`
+  as a Bash call of its own (pass `''` as "Options" says). Exit 2 names a malformed sources file:
+  say so and stop. Otherwise, for each directory it prints in order, Glob `<config dir>/projects/*/${CLAUDE_SESSION_ID}.jsonl` with that printed path written
   out, never `~`; the first match's parent directory name is the slug. When `${CLAUDE_SESSION_ID}`
   still reads literally, or no Glob matches, or no project file has that slug, the project has no
   history to find. Lane files are loaded either way.
