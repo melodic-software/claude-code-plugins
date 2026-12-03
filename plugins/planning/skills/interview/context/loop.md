@@ -67,7 +67,7 @@ could lock a default the plan then had to overturn.
 round after the bar is settled ([`question-shape.md`](question-shape.md) "Fixed in the first decision round"), in three
 parts:
 
-1. **Repeat or vary**: is a second variant known, a category, or speculative (the vocabulary of
+1. **Repeat or vary**: is a second variant known, a category, or speculative, titled with the variant named (`Is a second <provider, client or country> known, a category, or speculative?`) (the vocabulary of
    [`variation-points.md`](../../../reference/variation-points.md) "The two questions")? This part
    is the user's decision: a register question whose recommendation rests on parts 2 and 3 and the
    reuse default.
@@ -76,7 +76,7 @@ parts:
 3. **Upstream**: what connected upstream context (tracker items, docs, a PRD) says. A fact, read
    through the self-answer gate and the skill that owns each source.
 
-When the request or an upstream artifact already states part 1, ask it as a one-line confirmation.
+When the request or an upstream artifact already states part 1 (naming one system does not), ask it as a one-line confirmation.
 A prototype gets one line, `<the named system> only, kept specific?`, recommending yes, its one
 alternative the other answer, and the same round states quality requirements as deferred.
 Classify a bug fix or refactor from the request and confirm it in one line, "Variation intent: not applicable?"; a refactor that extracts a new abstraction asks the full question.

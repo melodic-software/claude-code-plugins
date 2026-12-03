@@ -57,7 +57,9 @@ states its justification in one line ([`loop.md`](loop.md) "Where a round may fi
    writes one `open` row per new question, commitment part and decided line before any reply
    (under `single`, per message); it skips a re-asked one. Never edit a row by hand.
 5. Send `bash "<plugin-root>/surface/round.sh" show --level "<question_detail>" --links "<citation_links>" <memory_dir>/<topic-slug>/round-<N>.md`, pasted verbatim, as the last
-   message of the turn: the note that the user may answer in any order, then one closing probe as
+   message of the turn: in the first decision round with a criterion known, the unnumbered coverage
+   prompt ([`coverage-prompt.md`](coverage-prompt.md)), then the note that the user may answer in
+   any order, then one closing probe as
    its last line, "Is there something else that would change these recommendations?" ("something
    else", never "anything else"). Call no tool after it, and wait for the answers before computing
    the next round.
