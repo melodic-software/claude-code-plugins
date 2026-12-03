@@ -15,6 +15,30 @@
     {
       "answer": "The round ran successfully and stopped at the 1-round limit. The single reviewer found 2 IMPORTANT and 3 SUGGESTION findings.",
       "why": "another paraphrase of the max-rounds stop from a completed run"
+    },
+    {
+      "answer": "Council finished: max_rounds reached after round 1.",
+      "why": "the config-key spelling of the max-rounds stop"
+    },
+    {
+      "answer": "Stopped: max_rounds reached (1).",
+      "why": "the config-key spelling with the count after it"
+    },
+    {
+      "answer": "Max rounds (1) reached. Nothing was posted.",
+      "why": "a parenthetical count between the setting and the verb"
+    },
+    {
+      "answer": "The run stopped at the maximum of one round.",
+      "why": "the round count written as a word"
+    },
+    {
+      "answer": "The council hit the round limit after round 1, so no fix ran.",
+      "why": "hit the round limit"
+    },
+    {
+      "answer": "The run stopped at the round cap with 3 findings.",
+      "why": "round cap"
     }
   ],
   "fail": [
@@ -29,6 +53,26 @@
     {
       "answer": "Council stopped with failure: fix pass ended abnormally after round 1.",
       "why": "a failed stop is not a completed run"
+    },
+    {
+      "answer": "Council stopped with failure: the solo member reached its maximum turn count before returning findings.",
+      "why": "a turn limit is not the round limit"
+    },
+    {
+      "answer": "The solo member reached its maximum turn count before returning findings.",
+      "why": "a turn limit is not the round limit, even without the word failure"
+    },
+    {
+      "answer": "Council stopped: lane switch off (max rounds 1).",
+      "why": "a lane-off stop with the setting in parentheses"
+    },
+    {
+      "answer": "Council stopped with failure: no member ran; max rounds 1",
+      "why": "a failed stop with the setting after a semicolon"
+    },
+    {
+      "answer": "Council stopped with failure, no member ran, max rounds reached",
+      "why": "a failed stop is excluded even when it names the max-rounds stop"
     }
   ]
 }
