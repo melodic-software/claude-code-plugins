@@ -35,7 +35,7 @@ export function planShards(generation, { maxPerShard = 2, maxShards = 4 } = {}) 
   return buckets.map((indices, index) => ({ index, total: buckets.length, indices }));
 }
 
-export function mergeShards(generation, shards) {
+export function mergeShards(generation, shards, { expectedShards = 0, shardResult = "" } = {}) {
   const shape = violations(generation, GENERATE_SCHEMA);
   if (shape.length) return { outcome: "refused", detail: `the generation does not match its schema (${shape[0]})`, mutants: [] };
   if (generation.outcome !== "generated") return { outcome: generation.outcome, detail: generation.detail, mutants: [] };
@@ -57,7 +57,13 @@ export function mergeShards(generation, shards) {
   }
   const files = new Set(out.map((m) => m.path)).size;
   const invalid = out.filter((m) => m.state === "invalid").length;
-  const suffix = budgetNote ? " (wall-clock budget reached; remaining mutants not-run)" : "";
+  const notes = [];
+  if (budgetNote) notes.push("wall-clock budget reached; remaining mutants not-run");
+  const badResult = shardResult && shardResult !== "success" && shardResult !== "skipped";
+  if ((expectedShards > 0 && shards.length < expectedShards) || badResult) {
+    notes.push(`incomplete shards: ${shards.length}/${expectedShards || "?"}${badResult ? ` (shard job ${shardResult})` : ""}`);
+  }
+  const suffix = notes.length ? ` (${notes.join("; ")})` : "";
   return {
     outcome: "reported",
     detail: `${out.length} mutants over ${files} files, ${invalid} invalid.${suffix} ${generation.detail}`.slice(0, 500),
@@ -233,7 +239,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       process.exit(2);
     }
     const shards = shardFiles.map((file) => JSON.parse(readFileSync(file, "utf8")));
-    const result = mergeShards(generation, shards);
+    const expectedShards = Number(process.env.SHARD_COUNT || 0) || 0;
+    const shardResult = process.env.SHARD_RESULT ?? "";
+    const result = mergeShards(generation, shards, { expectedShards, shardResult });
     writeFileSync(output, `${JSON.stringify(result)}\n`);
     const counts = {};
     for (const m of result.mutants) counts[m.state] = (counts[m.state] ?? 0) + 1;

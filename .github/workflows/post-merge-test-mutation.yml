@@ -289,6 +289,7 @@ jobs:
       contents: read
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
+      shard-count: ${{ steps.plan.outputs.shard-count }}
       sharded: ${{ steps.plan.outputs.sharded }}
       has-artifact: ${{ steps.plan.outputs.has-artifact }}
     steps:
@@ -333,6 +334,7 @@ jobs:
           count=$(jq 'length' <<<"$shards")
           {
             echo "shards=$shards"
+            echo "shard-count=$count"
             echo "sharded=$([ "$count" -gt 0 ] && echo true || echo false)"
             echo "has-artifact=true"
           } >>"$GITHUB_OUTPUT"
@@ -470,7 +472,7 @@ jobs:
 
       - name: Upload the shard result
         id: upload
-        if: always() && (steps.execute.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
+        if: (always() && steps.execute.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: post-merge-test-mutation-shard-${{ github.run_id }}-${{ matrix.shard.index }}
@@ -519,7 +521,6 @@ jobs:
 
       - name: Download the shard results
         if: needs.build-shards.outputs.sharded == 'true'
-        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           pattern: post-merge-test-mutation-shard-${{ github.run_id }}-*
@@ -537,6 +538,8 @@ jobs:
           GENERATION: ${{ runner.temp }}/generate/generate.json
           WANT: ${{ needs.generate-fallback.outputs.sha256 || needs.generate-subscription.outputs.sha256 || needs.generate.outputs.sha256 }}
           SHARDS_DIR: ${{ runner.temp }}/shards
+          SHARD_COUNT: ${{ needs.build-shards.outputs.shard-count }}
+          SHARD_RESULT: ${{ needs.run-mutant-shards.result }}
           OUT: ${{ runner.temp }}/executed
         run: |
           if [ -L "$GENERATION" ] || [ ! -f "$GENERATION" ]; then
@@ -593,6 +596,21 @@ jobs:
           path: ${{ runner.temp }}/executed/executed.json
           retention-days: 1
           if-no-files-found: error
+
+      - name: Verify every mutant shard completed
+        if: always() && needs.build-shards.outputs.sharded == 'true'
+        env:
+          SHARDS_DIR: ${{ runner.temp }}/shards
+          SHARD_COUNT: ${{ needs.build-shards.outputs.shard-count }}
+          SHARD_RESULT: ${{ needs.run-mutant-shards.result }}
+        run: |
+          shopt -s nullglob
+          shard_files=("$SHARDS_DIR"/shard-*.json)
+          restored_files=("$SHARDS_DIR"/restored-*.json)
+          if [ "$SHARD_RESULT" != success ] || [ "${#shard_files[@]}" -lt "$SHARD_COUNT" ] || [ "${#restored_files[@]}" -lt "$SHARD_COUNT" ]; then
+            echo "::error::mutant shard execution was incomplete (result=$SHARD_RESULT, shards=${#shard_files[@]}/$SHARD_COUNT, restored=${#restored_files[@]}/$SHARD_COUNT)"
+            exit 1
+          fi
 
   triage:
     name: Triage
