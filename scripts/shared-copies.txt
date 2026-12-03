@@ -1222,6 +1222,8 @@ lib/gh-reads-checks.sh plugins/source-control/lib/gh-reads-checks.sh
 lib/check-rollup.jq plugins/source-control/lib/check-rollup.jq
 lib/check-rollup.jq plugins/guardrails/hooks/check-rollup.jq
 lib/check-rollup.jq plugins/source-control/skills/pull-request/scripts/check-rollup.jq
+lib/merge-readiness-checks.jq plugins/guardrails/hooks/merge-readiness-checks.jq
+lib/merge-readiness-checks.jq plugins/source-control/skills/pull-request/scripts/merge-readiness-checks.jq
 lib/gh-run.mjs plugins/work-items/lib/gh-run.mjs
 lib/recommendation-basis.md plugins/architecture/context/recommendation-basis.md
 lib/recommendation-basis.md plugins/code-tidying/context/recommendation-basis.md
