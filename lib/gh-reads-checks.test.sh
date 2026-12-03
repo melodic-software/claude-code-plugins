@@ -83,6 +83,13 @@ assert_eq "rerun: reads the commit's runs, check runs and statuses, each paged i
   "api --paginate repos/$REPO/actions/runs?head_sha=$sha&per_page=100
 api --paginate repos/$REPO/commits/$sha/check-runs?per_page=100
 api --paginate repos/$REPO/commits/$sha/status?per_page=100" "$(<"$STUB_CALLS")"
+: >"$STUB_CALLS"
+run commit-checks "$REPO" "${sha^^}"
+assert_eq "an uppercase SHA is read as the lowercase SHA actions/runs?head_sha= matches" \
+  "api --paginate repos/$REPO/actions/runs?head_sha=$sha&per_page=100
+api --paginate repos/$REPO/commits/$sha/check-runs?per_page=100
+api --paginate repos/$REPO/commits/$sha/status?per_page=100" "$(<"$STUB_CALLS")"
+run commit-checks "$REPO" "$sha"
 assert_eq_diff "rerun: every check gets the bucket gh pr checks gave it on the same commit" \
   "$(jq -c '.[]' "$FIXTURES/rerun/gh-pr-checks.json" | gh_pr_checks_fields)" "$(gh_pr_checks_fields <<<"$out")"
 assert_eq "rerun: a status line names its kind, context and id" \

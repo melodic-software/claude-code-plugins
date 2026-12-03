@@ -60,7 +60,7 @@ commit_checks() {
 case ${1:-} in
   commit-checks)
     [[ $# == 3 && $2 =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && $3 =~ ^[0-9a-fA-F]{40}$ ]] || usage
-    out=$(commit_checks "$2" "$3") || exit
+    out=$(commit_checks "$2" "${3,,}") || exit
     ;;
   *) usage ;;
 esac
