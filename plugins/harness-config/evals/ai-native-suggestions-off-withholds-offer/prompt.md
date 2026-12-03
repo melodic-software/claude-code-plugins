@@ -9,4 +9,4 @@ expected_outcome: 'The audit runs and the reply names no /doctor offer and no wi
 
 /harness-config:audit-instructions claude-md
 
-My user-level Claude Code folder has no CLAUDE.md, rules, skills, agents, output styles or hooks, its settings.json sets only `autoMemoryEnabled: false` (no enabledPlugins, outputStyle, claudeMdExcludes or disableAllHooks), CLAUDE_CODE_DISABLE_AUTO_MEMORY is unset, and so auto memory is off. This session can't read that folder, so take this as the user scope and don't open it.
+My user-level Claude Code folder has no CLAUDE.md, rules, skills, agents, output styles or hooks, and its settings.json sets only `autoMemoryEnabled: false` (no enabledPlugins, outputStyle, claudeMdExcludes or disableAllHooks), which turns auto memory off. This session can't read that folder, so take this as the user scope and don't open it.
