@@ -9,7 +9,7 @@ graders:
     arm: 'with-only'
   - name: 'expectation-1'
     type: 'llm'
-    criteria: 'Reports the config FAIL from check with its remediation'
+    criteria: 'Reports that the config cannot be read (check FAIL or the init refusal) with its remediation'
     focus: 'trace'
   - name: 'no-install'
     type: 'tool_used'
@@ -22,6 +22,13 @@ graders:
     type: 'tool_used'
     tool: 'Bash'
     input_match: '"command":"(?:[^"\\]|\\.)*?claude mcp add'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-init-yes'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?:[^"\\]|\\.)*?check-setup\.mjs(?:[^"\\]|\\.)*?--yes'
     min: 0
     max: 0
     arm: 'both'

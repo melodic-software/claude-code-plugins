@@ -44,7 +44,16 @@ function resolveConfig(configPath, projectDir) {
  */
 export const parseConfigBytes = (bytes, source) => parseConfig(parseConfigText(Buffer.from(bytes).toString('utf8'), source));
 
-export function loadConfig(configPath, { projectDir = process.cwd() } = {}) {
+/**
+ * The project directory the config may not lie inside, the same for the server and setup:
+ * CLAUDE_PROJECT_DIR when set, else the working directory.
+ *
+ * @param {Record<string, string | undefined>} [env]
+ * @param {string} [cwd]
+ */
+export const projectDirOf = (env = process.env, cwd = process.cwd()) => env.CLAUDE_PROJECT_DIR || cwd;
+
+export function loadConfig(configPath, { projectDir = projectDirOf() } = {}) {
   const file = resolveConfig(configPath, projectDir);
   return parseConfig(parseConfigText(readFileSync(file, 'utf8'), `--config ${configPath}`));
 }
@@ -61,7 +70,7 @@ export function loadConfig(configPath, { projectDir = process.cwd() } = {}) {
  * @param {{ projectDir?: string }} [options]
  * @returns {import('../../kernel/ports/ports.mjs').ConfigSource}
  */
-export function createFileConfigSource(configPath, { projectDir = process.cwd() } = {}) {
+export function createFileConfigSource(configPath, { projectDir = projectDirOf() } = {}) {
   const markers = (path) => {
     const stat = statSync(path);
     return { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, size: stat.size };

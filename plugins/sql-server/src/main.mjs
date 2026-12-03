@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createJsonlAuditSink } from './adapters/audit/jsonl.mjs';
 import { systemClock } from './adapters/clock/system.mjs';
-import { createFileConfigSource, parseConfigBytes, writeReloadState } from './adapters/config/file.mjs';
+import { createFileConfigSource, parseConfigBytes, projectDirOf, writeReloadState } from './adapters/config/file.mjs';
 import { createTediousDriver, tediousDriver } from './adapters/driver/tedious.mjs';
 import { createEntraDefaultIdentity } from './adapters/identity/entra-default.mjs';
 import { createSqlLoginIdentity } from './adapters/identity/sql-login.mjs';
@@ -289,7 +289,7 @@ export async function main({
   input = process.stdin,
   output = process.stdout,
   stderr = process.stderr,
-  projectDir = process.cwd(),
+  projectDir = projectDirOf(env),
   ownerOnly,
 } = {}) {
   /** The Windows ACL helper, made on the first file a sink protects, so a start that writes no file needs no SystemRoot. */

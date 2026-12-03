@@ -75,7 +75,7 @@ can write is not read-only, whatever the reject list does.
 Check the file with `/sql-server:setup check`, or from a checkout of this repository:
 
 ```bash
-node plugins/sql-server/skills/setup/scripts/check-setup.mjs --config ~/.config/sql-server/config.json
+node plugins/sql-server/skills/setup/scripts/check-setup.mjs check --config ~/.config/sql-server/config.json
 ```
 
 ## What differs from a local SQL Server

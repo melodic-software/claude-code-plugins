@@ -23,26 +23,47 @@ to [writes](#writes), which a person approves on every call. The plugin is off b
    [reference/azure-sql-database.md](reference/azure-sql-database.md), which also covers a free
    database for a trial).
 2. Write a config file outside your project directory (see [Config](#config)).
-3. Run `/sql-server:setup check --config <path>`, then `/sql-server:setup apply --config <path>`.
-   `apply` installs the server into the plugin's data directory, which keeps its path across
-   plugin updates, and prints one `claude mcp add` command per environment, which it runs once you
-   confirm. The command names each credential by reference, `--env 'NAME=${NAME}'`, never by
-   value (for a `command` reference, the names its `allowedEnv` lists), and `apply` reads each
-   registration back to confirm it. Project scope is refused, because
-   the agent can edit the repository. The printed command does not pass `--data-dir` yet: to
-   use the [last-known-good cache](#the-last-known-good-cache), add
-   `--data-dir <absolute path>` after `--environment` yourself.
+3. Run `/sql-server:setup check --config <path>`, then `/sql-server:setup init --config <path>`.
+   `init` installs the server into the plugin's data directory, which keeps its path across
+   plugin updates and keeps one previous copy for `rollback`, then prints one `claude mcp add`
+   command, per shell, for one registration (`sql-server` unless you pass `--name`) with one
+   `--environment` per environment and `--data-dir`. You run that command: setup never runs a
+   registration that reaches further than the one stored. The command names each credential by
+   reference, `--env 'NAME=${NAME}'`, never by value (the variables of every read and write
+   principal; for a `command` reference, the names its `allowedEnv` lists), adds `--write` when an
+   environment takes writes or scripts, and adds `--no-approval` only when you ask for it and every
+   write-enabled environment declares `local: true`. Project scope is refused, because the agent
+   can edit the repository; for local scope, change `--scope user` in the printed command.
 
-The check is a script you can run on its own. From a checkout of this repository:
+The setup actions are one script you can run on its own. From a checkout of this repository:
 
 ```bash
-node plugins/sql-server/skills/setup/scripts/check-setup.mjs --config <path> [--environment <name>] [--data-dir <dir>]
+node plugins/sql-server/skills/setup/scripts/check-setup.mjs --help
+node plugins/sql-server/skills/setup/scripts/check-setup.mjs check --config <path> [--environment <name>] [--data-dir <dir>] [--connect] [--strict]
 ```
 
-It prints one PASS, FAIL or INFO row for Node.js, the config, each environment, each credential
-variable (set or not, never its value) and, with `--data-dir`, the installed server copy, then each
-environment's `claude mcp add` command. It exits 1 when a row fails, as it does for a config with a
-literal password, and writes nothing.
+`check` prints one PASS, FAIL, WARN or INFO row for the registration and the node it runs, the
+config, the server copy, any widening a running server holds, each environment, each credential
+(by variable or helper command, never its value), each unresolved pending audit record, and
+whether an Edit deny rule covers each file that controls the registration's reach. It exits 1 when
+a row fails, as it does for a config with a literal password, and changes nothing; `--strict` also
+fails on a WARN. `--connect` signs in to each environment as each principal with read statements
+only, and fails a read principal that can change data or any principal that can open a database
+outside the allow-list.
+
+A change to the config of a registered server goes through the `apply_config` tool: `diff` shows
+it, `apply`, `add-environment`, `edit-environment` and `remove-environment` print the tool's
+arguments, and nothing is written until the approved call. With no registration naming the
+config, those actions write it directly once rerun with `--yes`, keeping the replaced text as
+`<config>.previous` for `rollback --target config`. A plain `claude plugin uninstall` removes the
+plugin's data directory and with it the server copy every registration names; uninstall with
+`--keep-data` to keep it. `check` fails a registration whose server is missing.
+
+Optional per-environment gate: every data tool takes an `environment` argument, so a consumer
+[PreToolUse hook](https://code.claude.com/docs/en/hooks#pretooluse) with the matcher
+`mcp__sql-server__.*` can read `tool_input.environment` and answer `ask` or `deny` for the
+environments it names (for example, ask before any call to a production environment). The plugin
+ships no such hook; it is yours to write in your own settings.
 
 ## The server
 
@@ -273,13 +294,9 @@ The write tier is off by default. A registration opts in with `--write`, and its
 hold a `write` block naming a write principal: a second login or Entra identity, separate from
 the read principal in `auth` (see [Config](#config)). The read tools keep connecting as the read
 principal. Without `--write`, `write` refuses every call before it connects. The setup skill's
-registration commands leave `--write` out, so add it yourself to a registration you want to write
-through. They also forward only the read principal's credential variables. For a `sql-login`
-write principal, add one `--env 'NAME=${NAME}'` entry for each variable its `write.auth` names
-(an env reference's variable, or the names a `command` reference's `allowedEnv` lists),
-such as `--env 'SQL_WRITER_USER=${SQL_WRITER_USER}' --env 'SQL_WRITER_PASSWORD=${SQL_WRITER_PASSWORD}'`,
-or the first approved `write` fails because the variable is not set. An `entra-default` write
-identity needs no extra `--env` entry: its `clientId` comes from the config.
+registration command adds `--write` when an environment's `write` or `scripts` mode is not off,
+and forwards the write principal's variables along with the read principal's. An `entra-default`
+write identity needs no `--env` entry: its `clientId` comes from the config.
 
 - **Approval on every call.** `write` carries `_meta["anthropic/requiresUserInteraction"]: true`,
   so Claude Code shows its permission prompt on every call in every permission mode, and no allow
@@ -545,8 +562,10 @@ exits non-zero.
 The executor loads `tedious` and `@azure/identity`, the dependencies in `package.json`, on the
 first call, so the server starts without them and a call made before they are installed fails
 with a tool error saying so. `package-lock.json` pins their whole tree. Claude Code installs that
-tree when it copies the plugin into its cache, and `/sql-server:setup apply` installs it with
-`npm ci` into the server copy in the plugin's data directory, the copy a registration runs.
+tree when it copies the plugin into its cache, and `/sql-server:setup init` installs it with
+`npm ci` into the server copy in the plugin's data directory, the copy a registration runs. A
+server started before an install loads those dependencies from the new copy on its first call,
+so reconnect running registrations (`/mcp`) after an install.
 
 ### The reject list
 
