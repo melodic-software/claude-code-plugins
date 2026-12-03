@@ -1,6 +1,6 @@
 # Plugin catalog
 
-The generated per-category plugin catalog: the block between the markers below is generated from the
+This is the generated per-category plugin catalog. The block between the markers below is generated from the
 plugin manifests and kept in sync by CI. Never hand-edit it; the category vocabulary is owned by
 [`docs/catalog-taxonomy.md`](catalog-taxonomy.md).
 
@@ -110,7 +110,7 @@ plugin manifests and kept in sync by CI. Never hand-edit it; the category vocabu
 
 ## Security
 
-- [`guardrails`](../plugins/guardrails): 24 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive-root /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-convention titles, loopback Artifacts; opt-in, credential reads, main-checkout edits. Asks: settings writes. Warns: Workflow fan-out, bare gh pr create. Git hooks: commits, secrets, paths, CLI flags, skill and path refs.
+- [`guardrails`](../plugins/guardrails): 25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive-root /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks, Workflow fan-out, gh pr create. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.
 
 ## Workflow
 
