@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-[[ -n "${_HOOK_GIT_LOADED:-}" ]] && return 0
+[[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_GIT_LOADED:-}" ]] && return 0
 readonly _HOOK_GIT_LOADED=1
 
 hook::in_git_working_tree() {

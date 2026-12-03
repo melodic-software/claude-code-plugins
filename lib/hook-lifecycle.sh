@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-[[ -n "${_HOOK_LIFECYCLE_LOADED:-}" ]] && return 0
+[[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_LIFECYCLE_LOADED:-}" ]] && return 0
 readonly _HOOK_LIFECYCLE_LOADED=1
 
 if ! declare -F hook::jq_fields >/dev/null 2>&1; then

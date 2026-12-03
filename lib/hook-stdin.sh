@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-[[ -n "${_HOOK_STDIN_LOADED:-}" ]] && return 0
+[[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_STDIN_LOADED:-}" ]] && return 0
 readonly _HOOK_STDIN_LOADED=1
 
 if ! declare -F hook::jq_fields >/dev/null 2>&1; then
@@ -14,7 +14,7 @@ hook::read_supports_nchars() {
   ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 1)))
 }
 
-readonly HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10
+[[ -n "${HOOK_STDIN_READ_TIMEOUT_MIN_MICROS+x}" ]] || readonly HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10
 
 # A fractional read -t timeout needs bash 4.0:
 # https://tiswww.case.edu/php/chet/bash/NEWS

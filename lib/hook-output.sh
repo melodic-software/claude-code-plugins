@@ -1,11 +1,15 @@
 # shellcheck shell=bash
 
-[[ -n "${_HOOK_OUTPUT_LOADED:-}" ]] && return 0
+[[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_OUTPUT_LOADED:-}" ]] && return 0
 readonly _HOOK_OUTPUT_LOADED=1
 
 if ! declare -F hook::json_escape_to >/dev/null 2>&1; then
   # shellcheck source=hook-json.sh
   source "${BASH_SOURCE[0]%/*}/hook-json.sh"
+fi
+if ! declare -F hook::telemetry_enabled >/dev/null 2>&1; then
+  # shellcheck source=hook-telemetry.sh
+  source "${BASH_SOURCE[0]%/*}/hook-telemetry.sh"
 fi
 
 hook::is_enabled() {
@@ -286,7 +290,7 @@ hook::ctx_flush() {
 
 hook::findings_encode_to() {
   local __hu_fe_json='[]'
-  if [[ -n "$2" && -n "${HOOK_TELEMETRY_SINK:-}" ]]; then
+  if [[ -n "$2" ]] && hook::telemetry_enabled; then
     __hu_fe_json=$(printf '%s' "$2" | jq -R . | jq -s . 2>/dev/null) ||
       __hu_fe_json='[]'
   fi

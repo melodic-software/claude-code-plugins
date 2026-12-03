@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-[[ -n "${_HOOK_SHELL_WORDS_LOADED:-}" ]] && return 0
+[[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_SHELL_WORDS_LOADED:-}" ]] && return 0
 readonly _HOOK_SHELL_WORDS_LOADED=1
 
 hook::extract_bash_subject() {

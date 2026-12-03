@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-[[ -n "${_HOOK_PATH_LOADED:-}" ]] && return 0
+[[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_PATH_LOADED:-}" ]] && return 0
 readonly _HOOK_PATH_LOADED=1
 
 hook::normalize_path_to() {

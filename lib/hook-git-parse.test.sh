@@ -41,6 +41,13 @@ eff=""
 HOOK_EFFECTIVE_BASE="/repo" hook::git_effective_dir_to eff -C sub -C leaf
 if [[ "$eff" == "/repo/sub/leaf" ]]; then ok "git_effective_dir_to chains -C directories"; else fail "git_effective_dir_to: $eff"; fi
 
+hook::git_invocation sudo -r sysadm_r --prompt x --command-timeout 5s git status
+if [[ "$HOOK_GITINV_SUB" == "status" ]]; then
+  ok "git_invocation skips sudo separate-value options"
+else
+  fail "git_invocation sudo value options: sub=$HOOK_GITINV_SUB"
+fi
+
 hook::reset_analysis_state
 if hook::git_alias_admit git co && ! hook::git_alias_admit git co; then
   ok "git_alias_admit deduplicates repeated alias visits"

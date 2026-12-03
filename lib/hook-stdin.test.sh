@@ -45,5 +45,23 @@ rc=0
 hook::buffer_stdin_to empty <<<'' 2>/dev/null || rc=$?
 if [[ "$rc" -eq 1 ]]; then ok "buffer_stdin_to returns 1 on empty stdin"; else fail "empty stdin rc=$rc"; fi
 
+if bash -c '
+  set -euo pipefail
+  source "$1/hook-utils.sh"
+  HOOK_BPS_FAIL_OPEN=1
+  hook::ctx_append "kept"
+  source "$1/hook-stdin.sh"
+  source "$1/hook-bash-parse.sh"
+  source "$1/hook-output.sh"
+  source "$1/hook-shell-words.sh"
+  out=""
+  hook::ctx_take_to out
+  [[ "$HOOK_BPS_FAIL_OPEN" == "1" && "$out" == "kept" ]]
+' _ "$LIB_DIR"; then
+  ok "sourcing modules after hook-utils.sh preserves state and readonly vars"
+else
+  fail "sourcing modules after hook-utils.sh collided or reset state"
+fi
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

@@ -10,6 +10,7 @@ source "$LIB_DIR/hook-git.sh"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+WORK="$(cd -P "$WORK" && pwd)"
 
 PASS=0
 FAIL=0

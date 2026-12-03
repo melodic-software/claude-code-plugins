@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-[[ -n "${_HOOK_GIT_PARSE_LOADED:-}" ]] && return 0
+[[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_GIT_PARSE_LOADED:-}" ]] && return 0
 readonly _HOOK_GIT_PARSE_LOADED=1
 
 if ! declare -F hook::env_s_split >/dev/null 2>&1; then
@@ -138,7 +138,7 @@ hook::git_resolve_index() {
               hook::wrapper_chdir_record sudo_ci "${stok#-D}"
               ((i++))
               ;;
-            -u | -g | -h | -p | -C | -R | -T | --user | --group) ((i += 2)) ;;
+            -u | -g | -h | -p | -r | -t | -C | -R | -T | --user | --group | --host | --prompt | --role | --type | --close-from | --chroot | --other-user | --command-timeout) ((i += 2)) ;;
             *) ((i++)) ;;
           esac
         done
