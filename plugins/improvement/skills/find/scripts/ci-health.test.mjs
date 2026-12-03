@@ -819,7 +819,7 @@ test("ci-health keeps at most 12 page requests in flight when the options produc
   }
 });
 
-test("ci-health retries a failed page once and keeps the run history when the retry succeeds", async () => {
+test("ci-health retries a page once after an HTTP 5xx or a network error and keeps the run history", async () => {
   const fx = createFixtureDir("ci-health-retry-");
   try {
     fx.git(["init", "-q", "-b", "main"]);
@@ -837,6 +837,9 @@ test("ci-health retries a failed page once and keeps the run history when the re
           attempts.set(args[1], n);
           if (args[1].includes("2026-07-22..2026-07-28") && args[1].endsWith("page=1") && n === 1) {
             return { status: 1, stdout: "", stderr: "HTTP 502\n" };
+          }
+          if (args[1].includes("2026-07-15..2026-07-21") && args[1].endsWith("page=1") && n === 1) {
+            return { status: 1, stdout: "", stderr: "read tcp 10.0.0.1:443: connection reset by peer\n" };
           }
           return { status: 0, stdout: page, stderr: "" };
         },
