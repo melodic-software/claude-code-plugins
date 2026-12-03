@@ -809,6 +809,31 @@ test("a fix that renames the held file still matches the held finding's previous
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
 
+  await assertKept(
+    world({
+      threads: [
+        securityThread("severity: SUGGESTION"),
+        {
+          ...securityThread("severity: CRITICAL", true, "plugins/x/run.mjs", OLD),
+          comments: {
+            nodes: [{ ...securityThread("severity: CRITICAL", true, "plugins/x/run.mjs", OLD).comments.nodes[0], originalStartLine: 11, originalLine: 12 }],
+          },
+        },
+        codeThread,
+      ],
+      headFiles: [{ filename: "plugins/x/run.mjs" }],
+      fixFiles: [commitFile("plugins/x/run.mjs", { status: "modified" }), commitFile("plugins/x/other.mjs", { status: "modified" })],
+      heldCompare: {
+        ...baseHeldCompare(),
+        files: [
+          { filename: "plugins/x/run.mjs", status: "modified", patch: "@@ -10,4 +10,3 @@\n class Client {\n-  #apiKey = 'demo_placeholder';\n-  this.ready = true;\n+  ready = false;\n }" },
+          { filename: "plugins/x/other.mjs", status: "modified", patch: "@@ -1,1 +1,2 @@\n+class Alt {\n+  #apiKey = 'demo_placeholder';" },
+        ],
+      },
+    }),
+    `the lines of plugins/x/run.mjs that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
   const guardAddedOnly = world({
     heldCompare: {
       ...baseHeldCompare(),

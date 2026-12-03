@@ -801,7 +801,7 @@ const STRUCTURAL_KEYWORDS = new Set([
   "'''",
   "...",
 ]);
-const isCommentOnly = (text) => /^(?:\/\/|#)/.test(text) || /^(?:\s*\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/)+$/.test(text);
+const isCommentOnly = (text) => /^(?:\/\/|#(?:\s|$))/.test(text) || /^(?:\s*\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/)+$/.test(text);
 const lineKind = (text) => {
   if (isCommentOnly(text)) {
     return "comment";
