@@ -734,7 +734,7 @@ if [[ -n "$SR" ]]; then
       next
     }
     key == "" { next }
-    dep == "" && /^[[:space:]]*Deprecated/ { dep = $0; sub(/^[[:space:]]+/, "", dep); gsub(/\t/, " ", dep) }
+    dep == "" && /^[[:space:]]*(>[[:space:]]*)?Deprecated/ { dep = $0; sub(/^[[:space:]]*(>[[:space:]]*)?/, "", dep); gsub(/\t/, " ", dep) }
     typ == "" && /^\* \*\*Type\*\*:/ { typ = $0; gsub(/\t/, " ", typ) }
     req == "" && match($0, /Requires Claude Code v[0-9]+\.[0-9]+\.[0-9]+/) { req = substr($0, RSTART + 22, RLENGTH - 22) }
     { body = body $0 "\001" }
@@ -1398,6 +1398,10 @@ while IFS=$'\t' read -r src event matcher cmd timeout htype hif hargs; do
   resolve_hook_path "$cmd" "$ppath" first
   first_shown="$first"
   [[ $cmd_public -eq 1 ]] || first_shown="the resolved first token"
+  if [[ "$first" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+    row D hook-path skip none "$surface" "shell-assignment:$event:$cmd_ref" "the command opens with a shell variable assignment, not a path; this engine does not path-check it" -
+    continue
+  fi
   case "$first" in
   */*)
     if [[ "$first" == *'$'* ]]; then

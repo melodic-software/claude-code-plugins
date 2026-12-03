@@ -133,7 +133,7 @@ section() {
   printf '## Other settings\n\n'
   for k in extraKnownMarketplaces disableAllHooks hooks env enableAllProjectMcpServers enabledMcpjsonServers disabledMcpjsonServers; do section "$k"; done
   section skillOverrides '* **Type**: object'
-  section voiceEnabled '* **Type**: Boolean' '<Warning>' '  Deprecated since v2.1.92, when the [`voice`](#voice) object replaced it. Claude Code still reads it so older settings files keep working, but new configurations should set `voice.enabled`.' '</Warning>'
+  section voiceEnabled '* **Type**: Boolean' '> [!WARNING]' '>' '> Deprecated since v2.1.92, when the [`voice`](#voice) object replaced it. Claude Code still reads it so older settings files keep working, but new configurations should set `voice.enabled`.'
   section laterKey '* **Type**: Boolean' '<Warning>' '  Deprecated since v2.1.281, when a newer key replaced it.' '</Warning>'
   section disableArtifact '* **Type**: Boolean' '<Warning>' '  Deprecated, and replaced by [`enableArtifact`](#enableartifact). Claude Code still honors `disableArtifact: true`.' '</Warning>'
   section disableDeepLinkRegistration '* **Type**: the string `"disable"`'
@@ -586,7 +586,7 @@ m="$(make_machine hooks)"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/fmt.sh"
 mkdir -p "$m/project/my hooks"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$m/project/my hooks/space.sh"
-printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"hooks":{"PostToolUse":[{"matcher":"Edit.*","hooks":[{"type":"command","command":"$CLAUDE_PROJECT_DIR/fmt.sh","timeout":30000},{"type":"command","command":"$CLAUDE_PROJECT_DIR/fmt.sh","timeout":30000}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/gone.sh","timeout":10},{"type":"command","command":"\"$CLAUDE_PROJECT_DIR/my hooks/space.sh\" --strict","timeout":10}]}]}}' >"$m/project/.claude/settings.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {"hooks":{"PostToolUse":[{"matcher":"Edit.*","hooks":[{"type":"command","command":"$CLAUDE_PROJECT_DIR/fmt.sh","timeout":30000},{"type":"command","command":"$CLAUDE_PROJECT_DIR/fmt.sh","timeout":30000}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/gone.sh","timeout":10},{"type":"command","command":"\"$CLAUDE_PROJECT_DIR/my hooks/space.sh\" --strict","timeout":10}]}],"SessionStart":[{"hooks":[{"type":"command","shell":"bash","command":"p=/definitely/not/here x=1; [ -x \"$p\" ] || exit 0","timeout":10}]}]}}' >"$m/project/.claude/settings.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 8: exit 1 on the missing hook path" 1 "$rc"
@@ -598,6 +598,7 @@ assert_eq "case 8: unquoted placeholder flagged" "2" "$(jq '[.findings[] | selec
 assert_eq "case 8: duplicate flagged once" "1" "$(jq '[.findings[] | select(.identity.claim | startswith("duplicate-hook:"))] | length' <<<"$out")"
 assert_eq "case 8: existing path is ok" "ok" "$(jq -r '[.rows[] | select(.claim | startswith("hook-path-resolves:PostToolUse"))] | .[0].status' <<<"$out")"
 assert_eq "case 8: missing path is an error" "error" "$(jq -r '.findings[] | select(.identity.claim | startswith("hook-path-missing:PreToolUse")) | .severity' <<<"$out")"
+assert_eq "case 8: a command opening with a shell assignment is a skip, not a path check" "skip" "$(jq -r '.rows[] | select(.claim | startswith("shell-assignment:SessionStart:")) | .status' <<<"$out")"
 assert_eq "case 8: quoted placeholder is not flagged" "0" "$(jq '[.findings[] | select(.identity.claim | startswith("unquoted-placeholder:PreToolUse"))] | length' <<<"$out")"
 
 m="$(make_machine exec-hooks)"
@@ -864,8 +865,9 @@ out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 23: enforce without a list on a new enough CLI exits 1" 1 "$rc"
 assert_eq "case 23: version read" "read 2.1.281" "$(jq -r '.claude_version | "\(.state) \(.version)"' <<<"$out")"
 assert_eq "case 23: raw output kept" "2.1.281 (Claude Code)" "$(jq -r '.claude_version.raw' <<<"$out")"
-assert_eq "case 23: a key deprecated since an older version is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .severity' <<<"$out")"
-assert_contains "case 23: the Deprecated line is quoted" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .detail' <<<"$out")" "Deprecated since v2.1.92, when the"
+assert_eq "case 23: a key deprecated since an older version in a > [!WARNING] alert is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .severity' <<<"$out")"
+assert_eq "case 23: the Deprecated line is quoted without its > marker" "true" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:voiceEnabled") | .detail | startswith("settings-reference: \"Deprecated since v2.1.92, when the")' <<<"$out")"
+assert_eq "case 23: a key in the older <Warning> shape is a warning too" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:laterKey") | .severity' <<<"$out")"
 assert_eq "case 23: a Deprecated line with no version is an ungated warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="deprecated-key:disableArtifact") | .severity' <<<"$out")"
 assert_eq "case 23: the first Requires line gates enforceAvailableModels" "error" "$(jq -r '.findings[] | select(.identity.claim=="enforceAvailableModels-without-list") | .severity' <<<"$out")"
 rc=0
