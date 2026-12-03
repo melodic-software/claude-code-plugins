@@ -780,6 +780,7 @@ async function commitFiles(github, repo, sha) {
 }
 
 const isCodeLine = (text) => text !== "" && !/^(\/\/|#|\/\*|\*|\*\/|[{}()[\],;]+)$/.test(text);
+const isShortCodeLine = (text) => isCodeLine(text) && /[(=$]/.test(text);
 
 function scanPatch(patch, [first, last]) {
   let old = 0;
@@ -795,11 +796,10 @@ function scanPatch(patch, [first, last]) {
       if (old >= first && old <= last) {
         touched = true;
         const text = line.slice(1).trim();
-        if (isCodeLine(text)) {
+        if (text.length >= 8 && isCodeLine(text)) {
+          removedLong.push(text);
+        } else if (isShortCodeLine(text)) {
           removedAny.push(text);
-          if (text.length >= 8) {
-            removedLong.push(text);
-          }
         }
       }
       old += 1;

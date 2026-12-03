@@ -655,4 +655,21 @@ test("a fix that renames the held file still matches the held finding's previous
     }),
     `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
   );
+
+  const shortKeywordFix = world({
+    fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/other.py", { status: "modified" })],
+    heldCompare: {
+      ...baseHeldCompare(),
+      files: [
+        { filename: "plugins/x/y.py", status: "modified", patch: "@@ -11,3 +11,3 @@\n     x = 1\n-    return\n+    raise ValueError('bad')\n     pass" },
+        { filename: "plugins/x/other.py", status: "modified", patch: "@@ -1,1 +1,2 @@\n+    return\n+    pass" },
+      ],
+    },
+  });
+  const shortRes = await run(shortKeywordFix);
+  assert.equal(shortRes.code, 0);
+  assert.deepEqual(
+    shortKeywordFix.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
 });
