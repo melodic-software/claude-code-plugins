@@ -55,7 +55,13 @@ export const projectDirOf = (env = process.env, cwd = process.cwd()) => env.CLAU
 
 export function loadConfig(configPath, { projectDir = projectDirOf() } = {}) {
   const file = resolveConfig(configPath, projectDir);
-  return parseConfig(parseConfigText(readFileSync(file, 'utf8'), `--config ${configPath}`));
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    throw new ConfigError(`cannot read --config ${configPath}: ${error.code ?? error.message}`);
+  }
+  return parseConfig(parseConfigText(text, `--config ${configPath}`));
 }
 
 /**

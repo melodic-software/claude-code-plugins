@@ -2,7 +2,7 @@
 // test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -275,6 +275,8 @@ describe('a config that cannot be loaded at first start', () => {
   const invalid = writeConfig('invalid.json', { schemaVersion: 1, environments: { alpha: { server: 'localhost', databases: ['app'], auth: reader, readOnly: true } } });
   const unparsable = join(configDir, 'unparsable.json');
   writeFileSync(unparsable, '{ "schemaVersion": 1, ');
+  const directory = join(configDir, 'directory.json');
+  mkdirSync(directory, { recursive: true });
   const calls = [
     ['describe_environments', {}],
     ['query', { sql: 'SELECT 1 AS one' }],
@@ -285,6 +287,7 @@ describe('a config that cannot be loaded at first start', () => {
   ];
   const cases = [
     ['missing', join(configDir, 'missing.json'), /missing\.json is not in force: cannot read --config/],
+    ['a directory', directory, /directory\.json is not in force: cannot read --config .*: EISDIR/],
     ['unparsable', unparsable, /unparsable\.json is not in force: cannot parse --config .* it is not valid JSON/],
     ['invalid', invalid, /invalid\.json is not in force: the config does not match config\.v1\.schema\.json: \/environments\/alpha\/readOnly: unknown property/],
   ];
