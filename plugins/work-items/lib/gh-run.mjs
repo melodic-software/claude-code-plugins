@@ -29,6 +29,12 @@ export function ghxBin(env = process.env) {
   return /[\\/]/.test(bin) && !isAbsolute(bin) ? resolve(bin) : bin;
 }
 
+/** ghxBin for the seam: Git Bash's `type -P` splits a path only at `/`, so Windows gets forward slashes. */
+export function seamGhxBin(env = process.env, platform = process.platform) {
+  const bin = ghxBin(env);
+  return platform === "win32" ? bin.replaceAll("\\", "/") : bin;
+}
+
 /** The argv prefix for one gh call: lib/gh-reads.sh by lib/gh.sh's rule, never in CI; GHX_BIN names the CLI. */
 export function ghCommand(env = process.env) {
   const bash = !env.RUNNER_TEMP && existsSync(SEAM) ? seamBash(env) : null;
@@ -44,7 +50,7 @@ export function runGh(args, { encoding = "utf8", cwd, maxBuffer = 1 << 30, env =
       encoding,
       maxBuffer,
       stdio: ["ignore", "pipe", "pipe"],
-      env: pre.length ? { ...env, GHX_TAG: env.GHX_TAG || tag, ...(env.GHX_BIN && { GHX_BIN: ghxBin(env) }) } : env,
+      env: pre.length ? { ...env, GHX_TAG: env.GHX_TAG || tag, ...(env.GHX_BIN && { GHX_BIN: seamGhxBin(env) }) } : env,
     });
   } catch (error) {
     const output = `${error.stderr ?? ""}${error.stdout ?? ""}`;
