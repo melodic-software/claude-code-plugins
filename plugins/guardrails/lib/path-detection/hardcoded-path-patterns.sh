@@ -49,7 +49,10 @@ hpp::prefilter() {
 HPP_POSIX_BOUNDARY="(^|[[:space:]\"'\`(=:]|file://)"
 
 hpp::_path_context() {
+  local nc=0
   HPP_CONTEXT=""
+  shopt -q nocasematch && nc=1
+  shopt -s nocasematch
   case "$1" in
     *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
       HPP_CONTEXT+=w
@@ -64,6 +67,7 @@ hpp::_path_context() {
     */scripts/linux/* | *-linux.*) HPP_CONTEXT+=l ;;
     *) ;;
   esac
+  ((nc)) || shopt -u nocasematch
 }
 
 hpp::_root_candidates() {
@@ -105,9 +109,7 @@ hpp::scan_text() {
     fi
   fi
 
-  local norm_file="${file_path//\\//}"
-  norm_file=$(printf '%s' "$norm_file" | LC_ALL=C tr '[:upper:]' '[:lower:]')
-  hpp::_path_context "$norm_file"
+  hpp::_path_context "${file_path//\\//}"
 
   if [[ $HPP_CONTEXT != *w* ]]; then
     match=$(printf '%s' "$content" | grep -nE "$HPP_WIN_USER_BODY" 2>/dev/null | head -3)
@@ -169,21 +171,16 @@ hpp::scan_files() {
     shift 2
   done
   ((${#ids[@]})) || return 0
-  k=0
-  while IFS= read -r -d '' norm; do
+  all=${#ids[@]}
+  for ((k = 0; k < all; k++)); do
+    norm=${norms[k]}
     while [[ "$norm" == *"$nl" ]]; do norm=${norm%"$nl"}; done
     id=${ids[k]}
-    k=$((k + 1))
     hpp::_path_context "$norm"
     [[ $HPP_CONTEXT != *w* ]] || win_ex+="$id " nwin=$((nwin + 1))
     [[ $HPP_CONTEXT != *m* ]] || mac_ex+="$id " nmac=$((nmac + 1))
     [[ $HPP_CONTEXT != *l* ]] || lin_ex+="$id " nlin=$((nlin + 1))
-  done < <(printf '%s\0' "${norms[@]}" | LC_ALL=C tr '[:upper:]' '[:lower:]')
-  all=${#ids[@]}
-  if ((k != all)); then
-    printf 'hardcoded-path-patterns: could not read the file paths to judge\n' >&2
-    return 2
-  fi
+  done
 
   {
     if ((nwin < all)); then

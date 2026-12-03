@@ -364,19 +364,22 @@ EOF
 chmod +x "$BSD_TR/tr"
 new_repo
 latin1_name=$'latin1-\351.md'
-printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/$latin1_name"
-printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/plain.md"
-git -C "$REPO" add -A
-want="1|$latin1_name:1: machine-specific path (Linux user path detected)
-plain.md:1: machine-specific path (Linux user path detected)
-$HINT"
 without_gawk_locale_warning() {
   printf '%s|%s' "${1%%|*}" "$(printf '%s\n' "${1#*|}" | grep -av '^awk:.*warning: Invalid multibyte data')"
 }
-expect "a file name that is not valid UTF-8 keeps the batch path findings" "$want" \
-  "$(without_gawk_locale_warning "$(check "$REPO")")"
-expect "a file name that is not valid UTF-8 keeps the batch path findings under a tr that stops at an invalid byte" \
-  "$want" "$(without_gawk_locale_warning "$(PATH="$BSD_TR:$PATH" check "$REPO")")"
+if printf 'see %s here\n' "$FAKE_LINUX" 2>/dev/null >"$REPO/$latin1_name"; then
+  printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/plain.md"
+  git -C "$REPO" add -A
+  want="1|$latin1_name:1: machine-specific path (Linux user path detected)
+plain.md:1: machine-specific path (Linux user path detected)
+$HINT"
+  expect "a file name that is not valid UTF-8 keeps the batch path findings" "$want" \
+    "$(without_gawk_locale_warning "$(check "$REPO")")"
+  expect "a file name that is not valid UTF-8 keeps the batch path findings under a tr that stops at an invalid byte" \
+    "$want" "$(without_gawk_locale_warning "$(PATH="$BSD_TR:$PATH" check "$REPO")")"
+else
+  echo "skip: this file system refuses a name that is not valid UTF-8"
+fi
 
 # shellcheck disable=SC2016 # $1, $2 and $? expand in the inner shell
 expect "the batch path scan reports an error, not a clean result, when its file directory is missing" 2 \
