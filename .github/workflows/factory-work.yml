@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       issue-number:
-        description: Optional explicit issue number; blank allocates next eligible WIP slot.
+        description: Optional explicit issue number; blank allocates next eligible WIP slot. Repo-wide concurrency queues at most one waiting dispatch (a newer one cancels it).
         required: false
         type: string
         default: ''
