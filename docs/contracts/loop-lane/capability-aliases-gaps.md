@@ -1,26 +1,10 @@
-# Alias binding and rate-limit windows: gaps
+# Alias binding: excluded models and known gaps
 
-  *Note, 2026-11-09:* from Claude Code v2.1.321, `best` resolves to the same model as `opus`, so
-  a frontier launch on `best` runs Opus. The binding stays `best` by owner decision (2026-11-09): lane dispatch already
-  names `opus` while the Fable rung waits on the owner, so nothing a lane runs changes. Binding the
-  frontier tier to `fable` is part of that same pending decision. Pointer:
-  [Model aliases](https://code.claude.com/docs/en/model-config#model-aliases). As of: 2026-11-09.
-  Recheck trigger: that table changing what `best` resolves to.
-
-- **strong binds `opus`.** We bind the strong tier to `opus` because the models overview names the
-  model it resolves to as the general starting point; raw capability order (Fable above Opus) does
-  not decide the binding alone.
-- **fast binds `sonnet`.** We bind the fast tier to `sonnet` for mechanical items whose output an
-  objective check decides, where its speed and cost against the tiers above (see the models
-  overview) pay. The tier has nothing to do with Claude Code's fast mode, a separate speed setting
-  on the models its page lists. Pointer:
-  [Speed up responses with fast mode](https://code.claude.com/docs/en/fast-mode) (the supported
-  models sit in the page's opening).
 - **`haiku` is admissible nowhere in these lanes today, and no tier binds it.** Four grounds, each
   our reading of the source it points at; the release figures behind them are in
   [docs/upstream/haiku-5-5-launch.md](../../upstream/haiku-5-5-launch.md):
   1. **Reviewer floor.** Lanes need a reviewer at least as capable as the executor it checks (the
-     fixed rules above; see
+     fixed rules in [capability-tiers.md](capability-tiers.md); see
      [advisor tool: model compatibility](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool#model-compatibility)).
      The launch benchmarks place Haiku 5.5 well below the models the strong and fast tiers bind, so
      a Haiku reviewer fails the floor against every tier's executor.
@@ -43,3 +27,22 @@
 
 **Known gaps carried with the binding.** No lane detects either of these today, so each is recorded
 here rather than left as an unstated assumption:
+
+- **Classifier fallback, on every tier.** A lane's tier can drop mid-run, or a cycle can stop on
+  a refusal, with nothing in the lane noticing. Security work trips the classifiers most often,
+  and frontier is the tier all security-surface work routes to, but the strong and fast tiers
+  carry the same gap.
+- **Pointer:** for the fallback targets, the categories without one, and the provider setup, see
+  [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback)
+  and
+  [Security research and biology workloads](https://code.claude.com/docs/en/model-config#security-research-and-biology-workloads).
+- **Usage-credit consent, by launch shape.** We treat only a CI lane (`claude-code-action` or
+  `claude -p`) as able to spend usage credits on Fable unasked. A local lane launches with
+  `claude --bg` (`lane-launcher.sh`), so we treat a usage-credit stop there as a turn that ended
+  with nothing spent, and check a stalled Fable local lane for one first; no lane detects it.
+  Whether `--permission-prompts none` changes this for a `--bg` lane is UNVERIFIED.
+- **Pointer:** when judging whether a lane can bill usage credits unasked, fetch
+  [Fable and usage credits](https://code.claude.com/docs/en/model-config#fable-and-usage-credits)
+  live.
+- **Recheck trigger:** that section changes which session shapes hold or skip the consent prompt,
+  or a lane changes its launch shape.

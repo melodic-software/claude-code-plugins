@@ -37,7 +37,8 @@ gh issue edit <n> -R "$R" --add-label "$L"
 gh issue comment <n> -R "$R" --body "Parked by operator: <reason>."
 ```
 
-When an `attend-queue` session writes this comment, or the hold comment below, on the operator's
+When an `attend-queue` session writes this comment, or the hold comment in
+[operator-steering-confirm.md](operator-steering-confirm.md), on the operator's
 behalf, it opens with the
 [AI disclaimer](../../../plugins/work-items/reference/ai-disclaimer.md) when that file's setting
 resolves `true`; the operator's own words need none.

@@ -2,7 +2,17 @@
 
 Owner contract for shared concerns across loop lanes (`work-loop`, `attend-queue`, `babysit-loop`).
 Each mechanic stays in its owning plugin or sibling convention; this hub routes to focused `<5 KB`
-spokes.
+spokes. A sibling-plugin file import is a defect
+([`plugin-philosophy.md`](../../plugin-philosophy.md#design-boundary)), and a cross-plugin convention
+lands in an owner doc before the second plugin adopts it
+([convention registry](../../plugin-philosophy.md#convention-registry)).
+
+**Pointer-not-copy.** Each mechanic in the linked spokes is owned by a plugin or a sibling
+convention; this doc fixes the *contract* every lane holds to and points at the owner for the
+*mechanism*. It never restates a mechanics block. The `autonomy` plugin remains the governing-policy
+pointer (the guardrail matrix), and the loop lanes are the interim executor for the not-yet-built
+autonomy runner ([`runner.md`](../../../plugins/autonomy/reference/runner.md)); this convention is
+the loop-layer contract that operates within that policy.
 
 ## Shared factory glossary
 
@@ -35,7 +45,7 @@ sections:
 
 ### The owner's standing direction
 
-[standing direction](escalation-owner-direction.md)
+[standing direction](escalation-owner-direction.md#the-owners-standing-direction)
 
 ### Cross-lane PR hold
 
@@ -55,7 +65,7 @@ sections:
 
 ### Alias binding
 
-[aliases](capability-aliases-tiers.md), [gaps](capability-aliases-gaps.md), [windows](capability-aliases-windows.md)
+[tiers](capability-aliases-tiers.md), [exclusions & gaps](capability-aliases-gaps.md), [independence & runtime](capability-aliases-windows.md)
 
 ### Rate-limit windows
 
@@ -79,11 +89,11 @@ sections:
 
 ### 7. Operator steering through GitHub state
 
-[actions](operator-steering-actions.md)
+[actions](operator-steering-actions.md), [holds & controls](operator-steering-confirm.md)
 
 ### Confirm then record
 
-[confirm-then-record](operator-steering-confirm.md)
+[confirm-then-record](operator-steering-confirm.md#confirm-then-record)
 
 ### 8. Scheduled reader
 
@@ -95,7 +105,7 @@ sections:
 
 ### Versioning
 
-[versioning](designing-a-pipeline.md)
+[versioning](designing-a-pipeline.md#versioning)
 
 ### Output and posting contracts
 

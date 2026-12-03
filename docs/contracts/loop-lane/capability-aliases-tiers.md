@@ -1,7 +1,7 @@
-# Alias binding and rate-limit windows: tiers
+# Alias binding: tier bindings
 
-The tier table above binds each tier to an alias, never to a model version, so a release that
-moves an alias needs no edit here. Which model an alias resolves to, on each provider, is read live
+The tier table in [capability-tiers.md](capability-tiers.md) binds each tier to an alias, never to a model version, so a release that
+moves an alias needs no edit in this convention. Which model an alias resolves to, on each provider, is read live
 from the model page whenever it matters, and never restated in this convention.
 
 - **Pointer:** for what each alias resolves to on each provider, see
@@ -27,3 +27,19 @@ The reasons behind each binding:
   `reference/pre-escalation-dispatch.md`) does not take `opus`, because `opus` is also the strong
   tier's alias and adds no capability over the review-work model that reference rules out; while
   the Fable rung is off, that run escalates instead of dispatching.
+
+  *Note, 2026-11-09:* from Claude Code v2.1.321, `best` resolves to the same model as `opus`, so
+  a frontier launch on `best` runs Opus. The binding stays `best` by owner decision (2026-11-09): lane dispatch already
+  names `opus` while the Fable rung waits on the owner, so nothing a lane runs changes. Binding the
+  frontier tier to `fable` is part of that same pending decision. Pointer:
+  [Model aliases](https://code.claude.com/docs/en/model-config#model-aliases). As of: 2026-11-09.
+  Recheck trigger: that table changing what `best` resolves to.
+- **strong binds `opus`.** We bind the strong tier to `opus` because the models overview names the
+  model it resolves to as the general starting point; raw capability order (Fable above Opus) does
+  not decide the binding alone.
+- **fast binds `sonnet`.** We bind the fast tier to `sonnet` for mechanical items whose output an
+  objective check decides, where its speed and cost against the tiers above (see the models
+  overview) pay. The tier has nothing to do with Claude Code's fast mode, a separate speed setting
+  on the models its page lists. Pointer:
+  [Speed up responses with fast mode](https://code.claude.com/docs/en/fast-mode) (the supported
+  models sit in the page's opening).

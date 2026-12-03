@@ -17,7 +17,8 @@ App installed on that repository only: a machine user is a `User` and would pass
   file that does not parse as YAML is a refusal. A not-found answer means no file only when the
   repository's contents root at the same ref reads 200, the merge gate's own rule (`_file_at`);
   otherwise the file may exist but be hidden from the token, and that is a refusal too. A readable
-  file that names no `merge.agent-identity`, or no file, skips the gate (the residual below).
+  file that names no `merge.agent-identity`, or no file, skips the gate (the
+  [No identity configured](topology-write-identity-residuals.md) residual).
   Running it every cycle catches a lane that was already running when the identity was
   configured, or whose credential changed mid-run.
 - **The rule** is the merge gate's: `resolve_identity` and `credential_refusal` in
@@ -25,7 +26,8 @@ App installed on that repository only: a machine user is a `User` and would pass
   acting login (GraphQL `viewer { login }`) and the session's account listing
   (`gh auth status --json hosts`). The babysit lane runs both through `babysit-postmerge.sh
   --preflight`; the worker lane, in another plugin, makes the same reads and applies the same
-  rule. Both lanes then run `lane-push.sh --login <identity> --check` (below) from the checkout
+  rule. Both lanes then run
+  [`lane-push.sh`](topology-write-identity-checks.md) `--login <identity> --check` from the checkout
   they push from; a babysit lane launched from a neutral directory has no checkout at cycle start
   and skips it, since each push's `lane-push.sh` runs every refusal before pushing. Each of these
   refuses (the preflight prints the code shown):
@@ -42,3 +44,7 @@ App installed on that repository only: a machine user is a `User` and would pass
     login other than the identity.
   - `credentials:unknown-account-listed`: an inactive entry has no login.
   - `credentials:identity-not-active`: there is not exactly one active `github.com` entry.
+
+- **Refusal behavior.** Any refusal means the lane writes nothing that cycle, telemetry and
+  escalations included: it reports the reason in its own session output and stops. Whether
+  `viewer` returns the App's login on an installation token is unprobed until the identity exists.

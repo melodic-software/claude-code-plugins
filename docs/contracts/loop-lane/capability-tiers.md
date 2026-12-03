@@ -3,7 +3,7 @@
 Model selection is expressed as **capability tiers defined by order, never by family name**.
 Capability does not track family across generations (a current mid-tier model can equal a prior
 top-tier one), so a tier named for a family goes wrong without anyone editing it. Three ordered tiers, each bound to a
-Claude Code alias (see "Alias binding" below):
+Claude Code alias (see [capability-aliases-tiers.md](capability-aliases-tiers.md)):
 
 | Tier | Role | Alias |
 |---|---|---|

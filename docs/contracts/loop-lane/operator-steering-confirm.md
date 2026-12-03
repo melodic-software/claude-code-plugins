@@ -17,7 +17,7 @@ gh pr comment <n> -R "$R" --body "Held by operator: <reason>.
 `babysit-loop` respects the label at every tier and rung; only `--strip-do-not-merge` typed into
 that lane's own invocation overrides it. Remove the label to release the PR; an eval hold is
 released by its record or by a compare run that recorded it cannot start
-([Cross-lane PR hold](escalation-pr-hold-rules.md)).
+([Cross-lane PR hold notes](escalation-pr-hold-notes.md)).
 
 **Run a PR's plugin evals.** The `eval: run` label runs
 [`pr-run-plugin-evals.yml`](../../../.github/workflows/pr-run-plugin-evals.yml) on a
@@ -46,8 +46,8 @@ item is human-gated or escalated and no PR is in flight.
 
 ## Confirm-then-record
 
-This repository's confirm-then-record pattern for a lane's external write is two rules already
-stated above, with no state word beyond the one the telemetry read-back reports:
+This repository's confirm-then-record pattern for a lane's external write is two cross-lane rules from
+this convention, with no state word beyond the one the telemetry read-back reports:
 
 - **`UNREPORTED` is the state for a write that cannot be proven.** A branch that ends without a
   verified body reports `UNREPORTED` and does nothing that assumes the write landed ([invariants-telemetry-comment.md](invariants-telemetry-comment.md)).

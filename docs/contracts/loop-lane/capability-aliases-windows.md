@@ -1,26 +1,7 @@
-# Alias binding and rate-limit windows: windows
-
-- **Classifier fallback, on every tier.** A lane's tier can drop mid-run, or a cycle can stop on
-  a refusal, with nothing in the lane noticing. Security work trips the classifiers most often,
-  and frontier is the tier all security-surface work routes to, but the strong and fast tiers
-  carry the same gap.
-- **Pointer:** for the fallback targets, the categories without one, and the provider setup, see
-  [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback)
-  and
-  [Security research and biology workloads](https://code.claude.com/docs/en/model-config#security-research-and-biology-workloads).
-- **Usage-credit consent, by launch shape.** We treat only a CI lane (`claude-code-action` or
-  `claude -p`) as able to spend usage credits on Fable unasked. A local lane launches with
-  `claude --bg` (`lane-launcher.sh`), so we treat a usage-credit stop there as a turn that ended
-  with nothing spent, and check a stalled Fable local lane for one first; no lane detects it.
-  Whether `--permission-prompts none` changes this for a `--bg` lane is UNVERIFIED.
-- **Pointer:** when judging whether a lane can bill usage credits unasked, fetch
-  [Fable and usage credits](https://code.claude.com/docs/en/model-config#fable-and-usage-credits)
-  live.
-- **Recheck trigger:** that section changes which session shapes hold or skip the consent prompt,
-  or a lane changes its launch shape.
+# Alias binding: independence and runtime resolution
 
 **Independence, where a dispatch stands in for human ratification.** The one dispatch that resolves
-a blocker in place of a human decision, the explicit-`autopilot` merge-authority exception (above),
+a blocker in place of a human decision, the explicit-`autopilot` merge-authority exception ([topology-autonomy-ladder-exceptions.md](topology-autonomy-ladder-exceptions.md)),
 additionally requires the frontier-tier subagent to be a **fresh context sharing no conversation
 history with whatever produced or previously reviewed the PR**: not a continuation of the PR-authoring
 session, and not the same subagent instance that already replied on the thread being resolved. A
@@ -53,10 +34,3 @@ session lacks. No lane hard-codes a model ID (Pointer: for alias semantics, see
 The binding is built from a live official-docs read at authoring time, never from recall. Any new
 model on Claude Code's model page re-reads the reasons under "Alias binding"; a binding that
 changes is recorded in this convention's [`CHANGELOG.md`](CHANGELOG.md).
-
-## Rate-limit windows
-
-The lanes model subscription (Pro/Max) usage as two limits, one over the last five hours and one
-over the week, and
-act only on the operable pause floor in [rate-limits-binding-contract.md](rate-limits-binding-contract.md); the cap's scoping and
-limits are not restated here.

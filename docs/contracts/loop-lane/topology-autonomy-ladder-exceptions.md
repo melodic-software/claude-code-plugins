@@ -1,6 +1,7 @@
 # Autonomy ladder (merge authority): exceptions
 
-**A safer argument still wins.** The exception lifts only the *raise* restriction, and the raise is
+**A safer argument still wins.** The paired-argument exception
+([policy](topology-autonomy-ladder-policy.md)) lifts only the *raise* restriction, and the raise is
 mutually exclusive with a safer cap by grammar: every merge-dimension argument value other than
 `c3-this-run` only ever selects a lower rung, so an invocation naming `autopilot` and an explicit
 `human-only` merge rung merges nothing. The resolution order is tracked rung, then the paired
@@ -35,10 +36,12 @@ the verdict on the new head before any merge, so no head merges that the partiti
 Every PR this exception reaches that is blocked on a **machine-escalated** `needs-human` item, a
 contradictory or security-relevant **machine-authored** review thread, or an open finding gets a
 **fresh frontier-tier subagent** dispatched to resolve the blocker, sharing no context with
-whatever produced the PR ([capability-aliases-tiers.md](capability-aliases-tiers.md)), and holding the PR's own worker lease for the duration, before the
+whatever produced the PR ([capability-aliases-windows.md](capability-aliases-windows.md)), and holding the PR's own worker lease for the duration, before the
 deterministic merge gate runs; the gate itself is never bypassed or weakened by this exception, only
 the human-ratification step ahead of it is replaced by an independent agent's resolution for this
-single run. The tier is resolved through [capability-aliases-tiers.md](capability-aliases-tiers.md), never a family alias fixed in
+single run. The tier is resolved through [capability-tiers.md](capability-tiers.md),
+[capability-aliases-tiers.md](capability-aliases-tiers.md), and
+[capability-aliases-windows.md](capability-aliases-windows.md), never a family alias fixed in
 a lane.
 
 **What the dispatch never reaches.** Human blocking feedback, whether a `CHANGES_REQUESTED` review,

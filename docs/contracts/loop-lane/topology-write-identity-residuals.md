@@ -11,7 +11,8 @@
   included), the branch is checked out in no worktree and no `--dir` names one, or `--pr` names a
   fork head without `--dir` (a fork head's name can match a local branch of the base repository).
   With `--pr`, `lane-push.sh` reads the destination from the pull request, never a remote. It detects a lane by
-  the acting gh login: a GitHub App `<slug>[bot]` login, which the identity contract above
+  the acting gh login: a GitHub App `<slug>[bot]` login, which
+  [the launch identity contract](topology-write-identity-launch.md)
   requires of a lane and an operator never holds. No launcher sets a lane marker, so a lane
   running on an operator token keeps the operator path (the "No identity configured" residual).
   Residuals, each named:

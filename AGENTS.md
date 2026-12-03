@@ -20,7 +20,7 @@ for any reason, a measured regression included, applies it at once and removes i
 ends: a hold kept only in a session, handoff or message does not stop another session's merge.
 Only labels hold a PR: `CI Status` and the merge gates read them, and no wording in a PR body or
 comment holds a merge. To open a PR held, pass `gh pr create --label do-not-merge`. The hold
-convention is in `docs/contracts/loop-lane/README.md`.
+convention is in `docs/contracts/loop-lane/escalation-pr-hold-rules.md`.
 
 A small unrelated review fix in the same plugin as the PR goes into the PR (shared changelog
 fragment), by the scope test in `plugins/source-control/reference/review-discipline.md`.

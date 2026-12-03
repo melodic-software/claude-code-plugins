@@ -15,7 +15,10 @@ escalation the tracker item already holds:
  "summary":"<the marker comment's one-line question>","written_at":"<UTC ISO-8601>"}
 ```
 
-`kind` mirrors the marker comment's `kind` token. The write is a signal. No lane reads
+`kind` mirrors the marker comment's `kind` token. The `summary` restates the marker comment's one-line
+question, text the lane already published on the tracker, so the record itself adds no new secret
+surface. The payload the hook sends is larger than the record; see the egress note in
+[escalation-notifications-hook.md](escalation-notifications-hook.md). The write is a signal. No lane reads
 the record back, and the tracker item stays the escalation of record.
 
 **Ignoring the record directory is the lane's own preflight, not a consumer obligation.** Because
@@ -34,7 +37,7 @@ form and is carried to every clone. The preflight then finds the path already ig
 Three rules make the signal deterministic:
 
 - **Write tool, never a shell redirect.** Only a `Write` tool call emits the `PostToolUse` event
-  the hook below keys on; a shell redirect writes the same bytes but emits only a `Bash` tool
+  [the notification hook](escalation-notifications-hook.md) keys on; a shell redirect writes the same bytes but emits only a `Bash` tool
   event, which the hook's `Write` matcher never sees.
 - **One record per newly filed escalation.** What suppresses a duplicate is the read the lane
   already performs before escalating: an item that already carries its marker for this kind, such as
@@ -51,13 +54,3 @@ Three rules make the signal deterministic:
   later cycle, so the out-of-band notification for that escalation is lost permanently. Ordering is
   what makes the notification fail loud rather than silent; no reconciliation pass is needed, and none
   would be reliable, since a compensating write can stop in exactly the same window.
-
-**Background-job launch mode.** The tracker marker comment is the escalation of record whether or
-not the record file was written. A loop lane must not call `EnterWorktree` (the terminal would end
-the long-lived orchestrator session). Launch a background lane from inside an isolated linked git
-worktree to keep the record Write; a background launch from a checkout that is not a linked
-worktree may have the Write refused or landed in an auto-created worktree. Which launch conditions
-let the record file be written is a harness behavior this convention does not verify. The
-work-loop skill's "Background-job launch mode" paragraph in
-[`SKILL.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/work-items/skills/work-loop/SKILL.md)
-owns that text and its verification record.

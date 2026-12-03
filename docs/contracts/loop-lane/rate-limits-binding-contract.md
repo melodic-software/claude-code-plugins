@@ -5,7 +5,7 @@ read a sibling plugin's files or this repo's `docs/` at runtime, so each consumi
 **inlines the operable floor**, the fixed snapshot-file path, the pause threshold, the staleness rule,
 and drain-then-pause, and cites the guard's reader contract for provenance only. This section names
 those four items and deliberately restates none of their values: a number written here would be
-one more copy, outside the block the check below compares.
+one more copy, outside the block the named check in this spoke compares.
 That reader contract is
 [`plugins/rate-limits/reference/reader-contract.md`](../../../plugins/rate-limits/reference/reader-contract.md),
 shipped with the `rate-limits` plugin. This convention records the inline-floor rule so the
@@ -34,7 +34,7 @@ quality ([#7118](https://github.com/melodic-software/claude-code-plugins/issues/
 [claude-code-account-rotation](https://github.com/melodic-software/claude-code-account-rotation)
 tool switches only on a human click, and its README lists running the loop lanes while rotating as
 outside its first version: a lane whose operator switches accounts relies on the floor's
-**Account switch** bullet and the known gaps below.
+**Account switch** bullet and the known gaps in [rate-limits-binding-gaps.md](rate-limits-binding-gaps.md).
 
 **A named check enforces the rule.** `scripts/check-loop-lane-floor-drift.sh` extracts the floor
 block from the reader contract and compares it against an explicit registry of every surface that

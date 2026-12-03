@@ -14,7 +14,7 @@ real-time deadline. A hold that lands after the merge is not a hold.
   same check: its merge-group run's `ci-status` re-reads the label and fails, and the queue removes
   the PR. A label that lands after that run's `ci-status` passed does not stop the merge, so on a
   queued PR also dequeue it (the `dequeuePullRequest` command under **Hold a PR** in
-  [operator steering](operator-steering-actions.md)). A PR **comment is advisory**: an escalation
+  [operator steering holds & confirm](operator-steering-confirm.md)). A PR **comment is advisory**: an escalation
   comment on the PR obliges nothing until the label is on.
 
 - **Hold first, explain second.** The moment a lane decides a PR must not merge, it applies

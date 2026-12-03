@@ -29,8 +29,9 @@ Every shared cross-lane concern (topology, the autonomy merge ladder, the escala
 capability tiers, stop shapes, telemetry and durable loop state, the no-progress detector's counter
 semantics, the headless-config floor, the subagent discipline preamble) is owned by the loop-lane convention,
 [`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
-(index of `<5 KB` spokes: `topology-autonomy-ladder-policy.md`, `capability-aliases-tiers.md`, `invariants-cycle-budget.md`),
-and held here **by citation**; "per the convention" means that file and its listed spokes.
+(the hub and every linked `<5 KB` spoke, such as `topology-autonomy-ladder-policy.md`,
+`capability-tiers.md`, `capability-aliases-windows.md`, `invariants-cycle-budget.md`),
+and held here **by citation**; "per the convention" means that README hub and every spoke it links.
 Three of its rules bite hardest here and are never re-derived locally: the C5 untrusted-provenance
 hold bounds every rung including the explicit-`autopilot` exception, capability tiers resolve by model alias and never
 a hard-coded model ID, and a cycle-budget hit restarts the session rather than ending the loop

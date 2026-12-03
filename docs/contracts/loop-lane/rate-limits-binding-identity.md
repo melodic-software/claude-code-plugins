@@ -1,6 +1,7 @@
-# Rate-limits binding: identity
+# Rate-limits binding: drift checks and account identity
 
-**What that pair guarantees, stated exactly.** Every tracked file carrying the floor is either a
+**What the [registry-and-scan pair](rate-limits-binding-contract.md) guarantees, stated exactly.**
+Every tracked file carrying the floor is either a
 registered consumer, compared on every run, or a member of the check's own `DATA_CARRIERS` list,
 which is what a file holding the marker as test data or illustration goes on. Both lists live in the
 check, both are printed on every run including `--check`, and both fail on an entry that has gone

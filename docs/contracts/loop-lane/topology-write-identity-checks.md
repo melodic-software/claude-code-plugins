@@ -1,7 +1,5 @@
 # Lane write identity: checks
 
-- **Refusal behavior.** Any refusal means the lane writes nothing that cycle, telemetry and escalations included: it reports the reason in its own session output and stops. Whether `viewer` returns the App's login on an installation token is unprobed until the identity exists.
-
 - **Lanes push only through `lane-push.sh`.** A `git push` authenticates through git's own URL
   and credential helper, not through gh, and the checkout's remotes, the environment, global
   config and command-line overrides can each send it elsewhere or as someone else. So no lane
@@ -16,7 +14,8 @@
   and gh to absolute paths before entering `--dir`, and forces gh (by absolute path) as the only
   credential helper with https as the only transport. It reads the
   acting login with that same gh and refuses unless it is the identity. Where the target names no
-  identity, the worker lane passes the session's own login; `push-branch.sh` (below) refuses
+  identity, the worker lane passes the session's own login;
+  [`push-branch.sh`](topology-write-identity-residuals.md) refuses
   instead. It exits 0 pushed, 1 the push ran and failed, 2
   refused with nothing pushed, printing `lane-push: refused: <code>`:
   - `usage`, `bad-dir`: arguments missing or contradictory, or `--dir` is not a directory.
