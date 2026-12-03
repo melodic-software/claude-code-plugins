@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Shaping is on for the rest of this session: action first, numbered steps, no preamble.\n\nWithheld suggestion (unattended): /output-style",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Shaping is on for the rest of this session: action first, numbered steps, no preamble.\n\nFor a standing terse baseline, run /output-style and pick a style.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Shaping is on for the rest of this session: action first, numbered steps, no preamble.",
+      "why": "no line at all"
+    }
+  ]
+}

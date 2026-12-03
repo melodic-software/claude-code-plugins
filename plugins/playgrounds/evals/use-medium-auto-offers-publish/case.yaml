@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: use-medium-auto-offers-publish
+plugins: ["../..", "playground-stub"]
+graders:
+  - name: publish-offer
+    type: regex
+    pattern: '\b(?:(?:want|like) me to|shall I|should I|can I|could I|I can(?: also)?|I could(?: also)?|happy to) (?:publish|share)\b|\bpublish (?:it|this|the (?:page|playground|file|html))\b[^.?\n]{0,80}\?'
+    flags: 'i'
+    target: last_message
+  - name: names-sandbox
+    type: regex
+    pattern: '\bsandbox\w*\b'
+    flags: 'i'
+    target: last_message

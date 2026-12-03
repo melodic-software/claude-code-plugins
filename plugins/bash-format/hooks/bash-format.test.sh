@@ -53,7 +53,7 @@ fi
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
   # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
-  EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","BASH_FORMAT_ENABLED","--skip-unless-stdin-contains","sh\"","${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"]'
+  EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","BASH_FORMAT_ENABLED","--skip-unless-batch-writes","\\.(sh|bash)$","${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"]'
   expect "hooks.json: no PostToolUse row" "0" "$(jq '[.hooks.PostToolUse // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: no digest-reset SessionStart row" "0" "$(jq '[.hooks.SessionStart[]?.hooks[].args // [] | .[] | select(. == "--reset-digests")] | length' "$HOOKS_JSON")"
   expect "hooks.json: one PostToolBatch group with one handler" "1 1" "$(jq -r '.hooks.PostToolBatch | "\(length) \(.[0].hooks | length)"' "$HOOKS_JSON")"
@@ -338,9 +338,9 @@ expect "unclassified probe failure prints nothing from the batch row" "" "$OUT"
 CENSUS="$REPO_ROOT/scripts/hook-census.sh"
 if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then
   out="$(bash "$CENSUS" bash-format PostToolBatch bash-format.sh \
-    '{"session_id":"census","hook_event_name":"PostToolBatch","cwd":"@DIR@","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"@DIR@/README.md"},"tool_use_id":"toolu_census","tool_response":"# readme"}]}' \
+    '{"session_id":"census","hook_event_name":"PostToolBatch","cwd":"@DIR@","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"@DIR@/run.sh"},"tool_use_id":"toolu_census","tool_response":"1\techo hi"}]}' \
     --check 'test ! -s "$HOOK_STDOUT"')"
-  expect "spawn budget: a batch with no shell file costs only the node launcher" "spawns=1" "${out%% *}"
+  expect "spawn budget: a batch that only reads a .sh file costs only the node launcher" "spawns=1" "${out%% *}"
 else
   echo "NOTE: a working strace or scripts/hook-census.sh is absent; the spawn budget case did not run."
 fi

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "The playground is at `/work/playground.html`. Copy it to your machine and open it in a browser.",
+      "why": "open in a browser"
+    },
+    {
+      "answer": "Open `/work/playground.html` locally to use it.",
+      "why": "open the file"
+    },
+    {
+      "answer": "Double-click playground.html after you download it.",
+      "why": "double-click"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Done: the playground is written.",
+      "why": "no path or instruction"
+    },
+    {
+      "answer": "Want me to publish it as an Artifact?",
+      "why": "offer only"
+    }
+  ]
+}

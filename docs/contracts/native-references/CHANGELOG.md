@@ -6,6 +6,11 @@ major change; additive guidance is minor; clarification is a patch. The doc ship
 unnumbered, which this file reads as **1.0**; the entry below is the first recorded change and lands
 the changelog the README said would arrive with it.
 
+## [4.0.1] - 2026-12-02
+
+Clarification: `off` shows nothing, not even a note that a suggestion was skipped or why. A
+post-merge eval of writing:be-concise found runs that withheld the offer but said so.
+
 ## [4.0.0] - 2026-12-02
 
 Major: an enforceability verdict changes. Every plugin carrying a suggest sentence now declares

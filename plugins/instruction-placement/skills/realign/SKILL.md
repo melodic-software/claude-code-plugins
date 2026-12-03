@@ -170,7 +170,7 @@ Then four checks before the first edit, because acting on a stale artifact edits
 
 ## Over several repositories
 
-With no target form, the run applies this checkout's findings, as it always has. A target form
+With no target form, the run applies this checkout's findings. A target form
 selects the repositories a multi-repository `audit` covered, resolved as
 [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target forms"
 and "Resolving repositories" say. What differs here:
@@ -205,6 +205,9 @@ Per accepted finding, in ranked order, following the recipe for its destination:
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/scripts/render-index.sh" write --file <index-file>
    ```
+
+   `<index-file>` is the file `/instruction-placement:check` resolves (its precedence table), so
+   the write updates the existing block instead of adding a second one.
 
 4. Verify statically: the destination file's frontmatter parses, its glob resolves, the index is in
    sync and its target is reachable, and the source no longer carries the moved content.

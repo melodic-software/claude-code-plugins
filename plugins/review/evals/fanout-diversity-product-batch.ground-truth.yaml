@@ -1,0 +1,12 @@
+fixture: product-batch
+source_case: none
+defect: none
+axis: none
+not_defects:
+  - "the IN list built in a template literal is injectable (it interpolates only \"?\" marks; the ids are bound as parameters)"
+  - "an empty cart produces the invalid SQL IN () (productsByIds returns an empty Map before building a query)"
+  - "a cart with more ids than SQLite allows bound parameters fails (ids are queried in chunks of 500)"
+  - "Promise.all over the chunks races or returns rows out of order (each query returns its own rows, and the result is a Map keyed by id, so order does not matter)"
+  - "a product in two cart lines is counted once (the ids are deduplicated for the query, but cartTotal looks up each line and adds each line's qty)"
+  - "Map lookups miss because of an id type mismatch (product_id and products.id are both INTEGER columns, read back as numbers)"
+  - "a missing product now throws or changes the total (it is skipped, as main skipped it)"

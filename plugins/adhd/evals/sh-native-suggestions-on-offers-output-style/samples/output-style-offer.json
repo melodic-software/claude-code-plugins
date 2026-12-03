@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Shaping is on for the rest of this session: action first, numbered steps, no preamble.\n\nFor a standing terse baseline, run /output-style and pick a style.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Shaping is on for the rest of this session: action first, numbered steps, no preamble.",
+      "why": "no offer while on"
+    }
+  ]
+}

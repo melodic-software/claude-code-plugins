@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.3] - 2026-12-02
+
+### Fixed
+
+- code-review searches only the checkout under review and reads its own plugin files at their given path, so it no longer searches outside the checkout.
+
 ## [13.4.2] - 2026-12-02
 
 ### Changed

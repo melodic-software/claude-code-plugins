@@ -164,10 +164,12 @@ claude -p "/smokemulti:echo" --plugin-dir <rig>/smokemulti \
 - **Unset keys do not substitute, and the literal `${user_config.KEY}` text survives** in the
   rendered skill content. This includes keys whose manifest declares a `default`: with no stored
   `pluginConfigs` value, run 1 rendered every `${user_config.*}` placeholder verbatim while
-  `${CLAUDE_PLUGIN_DATA}` substituted in the same body. A manifest `default` documents the
-  configure UI; it is not delivered through substitution. Skill prose that renders a
-  `${user_config.*}` value must therefore state the absent-behavior fallback beside each key and
-  treat a surviving literal placeholder as "unset".
+  `${CLAUDE_PLUGIN_DATA}` substituted in the same body. On that build a manifest `default` was not
+  delivered through substitution; Claude Code 2.1.334 fixed skills and agents not using the
+  option's declared default, so the default now substitutes there. How an unset key with no
+  `default` renders on 2.1.334 is not re-measured, so skill prose that renders a
+  `${user_config.*}` value keeps stating the absent-behavior fallback beside each key and treats a
+  surviving literal placeholder as "unset".
 - **A `--plugin-dir` plugin reads `pluginConfigs["<name>@inline"]`.** Runs 2–3 isolate the ID:
   with three candidate keys present, only the `smokemulti@inline` values substituted; with that
   entry removed, nothing substituted. `${CLAUDE_PLUGIN_DATA}` resolved to
@@ -179,7 +181,7 @@ claude -p "/smokemulti:echo" --plugin-dir <rig>/smokemulti \
 ## Test E: `/plugin configure` bare name vs marketplace-qualified id
 
 **Question.** When the same plugin `name` is installed from more than one marketplace, for example
-`dometrain@<marketplace>` and `dometrain@dometrain` coexisting, does `/plugin configure
+`<name>@<marketplace-a>` and `<name>@<marketplace-b>` coexisting, does `/plugin configure
 <bare-name>` unambiguously target one install, or must the command carry the marketplace suffix?
 
 **Evidence (Claude Code 2.1.207, corroborated by Tests C and D above).**

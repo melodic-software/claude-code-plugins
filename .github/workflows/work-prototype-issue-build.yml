@@ -160,7 +160,7 @@ jobs:
 
       - name: Download the context
         if: steps.models.outcome == 'success'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ inputs.context-artifact-id }}
           path: ${{ runner.temp }}/prototype-context
@@ -467,7 +467,7 @@ jobs:
 
       - name: Download the context
         if: steps.models.outcome == 'success'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ inputs.context-artifact-id }}
           path: ${{ runner.temp }}/prototype-context
@@ -736,7 +736,7 @@ jobs:
 
       - name: Download the context
         if: steps.models.outcome == 'success'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ inputs.context-artifact-id }}
           path: ${{ runner.temp }}/prototype-context

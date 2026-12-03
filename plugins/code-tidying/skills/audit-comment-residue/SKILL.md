@@ -23,7 +23,7 @@ A target form from [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../ref
 "Target forms" (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in
 words) goes through with the rest of the arguments, so the audit runs once per repository as
 `/code-tidying:remove-comments` "Over several repositories" says. With no target form, the audit
-covers this checkout, as it always has.
+covers this checkout.
 
 ## Next
 

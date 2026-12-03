@@ -181,7 +181,7 @@ const notDoneList = (value) =>
     .map((item) =>
       typeof item === "string"
         ? { what: item, required: false }
-        : item?.required === true
+        : item?.required === true && item.left_to_ci !== true
           ? { what: typeof item.what === "string" ? item.what : "A required check the run did not name.", required: true }
           : typeof item?.what === "string"
             ? { what: item.what, required: false }

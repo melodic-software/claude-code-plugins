@@ -19,6 +19,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { parse } from "yaml";
 
 import { commitMessage, loadRules, rowFor, select as selectPatch } from "../../scripts/apply-patch/apply-patch.mjs";
+import { laneFamily } from "../check-kill-switch/lane-family.mjs";
 import { retryFetch } from "../../scripts/lib/retry-fetch.mjs";
 import { DEFAULTS as CI_FIX_DEFAULTS, skipReason } from "../../scripts/pr-unblock/fix-ci-dispatch.mjs";
 import { VERDICTS } from "../../scripts/pr-unblock/review-dependency.mjs";
@@ -47,10 +48,18 @@ const RESOLVE = "./.base/.github/actions/resolve-config";
 const UNBLOCK_SPLIT = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"].map((activity) => `pr-unblock-${activity}.yml`);
 const withUnblockSplit = (entries) =>
   entries.flatMap((entry) => {
-    const [, sep, id, rest] = /^pr-unblock\.yml([ :])([\w-]+)(.*)$/.exec(entry) ?? [];
+    const [, sep, id, rest] = /^pr-unblock-\*\.yml([ :])([\w-]+)(.*)$/.exec(entry) ?? [];
     if (id === undefined) return [entry];
-    return [entry, ...UNBLOCK_SPLIT.filter((file) => Object.hasOwn(workflow(file).jobs, id)).map((file) => `${file}${sep}${id}${rest}`)];
+    return UNBLOCK_SPLIT.filter((file) => Object.hasOwn(workflow(file).jobs, id)).map((file) => `${file}${sep}${id}${rest}`);
   });
+const unblockWorkflow = (activity) => {
+  if (activity !== undefined) return workflow(`pr-unblock-${activity}.yml`);
+  const files = UNBLOCK_SPLIT.map(workflow);
+  return {
+    on: { workflow_dispatch: { inputs: Object.assign({}, ...files.map((wf) => wf.on.workflow_dispatch.inputs)) } },
+    jobs: Object.assign({}, ...files.map((wf) => wf.jobs)),
+  };
+};
 
 const ISSUE_STATUS = parse(read("../../../docs/conventions/pr-pipeline.yaml")).models["issue-status"];
 const AGENT_READY_OPTION = Number(Object.keys(ISSUE_STATUS.options).find((id) => ISSUE_STATUS.options[id] === "agent-ready"));
@@ -444,14 +453,14 @@ test("intake-triage.yml: each job keeps its own least-privilege permissions", ()
     "intake-triage-fallback": READ_CALL,
     "post-triage": { actions: "read", contents: "read", issues: "write" },
     "apply-verdict": { contents: "read", "id-token": "write" },
-    "refine-select": { contents: "read", issues: "read", "pull-requests": "read" },
-    "refine-key-credit": { actions: "read" },
-    "refine-issue": { contents: "read" },
-    "refine-issue-handoff": {},
-    "refine-issue-subscription": { contents: "read" },
-    "refine-issue-fallback": { contents: "read" },
-    "apply-refinement": { contents: "read", "id-token": "write" },
-    "dispatch-refined-triage": { actions: "write" },
+    "elaborate-select": { contents: "read", issues: "read", "pull-requests": "read" },
+    "elaborate-key-credit": { actions: "read" },
+    "elaborate-issue": { contents: "read" },
+    "elaborate-issue-handoff": {},
+    "elaborate-issue-subscription": { contents: "read" },
+    "elaborate-issue-fallback": { contents: "read" },
+    "apply-elaboration": { contents: "read", "id-token": "write" },
+    "dispatch-elaborated-triage": { actions: "write" },
     "triage-split-children": { actions: "write" },
   });
 });
@@ -504,7 +513,7 @@ test("intake-triage.yml: apply-verdict writes as the lanes App only after a post
     .map(([id]) => id);
   assert.deepEqual(
     minting,
-    ["intake-triage", "intake-triage-subscription", "intake-triage-fallback", "apply-verdict", "apply-refinement"],
+    ["intake-triage", "intake-triage-subscription", "intake-triage-fallback", "apply-verdict", "apply-elaboration"],
     "only the read runner's calls, for its check-broker job, and the two script writers can request an OIDC token",
   );
   assert.deepEqual(workflow("intake-triage.yml").permissions, {}, "no workflow-level grant");
@@ -549,18 +558,18 @@ test("maintenance-tidy-code-upkeep.yml, pr-refine.yml, pr-unblock.yml and work-r
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
 
-test("intake-triage.yml: a thin issue's refinement runs its model with no write token and writes through the lanes App only", () => {
+test("intake-triage.yml: a thin issue's elaboration runs its model with no write token and writes through the lanes App only", () => {
   const { jobs } = workflow("intake-triage.yml");
-  const leg = workflow("intake-triage-refine-leg.yml").jobs.leg;
-  const select = jobs["refine-select"];
-  const model = jobs["refine-issue"];
-  const handoff = jobs["refine-issue-handoff"];
-  const sub = jobs["refine-issue-subscription"];
-  const fallback = jobs["refine-issue-fallback"];
-  const credit = jobs["refine-key-credit"];
-  const apply = jobs["apply-refinement"];
-  const again = jobs["dispatch-refined-triage"];
-  const LEG = "./.github/workflows/intake-triage-refine-leg.yml";
+  const leg = workflow("intake-triage-elaborate-leg.yml").jobs.leg;
+  const select = jobs["elaborate-select"];
+  const model = jobs["elaborate-issue"];
+  const handoff = jobs["elaborate-issue-handoff"];
+  const sub = jobs["elaborate-issue-subscription"];
+  const fallback = jobs["elaborate-issue-fallback"];
+  const credit = jobs["elaborate-key-credit"];
+  const apply = jobs["apply-elaboration"];
+  const again = jobs["dispatch-elaborated-triage"];
+  const LEG = "./.github/workflows/intake-triage-elaborate-leg.yml";
   assert.deepEqual(select.permissions, { contents: "read", issues: "read", "pull-requests": "read" });
   for (const job of [model, sub, fallback]) {
     assert.equal(job.uses, LEG);
@@ -573,12 +582,12 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   assert.deepEqual(apply.permissions, { contents: "read", "id-token": "write" });
   assert.deepEqual(again.permissions, { actions: "write" }, "the dispatch grant is not on the job with the App token");
   assert.deepEqual(select.needs, ["check-born-triaged", "apply-verdict"]);
-  assert.deepEqual(model.needs, ["refine-select", "refine-key-credit"]);
-  assert.deepEqual(handoff.needs, ["refine-select", "refine-key-credit", "refine-issue"]);
-  assert.deepEqual(sub.needs, ["refine-select", "refine-key-credit", "refine-issue", "refine-issue-handoff"]);
-  assert.deepEqual(fallback.needs, ["refine-select", "refine-issue-subscription"]);
-  assert.deepEqual(apply.needs, ["check-born-triaged", "refine-select", "refine-issue", "refine-issue-subscription", "refine-issue-fallback"]);
-  assert.deepEqual(again.needs, ["apply-refinement"]);
+  assert.deepEqual(model.needs, ["elaborate-select", "elaborate-key-credit"]);
+  assert.deepEqual(handoff.needs, ["elaborate-select", "elaborate-key-credit", "elaborate-issue"]);
+  assert.deepEqual(sub.needs, ["elaborate-select", "elaborate-key-credit", "elaborate-issue", "elaborate-issue-handoff"]);
+  assert.deepEqual(fallback.needs, ["elaborate-select", "elaborate-issue-subscription"]);
+  assert.deepEqual(apply.needs, ["check-born-triaged", "elaborate-select", "elaborate-issue", "elaborate-issue-subscription", "elaborate-issue-fallback"]);
+  assert.deepEqual(again.needs, ["apply-elaboration"]);
 
   const groups = Object.values(jobs)
     .map((job) => job.concurrency?.group)
@@ -592,8 +601,8 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
     evaluate(select.if, { "needs.apply-verdict.result": result, "needs.apply-verdict.outputs.stopped": stopped, "needs.apply-verdict.outputs.held": held });
   assert.equal(selects("success", ""), true);
   assert.equal(selects("failure", ""), false);
-  assert.equal(selects("success", "kill-switch"), false, "a kill-switch stop of apply-verdict refines nothing");
-  assert.equal(selects("success", "", "true"), false, "a verdict a fault held refines nothing");
+  assert.equal(selects("success", "kill-switch"), false, "a kill-switch stop of apply-verdict elaborates nothing");
+  assert.equal(selects("success", "", "true"), false, "a verdict a fault held elaborates nothing");
   assert.equal(jobs["apply-verdict"].outputs.held, "${{ steps.verdict.outputs.held }}");
   assert.equal(jobs["apply-verdict"].steps.find((s) => s.id === "verdict")?.run, 'node ".base/$SCRIPT"');
   assert.equal(jobs["apply-verdict"].steps.find((s) => s.id === "verdict")?.env?.API_BUDGET_HOLD, "1", "a rate-guard stop holds the verdict green");
@@ -601,20 +610,20 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   const creditRead = credit.steps.find((s) => s.id === "credit");
   assert.match(creditRead.uses, SELECT);
   assert.equal(creditRead["continue-on-error"], true);
-  assert.deepEqual(creditRead.with, { leg: "start", role: "intake", "key-job": "refine-issue", "window-hours": "${{ vars.KEY_CREDIT_WINDOW_HOURS }}", "reset-at": "${{ vars.KEY_CREDIT_RESET_AT }}", "probe-minutes": "0" });
+  assert.deepEqual(creditRead.with, { leg: "start", role: "intake", "key-job": "elaborate-issue", "window-hours": "${{ vars.KEY_CREDIT_WINDOW_HOURS }}", "reset-at": "${{ vars.KEY_CREDIT_RESET_AT }}", "probe-minutes": "0" });
   assert.deepEqual(credit.outputs, { "next-leg": "${{ steps.credit.outputs.next-leg }}", "next-reason": "${{ steps.credit.outputs.next-reason }}", marker: "${{ steps.credit.outputs.marker }}" });
   assert.equal(credit.steps.find((s) => s.name === "Report the skipped key leg").if, "steps.credit.outputs.next-leg == 'subscription'");
-  const picked = (refine, mode = "refine", gate = "") => ({
-    "needs.refine-select.outputs.refine": refine,
-    "needs.refine-select.outputs.mode": mode,
-    "needs.refine-key-credit.outputs.next-leg": gate,
+  const picked = (elaborate, mode = "elaborate", gate = "") => ({
+    "needs.elaborate-select.outputs.elaborate": elaborate,
+    "needs.elaborate-select.outputs.mode": mode,
+    "needs.elaborate-key-credit.outputs.next-leg": gate,
   });
   assert.equal(evaluate(model.if, picked("true")), true, "a failed credit read runs the key");
   assert.equal(evaluate(model.if, picked("true", "size-split")), true);
   assert.equal(evaluate(model.if, picked("false")), false);
   assert.equal(evaluate(model.if, picked("true", "size-decline")), false, "a size-split decline runs no model");
-  assert.equal(evaluate(model.if, picked("true", "refine", "subscription")), false, "a credit-stopped key is skipped");
-  assert.equal(evaluate(model.if, picked("true", "refine", "key")), true);
+  assert.equal(evaluate(model.if, picked("true", "elaborate", "subscription")), false, "a credit-stopped key is skipped");
+  assert.equal(evaluate(model.if, picked("true", "elaborate", "key")), true);
   const legStep = (id) => leg.steps.find((s) => s.id === id);
   for (const name of ["key", "subscription", "fallback"]) {
     assert.match(legStep(`credential-${name}`).uses, SELECT);
@@ -638,10 +647,10 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
     ],
     "each leg is passed its own credential and no other",
   );
-  assert.equal(model.with.marker, "${{ needs.refine-key-credit.outputs.marker }}");
-  assert.equal(sub.with.reason, "${{ needs.refine-issue.outputs.next-reason || needs.refine-key-credit.outputs.next-reason }}");
-  assert.equal(sub.with["fallback-set"], "${{ needs.refine-issue-handoff.outputs.fallback-set == 'true' }}");
-  assert.equal(fallback.with.reason, "${{ needs.refine-issue-subscription.outputs.next-reason }}");
+  assert.equal(model.with.marker, "${{ needs.elaborate-key-credit.outputs.marker }}");
+  assert.equal(sub.with.reason, "${{ needs.elaborate-issue.outputs.next-reason || needs.elaborate-key-credit.outputs.next-reason }}");
+  assert.equal(sub.with["fallback-set"], "${{ needs.elaborate-issue-handoff.outputs.fallback-set == 'true' }}");
+  assert.equal(fallback.with.reason, "${{ needs.elaborate-issue-subscription.outputs.next-reason }}");
   assert.deepEqual(stepSecrets(handoff), ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"]);
   const steps = leg.steps.map((s) => s.name);
   const next = legStep("next");
@@ -655,21 +664,21 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   assert.equal(leg.steps.find((s) => s.name === "Record the leg").with["fallback-reason"], "${{ inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '' }}");
   assert.match(legStep("credit-marker").if, /inputs\.leg == 'key'/, "only the key leg writes the key's credit-stop marker");
   assert.equal(legStep("credit-marker-upload").with.name, "key-credit-stop-INTAKE_CLAUDE_API_KEY");
-  const leg2 = (refine, keyNext, mode = "refine", gate = "") => ({ ...picked(refine, mode, gate), "needs.refine-issue.outputs.next-leg": keyNext });
+  const leg2 = (elaborate, keyNext, mode = "elaborate", gate = "") => ({ ...picked(elaborate, mode, gate), "needs.elaborate-issue.outputs.next-leg": keyNext });
   for (const job of [handoff, sub]) {
-    assert.equal(evaluate(job.if, leg2("true", "", "refine", "subscription")), true, "a skipped key goes straight to the subscription");
+    assert.equal(evaluate(job.if, leg2("true", "", "elaborate", "subscription")), true, "a skipped key goes straight to the subscription");
     assert.equal(evaluate(job.if, leg2("true", "", "size-decline", "subscription")), false);
     assert.equal(evaluate(job.if, leg2("true", "subscription")), true, "a key handoff or an empty key");
     assert.equal(evaluate(job.if, leg2("true", "")), false, "a key leg that hands nothing on");
-    assert.equal(evaluate(job.if, leg2("true", "", "refine", "key")), false);
+    assert.equal(evaluate(job.if, leg2("true", "", "elaborate", "key")), false);
     assert.equal(evaluate(job.if, leg2("false", "subscription")), false);
     assert.equal(evaluate(job.if, leg2("true", "subscription", "size-decline")), false);
   }
-  const third = (refine, next) => ({ ...picked(refine), "needs.refine-issue-subscription.outputs.next-leg": next });
+  const third = (elaborate, next) => ({ ...picked(elaborate), "needs.elaborate-issue-subscription.outputs.next-leg": next });
   assert.equal(evaluate(fallback.if, third("true", "fallback")), true);
   assert.equal(evaluate(fallback.if, third("true", "")), false, "a subscription leg that hands nothing on");
   assert.equal(evaluate(fallback.if, third("false", "fallback")), false);
-  const failStep = leg.steps.find((s) => s.name === "Fail without a refinement");
+  const failStep = leg.steps.find((s) => s.name === "Fail without an elaboration");
   const fails = (present, ready, which = "subscription") =>
     evaluate(failStep.if, {
       "inputs.leg": which,
@@ -683,22 +692,22 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   assert.equal(fails("false", "false"), false, "every token empty ends with the credential call's warning");
   assert.equal(fails("true", "true"), true, "a leg that ran and left nothing fails");
   assert.equal(fails("false", "", "fallback"), true, "an empty fallback token fails the last leg");
-  const refined = (key, subscription, mode = "refine", third = "") => ({
+  const elaborated = (key, subscription, mode = "elaborate", third = "") => ({
     ...picked("true", mode),
-    "needs.refine-issue.outputs.refined": key,
-    "needs.refine-issue-subscription.outputs.refined": subscription,
-    "needs.refine-issue-fallback.outputs.refined": third,
+    "needs.elaborate-issue.outputs.elaborated": key,
+    "needs.elaborate-issue-subscription.outputs.elaborated": subscription,
+    "needs.elaborate-issue-fallback.outputs.elaborated": third,
   });
-  assert.equal(evaluate(apply.if, refined("", "false", "refine", "true")), true);
-  assert.equal(evaluate(apply.if, refined("true", "")), true);
-  assert.equal(evaluate(apply.if, refined("false", "true")), true);
-  assert.equal(evaluate(apply.if, refined("false", "")), false);
-  assert.equal(evaluate(apply.if, refined("", "false")), false);
-  assert.equal(evaluate(apply.if, refined("", "", "size-decline")), true);
-  assert.equal(evaluate(apply.if, { ...refined("", "", "size-decline"), "needs.refine-select.outputs.refine": "false" }), false);
-  assert.match(apply.steps.find((step) => step.name === "Download the refinement").if, /needs\.refine-select\.outputs\.mode != 'size-decline'/);
-  assert.equal(evaluate(again.if, { "needs.apply-refinement.outputs.redispatch": "true" }), true);
-  assert.equal(evaluate(again.if, { "needs.apply-refinement.outputs.redispatch": "" }), false);
+  assert.equal(evaluate(apply.if, elaborated("", "false", "elaborate", "true")), true);
+  assert.equal(evaluate(apply.if, elaborated("true", "")), true);
+  assert.equal(evaluate(apply.if, elaborated("false", "true")), true);
+  assert.equal(evaluate(apply.if, elaborated("false", "")), false);
+  assert.equal(evaluate(apply.if, elaborated("", "false")), false);
+  assert.equal(evaluate(apply.if, elaborated("", "", "size-decline")), true);
+  assert.equal(evaluate(apply.if, { ...elaborated("", "", "size-decline"), "needs.elaborate-select.outputs.elaborate": "false" }), false);
+  assert.match(apply.steps.find((step) => step.name === "Download the elaboration").if, /needs\.elaborate-select\.outputs\.mode != 'size-decline'/);
+  assert.equal(evaluate(again.if, { "needs.apply-elaboration.outputs.redispatch": "true" }), true);
+  assert.equal(evaluate(again.if, { "needs.apply-elaboration.outputs.redispatch": "" }), false);
 
   for (const job of [select, leg, apply]) {
     const checkout = job.steps.find((s) => s.uses?.startsWith("actions/checkout@"));
@@ -713,10 +722,10 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   assert.equal(run.with.role, "intake");
   assert.equal(run.with["permission-mode"], "dontAsk");
   assert.deepEqual(run.with.tools.trim().split("\n"), ["Read", "Grep", "Glob", "WebFetch"]);
-  assert.deepEqual(run.with["allowed-tools"].trim().split("\n"), ["Read(./refine-data/**)", ...domains.map((d) => `WebFetch(domain:${d})`)]);
+  assert.deepEqual(run.with["allowed-tools"].trim().split("\n"), ["Read(./elaborate-data/**)", ...domains.map((d) => `WebFetch(domain:${d})`)]);
   assert.deepEqual(run.with["disallowed-tools"].trim().split("\n"), ["Bash", "Edit", "Write", "NotebookEdit", "WebSearch", "Agent", "Skill", "mcp__*"]);
-  assert.equal(run.with["prompt-file"], "${{ runner.temp }}/refine-prompt.md");
-  assert.equal(run.with["json-schema-file"], "${{ runner.temp }}/refine-schema.json");
+  assert.equal(run.with["prompt-file"], "${{ runner.temp }}/elaborate-prompt.md");
+  assert.equal(run.with["json-schema-file"], "${{ runner.temp }}/elaborate-schema.json");
   assert.doesNotMatch(JSON.stringify(leg), /bypassPermissions|dangerously|--bare|setting-sources/);
   assert.ok(!leg.steps.some((s) => s.uses?.startsWith("anthropics/claude-code-action@")));
   const collect = legStep("collect");
@@ -734,17 +743,17 @@ test("intake-triage.yml: a thin issue's refinement runs its model with no write 
   const step = (job, id) => job.steps.find((s) => s.id === id);
   assert.match(step(select, "who").run, /apply-verdict\.mjs --check$/);
   assert.match(step(apply, "who").run, /apply-verdict\.mjs --check$/);
-  assert.equal(step(apply, "config").with.activity, "apply-refinement");
+  assert.equal(step(apply, "config").with.activity, "apply-elaboration");
   const token = step(apply, "lane-token");
   assert.equal(token.with.lane, "intake-triage");
-  assert.equal(token.with.activity, "apply-refinement");
+  assert.equal(token.with.activity, "apply-elaboration");
   assert.equal(token.with["issue-number"], "${{ format('{0}', github.event.issue.number || inputs.issue-number) }}");
   for (const job of [model, sub, fallback]) assert.equal(job.with["issue-number"], token.with["issue-number"]);
   assert.equal(step(apply, "apply").run, 'node ".base/$SCRIPT" --apply');
   assert.equal(step(select, "select").env.BASE_PATH, ".base");
   assert.equal(step(apply, "apply").env.BASE_PATH, ".base");
-  assert.ok(prompt.includes('schema=$(<"$REPO_DIR/.github/scripts/intake-triage/refine-schema.json")'));
-  assert.deepEqual(JSON.parse(read("../../scripts/intake-triage/refine-schema.json")).required, ["exact", "outcome", "criteria", "dependencies", "related", "questions", "sources", "split", "external"]);
+  assert.ok(prompt.includes('schema=$(<"$REPO_DIR/.github/scripts/intake-triage/elaborate-schema.json")'));
+  assert.deepEqual(JSON.parse(read("../../scripts/intake-triage/elaborate-schema.json")).required, ["exact", "outcome", "criteria", "dependencies", "related", "questions", "sources", "split", "external"]);
 });
 
 const CI_MODE = read("../../../plugins/work-items/skills/triage/context/ci-mode.md");
@@ -781,6 +790,28 @@ test("intake-triage.yml: post-triage checks the scan job's verdict before any wr
   assert.match(CI_MODE, /`docs\/conventions\/work-items\.md` has a `## Triage rules` section/);
 });
 
+test("intake-triage.yml: post-triage skips only a run with no verdict whose failed leg already ends it red; a run with no verdict and no failure still fails at the pick", () => {
+  const post = workflow("intake-triage.yml").jobs["post-triage"];
+  const legs = ["intake-triage", "intake-triage-subscription", "intake-triage-fallback"];
+  const sha = "a".repeat(64);
+  const runs = (verdictLeg, failed) =>
+    evaluate(post.if.replaceAll("failure()", String(failed)), {
+      "needs.intake-triage.result": failed ? "failure" : "success",
+      ...Object.fromEntries(legs.flatMap((leg) => [[`needs.${leg}.outputs.skip-reason`, ""], [`needs.${leg}.outputs.triage-verdict-sha256`, leg === verdictLeg ? sha : ""]])),
+    });
+  assert.equal(runs(null, true), false, "every leg failed: the failed leg ends the run red, so no second red job");
+  assert.equal(runs(null, false), true, "every leg succeeded with no verdict: the pick runs and ends the run red");
+  for (const leg of legs) {
+    assert.equal(runs(leg, false), true, `${leg}'s verdict is posted`);
+    assert.equal(runs(leg, true), true, `${leg}'s verdict is posted beside another leg's failure`);
+  }
+  const pick = post.steps.find((step) => step.id === "pick");
+  const dir = tempDir("post-triage-pick-");
+  const exit = (env) => spawnSync("bash", ["-c", pick.run], { env: { ...process.env, FB_ATTEMPT: "", FB_SHA256: "", SUB_ATTEMPT: "", SUB_SHA256: "", KEY_ATTEMPT: "", KEY_SHA256: "", GITHUB_OUTPUT: join(dir, "out"), ...env } }).status;
+  assert.equal(exit({}), 1, "no leg's verdict fails the pick");
+  assert.equal(exit({ SUB_ATTEMPT: "1", SUB_SHA256: sha }), 0, "a leg's verdict passes the pick");
+});
+
 test("intake-triage.yml: post-triage may apply duplicate, which admission refuses, and the skill is told to name the candidate", () => {
   assert.ok(postStep("post").env.ALLOWED_LABELS.trim().split("\n").includes("duplicate"));
   const rules = JSON.parse(read("./admission-rules.json"));
@@ -788,13 +819,9 @@ test("intake-triage.yml: post-triage may apply duplicate, which admission refuse
   assert.match(CI_MODE.replace(/\s+/g, " "), /`duplicate` with `Duplicate of #<n>` in the comment/);
 });
 
-test("pr-unblock.yml: report-stop-status runs when report-escalation does, or after an attempt that did not stop, with a gated head and never on a cancelled run", () => {
+test("pr-unblock-<activity>.yml: report-stop-status runs when report-escalation does, or after an attempt that did not stop, with a gated head and never on a cancelled run", () => {
   const head = "c".repeat(40);
-  const { jobs } = workflow("pr-unblock.yml");
-  const job = jobs["report-stop-status"];
-  const escalation = jobs["report-escalation"];
-  assert.deepEqual(escalation.needs, [...job.needs, "report-stop-status"]);
-  const SOURCES = [
+  const ALL_SOURCES = [
     "resolve-conflicts-select",
     "apply-conflict-patch",
     "check-conflict-scan-refusal",
@@ -815,57 +842,99 @@ test("pr-unblock.yml: report-stop-status runs when report-escalation does, or af
     "fix-test-scope-select",
     "apply-test-scope",
   ];
-  const HEADS = ["resolve-conflicts-select", "address-feedback-select", "review-dependency-select", "fix-ci-context", "sync-shared-copies-select", "fix-test-scope-select"];
-  const EMITTERS = ["apply-conflict-patch", "publish-feedback", "apply-dependency-verdict", "apply-patch", "apply-base-merge", "apply-shared-copies", "apply-dependency-pin", "apply-dependency-relock", "apply-cdn-pins-sync", "apply-test-scope"];
-  const RESOLVERS = ["address-feedback-select", "fix-ci-context"];
-  const PUSHERS = { "resolve-conflicts-select": "apply-conflict-patch", "address-feedback-select": "apply-feedback-patch", "review-dependency-select": "apply-dependency-patch" };
-  const context = ({ from = "", reason = "", headFrom = "resolve-conflicts-select", sha = head, pushed = "", pushedSha = "", rungUp = "", rungUpResult = "skipped", rungUpReason = "", rungUpSkip = "", landed = "", skip = "", resolved = "", resolvedResult = "success" } = {}) => ({
-    ...Object.fromEntries(SOURCES.map((id) => [`needs.${id}.outputs.escalation-reason`, id === from ? reason : ""])),
-    ...Object.fromEntries(RESOLVERS.map((id) => [`needs.${id}.result`, id === resolved ? resolvedResult : "skipped"])),
-    ...Object.fromEntries(RESOLVERS.map((id) => [`needs.${id}.outputs.stop-resolved`, id === resolved ? "true" : ""])),
-    ...Object.fromEntries(EMITTERS.map((id) => [`needs.${id}.result`, id === landed ? "success" : "skipped"])),
-    ...Object.fromEntries([...EMITTERS, "apply-patch-rung-up"].map((id) => [`needs.${id}.outputs.skip-reason`, id === landed ? skip : ""])),
-    ...Object.fromEntries(HEADS.map((id) => [`needs.${id}.outputs.head-sha`, id === headFrom ? sha : ""])),
-    ...Object.fromEntries([...Object.values(PUSHERS), "apply-dependency-pin", "apply-dependency-relock", "apply-cdn-pins-sync"].map((id) => [`needs.${id}.outputs.pushed-commit`, id === pushed ? pushedSha : ""])),
-    "needs.apply-patch.outputs.rung-up": rungUp,
-    "needs.apply-patch-rung-up.result": rungUpResult,
-    "needs.apply-patch-rung-up.outputs.escalation-reason": rungUpReason,
-    "needs.apply-patch-rung-up.outputs.patch-skip-reason": rungUpSkip,
-    "needs.report-stop-status.outputs.status-withheld": "",
-  });
-  for (const from of SOURCES) {
-    const stopped = { ...context({ from, reason: "x" }), "needs.publish-feedback.result": "skipped" };
-    assert.equal(evaluate(job.if, stopped), true, from);
-    assert.equal(evaluate(job.steps.find((step) => step.name === "Post the stop status").env.ESCALATION_REASON, stopped), "x", `${from}'s reason posts the status`);
-    assert.equal(evaluate(escalation.if, stopped), true, `${from} reaches report-escalation`);
-    assert.equal(evaluate(escalation.with["escalation-reason"], stopped), "x", `${from}'s reason reaches report-escalation`);
-  }
-  for (const headFrom of HEADS) {
-    assert.equal(evaluate(job.if, context({ from: "publish-feedback", reason: "x", headFrom })), true, headFrom);
-  }
-  assert.equal(evaluate(job.if, context()), false, "no reason");
-  assert.equal(evaluate(job.if, context({ from: "apply-patch", reason: "x", sha: "" })), false, "no gated head to post on");
-  assert.match(job.if, /^\$\{\{ !cancelled\(\) && /, "a cancelled run posts nothing");
-  assert.doesNotMatch(job.if, /always\(\)/);
-  assert.equal(evaluate(job.if, context({ headFrom: "fix-ci-context", rungUp: "true", rungUpResult: "failure" })), true);
-  assert.equal(evaluate(job.if, context({ headFrom: "fix-ci-context", rungUp: "true", rungUpResult: "success", rungUpReason: "ci-fix-invalid" })), true);
-  assert.equal(evaluate(job.if, context({ headFrom: "fix-ci-context", rungUp: "true", rungUpResult: "success" })), true, "the retry's patch applied: clear");
-  for (const landed of EMITTERS) {
-    assert.equal(evaluate(job.if, context({ landed })), true, `${landed} ended with no stop: clear`);
-    for (const skip of ["no-model-turn", "superseded-sha", "rung-up"]) {
-      assert.equal(evaluate(job.if, context({ landed, skip })), false, `${landed} skipped ${skip}: no clear`);
+  const ALL_HEADS = ["resolve-conflicts-select", "address-feedback-select", "review-dependency-select", "fix-ci-context", "sync-shared-copies-select", "fix-test-scope-select"];
+  const ALL_EMITTERS = ["apply-conflict-patch", "publish-feedback", "apply-dependency-verdict", "apply-patch", "apply-base-merge", "apply-shared-copies", "apply-dependency-pin", "apply-dependency-relock", "apply-cdn-pins-sync", "apply-test-scope"];
+  const ALL_RESOLVERS = ["address-feedback-select", "fix-ci-context"];
+  const ALL_PUSHERS = { "resolve-conflicts-select": "apply-conflict-patch", "address-feedback-select": "apply-feedback-patch", "review-dependency-select": "apply-dependency-patch" };
+  const PIN = { "review-dependency-select": ["apply-dependency-pin", "apply-dependency-relock", "apply-cdn-pins-sync"] };
+  for (const activity of ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"]) {
+    const { jobs } = unblockWorkflow(activity);
+    const own = (id) => Object.hasOwn(jobs, id);
+    const SOURCES = ALL_SOURCES.filter(own);
+    const HEADS = ALL_HEADS.filter(own);
+    const EMITTERS = ALL_EMITTERS.filter(own);
+    const RESOLVERS = ALL_RESOLVERS.filter(own);
+    const PUSHERS = Object.fromEntries(Object.entries(ALL_PUSHERS).filter(([id]) => own(id)));
+    assert.equal(HEADS.length, 1, activity);
+    const [HEAD] = HEADS;
+    const job = jobs["report-stop-status"];
+    const escalation = jobs["report-escalation"];
+    assert.deepEqual(escalation.needs, [...job.needs, "report-stop-status"], activity);
+    const context = ({ from = "", reason = "", headFrom = HEAD, sha = head, pushed = "", pushedSha = "", rungUp = "", rungUpResult = "skipped", rungUpReason = "", rungUpSkip = "", landed = "", skip = "", resolved = "", resolvedResult = "success" } = {}) => ({
+      ...Object.fromEntries(SOURCES.map((id) => [`needs.${id}.outputs.escalation-reason`, id === from ? reason : ""])),
+      ...Object.fromEntries(RESOLVERS.map((id) => [`needs.${id}.result`, id === resolved ? resolvedResult : "skipped"])),
+      ...Object.fromEntries(RESOLVERS.map((id) => [`needs.${id}.outputs.stop-resolved`, id === resolved ? "true" : ""])),
+      ...Object.fromEntries(EMITTERS.map((id) => [`needs.${id}.result`, id === landed ? "success" : "skipped"])),
+      ...Object.fromEntries([...EMITTERS, "apply-patch-rung-up"].map((id) => [`needs.${id}.outputs.skip-reason`, id === landed ? skip : ""])),
+      ...Object.fromEntries(HEADS.map((id) => [`needs.${id}.outputs.head-sha`, id === headFrom ? sha : ""])),
+      ...Object.fromEntries([...Object.values(PUSHERS), ...(PIN[HEAD] ?? [])].map((id) => [`needs.${id}.outputs.pushed-commit`, id === pushed ? pushedSha : ""])),
+      "needs.apply-patch.outputs.rung-up": rungUp,
+      "needs.apply-patch-rung-up.result": rungUpResult,
+      "needs.apply-patch-rung-up.outputs.escalation-reason": rungUpReason,
+      "needs.apply-patch-rung-up.outputs.patch-skip-reason": rungUpSkip,
+      "needs.report-stop-status.outputs.status-withheld": "",
+    });
+    const post = job.steps.find((step) => step.name === "Post the stop status");
+    for (const from of SOURCES) {
+      const stopped = { ...context({ from, reason: "x" }), "needs.publish-feedback.result": "skipped" };
+      assert.equal(evaluate(job.if, stopped), true, from);
+      assert.equal(evaluate(post.env.ESCALATION_REASON, stopped), "x", `${from}'s reason posts the status`);
+      assert.equal(evaluate(escalation.if, stopped), true, `${from} reaches report-escalation`);
+      assert.equal(evaluate(escalation.with["escalation-reason"], stopped), "x", `${from}'s reason reaches report-escalation`);
     }
+    assert.equal(evaluate(job.if, context()), false, `${activity}: no reason`);
+    assert.equal(evaluate(job.if, context({ from: SOURCES.at(-1), reason: "x", sha: "" })), false, `${activity}: no gated head to post on`);
+    assert.match(job.if, /^\$\{\{ !cancelled\(\) && /, "a cancelled run posts nothing");
+    assert.doesNotMatch(job.if, /always\(\)/);
+    for (const landed of EMITTERS) {
+      assert.equal(evaluate(job.if, context({ landed })), true, `${landed} ended with no stop: clear`);
+      for (const skip of ["no-model-turn", "superseded-sha", "rung-up"]) {
+        assert.equal(evaluate(job.if, context({ landed, skip })), false, `${landed} skipped ${skip}: no clear`);
+      }
+    }
+    for (const resolved of RESOLVERS) {
+      const headFrom = resolved;
+      assert.equal(evaluate(job.if, context({ resolved, headFrom })), true, `${resolved} resolved: clear`);
+      assert.equal(evaluate(post.env.ESCALATION_REASON, context({ resolved, headFrom })), "", `${resolved} resolved: clear mode`);
+      assert.equal(evaluate(job.if, context({ resolved, headFrom, resolvedResult: "failure" })), false, `${resolved} failed: no clear`);
+      assert.equal(evaluate(job.if, context({ headFrom })), false, `${resolved} not resolved: no clear`);
+    }
+    assert.match(post.run, /echo status \|\| echo clear/);
+    if (activity === "fix-ci") {
+      assert.equal(evaluate(job.if, context({ rungUp: "true", rungUpResult: "failure" })), true);
+      assert.equal(evaluate(job.if, context({ rungUp: "true", rungUpResult: "success", rungUpReason: "ci-fix-invalid" })), true);
+      assert.equal(evaluate(job.if, context({ rungUp: "true", rungUpResult: "success" })), true, "the retry's patch applied: clear");
+      assert.equal(evaluate(job.if, context({ landed: "apply-patch-rung-up", rungUpResult: "success", skip: "no-model-turn" })), false, "the rung-up push job's skip: no clear");
+      assert.equal(evaluate(post.env.ESCALATION_REASON, context({ rungUp: "true", rungUpResult: "failure" })), "ci-fix-escalated");
+      assert.equal(evaluate(post.env.ESCALATION_REASON, context({ rungUp: "true", rungUpResult: "success" })), "");
+      assert.equal(evaluate(escalation.if, { ...context({ rungUp: "true", rungUpResult: "failure" }), "needs.report-stop-status.outputs.status-withheld": "true" }), true, "a rung-up stop posts");
+    }
+    if (activity === "address-feedback") {
+      assert.equal(evaluate(job.if, context({ from: "publish-feedback", reason: "x" })), true);
+      const failed = (extra = {}) => ({ ...context(extra), "needs.publish-feedback.result": "failure" });
+      assert.equal(evaluate(job.if, failed()), true, "a failed reply job posts a stop");
+      assert.equal(evaluate(post.env.ESCALATION_REASON, failed()), "feedback-publish-failed");
+      assert.equal(evaluate(post.env.ESCALATION_REASON, failed({ from: "publish-feedback", reason: "feedback-partial" })), "feedback-partial");
+      assert.equal(evaluate(escalation.if, failed()), true);
+      assert.equal(evaluate(escalation.with["escalation-reason"], failed()), "feedback-publish-failed");
+      assert.equal(stopSkip("feedback-publish-failed"), "lane-stopped", "routed to a failing status");
+      assert.equal(evaluate(escalation.if, { ...failed(), "needs.report-stop-status.outputs.status-withheld": "true" }), false, "a withheld status posts no comment");
+      assert.equal(evaluate(post.env.ESCALATION_REASON, context({ from: "publish-feedback", reason: "feedback-not-landed" })), "feedback-not-landed");
+    }
+    assert.equal(job.outputs["status-withheld"], "${{ steps.post.outputs.status-withheld }}");
+    assert.equal(post.id, "post");
+    const heads = [...[PUSHERS[HEAD], ...(PIN[HEAD] ?? [])].filter(Boolean).map((push) => `needs.${push}.outputs.pushed-commit`), `needs.${HEAD}.outputs.head-sha`];
+    assert.equal(post.env.HEAD_SHA.trim(), `\${{ ${heads.join(" || ")} }}`, activity);
+    const pushedSha = "d".repeat(40);
+    assert.equal(evaluate(post.env.HEAD_SHA, context()), head, `${HEAD}'s head with no push`);
+    for (const push of [PUSHERS[HEAD], ...(PIN[HEAD] ?? [])].filter(Boolean)) {
+      assert.equal(evaluate(post.env.HEAD_SHA, context({ pushed: push, pushedSha })), pushedSha, `${push}'s pushed commit over ${HEAD}'s head`);
+    }
+    assert.equal(post.env.ACTIVITY, activity);
+    assert.match(post.run, /report-escalation\.sh "\$\(\[ -n "\$ESCALATION_REASON" \] && echo status \|\| echo clear\)"$/);
+    assert.deepEqual(job.permissions, { actions: "read", checks: "read", contents: "read", statuses: "write" });
+    assert.equal(job.uses, undefined, "a script job, never the write runner");
   }
-  assert.equal(evaluate(job.if, context({ landed: "apply-patch-rung-up", rungUpResult: "success", skip: "no-model-turn" })), false, "the rung-up push job's skip: no clear");
-  const postStep = job.steps.find((step) => step.name === "Post the stop status");
-  for (const resolved of RESOLVERS) {
-    const headFrom = resolved;
-    assert.equal(evaluate(job.if, context({ resolved, headFrom })), true, `${resolved} resolved: clear`);
-    assert.equal(evaluate(postStep.env.ESCALATION_REASON, context({ resolved, headFrom })), "", `${resolved} resolved: clear mode`);
-    assert.equal(evaluate(job.if, context({ resolved, headFrom, resolvedResult: "failure" })), false, `${resolved} failed: no clear`);
-    assert.equal(evaluate(job.if, context({ headFrom })), false, `${resolved} not resolved: no clear`);
-  }
-  assert.match(postStep.run, /echo status \|\| echo clear/);
   const write = workflow("pr-run-activity-write.yml");
   assert.equal(write.on.workflow_call.outputs["skip-reason"].value, "${{ jobs.run.outputs.skip-reason }}");
   const steps = (extra = {}) => ({
@@ -880,63 +949,24 @@ test("pr-unblock.yml: report-stop-status runs when report-escalation does, or af
   assert.equal(skipOf(), "");
   assert.equal(skipOf({ "steps.act-script.outputs.skip-reason": "no-model-turn" }), "no-model-turn");
   assert.equal(skipOf({ "steps.gate.outputs.proceed": "false", "steps.gate.outputs.reason": "untrusted-trigger" }), "untrusted-trigger");
-  const failed = (extra = {}) => ({ ...context({ headFrom: "address-feedback-select", ...extra }), "needs.publish-feedback.result": "failure" });
-  assert.equal(evaluate(job.if, failed()), true, "a failed reply job posts a stop");
-  assert.equal(evaluate(job.steps.find((step) => step.name === "Post the stop status").env.ESCALATION_REASON, failed()), "feedback-publish-failed");
-  assert.equal(
-    evaluate(job.steps.find((step) => step.name === "Post the stop status").env.ESCALATION_REASON, failed({ from: "publish-feedback", reason: "feedback-partial" })),
-    "feedback-partial",
-  );
-  assert.equal(evaluate(escalation.if, failed()), true);
-  assert.equal(evaluate(escalation.with["escalation-reason"], failed()), "feedback-publish-failed");
-  assert.equal(stopSkip("feedback-publish-failed"), "lane-stopped", "routed to a failing status");
-  const withheld = (extra = {}) => ({ ...failed(extra), "needs.report-stop-status.outputs.status-withheld": "true" });
-  assert.equal(evaluate(escalation.if, withheld()), false, "a withheld status posts no comment");
-  assert.equal(evaluate(escalation.if, failed()), true, "a posted status posts the comment");
-  assert.equal(job.outputs["status-withheld"], "${{ steps.post.outputs.status-withheld }}");
-  assert.equal(job.steps.find((step) => step.name === "Post the stop status").id, "post");
-  assert.equal(evaluate(escalation.if, withheld({ headFrom: "fix-ci-context", rungUp: "true", rungUpResult: "failure" })), true, "a rung-up stop posts");
-  const post = job.steps.find((step) => step.name === "Post the stop status");
-  const PIN = { "review-dependency-select": ["apply-dependency-pin", "apply-dependency-relock", "apply-cdn-pins-sync"] };
-  const heads = HEADS.flatMap((id) => [...[PUSHERS[id], ...(PIN[id] ?? [])].filter(Boolean).map((push) => `needs.${push}.outputs.pushed-commit`), `needs.${id}.outputs.head-sha`]);
-  assert.equal(post.env.HEAD_SHA.trim(), `\${{ ${heads.join(" || ")} }}`);
-  const pushedSha = "d".repeat(40);
-  for (const headFrom of HEADS) {
-    assert.equal(evaluate(post.env.HEAD_SHA, context({ headFrom })), head, `${headFrom}'s head with no push`);
-    if (PUSHERS[headFrom]) {
-      assert.equal(evaluate(post.env.HEAD_SHA, context({ headFrom, pushed: PUSHERS[headFrom], pushedSha })), pushedSha, `${PUSHERS[headFrom]}'s pushed commit over ${headFrom}'s head`);
-    }
-    for (const pin of PIN[headFrom] ?? []) {
-      assert.equal(evaluate(post.env.HEAD_SHA, context({ headFrom, pushed: pin, pushedSha })), pushedSha, `${pin}'s pushed commit over ${headFrom}'s head`);
-    }
-  }
-  const reason = (extra) => evaluate(post.env.ESCALATION_REASON, context(extra));
-  assert.equal(reason({ from: "publish-feedback", reason: "feedback-not-landed" }), "feedback-not-landed");
-  assert.equal(reason({ rungUp: "true", rungUpResult: "failure" }), "ci-fix-escalated");
-  assert.equal(reason({ rungUp: "true", rungUpResult: "success" }), "");
-  assert.equal(post.env.ACTIVITY, "${{ inputs.activity }}");
-  assert.match(post.run, /report-escalation\.sh "\$\(\[ -n "\$ESCALATION_REASON" \] && echo status \|\| echo clear\)"$/);
-  assert.deepEqual(job.permissions, { actions: "read", checks: "read", contents: "read", statuses: "write" });
-  assert.equal(job.uses, undefined, "a script job, never the write runner");
 });
 
-test("pr-unblock.yml: no job's concurrency group is its own run's group", () => {
-  const { on, concurrency, jobs } = workflow("pr-unblock.yml");
-  const render = (group, activity) =>
-    group.replaceAll("${{ inputs.activity }}", activity).replaceAll("${{ inputs.pr-number }}", "7923");
-  for (const activity of on.workflow_dispatch.inputs.activity.options) {
-    const runGroup = render(concurrency.group, activity);
+test("pr-unblock-<activity>.yml: no job's concurrency group is its own run's group", () => {
+  const render = (group) => group.replaceAll("${{ inputs.pr-number }}", "7923");
+  for (const file of UNBLOCK_SPLIT) {
+    const { concurrency, jobs } = workflow(file);
+    const runGroup = render(concurrency.group);
     for (const [id, job] of Object.entries(jobs)) {
-      if (job.concurrency) assert.notEqual(render(job.concurrency.group, activity), runGroup, `${id} (${activity})`);
+      if (job.concurrency) assert.notEqual(render(job.concurrency.group), runGroup, `${file} ${id}`);
     }
+    assert.equal(concurrency["cancel-in-progress"], false, file);
   }
-  assert.equal(render(concurrency.group, "fix-ci"), "pr-unblock-fix-ci-7923");
-  assert.equal(concurrency["cancel-in-progress"], false);
+  assert.equal(render(unblockWorkflow("fix-ci").concurrency.group), "pr-unblock-fix-ci-7923");
 });
 
-test("pr-unblock.yml: address-feedback and publish-feedback are reported neutral when the select job proceeds with nothing", async () => {
+test("pr-unblock-address-feedback.yml: address-feedback and publish-feedback are reported neutral when the select job proceeds with nothing", async () => {
   const head = "c".repeat(40);
-  const { jobs } = workflow("pr-unblock.yml");
+  const { jobs } = unblockWorkflow("address-feedback");
   const notRun = jobs["address-feedback-not-run"];
   const context = (proceed, headSha, skip = "", activity = "address-feedback", detail = "", resolveOnly = "") => ({
     "vars.CLAUDE_API_KEYS_DISABLED": "",
@@ -960,7 +990,6 @@ test("pr-unblock.yml: address-feedback and publish-feedback are reported neutral
   assert.equal(evaluate(notRun.if, context("false", head, "not-applicable")), true);
   assert.equal(evaluate(notRun.if, context("false", "")), false, "a stop before the head read names no head to post on");
   assert.equal(evaluate(notRun.if, context("", "")), false);
-  assert.equal(evaluate(notRun.if, context("false", head, "", "resolve-conflicts")), false);
 
   for (const [skip, summary] of [
     ["not-applicable", "Skip reason: not-applicable"],
@@ -971,8 +1000,8 @@ test("pr-unblock.yml: address-feedback and publish-feedback are reported neutral
     assert.deepEqual(
       calls.map((call) => [call.name, call.head_sha, call.conclusion, call.output.summary]),
       [
-        ["pr-unblock / address-feedback", head, "neutral", summary],
-        ["pr-unblock / publish-feedback", head, "neutral", summary],
+        ["pr-unblock-address-feedback / address-feedback", head, "neutral", summary],
+        ["pr-unblock-address-feedback / publish-feedback", head, "neutral", summary],
       ],
       JSON.stringify(skip),
     );
@@ -995,8 +1024,8 @@ const rungUpContext = ({ rungUp = "true", result = "success", escalation = "", s
   "needs.report-stop-status.outputs.status-withheld": "",
 });
 
-test("pr-unblock.yml: a rung-up stop runs fix-ci and apply-patch again at model-rung 1 in the same run", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-<activity>.yml: a rung-up stop runs fix-ci and apply-patch again at model-rung 1 in the same run", () => {
+  const { jobs } = unblockWorkflow();
   const up = jobs["fix-ci-rung-up"];
   const upSubscription = jobs["fix-ci-rung-up-subscription"];
   const apply = jobs["apply-patch-rung-up"];
@@ -1016,7 +1045,7 @@ test("pr-unblock.yml: a rung-up stop runs fix-ci and apply-patch again at model-
   for (const id of ["review-dependency", "review-dependency-subscription", "resolve-conflicts", "resolve-conflicts-subscription"]) {
     assert.equal(jobs[id].with["model-rung"], undefined, id);
   }
-  assert.equal(workflow("pr-unblock.yml").on.workflow_dispatch.inputs["model-rung"], undefined);
+  assert.equal(unblockWorkflow().on.workflow_dispatch.inputs["model-rung"], undefined);
 });
 
 for (const [why, given, want] of [
@@ -1027,16 +1056,16 @@ for (const [why, given, want] of [
   ["the retry's patch is invalid", { escalation: "ci-fix-invalid" }, "ci-fix-invalid"],
   ["the retry's apply-patch skips", { skip: "superseded-sha" }, "ci-fix-escalated"],
 ]) {
-  test(`pr-unblock.yml: ${why} hands the PR to a person as ${want}`, () => {
-    const job = workflow("pr-unblock.yml").jobs["report-escalation"];
+  test(`pr-unblock-fix-ci.yml: ${why} hands the PR to a person as ${want}`, () => {
+    const job = unblockWorkflow("fix-ci").jobs["report-escalation"];
     const context = rungUpContext(given);
     assert.equal(evaluate(job.if, context), true);
     assert.equal(evaluate(job.with["escalation-reason"], context), want);
   });
 }
 
-test("pr-unblock.yml: a retry that applies cleanly, or no rung-up stop, escalates nothing", () => {
-  const job = workflow("pr-unblock.yml").jobs["report-escalation"];
+test("pr-unblock-fix-ci.yml: a retry that applies cleanly, or no rung-up stop, escalates nothing", () => {
+  const job = unblockWorkflow("fix-ci").jobs["report-escalation"];
   assert.equal(evaluate(job.if, rungUpContext()), false);
   assert.equal(evaluate(job.if, rungUpContext({ rungUp: "false", result: "skipped" })), false);
   assert.equal(evaluate(job.if, rungUpContext({ rungUp: "", result: "skipped" })), false);
@@ -1111,9 +1140,9 @@ test("every model launcher sits behind a runner isolation that fails closed: a f
   assert.deepEqual(open, []);
 });
 
-test("pr-unblock.yml: fix-ci is reported neutral when fix-ci-context skips, and the dispatcher counts it", async () => {
+test("pr-unblock-fix-ci.yml: fix-ci is reported neutral when fix-ci-context skips, and the dispatcher counts it", async () => {
   const head = "d".repeat(40);
-  const { jobs } = workflow("pr-unblock.yml");
+  const { jobs } = unblockWorkflow("fix-ci");
   const fixCi = jobs["fix-ci"];
   const notRun = jobs["fix-ci-not-run"];
   const context = (proceed, escalation, headSha, activity = "fix-ci", skip = "") => ({
@@ -1129,11 +1158,10 @@ test("pr-unblock.yml: fix-ci is reported neutral when fix-ci-context skips, and 
   assert.equal(evaluate(notRun.if, context("false", "", head)), true);
   assert.equal(evaluate(notRun.if, context("false", "ci-fix-round-cap", head)), true, "a stop posts its own skip, so the head's fix-ci runs record it");
   assert.equal(evaluate(notRun.if, context("", "", "")), false, "a kill-switch stop names no head");
-  assert.equal(evaluate(notRun.if, context("", "", "", "resolve-conflicts")), false);
 
   const calls = await postNotRunCheck(notRun, context("false", "", head));
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].name, "pr-unblock / fix-ci");
+  assert.equal(calls[0].name, "pr-unblock-fix-ci / fix-ci");
   assert.equal(calls[0].head_sha, head);
   assert.equal(calls[0].conclusion, "neutral");
   assert.equal(calls[0].output.summary, "Skip reason: not-applicable");
@@ -2115,21 +2143,21 @@ test("every read-runner caller job passes exactly one Claude secret, named for i
     "pr-refine.yml fix-docs",
     "pr-refine.yml fix-docs-fallback",
     "pr-refine.yml fix-docs-subscription",
-    "pr-unblock.yml address-feedback",
-    "pr-unblock.yml address-feedback-fallback",
-    "pr-unblock.yml address-feedback-subscription",
-    "pr-unblock.yml fix-ci",
-    "pr-unblock.yml fix-ci-fallback",
-    "pr-unblock.yml fix-ci-rung-up",
-    "pr-unblock.yml fix-ci-rung-up-fallback",
-    "pr-unblock.yml fix-ci-rung-up-subscription",
-    "pr-unblock.yml fix-ci-subscription",
-    "pr-unblock.yml resolve-conflicts",
-    "pr-unblock.yml resolve-conflicts-fallback",
-    "pr-unblock.yml resolve-conflicts-subscription",
-    "pr-unblock.yml review-dependency",
-    "pr-unblock.yml review-dependency-fallback",
-    "pr-unblock.yml review-dependency-subscription",
+    "pr-unblock-*.yml address-feedback",
+    "pr-unblock-*.yml address-feedback-fallback",
+    "pr-unblock-*.yml address-feedback-subscription",
+    "pr-unblock-*.yml fix-ci",
+    "pr-unblock-*.yml fix-ci-fallback",
+    "pr-unblock-*.yml fix-ci-rung-up",
+    "pr-unblock-*.yml fix-ci-rung-up-fallback",
+    "pr-unblock-*.yml fix-ci-rung-up-subscription",
+    "pr-unblock-*.yml fix-ci-subscription",
+    "pr-unblock-*.yml resolve-conflicts",
+    "pr-unblock-*.yml resolve-conflicts-fallback",
+    "pr-unblock-*.yml resolve-conflicts-subscription",
+    "pr-unblock-*.yml review-dependency",
+    "pr-unblock-*.yml review-dependency-fallback",
+    "pr-unblock-*.yml review-dependency-subscription",
     "work-resolve-issue.yml resolve-issue",
     "work-resolve-issue.yml resolve-issue-fallback",
     "work-resolve-issue.yml resolve-issue-subscription",
@@ -2232,7 +2260,7 @@ function ifTerms(condition) {
 const SAME_REPO = "github.event.workflow_run.head_repository.full_name == github.repository";
 const DISPATCH = "github.event_name == 'workflow_dispatch'";
 const TRUSTED_TRIGGER = "./.base/.github/actions/check-trusted-trigger";
-const REFINE_SELECT = "node .base/.github/scripts/intake-triage/refine.mjs --select";
+const ELABORATE_SELECT = "node .base/.github/scripts/intake-triage/elaborate.mjs --select";
 const INTAKE_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/intake-triage\.yml@main$/;
 function orBranches(expression) {
   const branches = [];
@@ -2275,8 +2303,8 @@ function jobGates(doc, job) {
     const [, stepId] =
       String(gateJob.outputs?.[output] ?? "").match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.proceed\s*(?:== 'true' && [^|]+)?\}\}$/) ?? [];
     if (stepId && (gateJob.steps ?? []).some((step) => step.id === stepId && step.uses === TRUSTED_TRIGGER)) gates.add("author");
-    const [, selectId] = String(gateJob.outputs?.[output] ?? "").match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.refine\s*\}\}$/) ?? [];
-    if (selectId && (gateJob.steps ?? []).some((step) => step.id === selectId && String(step.run ?? "").split("\n").some((line) => line.trim() === REFINE_SELECT))) gates.add("author");
+    const [, selectId] = String(gateJob.outputs?.[output] ?? "").match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.elaborate\s*\}\}$/) ?? [];
+    if (selectId && (gateJob.steps ?? []).some((step) => step.id === selectId && String(step.run ?? "").split("\n").some((line) => line.trim() === ELABORATE_SELECT))) gates.add("author");
   }
   if (INTAKE_REUSABLE.test(String(job.uses ?? "")) && String(job.with?.["allowed-author-ids"] ?? "").trim() !== "") gates.add("author");
   if (job.uses === READ_RUNNER && job.with?.["issue-verdict"] === true) gates.add("author");
@@ -2342,7 +2370,7 @@ const evalLegReadsFallback = (job) => {
   const readers = (job.steps ?? []).filter((step) => claudeReads(withoutPresenceChecks(step)).includes(FALLBACK_SECRET));
   return readers.length > 0 && readers.every((step) => isEvalLegStep(step, job) && step.env?.CLAUDE_CODE_OAUTH_TOKEN === FALLBACK_VALUE);
 };
-const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-refine-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
+const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-elaborate-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
 const readsFallback = (job) =>
   (FALLBACK_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
@@ -2644,7 +2672,7 @@ test("every run-claude-cli step pin in this repo's workflows passes --permission
       }
     }
   }
-  for (const file of ["pr-run-activity-read.yml", "pr-verify.yml", "pr-unblock.yml"]) assert.ok(files.has(file), [...files].join(", "));
+  for (const file of ["pr-run-activity-read.yml", "pr-verify.yml", "pr-unblock-address-feedback.yml"]) assert.ok(files.has(file), [...files].join(", "));
   assert.ok(modes.size > 0, "a launcher step names its permission-mode");
   for (const pin of pins) {
     const { cliArgs } = await contractAtPin(pin);
@@ -3003,10 +3031,10 @@ test("pr-run-activity-read.yml: the fallback input takes empty, credit-stop, no-
 });
 
 const PATCH_LANES = [
-  ["pr-unblock.yml", "fix-ci", "fix-ci-subscription", ["fix-ci-context"], { "needs.fix-ci-context.outputs.proceed": "true" }, "apply-patch"],
+  ["pr-unblock-fix-ci.yml", "fix-ci", "fix-ci-subscription", ["fix-ci-context"], { "needs.fix-ci-context.outputs.proceed": "true" }, "apply-patch"],
   ["pr-refine.yml", "fix-docs", "fix-docs-subscription", ["select-passes"], {}, "apply-docs-patch"],
   [
-    "pr-unblock.yml",
+    "pr-unblock-address-feedback.yml",
     "address-feedback",
     "address-feedback-subscription",
     ["address-feedback-select"],
@@ -3014,7 +3042,7 @@ const PATCH_LANES = [
     "apply-feedback-patch",
   ],
   [
-    "pr-unblock.yml",
+    "pr-unblock-review-dependency.yml",
     "review-dependency",
     "review-dependency-subscription",
     ["review-dependency-select"],
@@ -3022,7 +3050,7 @@ const PATCH_LANES = [
     "apply-dependency-patch",
   ],
   [
-    "pr-unblock.yml",
+    "pr-unblock-resolve-conflicts.yml",
     "resolve-conflicts",
     "resolve-conflicts-subscription",
     ["resolve-conflicts-select"],
@@ -3285,8 +3313,7 @@ test("pr-refine.yml: fix-docs runs only on a fix-docs dispatch with a PR number,
   assert.equal(starts({ activity: "resolve-conflicts" }), false);
   assert.equal(starts({ pr: "" }), false);
   assert.equal(starts({ sender: "2" }), false, "the lanes App's own dispatch");
-  const unblock = workflow("pr-unblock.yml");
-  assert.ok(!unblock.on.workflow_dispatch.inputs.activity.options.includes("fix-docs"), "pr-unblock.yml no longer takes fix-docs");
+  const unblock = unblockWorkflow();
   assert.deepEqual(Object.keys(unblock.jobs).filter((id) => /docs/.test(id)), []);
 });
 
@@ -3430,7 +3457,7 @@ test("pr-refine.yml: select-passes's head-SHA read retries a transient fault onc
 test("pr-unblock.yml and pr-refine.yml: a read activity whose PR head moved mid-run posts on its own head, never on the new one", () => {
   const old = "1".repeat(40);
   const moved = "2".repeat(40);
-  const jobs = { ...workflow("pr-unblock.yml").jobs, ...workflow("pr-refine.yml").jobs };
+  const jobs = { ...unblockWorkflow().jobs, ...workflow("pr-refine.yml").jobs };
   const read = workflow("pr-run-activity-read.yml");
   const step = read.jobs.report.steps.find((s) => s.name === "Choose the head the check is posted on");
   const choose = (callerHead, runHead, postDecline = true) => {
@@ -4052,7 +4079,7 @@ test("scan refusal: a failed or cancelled scan's marker reaches the reply and ve
   assert.equal(download.with["merge-multiple"], true);
   assert.equal(script.env.SCAN_REFUSED_READ, "${{ steps.scan-refused.outcome }}");
   assert.equal(read.on.workflow_call.outputs["scan-refused"], undefined);
-  assert.doesNotMatch(read_("../../workflows/pr-unblock.yml"), /outputs\.scan-refused/);
+  for (const file of UNBLOCK_SPLIT) assert.doesNotMatch(read_(`../../workflows/${file}`), /outputs\.scan-refused/, file);
   assert.equal(script.env.REVIEW_SCAN_REFUSED, undefined);
   assert.equal(script.env.DEPENDENCY_SCAN_REFUSED, undefined);
 });
@@ -5587,7 +5614,7 @@ test("pr-run-activity-read.yml: the scan-carrier key is passed by name by each r
       }
     }
   }
-  assert.equal(callers, 24 + 15, "resolve-conflicts, address-feedback, review-dependency, fix-ci, fix-docs, resolve-issue, intake-triage and their subscription and fallback calls, and fix-ci's rung-up trio, with pr-unblock.yml's 15 repeated across its activity files");
+  assert.equal(callers, 24, "resolve-conflicts, address-feedback, review-dependency, fix-ci, fix-docs, resolve-issue, intake-triage and their subscription and fallback calls, and fix-ci's rung-up trio");
   for (const [id, job] of Object.entries(read.jobs)) {
     const steps = (job.steps ?? []).filter((step) => /scan-carrier-private-key|SCAN_CARRIER_PRIVATE_KEY/i.test(JSON.stringify(step)));
     assert.deepEqual(steps.map((step) => step.id), id === "scan" ? ["open"] : [], id);
@@ -5699,7 +5726,7 @@ test("pr-run-activity-read.yml: the patch and reply outputs come from the scan j
     for (const exposed of [name, `scan-${name}`]) assert.equal(outputs[exposed].value, `\${{ jobs.scan.outputs.${name} }}`, exposed);
     assert.ok(Object.hasOwn(read.jobs.scan.outputs, name) && !Object.hasOwn(read.jobs.run.outputs, name), name);
   }
-  for (const file of ["pr-unblock.yml", "work-resolve-issue.yml"]) {
+  for (const file of [...UNBLOCK_SPLIT, "work-resolve-issue.yml"]) {
     const { jobs } = workflow(file);
     const callers = Object.entries(jobs).filter(([, job]) => job.uses === READ_RUNNER).map(([id]) => id);
     for (const [, name] of JSON.stringify(jobs).matchAll(new RegExp(`needs\\.(?:${callers.join("|")})\\.outputs\\.([\\w-]+)`, "g"))) {
@@ -5977,7 +6004,7 @@ test("report job: the PR number comes from the caller or the event, a run job pr
   assert.equal(steps.filter((s) => String(s.uses ?? "").startsWith("actions/checkout@")).length, 1);
   assert.doesNotMatch(JSON.stringify(steps), /base-sha/, "no step reads the run job's base-sha");
   assert.equal(steps.findIndex((s) => s.name === "Assert the default branch is set"), 0);
-  const { jobs } = workflow("pr-unblock.yml");
+  const { jobs } = unblockWorkflow();
   for (const id of ["fix-ci", "fix-ci-subscription"]) assert.equal(jobs[id].with["head-sha"], "${{ needs.fix-ci-context.outputs.head-sha }}", id);
   const refine = workflow("pr-refine.yml").jobs;
   for (const id of ["fix-docs", "fix-docs-subscription"]) assert.equal(refine[id].with["head-sha"], "${{ needs.select-passes.outputs.head-sha }}", id);
@@ -6088,7 +6115,7 @@ test("report job: fix-ci-dispatch reads the neutral not-assessed post as the hea
     },
   });
   const options = { ...CI_FIX_DEFAULTS, appSenderId: 7, restarts: 1 };
-  const neutral = { name: "pr-unblock / fix-ci", status: "COMPLETED", conclusion: "NEUTRAL", title: "Skipped: not-assessed" };
+  const neutral = { name: "pr-unblock-fix-ci / fix-ci", status: "COMPLETED", conclusion: "NEUTRAL", title: "Skipped: not-assessed" };
   assert.equal(skipReason(node([neutral]), options), "head already has a pr-unblock-fix-ci / fix-ci check run", "not re-dispatched on that head");
   assert.equal(skipReason(node([]), options), "", "after the kill switch, nothing posted: dispatchable again once it is off");
 });
@@ -6132,8 +6159,8 @@ const MODEL_CALL_READS = {
   "check-adjudicator-key-credit": ["feedback-attempt", "feedback-disputed"],
 };
 
-test("pr-unblock.yml: the apply and reply jobs take every model-call input from one leg", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-<activity>.yml: the apply and reply jobs take every model-call input from one leg", () => {
+  const { jobs } = unblockWorkflow();
   const apply = jobs["apply-feedback-patch"];
   const publish = jobs["publish-feedback"].with;
   const OUT = ["scan-patch-state", "scan-patch-sha256", "scan-patch-attempt", "scan-reply-attempt", "feedback-attempt", "feedback-sha256"];
@@ -6205,8 +6232,8 @@ const DEPENDENCY_CALL_READS = {
   "apply-dependency-verdict": ["dependency-attempt", "dependency-sha256", "scan-patch-state"],
 };
 
-test("pr-unblock.yml: no job takes a gate, head or verdict input from a review-dependency model call but the outputs it needs", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-review-dependency.yml: no job takes a gate, head or verdict input from a review-dependency model call but the outputs it needs", () => {
+  const { jobs } = unblockWorkflow("review-dependency");
   for (const [id, job] of Object.entries(jobs)) {
     const read = [...JSON.stringify(job).matchAll(/needs\.review-dependency(?:-subscription|-fallback)?\.outputs\.([\w-]+)/g)].map((m) => m[1]);
     assert.deepEqual([...new Set(read)].sort(), DEPENDENCY_CALL_READS[id] ?? [], id);
@@ -6248,8 +6275,8 @@ test("pr-unblock.yml: no job takes a gate, head or verdict input from a review-d
   assert.match(escalation.with["escalation-reason"], /needs\.review-dependency-select\.outputs\.escalation-reason/);
 });
 
-test("pr-unblock.yml: apply-dependency-patch and the verdict job take every model-call input from one leg", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-<activity>.yml: apply-dependency-patch and the verdict job take every model-call input from one leg", () => {
+  const { jobs } = unblockWorkflow();
   const apply = jobs["apply-dependency-patch"];
   const verdict = jobs["apply-dependency-verdict"].with;
   const OUT = ["scan-patch-state", "scan-patch-sha256", "scan-patch-attempt", "scan-reply-attempt", "dependency-attempt", "dependency-sha256", "dependency-verdict"];
@@ -6293,9 +6320,9 @@ test("pr-unblock.yml: apply-dependency-patch and the verdict job take every mode
   }
 });
 
-test("pr-unblock.yml: review-dependency is reported neutral when the select job does not proceed", async () => {
+test("pr-unblock-review-dependency.yml: review-dependency is reported neutral when the select job does not proceed", async () => {
   const head = "d".repeat(40);
-  const { jobs } = workflow("pr-unblock.yml");
+  const { jobs } = unblockWorkflow("review-dependency");
   const notRun = jobs["review-dependency-not-run"];
   const context = (proceed, headSha, skip = "", activity = "review-dependency") => ({
     "vars.CLAUDE_API_KEYS_DISABLED": "",
@@ -6314,7 +6341,6 @@ test("pr-unblock.yml: review-dependency is reported neutral when the select job 
   assert.equal(evaluate(notRun.if, context("true", head)), false);
   assert.equal(evaluate(notRun.if, context("false", head, "not-applicable")), true);
   assert.equal(evaluate(notRun.if, context("false", "")), false, "a stop before the head read names no head to post on");
-  assert.equal(evaluate(notRun.if, context("false", head, "", "fix-ci")), false);
   for (const [skip, summary] of [
     ["not-applicable", "Skip reason: not-applicable"],
     ["superseded-sha", "Skip reason: superseded-sha"],
@@ -6323,14 +6349,14 @@ test("pr-unblock.yml: review-dependency is reported neutral when the select job 
     const calls = await postNotRunChecks(notRun, context("false", head, skip));
     assert.deepEqual(
       calls.map((call) => [call.name, call.head_sha, call.conclusion, call.output.summary]),
-      [["pr-unblock / review-dependency", head, "neutral", summary]],
+      [["pr-unblock-review-dependency / review-dependency", head, "neutral", summary]],
       JSON.stringify(skip),
     );
   }
 });
 
-test("pr-unblock.yml: review-dependency-select reads the slot with the read runner's applied-by keys and uploads both files under its attempt", () => {
-  const select = workflow("pr-unblock.yml").jobs["review-dependency-select"];
+test("pr-unblock-<activity>.yml: review-dependency-select reads the slot with the read runner's applied-by keys and uploads both files under its attempt", () => {
+  const select = unblockWorkflow().jobs["review-dependency-select"];
   assert.deepEqual(select.permissions, { contents: "read", "pull-requests": "read", checks: "read", issues: "read" });
   assert.equal(select.uses, "./.github/workflows/pr-unblock-select.yml", "calls the base select workflow, never a runner that checks out the head");
   assert.equal(select.with.activity, "review-dependency");
@@ -6368,8 +6394,8 @@ test("pr-run-activity-read.yml: the gate admits a feedback dispatch only for a r
   assert.match(assertStep.run, /exit 1/);
 });
 
-test("pr-unblock.yml: no job takes a gate, head or reply input from an address-feedback model call but the outputs it needs", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-address-feedback.yml: no job takes a gate, head or reply input from an address-feedback model call but the outputs it needs", () => {
+  const { jobs } = unblockWorkflow("address-feedback");
   for (const [id, job] of Object.entries(jobs)) {
     const read = [...JSON.stringify(job).matchAll(/needs\.address-feedback(?:-subscription)?\.outputs\.([\w-]+)/g)].map((m) => m[1]);
     assert.deepEqual([...new Set(read)].sort(), MODEL_CALL_READS[id] ?? [], id);
@@ -6437,7 +6463,6 @@ test("pr-unblock.yml: no job takes a gate, head or reply input from an address-f
     });
   assert.equal(pushedHead("address-feedback", "39000000001"), "f".repeat(40));
   assert.equal(pushedHead("address-feedback", ""), "", "a human dispatch passes none");
-  assert.equal(pushedHead("fix-ci", "39000000001"), "", "another activity passes none");
 });
 
 test("pr-run-activity-write.yml: pushed-commit leaves only from the base script step and reaches only the trigger gate and the broker request", () => {
@@ -6455,13 +6480,13 @@ test("pr-run-activity-write.yml: pushed-commit leaves only from the base script 
   assert.deepEqual(readers, ["gate", "lane-token"], "no other step reads the pushed commit");
 });
 
-test("pr-unblock.yml: the select job runs only base code with a read-only token and uploads the context only on proceed", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-address-feedback.yml: the select job runs only base code with a read-only token and uploads the context only on proceed", () => {
+  const { jobs } = unblockWorkflow("address-feedback");
   const select = jobs["address-feedback-select"];
   assert.equal(select.uses, "./.github/workflows/pr-unblock-select.yml", "calls the base select workflow, never a runner that runs a model");
   assert.equal(select.with.activity, "address-feedback");
   assert.deepEqual(select.permissions, { contents: "read", "pull-requests": "read", checks: "read", actions: "read", issues: "read" });
-  assert.equal(workflow("pr-unblock.yml").on.workflow_dispatch.inputs["verify-earlier-fail-heads"].type, "string");
+  assert.equal(unblockWorkflow("address-feedback").on.workflow_dispatch.inputs["verify-earlier-fail-heads"].type, "string");
   assert.doesNotMatch(JSON.stringify(select), /secrets\./);
   const selectWf = workflow("pr-unblock-select.yml");
   assert.equal(selectWf.permissions, undefined, "inherits each caller's narrow permissions");
@@ -6502,7 +6527,7 @@ test("pr-unblock.yml: the select job runs only base code with a read-only token 
       evaluate(slot.with["prepare-supported"], { "inputs.activity": "address-feedback" }),
       evaluate(slot.with["applied-by-supported"], { "inputs.activity": "address-feedback" }),
     ],
-    ["pr-unblock", "address-feedback", "true", "patch feedback-replies"],
+    ["pr-unblock-address-feedback", "address-feedback", "true", "patch feedback-replies"],
   );
   const starts = (activity, sender = "1") =>
     evaluate(select.if, {
@@ -6512,7 +6537,6 @@ test("pr-unblock.yml: the select job runs only base code with a read-only token 
       "vars.AUTOMATION_LANES_APP_SENDER_ID": "2",
     });
   assert.equal(starts("address-feedback"), true);
-  assert.equal(starts("fix-ci"), false);
   assert.equal(starts("address-feedback", "2"), false, "the lanes App's own dispatch");
   const proceed = (upload, applies, decided, resolveOnly = "") =>
     evaluateSelectAction(selectAction.outputs.proceed.value, {
@@ -6938,8 +6962,8 @@ const CONFLICT_CALL_READS = {
   "check-conflict-scan-refusal": ["scan-patch-state"],
 };
 
-test("pr-unblock.yml: no job takes a gate, head, base or conflict tree from a resolve-conflicts model call", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-resolve-conflicts.yml: no job takes a gate, head, base or conflict tree from a resolve-conflicts model call", () => {
+  const { jobs } = unblockWorkflow("resolve-conflicts");
   for (const [id, job] of Object.entries(jobs)) {
     const read = [...JSON.stringify(job).matchAll(/needs\.resolve-conflicts(?:-subscription)?\.outputs\.([\w-]+)/g)].map((m) => m[1]);
     assert.deepEqual([...new Set(read)].sort(), CONFLICT_CALL_READS[id] ?? [], id);
@@ -6963,8 +6987,8 @@ test("pr-unblock.yml: no job takes a gate, head, base or conflict tree from a re
   assert.match(escalation.with["escalation-reason"], /needs\.resolve-conflicts-select\.outputs\.escalation-reason\s+\|\| needs\.apply-conflict-patch\.outputs\.escalation-reason/);
 });
 
-test("pr-unblock.yml: apply-conflict-patch runs on a clean merge, or on a conflicted one beside the answering leg's scanned patch", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-<activity>.yml: apply-conflict-patch runs on a clean merge, or on a conflicted one beside the answering leg's scanned patch", () => {
+  const { jobs } = unblockWorkflow();
   const apply = jobs["apply-conflict-patch"];
   const runs = (mergeState, proceed, subResult, sub, first, fallbackResult = "skipped", fallback = "") =>
     evaluate(apply.if, {
@@ -6990,8 +7014,8 @@ test("pr-unblock.yml: apply-conflict-patch runs on a clean merge, or on a confli
   assert.equal(evaluate(jobs["resolve-conflicts"].if, { "needs.resolve-conflicts-select.outputs.proceed": "false", "vars.CLAUDE_API_KEYS_DISABLED": "" }), false);
 });
 
-test("pr-unblock.yml: check-conflict-scan-refusal escalates a refused resolve-conflicts scan from its marker, with every leg output empty", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-resolve-conflicts.yml: check-conflict-scan-refusal escalates a refused resolve-conflicts scan from its marker, with every leg output empty", () => {
+  const { jobs } = unblockWorkflow("resolve-conflicts");
   const job = jobs["check-conflict-scan-refusal"];
   assert.ok(job, "pr-unblock.yml has a check-conflict-scan-refusal job");
   assert.equal(job.uses, undefined, "a script job, never a runner call");
@@ -7043,7 +7067,7 @@ test("pr-unblock.yml: check-conflict-scan-refusal escalates a refused resolve-co
   assert.equal(download.with["merge-multiple"], true);
   const upload = workflow("pr-run-activity-read.yml").jobs["scan-refusal"].steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"));
   const sub = (text, values) => text.replace(/\$\{\{([^}]*)\}\}/g, (_, expr) => String(evaluate(`\${{${expr}}}`, values)));
-  const values = { "inputs.lane": "pr-unblock", "inputs.activity": "resolve-conflicts", "github.run_attempt": "2", "runner.temp": "/t" };
+  const values = { "inputs.lane": "pr-unblock-resolve-conflicts", "inputs.activity": "resolve-conflicts", "github.run_attempt": "2", "runner.temp": "/t" };
   for (const rung of ["", "1"]) {
     const name = sub(upload.with.name, { ...values, "inputs.model-rung": rung });
     assert.ok(download.with.pattern.endsWith("-*") && name.startsWith(download.with.pattern.slice(0, -1)), `${download.with.pattern} matches ${name}`);
@@ -7064,9 +7088,9 @@ test("pr-unblock.yml: check-conflict-scan-refusal escalates a refused resolve-co
   assert.equal(evaluate(escalation.if, quiet), false);
 });
 
-test("pr-unblock.yml: resolve-conflicts is reported neutral when the select job does not proceed: its skip, a clean merge, or a person's", async () => {
+test("pr-unblock-resolve-conflicts.yml: resolve-conflicts is reported neutral when the select job does not proceed: its skip, a clean merge, or a person's", async () => {
   const head = "d".repeat(40);
-  const { jobs } = workflow("pr-unblock.yml");
+  const { jobs } = unblockWorkflow("resolve-conflicts");
   const notRun = jobs["resolve-conflicts-not-run"];
   const context = (proceed, headSha, { skip = "", state = "", activity = "resolve-conflicts", escalation = "" } = {}) => ({
     "steps.stop.outputs.skip": stopSkip(escalation),
@@ -7082,7 +7106,6 @@ test("pr-unblock.yml: resolve-conflicts is reported neutral when the select job 
   assert.equal(evaluate(notRun.if, context("true", head)), false);
   assert.equal(evaluate(notRun.if, context("false", head, { state: "clean" })), true);
   assert.equal(evaluate(notRun.if, context("false", "")), false, "a stop before the head read names no head to post on");
-  assert.equal(evaluate(notRun.if, context("false", head, { activity: "fix-ci" })), false);
   assert.equal(evaluate(notRun.if, context("false", head, { skip: "up-to-date" })), false);
   for (const [given, summary] of [
     [{ skip: "not-applicable" }, "Skip reason: not-applicable"],
@@ -7096,14 +7119,14 @@ test("pr-unblock.yml: resolve-conflicts is reported neutral when the select job 
     const calls = await postNotRunChecks(notRun, context("false", head, given));
     assert.deepEqual(
       calls.map((call) => [call.name, call.head_sha, call.conclusion, call.output.summary]),
-      [["pr-unblock / resolve-conflicts", head, "neutral", summary]],
+      [["pr-unblock-resolve-conflicts / resolve-conflicts", head, "neutral", summary]],
       JSON.stringify(given),
     );
   }
 });
 
-test("pr-unblock.yml: resolve-conflicts-select merges with the base's scripts, pinned to the tip it read, in a head checkout that keeps no credential", () => {
-  const select = workflow("pr-unblock.yml").jobs["resolve-conflicts-select"];
+test("pr-unblock-<activity>.yml: resolve-conflicts-select merges with the base's scripts, pinned to the tip it read, in a head checkout that keeps no credential", () => {
+  const select = unblockWorkflow().jobs["resolve-conflicts-select"];
   assert.deepEqual(select.permissions, { actions: "read", contents: "read", "pull-requests": "read" });
   assert.equal(select.uses, "./.github/workflows/pr-unblock-select.yml", "calls the base select workflow, never a runner");
   assert.equal(select.with.activity, "resolve-conflicts");
@@ -7174,12 +7197,12 @@ test("pr-unblock.yml: resolve-conflicts-select merges with the base's scripts, p
   assert.equal(step("behind").env.HEAD_SHA, "${{ steps.head.outputs.sha }}");
   const order = selectAction.runs.steps.map((s) => s.id ?? s.name);
   assert.ok(order.indexOf("Check out the PR head") < order.indexOf("behind") && order.indexOf("behind") < order.indexOf("prepare") && order.indexOf("prepare") < order.indexOf("superseded"));
-  const apply = workflow("pr-unblock.yml").jobs["apply-conflict-patch"];
+  const apply = unblockWorkflow().jobs["apply-conflict-patch"];
   assert.equal(apply.with["patch-human-gate"], "${{ fromJSON(needs.resolve-conflicts-select.outputs.data || '{}')['lane-escalated'] == 'true' && 'lane-escalation' || '' }}");
 });
 
-test("pr-unblock.yml: resolve-conflicts-select skips a PR whose base is not the default branch", () => {
-  const select = workflow("pr-unblock.yml").jobs["resolve-conflicts-select"];
+test("pr-unblock-<activity>.yml: resolve-conflicts-select skips a PR whose base is not the default branch", () => {
+  const select = unblockWorkflow().jobs["resolve-conflicts-select"];
   assert.equal(select.uses, "./.github/workflows/pr-unblock-select.yml");
   assert.equal(select.with.activity, "resolve-conflicts");
   const selectAction = action("select-pr-unblock-activity");
@@ -7469,7 +7492,7 @@ test("pr-run-activity-read.yml: record-broker-allow succeeds only on check-broke
 });
 
 test("handoff-evidence.sh: job-level evidence decides through a lagging listing, a step fact retries, and an unsettled one fails closed", (t) => {
-  const read = workflow("pr-unblock.yml").jobs["fix-ci-unreported"].steps.find((s) => s.id === "posted");
+  const read = unblockWorkflow().jobs["fix-ci-unreported"].steps.find((s) => s.id === "posted");
   const handoff = withMarkers(jobListing([], { reportSkipped: FIX_CI_CALLS }), FIX_CI_CALLS);
   const empty = readPosted(t, read, lagging(handoff));
   assert.equal(empty.status, 0);
@@ -7549,7 +7572,7 @@ test("handoff-evidence.sh: a rate-limited jobs page holds to its own x-ratelimit
 });
 
 test("handoff-evidence.sh: a run job's forged steps and outputs are never evidence", (t) => {
-  const read = workflow("pr-unblock.yml").jobs["fix-ci-unreported"].steps.find((s) => s.id === "posted");
+  const read = unblockWorkflow().jobs["fix-ci-unreported"].steps.find((s) => s.id === "posted");
   const listing = withMarkers(jobListing([], { reportSkipped: FIX_CI_CALLS }), []);
   for (const job of listing.jobs.filter((j) => j.name.endsWith(" / Run"))) {
     job.steps = [
@@ -7577,8 +7600,8 @@ test("handoff-evidence.sh: no workflow sets HANDOFF_EVIDENCE_DELAYS, and every h
   }
 });
 
-test("pr-unblock.yml: each fix-ci fallback call starts on a base job's jobs-API read of the first call's report, never on a fix-ci output", (t) => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-<activity>.yml: each fix-ci fallback call starts on a base job's jobs-API read of the first call's report, never on a fix-ci output", (t) => {
+  const { jobs } = unblockWorkflow();
   for (const [subId, firstId, handoffId, extra] of [
     ["fix-ci-subscription", "fix-ci", "fix-ci-handoff", {}],
     ["fix-ci-rung-up-subscription", "fix-ci-rung-up", "fix-ci-rung-up-handoff", { "needs.fix-ci-rung-up.result": "success" }],
@@ -7658,7 +7681,7 @@ test("pr-refine.yml: fix-docs-subscription starts on a base job's jobs-API read 
   });
   const step = handoff.steps[2];
   assert.equal(step.env.CALLS, "fix-docs");
-  const unreported = workflow("pr-unblock.yml").jobs["fix-ci-unreported"].steps.find((s) => s.id === "posted").run;
+  const unreported = unblockWorkflow().jobs["fix-ci-unreported"].steps.find((s) => s.id === "posted").run;
   assert.equal(step.run, unreported.replace("posted allowed", "posted allowed handed-off"));
   assert.notEqual(step.run, unreported);
   const listing = ({ posted = false, reportRan = true, allowed = true, scanRan = reportRan } = {}) => ({
@@ -7724,8 +7747,8 @@ test("pr-refine.yml: apply-docs-patch reads no read-runner run-job output and ta
   assert.equal(runs("skipped", "", ""), false, "a call that left no patch");
 });
 
-test("pr-unblock.yml: a fix-ci round with no posted check posts fix-ci failure on the gated head, which fix-ci-dispatch counts toward fix-ci-restarts", (t) => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-fix-ci.yml: a fix-ci round with no posted check posts fix-ci failure on the gated head, which fix-ci-dispatch counts toward fix-ci-restarts", (t) => {
+  const { jobs } = unblockWorkflow("fix-ci");
   const job = jobs["fix-ci-unreported"];
   assert.deepEqual(job.needs, ["fix-ci-context", ...FIX_CI_CALLS]);
   assert.deepEqual(job.permissions, { actions: "read", checks: "write", contents: "read" });
@@ -7768,7 +7791,7 @@ test("pr-unblock.yml: a fix-ci round with no posted check posts fix-ci failure o
     gateSkipReasons: {},
     skipReasons: [],
   });
-  assert.deepEqual([decision.report.name, decision.report.head_sha, decision.report.conclusion], ["pr-unblock / fix-ci", TRUSTED, "failure"]);
+  assert.deepEqual([decision.report.name, decision.report.head_sha, decision.report.conclusion], ["pr-unblock-fix-ci / fix-ci", TRUSTED, "failure"]);
   const node = (rounds) => ({
     number: 9002,
     isDraft: false,
@@ -7837,8 +7860,8 @@ test("pr-run-activity-read.yml: a collector refusal sets state refused, which th
   assert.equal(on.workflow_call.outputs["scan-collect-refused"].value, "${{ jobs.scan.outputs.collect-refused }}");
 });
 
-test("pr-unblock.yml: a refused fix-ci collection runs apply-patch, whose select escalates ci-fix-invalid through report-escalation", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-fix-ci.yml: a refused fix-ci collection runs apply-patch, whose select escalates ci-fix-invalid through report-escalation", () => {
+  const { jobs } = unblockWorkflow("fix-ci");
   for (const [applyId, firstId, subId] of [
     ["apply-patch", "fix-ci", "fix-ci-subscription"],
     ["apply-patch-rung-up", "fix-ci-rung-up", "fix-ci-rung-up-subscription"],
@@ -7932,7 +7955,7 @@ test("pr-run-activity-read.yml: a trigger gate that read another head than the c
   const report = posted(head, { runResult: "success" });
   assert.deepEqual([report.head_sha, report.conclusion, report.output.title], [TRUSTED, "neutral", "Skipped: not-assessed"]);
   assert.deepEqual(chooseHead(t, { RUN_HEAD: "", CALLER_HEAD: TRUSTED, POST_DECLINE: "false" }).outputs, { post: "true", sha: "", forged: "false" });
-  const { jobs } = workflow("pr-unblock.yml");
+  const { jobs } = unblockWorkflow();
   for (const id of FIX_CI_CALLS) assert.equal(jobs[id].with["head-sha"], "${{ needs.fix-ci-context.outputs.head-sha }}", id);
 });
 
@@ -7962,23 +7985,23 @@ test("no subscription leg's if: reads a read runner run-job output", () => {
     "intake-triage.yml intake-triage-subscription",
     "pr-refine.yml fix-docs-fallback",
     "pr-refine.yml fix-docs-subscription",
-    "pr-unblock.yml address-feedback-fallback",
-    "pr-unblock.yml address-feedback-subscription",
-    "pr-unblock.yml fix-ci-fallback",
-    "pr-unblock.yml fix-ci-rung-up-fallback",
-    "pr-unblock.yml fix-ci-rung-up-subscription",
-    "pr-unblock.yml fix-ci-subscription",
-    "pr-unblock.yml resolve-conflicts-fallback",
-    "pr-unblock.yml resolve-conflicts-subscription",
-    "pr-unblock.yml review-dependency-fallback",
-    "pr-unblock.yml review-dependency-subscription",
+    "pr-unblock-*.yml address-feedback-fallback",
+    "pr-unblock-*.yml address-feedback-subscription",
+    "pr-unblock-*.yml fix-ci-fallback",
+    "pr-unblock-*.yml fix-ci-rung-up-fallback",
+    "pr-unblock-*.yml fix-ci-rung-up-subscription",
+    "pr-unblock-*.yml fix-ci-subscription",
+    "pr-unblock-*.yml resolve-conflicts-fallback",
+    "pr-unblock-*.yml resolve-conflicts-subscription",
+    "pr-unblock-*.yml review-dependency-fallback",
+    "pr-unblock-*.yml review-dependency-subscription",
     "work-resolve-issue.yml resolve-issue-fallback",
     "work-resolve-issue.yml resolve-issue-subscription",
   ]).sort());
 });
 
-test("pr-unblock.yml: address-feedback's, review-dependency's and resolve-conflicts's fallback calls start on a handoff job's jobs-API read, never on a model call's output", (t) => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-<activity>.yml: address-feedback's, review-dependency's and resolve-conflicts's fallback calls start on a handoff job's jobs-API read, never on a model call's output", (t) => {
+  const { jobs } = unblockWorkflow();
   const reusableJob = workflow("pr-unblock-handoff.yml").jobs.handoff;
   assertHandoffEvidenceJob(reusableJob, "fallback-claude-code-oauth-token");
   assert.deepEqual(reusableJob.outputs, { posted: "${{ steps.posted.outputs.posted }}", "fallback-ready": "${{ steps.fallback.outputs.ready }}" });
@@ -8246,7 +8269,7 @@ test("pr-run-activity-read.yml: only work-resolve-issue.yml's subscription call 
       }
     }
   }
-  assert.deepEqual(Object.keys(callers).sort(), ["intake-triage.yml", "pr-refine.yml", "pr-unblock-address-feedback.yml", "pr-unblock-fix-ci.yml", "pr-unblock-resolve-conflicts.yml", "pr-unblock-review-dependency.yml", "pr-unblock.yml", "work-resolve-issue.yml"]);
+  assert.deepEqual(Object.keys(callers).sort(), ["intake-triage.yml", "pr-refine.yml", "pr-unblock-address-feedback.yml", "pr-unblock-fix-ci.yml", "pr-unblock-resolve-conflicts.yml", "pr-unblock-review-dependency.yml", "work-resolve-issue.yml"]);
 });
 
 test("work-resolve-issue.yml: the key call reads only the API key and the subscription call only the OAuth token", () => {
@@ -8621,7 +8644,7 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
     }
   }
   assert.deepEqual(callers.sort(), withUnblockSplit([
-    "intake-triage.yml:apply-refinement",
+    "intake-triage.yml:apply-elaboration",
     "intake-triage.yml:apply-verdict",
     "intake-triage.yml:intake-triage -> pr-run-activity-read.yml",
     "intake-triage.yml:intake-triage-subscription -> pr-run-activity-read.yml",
@@ -8634,39 +8657,39 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
     "pr-refine.yml:fix-docs -> pr-run-activity-read.yml",
     "pr-refine.yml:fix-docs-subscription -> pr-run-activity-read.yml",
     "pr-refine.yml:fix-docs-fallback -> pr-run-activity-read.yml",
-    "pr-unblock.yml:resolve-conflicts -> pr-run-activity-read.yml",
-    "pr-unblock.yml:resolve-conflicts-subscription -> pr-run-activity-read.yml",
-    "pr-unblock.yml:resolve-conflicts-fallback -> pr-run-activity-read.yml",
-    "pr-unblock.yml:address-feedback -> pr-run-activity-read.yml",
-    "pr-unblock.yml:address-feedback-subscription -> pr-run-activity-read.yml",
-    "pr-unblock.yml:address-feedback-fallback -> pr-run-activity-read.yml",
-    "pr-unblock.yml:review-dependency -> pr-run-activity-read.yml",
-    "pr-unblock.yml:review-dependency-subscription -> pr-run-activity-read.yml",
-    "pr-unblock.yml:review-dependency-fallback -> pr-run-activity-read.yml",
-    "pr-unblock.yml:fix-ci -> pr-run-activity-read.yml",
-    "pr-unblock.yml:fix-ci-subscription -> pr-run-activity-read.yml",
-    "pr-unblock.yml:fix-ci-fallback -> pr-run-activity-read.yml",
-    "pr-unblock.yml:fix-ci-rung-up -> pr-run-activity-read.yml",
-    "pr-unblock.yml:fix-ci-rung-up-subscription -> pr-run-activity-read.yml",
-    "pr-unblock.yml:fix-ci-rung-up-fallback -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:resolve-conflicts -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:resolve-conflicts-subscription -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:resolve-conflicts-fallback -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:address-feedback -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:address-feedback-subscription -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:address-feedback-fallback -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:review-dependency -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:review-dependency-subscription -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:review-dependency-fallback -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:fix-ci -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:fix-ci-subscription -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:fix-ci-fallback -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:fix-ci-rung-up -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:fix-ci-rung-up-subscription -> pr-run-activity-read.yml",
+    "pr-unblock-*.yml:fix-ci-rung-up-fallback -> pr-run-activity-read.yml",
     "work-resolve-issue.yml:resolve-issue -> pr-run-activity-read.yml",
     "work-resolve-issue.yml:resolve-issue-subscription -> pr-run-activity-read.yml",
     "work-resolve-issue.yml:resolve-issue-fallback -> pr-run-activity-read.yml",
-    "pr-unblock.yml:apply-base-merge -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-cdn-pins-sync -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-conflict-patch -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-dependency-patch -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-dependency-pin -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-dependency-relock -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-dependency-verdict -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-feedback-patch -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-patch -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-patch-rung-up -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-shared-copies -> pr-run-activity-write.yml",
-    "pr-unblock.yml:apply-test-scope -> pr-run-activity-write.yml",
-    "pr-unblock.yml:publish-feedback -> pr-run-activity-write.yml",
-    "pr-unblock.yml:resolve-feedback-threads -> pr-run-activity-write.yml",
-    "pr-unblock.yml:report-escalation -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-base-merge -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-cdn-pins-sync -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-conflict-patch -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-dependency-patch -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-dependency-pin -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-dependency-relock -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-dependency-verdict -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-feedback-patch -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-patch -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-patch-rung-up -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-shared-copies -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:apply-test-scope -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:publish-feedback -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:resolve-feedback-threads -> pr-run-activity-write.yml",
+    "pr-unblock-*.yml:report-escalation -> pr-run-activity-write.yml",
     "work-resolve-issue.yml:apply-issue-patch -> pr-run-activity-write.yml",
     "work-resolve-issue.yml:report-outcome -> pr-run-activity-write.yml",
     "work-resolve-issue.yml:report-skip -> pr-run-activity-write.yml",
@@ -8841,7 +8864,6 @@ test(`${READ}: a broker kill-switch stop runs no model, lease, comment or label,
 });
 
 const GATED_ON_SELECT = {
-  "pr-unblock.yml": ["publish-feedback", "resolve-feedback-threads", "apply-dependency-verdict", "fix-ci-unreported"],
   "pr-unblock-address-feedback.yml": ["publish-feedback", "resolve-feedback-threads"],
   "pr-unblock-review-dependency.yml": ["apply-dependency-verdict"],
   "pr-unblock-fix-ci.yml": ["fix-ci-unreported"],
@@ -8891,7 +8913,7 @@ test(`every caller of ${READ} runs no model, write token, push, comment or label
       }
     }
   }
-  assert.deepEqual(callers.sort(), ["intake-triage.yml", "pr-refine.yml", "pr-unblock-address-feedback.yml", "pr-unblock-fix-ci.yml", "pr-unblock-resolve-conflicts.yml", "pr-unblock-review-dependency.yml", "pr-unblock.yml", "work-resolve-issue.yml"]);
+  assert.deepEqual(callers.sort(), ["intake-triage.yml", "pr-refine.yml", "pr-unblock-address-feedback.yml", "pr-unblock-fix-ci.yml", "pr-unblock-resolve-conflicts.yml", "pr-unblock-review-dependency.yml", "work-resolve-issue.yml"]);
 });
 
 test("pr-run-activity-write.yml takes kill-switch-ok on every run but report-escalation", () => {
@@ -8902,7 +8924,7 @@ test("pr-run-activity-write.yml takes kill-switch-ok on every run but report-esc
   assert.equal(at("7", "apply-issue-patch"), true, "an issue run's patch skips");
   assert.equal(at("7", "report-outcome"), true, "an issue run's report skips");
   assert.equal(at("", "report-escalation"), false, "an escalation stays red");
-  const { jobs } = workflow("pr-unblock.yml");
+  const { jobs } = unblockWorkflow();
   assert.equal(jobs["report-escalation"].with.activity, "report-escalation", "the escalation caller passes that activity");
 });
 
@@ -8956,8 +8978,8 @@ test("the read runner's scan job and the write runner's run job scan uploads wit
   }
 });
 
-test("pr-unblock.yml: sync-shared-copies-select proceeds on a written or empty sync and names each skip", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-<activity>.yml: sync-shared-copies-select proceeds on a written or empty sync and names each skip", () => {
+  const { jobs } = unblockWorkflow();
   assert.equal(jobs["sync-shared-copies-select"].uses, "./.github/workflows/pr-unblock-select.yml");
   assert.equal(jobs["sync-shared-copies-select"].with.activity, "sync-shared-copies");
   const selectAction = action("select-pr-unblock-activity");
@@ -9006,12 +9028,11 @@ test("pr-unblock.yml: sync-shared-copies-select proceeds on a written or empty s
   assert.deepEqual(decide({ ...gated, "steps.prepare.outputs.merge-state": "clean" }), ["", ""], "the sync step failed");
 });
 
-test("pr-unblock.yml: apply-dependency-pin pushes only the select job's uploaded pin patch, under the install-script-pin row", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-review-dependency.yml: apply-dependency-pin pushes only the select job's uploaded pin patch, under the install-script-pin row", () => {
+  const { jobs } = unblockWorkflow("review-dependency");
   const selectAction = action("select-pr-unblock-activity");
   const upload = selectAction.runs.steps.find((step) => step.id === "upload-pin");
-  const [, laneSegment] = /^patch-pr-unblock-review-dependency-(\$\{\{.*?\}\})\$\{\{ github\.run_attempt \}\}$/.exec(upload.with.name) ?? [];
-  assert.equal(evaluate(laneSegment, { "inputs.lane": "pr-unblock" }), "", "under lane pr-unblock, the name the write runner downloads for patch-activity review-dependency");
+  assert.equal(upload.with.name, "patch-pr-unblock-review-dependency-review-dependency-${{ github.run_attempt }}", "under lane pr-unblock-review-dependency, the name the write runner downloads for patch-activity review-dependency");
   assert.equal(evaluate(upload.if, { "inputs.activity": "review-dependency", "steps.select-dependency.outputs.pin-state": "written", "steps.scan-pin.outputs.clean": "true" }), true);
   assert.equal(evaluate(upload.if, { "inputs.activity": "review-dependency", "steps.select-dependency.outputs.pin-state": "written", "steps.scan-pin.outputs.clean": "false" }), false, "an unscanned patch is not uploaded");
   const state = (outcome) => evaluate(selectAction.outputs["pin-state"].value, { "steps.upload-pin.outcome": outcome });
@@ -9033,8 +9054,8 @@ test("pr-unblock.yml: apply-dependency-pin pushes only the select job's uploaded
   assert.ok(!["review-dependency", "apply-dependency-patch", "apply-dependency-verdict"].some((name) => (jobs[name].needs ?? []).includes("apply-dependency-pin")), "no model or verdict job waits on the pin");
 });
 
-test("pr-unblock.yml: the group relock runs uv with no token, and only a base-code job's checked patch is pushed under the dependency-relock row", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-<activity>.yml: the group relock runs uv with no token, and only a base-code job's checked patch is pushed under the dependency-relock row", () => {
+  const { jobs } = unblockWorkflow();
   const selectAction = action("select-pr-unblock-activity");
   assert.ok(!selectAction.runs.steps.some((step) => /setup-python/.test(step.uses ?? "")), "the token-holding select job installs no Python and runs no uv");
   const uploadRequest = selectAction.runs.steps.find((step) => step.id === "upload-relock");
@@ -9084,8 +9105,8 @@ test("pr-unblock.yml: the group relock runs uv with no token, and only a base-co
   assert.deepEqual(PATCH_RULES["dependency-relock"].escalations, PATCH_RULES["install-script-pin"].escalations, "the pin's stop reasons, which report-escalation already routes");
 });
 
-test("pr-unblock.yml: the relock job uploads only a regular requirements.txt the container left, never what a symlink points at", (t) => {
-  const run = workflow("pr-unblock.yml").jobs["review-dependency-relock"].steps.find((step) => step.name === "Relock the lagging directory").run;
+test("pr-unblock-<activity>.yml: the relock job uploads only a regular requirements.txt the container left, never what a symlink points at", (t) => {
+  const run = unblockWorkflow().jobs["review-dependency-relock"].steps.find((step) => step.name === "Relock the lagging directory").run;
   const outcome = (leave) => {
     const root = tempDir("relock-step-");
     t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -9106,8 +9127,8 @@ test("pr-unblock.yml: the relock job uploads only a regular requirements.txt the
   assert.deepEqual(outcome(`rm requirements.txt; mkdir requirements.txt; ln -s "$SECRET" requirements.txt/x`), { status: 1, uploaded: null }, "a directory in its place is refused");
 });
 
-test("pr-unblock.yml: sync-shared-copies-not-run posts every decided outcome neutral and a failed select as failure", () => {
-  const job = workflow("pr-unblock.yml").jobs["sync-shared-copies-not-run"];
+test("pr-unblock-<activity>.yml: sync-shared-copies-not-run posts every decided outcome neutral and a failed select as failure", () => {
+  const job = unblockWorkflow().jobs["sync-shared-copies-not-run"];
   assert.equal(job.uses, "./.github/workflows/pr-unblock-not-run.yml");
   const head = "c".repeat(40);
   const ctx = ({ result = "success", proceed = "false", skip = "", reason = "", sha = head } = {}) => ({
@@ -9141,14 +9162,14 @@ test("every job that runs or reads untrusted head content has a read-only Action
     "pr-run-activity-write.yml": ["run"],
     "work-resolve-issue.yml": ["run-checks"],
     "pr-unblock-select.yml": ["select"],
-    "pr-unblock.yml": ["adjudicate-feedback"],
+    "pr-unblock-address-feedback.yml": ["adjudicate-feedback"],
     "maintenance-audit-lane-runs.yml": ["assess-units", "assess-units-subscription", "assess-units-fallback"],
     "pr-run-plugin-evals.yml": ["run-eval", "run-eval-subscription"],
     "pr-run-plugin-evals-leg.yml": ["run-eval"],
     "maintenance-measure-skill-edit.yml": ["generate-edit", "scan", "compare-passes", "push-branch", "publish"],
     "maintenance-measure-skill-edit-pass.yml": ["run-eval", "run-eval-subscription"],
-    "intake-triage.yml": ["refine-issue", "refine-issue-subscription", "refine-issue-fallback"],
-    "intake-triage-refine-leg.yml": ["leg"],
+    "intake-triage.yml": ["elaborate-issue", "elaborate-issue-subscription", "elaborate-issue-fallback"],
+    "intake-triage-elaborate-leg.yml": ["leg"],
     "pr-review-main.yml": ["review", "review-subscription", "review-fallback"],
     "pr-review-main-leg.yml": ["review"],
     "pr-verify.yml": ["check-intent", "check-intent-subscription", "check-intent-fallback"],
@@ -9355,8 +9376,8 @@ test("work-unblock.yml: no job writes the Work status field from a label: the wo
   assert.equal(doc.jobs["sync-status"], undefined);
 });
 
-test("pr-unblock.yml: resolve-feedback-threads is its own base-only script job after publish-feedback, which is unchanged", () => {
-  const { jobs } = workflow("pr-unblock.yml");
+test("pr-unblock-address-feedback.yml: resolve-feedback-threads is its own base-only script job after publish-feedback, which is unchanged", () => {
+  const { jobs } = unblockWorkflow("address-feedback");
   const job = jobs["resolve-feedback-threads"];
   const publish = jobs["publish-feedback"];
   const tokenPermissions = { actions: "read", contents: "read", "pull-requests": "write", checks: "write", issues: "write", "id-token": "write" };
@@ -9396,7 +9417,7 @@ test("pr-unblock.yml: resolve-feedback-threads is its own base-only script job a
   assert.equal(leaf.checkout, "base");
   assert.equal(config.activities["publish-feedback"].effect, "publish-artifact");
   assert.equal(config.activities["publish-feedback"].checkout, undefined);
-  const grants = JSON.parse(read("./lane-grants.json"))["1277265216"].lanes["pr-unblock"];
+  const grants = JSON.parse(read("./lane-grants.json"))["1277265216"].lanes["pr-unblock-address-feedback"];
   assert.equal(grants["resolve-feedback-threads"], "mutate-branch");
   assert.equal(grants["publish-feedback"], "publish-artifact");
 
@@ -9856,7 +9877,10 @@ test("pr-run-activity-read.yml: check-broker skips a credit-stopped key on the f
 test("every read-runner first call names its key job and grants the gate's actions: read, and a job off the handoff path uploads its marker from a jobs-API read", () => {
   const FIRSTS = {
     "pr-refine.yml": ["fix-docs"],
-    "pr-unblock.yml": ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "fix-ci-rung-up"],
+    "pr-unblock-resolve-conflicts.yml": ["resolve-conflicts"],
+    "pr-unblock-address-feedback.yml": ["address-feedback"],
+    "pr-unblock-review-dependency.yml": ["review-dependency"],
+    "pr-unblock-fix-ci.yml": ["fix-ci", "fix-ci-rung-up"],
     "work-resolve-issue.yml": ["resolve-issue"],
   };
   for (const file of workflowFiles()) {
@@ -9889,7 +9913,7 @@ test("every read-runner first call names its key job and grants the gate's actio
 });
 
 test("handoff-evidence.sh: credit-stop is the run job's Mark a key credit stop step", (t) => {
-  const read = workflow("pr-unblock.yml").jobs["upload-key-credit-markers"].steps.find((s) => s.id === "credit-stop-fix-ci");
+  const read = unblockWorkflow().jobs["upload-key-credit-markers"].steps.find((s) => s.id === "credit-stop-fix-ci");
   const listing = (steps, conclusion = "success") => ({ total_count: 1, jobs: [{ name: "Fix CI / Run", conclusion, steps }] });
   const stopped = readPosted(t, read, listing([{ name: "Mark a key credit stop", conclusion: "success" }]));
   assert.equal(stopped.status, 0);
@@ -10540,8 +10564,8 @@ test("pr-run-activity-write.yml: the script step passes apply-patch's test-scope
   }
 });
 
-test("pr-unblock.yml: fix-test-scope posts its check on every decided outcome, and apply-test-scope runs only with test-scope.apply on", () => {
-  const jobs = workflow("pr-unblock.yml").jobs;
+test("pr-unblock-<activity>.yml: fix-test-scope posts its check on every decided outcome, and apply-test-scope runs only with test-scope.apply on", () => {
+  const jobs = unblockWorkflow().jobs;
   const notRunJob = jobs["fix-test-scope-not-run"];
   assert.equal(notRunJob.uses, "./.github/workflows/pr-unblock-not-run.yml");
   const notRun = (proceed, skip = "", result = "success") => ({
@@ -10602,9 +10626,9 @@ test("pr-unblock.yml: fix-test-scope posts its check on every decided outcome, a
   assert.equal(select.permissions.contents, "read");
 });
 
-test("pr-unblock.yml: locate counts the commit apply-test-scope writes as the lane's own", () => {
-  const push = workflow("pr-unblock.yml").jobs["apply-test-scope"].with;
+test("pr-unblock-fix-test-scope.yml: locate counts the commit apply-test-scope writes as the lane's own", () => {
+  const push = unblockWorkflow("fix-test-scope").jobs["apply-test-scope"].with;
   const row = rowFor(loadRules(fileURLToPath(new URL("../../../", import.meta.url))), { prepare: push["patch-prepare"] });
-  const message = commitMessage(row, { ref: "feat/x", lane: push.lane, activity: push["patch-activity"] });
+  const message = commitMessage(row, { ref: "feat/x", lane: laneFamily(push.lane), activity: push["patch-activity"] });
   assert.equal(message.split("\n")[2], TEST_SCOPE_TRAILER);
 });

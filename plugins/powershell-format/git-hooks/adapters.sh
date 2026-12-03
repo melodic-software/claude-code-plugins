@@ -8,6 +8,7 @@ RT_IDS=powershell
 PSF_SETTINGS=PSScriptAnalyzerSettings.psd1
 PSF_INSTALL='see https://learn.microsoft.com/powershell/scripting/install/installing-powershell'
 PSF_INSTALL_MOD='pwsh -Command Install-Module PSScriptAnalyzer -Scope CurrentUser'
+PSF_ANCHORS=() PSF_ANCHOR_ARGS=()
 case "${BASH_SOURCE[0]}" in
 */*) PSF_HERE="${BASH_SOURCE[0]%/*}" ;;
 *) PSF_HERE=. ;;
@@ -68,12 +69,46 @@ rt_adapter_in_repo() {
   psf__detail "$dir" "$2"
 }
 
-psf_pwsh_path() {
+psf__has_cygpath() {
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32) command -v cygpath >/dev/null 2>&1 && cygpath -m "$1" 2>/dev/null && return ;;
-  *) ;;
+  msys* | cygwin* | win32) command -v cygpath >/dev/null 2>&1 ;;
+  *) return 1 ;;
   esac
-  printf '%s' "$1"
+}
+
+psf__anchor() {
+  local d out line
+  local -a dirs=() args=()
+  PSF_ANCHORS=() PSF_ANCHOR_ARGS=()
+  psf__has_cygpath || return 0
+  for d in "$@"; do
+    [[ -n "$d" && "$d" != *$'\n'* ]] && dirs+=("$d")
+  done
+  ((${#dirs[@]})) || return 0
+  out="$(cygpath -m -- "${dirs[@]}" 2>/dev/null)" || return 0
+  while IFS= read -r line; do
+    args+=("$line")
+  done <<<"$out"
+  ((${#args[@]} == ${#dirs[@]})) || return 0
+  PSF_ANCHORS=("${dirs[@]}") PSF_ANCHOR_ARGS=("${args[@]}")
+}
+
+psf__to_pwsh() {
+  local i a
+  PSF__P="$1"
+  psf__has_cygpath || return 0
+  for i in "${!PSF_ANCHORS[@]}"; do
+    a="${PSF_ANCHORS[i]}"
+    if [[ "$1" == "$a" ]]; then
+      PSF__P="${PSF_ANCHOR_ARGS[i]}"
+      return 0
+    fi
+    if [[ "$1" == "$a"/* ]]; then
+      PSF__P="${PSF_ANCHOR_ARGS[i]%/}/${1#"$a"/}"
+      return 0
+    fi
+  done
+  PSF__P="$(cygpath -m "$1" 2>/dev/null)" || PSF__P="$1"
 }
 
 psf_init() {
@@ -85,11 +120,17 @@ psf_init() {
   if [[ "$PSF_STATE" == [A-Za-z]:\\* ]] && command -v cygpath >/dev/null 2>&1; then
     PSF_STATE="$(cygpath -u "$PSF_STATE" 2>/dev/null || printf '%s' "$PSF_STATE")"
   fi
-  PSF_STATE_ARG=""
-  [[ -z "$PSF_STATE" ]] || PSF_STATE_ARG="$(psf_pwsh_path "$PSF_STATE")"
-  PSF_ROOT_ARG="$(psf_pwsh_path "$1")"
   [[ "$PSF_HERE" == /* || "$PSF_HERE" == [A-Za-z]:[\\/]* ]] || PSF_HERE="$PWD/$PSF_HERE"
-  PSF_PS1_ARG="$(psf_pwsh_path "$PSF_HERE/psscriptanalyzer.ps1")"
+  psf__anchor "$PSF_STATE" "$1" "$PSF_HERE" "${CHECKS_TMP:-}"
+  PSF_STATE_ARG=""
+  if [[ -n "$PSF_STATE" ]]; then
+    psf__to_pwsh "$PSF_STATE"
+    PSF_STATE_ARG="$PSF__P"
+  fi
+  psf__to_pwsh "$1"
+  PSF_ROOT_ARG="$PSF__P"
+  psf__to_pwsh "$PSF_HERE/psscriptanalyzer.ps1"
+  PSF_PS1_ARG="$PSF__P"
   psf__path_without_9p
 }
 
@@ -119,11 +160,21 @@ psf_settings_rel() {
 }
 
 psf_run() {
-  local dir="$RT_DIR" rc
+  local dir="$RT_DIR" rc ranges="" go="" settings
   RT_DIR="$1"
   shift
-  PATH="$PSF_PATH" RT_BIN="$PSF_BIN" PSF_PS1="$PSF_PS1_ARG" PSSA_RANGES="${PSF_RANGES:+$(psf_pwsh_path "$PSF_RANGES")}" \
-    PSSA_SETTINGS="$(psf_pwsh_path "$dir/$PSF_SETTINGS")" PSSA_REPO_ROOT="$PSF_ROOT_ARG" PSSA_STATE_BASE="$PSF_STATE_ARG" rt_run "$@"
+  if [[ -n "${PSF_RANGES:-}" ]]; then
+    psf__to_pwsh "$PSF_RANGES"
+    ranges="$PSF__P"
+  fi
+  if [[ -n "${PSF_GO:-}" ]]; then
+    psf__to_pwsh "$PSF_GO"
+    go="$PSF__P"
+  fi
+  psf__to_pwsh "$dir/$PSF_SETTINGS"
+  settings="$PSF__P"
+  PATH="$PSF_PATH" RT_BIN="$PSF_BIN" PSF_PS1="$PSF_PS1_ARG" PSSA_RANGES="$ranges" PSSA_GO="$go" \
+    PSSA_SETTINGS="$settings" PSSA_REPO_ROOT="$PSF_ROOT_ARG" PSSA_STATE_BASE="$PSF_STATE_ARG" rt_run "$@"
   rc=$?
   RT_DIR="$dir"
   return "$rc"

@@ -27,7 +27,7 @@ point 4).
    runs it as its own job after `resolve-conflicts`, only when that job set a reason and was not
    cancelled. Basis: [`pr-pipeline.yaml:33-39`](../conventions/pr-pipeline.yaml);
    [`activity-rules.json:5-8`](../../.github/actions/resolve-config/activity-rules.json);
-   [`pr-unblock.yml`](../../.github/workflows/pr-unblock.yml), job `report-escalation`.
+   [`pr-unblock-resolve-conflicts.yml`](../../.github/workflows/pr-unblock-resolve-conflicts.yml), job `report-escalation`.
 2. **The reason comes from runner steps only.** The write runner's `escalation-reason` output is
    one of `protected-path-conflict`, `workflow-staged`, `repeat-cap` or `unresolved-conflict`, set
    by `prepare.sh` before any model turn or by `post.sh` after it, never from model text. The
@@ -57,7 +57,7 @@ point 4).
 
 ## Consequences
 
-- Each escalation costs a second job and a second mint. Basis: `pr-unblock.yml`, job
+- Each escalation costs a second job and a second mint. Basis: `pr-unblock-resolve-conflicts.yml`, job
   `report-escalation`; ADR 0058 point 3.
 - A forged reason can only cause an escalation, which is the fail-safe direction. Basis:
   judgment, from point 2: the input passes only the enum, and every value escalates.

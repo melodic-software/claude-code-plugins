@@ -66,31 +66,45 @@ die() {
 }
 
 first_h1() {
-  grep -m1 '^# ' "$1" 2>/dev/null | sed 's/^#[[:space:]]*//'
+  local line
+  h1=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "# "* ]]; then
+      line="${line#\#}"
+      h1="${line#"${line%%[![:space:]]*}"}"
+      return 0
+    fi
+  done 2>/dev/null <"$1"
 }
 
 rule_title() {
-  local file="$1" title
-  title="$(awk '
-    NR == 1 && $0 != "---" { exit }
-    NR == 1 { next }
-    $0 == "---" { exit }
-    /^description:[[:space:]]*/ {
-      v = $0
-      sub(/^description:[[:space:]]*/, "", v)
-      gsub(/^["'"'"']/, "", v)
-      gsub(/["'"'"']$/, "", v)
-      print v
-      exit
-    }
-  ' "$file" 2>/dev/null)"
-  [[ -n "$title" ]] || title="$(first_h1 "$file")"
-  [[ -n "$title" ]] || title="$(basename "$file" .md)"
-  printf '%s' "${title//|/\\|}"
-}
-
-rule_globs() {
-  ip_parse_paths "$1" | awk 'NR > 1 { printf ", " } { printf "%s", $0 } END { if (NR) printf "\n" }'
+  local file="$1" line n=0 name
+  title=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    n=$((n + 1))
+    if ((n == 1)); then
+      [[ "$line" == "---" ]] || break
+      continue
+    fi
+    [[ "$line" == "---" ]] && break
+    if [[ "$line" == description:* ]]; then
+      line="${line#description:}"
+      line="${line#"${line%%[![:space:]]*}"}"
+      line="${line#[\"\']}"
+      title="${line%[\"\']}"
+      break
+    fi
+  done 2>/dev/null <"$file"
+  if [[ -z "$title" ]]; then
+    first_h1 "$file"
+    title="$h1"
+  fi
+  if [[ -z "$title" ]]; then
+    name="${file##*/}"
+    [[ "$name" == .md ]] || name="${name%.md}"
+    title="$name"
+  fi
+  title="${title//|/\\|}"
 }
 
 is_pure_shim() {
@@ -110,29 +124,40 @@ is_pure_shim() {
 }
 
 render_block() {
-  local -a rows=()
+  local -a rows=() rules=() globs=()
+  local rule line i=0 n title h1 row
 
-  local rule globs title
   while IFS= read -r rule; do
-    [[ -z "$rule" ]] && continue
-    globs="$(rule_globs "$rule")"
-    [[ -z "$globs" ]] && continue
-    title="$(rule_title "$rule")"
-    # shellcheck disable=SC2016 # backticks here are markdown code spans, not command substitution
-    rows+=("$(printf '| `%s` | `%s` | %s |' "$rule" "$globs" "$title")")
+    [[ -n "$rule" ]] && rules+=("$rule")
   done < <(ip_discover_rules .)
+  n=${#rules[@]}
+  while IFS= read -r line; do
+    rule="${line%%$'\t'*}"
+    while ((i < n)) && [[ "${rules[i]}" != "$rule" ]]; do
+      i=$((i + 1))
+    done
+    ((i < n)) || break
+    globs[i]="${globs[i]:+${globs[i]}, }${line#*$'\t'}"
+  done < <(ip_parse_paths_each ${rules[@]+"${rules[@]}"})
+  for ((i = 0; i < n; i++)); do
+    [[ -n "${globs[i]:-}" ]] || continue
+    rule_title "${rules[i]}"
+    # shellcheck disable=SC2016 # backticks here are markdown code spans, not command substitution
+    printf -v row '| `%s` | `%s` | %s |' "${rules[i]}" "${globs[i]}" "$title"
+    rows+=("$row")
+  done
 
-  local nested dir label
+  local nested label
   while IFS= read -r nested; do
     [[ -z "$nested" ]] && continue
-    dir="$(dirname "$nested")"
-    if [[ "$(basename "$nested")" == "CLAUDE.md" ]] && is_pure_shim "$nested"; then
+    if [[ "${nested##*/}" == "CLAUDE.md" ]] && is_pure_shim "$nested"; then
       continue
     fi
-    label="$(first_h1 "$nested")"
-    [[ -z "$label" ]] && label="Conventions for this subtree"
+    first_h1 "$nested"
+    label="${h1:-Conventions for this subtree}"
     # shellcheck disable=SC2016 # backticks here are markdown code spans, not command substitution
-    rows+=("$(printf '| `%s` | `%s/**` | %s |' "$nested" "$dir" "${label//|/\\|}")")
+    printf -v row '| `%s` | `%s/**` | %s |' "$nested" "${nested%/*}" "${label//|/\\|}"
+    rows+=("$row")
   done < <(ip_discover_nested_instructions .)
 
   printf '%s\n' "$BEGIN_MARKER"

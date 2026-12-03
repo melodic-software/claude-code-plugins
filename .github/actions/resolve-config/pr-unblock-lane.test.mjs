@@ -14,29 +14,25 @@ const PAIRS = [
 
 function lanesHandedOn(reusable, actionName, callerLane) {
   const wf = read(`workflows/${reusable}`);
-  const reusableLane = callerLane ?? wf.on.workflow_call.inputs.lane.default;
   const step = Object.values(wf.jobs).flatMap((job) => job.steps ?? []).find((s) => String(s.uses ?? "").endsWith(`/actions/${actionName}`));
-  const actionLane = step.with.lane === PASS_THROUGH ? reusableLane : step.with.lane;
+  const actionLane = step.with.lane === PASS_THROUGH ? callerLane : step.with.lane;
   const action = read(`actions/${actionName}/action.yml`);
-  return action.runs.steps
-    .filter((s) => s.with !== undefined && "lane" in s.with)
-    .map((s) => (s.with.lane === PASS_THROUGH ? (actionLane ?? action.inputs.lane.default) : s.with.lane));
+  return action.runs.steps.filter((s) => s.with !== undefined && "lane" in s.with).map((s) => (s.with.lane === PASS_THROUGH ? actionLane : s.with.lane));
 }
 
-test("a pr-unblock.yml call, which names no lane, still reads config and posts checks as pr-unblock", () => {
-  const unblock = read("workflows/pr-unblock.yml");
+test("the select and not-run reusables and their actions require a lane and default to none", () => {
   for (const [reusable, actionName] of PAIRS) {
-    const calls = Object.values(unblock.jobs).filter((job) => job.uses === `./.github/workflows/${reusable}`);
-    assert.ok(calls.length > 0, `pr-unblock.yml calls ${reusable}`);
-    for (const call of calls) assert.equal(call.with?.lane, undefined, `a pr-unblock.yml call to ${reusable} names no lane`);
-    const lanes = lanesHandedOn(reusable, actionName);
-    assert.ok(lanes.length > 0, `${actionName} hands a lane on`);
-    assert.deepEqual(new Set(lanes), new Set(["pr-unblock"]), `${reusable} -> ${actionName}`);
+    const input = read(`workflows/${reusable}`).on.workflow_call.inputs.lane;
+    assert.deepEqual([input.required, input.default], [true, undefined], reusable);
+    const actionInput = read(`actions/${actionName}/action.yml`).inputs.lane;
+    assert.deepEqual([actionInput.required, actionInput.default], [true, undefined], actionName);
   }
 });
 
 test("a per-activity caller's lane reaches every config read and check run the select and not-run reusables make", () => {
   for (const [reusable, actionName] of PAIRS) {
-    assert.deepEqual(new Set(lanesHandedOn(reusable, actionName, "pr-unblock-fix-ci")), new Set(["pr-unblock-fix-ci"]), `${reusable} -> ${actionName}`);
+    const lanes = lanesHandedOn(reusable, actionName, "pr-unblock-fix-ci");
+    assert.ok(lanes.length > 0, `${actionName} hands a lane on`);
+    assert.deepEqual(new Set(lanes), new Set(["pr-unblock-fix-ci"]), `${reusable} -> ${actionName}`);
   }
 });

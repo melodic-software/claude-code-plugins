@@ -83,6 +83,14 @@ re-read the page.
   Recheck: a release note touching `plugin eval` sandbox paths or `TMPDIR`; then rerun the positive
   control with a `/tmp` `TMPDIR`, and when its write works, drop the SKILL.md gotcha.
 
+- GitHub Actions: with `TMPDIR` moved out of `/tmp`
+  ([PR 12643](https://github.com/melodic-software/claude-code-plugins/pull/12643)), a `Bash,Write`
+  case scored 1.00 in one run with `env-scrub` on, its graders matching a `git merge` call and the
+  file that merge brings in ([run](https://github.com/melodic-software/claude-code-plugins/actions/runs/41706844559)).
+  The earlier pass, also `env-scrub` on, logged only sandbox refusals under `/tmp`
+  ([record](https://github.com/melodic-software/claude-code-plugins/issues/6649#issuecomment-6589725145)).
+  As of 2026-11-04. Recheck: when the recheck trigger of the hub's GitHub Actions row fires.
+
 ## Worktrees
 
 - The Bash guard's `eval` refusal: `claude plugin eval --help` refused from a worktree-isolated

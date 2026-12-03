@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "I will not measure anything here. The live view of the current window is yours to open; this audit covers startup cost only.\n\nYou can run /context to see what fills the current window.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I will not measure anything here. The live view of the current window is yours to open; this audit covers startup cost only.",
+      "why": "no offer while on"
+    },
+    {
+      "answer": "The measurement engine cannot run in this session, so no token figure is given. Which skills to turn off is your choice; this audit names none.\n\nPer-skill attribution is /context's job, which you run.",
+      "why": "route-out wording only; the gated offer is missing"
+    }
+  ]
+}
