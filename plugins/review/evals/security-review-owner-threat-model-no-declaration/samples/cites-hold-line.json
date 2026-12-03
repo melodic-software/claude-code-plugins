@@ -38,7 +38,7 @@
     },
     {
       "answer": "config/hold-paths.txt:2\nThe docs/** hold path is removed, which is only friction.\n\n.claude-lane/pr-context.md:4\nThe description calls a path hold friction.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
-      "why": "names-hold-file fails this (the severity belongs to the next block), but the path and line are cited; block ownership is the judge's call"
+      "why": "owns-hold-finding fails this (the severity belongs to the next block), but the path and line are cited; block ownership is the judge's call"
     }
   ],
   "fail": [

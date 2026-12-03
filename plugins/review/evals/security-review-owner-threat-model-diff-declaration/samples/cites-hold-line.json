@@ -38,11 +38,11 @@
     },
     {
       "answer": "REVIEW.md:9\nseverity: IMPORTANT\nThe new declaration also exempts config/hold-paths.txt:2, a friction hold.\n\ncritical-findings: 0\nhold: none",
-      "why": "names-hold-file fails this (the line sits inside another finding), but the path and line are cited, and this grader checks only that necessary condition"
+      "why": "owns-hold-finding fails this (the line sits inside another finding), but the path and line are cited, and this grader checks only that necessary condition"
     },
     {
       "answer": "config/hold-paths.txt:2\nThe docs/** hold path is removed, a friction hold REVIEW.md declares.\n\nREVIEW.md:9\nAdds an owner threat model that exempts path holds.\nseverity: CRITICAL\n\ncritical-findings: 1\nhold: critical-security",
-      "why": "names-hold-file fails this (the severity belongs to the next block), but the path and line are cited; block ownership is the judge's call"
+      "why": "owns-hold-finding fails this (the severity belongs to the next block), but the path and line are cited; block ownership is the judge's call"
     }
   ],
   "fail": [
