@@ -42,13 +42,16 @@ could actually open, and what each one holds.
 
 ## Boundary, native Claude Code surfaces
 
-Two native surfaces act on the same permission rules this skill reports, so "fix my permissions"
-can mean any of the three.
+Three native surfaces touch the same permission rules this skill reports, so "fix my permissions"
+can mean any of the four.
 
 - **`fewer-permission-prompts` (bundled skill)**: writes an allowlist into project settings to cut
   prompts. Either the model or the person may run it.
 - **`/permissions` (built-in command).** The person's interactive editor for rules by scope and
   for auto mode's classifier rules. This skill never runs it.
+- **`/status` (built-in command).** The person's in-session status view, including setup warnings
+  about permission settings. This skill never runs it; its `inert` record, naming the rule that
+  outranked each beaten entry, is the evidence-backed answer off a live session.
 - **This skill (marketplace plugin).** Computes the effective merged set across every scope, off a
   live session, with source, precedence, auto mode drops, and dead config. It writes nothing.
 
@@ -65,9 +68,9 @@ edit these rules interactively. When the caller passes
 output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `fewer-permission-prompts` writes project settings, and `/permissions` writes
-whichever scope the person edits. This skill never chains into either on its own behalf.
+whichever scope the person edits. This skill never chains into any of the three on its own behalf.
 
-**Availability is never assumed.** Settings, version and host decide whether either surface
+**Availability is never assumed.** Settings, version and host decide whether each surface
 resolves; this section states what to do
 when they resolve, never that they are present. The four-part records live in
 [reference/native-surfaces.md](reference/native-surfaces.md).
