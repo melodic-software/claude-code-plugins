@@ -176,6 +176,14 @@ assert_absent "readonly LC_ALL → a .PS1 file keeps its Windows exemption" "$OU
 assert_absent "readonly LC_ALL → no readonly-variable error" "$OUT" "readonly variable"
 OUT=$(LC_ALL=xx_XX.UTF-8 bash -c 'source "$1"; exec 2>&1; hpp::scan_text a /r/work a.txt; echo "rc=$? lc=$LC_ALL"' _ "$HPP_LIB")
 if [[ "$OUT" == "rc=0 lc=xx_XX.UTF-8" ]]; then ok "missing-locale LC_ALL → restored, no warning"; else fail "missing-locale LC_ALL → got: $OUT"; fi
+OUT=$(bash -c 'source "$1"; hpp::scan_text "C:\\Us""ers\\kim\\x" "" tools/SCRIPTS/WINDOWS/setup.sh; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
+assert_absent "upper-case SCRIPTS/WINDOWS directory → keeps its Windows exemption" "$OUT" "Windows user path"
+if locale -a 2>/dev/null | grep -qix 'tr_TR.utf-\?8'; then
+  OUT=$(LC_ALL=tr_TR.UTF-8 bash -c 'source "$1"; hpp::scan_text "C:\\Us""ers\\kim\\x" "" tools/SCRIPTS/WINDOWS/setup.sh; hpp::scan_text "C:\\Us""ers\\kim\\x" "" FOO-WIN32.txt; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
+  assert_absent "tr_TR locale → upper-case names with I keep their Windows exemption" "$OUT" "Windows user path"
+else
+  skip "tr_TR locale → upper-case names with I" "tr_TR.UTF-8 not installed"
+fi
 
 WIN_PROJECTS="D:${BS}Projects${BS}acme${BS}src"
 OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "build from ${WIN_PROJECTS}")" 2>&1)

@@ -48,26 +48,29 @@ hpp::prefilter() {
 
 HPP_POSIX_BOUNDARY="(^|[[:space:]\"'\`(=:]|file://)"
 
+HPP_UPPER=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+HPP_LOWER=abcdefghijklmnopqrstuvwxyz
+
 hpp::_path_context() {
-  local nc=0
+  local name=$1 i
   HPP_CONTEXT=""
-  shopt -q nocasematch && nc=1
-  shopt -s nocasematch
-  case "$1" in
+  [[ $name == *[[:upper:]]* ]] && for ((i = 0; i < 26; i++)); do
+    name=${name//${HPP_UPPER:i:1}/${HPP_LOWER:i:1}}
+  done
+  case "$name" in
     *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
       HPP_CONTEXT+=w
       ;;
     *) ;;
   esac
-  case "$1" in
+  case "$name" in
     */scripts/macos/* | *-macos.* | *-osx.* | *-darwin.*) HPP_CONTEXT+=m ;;
     *) ;;
   esac
-  case "$1" in
+  case "$name" in
     */scripts/linux/* | *-linux.*) HPP_CONTEXT+=l ;;
     *) ;;
   esac
-  ((nc)) || shopt -u nocasematch
 }
 
 hpp::_root_candidates() {
