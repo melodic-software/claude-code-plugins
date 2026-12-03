@@ -46,6 +46,7 @@ describe('allowedProjectRoots fences each call by the session project directory'
     for (const [name, args] of [
       ['list_objects', { environment: 'beta' }],
       ['describe_object', { environment: 'beta', name: 't' }],
+      ['query', { sql: 'SELECT 1 AS n', environment: 'alpha', database: 'not-listed' }],
     ]) assert.equal(code(await s.call(name, args)), 'project-not-allowed', name);
     assert.deepEqual(await s.listed(), [], 'describe_environments lists no environment the project is fenced from');
     assert.equal(s.fake.connects(), 0);

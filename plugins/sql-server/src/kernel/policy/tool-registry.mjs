@@ -253,7 +253,15 @@ export function createToolRegistry(entries, { approvalOptOut = false } = {}) {
       throw new ToolInputError(WRITE_NOT_OPTED_IN, { code: 'write-not-opted-in' });
     }
     const checked = checkArguments(entry.definition, args);
-    const { environment, database } = policyDecision(state, entry.statementClass, checked);
+    let decided;
+    try {
+      decided = policyDecision(state, entry.statementClass, checked);
+    } catch (error) {
+      // A refusal about a fenced environment's databases or write settings would describe them; the fence answers first.
+      const served = typeof error?.environment === 'string' ? state.environments.get(error.environment) : undefined;
+      throw (served === undefined ? undefined : projectRefusal(served.binding, context)) ?? error;
+    }
+    const { environment, database } = decided;
     fields.environment = environment;
     const { binding, executor, writeExecutor, audit } = state.environments.get(environment);
     const fenced = projectRefusal(binding, context);
