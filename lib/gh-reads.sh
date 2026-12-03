@@ -549,6 +549,13 @@ if [[ ${1:-} == api && ${ep%%\?*} != */logs ]]; then
   fi
 fi
 
+whole() {
+  local c
+  command -v jq >/dev/null 2>&1 || return 0
+  c=$(LC_ALL=C tr -d ' \t\r\n' <"$1" | head -c 1)
+  [[ $c != '{' && $c != '[' ]] || jq empty "$1" >/dev/null 2>&1
+}
+
 fetch() {
   local -a a=("$@")
   local n='' etag k t0 s
@@ -563,7 +570,15 @@ fetch() {
         printf '%s\0' "$host" "$@"
       ) | key) && mkdir -p "$cache"; then
       cf=$cache/$k
-      [[ -s $cf ]] && cp "$cf" "$tmp/c" 2>/dev/null && IFS= read -r etag <"$tmp/c" && [[ -n $etag ]] &&
+      if [[ -s $cf ]] && cp "$cf" "$tmp/c" 2>/dev/null; then
+        if ((paged)); then
+          tail -n +3 "$tmp/c"
+        elif ((inc)); then
+          tr -d '\r' <"$tmp/c" | awk 'b; /^$/ {b = 1}'
+        else tail -n +2 "$tmp/c"; fi >"$tmp/cb"
+        whole "$tmp/cb" || rm -f "$cf" "$tmp/c"
+      fi
+      [[ -s $tmp/c ]] && IFS= read -r etag <"$tmp/c" && [[ -n $etag ]] &&
         if ((inc)); then a=(api -H "If-None-Match: $etag" "${@:2}"); else a=(api -i -H "If-None-Match: $etag" "${@:2}"); fi
     fi
   fi
@@ -593,7 +608,7 @@ fetch() {
       rc=0 hit=hit
       : >"$tmp/e"
       touch "$cf" 2>/dev/null
-    elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]]; then
+    elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]] && whole "$tmp/b"; then
       { printf '%s\n' "$newtag" && { ((! paged)) || printf '%s\n' "$nexturl"; } && cat "$( ((inc)) && echo "$tmp/o" || echo "$tmp/b")"; } >"$cf.tmp$$" && mv "$cf.tmp$$" "$cf" && hit=store
     fi
   fi

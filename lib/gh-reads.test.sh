@@ -57,6 +57,9 @@ case $mode in
   gqlbody)
     printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n%s' "$BODYTEXT"
     ;;
+  cut)
+    printf 'HTTP/2.0 200 OK\r\nEtag: "cut1"\r\nX-Ratelimit-Resource: core\r\n\r\n{"jobs":[{"name":"a'
+    ;;
   ratelimit)
     replay 200 '403 Forbidden'
     echo 'gh: API rate limit exceeded for user ID 1. (HTTP 403)' >&2
@@ -152,6 +155,23 @@ assert_eq "etag-with-include: the answer differs from the first only in rate-lim
 assert_eq "etag-with-include: the repeat is logged as a hit" hit "$(log_field 2 6)"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_eq "etag-with-include: a read without -i keeps its own entry" "api -i repos/acme/app/pulls/7" "$(tail -1 "$STUB/calls")"
+
+if command -v jq >/dev/null 2>&1; then
+  fresh
+  echo cut >"$STUB/mode"
+  probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+  assert_eq "cut-off answer: a 200 whose JSON does not parse is not stored" "" "$(find "$ST/gh-etag" -type f 2>/dev/null)"
+  assert_eq "cut-off answer: logged without a store" - "$(log_field 1 6)"
+
+  fresh
+  probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+  printf '%s\n%s' "$ETAG" '{"jobs":[{"name":"a' >"$(find "$ST/gh-etag" -type f)"
+  : >"$STUB/calls"
+  out=$(probe api repos/acme/app/pulls/7 2>&1)
+  assert_eq "cut-off entry: dropped, so the read goes out without its ETag" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+  assert_eq "cut-off entry: the caller gets the fresh body" "$BODY" "$out"
+  assert_eq "cut-off entry: the fresh answer is stored again" store "$(log_field 2 6)"
+fi
 
 fresh
 PARENT="$TEST_TMPDIR/parent.sh"
