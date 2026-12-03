@@ -84,6 +84,13 @@ if [[ -e "$r/.lefthook/pre-commit/seen-through-link" ]]; then
 else
   fail "the remote entry should run through a link to $r; its write did not land there, so the root was copied"
 fi
+rm -f "$r/.lefthook/pre-commit/seen-through-link"
+env MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' timeout 120 bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 </dev/null >/dev/null 2>&1
+if [[ -e "$r/.lefthook/pre-commit/seen-through-link" ]]; then
+  ok "the remote root is still linked when MSYS argument conversion is off (MSYS_NO_PATHCONV=1, MSYS2_ARG_CONV_EXCL='*')"
+else
+  fail "with MSYS argument conversion off the remote root was not linked, so the entry never ran through it"
+fi
 
 r="$TMP/wide"
 make_root "$r" ':' "$RECORD_RANGE"
@@ -143,10 +150,10 @@ else
 fi
 
 r="$TMP/scaled"
-make_root "$r" 'sleep 0.6' ':'
-out="$(bash "$SCRIPT" --root "$r" --force --runs 1 --budget-ms 500 --ref-ms 2000 --ref-host-ms 1000 2>&1)"
+make_root "$r" "sleep $((6 * x))e-1" ':'
+out="$(bash "$SCRIPT" --root "$r" --force --runs 1 --budget-ms $((500 * x)) --ref-ms 2000 --ref-host-ms 1000 2>&1)"
 rc=$?
-if [[ $rc -eq 0 && "$out" == *"ratio 2.00; scaled budget 1.000 s"* ]]; then
+if [[ $rc -eq 0 && "$out" == *"ratio 2.00; scaled budget ${x}.000 s"* ]]; then
   ok "a runner twice as slow as the reference host doubles the budget, so 0.6 s passes a 0.5 s budget"
 else
   fail "expected ratio 2.00 to scale 0.5 s to 1.000 s and pass (rc $rc): $out"
@@ -174,15 +181,29 @@ else
   fail "expected exit 1 for a skipped pre-push check under GITHUB_ACTIONS=true (rc $rc): $out"
 fi
 r="$TMP/winonly"
-make_root "$r" ':' 'echo "pre-push-branch-checks: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2'
+make_root "$r" ':' 'echo "pre-push-branch-checks.sh: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2'
 rm -r "$r/plugins/absent"
 g "$r" commit -q -am "no absent tool"
 out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
 rc=$?
-if [[ $rc -eq 0 && "$out" != *"did not run every check"* ]]; then
-  ok "in CI the checks branch-checks never runs on Windows (ADR 0072) do not fail the Windows timing"
+want=1
+((x == 1)) || want=0
+if [[ $rc -eq $want ]]; then
+  ok "in CI branch-checks' Windows-only fragment line passes on Windows only (ADR 0072), exit $rc"
 else
-  fail "expected exit 0 for the Windows-only fragment checks under GITHUB_ACTIONS=true (rc $rc): $out"
+  fail "expected exit $want for branch-checks' Windows-only line under GITHUB_ACTIONS=true (rc $rc): $out"
+fi
+
+r="$TMP/lookalike"
+make_root "$r" ':' 'echo "other-check: on Windows only the quick scan runs; the full scan is left to CI." >&2'
+rm -r "$r/plugins/absent"
+g "$r" commit -q -am "no absent tool"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"FAIL: push-entry did not run every check"* ]]; then
+  ok "in CI another entry's 'on Windows only ... left to CI' line still fails the gate"
+else
+  fail "expected exit 1 for a look-alike Windows-only line from another entry (rc $rc): $out"
 fi
 
 r="$TMP/leftci"
@@ -227,10 +248,10 @@ printf '%s\n' 'pre-commit:' '  jobs:' '    - name: pair' '      group:' '       
   '          - name: pair-format' '            script: pair-format.sh' '            runner: sh' \
   '          - name: pair-lint' '            script: pair-lint.sh' '            runner: sh' >"$r/plugins/dummy/git-hooks/pair.yml"
 printf '%s\n' 'echo formatted >>src/one.sh && git add src/one.sh' >"$r/.lefthook/pre-commit/pair-format.sh"
-printf '%s\n' 'grep -q formatted src/one.sh || sleep 1' >"$r/.lefthook/pre-commit/pair-lint.sh"
+printf '%s\n' "grep -q formatted src/one.sh || sleep $((x + 1))" >"$r/.lefthook/pre-commit/pair-lint.sh"
 g "$r" add -A
 g "$r" commit -q -m "a piped pair"
-out="$(gate --root "$r" --force --runs 1 --budget-ms 500 2>&1)"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((500 * x)) 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"group pair (piped):"*"pair-format"*"pair-lint"*"group pair total"* ]]; then
   ok "a piped group runs its members in order on one staged state, so the lint that reuses the format's work stays fast"

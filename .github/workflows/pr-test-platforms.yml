@@ -83,15 +83,32 @@ jobs:
       - name: Install pinned shfmt
         if: steps.hook_budget_scope.outputs.applies == 'true'
         uses: $/.github/actions/setup-pinned-shfmt
+      - name: Read the Go and goimports pins the Linux job uses
+        id: go_pins
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        run: |
+          sed -n 's/^GO_VERSION=\(.*\)/go=\1/p; s/^GOIMPORTS_VERSION=\(.*\)/goimports=\1/p' \
+            .github/scripts/lib/install-pinned-goimports.sh >>"$GITHUB_OUTPUT"
+      - name: Set up the pinned Go
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ steps.go_pins.outputs.go }}
+          cache: false
       - name: Install the hook tools the Windows image lacks
         if: steps.hook_budget_scope.outputs.applies == 'true'
         timeout-minutes: 5
+        env:
+          GOIMPORTS_VERSION: ${{ steps.go_pins.outputs.goimports }}
+          GOTOOLCHAIN: local
         run: |
           py="$(dirname "$(command -v python)")"
           [ -e "$py/python3.exe" ] || cp "$py/python.exe" "$py/python3.exe"
-          mapfile -t pins < <(sed -n 's/^\(\(ruff\|pygments\)==[^ ]*\).*/\1/p' .github/requirements-ci.txt)
-          python -m pip install --disable-pip-version-check "${pins[@]}" typos==1.52.2 shellcheck-py==0.11.0.1
-          GOBIN="$RUNNER_TEMP/gobin" go install golang.org/x/tools/cmd/goimports@v0.52.0
+          reqs="$RUNNER_TEMP/hook-tools-requirements.txt"
+          awk '/^(ruff|pygments)==/ { p = 1 } p { print } p && !/\\$/ { p = 0 }' .github/requirements-ci.txt >"$reqs"
+          cat .github/requirements-windows-hook-tools.txt >>"$reqs"
+          python -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes --requirement "$reqs"
+          GOBIN="$RUNNER_TEMP/gobin" go install "golang.org/x/tools/cmd/goimports@$GOIMPORTS_VERSION"
           echo "$RUNNER_TEMP/gobin" >>"$GITHUB_PATH"
       - name: Install the node hook tools
         if: steps.hook_budget_scope.outputs.applies == 'true'

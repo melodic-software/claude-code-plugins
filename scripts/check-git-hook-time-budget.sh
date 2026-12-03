@@ -14,6 +14,7 @@ case "$(uname -s 2>/dev/null)" in
   *) platform=linux ;;
 esac
 if [[ "$platform" == windows ]]; then
+  unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
   parts_host_ms="736 274 226 54.06" desk_commit_ms=20049 desk_push_ms=2934
 fi
 
@@ -89,7 +90,8 @@ S, one no-op `bash -c :` spawn measured in the same run
 
 Under GITHUB_ACTIONS=true, a pre-push entry that exits non-zero or prints "left to CI"
 or "was not checked" fails the gate: the pushed-and-passing run must execute every check.
-Locally it is a warning. branch-checks' "on Windows only" line is neither: on Windows that
+Locally it is a warning. On Windows only, the line starting "pre-push-branch-checks.sh: on
+Windows only the fragment checks run;" is neither: there that
 hook runs only its fragment checks by design (ADR 0072), so that is what a push there pays.
 
 Exit 0 within budget or not applicable, 1 over budget, a tool missing in CI or an entry
@@ -303,7 +305,11 @@ tools="$(cat "$ROOT"/plugins/*/git-hooks/entries.json 2>/dev/null | jq -rs '[.[]
 g config checks.skipmissing "${tools:-pygments}"
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0="${tools:-pygments}"
 if [[ "$platform" == windows ]]; then
-  cmd //c mklink //J "$(cygpath -w "$fx/.git/info/lefthook-remotes/repo")" "$(cygpath -w "$ROOT")" >/dev/null || exit 2
+  link="$(cygpath -w "$fx/.git/info/lefthook-remotes/repo")" target="$(cygpath -w "$ROOT")"
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$link" "$target" </dev/null >/dev/null || {
+    echo "GIT HOOK TIME BUDGET: could not link $target into the fixture as a junction (cmd /c mklink /J), so no entry can run from the remote root." >&2
+    exit 2
+  }
 else
   ln -s "$ROOT" "$fx/.git/info/lefthook-remotes/repo" || exit 2
 fi
@@ -393,7 +399,7 @@ judge_entry() {
     sed -n '1,5s/^/    | /p' "$log" >&2
     over=1
     return
-  elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk '/left to CI|was not checked/ && !/on Windows only/ { f = 1 } END { exit !f }' "$log"; }; then
+  elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows only the fragment checks run;/) { f = 1 } END { exit !f }' "$log"; }; then
     if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
       echo "FAIL: $name did not run every check on the pushed range (exit $rc):" >&2
       sed -n '1,5s/^/    | /p' "$log" >&2
