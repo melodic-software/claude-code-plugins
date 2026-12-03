@@ -43,47 +43,68 @@ def jq_path() -> str | None:
     return shutil.which("jq")
 
 
-def rollup_buckets(rows: list[dict[str, str]]) -> dict[int, str]:
-    """Run the check rollup rule over `rows`: the winning row indexes and their buckets.
+# The rule's answer per serialized row list: snapshot and delta classify one rollup twice.
+ROLLUP_MEMO: dict[str, tuple[tuple[int, str], ...]] = {}
+ROLLUP_MEMO_LIMIT = 1024
 
-    Raises `RuntimeError` when jq is missing or the rule fails, so the caller
-    holds the PR rather than reading every check as pending.
+
+def rollup_buckets(row_lists: list[list[dict[str, str]]]) -> list[dict[int, str]]:
+    """Run the check rollup rule over each row list in one jq process.
+
+    Returns, per list, the winning row indexes and their buckets. jq runs the
+    program once per input value, so N row lists in give N answers out. Raises
+    `RuntimeError` naming jq when jq is missing or the rule fails for any list,
+    so every PR in the batch is held rather than read as all pending.
     """
-    jq = jq_path()
-    if jq is None:
-        raise RuntimeError(
-            "jq not found on PATH: babysit classifies status checks with jq "
-            f"({CHECK_ROLLUP_RULE.name}); install jq"
-        )
-    try:
-        proc = subprocess.run(
-            [jq, "-c", "-f", str(CHECK_ROLLUP_RULE)],
-            input=json.dumps(rows),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=DEFAULT_COMMAND_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise RuntimeError(f"jq check rollup rule did not run: {exc}") from exc
-    if proc.returncode != 0:
-        raise RuntimeError(
-            f"jq check rollup rule failed (exit {proc.returncode}): {proc.stderr.strip()}"
-        )
-    try:
-        winners = json.loads(proc.stdout)
-        buckets = {int(w["i"]): str(w["bucket"]) for w in winners}
-    except (ValueError, TypeError, KeyError) as exc:
-        raise RuntimeError(f"jq check rollup rule answered unreadably: {exc}") from exc
-    if (
-        not all(0 <= i < len(rows) for i in buckets)
-        or not set(buckets.values()) <= BUCKET_CATEGORY.keys()
-    ):
-        raise RuntimeError(
-            f"jq check rollup rule answered out of range: {proc.stdout[:200]}"
-        )
-    return buckets
+    keys = [json.dumps(rows) for rows in row_lists]
+    found = {key: ROLLUP_MEMO[key] for key in keys if key in ROLLUP_MEMO}
+    found["[]"] = ()
+    todo = list(dict.fromkeys(key for key in keys if key not in found))
+    if todo:
+        jq = jq_path()
+        if jq is None:
+            raise RuntimeError(
+                "jq not found on PATH: babysit classifies status checks with jq "
+                f"({CHECK_ROLLUP_RULE.name}); install jq"
+            )
+        try:
+            proc = subprocess.run(
+                [jq, "-c", "-f", str(CHECK_ROLLUP_RULE)],
+                input="\n".join(todo),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=DEFAULT_COMMAND_TIMEOUT_SECONDS,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise RuntimeError(f"jq check rollup rule did not run: {exc}") from exc
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"jq check rollup rule failed (exit {proc.returncode}): {proc.stderr.strip()}"
+            )
+        try:
+            answers = [
+                tuple((int(w["i"]), str(w["bucket"])) for w in json.loads(line))
+                for line in proc.stdout.splitlines()
+            ]
+        except (ValueError, TypeError, KeyError) as exc:
+            raise RuntimeError(
+                f"jq check rollup rule answered unreadably: {exc}"
+            ) from exc
+        if len(answers) != len(todo) or not all(
+            0 <= i < len(json.loads(key)) and bucket in BUCKET_CATEGORY
+            for key, answer in zip(todo, answers, strict=True)
+            for i, bucket in answer
+        ):
+            raise RuntimeError(
+                f"jq check rollup rule answered out of range: {proc.stdout[:200]}"
+            )
+        found.update(zip(todo, answers, strict=True))
+        if len(ROLLUP_MEMO) + len(todo) > ROLLUP_MEMO_LIMIT:
+            ROLLUP_MEMO.clear()
+        ROLLUP_MEMO.update(zip(todo, answers, strict=True))
+    return [dict(found[key]) for key in keys]
 
 
 def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
@@ -212,20 +233,35 @@ def classify_checks(status_rollup: Any) -> dict[str, Any]:
     so on that rollup the key narrows to the workflow name. Raises
     `RuntimeError` when the rule cannot run.
     """
+    [classified] = classify_many([status_rollup])
+    return classified
+
+
+def classify_many(status_rollups: list[Any]) -> list[dict[str, Any]]:
+    """`classify_checks` for each rollup, with the rule run in one jq process."""
     normalized = [
-        normalize_check(check)
-        for check in json_array(status_rollup)
-        if is_json_object(check)
+        [
+            normalize_check(check)
+            for check in json_array(rollup)
+            if is_json_object(check)
+        ]
+        for rollup in status_rollups
     ]
-    buckets = (
-        rollup_buckets([check.pop("_row") for check in normalized])
-        if normalized
-        else {}
+    buckets = rollup_buckets(
+        [[check.pop("_row") for check in checks] for checks in normalized]
     )
-    checks = [
-        {**normalized[i], "category": BUCKET_CATEGORY[bucket]}
-        for i, bucket in sorted(buckets.items())
+    return [
+        _classified(
+            [
+                {**checks[i], "category": BUCKET_CATEGORY[bucket]}
+                for i, bucket in sorted(winners.items())
+            ]
+        )
+        for checks, winners in zip(normalized, buckets, strict=True)
     ]
+
+
+def _classified(checks: list[dict[str, Any]]) -> dict[str, Any]:
     failing_checks = [check for check in checks if check["category"] == "failing"]
     pending_checks = [check for check in checks if check["category"] == "pending"]
 

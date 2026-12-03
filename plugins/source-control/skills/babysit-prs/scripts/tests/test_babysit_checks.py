@@ -26,9 +26,7 @@ GH_BUCKET_CATEGORY = {
 
 
 def _run(**over: object) -> dict[str, object]:
-    base = {"__typename": "CheckRun", "name": "check", "status": "COMPLETED"}
-    base.update(over)
-    return base
+    return {"__typename": "CheckRun", "name": "check", "status": "COMPLETED", **over}
 
 
 def _classified(**fields: object) -> dict[str, Any]:
@@ -177,10 +175,56 @@ class RecordedCorpusTests(unittest.TestCase):
         self.assertEqual(classified["total"], len(classified["checks"]))
 
 
+class JqSpawnTests(unittest.TestCase):
+    def setUp(self) -> None:
+        checks.ROLLUP_MEMO.clear()
+        self.addCleanup(checks.ROLLUP_MEMO.clear)
+        patcher = mock.patch.object(
+            checks.subprocess, "run", wraps=checks.subprocess.run
+        )
+        self.run_spy = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_many_rollups_classify_in_one_jq_process(self) -> None:
+        results = checks.classify_many(
+            [
+                [_run(name="a", conclusion="FAILURE")],
+                [],
+                [_run(name="b", conclusion="SUCCESS"), _run(name="c", status="QUEUED")],
+                [
+                    _run(
+                        name="d", conclusion="FAILURE", startedAt="2026-01-01T00:00:00Z"
+                    ),
+                    _run(
+                        name="d", conclusion="SUCCESS", startedAt="2026-01-02T00:00:00Z"
+                    ),
+                ],
+            ]
+        )
+        self.assertEqual(self.run_spy.call_count, 1)
+        self.assertEqual(
+            [(r["failing"], r["pending"], r["success"]) for r in results],
+            [(["a"], [], 0), ([], [], 0), ([], ["c"], 1), ([], [], 1)],
+        )
+
+    def test_one_rollup_classified_twice_runs_jq_once(self) -> None:
+        rollup = [_run(name="ci", conclusion="FAILURE")]
+        first = checks.classify_checks(rollup)
+        first["checks"][0]["category"] = "success"
+        first["stuck"] = []
+        second = checks.classify_checks(rollup)
+        self.assertEqual(self.run_spy.call_count, 1)
+        self.assertEqual(second["failing"], ["ci"])
+        self.assertEqual(second["checks"][0]["category"], "failing")
+        self.assertNotIn("stuck", second)
+
+
 class JqProbeTests(unittest.TestCase):
     def setUp(self) -> None:
         checks.jq_path.cache_clear()
+        checks.ROLLUP_MEMO.clear()
         self.addCleanup(checks.jq_path.cache_clear)
+        self.addCleanup(checks.ROLLUP_MEMO.clear)
 
     def test_without_jq_classification_raises_a_notice_naming_jq(self) -> None:
         with (
@@ -215,6 +259,12 @@ class JqProbeTests(unittest.TestCase):
         self._with_rule('error("broken rule")')
         with self.assertRaises(RuntimeError):
             checks.classify_checks([_run(name="ci", conclusion="FAILURE")])
+
+    def test_a_failing_rule_raises_for_the_whole_batch_naming_jq(self) -> None:
+        self._with_rule('if .[0].name == "b" then error("broken rule") else [] end')
+        with self.assertRaises(RuntimeError) as caught:
+            checks.classify_many([[_run(name="a")], [_run(name="b")]])
+        self.assertIn("jq", str(caught.exception))
 
     def test_a_bucket_outside_the_rules_vocabulary_raises(self) -> None:
         self._with_rule('[{i: 0, bucket: "unknown"}]')
