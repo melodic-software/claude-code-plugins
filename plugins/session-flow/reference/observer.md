@@ -128,11 +128,12 @@ to stop sending, turn auto-send off.
 check that sees the command. The check reads the transcript as the main thread last sent it, which
 ends before the message that made the command, so it is also given the calls that message made
 before the command, each marked `ok`, `pending` or `failed` (refused or errored), and told to count
-only an `ok` one as a step the command needs. A finding refuses the command, and the agent reads the observer's note
-as the error; the same command is refused at most `observer_gate_refusals` times (default 1), after
-which it runs and its row carries `repeat: true`, so the usage file shows refused commands retried
-unchanged. No finding, a fork error or `observer_gate_timeout_seconds` (default 30) lets the command
-run: an observer fault never blocks work.
+only an `ok` one as a step the command needs. With `observer_gate_refusals` at its default `0`, a
+finding is recorded as `observed` and the command runs with no mid-turn tool error. When set to `1`
+or higher, a finding refuses the command with the observer's note at most `observer_gate_refusals`
+times, after which it runs and its row carries `repeat: true`, so the usage file shows refused
+commands retried unchanged. No finding, a fork error or `observer_gate_timeout_seconds` (default 30)
+lets the command run: an observer fault never blocks work.
 
 **Harness checks.** With `observer_harness_check` on (off by default), the pure module
 `hooks/observer-harness.ts` (event in, findings out) runs seven scripted checks on the main thread

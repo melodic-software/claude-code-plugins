@@ -4,11 +4,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=lib/python-probe.sh
-. "$SCRIPT_DIR/lib/python-probe.sh"
+# shellcheck source=lib/pytest-python.sh
+. "$SCRIPT_DIR/lib/pytest-python.sh"
 
-PYTHON=""
-python_probe::require_to PYTHON "$SCRIPT_DIR/vendor_gitleaks_rules.py"
+PYTHON="$(pytest_python::resolve)"
 
 if ! "$PYTHON" -c 'import pytest' 2>/dev/null; then
   echo "SKIP: pytest not installed for $PYTHON"

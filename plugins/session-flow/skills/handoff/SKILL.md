@@ -1,6 +1,6 @@
 ---
 description: "Write a mid-session save-point for /clear-and-resume: a copy-paste resume prompt, plus a durable handoff file when the work needs one. Use when: 'handoff', 'checkpoint this', the session is heavy, or responses drift or loop. Background continuation: /session-flow:continue-in-background."
-argument-hint: "[file|prompt] [--unattended] [topic] [purpose...]"
+argument-hint: "[file|prompt] [--unattended] [--relay] [topic] [purpose...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Handoff
 
-**Arguments.** `[file|prompt] [--unattended] [topic] [purpose...]`. e.g., /handoff, /handoff prompt, /handoff file phase-3 review the design with the team, /handoff prompt --unattended
+**Arguments.** `[file|prompt] [--unattended] [--relay] [topic] [purpose...]`. e.g., /handoff, /handoff prompt, /handoff --relay phase-3, /handoff file phase-3 review the design with the team, /handoff prompt --unattended
 
 ## Context. Gather first
 
@@ -44,7 +44,15 @@ save-point engine, different delivery.
 
 ## Arguments
 
-`$ARGUMENTS` carries `[file|prompt] [--unattended] [topic] [purpose...]`, all optional, the non-flag tokens positional:
+`$ARGUMENTS` carries `[file|prompt] [--unattended] [--relay] [topic] [purpose...]`, all optional, the non-flag tokens positional:
+
+- **`--relay`**, anywhere in the arguments (opt-in; default behavior is unchanged when omitted): take it out of
+  `$ARGUMENTS` before method detection. Authorizes sibling-session auto-launch with the emitted resume prompt:
+  when this session has a sibling-session start tool (Desktop), start the fresh sibling session immediately per
+  [sibling-session delivery](${CLAUDE_PLUGIN_ROOT}/reference/sibling-session-delivery.md#opt-in---relay-auto-launch);
+  otherwise run `save_point.py emit <file> --relay` (or `save_point.py launch <prompt-file> --relay`) so the
+  resume prompt is written to `<handoff>.prompt.txt` and piped over stdin in the one-line launch command, with
+  the manual `/clear`-then-paste rails block below as fallback. The bare word `relay` is not this flag.
 
 - **`--unattended`**, anywhere in the arguments: the caller declares that nobody is present. Take it out of
   `$ARGUMENTS` before method detection; the rules below read what is left. It changes only the steps that would

@@ -104,7 +104,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     gateCheck: bool('observer_gate_check', false),
     gatePattern: new RegExp(pick('observer_gate_pattern', GATE_PATTERN, regex)),
     gateTimeoutMs: int('observer_gate_timeout_seconds', 30, 1) * 1000,
-    gateRefusals: int('observer_gate_refusals', 1, 0),
+    gateRefusals: int('observer_gate_refusals', 0, 0),
     requestCheck: bool('observer_request_check', false),
     skillCheck: bool('observer_skill_check', false),
     improvementCheck: bool('observer_improvement_check', false),
@@ -326,6 +326,8 @@ export const step = (s: State, e: Event, o: Options): Result => {
       const parsed = e.reply.isAnswered ? parseReply(e.reply.text, o.fieldMax) : undefined
       if (parsed?.kind === 'finding' && o.deferKinds.includes(parsed.value.category))
         return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'deferred', finding: parsed.value.finding, category: parsed.value.category } }] }
+      if (parsed?.kind === 'finding' && o.gateRefusals === 0)
+        return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'observed', finding: parsed.value.finding, category: parsed.value.category } }] }
       if (parsed?.kind === 'finding' && times < o.gateRefusals)
         return {
           state: { ...s, refused: { ...s.refused, [e.command]: times + 1 } },

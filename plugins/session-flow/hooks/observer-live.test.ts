@@ -704,6 +704,7 @@ test('a sent finding clears after two prompts without counting as ignored', AUTO
 
 const push = ($: any) => $.tool.call({ tool: 'Bash', command: 'git push origin feat/x' })
 const GATE = { options: { observer_gate_check: true } }
+const GATE_BLOCKING = { options: { observer_gate_check: true, observer_gate_refusals: 1 } }
 
 test('the gate is off by default: a push runs with no check', async ($, on) => {
   const w = world(on)
@@ -714,7 +715,18 @@ test('the gate is off by default: a push runs with no check', async ($, on) => {
   expect(r).not.toHaveProperty('deny')
 })
 
-test('the gate refuses a push on a finding with the plugin-voice note, and lets an unchanged retry through as a repeat', GATE, async ($, on) => {
+test('by default the gate records a finding as observed without denying the command', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  w.replies.push(answer(FINDING))
+  const r = await push($)
+  expect(r).not.toHaveProperty('deny')
+  const gates = live(w).filter(row => row.trigger === 'gate')
+  expect(gates.map(row => row.outcome)).toEqual(['observed'])
+})
+
+test('with observer_gate_refusals 1 the gate refuses a push on a finding with the plugin-voice note, and lets an unchanged retry through as a repeat', GATE_BLOCKING, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -804,7 +816,7 @@ test('the change check runs after a step that edited a file, not after one that 
   expect(live(w).find(r => r.trigger === 'change')).toMatchObject({ step: 2 })
 })
 
-test('a gate finding is redacted before its row and its refusal note', GATE, async ($, on) => {
+test('a gate finding is redacted before its row and its refusal note', GATE_BLOCKING, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')

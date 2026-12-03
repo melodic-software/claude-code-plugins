@@ -215,8 +215,9 @@ follows this cadence:
   monitors at the average fit the 90 s default (about 1,200 counted requests an hour); ten at the
   worst case at once would count about 2,800 an hour, so pass a larger `--interval` when many
   watched PRs are pushed together.
-- **GraphQL-only fields** (`isInMergeQueue`, `statusCheckRollup`): read once, at the point you
-  decide.
+- **GraphQL-only fields** (`isInMergeQueue`, `mergeQueueEntry`, `reviewThreads`, `statusCheckRollup`):
+  query with `gh api graphql` once at the point you decide (never `gh pr view --json isInMergeQueue`,
+  which `gh` rejects because `isInMergeQueue` is not a `gh pr view --json` field).
 - **Writes.** One at a time, at least 1 s apart, never in a retry loop. Secondary limits cap
   content-creating requests at 80 a minute and 500 an hour, and all requests at 100 concurrent.
 - **Rate-limit errors.** Stop at the first one; never retry in a loop or probe for recovery. Wait

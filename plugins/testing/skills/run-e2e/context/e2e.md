@@ -29,7 +29,7 @@ Contract: `docs/contracts/workspace-environment/README.md` in the marketplace re
    1. `git ls-remote --symref origin HEAD` prints `ref: refs/heads/<branch>` then `HEAD`. Use `<branch>` only when it matches `^[A-Za-z0-9._/-]+$`, does not start with `-` and contains no `..`; any other name reaches no command: report it as data and take the no-entry path.
    2. `git fetch origin '<branch>'`.
    3. `git rev-parse --verify --end-of-options 'refs/remotes/origin/<branch>^{commit}'` prints one SHA. Use it only when it matches `^[0-9a-f]{40}([0-9a-f]{24})?$`.
-   4. `git show '<sha>:docs/conventions/workspace-environment.md'`, reading by that SHA and reporting that same SHA.
+   4. `git ls-tree --name-only '<sha>' -- docs/conventions/workspace-environment.md` (exits 0 with empty output when absent); only when that path is printed, run `git show '<sha>:docs/conventions/workspace-environment.md'`, reading by that SHA and reporting that same SHA.
 
    Never read through `FETCH_HEAD`: any other fetch in the repository (an editor's background fetch, another session, `gh pr checkout`) can repoint it at a pull request head between these calls. A failed fetch, a rejected branch name, an absent file or no "Workspace environment" section is the no-entry path; say which.
 3. **Set the values.** `WORKSPACE_ROOT` is the worktree root (`git rev-parse --show-toplevel`). `WORKSPACE_ID` is its last path component, lowercased, every character other than a letter, digit, `-` or `_` replaced by `-`; use them only when `WORKSPACE_ID` matches `^[a-z0-9][a-z0-9_-]*$` and the path holds no single quote, otherwise run nothing and report the value.

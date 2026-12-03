@@ -3007,17 +3007,89 @@ def _launch_command(
     return f"cd {shlex.quote(checkout.as_posix())} && {invocation}"
 
 
+def _relay_launch_command(
+    checkout: Path, command: str, prompt: Path, shell: str | None
+) -> str:
+    """Build a sibling-relay launch command that reads the prompt from a file over stdin.
+
+    Piping the prompt file over stdin avoids command-line length caps (ENAMETOOLONG on Windows)
+    when handing off multi-kilobyte resume prompts.
+    """
+    if not checkout.is_absolute() or not checkout.is_dir():
+        raise ValueError(
+            f"launch checkout is not an existing absolute directory: {checkout}"
+        )
+    if not command.strip() or any(c in command for c in "`\r\n"):
+        raise ValueError("--start-command must be one nonempty line without backticks")
+    if shell is None:
+        windows = sys.platform == "win32" and not os.environ.get("MSYSTEM")
+        powershell = Path(os.environ.get("SHELL", "")).stem.lower() in {
+            "pwsh",
+            "powershell",
+        }
+        shell = "powershell" if windows or powershell else "posix"
+    prompt_path = prompt.absolute().as_posix()
+    if shell == "powershell":
+        read_ps = f"Get-Content -LiteralPath {_ps_quote(prompt_path)} -Raw -Encoding UTF8 -ErrorAction Stop"
+        return (
+            f"Set-Location -LiteralPath {_ps_quote(str(checkout))} -ErrorAction Stop; "
+            f"{read_ps} | {command}"
+        )
+    quoted_prompt = shlex.quote(prompt_path)
+    return f"cd {shlex.quote(checkout.as_posix())} && {command} < {quoted_prompt}"
+
+
 def cmd_launch(args: argparse.Namespace) -> int:
     prompt = Path(args.file)
     if not prompt.is_file():
         return _die(1, f"launch prompt file does not exist: {prompt}")
     try:
-        print(
-            _launch_command(Path(args.checkout), args.start_command, prompt, args.shell)
+        builder = (
+            _relay_launch_command if getattr(args, "relay", False) else _launch_command
         )
+        print(builder(Path(args.checkout), args.start_command, prompt, args.shell))
     except ValueError as exc:
         return _die(1, str(exc))
     return 0
+
+
+def _extract_copy_prompt(lines: list[str]) -> str:
+    rails = [i for i, line in enumerate(lines) if RAIL_RE.match(line.strip())]
+    prompt = ""
+    for above, region, _ in _rail_regions(lines, rails):
+        if GOAL_COPY_LINE in above:
+            prompt = "/goal " + "\n".join(region)
+            break
+        if COPY_LINE in above:
+            prompt = "\n".join(region)
+    if not prompt:
+        raise ValueError("launch prompt has no copy region")
+    return prompt
+
+
+def _emit_relay(
+    lines: list[str],
+    doc: Doc,
+    shell: str | None,
+    markdown: bool,
+    checkout_arg: str | None,
+    start_command: str,
+) -> None:
+    path = doc.path
+    if checkout_arg:
+        checkout = Path(checkout_arg)
+    else:
+        checkout = _git_toplevel(path.parent) or path.parent.resolve()
+    prompt_file = path.with_suffix(".prompt.txt")
+    prompt = _extract_copy_prompt(lines)
+    if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
+        raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
+    launch = _relay_launch_command(checkout, start_command, prompt_file, shell)
+    display = ["```", launch, "```"] if markdown else [launch]
+    lines[:0] = [
+        f"Sibling relay (--relay): start a fresh session in {checkout.as_posix()} from {prompt_file.as_posix()}. The copy instructions below are the manual fallback.",
+        *display,
+    ]
 
 
 def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) -> None:
@@ -3131,7 +3203,17 @@ def cmd_emit(args: argparse.Namespace) -> int:
     markdown = mode in ("markdown", "mobile")
     launch_error = None
     try:
-        _emit_launch(out, doc, getattr(args, "shell", None), markdown)
+        if getattr(args, "relay", False):
+            _emit_relay(
+                out,
+                doc,
+                getattr(args, "shell", None),
+                markdown,
+                getattr(args, "checkout", None),
+                getattr(args, "start_command", None) or "claude",
+            )
+        else:
+            _emit_launch(out, doc, getattr(args, "shell", None), markdown)
     except ValueError as exc:
         launch_error = str(exc)
         out[:0] = [
@@ -5503,6 +5585,20 @@ def build_parser() -> argparse.ArgumentParser:
         default="rails",
         help="markdown: fenced blocks for a surface that renders markdown (Desktop, web); mobile: markdown with region lines wrapped for a phone and no terminal-only note; the file is untouched",
     )
+    p_emit.add_argument(
+        "--relay",
+        action="store_true",
+        help="opt-in sibling auto-launch: write <handoff>.prompt.txt and prepend a stdin-piped relay launch command",
+    )
+    p_emit.add_argument(
+        "--checkout",
+        help="absolute destination checkout for --relay (defaults to the handoff's git toplevel)",
+    )
+    p_emit.add_argument(
+        "--start-command",
+        default="claude",
+        help="command to start the sibling session under --relay (default: claude)",
+    )
     p_emit.set_defaults(func=cmd_emit)
 
     p_launch = sub.add_parser(
@@ -5518,6 +5614,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="the command returned by plugin-profiles",
     )
     p_launch.add_argument("--shell", choices=("posix", "powershell"))
+    p_launch.add_argument(
+        "--relay",
+        action="store_true",
+        help="pipe the prompt file over stdin instead of expanding it into argv",
+    )
     p_launch.set_defaults(func=cmd_launch)
 
     p_read = sub.add_parser(
