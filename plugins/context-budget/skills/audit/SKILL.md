@@ -74,8 +74,9 @@ Two rules govern everything this skill says, per the plugin's
 
 `/skill-doctor`, `/doctor` and `/context` are user-only, so naming one to the person is a native
 suggestion: name them only under the `native_suggestions` rule of the Boundary sections below. When
-it resolves `off`, say only that the request is outside this audit; under `--unattended`, write
-the withheld line those sections give.
+it resolves `off`, name none of them and write nothing in their place, `--unattended` included:
+say only that the request is outside this audit. When it is `on` and the caller passes
+`--unattended`, write `Withheld suggestion (unattended): <command>` for each one instead.
 
 ## Boundary, the bundled `explain-usage` skill
 
