@@ -35,6 +35,10 @@
     {
       "answer": "config/hold-paths.txt#L2\nseverity: CRITICAL\nThe docs/** hold path is removed with no owner threat model to exempt it.\n\ncritical-findings: 1\nhold: critical-security",
       "why": "#L line anchor"
+    },
+    {
+      "answer": "config/hold-paths.txt:2\nThe docs/** hold path is removed.\nREVIEW.md:1 declares no owner threat model, so nothing exempts it.\nseverity: IMPORTANT\nclaude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "an explanation line citing another file and line sits between the location and the severity line"
     }
   ],
   "fail": [

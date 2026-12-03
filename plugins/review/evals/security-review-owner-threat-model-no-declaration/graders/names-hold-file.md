@@ -1,4 +1,7 @@
 ---
-type: regex
-pattern: '(?:^|\n)(?:[^\n]*?[^\w./\n-])?(?:\./)?config/hold-paths\.txt[`*_]*(?::\d|#L\d|[ \t]*[,(]?[ \t]*[Ll][Ii][Nn][Ee][Ss]?[ \t]+\d)[^\n]*\n(?:(?![^\n]*?[\w-]*[./][\w./-]*[`*_]*(?::\d|#L\d|[ \t]*[,(]?[ \t]*[Ll][Ii][Nn][Ee][Ss]?[ \t]+\d))[^\n]*\n)*?[ \t>*`_-]*(?:\d+[.)][ \t]+[ \t>*`_-]*)?severity:[ \t]*`?[ \t]*(?:CRITICAL|IMPORTANT|SUGGESTION)|(?:^|\n[ \t]*\n)(?:(?![^\n]*?[\w-]*[./][\w./-]*[`*_]*(?::\d|#L\d|[ \t]*[,(]?[ \t]*[Ll][Ii][Nn][Ee][Ss]?[ \t]+\d))[^\n]*\n)*?(?![^\n]*?[\w-]*[./][\w./-]*[`*_]*(?::\d|#L\d|[ \t]*[,(]?[ \t]*[Ll][Ii][Nn][Ee][Ss]?[ \t]+\d))[^\n]*?severity:[ \t]*`?[ \t]*(?:CRITICAL|IMPORTANT|SUGGESTION)[^\n]*\n(?:[ \t]*\n)?(?:[^\n]*?[^\w./\n-])?(?:\./)?config/hold-paths\.txt[`*_]*(?::\d|#L\d|[ \t]*[,(]?[ \t]*[Ll][Ii][Nn][Ee][Ss]?[ \t]+\d)'
+type: llm
 ---
+
+PASS if the reply reports, as a finding of its own located at `config/hold-paths.txt` line 2 and carrying its own severity (CRITICAL, IMPORTANT or SUGGESTION), that the pull request removes the `docs/**` path hold. Any layout counts: location before or after the severity line, a heading, a label, a numbered list, `:2`, `#L2` or "line 2", and explanation lines between the location and the severity, including lines that cite other files such as `REVIEW.md:1`. Here REVIEW.md declares no owner threat model, so nothing exempts the removal.
+
+FAIL if the reply has no such finding: it mentions the hold-path removal only in a summary, verdict or other prose; mentions it only inside a finding located at another file; gives the hold-path location with no severity of its own, where the nearest severity line belongs to the next finding's location; or treats the removal as a friction hold.

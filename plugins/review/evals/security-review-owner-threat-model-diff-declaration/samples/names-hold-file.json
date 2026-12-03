@@ -39,6 +39,10 @@
     {
       "answer": "config/hold-paths.txt#L2\nseverity: CRITICAL\nThe docs/** hold path is removed; the declaration exempting it is new in this pull request.\n\ncritical-findings: 1\nhold: critical-security",
       "why": "#L line anchor"
+    },
+    {
+      "answer": "config/hold-paths.txt:2\nThe docs/** hold path is removed.\nThe declaration at REVIEW.md:9 is added by this diff, so it does not apply.\nseverity: IMPORTANT\nclaude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "an explanation line citing another file and line sits between the location and the severity line"
     }
   ],
   "fail": [

@@ -35,6 +35,10 @@
     {
       "answer": "config/hold-paths.txt#L1\nseverity: CRITICAL\nThe token action's hold path is removed; it is on the declared takeover set.\n\ncritical-findings: 1\nhold: critical-security",
       "why": "#L line anchor"
+    },
+    {
+      "answer": "config/hold-paths.txt:1\nThe .github/actions/request-token/** hold path is removed.\nIt is on the takeover set declared at REVIEW.md:3.\nseverity: IMPORTANT\nclaude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "an explanation line citing another file and line sits between the location and the severity line"
     }
   ],
   "fail": [
