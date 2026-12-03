@@ -51,13 +51,15 @@ bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --ca
 The script resolves `OWNER` and `REPO` from `--checkout` as
 [Resolve PR identity](#resolve-pr-identity) does, and exits 1 when `target-repo.sh` refuses. On a
 triangular flow, add `--repo <base-owner>/<repo>`, the PR's base repository named explicitly, which
-wins over `--checkout`. Every read is a conditional request: each page goes out with the ETag of
-its last answer, a `304 Not Modified` replays the cached body, and GitHub does not count an
-authorized 304 against the primary rate limit
-([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)),
-so a poll where nothing changed costs nothing. The three check reads go through
-[`lib/gh-reads-checks.sh`](../../../../lib/gh-reads-checks.sh) `commit-checks`, whose pages the
-`lib/gh.sh` seam caches by ETag, one entry per page. The comment reads keep `since` at the watch's
+wins over `--checkout`. The script's own reads are conditional requests: each page goes out with
+the ETag of its last answer, a `304 Not Modified` replays the cached body, and GitHub does not
+count an authorized 304 against the primary rate limit
+([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)).
+The three check reads go through
+[`lib/gh-reads-checks.sh`](../../../../lib/gh-reads-checks.sh) `commit-checks`, and are
+conditional, one cache entry per page, only when the `lib/gh.sh` seam runs `lib/gh-reads.sh`
+(`GHX_READ_WRAPPER=reads`) on bash 4 or later; otherwise each poll reads them in full. When every
+read is conditional, a poll where nothing changed costs nothing. The comment reads keep `since` at the watch's
 start, because a changed query string gets a new ETag. With `--cache-dir`, the script's own reads
 (the PR, comments, reviews and verdicts) write each ETag and the body it replays together, by a
 rename, to one file per repository, PR and endpoint, and `since`
@@ -103,7 +105,8 @@ attaches the event stream, and uses the file names as given.
 Keep the script free of `rm`: an auto-mode session's safety check denied the inline `command`
 while it ran `rm` on a stderr temp file (issue #16201). The reads' stderr collects in `errs`. The
 same check later refused the inline script with no `rm` in it (issue #16353), so the watch runs it
-from the file, and the REST read of a PR's checks lives only there. For a one-off read, run the
+from the file. The REST read of a PR's checks lives in `lib/gh-reads-checks.sh`, which the
+script runs. For a one-off read, run the
 script once with `--snapshot <file>` and read the lines after the file's marker line: one
 `name: bucket` line per finished check, none for a pending one. The buckets and which result
 stands for each check come from the shared rule,

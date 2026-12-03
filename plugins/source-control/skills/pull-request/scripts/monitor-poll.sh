@@ -22,14 +22,17 @@ reference/providers/github/pull-request/monitor.md "Poll checks over REST" in th
                       one file per PR, <file>.<n>
   --checkout          the checkout of the PR's repository; target-repo.sh resolves the repository
   --repo              the PR's base repository, named explicitly (a triangular flow); wins over --checkout
-  --interval          seconds between polls in fallback mode, default 90; every read is a conditional
-                      request, so a poll where nothing changed counts nothing against the REST rate limit
+  --interval          seconds between polls in fallback mode, default 90. The script's own reads are
+                      conditional requests; the three check reads (lib/gh-reads-checks.sh) are conditional
+                      only when the lib/gh.sh seam runs lib/gh-reads.sh (GHX_READ_WRAPPER=reads) on bash 4
+                      or later. Then a poll where nothing changed counts nothing against the REST rate limit
   --safety-interval   max seconds between safety polls while gh event listen is active, default 600
                       (clamped up to --interval if --interval is larger)
   --no-events         disable gh event listen and poll on --interval (same as MONITOR_POLL_EVENTS=0)
   --baseline          re-arm only: the file a --snapshot run of this script wrote
   --snapshot          read the checks and the verdicts once, write them to this file under a marker line, then exit
-  --cache-dir         keep each read's ETag and body in a file per repository, PR and endpoint under this
+  --cache-dir         keep each of this script's own reads' ETag and body (not the check reads, which
+                      lib/gh-reads.sh caches) in a file per repository, PR and endpoint under this
                       directory, so a restarted watch, --snapshot or --verdict run sends conditional
                       requests from its first poll; a PR's files go once the watch sees it merged or
                       closed, and files older than 7 days go at start. Without it the cache lives in memory
