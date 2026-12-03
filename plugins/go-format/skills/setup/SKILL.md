@@ -122,7 +122,8 @@ commit outside Claude Code and reads no toggle.
    pattern stays in scope.
 8. **End-of-turn check.** Report the effective `go_format_end_of_turn` value:
    `${user_config.go_format_end_of_turn}` (unexpanded or empty means the shipped default `false`),
-   as INFO: on, the Stop row parses the uncommitted Go files once per turn; off, only the batch
+   as INFO: on, the Stop row parses the uncommitted Go files in the background at each turn end
+   and wakes Claude on a parse error; off, only the batch
    rewrite and the git pre-commit entry run.
 9. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.

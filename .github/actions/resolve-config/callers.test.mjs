@@ -1375,6 +1375,8 @@ test("work-resolve-issue.yml: at most 3 resolve-issue runs at once, the rest que
   for (const [name, option, runs] of [["agent-ready", AGENT_READY_OPTION, true], ["another option", 86380002, false]]) {
     const event = {
       ...AGENT_READY_FIELD,
+      "github.event.issue.pull_request": null,
+      "github.event.issue.state": "open",
       "github.event.issue_field_value.option.id": option,
       "github.event.sender.type": "User",
       "github.event.sender.id": 1,
@@ -1407,17 +1409,22 @@ test("work-resolve-issue.yml: a Work status field write to agent-ready from a pe
   const { on, jobs, concurrency } = workflow("work-resolve-issue.yml");
   assert.deepEqual(on.issues.types, ["field_added"]);
   const group = concurrency.group.replace(/^work-resolve-issue-\$\{\{ github\.event\.issue\.number \}\}-/, "");
-  const field = (fieldId, optionId, type, id) => ({
+  const field = (fieldId, optionId, type, id, extra = {}) => ({
+    "github.event.issue.pull_request": null,
+    "github.event.issue.state": "open",
     "github.event.issue_field.id": fieldId,
     "github.event.issue_field_value.option.id": optionId,
     "github.event.sender.type": type,
     "github.event.sender.id": id,
     "vars.AUTOMATION_LANES_APP_SENDER_ID": String(LANES_APP_ID),
+    ...extra,
   });
   const fieldId = ISSUE_STATUS["field-id"];
   const cases = [
     ["a person's agent-ready field", field(fieldId, AGENT_READY_OPTION, "User", 1), true, true],
     ["the lanes App's agent-ready field", field(fieldId, AGENT_READY_OPTION, "Bot", LANES_APP_ID), true, true],
+    ["a closed issue", field(fieldId, AGENT_READY_OPTION, "User", 1, { "github.event.issue.state": "closed" }), false, true],
+    ["a pull request", field(fieldId, AGENT_READY_OPTION, "User", 1, { "github.event.issue.pull_request": { url: "x" } }), false, true],
     ["another Bot's agent-ready field", field(fieldId, AGENT_READY_OPTION, "Bot", 41898282), false, true],
     ["another option", field(fieldId, 86380002, "User", 1), false, false],
     ["another field", field(1, AGENT_READY_OPTION, "User", 1), false, false],
@@ -3835,7 +3842,7 @@ test("pr-run-activity-read.yml: the leak scan waits out a rate-limited read with
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { createRequire } = await import("node:module");
   const step = scanSteps().find((s) => s.id === "leak-scan");
-  assert.equal(step.env.WAIT_SECONDS, "${{ inputs.rate-limit-wait-seconds }}");
+  assert.equal(step.env.WAIT_SECONDS, "${{ steps.stage-scanner.outputs.wait-left != '' && steps.stage-scanner.outputs.wait-left || 0 }}");
   const run = async (env, answers) => {
     const notices = [];
     const branches = [];
@@ -3873,6 +3880,52 @@ test("pr-run-activity-read.yml: the leak scan waits out a rate-limited read with
   assert.equal(unset.calls, "1\n");
   const other = await run({ WAIT_SECONDS: String(WAIT_BUDGET_SECONDS.workResolveIssue) }, [new TypeError("no answer"), tip]);
   assert.equal(other.reads, 1, "a throw that is no HttpError is not read again");
+});
+
+test("pr-run-activity-read.yml: stage-scanner waits out a rate-limited read within rate-limit-wait-seconds", async (t) => {
+  const root = tempDir("stage-wait-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { createRequire } = await import("node:module");
+  const step = scanSteps().find((s) => s.id === "stage-scanner");
+  assert.equal(step.env.WAIT_SECONDS, "${{ inputs.rate-limit-wait-seconds }}");
+  const run = async (env, answers) => {
+    const notices = [];
+    const branches = [];
+    const outputs = {};
+    const file = join(root, "scan-stage-calls");
+    rmSync(file, { force: true });
+    rmSync(join(root, "scan-gate"), { recursive: true, force: true });
+    const github = {
+      rest: {
+        repos: {
+          getBranch: async () => {
+            branches.push(answers.length);
+            const answer = answers.shift();
+            if (answer instanceof Error) throw answer;
+            return answer;
+          },
+          getContent: async () => ({ data: { content: Buffer.from("export const x = 1;\n").toString("base64") } }),
+        },
+      },
+    };
+    const core = { setOutput: (k, v) => { outputs[k] = v; }, setFailed: () => {}, warning: () => {}, info: () => {}, notice: (line) => notices.push(line) };
+    await new AsyncFunction("require", "core", "github", "context", "process", step.with.script)(createRequire(import.meta.url), core, github, SCAN_CONTEXT, {
+      env: { RUNNER_TEMP: root, CALLS_FILE: file, ...env },
+    }).catch(() => {});
+    return { calls: existsSync(file) ? readFileSync(file, "utf8") : null, notices, outputs, reads: branches.length, staged: existsSync(join(root, "scan-gate", "lib", "publish-gate.mjs")) };
+  };
+  const limited = () => Object.assign(new Error("API rate limit exceeded for installation"), { name: "HttpError", status: 403, response: { headers: { "retry-after": "0" } } });
+  const tip = { data: { commit: { sha: GATE_TIP } } };
+  const waited = await run({ WAIT_SECONDS: String(WAIT_BUDGET_SECONDS.workResolveIssue) }, [limited(), tip]);
+  assert.equal(waited.reads, 2, "getBranch is read again after the wait");
+  assert.equal(waited.calls, "3\n", "both getBranch reads and the gate's getContent");
+  assert.equal(waited.staged, true, "publish-gate.mjs is staged after recovery");
+  assert.equal(waited.notices.length, 1);
+  assert.equal(waited.outputs["wait-left"], String(WAIT_BUDGET_SECONDS.workResolveIssue - 1), "wait-left hands the remaining budget to leak-scan");
+  const unset = await run({}, [limited(), tip]);
+  assert.equal(unset.reads, 1, "no budget: no second read");
+  assert.equal(unset.staged, false);
+  assert.equal(unset.outputs["wait-left"], "0", "wait-left is still emitted on failure");
 });
 
 const gateReadTries = () => Number(/const GATE_READ_TRIES = (\d+);/.exec(scanSteps().find((s) => s.id === "leak-scan").with.script)?.[1]);

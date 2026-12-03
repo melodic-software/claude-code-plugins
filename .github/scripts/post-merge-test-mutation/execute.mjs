@@ -5,10 +5,71 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { violations } from "./report.mjs";
+import { violations } from "./schema-check.mjs";
 
 const GENERATE_SCHEMA = JSON.parse(readFileSync(new URL("./generate.schema.json", import.meta.url), "utf8"));
-const BASELINE_TIMEOUT_MS = 600000;
+export const BASELINE_TIMEOUT_MS = 240000;
+export const MAX_MUTANT_TIMEOUT_MS = 240000;
+
+export function planShards(generation, { maxPerShard = 2, maxShards = 4 } = {}) {
+  if (generation?.outcome !== "generated" || !Array.isArray(generation.mutants) || generation.mutants.length === 0) {
+    return [];
+  }
+  const byFile = new Map();
+  for (const [index, mutant] of generation.mutants.entries()) {
+    const key = String(mutant?.path ?? "");
+    if (!byFile.has(key)) byFile.set(key, []);
+    byFile.get(key).push(index);
+  }
+  const buckets = [];
+  for (const group of byFile.values()) {
+    const existing = buckets.find((bucket) => bucket.length + group.length <= maxPerShard);
+    if (existing) {
+      existing.push(...group);
+    } else if (buckets.length < maxShards) {
+      buckets.push([...group]);
+    } else {
+      buckets.reduce((a, b) => (a.length <= b.length ? a : b)).push(...group);
+    }
+  }
+  return buckets.map((indices, index) => ({ index, total: buckets.length, indices }));
+}
+
+export function mergeShards(generation, shards, { expectedShards = 0, shardResult = "" } = {}) {
+  const shape = violations(generation, GENERATE_SCHEMA);
+  if (shape.length) return { outcome: "refused", detail: `the generation does not match its schema (${shape[0]})`, mutants: [] };
+  if (generation.outcome !== "generated") return { outcome: generation.outcome, detail: generation.detail, mutants: [] };
+  const out = generation.mutants.map((m) => ({ ...m, state: "not-run" }));
+  let restoreFailed = null;
+  let budgetNote = false;
+  for (const shard of shards) {
+    if (!shard || !Array.isArray(shard.mutants)) continue;
+    if (shard.outcome === "restore-failed" && restoreFailed === null) restoreFailed = shard.detail;
+    if (typeof shard.detail === "string" && shard.detail.includes("wall-clock budget reached")) budgetNote = true;
+    for (let i = 0; i < out.length && i < shard.mutants.length; i++) {
+      if (shard.mutants[i]?.state && shard.mutants[i].state !== "not-run") {
+        out[i] = { ...out[i], state: shard.mutants[i].state };
+      }
+    }
+  }
+  if (restoreFailed !== null) {
+    return { outcome: "restore-failed", detail: restoreFailed, mutants: out };
+  }
+  const files = new Set(out.map((m) => m.path)).size;
+  const invalid = out.filter((m) => m.state === "invalid").length;
+  const notes = [];
+  if (budgetNote) notes.push("wall-clock budget reached; remaining mutants not-run");
+  const badResult = shardResult && shardResult !== "success" && shardResult !== "skipped";
+  if ((expectedShards > 0 && shards.length < expectedShards) || badResult) {
+    notes.push(`incomplete shards: ${shards.length}/${expectedShards || "?"}${badResult ? ` (shard job ${shardResult})` : ""}`);
+  }
+  const suffix = notes.length ? ` (${notes.join("; ")})` : "";
+  return {
+    outcome: "reported",
+    detail: `${out.length} mutants over ${files} files, ${invalid} invalid.${suffix} ${generation.detail}`.slice(0, 500),
+    mutants: out,
+  };
+}
 
 export function readConfig(text) {
   const globs = [];
@@ -98,16 +159,24 @@ const readText = (file) => {
   }
 };
 
-export function execute(generation, { root, harness, config, run = cover }) {
+export function execute(generation, { root, harness, config, run = cover, indices = null, maxWallMs = 0, now = Date.now }) {
   const shape = violations(generation, GENERATE_SCHEMA);
   if (shape.length) return { outcome: "refused", detail: `the generation does not match its schema (${shape[0]})`, mutants: [] };
   if (generation.outcome !== "generated") return { outcome: generation.outcome, detail: generation.detail, mutants: [] };
   const { globs, timeoutMs } = readConfig(config);
   const snapshot = git(root, "status", "--porcelain").stdout;
   const out = generation.mutants.map((m) => ({ ...m, state: "not-run" }));
+  const selected = Array.isArray(indices) ? new Set(indices) : null;
+  const startedAt = now();
   const baselines = new Map();
   let invalid = 0;
+  let budgetStopped = false;
   for (const [index, mutant] of out.entries()) {
+    if (selected !== null && !selected.has(index)) continue;
+    if (maxWallMs > 0 && now() - startedAt >= maxWallMs) {
+      budgetStopped = true;
+      break;
+    }
     const file = join(root, mutant.path);
     const tracked = git(root, "ls-files", "--error-unmatch", "--", mutant.path).status === 0;
     const text = tracked ? readText(file) : null;
@@ -126,7 +195,8 @@ export function execute(generation, { root, harness, config, run = cover }) {
     const original = readFileSync(file);
     writeFileSync(file, text.replace(mutant.old_string, () => mutant.new_string));
     try {
-      mutant.state = stateOf(run(harness, mutant.path, Math.max(timeoutMs, 1.5 * baseline.ms + 5000), root));
+      const mutantTimeout = Math.min(MAX_MUTANT_TIMEOUT_MS, Math.max(timeoutMs, 1.5 * baseline.ms + 5000));
+      mutant.state = stateOf(run(harness, mutant.path, mutantTimeout, root));
     } finally {
       writeFileSync(file, original);
     }
@@ -140,29 +210,63 @@ export function execute(generation, { root, harness, config, run = cover }) {
     }
   }
   const files = new Set(out.map((m) => m.path)).size;
+  const suffix = budgetStopped ? " (wall-clock budget reached; remaining mutants not-run)" : "";
   return {
     outcome: "reported",
-    detail: `${out.length} mutants over ${files} files, ${invalid} invalid. ${generation.detail}`.slice(0, 500),
+    detail: `${out.length} mutants over ${files} files, ${invalid} invalid.${suffix} ${generation.detail}`.slice(0, 500),
     mutants: out,
   };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [input, output] = process.argv.slice(2);
-  let generation;
-  try {
-    generation = JSON.parse(readFileSync(input, "utf8"));
-  } catch (error) {
-    console.error(`execute: cannot read ${input}: ${error.message}`);
-    process.exit(2);
+  const args = process.argv.slice(2);
+  if (args[0] === "plan") {
+    let generation;
+    try {
+      generation = JSON.parse(readFileSync(args[1], "utf8"));
+    } catch (error) {
+      console.error(`execute: cannot read ${args[1]}: ${error.message}`);
+      process.exit(2);
+    }
+    console.log(JSON.stringify(planShards(generation)));
+  } else if (args[0] === "merge") {
+    const [, input, output, ...shardFiles] = args;
+    let generation;
+    try {
+      generation = JSON.parse(readFileSync(input, "utf8"));
+    } catch (error) {
+      console.error(`execute: cannot read ${input}: ${error.message}`);
+      process.exit(2);
+    }
+    const shards = shardFiles.map((file) => JSON.parse(readFileSync(file, "utf8")));
+    const expectedShards = Number(process.env.SHARD_COUNT || 0) || 0;
+    const shardResult = process.env.SHARD_RESULT ?? "";
+    const result = mergeShards(generation, shards, { expectedShards, shardResult });
+    writeFileSync(output, `${JSON.stringify(result)}\n`);
+    const counts = {};
+    for (const m of result.mutants) counts[m.state] = (counts[m.state] ?? 0) + 1;
+    console.log(`execute: ${result.outcome}; ${JSON.stringify(counts)}`);
+  } else {
+    const [input, output] = args;
+    let generation;
+    try {
+      generation = JSON.parse(readFileSync(input, "utf8"));
+    } catch (error) {
+      console.error(`execute: cannot read ${input}: ${error.message}`);
+      process.exit(2);
+    }
+    const indices = process.env.SHARD_INDICES ? JSON.parse(process.env.SHARD_INDICES) : null;
+    const maxWallMs = Number(process.env.MAX_WALL_MS || 0) || 0;
+    const result = execute(generation, {
+      root: process.env.ROOT ?? process.cwd(),
+      harness: process.env.COVERING_TESTS,
+      config: readFileSync(process.env.CONFIG, "utf8"),
+      indices,
+      maxWallMs,
+    });
+    writeFileSync(output, `${JSON.stringify(result)}\n`);
+    const counts = {};
+    for (const m of result.mutants) counts[m.state] = (counts[m.state] ?? 0) + 1;
+    console.log(`execute: ${result.outcome}; ${JSON.stringify(counts)}`);
   }
-  const result = execute(generation, {
-    root: process.env.ROOT ?? process.cwd(),
-    harness: process.env.COVERING_TESTS,
-    config: readFileSync(process.env.CONFIG, "utf8"),
-  });
-  writeFileSync(output, `${JSON.stringify(result)}\n`);
-  const counts = {};
-  for (const m of result.mutants) counts[m.state] = (counts[m.state] ?? 0) + 1;
-  console.log(`execute: ${result.outcome}; ${JSON.stringify(counts)}`);
 }

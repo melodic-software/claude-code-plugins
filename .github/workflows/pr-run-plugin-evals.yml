@@ -120,6 +120,14 @@ on:
         required: false
         type: string
         default: ""
+      advisory:
+        description: >-
+          Compare mode only. When true (default), stochastic LOSS or VOID verdicts
+          emit a warning and write the step summary without failing Compare Verdict
+          red; set false to enforce a blocking failure exit.
+        required: false
+        type: boolean
+        default: true
   # Runs this file from main, never the PR's copy, and reads nothing the recorder run wrote.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [PR Run Plugin Evals Label]
@@ -744,6 +752,7 @@ jobs:
       contents: read
     outputs:
       body: ${{ steps.verdict.outputs.body }}
+      verdict: ${{ steps.verdict.outputs.verdict }}
     steps:
       - name: Check out the default branch
         uses: actions/checkout@v7
@@ -789,6 +798,7 @@ jobs:
           BASE: ${{ needs.compare-prepare.outputs.merge-base }}
           HEAD_SHA: ${{ inputs.head-sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ADVISORY: ${{ inputs.advisory != false }}
         run: |
           for side in BEFORE AFTER; do
             dir=${!side}
@@ -799,9 +809,14 @@ jobs:
               exit 1
             fi
           done
+          extra=()
+          [ "$ADVISORY" = true ] && extra=(--advisory)
           status=0
-          node .base/.github/scripts/plugin-eval/compare-verdict.mjs --before "$BEFORE" --after "$AFTER" --base "$BASE" --head "$HEAD_SHA" \
-            --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --out "$RUNNER_TEMP/record.md" || status=$?
+          out=$(node .base/.github/scripts/plugin-eval/compare-verdict.mjs --before "$BEFORE" --after "$AFTER" --base "$BASE" --head "$HEAD_SHA" \
+            --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --out "$RUNNER_TEMP/record.md" "${extra[@]}") || status=$?
+          printf '%s\n' "$out"
+          verdict=$(sed -nE 's/^compare-verdict: ([A-Z]+) .*/\1/p' <<<"$out" | tail -n 1)
+          echo "verdict=${verdict:-UNKNOWN}" >>"$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/record.md" >>"$GITHUB_STEP_SUMMARY" || true
           delimiter=$(openssl rand -hex 16)
           { echo "body<<$delimiter"; cat "$RUNNER_TEMP/record.md"; echo "$delimiter"; } >>"$GITHUB_OUTPUT"
@@ -810,6 +825,7 @@ jobs:
   compare-record:
     name: Compare Record
     needs: [compare-prepare, compare-verdict]
+    if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -858,7 +874,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pr }}
           BODY: ${{ needs.compare-verdict.outputs.body }}
+          VERDICT: ${{ needs.compare-verdict.outputs.verdict }}
         run: |
+          if [ "$VERDICT" != PASS ]; then
+            echo "::error::compare-record requires VERDICT=PASS, got ${VERDICT:-empty}"
+            exit 1
+          fi
           if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
             echo "::error::rerun-refused: a re-run of failed jobs re-samples an arm, so it posts no record; dispatch again"
             exit 1

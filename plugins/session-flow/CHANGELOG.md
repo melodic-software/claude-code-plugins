@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.21.6] - 2026-12-03
+
+### Fixed
+
+- Retry transient `EAGAIN` when probing the abstract-socket host lock and raise the listener backlog to `min(SOMAXCONN, 128)` so concurrent readers report the lock holder PID reliably instead of `None`.
+
 ## [10.21.5] - 2026-12-03
 
 ### Changed

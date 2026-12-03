@@ -1,11 +1,11 @@
 {
   "name": "actionlint",
-  "description": "Lint GitHub Actions workflows with actionlint at git pre-commit, on changed lines, for every author; optionally check uncommitted workflow changes when a turn ends.",
+  "description": "Lint GitHub Actions workflows with actionlint at git pre-commit, on changed lines, for every author.",
   "author": {
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "3.0.7",
+  "version": "4.0.0",
   "license": "MIT",
   "keywords": [
     "actionlint",
@@ -21,15 +21,9 @@
   "userConfig": {
     "actionlint_enabled": {
       "type": "boolean",
-      "title": "Check workflows",
-      "description": "Turn the plugin's Claude Code hooks (the opt-in end-of-turn check and the session-start probe) on or off",
+      "title": "Session-start prerequisite notice",
+      "description": "Turn the plugin's session-start probe on or off",
       "default": true
-    },
-    "actionlint_end_of_turn": {
-      "type": "boolean",
-      "title": "Check workflows in uncommitted changes at turn end",
-      "description": "At the end of each turn, run the pre-commit lint entry over the workflow lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Off by default.",
-      "default": false
     }
   }
 }
