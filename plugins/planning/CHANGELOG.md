@@ -110,7 +110,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 - Interview rounds no longer print a per-round `Wayfind:` line: `scope-check` and `next-id --round`
   take no `--rounds-dir` and write no `## Round counts` record.
-- The interview skill is split by when a run needs each rule: SKILL.md is under 25,000 bytes, and
+- The interview skill is split by when a run needs each rule: SKILL.md is under 25,000 characters, and
   `context/lane-terminal.md`, `replies.md`, `confirm.md` and `domain.md` are read at fixed steps.
 - `check-round-codes.sh` prints one `fix=` hint per failure kind.
 
