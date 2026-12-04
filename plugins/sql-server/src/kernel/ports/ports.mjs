@@ -70,6 +70,8 @@
  * @property {(record: object) => Promise<{ id: string }>} pending Resolves once the record is durable, before a
  *   statement is sent; rejects with AuditUnavailableError (kernel/ports/audit-record.mjs) when it cannot record.
  * @property {(record: object) => Promise<void>} outcome Closes a pending record; rejects with AuditUnavailableError.
+ * @property {(record: { environment: string, flag: 'keepText' | 'scripts.keepText', configFingerprint: string }) => Promise<void>} [textDropped]
+ *   Records that a config change in force turned an environment's audit text flag off; rejects with AuditUnavailableError.
  * @property {() => Promise<{ records: { environment: string, id: string, time: string }[], corruptLines: number }>} [unresolved]
  *   Pending records no outcome closes, across every writer of the sink.
  *

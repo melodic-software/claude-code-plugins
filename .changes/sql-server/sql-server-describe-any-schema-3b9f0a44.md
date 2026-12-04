@@ -8,4 +8,4 @@ bump: minor
 
 ### Changed
 
-- Turning an environment's `audit.keepText` or `audit.scripts.keepText` off now applies on the next call instead of waiting for the next start; turning it on still waits.
+- Turning an environment's `audit.keepText` or `audit.scripts.keepText` off now applies on the next call instead of waiting for the next start, and writes one `text-dropped` audit line naming the environment, the flag and the config fingerprint in force; turning it on still waits.

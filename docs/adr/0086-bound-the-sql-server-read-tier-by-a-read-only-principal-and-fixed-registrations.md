@@ -688,7 +688,9 @@ Amends section 2 and amendments D and F.
   turning it on still waits. The tradeoff: audit lines keep less plaintext statement and script
   text sooner, which improves confidentiality, at a cost to tamper evidence, since whoever can write
   the config can cut the text later audit lines keep without a restart. That needs write access to
-  the config file, which can already change what the server serves.
+  the config file, which can already change what the server serves. To keep the cut itself on
+  record, an applied change that turns a flag off writes one `text-dropped` audit line naming the
+  environment, the flag and the fingerprint of the config in force, never statement text.
 - **`list_databases` reads `master` on Azure SQL Database.** There a user database's
   `sys.databases` shows only itself and `master`, so the tool runs a second, fixed query against
   `master`, a name the server supplies, never the caller. The allow-list check on the `database`

@@ -113,7 +113,8 @@ database; `write` must name it when the environment allows more than one databas
 counts as more than one). An environment or database outside the allow-list is refused before
 any connection opens, and a call cannot name a server. The one connection to a database the
 allow-list need not name is `list_databases` on Azure SQL Database, which reads `sys.databases` in
-`master` with fixed SQL that takes no caller input. A refusal or a failed call comes back as a
+`master` with fixed SQL that takes no caller input. Under `impersonated-reader` that read runs as
+`read.reader` too, so the call fails when that user does not exist in `master`. A refusal or a failed call comes back as a
 tool error (`isError: true`) whose text is the reason, then one JSON line holding a stable `code`
 from the table below, the `environment` when one was resolved, the `phase` for `busy`, `timeout`
 and `unreachable`, and a `next` step. `structuredContent` holds the same fields and the reason as
@@ -237,6 +238,10 @@ databases and limits it is never wider than the file either:
   `keepText` turned on each widen; the opposite narrows. A default change reaches only the
   environments with that tier's block that do not set the key themselves, and a default lowered
   in the same edit that removes an environment's own lower value applies while that removal waits.
+  When an applied change turns an environment's `audit.keepText` or `audit.scripts.keepText` off,
+  the audit directory gets one `text-dropped` line naming the environment, the flag and the
+  fingerprint of the config now in force, never statement text; with no audit directory, or one
+  that cannot record, a stderr line (`event=audit-text-dropped-not-recorded`) says so.
 - Leaving a local-only relaxation narrows: `local: true` removed, `read.validate: false` turned
   back on, and `connection.encrypt: optional` replaced, each judged on what the environment gets
   after the defaults merge. Entering one widens, and so does any other `encrypt` change.

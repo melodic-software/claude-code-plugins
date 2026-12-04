@@ -97,6 +97,15 @@ export const pendingRecord = (fields) => build('pending', PENDING_FIELDS, fields
 /** The record that closes a pending record; `outcome` is a kebab-case outcome code. */
 export const outcomeRecord = (fields) => build('outcome', OUTCOME_FIELDS, fields);
 
+const TEXT_DROPPED_FIELDS = {
+  environment: { test: isString, required: true },
+  flag: { test: (value) => value === 'keepText' || value === 'scripts.keepText', required: true },
+  configFingerprint: { test: (value) => isString(value) && /^sha256:[0-9a-f]{64}$/u.test(value), required: true },
+};
+
+/** A config change in force that turned one of an environment's audit text flags off. */
+export const textDroppedRecord = (fields) => build('text-dropped', TEXT_DROPPED_FIELDS, fields);
+
 /**
  * The audit sink cannot record; the message names the cause class and the directory, never a
  * record value. `pendingId` is set when a pending line was written before the failure, so the
