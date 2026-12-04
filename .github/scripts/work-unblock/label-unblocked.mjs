@@ -1739,8 +1739,9 @@ async function refireRefusal({ github, actions, jobLog, carry, repo, number, iss
     const over = budget ? -1 : trips - limits["limit-stops-per-issue"];
     const outage = stalled === "outage";
     const clamp = (stalled === "breaker" && stage === "check") || (outage && (await upstreamClear())) ? 0 : limits["reset-clamp-min"];
-    const due = budget ? (resetAt === null ? ended + HOUR_MS : spanOpens(resetAt, now)) : Math.max(ended + (over >= 0 ? hoursFor["kill-switch"] : clamp) * HOUR_MS, reset);
-    if (clock() < due) {
+    const at = clock();
+    const due = budget ? (resetAt === null ? ended + HOUR_MS : spanOpens(resetAt, at)) : Math.max(ended + (over >= 0 ? hoursFor["kill-switch"] : clamp) * HOUR_MS, reset);
+    if (at < due) {
       const why = budget
         ? "the start gate stopped its lane run on a low GITHUB_TOKEN budget"
         : stalled === "breaker"
@@ -1769,7 +1770,7 @@ async function refireRefusal({ github, actions, jobLog, carry, repo, number, iss
     return { reason: null, resets: trip ? ended : due, refire: key, recorded, stall: stalled, trip, ...(reset && { cause: rateLimitCause(reset, server) }), ...(budget && resetAt !== null && { closes: due + FLOOR_SPAN_MS }) };
   }
   const floored = stale ? null : await floorStop(jobsOf, refusalOf, runs);
-  if (floored?.unread && now < ended + HOUR_MS) {
+  if (floored?.unread && clock() < ended + HOUR_MS) {
     return { reason: "a failed job's log was not read, so the next sweep decides whether a floor stop ended its lane run" };
   }
   if (floored && !floored.unread) {
@@ -1786,8 +1787,9 @@ async function refireRefusal({ github, actions, jobLog, carry, repo, number, iss
     if (named.length === 0 && spent >= limits["limit-stops-per-issue"]) {
       return stranded(ended, `${spent} floor re-fires since a person last added ${LABEL} or a run last reported`, "failed-again");
     }
-    const opens = floored.reset === null ? reset : spanOpens(reset, now);
-    if (clock() < opens) {
+    const at = clock();
+    const opens = floored.reset === null ? reset : spanOpens(reset, at);
+    if (at < opens) {
       return { reason: `a floor stop ended its lane run after the model ran; it is re-fired from ${isoSecond(opens)}`, due: opens };
     }
     if (await wipCapped()) {
@@ -1865,7 +1867,7 @@ async function restartRefusal({ github, actions, jobLog, carry, repo, issue, bot
     return { reason: `${stops} limit stops since a person last added ${LABEL}`, fail: { stops, run: marker.run, onResumed: marker.onResumed } };
   }
   const resets = clampReset(marker.resets, marker.at, limits);
-  if (now < resets) {
+  if (clock() < resets) {
     return { reason: `waiting for the limit to reset at ${new Date(resets).toISOString()}`, due: resets };
   }
   return { reason: null, resets };
