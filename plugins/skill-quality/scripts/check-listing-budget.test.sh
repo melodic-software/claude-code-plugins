@@ -640,6 +640,45 @@ else
   fail "'a—b\\u2014c' should measure 5 code points: $out"
 fi
 
+out="$(run "$WF_PLUGIN/skills/." "$WF_PLUGIN/skills" 2>&1)"
+if grep -q 'over 1 listing-eligible skill(s) across 1 root(s)' <<<"$out" &&
+  grep -q 'workflows: 1, also counted' <<<"$out" &&
+  grep -q 'aggregate: 28 chars' <<<"$out"; then
+  pass "a repeated root spelling that names the workflows directory still finds its workflows"
+else
+  fail "skills/. then skills should count 1 skill and the workflow beside skills, 28 chars: $out"
+fi
+
+WF_SCAN="$TMP/wf-scan-plugin"
+mkdir -p "$WF_SCAN/skills" "$WF_SCAN/workflows"
+cat >"$WF_SCAN/workflows/trailing.js" <<'EOF'
+export const meta = { name: 'trailing', whenToUse: 'abcde' } // eslint-disable-line
+
+await agent({ description: 'Review the diff thoroughly' })
+EOF
+cat >"$WF_SCAN/workflows/nested.js" <<'EOF'
+export const meta = { name: 'nested', args: {}
+  , opts: { description: 'arg' }
+  , description: 'ten chars!'
+}
+EOF
+cat >"$WF_SCAN/workflows/repeat.js" <<'EOF'
+export const meta = {
+  name: 'repeat',
+  description: 'Review ' + 'code '.repeat(3),
+}
+EOF
+out="$(run "$WF_SCAN/skills" 2>&1)"
+if grep -q 'workflows: 3, also counted' <<<"$out" &&
+  grep -q 'aggregate: 30 chars' <<<"$out" &&
+  grep -q 'Note: workflow .*trailing.js: its meta block has no description' <<<"$out" &&
+  grep -q 'Note: workflow .*repeat.js: meta description is not only string literals' <<<"$out" &&
+  ! grep -q 'Note: workflow .*nested.js' <<<"$out"; then
+  pass "the meta block ends at its closing brace, only top-level keys are read, and a method call gets a note"
+else
+  fail "expected trailing 0 + 3 + 5, nested 10, repeat 12 = 30 chars, with notes on trailing and repeat only: $out"
+fi
+
 WF_LONG="$TMP/wf-long-plugin"
 mkdir -p "$WF_LONG/skills" "$WF_LONG/workflows"
 long_wf_desc="$(printf 'w%.0s' {1..340})"

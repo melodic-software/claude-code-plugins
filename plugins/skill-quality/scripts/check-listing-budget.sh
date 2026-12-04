@@ -207,14 +207,14 @@ for root in "${ROOTS[@]}"; do
   root_phys="$(cd -- "$root" && pwd -P)" || root_phys="$root"
   if [[ "$SEEN_ROOTS" == *$'\n'"$root_phys"$'\n'* ]]; then
     printf 'Note: %s is the same directory as an earlier root; it is counted once\n' "$root" >&2
-    continue
+  else
+    SEEN_ROOTS+="$root_phys"$'\n'
+    FOUND_ROOTS=$((FOUND_ROOTS + 1))
+    for skill_md in "$root"/*/SKILL.md; do
+      [[ -f "$skill_md" ]] || continue
+      SKILL_ENTRIES+=("$root"$'\t'"$skill_md")
+    done
   fi
-  SEEN_ROOTS+="$root_phys"$'\n'
-  FOUND_ROOTS=$((FOUND_ROOTS + 1))
-  for skill_md in "$root"/*/SKILL.md; do
-    [[ -f "$skill_md" ]] || continue
-    SKILL_ENTRIES+=("$root"$'\t'"$skill_md")
-  done
   root_dir="${root//\\//}"
   root_dir="${root_dir%/}"
   [[ "$root_dir" == skills || "$root_dir" == */skills ]] || continue
@@ -233,11 +233,20 @@ fi
 if ! AWK_RESULT="$(LC_ALL=C awk -F'\t' \
   -v max="$MAX_DESC_CHARS" -v joiner_chars="$JOINER_CHARS" -v out="$CONTRIB_FILE" \
   -v wf_out="$WORKFLOW_FILE" '
-  BEGIN { FM_TRUE["true"]; FM_TRUE["yes"]; FM_TRUE["on"]; FM_TRUE["1"] }
+  BEGIN {
+    FM_TRUE["true"]; FM_TRUE["yes"]; FM_TRUE["on"]; FM_TRUE["1"]
+    # One two-byte character (U+00E9): an awk that reads UTF-8 whatever the
+    # locale measures it as 1, a byte-counting awk as 2.
+    UTF8_AWK = (length("\303\251") == 1)
+  }
   # Code points of a UTF-8 string, the unit check-skill.sh measures in. The
-  # program runs under LC_ALL=C, so length() counts bytes in every awk (mawk
-  # always does), and each continuation byte is taken back off.
+  # program runs under LC_ALL=C, where gawk and mawk count bytes in length(), so
+  # each continuation byte is taken back off. An awk that reads UTF-8 whatever
+  # the locale (the second-edition onetrue-awk in newer BSD and macOS) already
+  # counts code points, and there the byte range would match real characters
+  # (U+0080..U+00BF), so the BEGIN probe sends it straight to length().
   function cp_len(s,   t) {
+    if (UTF8_AWK) return length(s)
     t = s
     return length(s) - gsub(/[\200-\277]/, "", t)
   }
@@ -280,9 +289,11 @@ if ! AWK_RESULT="$(LC_ALL=C awk -F'\t' \
     return ""
   }
   # A JS string value: whitespace and newlines before it are skipped, and
-  # `"a " + "b"` concatenation is followed across lines. JS_PARTIAL is set when
-  # a part is not a string literal (a constant, a call), which ends the read;
-  # JS_TPL when any part is a template literal holding ${}.
+  # `"a " + "b"` concatenation is followed across lines. The value ends only at
+  # a `,`, a `}`, a comment or the end of the meta block; anything else (a
+  # constant or a call as a part, a method call, a ternary, `||`) sets
+  # JS_PARTIAL and ends the read. JS_TPL is set when any part is a template
+  # literal holding ${}.
   function js_value(s,   acc, part) {
     JS_PARTIAL = 0; JS_TPL = 0
     s = skip_ws(s)
@@ -291,26 +302,72 @@ if ! AWK_RESULT="$(LC_ALL=C awk -F'\t' \
       if (!JS_END) { JS_PARTIAL = 1; break }
       if (JS_TEMPLATE) JS_TPL = 1
       s = skip_ws(substr(s, JS_END))
-      if (substr(s, 1, 1) != "+") break
+      if (substr(s, 1, 1) != "+") {
+        if (s != "" && s !~ /^([,}]|\/[\/*])/) JS_PARTIAL = 1
+        break
+      }
       s = skip_ws(substr(s, 2))
       part = js_string(s)
       if (JS_END) acc = acc part
     }
     return acc
   }
-  # The first `k:` in the meta block, at a line start or after `{`, `,` or
-  # whitespace, so a one-line meta is read too. JS_FOUND says whether it is there.
-  function js_field(k,   i, j, s) {
+  # A top-level `k:` of the meta object. The scan skips string literals,
+  # comments and whatever is nested in braces, brackets or parentheses, and
+  # tries a key only where one can start (the beginning, or after a top-level
+  # comma), so a nested object key or key-like text inside an earlier string
+  # value is never read. JS_FOUND says whether the key is there.
+  function js_field(k,   s, n, i, ch, q, bc, lc, depth, expect) {
     JS_FOUND = 0; JS_PARTIAL = 0; JS_TPL = 0
-    for (i = 1; i <= WN; i++) {
-      if (match(WL[i], "^" k "[[:space:]]*:") || match(WL[i], "[{,[:space:]]" k "[[:space:]]*:")) {
-        JS_FOUND = 1
-        s = substr(WL[i], RSTART + RLENGTH)
-        for (j = i + 1; j <= WN; j++) s = s "\n" WL[j]
-        return js_value(s)
+    s = ""
+    for (i = 1; i <= WN; i++) s = s (i > 1 ? "\n" : "") WL[i]
+    n = length(s); q = ""; bc = 0; lc = 0; depth = 0; expect = 1
+    for (i = 1; i <= n; i++) {
+      ch = substr(s, i, 1)
+      if (lc) { if (ch == "\n") lc = 0; continue }
+      if (bc) { if (ch == "*" && substr(s, i + 1, 1) == "/") { bc = 0; i++ }; continue }
+      if (q != "") {
+        if (ch == "\\") i++
+        else if (ch == q) q = ""
+        continue
       }
+      if (ch ~ /[[:space:]]/) continue
+      if (ch == "/" && substr(s, i + 1, 1) == "/") { lc = 1; i++; continue }
+      if (ch == "/" && substr(s, i + 1, 1) == "*") { bc = 1; i++; continue }
+      if (depth == 0 && expect && match(substr(s, i), "^" k "[[:space:]]*:")) {
+        JS_FOUND = 1
+        return js_value(substr(s, i + RLENGTH))
+      }
+      expect = 0
+      if (ch == "\"" || ch == "\047" || ch == "`") q = ch
+      else if (ch == "{" || ch == "[" || ch == "(") depth++
+      else if (ch == "}" || ch == "]" || ch == ")") depth--
+      else if (ch == "," && depth == 0) expect = 1
     }
     return ""
+  }
+  # Where the meta object closes, read one line at a time: braces, brackets and
+  # parentheses are counted outside string literals and comments, and the state
+  # (MS_DEPTH, MS_Q, MS_BC) carries across lines, so a template literal or a
+  # block comment can span them. Returns the index in s of the brace that
+  # closes the object, or 0 while it is still open at the end of the line.
+  function meta_close(s,   n, i, ch) {
+    n = length(s)
+    for (i = 1; i <= n; i++) {
+      ch = substr(s, i, 1)
+      if (MS_BC) { if (ch == "*" && substr(s, i + 1, 1) == "/") { MS_BC = 0; i++ }; continue }
+      if (MS_Q != "") {
+        if (ch == "\\") i++
+        else if (ch == MS_Q) MS_Q = ""
+        continue
+      }
+      if (ch == "\"" || ch == "\047" || ch == "`") { MS_Q = ch; continue }
+      if (ch == "/" && substr(s, i + 1, 1) == "/") return 0
+      if (ch == "/" && substr(s, i + 1, 1) == "*") { MS_BC = 1; i++; continue }
+      if (ch == "{" || ch == "[" || ch == "(") MS_DEPTH++
+      else if (ch == "}" || ch == "]" || ch == ")") { if (--MS_DEPTH < 0) return i }
+    }
+    return 0
   }
   # Say so when a field could not be measured whole, so an under-count is never silent.
   function wf_note(path, k, v) {
@@ -322,20 +379,22 @@ if ! AWK_RESULT="$(LC_ALL=C awk -F'\t' \
     else if (v == "") printf "Note: workflow %s: meta %s reads as empty\n", path, k > "/dev/stderr"
     if (JS_TPL) printf "Note: workflow %s: meta %s is a template literal with ${}; its source text is counted\n", path, k > "/dev/stderr"
   }
-  function measure_workflow(root, path,   ln, found, wname, desc, wtu, raw, entry_len) {
-    WN = 0; found = 0
+  function measure_workflow(root, path,   ln, found, end, wname, desc, wtu, raw, entry_len) {
+    WN = 0; found = 0; MS_DEPTH = 0; MS_Q = ""; MS_BC = 0
     while ((getline ln < path) > 0) {
       if (!found) {
-        if (ln ~ /export[[:space:]]+const[[:space:]]+meta[[:space:]]*=[[:space:]]*\{/) {
-          found = 1
-          sub(/^.*export[[:space:]]+const[[:space:]]+meta[[:space:]]*=[[:space:]]*\{/, "", ln)
-          WL[++WN] = ln
-          # A one-line meta closes on its own line.
-          if (ln ~ /\}[[:space:]]*;?[[:space:]]*$/) break
-        }
-        continue
+        if (ln !~ /export[[:space:]]+const[[:space:]]+meta[[:space:]]*=[[:space:]]*\{/) continue
+        found = 1
+        sub(/^.*export[[:space:]]+const[[:space:]]+meta[[:space:]]*=[[:space:]]*\{/, "", ln)
+      } else if (MS_Q != "`" && !MS_BC && ln ~ /^\}/) {
+        # A column-0 brace outside a template literal still ends the block, in
+        # case something the scan does not model (a regex literal) misled it.
+        break
       }
-      if (ln ~ /^\}/) break
+      # The block ends at the brace that closes the object, whatever follows
+      # it on that line (a comment, `as const`, `satisfies Meta`).
+      end = meta_close(ln)
+      if (end) { WL[++WN] = substr(ln, 1, end - 1); break }
       WL[++WN] = ln
     }
     close(path)
