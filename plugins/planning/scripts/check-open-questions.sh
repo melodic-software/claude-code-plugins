@@ -377,7 +377,7 @@ check_records() {
   done <<<"$(live_section_lines '^#+[[:space:]]+adr outcomes[[:space:]]*$')"
   for id in $answered_ids; do
     [[ "$outcomes" =~ (^|[^A-Za-z0-9])$id([^0-9]|$) ]] ||
-      proc_problem "missing=adr-outcome:$id: no line under '## ADR outcomes' names $id; add '- $id (<decision>) | record: <why>' or '| declined: <reason>', or close the section with '- every other decision | declined: <reason>'"
+      proc_problem "missing=adr-outcome:$id: no line under '## ADR outcomes' names $id; run the interview's Decision record step (loop.md \"Rounds\" item 8) for $id, which records an ADR candidate under domain_docs: off or without the architecture plugin, asks first under domain_docs: ask, else hands it to /architecture:adr, then add '- $id (<decision>) | record: <why>' or '| declined: <reason>', or close the section with '- every other decision | declined: <reason>'"
   done
 }
 
