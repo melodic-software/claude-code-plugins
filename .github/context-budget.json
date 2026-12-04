@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "ratchets": {
     "AGENTS.md": {
-      "maxBytes": 10426,
-      "reason": "Existing root instruction hub pending progressive-disclosure trim."
+      "maxBytes": 8000,
+      "reason": "Root instruction hub budget aligned with .factory.json contextBudgetsKb."
     },
     ".github/workflows/maintenance-measure-skill-edit.yml": {
       "maxLines": 1030,
