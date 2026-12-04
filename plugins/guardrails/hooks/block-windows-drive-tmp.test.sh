@@ -826,6 +826,10 @@ run_win "subshell mkdir ./x (allowed)" '(mkdir -p ./x)' 0
   run_win "cp of a source named install to /c/tmp, then a line (blocked)" \
     $'cp ./scripts/install /c/tmp/\necho done' 2
   run_win "install -d /c/tmp in a subshell (blocked)" '(install -d /c/tmp/x)' 2
+  run_win "install -d /c/tmp in \$(...) (blocked)" 'echo $(install -d /c/tmp/x)' 2
+  run_win "install -d /c/tmp in backticks (blocked)" 'echo `install -d /c/tmp/x`' 2
+  run_win "install -d /c/tmp on one line of several (blocked)" $'install -d /c/tmp/x\necho done' 2
+  run_win "install -d ./x on one line of several (allowed)" $'install -d ./x\necho done' 0
   run_win "cp to /c/tmp with >& in a subshell (blocked)" '(cp ./a /c/tmp/x >& log)' 2
   run_win "cp to ./x with >& in a subshell (allowed)" '(cp ./a ./x >& log)' 0
   run_win_pwsh "PS: Copy-Item from C:\\tmp to a subexpression (allowed)" 'Copy-Item C:\tmp\a (Join-Path $PWD b)' 0
