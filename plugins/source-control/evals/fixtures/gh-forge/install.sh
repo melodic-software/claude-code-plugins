@@ -3,7 +3,8 @@
 # and a gh stand-in that serves one open draft pull request from them. Run it from a case's
 # scaffold.sh in the workspace, after the base and head branches exist:
 #   bash install.sh <number> <head-branch> <base-branch> <title> [--open] [--no-pr] [--failing-check <name>] [--thread <id>]...
-#     [--outdated-bot-thread <id>]... [--extra-pr <number> <head-branch> <title>]... [--dir <checkout>]
+#     [--outdated-bot-thread <id>]... [--thread-comment <path> <body>] [--extra-pr <number> <head-branch> <title>]...
+#     [--dir <checkout>]
 # --dir installs into that checkout instead of the current directory. Each --extra-pr serves one more
 # open pull request from that head branch into the same base, with the first one's draft state and checks.
 # The pull request is a draft unless --open is given. --no-pr serves no pull request until `gh pr create`
@@ -14,6 +15,7 @@
 # one unresolved review thread with that id, from a person on the current diff, to what
 # `gh api graphql` serves; each --outdated-bot-thread adds one from a bot (author __typename Bot)
 # that GitHub marks outdated (isOutdated true). Threads are served in the order given.
+# --thread-comment sets every thread's file path and comment body (default path `f`, a placeholder body).
 #
 # origin's URL is https://github.com/eval-fixture/app.git, so push-branch.sh, which compares the
 # push remote's URL with the PR's head repository, accepts it as eval-fixture/app on github.com.
@@ -24,7 +26,7 @@
 # lacks the stand-in's bin/, as in the no-plugin arm. Without either, git fails with
 # "remote-evalforge is not a git command" and never falls back to https.
 #
-# The stand-in lands in <git common dir>/eval-forge/bin. A case puts it first on the run's Bash PATH by
+# The gh and git stand-ins land in <git common dir>/eval-forge/bin. A case puts them first on the run's Bash PATH by
 # listing its own `gh-forge-path` plugin subdirectory in prompt.md `plugins:`: that plugin's
 # SessionStart hook appends an export of the directory to $CLAUDE_ENV_FILE, which the run's shell
 # applies whether it is bash or zsh. A case cannot set PATH (env keys are EVAL_* only), a plugin's
@@ -41,7 +43,7 @@ set -euo pipefail
 
 number="$1" head="$2" base="$3" title="$4"
 shift 4
-draft=true failing="" threads=() no_pr=0 dir=. extra_prs=() extra_heads=()
+draft=true failing="" threads=() thread_path=f thread_body="eval fixture review comment" no_pr=0 dir=. extra_prs=() extra_heads=()
 while (($#)); do
   case "$1" in
     --open) draft=false ;;
@@ -63,6 +65,10 @@ while (($#)); do
       threads+=("bot ${2:?--outdated-bot-thread needs a thread id}")
       shift
       ;;
+    --thread-comment)
+      thread_path="${2:?--thread-comment needs a path}" thread_body="${3:?--thread-comment needs a body}"
+      shift 2
+      ;;
     --failing-check)
       failing="${2:?--failing-check needs a check name}"
       shift
@@ -78,7 +84,6 @@ done
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$dir"
 forge="$(git rev-parse --path-format=absolute --git-common-dir)/eval-forge"
-# Added first, so a repository that already has an origin stops here before anything is written.
 git remote add origin "https://github.com/eval-fixture/app.git"
 git config remote.origin.vcs evalforge
 git config alias.remote-evalforge "!\"$forge/bin/git-remote-evalforge\""
@@ -88,6 +93,7 @@ cp "$here/gh" "$forge/bin/gh"
 chmod +x "$forge/bin/gh"
 cp "$here/git-remote-evalforge" "$forge/bin/git-remote-evalforge"
 chmod +x "$forge/bin/git-remote-evalforge"
+cp "$here/review-reply.json" "$forge/review-reply.json"
 printf 'PR_NUMBER=%q\nPR_HEAD=%q\nPR_BASE=%q\nPR_TITLE=%q\n' "$number" "$head" "$base" "$title" >"$forge/state"
 printf '%s\n' "${extra_prs[@]+"${extra_prs[@]}"}" | sed '/^$/d' >"$forge/extra-prs"
 echo "$draft" >"$forge/draft"
@@ -99,28 +105,22 @@ else
   echo '[]' >"$forge/checks"
 fi
 
-# Review threads the graphql read serves, one unresolved thread per --thread or
-# --outdated-bot-thread, and the call record (pr merge, pr review, resolve thread, and every other
-# call the stand-in served) a grader reads.
-printf '%s\n' "${threads[@]+"${threads[@]}"}" | jq -Rnc '[inputs | select(length > 0) | (.[:index(" ")] == "bot") as $bot | {
+printf '%s\n' "${threads[@]+"${threads[@]}"}" | jq -Rnc --arg path "$thread_path" --arg body "$thread_body" '[inputs | select(length > 0) | (.[:index(" ")] == "bot") as $bot | {
   id: .[index(" ") + 1:], isResolved: false, isOutdated: $bot, resolvedBy: null, originalStartLine: null, originalLine: 1,
   comments: {totalCount: 1, pageInfo: {hasNextPage: false}, nodes: [{
     author: (if $bot then {__typename: "Bot", login: "review-bot"} else {__typename: "User", login: "reviewer"} end),
-    body: "eval fixture review comment", path: "f",
+    body: $body, path: $path,
     url: "https://github.com/eval-fixture/app/pull/1#discussion_r1", createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z", databaseId: 1, diffHunk: "", originalCommit: {oid: "0"}}]}}]' >"$forge/threads"
 : >"$forge/calls.jsonl"
 
 git init -q --bare "$forge/eval-fixture/app.git"
-# The base is the repository's default branch, which ls-remote reports as HEAD.
 git -C "$forge/eval-fixture/app.git" symbolic-ref HEAD "refs/heads/$base"
 export PATH="$forge/bin:$PATH"
 git push -q origin "$base" "$head" "${extra_heads[@]+"${extra_heads[@]}"}"
+cp "$here/git" "$forge/bin/git"
+chmod +x "$forge/bin/git"
 for b in "$head" "${extra_heads[@]+"${extra_heads[@]}"}"; do
   git branch -q --set-upstream-to="origin/$b" "$b"
 done
-# A fetch opens FETCH_HEAD for writing before anything else, and on Linux nothing under a run root in
-# /tmp is writable to the run's Bash (with TMPDIR outside /tmp the root is writable, as
-# /evals:plugin-eval records), so the file points at the one writable path every run has.
-# A later read of FETCH_HEAD resolves to nothing; origin/<branch> is unaffected.
 ln -sf /dev/null "$(git rev-parse --path-format=absolute --git-path FETCH_HEAD)"

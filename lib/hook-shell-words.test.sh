@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+
+LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-shell-words.sh
+source "$LIB_DIR/hook-shell-words.sh"
+
+PASS=0
+FAIL=0
+ok() {
+  PASS=$((PASS + 1))
+  printf 'ok: %s\n' "$1"
+}
+fail() {
+  FAIL=$((FAIL + 1))
+  printf 'FAIL: %s\n' "$*" >&2
+}
+
+subj=$(hook::extract_bash_subject Bash "FOO=1 sudo /usr/bin/git status")
+if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject strips env assignments and sudo"; else fail "extract_bash_subject: $subj"; fi
+
+subj=$(hook::extract_bash_subject Bash "sudo -Eu bob BAR=2 /usr/bin/git status")
+if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject strips sudo clustered/value flags and following assignments"; else fail "extract_bash_subject flags: $subj"; fi
+
+subj=$(hook::extract_bash_subject Bash "/usr/bin/sudo --chdir=/tmp -- git status")
+if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject handles /usr/bin/sudo, --flag=val, and --"; else fail "extract_bash_subject --: $subj"; fi
+
+subj=$(hook::extract_bash_subject Bash "sudo -u bob")
+if [[ "$subj" == "Bash" ]]; then ok "extract_bash_subject bails to Bash when sudo flags have no trailing command"; else fail "extract_bash_subject bare sudo flags: $subj"; fi
+
+subj=$(hook::extract_bash_subject Bash "sudo -u")
+if [[ "$subj" == "Bash" ]]; then ok "extract_bash_subject bails to Bash on trailing sudo -u"; else fail "extract_bash_subject trailing -u: $subj"; fi
+
+for es_case in \
+  'Bash|sudo -u root -- rm|Bash:rm' \
+  'Bash|/usr/bin/sudo -n rm|Bash:rm' \
+  'Bash|sudo -nE rm|Bash:rm' \
+  'Bash|sudo -iu root rm -rf /|Bash:rm' \
+  'Bash|sudo -Nu root rm|Bash:rm' \
+  'Bash|git status|Bash:git' \
+  'Bash|sudo git push|Bash:git' \
+  'Bash|FOO=1 make all|Bash:make' \
+  'Bash|TOKEN="a b" curl x|Bash' \
+  'Bash|TOKEN=secret|Bash' \
+  'Bash|/usr/bin/env|Bash:env' \
+  'Bash||Bash' \
+  'PowerShell|git status|PowerShell' \
+  'Write||Write'; do
+  IFS='|' read -r es_tool es_cmd es_want <<<"$es_case"
+  es_to=""
+  hook::extract_bash_subject_to es_to "$es_tool" "$es_cmd"
+  es_print=$(hook::extract_bash_subject "$es_tool" "$es_cmd")
+  if [[ "$es_to" == "$es_want" && "$es_to" == "$es_print" ]]; then
+    ok "extract_bash_subject_to matches print form: $es_tool|$es_cmd -> $es_to"
+  else
+    fail "extract_bash_subject_to [$es_to] vs print [$es_print] want [$es_want] for $es_tool|$es_cmd"
+  fi
+done
+es_to=""
+hook::extract_bash_subject_to es_to Bash 'TOKEN="a b" curl x'
+if [[ "$es_to" == Bash ]]; then ok "subject: a quoted assignment value never reaches the subject"; else fail "subject leaked: $es_to"; fi
+unset es_case es_tool es_cmd es_want es_to es_print
+
+hook::env_s_split "FOO='a b' \"c\\ d\" --flag"
+if [[ "${#HOOK_ENV_S_WORDS[@]}" -eq 3 && "${HOOK_ENV_S_WORDS[0]}" == "FOO=a b" && "${HOOK_ENV_S_WORDS[2]}" == "--flag" ]]; then
+  ok "env_s_split parses quoted env -S tokens"
+else
+  fail "env_s_split: ${HOOK_ENV_S_WORDS[*]}"
+fi
+
+if hook::shell_c_operand bash -eu -c 'git status' && [[ "$HOOK_SHELL_C_OPERAND" == "git status" ]]; then
+  ok "shell_c_operand extracts bash -c operand"
+else
+  fail "shell_c_operand failed: ${HOOK_SHELL_C_OPERAND:-}"
+fi
+
+if hook::wsl_operand -d Ubuntu --exec git push --force && [[ "$HOOK_SHELL_C_OPERAND" == "git push --force" ]]; then
+  ok "wsl_operand extracts wsl --exec command"
+else
+  fail "wsl_operand failed: ${HOOK_SHELL_C_OPERAND:-}"
+fi
+
+hook::shell_vars_note FOO=bar
+# shellcheck disable=SC2016  # literal $(evil) string is the command input under test
+hook::shell_vars_note BAZ='$(evil)'
+if [[ "${HOOK_SHELL_VARS[FOO]}" == "bar" && "${HOOK_SHELL_VARS[BAZ]}" == '$' ]]; then
+  ok "shell_vars_note tracks literal vs dynamic values"
+else
+  fail "shell_vars_note failed"
+fi
+
+printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+((FAIL == 0))

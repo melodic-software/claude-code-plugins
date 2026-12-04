@@ -1,0 +1,426 @@
+name: Post Merge Test Mutation Leg
+
+on:
+  workflow_call:
+    inputs:
+      phase:
+        description: generate or triage
+        required: true
+        type: string
+      leg:
+        description: key, subscription or fallback
+        required: true
+        type: string
+      job-id:
+        description: The calling job's id, which names the transcript and the result artifact
+        required: true
+        type: string
+      before:
+        required: false
+        type: string
+        default: ""
+      after:
+        required: true
+        type: string
+      standards-sha:
+        required: true
+        type: string
+      selected:
+        description: The key leg's credit-history decision
+        required: false
+        type: string
+        default: ""
+      marker:
+        description: The key leg's credit-stop marker name
+        required: false
+        type: string
+        default: ""
+      reason:
+        description: Why the previous leg handed off
+        required: false
+        type: string
+        default: ""
+      fallback-set:
+        description: Whether the fallback token is set, for the subscription leg
+        required: false
+        type: boolean
+        default: false
+      executed-artifact-id:
+        description: The run-mutants artifact the triage phase reads
+        required: false
+        type: string
+        default: ""
+      executed-sha256:
+        required: false
+        type: string
+        default: ""
+    secrets:
+      credential:
+        required: false
+    outputs:
+      next-leg:
+        value: ${{ jobs.leg.outputs.next-leg }}
+      next-reason:
+        value: ${{ jobs.leg.outputs.next-reason }}
+      stop-class:
+        value: ${{ jobs.leg.outputs.stop-class }}
+      mode:
+        value: ${{ jobs.leg.outputs.mode }}
+      artifact-id:
+        value: ${{ jobs.leg.outputs.artifact-id }}
+      sha256:
+        value: ${{ jobs.leg.outputs.sha256 }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  leg:
+    name: Mutation Leg
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    cache-mode: read
+    permissions:
+      contents: read
+    outputs:
+      next-leg: ${{ steps.next.outputs.next-leg }}
+      next-reason: ${{ steps.next.outputs.next-reason }}
+      stop-class: ${{ steps.stop.outputs.class }}
+      mode: ${{ steps.target.outputs.mode }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.keep.outputs.sha256 }}
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out the pushed head
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.after }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out main's tools
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ inputs.standards-sha }}
+
+      - name: Set the diff target
+        id: target
+        env:
+          BEFORE: ${{ inputs.before }}
+          AFTER: ${{ inputs.after }}
+        run: bash .base/.github/scripts/post-merge-test-mutation/set-diff-target.sh
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Resolve the model
+        id: models
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          model-route: verify-pr
+          base-path: .base
+          output-path: ${{ runner.temp }}/mutation-models.json
+          standards-path: ${{ steps.standards.outputs.path }}
+
+      - name: Check the API key
+        id: credential-key
+        if: inputs.leg == 'key'
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: key
+          role: automations
+          credential-set: ${{ secrets.credential != '' }}
+          selected: ${{ inputs.selected }}
+          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+
+      - name: Check the OAuth token
+        id: credential-subscription
+        if: inputs.leg == 'subscription'
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: subscription
+          role: automations
+          credential-set: ${{ secrets.credential != '' }}
+          fallback-set: ${{ inputs.fallback-set }}
+          reason: ${{ inputs.reason }}
+
+      - name: Check the fallback token
+        id: credential-fallback
+        if: inputs.leg == 'fallback'
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: fallback
+          role: automations
+          credential-set: ${{ secrets.credential != '' }}
+          reason: ${{ inputs.reason }}
+
+      - name: Record the credential
+        id: credential
+        if: steps.credential-key.outcome == 'success' || steps.credential-subscription.outcome == 'success' || steps.credential-fallback.outcome == 'success'
+        env:
+          PRESENT: ${{ steps.credential-key.outputs.present || steps.credential-subscription.outputs.present || steps.credential-fallback.outputs.present }}
+          STATE: ${{ steps.credential-key.outputs.state || steps.credential-subscription.outputs.state || steps.credential-fallback.outputs.state }}
+          FALLBACK_READY: ${{ steps.credential-subscription.outputs.fallback-ready }}
+          FALLBACK_REASON: ${{ steps.credential-subscription.outputs.fallback-reason || steps.credential-fallback.outputs.fallback-reason }}
+        run: |
+          printf 'present=%s\nstate=%s\nfallback-ready=%s\nfallback-reason=%s\n' \
+            "$PRESENT" "$STATE" "$FALLBACK_READY" "$FALLBACK_REASON" >>"$GITHUB_OUTPUT"
+
+      - name: Fail when no token is set
+        id: no-token
+        if: inputs.leg != 'key' && steps.credential.outputs.present != 'true' && (inputs.leg == 'fallback' || steps.credential.outputs.fallback-ready != 'true')
+        env:
+          EMPTY: ${{ inputs.leg == 'fallback' && 'FALLBACK_CLAUDE_CODE_OAUTH_TOKEN is' || 'AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN and FALLBACK_CLAUDE_CODE_OAUTH_TOKEN are both' }}
+        run: |
+          echo "::error::$EMPTY empty, so nothing is audited"
+          exit 1
+
+      - name: Download the executed mutants
+        if: inputs.phase == 'triage' && steps.credential.outputs.present == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ inputs.executed-artifact-id }}
+          path: ${{ runner.temp }}/executed
+
+      - name: Check the executed mutants
+        if: inputs.phase == 'triage' && steps.credential.outputs.present == 'true'
+        env:
+          FILE: ${{ runner.temp }}/executed/executed.json
+          WANT: ${{ inputs.executed-sha256 }}
+        run: |
+          if [ -L "$FILE" ] || [ ! -f "$FILE" ]; then
+            echo "::error::the executed artifact holds no executed.json"
+            exit 1
+          fi
+          sum=$(sha256sum <"$FILE")
+          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
+            echo "::error::executed.json does not match the SHA-256 the run-mutants job recorded"
+            exit 1
+          fi
+          mkdir -p mutation-data
+          cp "$FILE" mutation-data/executed.json
+
+      - name: Stage the plugin and the prompt
+        id: prompt
+        if: steps.credential.outputs.present == 'true'
+        env:
+          PHASE: ${{ inputs.phase }}
+          HEAD_SHA: ${{ inputs.after }}
+          DIFF_TARGET: ${{ steps.target.outputs.target }}
+          PROMPT_FILE: ${{ runner.temp }}/mutation-prompt.md
+          SCHEMA_FILE: ${{ runner.temp }}/mutation-schema.json
+          MODEL: ${{ steps.models.outputs.model }}
+        run: bash .base/.github/scripts/post-merge-test-mutation/stage-plugin-prompt.sh "$PHASE"
+
+      - name: Apply the Claude managed settings
+        if: steps.prompt.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
+
+      - name: Isolate the runner
+        if: steps.prompt.outcome == 'success'
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          install-subprocess-isolation: "true"
+
+      - name: Run the model leg
+        id: run
+        if: steps.prompt.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 45
+        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
+        with:
+          lane: post-merge-test-mutation
+          role: automations
+          prompt-file: ${{ runner.temp }}/mutation-prompt.md
+          preamble: You run unattended as the post-merge mutation CI lane. No one can answer a question during this run, and you change nothing.
+          api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
+          subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
+          fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}
+          fallback-ready: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}
+          model: ${{ steps.models.outputs.model }}
+          effort: ${{ steps.models.outputs.effort }}
+          max-turns: ${{ steps.models.outputs.max-turns }}
+          permission-mode: dontAsk
+          tools: |
+            Read
+            Grep
+            Glob
+            Skill
+            Bash
+            ${{ inputs.phase == 'triage' && 'Agent' || '' }}
+          allowed-tools: |
+            Skill(mutation-testing:audit)
+            Bash(git status *)
+            Bash(git diff *)
+            Bash(git branch *)
+            Bash(git rev-parse *)
+            ${{ inputs.phase == 'triage' && 'Agent' || '' }}
+            ${{ inputs.phase == 'triage' && 'Read(./mutation-data/**)' || '' }}
+            Bash(bash ${{ steps.prompt.outputs.lint }} *)
+          disallowed-tools: |
+            Edit
+            Write
+            NotebookEdit
+            WebFetch
+            WebSearch
+            ${{ inputs.phase != 'triage' && 'Agent' || '' }}
+            Read(//proc/**)
+            Read(./.base/**)
+            mcp__*
+            Bash(git log *)
+            Bash(git show *)
+            Bash(git diff *--no-index*)
+            Bash(git diff *--output*)
+            Bash(git diff *~*)
+            Bash(git diff * /*)
+            Bash(git diff *../*)
+            Bash(git diff *$*)
+          plugin-dirs: |
+            .lane/plugins/mutation-testing
+          json-schema-file: ${{ runner.temp }}/mutation-schema.json
+          leg-timeout-minutes: "40"
+
+      - name: Upload the sealed transcript
+        if: always() && steps.run.outputs.execution-file != ''
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          hide-trace-ids: "true"
+          execution-file: ${{ steps.run.outputs.execution-file }}
+          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+          job-id: ${{ inputs.job-id }}
+
+      - name: Write the key's credit-stop marker
+        id: credit-marker
+        if: always() && inputs.leg == 'key' && inputs.marker == 'key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY' && steps.run.outputs.handoff-reason == 'credit-stop'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          mkdir -p "$RUNNER_TEMP/key-credit-stop"
+          echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
+
+      - name: Scan the key's credit-stop marker for credentials
+        id: credit-marker-scan
+        if: always() && steps.credit-marker.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/key-credit-stop/run-id
+
+      - name: Upload the key's credit-stop marker
+        id: credit-marker-upload
+        if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY
+          overwrite: true
+          path: ${{ runner.temp }}/key-credit-stop/run-id
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Record the leg
+        if: always() && steps.run.outcome != 'skipped' && steps.run.outcome != ''
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        with:
+          outcome: ${{ steps.run.outcome }}
+          execution-file: ${{ steps.run.outputs.execution-file }}
+          log-file: ${{ steps.run.outputs.log-file }}
+          lane: post-merge-test-mutation
+          lane-id: post-merge-test-mutation
+          credential: ${{ steps.run.outputs.credential }}
+          handoff: ${{ steps.run.outputs.handoff }}
+          known-failure-class: ${{ steps.run.outputs.lane-class }}
+          max-turns: ${{ steps.models.outputs.max-turns }}
+          fallback-reason: ${{ inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '' }}
+
+      - name: Fail the leg unless it handed off or a limit stopped it
+        id: stop
+        if: always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'
+        env:
+          PHASE: ${{ inputs.phase }}
+          FAILURE_CLASS: ${{ steps.run.outputs.lane-class }}
+        run: |
+          case $FAILURE_CLASS in
+            rate-limit | overloaded)
+              echo "class=$FAILURE_CLASS" >>"$GITHUB_OUTPUT"
+              echo "::notice::the $PHASE leg stopped on class $FAILURE_CLASS; nothing to fix in the lane"
+              ;;
+            *)
+              echo "::error::the $PHASE leg failed with class ${FAILURE_CLASS:-unknown}"
+              exit 1
+              ;;
+          esac
+
+      - name: Keep the leg's result
+        id: keep
+        if: steps.run.outcome == 'success' && steps.run.outputs.structured-output-file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
+          MODE: dontAsk
+          OUTPUT_FILE: ${{ steps.run.outputs.structured-output-file }}
+          RESULT: ${{ runner.temp }}/${{ inputs.phase }}-out/${{ inputs.phase }}.json
+        run: |
+          bash .base/.github/scripts/read-patch/check-permission-mode.sh
+          mkdir -p "$(dirname "$RESULT")"
+          jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$RESULT"
+          sum=$(sha256sum <"$RESULT")
+          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
+
+      - name: Scan the leg's result for credentials
+        id: scan-upload
+        if: steps.keep.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/${{ inputs.phase }}-out/${{ inputs.phase }}.json
+
+      - name: Upload the leg's result
+        id: upload
+        if: (steps.keep.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: post-merge-test-mutation-leg-${{ inputs.phase }}-${{ inputs.job-id }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/${{ inputs.phase }}-out/${{ inputs.phase }}.json
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Pick the next leg
+        id: next
+        if: ${{ always() && inputs.leg != 'fallback' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          state: ${{ steps.credential.outputs.state }}
+          handoff: ${{ steps.run.outputs.handoff }}
+          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token

@@ -1,12 +1,14 @@
-// Expected values come from report-escalation.sh's comment format and the
-// review lanes' hold marker (docs/conventions/pr-pipeline/README.md, "Review-lane
-// holds"), and from GitHub's GraphQL LabeledEvent and UnlabeledEvent shapes.
+// test-scope: .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.schema.json .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { escalationActivity, escalationRoute, gateSource, laneEscalationAllows, listLabelEvents, prHold, reviewReader, ROUTES, CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD } from "./gate-source.mjs";
+import { escalationActivity, escalationRoute, gateSource, laneEscalationAllows, listLabelEvents, prHold, reviewReader, ROUTES, CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD, unblockCheckName } from "./gate-source.mjs";
 import { stopSkip } from "./escalation-routes.mjs";
+import { holdReasonMarker, PERSON_REASONS, personReasonLines } from "../lib/stop-reason.mjs";
+import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
+
+process.env.STANDARDS_DIR ||= standardsCheckout();
 
 const APP = { login: "melodic-automation-lanes[bot]", id: 337595936, type: "Bot" };
 const ACTIONS = { login: "github-actions[bot]", id: 41898282, type: "Bot" };
@@ -60,24 +62,14 @@ test("report-escalation.sh's lane-stopped comment, posted or edited since the la
     { ...commented(APP, "<!-- pr-unblock:lane-stopped activity=fix-ci -->\nStopped.", "2026-10-18T09:00:00Z"), updated_at: "2026-10-18T10:30:00Z" },
   ];
   assert.equal(source(timeline), "lane-escalation");
-  // Only that marker's exact shape is known.
   const odd = [label("labeled", APP, "2026-10-18T10:00:00Z"), escalation(), commented(APP, "<!-- pr-unblock:lane-stopped activity=Fix_CI -->", "2026-10-18T10:30:00Z")];
   assert.equal(source(odd), "unknown");
 });
 
-// The write runner's escalation enum (pr-run-activity-write.yml, its first
-// step) is the list of reasons a run may hand report-escalation.sh; the
-// routing table must route each one, and route nothing else.
-test("escalation-routes.json routes every reason the write runner accepts, each to one activity and one route", () => {
-  const workflow = readFileSync(new URL("../../workflows/pr-run-activity-write.yml", import.meta.url), "utf8");
-  const block = workflow.slice(workflow.indexOf("case $ESCALATION_REASON in"), workflow.indexOf("patch-empty | patch-invalid"));
-  const accepted = [...block.matchAll(/(?<=^|[\s|])([a-z]+(?:-[a-z]+)+)(?=\s*(?:\||\)))/gm)].map((match) => match[1]);
-  assert.ok(accepted.length > 30, `read ${accepted.length} reasons from the enum`);
-  assert.deepEqual([...new Set(accepted)].sort(), Object.keys(ROUTES).sort());
+test("escalation-routes.json routes every reason cleanly, each to one activity and one route", () => {
   for (const [reason, entry] of Object.entries(ROUTES)) {
-    assert.ok(["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies"].includes(entry.activity), reason);
+    assert.ok(["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"].includes(entry.activity), reason);
     assert.ok(["hold", "fail"].includes(entry.route), reason);
-    // Only a fail route names a label, the session-builder queue's.
     assert.ok(!Object.hasOwn(entry, "label") || (entry.route === "fail" && entry.label === "needs-session"), reason);
     assert.equal(escalationActivity(reason), entry.activity);
     assert.equal(escalationRoute(reason), entry.route);
@@ -85,7 +77,6 @@ test("escalation-routes.json routes every reason the write runner accepts, each 
   }
   assert.equal(escalationActivity("bogus"), null);
   assert.equal(escalationRoute("constructor"), null);
-  // Fail-safe: a reason the table does not list waits for a person.
   assert.equal(stopSkip("bogus"), "awaiting-human");
 });
 
@@ -103,10 +94,6 @@ test("an escalation more than a minute after the label is unknown", () => {
   assert.equal(source([label("labeled", APP, "2026-10-18T10:00:00Z"), escalation("2026-10-18T10:05:00Z")]), "unknown");
 });
 
-// ci-status (pr-require-checks.yml, "Fail a review-lane hold an untrusted
-// account lifted") lifts a review-lane hold only on a removal by a `human` of
-// trusted-actors.json, not through an App, and counts github-actions[bot]'s or
-// claude[bot]'s `labeled` event as a hold. OWNER is that list's one human.
 const STRANGER = { login: "drive-by", id: 99, type: "User" };
 const CLAUDE = { login: "claude[bot]", id: 209825114, type: "Bot" };
 const afterLift = (remover) => [hold(OLD, "2026-10-18T08:00:00Z"), label("unlabeled", remover, "2026-10-18T09:00:00Z"), label("labeled", APP, "2026-10-18T10:00:00Z"), escalation()];
@@ -117,7 +104,6 @@ test("only a trusted person's unlabel lifts a review-lane hold", () => {
   assert.equal(source(afterLift(APP)), "review-hold");
   const viaApp = afterLift(OWNER).map((item) => (item.event === "unlabeled" ? { ...item, performed_via_github_app: { slug: "some-app" } } : item));
   assert.equal(source(viaApp), "review-hold");
-  // `trusted` replaces the base's list.
   assert.equal(gateSource({ timeline: afterLift(STRANGER), label: "needs-human", head: HEAD, isLanesApp, trusted: new Set([STRANGER.id]) }).source, "lane-escalation");
   assert.equal(gateSource({ timeline: afterLift(OWNER), label: "needs-human", head: HEAD, isLanesApp, trusted: new Set() }).source, "review-hold");
 });
@@ -132,7 +118,6 @@ test("a review lane's labeled event is a hold until a trusted person unlabels it
     const stranger = [held[0], label("unlabeled", STRANGER, "2026-10-18T09:00:00Z"), ...held.slice(1)];
     assert.equal(source(stranger), "review-hold", bot.login);
   }
-  // Another bot's labeled event is no hold.
   assert.equal(source([label("labeled", { login: "dependabot[bot]", id: 49699333, type: "Bot" }, "2026-10-18T08:00:00Z"), label("labeled", APP, "2026-10-18T10:00:00Z"), escalation()]), "lane-escalation");
 });
 
@@ -153,26 +138,62 @@ test("a malformed hold that is open, or names the current head, is unknown", () 
 });
 
 test("the newest labeled event is read by its time, not its place in the list", () => {
-  // A person's later label, listed first, is the one that went on last.
   const timeline = [label("labeled", OWNER, "2026-10-18T11:00:00Z"), label("labeled", APP, "2026-10-18T10:00:00Z"), escalation()];
   assert.deepEqual(gateSource({ timeline, label: "needs-human", head: HEAD, isLanesApp }), {
     source: "unknown",
     reason: "needs-human was last added by kyle-sexton, not the lanes App",
   });
-  // The lanes App's later label, listed first, pairs with its escalation.
   const reordered = [label("labeled", APP, "2026-10-18T10:00:00Z"), label("labeled", OWNER, "2026-10-18T09:00:00Z"), escalation()];
   assert.equal(source(reordered), "lane-escalation");
 });
 
-// An escalation comment as report-escalation.sh writes it, with its Reason line.
-const escalated = (reason, at = "2026-10-18T10:00:05Z") =>
-  commented(APP, `<!-- work-items:escalation lane=pr-unblock kind=escalated -->\n<!-- pr-unblock resume-key=${OLD} -->\nThe pr-unblock lane stopped.\n\n- Reason: \`${reason}\`\n- Resume key: \`${OLD}\``, at);
+const escalated = (reason, at = "2026-10-18T10:00:05Z", codeLabel = "Lane code", stopLine = "<!-- stop-reason lane=pr-unblock reason=design -->") =>
+  commented(
+    APP,
+    `<!-- work-items:escalation lane=pr-unblock kind=escalated -->\n<!-- pr-unblock resume-key=${OLD} -->\n${stopLine && `${stopLine}\n`}### pr-unblock / report-escalation\nHeld for a person: why.\nReason: \`design\`\n\n- ${codeLabel}: \`${reason}\`\n- Resume key: \`${OLD}\` (the head the lane stopped on)\n- To resume: deal with the reason above.\n\n<details>\n<summary>Open review threads: the disputed finding is one of them</summary>\n\n- \`src/a.js:1\`: https://github.com/o/r/pull/1#discussion_r1\n\n</details>`,
+    at,
+  );
 const allows = (timeline, activity, { reviewComments = [], reviews = [] } = {}) =>
   laneEscalationAllows({ timeline, reviewComments, reviews, label: "needs-human", head: HEAD, isLanesApp, activity }).allowed;
 
-// report-escalation.sh maps each reason to the activity that resumes it:
-// feedback-* address-feedback, dependency-* review-dependency, ci-fix-* fix-ci,
-// any other resolve-conflicts.
+test("report-escalation.sh's pr-unblock stop-reason marker is read; another lane's, another code or a mangled one is unknown", () => {
+  const marked = (stopLine) => [label("labeled", APP, "2026-10-18T10:00:00Z"), escalated("feedback-disputed", undefined, "Lane code", stopLine)];
+  assert.equal(source(marked("")), "lane-escalation", "a hold route with no owner reason writes no marker line");
+  for (const code of PERSON_REASONS) {
+    assert.equal(source(marked(personReasonLines("pr-unblock", code)[0])), "lane-escalation", code);
+  }
+  for (const stopLine of [
+    "<!-- stop-reason lane=pr-verify reason=security -->",
+    "<!-- stop-reason lane=fix-ci reason=design -->",
+    "<!-- stop-reason lane=pr-unblock reason=none -->",
+    "<!-- stop-reason lane=pr-unblock reason=Design -->",
+    "<!-- stop-reason lane=pr-unblock reason=design-x -->",
+    "<!-- stop-reason lane=pr-unblock reason=design extra=1 -->",
+    "<!-- stop-reason lane=pr-unblock reason=design  -->",
+    " <!-- stop-reason lane=pr-unblock reason=design -->",
+    "<!-- stop-reason lane=pr-unblock -->",
+    "<!--stop-reason lane=pr-unblock reason=design -->",
+  ]) {
+    assert.equal(source(marked(stopLine)), "unknown", stopLine);
+  }
+});
+
+test("report-escalation.sh's needs-human reason marker is read beside its stop-reason marker; workflow, another lane's or a mangled one is unknown", () => {
+  const marked = (holdLine, code = "design") => [label("labeled", APP, "2026-10-18T10:00:00Z"), escalated("feedback-disputed", undefined, "Lane code", `${personReasonLines("pr-unblock", code)[0]}\n${holdLine}`)];
+  for (const code of PERSON_REASONS) {
+    assert.equal(source(marked(holdReasonMarker("pr-unblock", code), code)), "lane-escalation", code);
+  }
+  for (const holdLine of [holdReasonMarker("pr-unblock", "workflow"), holdReasonMarker("fix-ci", "design"), "<!-- needs-human lane=pr-unblock reason=design extra=1 -->"]) {
+    assert.equal(source(marked(holdLine)), "unknown", holdLine);
+  }
+});
+
+test("a hold comment that labels its lane code `- Reason:` holds its activity too", () => {
+  const timeline = [label("labeled", APP, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated", undefined, "Reason")];
+  assert.equal(allows(timeline, "fix-ci"), false);
+  assert.equal(allows(timeline, "resolve-conflicts"), true);
+});
+
 test("a lane escalation holds only the activity it belongs to", () => {
   const by = (reason) => [label("labeled", APP, "2026-10-18T10:00:00Z"), escalated(reason)];
   for (const activity of ["fix-ci", "resolve-conflicts", "fix-docs"]) {
@@ -200,7 +221,6 @@ test("a person's comment since the label went on holds every activity; one befor
   assert.equal(allows(after, "resolve-conflicts"), false);
   assert.equal(allows(before, "fix-ci"), true);
   assert.equal(allows(bot, "fix-ci"), true, "a bot's comment is no one asking to wait");
-  // GitHub's REST timeline: a review carries submitted_at, an inline comment sits under line-commented.
   const review = [...base, { event: "reviewed", user: OWNER, submitted_at: "2026-10-18T11:00:00Z", state: "changes_requested" }];
   const inline = [...base, { event: "line-commented", comments: [{ user: OWNER, created_at: "2026-10-18T11:00:00Z" }] }];
   assert.equal(allows(review, "fix-ci"), false, "a person's review");
@@ -225,8 +245,6 @@ test("a person's timeline comment with no updated_at counts as written since the
   assert.equal(allows(inline, "fix-ci"), false, "an inline comment");
 });
 
-// GitHub's REST pulls/<n>/comments: a reply inside an existing review thread
-// carries in_reply_to_id and has no event on the issue timeline (#10526, #10533).
 const reply = (user, at, extra = {}) => ({ id: 2, in_reply_to_id: 1, user, body: "Wait.", created_at: at, updated_at: at, ...extra });
 
 test("a person's inline reply in a review thread, seen only in the review comments, holds every activity", () => {
@@ -303,8 +321,6 @@ test("prHold reads the timeline only for the human-gated label, and holds on any
   assert.equal((await hold_(["needs-human"], { gateLabel: null })).held, true, "with no readable human-gated label it holds");
 });
 
-// check-signed-commits' escalation comment, posted with its report job's
-// GITHUB_TOKEN; its label write adds no `labeled` event when the label is on.
 const noReviews = async () => ({ comments: [], reviews: [] });
 const signedHold = (user, at) =>
   commented(user, `${SIGNED_COMMITS_HOLD}\nLane commit check: these commits are not GitHub-verified, so no lane continues on this pull request until a human reviews them.\n\n- \`${OLD}\``, at);
@@ -373,9 +389,6 @@ test("prHold's review reader asks for the review comments since a second before 
   ]);
 });
 
-// Element 6 of the outage posture (docs/outage-posture-audit.md): reads are
-// serial, so the reviews read starts only after the comments read ends, and a
-// failed comments read sends no reviews read.
 test("the review reader sends its two reads one after the other, and stops after a failed first read", async () => {
   const events = [];
   const api = {
@@ -430,7 +443,6 @@ test("listLabelEvents maps GraphQL label events to timeline items across pages",
     {
       nodes: [
         { __typename: "UnlabeledEvent", createdAt: "2026-10-18T11:00:00Z", label: { name: "needs-human" }, actor: { __typename: "User", login: OWNER.login, databaseId: OWNER.id } },
-        // GraphQL names a Bot without the `[bot]` REST gives it.
         { __typename: "LabeledEvent", createdAt: "2026-10-18T12:00:00Z", label: { name: "needs-human" }, actor: { __typename: "Bot", login: "github-actions", databaseId: ACTIONS.id } },
       ],
       pageInfo: { hasNextPage: false, endCursor: null },
@@ -453,8 +465,6 @@ test("listLabelEvents maps GraphQL label events to timeline items across pages",
   ]);
 });
 
-// pr-merge's shared-copy escalation as babysit_merge.py writes it: the comment,
-// then the label.
 const sharedCopy = (head = HEAD, reason = "shared-copy-sources-changed:lib/x.sh changed on main since merge base c", at = "2026-10-18T09:59:58Z") =>
   commented(
     APP,
@@ -476,7 +486,6 @@ test("sync-shared-copies stays held unless the refusal names this head, this rea
   assert.equal(allows(refused(sharedCopy(HEAD, undefined, "2026-10-18T09:50:00Z")), "sync-shared-copies"), false);
   assert.equal(allows([sharedCopy(), label("labeled", OWNER, "2026-10-18T10:00:00Z")], "sync-shared-copies"), false);
   assert.equal(allows(refused({ ...sharedCopy(), user: OWNER }), "sync-shared-copies"), false);
-  // A pr-unblock escalation alone is not pr-merge's refusal.
   assert.equal(allows([label("labeled", APP, "2026-10-18T10:00:00Z"), escalated("unresolved-conflict")], "sync-shared-copies"), false);
 });
 
@@ -486,8 +495,6 @@ test("sync-shared-copies stays held once a person spoke or another lane marked t
   assert.equal(allows([...refused(), escalated("unresolved-conflict", "2026-10-18T11:00:00Z")], "sync-shared-copies"), false);
 });
 
-// A review lane, check-signed-commits or pr-verify posts its hold while the
-// label is already on, so the hold adds no `labeled` event.
 test("sync-shared-copies stays held by a review-lane, signed-commits or credential hold posted after the refusal", () => {
   const at = "2026-10-18T10:05:00Z";
   for (const [why, comment] of [
@@ -498,4 +505,9 @@ test("sync-shared-copies stays held by a review-lane, signed-commits or credenti
   ]) {
     assert.equal(allows([...refused(), comment], "sync-shared-copies"), false, why);
   }
+});
+
+test("a check name is the per-activity workflow's lane, then the job leaf", () => {
+  assert.equal(unblockCheckName("fix-ci", "apply-patch"), "pr-unblock-fix-ci / apply-patch");
+  assert.equal(unblockCheckName("address-feedback", "address-feedback"), "pr-unblock-address-feedback / address-feedback");
 });

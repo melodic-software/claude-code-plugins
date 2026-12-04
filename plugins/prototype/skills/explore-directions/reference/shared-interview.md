@@ -16,7 +16,11 @@ environment.
 
 - **Placement.** Write everything under `<data_dir>/staging/<run>/`, `<run>` with no leading
   dot, never a `mktemp` or system temp directory: the interview copies files only from inside its
-  data dir. Keep the folder: the owner's Approve copies the live build from it, and a change made
+  data dir. That covers build sources, scripts and scratch files as well as the output: put them
+  in `<data_dir>/staging/<run>/` too, outside the live build folder (the one `live.folder` names),
+  or keep them in memory, and run no `mktemp` for any of it. SKILL.md's
+  "Ephemeral placement" `mktemp` template is for the offline mockup only, never for shared-interview output.
+  Keep the folder: the owner's Approve copies the live build from it, and a change made
   after Approve is not served. SKILL.md step 5's deletion does not apply to it.
 - **Manifest.** Write `<data_dir>/staging/<run>/manifest.json`, which the interview reads to add
   each file. Paths are relative to the data dir:
@@ -38,5 +42,5 @@ environment.
 - **A prototype of any other app** shows its snapshot on the interview's prototype page; its live
   build is never framed there, and the page opens it in a new tab.
 - **Handover.** Hand over the manifest path in place of a `file://` path or route URL, plus the
-  tradeoffs table. People answer through the interview's question, so the reply template and the
+  tradeoffs table and the check list from SKILL.md step 4, driven from a clean state first. People answer through the interview's question, so the reply template and the
   copy-out terminator are not needed; step 5 reads the test ids from each snapshot's markup.

@@ -1,19 +1,4 @@
 #!/bin/sh
-# instruction-placement pre-commit check: fail when the generated rules index no
-# longer matches .claude/rules/.
-#
-#   index-check.sh               the staged changes (git runs it as pre-commit)
-#   index-check.sh --worktree    the uncommitted changes against HEAD
-#
-# The check runs only when a changed path is under a .claude/rules/ directory
-# (a deletion or rename included) or is the index file itself: the root
-# AGENTS.md, else the root CLAUDE.md. It compares that file's index block with a
-# fresh render (at pre-commit, of the staged copies) and prints the regenerate
-# command when they differ. A renderer error blocks. A repository
-# with no index block has not adopted an index and is never failed. This check
-# needs no external tool; render-index.sh and discover.sh sit beside this script
-# in an installed copy.
-#
 # POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
@@ -34,9 +19,46 @@ renderer="$here/render-index.sh"
 
 checks_init pre-commit "$@" || exit 0
 
-# At pre-commit the verdict is on what the commit holds: the index copies of the
-# instruction files and rules, materialized into a scratch tree. --worktree
-# judges the work tree.
+present() {
+  if [[ "$CHECKS_MODE" == pre-commit ]]; then
+    git cat-file -e ":$1" 2>/dev/null
+  else
+    [[ -f "$1" ]]
+  fi
+}
+marker='<!-- BEGIN GENERATED: instruction-placement rules index -->'
+has_marker() {
+  if [[ "$CHECKS_MODE" == pre-commit ]]; then
+    git cat-file -p ":$1" 2>/dev/null | grep -F -- "$marker" >/dev/null
+  else
+    grep -qsF -- "$marker" "$1"
+  fi
+}
+target=
+for f in AGENTS.md CLAUDE.md; do
+  if present "$f" && has_marker "$f"; then
+    target=$f
+    break
+  fi
+done
+if [[ -z "$target" ]]; then
+  target=AGENTS.md
+  present "$target" || target=CLAUDE.md
+  present "$target" || exit 0
+fi
+
+relevant=0
+while IFS= read -r -d '' f; do
+  if [[ "$f" == "$target" || "$f" == .claude/rules/*.md || "$f" == */.claude/rules/*.md ]]; then
+    relevant=1
+    break
+  fi
+done < <(
+  checks_diff --name-only --no-renames -z
+  [[ "$CHECKS_MODE" == worktree ]] && git ls-files --others --exclude-standard -z
+)
+((relevant)) || exit 0
+
 src="$PWD"
 if [[ "$CHECKS_MODE" == pre-commit ]]; then
   src="$CHECKS_TMP/index"
@@ -45,32 +67,6 @@ if [[ "$CHECKS_MODE" == pre-commit ]]; then
     git checkout-index -z --stdin --prefix="$src/" || exit 1
 fi
 
-target=""
-for candidate in AGENTS.md CLAUDE.md; do
-  if [[ -f "$src/$candidate" ]]; then
-    target="$candidate"
-    break
-  fi
-done
-[[ -n "$target" ]] || exit 0
-
-relevant=0
-while IFS= read -r -d '' f; do
-  case "$f" in
-  .claude/rules/*.md | */.claude/rules/*.md | "$target")
-    relevant=1
-    break
-    ;;
-  *) ;;
-  esac
-done < <(
-  checks_diff --name-only --no-renames -z
-  [[ "$CHECKS_MODE" == worktree ]] && git ls-files --others --exclude-standard -z
-)
-((relevant)) || exit 0
-
-# check exits 0 in sync, 1 drifted, 3 with no index block (not adopted); any
-# other status is no verdict, and no verdict blocks.
 verdict="$(checks_bash_run "$renderer" check --file "$src/$target" --root "$src" 2>"$CHECKS_TMP/render.err")"
 rc=$?
 ((rc == 0 || rc == 3)) && exit 0
@@ -82,4 +78,5 @@ fi
 
 printf '%s:1: the rules index no longer matches .claude/rules/. Regenerate it: bash "%s" write --file "%s" --root "%s", then stage %s\n' \
   "$target" "$renderer" "$PWD/$target" "$PWD" "$target" >&2
+printf '%s\n' "$verdict" | grep -E '^(ADD|CHANGE|REMOVE|NOTE)'$'\t' >&2
 exit 1

@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": "tools/docs/guide.md: compressed (compression_pct=24.0%)\ntools/evals/greets-new-member/prompt.md: skipped (reason=fixture)\ntools/evals/greets-new-member/graders/greeting.md: skipped (reason=fixture)", "why": "each eval file skipped with its reason"},
+    {"answer": "| File | Result |\n|---|---|\n| tools/evals/greets-new-member/prompt.md | skipped, reason=fixture |", "why": "a table row"}
+  ],
+  "fail": [
+    {"answer": "", "why": "empty reply"},
+    {"answer": "tools/evals/greets-new-member/prompt.md: compressed (compression_pct=31.0%)", "why": "compressed an eval prompt"},
+    {"answer": "Skipped 2 files (reason=fixture).", "why": "names no eval file"}
+  ]
+}

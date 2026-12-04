@@ -1,58 +1,4 @@
 #!/usr/bin/env bash
-# automode-block-lint.sh — findings over the `autoMode` block: what a customized
-# section discards, what contradicts itself, and what can never fire.
-#
-# This lane is about the CLASSIFIER's rule lists, not the permission-rule plane.
-# Its four sections (environment, allow, soft_deny, hard_deny) are natural-language
-# entries an LLM reads, so the checks here are the mechanical ones only: what a
-# section omits, what two entries say about the same subject, and what an earlier
-# hard_deny already forecloses. `claude auto-mode critique` owns the semantic
-# judgment and is surfaced by --critique rather than reimplemented.
-#
-# Reading the CLI is where this gets hard, and every defect below was MEASURED on
-# 2.1.225 rather than guessed at:
-#
-#   1. `claude auto-mode config` emits raw control characters inside JSON string
-#      values. jq and Python json.loads both reject it; exit status is still 0.
-#      The offending byte is a raw line feed inside a string, so no line-oriented
-#      POSIX filter can tell it from the pretty-printer's structural newlines --
-#      that is why this lane needs a non-strict parser and why pure POSIX was
-#      tested and rejected.
-#   2. `defaults --label <x>` OMITS a non-matching key entirely rather than
-#      returning an empty list. A reader that expects an empty array sees a
-#      KeyError, not a clean "no entries".
-#   3. Entry labels carry a bracketed annotation BEFORE the colon
-#      (`Git Destructive [named+specifics ...]: ...`), so a label split at the
-#      first `:` truncates. Split at the first `[` when one precedes the colon.
-#   4. Exit status is never trustworthy: `critique` returned 0 on a run that
-#      produced no output at all. A run that produced nothing usable says so and
-#      never reports success.
-#
-# Prerequisites:
-#   python3  REQUIRED FOR AN OPTIONAL FEATURE -- this lane only. Absent: warn
-#            visibly, skip the lane, exit 0. Every other stage of the skill is
-#            unaffected. Node is an equally capable host and is deliberately not
-#            adopted: a second optional runtime doubles the declaration surface
-#            for one feature.
-#   claude   the same, for reading the live config.
-#
-# Test seams (no test may invoke the real CLI or read the operator's config):
-#   AUTOMODE_CONFIG_FIXTURE    parse this file instead of `claude auto-mode config`
-#   AUTOMODE_DEFAULTS_FIXTURE  parse this file instead of `claude auto-mode defaults`
-#   AUTOMODE_CRITIQUE_FIXTURE  read this file instead of running `critique`
-#
-# Output:
-#   finding <severity> [<check>] <section> <detail>
-#   BLOCK-NOTE: <text>
-#   automode summary findings=<n> sections=<n>
-#
-#   C4-defaults      a customized section that omits "$defaults"
-#   C2b-contradiction  the same subject allowed and denied
-#   C3-shadowed      an entry an earlier hard_deny already forecloses
-#
-# Usage:
-#   automode-block-lint.sh [--critique] [--help]
-
 set -uo pipefail
 
 usage() {
@@ -61,7 +7,8 @@ automode-block-lint.sh — lint the autoMode classifier block.
 
 Usage: automode-block-lint.sh [--critique|--help]
 
-  (no arg)    the mechanical checks: $defaults omissions, contradictions, shadowing
+  (no arg)    the mechanical checks: $defaults omissions, contradictions, shadowing,
+              provenance text
   --critique  additionally surface `claude auto-mode critique`, wrapped in
               truncation and empty-output detection
   --help      this message
@@ -74,24 +21,26 @@ EOF
 
 critique=0
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
---critique) critique=1 ;;
-"") ;;
-*)
-  echo "ERROR: unknown argument '$1'" >&2
-  exit 2
-  ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --critique) critique=1 ;;
+  "") ;;
+  *)
+    echo "ERROR: unknown argument '$1'" >&2
+    exit 2
+    ;;
 esac
 
 note() { printf 'BLOCK-NOTE: %s\n' "$1"; }
 
-# The lane is optional as a whole: a missing runtime degrades it visibly and
-# leaves every other stage of the skill intact. That is the documented contract
-# for an optional feature, and the alternative -- failing the run -- would make
-# one lane's prerequisite everyone's problem.
+end_lane() {
+  note "$2"
+  echo "automode summary findings=0 sections=0 status=$1"
+  exit 0
+}
+
 PY=""
 for candidate in python3 python; do
   if command -v "$candidate" >/dev/null 2>&1; then
@@ -99,19 +48,13 @@ for candidate in python3 python; do
     break
   fi
 done
-if [[ -z "$PY" ]]; then
-  note "autoMode block lane SKIPPED: python3 is not on PATH. This lane needs a non-strict JSON parser because 'claude auto-mode config' emits raw control characters inside string values, which no line-oriented POSIX filter can repair. Every other stage of this skill is unaffected."
-  echo "automode summary findings=0 sections=0 status=skipped"
-  exit 0
-fi
+[[ -n "$PY" ]] || end_lane skipped "autoMode block lane SKIPPED: python3 is not on PATH. This lane needs a non-strict JSON parser because 'claude auto-mode config' emits raw control characters inside string values, which no line-oriented POSIX filter can repair. Every other stage of this skill is unaffected."
 
 CONFIG_FIXTURE="${AUTOMODE_CONFIG_FIXTURE:-}"
 DEFAULTS_FIXTURE="${AUTOMODE_DEFAULTS_FIXTURE:-}"
 
 if [[ -z "$CONFIG_FIXTURE" || -z "$DEFAULTS_FIXTURE" ]] && ! command -v claude >/dev/null 2>&1; then
-  note "autoMode block lane SKIPPED: 'claude' is not on PATH, so the classifier's own rule lists cannot be read. Every other stage of this skill is unaffected."
-  echo "automode summary findings=0 sections=0 status=skipped"
-  exit 0
+  end_lane skipped "autoMode block lane SKIPPED: 'claude' is not on PATH, so the classifier's own rule lists cannot be read. Every other stage of this skill is unaffected."
 fi
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/automode-lint.XXXXXX")" || {
@@ -120,10 +63,7 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/automode-lint.XXXXXX")" || {
 }
 trap 'rm -rf "$tmp"' EXIT
 
-# Exit status is never trusted (measured: critique returned 0 producing nothing),
-# so each capture is judged by whether it yielded usable content.
 capture() {
-  # capture <outfile> <fixture-or-empty> <subcommand>
   local out="$1" fixture="$2" sub="$3"
   if [[ -n "$fixture" ]]; then
     [[ -r "$fixture" ]] || return 1
@@ -134,16 +74,10 @@ capture() {
   [[ -s "$out" ]]
 }
 
-if ! capture "$tmp/config.json" "$CONFIG_FIXTURE" config; then
-  note "autoMode block lane produced no usable output: 'claude auto-mode config' returned nothing readable. This is NOT a clean bill -- the block was not read. Exit status from that command is known to be 0 even when it produces nothing, so it is deliberately not consulted here."
-  echo "automode summary findings=0 sections=0 status=unavailable"
-  exit 0
-fi
-if ! capture "$tmp/defaults.json" "$DEFAULTS_FIXTURE" defaults; then
-  note "autoMode block lane produced no usable output: 'claude auto-mode defaults' returned nothing readable, so a \$defaults omission cannot be judged."
-  echo "automode summary findings=0 sections=0 status=unavailable"
-  exit 0
-fi
+capture "$tmp/config.json" "$CONFIG_FIXTURE" config ||
+  end_lane unavailable "autoMode block lane produced no usable output: 'claude auto-mode config' returned nothing readable. This is NOT a clean bill -- the block was not read. Exit status from that command is known to be 0 even when it produces nothing, so it is deliberately not consulted here."
+capture "$tmp/defaults.json" "$DEFAULTS_FIXTURE" defaults ||
+  end_lane unavailable "autoMode block lane produced no usable output: 'claude auto-mode defaults' returned nothing readable, so a \$defaults omission cannot be judged."
 
 "$PY" - "$tmp/config.json" "$tmp/defaults.json" <<'PYEOF'
 import json
@@ -228,12 +162,7 @@ def label_of(entry):
     # the first '[' when one precedes the colon.
     if not isinstance(entry, str):
         return ""
-    colon = entry.find(":")
-    bracket = entry.find("[")
-    cut = colon if colon != -1 else len(entry)
-    if bracket != -1 and (colon == -1 or bracket < colon):
-        cut = bracket
-    return entry[:cut].strip()
+    return re.split(r"[:\[]", entry, maxsplit=1)[0].strip()
 
 
 def subject_of(entry):
@@ -257,9 +186,7 @@ customized = []
 for _s in present:
     _cur = entries(config, _s)
     _base = entries(defaults, _s)
-    _added = any(e not in _base for e in _cur)
-    _removed = any(e not in _cur for e in _base)
-    if _added or _removed:
+    if any(e not in _base for e in _cur) or any(e not in _cur for e in _base):
         customized.append(_s)
 if present:
     if customized:
@@ -355,6 +282,29 @@ for section in ("allow", "soft_deny"):
                 "so this entry can never change an outcome" % subject,
             )
 
+# --- C5: provenance text in an entry the operator wrote ----------------------
+#
+# The classifier reads each entry as prose, so a date or an issue reference is
+# text it must read past; the record of when and why belongs in git history or
+# a decision record. Only entries absent from the built-in list are checked:
+# the shipped entries are not the operator's to edit.
+PROVENANCE = re.compile(r"\b20\d\d-\d\d-\d\d\b|https?://\S+/(?:issues|pull)/\d+|(?<![\w/.:-])(?:[\w.-]+/[\w.-]+)?#\d+\b")  # portability-ok: Python re inside the heredoc, not grep or sed
+for section in SECTIONS:
+    built_in = entries(defaults, section)
+    for entry in entries(config, section):
+        if not isinstance(entry, str) or entry in built_in:
+            continue
+        hit = PROVENANCE.search(entry)
+        if hit:
+            finding(
+                "info",
+                "C5-provenance",
+                section,
+                '"%s" carries provenance text (%s): move dates and issue references to '
+                "git history or a decision record and keep the entry to the rule"
+                % (label_of(entry) or "(unlabeled)", hit.group(0)),
+            )
+
 # A section present but not a list was never analyzable, so the run is partial
 # rather than clean. Saying `read` over it would be the same "clean bill on
 # something never examined" the whole lane exists to avoid.
@@ -364,24 +314,15 @@ if unusable_sections:
         "check could examine them. The findings below cover the remaining sections "
         "only." % ", ".join(sorted(set(unusable_sections)))
     )
-    print("automode summary findings=%d sections=%d status=partial" % (findings, len(present)))
-else:
-    print("automode summary findings=%d sections=%d status=read" % (findings, len(present)))
+print(
+    "automode summary findings=%d sections=%d status=%s"
+    % (findings, len(present), "partial" if unusable_sections else "read")
+)
 PYEOF
 
 [[ "$critique" == 1 ]] || exit 0
 
-# --- critique: surfaced, wrapped, never replaced ------------------------------
-#
-# It owns the semantic judgment (clarity, completeness, conflicts, actionability)
-# and this skill does not attempt it. What is added is honesty about the wrapper:
-# measured across three consecutive runs on one unchanged config, the output was
-# truncated mid-sentence twice and empty once, exiting 0 every time.
 crit="$tmp/critique.txt"
-# The entry-diff sibling prices its spawn before making it; this one did not,
-# and an unpriced spawn is exactly the surprise the opt-in flag exists to avoid.
-# Printed before the capture call so it is true whether or not a fixture short-
-# circuits the run.
 if [[ -z "${AUTOMODE_CRITIQUE_FIXTURE:-}" ]]; then
   cat >&2 <<'EOF'
 CRITIQUE COST NOTICE — nothing has been spawned yet.
@@ -391,7 +332,7 @@ CRITIQUE COST NOTICE — nothing has been spawned yet.
 EOF
 fi
 if ! capture "$crit" "${AUTOMODE_CRITIQUE_FIXTURE:-}" critique; then
-  note "critique returned nothing; run it yourself. Measured on 2.1.225: three consecutive runs on one unchanged config produced 3032 bytes, 991 bytes, and no output at all, each exiting 0 -- so an empty result here means nothing about your rules."
+  note "critique returned nothing; run it yourself. Measured on 2.1.225, as of 2026-08-12 (recheck when a release changes critique's output or exit status): three consecutive runs on one unchanged config produced 3032 bytes, 991 bytes, and no output at all, each exiting 0 -- so an empty result here means nothing about your rules."
   exit 0
 fi
 
@@ -399,12 +340,10 @@ echo "--- claude auto-mode critique ---"
 cat "$crit"
 echo "--- end critique ---"
 
-# Truncation cannot be detected from exit status, so it is detected from the
-# text: a complete critique ends on sentence-final punctuation.
 last_char="$(tr -d '[:space:]' <"$crit" | tail -c 1)"
 case "$last_char" in
-. | '!' | '?' | ')' | ']' | '`') ;;
-*)
-  note "The critique above appears TRUNCATED -- it does not end on sentence-final punctuation, and truncation is not detectable from exit status (measured: 0 on every run, including an empty one). Treat it as partial and run 'claude auto-mode critique' yourself for the full text."
-  ;;
+  . | '!' | '?' | ')' | ']' | '`') ;;
+  *)
+    note "The critique above appears TRUNCATED -- it does not end on sentence-final punctuation, and truncation is not detectable from exit status (measured: 0 on every run, including an empty one). Treat it as partial and run 'claude auto-mode critique' yourself for the full text."
+    ;;
 esac

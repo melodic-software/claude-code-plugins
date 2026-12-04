@@ -26,7 +26,7 @@ axis, repo scope sets the `L2` unattended floor as the class prerequisite
 ## Output contract
 
 Work items filed into the governed queue: each hotspot as a characterized, sized item
-with its evidence. No repository mutation, and no self-disposition: the PRIORITIZATION
+with its evidence. No repository mutation, and no self-disposition: the prioritization
 of the filed items (what gets fixed, in what order) is human-gated always. Deterministic
 recipe-driven remediation is separate no-agent-session work, never this routine's output.
 
@@ -36,11 +36,11 @@ The row is derived through the catalog's mapping rules, never hand-assigned:
 
 1. **Hybrid split.** The class is a hybrid: deterministic recipe execution, the
    codemod-style transformations that need no judgment, runs with no agent session and
-   zero agent tokens and is NOT the routine. The judgment portion, hotspot analysis and debt
-   characterization, IS the routine.
+   zero agent tokens and is not the routine. The judgment portion, hotspot analysis and debt
+   characterization, is the routine.
 2. **Judgment + output axes.** Agent judgment filing work items into the governed queue,
    no repository mutation → `C1`, with the `L2` unattended floor.
-3. **Human-decision boundary.** The prioritization DECISION is agent-prepares,
+3. **Human-decision boundary.** The prioritization decision is agent-prepares,
    human-decides: its disposition is human-gated always, regardless of the sweep's own
    `C1` derivation. The routine prepares the inventory; it never ranks-and-commits the
    campaign on its own authority.
@@ -66,7 +66,7 @@ output.
 | Connector entitlements | none. Access is `repo`, so the connector branch of [Access to prerequisites](../routines.md#access-to-prerequisites) does not apply |
 | Connector entitlement rung | n/a (no connector). For `prod` / `product` / `org` / `ext`, entitlement binds at the [Org binding layer](../binding-seam.md#resolution-ladder) |
 | `executor_class` merge cap | cited from [executor surface classes](../trigger-dispatch.md#executor-surface-classes). None: `executor_class` is deprecated and caps nothing. Merge policy for this identity is n/a (`C1`) |
-| Repo needs | repository source tree; ecosystems via the toolchain seam when installed (fallback: inference from the repo's own build files); tracker binding when filing work items through the work-item tracker seam |
+| Repo needs | repository source tree; ecosystems via the toolchain seam when enabled (fallback: inference from the repo's own build files); tracker binding when filing work items through the work-item tracker seam |
 
 ## Admission and escalation
 

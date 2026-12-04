@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression tests for check-ready-holds.sh, black-box with a stubbed `gh` on PATH.
+# test-scope: plugins/source-control/.claude-plugin/plugin.json
 
 set -uo pipefail
 
@@ -15,28 +15,35 @@ command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
 STUB_DIR="$TEST_TMPDIR/stubs"
 mkdir -p "$STUB_DIR"
-# The pull request's facts come from $TEST_TMPDIR/pr.json; an issue's state
-# from $TEST_TMPDIR/issue-<n>, and a missing file fails the lookup.
 cat >"$STUB_DIR/gh" <<STUB_EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TEST_TMPDIR/calls"
+for a in "\$@"; do
+  [[ "\$a" == repos/* ]] && endpoint="\$a"
+done
 case "\$1 \$2" in
   "pr view") [[ -f "$TEST_TMPDIR/pr.json" ]] || exit 1; cat "$TEST_TMPDIR/pr.json" ;;
   "api "*)
-    for a in "\$@"; do [[ "\$a" == repos/* ]] && n="\${a##*/}"; done
-    [[ -f "$TEST_TMPDIR/issue-\$n" ]] || exit 1
-    cat "$TEST_TMPDIR/issue-\$n"
+    case "\$endpoint" in
+      repos/*/issues/[0-9]*/*) echo "gh-stub: unrouted \$*" >&2; exit 1 ;;
+      *)
+        n="\${endpoint##*/}"
+        [[ -f "$TEST_TMPDIR/issue-\$n" ]] || exit 1
+        cat "$TEST_TMPDIR/issue-\$n"
+        ;;
+    esac
     ;;
   *) echo "gh-stub: unrouted \$*" >&2; exit 1 ;;
 esac
 STUB_EOF
 chmod +x "$STUB_DIR/gh"
 
-# pr <title> <body> [labels-json] [closing-refs-json]
 pr() {
   jq -n --arg t "$1" --arg b "$2" --argjson l "${3:-[]}" --argjson c "${4:-[]}" \
-    '{title: $t, body: $b, labels: $l, closingIssuesReferences: $c}' >"$TEST_TMPDIR/pr.json"
+    '{title: $t, body: $b, labels: $l, closingIssuesReferences: $c, url: "https://github.com/acme/app/pull/7"}' >"$TEST_TMPDIR/pr.json"
 }
+
+DNM='[{"name":"do-not-merge"}]'
 
 ref() {
   printf '{"number":%s,"url":"https://github.com/acme/app/issues/%s","repository":{"name":"app","owner":{"login":"acme"}}}' "$1" "$1"
@@ -54,48 +61,70 @@ assert_exit "an unheld pull request with an open linked issue exits 0" 0 "$?"
 assert_silent "an unheld pull request prints nothing" "$out"
 assert_contains "the issue state is read over REST" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/issues/10 --jq .state"
 
-pr "feat(x): add a thing" "" '[{"name":"do-not-merge"}]'
+SEAM_PATH="$TEST_TMPDIR/seam-path"
+mkdir -p "$SEAM_PATH"
+printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM_PATH/gh"
+chmod +x "$SEAM_PATH/gh"
+: >"$TEST_TMPDIR/calls"
+out=$(GHX_BIN="$STUB_DIR/gh" PATH="$SEAM_PATH:$PATH" bash "$SCRIPT" 7)
+assert_exit "GHX_BIN: the holds are read while the gh on PATH fails" 0 "$?"
+assert_contains "GHX_BIN: the named gh read the issue state" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/issues/10 --jq .state"
+: >"$TEST_TMPDIR/calls"
+out=$(GHX_BIN="$TEST_TMPDIR/no-such-gh" PATH="$STUB_DIR:$PATH" bash "$SCRIPT" 7 2>/dev/null)
+assert_exit "GHX_BIN naming no command: falls back to the gh on PATH" 0 "$?"
+assert_contains "GHX_BIN naming no command: the gh on PATH read the issue state" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/issues/10 --jq .state"
+NO_GH_PATH="$TEST_TMPDIR/no-gh-path"
+mkdir -p "$NO_GH_PATH"
+ln -s "$(command -v dirname)" "$NO_GH_PATH/dirname"
+ln -s "$(command -v jq)" "$NO_GH_PATH/jq"
+out=$(GHX_BIN="$TEST_TMPDIR/no-such-gh" PATH="$NO_GH_PATH" "$BASH" "$SCRIPT" 7 2>&1)
+assert_exit "GHX_BIN naming no command and no gh on PATH: prerequisite missing" 5 "$?"
+
+REAL_JQ=$(command -v jq)
+CRLF_DIR="$TEST_TMPDIR/crlf"
+mkdir -p "$CRLF_DIR"
+printf '#!/usr/bin/env bash
+"%s" "$@" | sed "s/$/\r/"
+' "$REAL_JQ" >"$CRLF_DIR/jq"
+chmod +x "$CRLF_DIR/jq"
+pr "feat(x): add a thing" "Closes #10, closes #11" "[]" "[$(ref 10),$(ref 11)]"
+echo open >"$TEST_TMPDIR/issue-11"
+: >"$TEST_TMPDIR/calls"
+out=$(PATH="$CRLF_DIR:$STUB_DIR:$PATH" bash "$SCRIPT" 7)
+assert_exit "two closing issues read through CRLF jq output exit 0" 0 "$?"
+assert_contains "the first issue is read without a stray carriage return" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/issues/10 --jq .state"
+
+for labels in "$DNM" '[{"name":"Do-Not-Merge"}]'; do
+  pr "feat(x): add a thing" "" "$labels"
+  out=$(run 7 --unattended 2>&1)
+  assert_exit "the label $labels holds the merge only, never the flip" 0 "$?"
+  assert_silent "a labeled pull request reports no hold: $labels" "$out"
+  assert_eq "a labeled pull request costs one read, the pull request itself: $labels" "1" "$(grep -c . "$TEST_TMPDIR/calls")"
+done
+
+pr "wip: add a thing" "" "$DNM"
 out=$(run 7)
-assert_exit "the do-not-merge label holds the flip" 3 "$?"
-assert_contains "the label hold names the label" "$out" "do-not-merge"
+assert_exit "a WIP title beside the label still refuses the flip" 3 "$?"
+assert_contains "the WIP refusal names the title" "$out" "title: a WIP marker"
+assert_eq "the label adds no reason of its own beside a WIP title" "1" "$(grep -c . <<<"$out")"
 
-pr "feat(x): add a thing" "" '[{"name":"Do-Not-Merge"}]'
-run 7 >/dev/null
-assert_exit "the label matches whatever its case" 3 "$?"
+pr "feat(x): add a thing" $'## Related\n\nDraft: multi-session container\n' "$DNM"
+out=$(run 7 --unattended)
+assert_exit "a Draft: line beside the label still refuses an unattended flip" 3 "$?"
+assert_contains "the Draft: refusal names the line" "$out" "Draft: multi-session container"
+assert_not_contains "the label adds no reason of its own beside a Draft: line" "$out" "do-not-merge"
 
-pr "feat(x): add a thing" "Please do not merge until the release."
-out=$(run 7)
-assert_exit "a 'do not merge' body holds the flip" 3 "$?"
-assert_contains "the body hold says so" "$out" "body"
-
-pr "feat(x): add a thing" "Please don't merge until the migration lands."
-run 7 >/dev/null
-assert_exit "a \"don't merge\" body holds the flip" 3 "$?"
-
-pr "feat(x): add a thing" $'Please don’t merge yet.'
-run 7 >/dev/null
-assert_exit "a typographic apostrophe in don't still holds the flip" 3 "$?"
-
-pr "feat(x): add a thing" $'## Summary\n\nHold: a human merges this\n'
-out=$(run 7)
-assert_exit "a body line starting Hold: holds the merge only, not the flip" 0 "$?"
-assert_silent "a Hold: line reports nothing" "$out"
-
-pr "feat(x): add a thing" $'## Summary\n\nHold: do not merge until X lands.\n'
-run 7 >/dev/null
-assert_exit "a Hold: line saying do not merge holds the merge only, not the flip" 0 "$?"
-
-pr "feat(x): add a thing" $'## Summary\n\n  > hold: don\'t merge yet\n'
-run 7 >/dev/null
-assert_exit "a quoted lower-case hold: line saying don't merge does not hold the flip" 0 "$?"
-
-pr "feat(x): add a thing" $'Hold: a human merges this\n\nPlease do not merge until the release.\n'
-run 7 >/dev/null
-assert_exit "do not merge outside a Hold: line still holds the flip" 3 "$?"
-
-pr "feat(x): add a thing" "Adds the do-not-merge label check to the merge lane."
-run 7 >/dev/null
-assert_exit "a body that only names the label is not a hold" 0 "$?"
+for body in "Please do not merge until the release." "Please don't merge until the migration lands." \
+  $'Please don’t merge yet.' $'## Summary\n\nHold: a human merges this\n' $'## Summary\n\n  > hold: don\'t merge yet\n'; do
+  shown=$(printf '%q' "$body")
+  pr "feat(x): add a thing" "$body" "$DNM"
+  out=$(run 7 --unattended)
+  assert_exit "body text holds nothing, beside the label too: $shown" 0 "$?"
+  assert_silent "body text reports nothing: $shown" "$out"
+  pr "WIP: add a thing" "$body" "$DNM"
+  run 7 >/dev/null
+  assert_exit "a WIP title still holds beside $shown" 3 "$?"
+done
 
 pr "test(harness-config): WIP: pin permission suites" ""
 out=$(run 7)
@@ -139,7 +168,7 @@ assert_not_contains "an open linked issue is not reported" "$out" "acme/app#10"
 pr "test(x): WIP: thing" "do not merge" '[{"name":"do-not-merge"}]' "[$(ref 11)]"
 echo closed >"$TEST_TMPDIR/issue-11"
 out=$(run 7)
-assert_eq "every hold is reported, one per line" "4" "$(grep -c . <<<"$out")"
+assert_eq "every hold is reported, one per line, and the label is none of them" "2" "$(grep -c . <<<"$out")"
 
 assert_contains "a github.com issue names its host" "$(cat "$TEST_TMPDIR/calls")" "--hostname github.com"
 

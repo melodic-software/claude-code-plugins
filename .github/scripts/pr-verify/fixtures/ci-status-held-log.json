@@ -1,0 +1,9 @@
+{
+  "recorded": "2026-11-29 from api.github.com GET /repos/melodic-software/claude-code-plugins/actions/jobs/141169971142/logs, the CI Status job of run 46205085541 on PR 19890 held by the do-not-merge label, trimmed to its four ##[error] lines in log order.",
+  "lines": [
+    "2026-11-29T00:28:51.4732167Z ##[error]check-contract: this PR carries the 'do-not-merge' label; remove it to merge.",
+    "2026-11-29T00:28:51.4869532Z ##[error]Process completed with exit code 1.",
+    "2026-11-29T00:28:52.8577661Z ##[error]ci-status: the pull-request contract or the draft policy failed; see the step above.",
+    "2026-11-29T00:28:52.8578920Z ##[error]Process completed with exit code 1."
+  ]
+}

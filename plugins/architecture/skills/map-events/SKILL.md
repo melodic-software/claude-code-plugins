@@ -1,5 +1,5 @@
 ---
-description: "Async message topology from committed C# publish, send, and consumer registrations. Orphan publishers and consumers are findings; one short name in two namespaces is two messages. Use when 'map events', 'who publishes this message', 'message topology', 'orphan consumer', 'publish subscribe'. Skip when the question is an in-process call trace (map-flow) or broker hosts and replicas (a deployment view)."
+description: "Async message topology from committed C# publish, send and consumer registrations (orphan publishers/consumers flagged; one name, two namespaces: two messages). Use for 'map events', 'message topology', who publishes messages, or publish/subscribe. Not for call traces (/architecture:map-flow), broker hosts/replicas (/architecture:map-deployment)."
 argument-hint: "[--unrouted-only] [--out <dir>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,9 +9,13 @@ metadata:
   summary: Chart publishers, consumers, and orphan messages
 ---
 
+# Map events
+
+<!-- portability-scope: ecosystem=dotnet - R3 declared-ecosystem surface (C# async message topology) -->
+
 ## Repository context
 
-The current repository is both the CONSUMER and the DEFAULT SUBJECT. Collect the project root with
+The current repository is both the consumer and the default subject. Collect the project root with
 one Bash call, `git rev-parse --show-toplevel`. A failure is an unknown value; `${CLAUDE_PROJECT_DIR}`
 is the root either way.
 
@@ -39,15 +43,11 @@ Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. This skill writes into `
 It reads no dialect key and adds none: it always writes `events.md`, a mermaid flowchart (dotted
 broadcast, solid point-to-point). The authoring-formats convention keys a dialect only for data
 diagrams and C4 system views. A message-topology flowchart is neither, so it follows the unkeyed
-mermaid rule, as `/planning:design`'s sequence flows do.
+mermaid rule, as the sequence flows of `/planning:design` (if enabled) do.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`.
-Exit 0 means read `<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, and 3 mean
-there is no declared home.
-
-`--out <dir>` wins for this run. Then a declared `architecture_dir`. Then one question.
-`architecture_dir` has NO default. An undeclared and unconfirmed home, including every
-non-interactive run, STOPS and points at `/architecture:setup`.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and "Resolution
+order, per key"; never parse the root instruction file yourself.
 
 ## Build the record
 
@@ -105,10 +105,11 @@ Exit 1 means the record is unreadable or not one object per line. Nothing was wr
 After the report, offer an interactive view of `events.json` in one sentence. The markdown and the record
 stay authoritative. Build it only with `${CLAUDE_PLUGIN_ROOT}/scripts/build-view.mjs events`, never
 hand-written; the shared medium resolver decides the destination, with this plugin's `medium` option
-`${user_config.medium}`, and its report line is printed. Procedure:
+`${user_config.medium}`, or `""` when that reads empty or unsubstituted (never put a
+`${user_config.*}` string in a shell command), and its report line is printed. Procedure:
 [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - In-process synchronous calls. Those are `/architecture:map-flow`.
 - Retry, dead-letter, or delivery guarantees.
@@ -122,16 +123,17 @@ hand-written; the shared medium resolver decides the destination, with this plug
 
 - Trace one entry point up to the broker: `/architecture:map-flow <entry>`.
 - The question is which deployables bind the broker: `/architecture:map-containers`.
-- The view settles a decision worth keeping: `/architecture:record-decision`.
+- The view settles a decision worth keeping: `/architecture:adr`.
 - An orphan or a new message needs its contract decided: `/planning:design integration`.
 
 ## Gotchas
 
-- **Publish and send are different.** MassTransit `Publish<T>` is broadcast. `Send<T>` is
-  point-to-point. `IConsumer<T>` is a consumer of `T`. Verified 2026-09-28 against
-  <https://masstransit.io/documentation/concepts/consumers>. Recheck when that page stops using
-  `IConsumer<T>` as the consumer contract, or when the producers page stops distinguishing
-  publish from send.
+- **Publish and send are different.** The adapter keeps a `Publish<T>` edge apart from a
+  `Send<T>` edge, and reads an `IConsumer<T>` as a consumer of `T`. Pointer: when checking what
+  each call means, fetch
+  [MassTransit consumers § Message consumers](https://masstransit.io/documentation/concepts/consumers#message-consumers),
+  [producers § Send](https://masstransit.io/documentation/concepts/producers#send) and
+  [§ Publish](https://masstransit.io/documentation/concepts/producers#publish) live.
 - **Identity is the resolved type.** `Billing.Contracts.OrderPlaced` and
   `Shipping.Contracts.OrderPlaced` are different messages. A short name that matches two types
   stays unresolved rather than being joined, and a dotted name that matches no declared type

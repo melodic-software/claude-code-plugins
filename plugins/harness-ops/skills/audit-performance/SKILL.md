@@ -1,5 +1,5 @@
 ---
-description: "Slowness diagnostic that never 'fixes', run before restarting or deleting: version, retention sweep, install bloat, hook/subagent fan-out, kernel-leak census. Use when: 'Claude Code is slow', 'typing lags', 'my machine freezes when Claude runs', 'why is this session sluggish', 'my hooks are slowing everything down', 'too many subagents'. Upstream bugs: /harness-ops:known-issues. Stale files: /harness-ops:audit-install-state."
+description: "Read-only slowness diagnostic that never 'fixes' (run before restart/delete): version, retention, bloat, hook/subagent fan-out, kernel-leak. Use when 'Claude Code is slow', 'typing lags', sluggish session, machine freezes, slow hooks, or too many subagents. Not for bugs (/harness-ops:known-issues) or stale files (/harness-ops:audit-install-state)."
 argument-hint: "[--unattended] [--root <path>] [--session-id <id>] [--note <fact>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,7 +9,9 @@ metadata:
   cadence: continuous
 ---
 
-**Arguments.** `[--unattended] [--root <path>] [--session-id <id>] [--note <fact>]`. `--root` defaults to `$CLAUDE_CONFIG_DIR`, else `~/.claude`; pass the current session id via `--session-id` when known, and each operator fact via a repeated `--note`. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present. The skill takes it out before reading the rest: never pass it to the engine, whose parser does not accept it, and never read it as a root or a `--note` value; under it, record the suggestion in the report instead of asking. The bare word `unattended` is not this flag: stop and name `--unattended`.
+# Audit performance
+
+**Arguments.** `[--unattended] [--root <path>] [--session-id <id>] [--note <fact>]`. `--root` defaults to the first local transcript source's configuration directory (the `transcript_sources_file` option), else `$CLAUDE_CONFIG_DIR`, else `~/.claude`; pass the current session id via `--session-id` when known, and each operator fact via a repeated `--note`. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present. The skill takes it out before reading the rest: never pass it to the engine, whose parser does not accept it, and never read it as a root or a `--note` value; under it, make no `/doctor` or `/heapdump` suggestion and run neither. The bare word `unattended` is not this flag: stop and name `--unattended`.
 
 ## Purpose
 
@@ -20,10 +22,10 @@ regression, or component bloat was the cause. This skill is the five-minute capt
 
 It deliberately answers "what is true right now" and refuses "so delete X". Remediation routes
 out (see the boundary table). The engine's own phase timings are first-class evidence: a census
-walk that takes minutes IS the cost the product's retention sweep pays on that tree; a
+walk that takes minutes is the cost the product's retention sweep pays on that tree; a
 `claude --version` probe that takes ten seconds is itself a finding.
 
-## Scope boundary
+## What this skill does not do
 
 | Question | Owner |
 |---|---|
@@ -32,7 +34,7 @@ walk that takes minutes IS the cost the product's retention sweep pays on that t
 | What exactly is in the install tree, and is anything stale? | `/harness-ops:audit-install-state` |
 | Which plugins are enabled at which scope, and is the fleet current? | `/harness-ops:plugins-audit` |
 | Is this a known upstream bug? | `/harness-ops:known-issues` (compose: search the symptoms this report surfaces) |
-| Delete a genuinely unmanaged leftover | `/disk-hygiene:clean` |
+| Delete a genuinely unmanaged leftover | `/disk-hygiene:clean` (if enabled) |
 | Shed one project's `~/.claude.json` state | `claude purge <path>` |
 
 ## Boundary, the bundled `doctor` skill
@@ -42,8 +44,7 @@ whenever a session feels slow:
 
 - **`doctor` (bundled skill)**: an in-session setup checkup that can offer fixes, which this skill
   never does. What it checks, its aliases, and its terminal variant are read live from
-  [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) (as of
-  2026-11-03; recheck when the `/doctor` row changes what it checks or how it is invoked).
+  [commands: all commands](https://code.claude.com/docs/en/commands#all-commands).
 - **This skill (marketplace plugin).** A timed, read-only capture taken while it is slow: engine
   phase timings, spawn baselines, per-hook buckets, and the census, with remediation routed out.
 
@@ -59,10 +60,25 @@ owns the deep inventory of the tree against the same surface.
 it refuses deletion, so never chain into a `doctor` fix on this skill's behalf. Surface the
 finding and let the user invoke the fix.
 
-**Availability is never assumed.** `doctor` survives the bundled-skill kill switch but an
-environment variable or a `skillOverrides` entry still hides it; this section states what to do
-when it resolves, never that it is present. The four-part records live in
-[reference/bundled-doctor.md](reference/bundled-doctor.md).
+**Availability is never assumed.** Settings and the environment can hide `doctor`; this section
+states what to do when it resolves, never that it is present. What hides it, and the four-part
+records, live in [reference/bundled-doctor.md](reference/bundled-doctor.md).
+
+## Boundary, the built-in `/heapdump` command
+
+- **`/heapdump` (built-in command)**: writes memory diagnostics files for the running Claude Code
+  process. It is reserved for the person to run; the model does not invoke it.
+- **This skill (marketplace plugin).** Captures the host and install state around the slowness;
+  it never reads process memory.
+
+**Routing.** The run-end suggestion offers `/heapdump` only when the report or the person points at
+high memory use by Claude Code itself.
+
+**Mutation gate.** We treat the `.heapsnapshot` file as holding secrets: never read it, ask for
+it, or hand it to another skill (`/debugging:analyze-profile` (if enabled) included). Ask only for
+the `-diagnostics.json` file. A person who wants the snapshot analyzed is told it can hold
+credentials and hands it over themselves. What each file holds and where it lands:
+[reference/native-heapdump.md](reference/native-heapdump.md).
 
 ## Never read
 
@@ -73,7 +89,8 @@ non-secret config files: `settings.json`, `.last-cleanup`, a plugin's `hooks/hoo
 is enforced in `read_json`, which raises rather than reading a file it does not name, so the
 prose and the code cannot drift apart. On Linux the engine also reads `/proc/<pid>/status` and
 `/proc/<pid>/stat`, kernel-generated text with no user content, to tell kernel threads from user
-processes, enforced the same way in `read_proc_text`.
+processes, enforced the same way in `read_proc_text`, and the `/proc/<pid>/exe` link target, the
+executable path, to name runtimes whose comm is a thread name, enforced in `read_proc_link`.
 
 The last two entries are what makes hook enumeration possible: a hook manifest holds an event, a
 matcher, and a command string, and the installed-plugins manifest holds install paths. Neither
@@ -99,8 +116,14 @@ the documented search for an unset variable is reported, not walked.
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-performance/scripts/audit_performance.py" \
   --session-id "<current-session-id-if-known>" \
   --note "<one operator fact; repeat the flag per fact>" \
-  --project-dir "${CLAUDE_PROJECT_DIR:-.}" > ./claude-performance-report.json
+  --project-dir "${CLAUDE_PROJECT_DIR:-.}" --sources-file '${user_config.transcript_sources_file}' --diagnostics-dir "${CLAUDE_PLUGIN_DATA}/diagnostics" > ./claude-performance-report.json
 ```
+
+`--sources-file` is the `transcript_sources_file` option (`''` when it still reads
+`${user_config.…}`): the configuration directory read is its first local source's, else
+`$CLAUDE_CONFIG_DIR`, else `~/.claude`. The report's `header` lists a local source whose projects
+directory cannot be listed as a gap, with its retry command, and `--diagnostics-dir` keeps it as a
+lookup diagnostics record; name each gap at the top of the report.
 
 Pass `--project-dir` whenever a project root is known, so project-scope hooks are counted; without
 it the hook inventory is a floor, not a total.
@@ -127,8 +150,8 @@ evidence supports and what it cannot distinguish. This report is one sample, not
 study.
 
 This engine never reads `history.jsonl` or transcript files, so it cannot report hook cost
-over past sessions. A `/doctor` session can read them, so a person who wants the transcript-derived
-history asks there. That is not time-sensitive: do not prepend it.
+over past sessions. A person who wants that history asks `/doctor` (what its checkup covers:
+[check your setup with `/doctor`](https://code.claude.com/docs/en/skills#check-your-setup-with-/doctor)). That is not time-sensitive: do not prepend it.
 
 **Clearing the first three does not end the audit.** A machine can have a current binary, a
 healthy sweep, and a modest fleet and still stall for a minute per tool call, because none of
@@ -156,16 +179,14 @@ run; it is never silently absent.
 `home_root_state` sizes (outside the sweep). `last-cleanup-stale` is weaker evidence than it
 looks: a stale sentinel can have a benign explanation. Report both readings. How often the sweep
 runs, what pauses it, and when it skips are read live from
-[claude directory: cleaned up automatically](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically)
-(as of 2026-11-03; recheck when that section changes the sweep's schedule or its pause and skip
-cases).
+[claude directory: cleaned up automatically](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically).
 
 **Suspect 2. Version regression.** Evidence: `cli.version` against the bundled
-[reference/known-performance-issues.md](reference/known-performance-issues.md). Several 2.1.2xx
-releases fixed quadratic long-session slowdowns, per-turn CPU regressions, and keystroke lag, so
-an out-of-date binary is a complete alternative explanation. Always capture the version *before*
+[reference/known-performance-issues.md](reference/known-performance-issues.md), which lists the
+releases that fixed known slowness and when that list was last checked. A binary below one of
+them is a complete alternative explanation. Always capture the version *before*
 any reinstall; after one, the confound is permanent. Cross-check current symptoms via
-`/harness-ops:known-issues` when it is installed; otherwise search the upstream issue tracker
+`/harness-ops:known-issues` when it is enabled; otherwise search the upstream issue tracker
 directly.
 
 **Suspect 3. Component bloat.** Evidence: `plugin_fleet` counts and `processes`. Community-
@@ -178,10 +199,10 @@ spawns. Read `fan_out` in this order:
 
 1. **`fan_out.spawn_cost`** first, because every other number in this section is denominated in
    it. A no-op spawn is the floor a hook, a statusline render, and a subagent each pay before
-   doing any work of their own. The floor MOVES WITH LOAD, so read `min_ms` together with
+   doing any work of their own. The floor moves with load, so read `min_ms` together with
    `concurrent_processes_at_sample` and never quote one without the other. `slow-spawn-floor`
    means the machine is contended before Claude Code does anything; `bimodal-spawn-latency`, a
-   wide spread whose slow mode is itself slow, IS the contention diagnosis rather than a hint
+   wide spread whose slow mode is itself slow, is the contention diagnosis rather than a hint
    toward one.
 2. **`fan_out.hooks`**. `per_tool_call.count` scales with tool-call volume; `per_turn.count` is
    what makes a long conversation degrade and is the bucket most audits never look at.
@@ -189,8 +210,8 @@ spawns. Read `fan_out` in this order:
    and `nested-shell-invocation`, each an extra process creation before the hook's own work
    starts, and `shell-form-hook-names-a-second-shell`, a shell-form command that spells a shell
    inside the shell the harness has already wrapped the string in. **An empty list does not mean
-   the hooks run un-nested.** A shell-form command is handed to a shell whatever it names, so a
-   row with no finding still pays one wrapping shell; the list names only the rows that add a
+   the hooks run un-nested.** We treat a shell-form command as handed to a shell whatever it
+   names, so a row with no finding still pays one wrapping shell; the list names only the rows that add a
    second, and its command-position rule is a floor, so a shell reached through a position the
    rule does not cover is missed rather than reported: a subshell (`$(bash x.sh)` or a
    backquoted one) and a runner taking arguments of its own first (`timeout 5 bash x.sh`) are
@@ -202,9 +223,10 @@ spawns. Read `fan_out` in this order:
    command-position rule honors quotes: a quoted executable containing spaces
    (`"C:/Program Files/PowerShell/7/pwsh.exe" -File hook.ps1`) stays one token and is
    recognized, and a shell operator inside a quoted argument (`grep -e 'a|sh' f`) is not read
-   as a delimiter. The two LEGACY findings still flatten quotes and read their own token
-   list, unchanged on every input. A row spelling an explicit `"args": []` is exec form and reports
-   no second shell; a row that omits the key is shell form.
+   as a delimiter. The other two findings, `git-bin-bash-wrapper-costs-an-extra-spawn` and
+   `nested-shell-invocation`, flatten quotes and read their own token list on every input. The
+   engine treats a row with an `args` key, even
+   `[]`, as exec form and reports no second shell for it, and a row without the key as shell form.
    Which bash pays the wrapping spawn is item 3. `per_tool_call.count` is the
    registered-row ceiling, so read `by_matcher` and
    `projection` beside it for what one tool call of a given shape actually spawns, and
@@ -214,41 +236,38 @@ spawns. Read `fan_out` in this order:
    count one edit spawns. The floor counts an edit inside each handler's project anchor; an edit
    outside an anchor can fire fewer, so say which (the `HOOK_ANCHOR_NOTE` in the notes). **Never present hook cost as a sum**. How hooks on one event are
    scheduled is read live from
-   [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields)
-   (as of 2026-11-03; recheck when that section changes whether an event's hooks run together). To find which hook is the wall on `Stop`, point the operator at
+   [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields). To find which hook is the wall on `Stop`, point the operator at
    the `stop_hook_summary` durations named under "Never time a hook by running it" in Gotchas;
    a per-turn bucket counts the costliest hook as one row among many. We treat shell form as
    always wrapped in a shell and exec form, with `args` present, as spawned with none; which
    shell wraps a row per OS, and the `shell` field's values, are read live.
    - **Pointer**: when naming the wrapping shell, fetch
      [hooks: exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form)
-     live. **As of**: 2026-10-11. **Recheck trigger**: that section changes which shell wraps
-     shell form, or `args` gains a no-shell variant for shell form.
-3. **`fan_out.shell_resolution`**, which names WHICH bash pays that wrapping spawn on Windows:
+     live.
+3. **`fan_out.shell_resolution`**, which names which bash pays that wrapping spawn on Windows:
    `CLAUDE_CODE_GIT_BASH_PATH`, where the value came from, whether the path exists, whether
    Claude Code accepts the filename, and whether it resolves to Git's `bin` launcher or to
-   `usr/bin/bash.exe`. A rejected filename and a path that does not exist get the SAME documented
-   fallback, so a `resolves_to` shown beside either finding names a binary the harness will not
-   use. Unset, Claude Code searches for `bash.exe` itself; this block reports the engine's copy of
-   that search and never performs it.
+   `usr/bin/bash.exe`. We treat a rejected filename and a path that does not exist alike: a
+   `resolves_to` shown beside either finding names a binary the harness will not use. When the
+   variable is unset, this block reports the engine's copy of the harness's own search and never
+   performs it.
    - **Pointer**: when stating the search order, the accepted filenames, or the fallback, fetch
      [troubleshoot install: Git for Windows or PowerShell](https://code.claude.com/docs/en/troubleshoot-install#claude-code-on-windows-requires-either-git-for-windows-for-bash-or-powershell)
-     live. **As of**: 2026-10-11. **Recheck trigger**: that section's resolution order,
-     accepted-name list, or fallback changes.
+     live.
 
    The
    `bin` launcher's re-exec of `usr/bin/bash.exe` rides in `observation` as a one-host
    observation with its provenance, never as a count this engine asserts. The block answers
    only for rows the harness wraps with bash, and only from the install-root `settings.json`:
    a hook whose own `shell` field is `"powershell"`, or a Windows host with no Git Bash
-   installed, has PowerShell wrap that row and no `bash.exe` resolved for it, and a project or
+   installed, gets no `bash.exe` resolved for it (which shell wraps it: the exec-form pointer in
+   item 2), and a project or
    local `.claude/settings.json` `env` that outranks the install root is not read here.
 4. **`fan_out.config_liveness`** before attributing any cost to configuration.
    `sessions_predating_settings` greater than zero means the file on disk may not describe what
    is running. Which settings edits reach a running session is read live from
    [settings: when edits take effect](https://code.claude.com/docs/en/settings#when-edits-take-effect)
-   and [plugin loading: check which stage a plugin reached](https://code.claude.com/docs/en/plugins/loading#check-which-stage-a-plugin-reached)
-   (as of 2026-11-03; recheck when either section changes when plugin enablement is applied). Reporting the disk state as the running state is how a
+   and [plugin loading: check which stage a plugin reached](https://code.claude.com/docs/en/plugins/loading#check-which-stage-a-plugin-reached). Reporting the disk state as the running state is how a
    confident and wrong diagnosis gets written. The advisory names `/reload-plugins` or a restart;
    either one is the operator's, not this skill's.
 5. **`fan_out.concurrency_ceilings`**. Spawn depth multiplies against the per-session concurrency
@@ -257,15 +276,12 @@ spawns. Read `fan_out` in this order:
    against documented defaults. **Never present any value, or removing the variable, as
    disabling either cap**; read what a value does, and where a cap is not enforced, from the
    pointer. The engine's `trap` string beside them describes only the truthiness-gated observer
-   flag and says removing that variable disables it; never relay it for the caps. Rewording it
-   is left undone because `scripts/test_audit_performance.py:910` pins that text.
+   flag and says removing that variable disables it; never relay it for the caps.
    - **Pointer**: when judging what a cap value does or where it is not enforced, fetch
      [sub-agents: concurrent subagent limit](https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit),
      [sub-agents: let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents),
      and the two variables' rows in
-     [env-vars: variables](https://code.claude.com/docs/en/env-vars#variables) live. **As of**:
-     2026-10-11. **Recheck trigger**: any of those changes the values a cap accepts, documents a
-     way to disable a cap, or adds or drops a session kind that is exempt from one.
+     [env-vars: variables](https://code.claude.com/docs/en/env-vars#variables) live.
 6. **`fan_out.statusline`**. Reported, never rendered. The engine reads `refreshInterval` as
    seconds (`refresh_interval_seconds`); reading it as milliseconds inverts the conclusion. Its
    `invocation_shape_findings` reads the same way as item 2: the command runs in a shell, so a
@@ -307,17 +323,32 @@ subsystem).
 
 ## Run-end suggestion
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
+
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 
-If /doctor is available in your session (claim: `/doctor` is reserved for the person to run, `DISABLE_DOCTOR_COMMAND` or a `skillOverrides` entry hides it, and it survives `disableBundledSkills`; basis: the `/doctor` row on the commands reference and the bundled-skills section of the skills reference, both fetched 2026-09-29, and the 2.1.263 binary registering it as model-invocation-disabled on 2026-09-11; as of 2026-09-29; recheck: either page drops that gate, or a release lets the model invoke it), run it for the quick health-and-fix pass this timed capture does not perform.
+If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the quick health-and-fix pass this timed capture does not perform.
 
-**`--unattended`:** record the suggestion in the report's final section; do not ask.
+When the report or the person points at high memory use by Claude Code itself, also relay this sentence (gate basis: **Boundary, the built-in `/heapdump` command** above, whose mutation gate applies):
+
+If /heapdump is available in your session (gate basis: not gated in our extraction of Claude Code 2.1.333, hidden from the command menu, so type it in full) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it and share only the `-diagnostics.json` file it writes; keep the `.heapsnapshot` to yourself, since it can hold credentials.
+
+**`--unattended`:** omit the suggestions, write `Withheld suggestion (unattended): /doctor` (and `Withheld suggestion (unattended): /heapdump` when the memory case applies) in the output, and run neither.
+
+## Related
+
+- Deep install tree inventory: /harness-ops:audit-install-state.
+- Plugin fleet enablement and bloat: /harness-ops:plugins-audit.
+- Upstream CLI version regressions: /harness-ops:known-issues.
+- Unmanaged leftover deletion: /disk-hygiene:clean.
+- Paused retention sweep settings fix: /harness-config:audit.
+- Transcript hook timing breakdown: /harness-ops:observability.
 
 ## Gotchas
 
 - **Do not convert this audit into a cleanup.** Big is not the finding; *unswept* is. A healthy
-  sweep bounds the tree by itself; route a paused sweep to `/harness-config:audit` (settings fix),
-  invoked via the Skill tool, and tell the user to run `/disk-hygiene:clean` for unmanaged
+  sweep bounds the tree by itself; route a paused sweep to `/harness-config:audit` (if enabled) (settings fix),
+  invoked via the Skill tool, and tell the user to run `/disk-hygiene:clean` (if enabled) for unmanaged
   leftovers.
 - **A number alone never convicts.** 100k files with `walk_seconds: 4` on an excluded NVMe volume
   is healthy; 20k files with `walk_seconds: 90` behind a scanning filter driver is the problem.
@@ -343,8 +374,7 @@ If /doctor is available in your session (claim: `/doctor` is reserved for the pe
   `stop_hook_summary` record in a session whose Stop hooks ran.
   We time hooks from the transcript because it covers a session that already ran, with nothing
   turned on beforehand. Pointer: for what the debug route records, see
-  [hooks: debug hooks](https://code.claude.com/docs/en/hooks#debug-hooks). As of 2026-11-04.
-  Recheck trigger: that section changes what it records or where.
+  [hooks: debug hooks](https://code.claude.com/docs/en/hooks#debug-hooks).
   For other events' hooks, filter to the timing fields:
   `jq -c 'select(.type == "attachment") | .attachment | select(.type == "hook_success" or .type == "hook_non_blocking_error") | {hookEvent, hookName, command, durationMs}' <session>.jsonl`.
   `/harness-ops:observability hooks <session>.jsonl` reads both shapes and owns the record of
@@ -357,7 +387,8 @@ If /doctor is available in your session (claim: `/doctor` is reserved for the pe
   leak can produce seconds per process creation at low CPU that a reboot clears. Report the leak,
   route the reboot and the attribution to the operator, and do not let the fan-out numbers carry
   the diagnosis.
-- **Do not present parallel hook cost as additive.** Summing hook timings overstates the stall the
+- **Do not present hook cost as additive** (scheduling: the hook-handler-fields pointer in
+  item 2 of the report reading). Summing hook timings overstates the stall the
   operator observes several times over.
 - **Config on disk is not config in force.** Check `fan_out.config_liveness` before saying a
   setting is or is not the cause: everything can look disabled while its hooks still run.

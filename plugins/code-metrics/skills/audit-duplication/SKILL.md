@@ -1,6 +1,6 @@
 ---
-description: "Measure duplicated code as clone classes over a change, a path, or the tree, with every instance's file and line range, subtracting replication the repo declares sanctioned. Reports, never gates. Use when: 'is this duplicated', 'find copy-paste code', 'clone detection', 'duplication report', 'how much of this change is copied', 'DRY check', 'redundant code', 'duplicated lines in the diff'. Lines per file: /code-metrics:audit size."
-argument-hint: "[--json] [--keep] [--all] [--base <ref>] [--registry <file>] [<path>...]"
+description: "Measure duplicated code and redundant copy-paste clone classes (DRY) across a change, path, or tree with instance spans, excluding repo-sanctioned replication. Reports, never gates. Use when 'find copy-paste code', 'clone detection', 'duplication report'. Not for file length: /code-metrics:audit size."
+argument-hint: "[--json] [--keep] [--all] [--base <ref>] [--registry <file>] [<path>...] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/audit-duplication.sh:*)", "Bash(git branch --show-current:*)"]
@@ -9,6 +9,8 @@ metadata:
   workflow-stage: anytime
   summary: Clone groups minus the replication the repo declares, no verdict
 ---
+
+# Audit duplication
 
 ## Pre-computed context
 
@@ -22,15 +24,15 @@ zero debt. This skill reports the clone groups a detector found, then subtracts 
 target repository has already declared about itself, and stops there: no pass or fail, no
 severity, no finding. What to do about a surviving clone is the reader's call.
 
-Collectors, tried in ladder order per lane:
+Collectors, tried in ladder order per language:
 
-| Collector | Lanes | Values per clone group | When |
+| Collector | Languages | Values per clone group | When |
 |---|---|---|---|
-| `jscpd` | every lane | `lines`, `tokens` | `jscpd` resolves on `PATH` or in `./node_modules/.bin` |
+| `jscpd` | every language | `lines`, `tokens` | `jscpd` resolves on `PATH` or in `./node_modules/.bin` |
 | `dupl` | Go only | `lines`, `tokens` null | `jscpd` did not resolve and `dupl` did |
-| `cpd` (PMD) | TypeScript/JavaScript, Python, Go, C# | `lines`, `tokens` | `jscpd` did not resolve and `pmd` did (never for Bash: CPD has no shell language) |
+| `cpd` (PMD) | TypeScript/JavaScript, Python, Go, C# | `lines`, `tokens` | `jscpd` did not resolve and `pmd` did (never for Bash: CPD has no shell language) <!-- portability-ok: R6 kept-adapter operation - PMD CPD language coverage --> |
 
-No collector resolves means the lane's row says so with the tool's install hint and the run
+No collector resolves means the language's row says so with the tool's install hint and the run
 continues. This plugin never installs, downloads, or `npx`-fetches a detector.
 
 ## Run it
@@ -40,23 +42,33 @@ continues. This plugin never installs, downloads, or `npx`-fetches a detector.
 "${CLAUDE_SKILL_DIR}/scripts/audit-duplication.sh" src/ lib/            # explicit paths (a missing one is a usage error)
 "${CLAUDE_SKILL_DIR}/scripts/audit-duplication.sh" --all                # every tracked or untracked-but-not-ignored file
 "${CLAUDE_SKILL_DIR}/scripts/audit-duplication.sh" --registry scripts/cross-plugin-source-registry.txt --all
-"${CLAUDE_SKILL_DIR}/scripts/audit-duplication.sh" --json --all src/    # the code-metrics/v2 document instead of markdown
+"${CLAUDE_SKILL_DIR}/scripts/audit-duplication.sh" --json --all src/    # the code-metrics/v3 document instead of markdown
 "${CLAUDE_SKILL_DIR}/scripts/audit-duplication.sh" --json --keep --all   # the document, also kept as the next run's trend baseline
 ```
 
+Append `--user-file '${user_config.config_file}'` to every script call, exactly as written:
+it names the file holding your userConfig layer, and an empty or unsubstituted value means none
+(`${CLAUDE_PLUGIN_ROOT}/reference/config.md`).
+
+A target form (`--repo <repo>` and the others) runs the script once per repository, as
+`${CLAUDE_PLUGIN_ROOT}/reference/several-repositories.md` says, and never passes the form to the
+script. Each run finds clones within its own repository and keeps its own trend baseline, and
+each registry path, named or configured, resolves against that repository's root. A file copied between repositories is not this script's to find: `/coupling:reduce` (if enabled)
+measures it.
+
 Present the markdown report as printed. It opens with the scope and a "Coverage of this run"
-table (lane, collector, status, reason), then one row per clone group, largest first, listing
-every instance as `file:start-end`, then a rollup per lane and per directory, then the summary
+table (language, collector, status, reason), then one row per clone group, largest first, listing
+every instance as `file:start-end`, then a rollup per language and per directory, then the summary
 lines: files with clones, the duplicated-line total, how many groups a registry excluded, and
-which lanes were partial. Files with clones leaves out any file holding nothing but excluded
+which languages were partial. Files with clones leaves out any file holding nothing but excluded
 groups; the scope's count keeps it. When an earlier report of this project with the same scope
 mode was kept, the last line is the clone trend: this run's class count, the previous run's, and
 the signed delta, then how many classes are new since that run and how many gained copies
 (`trend` in the JSON); the first run in a project prints none. When the report opens with `No clone detector ran in any
-lane`, offer the user the install command that headline carries (`npm install -g jscpd`, or a
+language`, offer the user the install command that headline carries (`npm install -g jscpd`, or a
 devDependency) and run it only when they confirm; never install silently and never `npx`-fetch it.
 Keep the `--json` document when the numbers feed a comparison:
-`/verification:measure metrics` consumes it when the `verification` plugin is installed (treat a
+`/verification:measure metrics` (if enabled) consumes it (treat a
 report whose `status` is `empty` on either side as INCONCLUSIVE); otherwise keep the JSON beside
 your notes and compare by hand.
 
@@ -73,15 +85,15 @@ your notes and compare by hand.
 - `summary.duplicated_lines` counts each class once, using the length of the class, not the sum
   over its instances: three copies of a 41-line block are 41 duplicated lines, not 82 or 123. The
   count is what survived the registries.
-- `summary.by_lane` and `summary.by_directory` roll the surviving classes up: each maps to
+- `summary.by_language` and `summary.by_directory` roll the surviving classes up: each maps to
   `{groups, duplicated_lines}`, the directory map for `.` and every ancestor of each class's first
   instance. A class counts once under every ancestor, so a parent includes its children and the
-  directory rows cannot be summed; `by_directory["."]` and the per-lane sum both restate the
+  directory rows cannot be summed; `by_directory["."]` and the per-language sum both restate the
   totals. The markdown lists directories to `duplication.rollup_depth`; the JSON carries all.
 - A file larger than `duplication.max_size` (or longer than `duplication.max_lines`, when set) is
-  left out of the scan and never silently dropped: the lane's run row is `partial` with how many
+  left out of the scan and never silently dropped: the language's run row is `partial` with how many
   files were skipped and the largest one, the document is `partial`, and the summary carries a
-  `Partial:` line naming the lane.
+  `Partial:` line naming the language.
 - The registry is an **exclusion**, not a suppression: it is derived from the target repository's
   own declaration that those copies are deliberate, so no suppression record is involved and the
   excluded groups stay in the document under `excluded[]` with the registry path, the 1-based line
@@ -98,24 +110,23 @@ your notes and compare by hand.
   `${CLAUDE_PLUGIN_ROOT}/reference/report-schema.md` ("Clone trend").
 - A value the detector did not produce is `null`, never `0`: `dupl` reports no token count, so
   its rows carry `tokens: null`.
-- `status` is `complete` when every lane in scope was measured, `partial` when one was not or
+- `status` is `complete` when every language in scope was measured, `partial` when one was not or
   when a cap left files out of one, and `empty` when nothing was; a run that measured nothing
   prints "Measured nothing" and states no duplication figure at all, which is not the same as zero
-  duplication. A lane that skipped every file is still `partial`: its row says what was skipped.
+  duplication. A language that skipped every file is still `partial`: its row says what was skipped.
 - Exit 0 whenever a report was produced, including an `empty` one; exit 2 for a usage error such
   as a named registry or scope path that does not exist; exit 3 when a detector resolved but
   produced nothing parseable, with its stderr in the run table. A detector's own non-zero exit is
-  not a failure when it produced a report, which is how `jscpd` and PMD CPD signal "clones found".
+  not a failure when it produced a report.
 
 ## Configuration
 
-Everything tunable resolves through the code-metrics layers (user-global, team
-`docs/conventions/code-metrics.yaml`, personal override; per-key override; keys in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`):
-`duplication.min_tokens` (default 50), `duplication.min_lines` (default 5),
+Everything tunable resolves through the code-metrics layers (team
+`docs/conventions/code-metrics.yaml`, personal override `docs/conventions/code-metrics.local.yaml`; per-key override; keys in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`):
+`duplication.min_tokens`, `duplication.min_lines`,
 `duplication.ignore` (globs handed to the detector's own ignore option), `duplication.max_size`
-(default `1mb`, binary units; a larger file is left out of the scan and reported), `duplication.max_lines`
-(default `null`, no line cap), `duplication.rollup_depth` (default 2, how deep the markdown
-per-directory rollup lists), and `scope.registries` (sanctioned-replication registries, each path
+(binary units; a larger file is left out of the scan and reported), `duplication.max_lines`
+(a line cap), `duplication.rollup_depth` (how deep the markdown per-directory rollup lists), and `scope.registries` (sanctioned-replication registries, each path
 relative to the repository root, each also nameable on the command line with `--registry`, and
 read by every audit in this plugin; `duplication.registries` is the older name and still resolves
 when the scope-level list is empty). A cap of `null` or `0` means no cap. `/code-metrics:setup`
@@ -141,18 +152,17 @@ duplication rows of `${CLAUDE_PLUGIN_ROOT}/reference/collectors.md` carry each c
 basis, verification date and recheck trigger.
 
 `cpd` (PMD) sits after `jscpd` on `${CLAUDE_PLUGIN_ROOT}/scripts/collector-ladder.tsv` for every
-lane but Bash, so it runs only when `jscpd` does not resolve and `pmd` does. A repository that
-already runs PMD puts it first with `lanes.<lane>.collectors.duplication: [cpd, jscpd]`; collector
+language but Bash, so it runs only when `jscpd` does not resolve and `pmd` does. A repository that
+already runs PMD puts it first with `languages.<language>.collectors.duplication: [cpd, jscpd]`; collector
 overrides are validated against the ladder file and an unknown name is dropped with a warning.
 
 ## What this skill does not do
 
 - It does not run tests, edit files, remove a clone, or install a detector; when none resolves the
   run table says so and prints the install hint.
-- It does not judge. No duplication figure here is a bar, and no `check` gate exists in this
-  version.
+- It does not judge. No duplication figure here is a bar, and no `check` gate exists.
 - It does not find cross-language clones. Every detector here is token-based within one language
-  (`jscpd` groups JavaScript with TypeScript and nothing wider), so a C# method reimplemented in
+  (`jscpd` groups JavaScript with TypeScript and nothing wider), so a C# method reimplemented in <!-- portability-ok: R6 kept-adapter operation - PMD CPD language coverage -->
   Python is invisible to it.
 - It does not measure size, complexity, coverage, or type debt; those are the sibling `audit-*`
   skills in this plugin, and `/code-metrics:principles` explains what each number can and cannot
@@ -162,6 +172,10 @@ overrides are validated against the ladder file and an unknown name is dropped w
 
 - The numbers feed a before-and-after comparison: `/verification:measure metrics`.
 - A surviving clone is about to be called debt: `/code-metrics:principles`.
+
+## Related
+
+- Files copied across repositories: /coupling:reduce.
 
 ## Gotchas
 
@@ -180,4 +194,4 @@ overrides are validated against the ladder file and an unknown name is dropped w
   class counts (the jscpd rows of `${CLAUDE_PLUGIN_ROOT}/reference/collectors.md` record the
   verified case); compare runs made with one detector version, never across a version boundary.
 - Lowering `duplication.min_tokens` finds more and smaller clones, most of them boilerplate the
-  language forces; the defaults are the detector's own conservative pair.
+  language forces.

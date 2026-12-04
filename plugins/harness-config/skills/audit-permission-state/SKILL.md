@@ -1,5 +1,5 @@
 ---
-description: "When the bundled fewer-permission-prompts skill resolves in this session, prefer it to reduce prompts via an allowlist; this skill to see the state in effect. Report-only: merges every settings scope into the allow/ask/deny set in effect with source and precedence per rule, and flags allow rules auto mode drops. Use when: 'what permissions are actually in effect', 'which of my rules survive auto mode', 'is my managed policy being read'. A rule ignored for its shape: `audit-permission-grants`."
+description: "If fewer-permission-prompts resolves in this session, prefer it for prompts; this skill merges every settings scope read-only into allow/ask/deny set in effect (source/precedence per rule), flagging auto-mode drops. Use when: 'what permissions are actually in effect', 'which of my rules survive auto mode', 'is my managed policy being read'."
 argument-hint: "[--unattended] [--scopes] [--entry-diff] [--lint] [--managed] [--block] [--oracle] [--critique]"
 user-invocable: true
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: anytime
   summary: Report the permission rules actually in effect and what auto mode drops
 ---
+
+# Audit permission state
 
 **Arguments.** `[--unattended] [--scopes] [--entry-diff] [--lint] [--managed] [--block] [--oracle] [--critique]`. Full form: (none) every read-only stage | [--scopes] [--entry-diff] [--lint] [--managed] [--block] narrow | [--oracle] [--critique] priced
 
@@ -19,7 +21,6 @@ script can read, and it reports a scope it could not read apart from one that wa
 - **Pointer**: when deciding whether a built-in surface already exports the merged set, fetch
   [CLI commands](https://code.claude.com/docs/en/cli-reference#cli-commands) and the `/permissions`
   row of [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) live.
-- **As of**: 2026-11-03
 - **Recheck trigger**: a release note mentions a permissions export or a `/permissions` export
   action, or either section adds one.
 
@@ -51,20 +52,26 @@ can mean any of the three.
 - **This skill (marketplace plugin).** Computes the effective merged set across every scope, off a
   live session, with source, precedence, auto mode drops, and dead config. It writes nothing.
 
+The built-in `/status` command is the person's in-session view (what it lists: its row of [All commands](https://code.claude.com/docs/en/commands#all-commands)).
+This skill never runs it; its `inert` record, naming the rule that outranked each beaten entry, is the evidence-backed answer off a live session.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `/permissions` offer below and write nothing in its place, not even a note that it was skipped or why.
+
 **Routing.** When the bundled `fewer-permission-prompts` skill resolves in this session, prefer it
 for reducing prompts by writing an allowlist; prefer this skill to see what is in effect. When the
 report ends with a rule the person wants added, removed, or moved, offer it to the person:
 If /permissions is available in your session (gate basis: it varies by version and host; records
-in [reference/native-surfaces.md](reference/native-surfaces.md)), you can run it to view and edit
-these rules interactively. When the caller passes
-`--unattended`, the run records that offer in its output instead of asking;
-without that flag it asks.
+in [reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on
+(`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it to view and
+edit these rules interactively. When the caller passes
+`--unattended`, omit the offer, write `Withheld suggestion (unattended): /permissions` in the
+output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `fewer-permission-prompts` writes project settings, and `/permissions` writes
 whichever scope the person edits. This skill never chains into either on its own behalf.
 
-**Availability is never assumed.** Bundled skills are gated by settings such as
-`disableBundledSkills`, and both surfaces vary by version and host; this section states what to do
+**Availability is never assumed.** Settings, version and host decide whether either surface
+resolves; this section states what to do
 when they resolve, never that they are present. The four-part records live in
 [reference/native-surfaces.md](reference/native-surfaces.md).
 
@@ -75,8 +82,11 @@ holds including under `--oracle`. It is not the same as writing nothing at all: 
 real `claude -p` session, and a session rewrites `~/.claude.json` and adds project, session-env,
 security, subagent and backup state under your config directory. The flag prints that before it
 spawns anything. Every other action writes nothing anywhere. This skill treats managed policy as
-read-only by construction: its sources are admin-write OS locations or a claude.ai Owner role, so a
-plugin could not author them even if it wanted to.
+read-only by construction: it reads the managed sources and never authors them.
+
+- **Pointer**: when deciding which managed sources exist and who can write each, fetch
+  [managed settings: where each mechanism stores the policy](https://code.claude.com/docs/en/managed-settings#where-each-mechanism-stores-the-policy)
+  live.
 
 ## Arguments
 
@@ -114,6 +124,14 @@ independently invocable and composes on its own, which is what `draft-auto-mode-
 **Read the `status=` token on every summary line before the counts above it.** `status=read` means
 the stage saw every scope; `status=incomplete` means at least one could not be opened and the counts
 cover only what was read. A finding count of zero under `status=incomplete` is not a clean bill.
+
+**Search scope.** Search plugin sources with the Grep or Glob tool rooted at the installed version
+directory of the plugin in question (its `installPath` in `plugins/installed_plugins.json` under the
+config directory), never the whole plugin cache; search transcripts with Grep rooted at one session
+directory; bound any shell walk with `timeout` below the Bash tool's own. Hand this rule to any
+subagent this run starts: a recursive search of `~/.claude/plugins/cache` walks every marketplace and cached
+version. The orphaned-search report behind this rule:
+[#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
 
 ## Phase 1: Discover and inventory
 
@@ -154,8 +172,7 @@ These mechanics decide those records, and conflating them produces confident wro
   across scopes, and records which rule made another inert.** That `inert` record is what answers
   "why is my allow rule ignored". When checking that order and whether scope rank enters it, fetch
   [settings: permission rules combine differently than you expected](https://code.claude.com/docs/en/settings#permission-rules-combine-differently-than-you-expected)
-  live (as of 2026-11-03; recheck when that section changes the evaluation order or how scopes
-  combine).
+  live.
 - **The merge treats a bare tool name as reaching every call of that tool.** A whole-tool deny
   makes every other rule naming that tool inert, other denies included, with the one exception
   `reference/criteria.md` names. A whole-tool ask leaves no scoped allow for that tool in effect.
@@ -167,22 +184,18 @@ These mechanics decide those records, and conflating them produces confident wro
   does not model.
   - **Pointer**: when you need what a carve-out reaches, fetch
     [permissions: Read and Edit](https://code.claude.com/docs/en/permissions#read-and-edit) live.
-  - **As of**: 2026-10-10
-  - **Recheck trigger**: that section changes what a carve-out reaches, or starts covering a bare
-    `!` pattern.
 
 `reference/criteria.md` maps every `precedence_basis` token to the docs section it follows from,
-with that record's as-of date and recheck trigger, and states the two standing bounds the run
-prints.
+and states the two standing bounds the run prints.
 
 ## Phase 3: What entering auto mode drops
 
 This stage predicts which of your broad allow rules auto mode sets aside on entry, with no notice,
 until the session leaves auto mode again, and which carry over.
 
-**It describes a transition most run shapes never make, so state the precondition when you report
-it.** The run prints, as a `DIFF-NOTE`, the run shapes we treat as starting in auto mode; carry it
-rather than presenting the diff as unconditional. `reference/criteria.md` §"The auto-mode entry
+**It describes a transition not every run shape makes, so state the precondition when you report
+it.** The run prints it as a `DIFF-NOTE`, with a run shape that never makes the transition and the
+pointer to the live start-mode table; carry it rather than presenting the diff as unconditional. `reference/criteria.md` §"The auto-mode entry
 diff" and §"The precondition: which sessions enter auto mode at all" hold the pointers.
 
 Stage: `automode-entry-diff.sh`, fed the merge.
@@ -198,22 +211,24 @@ entry-diff summary allow_before=<n> dropped=<n> suspended=<n> kept=<n>
 - **The diff covers allow rules only.** We treat deny and ask as evaluated before the classifier
   in every mode, so they are not part of this diff. Do not report them as "surviving".
 - **Neither label is permanent.** `dropped` and `suspended` both describe what is in force while auto
-  mode is active; the rules are restored when the session leaves it, and nothing edits a settings
-  file. The two labels are kept apart because the remedies differ: a `dropped` rule is fixable by
+  mode is active, and this skill edits no settings file. What Claude Code does with those rules
+  when the session leaves auto mode:
+  [how auto mode evaluates actions](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions).
+  The two labels are kept apart because the remedies differ: a `dropped` rule is fixable by
   narrowing that rule, while `suspended` is a global switch no rule edit reaches.
-- **`class` names the reason**: `blanket`, `interpreter-wildcard`, `package-manager-run`,
-  `agent`, or `monitor`. The three shell shapes come from `lib/permission-patterns.sh`, the
-  vocabulary `audit-permission-grants` check P1 also scans with; `agent` and `monitor` are
-  whole-tool classes this script tests on the tool token, `monitor` with the version bound
-  `reference/criteria.md` §"The auto-mode entry diff" records.
+- **`class` names the reason**: `blanket`, `interpreter-wildcard`, `wrapper-wildcard`,
+  `leading-wildcard`, `path-wildcard`, `package-manager-run`, `agent`, or `monitor`. The six shell
+  shapes come from `lib/permission-patterns.sh`, the vocabulary `audit-permission-grants` check P1
+  also scans with; `agent` and `monitor` are whole-tool classes this script tests on the tool token,
+  `monitor` with the version bound `reference/criteria.md` §"The auto-mode entry diff" records.
 - **`autoMode.classifyAllShell` inverts the answer wholesale.** The stage treats it, when true, as
   suspending *every* Bash and PowerShell allow rule, so narrow rules do **not** carry over. It
   resolves the key only from the scopes it treats the classifier as reading, so a project- or
   local-scope copy is reported inert rather than obeyed. `reference/criteria.md` holds the pointers.
 - **`--oracle` is opt-in and priced.** It spawns a real `claude -p` session to corroborate the
-  prediction. Measured cost: your settings files are untouched, but `~/.claude.json` is rewritten and
-  project, session-env, security and subagent state appear under your config directory. A capture
-  that yields nothing is **unavailable**, never an empty drop set.
+  prediction, and prints what that session costs and leaves behind before it spawns anything; the
+  measured list is `reference/criteria.md` §"The auto-mode entry diff", "What the oracle costs,
+  measured". A capture that yields nothing is **unavailable**, never an empty drop set.
 
 ## Phase 4: Configuration that is written but never read
 
@@ -227,9 +242,9 @@ finding <severity> [<check>] <scope> <detail>
 lint summary findings=<n> checks_run=<n> status=<read|incomplete>
 ```
 
-Eleven checks: three `C2-*` dead-config gates, `C5-disableType`, and seven `C6-*` rules-that-cannot-match, including a malformed Tool(content) rule and an uncompilable Read/Edit path.
+Twelve checks: three `C2-*` dead-config gates, `C5-disableType`, and eight `C6-*` rule-shape checks, including a malformed Tool(content) rule, an uncompilable Read/Edit path, and a `*` in a Bash allow rule's leading variable assignment.
 `reference/criteria.md` maps each to the docs section it follows from and lists the legitimate rule
-shapes the checks are written NOT to flag.
+shapes the checks are written not to flag.
 
 - **`C5-disableType` is the one to read first.** It flags any value other than the string
   `"disable"` as a false lockout: valid JSON the operator believes locks auto mode out. When deciding which value
@@ -257,17 +272,17 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-permission-state/scripts/automode-block
   entries are gone. `reference/criteria.md` §"The `autoMode` block lane" holds the pointer.
 - **`C2b-contradiction`**: the same subject in `allow` and in a deny section.
 - **`C3-shadowed`**: an entry an earlier `hard_deny` already forecloses, so it can never fire.
+- **`C5-provenance`**: a date or issue reference in an entry you wrote.
 - **`--critique` surfaces `claude auto-mode critique`, wrapped and never replaced.** It owns the
-  semantic judgment. What this adds is honesty about it: measured across three consecutive runs on one
-  unchanged config, output was truncated mid-sentence twice and empty once, **exiting 0 every time**.
-  A mid-sentence cut is reported as truncated; an empty result says "critique returned nothing; run it
-  yourself" rather than implying your rules are clean.
+  semantic judgment. What this adds is honesty about it: its exit status is not trusted, so a
+  mid-sentence cut is reported as truncated, and an empty result is reported as unavailable, telling
+  you to run the critique yourself, never as rules that are clean. The measured runs behind this are
+  `reference/criteria.md` §"The measured defensive contract".
 
-**This lane is optional.** It needs `python3` because
-`claude auto-mode config` emits raw control characters inside string values. `jq` rejects the output
-outright, and no line-oriented POSIX filter can repair it, since the offending byte is a raw line feed
-inside a string. Absent `python3` or `claude`, the lane prints a visible skip notice and exits 0; every
-other stage still runs.
+**This lane is optional.** It needs `python3`: the `claude auto-mode config` output needs a
+non-strict parser, which neither `jq` nor a line-oriented POSIX filter provides
+(`reference/criteria.md` §"The measured defensive contract" records why). Absent `python3` or
+`claude`, the lane prints a visible skip notice and exits 0; every other stage still runs.
 
 **Exit status is never trusted here.** A run that exits 0 having produced nothing is reported
 `status=unavailable` with an explicit "this is NOT a clean bill". The distinction between "your block
@@ -285,7 +300,7 @@ nothing surfaces which. Stage: `managed-conformance.sh`, fed the inventory.
   lower-scope rule of an earlier-evaluated kind outranks a managed rule, because an administrator
   reads the managed rule as policy. When deciding how managed rules rank and evaluate, fetch
   [permissions: settings precedence](https://code.claude.com/docs/en/permissions#settings-precedence)
-  live (as of 2026-11-03; recheck when that section changes managed rank or the evaluation order).
+  live.
 - **`managed loosenable autoMode`**: we report a managed `autoMode` section as **additive, not a
   policy boundary**, since a developer's own entries can loosen it.
 - **`managed loosenable lockout`**: `disableAutoMode` set to anything but the string `"disable"`.
@@ -300,8 +315,7 @@ every rule string it prints came from a file it read. It ships no security floor
 fold the server-managed cache into the effective set, and do not treat it as the live policy. When
 deciding where the cache lives and how current it is, fetch
 [server-managed settings: fetch and caching behavior](https://code.claude.com/docs/en/server-managed-settings#fetch-and-caching-behavior)
-live (as of 2026-11-03; recheck when that section changes where the cache is kept or how it is
-refreshed). A surface that could not be read gets its own note saying so, because an administrator
+live. A surface that could not be read gets its own note saying so, because an administrator
 reading silence as "no policy deployed" is the failure this report exists to prevent. The note
 routes that diagnosis to the Organization policy line in `/status` and `claude doctor`.
 
@@ -326,13 +340,13 @@ collapse it in the report:
 - **Every scope and every managed surface emits a record on every OS**, including the ones that do
   not apply here (`not-applicable`). A surface missing from the output is a defect in this reader,
   not evidence about the machine.
-- **`managed` means the LOCAL managed surfaces.** The script does not fold the server-managed cache
+- **`managed` means the local managed surfaces.** The script does not fold the server-managed cache
   at `~/.claude/remote-settings.json` into the effective set, and treats the Organization policy
   line in `/status` as the failure read. The script says so on every run; carry it into the report
   rather than implying completeness.
-- **An `ask` finding names where the contract lives**: the auto mode config page, and the open
-  upstream issue #83766 against it. Carry the caveat `reference/criteria.md` §"Ask rules under auto
-  mode" words, with its pointer and dated record, when reporting an `ask` result, and point at
+- **An `ask` finding names where the contract lives**: the auto mode config page, and the
+  upstream issue anthropics/claude-code#83766 against it. Carry the caveat `reference/criteria.md` §"Ask rules under auto
+  mode" words, with its pointer, when reporting an `ask` result, and point at
   `permissions.deny` where the outcome must hold regardless.
 - **`invalid-json` is not `absent`.** A malformed settings file contributes no rules to the
   inventory. Report the parse failure, not an empty scope, and do not describe a managed parse
@@ -344,16 +358,13 @@ collapse it in the report:
     live; for other settings files, fetch
     [settings: fix a broken settings file](https://code.claude.com/docs/en/settings#fix-a-broken-settings-file)
     live.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: either section changes what Claude Code does when a settings source fails
-    to parse.
 
 ## Scopes
 
 Five: `managed`, `user`, `project`, `local` and `startdir-local`. `local` and `startdir-local` are
 the two easy to get wrong; when deciding where the local file is read from, fetch
 [settings: where Claude Code keeps the local file in a git repository](https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository)
-live (as of 2026-11-04; recheck when that section changes where the local or shared file is kept).
+live.
 The reader takes its own working directory as the session's primary working directory, the one input
 for `project` and `local`. Run it from the directory the session started in (or last moved to with
 `/cd`). Below the repository root it reads two shared files, `project settings` from its own
@@ -363,7 +374,7 @@ start directory's file is not read unless it is the root's: a session started in
 can over-report the one not in force. Say which directory the session started in when that decides
 the answer. When judging whether a `cd` still carries over, fetch
 [tools reference: what persists between commands](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands)
-live (as of 2026-11-04; recheck when that section changes what a `cd` does to the working directory).
+live.
 `managed`
 is four admin surfaces per OS, not one file, plus a `remote-cache` record for the server-managed
 cache that is not folded into the effective set. `reference/criteria.md` §Scopes has the full table
@@ -378,7 +389,7 @@ conditions, and the one that is not detectable" holds the list and its pointer.
 **A cloud session reads a different scope set, and the run says so.** We treat a user-scope record
 in a cloud session as describing the container, not the operator. The reader detects a cloud
 session by `CLAUDE_CODE_REMOTE`, the only entrypoint variable it branches on.
-`reference/criteria.md` §Scopes holds both dated records.
+`reference/criteria.md` §Scopes holds both records.
 
 ## Prerequisites
 
@@ -387,6 +398,16 @@ session by `CLAUDE_CODE_REMOTE`, the only entrypoint variable it branches on.
   one. Report the environment gap and that install line; do not report a clean bill.
 - **`reg` (Windows) and `defaults` (macOS), required for an optional feature.** Absent, that one
   managed surface is `skipped` with a visible notice and everything else still runs.
+
+## Next
+
+/harness-config:draft-auto-mode-rules when the audit shows dropped rules or an autoMode block needing drafting.
+
+## Related
+
+- Check grant portability and auto-mode durability: /harness-config:audit-permission-grants.
+- Check settings correctness outside permission plane: /harness-config:audit.
+- Audit CLAUDE.md and rules: /harness-memory:audit.
 
 ## Gotchas
 

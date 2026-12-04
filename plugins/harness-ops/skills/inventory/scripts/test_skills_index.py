@@ -140,9 +140,31 @@ class TestSkillsIndex(unittest.TestCase):
             (solo["name"], solo["description"], solo["source"]),
             ("solo-tool", "root skill", "cache"),
         )
-        # No name in plugin.json: the plugin directory above the version one.
         self.assertEqual(got[("bare@mkt", "bare")]["name"], "bare")
         self.assertNotIn("1.0.0", {r["skill"] for r in got.values()})
+
+    def failed_clone(self) -> str:
+        """A marketplace clone Claude Code left behind in the cache, shaped
+        like a full plugin so only its directory name tells it apart."""
+        name = "temp_git_1795155090173_7e1oxn"
+        version = self.root / "plugins" / "cache" / name / "leftover" / "1.0.0"
+        self.write(version / ".claude-plugin" / "plugin.json", {"name": "leftover"})
+        _skill(version / "skills" / "ghost", "ghost", "never installed")
+        (self.root / "plugins" / "cache" / name / ".git").mkdir()
+        return name
+
+    def test_a_failed_marketplace_clone_is_not_an_installed_plugin(self) -> None:
+        self.install("on", "go")
+        name = self.failed_clone()
+        self.assertEqual(
+            sorted(inv.scan_installed(self.root)), ["mkt"], "temp clone counted"
+        )
+        self.assertNotIn(f"leftover@{name}", {p for p, _ in self.index()})
+
+    def test_only_the_cli_temp_clone_name_is_skipped(self) -> None:
+        version = self.root / "plugins" / "cache" / "temp_git" / "kept" / "1.0.0"
+        self.write(version / ".claude-plugin" / "plugin.json", {"name": "kept"})
+        self.assertIn("temp_git", inv.scan_installed(self.root))
 
     def test_cached_copy_wins_over_checkout_copy(self) -> None:
         self.add_entry({"name": "on", "source": "./plugins/on"})
@@ -187,7 +209,6 @@ class TestSkillsIndex(unittest.TestCase):
         self.assertEqual(got[("entry-off@mkt", "a")]["state"], "disabled")
         self.assertEqual(got[("manifest-off@mkt", "b")]["state"], "disabled")
         self.assertEqual(got[("plain@mkt", "c")]["state"], "enabled")
-        # The marketplace entry's defaultEnabled overrides plugin.json's.
         self.assertEqual(got[("overridden@mkt", "d")]["state"], "enabled")
 
     def test_local_scope_overrides_user_scope(self) -> None:

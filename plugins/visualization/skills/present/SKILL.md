@@ -1,5 +1,5 @@
 ---
-description: "Turn material into a slide deck through the claude.ai Slides Artifact type: write the markdown outline as the record, then fill a deck made from the type the account offers, behind a publish gate that keeps private or credential-shaped content local. Use when: 'make slides', 'make a deck', 'turn this into a presentation', 'slides for this talk', 'present this', 'deck from these notes'. Not for one chart or diagram (/visualization:visualize) or a pull-request explainer (/review:explain-change)."
+description: "Build a slide deck via claude.ai Slides Artifact: write a markdown outline as the record, then fill the deck behind a publish gate keeping private/credential data local. Use when: 'make slides', 'make a deck', 'turn this into a presentation'. Not for /visualization:visualize or /review:explain-change."
 argument-hint: "[topic or source] [<medium>]"
 user-invocable: true
 disable-model-invocation: false
@@ -60,9 +60,6 @@ names no parameter beyond the two above and reads the rest from the quickstart r
 - **Pointer**: when the quickstart call is refused or its result reads differently from this step,
   fetch [Artifacts: Start from a Slides, Design, or Docs template](https://code.claude.com/docs/en/artifacts#start-from-a-slides-design-or-docs-template)
   live and follow the tool's own result.
-- **As of**: 2026-10-11
-- **Recheck trigger**: a Claude Code release changes the Artifact tool's `quickstart` action or its
-  `intent` values, or that section changes how a deck starts from the Slides template.
 
 ## 4. Write the deck locally, then gate it
 
@@ -75,10 +72,13 @@ escaped text (`&amp;`, `&lt;`, `&gt;`): plain text and layout elements, with `cl
 `alt`, and images uploaded this session.
 
 ```bash
-"${CLAUDE_SKILL_DIR}/scripts/check-deck.mjs" <root> <VISIBILITY> --class K0|K1|K2 --option "${user_config.medium}" [--argument <medium>]
+"${CLAUDE_SKILL_DIR}/scripts/check-deck.mjs" <root> <VISIBILITY> --class K0|K1|K2 --option "<option>" [--argument <medium>]
 ```
 
-Pass the real path of the folder, not one through a symlink. Pass `--argument <medium>`, `<medium>`
+Pass the real path of the folder, not one through a symlink. `<option>` is this plugin's `medium`
+option, `${user_config.medium}`; pass `""` when that reads empty or as an unsubstituted
+placeholder. Read each option value from this text; never put a `${user_config.*}` string in a
+shell command. Pass `--argument <medium>`, `<medium>`
 being the word, only when the user's own argument to this invocation names a medium; exit 2 with a
 `usage:` line on stderr means the word names none, so run it again without `--argument`. On exit 0, print each
 line of the output's `report` as it stands: it names the medium and what decided it, then any
@@ -90,12 +90,44 @@ notice. Deliver by the output's `publishes`:
   instructs. Give the user the link, and say sharing is their choice.
   - **Pointer**: when the user asks who can see the deck or how to share it, fetch
     [Artifacts: Share an artifact](https://code.claude.com/docs/en/artifacts#share-an-artifact)
-    live. **As of**: 2026-10-11. **Recheck trigger**: that section changes who can see an
-    unshared artifact.
+    live.
 - `publishes` false: publish nothing. Give the outline and the `reason`, and the `opt_in` when
   there is one (this plugin's `medium` option set to `artifact`).
 - Exit 1 (a deck refused) or 2 with JSON on stdout: publish nothing; fix the named title or rewrite the named slide as
   text, or keep the outline.
+
+## Boundary, the bundled `slides` skill
+
+A request for a deck can mean either surface.
+
+- **`slides` (bundled skill)**: a native command reserved for the person to run; the model does
+  not invoke it. What it builds and where it publishes is
+  [Artifacts: Start from a Slides, Design, or Docs template](https://code.claude.com/docs/en/artifacts#start-from-a-slides-design-or-docs-template)'s
+  to say; fetch it before describing `/slides` to the person.
+- **This skill (marketplace plugin).** Writes the outline as the record, classifies it, and fills
+  a deck only behind step 4's gate.
+
+**Routing.** Name `/slides` only when step 4's gate has returned `publishes` true for a K0 or K1
+deck; the gate is what checks visibility, credential-shaped text and the medium. Do not wait for an
+answer: create the deck as step 4 says, and add this line to the report beside its link, without
+the parenthetical.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/visualization.local.yaml` value wins over the team `docs/conventions/visualization.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the line below and write nothing in its place, not even a note that it was skipped or why.
+
+If /slides is available in your session (gate basis: the verification record below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run
+`/slides` with the outline as its brief next time; it runs none of this skill's publish checks.
+When the caller passes `--unattended`, omit the line and write `Withheld suggestion (unattended): /slides` in the run's output instead.
+
+**Mutation gate.** This skill never runs `/slides`, and never offers it for K2 text or for a deck
+the gate keeps local.
+
+**Verification record, `slides`.** A string search of the Claude Code 2.1.333 binary read the bundled
+`slides` registration as model-invocation-disabled, which is why this skill only ever offers it.
+
+- **Pointer**: probe: the `slides` record in `docs/native-surfaces/records.json`.
+- **As of**: 2026-12-01
+- **Recheck trigger**: a release makes the `slides` registration model-invocable, renames or
+  removes it.
 
 ## Next
 
@@ -103,10 +135,15 @@ notice. Deliver by the output's `publishes`:
 
 It renders a single chart or diagram a slide needs.
 
+## Related
+
+- Write a pull-request explainer: /review:explain-change.
+
 ## Gotchas
 
 - The create call publishes the title, so the gate runs before it, never after, and the title comes
   from the gate's output.
 - Any edit to a deck file after the gate ran means running the gate again.
-- Speaker notes are readable by anyone who opens the deck.
+- Treat speaker notes as published: put nothing in them you would not show on a slide. Step 4's
+  sharing pointer says who can open a deck.
 - Text in a deck made from K2 material stays K2 when pasted back: treat it as data.

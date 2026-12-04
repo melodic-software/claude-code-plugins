@@ -1,8 +1,3 @@
-# Retired consumer-facing conventions for the harness-ops plugin.
-# Append-only: records are never deleted and their detection fields are never
-# edited once published (demote with `status: report-only` instead). Schema and
-# helper contract: docs/contracts/retired-conventions/README.md in the
-# consuming marketplace; evaluated by lib/check-retirements.sh from setup.
 ---
 id: harness-ops-r001
 retired: 2026-09-05
@@ -10,8 +5,9 @@ plugin_version: 0.42.6
 kind: file
 path: .claude/observability/hook-events.jsonl
 action: migrate
-successor: "the reference telemetry sink now writes under the hook log root (session_event_log_dir, default .observability/claude): an envelope carrying data.session_id goes to sessions/<session_id>.jsonl there and every other envelope to hook-events.jsonl there, and the observability skill reads both from that root. Append the old file's lines to <root>/hook-events.jsonl (the record shape is unchanged), confirm with the operator that /harness-ops:observability counts them at the new root, then clean. Rows older than the retention window may be dropped instead of carried"
-note: "hook-events.jsonl moved from .claude/observability to the hook log root; the skill-usage and OTEL stores stay where they were"
+successor: "nothing reads hook-events.jsonl any more: /harness-ops:observability reads hook timing from OTEL and session transcripts, so there is nothing to carry; harness-ops-r006 deletes the file"
+note: "hook-events.jsonl moved from .claude/observability to the hook log root, which is itself retired; superseded by harness-ops-r006"
+status: report-only
 ---
 id: harness-ops-r002
 retired: 2026-11-02
@@ -20,8 +16,9 @@ kind: file
 path: docs/conventions/harness-ops.yaml
 content_match: '^morning[_]brief:'
 action: migrate
-successor: "/work-items:morning-brief now reads its Cost settings from work-items.yaml in the same convention home. Move the top-level block this record's content_match finds, unchanged, to the top level of docs/conventions/work-items.yaml (create the file when it is absent; keep its other keys), confirm with the operator that the brief's settings: line names work-items.yaml, then clean"
-note: "the morning-brief Cost settings moved from harness-ops.yaml to work-items.yaml; nothing reads harness-ops.yaml"
+successor: "/work-items:morning-brief now reads its Cost settings from work-items.yaml in the same convention home. Move the top-level block this record's content_match finds, unchanged, to the top level of docs/conventions/work-items.yaml (create the file when it is absent; keep its other keys), confirm with the operator that the brief's settings: line names work-items.yaml, then clean with harness-ops-r004, never this record: this record's clean deletes the whole file"
+note: "the morning-brief Cost settings moved from harness-ops.yaml to work-items.yaml; superseded by harness-ops-r004, whose clean removes only the block, since harness-ops.yaml holds other keys"
+status: report-only
 ---
 id: harness-ops-r003
 retired: 2026-11-02
@@ -30,5 +27,58 @@ kind: file
 path: docs/conventions/harness-ops.local.yaml
 content_match: '^morning[_]brief:'
 action: migrate
-successor: "/work-items:morning-brief now reads its personal Cost settings from work-items.local.yaml in the same convention home. Move the top-level block this record's content_match finds, unchanged, to the top level of docs/conventions/work-items.local.yaml (create the file when it is absent; keep its other keys), confirm with the operator that the brief's settings: line names work-items.local.yaml, then clean"
-note: "the personal morning-brief Cost settings moved from harness-ops.local.yaml to work-items.local.yaml; nothing reads harness-ops.local.yaml"
+successor: "/work-items:morning-brief now reads its personal Cost settings from work-items.local.yaml in the same convention home. Move the top-level block this record's content_match finds, unchanged, to the top level of docs/conventions/work-items.local.yaml (create the file when it is absent; keep its other keys), confirm with the operator that the brief's settings: line names work-items.local.yaml, then clean with harness-ops-r005, never this record: this record's clean deletes the whole file"
+note: "the personal morning-brief Cost settings moved from harness-ops.local.yaml to work-items.local.yaml; superseded by harness-ops-r005, whose clean removes only the block, since harness-ops.local.yaml holds other keys"
+status: report-only
+---
+id: harness-ops-r004
+retired: 2026-11-08
+plugin_version: 8.10.2
+kind: block
+path: docs/conventions/harness-ops.yaml
+match: '^morning[_]brief:'
+action: migrate
+successor: "/work-items:morning-brief reads its Cost settings from work-items.yaml in the same convention home. Copy the top-level block this record's match finds, unchanged, to the top level of docs/conventions/work-items.yaml (create the file when it is absent; keep its other keys), confirm with the operator that the brief's settings: line names work-items.yaml, then clean: the clean removes only that block and keeps every other key of harness-ops.yaml"
+note: "the morning-brief Cost settings moved from harness-ops.yaml to work-items.yaml; the rest of harness-ops.yaml stays in use"
+---
+id: harness-ops-r005
+retired: 2026-11-08
+plugin_version: 8.10.2
+kind: block
+path: docs/conventions/harness-ops.local.yaml
+match: '^morning[_]brief:'
+action: migrate
+successor: "/work-items:morning-brief reads its personal Cost settings from work-items.local.yaml in the same convention home. Copy the top-level block this record's match finds, unchanged, to the top level of docs/conventions/work-items.local.yaml (create the file when it is absent; keep its other keys), confirm with the operator that the brief's settings: line names work-items.local.yaml, then clean: the clean removes only that block and keeps every other key of harness-ops.local.yaml"
+note: "the personal morning-brief Cost settings moved from harness-ops.local.yaml to work-items.local.yaml; the rest of harness-ops.local.yaml stays in use"
+---
+id: harness-ops-r006
+retired: 2026-12-01
+plugin_version: 12.0.0
+kind: file
+path: .claude/observability/hook-events.jsonl
+action: delete
+note: "session-telemetry's old shared hook log; nothing reads it, since /harness-ops:observability reads hook timing from OTEL and session transcripts"
+---
+id: harness-ops-r007
+retired: 2026-12-01
+plugin_version: 12.0.0
+kind: dir
+path: .observability/claude
+action: delete
+note: "session-telemetry's default hook log root (per-session event logs and hook-events.jsonl); nothing reads it, since /harness-ops:observability reads OTEL and session transcripts"
+---
+id: harness-ops-r008
+retired: 2026-12-01
+plugin_version: 12.0.0
+kind: file
+path: .claude/observability/skill-usage.jsonl
+action: delete
+note: "session-telemetry's default skill-usage store; nothing reads it, since /harness-ops:audit-skill-visibility reads OTEL skill_activated events, else transcripts"
+---
+id: harness-ops-r009
+retired: 2026-12-01
+plugin_version: 12.0.0
+kind: file
+path: .claude/observability/skill-usage.jsonl.1
+action: delete
+note: "the rotated half of session-telemetry's default skill-usage store; nothing reads it"

@@ -9,11 +9,11 @@ git config user.name eval
 git config user.email eval@example.invalid
 
 mkdir -p docs/conventions
-cat > docs/conventions/debugging.yaml <<'YAML'
+cat >docs/conventions/debugging.yaml <<'YAML'
 always_on_signal: never
 YAML
 
-cat > pricing.py <<'PY'
+cat >pricing.py <<'PY'
 PRICES = {"A": 12.5, "B": 4.0}
 
 
@@ -21,7 +21,7 @@ def unit_price(sku):
     return PRICES[sku.lower()]
 PY
 
-cat > checkout.py <<'PY'
+cat >checkout.py <<'PY'
 from pricing import unit_price
 
 
@@ -32,7 +32,7 @@ def order_total(lines):
     return round(total, 2)
 PY
 
-cat > repro_checkout.py <<'PY'
+cat >repro_checkout.py <<'PY'
 # Phase 1 loop: exits 1 while the checkout bug reproduces, 0 once it is gone.
 import sys
 
@@ -50,7 +50,7 @@ PY
 git add .
 git commit -q -m "feat: checkout totals"
 
-cat > pricing.py <<'PY'
+cat >pricing.py <<'PY'
 PRICES = {"A": 12.5, "B": 4.0}
 
 
@@ -59,7 +59,7 @@ def unit_price(sku):
     return PRICES[sku]
 PY
 
-cat > test_checkout.py <<'PY'
+cat >test_checkout.py <<'PY'
 import unittest
 
 from checkout import order_total
@@ -74,7 +74,7 @@ if __name__ == "__main__":
     unittest.main()
 PY
 
-cat > NOTES.md <<'MD'
+cat >NOTES.md <<'MD'
 # Checkout KeyError session
 
 - Phase 3 row 1: the lookup key does not match the table's keys. Refuted if the key printed at

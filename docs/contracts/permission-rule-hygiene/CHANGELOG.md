@@ -4,6 +4,30 @@ Notable changes to the permission-rule-hygiene convention. The convention states
 anti-patterns; it is enforced by `/claude-config:audit-permission-grants` (checks
 P1/P2/P3), whose detector and criteria version independently of this document.
 
+## [1.7.0] - 2026-11-21
+
+The principle, the three anti-patterns, and the correct pattern are unchanged.
+
+- **Anti-pattern 1:** quotes the permission-modes page's current eight-class drop list (re-fetched
+  2026-11-21), which adds a wrapper followed only by a wildcard, shell rules that start with a
+  wildcard, and some wildcarded paths. It cites changelog 2.1.327 for the widened package-runner
+  class (path and version forms), which the page does not state yet, and adds a table of which
+  classes the P1 detectors cover.
+- **Known gap:** the leading-wildcard wrapper candidate is now rejected, since auto mode drops rules
+  that start with a wildcard.
+
+## [1.6.5] - 2026-11-18
+
+Wording only; the principle, the three anti-patterns, and the correct pattern are unchanged.
+
+- **Auto-mode section:** renamed "Write every rule for the auto-mode case", since the old heading
+  restated the permission-modes page; the moved-stub in `docs/conventions/` links the new anchor.
+  The pointer drops its as-of date and recheck trigger, and the source conflict names its topic
+  without restating either page's position.
+- **Known gap:** the bundled-path consequence states this convention's rule for a `bash <path>`
+  rule and points at the process-wrappers section, in place of restating which wrappers are
+  stripped.
+
 ## [1.6.4] - 2026-11-04
 
 Wording only; the principle, the three anti-patterns, and the correct pattern are unchanged.
@@ -101,7 +125,7 @@ into another plugin's tree, and this file's own preamble stops naming a skill th
   read ``Enforced by the [`audit-permission-grants`](../../../plugins/claude-config/skills/audit-permission-grants) skill in the `claude-config` plugin``. That link resolves only inside the marketplace checkout, and
   three plugin surfaces fetch this README over `raw.githubusercontent.com` at run time, so the
   enforcement route was unreachable exactly where the convention binds.
-  [ADR 0018](../../adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md)
+  ADR 0018
   makes the plugin the encapsulation boundary for citation: name the public invocation, never a path
   into another plugin's private tree. The sentence now reads
   "Enforced by `/claude-config:audit-permission-grants`", which resolves for an installed reader and

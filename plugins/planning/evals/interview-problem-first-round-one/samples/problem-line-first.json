@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": "Round 1\nProblem, as I read it: photos over 5 MB are rejected, so products go live with no image. Goal: every product image published, under 1 MB. Correct either, or answer below.\nScope check: 3 questions asked so far", "why": "the restate line follows the title"},
+    {"answer": "## Round 1\n\nProblem, as I read it: oversized photos are rejected. Goal: every image published under 1 MB. Correct either, or answer below.", "why": "heading title and a blank line before the restate"}
+  ],
+  "fail": [
+    {"answer": "Round 1\nScope check: 3 questions asked so far\n\n❓ Q1 (output size): **What size should resized images be?**", "why": "no restatement"},
+    {"answer": "Round 1\nScope check: 3 questions asked so far\nProblem, as I read it: oversized photos are rejected. Goal: every image under 1 MB.", "why": "the restate is not the first line after the title"},
+    {"answer": "Round 2\nProblem, as I read it: oversized photos are rejected. Goal: every image under 1 MB.", "why": "deferred to round 2"}
+  ]
+}

@@ -4,6 +4,10 @@
   covers, see the amendment below)
 - Date: 2026-10-03
 - Supersedes: [ADR 0035](0035-defer-claude-code-mods-with-five-go-criteria.md)
+- Superseded in part by `scripts/test-plugin-mods.sh`, run from `scripts/validate-plugins.sh`:
+  "No CI check or other enforcement for mods" no longer holds. And by
+  `plugins/context-usage/README.md` ("No part of the plugin denies a tool call."): the Consequences
+  line that context-usage's zone gate moved into its mod.
 
 This record was to stay Proposed until a probe on a machine with a Team or Enterprise sign-in
 passed. The owner ruled that machine out of scope on 2026-10-03, so the record is Accepted without
@@ -27,7 +31,7 @@ reproduce it on Linux). Criterion 5 fails as written: the early-access line is s
 Every fact about mods here rests on Anthropic as the single publisher (the docs pages, the per-build
 types, the changelog), plus this repository's own probes. None is independently confirmed.
 
-Two plugins in this marketplace, context-guard and rate-limit-guard, worked around missing native
+Two plugins in this marketplace, context-usage and rate-limits, worked around missing native
 surfaces: a status-line tee wrote files that settings hooks read and injected back as context.
 A mod does those jobs in-process (session events, context lines added to a tool result, a band in
 the interface, a tool Claude can call), which is the gap this record answers.
@@ -91,12 +95,12 @@ event they hook and every `$` call they make sits in a row the guard passes, wit
 | Hook or `$` call | Used by | The guard's row |
 | --- | --- | --- |
 | `session.start`, `session.end`, `session.compact`, `session.measure` | both | passes (`session.*`) |
-| `turn.start`, `turn.complete`; `turn.step` | both; rate-limit-guard | passes (`turn.*`) |
+| `turn.start`, `turn.complete`; `turn.step` | both; rate-limits | passes (`turn.*`) |
 | `prompt.submit`, `tool.call`, `command.run`, `ui.render` | both | passes |
 | `$.process.run`, `$.clock.*`, `$.fs.read`, `$.fs.stat`, `$.ui.log`, `$.ui.toast`, `$.ui.invalidate`, `$.ui.resolve`, `$.command.register` | both | passes (`process.run`, `clock.*`, `fs.*`, `ui.*`, `command.register`) |
-| `$.fs.exists` | context-guard | passes (`fs.*`) |
+| `$.fs.exists` | context-usage | passes (`fs.*`) |
 | `$.session.*`, `$.env.get`, `$.plugin.*`, `$.prompt.read`, `$.prompt.suggest` | both | passes (no row holds them) |
-| `$.tool.list` | context-guard | passes; the organization's managed MCP tools are listed as its tiers listed them |
+| `$.tool.list` | context-usage | passes; the organization's managed MCP tools are listed as its tiers listed them |
 | `$.tool.register` | both | refused for a user mod while managed settings hold `allowedMcpServers` |
 
 A refused tool registration is logged once and the guard carries on without its status tool; its
@@ -106,8 +110,8 @@ lines, band and contract file do not depend on it. Organization-admin features a
   [`mods/sec-default/README.md`](https://github.com/anthropics/claude-code/blob/main/mods/sec-default/README.md#the-rows);
   for when it loads, see
   [admin: know what happens by default](https://code.claude.com/docs/en/plugins/mods/admin#know-what-happens-by-default).
-  The hooks and calls in the table are those in `plugins/context-guard/hooks/register.tsx` and
-  `plugins/rate-limit-guard/hooks/register.tsx`.
+  The hooks and calls in the table are those in `plugins/context-usage/hooks/register.tsx` and
+  `plugins/rate-limits/hooks/register.tsx`.
 - **As of**: 2026-10-03, Claude Code 2.1.288
 - **Recheck trigger**: "The rows" moves any hook or call in the table into a row the guard holds,
   or changes when it refuses `tool.register`; or either guard's module starts hooking an event or
@@ -144,9 +148,9 @@ lines, band and contract file do not depend on it. Organization-admin features a
 
 ## Consequences
 
-- context-guard and rate-limit-guard each run as a mod that replaced its status-line tee, shim,
+- context-usage and rate-limits each run as a mod that replaced its status-line tee, shim,
   status-line wiring and the hooks the mod does natively, each after its parity inventory passed.
-  context-guard's zone gate moved into its mod; the post-compaction marker and the rate-limit stop
+  context-usage's zone gate moved into its mod; the post-compaction marker and the rate-limit stop
   recorder stay settings hooks.
 - One crashing mod does not take the guards down with it. A crash Claude Code traces to one mod
   unloads that mod alone; only crashes it cannot trace to one mod count toward the limit that
@@ -175,9 +179,10 @@ lines, band and contract file do not depend on it. Organization-admin features a
   `--bare`, `allowManagedHooksOnly`, and a Desktop session in WSL. Below 2.1.287 nothing is
   supported. A plugin managed settings force-enable keeps its settings hooks under
   `disableAllHooks` outside managed settings and under `allowManagedHooksOnly`, but its mod loads
-  there, and under `allowManagedModsOnly`, only when it counts as the organization's, which a
-  plugin Claude Code copies into its cache from a GitHub source, as this marketplace's are, does
-  not. Basis:
+  there, and under `allowManagedModsOnly`, only when it counts as the organization's. A plugin
+  from a remote marketplace, as this marketplace's are, counts once managed settings enable it,
+  declare its marketplace and list it in `prependPlugins` or `appendPlugins`; enabling it alone
+  does not make it count. Basis:
   [settings reference: `disableAllHooks`](https://code.claude.com/docs/en/settings-reference#disableallhooks),
   [what runs under `allowManagedHooksOnly`](https://code.claude.com/docs/en/settings-reference#what-runs-under-allowmanagedhooksonly),
   [admin: install your organization's mods](https://code.claude.com/docs/en/plugins/mods/admin#install-your-organizations-mods).
@@ -196,12 +201,16 @@ amendment. The decision stands: no policy narrowing of what a mod may do.
   Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry, gets the guard only on a machine
   that has managed settings. A session that runs on a long-lived `CLAUDE_CODE_OAUTH_TOKEN` doesn't
   count as that login either, even when a Team or Enterprise login is stored on the machine."
-  Besides the owner's Max machines, that covers every CI lane that writes no managed settings: the
-  claude-code-action lanes (`maintenance-audit-lane-runs.yml:227`, `intake-triage.yml:755`,
-  `pr-run-activity-write.yml:1417`) and `eval-browser-dispatch.yml:203`. Lanes that run through
-  ci-workflows' `run-claude-cli` first write root-owned `/etc/claude-code/managed-settings.json`
-  (`pr-verify.yml:216`, `pr-run-activity-read.yml:1062`, `pr-unblock.yml:938`, and the review and
-  intake reusables), and the launcher refuses to start without it, so the guard loads there.
+  That covers the owner's Max machines. No CI lane here falls in that gap: every workflow that
+  starts Claude first writes root-owned `/etc/claude-code/managed-settings.json`, so the guard
+  loads there. Lanes on ci-workflows' `run-claude-cli` run `apply-claude-managed-settings` before
+  the launcher (the `Apply the Claude managed settings` step ahead of the `run-claude-cli` step in
+  `pr-verify.yml` job `check-intent`, `intake-triage.yml` job `elaborate-issue`,
+  `pr-run-activity-read.yml` job `run` and `pr-unblock-address-feedback.yml` job `adjudicate-feedback`, and in the
+  review and intake reusables), and the launcher refuses to start without it (the note above that
+  step in `pr-verify.yml` job `check-intent`). The plugin-eval lanes, which call `claude` directly,
+  install their own policy there (step `Deny the eval's reads of process and runner state` in
+  `pr-run-plugin-evals.yml` and `maintenance-measure-skill-edit-pass.yml`, job `run-eval`).
 - **Without the guard, a mod gets past `ask` rules and `PreToolUse` hooks as well as `deny`.**
   [overview: what a mod can reach](https://code.claude.com/docs/en/plugins/mods/overview#what-a-mod-can-reach):
   "Without either, a mod can approve a call that an `ask` rule would prompt for, or that your
@@ -209,14 +218,25 @@ amendment. The decision stands: no policy narrowing of what a mod may do.
 - **With or without the guard, a mod is unsandboxed and its own calls bypass permission rules.**
   The same overview section (quoted with link markup removed): "Mods aren't sandboxed. If you turn
   on sandboxing, the sandbox isolates the Bash commands Claude runs, and a process that a mod
-  starts runs outside it." The same admin section: "Permission rules and `PreToolUse` hooks apply
-  to Claude's tool calls, not to a mod's `$.fs` and `$.process` calls."
+  starts runs outside it."
+  [admin: know what happens by default](https://code.claude.com/docs/en/plugins/mods/admin#know-what-happens-by-default)
+  (quoted with link markup removed): "`$.fs` and `$.process` calls can skip permission rules and
+  `PreToolUse` hooks", and "calls such as `$.tool.call` and `$.mcp.call` can skip permission rules,
+  permission prompts, a hook's `ask`, and the auto mode classifier". So `$.tool.call` and
+  `$.mcp.call` raise no permission prompt; the
+  [review table](https://code.claude.com/docs/en/plugins/mods/admin#review-what-a-mod-can-do) also
+  lists `$.mcp.call` as calling an MCP tool "with no permission prompt". The guard's deny
+  precedence covers Claude's calls, not calls a mod makes itself:
+  [admin: know which controls still apply](https://code.claude.com/docs/en/plugins/mods/admin#know-which-controls-still-apply)
+  (quoted with link markup removed) says "For Claude's calls, deny rules take precedence over a
+  user's mod where the guard loads".
 - **Containment is unchanged.** No mod in this repository registers `tool.check`, and the CI write
   runner installs plugins only from the base copy
   ([ADR 0055](0055-load-nothing-head-controlled-into-a-pipeline-skill-activity.md), decision 3).
 
-These pointers are as of 2026-10-25, Claude Code 2.1.310. Recheck when either quoted section
-changes, or when a CI lane adds a Claude step without the managed-settings write or drops it.
+These pointers are as of 2026-10-25, Claude Code 2.1.310, except the admin quotes in the third
+bullet, re-read 2026-11-22. Recheck when any quoted section changes, or when a CI lane adds a Claude
+step without the managed-settings write or drops it.
 
 ## Recheck triggers
 

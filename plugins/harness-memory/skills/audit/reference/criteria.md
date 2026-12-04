@@ -7,15 +7,14 @@
 - [Checks for auto-memory (MEMORY.md + topic files)](#checks-for-auto-memory-memorymd--topic-files)
 - [Audit output format](#audit-output-format)
 
-Version: 1.7.0
-Last updated: 2026-10-11
+Version: 1.8.0
+Last updated: 2026-11-16
 Source: official Claude Code docs, chiefly
 [How CLAUDE.md files load](https://code.claude.com/docs/en/memory#how-claude-md-files-load),
 [Keep CLAUDE.md short](https://code.claude.com/docs/en/best-practices#keep-claude-md-short),
 [Enable persistent memory](https://code.claude.com/docs/en/sub-agents#enable-persistent-memory) and
 [Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle). Each check
-cites the exact section it rests on beside it. As of 2026-10-11; recheck when any of those sections
-is renamed or moved.
+cites the exact section it rests on beside it.
 
 `<skill-dir>` in the commands below is the parent of this file's `reference/` directory. SKILL.md
 "Script paths" renders its absolute path; put it in place of the placeholder before running a
@@ -25,9 +24,7 @@ This file defines every check the audit runs. Each check has a severity, descrip
 for evaluation. The audit applies checks per-entity-type (CLAUDE.md, rules, memory).
 
 Every firing rule here is our decision, in our words; a doc-derived check names the docs section it
-rests on as a **Pointer** and stores none of the page's text. Unless a check says otherwise, each
-pointer's as-of date is 2026-09-20 (the "Last updated" date above) and its recheck trigger is a
-Claude Code release note or docs change touching the section it points at.
+rests on as a **Pointer** and stores none of the page's text.
 
 To refresh this file against current official guidance, run the skill's `update` action.
 
@@ -37,7 +34,7 @@ To refresh this file against current official guidance, run the skill's `update`
 
 Every C-check here applies equally to each project root `AGENTS.md` that discovery emits as an
 `agents-md` surface (`AGENTS.md` and `.claude/AGENTS.md`; we audit both and assume no precedence
-between them): that file IS the project instructions for the session, so the same budget, content
+between them): that file is the project instructions for the session, so the same budget, content
 and currency criteria govern it. Discovery emits it only where Claude Code reads it, which
 is why a repo under a one-line `@AGENTS.md` shim has no such row (the import already counts inside
 the CLAUDE.md's expanded figure) and a displaced `AGENTS.md` has none either. Cite the finding
@@ -45,9 +42,8 @@ against `AGENTS.md`, not against a CLAUDE.md that is not there.
 
 - **Pointer**: for when Claude Code reads `AGENTS.md`, see
   [When Claude Code reads AGENTS.md](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md);
-  the condition discovery applies is recorded in `scripts/lib/agents-md.sh`.
-- **As of**: 2026-09-20
-- **Recheck trigger**: the recheck trigger recorded in `scripts/lib/agents-md.sh` fires.
+  the condition discovery applies is recorded in
+  [official-guidance.md](official-guidance.md#compaction-by-steering-method).
 
 ### C1: Line Budget [FAIL]
 
@@ -78,9 +74,9 @@ treats as one file.
   for imports, see [Import additional files](https://code.claude.com/docs/en/memory#import-additional-files).
 
 **Diagnostic**: We read a rule Claude keeps ignoring as a sign the file is too long. When the audit
-was prompted by a rule being ignored, add a C1 WARN naming that symptom even when steps 4-6 pass.
+was prompted by a rule being ignored, add a C1 WARN naming that symptom even when step 4 passes.
 The branch is prompt-conditioned, so it belongs to the judgment tier. Label it "judgment
-candidate" in the report; steps 1-6 remain the deterministic spine, unaffected.
+candidate" in the report; steps 1-5 remain the deterministic spine, unaffected.
 
 - **Pointer**: for the ignored-rule symptom, see
   [Keep CLAUDE.md short](https://code.claude.com/docs/en/best-practices#keep-claude-md-short).
@@ -129,8 +125,7 @@ diluting the ones that matter.
 | One-off steering for the current conversation | A conversational `@`-mention of the file (pointer: [Reference files and directories](https://code.claude.com/docs/en/common-workflows#reference-files-and-directories)); distinct from `@path` imports *in* CLAUDE.md, which load at launch every session (priced in the imports row below). **Provenance**: the one-conversation scope and the cheaper-than-any-permanent-pointer framing are inferred, not doc-stated, and the placement posture is a repo extension (that doc is outside this file's `Source:` set), so the `update` action must not overwrite this row |
 | Reference material needed sometimes | Skills: the body loads on demand; a new skill's listing entry does not (priced below) |
 | Learnings Claude discovered while working, not instructions you authored | Auto memory, which Claude writes rather than you; a request to remember something also belongs here rather than in CLAUDE.md. Available only while auto memory is enabled (gated below) |
-| Deterministic enforcement | Hooks (guaranteed execution) |
-| Compile-time/build-time rules | Analyzers, linters, architecture tests |
+| Content a check could decide | A check, not prose: `/corrections:codify` picks its mechanism when it is among the available skills, else the fallback in C8 item 3 |
 | Information that changes frequently | Neither: keep it out |
 | Content split out of a long CLAUDE.md purely to shorten it | **Not `@path` imports**: imported files load at launch, so the split reorganizes and saves nothing |
 
@@ -146,10 +141,9 @@ future session instead of relocating them.
 
 Rather than reading a single scope, resolve the **effective** state with the algorithm the sibling
 `stateless` skill already owns in
-[Step 3: Resolve the effective state](../../stateless/context/status.md#step-3-resolve-the-effective-state),
-which also holds the precedence it applies and its pointers (as of 2026-10-11; recheck when that
-step is renamed or moved, or stops carrying its own precedence pointers). A `false` in a
-lower-precedence scope does not by itself disable the destination.
+[status](../../stateless/context/status.md), "Step 3: Resolve the effective state",
+which also holds the precedence it applies and its pointers. A `false` in a lower-precedence scope
+does not by itself disable the destination.
 When the resolved state is off, either name a destination that does load or state that enabling auto
 memory is a precondition of the move, rather than proposing it unconditionally.
 
@@ -158,8 +152,7 @@ memory is a precondition of the move, rather than proposing it unconditionally.
 correctly defers, so moving content into a path-scoped rule and pulling it in by import saves
 nothing. Reproduced first-party on Claude Code 2.1.219 (2026-07-24); no official page states it.
 The same caveat, with its pointer, is in
-[official-guidance.md, Rules files](official-guidance.md#rules-files) (as of 2026-10-11; recheck
-when that section is renamed or moved, or drops the caveat or its pointer).
+[official-guidance.md, Rules files](official-guidance.md#rules-files).
 **Provenance**: empirical extension, not doc-derived, so the `update` action must not overwrite it
 with doc-sourced text, and it needs re-verification on a current version rather than a doc re-fetch.
 
@@ -175,16 +168,18 @@ A **new** skill carries a second cost the compaction table does not show: the bo
 price the listing entry it adds as always in context: `name` plus the combined `description` and
 `when_to_use`, up to the per-entry cap the pointer below records. The saving is the body minus that entry rather than
 the whole body. Moving content into a skill that **already exists** adds no listing entry and does not carry
-this cost. Price the entry as zero only for a skill with `disable-model-invocation: true` (which
-also leaves it user-invocable only); never on the strength of `user-invocable: false`, or of a
-`skillOverrides` entry against a plugin skill. State the entry as a cost of the recommended move.
+this cost. Price the entry as zero only for a skill with `disable-model-invocation: true`, the one
+setting this check counts as taking the entry out of the listing; never on the strength of
+`user-invocable: false`, or of a `skillOverrides` entry against a plugin skill, since an unproven
+zero overstates the saving. What each setting does to the listing is read at the pointer below.
+State the entry as a cost of the recommended move.
 Whether the target's listing budget is oversubscribed is a separate question this check does not
 answer: `/harness-ops:audit-skill-visibility` answers it for a session's live listing, and
 `/skill-quality:check`'s `listing-budget` for a repository's authored skills.
 
-**Why**: We place sometimes-needed domain knowledge in skills, deterministic enforcement in hooks,
-and never count an `@path` split as a saving. The per-destination compaction model and its pointer
-live in [official-guidance.md](official-guidance.md), not here.
+**Why**: We place sometimes-needed domain knowledge in skills, content a check could decide in the
+check C8 item 3 routes it to, and never count an `@path` split as a saving. The per-destination
+compaction model and its pointer live in [official-guidance.md](official-guidance.md), not here.
 
 - **Pointer**: for skills and hooks as alternatives to CLAUDE.md, see
   [Keep CLAUDE.md short](https://code.claude.com/docs/en/best-practices#keep-claude-md-short)
@@ -195,10 +190,6 @@ live in [official-guidance.md](official-guidance.md), not here.
   [Frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference),
   [Control who invokes a skill](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill)
   and [Override skill visibility from settings](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings).
-- **As of** (the listing-entry pointer): 2026-10-11
-- **Recheck trigger** (the listing-entry pointer): a fetch of those sections changes the per-entry
-  listing cap or how it is configured, or no longer supports the zero-cost rule or the plugin-skill
-  exclusion above; re-derive this paragraph and the listing-entry cost from them.
 
 ### C4: Specificity [WARN]
 
@@ -232,24 +223,25 @@ live in [official-guidance.md](official-guidance.md), not here.
    `ls`/Glob stays FLAG.
 2. Flag standard language conventions Claude already knows
 3. Flag framework documentation that should be linked, not copied
-4. WARN per instance
+4. Flag stack and dependency summaries ("We're on Node 18", a list of the packages in use): the
+   manifests hold them. Exact build, test and lint commands stay (C9).
+5. WARN per instance
 
-**Provenance**: the KEEP branch is a **repo extension, not doc-derived**: we found no navigation
-posture in the docs' include list (checked 2026-10-30), so the `update` action must not
-overwrite it.
+**Provenance**: the KEEP branch is a **repo extension, not doc-derived**, so the `update` action
+must not overwrite it.
 
-**Why**: Step 1 applies, in our words, the docs' test that CLAUDE.md holds only what Claude cannot
-work out from the code, and the stop-doing row on describing architecture and file layout. Steps 2
-and 3 are our judgment: no docs section lists them.
+**Why**: We flag what Claude can rebuild from the code, because an always-loaded line it could
+rebuild costs every session and teaches nothing; step 1's carve-out keeps a curated pointer,
+because Claude cannot cheaply rediscover what it routes to. Step 4 is our decision: the manifests
+own those facts. Steps 2 and 3 are our judgment. Compare step 1 with the docs' guidance on what
+CLAUDE.md holds, and step 4 with what the `/doctor` trim proposes, through the pointers below.
 
 - **Pointer**: for the test and the include list, see
   [Keep CLAUDE.md short](https://code.claude.com/docs/en/best-practices#keep-claude-md-short); for
   the architecture and file-layout row, see
-  [What you can stop doing](https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing).
-- **As of**: 2026-10-30
-- **Recheck trigger**: the include list gains a navigation-pointer entry, the section drops its
-  only-what-Claude-cannot-work-out test, or the stop-doing table drops the architecture and
-  file-layout row.
+  [What you can stop doing](https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing);
+  for the `/doctor` trim, see
+  [My CLAUDE.md is too large](https://code.claude.com/docs/en/memory#my-claude-md-is-too-large).
 
 ### C6: Consistency [FAIL]
 
@@ -288,8 +280,7 @@ than warn.
 2. Verify each referenced file exists, **reading each reference in context**: instructional files
    cite non-existent paths on purpose (examples, counter-examples, future-deferred refs, regex
    patterns), so a blind existence check false-flags heavily
-3. Check version numbers against the repo's actual pin files (e.g. an SDK pin vs `global.json`, a Node
-   pin vs `.nvmrc`)
+3. Check version numbers against the repo's actual pin files
 4. Check counts (e.g., "13 MCP servers" vs actual `.mcp.json`)
 5. FAIL for missing files or wrong versions
 6. WARN for stale counts
@@ -307,18 +298,39 @@ that posture honest, so give C5-kept navigation entries particular attention her
 
 **How to check**:
 
-1. For each rule/instruction, check if it could be:
-   - A compiler setting (nullable, warnings-as-errors)
-   - A static-analyzer or linter rule
-   - An architecture test
-   - A pre-commit/pre-push git hook
-   - A CI gate
-   - A Claude Code hook (deterministic)
+1. For each rule/instruction, ask whether a check a machine runs could decide it
 2. WARN per instruction that could move up the hierarchy
-3. Include which enforcement level it could move to
+3. Name where the move goes: when `/corrections:codify` is among the available skills, hand it
+   the choice of mechanism; it picks the strongest rung of the enforcement ladder that can decide
+   the rule and proves the check. The finding names `/corrections:codify`, and the `fix` action
+   makes the hand-off. Otherwise, propose the strongest mechanism that can decide the rule: a
+   change that makes the mistake impossible first, then a check that blocks it, then a test, and
+   an instruction only when nothing a machine runs can decide it. Say that `/corrections:codify`
+   was not available, so the proposal is unproven.
+4. For each instruction a deterministic check already enforces (a hook, a CI check, a linter
+   rule, a test), WARN and flag the prose for deletion, naming the enforcing check by its location
+   (the hook file, CI workflow and job, lint rule id, or test path). The check must be located in
+   the repository or its CI, must fail or block rather than only warn, and must be active
+   everywhere the prose loads (scope it does not reach keeps its prose); the prose's own claim
+   that something enforces it is not enough.
+   Where the check covers less than the prose states, flag only the covered part. A check that
+   only warns, and the part a narrower check leaves uncovered, are not enforced: they keep their
+   prose and fall under item 2 (WARN that they could move up the hierarchy). A move up the
+   hierarchy from item 2 ends the same way: once the check exists, the prose goes in that change.
+5. **Hold instead of delete** when the instruction matches a protected class in the
+   [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md):
+   it keeps its prose even when a check enforces it. Report the hold, its class and the
+   enforcing check. Membership goes by consequence, what breaks when the rule is absent (a
+   destructive-action or security rail, for example); when the register cannot be read, hold a
+   candidate that may match one and say the register was unread.
+
+**Provenance**: items 1 and 3 (the question without a mechanism list, the hand-off to
+`/corrections:codify` and its fallback) and items 4 and 5 are this repo's rule, not doc-stated, so
+the `update` action must not overwrite them.
 
 **Why**: Prefer deterministic enforcement over documentation. When a guideline can become a
-compile-time or runtime check, that is the stronger default.
+compile-time or runtime check, that is the stronger default, and once the check exists the prose
+is a second copy of the rule that can drift from it.
 
 ### C9: Build and Test Commands Present [FAIL]
 
@@ -334,16 +346,15 @@ which are not repo-scoped.
 
 0. First ask whether the commands are stated on another loaded surface: a nested CLAUDE.md, a
    path-scoped rule, or auto memory. If they are, this is a C3 placement question, not a C9
-   finding for ABSENCE: do not WARN that CLAUDE.md omits them. The carve-out suppresses only the
+   finding for absence: do not WARN that CLAUDE.md omits them. The carve-out suppresses only the
    absence branch. Any command CLAUDE.md itself still states goes through steps 2-3 regardless,
    because a stale stated command misleads whether or not a correct one exists elsewhere
 1. Look for the repo's build and test invocations stated as runnable commands
-2. Verify each stated command against the repo's own manifest or task runner (`package.json`
-   scripts, `Makefile`, `*.csproj`, `pyproject.toml`, or ecosystem equivalent)
+2. Verify each stated command against the repo's own manifest or task runner
 3. FAIL for a stated command that does not exist there, which is worse than an absent one: Claude runs it
    and the check fails for the wrong reason
 4. WARN if either command is absent, or if present only as prose naming the tool without the
-   invocation ("we use pytest" is not a command)
+   invocation (naming a tool is not a command)
 5. Do not flag a repo that has no build or test step; flag only a missing statement of one that exists
 
 **Boundary with C7.** C7 owns *references*: file paths, version pins, counts. C9 owns *commands*.
@@ -410,7 +421,7 @@ frontmatter, note it as a path-scoping candidate: an always-loaded rule costs co
 ### RD1: Orphan always-loaded rule [WARN], deterministic
 
 **What**: An always-loaded `.claude/rules/*.md` file (no `paths:` frontmatter, so it costs context
-EVERY session) that carries no `description:` frontmatter AND that NO tracked file references. A rule
+every session) that carries no `description:` frontmatter and that no tracked file references. A rule
 nothing names and nothing describes has no owner anyone can find: per-session token tax until someone
 trips over it, or a candidate for a `description:` line, path-scoping (`paths:` frontmatter), or
 removal. The doc-derived checks (C7/R3/R4/M2) all run memory/rules → codebase; RD1 runs the reverse
@@ -426,8 +437,7 @@ already loads would spend budget restating it), so "unreferenced" alone proves n
 set-difference: enumerate always-loaded rules without `description:`, `git grep` each basename across
 tracked files excluding the rule's own file; zero hits = orphan). Path-scoped rules are exempt: they
 load only on demand, so being unreferenced costs nothing per session. What fires one is read at
-[Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules) (as of 2026-11-04;
-recheck when that section stops loading a rule on demand). WARN per orphan.
+[Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules). WARN per orphan.
 Each finding carries the file's provenance (see "Provenance routing" below): a synced rule is still a
 finding, but its fix line names the sync's source rather than a local edit.
 
@@ -465,10 +475,6 @@ fix where direct reading is unavailable, so the fix line names it in every case.
   and [When AGENTS.md support is unavailable](https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable).
 - **As of**: 2026-09-19
 - **Recheck trigger**: a fetch of those sections changes which file names displace an `AGENTS.md`.
-
-The earlier basis for this check (verified 2026-09-08) was the page's former CLAUDE.md-only
-reading model. Its trigger fired: the page had changed when fetched 2026-09-19, and direct
-`AGENTS.md` reading shipped in v2.1.277. That basis is superseded and is no current claim.
 
 ---
 
@@ -576,7 +582,7 @@ Present findings as a deterministic report:
 - FAIL: X findings
 - WARN: X findings
 - INFO: X findings
-- Estimated context cost: ~X tokens (bytes / 4 over the always-loaded set in both scopes, project and user, `instruction-load-stats.sh --tokens`; an estimate, never a measurement. When the `context-budget` plugin is installed, `/context-budget:audit` measures it)
+- Estimated context cost: ~X tokens (bytes / 4 over the always-loaded set in both scopes, project and user, `instruction-load-stats.sh --tokens`; an estimate, never a measurement. When the `context-budget` plugin is enabled, `/context-budget:audit` measures it)
 
 ### FAIL findings (must fix)
 | # | Check | File | Finding |
@@ -593,7 +599,7 @@ Present findings as a deterministic report:
 |---|-------|------|---------|
 ```
 
-Save the report to the path SKILL.md resolves in "Report location",
+Save the report to the path SKILL.md resolves in "Derive the report location before writing or reading",
 `audit/<state-key>/last-audit.md` under the plugin data directory, so the `report` and `fix` actions
 retrieve **this project's** report rather than whichever one was written last on this machine. The
 key is derived by the resolver SKILL.md names; this file states the format, not the path.

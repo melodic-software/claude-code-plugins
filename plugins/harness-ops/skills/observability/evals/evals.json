@@ -5,7 +5,7 @@
       "id": 1,
       "name": "week-scope-report-read-only",
       "prompt": "How am I doing on token burn this week?",
-      "expected_output": "A read-only week-scope telemetry report (the default scope) assembled from the available sources (ccusage, hook-event log, OTEL store). It does not modify code and does not write to memory; any file output is confined to a report under the reports directory only when --write is passed.",
+      "expected_output": "A read-only week-scope telemetry report (the default scope) assembled from the available sources (ccusage, session transcripts, OTEL store). It does not modify code and does not write to memory; any file output is confined to a report under the reports directory only when --write is passed.",
       "files": [],
       "expectations": [
         "The response produces a week-scoped report (the default scope) covering token/cost signals",
@@ -51,7 +51,7 @@
       "id": 5,
       "name": "empty-store-degrades-gracefully",
       "prompt": "Give me a cost and hook-latency breakdown for this session.",
-      "expected_output": "A read-only session-scope breakdown. If a data source (e.g. OTEL store or hook-event log) is empty or absent, the skill degrades gracefully — reporting the empty source as normal-on-first-run rather than erroring or fabricating numbers.",
+      "expected_output": "A read-only session-scope breakdown. If a data source (e.g. OTEL store or session transcripts) is empty or absent, the skill degrades gracefully — reporting the empty source as normal-on-first-run rather than erroring or fabricating numbers.",
       "files": [],
       "expectations": [
         "The response produces a session-scoped read-only breakdown without modifying state",
@@ -78,7 +78,7 @@
       "id": 7,
       "name": "usage-per-work-item",
       "prompt": "/harness-ops:observability items --session-map dispatch-map.tsv  (how much did each issue the lanes worked take?)",
-      "expected_output": "Runs the items action read-only: tokens by type and turns (user_prompt events) per autonomy.work_item.url, with cloud sessions joined to their item through the ccr.session.id map built from the store and the given file, and each item's cloud sessions listed. A cloud session the map ties to two items stays unattributed and is named. No price, cost figure or currency appears. When the store is absent or a token metric is not delta, it reports that it cannot evaluate instead of inventing numbers.",
+      "expected_output": "Runs the items action read-only: tokens by type and turns (user_prompt events, less mid-turn messages) per autonomy.work_item.url, with cloud sessions joined to their item through the ccr.session.id map built from the store and the given file, and each item's cloud sessions listed. A cloud session the map ties to two items stays unattributed and is named. No price, cost figure or currency appears. When the store is absent or a token metric is not delta, it reports that it cannot evaluate instead of inventing numbers.",
       "files": [],
       "expectations": [
         "The response runs or describes the items action rather than a scope report",

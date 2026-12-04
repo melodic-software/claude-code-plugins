@@ -1,0 +1,18 @@
+{
+  "id": 46988972906,
+  "name": "PR Dispatch Feedback",
+  "path": ".github/workflows/pr-dispatch-feedback.yml",
+  "event": "workflow_run",
+  "status": "completed",
+  "conclusion": "success",
+  "head_branch": "main",
+  "head_sha": "efb56c5941739fca7fe66f7302507e6d97d4835f",
+  "run_attempt": 2,
+  "created_at": "2026-12-02T22:50:31Z",
+  "run_started_at": "2026-12-02T23:21:09Z",
+  "updated_at": "2026-12-02T23:21:41Z",
+  "actor": { "login": "kyle-sexton", "id": 153232337, "type": "User" },
+  "triggering_actor": { "login": "github-actions[bot]", "id": 41898282, "type": "Bot" },
+  "repository": { "id": 1277265216, "full_name": "melodic-software/claude-code-plugins" },
+  "head_repository": { "id": 1277265216, "full_name": "melodic-software/claude-code-plugins" }
+}

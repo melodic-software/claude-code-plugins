@@ -3,7 +3,7 @@
 
     cluster-clones.py [--root <dir>] [< report.json]
 
-Reads a `code-metrics/v2` document on stdin and prints it back with the
+Reads a `code-metrics/v3` document on stdin and prints it back with the
 two-instance clone-group rows that share an identical instance merged into one
 row per clone class. jscpd (both majors) and PMD CPD report a clone as a PAIR,
 so N byte-identical copies of one fragment arrive as N-1 rows that all name
@@ -84,8 +84,6 @@ def cluster(measures: list[dict[str, Any]], root: str = "") -> list[dict[str, An
     def union(left: int, right: int) -> None:
         left, right = find(left), find(right)
         if left != right:
-            # The lower index stays the root, so a class is emitted where its
-            # first pair stood and its `values` are that first pair's.
             parent[max(left, right)] = min(left, right)
 
     seen: dict[tuple[Any, ...], int] = {}

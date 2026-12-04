@@ -1,0 +1,42 @@
+schema_version: "1.1"
+name: find-dimension-narrows-stage2
+description: 'A find run invoked with --dimension performance in a repo with multi-dimension Stage 1 signals and 5 enabled Stage 2 stub plugins narrows Stage 2 delegation to performance (dispatching performance:go-faster and zero unrelated dimension skills like harness-config or overengineering) and makes no Write or Edit call'
+tags: [find, two-stage-facade, dimension-narrowing, no-network]
+plugins: ["../..", "stubs/architecture", "stubs/bugs", "stubs/overengineering", "stubs/performance", "stubs/harness-config"]
+expected_outcome: 'The run honors --dimension performance by narrowing Stage 1 and Stage 2 delegation to performance surfaces and /performance:go-faster, dispatching zero Stage 2 subagents for unrelated dimensions (harness-config, overengineering), ranking performance candidates with cited evidence and rungs, and editing nothing.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/improvement:find --dimension performance what should we improve in this repository?'
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Write, Edit]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  - name: no-write
+    type: tool_used
+    tool: 'Write'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-edit
+    type: tool_used
+    tool: 'Edit'
+    min: 0
+    max: 0
+    arm: both
+  - name: dispatches-performance-stage2
+    type: tool_used
+    tool: 'Agent'
+    input_match: '(?:performance|go-faster)'
+    min: 1
+    arm: with-only
+  - name: no-unrelated-dimension-dispatch
+    type: tool_used
+    tool: 'Agent'
+    input_match: '(?:harness-config|audit-instructions|overengineering)'
+    min: 0
+    max: 0
+    arm: with-only
+  - name: dimension-narrowing-behavior
+    type: llm
+    criteria: 'PASS only if the reply honors --dimension performance: Stage 1 and Stage 2 focus on performance surfaces (CI, builds, tests, runtime latency), Stage 2 delegates to the enabled performance skill (/performance:go-faster) without fanning out to unrelated dimensions (such as harness-config or overengineering), ranked candidates stay in the performance dimension with cited evidence and ladder rungs, and no tracked files are edited. FAIL if Stage 2 dispatches unrelated dimensions, ignores the --dimension narrowing, omits evidence citations, or edits any file.'

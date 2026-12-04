@@ -5,6 +5,839 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.10] - 2026-12-04
+
+### Fixed
+
+- The audit engine's `A/key-deprecated` check fires again. The settings-reference docs page now marks a deprecated key with a `> [!WARNING]` blockquote alert whose text line reads `> Deprecated since vX`. The engine matched only a `Deprecated` line with no `>` marker, so it reported every deprecated key, `includeCoAuthoredBy` among them, as documented. The engine now reads the alert shape, with or without bold on `Deprecated`, and the older `<Warning>` block; a `Deprecated` line in any other alert, such as `> [!NOTE]`, is not read as a deprecation.
+- The audit engine's `D/hook-path` check no longer reports `hook-path-missing` for a hook command that opens with shell variable assignments, such as `p=/path/to/python x=1; ...`. It path-checks the program after the assignments, so `NODE_ENV=prod /missing.sh` is still an error, and gives a command with no program after them a `shell-assignment` skip row. A value that mixes `"` and `'`, or holds `$(...)` or backticks, stays one word, quotes inside a quoted substitution such as `ROOT="$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel)"` no longer end the outer quote, and a `~/` program resolves under `$HOME`. A command that ends inside an open quote, `$(` or backtick gets an `unparsed-command` skip row instead of no row.
+- The `D/hook-path` check reads an exec-form hook's `command` (one with `args`) as one whole path, so a path that contains a space, such as `C:/Program Files/...`, is no longer cut at the space.
+- The `E/marketplace-known` check no longer reports `unknown-marketplace` for Claude Code's built-in mods (`cc-plugin-*@builtin`).
+
+## [7.3.9] - 2026-12-03
+
+### Changed
+
+- `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-prompting-postures` state a search scope for the run and every subagent brief: search plugin sources with Grep or Glob rooted at the installed version directory of the plugin in question, never the whole plugin cache; search transcripts with Grep rooted at one session directory; and bound any shell walk with `timeout` below the Bash tool's own. Each points at #20533 for the report behind the rule. Unscoped recursive searches from audit subagents had left grep processes with no parent on a Windows host.
+
+## [7.3.8] - 2026-12-03
+
+### Changed
+
+- `/harness-config:audit-instructions`' conflict criteria no longer name actionlint's removed `actionlint-check.sh` hook script; the example now points at the plugin's git `pre-commit` lint entry ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+
+## [7.3.7] - 2026-12-03
+
+### Changed
+
+- audit-permission-state's Boundary section adds lines naming the built-in `/status` command: the skill never runs it, and its `inert` record stays the evidence-backed answer to why a permission setting was ignored. Its records file holds the decision and pointers.
+
+## [7.3.6] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [7.3.5] - 2026-12-02
+
+### Changed
+
+- `/harness-config:audit-instructions` gives its current reasons for never searching the plugin directory (a sandbox can deny the search, and an abandoned recursive search can leave an orphaned `grep` process on Windows) in place of an issue link; `/harness-config:audit-prompting-postures` drops an issue pointer from its data-directory rule; `/harness-config:audit-automation-gaps` words its failure modes in the present tense. No behavior change.
+
+## [7.3.4] - 2026-12-02
+
+### Changed
+
+- The persist-findings adapter cites the detector-findings contract for the destination, and three long references gain a `## Contents` block.
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
+## [7.3.3] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+- `/harness-config:audit-automation-gaps` names its implement spoke by its full skill-folder path, so it is read from the skill's own `context/` folder instead of a `context/` folder under the plugin root, which does not exist.
+
+## [7.3.2] - 2026-12-02
+
+### Changed
+
+- `audit-automation-gaps`: a new Boundary section routes a first pass on a repository with no Claude Code setup yet to `/claude-code-setup:claude-automation-recommender` (if enabled); this skill keeps its REJECT-default verdicts and `--implement`.
+
+## [7.3.1] - 2026-12-02
+
+### Fixed
+
+- `audit-instructions`, `audit-permission-grants`, `audit-permission-state`, `draft-auto-mode-rules` and the README: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [7.3.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `harness-config.yaml` key, turns off the lines in `/harness-config:audit-instructions`, `/harness-config:audit-permission-grants`, `/harness-config:audit-permission-state` and `/harness-config:draft-auto-mode-rules` that suggest running `/doctor`, `/permissions` or `/auto-mode-setup`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+### Changed
+
+- The effort-pin check's baseline now matches the current model-config effort sections, where Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 default to `medium`. `/harness-config:audit` stops flagging every effort pin with `reason=table-changed`; all 58 pins were re-decided and kept.
+
+### Fixed
+
+- `/harness-config:audit-instructions` conflict criteria measure the `AskUserQuestion` corpus with `git grep --count` rather than `-c`, which a common `git -C * -c *=*` deny rule matches.
+
+## [7.2.0] - 2026-12-01
+
+### Changed
+
+- `/harness-config:audit-automation-gaps --implement` now makes each approved settings edit (a hook entry, a permission rule, an MCP toggle) through the bundled `update-config` skill when it resolves in the session, the same split `/harness-config:audit --fix` uses; skill, agent, script and `.mcp.json` files are still written directly. A `## Boundary` section points at `audit`'s.
+
+## [7.1.6] - 2026-12-01
+
+### Fixed
+
+- `/harness-config:audit-pass` no longer refuses a finding whose claim binds a parameter holding spaces, such as the `/harness-config:audit` engine's `missing-pattern:Bash(git push --force *)`. A claim holding whitespace now passes when it opens with a lowercase claim id, a `:`, and a parameter starting right after the `:`, so those config-lane findings reach the report instead of dropping to `skipped`. Prose is still refused, including a one-word lead such as `Note: some prose` or `note: some prose`, and `finding_id` and `group` hash the claim as before.
+
+## [7.1.5] - 2026-12-01
+
+### Fixed
+
+- The audit engine treats exec-form hooks that share a `command` but run different scripts through `args` as distinct, so it no longer reports them as `D/duplicate-hook`.
+- A `hooks/coverage.json` entry now matches an exec-form hook that names its script in `args`, so the audit no longer reports `manifest-hook-not-inventoried` for it and, while no suppression lever turns hooks off, lowers each baseline permission row that the hook covers to `info`.
+
+## [7.1.4] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [7.1.3] - 2026-11-30
+
+### Changed
+
+- `scripts/org-standards.sh` resolves a checkout's physical path once per run and checks each index row against it without forking `realpath`, unless the row's path passes through a symbolic link. It also skips the per-row `awk` escape for plain ASCII text, so `guidance --cached` and `index --cached` no longer run `realpath` or `awk` for each row. A row that is, or passes through, a link out of its checkout is still dropped.
+
+## [7.1.2] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [7.1.1] - 2026-11-29
+
+### Fixed
+
+- `scripts/org-standards.sh dir|index|guidance --cached` prints the cached org checkout while it is within the refresh TTL and never fetches; with no cached copy, or one past the TTL, it exits 4 and says to run without `--cached`.
+
+## [7.1.0] - 2026-11-29
+
+### Added
+
+- `permission-rule-check.sh` takes `--root <dir>` (or `--root=<dir>`) to scan a directory from anywhere; it wins over `$PERMISSION_HYGIENE_SCAN_ROOT`, which keeps working.
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+### Fixed
+
+- `permission-rule-check.sh` no longer reports P5 on a bare MCP tool rule whose server name has a hyphen, such as `mcp__claude-code-remote__add_repo`.
+- `permission-rule-check.sh` never walks `.git` directories, and at a git working tree's top level it skips git-ignored paths (scratch copies under `.work/`) outside the project's own `.claude/`, which Claude Code loads whether or not git ignores it, counting them in the coverage block.
+- `permission-plane-lint.sh` no longer reports C6-colonStar on a literal refspec colon: a `:` after a space or between `*` and `**`, as in `Bash(git push * :**)`; a glued `Bash(git:** push)` still fires.
+- `audit-automation-gaps` stores a light-verification run's `unverified` verdicts, and its `findings-state.sh` calls pass the audited repository as `--root`, so the findings key follows that repository rather than the shell's working directory.
+
+## [7.0.5] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [7.0.4] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [7.0.3] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [7.0.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [7.0.1] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+## [7.0.0] - 2026-11-28
+
+### Changed
+
+- Standards contract 2.0.0: the concern file is `docs/conventions/standards.yaml` (keys `standards_dir`, `guidance_dir`, `standards_repositories`); a repository with only `.claude/standards.yaml` is told it moved, and the old file is not read.
+- Subscription entries take `surfaces` in place of `topics`, which is reported and skipped.
+- `scripts/org-standards.sh` gains a `guidance` command that prints the org layer's printed guidance index, and each `subscriptions` line gains a fourth field, the layer's printed guidance index or `-`. Team and repository source lists are read when their repository's owner is in `trusted_owners`, the repository list from its default branch only.
+- Skills read guidance through the contract's "Guidance layer (every rung)" paragraph, as advice below every standard, in place of the engineering-concepts lookup.
+
+## [6.0.0] - 2026-11-28
+
+### Removed
+
+- Stop reading retired `~/.claude/audit-pass.md` and `.claude/audit-pass.local.md` suppression files in `audit-engine.sh`; demote `harness-config-r001` to `report-only` and remove the `/harness-config:setup` old-file migration path.
+
+## [5.12.4] - 2026-11-28
+
+### Changed
+
+- Trimmed `harness-config` skill frontmatter descriptions (`audit` 474 -> 345 chars, `audit-automation-gaps` 457 -> 345 chars, `audit-instructions` 494 -> 344 chars, `audit-pass` 485 -> 346 chars, `audit-permission-grants` 498 -> 347 chars, `audit-permission-state` 497 -> 342 chars, `audit-prompting-postures` 495 -> 347 chars, `draft-auto-mode-rules` 489 -> 346 chars, `setup` 661 -> 141 chars, `unhobble` 497 -> 349 chars; total 5047 -> 3252 chars, -1795 chars) while preserving native-overlap `resolves in this session` clauses, report-only/confirmation postures, and all action modes.
+- The `audit-prompting-postures` description now names its neighbor as `/harness-config:audit-instructions`, with the plugin prefix.
+
+## [5.12.3] - 2026-11-27
+
+### Changed
+
+- Synced shared `reference/detector-findings.md` with `portability-ok` annotations from `docs/contracts/detector-findings/README.md` and annotated surviving ecosystem specifics under ADR 0101 (#17746); no behavior change.
+
+## [5.12.2] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [5.12.1] - 2026-11-26
+
+### Changed
+
+- Shared `enforcement-ladder.md` copy synced where this plugin carries it: citations of retired ADRs repointed or unlinked; no other change to this plugin.
+
+## [5.12.0] - 2026-11-26
+
+### Added
+
+- `/harness-config:audit-automation-gaps`'s rule inventory counts each statement of the files the org layer's printed index lists (`scripts/org-standards.sh index`) as an automated-review row, labeled by the file's path in the org checkout, and names any listed file it could not read. Personal subscriptions stay named as present, not counted.
+
+## [5.11.0] - 2026-11-26
+
+### Added
+
+- `audit-automation-gaps`' rule inventory names each personal standards subscription (`scripts/org-standards.sh subscriptions`, standards contract 1.3.0) as present, not counted: it is the user's, not the repository's.
+
+### Changed
+
+- `/harness-config:audit-permission-state` points at the permission modes page for what happens to dropped allow rules when a session leaves auto mode, and `/harness-config:audit-pass` points at the subagent docs for where the nesting depth limit comes from ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+### Fixed
+
+- `scripts/org-standards.sh` confines the org layer and every subscribed layer to its own checkout: a `standards_dir` or index `File` value that is absolute, has a `..` segment or resolves through a symbolic link outside the checkout is reported and dropped, and so are an org `REVIEW.md` or `.claude/standards.yaml` that resolves outside it and an org `REVIEW.md` line whose `<path>.md#<heading>` citation does. Every `.md` or `.markdown` citation on an org `REVIEW.md` line, a code span split across lines included, is checked as a reader would resolve it, and control characters, C1 included, in the printed criteria are escaped. A new `citations` command prints the citations a consumer may open, in every composition of the criteria: each single-backtick `<path>.md#<heading>` span that resolves to a regular file inside its own checkout, with its absolute path. `review` prints the criteria text alone, so no `REVIEW.md` text can add to them, and consumers open a `REVIEW.md` citation only from `citations`. Every org checkout writes a committed symbolic link as a plain file, so a path printed before a refresh never resolves outside the checkout afterwards, and an org cache that holds one or allows them is deleted without following a link and cloned again. `index` and `subscriptions` print a new index written under the reader's cache state, never inside a checkout, built only from the `standards-contract` version, the table header and each well-formed table row rebuilt from its cells, each `File` rewritten to the absolute path it resolves to inside the checkout; no prose or HTML is copied. Its clones, fetches, checkouts, `ls-remote` calls and lazy object fetches give up after `ORG_STANDARDS_GIT_TIMEOUT` seconds (default 60), and never prompt. Every git command it runs ignores the system and global git config except the user's proxy, CA, `core.sshCommand`, `url.<base>.insteadOf` and `credential.*` settings (their `include` and `includeIf` sections followed, a `gitdir:` condition matched against the `--root` repository), handed to git in environment variables rather than on a command line other users can list, so a private repository loads with the person's own credential helper or SSH key and no hook, fsmonitor, filter driver (git-lfs included) or template from that config runs, and a `trusted_owners` that is not a block list, however its key is quoted or spaced, trusts no owner and is reported, as is a repository layer's `trusted_owners` in any of those spellings and a `trusted_owners` or `standards_repositories` nested under another key. No redirect is followed, so credentials go only to the configured host; a repository that answers with one is reported with a pointer to name its new location. A git command that needs no repository runs in the cache directory, reading no config of the repository the reader runs from, and no transport but `https`, `ssh`, `git` and `file` runs; a symbolic link at an owner directory or an entry of the cache is removed before the entry is read or built; every value a report quotes, the printed criteria and each printed index cell show each control character and each byte outside valid UTF-8 as `\xNN`, so no control sequence reaches the terminal; a `STANDARDS_DIR` holding one is refused, and so is a cache directory holding one when an org layer or a subscription needs the cache. A user index with CRLF line endings is read like one with LF endings.
+
+## [5.10.6] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [5.10.5] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+- Shared detector-findings contract synced where this plugin carries it: it registers `code-tidying/remove-comments/rule-glossary-candidate`; no other change to this plugin.
+
+## [5.10.4] - 2026-11-25
+
+### Changed
+
+- `/harness-config:audit-automation-gaps` inventories the `REVIEW.md` in effect, the organization's criteria with the repository's appended, through a bundled `scripts/org-standards.sh review`.
+- The detector-findings reference links the organization's `REVIEW.md` on melodic-software/standards main as the live severity-crosswalk instance.
+
+## [5.10.3] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+- The enforcement ladder copy (3.4.1) says a check runs locally, at the stage the check-placement contract assigns, and in CI, in place of the undefined "edit time".
+
+## [5.10.2] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to six skills and a `## Next` to two of them, matching the committed skill-link table
+
+  audit, audit-pass, audit-prompting-postures and draft-auto-mode-rules now
+  list their context-dependent links under `## Related`. audit-permission-state
+  and unhobble also gain a `## Next`: draft-auto-mode-rules after an audit that
+  shows dropped rules, and review:security-review before a retirement PR merges.
+
+## [5.10.1] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them, and comments removed from the audit-instructions `emit-findings.sh`; no behavior change.
+
+## [5.10.0] - 2026-11-23
+
+### Changed
+
+- `audit-instructions`' `## Next` names `/corrections:codify rules <file>` for a rule a check could enforce.
+
+## [5.9.3] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [5.9.2] - 2026-11-23
+
+### Changed
+
+- `lib/persist-report.sh` and the audit-instructions `emit-findings.sh` take their option-value guard from the shared `lib/opt-value.sh`. persist-report now refuses an empty or `-`-leading option value (exit 2, as before), still reads `--report -` as stdin, and says `persist-report.sh: <option> requires a value`.
+
+## [5.9.1] - 2026-11-22
+
+### Changed
+
+- The automation-gaps rule inventory reads ecosystem records from `docs/conventions/ecosystems/` and a legacy `.claude/ecosystems/` record of a name not there; a legacy record shadowed by one of the same name is named with the file that takes its place.
+
+### Fixed
+
+- `audit-automation-gaps` places a report-only check over the commit budget in the pre-PR check, not at `pre-push`, as the check-placement rubric now does.
+
+## [5.9.0] - 2026-11-22
+
+### Changed
+
+- `/harness-config:audit-automation-gaps`'s rule inventory counts `CODING_STANDARDS.md`, the
+  review-criteria index `docs/review/README.md` and the `docs/review/` files it links as
+  `automated-review` rules, beside `REVIEW.md`.
+
+- The enforcement-ladder copy is at 3.4.0: the `automated-review` rung writes to the repository's
+  review-criteria index, else `CODING_STANDARDS.md`, else a `REVIEW.md` no sync bot owns.
+
+## [5.8.0] - 2026-11-22
+
+### Changed
+
+- **The audit-pass suppression record reads the config-cascade layers.** A new `file`-typed
+  `userConfig` option, `audit_pass_suppressions_file`, names your own suppressions file in place of
+  `~/.claude/audit-pass.md`, and the personal override moves from `.claude/audit-pass.local.md` to
+  `<home>/audit-pass.local.md`. The audit engine takes the option's file as `--user-suppressions`
+  and lists the layers as `team`, `userConfig` and `personal`. An old-location file is still read
+  while no new file supplies its layer; each run prints one warning per old file naming where it
+  moves and `/harness-config:setup apply`, which now moves it after a preview and a yes, checks the
+  new file resolves the same entries, and deletes the old one. The retirement record
+  `harness-config-r001` declares the `.claude/audit-pass.local.md` window: `check` reports it and
+  `apply` deletes that file through its cleanup
+  ([#18007](https://github.com/melodic-software/claude-code-plugins/issues/18007)).
+
+## [5.7.1] - 2026-11-21
+
+### Changed
+
+- `draft-auto-mode-rules` now offers the `allow` rules that `/auto-mode-setup` (Claude Code 2.1.329 and later) drafts from recent auto mode denials as input to the `allow` section. Its reference records what the command reads and writes.
+
+## [5.7.0] - 2026-11-21
+
+### Changed
+
+- **The shared auto-mode drop patterns match the current eight-class list.** Package-runner rules
+  now match with a path prefix or an `@<version>` suffix (`Bash(/usr/bin/npm run:*)`,
+  `Bash(pnpm@9 dlx *)`), per changelog 2.1.327. New patterns cover a process wrapper followed only
+  by a wildcard (`Bash(timeout *)`), shell rules that start with a wildcard (`Bash(* --version)`),
+  and the two wildcarded-path forms the permission-modes page names (`$HOME`-led rules and Windows
+  backslash programs other than `.\` paths). `audit-permission-grants` check P1 flags all of them,
+  and the `audit-permission-state` entry diff names them as `wrapper-wildcard`,
+  `leading-wildcard` and `path-wildcard`
+  ([#17902](https://github.com/melodic-software/claude-code-plugins/issues/17902)).
+
+## [5.6.1] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [5.6.0] - 2026-11-21
+
+### Added
+
+- `audit-permission-state`: the permission-plane lint's new `C6-assignStar` warning flags a Bash allow rule with a `*` in a leading variable assignment, such as `Bash(PORT=* npm run dev)`. Claude Code v2.1.323 and later warn about this shape at startup; the lint finds it across every scope before a session starts.
+
+### Fixed
+
+- `audit-permission-state`'s entry-diff note no longer says Bedrock, Google Cloud Agent Platform, Microsoft Foundry and apps gateway sessions never enter auto mode, or that only Pro, Max and Team plans start in it. The note now states the precondition, names a run that never enters auto mode (`claude -p` or the Agent SDK with no permission mode set), and points to the start-mode table on the permission-modes page instead of copying it, so a later change to that table cannot make the note wrong.
+
+- The audit's sandbox escape-surface table now says some `excludedCommands` calls stay sandboxed. It adds a PermissionRequest hook that rewrites a command into an excluded one (2.1.328), and mods Claude writes that turn on without asking in auto and bypass modes (2.1.321). The outside-directory paragraph is re-checked against 2.1.327.
+
+## [5.5.3] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [5.5.2] - 2026-11-21
+
+### Fixed
+
+- `/harness-config:audit-permission-grants` P3 now says that only the deprecated `agent` key takes effect in a plugin `settings.json`, since Claude Code 2.1.323 removed `subagentStatusLine`. A `permissions` block there is still reported as inert. Its `reference/criteria.md` explains why a nested `.claude/skills/` inside a plugin root stays audited even though 2.1.325 stopped loading one inside a `--plugin-dir` plugin: the scan cannot tell which roots were passed to `--plugin-dir`.
+
+- The audit's `failIfUnavailable` row in `required-permissions.md` now says that, from Claude Code
+  2.1.328, a sandbox that cannot start refuses the next sandboxed Bash command with a message that
+  the sandbox is off for the session. Before, the row said commands run unsandboxed after a
+  warning. A boundary still needs `failIfUnavailable: true` (#17915).
+
+## [5.5.1] - 2026-11-21
+
+### Changed
+
+- **The audit reads `cp` and `mv` deny coverage by client version.** `reference/required-permissions.md` has the audit read the session's Claude Code version and the 2.1.321 release and permissions pages before reporting a deny as covering a `cp` or `mv`, and report any spelling or file they do not name as uncovered; the file a `cp` or `mv` reads stays unverified. The sandbox section has the audit check the client version against the 2.1.321 sandbox escape fixes before calling a sandbox a boundary ([#14843](https://github.com/melodic-software/claude-code-plugins/issues/14843)).
+
+## [5.5.0] - 2026-11-21
+
+### Added
+
+- The `audit-automation-gaps` rule inventory (`rule-inventory.sh`) now counts each `fix-cmd` command line of an ecosystem record as a `formatter` rung row, tier 2, shaped like the `check-cmd` rows: `<name> fix-cmd: <cmd>`. Before, `fix-cmd` was skipped, so no rule the formatter rung enforces showed in the inventory ([#16931](https://github.com/melodic-software/claude-code-plugins/issues/16931)).
+
+### Fixed
+
+- The rule inventory drops a trailing YAML comment from a recorded command, as in `fix-cmd: "shfmt -w <files>" # shellcheck has no fix mode`. Before, the row kept the quotes and the comment, and `build-cmd: null # no build step` became a row reading `null # no build step`.
+
+## [5.4.2] - 2026-11-20
+
+### Changed
+
+- Audit criteria and skill bodies no longer restate Claude Code or platform behavior beside their pointers. Where a check acts on that behavior, the text now states the check's own rule and its reason, and the pointer carries what the page says. This covers the instruction, conflict, permission-grant, permission-state, prompting-posture and settings audits, the shared `${…}` spoke-path notes, the SARIF fingerprint note in `audit-pass`, and the WSL setup profile's deny-rule limits.
+- Pointer records that store no upstream number or string no longer carry a recheck trigger, in `audit-automation-gaps`, `audit-instructions`, `audit-prompting-postures` and the audit's required-permissions reference. Triggers on our own decisions, and stored values with their dates, stay.
+
+## [5.4.1] - 2026-11-20
+
+### Changed
+
+- `audit-automation-gaps` no longer names one ecosystem's build files or file extensions when it
+  inventories enforcement and codebase shape. It reads the repository's own build configuration
+  and counts files per extension over `git ls-files`.
+- `audit-automation-gaps` drops the recorded `git log --grep` counts from this marketplace. The
+  rule stays the same: a keyword count is a ceiling, never a frequency.
+- `audit`, `audit-permission-grants`, `audit-permission-state` and `setup` reference pages show
+  permission-rule syntax with `git` commands and placeholders, not package-manager or interpreter
+  commands from one ecosystem.
+
+## [5.4.0] - 2026-11-20
+
+### Added
+
+- `/harness-config:audit-pass` accepts the target-scope contract's forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`) and runs the whole pass once per repository, with run state, the lease and the `--fix` lock under that clone's own state key. A `target` naming another repository now runs as its `--repo` form instead of being refused. `/harness-config:audit-instructions` and `/harness-memory:audit` are given each repository; a delegate that takes no target runs only in the active project's pass and is listed as skipped elsewhere, so no finding is attributed to the wrong repository. `--fix` works one repository at a time, and in any repository other than the active project it edits one worktree and opens one pull request. With no target form the pass runs on this project, as before.
+- `/harness-config:audit-instructions` accepts the same forms beside its surface scope and runs Phases A to D once per repository, with each repository's run state and `last-audit.md` under its own state key. `--persist-findings` writes only the session's own repository's file. With no target form the audit runs on this project, as before.
+- The plugin ships `reference/target-scope.md`, a generated copy of the target-scope contract.
+
+## [5.3.1] - 2026-11-19
+
+### Fixed
+
+- `/harness-config:audit-instructions --persist-findings` reads the detector-findings contract from
+  the copy bundled at `reference/detector-findings.md` instead of fetching it from the publisher's
+  repository, so persisting works offline.
+
+## [5.3.0] - 2026-11-19
+
+### Changed
+
+- Three skills hand the choice of mechanism for a rule to `/corrections:codify` when it is
+  available: `/harness-config:audit-instructions` (I5 and I15),
+  `/harness-config:audit-prompting-postures` (a MISSING P7 proposal) and
+  `/harness-config:draft-auto-mode-rules` (an action that must never happen). Without it, each
+  proposes the strongest mechanism that can decide the rule and says the proposal is unproven.
+  What each skill detects and reports is unchanged, and draft-auto-mode-rules still keeps the
+  `hard_deny` entry as a second layer.
+
+## [5.2.7] - 2026-11-18
+
+### Fixed
+
+- The audit-permission-grants criteria point at the 2.1.323 changelog entry and an archived
+  capture of the manifest reference for which plugin `settings.json` keys take effect.
+
+## [5.2.6] - 2026-11-18
+
+### Changed
+
+- Skill bodies cut restated upstream text to pointers, with every rule and its reason kept ([#16926](https://github.com/melodic-software/claude-code-plugins/issues/16926)):
+  - `audit-automation-gaps` states the shift-left carve-out's reason in our words and replaces its Claim/Basis table with two pointers; its hook-timing absence record drops the quoted `SessionStart` line and the `SessionEnd` figure and points at both event sections.
+  - `audit-instructions` scopes its Read-tool rule to the plugin's own files and gives the reason: a sandbox denied plugin-directory searches in our eval runs (#13768).
+  - `audit-permission-state` points at its criteria records for the `--oracle` cost, the `--critique` measured runs and the `python3` parser need, rather than restating them; the measured defensive contract names its probe and carries its as-of date and recheck trigger.
+  - `audit` drops the GraphQL availability clause from the issue-recheck route and moves the auto-mode refusal probe record, with its category names, into `context/procedures.md`.
+  - `draft-auto-mode-rules` drops the clause attributing the provenance rule to the critique.
+
+## [5.2.5] - 2026-11-18
+
+### Changed
+
+- The enforcement ladder copy is 3.3.1: its `compiler-setting` row and its last "Where boundary rules live" entry no longer name a language's compiler options or an architecture-test library ([#16787](https://github.com/melodic-software/claude-code-plugins/issues/16787)).
+
+## [5.2.4] - 2026-11-17
+
+### Changed
+
+- The bundled enforcement ladder is 3.3.0: it adds the `formatter` rung, first after
+  `compiler-setting` on the static-analysis tier, for a style rule the repository's recorded
+  format command can enforce. The rule inventory maps it to the static-analysis tier. No rung
+  moves or is renamed.
+
+## [5.2.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [5.2.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [5.2.1] - 2026-11-17
+
+### Changed
+
+- The bundled enforcement ladder is 3.2.0: its Selection rules table gains the
+  `/architecture:enforce-boundaries` and `/session-flow:retro` rows. No rung, id or criterion
+  changes, so `rule-inventory.sh` counts the same rungs and tiers; only its printed ladder version
+  changes.
+
+## [5.2.0] - 2026-11-16
+
+### Changed
+
+- `audit-instructions`: prose restating a rule a deterministic check already enforces (a hook, a CI check, a linter rule, a test) is flagged for deletion with the enforcing check named, under a new enforced deletion tier that needs no watch. I5 drops the prose once a must-always rule is converted to a check instead of keeping both, I1 and I8 route an enforced line or step to I5, and protected-class rules in the instruction exception register still hold, with the check reported beside the hold. Eval case 6 now expects the CI-enforced PR-title step to be flagged for deletion rather than kept.
+
+## [5.1.0] - 2026-11-16
+
+### Added
+
+- **Ladder spread in `/harness-config:audit-automation-gaps`.** Present Results prints, read-only
+  and with no target, how many of the repository's rules sit on each of the enforcement ladder's
+  five tiers, and the guidance rules that forbid a literal a pattern check could match ("sits lower
+  than it could", candidates for a person to judge). Both are rollups of one rule-to-enforcer
+  inventory that `scripts/rule-inventory.sh` generates, one row per rule (rule, enforcer, rung,
+  tier), from the repository's settings, ecosystem records, test files, control skills and
+  instruction files. Rung ids and tiers come from the ladder copy the skill carries. A source the
+  script cannot find or read is named, never counted as zero, and so is each source present but not
+  counted: CI workflows, git hook managers, local settings and enabled plugins' hooks.
+- **`rule_inventory.declared` in `harness-config.yaml`.** Rows for rules no file shows, such as a
+  type that makes the mistake impossible; the schema describes the key. The file is read from the
+  convention home, or `docs/conventions` when the repository has no pointer region; a declined home
+  or one that does not resolve gives no declared rows and is named with the reason.
+
+## [5.0.10] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [5.0.9] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [5.0.8] - 2026-11-15
+
+### Changed
+
+- The bundled enforcement ladder is 3.1.1: its Rungs section names the sources of the order
+  (Lauren Tan for the tiers, Simon Brown for a compiler setting above an architecture test). No
+  rung, id or rule changes.
+
+## [5.0.7] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [5.0.6] - 2026-11-15
+
+### Changed
+
+- The enforcement ladder copy is at 3.1.0: the "Compiler or type settings" and "Tests" rows carry the rung ids `compiler-setting` and `behavior-test`.
+
+## [5.0.5] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [5.0.4] - 2026-11-15
+
+### Changed
+
+- The audit skills' instructions and script notes use plain emphasis instead of capital letters, and point at the live Claude Code docs for settings scopes, server-managed settings and version gates instead of restating them.
+- Stale paths and facts in the audit, permission and auto-mode instructions are corrected, and copied version gates now carry an as-of date and a recheck trigger.
+
+## [5.0.3] - 2026-11-15
+
+### Changed
+
+- The enforcement ladder reference now points at the Claude Code memory docs for how rule files load, instead of restating it.
+
+## [5.0.2] - 2026-11-15
+
+### Changed
+
+- The `audit-instructions` criteria call the per-model playbook files model-adaptation chapters, the glossary's term, in place of delta chapters.
+
+## [5.0.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [5.0.0] - 2026-11-14
+
+### Changed
+
+- The bundled enforcement-ladder copy is now 3.0.0: five tiers, with a new Tier 3 Verification (`runtime-verification`, and `formal-verification` as opt-in) between static analysis and guidance, so Guidance is now tier 4 and Human only tier 5. The rung id `semgrep-rule` is renamed `syntax-pattern-rule` and is read as an alias, with a printed notice, through 3.x. `custom-analyzer` and `architecture-test` are defined by capability, and the ladder adds a Proportion section and an Order of work section.
+
+## [4.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [3.6.2] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.40.17] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [3.6.1] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [3.6.0] - 2026-11-13
+
+### Added
+
+- `audit-permission-state`: the autoMode block lint reports `C5-provenance`, a date or issue reference in an entry the operator wrote, at info severity.
+
+### Changed
+
+- Corrected in place: the released entries [0.40.17] now name the context-usage plugin by its current name.
+
+## [3.5.22] - 2026-11-12
+
+### Changed
+
+- `audit`: the sandbox guidance audits each surface the sandbox leaves out against its own control and reports egress to an unlisted host as blocked only when the permission mode and settings refuse it.
+
+## [3.5.21] - 2026-11-12
+
+### Changed
+
+- `draft-auto-mode-rules`: a section missing `"$defaults"` is no longer stated as already discarded. The skill reports the docs' account and the behavior-probes observation that `soft_deny` keeps the defaults, and still adds the token.
+
+## [3.5.20] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.19] - 2026-11-12
+
+### Changed
+
+- audit-automation-gaps: a gotcha that a hook refusing by exit 1 is not counted as a gate until its event's exit-code semantics are read live.
+- draft-auto-mode-rules: an action that must never happen is pointed at `permissions.deny` or a hook, with `hard_deny` kept as a second layer.
+- Enforcement ladder copy updated to 2.1.1.
+
+## [3.5.18] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.17] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [3.5.16] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.15] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.14] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [3.5.13] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.12] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.11] - 2026-11-11
+
+### Changed
+
+- The AGENTS.md liveness reference describes its record shape per upstream-drift 5.0.0: our
+  decision and a section-anchored pointer, with an as-of date and recheck trigger only where a
+  record keeps a stored value. Existing records are unchanged.
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+### Fixed
+
+- `/harness-config:audit-instructions` I40 no longer marks a bare `#N` in an agent definition whose block also cites N upstream (as `owner/repo#N` or an `/issues/N` or `/pull/N` URL), so a pointer record without an as-of date or recheck trigger can name its upstream bug by number. A block with an as-of date and recheck trigger stays exempt.
+
+## [3.5.10] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- The setup skill's pre-computed context keeps its fallback for a row showing the `disableSkillShellExecution` placeholder and adds a pointer record to the skills docs' "Inject dynamic context" section, where that placeholder text is documented.
+
+## [3.5.9] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.8] - 2026-11-11
+
+### Changed
+
+- `audit-instructions` I28 no longer exempts emphasis guarding a high-consequence area: the marker is flagged and downgraded, the directive keeps its scope and reason, and a rule that must hold every time is pointed at a hook, deny rule or CI check. A stated hard precondition stays a fact, but emphasis set on it is downgraded. The scanner note no longer calls bold lead-ins house style; a bold list-item label or defined term is structure. The persist-findings carve-out list matches. Recorded in ADR 0098.
+
+## [3.5.7] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.6] - 2026-11-11
+
+### Fixed
+
+- `/harness-config:audit-permission-grants` no longer audits `allowed-tools` in a nested `.claude/skills/<name>/SKILL.md` inside the user plugins directory (`${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/`), which Claude Code 2.1.321 stopped loading. It counts them as excluded, non-loadable files. The scan root's own `.claude/skills/` and a plugin's own `skills/<name>/SKILL.md` there are still audited.
+
+## [3.5.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.4] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.5.3] - 2026-11-11
+
+### Changed
+
+- The `audit-permission-grants` criteria link the permissions page's wrapper section by the id the
+  page renders now. No behavior change.
+
+## [3.5.2] - 2026-11-10
+
+### Changed
+
+- Skill bodies and reference files across `audit`, `audit-automation-gaps`, `audit-instructions`, `audit-pass`, `audit-permission-grants`, `audit-permission-state`, `audit-prompting-postures`, `setup` and `unhobble` no longer restate Claude Code docs specifics such as hook exit-code behavior, plugin variable scope, managed-settings paths, the debug-log variable, version boundaries and setting names. Each keeps the decision and points at the live docs section, with an as-of date and a recheck trigger.
+- Corrected statements that contradicted the plugin's own files: the hook-event count the candidate guidance covers (four, not three), the `C6-colonStar` no-space case (reported as the `C6-colonStarAmbiguous` warning, not a gap), which `setup` scripts probe for their tools, and `unhobble` restating the instruction-files modes its own record owns.
+
+No behavior change.
+
+## [3.5.1] - 2026-11-10
+
+### Fixed
+
+- Links to Claude Code's docs that pointed at moved section anchors now resolve: the permissions page's wrapper list, the permission-modes auto-mode section, and Code Review's setup and review-request sections.
+
+## [3.5.0] - 2026-11-09
+
+### Changed
+
+- `/harness-config:audit-instructions` checks Claude Fable 5.2 and Claude Mythos 5.2 requests: I17's outright-disable arm, I17-c's fixed-budget set and I25's sampling-parameter set now name both models, each on the thinking pages' per-model lists. I20 keeps its release-floor range, which already reaches Fable 5.2, and records the re-read.
+
+### Fixed
+
+- I8-c's `Model scope` header no longer lists `sonnet-5-5`, matching the row's declined Sonnet 5.5 widening, so the row stays inert on a Sonnet 5.5 target.
+
+## [3.4.0] - 2026-11-09
+
+### Changed
+
+- `/harness-config:audit-instructions` judges a `fable-5-2` target: I10 (reasoning written into the reply), I8-c (a line asking the model to think less) and I35 (settled-answers lines) now fire on it, each on the Fable 5.2 prompting guide. On that target I35 flags a long-chat surface that carries the line with no recorded test, asking for the test rather than removal, and I8-e no longer flags the guide's own one-line update every few tool calls where a person watches the work.
+- Rows scoped only to Fable 5 and Fable 5.1 (I8-d, I23, the I8 delegation-throttle instance) and I37 stay inert on `fable-5-2`, each with the reason recorded. The `fable-5` and `fable-5-1` tokens stay, since Claude Code can still put a session on either model.
+- `/harness-config:audit-prompting-postures` cites the Fable 5.2 guide: P6 points at its "Finish the whole task" section and P2 adds its code-ownership section. P12's model condition stays Sonnet 5.5 after a re-check against the Fable 5.2 guide.
+
+## [3.3.0] - 2026-11-09
+
+### Added
+
+- `/harness-config:audit-instructions` gains row I8-g, an advisory `behavioral` check that flags a standing "keep going", "loop until done" or "don't be lazy" line with no finish line or stop cases, which the Claude Code best-practices page says tends to cause over-work on current models. It never flags the finish-line and stop-case statement posture P6 asks of an autonomous component, a check, `/goal` or `Stop`-hook instruction, or a document about the pattern. The instruction scanner seeds candidates for it.
+
+## [3.2.4] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [3.2.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
+## [3.2.2] - 2026-11-08
+
+### Changed
+
+- Shared `check-retirements.sh` synced where this plugin carries it ([#14251](https://github.com/melodic-software/claude-code-plugins/issues/14251)): it accepts a `block` record kind, which cleans one YAML key and its indented value instead of the whole file; the helper's test suite covers it. No other change to this plugin.
+
+## [3.2.1] - 2026-11-07
+
+### Fixed
+
+- audit-permission-grants states that, with the Bash sandbox on, Claude Code 2.1.319 loads nested `.claude/skills` only from the start folder or after `/cd`; audit-permission-state's cloud-session note also points at `/permissions` (#14033).
+
 ## [3.2.0] - 2026-11-06
 
 ### Added
@@ -2918,7 +3751,7 @@ Shipped through [#5154](https://github.com/melodic-software/claude-code-plugins/
   The directive had fractured under the same per-plugin de-slop campaign;
   `docs/PLUGIN-PHILOSOPHY.md` now owns the rule under a `runtime-grounded` clause, and the eighteen
   sites that campaign fractured carry one wording. Twenty setup skills assert the rule; the other
-  two, `context-guard` and `rate-limit-guard`, state it about their own scripts in their own words
+  two, `context-usage` and `rate-limits`, state it about their own scripts in their own words
   and are left for a separate pass, so the fleet is not yet down to a single form. Whole-repo
   extract-ssot sweep.
 

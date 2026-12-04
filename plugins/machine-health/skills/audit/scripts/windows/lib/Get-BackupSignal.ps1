@@ -23,7 +23,6 @@ ids; null when not read).
 
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
-# Source ids, named once; checks read rows by these.
 $script:BackupSourceId = [pscustomobject]@{
     SystemImage   = 'system-image'
     RestorePoints = 'restore-points'
@@ -32,7 +31,6 @@ $script:BackupSourceId = [pscustomobject]@{
     OneDriveKfm   = 'onedrive-kfm'
 }
 
-# Where each signal is read; the check's commands list is built from these.
 $script:BackupSignalSource = [pscustomobject]@{
     BackupChannel      = 'Microsoft-Windows-Backup'
     BackupEventIds     = @(4, 5, 7, 8, 9, 14)
@@ -128,8 +126,6 @@ function Get-SystemImageSignal {
     $lastSuccess = $newestSuccess ? (Get-BackupEventTime -Record $newestSuccess) : $null
     $lastResult = $events.Count -gt 0 ? $events[0].Id : $null
     $wbadminNote = "wbadmin exit $exitCode, $count version id(s)"
-    # wbadmin lists every backup still on disk, so its versions outweigh failed runs in the
-    # retained channel: an older success may have aged out of the log.
     if ($succeeded -or $versions) {
         return New-BackupSource -Source $id -State 'present' -Signal ($succeeded ? 'backup-event' : 'wbadmin-count') `
             -LastSuccess $lastSuccess -LastResultEvent $lastResult -Count $count `
@@ -186,7 +182,6 @@ function Get-RestorePointSignal {
     } catch {
         return New-BackupSource -Source $id -State 'unknown' -Signal 'cim' -Basis 'restore point read failed'
     }
-    # A text value (an error string some hosts return as data) is not a restore point.
     if (@($read | Where-Object { $_ -is [string] }).Count -gt 0) {
         return New-BackupSource -Source $id -State 'unknown' -Signal 'cim' `
             -Basis 'restore point read returned text, not restore points'
@@ -210,8 +205,9 @@ function Get-FileHistorySignal {
         return New-BackupSource -Source $id -State 'unknown' -Signal 'config-folder' `
             -Basis 'File History configuration folder unreadable'
     }
-    return New-BackupSource -Source $id -State ($configs.Count -gt 0 ? 'present' : 'absent') `
-        -Signal 'config-folder' -Basis ($configs.Count -gt 0 ? 'File History configured' : 'no File History configuration')
+    $configured = $configs.Count -gt 0
+    return New-BackupSource -Source $id -State ($configured ? 'present' : 'absent') `
+        -Signal 'config-folder' -Basis ($configured ? 'File History configured' : 'no File History configuration')
 }
 
 function Get-WindowsBackupSignal {

@@ -1,21 +1,4 @@
 #!/usr/bin/env bash
-# Runs the `Write the rate-limit-aware read helper` step body of
-# .github/workflows/pr-require-checks.yml's ci-status, then calls the gh_read
-# function it writes, under bash -e, against stub `gh`, `sleep` and `date`.
-#
-# gh_read runs `gh api` through the api-budget wrapper, whose rate guard stops
-# a pool until its reset on a rate-limited response: retry-after seconds, else
-# x-ratelimit-reset while remaining is 0, else a guess: the documented minute
-# for a secondary limit, an hour for any other. gh_read is the read's only
-# retry layer, 3 sends at most: it waits once, one second past a reset a header
-# gave, and reads again; a guessed stop gets no wait, so it fails the read at
-# once. Nothing is sent while the pool is stopped, a probe included. A wait
-# that would end past the deadline the step sets (the job's timeout less a
-# margin, from when the step runs) fails the read at once naming the reset.
-# A 4xx that is no rate limit fails at once. Any other failure (a 5xx, a
-# network error, no HTTP status) is read again after a full-jitter wait, at
-# most 5 s and then 10 s, unless that wait would end past the deadline. A
-# third send that is rate limited, with a reset a header gave, names it.
 # test-scope: .github/workflows/pr-require-checks.yml
 # shellcheck disable=SC2016 # the step snippets are literal
 set -uo pipefail
@@ -30,7 +13,6 @@ WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
-# Children that call mktemp land inside the trapped root.
 export TMPDIR="$TMP_ROOT"
 
 if ! ci_gh_read::install "$WORKFLOW" "$TMP_ROOT" budget; then
@@ -44,7 +26,7 @@ timeout="$(sed -nE 's/^    timeout-minutes: ([0-9]+)$/\1/p' <<<"$job")"
 job_seconds="$(sed -nE 's/^      GH_READ_JOB_SECONDS: ([0-9]+)$/\1/p' <<<"$job")"
 margin="$(sed -nE 's/^      GH_READ_MARGIN_SECONDS: ([0-9]+)$/\1/p' <<<"$job")"
 if [[ -n "$timeout" && "$job_seconds" == $((timeout * 60)) ]]; then
-  ok "GH_READ_JOB_SECONDS ($job_seconds) is ci-status's timeout-minutes ($timeout) in seconds"
+  ok "GH_READ_JOB_SECONDS ($job_seconds) matches ci-status's timeout-minutes ($timeout)"
 else
   fail "GH_READ_JOB_SECONDS '$job_seconds' is not ci-status's timeout-minutes '$timeout' in seconds"
 fi
@@ -60,10 +42,10 @@ if [[ "$got" -ge $((want - 5)) && "$got" -le "$want" ]]; then
 else
   fail "the step set the deadline '$got', want about '$want'"
 fi
-if [[ "$job" != *"rate-limit-wait-seconds:"* ]]; then
-  ok "the pinned composites keep their own rate-limit-wait-seconds default"
+if [[ "$(grep -c 'rate-limit-wait-seconds:' <<<"$job")" == 0 && "$(grep -c 'pr-require-checks/report-ci-status@' <<<"$job")" == 1 ]]; then
+  ok "ci-status runs report-ci-status once and leaves its two inner waits at their 60 s defaults, the 120 s its timeout holds"
 else
-  fail "ci-status passes rate-limit-wait-seconds to a composite, which the unchanged timeout does not hold"
+  fail "ci-status passes a rate-limit-wait-seconds the composite does not take, or does not call report-ci-status exactly once"
 fi
 first="$(grep -m1 '^      - name: ' <<<"$job")"
 if [[ "$first" == "      - name: Write the rate-limit-aware read helper" ]]; then
@@ -71,7 +53,6 @@ if [[ "$first" == "      - name: Write the rate-limit-aware read helper" ]]; the
 else
   fail "ci-status's first step is '$first', not the helper"
 fi
-# Every step that reads through gh_read or pr_read sources it first.
 while IFS= read -r name; do
   body="$(awk -v name="      - name: $name" '$0 == name { on = 1; next } on && /^      - / { exit } on { print }' <<<"$job")"
   if [[ "$body" == *$'        run: |\n          . "$RUNNER_TEMP/gh-read.sh"\n'* ]]; then
@@ -80,8 +61,6 @@ while IFS= read -r name; do
     fail "'$name' calls gh_read without sourcing it first"
   fi
 done < <(awk '/^      - name: / { name = substr($0, 15) } /(gh|pr)_read [-"]/ && name != "Write the rate-limit-aware read helper" { print name }' <<<"$job" | sort -u)
-# Every other `gh api` in the job is a write, or marked gh-read-exempt on the
-# line above, so a new fail-closed read cannot skip the wait unnoticed.
 stray="$(awk '/^      - name: / { helper = ($0 == "      - name: Write the rate-limit-aware read helper") }
   !helper && /gh api / && $0 !~ /^ *#/ && $0 !~ /gh api -X (POST|DELETE|PATCH|PUT) / && prev !~ /# gh-read-exempt: / { print }
   { prev = $0 }' <<<"$job")"
@@ -91,18 +70,6 @@ else
   fail "ci-status reads through plain gh api without a gh-read-exempt mark: $stray"
 fi
 
-# The gh stub logs its arguments and answers each call with the next line of
-# STUB_SCRIPT, as gh does with and without -i (the api-budget wrapper adds -i
-# to every call it can):
-#   ok <body>                       200 with 4000 of 5000 left
-#   limit <remaining> <reset> <retry-after or -> <message>
-#                                   403 with those headers and that message;
-#                                   graphql's resource on a graphql call
-#   last <reset> <body>             200 that spends the last request
-#   fail <status> <message>         that status, no rate-limit headers
-#   net                             no response: a network error, no status
-# Without -i only the body, or the error text on stderr, is printed. sleep
-# logs its seconds, and date +%s answers STUB_NOW plus the seconds slept.
 mkdir -p "$TMP_ROOT/bin"
 cat >"$TMP_ROOT/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -129,6 +96,11 @@ limit)
   printf 'gh: %s (HTTP 403)\n' "$rest" >&2
   exit 1
   ;;
+held)
+  [[ -z $include ]] || printf 'HTTP/2.0 %s X\r\nX-Ratelimit-Limit: 5000\r\nX-Ratelimit-Remaining: 4000\r\nRetry-After: %s\r\n\r\n{}\n' "$a" "$b"
+  printf 'gh: Service Unavailable (HTTP %s)\n' "$a" >&2
+  exit 1
+  ;;
 fail)
   [[ -z $include ]] || printf 'HTTP/2.0 %s X\r\n\r\n{"message":"%s"}\n' "$a" "$b${c:+ $c}${rest:+ $rest}"
   printf 'gh: %s (HTTP %s)\n' "$b${c:+ $c}${rest:+ $rest}" "$a" >&2
@@ -136,6 +108,11 @@ fail)
   ;;
 net)
   printf 'error connecting to api.github.com\n' >&2
+  exit 1
+  ;;
+nm)
+  [[ -z $include ]] || printf 'HTTP/2.0 304 Not Modified\r\nEtag: "e1"\r\nX-Ratelimit-Limit: 5000\r\nX-Ratelimit-Remaining: 4000\r\nX-Ratelimit-Resource: core\r\n\r\n'
+  echo 'gh: HTTP 304' >&2
   exit 1
   ;;
 *) echo "unscripted call $n" >&2; exit 1 ;;
@@ -154,8 +131,6 @@ chmod +x "$TMP_ROOT/bin/gh" "$TMP_ROOT/bin/sleep" "$TMP_ROOT/bin/date"
 NOW=1792800000
 LIMITED="limit 0 $((NOW + 30)) - API rate limit exceeded for installation."
 
-# run <commands>: sources gh-read.sh, then runs <commands>, in one bash -e
-# step. The stops and deadline stay from earlier runs until fresh.
 run() {
   : >"$TMP_ROOT/log"
   : >"$TMP_ROOT/sleeps"
@@ -165,7 +140,6 @@ run() {
   sleeps=$(paste -sd' ' "$TMP_ROOT/sleeps")
 }
 fresh() { ci_gh_read::reset "$TMP_ROOT" $((NOW + 600)); }
-# check <label> <want-rc> <want-calls> <want-sleeps> [want-out] [refuse-out]
 check() {
   if [[ "$rc" -ne "$2" ]]; then
     fail "$1: expected rc=$2 got rc=$rc out='$out'"
@@ -189,6 +163,15 @@ if [[ "$(cat "$TMP_ROOT/log")" == "api -i repos/o/r/pulls/1" ]]; then
   ok "gh_read passes its arguments to gh api through the wrapper and sends no probe"
 else
   fail "gh_read called '$(cat "$TMP_ROOT/log")'"
+fi
+
+fresh
+STUB_SCRIPT='nm' run 'gh_read -i -H "If-None-Match: W/\"e1\"" repos/o/r/actions/runs/1 >/dev/null || echo "rc=$?"'
+check "a 304 is sent once with no wait and returns 3" 0 1 "" "rc=3"
+if grep -q '^304 ' "$TMP_ROOT/api-budget/github-token" 2>/dev/null; then
+  ok "the api-budget wrapper records the 304 as a not-modified answer"
+else
+  fail "no 304 reading in the api-budget record: '$(cat "$TMP_ROOT/api-budget/github-token" 2>&1)'"
 fi
 
 fresh
@@ -239,10 +222,6 @@ check "a paginated read whose headers are unseen fails at once on a primary limi
 STUB_NOW=$((NOW + 120)) STUB_SCRIPT='ok never' run 'gh_read repos/o/r/pulls --paginate || echo "rc=$?"'
 check "two minutes later that pool is still stopped and nothing is sent" 0 0 "" "rc=1"
 
-
-# gh_read holds gh's stderr in a file until gh returns, and a stop the rate
-# guard cannot record ends the step first: the errors still reach its log.
-# Root writes past a read-only directory, so the case skips there.
 if [[ $(id -u) == 0 ]]; then
   ok "skipped as root: an unrecorded stop needs a directory root cannot write past"
 else
@@ -292,29 +271,34 @@ STUB_NOW=$((NOW + 560)) STUB_SCRIPT='limit 4999 0 61 You have exceeded a seconda
   run 'gh_read repos/o/r/pulls/2 || echo "rc=$?"'
 check "a later step's wait that would end past the deadline is not taken" 0 1 "" "past the 2026-10-24T00:10:00Z ci-status can wait to"
 
-# jitter <label> <want-rc> <want-calls> <ceiling>... [-- want-out]: as check,
-# but each logged sleep must be a whole number of seconds no greater than its
-# ceiling, one sleep per ceiling, since the waits are random.
 jitter() {
   local label="$1" want_rc="$2" want_calls="$3" want_out='' i s
   shift 3
   local -a ceilings=() got=()
-  while [[ $# -gt 0 && "$1" != -- ]]; do ceilings+=("$1"); shift; done
+  while [[ $# -gt 0 && "$1" != -- ]]; do
+    ceilings+=("$1")
+    shift
+  done
   [[ "${1:-}" != -- ]] || want_out="$2"
   read -ra got <<<"$sleeps"
   if [[ "$rc" -ne "$want_rc" ]]; then
-    fail "$label: expected rc=$want_rc got rc=$rc out='$out'"; return
+    fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
+    return
   elif [[ "$calls" -ne "$want_calls" ]]; then
-    fail "$label: expected $want_calls call(s) got $calls: '$(cat "$TMP_ROOT/log")'"; return
+    fail "$label: expected $want_calls call(s) got $calls: '$(cat "$TMP_ROOT/log")'"
+    return
   elif [[ "${#got[@]}" -ne "${#ceilings[@]}" ]]; then
-    fail "$label: expected ${#ceilings[@]} sleep(s) got '$sleeps'"; return
+    fail "$label: expected ${#ceilings[@]} sleep(s) got '$sleeps'"
+    return
   elif [[ -n "$want_out" && "$out" != *"$want_out"* ]]; then
-    fail "$label: output lacks '$want_out': '$out'"; return
+    fail "$label: output lacks '$want_out': '$out'"
+    return
   fi
   for i in "${!ceilings[@]}"; do
     s="${got[$i]}"
     if ! [[ "$s" =~ ^[0-9]+$ ]] || [[ "${ceilings[$i]}" != - && "$s" -gt "${ceilings[$i]}" ]]; then
-      fail "$label: sleep $((i + 1)) was '$s', not 0 to ${ceilings[$i]} s"; return
+      fail "$label: sleep $((i + 1)) was '$s', not 0 to ${ceilings[$i]} s"
+      return
     fi
   done
   ok "$label"
@@ -354,8 +338,6 @@ STUB_SCRIPT='fail 502 Bad Gateway
 ok second' run 'x=$(gh_read repos/o/r/pulls/1); echo "got $x"'
 jitter "a read that fails once succeeds on its second send" 0 2 5 -- "got second"
 
-# Full jitter: the first wait is drawn from 0 to 5 s, so repeated reads do
-# not all wait the same time, as a fixed backoff would.
 firsts=()
 for _ in $(seq 30); do
   fresh
@@ -426,15 +408,35 @@ else
   fail "a guessed stop at the third send named a reset: '$out'"
 fi
 
+fresh
+STUB_SCRIPT='held 503 30
+ok after' run 'x=$(gh_read repos/o/r/pulls/1); echo "got $x"'
+check "a server error hold inside the deadline is waited out under its own wording" 0 2 "31" \
+  "::notice title=GitHub server error::'gh api repos/o/r/pulls/1' is held by GitHub's Retry-After on HTTP 503; waiting 31s for it to pass, then reading again." "rate limit"
+
+fresh
+STUB_SCRIPT='held 502 3000' run 'gh_read repos/o/r/pulls/1 || echo "rc=$?"'
+check "a server error hold past the deadline fails the read at once under its own wording" 0 1 "" \
+  "::error title=GitHub server error::GitHub answered HTTP 502 with a Retry-After, which holds 'gh api repos/o/r/pulls/1' until 2026-10-24T00:50:00Z, past the 2026-10-24T00:10:00Z ci-status can wait to inside its timeout; a re-run after 2026-10-24T00:50:00Z is needed." "rate limit"
+
+fresh
+STUB_SCRIPT='fail 502 Bad Gateway
+fail 502 Bad Gateway
+held 504 30
+ok never' run 'gh_read repos/o/r/pulls/1 || echo "rc=$?"'
+jitter "a third send that is a server error hold names it and its time" 0 3 5 10 -- \
+  "::error title=GitHub server error::GitHub answered HTTP 504 with a Retry-After, which holds 'gh api repos/o/r/pulls/1' until 2026-10-24T00:0"
+if [[ "$out" == *", and this read has made its 3 sends; a re-run after 2026-10-24T00:0"* && "$out" != *"rate limit"* ]]; then
+  ok "a third send's server error hold asks for a re-run after it, naming no rate limit"
+else
+  fail "a third send's server error hold was worded '$out'"
+fi
+
 ci_gh_read::reset "$TMP_ROOT" $((NOW - 1))
 STUB_SCRIPT='fail 502 Bad Gateway
 ok never' run 'gh_read repos/o/r/pulls/1 || echo "rc=$?"'
 check "a jittered wait that would end past the deadline is not taken" 0 1 "" "rc=1" "::error::"
 
-# pr_read: one read per job of the same args. A later step's pr_read answers
-# the kept body with no call; other args read again; a failed read keeps
-# nothing, so the next pr_read reads again; pr_read_put keeps an answer read
-# another way; pr_read_forget drops them all.
 fresh
 STUB_SCRIPT='ok {"number":1}' run 'pr_read repos/o/r/pulls/1'
 check "pr_read reads once" 0 1 "" '{"number":1}'

@@ -28,7 +28,7 @@ missed-blocking findings from rung-C3 merges and human merges.
 
 ## Trusted seam (required)
 
-Promotion evidence MUST be resolved through a **trusted seam**: an agent-unwritable bootstrap
+Promotion evidence must be resolved through a **trusted seam**: an agent-unwritable bootstrap
 outside the target repository's blast radius, the same class of surface the autonomy setup skill
 names for security-binding resolution
 (`/autonomy:setup`, "Agent-unwritable bootstrap for security resolution"). Evidence read from repo-local, agent-writable, or otherwise forgeable
@@ -52,8 +52,10 @@ effective-unpromoted** and autonomous merge stays off regardless of tracked rung
 Operators keep `--merge human-only` on launch lines; lifting it is the owner's call.
 The resolver passes `--credential-roots` to the checker when the operator sets
 `promotion_evidence_credential_roots`; unset, a binding whose L2 proof rests on a filesystem
-credential probe fails closed even with a compliant bootstrap. Remaining work is tracked in [#4588](https://github.com/melodic-software/claude-code-plugins/issues/4588). The unattended
-merge gate (`/source-control:babysit-prs`, `--unattended`) needs the effective rung's cells from
+credential probe fails closed even with a compliant bootstrap. [#4588](https://github.com/melodic-software/claude-code-plugins/issues/4588)
+tracked the seam's phases and closed as superseded on 2026-10-17: in the marketplace repository,
+the CI `pr-merge` lane merges lane PRs without this seam, and reviving a babysit-loop merge lane
+there takes a fresh issue. The unattended merge gate (`/source-control:babysit-prs`, `--unattended`) needs the effective rung's cells from
 the table above, read by rung and never by work class, and also refuses any option value or
 settings file the lane can write, so on a single-user
 host user-scope settings never qualify there; only managed settings and surfaces owned by someone
@@ -61,12 +63,9 @@ other than the lane identity can.
 What an operator supplies for the seam is in
 [`promotion-evidence-bootstrap.md`](promotion-evidence-bootstrap.md), and the lane-start preflight
 in [`cycle-shape.md`](cycle-shape.md) step 0 reports each missing or non-compliant surface by
-option name. The implementation checklist and phased plan are in
-[`promotion-evidence-implementation-plan.md`](promotion-evidence-implementation-plan.md).
-Whether the
-repository's evidence predicates
-([`loop-lane-prompts.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/prompts/loops/loop-lane-prompts.md)
-merge-lane copy-blocks) are met is not settled here; the fail-closed table below applies this
+option name. Whether the repository's evidence predicates
+([`loop-lane-prompts.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/prompts/loops/loop-lane-prompts.md),
+`prompts/loops/merge-lane.md` copy-block) are met is not settled here; the fail-closed table below applies this
 paragraph.
 
 ## Deletion
@@ -77,7 +76,6 @@ Inside its `--since` to `--through` window the publisher fails closed instead of
   created in the window, every event and branch, must carry consecutive `run_number` values, a
   re-run included; a gap refuses. Pointer: `run_number` under
   [github context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context).
-  As of 2026-10-15. Recheck trigger: that entry changes how numbers are assigned or kept on re-run.
 - `issue-deleted:` or `issue-missing:`: a number missing from the issue listing between two items
   created in the window is read on its own. Read as deleted, it refuses with `issue-deleted:`;
   read as anything but this repository's issue or pull, `issue-missing:`. A discussion holding the
@@ -85,8 +83,8 @@ Inside its `--since` to `--through` window the publisher fails closed instead of
   Pointers: status codes under
   [Get an issue](https://docs.github.com/en/rest/issues/issues#get-an-issue--status-codes) and
   [Converting an issue to a discussion](https://docs.github.com/en/discussions/managing-discussions-for-your-community/moderating-discussions#converting-an-issue-to-a-discussion);
-  probe: `gh api repos/cli/cli/issues/14698` against a discussion number, 2026-10-15. Recheck trigger: either section changes, or a live run refuses on a
-  number that holds a discussion.
+  probe: `gh api repos/cli/cli/issues/14698` against a discussion number, 2026-10-15. Recheck
+  trigger: either section changes, or a live run refuses on a number that holds a discussion.
 - Every `babysit-merge-demotion` record `github-actions[bot]` or a `--lane-login` opened, open or
   closed, whose body or any revision carries the marker or whose edit history is not whole, is a
   gate-failure on every cell at its creation and at each repeat-failure comment one of those
@@ -96,7 +94,7 @@ Inside its `--since` to `--through` window the publisher fails closed instead of
 Residuals: a run or issue removed while it is the newest in the window leaves no gap until a later
 one is created, and a deleted run that is the oldest of its workflow in the window leaves none at
 all; a red scheduled or canary run still counts through the demotion record
-`post-merge-demotion-alert.yml` files when it completes. A red full run whose range that workflow
+`post-merge-file-demotion-issues.yml` files when it completes. A red full run whose range that workflow
 proves holds no merge the agent identity enqueued gets a post-merge-failure record instead
 (`<!-- post-merge-failure sha=<S> signal=<name> -->`), which is not a `babysit-merge-demotion`
 record and so is no gate-failure here. A number in the window that reads as
@@ -105,15 +103,14 @@ window. An identity that can write issues can delete a repeat-failure comment; t
 covers a per-merge full run pr-merge dispatches with its own `GITHUB_TOKEN`; its deletion shows as
 a `run_number` gap, or as the 6-hour dispatch-deadline failure when it was the only lane dispatch.
 Pointer:
-[Triggering a workflow from a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).
-As of 2026-10-15. Recheck trigger: that section changes which tokens start new runs. The admin
+[Triggering a workflow from a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow). The admin
 operator account (and any agent on its token) can still delete runs and issues, edit the
 workflows, or disable the alert; that now fails closed rather than passing silently, but nothing
 stops it. Closing it needs a reader of run-deletion events in the organization audit log, which
 this organization cannot read through the API today. Pointer:
 [Using the audit log API](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization#using-the-audit-log-api).
-As of 2026-10-15. Recheck trigger: the organization changes plan or that section changes which
-plans have the audit-log API.
+Recheck trigger: the organization changes plan or that section changes which plans have the
+audit-log API.
 
 ## Fail-closed rules
 
@@ -131,12 +128,12 @@ rung is known and before any PR enters the merge-eligible set.
 
 Report the resolution source, each cell's bound→effective pair, and any fail-closed reason in the
 cycle-start config report. Never treat a demotion as a standing rung lower; it is telemetry-driven
-exclusion for the affected class only.
+exclusion at the rungs that need the demoted cell only.
 
 ## Partition interaction
 
 Promotion resolution is a **gate on top of** the existing rung partition, not a substitute for it.
-A PR still requires a close-linked work item, label-enforced class, C5 hold and diff-class check, do-not-merge veto,
+A PR still requires a close-linked work item, the C5 hold and diff check, the do-not-merge label,
 human blocking feedback withholdings, and every other step-3 rule. Effective-unpromoted
-`C2-auto-merge` makes a C2-mechanical PR ineligible exactly as if the rung were too low; it routes
-to the `safe` per-PR pass, never a merge-capable invocation.
+`C2-auto-merge` makes every PR ineligible at each rung that needs that cell, exactly as if the rung
+were too low; such a PR routes to the `safe` per-PR pass, never a merge-capable invocation.

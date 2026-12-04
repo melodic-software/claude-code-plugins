@@ -6,33 +6,34 @@
 <work>/learnings.md       the run log                 <frames>/fNNNN.png    a render.py frame folder
 roto.js reads the same d/ layout through its ?dir= parameter; capture.mjs names the frames and drawings it writes.
 """
+
 from pathlib import Path
 
 
 def name(k):
     """A drawing's file stem: d000."""
-    return f'd{k:03d}'
+    return f"d{k:03d}"
 
 
 def drawing(folder, k):
     """Drawing k's image in any folder of drawings (src, rep, heat, ab, crops)."""
-    return Path(folder) / f'{name(k)}.png'
+    return Path(folder) / f"{name(k)}.png"
 
 
 def src(work):
-    return Path(work) / 'src'
+    return Path(work) / "src"
 
 
 def traces_dir(work):
-    return Path(work) / 'd'
+    return Path(work) / "d"
 
 
 def index(work):
-    return traces_dir(work) / 'index.json'
+    return traces_dir(work) / "index.json"
 
 
 def trace(work, k):
-    return traces_dir(work) / f'{name(k)}.json'
+    return traces_dir(work) / f"{name(k)}.json"
 
 
 def numbered(paths):
@@ -43,7 +44,7 @@ def numbered(paths):
 
 def traces(work):
     """Every trace file, in drawing order (index.json excluded)."""
-    return numbered(traces_dir(work).glob('d[0-9]*.json'))
+    return numbered(traces_dir(work).glob("d[0-9]*.json"))
 
 
 def source(work, k):
@@ -51,21 +52,21 @@ def source(work, k):
 
 
 def out(work, tag):
-    return Path(work) / 'out' / tag
+    return Path(work) / "out" / tag
 
 
 def rep(work, tag):
-    return out(work, tag) / 'rep'
+    return out(work, tag) / "rep"
 
 
 def overrides(work):
-    return Path(work) / 'overrides.json'
+    return Path(work) / "overrides.json"
 
 
 def learnings(work):
-    return Path(work) / 'learnings.md'
+    return Path(work) / "learnings.md"
 
 
 def frames(folder):
     """A frame folder's fNNNN.png files in frame order."""
-    return numbered(Path(folder).glob('f[0-9]*.png'))
+    return numbered(Path(folder).glob("f[0-9]*.png"))

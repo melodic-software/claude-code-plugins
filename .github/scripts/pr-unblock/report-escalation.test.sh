@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
-# Tests for report-escalation.sh with stub gh and git on PATH. The stub gh
-# serves issue and comment JSON in the shape of the GitHub REST API (issue
-# .labels[].name, comment .body and .user.type) and records every call.
 # shellcheck disable=SC2016  # backticks and $STUB are literal text here
 set -euo pipefail
-# On a runner the script would wrap its gh calls and record into the job's
-# RUNNER_TEMP; the stubs here answer the unwrapped calls.
 unset RUNNER_TEMP
-# A case that needs this run's jobs sets its own run id; on a runner the
-# inherited one would send status mode reading them.
-unset GITHUB_RUN_ID
+unset GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/report-escalation.sh"
@@ -121,7 +114,7 @@ case "$method $endpoint" in
   id=${endpoint#repos/o/r/check-runs/}
   cat "$STUB/annotations-${id%%/*}.json"
   ;;
-"GET repos/o/r/commits/"*"/check-runs?check_name=pr-unblock%20%2F%20address-feedback&per_page=100")
+"GET repos/o/r/commits/"*"/check-runs?check_name=pr-unblock-address-feedback%20%2F%20address-feedback&per_page=100")
   cat "$STUB/rounds.json" 2>/dev/null || echo '{"check_runs":[]}'
   ;;
 *) echo "stub gh: unexpected $method $endpoint" >&2; exit 1 ;;
@@ -131,7 +124,6 @@ printf '#!/usr/bin/env bash\necho git >>"$STUB/calls"\nexit 1\n' >"$TMP/bin/git"
 printf '#!/usr/bin/env bash\necho "sleep $1" >>"$STUB/sleeps"\n' >"$TMP/bin/sleep"
 chmod +x "$TMP/bin/gh" "$TMP/bin/git" "$TMP/bin/sleep"
 
-# setup <labels-json-array> <comments-json-array> [tracker-json|none]
 setup() {
   STUB="$(mktemp -d "$TMP/case.XXXXXX")"
   mkdir -p "$STUB/ws/.base/docs/conventions"
@@ -145,8 +137,6 @@ setup() {
     printf 'tracker: %s\n' "$3" >"$STUB/ws/.base/docs/conventions/work-items.yaml"
   fi
 }
-# run <reason> [head-sha]: runs from the workspace root, as the runner does.
-# MODE, when set, is the script's argument; TARGET_URL passes through.
 run() {
   set +e
   (cd "$STUB/ws" && env PATH="$TMP/bin:$PATH" STUB="$STUB" GH_TOKEN=t \
@@ -156,9 +146,17 @@ run() {
   set -e
 }
 writes() { grep -cE '^(POST|PATCH)' "$STUB/requests" || true; }
-# comment <body> <login> <type> [id]
+first_body() { sed '/^=====$/q' "$STUB/bodies" | grep -v '^=====$'; }
+visible() { first_body | sed '/^<details>$/,$d' | grep -v '^<!-- .* -->$'; }
+collapsed() { first_body | sed -n '/^<details>$/,/^<\/details>$/p'; }
+within_limits() {
+  local lines chars
+  lines=$(visible | wc -l)
+  chars=$(visible | wc -c)
+  if ((lines <= 15 && chars <= 1500)); then echo yes; else echo "no: $lines lines, $chars characters"; fi
+}
+why_of() { jq -r --arg r "$1" '.[$r].why' "$ROUTES"; }
 comment() { printf '[{"id":%s,"body":%s,"user":{"login":"%s","type":"%s"}}]' "${4:-1}" "$(jq -Rs . <<<"$1")" "$2" "$3"; }
-# bot_marker <head> [reason]: the lanes App's escalation comment for that head and reason.
 bot_marker() { comment "$MARKER"$'\n'"<!-- pr-unblock resume-key=$1 -->"$'\nbody\n\n- Reason: `'"${2:-feedback-question-design}"'`' 'melodic-automation-lanes[bot]' Bot; }
 activity_of() {
   case $1 in
@@ -166,6 +164,7 @@ activity_of() {
     dependency-*) echo review-dependency ;;
     ci-fix-*) echo fix-ci ;;
     shared-copy-*) echo sync-shared-copies ;;
+    test-scope-*) echo fix-test-scope ;;
     *) echo resolve-conflicts ;;
   esac
 }
@@ -175,48 +174,33 @@ context_of() {
   if [[ $activity == resolve-conflicts ]]; then echo pr-unblock/conflict; else echo "pr-unblock/$activity"; fi
 }
 
-# The routes: a person only for the owner's three reasons (an intent or
-# design question, a CRITICAL security risk or a billing risk, a person's own
-# thread or hold) and a severity the lane cannot read. feedback-uncertain and
-# feedback-disputed are the findings no adjudicator judges: CRITICAL, a
-# security-review finding rated CRITICAL or unrated, one of no known
-# lane, or a person's own thread. feedback-round-cap is a person's hold or a
-# thread only a person decides. dependency-fix-refused is a commit of untrusted
-# provenance, a trust hold the owner keeps. Every other stop is a failing
-# status, and SESSION_REASONS, a change the lane cannot make (a protected
-# path, a weakened required check after its fresh fixer round, a check the
-# rung-up retry could not fix, a dependency update the review could not
-# finish, a review thread the lane left open with no verdict to settle it),
-# also put the PR in the session-builder
-# queue with needs-session instead of in front of a person.
 HOLD_REASONS=(feedback-round-cap-security feedback-uncertain-security feedback-disputed-security
   feedback-question-intent feedback-question-design feedback-question-security
-  dependency-security-close dependency-escalate dependency-fix-refused
-  dependency-escalate-intent dependency-escalate-design dependency-escalate-security dependency-escalate-cost)
-# Each hold row's owner reason, the stop-reason code its comment carries: the
-# security rows and dependency-fix-refused (untrusted provenance, a trust hold
-# the owner keeps) are security; a feedback question is its own question.
+  dependency-security-close dependency-escalate
+  dependency-escalate-intent dependency-escalate-design dependency-escalate-security dependency-escalate-cost
+  superseded-by-main)
 declare -A OWNER_REASONS=([feedback-round-cap-security]=security [feedback-uncertain-security]=security
   [feedback-disputed-security]=security [feedback-question-intent]=intent [feedback-question-design]=design
-  [feedback-question-security]=security [dependency-security-close]=security [dependency-fix-refused]=security [dependency-escalate]=intent
+  [feedback-question-security]=security [dependency-security-close]=security [dependency-escalate]=intent
   [dependency-escalate-intent]=intent [dependency-escalate-design]=design
-  [dependency-escalate-security]=security [dependency-escalate-cost]=cost)
+  [dependency-escalate-security]=security [dependency-escalate-cost]=cost [superseded-by-main]=intent)
 SESSION_REASONS=(protected-path-conflict conflict-patch-protected-path
   feedback-protected-path ci-fix-protected-path ci-fix-weaken-required ci-fix-escalated
   dependency-round-cap dependency-fix-not-landed dependency-config-unreadable
   dependency-files-truncated dependency-control-uncited dependency-workflow-unpinned
   dependency-pin-invalid dependency-pin-not-applied dependency-pin-protected-path
-  dependency-escalate-none
+  dependency-escalate-none dependency-fix-refused
   shared-copy-tooling-changed shared-copy-path-unregistered shared-copy-unexpected-path-staged
   shared-copy-patch-protected-path shared-copy-merge-conflicted
-  feedback-untaken-threads feedback-unadjudicated feedback-already-addressed
+  feedback-untaken-threads feedback-unadjudicated
   feedback-round-cap feedback-uncertain feedback-disputed)
 FAIL_REASONS=(workflow-staged unexpected-path-staged repeat-cap unresolved-conflict conflict-patch-invalid conflict-patch-not-applied
   feedback-not-converging feedback-verifier-open feedback-not-landed feedback-invalid feedback-partial
-  feedback-incomplete feedback-stood-open feedback-publish-failed feedback-verdict-unreadable
+  feedback-incomplete feedback-stood-open feedback-publish-failed feedback-verdict-unreadable feedback-already-addressed
   dependency-invalid
   ci-fix-round-cap ci-fix-empty ci-fix-invalid ci-fix-not-applied ci-fix-weaken-retry
-  shared-copy-workflow-staged shared-copy-patch-invalid shared-copy-patch-not-applied)
+  shared-copy-workflow-staged shared-copy-patch-invalid shared-copy-patch-not-applied
+  test-scope-not-all-gaps test-scope-gaps-remain test-scope-invalid test-scope-not-applied test-scope-protected-path)
 ROUTES="$SCRIPT_DIR/escalation-routes.json"
 check "the routing table holds exactly these reasons" \
   "$(printf '%s\n' "${HOLD_REASONS[@]}" "${SESSION_REASONS[@]}" "${FAIL_REASONS[@]}" | sort)" "$(jq -r 'keys[]' "$ROUTES" | sort)"
@@ -229,14 +213,11 @@ check "the routing table names these owner reasons, each on a hold route" \
   "$(for r in "${!OWNER_REASONS[@]}"; do printf '%s=%s\n' "$r" "${OWNER_REASONS[$r]}"; done | sort)" \
   "$(jq -r 'to_entries[] | select(.value | has("owner-reason")) | select(.value.route == "hold") | "\(.key)=\(.value."owner-reason")"' "$ROUTES" | sort)"
 check "the routing table names no owner reason off a hold route" "" "$(jq -r 'to_entries[] | select(.value | has("owner-reason")) | select(.value.route != "hold") | .key' "$ROUTES")"
-# The guard: a hold reaches the owner, so every hold row names which owner
-# reason it is, one a person may be handed work for.
 check "every hold row names its owner reason" "" "$(jq -r 'to_entries[] | select(.value.route == "hold") | select((.value."owner-reason" // "") | IN("intent", "design", "security", "cost") | not) | .key' "$ROUTES")"
 for reason in "${HOLD_REASONS[@]}" "${SESSION_REASONS[@]}" "${FAIL_REASONS[@]}"; do
   check "$reason: the table's activity" "$(activity_of "$reason")" "$(jq -r --arg r "$reason" '.[$r].activity' "$ROUTES")"
 done
 
-# Rejected reasons: not a reason name at all.
 for reason in '' 'repeat-cap ' REPEAT-CAP 'bogus;x'; do
   setup '[]' '[]'
   run "$reason"
@@ -244,9 +225,6 @@ for reason in '' 'repeat-cap ' REPEAT-CAP 'bogus;x'; do
   check "rejects reason [$reason]: no gh call" '' "$(cat "$STUB/calls")"
 done
 
-# Fail-safe: a well-formed reason the table does not list (a retired name
-# included) holds for a person, with no activity to dispatch, and posts no
-# commit status.
 for reason in bogus workflow-files dependency-workflow-held; do
   setup '[]' '[]'
   run "$reason"
@@ -255,17 +233,19 @@ for reason in bogus workflow-files dependency-workflow-held; do
     $'POST repos/o/r/issues/42/labels\nPOST repos/o/r/issues/42/comments' "$(grep '^POST' "$STUB/requests")"
   has "$reason, unknown: label is needs-human" 'labels[]=needs-human' "$STUB/calls"
   check "$reason, unknown: marker is the first line" "$MARKER" "$(head -n 1 "$STUB/bodies")"
-  has "$reason, unknown: comment names the reason" "- Reason: \`$reason\`" "$STUB/bodies"
+  has "$reason, unknown: comment names the lane code" "- Lane code: \`$reason\`" "$STUB/bodies"
   has "$reason, unknown: comment says the table does not list it" 'its routing table does not list' "$STUB/bodies"
-  check "$reason, unknown: no activity to dispatch" 0 "$(grep -c 'activity=' "$STUB/bodies" || true)"
+  check "$reason, unknown: no activity to dispatch" 0 "$(grep -c 'gh workflow run' "$STUB/bodies" || true)"
+  check "$reason, unknown: the heading names the lane and activity" '### pr-unblock / report-escalation' "$(visible | sed -n 1p)"
+  check "$reason, unknown: the verdict line follows the heading" \
+    'Held for a person: the lane stopped on a reason its routing table does not list, so a person decides.' "$(visible | sed -n 2p)"
+  check "$reason, unknown: within 15 visible lines and 1,500 characters" yes "$(within_limits)"
   setup '[]' '[]'
   MODE=status run "$reason"
   check "$reason, unknown, status mode: exit 0" 0 "$RC"
   check "$reason, unknown, status mode: no write" 0 "$(writes)"
 done
 
-# Session-builder reasons: the needs-session label, then one lane-stopped
-# comment that names it; never the human-gated label.
 for reason in "${SESSION_REASONS[@]}"; do
   setup '[]' '[]'
   run "$reason"
@@ -278,18 +258,16 @@ for reason in "${SESSION_REASONS[@]}"; do
   check "$reason, session: marker is the first line" "<!-- pr-unblock:lane-stopped activity=$want -->" "$(head -n 1 "$STUB/bodies")"
   has "$reason, session: comment names the queue" 'labels it `needs-session` for a session builder' "$STUB/bodies"
   has "$reason, session: names the failing status" "failing \`$(context_of "$reason")\` status" "$STUB/bodies"
-  has "$reason, session: gives the dispatch" "-f pr-number=42 -f activity=$want" "$STUB/bodies"
+  has "$reason, session: gives the dispatch" "gh workflow run pr-unblock-$want.yml -R o/r -f pr-number=42" "$STUB/bodies"
   setup '[]' '[]'
   MODE=status run "$reason"
   check "$reason, session, status mode: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 done
 
-# With needs-session already on, the comment goes up and the label is not written again.
 setup '[{"name":"needs-session"}]' '[]'
 run ci-fix-weaken-required
 check "session, already labeled: comment only" 'POST repos/o/r/issues/42/comments' "$(grep -E '^(POST|PATCH)' "$STUB/requests")"
 
-# Held reasons: one comment, one label, both on the PR.
 for reason in "${HOLD_REASONS[@]}"; do
   setup '[]' '[]'
   run "$reason"
@@ -304,31 +282,36 @@ for reason in "${HOLD_REASONS[@]}"; do
   has "$reason: comment says to dispatch pr-unblock" 'pr-unblock' "$STUB/bodies"
   has "$reason: comment names the PR to dispatch" 'pr-number=42' "$STUB/bodies"
   want=$(activity_of "$reason")
-  has "$reason: comment names the activity to dispatch" "-f pr-number=42 -f activity=$want" "$STUB/bodies"
+  has "$reason: comment names the activity to dispatch" "gh workflow run pr-unblock-$want.yml -R o/r -f pr-number=42" "$STUB/bodies"
   has "$reason: label defaults to needs-human" 'labels[]=needs-human' "$STUB/calls"
   check "$reason: the comment run posts no commit status" 0 "$(grep -c statuses "$STUB/requests" || true)"
 done
 
-# A hold row's owner reason: the comment carries ../lib/stop-reason.mjs's
-# marker, which parseReason reads back, and its visible line; the unlisted
-# reason's fail-safe hold carries neither.
 PARSE='const { parseReason } = await import(process.env.LIB); const b = (await import("node:fs")).readFileSync(0, "utf8"); process.stdout.write(JSON.stringify(parseReason(b)));'
+HOLD_PARSE='const { parseHoldReason } = await import(process.env.LIB); const b = (await import("node:fs")).readFileSync(0, "utf8"); process.stdout.write(JSON.stringify(parseHoldReason(b)));'
+hold_reason() { LIB="$SCRIPT_DIR/../lib/stop-reason.mjs" node --input-type=module -e "$HOLD_PARSE" <"$STUB/bodies"; }
 for reason in "${HOLD_REASONS[@]}"; do
   setup '[]' '[]'
   run "$reason"
   parsed=$(LIB="$SCRIPT_DIR/../lib/stop-reason.mjs" node --input-type=module -e "$PARSE" <"$STUB/bodies")
   code=${OWNER_REASONS[$reason]:-}
   check "$reason: the stop-reason marker names $code" "{\"lane\":\"pr-unblock\",\"reason\":\"$code\"}" "$parsed"
+  check "$reason: the needs-human marker names $code" "{\"lane\":\"pr-unblock\",\"reason\":\"$code\"}" "$(hold_reason)"
   has "$reason: the visible line names $code" "Reason: \`$code\`" "$STUB/bodies"
+  check "$reason: the lane code has its own label" 1 "$(grep -cFx -- "- Lane code: \`$reason\`" "$STUB/bodies")"
+  check "$reason: Reason names only the owner reason" 0 "$(grep -cF -- "Reason: \`$reason\`" "$STUB/bodies" || true)"
   check "$reason: the resume key stays the second line" "<!-- pr-unblock resume-key=$HEAD_A -->" "$(sed -n 2p "$STUB/bodies")"
+  check "$reason: the heading names the lane and activity" '### pr-unblock / report-escalation' "$(visible | sed -n 1p)"
+  check "$reason: the verdict line follows the heading" "Held for a person: $(why_of "$reason")." "$(visible | sed -n 2p)"
+  check "$reason: within 15 visible lines and 1,500 characters" yes "$(within_limits)"
 done
 setup '[]' '[]'
 run bogus
 check "an unlisted reason's hold carries no stop-reason marker" null \
   "$(LIB="$SCRIPT_DIR/../lib/stop-reason.mjs" node --input-type=module -e "$PARSE" <"$STUB/bodies")"
+check "an unlisted reason's needs-human reads intent, never workflow" '{"lane":"pr-unblock","reason":"intent"}' "$(hold_reason)"
+check "an unlisted reason's markers come before the heading" '### pr-unblock / report-escalation' "$(grep -v '^<!--' "$STUB/bodies" | sed -n 1p)"
 
-# Fail-routed reasons: one lanes-stopped comment, no label, no status from
-# the comment run.
 for reason in "${FAIL_REASONS[@]}"; do
   setup '[]' '[]'
   run "$reason"
@@ -341,14 +324,19 @@ for reason in "${FAIL_REASONS[@]}"; do
   has "$reason, fail: names the head" "- Head: \`$HEAD_A\`" "$STUB/bodies"
   has "$reason, fail: names the failing status" "failing \`$(context_of "$reason")\` status" "$STUB/bodies"
   has "$reason, fail: says a retry or a new head runs again" 'A new commit to the branch starts clean' "$STUB/bodies"
-  has "$reason, fail: gives the dispatch" "-f pr-number=42 -f activity=$want" "$STUB/bodies"
+  has "$reason, fail: gives the dispatch" "gh workflow run pr-unblock-$want.yml -R o/r -f pr-number=42" "$STUB/bodies"
+  check "$reason, fail: the dispatch passes no activity input, which the activity's own file does not take" 0 "$(grep -c -- '-f activity=' "$STUB/bodies" || true)"
+  check "$reason, fail: the heading names the lane and activity" "### pr-unblock / $want" "$(visible | sed -n 1p)"
+  check "$reason, fail: the verdict line follows the heading" "Stopped: $(why_of "$reason")." "$(visible | sed -n 2p)"
+  shown=$(visible)
+  check "$reason, fail: the retry and dispatch sit in the collapsed block" 0 "$(grep -c -e 'starts clean' -e 'gh workflow run' <<<"$shown" || true)"
+  check "$reason, fail: the collapsed block closes the comment" '</details>' "$(first_body | grep -v '^$' | tail -n 1)"
+  check "$reason, fail: within 15 visible lines and 1,500 characters" yes "$(within_limits)"
   check "$reason, fail: names no label" 0 "$(grep -c 'needs-human' "$STUB/bodies" "$STUB/calls" | awk -F: '{s+=$2} END {print s}')"
   check "$reason, fail: reads no issue labels" 0 "$(grep -c '^GET repos/o/r/issues/42$' "$STUB/requests" || true)"
   check "$reason, fail: no commit status" 0 "$(grep -c statuses "$STUB/requests" || true)"
 done
 
-# Session-builder reasons: the needs-session label, then one lane-stopped
-# comment that names it; never the human-gated label.
 for reason in "${SESSION_REASONS[@]}"; do
   setup '[]' '[]'
   run "$reason"
@@ -361,19 +349,16 @@ for reason in "${SESSION_REASONS[@]}"; do
   check "$reason, session: marker is the first line" "<!-- pr-unblock:lane-stopped activity=$want -->" "$(head -n 1 "$STUB/bodies")"
   has "$reason, session: comment names the queue" 'labels it `needs-session` for a session builder' "$STUB/bodies"
   has "$reason, session: names the failing status" "failing \`$(context_of "$reason")\` status" "$STUB/bodies"
-  has "$reason, session: gives the dispatch" "-f pr-number=42 -f activity=$want" "$STUB/bodies"
+  has "$reason, session: gives the dispatch" "gh workflow run pr-unblock-$want.yml -R o/r -f pr-number=42" "$STUB/bodies"
   setup '[]' '[]'
   MODE=status run "$reason"
   check "$reason, session, status mode: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 done
 
-# With needs-session already on, the comment goes up and the label is not written again.
 setup '[{"name":"needs-session"}]' '[]'
 run ci-fix-escalated
 check "session, already labeled: comment only" 'POST repos/o/r/issues/42/comments' "$(grep -E '^(POST|PATCH)' "$STUB/requests")"
 
-# A session removed needs-session without a new head, and the lane stops
-# again with the same comment: the label goes back on, the comment is untouched.
 setup '[]' '[]'
 run ci-fix-escalated
 session_body=$(sed '/^=====$/d' "$STUB/bodies")
@@ -385,8 +370,6 @@ setup '[{"name":"needs-session"}]' "$(comment "$session_body" 'melodic-automatio
 run ci-fix-escalated
 check "session, same head, still labeled: no write" 0 "$(writes)"
 
-# The fail comment is one per activity, edited in place: unchanged, nothing
-# is written; on a new head it is edited, never posted again.
 STOP_MARKER='<!-- pr-unblock:lane-stopped activity=fix-ci -->'
 setup '[]' '[]'
 run ci-fix-round-cap
@@ -396,8 +379,6 @@ run ci-fix-round-cap
 check "fail, same head, comment unchanged: exit 0" 0 "$RC"
 check "fail, same head, comment unchanged: no write" 0 "$(writes)"
 
-# A session removed needs-session without a new head, and the lane stops
-# again with the same comment: the label goes back on, the comment is untouched.
 setup '[]' '[]'
 run ci-fix-weaken-required
 session_body=$(sed '/^=====$/d' "$STUB/bodies")
@@ -422,14 +403,11 @@ setup '[]' "$(comment '<!-- pr-unblock:lane-stopped activity=address-feedback --
 run ci-fix-round-cap
 check "fail: another activity's comment is left alone" 'POST repos/o/r/issues/42/comments' "$(grep -E '^(POST|PATCH)' "$STUB/requests")"
 
-# A held reason on a PR that already shows a fail comment still holds.
 setup '[]' "$(comment "$STOP_MARKER"$'\nolder text' 'melodic-automation-lanes[bot]' Bot 77)"
 run feedback-question-security
 check "hold beside a fail comment: label then a new comment" \
   $'POST repos/o/r/issues/42/labels\nPOST repos/o/r/issues/42/comments' "$(grep -E '^(POST|PATCH)' "$STUB/requests")"
 
-# Status mode: a failing commit status on the head for a fail-routed reason,
-# pr-unblock/conflict for resolve-conflicts, pr-unblock/<activity> otherwise.
 setup '[]' '[]'
 MODE=status TARGET_URL=https://example.test/run/1 run unresolved-conflict
 check "status, unresolved-conflict: exit 0" 0 "$RC"
@@ -441,8 +419,6 @@ has "status, unresolved-conflict: description says CI does not run" \
   'description=Conflicts with the base branch; CI does not run until they are resolved' "$STUB/calls"
 has "status, unresolved-conflict: links the run" 'target_url=https://example.test/run/1' "$STUB/calls"
 
-# In a job (RUNNER_TEMP set) the script wraps its own gh calls: the status
-# POST still goes, and its reading lands under github-token.
 setup '[]' '[]'
 mkdir -p "$STUB/runner"
 RUNNER_TEMP="$STUB/runner" MODE=status run unresolved-conflict
@@ -452,8 +428,6 @@ check "status in a job: the POST went with -i" 1 "$(grep -c -- '^api -i -X POST 
 check "status in a job: a reading under github-token" "201 na 4999 na na na" \
   "$(cut -d' ' -f1-6 "$STUB/runner/api-budget/github-token" 2>/dev/null)"
 
-# Re-armed on a new head: the status is the head's, so a later head starts
-# with none and gets its own only if the lane stops there too.
 setup '[]' '[]'
 MODE=status run unresolved-conflict "$HEAD_B"
 check "status on another head: posted on that head" "POST repos/o/r/statuses/$HEAD_B" "$(cat "$STUB/requests")"
@@ -492,55 +466,50 @@ MODE=bogus run unresolved-conflict
 check "unknown mode: exit 1" 1 "$([[ $RC -ne 0 ]] && echo 1 || echo 0)"
 check "unknown mode: no gh call" '' "$(cat "$STUB/calls")"
 
-# feedback-publish-failed in status mode: no status when the reply job's lane
-# token was refused in a way a retry takes the head on, the annotation texts
-# request-lane-token prints (refire-refused.mjs REFUSED and TRANSIENT).
-# publish_case <annotation message|-> [job conclusion] [token step conclusion]:
-# run 777's reply job, id 9001, failed at its token step with that annotation.
 publish_case() {
   setup '[]' '[]'
-  printf '{"jobs":[{"id":9000,"name":"address-feedback-select","conclusion":"success","steps":[]},{"id":9001,"name":"publish-feedback / run","conclusion":"%s","steps":[{"name":"Request the lane token","conclusion":"%s"}]}]}' \
-    "${2:-failure}" "${3:-failure}" >"$STUB/jobs.json"
+  printf '{"jobs":[{"id":9000,"name":"Address Feedback Select","conclusion":"success","steps":[]},{"id":9001,"name":"%s","conclusion":"%s","steps":[{"name":"Request the lane token","conclusion":"%s"}]}]}' \
+    "${REPLY_JOB:-Publish Feedback / Run}" "${2:-failure}" "${3:-failure}" >"$STUB/jobs.json"
   if [[ $1 == - ]]; then echo '[]'; else jq -n --arg m "$1" '[{annotation_level:"failure",message:$m}]'; fi >"$STUB/annotations-9001.json"
   [[ -z ${ROUNDS:-} ]] || printf '%s' "$ROUNDS" >"$STUB/rounds.json"
   GITHUB_RUN_ID=777 MODE=status run feedback-publish-failed
 }
-MODIFIED='lane-token-denied: the broker answered 403 with reason workflow-modified: .github/workflows/pr-unblock.yml differs from refs/heads/main'
+MODIFIED='lane-token-denied: the broker answered 403 with reason workflow-modified: .github/workflows/pr-unblock-address-feedback.yml differs from refs/heads/main'
 publish_case "$MODIFIED"
 check "publish-failed, workflow-modified: exit 0" 0 "$RC"
 check "publish-failed, workflow-modified: no status" 0 "$(grep -c statuses "$STUB/requests" || true)"
-has "publish-failed, workflow-modified: a notice names the refusal" 'workflow-modified, .github/workflows/pr-unblock.yml' "$STUB/out"
+has "publish-failed, workflow-modified: a notice names the refusal" 'workflow-modified, .github/workflows/pr-unblock-address-feedback.yml' "$STUB/out"
 check "publish-failed, workflow-modified: the status-withheld output" status-withheld=true "$(cat "$STUB/github_output")"
-# A head at the sweep's cap gets no resend, so the status goes on. Rounds
-# another app posted, or another check, do not count.
-ROUND='{"name":"pr-unblock / address-feedback","app":{"id":15368}}'
+GITHUB_WORKFLOW_REF=o/r/.github/workflows/pr-unblock-address-feedback.yml@refs/heads/main publish_case "$MODIFIED"
+check "publish-failed, workflow-modified for the run's own per-activity file: no status" 0 "$(grep -c statuses "$STUB/requests" || true)"
+has "publish-failed, workflow-modified for the run's own per-activity file: a notice names the refusal" 'workflow-modified, .github/workflows/pr-unblock-address-feedback.yml' "$STUB/out"
+GITHUB_WORKFLOW_REF=o/r/.github/workflows/pr-unblock-fix-ci.yml@refs/heads/main publish_case "$MODIFIED"
+check "publish-failed, a refusal naming a file the run does not use: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
+REPLY_JOB='publish-feedback / run' publish_case "$MODIFIED"
+check "publish-failed, workflow-modified, ids-named reply job: no status" 0 "$(grep -c statuses "$STUB/requests" || true)"
+check "publish-failed, workflow-modified, ids-named reply job: the status-withheld output" status-withheld=true "$(cat "$STUB/github_output")"
+ROUND='{"name":"pr-unblock-address-feedback / address-feedback","app":{"id":15368}}'
 ROUNDS="{\"check_runs\":[$ROUND,$ROUND,$ROUND]}" publish_case "$MODIFIED"
 check "publish-failed, workflow-modified at the sweep cap: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 check "publish-failed, at the sweep cap: no status-withheld output" "" "$(cat "$STUB/github_output")"
-ROUNDS="{\"check_runs\":[$ROUND,$ROUND,{\"name\":\"pr-unblock / address-feedback\",\"app\":{\"id\":1}},{\"name\":\"other\",\"app\":{\"id\":15368}}]}" publish_case "$MODIFIED"
+ROUNDS="{\"check_runs\":[$ROUND,$ROUND,{\"name\":\"pr-unblock-address-feedback / address-feedback\",\"app\":{\"id\":1}},{\"name\":\"other\",\"app\":{\"id\":15368}}]}" publish_case "$MODIFIED"
 check "publish-failed, workflow-modified under the cap: no status" 0 "$(grep -c statuses "$STUB/requests" || true)"
 check "publish-failed, workflow-modified under the cap: the status-withheld output" status-withheld=true "$(cat "$STUB/github_output")"
-# A transient refusal proves no retry: pr-merge's re-fire skips a PR that
-# changes a lane file, a skip branch or one that fails qualifies, so the
-# status goes on.
 publish_case 'broker-unreachable: the lanes token broker gave no response'
 check "publish-failed, broker unreachable: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 check "publish-failed, broker unreachable: no status-withheld output" "" "$(cat "$STUB/github_output")"
 publish_case 'lane-token-denied: the broker answered 503 with reason github-unavailable'
 check "publish-failed, broker 503: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 check "publish-failed, broker 503: no status-withheld output" "" "$(cat "$STUB/github_output")"
-# A 403 other than workflow-modified is no retry, so the status goes on.
 publish_case 'lane-token-denied: the broker answered 403 with reason actor-not-trusted'
 check "publish-failed, other 403: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 check "publish-failed, other 403: no status-withheld output" "" "$(cat "$STUB/github_output")"
-# A reply job that got its token and failed later (a script error) has no retry.
 publish_case "$MODIFIED" failure success
 check "publish-failed, failed after the token step: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 check "publish-failed, failed after the token step: no status-withheld output" "" "$(cat "$STUB/github_output")"
 publish_case -
 check "publish-failed, no annotation: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 check "publish-failed, no annotation: no status-withheld output" "" "$(cat "$STUB/github_output")"
-# A jobs read that fails is no evidence: the status goes on.
 publish_case "$MODIFIED"
 touch "$STUB/fail_jobs"
 : >"$STUB/github_output"
@@ -548,12 +517,10 @@ GITHUB_RUN_ID=777 MODE=status run feedback-publish-failed
 check "publish-failed, jobs read fails: exit 0" 0 "$RC"
 check "publish-failed, jobs read fails: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests" | tail -1)"
 check "publish-failed, jobs read fails: no status-withheld output" "" "$(cat "$STUB/github_output")"
-# Another fail-routed reason never reads the jobs.
 setup '[]' '[]'
 GITHUB_RUN_ID=777 MODE=status run feedback-incomplete
 check "status, another reason: no jobs read" "POST repos/o/r/statuses/$HEAD_A" "$(cat "$STUB/requests")"
 
-# The role label resolves from the base tracker config, not from the workspace root.
 setup '[]' '[]' '{"config":{"role_labels":{"human-gated":"status: blocked-human"}}}'
 mkdir -p "$STUB/ws/docs/conventions"
 printf 'tracker: {"config":{"role_labels":{"human-gated":"from-head"}}}\n' >"$STUB/ws/docs/conventions/work-items.yaml"
@@ -589,18 +556,19 @@ for entry in false null 7 '""' '["needs-human"]'; do
   check "role label: present entry $entry makes no gh call" '' "$(cat "$STUB/calls")"
 done
 
-# Idempotency.
 setup '[{"name":"needs-human"}]' "$(bot_marker "$HEAD_A")"
 run feedback-question-design
 check "re-run on the same head: exit 0" 0 "$RC"
 check "re-run on the same head: no write" 0 "$(writes)"
 
+setup '[{"name":"needs-human"}]' "$(comment "$MARKER"$'\n'"<!-- pr-unblock resume-key=$HEAD_A -->"$'\nbody\n\n- Lane code: `feedback-question-design`' 'melodic-automation-lanes[bot]' Bot)"
+run feedback-question-design
+check "re-run on the same head, lane code label: no write" 0 "$(writes)"
+
 setup '[{"name":"needs-human"}]' "$(bot_marker "$HEAD_B")"
 run feedback-question-design
 check "labeled, marker for another head: comment only" 'POST repos/o/r/issues/42/comments' "$(grep '^POST' "$STUB/requests")"
 
-# Another activity's escalation on the same head is recorded too, so
-# gate-source.mjs reads every reason the label stands for.
 setup '[{"name":"needs-human"}]' "$(bot_marker "$HEAD_A" feedback-disputed)"
 run ci-fix-round-cap
 check "labeled, same head, another reason: comment only" 'POST repos/o/r/issues/42/comments' "$(grep '^POST' "$STUB/requests")"
@@ -611,9 +579,6 @@ run feedback-question-design
 check "label removed by a human, same head: escalates again" \
   $'POST repos/o/r/issues/42/labels\nPOST repos/o/r/issues/42/comments' "$(grep '^POST' "$STUB/requests")"
 
-# Partial failure: a failed label write posts no comment; a failed comment
-# write, a POST that is not idempotent, is sent once (outage posture element
-# 1); a retry run after the label landed posts exactly one comment.
 LABEL_THEN_COMMENT=$'POST repos/o/r/issues/42/labels\nPOST repos/o/r/issues/42/comments'
 setup '[]' '[]'
 touch "$STUB/fail_labels"
@@ -628,9 +593,6 @@ check "comment write fails once: exit 1" 1 "$([[ $RC -ne 0 ]] && echo 1 || echo 
 check "comment write fails once: label, then the comment once" "$LABEL_THEN_COMMENT" "$(grep '^POST' "$STUB/requests")"
 check "comment write fails once: no back-off" '' "$(cat "$STUB/sleeps" 2>/dev/null)"
 
-# exhausted <name>: a run whose comment write fails every attempt (the job
-# fails, the label is on), then the PR as the next run sees it: label on,
-# comment write working, request log cleared.
 exhausted() {
   setup '[]' '[]'
   echo 99 >"$STUB/fail_comments"
@@ -649,7 +611,6 @@ run feedback-question-design
 check "retry after a failed comment: exit 0" 0 "$RC"
 check "retry after a failed comment: one comment, no label" 'POST repos/o/r/issues/42/comments' "$(grep '^POST' "$STUB/requests")"
 
-# A label left by a failed comment write is explained by the next run, on a later head too.
 exhausted "label left, later head"
 run feedback-question-design "$HEAD_B"
 check "label left, later head: exit 0" 0 "$RC"
@@ -668,10 +629,29 @@ setup '[{"name":"needs-human"}]' "$(comment "$MARKER"$'\n'"<!-- pr-unblock resum
 LBL='other-app[bot]' run feedback-question-design
 check "LANES_BOT_LOGIN names the lanes identity: no write" 0 "$(writes)"
 
-# feedback-not-converging, a cap: no label; the comment names each open
-# review thread, gives no count of its own (select's count, which also reads
-# model check runs, is on the neutral checks), and names the write-access fix
-# request that grants one more round.
+setup '[]' '[]'
+jq -s . "$SCRIPT_DIR/fixtures/review-threads-pr-19095.json" >"$STUB/threads.json"
+run feedback-question-design
+check "question: exit 0" 0 "$RC"
+check "question: the open threads sit in one collapsed block" \
+  $'<details>\n<summary>Open review threads: the disputed finding is one of them</summary>' "$(collapsed | sed -n 1,2p)"
+check "question, captured answer for pull request 19095: the collapsed block lists each open thread with its path, line and link" \
+  '- `.github/scripts/pr-unblock/report-escalation.sh:424`: https://github.com/melodic-software/claude-code-plugins/pull/19095#discussion_r4698916312
+- `.github/scripts/pr-unblock/report-escalation.test.sh:606`: https://github.com/melodic-software/claude-code-plugins/pull/19095#discussion_r4698916323' \
+  "$(collapsed | grep '^- ')"
+check "question: the collapsed block closes the comment" '</details>' "$(first_body | grep -v '^$' | tail -n 1)"
+shown=$(visible)
+check "question: no thread link in the visible part" 0 "$(grep -c discussion_r <<<"$shown" || true)"
+check "question: within 15 visible lines and 1,500 characters" yes "$(within_limits)"
+check "question: label then comment" "$LABEL_THEN_COMMENT" "$(grep '^POST' "$STUB/requests")"
+
+setup '[]' '[]'
+touch "$STUB/fail_graphql"
+run feedback-question-intent
+check "question, threads unreadable: still escalates" 0 "$RC"
+folded=$(collapsed)
+check "question, threads unreadable: says so in the collapsed block" 1 "$(grep -c 'could not be read' <<<"$folded" || true)"
+
 ROUND='<!-- pr-unblock:address-feedback-round -->'
 rounds_json=$(jq -n --arg r "$ROUND" '[range(4) | {body: ($r + "\npr-unblock / address-feedback finished round \(. + 1) of max 4 on x."), user: {login: "melodic-automation-lanes[bot]", type: "Bot"}}]')
 setup '[]' "$rounds_json"
@@ -685,7 +665,7 @@ cat >"$STUB/threads.json" <<'EOF'
 EOF
 run feedback-not-converging
 check "not-converging: exit 0" 0 "$RC"
-has "not-converging: says the cap and the fresh fixer round ran" 'not converging after the round cap and one fresh fixer round' "$STUB/bodies"
+has "not-converging: says the cap and the fresh fixer round ran" 'not converging: after the round cap and one fresh fixer round' "$STUB/bodies"
 check "not-converging: no count read from the App's round markers alone" 0 "$(grep -c 'after 4 rounds' "$STUB/bodies" || true)"
 has "not-converging: names an open thread" '- `src/a.js:5`: https://github.com/o/r/pull/42#discussion_r1' "$STUB/bodies"
 has "not-converging: a path is shown without backticks or line breaks" '- `docs/odd name.md`: https://github.com/o/r/pull/42#discussion_r3' "$STUB/bodies"
@@ -698,9 +678,6 @@ check "not-converging: no remove-the-label resume step" 0 "$(grep -c 'remove the
 has "not-converging, another author's PR: a person resolves the threads, then dispatches" 'a person resolves the threads or gets the checks green' "$STUB/bodies"
 check "not-converging, another author's PR: no close named" 0 "$(grep -c 'pr-merge lane closes' "$STUB/bodies" || true)"
 
-# On a pull request the lanes App opened (GraphQL names an App without the
-# [bot] suffix), the pr-merge lane closes it and re-admits its issue, so the
-# comment says so and how to keep it open; the retry text is gone.
 setup '[]' '[]'
 cat >"$STUB/threads.json" <<'EOF'
 [{"data":{"repository":{"pullRequest":{"author":{"login":"melodic-automation-lanes"},"reviewThreads":{"nodes":[
@@ -715,8 +692,6 @@ has "not-converging, lanes App PR: do-not-merge also stops the rounds" 'it also 
 check "not-converging, lanes App PR: no retry-on-this-head text" 0 "$(grep -c 'a person resolves the threads or gets the checks green' "$STUB/bodies" || true)"
 check "not-converging, lanes App PR: the round grant is named once" 1 "$(grep -c 'PR-fix lane: please fix this finding' "$STUB/bodies" || true)"
 
-# Every page of review threads is read: on a PR whose first page holds only
-# resolved threads, an open thread on a later page is still named.
 setup '[]' '[]'
 cat >"$STUB/threads.json" <<'EOF'
 [{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[
@@ -731,8 +706,6 @@ has "not-converging: asks for the next page by its cursor" 'endCursor=c1' "$STUB
 has "not-converging: names an open thread from a later page" '- `src/late.js:9`: https://github.com/o/r/pull/42#discussion_r11' "$STUB/bodies"
 check "not-converging: a later page's thread is not reported as none open" 0 "$(grep -c 'none open now' "$STUB/bodies" || true)"
 
-# The read is bounded, since anyone who can comment can add threads: at most
-# 10 pages (1,000 threads), and the comment says when more were not read.
 setup '[]' '[]'
 jq -n '[range(12) | {data: {repository: {pullRequest: {reviewThreads: {
   nodes: [{isResolved: false, path: "src/p\(.).js", line: 1, comments: {nodes: [{url: "https://github.com/o/r/pull/42#discussion_p\(.)"}]}}],
@@ -743,7 +716,6 @@ has "not-converging: names a thread on the 10th page" '- `src/p9.js:1`' "$STUB/b
 check "not-converging: reads nothing past the 10th page" 0 "$(grep -c 'src/p10.js' "$STUB/bodies" || true)"
 has "not-converging: says threads past the first 1,000 were not read" 'past the first 1,000 were not read' "$STUB/bodies"
 
-# At most 20 open threads are listed, then how many more.
 setup '[]' '[]'
 jq -n '[{data: {repository: {pullRequest: {reviewThreads: {
   nodes: [range(25) | {isResolved: false, path: "src/t\(.).js", line: 1, comments: {nodes: [{url: "u\(.)"}]}}],
@@ -759,10 +731,6 @@ run feedback-not-converging
 check "not-converging, threads unreadable: still escalates" 0 "$RC"
 has "not-converging, threads unreadable: says so" 'could not be read' "$STUB/bodies"
 
-# feedback-incomplete: the comment names each kept thread with no
-# disposition, from the newest lanes App round marker on this head, in the
-# shape publish-feedback.mjs undisposedLines writes (#8218's round 1, with a
-# stand-in node id).
 round_comment() { comment "$ROUND"$'\n'"pr-unblock / address-feedback finished round 1 of max 3 on $1."$'\n\nKept review threads with no disposition:\n'"$2" "${3:-melodic-automation-lanes[bot]}" "${4:-Bot}"; }
 incomplete_json=$(jq -s add <<<"$(round_comment "$HEAD_B" '- `PRRT_old` (root comment 1)')
 $(round_comment "$HEAD_A" '- `PRRT_8218` (root comment 4306751638)'$'\n- `PRRT_x` (root comment 5)\n- and 2 more\n- `PRRT_y` <!-- x --> (root comment 6)')
@@ -776,8 +744,6 @@ has "incomplete: says how many more" '- and 2 more' "$STUB/bodies"
 check "incomplete: a line of another shape is not copied" 0 "$(grep -c 'PRRT_y' "$STUB/bodies" || true)"
 check "incomplete: a marker on another head is not read" 0 "$(grep -c 'PRRT_old' "$STUB/bodies" || true)"
 check "incomplete: a marker another author wrote is not read" 0 "$(grep -c 'PRRT_human' "$STUB/bodies" || true)"
-# feedback-incomplete routes to a failing status: the comment says how the
-# run resumes, and no label goes on.
 has "incomplete: says a new commit starts clean" 'A new commit to the branch starts clean' "$STUB/bodies"
 check "incomplete: one comment, no label" 0 "$(grep -cE '^(POST|PATCH|PUT) [^ ]*/labels' "$STUB/requests" || true)"
 
@@ -786,20 +752,15 @@ run feedback-incomplete
 check "incomplete, no marker on this head: still escalates" 0 "$RC"
 has "incomplete, no marker on this head: points at the log" 'none named in the lane' "$STUB/bodies"
 
-# Input validation.
 setup '[]' '[]'
 run repeat-cap not-a-sha
 check "rejects a malformed head sha" 1 "$([[ $RC -ne 0 ]] && echo 1 || echo 0)"
 check "malformed head sha: no gh call" '' "$(cat "$STUB/calls")"
 
-# Each stop names its run, so a later stop on the same head edits the comment.
 setup '[]' '[]'
 GITHUB_RUN_ID=555 run ci-fix-round-cap
 has "fail: names the run that stopped" '- Run: https://github.com/o/r/actions/runs/555' "$STUB/bodies"
 
-# clear: a same-head attempt that did not stop posts success over the
-# activity's failing status, and nothing when the newest one is not a failure
-# or is another account's.
 clear_case() {
   setup '[]' '[]'
   printf '%s' "$2" >"$STUB/statuses.json"
@@ -815,6 +776,16 @@ check "clear: exit 0" 0 "$RC"
 check "clear: success posted over the failure" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 has "clear: state success" 'state=success' "$STUB/calls"
 has "clear: the activity's context" 'context=pr-unblock/address-feedback' "$STUB/calls"
+has "clear: the default description names a same-head retry" 'description=The lane ran again on this head and did not stop' "$STUB/calls"
+setup '[]' '[]'
+printf '%s' "[{\"context\":\"pr-unblock/address-feedback\",\"state\":\"failure\",\"creator\":$GHA}]" >"$STUB/statuses.json"
+set +e
+(cd "$STUB/ws" && env PATH="$TMP/bin:$PATH" STUB="$STUB" GH_TOKEN=t GITHUB_REPOSITORY=o/r HEAD_SHA="$HEAD_A" \
+  ACTIVITY=address-feedback CLEAR_DESCRIPTION=$'pr-verify settled\nthe stop' "$SUT" clear) >"$STUB/out" 2>&1
+RC=$?
+set -e
+check "clear with CLEAR_DESCRIPTION: exit 0" 0 "$RC"
+has "clear with CLEAR_DESCRIPTION: the description names the mend, on one line" 'description=pr-verify settled the stop' "$STUB/calls"
 clear_case resolve-conflicts "[{\"context\":\"pr-unblock/conflict\",\"state\":\"failure\",\"creator\":$GHA}]"
 has "clear: resolve-conflicts clears pr-unblock/conflict" 'context=pr-unblock/conflict' "$STUB/calls"
 clear_case fix-ci "[{\"context\":\"pr-unblock/fix-ci\",\"state\":\"success\",\"creator\":$GHA},{\"context\":\"pr-unblock/fix-ci\",\"state\":\"failure\",\"creator\":$GHA}]"
@@ -843,8 +814,6 @@ clear_case bogus '[]'
 check "clear: an activity the table does not route fails" 1 "$([[ $RC -ne 0 ]] && echo 1 || echo 0)"
 check "clear: an unknown activity makes no gh call" '' "$(cat "$STUB/calls")"
 
-# Never touches the branch: no git, no contents API, no write outside the PR's
-# issue, beside the hold route's GraphQL queue read.
 for reason in feedback-question-design protected-path-conflict workflow-staged; do
   setup '[]' "$(comment '<!-- pr-unblock:lane-stopped activity=fix-ci -->'$'\nold' 'melodic-automation-lanes[bot]' Bot 9)"
   run "$reason"
@@ -854,10 +823,6 @@ for reason in feedback-question-design protected-path-conflict workflow-staged; 
     "$(grep -vE '^(GET|POST) repos/o/r/issues/42(/comments(\?per_page=100)?|/labels)?$|^PATCH repos/o/r/issues/comments/9$|^GET graphql$' "$STUB/requests" | grep -c . || true)"
 done
 
-# The hold route's human-gated label on a queued PR takes it out of the merge
-# queue: one queue read per label add, and the dequeue only when it is queued.
-# A refused dequeue warns and the escalation still posts. Expected values are
-# the work item's: queued dequeues, unqueued reads once and writes nothing more.
 NOTICE='::notice title=hold-label-dequeue::pr=42 label=needs-human outcome='
 setup '[]' '[]'
 : >"$STUB/queued"
@@ -865,7 +830,7 @@ run feedback-question-design
 check "queued hold: exits 0" 0 "$RC"
 check "queued hold: one read, then the dequeue of its node id" $'queue-read\ndequeue api graphql -f query=mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } } -f id=PR_42' "$(cat "$STUB/queue")"
 has "queued hold: names the dequeue" "${NOTICE}dequeued" "$STUB/out"
-check "queued hold: the label goes on before the queue read" "POST repos/o/r/issues/42/labels" "$(grep -B1 -m1 '^GET graphql$' "$STUB/requests" | head -1)"
+check "queued hold: the label goes on before the queue read" "GET graphql" "$(grep -A1 -m1 '^POST repos/o/r/issues/42/labels$' "$STUB/requests" | tail -1)"
 
 setup '[]' '[]'
 run feedback-question-design
@@ -882,12 +847,10 @@ has "refused dequeue: warns" "::warning::#42: could not dequeue it" "$STUB/out"
 has "refused dequeue: names the refusal" "${NOTICE}refused:dequeue-failed" "$STUB/out"
 check "refused dequeue: the escalation comment still posts" 1 "$(grep -c '^POST repos/o/r/issues/42/comments$' "$STUB/requests" || true)"
 
-# The label already on (a later reason on the same head): no add, no read.
 setup '["needs-human"]' '[]'
 : >"$STUB/queued"
 run feedback-question-intent
 check "label already on: no queue read" '' "$(cat "$STUB/queue" 2>/dev/null)"
-# A fail route adds no human-gated label, so it reads no queue entry.
 setup '[]' '[]'
 run workflow-staged
 check "fail route: no queue read" '' "$(cat "$STUB/queue" 2>/dev/null)"

@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Tests for feedback-thread.sh, black-box, against a real git checkout. A `gh`
-# stub on PATH records every call and answers none: the tool reads nothing
-# from GitHub and posts nothing, so the call log stays empty.
 # shellcheck disable=SC2016  # backticks and $vars are literal fixture text
 
 set -uo pipefail
@@ -20,8 +17,6 @@ HEAD=$(printf 'a%.0s' {1..40})
 OLD=$(printf 'b%.0s' {1..40})
 FIX=$(printf 'f%.0s' {1..40})
 TOKEN=ghs_secretlanetoken1234567890
-# The stateless installation token is ghs_ then a JWT of about 520 characters: three
-# base64url segments joined by '.', each segment obviously fake. Built at run time.
 SEG=$(printf 'FAKE-not_a_token%.0s' {1..10})
 STATELESS="ghs""_123456_$SEG.$SEG.$SEG"
 JSEG=$(printf 'eyJGAKEnotAtoken%.0s' {1..10})
@@ -40,8 +35,6 @@ fixture_git() {
   GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -C "$STUB/ws" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false "$@"
 }
 
-# setup: a fresh case with two kept threads and a checkout at the gated head,
-# whose .git/info/exclude keeps .lane/ out as the read runner's does.
 setup() {
   STUB=$(mktemp -d "$TEST_TMPDIR/case.XXXXXX")
   export STUB
@@ -79,14 +72,12 @@ recorded() {
   if [[ -f $STUB/replies.jsonl ]]; then wc -l <"$STUB/replies.jsonl"; else echo 0; fi
 }
 
-# list
 setup
 out=$(run list)
 assert_eq "list prints the kept thread ids" "PRRT_a PRRT_b" "$(jq -r 'map(.id) | join(" ")' <<<"$out")"
 assert_eq "list prints each thread's review commit" "$HEAD $OLD" "$(jq -r 'map(.review_commit) | join(" ")' <<<"$out")"
 assert_eq "list prints each thread's outdated state" "false true" "$(jq -r 'map(.is_outdated | tostring) | join(" ")' <<<"$out")"
 
-# check-paths
 setup
 run check-paths src/a.js docs/b.md >/dev/null 2>&1
 assert_exit "check-paths allows paths kept threads name" 0 "$?"
@@ -105,8 +96,6 @@ assert_exit "check-paths refuses a test file beside a .github/workflows/ thread 
 run check-paths .github/scripts/x.mjs .github/scripts/x.test.mjs >/dev/null 2>&1
 assert_exit "check-paths allows a .github/scripts/ thread path and a test file beside it" 0 "$?"
 
-# check-paths: a file in a kept thread's plugins/<p>/ directory other than permission config
-# and package manifests, any plugin's or skill's eval files, and test files beside a thread path
 setup
 jq '.threads += [{"id":"PRRT_e","path":"plugins/p/evals/c/case.yaml","root_comment_id":400,"comments":[]},
   {"id":"PRRT_s","path":"plugins/planning/surface/round.py","root_comment_id":401,"comments":[]}]' \
@@ -130,9 +119,6 @@ for path in plugins/q/README.md plugins/q/evals/c/package.json plugins/pp/README
   assert_exit "check-paths refuses $path" 1 "$?"
 done
 
-# check-paths: a file the pull request already changes (pr_paths) joins every thread's scope while
-# the gated head holds it; a new file and a .github/workflows/ path stay out even when pr_paths
-# lists them (the select job leaves instruction and HIGH floor paths out of pr_paths)
 setup
 mkdir -p "$STUB/ws/.github/workflows"
 echo 'c' >"$STUB/ws/.github/workflows/ci.yml"
@@ -157,9 +143,6 @@ disposition '{"disposition":"VALID","evidence":["src/other.js:1"],"fix_sha":"","
 run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "record takes a VALID fix made in a pr_paths file" 0 "$?"
 
-# check-paths: any file of a plugin a pr_paths file sits in joins every thread's scope, and a
-# copy_paths file (a shared copy of a canonical the pull request changes, #12346) joins it while
-# the gated head holds it, without opening the rest of its plugin; .github/workflows/ stays out
 setup
 mkdir -p "$STUB/ws/plugins/a/hooks" "$STUB/ws/lib" "$STUB/ws/.github/workflows"
 echo 'h' >"$STUB/ws/plugins/a/hooks/hook-utils.sh"
@@ -181,9 +164,6 @@ jq '.copy_paths = []' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/t
 run check-paths plugins/a/hooks/hook-utils.sh >/dev/null 2>&1
 assert_exit "check-paths refuses a shared copy copy_paths does not list" 1 "$?"
 
-# check-paths: a kept thread's named_paths join its scope only in its own plugins/<p>/ directory,
-# never under .github/, never an instruction path, and never off normal form. run-transcript.js is
-# the file #8116's thread PRRT_kwDOTCGFQM6tojDu was refused.
 setup
 T=plugins/knowledge/skills/video-digest/extraction/transcript
 run check-paths "$T/run-transcript.js" >/dev/null 2>&1
@@ -207,8 +187,6 @@ for path in plugins/other/x.js .github/workflows/x.yml \
   assert_exit "check-paths refuses named $path" 1 "$?"
 done
 
-# check-paths: the plugin-wide scope holds code and plugin monitors, bin and .lsp.json; package
-# manifests and non-ASCII letters stay out
 for path in plugins/knowledge/README.md plugins/knowledge/monitors/monitors.json plugins/knowledge/bin/tool plugins/knowledge/.lsp.json \
   plugins/knowledge/lib/x.cjs plugins/knowledge/lib/x.ps1; do
   run check-paths "$path" >/dev/null 2>&1
@@ -219,8 +197,6 @@ for path in plugins/knowledge/package-lock.json "plugins/knowledge/hooKs/hooks
   assert_exit "check-paths refuses $path" 1 "$?"
 done
 
-# record VALID: the uncommitted fix is checked in the working tree and the
-# reply appended, with an empty fix_sha and no GitHub call
 setup
 echo 'guarded' >"$STUB/ws/src/a.js"
 mkdir -p "$STUB/ws/.lane/scratch"
@@ -237,8 +213,6 @@ assert_contains "the tool says the reply job posts it" "$out" "reply job posts i
 run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "a second record on the same thread is refused" 1 "$?"
 assert_eq "the refused second record appends nothing" 1 "$(recorded)"
-# the CLI's empty scrub stubs at the top of the checkout are no fix: an
-# untracked empty one is passed over, one with content is refused
 setup
 echo 'guarded' >"$STUB/ws/src/a.js"
 : >"$STUB/ws/package.json"
@@ -256,7 +230,6 @@ echo 'guarded' >"$STUB/ws/src/a.js"
 mkdir -p "$STUB/ws/src/nested" && : >"$STUB/ws/src/nested/package.json"
 run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "an empty stub name below the top of the checkout refuses the VALID record" 1 "$?"
-# A plugin's control files are in the plugin-wide scope of a thread on another of its files.
 setup
 mkdir -p "$STUB/ws/plugins/p/.claude-plugin" "$STUB/ws/plugins/p/hooks"
 echo 'r' >"$STUB/ws/plugins/p/README.md"
@@ -272,8 +245,6 @@ for path in plugins/p/.claude-plugin/plugin.json plugins/p/hooks/hooks.json plug
 done
 run check-paths plugins/p/notes.md >/dev/null 2>&1
 assert_exit "check-paths allows a plain file in the thread's plugin" 0 "$?"
-# The lane's sandbox masks a dotfile in the checkout with /dev/null, a device git
-# will not add: it is no fix, while a symlink to /dev/null still is one.
 if bwrap --bind / / --dev /dev true 2>/dev/null; then
   setup
   echo 'guarded' >"$STUB/ws/src/a.js"
@@ -298,7 +269,6 @@ run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "a VALID record with fix_sha left out succeeds" 0 "$?"
 assert_eq "a left-out fix_sha is recorded empty" '' "$(jq -r .fix_sha "$STUB/replies.jsonl")"
 
-# record INCORRECT and UNCERTAIN: no API call at all
 setup
 disposition '{"disposition":"INCORRECT","evidence":["src/a.js:3","docs/b.md:1"],"note":"Line 3 is guarded at src/a.js:2."}'
 run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
@@ -309,15 +279,12 @@ assert_exit "an UNCERTAIN record with no evidence succeeds" 0 "$?"
 assert_eq "both are recorded in order" "INCORRECT UNCERTAIN" "$(jq -rs 'map(.disposition) | join(" ")' "$STUB/replies.jsonl")"
 assert_eq "INCORRECT and UNCERTAIN make no API call" 0 "$(wc -l <"$STUB/calls")"
 
-# a note naming a token placeholder and a commit sha is recorded, still with no API call
 setup
 disposition "{\"disposition\":\"UNCERTAIN\",\"note\":\"The fixture uses ghs_job; see $FIX.\"}"
 run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "a note naming a token placeholder and a commit sha is recorded" 0 "$?"
 assert_eq "the placeholder note record makes no API call" 0 "$(wc -l <"$STUB/calls")"
 
-# the note limit counts code points, as the reply job does: 2000 emoji pass,
-# 2001 are refused
 setup
 note=$(printf '😀%.0s' {1..2000})
 disposition "{\"disposition\":\"INCORRECT\",\"evidence\":[\"src/a.js:3\"],\"note\":\"$note\"}"
@@ -328,8 +295,6 @@ disposition "{\"disposition\":\"INCORRECT\",\"evidence\":[\"src/a.js:3\"],\"note
 run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "a note of 2001 emoji is refused" 1 "$?"
 
-# a fix steered outside the thread paths, or into .github/, is not recorded:
-# a tracked change, a new untracked file, or a removal
 for edit in 'echo f >"$STUB/ws/src/other.js"' 'mkdir -p "$STUB/ws/.github/workflows" && echo f >"$STUB/ws/.github/workflows/release.yml"' \
   'mkdir -p "$STUB/ws/.GitHub" && echo f >"$STUB/ws/.GitHub/CODEOWNERS"' \
   'echo f >"$STUB/ws/src/new.js"' 'rm "$STUB/ws/src/other.js"'; do
@@ -355,7 +320,6 @@ run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "a checkout git cannot read refuses the VALID record" 1 "$?"
 assert_eq "an unreadable tree records nothing" 0 "$(recorded)"
 
-# the disposition file must match the template and live in the scratch dir
 for bad in \
   "{\"disposition\":\"VALID\",\"evidence\":[\"src/a.js:3\"],\"fix_sha\":\"$FIX\",\"note\":\"a fix sha on VALID\"}" \
   '{"disposition":"INCORRECT","note":"no evidence"}' \
@@ -399,9 +363,6 @@ assert_eq "refused calls make no API call" 0 "$(wc -l <"$STUB/calls")"
 run frobnicate >/dev/null 2>&1
 assert_exit "an unknown subcommand exits 2" 2 "$?"
 
-# An earlier-FAIL round: no thread, the FAIL's notes from its verdict artifact.
-# notes lists them; a note takes VALID or already-addressed with evidence, its
-# path is in scope like a thread's, and a thread takes no already-addressed.
 setup
 assert_eq "notes prints [] in a thread round" "[]" "$(run notes | jq -c .)"
 cat >"$STUB/threads.json" <<EOF
@@ -438,6 +399,109 @@ disposition '{"disposition":"already-addressed","evidence":["src/a.js:3"],"note"
 run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
 assert_exit "a thread refuses already-addressed" 1 "$?"
 assert_eq "the refused records append nothing" 0 "$(recorded)"
+
+setup
+assert_eq "issues prints [] when the thread file holds no closing issue" "[]" "$(run issues | jq -c .)"
+disposition '{"disposition":"follow-up","evidence":["src/a.js:3"],"note":"Out of scope for the issue."}'
+run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "a thread not marked may_follow_up refuses follow-up" 1 "$?"
+jq '.threads[0].may_follow_up = true | .closing_issues = [{"number":7,"url":"https://github.com/o/r/issues/7","body":"## Out of scope\n- new tests","comments":[]}]' \
+  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+assert_eq "issues prints each closing issue's number" "7" "$(run issues | jq -r 'map(.number) | join(" ")')"
+run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "a thread marked may_follow_up records follow-up" 0 "$?"
+assert_eq "the follow-up reply is recorded as written" '{"thread":"PRRT_a","disposition":"follow-up","evidence":["src/a.js:3"],"fix_sha":"","note":"Out of scope for the issue."}' "$(jq -c . "$STUB/replies.jsonl")"
+run record PRRT_b "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "the other thread, not marked, still refuses follow-up" 1 "$?"
+
+setup
+body_file() {
+  printf '%s' "$1" >"$STUB/scratch/body.json"
+}
+assert_eq "sections prints [] when the round offers none" "[]" "$(run sections | jq -c .)"
+body_file '{"sections":[{"heading":"Verification","text":"Ran the suite."}]}'
+run record-body "$STUB/scratch/body.json" >/dev/null 2>&1
+assert_exit "record-body is refused when the round offers no section" 1 "$?"
+jq '.body_sections = [{"heading":"Summary","text":"Old."},{"heading":"Verification","text":"Old run."}]' \
+  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+assert_eq "sections prints the offered headings" "Summary Verification" "$(run sections | jq -r 'map(.heading) | join(" ")')"
+assert_eq "body prints [] when the thread file holds no view" "[]" "$(run body | jq -c .)"
+jq '.body_view = [{"heading":"Summary","text":"Old.","truncated":false},{"heading":"Verification","text":"Old run.","truncated":false},{"heading":"Related","text":"None.","truncated":false}]' \
+  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+assert_eq "body prints every section, the last one sections leaves out included" "Summary Verification Related" "$(run body | jq -r 'map(.heading) | join(" ")')"
+for bad in \
+  '{"sections":[{"heading":"Related","text":"x"}]}' \
+  '{"sections":[{"heading":"Verification","text":""}]}' \
+  '{"sections":[{"heading":"Verification","text":"x"},{"heading":"Verification","text":"y"}]}' \
+  '{"sections":[{"heading":"Verification","text":"x <!-- m -->"}]}' \
+  "{\"sections\":[{\"heading\":\"Verification\",\"text\":\"leaks $TOKEN\"}]}" \
+  '{"sections":[{"heading":"Verification","text":"x","extra":1}]}' \
+  '{"sections":[]}'; do
+  body_file "$bad"
+  run record-body "$STUB/scratch/body.json" >/dev/null 2>&1
+  assert_exit "record-body refuses $bad" 1 "$?"
+done
+assert_eq "the refused body records append nothing" 0 "$(recorded)"
+body_file '{"sections":[{"heading":"Verification","text":"Ran the suite.\nLeft out: nothing"}]}'
+run record-body "$STUB/scratch/body.json" >/dev/null 2>&1
+assert_exit "record-body records text for an offered section" 0 "$?"
+assert_eq "the body record is one replies line holding only body_sections" \
+  '{"body_sections":[{"heading":"Verification","text":"Ran the suite.\nLeft out: nothing"}]}' "$(jq -c . "$STUB/replies.jsonl")"
+run record-body "$STUB/scratch/body.json" >/dev/null 2>&1
+assert_exit "a second body record in the round is refused" 1 "$?"
+disposition '{"disposition":"INCORRECT","evidence":["src/a.js:3"],"note":"Guarded."}'
+run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "a reply still records beside the body record" 0 "$?"
+
+REPLIES_CAP=49152
+filler() {
+  jq -nc --arg note "$(printf 'n%.0s' $(seq 1 "$1"))" '{thread:"PRRT_fill",disposition:"UNCERTAIN",evidence:[],fix_sha:"",note:$note}' >>"$STUB/replies.jsonl"
+}
+setup
+jq '.body_sections = [{"heading":"Verification","text":"Old run."}]' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+filler $((REPLIES_CAP - 200))
+body_file "{\"sections\":[{\"heading\":\"Verification\",\"text\":\"$(printf 'v%.0s' {1..300})\"}]}"
+run record-body "$STUB/scratch/body.json" >/dev/null 2>&1
+assert_exit "record-body refuses a record that would pass the replies cap" 1 "$?"
+assert_eq "the refused body record leaves the replies file as it was" 1 "$(recorded)"
+setup
+jq '.body_sections = [{"heading":"Verification","text":"Old run."}]' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+body_file "{\"sections\":[{\"heading\":\"Verification\",\"text\":\"$(printf 'v%.0s' {1..3000})\"}]}"
+run record-body "$STUB/scratch/body.json" >/dev/null 2>&1
+filler $((REPLIES_CAP - $(wc -c <"$STUB/replies.jsonl") - 120))
+disposition '{"disposition":"INCORRECT","evidence":["src/a.js:3"],"note":"Guarded at src/a.js:2 before the read."}'
+out=$(run record PRRT_a "$STUB/scratch/d.json" 2>&1)
+assert_exit "a reply that would pass the cap beside the body record still records" 0 "$?"
+assert_eq "the body record yields to the reply" 0 "$(jq -s 'map(select(has("body_sections"))) | length' "$STUB/replies.jsonl")"
+assert_eq "the reply is recorded" 1 "$(jq -s 'map(select(.thread == "PRRT_a")) | length' "$STUB/replies.jsonl")"
+size=$(wc -c <"$STUB/replies.jsonl")
+assert_eq "the replies file stays within the cap" 1 "$((size <= REPLIES_CAP))"
+assert_contains "the tool says the body record was dropped" "$out" "body sections were dropped"
+setup
+filler $((REPLIES_CAP - 120))
+disposition '{"disposition":"INCORRECT","evidence":["src/a.js:3"],"note":"Guarded at src/a.js:2 before the read."}'
+run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "a reply that would pass the cap with no body record to yield is refused" 1 "$?"
+
+setup
+assert_eq "comments prints [] when the round has no comment item" "[]" "$(run comments | jq -c .)"
+jq '.pr_comments = [{"id":"PRC_500","comment_id":500,"author":"kyle-sexton","body":"PR-fix lane: why?"}]' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+assert_eq "comments prints the round's comment items" "PRC_500" "$(run comments | jq -r 'map(.id) | join(" ")')"
+disposition '{"disposition":"answered","evidence":[],"note":"The cache is skipped on a cold start."}'
+run record PRC_500 "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "record takes answered for a comment item" 0 "$?"
+assert_eq "the answer is recorded under the comment item's id" "PRC_500 answered" "$(jq -r '"\(.thread) \(.disposition)"' "$STUB/replies.jsonl")"
+setup
+jq '.pr_comments = [{"id":"PRC_500","comment_id":500}]' "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+disposition '{"disposition":"VALID","evidence":["src/a.js:3"],"note":"Fixed."}'
+run record PRC_500 "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "record refuses VALID for a comment item" 1 "$?"
+disposition '{"disposition":"answered","evidence":[],"note":"An answer."}'
+run record PRC_501 "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "record refuses a comment id the round does not hold" 1 "$?"
+run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "record refuses answered for a review thread" 1 "$?"
+assert_eq "nothing refused is recorded" 0 "$(recorded)"
 
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

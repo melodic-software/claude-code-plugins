@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Candidate handoff",
+  "description": "The candidate-handoff/v1 envelope a read-only audit or finder prints to stdout for a ranking consumer. Contract: docs/contracts/candidate-handoff/README.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "producer", "repo", "status", "elapsed_ms", "candidates", "gaps"],
+  "properties": {
+    "schema_version": {
+      "const": "candidate-handoff/v1"
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plugin", "skill"],
+      "properties": {
+        "plugin": { "$ref": "#/$defs/segment" },
+        "skill": { "$ref": "#/$defs/segment" },
+        "script": {
+          "$ref": "#/$defs/relative-path",
+          "description": "The Stage 1 script that printed the envelope, as a path relative to the plugin root."
+        }
+      }
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The repository read: its origin identity when one resolves, else the absolute path of the read root."
+    },
+    "status": {
+      "enum": ["ok", "partial", "gap"]
+    },
+    "elapsed_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "candidates": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/candidate" }
+    },
+    "gaps": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/gap" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "ok" } }, "required": ["status"] },
+      "then": { "properties": { "gaps": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "partial" } }, "required": ["status"] },
+      "then": { "properties": { "gaps": { "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "gap" } }, "required": ["status"] },
+      "then": { "properties": { "candidates": { "maxItems": 0 }, "gaps": { "minItems": 1 } } }
+    }
+  ],
+  "$defs": {
+    "segment": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "relative-path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/]",
+      "not": { "pattern": "(^|/)\\.\\.(/|$)|\\\\|^[A-Za-z]:" }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "dimension", "summary", "locations", "evidence", "rung", "confidence", "human_gated"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable across runs: the same finding on unchanged input keeps the same id."
+        },
+        "dimension": { "$ref": "#/$defs/segment" },
+        "summary": { "type": "string", "minLength": 1 },
+        "locations": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/location" }
+        },
+        "evidence": { "type": "string", "minLength": 1 },
+        "rung": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "confidence": { "enum": ["high", "medium-high", "medium-low", "low"] },
+        "metrics": {
+          "type": "object",
+          "description": "Producer-owned measurements behind the candidate. Open: any keys."
+        },
+        "size_hint": { "enum": ["S", "M", "L"] },
+        "human_gated": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "rung": { "const": 2 } }, "required": ["rung"] },
+          "then": { "properties": { "confidence": { "enum": ["medium-high", "medium-low", "low"] } } }
+        },
+        {
+          "if": { "properties": { "rung": { "const": 3 } }, "required": ["rung"] },
+          "then": { "properties": { "confidence": { "enum": ["medium-low", "low"] } } }
+        },
+        {
+          "if": { "properties": { "rung": { "const": 4 } }, "required": ["rung"] },
+          "then": { "properties": { "confidence": { "const": "low" } } }
+        }
+      ]
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/relative-path",
+          "description": "Relative to the read root, with / separators; . names the whole repository."
+        },
+        "line": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "surface", "detail"],
+      "properties": {
+        "code": { "$ref": "#/$defs/segment" },
+        "surface": { "type": "string", "minLength": 1 },
+        "detail": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

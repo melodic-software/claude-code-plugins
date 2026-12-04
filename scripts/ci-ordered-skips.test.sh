@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Runs the `Check each skipped lane against scope` step body of
-# .github/workflows/pr-require-checks.yml's ci-status under the shell Actions gives a step with
-# no `shell:` (bash -e), against `toJSON(needs)` fixtures.
-#
-# A test lane `test-<x>`, or `lint-shell` on `run_shell`, that skipped turns
-# into `success` only where `select-tests` succeeded and its row is exactly
-# 'false'. Every other result passes
-# through unchanged, so a skip that hid work stays `skipped` and the aggregate
-# (treat-skipped-as: fail) reds it.
 # test-scope: .github/workflows/pr-require-checks.yml
 set -uo pipefail
 
@@ -43,7 +34,6 @@ else
   fail "the aggregate does not read steps.lanes.outputs.results"
 fi
 
-# lanes <scope-result> <run_bash> <run_python> <run_node> <bash> <python> <node> [<run_shell> <lint-shell>]
 lanes() {
   printf '{"select-tests":{"result":"%s","outputs":{"run_bash":"%s","run_python":"%s","run_node":"%s","run_shell":"%s"}},' "$1" "$2" "$3" "$4" "${8-true}"
   printf '"lint-repo":{"result":"success","outputs":{}},"lint-shell":{"result":"%s","outputs":{}},' "${9-success}"
@@ -51,7 +41,6 @@ lanes() {
   printf '"test-node":{"result":"%s","outputs":{}}}' "$7"
 }
 
-# expect <label> <want-rc> <want-results> <lanes-json>
 expect() {
   local out rc got
   : >"$TMP_ROOT/out"
@@ -85,5 +74,105 @@ expect "lint-repo does not borrow a run_repo row" 0 "success skipped success suc
 expect "a contract-only run passes every skip through" 0 "skipped skipped skipped skipped skipped skipped" \
   "$(lanes skipped "" "" "" skipped skipped skipped "" skipped | sed 's/"lint-repo":{"result":"success"/"lint-repo":{"result":"skipped"/')"
 expect "unreadable lanes fail and write no results" nonzero "" "not json"
+
+check_tests() {
+  printf '{"select-tests":{"result":"%s","outputs":{"run_check_tests":"%s","run_tests":"false"}},' "$1" "$2"
+  printf '"check-plugins":{"result":"%s","outputs":{}},"check-tests":{"result":"%s","outputs":{}}}' "${4-success}" "$3"
+}
+expect "check-tests skipped beside a diff base passes" 0 "success success success" \
+  "$(check_tests success false skipped)"
+expect "check-tests skipped with no diff base stays skipped" 0 "success success skipped" \
+  "$(check_tests success true skipped)"
+expect "check-tests that ran keeps its failure" 0 "success success failure" \
+  "$(check_tests success true failure)"
+expect "check-tests with an empty row stays skipped" 0 "success success skipped" \
+  "$(check_tests success "" skipped)"
+expect "check-tests skipped behind a failed scope stays skipped" 0 "failure success skipped" \
+  "$(check_tests failure false skipped)"
+expect "check-plugins does not borrow a row" 0 "success skipped success" \
+  "$(check_tests success false skipped skipped | sed 's/"check-tests":{"result":"skipped"/"check-tests":{"result":"success"/; s/"run_tests"/"run_plugins":"false","run_check_plugins":"false","run_tests"/')"
+
+audit() {
+  printf '{"select-tests":{"result":"%s","outputs":{%s}},"lint-repo":{"result":"%s","outputs":{}},' "$1" "$2" "${4-success}"
+  printf '"pr-audit-workflows":{"result":"%s","outputs":{}},"test-bash":{"result":"%s","outputs":{}}}' "$3" "${5-success}"
+}
+expect "pr-audit-workflows skipped where workflows did not change passes" 0 "success success success success" \
+  "$(audit success '"run_workflows":"false"' skipped)"
+expect "pr-audit-workflows skipped where workflows changed stays skipped" 0 "success success skipped success" \
+  "$(audit success '"run_workflows":"true"' skipped)"
+for result in failure cancelled; do
+  expect "pr-audit-workflows keeps its $result" 0 "success success $result success" \
+    "$(audit success '"run_workflows":"false"' "$result")"
+done
+expect "pr-audit-workflows with an empty row stays skipped" 0 "success success skipped success" \
+  "$(audit success '"run_workflows":""' skipped)"
+expect "pr-audit-workflows with no row stays skipped" 0 "success success skipped success" \
+  "$(audit success '' skipped)"
+for result in failure cancelled; do
+  expect "pr-audit-workflows skipped behind a $result scope stays skipped" 0 "$result success skipped success" \
+    "$(audit "$result" '"run_workflows":"false"' skipped)"
+done
+expect "lint-repo does not borrow run_workflows" 0 "success skipped success success" \
+  "$(audit success '"run_workflows":"false"' success skipped)"
+expect "test-bash keeps its run_bash row beside pr-audit-workflows" 0 "success success success success" \
+  "$(audit success '"run_workflows":"false","run_bash":"false"' skipped success skipped)"
+expect "test-bash does not borrow run_workflows" 0 "success success success skipped" \
+  "$(audit success '"run_workflows":"false","run_bash":"true"' skipped success skipped)"
+
+# shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
+for line in "      run_check_tests: \${{ steps.base.outputs.ref == '' }}" \
+  "&& needs.select-tests.outputs.run_check_tests == 'true' }}" \
+  "&& needs.select-tests.outputs.run_workflows == 'true' }}" \
+  "        if: needs.select-tests.outputs.run_selection == 'true'" \
+  'scripts/plan-test-lanes.sh ${DIFF_BASE:+--base "$DIFF_BASE"} --trace-legs "$trace_legs"'; do
+  if grep -qF -- "$line" "$WORKFLOW"; then ok "the workflow carries '$line'"; else fail "the workflow lost '$line'"; fi
+done
+
+shard_step="$(awk '/^      - name: Shard the listed suites$/ { on = 1; next }
+  on && /^      - / { exit }
+  on { print }' "$WORKFLOW")"
+awk '/^        run: \|$/ { on = 1; next }
+  on && /^          / { print substr($0, 11); next }
+  on { exit }' <<<"$shard_step" >"$TMP_ROOT/shards.sh"
+per_shard="$(sed -n 's/^          PER_SHARD: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
+max_shards="$(sed -n 's/^          MAX_SHARDS: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
+shards_for() {
+  : >"$TMP_ROOT/shards.out"
+  SUITES="$(jq -nc --argjson n "$1" '[range($n) | "s\(.).test.sh"]')" PER_SHARD="$per_shard" MAX_SHARDS="$max_shards" \
+  GITHUB_OUTPUT="$TMP_ROOT/shards.out" bash -e "$TMP_ROOT/shards.sh" >/dev/null 2>&1 &&
+    sed -n 's/^list=//p' "$TMP_ROOT/shards.out" | jq -c '[length, .[0], .[-1]]'
+}
+shard_plan=""
+for count in 1 3 8 9 96 97 197 2400; do shard_plan+="$count:$(shards_for "$count") "; done
+want_plan="1:[1,0,0] 3:[1,0,0] 8:[1,0,0] 9:[2,0,1] 96:[12,0,11] 97:[12,0,11] 197:[12,0,11] 2400:[12,0,11] "
+if [[ "$shard_plan" == "$want_plan" ]]; then
+  ok "select-tests plans one leg per 8 listed suites, at most 12 legs: 3 suites get 1 leg, 197 get 12"
+else
+  fail "the shard step planned [$shard_plan], want [$want_plan]"
+fi
+for line in "      TRACE_SHARDS: \${{ needs.select-tests.outputs.selection_shards }}" \
+  "          name: selection-trace-\${{ github.run_id }}-\${{ github.run_attempt }}-\${{ strategy.job-index }}" \
+  "        if: \${{ !cancelled() && (success() || steps.trace.outcome == 'failure') }}"; do
+  if grep -qxF -- "$line" "$WORKFLOW"; then ok "test-bash carries '$line'"; else fail "test-bash lost '$line'"; fi
+done
+trace_at="$(grep -nxF "      - name: Trace the changed suites" "$WORKFLOW" | cut -d: -f1)"
+suites_at="$(grep -nxF "      - name: Run this leg's shell suites" "$WORKFLOW" | cut -d: -f1)"
+if [[ -n "$trace_at" && -n "$suites_at" ]] && ((trace_at < suites_at)); then
+  ok "test-bash traces before its suites change the workspace"
+else
+  fail "test-bash's trace step (line ${trace_at:-none}) does not come before its suites step (line ${suites_at:-none})"
+fi
+
+trace_step="$(awk '/^      - name: Trace the changed suites$/ { on = 1; next }
+  on && /^      - / { exit }
+  on { print }' "$WORKFLOW")"
+# shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
+if grep -qE 'selection-audit\.sh trace --strict --shard "\$LEG/\$SHARDS" .*--budget [0-9]+' <<<"$trace_step" &&
+  [[ "$(grep -v '^[[:space:]]*$' <<<"$trace_step" | tail -n1)" == "          exit \"\$rc\"" ]] &&
+  ! grep -qE 'exit 0|\|\| true' <<<"$trace_step"; then
+  ok "test-bash traces its shard with --strict and a --budget, and exits with the trace's own status"
+else
+  fail "test-bash's trace step lost --strict, --shard, its --budget or its closing exit \"\$rc\": [$trace_step]"
+fi
 
 test_harness::report

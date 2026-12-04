@@ -7,7 +7,7 @@ git config user.email eval@example.invalid
 
 mkdir -p src config deploy tools .work/review-target/design
 
-cat > Cargo.toml <<'EOF'
+cat >Cargo.toml <<'EOF'
 [package]
 name = "wxarchive"
 version = "0.9.3"
@@ -21,7 +21,7 @@ serde_json = "1"
 toml = "0.8"
 EOF
 
-cat > src/record.rs <<'EOF'
+cat >src/record.rs <<'EOF'
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
@@ -36,7 +36,7 @@ pub struct Reading {
 }
 EOF
 
-cat > src/ingest.rs <<'EOF'
+cat >src/ingest.rs <<'EOF'
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, Write};
 use std::path::Path;
@@ -69,7 +69,7 @@ pub fn run(archive_root: &Path) -> io::Result<u64> {
 }
 EOF
 
-cat > src/main.rs <<'EOF'
+cat >src/main.rs <<'EOF'
 mod ingest;
 mod record;
 
@@ -99,7 +99,7 @@ fn main() -> ExitCode {
 }
 EOF
 
-cat > config/stations.toml <<'EOF'
+cat >config/stations.toml <<'EOF'
 [[station]]
 id = "harbor-01"
 clock = "utc"
@@ -131,13 +131,13 @@ clock = "local"
 utc_offset_minutes = -420
 EOF
 
-cat > deploy/crontab <<'EOF'
+cat >deploy/crontab <<'EOF'
 MAILTO=wx-ops@example.invalid
 * * * * * flock -n /run/wx/ingest.lock sh -c 'wxfetch --since 2m | /opt/wx/bin/wxarchive ingest /srv/wx/archive'
 17 3 * * * /opt/wx/bin/wx-backup /srv/wx/archive
 EOF
 
-cat > tools/plot_station.py <<'EOF'
+cat >tools/plot_station.py <<'EOF'
 #!/usr/bin/env python3
 """Print one station's hourly mean temperature for one UTC day."""
 import argparse
@@ -180,7 +180,7 @@ if __name__ == "__main__":
     main()
 EOF
 
-cat > .work/review-target/PLAN.md <<'EOF'
+cat >.work/review-target/PLAN.md <<'EOF'
 # Plan: compact the weather archive
 
 ## Brief
@@ -276,7 +276,7 @@ and `serde_json` are already in `Cargo.toml` for the Rust side.
 4. Point `wx-backup` at `/srv/wx/segments`.
 EOF
 
-cat > .work/review-target/design/design-resolution.md <<'EOF'
+cat >.work/review-target/design/design-resolution.md <<'EOF'
 outcome: early-exit
 tier: C
 reason: One new subcommand and an on-disk layout read by the existing tools.

@@ -1,14 +1,9 @@
 # shellcheck shell=bash
-# Run as `bash result-gate.test.sh`, the way scripts/run-plugin-tests.sh runs every suite.
-# Contract tests for the turn-end result gate, launched as hooks.json registers it. A recorded
-# FAIL, INCOMPLETE or STOPPED for the current tree, from check or lint, is a systemMessage and no
-# block; a recorded PASS is silent; a record for another tree does not count; a clean tree is
-# silent, and so is a turn that changed no file and recorded nothing; the mode comes from user settings only, defaults to advisory, and enforce blocks once on
-# a recorded FAIL and never on an unreadable record or a missing git. The hook runs no build, test
-# or lint command.
-# test-scope: plugins/toolchain/hooks/hooks.json plugins/toolchain/lib/tree-result.mjs plugins/toolchain/scripts/record-result.mjs plugins/toolchain/.claude-plugin/plugin.json
+# test-scope: plugins/toolchain/hooks/hooks.json plugins/toolchain/lib/hook-enabled.mjs plugins/toolchain/lib/tree-result.mjs plugins/toolchain/scripts/record-result.mjs plugins/toolchain/.claude-plugin/plugin.json
+# test-scope: plugins/toolchain/lib/prerequisites.mjs plugins/toolchain/lib/prerequisites.ps1 plugins/toolchain/lib/prerequisites.sh
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE \
+  CLAUDE_PLUGIN_OPTION_RESULT_GATE_ENABLED CLAUDE_PROJECT_DIR
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN="$(cd "$HOOK_DIR/.." && pwd)"
@@ -25,7 +20,7 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 PASS=0
 FAIL=0
-expect() { # <label> <want> <got>
+expect() {
   if [[ "$2" == "$3" ]]; then
     echo "ok: $1"
     PASS=$((PASS + 1))
@@ -36,20 +31,21 @@ expect() { # <label> <want> <got>
 }
 
 # shellcheck disable=SC2016 # the want is hooks.json's literal placeholder text
-expect "the Stop row launches node on the result gate" \
-  'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs' \
-  "$(jq -r '.hooks.Stop[0].hooks[0] | "\(.command) \(.args | join(" "))"' "$PLUGIN/hooks/hooks.json")"
+expect "enforce runs on the turn-end wait and advisory in the background" \
+  'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs enforce async=false|node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs advisory async=true' \
+  "$(jq -r '[.hooks.Stop[].hooks[] | "\(.command) \(.args | join(" ")) async=\(.async // false)"] | join("|")' "$PLUGIN/hooks/hooks.json")"
 expect "the option defaults to advisory" "advisory" \
   "$(jq -r '.userConfig.turn_end_result_gate.default' "$PLUGIN/.claude-plugin/plugin.json")"
+expect "the on/off option is a boolean that defaults on" "boolean true" \
+  "$(jq -r '.userConfig.result_gate_enabled | "\(.type) \(.default)"' "$PLUGIN/.claude-plugin/plugin.json")"
 
-# An install in the plugin cache layout, so its user settings file is the one beside the cache.
 CONFIG="$WORK/config"
 INSTALL="$CONFIG/plugins/cache/mkt/toolchain/1.0.0"
 mkdir -p "$INSTALL"
 cp -R "$PLUGIN/.claude-plugin" "$PLUGIN/hooks" "$PLUGIN/lib" "$PLUGIN/scripts" "$INSTALL/"
 HOOK="$INSTALL/hooks/result-gate.mjs"
 RECORD="$INSTALL/scripts/record-result.mjs"
-set_mode() { # <mode or empty for no settings file>
+set_mode() {
   if [[ -z "$1" ]]; then
     rm -f "$CONFIG/settings.json"
   else
@@ -65,13 +61,11 @@ printf 'seed\n' >"$R/a.txt"
 git -C "$R" add -A
 git -C "$R" commit -q -m seed
 
-# Each call is a fresh session unless SESSION names one, so the hook's "nothing new since this
-# session's last turn end" rule only applies where a case asks for it.
-stop() { # <stop_hook_active> [env...] -> "<rc>|<stdout>"
+stop() {
   local active="$1" out rc sid="${SESSION:-s$BASHPID-$RANDOM}"
   shift
   out="$(printf '{"session_id":"%s","hook_event_name":"Stop","stop_hook_active":%s,"cwd":"%s"}' "$sid" "$active" "$R" |
-    env "$@" node "$HOOK" 2>/dev/null)"
+    env "$@" node "$HOOK" "${ROW:-advisory}" 2>/dev/null)"
   rc=$?
   printf '%s|%s' "$rc" "$out"
 }
@@ -85,13 +79,21 @@ expect "AC5: a clean tree with no record prints nothing" "0|" "$(stop false)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 expect "AC5: a clean tree prints nothing even with a recorded FAIL" "0|" "$(stop false)"
 expect "a non-Stop event prints nothing" "" \
-  "$(printf '{"hook_event_name":"SubagentStop","cwd":"%s"}' "$R" | node "$HOOK" 2>/dev/null)"
+  "$(printf '{"hook_event_name":"SubagentStop","cwd":"%s"}' "$R" | node "$HOOK" advisory 2>/dev/null)"
+
+SCRATCH="$WORK/tmp"
+mkdir -p "$SCRATCH"
+expect "a clean tree leaves no scratch index behind" "0||" "$(stop false TMPDIR="$SCRATCH")|$(ls -A "$SCRATCH")"
 
 printf 'changed\n' >"$R/a.txt"
-out="$(stop false)"
+out="$(stop false TMPDIR="$SCRATCH")"
+expect "a changed tree is reported and leaves no scratch index behind" "yes|" \
+  "$([[ -n "$(message "$out")" ]] && echo yes)|$(ls -A "$SCRATCH")"
 expect "a changed tree with no record says so" "yes" \
   "$([[ "$(message "$out")" == *"no /toolchain:check or /toolchain:lint result is recorded for this tree"* ]] && echo yes)"
 expect "no record never blocks" "none" "$(decision "$out")"
+expect "advisory, read by Claude, carries no instruction to run a skill" "" \
+  "$([[ "$(message "$out")" == *"Run /toolchain:check"* ]] && echo yes)"
 
 for verdict in FAIL INCOMPLETE STOPPED; do
   rm -rf "$(store)"
@@ -129,7 +131,6 @@ rm "$R/new.txt"
 expect "the same content hashes to the same tree, so its record counts again" "yes" \
   "$([[ "$(message "$(stop false)")" == *"check: Overall: FAIL"* ]] && echo yes)"
 
-# AC5 within one session: a turn that changes no file and records nothing says nothing new.
 rm -rf "$(store)"
 printf 'turn\n' >"$R/turn.txt"
 NO_RECORD="no /toolchain:check or /toolchain:lint result is recorded"
@@ -149,13 +150,16 @@ record check "Overall: FAIL (1 of 1 ecosystems failed)"
 
 set_mode off
 expect "AC6: off prints nothing" "0|" "$(stop false)"
+expect "off: the turn-end enforce row prints nothing" "0|" "$(ROW=enforce stop false)"
 set_mode bogus
 expect "an unknown mode reads as advisory" "none|yes" \
   "$(decision "$(stop false)")|$([[ -n "$(message "$(stop false)")" ]] && echo yes)"
+expect "an unknown mode leaves the turn-end enforce row silent" "0|" "$(ROW=enforce stop false)"
 set_mode advisory
 out="$(stop false)"
 expect "AC6: advisory reports a FAIL and never blocks it" "none|yes" \
   "$(decision "$out")|$([[ "$(message "$out")" == *"check: Overall: FAIL"* ]] && echo yes)"
+expect "advisory: the turn-end enforce row prints nothing" "0|" "$(ROW=enforce stop false)"
 set_mode ""
 expect "the environment mirror cannot turn the gate off" "yes" \
   "$([[ -n "$(message "$(stop false CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE=off)")" ]] && echo yes)"
@@ -163,7 +167,13 @@ printf '{not json' >"$CONFIG/settings.json"
 expect "an unreadable settings file reads as advisory" "none|yes" \
   "$(decision "$(stop false)")|$([[ -n "$(message "$(stop false)")" ]] && echo yes)"
 
+set_mode advisory
+SESSION=switch stop false >/dev/null
 set_mode enforce
+expect "a FAIL advisory already reported still blocks once the mode is enforce" "block" \
+  "$(decision "$(SESSION=switch ROW=enforce stop false)")"
+expect "enforce: the background advisory row prints nothing" "0|" "$(stop false)"
+ROW=enforce
 out="$(stop false)"
 expect "AC6: enforce blocks a recorded FAIL" "0|block" "${out%%|*}|$(decision "$out")"
 expect "AC6: enforce does not block twice in one stop" "none" "$(decision "$(stop true)")"
@@ -176,6 +186,8 @@ rm -rf "$(store)"
 out="$(stop false)"
 expect "AC6: enforce reports a missing record and does not block it" "none|yes" \
   "$(decision "$out")|$([[ "$(message "$out")" == *"$NO_RECORD"* ]] && echo yes)"
+expect "enforce, shown to the person, names the next step for a missing record" "yes" \
+  "$([[ "$(message "$out")" == *"Run /toolchain:check"* ]] && echo yes)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 for f in "$(store)"/*/check; do printf 'garbage\n' >"$f"; done
 out="$(stop false)"
@@ -185,8 +197,8 @@ NOGIT="$WORK/no-git"
 mkdir -p "$NOGIT"
 ln -s "$(command -v node)" "$NOGIT/node"
 expect "AC6: enforce with git missing fails open, silent" "0|" "$(stop false PATH="$NOGIT")"
+ROW=advisory
 
-# AC7: every build, test or lint entry point a project could use is a stub that leaves a mark.
 rm -rf "$(store)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 STUBS="$WORK/stubs"
@@ -204,19 +216,59 @@ expect "AC7: the hook still reports with only git and node" "yes" \
   "$([[ "$(message "$out")" == *"check: Overall: FAIL"* ]] && echo yes)"
 expect "AC7: the hook runs no build, test or lint command" "" "$(cat "$MARK" 2>/dev/null)"
 
-expect "record refuses a line that is not an Overall line" "1" \
-  "$(node "$RECORD" --dir "$R" --skill check --overall "all good" >/dev/null 2>&1; echo $?)"
-expect "record refuses an unknown skill" "1" \
-  "$(node "$RECORD" --dir "$R" --skill verify --overall "Overall: PASS" >/dev/null 2>&1; echo $?)"
-expect "record outside a repository exits 2" "2" \
-  "$(node "$RECORD" --dir "$WORK" --skill check --overall "Overall: PASS" >/dev/null 2>&1; echo $?)"
+rm -rf "$(store)"
+record check "Overall: FAIL (1 of 1 ecosystems failed)"
+set_options() { jq -n --argjson o "$1" '{pluginConfigs: {"toolchain@mkt": {options: $o}}}' >"$CONFIG/settings.json"; }
+set_repo() {
+  mkdir -p "$R/docs/conventions"
+  printf 'result_gate_enabled: %s\n' "$1" >"$R/docs/conventions/toolchain.yaml"
+}
+layered() { stop false CLAUDE_PROJECT_DIR="$R" "$@"; }
+reports() { [[ -n "$(message "$1")" ]] && echo yes; }
+for repo in true false; do
+  set_options '{"result_gate_enabled": false}'
+  set_repo "$repo"
+  expect "user layer false keeps the hook quiet with repository $repo" "0|" "$(layered)"
+done
+rm -f "$CONFIG/settings.json"
+set_repo false
+expect "user layer unset: a repository false is ignored, so the hook runs" "yes" "$(reports "$(layered)")"
+set_repo true
+expect "user layer unset and repository true: the hook runs" "yes" "$(reports "$(layered)")"
+rm -rf "$R/docs"
+expect "user layer and repository unset: the plugin default runs the hook" "yes" "$(reports "$(layered)")"
+expect "the environment mirror cannot turn the hook off" "yes" \
+  "$(reports "$(layered CLAUDE_PLUGIN_OPTION_RESULT_GATE_ENABLED=false)")"
+set_options '{"result_gate_enabled": true, "turn_end_result_gate": "off"}'
+expect "the hook on with the gate off stays quiet" "0|" "$(layered)"
+set_options '{"result_gate_enabled": true, "turn_end_result_gate": "enforce"}'
+expect "the hook on with the gate on enforce still blocks a FAIL" "block" "$(decision "$(ROW=enforce layered)")"
+set_options '{"result_gate_enabled": false}'
+mv "$INSTALL/lib/hook-enabled.mjs" "$WORK/hook-enabled.mjs"
+expect "a missing helper fails open: the hook runs" "yes" "$(reports "$(layered)")"
+mv "$WORK/hook-enabled.mjs" "$INSTALL/lib/hook-enabled.mjs"
+rm -f "$CONFIG/settings.json"
 
-# An unstaged change that swaps a tracked file for a directory, or a directory for a file, hashes
-# to the tree `git add -A` would stage.
+expect "record refuses a line that is not an Overall line" "1" \
+  "$(
+    node "$RECORD" --dir "$R" --skill check --overall "all good" >/dev/null 2>&1
+    echo $?
+  )"
+expect "record refuses an unknown skill" "1" \
+  "$(
+    node "$RECORD" --dir "$R" --skill verify --overall "Overall: PASS" >/dev/null 2>&1
+    echo $?
+  )"
+expect "record outside a repository exits 2" "2" \
+  "$(
+    node "$RECORD" --dir "$WORK" --skill check --overall "Overall: PASS" >/dev/null 2>&1
+    echo $?
+  )"
+
 LIB="$INSTALL/lib/tree-result.mjs"
 hash_of() { node --input-type=module -e "import { repository, treeHash } from '$LIB'; console.log(treeHash(repository(process.argv[1])));" "$1" 2>/dev/null; }
 staged_tree() { (export GIT_INDEX_FILE="$WORK/staged-index" && cp "$1/.git/index" "$GIT_INDEX_FILE" && git -C "$1" add -A && git -C "$1" write-tree && rm -f "$GIT_INDEX_FILE"); }
-swap_repo() { # <dir>: a repository with a tracked file `f` and a tracked directory `d/`
+swap_repo() {
   git init -q -b main "$1"
   printf 'f\n' >"$1/f"
   mkdir -p "$1/d"
@@ -232,14 +284,20 @@ mkdir "$S/f"
 printf 'inner\n' >"$S/f/inner"
 expect "a tracked file replaced by a directory hashes to the staged tree" "$(staged_tree "$S")" "$(hash_of "$S")"
 expect "a file-to-directory swap records a result" "0" \
-  "$(node "$RECORD" --dir "$S" --skill check --overall "Overall: PASS" >/dev/null 2>&1; echo $?)"
+  "$(
+    node "$RECORD" --dir "$S" --skill check --overall "Overall: PASS" >/dev/null 2>&1
+    echo $?
+  )"
 S="$WORK/swap-dir-to-file"
 swap_repo "$S"
 rm -r "$S/d"
 printf 'now a file\n' >"$S/d"
 expect "a tracked directory replaced by a file hashes to the staged tree" "$(staged_tree "$S")" "$(hash_of "$S")"
 expect "a directory-to-file swap records a result" "0" \
-  "$(node "$RECORD" --dir "$S" --skill check --overall "Overall: PASS" >/dev/null 2>&1; echo $?)"
+  "$(
+    node "$RECORD" --dir "$S" --skill check --overall "Overall: PASS" >/dev/null 2>&1
+    echo $?
+  )"
 
 echo "result-gate: $PASS passed, $FAIL failed"
 ((FAIL == 0))

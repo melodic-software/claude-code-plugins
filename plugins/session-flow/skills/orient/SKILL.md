@@ -8,14 +8,14 @@ metadata:
   summary: Read-only situation report from durable and off-thread state
 ---
 
+# Orient
+
 ## Context. Gather first
 
 Take `session-id`, `branch`, `status`, and `recent-commits` at **`-8`**. Probe commands, the
 one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion rationale for
 gathering at run time rather than pre-computing:
 [`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
-
-# Orient
 
 ## Purpose
 
@@ -40,7 +40,18 @@ now" matters, not just "what did we just say." The verification records
    direction established in this session. Synthesize these inline.
 2. **Durable memory-tier state**. Read what exists, most-recent-first:
    - handoff save-points (`<memory_dir>/handoffs/`), the last session's
-     in-flight snapshot; its own brief names where the work stood;
+     in-flight snapshot; its own brief names where the work stood. Read each
+     section the briefing uses by name, with
+     `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py" read <file> --section "<name>"`
+     (Original goal, Resumption brief, Remaining actions, Decisions in force,
+     Open questions, Environment to re-establish, Observations, Reminders, and any other
+     the ask needs), never by position; open reminders in the latest closed handoff are
+     reported in full, since an unattended close leaves user and `at close` entries for the
+     next attended session to raise: a section moved to the archive file is
+     read from there; `<memory_dir>` resolves as
+     [`save-point.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point.md) "Where save-points live"
+     says (`.work/` in a git work tree by default), never Claude Code's auto-memory directory;
+     a handoff opened with Read instead has each `- Moved:` pointer's archive file read too, before a section or result is reported absent;
    - the workflow checklist (`<memory_dir>/<slug>/`), the stage ledger;
    - running-retro ledgers (`<memory_dir>/running-retros/`), accumulated
      in-flight findings.
@@ -53,6 +64,9 @@ now" matters, not just "what did we just say." The verification records
    off this thread. Background tasks, monitors, subagents, and the other
    off-thread kinds
    ([`${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md`](${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md)).
+   On the desktop app, with a tool that lists the user's other sessions,
+   include those sessions per
+   [`${CLAUDE_PLUGIN_ROOT}/reference/desktop-session-list.md`](${CLAUDE_PLUGIN_ROOT}/reference/desktop-session-list.md).
    Report the off-thread work at a glance. In the four-part briefing, do
    **not** inspect or recover it; that is `/session-flow:keep-going`.
 
@@ -83,9 +97,11 @@ is not that argument: it is the caller declaring that nobody is present, so take
 match `catch-up` against the rest. It answers "what
 happened since my last message, and what needs me", still read-only.
 
-**Word cap.** The whole reply stays within `${user_config.orient_catch_up_word_cap}` words,
-visuals excluded. A value still reading `${user_config.…}`, or empty, is unset: the cap is 250.
-A value below 150 is treated as 150.
+**Word cap.** The What happened part stays within `${user_config.orient_catch_up_word_cap}`
+words, visuals excluded. A value still reading `${user_config.…}`, or empty, is unset: the cap is
+250. A value below 150 is treated as 150. The cap never costs an action item: list every one in
+full, even past the cap, never as a count, never merged with another, never as a link in its
+place. To fit the cap, shorten What happened.
 
 **Anchor.** The user's last message they wrote themselves. Notifications and subagent results
 are not the user's messages. Assume the user remembers that message and nothing after it, so
@@ -116,6 +132,11 @@ waiting from before the anchor. Work the session can still do itself is not an a
 Add a visual (table, diagram) only when one exists or can be built from what is in hand; never
 invent a number or picture.
 
+When the reply did not stop at Needs you, offer a video of the catch-up through
+`/explainer-video:produce` (if enabled), which owns how the video is made: end the reply with a
+one-line offer and on a yes hand the catch-up to that skill; otherwise say nothing about a video.
+Unattended, record the offer in the output instead of asking.
+
 ## Zoom-out scope. `/session-flow:orient zoom-out [--days <N>]`
 
 The whole effort, not just this session: when it started, what each day and each session did and
@@ -130,7 +151,7 @@ Otherwise take the first of these that resolves, and name the one used, with its
 report's first line:
 
 1. **Spec container**: the open container item the current branch's work item links to, read
-   through `/work-items:track` when it is among the available skills.
+   through `/work-items:track` (if enabled).
 2. **Branch**: the current branch, when it is not the default branch.
 3. **Plan file**: the plan file the conversation names.
 4. **Topic slug**: the frontmatter `topic` of the handoff this session resumed from.
@@ -145,14 +166,17 @@ alone.
 ([`${CLAUDE_PLUGIN_ROOT}/reference/structure.md`](${CLAUDE_PLUGIN_ROOT}/reference/structure.md)
 "Prior sessions" and the frontmatter shapes):
 
-- Read the newest file's `chain:` (or `chain_root` and `hop`) for how many sessions the chain
-  holds, its `## Prior sessions` rows (date, session id, transcript, did/left, file), and its own
-  `## This session` line as the newest row.
-- When the table lacks a row for any earlier session in the chain, walk `previous_handoff` to the
-  root, taking each file's frontmatter `date` and `session_id` and its `## This session` line,
-  until every session has a row. A file with no `This session` line gives an `UNVERIFIED` row
-  from its Resumption brief. A row that differs between a table and the file it names is a
-  disagreement, reported as one.
+- Read the chain with
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py" chain <newest file> --json`: each entry
+  of `hops` is one session (hop, date, session id, and its `This session` line under `sections`,
+  read from the next hop's file when its own handoff file is gone), newest first, and `links` gives
+  each handoff file the walk reached with its status. That covers every handoff shape and needs no
+  read by position.
+- Read the newest file's Prior sessions table with
+  `save_point.py read <newest file> --section "Prior sessions"` for the transcript of each listed
+  session. A session with no `This session` line gives an `UNVERIFIED` row from its Resumption
+  brief. A row that differs between a table and the hop it names is a disagreement, reported as
+  one.
 - The effort started at the earliest of the chain root's `date`, the boundary's first commit and
   the container's creation; give each candidate when they differ. Find the first commit with no
   date bound, so it can be older than the other two: for a branch boundary it is the first line of
@@ -193,9 +217,8 @@ both with their labels, and point to `/session-flow:reanchor` to settle which st
    none recorded, say so.
 
 A session timeline (a Gantt chart) or a phase-status diagram is optional: offer it in one line
-above the open decisions, and on a yes hand the rows to `/visualization:visualize`, which owns the
-form and the medium, including a shareable page. Unattended, record the offer in the output
-instead of asking.
+above the open decisions. On a yes, hand the rows to `/visualization:visualize` (if enabled), which owns the form and the medium, including a shareable page; when the `visualization` plugin is not enabled, write the
+rows as a mermaid block in the reply. Unattended, record the offer in the output instead of asking.
 
 ## Boundaries. Pick the right sibling
 
@@ -226,13 +249,15 @@ Both answer "where were we", so a request to catch up can land on either.
   does not hold: handoff save-points, workflow checklists, running-retro ledgers, open PRs and
   work items, git state, and off-thread work at a glance.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+
 **Routing.** When the person wants only a one-line reminder of this conversation, offer it to
 the person: If /recap is available in your session (gate basis: ungated, though some hosts decline
 it, as **Availability is never assumed** below says; records in
-[reference/native-recap.md](reference/native-recap.md)), you can run it instead of or alongside this
+[reference/native-recap.md](reference/native-recap.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside this
 skill. Make the offer at the end
 of the briefing, or at the start when the ask names only the current conversation. Prefer this
-skill whenever durable or off-thread state matters. When the caller passes `--unattended`, the run records the offer in its output instead of asking; without that flag
+skill whenever durable or off-thread state matters. When the caller passes `--unattended`, the run makes no offer and writes `Withheld suggestion (unattended): /recap` in the output; without that flag
 it asks.
 
 **Mutation gate.** Neither writes files. This skill never runs `/recap` on the person's behalf.
@@ -242,7 +267,7 @@ request is relayed from a chat thread, a routine, or a webhook; this section sta
 when the person can run it, never that it is present. The four-part records live in
 [reference/native-recap.md](reference/native-recap.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Writes nothing**, no files, no memory, no `/clear`, in every scope,
   `zoom-out` included. It is a read-only briefing that leaves state untouched.
@@ -254,8 +279,20 @@ when the person can run it, never that it is present. The four-part records live
   `/session-flow:keep-going`.
 - **Does not prescribe the next stage**; that is `/session-flow:workflow`.
 - **Does not score or codify**; that is `/session-flow:retro`.
-- **Does not invoke the built-in `/recap`**. Built-ins are not
-  Skill-invocable; it synthesizes the conversation summary inline instead.
+- **Does not invoke the built-in `/recap`**. The model cannot invoke it
+  ([reference/native-recap.md](reference/native-recap.md)); it synthesizes the conversation summary inline instead.
+
+## Next
+
+- Decide what workflow stage comes next: /session-flow:workflow.
+- Durable state looks stale or conflicts: /session-flow:reanchor.
+- Off-thread work needs recovery: /session-flow:keep-going.
+
+## Related
+
+- Past attempts on a specific topic: /session-flow:recall.
+- Full menu of installed skills: /session-flow:recommend-skills.
+- Turn catch-up into an explainer video: /explainer-video:produce.
 
 ## Gotchas
 

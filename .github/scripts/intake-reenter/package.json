@@ -1,7 +1,0 @@
-{
-  "name": "intake-reenter",
-  "private": true,
-  "scripts": {
-    "test": "node --test"
-  }
-}

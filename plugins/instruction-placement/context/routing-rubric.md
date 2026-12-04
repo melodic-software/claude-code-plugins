@@ -13,7 +13,7 @@ a section, and never a whole file when only one section of it is misplaced.
 - [The decision ladder](#the-decision-ladder)
 - [Scope shape: glob or subtree](#scope-shape-glob-or-subtree)
 - [Deriving the glob](#deriving-the-glob)
-- [The promote lane](#the-promote-lane)
+- [The promote direction](#the-promote-direction)
 - [Pricing every move](#pricing-every-move)
 - [What this rubric does not decide](#what-this-rubric-does-not-decide)
 
@@ -52,7 +52,7 @@ absent at the moment it was needed, not how the sentence is worded.
   (`verified-mechanics.md`, the write-trigger gap). Either way a rule governing how new files are
   made may not be in context for the creation it exists for. It may still route to a subtree
   destination, or stay. This is a deny of one *destination*, not of the candidate. Lift or narrow it
-  only once a canary measures whether a Write-triggered rule arrives before the write.
+  only when a re-run of the 2.1.312 canary shows a Write-triggered rule arriving before the write.
 - **A candidate whose body is only an `@import` is never routed to a path-scoped rule.** The import
   inlines at session start and defeats the scoping (`verified-mechanics.md` finding 2), producing a
   move that reads as a saving and is not one.
@@ -80,10 +80,18 @@ further down.
 can derive from the code (directory layouts, dependency lists, restatements of well-named APIs) is
 cut, not relocated. Relocating derivable content just moves the waste.
 
-**2. Is it mechanically checkable?** A compiler, linter, formatter, analyzer, or hook could enforce
-it deterministically → **route to that mechanism**. Formatting rules, import ordering, naming
-patterns a regex can express. Never send an agent to do a linter's job. This plugin *reports* the
-routing; it does not author linters, and it does not delete the prose until the mechanism exists.
+**2. Is it mechanically checkable?** Something a machine runs could decide it deterministically →
+**route to a mechanism**. Formatting rules, import ordering, naming patterns a regex can express.
+Never send an agent to do a check's job. A finding hands a rule to codify by naming the call,
+`/corrections:codify "<the rule>"` for one candidate or
+`/corrections:codify rules <the instruction file>` for several from one file, and never invokes it
+unasked. When `/corrections:codify` is among the available skills, hand it the choice of mechanism;
+it picks the strongest rung of the enforcement ladder that can decide the rule and proves the
+check. Otherwise, propose the strongest mechanism that can decide the rule: a change that makes the
+mistake impossible first, then a check that blocks it, then a test, and an instruction only when
+nothing a machine runs can decide it. Say that `/corrections:codify` was not
+available, so the proposal is unproven. This plugin *reports* the routing; it does not build the
+mechanism, and it does not delete the prose until the mechanism exists.
 
 **3. Is it a multi-step procedure?** Content that reads as *how to do a task* rather than *a fact to
 hold* → **skill**. Trigger words: numbered steps, "first… then…", a workflow with branches. Note the
@@ -110,7 +118,7 @@ Rung 4 splits on what the content is keyed to. Get this wrong and the rule eithe
 fires constantly.
 
 **Keyed to a file kind → path-scoped rule** (`.claude/rules/<topic>.md` with `paths:`). The content
-governs files identified by extension or filename pattern, wherever they sit: C# conventions, test
+governs files identified by extension or filename pattern, wherever they sit: C# conventions, test <!-- portability-ok: R6 illustrative path-scoped rule example -->
 file conventions, migration file conventions. Cross-cutting by nature.
 
 **Keyed to a place → nested `AGENTS.md` + `CLAUDE.md` shim** in that directory. The content governs
@@ -152,11 +160,11 @@ A path-scoped rule is only as good as its `paths:` list. Derivation is a proposa
 
 Derive from what the content actually names, in this order:
 
-1. **An explicit path or extension in the text**: "files under `src/api/`", "`*.tsx` components".
+1. **An explicit path or extension in the text**: "files under `src/api/`", "every `*.<ext>` file".
    Use it directly; it is the author's own statement of scope.
-2. **A language or framework named in the text**: map to that ecosystem's source extensions, and
-   only those. "C# conventions" → `**/*.cs`, not `**/*.{cs,csproj,sln}` unless the content actually
-   discusses project files.
+2. **A language or framework named in the text**: map it to the source extensions that language
+   uses, and only those. Leave out its project and build files unless the content actually
+   discusses them.
 3. **A directory the content is about**: `src/billing/**`.
 4. **Nothing derivable** → do not invent one. The candidate drops to the subtree destination, or
    stays. A guessed glob is worse than no move.
@@ -174,7 +182,7 @@ Validation gates every derived glob:
 Prefer the narrowest glob that covers the content's real scope. Breadth is not safety here: an
 over-broad glob loads the content constantly, which is the cost the move exists to avoid.
 
-## The promote lane
+## The promote direction
 
 The mirror direction, and the one with no downside to weigh. Convention content living in ordinary
 documentation, in `docs/`, in `CONTRIBUTING.md`, or in a module README, is loaded by Claude
@@ -222,5 +230,6 @@ Named so a reader chasing one of these lands somewhere real rather than bending 
 - **Whether two instructions contradict each other**: consistency across the instruction layer is
   its own audit. This rubric moves content; it does not adjudicate conflicts, and a candidate known
   to conflict with another surface is reported rather than moved.
-- **Authoring the linter, hook, or skill** that rung 2 and rung 3 route to. The routing is the
-  output; building the destination is separate work.
+- **Choosing and proving rung 2's mechanism**, which is `/corrections:codify`'s when it is
+  available, and **authoring the mechanism or skill** that rung 2 and rung 3 route to. The routing
+  is the output; building the destination is separate work.

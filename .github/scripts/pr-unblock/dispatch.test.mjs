@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { LIMIT_DEFAULTS } from "../work-resolve-issue/limits.mjs";
+import { recordLine } from "../lib/conflict-record.mjs";
+import { prUnblockTitle } from "../lib/run-title.mjs";
 import { emptyRecord, markHandled, parseRecord, serializeRecord } from "./dispatch-record.mjs";
 import { createGitHubApi, dispatchConflicting, dispatchSharedCopies, LIST_QUERY, listAll, main, PULL_QUERY, shareTimeline } from "./dispatch.mjs";
 import { dispatchCiFixes } from "./fix-ci-dispatch.mjs";
@@ -12,34 +14,32 @@ import { dispatchDocsFixes } from "./fix-docs-dispatch.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
-const CHECK_NAME = "pr-unblock / resolve-conflicts";
-// The lanes App bot's user id (.github/standards/trusted-actors/trusted-actors.json).
+const CHECK_NAME = "pr-unblock-resolve-conflicts / resolve-conflicts";
+// The lanes App bot's user id (https://github.com/melodic-software/standards/blob/main/components/trusted-actors/trusted-actors.json).
 const LANES_APP = 337595936;
-// The title GitHub gives a pr-unblock.yml run, read from the workflow file:
-// its top-level run-name scalar as YAML reads it (a double-quoted string, or a
-// plain one cut at " #", which starts a comment), with the inputs filled in.
 function pr_unblockTitle(activity, number) {
-  const workflow = readFileSync(new URL("../../workflows/pr-unblock.yml", import.meta.url), "utf8");
-  const raw = /^run-name:[ \t]*(.*)$/m.exec(workflow)?.[1] ?? "";
-  const value = raw.startsWith('"') ? JSON.parse(raw.slice(0, raw.lastIndexOf('"') + 1)) : raw.split(/[ \t]#/)[0].trim();
-  return value
-    .replaceAll("${{ inputs.activity }}", activity)
-    .replaceAll("${{ inputs.pr-number }}", String(number));
+  return prUnblockTitle(activity, number);
 }
 const SUCCESS_RUN = { status: "completed", conclusion: "success", output: { title: "Resolved" } };
-// A failed run whose summary opens with the lane record report-check-run
-// writes; `tokens` follow class=rate-limit, and null leaves no record.
-const failedRun = (completed, tokens = "") => ({
+const recordText = (activity, fields) =>
+  `lane-outcome ${JSON.stringify({
+    v: 1,
+    lane: `pr-unblock-${activity}`,
+    activity,
+    outcome: "failure",
+    credential: { secret: "PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "PR_UNBLOCK" },
+    ...fields,
+  })}`;
+const resets = (at) => ({ resets: { at, window: "five_hour" } });
+const failedRun = (completed, fields = {}) => ({
   name: CHECK_NAME,
   status: "completed",
   conclusion: "failure",
   completed_at: completed,
   output: {
     title: "Failed",
-    summary:
-      tokens === null
-        ? "The activity step failed."
-        : `lane=pr-unblock activity=resolve-conflicts class=rate-limit${tokens}\n\nThe activity step failed.`,
+    summary: "The activity step failed.",
+    ...(fields === null ? {} : { text: recordText("resolve-conflicts", { class: "rate-limit", ...fields }) }),
   },
 });
 const UNTRUSTED_SKIP = {
@@ -60,15 +60,8 @@ function pr(number, overrides = {}) {
   };
 }
 
-// A fake of the four GitHub calls. `pages` is the open-PR listing, one array
-// per page; `requeries` is, per re-query round, the PR nodes GitHub returns;
-// `checked` is the set of head SHAs that already carry a successful check run,
-// or a Map from head SHA to the check runs GitHub returns for it. `runIds`
-// maps a PR number to the workflow_run_id its dispatch returns, undefined
-// included; any other PR gets 9000 plus its number. `workflowRuns` is the
-// pr-unblock.yml run listing. `stops` maps a head SHA to its
-// pr-unblock / apply-conflict-patch check runs, read into calls.stops.
-// `baseTip` is the base branch tip readBaseTip returns, an Error to throw.
+const listedIn = (runs, workflow) => (Array.isArray(runs) ? runs : (runs[workflow] ?? []));
+
 function fakeApi({
   baseTip = { oid: "b".repeat(40), committedAt: 0 },
   stops = new Map(),
@@ -84,16 +77,16 @@ function fakeApi({
   comments = new Map(),
   labelEvents = new Map(),
   reviewComments = new Map(),
+  compare = () => assert.fail("no comparison expected"),
+  named = new Map(),
 } = {}) {
-  const calls = { list: [], get: [], checks: [], stops: [], dispatch: [], runs: [], timeline: [], reviewComments: [], reviews: [], tips: [], docs: [] };
+  const calls = { list: [], get: [], checks: [], stops: [], dispatch: [], runs: [], timeline: [], reviewComments: [], reviews: [], tips: [], docs: [], compares: [] };
   let round = 0;
   return {
     calls,
     async listCiFixCandidates() {
       return { rateLimit: { cost: 1, remaining: 4999 }, pullRequests: { nodes: ciFixPulls, pageInfo: { hasNextPage: false, endCursor: null } } };
     },
-    // fix-docs's listing and history reads, recorded so a test can show the
-    // tick never makes them: only a PR's own event starts fix-docs.
     async listDocsFixCandidates() {
       calls.docs.push("list");
       return { rateLimit: { cost: 1, remaining: 4999 }, pullRequests: { nodes: docsPulls, pageInfo: { hasNextPage: false, endCursor: null } } };
@@ -123,6 +116,10 @@ function fakeApi({
     async getCommit(sha) {
       return { sha, files: [] };
     },
+    async compareCommits(base, head) {
+      calls.compares.push(`${base}...${head}`);
+      return compare(base, head);
+    },
     async listPullFiles() {
       return [];
     },
@@ -133,7 +130,13 @@ function fakeApi({
       return answer.filter((node) => numbers.includes(node.number));
     },
     async listCheckRuns({ sha, checkName, appId }) {
-      if (checkName === "pr-unblock / apply-conflict-patch") {
+      if (named.has(`${sha} ${checkName}`)) {
+        return named.get(`${sha} ${checkName}`);
+      }
+      if (!checkName.startsWith("pr-unblock-")) {
+        return [];
+      }
+      if (checkName === "pr-unblock-resolve-conflicts / apply-conflict-patch") {
         calls.stops.push({ sha, appId });
         return stops.get(sha) ?? [];
       }
@@ -149,12 +152,10 @@ function fakeApi({
     async readRequiredRun() {
       return { run: null, jobs: [] };
     },
-    // The REST issue timeline: its comments, then its label events.
     async listTimeline(number) {
       calls.timeline.push(number);
       return [...(comments.get(number) ?? []).map((comment) => ({ event: "commented", ...comment })), ...(labelEvents.get(number) ?? [])];
     },
-    // The REST review comments and reviews, with an inline reply's in_reply_to_id.
     async listReviewComments(number) {
       calls.reviewComments.push(number);
       return reviewComments.get(number) ?? [];
@@ -168,7 +169,7 @@ function fakeApi({
       if (workflowRuns instanceof Error) {
         throw workflowRuns;
       }
-      return workflowRuns;
+      return listedIn(workflowRuns, workflow);
     },
     async dispatchWorkflow({ workflow, ref, inputs }) {
       calls.dispatch.push({ workflow, ref, inputs });
@@ -220,7 +221,6 @@ test("dispatches only open, non-draft, same-repo CONFLICTING PRs into main", asy
 });
 
 test("never dispatches resolve-conflicts on a Dependabot head", async () => {
-  // Dependabot's user id (dependency-classify.mjs DEPENDABOT_ID).
   const dependabot = { login: "dependabot", databaseId: 49699333 };
   const { api, run } = harness({
     pages: [
@@ -284,7 +284,7 @@ test("drops an UNKNOWN PR that resolves MERGEABLE or becomes a draft", async () 
   assert.deepEqual(api.calls.dispatch, []);
 });
 
-test("skips a PR whose current head already has a pr-unblock / resolve-conflicts check run", async () => {
+test("skips a PR whose current head already has a pr-unblock-resolve-conflicts / resolve-conflicts check run", async () => {
   const done = pr(11);
   const { api, lines, run } = harness({
     pages: [[done, pr(12)]],
@@ -340,9 +340,6 @@ test("an in-progress run or any other completed conclusion but a failure counts 
   assert.deepEqual(api.calls.dispatch, []);
 });
 
-// A run the usage limit stopped (FINAL-DESIGN C5) stops counting as handled
-// once its limit resets: at its `resets=` time, else five hours after it
-// ended. Until then it still counts; a failure with no lane record is retried.
 test("a limit-stopped run counts as handled only until its limit resets", async () => {
   const now = Date.parse("2026-10-17T12:00:00Z");
   const [statedPast, statedFuture, fallbackPast, fallbackFuture, noRecord] = [pr(21), pr(22), pr(23), pr(24), pr(25)];
@@ -350,10 +347,10 @@ test("a limit-stopped run counts as handled only until its limit resets", async 
     {
       pages: [[statedPast, statedFuture, fallbackPast, fallbackFuture, noRecord]],
       checked: new Map([
-        [statedPast.headRefOid, [failedRun("2026-10-17T10:00:00Z", " resets=2026-10-17T11:00:00Z turns=3")]],
-        [statedFuture.headRefOid, [failedRun("2026-10-17T10:00:00Z", " resets=2026-10-17T13:00:00Z")]],
+        [statedPast.headRefOid, [failedRun("2026-10-17T10:00:00Z", { ...resets("2026-10-17T11:00:00Z"), turns: 3 })]],
+        [statedFuture.headRefOid, [failedRun("2026-10-17T10:00:00Z", resets("2026-10-17T13:00:00Z"))]],
         [fallbackPast.headRefOid, [failedRun("2026-10-17T06:00:00Z")]],
-        [fallbackFuture.headRefOid, [failedRun("2026-10-17T08:00:00Z", " turns=2")]],
+        [fallbackFuture.headRefOid, [failedRun("2026-10-17T08:00:00Z", { turns: 2 })]],
         [noRecord.headRefOid, [failedRun("2026-10-01T00:00:00Z", null)]],
       ]),
     },
@@ -375,14 +372,9 @@ test("the resolved limits set how many reset limit stops hold a head", async () 
   assert.deepEqual(dispatchedNumbers(one.api), []);
 });
 
-// The 2026-10-25 credential outage: every leg ended class=auth on a 401, and a
-// failure with no lane record was retried at once, so #9826's head spent its
-// three runs in 23 minutes and was recorded at the cap before the secrets were
-// re-set. A refused credential now waits out fallback-reset like a usage limit,
-// and the skip names the class and the reset.
 const authRun = (completed) => ({
   ...failedRun(completed, null),
-  output: { title: "Failed", summary: "lane=pr-unblock activity=resolve-conflicts class=auth turns=1\n\nThe activity step failed." },
+  output: { title: "Failed", summary: "The activity step failed.", text: recordText("resolve-conflicts", { class: "auth", turns: 1 }) },
 });
 
 test("a head whose run was refused its credential waits out fallback-reset, logged with its class, and is not recorded", async () => {
@@ -403,7 +395,6 @@ test("a head whose run was refused its credential waits out fallback-reset, logg
     { now, record, maxDispatch: 9 },
   );
   await run();
-  // The unrecorded failure is retried at once, as before; the refused one waits.
   assert.deepEqual(dispatchedNumbers(api), ["42", "43"]);
   assert.ok(
     lines.includes(
@@ -423,8 +414,6 @@ test("a head with a success beside an unreset stop is skipped as handled, not as
   assert.ok(!lines.some((line) => line.includes("stopped on class=")), lines.join("\n"));
 });
 
-// A failed resolve-conflicts run is retried on the same head until
-// limits.limit-stops-per-head (3 by default) failures stand on it.
 test("a failed run is retried until three failures stand on the head", async () => {
   const once = pr(31);
   const twice = pr(32);
@@ -447,13 +436,11 @@ test("a failed run is retried until three failures stand on the head", async () 
   assert.deepEqual([...(record.handled.get(CHECK_NAME) ?? [])], [thrice.headRefOid]);
 });
 
-// The neutral check a select job posts when it skipped a held PR.
 const HELD_SKIP = { status: "completed", conclusion: "neutral", output: { title: "Skipped: awaiting-human" } };
 const LABELS = (...names) => ({ labels: { nodes: names.map((name) => ({ name })) } });
 const OWNER = { login: "kyle-sexton", id: 153232337, type: "User" };
 const APP_USER = { login: "melodic-automation-lanes[bot]", id: LANES_APP, type: "Bot" };
 const labeledBy = (actor) => [{ event: "labeled", actor, label: { name: "needs-human" }, created_at: "2026-10-18T10:00:00Z" }];
-// report-escalation.sh's comment, with the reason it names.
 const escalationComment = (reason) => [
   {
     user: APP_USER,
@@ -527,8 +514,6 @@ test("main reads a held PR's timeline once, however many dispatchers ask", async
   assert.deepEqual(api.calls.reviewComments, [], "a PR the timeline alone holds needs no review read");
 });
 
-// GitHub's timeline has no event for a reply inside an existing review thread
-// (#10526, #10533): it is only in pulls/<n>/comments, with in_reply_to_id.
 const inlineReply = (user) => [{ id: 2, in_reply_to_id: 1, user, body: "Wait.", created_at: "2026-10-18T11:00:00Z", updated_at: "2026-10-18T11:00:00Z" }];
 
 test("a person's inline review-thread reply since another lane's escalation holds both, read once", async () => {
@@ -570,16 +555,24 @@ test("a bot's inline review-thread reply leaves another lane's escalation workab
 });
 
 test("skips a PR while a resolve-conflicts run for it is queued or going", async () => {
-  for (const status of ["queued", "in_progress", "waiting", "pending"]) {
-    const { api, lines, run } = harness({
-      pages: [[pr(26), pr(27)]],
-      workflowRuns: [{ id: 1, status, display_title: pr_unblockTitle("resolve-conflicts", 26) }],
-    });
-    await run();
-    assert.deepEqual(api.calls.runs, ["pr-unblock.yml"], status);
-    assert.deepEqual(dispatchedNumbers(api), ["27"], status);
-    assert.ok(lines.some((line) => line.includes("#26") && line.includes("run 1")), status);
+  for (const workflow of ["pr-unblock-resolve-conflicts.yml"]) {
+    for (const status of ["queued", "in_progress", "waiting", "pending"]) {
+      const { api, lines, run } = harness({
+        pages: [[pr(26), pr(27)]],
+        workflowRuns: { [workflow]: [{ id: 1, status, display_title: pr_unblockTitle("resolve-conflicts", 26) }] },
+      });
+      await run();
+      assert.deepEqual(api.calls.runs, ["pr-unblock-resolve-conflicts.yml"], `${workflow} ${status}`);
+      assert.deepEqual(dispatchedNumbers(api), ["27"], `${workflow} ${status}`);
+      assert.ok(lines.some((line) => line.includes("#26") && line.includes("run 1")), `${workflow} ${status}`);
+    }
   }
+  const { api, run } = harness({
+    pages: [[pr(26), pr(27)]],
+    workflowRuns: [{ id: 1, status: "queued", display_title: "PR Unblock resolve-conflicts #26" }],
+  });
+  await run();
+  assert.deepEqual(dispatchedNumbers(api), ["27"], "a queued run under the Title Case run-name holds its PR");
 });
 
 test("a finished run, another PR's run or another activity's run does not hold the dispatch", async () => {
@@ -607,9 +600,8 @@ test("an unreadable run listing holds: nothing dispatched, a warning, and no fai
   assert.ok(!lines.some((line) => line.startsWith("::error::")));
 });
 
-// The error the adapter throws when budgetedFetch gave up on a rate limit.
 const rateLimitedListing = () =>
-  Object.assign(new Error("GET https://api.example/repos/o/r/actions/workflows/pr-unblock.yml/runs returned 403"), { rateLimited: true });
+  Object.assign(new Error("GET https://api.example/repos/o/r/actions/workflows/pr-unblock-resolve-conflicts.yml/runs returned 403"), { rateLimited: true });
 
 test("a rate-limited run listing defers: nothing dispatched, a warning, and no failure", async () => {
   const { api, lines, run } = harness({ pages: [[pr(29)]], workflowRuns: rateLimitedListing() });
@@ -649,12 +641,12 @@ test("a skipped PR does not use one of the maxDispatch slots", async () => {
   assert.deepEqual(dispatchedNumbers(api), ["42", "43", "44"]);
 });
 
-test("dispatches pr-unblock.yml on main with pr-number and dispatcher-run-id, logging workflow_run_id", async () => {
+test("dispatches pr-unblock-resolve-conflicts.yml on main with pr-number and dispatcher-run-id and no activity input, logging workflow_run_id", async () => {
   const { api, lines, run } = harness({ pages: [[pr(51)]] });
   const result = await run();
   assert.deepEqual(api.calls.dispatch, [
     {
-      workflow: "pr-unblock.yml",
+      workflow: "pr-unblock-resolve-conflicts.yml",
       ref: "refs/heads/main",
       inputs: { "pr-number": "51", "dispatcher-run-id": "4242" },
     },
@@ -741,8 +733,6 @@ test("a workflow_run_id that is not 1 to 15 digits without a leading zero counts
   }
 });
 
-// The outage posture's element 2: a failed read holds, whatever GitHub
-// answered (docs/outage-posture-audit.md).
 test("a check-run read that fails, on a 5xx after its retries or any other answer, skips that PR with a warning and fails nothing", async () => {
   const { api, lines, run } = harness({ pages: [[pr(97), pr(98)]] });
   const listCheckRuns = api.listCheckRuns;
@@ -781,7 +771,6 @@ test("a 15-digit workflow_run_id is accepted", async () => {
   assert.equal(result.failed, 0);
 });
 
-// main against a fake API, with GITHUB_OUTPUT a real file it appends to.
 async function runMain(apiOptions, limits = LIMIT_DEFAULTS, now = undefined) {
   const dir = tempDir("pr-unblock-dispatch-");
   const output = join(dir, "output");
@@ -813,7 +802,7 @@ test("main writes run-ids to GITHUB_OUTPUT in ascending PR order", async () => {
     ]),
   });
   assert.equal(code, 0);
-  assert.equal(output, "run-ids=38255833396 38255833401 38255833399\n");
+  assert.equal(output, "listed=true\nrun-ids=38255833396 38255833401 38255833399\n");
 });
 
 test("main writes the recorded ids and exits 1 when another dispatch failed", async () => {
@@ -826,7 +815,7 @@ test("main writes the recorded ids and exits 1 when another dispatch failed", as
     ]),
   });
   assert.equal(code, 1);
-  assert.equal(output, "run-ids=500\n");
+  assert.equal(output, "listed=true\nrun-ids=500\n");
 });
 
 test("main records a review-dependency dispatch beside the conflict dispatches", async () => {
@@ -841,11 +830,9 @@ test("main records a review-dependency dispatch beside the conflict dispatches",
   });
   const { code, output } = await runMain({ pages: [[pr(130), dependabot]] });
   assert.equal(code, 0);
-  assert.equal(output, "run-ids=9130 9131\n");
+  assert.equal(output, "listed=true\nrun-ids=9130 9131\n");
 });
 
-// review-dependency holds a limit-stopped head by the base's resolved limits and
-// main's clock, as resolve-conflicts does.
 test("main holds a limit-stopped review-dependency head until its reset, by the resolved limits", async () => {
   const dependabot = pr(135, {
     mergeable: "MERGEABLE",
@@ -857,23 +844,22 @@ test("main holds a limit-stopped review-dependency head until its reset, by the 
     changedFiles: 0,
   });
   const stop = {
-    name: "pr-unblock / review-dependency",
+    name: "pr-unblock-review-dependency / review-dependency",
     status: "completed",
     conclusion: "failure",
     started_at: "2026-10-17T10:00:00Z",
     completed_at: "2026-10-17T10:00:00Z",
-    output: { title: "Failed", summary: "lane=pr-unblock activity=review-dependency class=rate-limit resets=2026-10-17T11:00:00Z" },
+    output: { title: "Failed", text: recordText("review-dependency", { class: "rate-limit", ...resets("2026-10-17T11:00:00Z") }) },
   };
   const options = { pages: [[dependabot]], checked: new Map([[dependabot.headRefOid, [stop]]]) };
   const before = await runMain(options, LIMIT_DEFAULTS, Date.parse("2026-10-17T10:30:00Z"));
-  assert.deepEqual(before, { code: 0, output: "" }, "held before the reset");
+  assert.deepEqual(before, { code: 0, output: "listed=true\n" }, "held before the reset");
   const after = await runMain(options, LIMIT_DEFAULTS, Date.parse("2026-10-17T12:00:00Z"));
-  assert.deepEqual(after, { code: 0, output: "run-ids=9135\n" }, "dispatched after the reset");
+  assert.deepEqual(after, { code: 0, output: "listed=true\nrun-ids=9135\n" }, "dispatched after the reset");
   const capped = await runMain(options, { ...LIMIT_DEFAULTS, "limit-stops-per-head": 1 }, Date.parse("2026-10-17T12:00:00Z"));
-  assert.deepEqual(capped, { code: 0, output: "" }, "one stop reaches a cap of 1");
+  assert.deepEqual(capped, { code: 0, output: "listed=true\n" }, "one stop reaches a cap of 1");
 });
 
-// A lanes App PR whose head's lanes failed, as fix-ci-dispatch.mjs lists it.
 const ciFixPull = (number) => {
   const head = String(number).padStart(40, "c");
   return {
@@ -907,12 +893,11 @@ const ciFixPull = (number) => {
 test("main records fix-ci dispatches beside the others, capped by limits.fix-ci-per-run", async () => {
   const pulls = [ciFixPull(141), ciFixPull(142), ciFixPull(143)];
   const capped = await runMain({ pages: [[pr(140)]], ciFixPulls: pulls }, { ...LIMIT_DEFAULTS, "fix-ci-per-run": 1, "fix-ci-restarts": 1 });
-  assert.deepEqual(capped, { code: 0, output: "run-ids=9140 9141\n" });
+  assert.deepEqual(capped, { code: 0, output: "listed=true\nrun-ids=9140 9141\n" });
   const fallback = await runMain({ pages: [[]], ciFixPulls: pulls });
-  assert.deepEqual(fallback, { code: 0, output: "run-ids=9141 9142\n" }, "with no fix-ci limit the default of 2 holds");
+  assert.deepEqual(fallback, { code: 0, output: "listed=true\nrun-ids=9141 9142\n" }, "with no fix-ci limit the default of 2 holds");
 });
 
-// A ready PR a person opened that changes Markdown, as fix-docs-dispatch.mjs lists it.
 const docsPull = (number) => {
   const head = String(number).padStart(40, "d");
   return {
@@ -928,8 +913,6 @@ const docsPull = (number) => {
   };
 };
 
-// The owner's rule: Refine starts on a PR's own event only, never from a push
-// to main, the half-hourly tick or a hand run of the dispatcher.
 test("a push, tick or hand run starts no fix-docs, with fix-docs candidates listed and limits.fix-docs-per-run on", async () => {
   for (const limits of [{ ...LIMIT_DEFAULTS, "fix-docs-per-run": 2 }, { ...LIMIT_DEFAULTS, "fix-docs-per-run": undefined }]) {
     const api = fakeApi({ pages: [[pr(170)]], docsPulls: [docsPull(171), docsPull(172)] });
@@ -941,7 +924,7 @@ test("a push, tick or hand run starts no fix-docs, with fix-docs candidates list
         { api, sleep: async () => {}, log: () => {}, loadLimits: async () => limits, loadAdoption: async () => ({}), loadOwnedBranches: async () => [] },
       );
       assert.equal(code, 0);
-      assert.equal(readFileSync(out, "utf8"), "run-ids=9170\n", "only the conflicting PR's resolve-conflicts run");
+      assert.equal(readFileSync(out, "utf8"), "listed=true\nrun-ids=9170\n", "only the conflicting PR's resolve-conflicts run");
       assert.deepEqual(api.calls.dispatch.filter((call) => call.workflow === "pr-refine.yml"), [], "no pr-refine.yml dispatch");
       assert.deepEqual(api.calls.docs, [], "no fix-docs listing or history read");
     } finally {
@@ -950,8 +933,6 @@ test("a push, tick or hand run starts no fix-docs, with fix-docs candidates list
   }
 });
 
-// main against a fake API whose run listing fails with `error`, holding one
-// candidate for resolve-conflicts and fix-ci each.
 async function mainWithFailedListing(error) {
   const api = fakeApi({ pages: [[pr(181)]], ciFixPulls: [ciFixPull(182)], workflowRuns: error });
   const lines = [];
@@ -971,7 +952,11 @@ test("main lists each workflow's runs once, and a rate-limited listing ends the 
   const { api, code, lines } = await mainWithFailedListing(rateLimitedListing());
   assert.equal(code, 0);
   assert.deepEqual(api.calls.dispatch, []);
-  assert.deepEqual(api.calls.runs, ["pr-unblock.yml"], "resolve-conflicts and fix-ci share one pr-unblock.yml listing, and no pr-refine.yml listing is read");
+  assert.deepEqual(
+    api.calls.runs,
+    ["pr-unblock-resolve-conflicts.yml", "pr-unblock-fix-ci.yml"],
+    "resolve-conflicts and fix-ci each list their own file, and no pr-refine.yml listing is read",
+  );
   assert.ok(lines.includes("dispatched 0 run(s), 0 failure(s)"));
 });
 
@@ -980,7 +965,7 @@ test("main also ends green with nothing dispatched on a run listing that fails f
   assert.equal(code, 0);
   assert.deepEqual(api.calls.dispatch, []);
   assert.ok(lines.includes("dispatched 0 run(s), 0 failure(s)"));
-  assert.ok(lines.some((line) => line.startsWith("::warning::pr-unblock.yml run listing could not be read (GET runs returned 404)")), lines.join("\n"));
+  assert.ok(lines.some((line) => line.startsWith("::warning::pr-unblock-resolve-conflicts.yml run listing could not be read (GET runs returned 404)")), lines.join("\n"));
 });
 
 test("main ends green, dispatching and recording nothing, on an open pull request listing it cannot read", async () => {
@@ -998,18 +983,13 @@ test("main ends green, dispatching and recording nothing, on an open pull reques
     );
     assert.equal(code, 0);
     assert.deepEqual(api.calls.dispatch, []);
-    assert.equal(existsSync(out), false, "no run-ids and no record-changed output");
+    assert.equal(existsSync(out), false, "no run-ids, record-changed or listed output");
     assert.deepEqual(lines, ["::warning::the open pull request listing could not be read (POST https://api.example/graphql returned 401); nothing dispatched, a later run retries"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-// dispatchDocsFixes, as refine-event-dispatch.mjs runs it, over fix-docs
-// candidates whose history reads go through the real adapter and
-// budgetedFetch to GitHub's scripted GraphQL answers: `answers` maps a PR
-// number to the responses its reads get, in order; a PR left out is answered
-// with an empty history.
 async function docsWithHistoryAnswers(answers, pulls) {
   const sent = new Map();
   const fetch = async (_url, init) => {
@@ -1050,8 +1030,6 @@ test("a fix-docs history read that keeps answering 502 skips that PR with a warn
   assert.equal(failed, 0);
 });
 
-// The step still ends red on the limit: the rate guard's latch fails the
-// process, which this test's latch does not.
 test("a rate-limited fix-docs history read is sent once and holds that PR", async () => {
   const reset = Math.floor(Date.now() / 1000) + 19 * 60;
   const limited = () =>
@@ -1068,7 +1046,6 @@ test("a rate-limited fix-docs history read is sent once and holds that PR", asyn
 
 test("the adapter marks a run listing budgetedFetch gave up on as rate limited, and a refusal as not", async () => {
   const reset = Math.floor(Date.now() / 1000) + 19 * 60;
-  // Each listing gets its own latch: a limit refuses its latch's later calls.
   const apiFor = (answer) => {
     const latch = createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
     const budget = budgetedFetch({ fetch: async () => answer, log: () => {}, sleep: async () => assert.fail("no wait fits"), latch });
@@ -1080,7 +1057,7 @@ test("the adapter marks a run listing budgetedFetch gave up on as rate limited, 
       headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) },
     }),
   );
-  await assert.rejects(limited.listWorkflowRuns("pr-unblock.yml"), (error) => error.rateLimited === true && /returned 403/.test(error.message));
+  await assert.rejects(limited.listWorkflowRuns("pr-unblock-resolve-conflicts.yml"), (error) => error.rateLimited === true && /returned 403/.test(error.message));
   await assert.rejects(limited.listWorkflowRuns("pr-refine.yml"), (error) => error.rateLimited === true, "a refused later listing is rate limited too");
   const refused = apiFor(new Response('{"message":"Resource not accessible by integration"}', { status: 403, headers: { "x-ratelimit-remaining": "4000" } }));
   await assert.rejects(refused.listWorkflowRuns("pr-refine.yml"), (error) => error.rateLimited !== true && /returned 403/.test(error.message));
@@ -1096,7 +1073,7 @@ test("without the lanes App sender id main still dispatches conflicts, dispatche
       { api: fakeApi({ pages: [[pr(150)]], ciFixPulls: [ciFixPull(151)] }), log: () => {}, loadLimits: async () => LIMIT_DEFAULTS, loadAdoption: async () => ({}), loadOwnedBranches: async () => [] },
     );
     assert.equal(code, 1);
-    assert.equal(readFileSync(output, "utf8"), "run-ids=9150\n");
+    assert.equal(readFileSync(output, "utf8"), "listed=true\nrun-ids=9150\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1124,24 +1101,16 @@ test("main appends each run id to RUN_IDS_FILE as soon as its dispatch returns",
   }
 });
 
-test("main writes nothing to GITHUB_OUTPUT when no run was dispatched", async () => {
+test("main writes only listed to GITHUB_OUTPUT when no run was dispatched", async () => {
   const noPulls = await runMain({ pages: [[pr(121, { mergeable: "MERGEABLE" })]] });
-  assert.deepEqual(noPulls, { code: 0, output: "" });
+  assert.deepEqual(noPulls, { code: 0, output: "listed=true\n" });
   const noRunId = await runMain({
     pages: [[pr(122)]],
     runIds: new Map([["122", undefined]]),
   });
-  assert.deepEqual(noRunId, { code: 1, output: "" });
+  assert.deepEqual(noRunId, { code: 1, output: "listed=true\n" });
 });
 
-// The REST contract (docs.github.com rest/actions/workflows "Create a workflow
-// dispatch event", API version 2022-11-28: 200 with workflow_run_id only when
-// return_run_details is true, else 204; rest/checks/runs "List check runs
-// for a Git reference" with check_name) and the GraphQL listing.
-// The dispatch follows up to 5 x 10 s of waiting. A pooled socket that sat
-// idle that long may have been dropped by GitHub, and a dispatch is not resent,
-// so it must go out on a connection no earlier request used. Real fetch
-// against a local server that keeps idle sockets open, as a pool would see.
 test("the GitHub adapter sends the dispatch on a connection no earlier request used", async () => {
   const { createServer } = await import("node:http");
   const seen = new Map();
@@ -1154,7 +1123,7 @@ test("the GitHub adapter sends the dispatch on a connection no earlier request u
     const answers = {
       "/graphql": { data: { repository: { pullRequests: { nodes: [pr(1)], pageInfo: { hasNextPage: false, endCursor: null } } } } },
       "/repos/octo/repo/commits/abc/check-runs": { total_count: 0, check_runs: [] },
-      "/repos/octo/repo/actions/workflows/pr-unblock.yml/dispatches": { workflow_run_id: 77 },
+      "/repos/octo/repo/actions/workflows/pr-unblock-resolve-conflicts.yml/dispatches": { workflow_run_id: 77 },
     };
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(answers[req.url.split("?")[0]] ?? {}));
@@ -1169,10 +1138,10 @@ test("the GitHub adapter sends the dispatch on a connection no earlier request u
     await pause();
     await api.listCheckRuns({ sha: "abc", checkName: CHECK_NAME, appId: 15368 });
     await pause();
-    assert.deepEqual(await api.dispatchWorkflow({ workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: {} }), { workflowRunId: 77 });
+    assert.deepEqual(await api.dispatchWorkflow({ workflow: "pr-unblock-resolve-conflicts.yml", ref: "refs/heads/main", inputs: {} }), { workflowRunId: 77 });
     const socket = (line) => line.split(" socket ")[1];
     const dispatch = used.at(-1);
-    assert.match(dispatch, /^POST \/repos\/octo\/repo\/actions\/workflows\/pr-unblock\.yml\/dispatches /);
+    assert.match(dispatch, /^POST \/repos\/octo\/repo\/actions\/workflows\/pr-unblock-resolve-conflicts\.yml\/dispatches /);
     assert.ok(!used.slice(0, -1).some((line) => socket(line) === socket(dispatch)), used.join("; "));
   } finally {
     server.closeAllConnections();
@@ -1193,6 +1162,7 @@ test("the GitHub adapter calls the documented endpoints", async () => {
     { total_count: 1, check_runs: [SUCCESS_RUN] },
     { workflow_run_id: 77, run_url: "u", html_url: "h" },
     { total_count: 1, workflow_runs: [{ id: 5, status: "queued" }] },
+    { status: "ahead", ahead_by: 2, commits: [{}], files: [{ filename: "a.md" }] },
   ];
   const fetchStub = async (url, init) => {
     requests.push({
@@ -1231,17 +1201,17 @@ test("the GitHub adapter calls the documented endpoints", async () => {
   ]);
   assert.equal(
     requests[1].url,
-    "https://api.example/repos/octo/repo/commits/abc/check-runs?check_name=pr-unblock+%2F+resolve-conflicts&app_id=15368&filter=all&per_page=100",
+    "https://api.example/repos/octo/repo/commits/abc/check-runs?check_name=pr-unblock-resolve-conflicts+%2F+resolve-conflicts&app_id=15368&filter=all&per_page=100",
   );
   const sent = await api.dispatchWorkflow({
-    workflow: "pr-unblock.yml",
+    workflow: "pr-unblock-resolve-conflicts.yml",
     ref: "refs/heads/main",
     inputs: { "pr-number": "1" },
   });
   assert.deepEqual(sent, { workflowRunId: 77 });
   assert.equal(
     requests[2].url,
-    "https://api.example/repos/octo/repo/actions/workflows/pr-unblock.yml/dispatches",
+    "https://api.example/repos/octo/repo/actions/workflows/pr-unblock-resolve-conflicts.yml/dispatches",
   );
   assert.deepEqual(requests[2].body, {
     ref: "refs/heads/main",
@@ -1250,11 +1220,14 @@ test("the GitHub adapter calls the documented endpoints", async () => {
   });
   assert.equal(requests[2].method, "POST");
   assert.equal(requests[2].auth, "Bearer t0ken");
-  assert.deepEqual(await api.listWorkflowRuns("pr-unblock.yml"), [{ id: 5, status: "queued" }]);
+  assert.deepEqual(await api.listWorkflowRuns("pr-unblock-resolve-conflicts.yml"), [{ id: 5, status: "queued" }]);
   assert.equal(
     requests[3].url,
-    "https://api.example/repos/octo/repo/actions/workflows/pr-unblock.yml/runs?event=workflow_dispatch&per_page=100",
+    "https://api.example/repos/octo/repo/actions/workflows/pr-unblock-resolve-conflicts.yml/runs?event=workflow_dispatch&per_page=100",
   );
+  assert.deepEqual(await api.compareCommits(OLD_TIP, NEW_TIP), { status: "ahead", files: [{ filename: "a.md" }] });
+  assert.equal(requests[4].url, `https://api.example/repos/octo/repo/compare/${OLD_TIP}...${NEW_TIP}?per_page=1`);
+  await assert.rejects(api.compareCommits("main", NEW_TIP), /not a commit SHA/);
 });
 
 test("resolve-conflicts and fix-ci page through one listing: each page is one GraphQL request, and a failed page is sent again", async () => {
@@ -1295,8 +1268,6 @@ test("resolve-conflicts and fix-ci page through one listing: each page is one Gr
   const ci = await api.listCiFixCandidates({ base: "main" });
   assert.equal(ci.baseCommittedAt, "2026-11-01T00:00:00Z");
   assert.equal(sent.length, 3, "the later view reads no page again");
-  // Each consumer's own fields: resolve-conflicts's mergeable state and
-  // Dependabot's commit count, fix-ci's rollup states.
   for (const field of ["mergeable", "changedFiles", "commits(last: 1) {\n          totalCount", "conclusion title completedAt", "first: 50"]) {
     assert.ok(LIST_QUERY.includes(field), field);
   }
@@ -1314,10 +1285,9 @@ test("the required-run read takes the newest pr-require-checks run that tested t
   const head = "c".repeat(40);
   const urls = [];
   const failed = (id, path, created) => ({ id, path, created_at: created, status: "completed", conclusion: "failure", head_repository: { full_name: "octo/repo" } });
-  // Run 14 is a contract-only run (only ci-status ran), stepped past.
   const contractOnly = [
     { name: "ci-status", conclusion: "failure" },
-    { name: "lint-repo", conclusion: "skipped" },
+    { name: "Lint Repo", conclusion: "skipped" },
   ];
   const responses = [
     {
@@ -1330,10 +1300,10 @@ test("the required-run read takes the newest pr-require-checks run that tested t
       ],
     },
     { total_count: 2, jobs: contractOnly },
-    { total_count: 1, jobs: [{ name: "test-node", conclusion: "cancelled" }] },
+    { total_count: 1, jobs: [{ name: "Test Node", conclusion: "cancelled" }] },
     { total_count: 0, workflow_runs: [] },
     { total_count: 1, workflow_runs: [failed(11, ".github/workflows/pr-require-checks.yml", "2026-10-22T02:00:00Z"), failed(13, ".github/workflows/pr-test-platforms.yml", "2026-10-22T04:00:00Z")] },
-    { total_count: 1, jobs: [{ name: "test-macos-planning-shared", conclusion: "failure" }] },
+    { total_count: 1, jobs: [{ name: "Test Macos Planning Shared", conclusion: "failure" }] },
   ];
   const api = createGitHubApi({
     token: "t0ken",
@@ -1347,7 +1317,7 @@ test("the required-run read takes the newest pr-require-checks run that tested t
   });
   assert.deepEqual(await api.readRequiredRun(head), {
     run: failed(12, ".github/workflows/pr-require-checks.yml", "2026-10-22T03:00:00Z"),
-    jobs: [{ name: "test-node", conclusion: "cancelled" }],
+    jobs: [{ name: "Test Node", conclusion: "cancelled" }],
   });
   assert.deepEqual(urls, [
     `https://api.example/repos/octo/repo/actions/runs?head_sha=${head}&event=pull_request&per_page=100`,
@@ -1355,22 +1325,56 @@ test("the required-run read takes the newest pr-require-checks run that tested t
     "https://api.example/repos/octo/repo/actions/runs/12/jobs?filter=latest&per_page=100",
   ]);
   assert.deepEqual(await api.readRequiredRun(head), { run: null, jobs: [] });
-  // A named workflow reads that workflow's runs instead.
   assert.deepEqual(await api.readRequiredRun(head, ".github/workflows/pr-test-platforms.yml"), {
     run: failed(13, ".github/workflows/pr-test-platforms.yml", "2026-10-22T04:00:00Z"),
-    jobs: [{ name: "test-macos-planning-shared", conclusion: "failure" }],
+    jobs: [{ name: "Test Macos Planning Shared", conclusion: "failure" }],
   });
   assert.equal(urls.at(-1), "https://api.example/repos/octo/repo/actions/runs/13/jobs?filter=latest&per_page=100");
   await assert.rejects(api.readRequiredRun("main"), /not a commit SHA/);
+});
+
+test("the required-run read pages a run's jobs past 100, as a wide test-bash matrix lists them, and refuses a listing short of total_count", async () => {
+  const head = "c".repeat(40);
+  const run = { id: 31, path: ".github/workflows/pr-require-checks.yml", created_at: "2026-10-22T02:00:00Z", status: "completed", conclusion: "failure", head_repository: { full_name: "octo/repo" } };
+  const shards = Array.from({ length: 101 }, (_, index) => ({ name: `Test Bash (${index})`, conclusion: index === 100 ? "failure" : "success" }));
+  const jobs = [...shards, { name: "CI Status", conclusion: "failure" }];
+  const read = (pagesServed) => {
+    const urls = [];
+    const responses = [{ total_count: 1, workflow_runs: [run] }, ...pagesServed];
+    const api = createGitHubApi({
+      token: "t0ken",
+      repository: "octo/repo",
+      apiUrl: "https://api.example",
+      graphqlUrl: "https://api.example/graphql",
+      fetch: async (url) => {
+        urls.push(url);
+        return { ok: true, status: 200, json: async () => responses.shift() };
+      },
+    });
+    return { urls, result: api.readRequiredRun(head) };
+  };
+  const full = read([
+    { total_count: jobs.length, jobs: jobs.slice(0, 100) },
+    { total_count: jobs.length, jobs: jobs.slice(100) },
+  ]);
+  assert.deepEqual(await full.result, { run, jobs });
+  assert.deepEqual(full.urls.slice(1), [
+    "https://api.example/repos/octo/repo/actions/runs/31/jobs?filter=latest&per_page=100",
+    "https://api.example/repos/octo/repo/actions/runs/31/jobs?filter=latest&per_page=100&page=2",
+  ]);
+  const short = read([
+    { total_count: 300, jobs: jobs.slice(0, 100) },
+    { total_count: 300, jobs: jobs.slice(100) },
+  ]);
+  await assert.rejects(short.result, /job listing is not complete/);
 });
 
 test("the required-run read skips a fork's newer run at the same head SHA", async () => {
   const head = "c".repeat(40);
   const urls = [];
   const own = { id: 21, path: ".github/workflows/pr-require-checks.yml", created_at: "2026-10-22T02:00:00Z", status: "completed", conclusion: "failure", head_repository: { full_name: "octo/repo" } };
-  // A fork PR pushed the same commit: its run is newer and still going.
   const fork = { ...own, id: 22, created_at: "2026-10-22T03:00:00Z", status: "in_progress", conclusion: null, head_repository: { full_name: "someone/repo" } };
-  const responses = [{ total_count: 2, workflow_runs: [fork, own] }, { total_count: 1, jobs: [{ name: "test-node", conclusion: "failure" }] }];
+  const responses = [{ total_count: 2, workflow_runs: [fork, own] }, { total_count: 1, jobs: [{ name: "Test Node", conclusion: "failure" }] }];
   const api = createGitHubApi({
     token: "t0ken",
     repository: "octo/repo",
@@ -1381,14 +1385,10 @@ test("the required-run read skips a fork's newer run at the same head SHA", asyn
       return { ok: true, status: 200, json: async () => responses.shift() };
     },
   });
-  assert.deepEqual(await api.readRequiredRun(head), { run: own, jobs: [{ name: "test-node", conclusion: "failure" }] });
+  assert.deepEqual(await api.readRequiredRun(head), { run: own, jobs: [{ name: "Test Node", conclusion: "failure" }] });
   assert.equal(urls.at(-1), "https://api.example/repos/octo/repo/actions/runs/21/jobs?filter=latest&per_page=100");
 });
 
-// The record a run leaves: the next run, against the same GitHub state,
-// dispatches the same PRs and skips the reads the record makes redundant.
-// #1 conflicts at a head a successful run handled; #2 conflicts and is new;
-// #3 reads UNKNOWN, then CONFLICTING at a head a successful run handled.
 const recordState = () => ({
   pages: [[pr(1), pr(2), pr(3, { mergeable: "UNKNOWN" })]],
   requeries: [[pr(3)]],
@@ -1399,8 +1399,6 @@ test("a run records heads a finished run handled, and the next run skips their r
   const record = emptyRecord();
   const first = harness(recordState(), { record });
   await first.run();
-  // Without a record: a check-run read per conflicting head (#1, #2, #3) and
-  // one re-query round after one 10 s wait.
   assert.deepEqual(dispatchedNumbers(first.api), ["2"]);
   assert.equal(first.api.calls.checks.length, 3);
   assert.equal(first.api.calls.get.length, 1);
@@ -1429,15 +1427,33 @@ test("only a finished run that handles the head for good is recorded", async () 
   const runs = new Map([
     [pr(1).headRefOid, [UNTRUSTED_SKIP]],
     [pr(2).headRefOid, [{ status: "in_progress", conclusion: null }]],
-    [pr(3).headRefOid, [failedRun("2026-10-17T10:00:00Z", " resets=2026-10-17T12:00:00Z")]],
+    [pr(3).headRefOid, [failedRun("2026-10-17T10:00:00Z", resets("2026-10-17T12:00:00Z"))]],
     [pr(4).headRefOid, [failedRun("2026-10-17T10:00:00Z", null)]],
     [pr(5).headRefOid, [SUCCESS_RUN]],
   ]);
   const record = emptyRecord();
   const { run } = harness({ pages: [[pr(1), pr(2), pr(3), pr(4), pr(5)]], checked: runs }, { record, maxDispatch: 9 });
   await run();
-  // #4 failed once, so it is retried; #5 finished: handled for good.
   assert.deepEqual([...(record.handled.get(CHECK_NAME) ?? [])], [pr(5).headRefOid]);
+});
+
+test("main never reads the base's synced Dependabot policy copy: with no standards checkout and no DEPENDABOT_POLICY the policy is unreadable", async () => {
+  const dir = tempDir("pr-unblock-policy-");
+  const copy = join(dir, ".base/.github/standards/dependabot-policy");
+  mkdirSync(copy, { recursive: true });
+  writeFileSync(join(copy, "policy.json"), JSON.stringify({ autoMerge: { reviewOnly: [] } }));
+  writeFileSync(join(dir, "output"), "");
+  const env = { GITHUB_TOKEN: "t0ken", GITHUB_REPOSITORY: "octo/repo", GITHUB_RUN_ID: "4242", GITHUB_OUTPUT: join(dir, "output"), APP_SENDER_ID: String(LANES_APP), DISPATCH_RECORD: join(dir, "record.json") };
+  const lines = [];
+  const cwd = process.cwd();
+  try {
+    process.chdir(dir);
+    await main(env, { api: fakeApi({ pages: [[pr(1)]], checked: new Set([pr(1).headRefOid]) }), sleep: async () => {}, log: (line) => lines.push(line), loadLimits: async () => LIMIT_DEFAULTS, loadAdoption: async () => ({}), loadOwnedBranches: async () => [] });
+  } finally {
+    process.chdir(cwd);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.ok(lines.some((line) => line.startsWith("::warning::cannot read the Dependabot policy (no path)")), lines.join("\n"));
 });
 
 test("main carries the record in DISPATCH_RECORD and writes it only when it changed", async () => {
@@ -1452,28 +1468,31 @@ test("main carries the record in DISPATCH_RECORD and writes it only when it chan
     APP_SENDER_ID: String(LANES_APP),
     DISPATCH_RECORD: path,
   };
-  // A recorded head no open PR carries any more is dropped.
-  writeFileSync(path, JSON.stringify({ version: 6, handled: { [CHECK_NAME]: ["f".repeat(40)] }, bases: { ["f".repeat(40)]: "b".repeat(40) }, dispatched: {} }));
+  const gone = emptyRecord();
+  markHandled(gone, CHECK_NAME, "f".repeat(40));
+  gone.bases.set("f".repeat(40), "b".repeat(40));
+  writeFileSync(path, serializeRecord(gone));
   const options = () => ({ api: fakeApi({ pages: [[pr(1)]], checked: new Set([pr(1).headRefOid]) }), sleep: async () => {}, log: () => {}, loadLimits: async () => LIMIT_DEFAULTS, loadAdoption: async () => ({}), loadOwnedBranches: async () => [] });
   try {
     writeFileSync(output, "");
     assert.equal(await main(env, options()), 0);
-    assert.equal(readFileSync(output, "utf8"), "record-changed=true\n");
-    assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { version: 6, handled: { [CHECK_NAME]: [pr(1).headRefOid] }, bases: {}, dispatched: {}, docsRuns: {} });
+    assert.equal(readFileSync(output, "utf8"), "listed=true\nrecord-changed=true\n");
+    const written = readFileSync(path, "utf8");
+    const kept = parseRecord(written);
+    assert.deepEqual([...kept.handled.get(CHECK_NAME)], [pr(1).headRefOid]);
+    assert.equal(kept.bases.size, 0);
+    assert.equal(serializeRecord(kept), written, "the reader and writer round-trip the file");
     writeFileSync(output, "");
     assert.equal(await main(env, options()), 0);
-    assert.equal(readFileSync(output, "utf8"), "");
+    assert.equal(readFileSync(output, "utf8"), "listed=true\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-// The per-head cap is the loop's hard end, so it is shown: one warning on the
-// run that records the head, and none from the runs that skip it on the record.
 test("a head at the resolve-conflicts cap is warned about once, as it is recorded; a head done for another reason is not", async () => {
   const capped = pr(61);
   const done = pr(62);
-  // Three failures then a success: done, not capped.
   const resolved = pr(63);
   const failed = failedRun("2026-10-17T10:00:00Z", null);
   const state = () => ({
@@ -1520,7 +1539,7 @@ test("main records a fix-ci head at the per-head cap in DISPATCH_RECORD, warns o
     DISPATCH_RECORD: path,
   };
   const fixCi = ciFixPull(151);
-  const notApplicable = { name: "pr-unblock / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: not-applicable" }, completed_at: "2026-10-17T10:00:00Z" };
+  const notApplicable = { name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: not-applicable" }, completed_at: "2026-10-17T10:00:00Z" };
   const once = () => {
     const api = fakeApi({
       pages: [[{ ...fixCi, mergeable: "MERGEABLE" }]],
@@ -1530,14 +1549,14 @@ test("main records a fix-ci head at the per-head cap in DISPATCH_RECORD, warns o
     const lines = [];
     return { api, lines, options: { api, sleep: async () => {}, log: (line) => lines.push(line), loadLimits: async () => LIMIT_DEFAULTS, loadAdoption: async () => ({}), loadOwnedBranches: async () => [] } };
   };
-  const warning = `::warning::#151: head ${fixCi.headRefOid}'s pr-unblock / fix-ci ran 3 time(s), the most one head gets; no fix-ci until a new push`;
+  const warning = `::warning::#151: head ${fixCi.headRefOid}'s pr-unblock-fix-ci / fix-ci ran 3 time(s), the most one head gets; no fix-ci until a new push`;
   try {
     writeFileSync(output, "");
     const first = once();
     assert.equal(await main(env, first.options), 0);
     assert.deepEqual(first.api.calls.dispatch, []);
     assert.deepEqual(first.lines.filter((line) => line.startsWith("::warning::#151")), [warning]);
-    assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).handled, { "pr-unblock / fix-ci": [fixCi.headRefOid] });
+    assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).handled, { "pr-unblock-fix-ci / fix-ci": [fixCi.headRefOid] });
 
     const second = once();
     assert.equal(await main(env, second.options), 0);
@@ -1565,9 +1584,6 @@ test("the dispatcher lists review comments since a time when given one, and shar
   ]);
 });
 
-// A same-head retry after a stop routed to a failing status: the push job's
-// lane-stopped skip (escalation-routes.mjs stopSkip) releases the head's
-// earlier resolve-conflicts checks, up to limit-stops-per-head stops.
 const at = (time) => `2026-10-26T${time}:00Z`;
 const modelRun = (time) => ({ ...SUCCESS_RUN, started_at: at(time), completed_at: at(time) });
 const laneStopRun = (time) => ({ status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, started_at: at(time) });
@@ -1595,7 +1611,6 @@ test("a push job's lane stop releases the head for a same-head retry, up to limi
 
 test("a retry that did not stop, or a select job's own lane stop, handles the head", async () => {
   const head = pr(1).headRefOid;
-  // The newest push job check is not a stop: the retry landed.
   const landed = harness({
     pages: [[pr(1)]],
     checked: new Map([[head, [modelRun("10:00"), modelRun("10:30")]]]),
@@ -1603,16 +1618,105 @@ test("a retry that did not stop, or a select job's own lane stop, handles the he
   });
   await landed.run();
   assert.deepEqual(dispatchedNumbers(landed.api), []);
-  // A select job's stop (the repeat cap) is deterministic: no retry.
   const terminal = harness({ pages: [[pr(1)]], checked: new Map([[head, [laneStopRun("10:00")]]]) });
   await terminal.run();
   assert.deepEqual(dispatchedNumbers(terminal.api), []);
   assert.deepEqual(terminal.api.calls.stops.map((call) => call.sha), [head], "the push job's checks are read, and hold no stop");
 });
 
-// sync-shared-copies: pr-merge's shared-copy escalation as babysit_merge.py
-// writes it (the marker comment, then the lanes App's label), read through
-// gate-source.mjs sharedCopyGate.
+const STOP_BASE = "e".repeat(40);
+const conflictStop = (time, paths = ["docs/contract.md", "src/a.mjs"]) => ({
+  ...laneStopRun(time),
+  output: { title: "Skipped: lane-stopped", text: `${recordLine({ base: STOP_BASE, paths })}\n\nSkip reason: lane-stopped` },
+});
+const conflictState = (extra = {}) => {
+  const head = pr(1).headRefOid;
+  return {
+    pages: [[pr(1)]],
+    checked: new Map([[head, [modelRun("10:00")]]]),
+    stops: new Map([[head, [conflictStop("10:05")]]]),
+    baseTip: tipAt(NEW_TIP, "10:30"),
+    ...extra,
+  };
+};
+const changed = (...filenames) => () => ({ status: "ahead", files: filenames.map((filename) => ({ filename })) });
+
+test("an unresolved-conflict stop is not sent again when main's commits since its base leave its conflicted paths alone", async () => {
+  const head = pr(1).headRefOid;
+  const record = emptyRecord();
+  const { api, lines, run } = harness(conflictState({ compare: changed("README.md", ".changes/x.md") }), { record });
+  await run();
+  assert.deepEqual(dispatchedNumbers(api), []);
+  assert.deepEqual(api.calls.compares, [`${STOP_BASE}...${NEW_TIP}`], "one comparison, from the stop's base to the tip");
+  assert.ok(lines.some((line) => line.startsWith(`skip #1: head ${head}'s last resolve-conflicts stopped unresolved-conflict`)));
+  assert.ok(record.handled.get(CHECK_NAME).has(head));
+  assert.equal(record.bases.get(head), NEW_TIP, "kept with the tip it was compared to");
+
+  const same = harness(conflictState({ baseTip: tipAt(STOP_BASE, "10:00") }));
+  await same.run();
+  assert.deepEqual([dispatchedNumbers(same.api), same.api.calls.compares], [[], []], "an unmoved base needs no comparison");
+});
+
+test("an unresolved-conflict stop is sent again once main changes one of its conflicted paths, a rename's old name included", async () => {
+  for (const compare of [changed("README.md", "src/a.mjs"), () => ({ status: "ahead", files: [{ filename: "src/b.mjs", previous_filename: "docs/contract.md" }] })]) {
+    const { api, run } = harness(conflictState({ compare }));
+    await run();
+    assert.deepEqual(dispatchedNumbers(api), ["1"]);
+    assert.deepEqual(api.calls.compares, [`${STOP_BASE}...${NEW_TIP}`]);
+  }
+});
+
+test("a stop with no conflict record is sent again as before, with no comparison", async () => {
+  const head = pr(1).headRefOid;
+  const bare = harness(conflictState({ stops: new Map([[head, [laneStopRun("10:05")]]]) }));
+  await bare.run();
+  assert.deepEqual([dispatchedNumbers(bare.api), bare.api.calls.compares], [["1"], []]);
+  const malformed = { ...laneStopRun("10:05"), output: { title: "Skipped: lane-stopped", text: 'conflict-record {"base":"main","paths":["a"]}' } };
+  const broken = harness(conflictState({ stops: new Map([[head, [malformed]]]) }));
+  await broken.run();
+  assert.deepEqual([dispatchedNumbers(broken.api), broken.api.calls.compares], [["1"], []]);
+});
+
+test("a new head is sent with no comparison: the stop's record stays on the head it was posted on", async () => {
+  const old = pr(1).headRefOid;
+  const moved = pr(1, { headRefOid: "f".repeat(40) });
+  const { api, run } = harness(conflictState({ pages: [[moved]], checked: new Map([[old, [modelRun("10:00")]]]), stops: new Map([[old, [conflictStop("10:05")]]]) }));
+  await run();
+  assert.deepEqual([dispatchedNumbers(api), api.calls.compares], [["1"], []]);
+});
+
+test("a comparison that fails, is not the tip ahead of the stop's base, or may be cut short sends the head", async () => {
+  const many = Array.from({ length: 300 }, (_, index) => `f${index}.md`);
+  for (const compare of [
+    () => {
+      throw new Error("compare returned 502");
+    },
+    () => ({ status: "diverged", files: [] }),
+    changed(...many),
+  ]) {
+    const { api, run } = harness(conflictState({ compare }));
+    await run();
+    assert.deepEqual(dispatchedNumbers(api), ["1"]);
+  }
+  const unread = harness(conflictState({ baseTip: new Error("GraphQL: boom") }));
+  await unread.run();
+  assert.deepEqual([dispatchedNumbers(unread.api), unread.api.calls.compares], [["1"], []], "an unreadable tip sends too");
+});
+
+test("a head held untouched is read again on the next base move and compared from the stop's own base", async () => {
+  const head = pr(1).headRefOid;
+  const record = emptyRecord();
+  markHandled(record, CHECK_NAME, head);
+  record.bases.set(head, OLD_TIP);
+  const carried = () => parseRecord(serializeRecord(record));
+  const same = harness(conflictState({ baseTip: tipAt(OLD_TIP, "10:20") }), { record: carried() });
+  await same.run();
+  assert.deepEqual([dispatchedNumbers(same.api), same.api.calls.checks, same.api.calls.compares], [[], [], []]);
+  const moved = harness(conflictState({ compare: changed("docs/contract.md") }), { record: carried() });
+  await moved.run();
+  assert.deepEqual([dispatchedNumbers(moved.api), moved.api.calls.compares], [["1"], [`${STOP_BASE}...${NEW_TIP}`]]);
+});
+
 const COPY_APP = { login: "melodic-automation-lanes[bot]", id: LANES_APP, type: "Bot" };
 const copyPr = (number, overrides = {}) =>
   pr(number, { mergeable: "MERGEABLE", author: { login: COPY_APP.login, databaseId: LANES_APP }, labels: { nodes: [{ name: "needs-human" }] }, ...overrides });
@@ -1626,8 +1730,8 @@ const copyRefusal = (head, reason = "shared-copy-sources-changed:lib/x.sh change
   },
   { event: "labeled", actor: COPY_APP, label: { name: "needs-human" }, created_at: "2026-10-18T10:00:00Z" },
 ];
-function copyApi({ timelines = new Map(), checks = new Map(), runs = [] } = {}) {
-  const calls = { dispatched: [], checkReads: [] };
+function copyApi({ timelines = new Map(), checks = new Map(), runs = [], named = new Map() } = {}) {
+  const calls = { dispatched: [], checkReads: [], runs: [] };
   return {
     calls,
     listTimeline: async (number) => timelines.get(number) ?? [],
@@ -1635,9 +1739,12 @@ function copyApi({ timelines = new Map(), checks = new Map(), runs = [] } = {}) 
     listReviews: async () => [],
     async listCheckRuns({ sha, checkName }) {
       calls.checkReads.push({ sha, checkName });
-      return checks.get(sha) ?? [];
+      return named.get(`${sha} ${checkName}`) ?? (checkName.startsWith("pr-unblock-") ? checks.get(sha) : undefined) ?? [];
     },
-    listWorkflowRuns: async () => runs,
+    async listWorkflowRuns(workflow) {
+      calls.runs.push(workflow);
+      return listedIn(runs, workflow);
+    },
     async dispatchWorkflow(request) {
       calls.dispatched.push(request);
       return { workflowRunId: 7000 + calls.dispatched.length };
@@ -1653,9 +1760,11 @@ test("sync-shared-copies: dispatches a lanes App PR whose newest pr-merge refusa
   const result = await copyDispatch(api, [node]);
   assert.deepEqual(result, { dispatched: [{ number: 41, workflowRunId: "7001" }], failed: 0 });
   assert.deepEqual(api.calls.dispatched, [
-    { workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "41", activity: "sync-shared-copies", "dispatcher-run-id": "55" } },
+    { workflow: "pr-unblock-sync-shared-copies.yml", ref: "refs/heads/main", inputs: { "pr-number": "41", "dispatcher-run-id": "55" } },
   ]);
-  assert.deepEqual(api.calls.checkReads, [{ sha: node.headRefOid, checkName: "pr-unblock / sync-shared-copies" }]);
+  assert.deepEqual(api.calls.checkReads, [
+    { sha: node.headRefOid, checkName: "pr-unblock-sync-shared-copies / sync-shared-copies" },
+  ]);
 });
 
 test("sync-shared-copies: no dispatch for another author, another reason, an older head, a draft or no label", async () => {
@@ -1681,19 +1790,19 @@ test("sync-shared-copies: a head with its check run is skipped, and recorded onc
   const record = emptyRecord();
   const done = copyApi({ timelines, checks: new Map([[node.headRefOid, [{ status: "completed", conclusion: "neutral" }]]]) });
   assert.deepEqual(await copyDispatch(done, [node], { record }), { dispatched: [], failed: 0 });
-  // Recorded: the next run reads nothing for the head.
   const next = copyApi({ timelines });
   assert.deepEqual(await copyDispatch(next, [node], { record }), { dispatched: [], failed: 0 });
   assert.deepEqual(next.calls.checkReads, []);
-  const flying = copyApi({ timelines, runs: [{ id: 9, status: "in_progress", display_title: pr_unblockTitle("sync-shared-copies", 43) }] });
-  assert.deepEqual(await copyDispatch(flying, [node]), { dispatched: [], failed: 0 });
+  const flying = copyApi({ timelines, runs: { "pr-unblock-sync-shared-copies.yml": [{ id: 9, status: "in_progress", display_title: pr_unblockTitle("sync-shared-copies", 43) }] } });
+  assert.deepEqual(await copyDispatch(flying, [node]), { dispatched: [], failed: 0 }, "a run going holds it");
+  assert.deepEqual(flying.calls.runs, ["pr-unblock-sync-shared-copies.yml"]);
 });
 
 test("sync-shared-copies: a failed select job's failure is retried until limit-stops-per-head failures stand on the head, then recorded", async () => {
   const node = copyPr(44);
   const timelines = new Map([[44, copyRefusal(node.headRefOid)]]);
   const cap = LIMIT_DEFAULTS["limit-stops-per-head"];
-  const failure = { name: "pr-unblock / sync-shared-copies", status: "completed", conclusion: "failure", completed_at: "2026-10-18T10:05:00Z", output: { title: "Failed", summary: "The activity step failed." } };
+  const failure = { name: "pr-unblock-sync-shared-copies / sync-shared-copies", status: "completed", conclusion: "failure", completed_at: "2026-10-18T10:05:00Z", output: { title: "Failed", summary: "The activity step failed." } };
   for (let failures = 1; failures < cap; failures += 1) {
     const api = copyApi({ timelines, checks: new Map([[node.headRefOid, Array(failures).fill(failure)]]) });
     assert.equal((await copyDispatch(api, [node])).dispatched.length, 1, `${failures} failure(s): sent again`);
@@ -1706,10 +1815,6 @@ test("sync-shared-copies: a failed select job's failure is retried until limit-s
   assert.deepEqual(next.calls.checkReads, [], "recorded at the cap: nothing read again");
 });
 
-// The gate stopped the run head-lag (GET /pulls and the branch ref never
-// agreed): report-check-run posts a superseded-sha skip on the head the run
-// read. On the head the dispatcher reads, the PR's current one, the run did
-// no work there, so it is sent again once, under limit-stops-per-head.
 const lagStop = (time) => ({ status: "completed", conclusion: "neutral", output: { title: "Skipped: superseded-sha" }, started_at: at(time), completed_at: at(time) });
 
 test("resolve-conflicts: a head-lag stop on the current head is sent again once, under the cap", async () => {
@@ -1750,7 +1855,7 @@ test("sync-shared-copies: a head-lag stop on the current head is sent again once
   const lines = [];
   const once = copyApi({ timelines, checks: new Map([[node.headRefOid, [lagStop("10:00")]]]) });
   assert.equal((await copyDispatch(once, [node], { log: (line) => lines.push(line) })).dispatched.length, 1);
-  assert.ok(lines.includes(`refire: #45: head ${node.headRefOid}'s pr-unblock / sync-shared-copies was stopped head-lag; sending it again`), lines.join("\n"));
+  assert.ok(lines.includes(`refire: #45: head ${node.headRefOid}'s pr-unblock-sync-shared-copies / sync-shared-copies was stopped head-lag; sending it again`), lines.join("\n"));
   for (const [label, api] of [
     ["the round it sent is still going", copyApi({ timelines, checks: new Map([[node.headRefOid, [lagStop("10:00")]]]), runs: [{ id: 9, status: "queued", display_title: pr_unblockTitle("sync-shared-copies", 45) }] })],
     ["a newer round passed", copyApi({ timelines, checks: new Map([[node.headRefOid, [lagStop("10:00"), { status: "completed", conclusion: "success", output: { title: "Passed" } }]]]) })],
@@ -1760,9 +1865,6 @@ test("sync-shared-copies: a head-lag stop on the current head is sent again once
   }
 });
 
-// A select job's own stop (pr-unblock.yml resolve-conflicts-not-run) judged
-// the base it merged: once main moves, the same conflicting head is tried
-// again, and an unchanged head and base stay skipped.
 const OLD_TIP = "c".repeat(40);
 const NEW_TIP = "d".repeat(40);
 const tipAt = (oid, time) => ({ oid, committedAt: Date.parse(at(time)) });
@@ -1867,4 +1969,28 @@ test("readBaseTip returns the base ref's commit and its committed time, and refu
   assert.deepEqual(await api.readBaseTip("main"), { oid: NEW_TIP, committedAt: Date.parse("2026-11-02T22:30:00Z") });
   assert.deepEqual(bodies[0].variables, { owner: "octo", name: "repo", base: "main" });
   await assert.rejects(api.readBaseTip("main"), /the main tip is not a commit/);
+});
+
+test("the adapter lists a PR's issue comments over pages and re-runs one job by id", async () => {
+  const requests = [];
+  const api = createGitHubApi({
+    token: "t0ken",
+    repository: "octo/repo",
+    apiUrl: "https://api.example",
+    graphqlUrl: "https://api.example/graphql",
+    fetch: async (url, init = {}) => {
+      requests.push({ url, method: init.method ?? "GET" });
+      if (url.includes("/comments")) {
+        const next = url.endsWith("page=2") ? "" : '<https://api.example/repos/octo/repo/issues/9/comments?per_page=100&page=2>; rel="next"';
+        return { ok: true, status: 200, headers: { get: () => next }, json: async () => [{ id: requests.length }] };
+      }
+      return { ok: true, status: 201, json: async () => ({}) };
+    },
+  });
+  assert.deepEqual(await api.listIssueComments(9), [{ id: 1 }, { id: 2 }]);
+  assert.equal(requests[0].url, "https://api.example/repos/octo/repo/issues/9/comments?per_page=100");
+  await api.rerunJob(4242);
+  assert.deepEqual(requests[2], { url: "https://api.example/repos/octo/repo/actions/jobs/4242/rerun", method: "POST" });
+  await assert.rejects(api.rerunJob("1/../2"), /not a job id/);
+  assert.equal(requests.length, 3, "a refused job id sends nothing");
 });

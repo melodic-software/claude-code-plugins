@@ -1,28 +1,25 @@
-// The issue status (models.issue-status): an issue's state as its Work status
-// org issue field, keyed on field and option ids, and the state its labels
-// collapse to. Pure: the caller fetches the facts.
 import { trustedOption, trustedSetters } from "./dimensions.mjs";
 import { Rejection } from "./resolve.mjs";
 
-// The state an issue carrying no state label collapses to, and so the last in
-// order.
 const FLOOR = "needs-triage";
 
-// GitHub label names compare without case.
+export class StatusDisagreement extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "StatusDisagreement";
+  }
+}
+
 const fold = (name) => String(name).toLowerCase();
 
-// The folded label names on an issue, from names or REST label objects.
 const labelNames = (labels) =>
   new Set((labels ?? []).map((label) => fold(typeof label === "string" ? label : label?.name)));
 
-// The state an issue's labels collapse to: the first state in `order` one of
-// whose labels the issue carries, else the last state in `order`.
 export function collapseStatus(labels, config) {
   const names = labelNames(labels);
   return config.order.find((state) => config.labels[state].some((label) => names.has(fold(label)))) ?? config.order.at(-1);
 }
 
-// The option id a state is written as, for a writer to check GitHub's answer.
 export function statusOption(state, config) {
   const option = Object.keys(config.options).find((id) => config.options[id] === state);
   if (option === undefined) {
@@ -31,57 +28,42 @@ export function statusOption(state, config) {
   return Number(option);
 }
 
-// The one state a bot-setters account's value never counts for.
 const PERSON_ONLY_STATE = "agent-ready";
-// The job token's bot, the one bot-setters entry trusted-actors.json does not list.
 const ACTIONS_BOT = { id: 41898282, login: "github-actions[bot]" };
-// The lanes App counts through trustedOption already, agent-ready included.
 const LANES_APP_LOGIN = "melodic-automation-lanes[bot]";
 
-// The state the issue's Work status field holds, or null when no trusted
-// account set it. `facts` and `trustedActors` are issueDimensions'. A listed
-// human or the lanes App counts for every state; a `bot-setters` account for
-// every state but agent-ready, github-actions[bot] always and a `melodic-` bot
-// only while `trustedActors` lists it as a bot with the same id and login (one
-// the list dropped reads as unset). An option a counted setter chose that the
-// config does not map stops the read: GitHub's options drifted.
-//
-// With `facts.fieldEvents` (resolve-config.mjs fieldEvents), the newest Work
-// status event whose setter counts for the value it set decides, null for a
-// removal, so an uncounted change neither sets nor clears a counted state. The
-// newest event's value is the REST value; an older event's is the option it
-// names. A REST value (or its absence) that differs from what the newest event
-// left throws: the two reads saw different writes, and the hold may be the one
-// unseen. With `facts.fieldEventsFull` (the event window was full), a value
-// with no counted event throws, since its setter may be older than the window.
-// Without `facts.fieldEvents`, the newest setter (`facts.fieldSetters`) decides
-// the REST value, and `facts.fieldNames`, when given, maps a field id to the
-// option name its newest field event left; a value that names another option
-// throws.
+export function statusBotSetters(trustedActors, config) {
+  const actors = Array.isArray(trustedActors?.actors) ? trustedActors.actors : [];
+  const explicit = config?.["bot-setters"];
+  if (Array.isArray(explicit)) {
+    return explicit
+      .filter(
+        ({ id, login }) =>
+          (id === ACTIONS_BOT.id && login === ACTIONS_BOT.login) ||
+          actors.some((actor) => actor?.id === id && actor?.login === login && actor?.kind === "bot"),
+      )
+      .map(({ id, login }) => ({ id, login }));
+  }
+  const melodic = actors.filter(
+    (actor) => actor?.kind === "bot" && typeof actor.login === "string" && actor.login.startsWith("melodic-") && actor.login !== LANES_APP_LOGIN,
+  );
+  return [ACTIONS_BOT, ...melodic.map(({ id, login }) => ({ id, login }))];
+}
+
 export function issueStatus(facts, config, trustedActors) {
   return issueStatusSetter(facts, config, trustedActors).state;
 }
 
-// issueStatus's `{state, setter}`: setter is the account id whose event
-// decided the state (undefined when none did).
 export function issueStatusSetter(facts, config, trustedActors) {
+  const fieldId = config["field-id"];
   const unmapped = (option) =>
     new Rejection(
       "unmapped-status",
-      `issue field ${config["field-id"]} (Work status) holds option ${option}, which models.issue-status does not map`,
+      `issue field ${fieldId} (Work status) holds option ${option}, which models.issue-status does not map`,
     );
-  const fieldId = config["field-id"];
-  const actors = Array.isArray(trustedActors?.actors) ? trustedActors.actors : [];
-  const listed = ({ id, login }) =>
-    (id === ACTIONS_BOT.id && login === ACTIONS_BOT.login) ||
-    actors.some((actor) => actor?.id === id && actor?.login === login && actor?.kind === "bot");
-  const botSetter = (id) => (config["bot-setters"] ?? []).some((entry) => entry.id === id && listed(entry));
+  const bots = statusBotSetters(trustedActors, config);
+  const botSetter = (id) => bots.some((entry) => entry.id === id);
   const row = facts.fieldValues.find((value) => value.field === fieldId);
-  const disagree = (named) => {
-    if (typeof named === "string" && row !== undefined && config.options[String(row.option)] !== named) {
-      throw new Error(`issue field ${fieldId} (Work status) holds option ${row.option}, but its newest field event set \`${named}\``);
-    }
-  };
   if (Array.isArray(facts.fieldEvents)) {
     const people = trustedSetters(trustedActors);
     const states = new Set(Object.values(config.options));
@@ -89,7 +71,7 @@ export function issueStatusSetter(facts, config, trustedActors) {
     const rest = row === undefined ? null : config.options[String(row.option)];
     if (events.length > 0 && rest !== undefined && (events.at(-1).to ?? null) !== rest) {
       const left = events.at(-1).to === null ? "removed it" : `set \`${events.at(-1).to}\``;
-      throw new Error(`issue field ${fieldId} (Work status) holds ${row === undefined ? "no value" : `option ${row.option}`}, but its newest field event ${left}`);
+      throw new StatusDisagreement(`issue field ${fieldId} (Work status) holds ${row === undefined ? "no value" : `option ${row.option}`}, but its newest field event ${left}`);
     }
     for (let i = events.length - 1; i >= 0; i -= 1) {
       const { actorId, removed, to } = events[i];
@@ -116,7 +98,10 @@ export function issueStatusSetter(facts, config, trustedActors) {
     return { state: null, setter: undefined };
   }
   const setter = facts.fieldSetters[String(fieldId)];
-  disagree(facts.fieldNames?.[String(fieldId)]);
+  const named = facts.fieldNames?.[String(fieldId)];
+  if (typeof named === "string" && row !== undefined && config.options[String(row.option)] !== named) {
+    throw new StatusDisagreement(`issue field ${fieldId} (Work status) holds option ${row.option}, but its newest field event set \`${named}\``);
+  }
   if (!botSetter(setter)) {
     return { state: trustedOption(facts, config, trustedActors, unmapped), setter };
   }
@@ -131,13 +116,6 @@ export function issueStatusSetter(facts, config, trustedActors) {
   return { state: state === PERSON_ONLY_STATE ? null : state, setter };
 }
 
-// What the schema cannot check: no two options name one state, every state has
-// labels no other state has, order lists every state once and ends on the
-// floor, and the field is none of models.issue-dimensions'. Each `bot-setters`
-// entry is github-actions[bot] or a `melodic-` bot other than the lanes App,
-// and no id is listed twice. `field-events-since`, when set, is a real UTC
-// time in the form the schema's pattern allows. Whether the trusted-actor list still holds an
-// entry is issueStatus's to read, not a config error.
 export function checkStatus(config, dimensions) {
   const reject = (message) => {
     throw new Rejection("undefined-status", `models.issue-status${message}`);

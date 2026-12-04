@@ -1,0 +1,86 @@
+name: Setup Maintenance Scan
+description: >-
+  Shared opening for a maintenance lane's scan job: sets up Node from the
+  caller's .base checkout, reads the committed scan-carrier key id, and opens
+  the model leg's sealed payloads into a directory with open-lane-output. The
+  caller checks out .base first and keeps its own check, credential scans,
+  hashes and upload.
+
+inputs:
+  private-key:
+    description: The scan-carrier private key. Pass secrets.SCAN_CARRIER_PRIVATE_KEY; only the open step reads it.
+    required: true
+  job-id:
+    description: The producing leg job's key, the job-id its seal step passed.
+    required: true
+  max-bytes:
+    description: "One `name=bytes` line per payload name that may open, with its plaintext cap."
+    required: true
+  directory:
+    description: An absolute path, missing or empty, that receives one file per opened payload.
+    required: true
+  sealed-length:
+    description: The leg's sealed-length output.
+    required: false
+    default: ""
+  sealed-1:
+    description: The leg's sealed-1 output.
+    required: false
+    default: ""
+  sealed-2:
+    description: The leg's sealed-2 output.
+    required: false
+    default: ""
+  sealed-3:
+    description: The leg's sealed-3 output.
+    required: false
+    default: ""
+  sealed-4:
+    description: The leg's sealed-4 output.
+    required: false
+    default: ""
+  sealed-5:
+    description: The leg's sealed-5 output.
+    required: false
+    default: ""
+  sealed-6:
+    description: The leg's sealed-6 output.
+    required: false
+    default: ""
+
+outputs:
+  opened:
+    description: The payload names opened, space-separated.
+    value: ${{ steps.open.outputs.opened }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+      with:
+        node-version-file: .base/.node-version
+
+    - name: Read the scan-carrier key id
+      id: key
+      shell: bash
+      run: |
+        read -r _ id _ <.base/.github/lane-keys/scan-carrier.pub || true
+        echo "id=$id" >>"$GITHUB_OUTPUT"
+
+    - name: Open the leg's sealed payloads
+      id: open
+      uses: ./.base/.github/actions/open-lane-output # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      with:
+        private-key: ${{ inputs.private-key }}
+        expected-key-ids: ${{ steps.key.outputs.id }}
+        job-id: ${{ inputs.job-id }}
+        max-bytes: ${{ inputs.max-bytes }}
+        directory: ${{ inputs.directory }}
+        sealed-length: ${{ inputs.sealed-length }}
+        sealed-1: ${{ inputs.sealed-1 }}
+        sealed-2: ${{ inputs.sealed-2 }}
+        sealed-3: ${{ inputs.sealed-3 }}
+        sealed-4: ${{ inputs.sealed-4 }}
+        sealed-5: ${{ inputs.sealed-5 }}
+        sealed-6: ${{ inputs.sealed-6 }}

@@ -1,14 +1,9 @@
-// The Work status reader over the live models.issue-status: a field a trusted
-// account set replaces the issue's queue labels with its state's and keeps
-// hold labels; a field unset, set by an untrusted account, or unreadable
-// leaves the labels as they are. statusEvents merges the field's history into
-// the REST events as label events.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { collapseStatus } from "./issue-status.mjs";
+import { collapseStatus, StatusDisagreement } from "./issue-status.mjs";
 import { HUMAN_ID, STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "./read-status.fixtures.mjs";
-import { readyWhileDeferred, StatusReadError, statusEvents, statusLabels, statusReader, syntheticFrom } from "./read-status.mjs";
+import { carried, DECISION_LABELS, DISAGREEMENT_WAIT_MS, fieldStatusSetter, INFO_LABELS, isStatusLabel, readyWhileDeferred, StatusReadError, statusEvents, statusLabels, statusReader, syntheticFrom } from "./read-status.mjs";
 
 const unexpected = async (method, path) => {
   throw new Error(`unexpected ${method} ${path}`);
@@ -26,10 +21,14 @@ function reader(fields, extra = {}) {
   return { labels, lines, calls };
 }
 
-test("with no trusted field state, the labels are returned unchanged", () => {
+test("with no trusted field state, every status label is dropped and the rest kept", () => {
   for (const state of [null, undefined]) {
-    assert.deepEqual(statusLabels(state, ["agent-ready", "status: ready"], STATUS_CONFIG), ["agent-ready", "status: ready"]);
+    assert.deepEqual(statusLabels(state, ["agent-ready", "status: ready", "needs-human", "priority: high"], STATUS_CONFIG), ["priority: high"]);
   }
+});
+
+test("with no status model, the labels are returned unchanged", () => {
+  assert.deepEqual(statusLabels("ready", ["agent-ready", "needs-human"], null), ["agent-ready", "needs-human"]);
 });
 
 test("a trusted queue state replaces a stale queue label with its own first label", () => {
@@ -39,19 +38,20 @@ test("a trusted queue state replaces a stale queue label with its own first labe
   assert.deepEqual(statusLabels("confirmed", [], STATUS_CONFIG), ["status: confirmed"]);
 });
 
-test("a trusted state keeps every hold label and agent-ready, and adds a hold's first label once", () => {
-  assert.deepEqual(statusLabels("ready", ["needs-human", "agent-ready", "status: confirmed"], STATUS_CONFIG), ["needs-human", "agent-ready", "status: ready"]);
-  assert.deepEqual(statusLabels("needs-human", ["status: needs-decision"], STATUS_CONFIG), ["status: needs-decision", "needs-human"]);
-  assert.deepEqual(statusLabels("needs-human", ["Needs-Human"], STATUS_CONFIG), ["Needs-Human"]);
-  assert.deepEqual(statusLabels("needs-owner-decision", [], STATUS_CONFIG), ["status: needs-decision"]);
+test("a trusted state drops every hold label too, so a hold reads only from the field", () => {
+  assert.deepEqual(statusLabels("ready", ["needs-human", "agent-ready", "status: confirmed"], STATUS_CONFIG), ["status: ready"]);
+  assert.deepEqual(statusLabels("confirmed", ["Agent-Ready"], STATUS_CONFIG), ["status: confirmed"]);
+  assert.deepEqual(statusLabels("needs-human", ["needs-owner-decision"], STATUS_CONFIG), ["needs-human"]);
+  assert.deepEqual(statusLabels("needs-human", ["Needs-Human"], STATUS_CONFIG), ["needs-human"]);
+  assert.deepEqual(statusLabels("needs-owner-decision", [], STATUS_CONFIG), ["needs-owner-decision"]);
 });
 
-test("a trusted agent-ready adds no label and still drops stale queue labels", () => {
-  assert.deepEqual(statusLabels("agent-ready", ["priority: high"], STATUS_CONFIG), ["priority: high"]);
+test("a trusted agent-ready adds the agent-ready label once and drops stale queue labels", () => {
+  assert.deepEqual(statusLabels("agent-ready", ["priority: high"], STATUS_CONFIG), ["priority: high", "agent-ready"]);
   assert.deepEqual(statusLabels("agent-ready", ["status: ready", "agent-ready"], STATUS_CONFIG), ["agent-ready"]);
+  assert.deepEqual(statusLabels("agent-ready", ["needs-spec"], STATUS_CONFIG), ["agent-ready"]);
 });
 
-// A field holding what the labels collapse to leaves the collapse as it was.
 test("a field equal to what the labels collapse to leaves their collapse unchanged", () => {
   const sets = [[], ["priority: high"], ["needs-triage"], ["agent-ready"], ["agent-ready", "needs-spec"], ["status: ready", "admission-deferred"], ["status: confirmed", "status: ready"], ["needs-owner-decision"], ["needs-human", "agent-ready"]];
   for (const names of sets) {
@@ -61,28 +61,24 @@ test("a field equal to what the labels collapse to leaves their collapse unchang
 });
 
 test("a deferred issue reads as status: ready too, unless its own labels lost status: ready while deferred", async () => {
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred"], ["agent-ready"]), ["admission-deferred", "status: ready"]);
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred", "status: ready"], []), ["admission-deferred", "status: ready"]);
-  assert.deepEqual(await readyWhileDeferred(["needs-triage"], ["admission-deferred"]), ["needs-triage"]);
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred"], ["admission-deferred"]), ["admission-deferred"], "a legacy deferral without status: ready");
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred"], ["admission-deferred"], async () => true), ["admission-deferred", "status: ready"], "the field itself at deferred");
+  assert.deepEqual(await readyWhileDeferred(["admission-deferred"]), ["admission-deferred", "status: ready"]);
+  assert.deepEqual(await readyWhileDeferred(["admission-deferred", "status: ready"]), ["admission-deferred", "status: ready"]);
+  assert.deepEqual(await readyWhileDeferred(["needs-triage"]), ["needs-triage"], "a raw admission-deferred label beside another field state places nothing");
 });
 
-test("a hold a listed human set is added to the labels", async () => {
+test("a hold a listed human set is added to the labels, and replaces a stale agent-ready", async () => {
   const { labels, lines, calls } = reader({ 7: { state: "needs-human" } });
-  assert.deepEqual(await labels(7, ["agent-ready"]), ["agent-ready", "needs-human"]);
+  assert.deepEqual(await labels(7, ["agent-ready", "priority: high"]), ["priority: high", "needs-human"]);
   assert.deepEqual(calls.map((call) => `${call.method} ${call.path}`), ["GET /repos/o/r/issues/7/issue-field-values", "POST /graphql"]);
   assert.deepEqual(calls[0].headers, { "X-GitHub-Api-Version": "2026-03-10" });
   assert.deepEqual(lines, []);
 });
 
-test("an unset field, or one an untrusted account set, leaves the labels to decide", async () => {
-  assert.deepEqual(await reader({}).labels(7, []), []);
-  assert.deepEqual(await reader({ 7: { state: "needs-human", setter: STRANGER_ID } }).labels(7, ["agent-ready"]), ["agent-ready"]);
+test("an unset field, or one an untrusted account set, reads as no status whatever the labels say", async () => {
+  assert.deepEqual(await reader({}).labels(7, ["priority: high"]), ["priority: high"]);
+  assert.deepEqual(await reader({ 7: { state: "needs-human", setter: STRANGER_ID } }).labels(7, ["agent-ready", "priority: high"]), ["priority: high"]);
 });
 
-// The live bot-setters: github-actions[bot] counts for every state but
-// agent-ready, and a third-party bot for none.
 test("a hold github-actions[bot] set is added to the labels; its agent-ready, and a third-party bot's hold, leave the labels", async () => {
   const actionsBot = 41898282;
   assert.deepEqual(await reader({ 7: { state: "needs-human", setter: actionsBot } }).labels(7, ["priority: high"]), ["priority: high", "needs-human"]);
@@ -90,9 +86,6 @@ test("a hold github-actions[bot] set is added to the labels; its agent-ready, an
   assert.deepEqual(await reader({ 7: { state: "needs-human", setter: 209825114 } }).labels(7, ["priority: high"]), ["priority: high"]);
 });
 
-// The value (REST) and its setter (GraphQL events) are two reads: when the
-// newest event left another option than the value names, the setter belongs to
-// another write, and the read fails rather than miss a hold.
 test("a value the newest field event does not name throws StatusReadError", async () => {
   await assert.rejects(
     () => reader({ 7: { state: "needs-human", named: "needs-triage" } }).labels(7, ["priority: high"]),
@@ -112,7 +105,6 @@ test("a listed human's hold that claude[bot] then changed is still added to the 
   assert.deepEqual(await labels(7, ["priority: high"]), ["priority: high", "needs-human"]);
 });
 
-// The labels alone could miss a hold that exists only on the field.
 const unreadable = (error) => error instanceof StatusReadError && error.name === "StatusReadError" && error.number === 7;
 
 test("a failed field read throws StatusReadError naming the issue and the cause", async () => {
@@ -129,7 +121,7 @@ test("an unset models.issue-status reads nothing", async () => {
 });
 
 test("an unreadable trusted-actor list warns once and makes every read throw, naming the load cause", async () => {
-  const { labels, lines, calls } = reader({ 7: { state: "needs-human" } }, { trustedActors: undefined, env: { TRUSTED_ACTORS_PATH: "/nonexistent/trusted.json" } });
+  const { labels, lines, calls } = reader({ 7: { state: "needs-human" } }, { trustedActors: undefined, env: { STANDARDS_DIR: "/nonexistent/standards" } });
   const loadFailed = (number) => (error) => error instanceof StatusReadError && error.number === number && /ENOENT/.test(error.message);
   await assert.rejects(() => labels(7, ["agent-ready"]), loadFailed(7));
   await assert.rejects(() => labels(8, ["agent-ready"]), loadFailed(8));
@@ -186,7 +178,6 @@ test("reader state throws StatusReadError as labels does", async () => {
   await assert.rejects(() => reader({ 7: { state: "ready" } }, { limit: 0 }).labels.state(7), (error) => unreadable(error) && /limit of 0 field reads/.test(error.message));
 });
 
-// statusEvents: field events (fieldEvents' shape) as REST label events.
 const FIELD = String(STATUS_CONFIG["field-id"]);
 const PERSON = { actorId: HUMAN_ID, actorLogin: "person", actorType: "User" };
 const APP = { actorId: 337595936, actorLogin: "melodic-automation-lanes", actorType: "Bot" };
@@ -195,7 +186,6 @@ const label = (event, name, actor, created_at, id = null) => ({ id, event, label
 const personActor = { id: HUMAN_ID, login: "person", type: "User" };
 const appActor = { id: 337595936, login: "melodic-automation-lanes[bot]", type: "Bot" };
 
-// `github` answering the REST event list of number 7 with `rest`.
 function restEvents(rest, calls = []) {
   return async (method, path) => {
     calls.push(`${method} ${path}`);
@@ -214,7 +204,7 @@ test("a field change is an unlabeled of the old state's first label, then a labe
     label("labeled", "needs-triage", personActor, "2026-11-08T10:00:00Z"),
   ]);
   assert.deepEqual(syntheticFrom(change("2026-11-08T10:00:00Z", null, "needs-owner-decision"), STATUS_CONFIG), [
-    label("labeled", "status: needs-decision", personActor, "2026-11-08T10:00:00Z"),
+    label("labeled", "needs-owner-decision", personActor, "2026-11-08T10:00:00Z"),
   ]);
 });
 
@@ -251,10 +241,20 @@ test("bot field events before since are dropped, and a person's before it are ke
     label("labeled", "status: ready", appActor, "2026-11-07T13:00:00Z"),
   ];
   assert.deepEqual(await eventsOf([], field, { since: "2026-11-07T12:00:00Z" }), kept);
-  // With no `since`, the config's field-events-since applies.
   assert.deepEqual(await eventsOf([], field, { config: { ...STATUS_CONFIG, "field-events-since": "2026-11-07T12:00:00Z" } }), kept);
-  // A config with no cutoff keeps every field event.
   assert.equal((await eventsOf([], field, { config: { ...STATUS_CONFIG, "field-events-since": undefined } })).length, 5);
+});
+
+test("a status label event from since on is dropped, so the field alone decides; one before since and other labels stay", async () => {
+  const rest = [
+    label("labeled", "needs-owner-decision", personActor, "2026-11-07T11:00:00Z", 1),
+    label("labeled", "needs-human", personActor, "2026-11-07T12:30:00Z", 2),
+    label("labeled", "priority: high", personActor, "2026-11-07T12:40:00Z", 3),
+  ];
+  assert.deepEqual(
+    (await eventsOf(rest, [], { since: "2026-11-07T12:00:00Z" })).map((event) => `${event.id} ${event.label.name}`),
+    ["1 needs-owner-decision", "3 priority: high"],
+  );
 });
 
 test("a bot field event exactly at since is kept, and one a second earlier is dropped", async () => {
@@ -283,7 +283,6 @@ test("an issue with only field history and no label event reads its field change
   assert.deepEqual(await eventsOf([], field), [label("labeled", "admission-deferred", appActor, "2026-11-08T09:00:00Z")]);
 });
 
-// statusReader's events(number): one field event read serves labels and events.
 const node = (typename, at, values, actor) => ({ __typename: typename, createdAt: at, ...values, actor, issueField: { fullDatabaseId: FIELD } });
 const historyFields = () => ({
   7: {
@@ -310,7 +309,7 @@ function historyReader(extra = {}) {
 
 test("reader events reuse the field events its labels call read, so the issue's field history is read once", async () => {
   const { labels, calls, lines } = historyReader();
-  assert.deepEqual(await labels(7, ["needs-human"]), ["needs-human", "needs-triage"]);
+  assert.deepEqual(await labels(7, ["needs-human"]), ["needs-triage"]);
   assert.deepEqual(await labels.events(7), [
     label("labeled", "needs-human", appActor, "2026-11-08T09:00:00Z"),
     label("unlabeled", "needs-human", personActor, "2026-11-08T10:00:00Z"),
@@ -348,4 +347,79 @@ test("reader events whose field history cannot be read throw StatusReadError", a
   };
   const labels = statusReader({ github: failing, repository: "o/r", config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} });
   await assert.rejects(() => labels.events(7), (error) => unreadable(error) && error.message.endsWith("GraphQL answered 502"));
+});
+
+function disagreeing(answers) {
+  const calls = [];
+  let turn = 0;
+  const read = {
+    github: async (method, path) => {
+      calls.push(`${method} ${path}`);
+      return [];
+    },
+    repository: "o/r",
+    number: 5,
+    config: STATUS_CONFIG,
+    trustedActors: TRUSTED_ACTORS,
+    fieldEvents: async (_github, _repository, _number, options) => {
+      calls.push(`events ${options?.again ? "again" : "first"}`);
+      return [];
+    },
+    issueStatusSetter: () => {
+      const answer = answers[turn++];
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer;
+    },
+    sleep: async (ms) => calls.push(`sleep ${ms}`),
+  };
+  return { read, calls };
+}
+
+test("fieldStatusSetter reads both again once when the two reads disagree", async () => {
+  const { read, calls } = disagreeing([new StatusDisagreement("raced"), { state: "ready", setter: HUMAN_ID }]);
+  assert.deepEqual(await fieldStatusSetter(read), { state: "ready", setter: HUMAN_ID });
+  const values = "GET /repos/o/r/issues/5/issue-field-values";
+  assert.deepEqual(calls, [values, "events first", `sleep ${DISAGREEMENT_WAIT_MS}`, values, "events again"]);
+});
+
+test("fieldStatusSetter throws a second disagreement", async () => {
+  const { read } = disagreeing([new StatusDisagreement("raced"), new StatusDisagreement("still")]);
+  await assert.rejects(fieldStatusSetter(read), /still/);
+});
+
+test("fieldStatusSetter does not read again for any other failure", async () => {
+  const { read, calls } = disagreeing([new Error("unmapped")]);
+  await assert.rejects(fieldStatusSetter(read), /unmapped/);
+  assert.equal(calls.filter((call) => call.startsWith("sleep")).length, 0);
+});
+
+test("a reader's re-read of a disagreeing field is not counted against its limit", async () => {
+  const fields = { 7: { state: "ready", named: "needs-triage" }, 8: { state: "ready" } };
+  const fielded = withFields(unexpected, fields);
+  const github = async (method, path, body, headers) => {
+    const answer = await fielded(method, path, body, headers);
+    if (method === "POST" && body?.variables?.number === 7) {
+      fields[7] = { state: "ready" };
+    }
+    return answer;
+  };
+  const labels = statusReader({ github, repository: "o/r", config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {}, limit: 2, sleep: async () => {} });
+  assert.deepEqual(await labels(7, []), ["status: ready"]);
+  assert.deepEqual(await labels(8, []), ["status: ready"]);
+});
+
+test("DECISION_LABELS and INFO_LABELS name each hold, and carried and isStatusLabel read them", () => {
+  assert.deepEqual(DECISION_LABELS, ["needs-owner-decision"]);
+  assert.deepEqual(INFO_LABELS, ["needs-reporter-info"]);
+  assert.equal(carried(["bug", "needs-owner-decision"], DECISION_LABELS), "needs-owner-decision");
+  assert.equal(carried(["needs-reporter-info"], INFO_LABELS), "needs-reporter-info");
+  assert.equal(carried(["bug"], DECISION_LABELS), undefined);
+  for (const name of ["status: ready", "Status: Ready", "needs-owner-decision", "Needs-Owner-Decision", "needs-reporter-info"]) {
+    assert.equal(isStatusLabel(name), true, name);
+  }
+  for (const name of ["bug", "needs-human", undefined]) {
+    assert.equal(isStatusLabel(name), false, String(name));
+  }
 });

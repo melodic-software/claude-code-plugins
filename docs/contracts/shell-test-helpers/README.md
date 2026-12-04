@@ -5,7 +5,7 @@ primitives and a plugin script's exit-code taxonomy are **not** consolidated int
 cross-plugin mechanism. Both stay duplicated or divergent per plugin, on purpose. The
 [plugin philosophy](../../plugin-philosophy.md) owns the portability boundary this rests on: a plugin
 never imports files from a sibling plugin, and cooperation crosses that boundary only through a
-documented public seam. A shared shell assertion library is neither.
+documented public interface. A shared shell assertion library is neither.
 
 ## Why not the existing vendoring mechanism
 
@@ -22,10 +22,12 @@ below are not that: they are three genuinely different *assertion-primitive* sha
 (`make_sink`, `wait_for_sink`, `check_envelope`) is a different fact and does use the mechanism; see
 [The telemetry-sink helper](#the-telemetry-sink-helper).
 
-- **Hook-contract shape** (`ok`/`bad`, `PASS`/`FAIL` counters; both files also keep their own
-  plugin-local `make_sink`, outside the vendored sink helper):
+- **Hook-contract shape** (`ok`/`bad`, `PASS`/`FAIL` counters, and a `make_sink` outside the
+  vendored sink helper):
   [`guardrails/hooks/guardrails-test-helpers.sh`](../../../plugins/guardrails/hooks/guardrails-test-helpers.sh),
-  [`harness-ops/hooks/harness-ops-test-helpers.sh`](../../../plugins/harness-ops/hooks/harness-ops-test-helpers.sh).
+  and [`lib/hook-test-helpers.sh`](../../../lib/hook-test-helpers.sh), which
+  `scripts/sync-shared-copies.sh` generates into
+  `plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh`.
 - **Skill-script shape** (`pass`/`fail`, `FAILED`/`CASE_NUM` counters, file-existence assertions):
   [`source-control/scripts/test-helpers.sh`](../../../plugins/source-control/scripts/test-helpers.sh),
   and `/repo-hygiene:clean`'s bundled test-helper copy, named rather than linked because it sits
@@ -73,16 +75,18 @@ denominator or grow branching per caller. Neither is simpler than each script do
 `make_sink`, `wait_for_sink` and `check_envelope` are one vendored helper. `check_envelope <envelope-file>
 [schema-file]` asserts a captured envelope against the hook-telemetry `envelope.schema.json`. The canonical file is
 [`lib/hook-test-sink.sh`](../../../lib/hook-test-sink.sh). Each plugin whose suites need it carries a
-byte-identical copy at `plugins/<p>/hooks/hook-test-sink.sh` and sources it from its own directory.
-[`scripts/check-cross-plugin-source-drift.sh`](../../../scripts/check-cross-plugin-source-drift.sh)
-gates the copies through
-[`scripts/cross-plugin-source-registry.txt`](../../../scripts/cross-plugin-source-registry.txt). The
-contract suite is [`lib/hook-test-sink.test.sh`](../../../lib/hook-test-sink.test.sh).
+copy at `plugins/<p>/hooks/hook-test-sink.sh` and sources it from its own directory.
+[`scripts/sync-shared-copies.sh`](../../../scripts/sync-shared-copies.sh) generates the copies from
+the canonical through [`scripts/shared-copies.txt`](../../../scripts/shared-copies.txt), and its
+`--check` fails on a copy that differs from what it generates. The contract suite is
+[`lib/hook-test-sink.test.sh`](../../../lib/hook-test-sink.test.sh).
 
-- `guardrails` and `harness-ops` keep their own plugin-local `make_sink`. The two differ in contract
-  (guardrails' takes a stub body, harness-ops' takes a capture file) and stay outside the vendored
-  helper.
-- The `ok` / `fail` counters stay duplicated per plugin. Only the sink helper is shared.
+- `guardrails`' test helper and `lib/hook-test-helpers.sh` each define a `make_sink` outside the
+  vendored sink helper: guardrails' takes a stub body, the other takes a capture file.
+- The `ok` / `bad` counters are vendored only for plugin-diagnostics, through
+  `lib/hook-test-helpers.sh` and its contract suite
+  [`lib/hook-test-helpers.test.sh`](../../../lib/hook-test-helpers.test.sh); every other plugin keeps
+  its own.
 - `scripts/lib/test-harness.sh` remains the repo-tooling-layer precedent and does not change the
   per-plugin rule.
 
@@ -98,21 +102,28 @@ scripts/check-shell-portability.sh --awk-probe path/to/changed.test.sh
 It needs gawk and mawk installed; `SHELL_PORTABILITY_AWKS` overrides the candidate list. Exit `0` is
 no divergence, `1` is DIVERGENT, `2` is fewer than two distinct awks or a missing suite. A suite that
 fails under every awk also exits `0`; it still needs the normal test run. CI does not run it.
-The rationale is in [`scripts/lib/awk-probe.sh`](../../../scripts/lib/awk-probe.sh).
+POSIX gives an `awk -v name=value` assignment escape processing, and implementations disagree on
+an escape they do not know: gawk drops the backslash, so `\]\([^)]*$` reaches the program as
+`]([^)]*$` and gawk dies on the unmatched paren, while mawk passes it through. `ENVIRON["name"]`
+carries the value byte for byte everywhere. The dangerous value sits in a shell variable, not on
+the source line, so no token check can see it; running the suite once per awk can.
+[`scripts/lib/awk-probe.sh`](../../../scripts/lib/awk-probe.sh) runs each suite once per distinct
+awk (candidates deduplicated by version banner) through an `awk` symlink first on `PATH`; a suite
+that calls an awk by absolute path or implementation name bypasses that shim.
 
 ## Deferred, not rejected
 
-`guardrails-test-helpers.sh` and `harness-ops-test-helpers.sh` share a shape closely (both are
-hook-contract helpers with near-identical `ok`/`bad` bodies). If they converge to byte-identical,
-vendoring just that pair through the existing `lib/` and registry mechanism, the same pattern
-`hook-utils.sh` and `hook-test-sink.sh` use, is the smaller, precedented move, revisited then rather
-than spread across all the plugins now.
+plugin-diagnostics' helper is vendored from `lib/hook-test-helpers.sh`, the pattern
+`hook-utils.sh` and `hook-test-sink.sh` use. `guardrails-test-helpers.sh` shares the hook-contract
+shape but still differs widely; if it converges, it joins as a second copy rather than prompting a
+unified API across all plugins.
 
 ## Conformance
 
-Each assertion-helper copy site above (the guardrails, harness-ops, source-control, repo-hygiene and
-work-item-tracker helpers) carries a one-line pointer back to this doc. The vendored sink copies are
-byte-identical to the canonical file and are governed by the drift gate instead. A new plugin adding
+Each hand-kept assertion helper above (guardrails, source-control, repo-hygiene and
+work-item-tracker) carries a one-line pointer back to this doc. The vendored copies (the sink helper,
+and the plugin-diagnostics hook-contract helper) are generated from their
+canonical files and governed by `scripts/sync-shared-copies.sh --check`. A new plugin adding
 its own `*.test.sh` assertion helper is not required to register anything here. Duplication of this
 shape is the accepted default, not an opt-in.
 

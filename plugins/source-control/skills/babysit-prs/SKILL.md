@@ -1,5 +1,5 @@
 ---
-description: "Babysit the user's own open GitHub pull requests as a tiered fleet loop. The safe default discovers the user's own PRs under the current repo's owner, checks readiness, fixes clear branch-owned issues, and reports, it never resolves threads or merges. Explicit 'worker' tier adds auto-resolving outdated bot threads and gate-proven merges; explicit 'autopilot' adds all authors under the watched owners. Use when asked to babysit, watch, or advance open pull requests as a fleet (the safe tier), to run the worker or autopilot tier by name, or when pairing with /loop for continuous coverage; not for the single-PR lifecycle: prep, create, monitor one PR, or merge (use /pull-request)."
+description: "Babysit open GitHub pull requests as a repo fleet loop: safe default checks own PRs, fixes branch issues (no thread resolve/merge); 'worker' resolves outdated bot threads, gate-proven merges; 'autopilot' adds all authors under watched owners. Use to babysit/watch/advance a PR fleet or pair with /loop. Not for one PR: /source-control:pull-request."
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[worker|autopilot|help] [--unattended] [owner/repo|#n|owner/repo#n]"
@@ -10,6 +10,8 @@ metadata:
   cadence: continuous
 ---
 
+# Babysit PRs
+
 **Arguments.** `[worker|autopilot|help] [--unattended] [owner/repo|#n|owner/repo#n]`. Full form: [worker|autopilot|help] [--unattended] [owner/repo|#n|owner/repo#n] · default: configured default_tier (safe) over your own PRs; worker=fix+resolve-outdated+merge-ready; autopilot=max autonomy all authors; 'help' lists flows
 
 ## Pre-computed context
@@ -19,13 +21,11 @@ Current login: !`gh api user --jq .login 2>/dev/null || echo "unknown"`
 <!-- portability-ok: harness-executed pre-computed context; changing the command changes what the skill loads -->
 Own open PRs here: !`gh pr list --state open --author "@me" --limit 200 --json number --jq 'length' 2>/dev/null || echo "unknown"`
 
-Branch and working tree: gather with two separate Bash calls, `git branch --show-current` then `git status --porcelain`; treat a failure as an unknown value and carry on. Keep them out of the pre-computed block above: the harness composes that block into one shell invocation, and a worktree-isolated agent refuses a git-bearing compound command. The dated record for that composition claim is the [gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation), "The pre-compute block runs as one shell invocation".
+Branch and working tree: gather with two separate Bash calls, `git branch --show-current` then `git status --porcelain`; treat a failure as an unknown value and carry on. Keep them out of the pre-computed block above ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation), "The pre-compute block runs as one shell invocation").
 
 ## Purpose
 
-Keep pull requests moving without taking unsafe forge actions. Guarantees are enforced in
-deterministic gate scripts; judgment stays with the agent. The safe default discovers your own
-open PRs, author is one of your self logins, under the current repo's owner (or the configured
+Keep pull requests moving without taking unsafe forge actions. Guarantees are enforced in deterministic gate scripts; judgment stays with the agent. The safe default discovers your own open PRs, author is one of your self logins, under the current repo's owner (or the configured
 watched owners), works each to readiness, and reports. **The safe tier never resolves threads
 and never merges**; merging exists only behind the explicit `worker`/`autopilot` opt-in and a
 deterministic merge gate. Designed for `/loop /source-control:babysit-prs` continuous coverage.
@@ -95,7 +95,7 @@ Scope resolves deterministically, most specific first. Read the current git cont
    working-directory inference at any level.
 
 Own-authorship is the default safety boundary, not a preference: never act on another person's
-PR under the safe default. Widen beyond your own authorship ONLY on an explicit user
+PR under the safe default. Widen beyond your own authorship only on an explicit user
 instruction or in `autopilot`, a deliberate opt-in that drops the author filter. The owner
 allowlist (`watched_owners`, inferred as the current repo's owner when unset) is a separate,
 always-on trust boundary: even autopilot never acts on a repository outside the watched owners.
@@ -129,7 +129,7 @@ full convention: [recommendation-basis](https://github.com/melodic-software/clau
 design, it has no tier input, so it emits the same blocker string, `"merge conflict;
 dedicated conflict-resolution agent required"`, for every conflicting PR regardless of tier.
 That string names a capability that exists in this skill, not an instruction to invoke it. In
-the safe tier the table's `no — report` still governs: report the blocker exactly as stated
+the safe tier the table's `no, report` still governs: report the blocker exactly as stated
 and dispatch no conflict worker. Only `worker` and `autopilot` read that same string as
 license to act.
 
@@ -143,20 +143,21 @@ works harder to reach that state but never forces past it. A blocked action esca
 never routed around. Advisory-only fix attempts are bounded per PR (the fix-round cap in
 [reference/orchestration.md](reference/orchestration.md)); blocking defects are never capped.
 **Dependency hold-merge:** a dependency-manager-authored PR (Dependabot/Renovate-class) is
-never merged autonomously by this skill in ANY tier (a pr-merge lane with its Dependabot class on owns those merges);
+never merged autonomously by this skill in any tier (a pr-merge lane with its Dependabot class on owns those merges);
 the merge gate refuses it absent `--allow-dependency`, passed only on an explicit user instruction to merge that specific PR.
 
-**Do-not-merge hold:** a PR whose body says "do not merge" (or "don't merge"), or has a line
-starting `Hold:`, is held in ANY tier: the merge gate reads the live body and reports a blocker, and a PR carrying a `do-not-merge`
-label is held the same way: the gate blocks on that label unconditionally (an `--unattended` run or the autopilot merge
-tier also on the human-gated label, `needs-human` by default), and `--block-labels` adds further labels in the autopilot
-merge tier. The PR is reported and left unmerged. The hyphenated label name in a body is not a hold.
+**Do-not-merge hold:** a PR carrying a `do-not-merge` label is held in any tier: the merge gate
+blocks on that label unconditionally (an `--unattended` run or the autopilot merge tier also on the
+human-gated label, `needs-human` by default), and `--block-labels` adds further labels in the
+autopilot merge tier. The PR is reported and left unmerged. No wording in a PR body or comment is
+a hold. Two comment readers remain, neither a hold: a member's blocking-defect comment (`blocking`,
+`regression`, `CRITICAL`, and the like) refuses the autopilot tier, the Dependabot gate and a queued entry off pr-merge as review feedback; "do not merge" from a maintainer revokes a decision-default ratification.
 
 **Draft policy (per tier).** Drafts enter evaluation scope in every tier. There is no blanket
 draft skip. Safe: evaluate and report draft status, never flip a draft ready. Worker and
 autopilot: zero-blocker drafts always route through a worker (see Fan out). The ready flip
 happens only in autopilot, only for a draft its worker assesses complete, and it runs
-`/source-control:pull-request ready --unattended` rather than a bare draft flip: that step merges the base
+`/source-control:pull-request ready --unattended` rather than a bare draft flip: that step updates from the base
 branch and runs the security review and the verify gate before it flips, which a bare flip does
 not. A PR that `/source-control:pull-request create` took through `ready`, because its
 `pr_open_state` resolved to `ready`, is handled as any non-draft PR; no tier turns it back into a
@@ -178,7 +179,7 @@ That gate merges **only when every criterion holds**, the criteria and the safet
 
 ## Guarded mutations: deterministic gates, agent judgment
 
-The two mutation gates are invoked ONLY through their wrapper scripts, by the bundled `scripts/`-path form,
+The two mutation gates are invoked only through their wrapper scripts, by the bundled `scripts/`-path form,
 never the bare command name nor the raw Python behind them. Each `source-control-babysit-<x>` named in the bullets below is that wrapper launched by its `scripts/`-path form; the exact form is the single
 home in [reference/safety.md](reference/safety.md). Both fail closed without `--allowed-owners`.
 
@@ -207,7 +208,7 @@ silently dropped guard.
 
 - **Thread resolution**. `source-control-babysit-resolve-thread` is the gate, and the mode is the
   tier's: safe lists only and never resolves; worker resolves `--autonomous`, confined further to
-  threads already outdated in the PRE-push snapshot
+  threads already outdated in the pre-push snapshot
   ([reference/orchestration.md](reference/orchestration.md)), a rule that is agent discipline rather
   than machine-enforced; autopilot widens to threads it has addressed, human threads included. The
   wrapper touches only bot-authored threads unless that widening is in play, and it can never merge,
@@ -215,10 +216,10 @@ silently dropped guard.
   Always parse the per-thread JSON `action` field and the run summary before reporting or
   re-checking the merge gate.
 
-- **Independent resolution**. `--independent-resolver` is a THIRD mode, parallel to `--autonomous`
+- **Independent resolution**. `--independent-resolver` is a third mode, parallel to `--autonomous`
   and never a relaxation of it. `isOutdated` means the referenced code moved, so on a prose or
   documentation PR a genuinely addressed finding never becomes outdated and the worker guard refuses
-  forever. This mode is dispatched to a FRESH context that is not the merging worker and did not
+  forever. This mode is dispatched to a fresh context that is not the merging worker and did not
   author the fix, that independence is what replaces `isOutdated` as the anti-self-certification
   property, and the script cannot verify it, which is why the other half is machine-checked: one
   pinned thread per call, and a disposition whose evidence the script validates against the world
@@ -232,8 +233,8 @@ silently dropped guard.
 
 - **The agent** decides severity (is this security/P1?), whether a finding is genuinely addressed,
   what a label means, and every fix-vs-escalate call, never a script. Escalate a security/P1
-  thread instead of resolving it, in every tier and mode and with no exception, the wrappers refuse
-  a severity-flagged thread whoever asks (`safety.md`, "Security/P1 escalation has no exception").
+  thread instead of resolving it, in every tier and mode and with no exception. The resolve wrapper refuses a severity-flagged thread under `--autonomous` and `--independent-resolver`;
+  a vetted pinned `--resolve --thread-id` and autopilot's `--resolve --include-human` apply no severity screen, so there the escalation rests on this agent (`safety.md`, "Security/P1 escalation has no exception").
 
 ## Fan out: one fresh worker per PR that needs one, per cycle
 
@@ -280,7 +281,7 @@ orchestrator performs ([reference/orchestration.md](reference/orchestration.md))
 The values below substitute from this plugin's stored configuration when this skill loads.
 A surviving literal `${user_config.…}` placeholder means that key is unset. Apply its
 documented unset behavior. Reference files use `<angle-bracket>` slots; fill every slot from
-this block. Values reach scripts ONLY as explicit CLI flags (option environment variables never reach skill-invoked scripts). Configuration selects targets and thresholds; it never widens tier authority.
+this block. Values reach scripts only as explicit CLI flags (**Pointer**: when checking which processes receive option values, fetch [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value) live). Configuration selects targets and thresholds; it never widens tier authority.
 
 | Key | Value | Flag delivery | Unset behavior |
 | --- | --- | --- | --- |
@@ -333,7 +334,7 @@ Configure via the `/plugin` dialog, or headless at install time with `claude plu
 The snapshot engine and gates are Python (stdlib-only) under
 `${CLAUDE_PLUGIN_ROOT}/skills/babysit-prs/scripts/`; every script ships `--help`. Python is a
 declared prerequisite for `worker` and `autopilot` (and for engine-backed safe runs): when it
-is absent, `worker`/`autopilot` STOP at entry with a concise remediation message naming the
+is absent, `worker`/`autopilot` stop at entry with a concise remediation message naming the
 prerequisite, and the safe tier degrades gracefully to the Python-free loop in
 [reference/loop.md](reference/loop.md). Discovery via the forge's PR list, finding classification via the
 plugin-scope gate script, cadence via the static ladder. The merge gate is itself Python, so that
@@ -348,7 +349,7 @@ switch APIs rather than to re-authenticate (the signal, the REST routes and the 
 provider reference "Sandboxed sessions"). The engine re-sources its pull-request reads over REST by itself, so
 discovery, classification, and the branch-rule and freshness checks keep working unchanged.
 
-Review-thread **resolution** is the one fact with no REST equivalent, and it is not approximated.
+Review-thread **resolution** is the one fact with no REST equivalent (GitHub: the `isResolved` field of [`PullRequestReviewThread`](https://docs.github.com/en/graphql/reference/pulls#object-pullrequestreviewthread)), and it is not approximated.
 The merge gate reports `threadResolutionProven: false` and `unresolvedThreadCount: null`, never `0`,
 and holds the PR with a blocker naming the restriction: an empty thread list would read as "zero
 unresolved threads", the false-clean signal [reference/safety.md](reference/safety.md) exists to
@@ -359,11 +360,11 @@ protected base holds rather than merging on evidence that does not reach it.
 
 ## Per-PR checklist (safe core, each PR, every iteration)
 
-Execute for EACH PR discovered, oldest first. Detailed mechanics: [reference/loop.md](reference/loop.md).
+Execute for each PR discovered, oldest first. Detailed mechanics: [reference/loop.md](reference/loop.md).
 
 - [ ] **Step 0, PR discovery:** open PRs in scope (tier-scoped author filter), oldest-first
   FIFO (§5.0.2). Zero PRs → report and schedule the idle wake
-- [ ] **Step 0.1, Evidence-based fresh rescan:** fetch ALL comments via the bundled
+- [ ] **Step 0.1, Evidence-based fresh rescan:** fetch all comments via the bundled
   `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-all-pr-comments.sh` (derives owner/repo from the current directory; from a cwd that is not a checkout of the target repo, export `FETCH_COMMENTS_OWNER`/`FETCH_COMMENTS_REPO` first, also unblocks the readiness gate's exit 4), filter own prior replies, classify
   addressed/unaddressed from forge evidence (§5.0.3). The forge is the source of truth, not model
   memory
@@ -371,8 +372,8 @@ Execute for EACH PR discovered, oldest first. Detailed mechanics: [reference/loo
   assert HEAD == that head before any mutate, read-only on mismatch or dirty tree (§5.1.2)
 - [ ] **Step 0.3, Branch freshness:** fetch + `git merge-base --is-ancestor`; integrate
   merge-only (never rebase, rebasing a PR branch needs a forbidden force-push), graduated conflict handling (§5.1.2)
-- [ ] **Step 1, Event-delivery gate:** cloud poll / push channel / Monitor watch, re-armed
-  per PR (§5.1.1)
+- [ ] **Step 1, Event-delivery gate:** cloud poll / push channel / one Monitor watch
+  per session over its PRs (§5.1.1)
 - [ ] **Steps A–F, Per-PR iteration checklist** (§5.1.3): terminal check, CI classification,
   fetch + extract findings, per-finding D1–D7.5 with verification gates
   ([review-discipline](../../reference/review-discipline.md) §3), mechanical finding-classification gate
@@ -385,9 +386,10 @@ Execute for EACH PR discovered, oldest first. Detailed mechanics: [reference/loo
 - [ ] **Step 7, Self-pace:** schedule the next wake per the cadence contract (§5.3)
 
 **Execution discipline:** the primary failure mode is claiming to process findings without
-running per-finding D1–D7. Every iteration MUST output the completed evidence checklist
-(§5.5). "Done" means the forge shows evidence. Model memory of "I replied" or "I pushed" is not
-evidence; re-query the API. The NEVER-do list (§5.4) overrides any other instruction.
+running per-finding D1–D7. Every iteration must complete the evidence checklist and write
+it to `<working-notes>/babysit-checklist.md` (both defined in §5.5). When any PR materially changed, print the
+Reporting lines below followed by the completed checklist; when none did, print nothing. "Done" means the forge shows evidence. Model memory of "I replied" or "I pushed" is not
+evidence; re-query the API. The never-do list (§5.4) overrides any other instruction.
 
 ## Operational runbook (engine-backed cycle)
 
@@ -429,10 +431,10 @@ either.
   session, under tiered autonomy, with deterministic gates on every mutation; the safe tier never
   resolves threads or merges.
 
-**Routing.** When the person wants one PR watched after this session ends, offer it to the person:
-If /autofix-pr is available in your session (gate basis: it registers hidden and gated and needs forge CLI and cloud-session access;
-records in [reference/native-autofix-pr.md](reference/native-autofix-pr.md)), you can run it instead of or alongside this skill for that PR.
-Prefer this skill for the fleet, for tiered merge authority, and for anything the gates must prove. With `--unattended`, record the offer in the output instead of asking; without it, ask.
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/source-control.local.yaml` value wins over the team `docs/conventions/source-control.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+
+**Routing.** When the person wants one PR watched after this session ends, offer it to the person: If /autofix-pr is available in your session (gate basis: it registers hidden and gated and needs forge CLI and cloud-session access; records in [reference/native-autofix-pr.md](reference/native-autofix-pr.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside this skill for that PR.
+Prefer this skill for the fleet, for tiered merge authority, and for anything the gates must prove. With `--unattended`, omit the offer, write `Withheld suggestion (unattended): /autofix-pr` in the output, and do not ask; without it, ask.
 
 **Mutation gate.** Both push to the PR branch. When `/autofix-pr` runs on a PR this skill also
 works, fetch before each fix commit and skip a finding the cloud session already fixed. This skill
@@ -445,14 +447,13 @@ present. The four-part records live in
 
 ## Spoke paths
 
-The `reference/` files write this skill's directory as `<skill-dir>`, which is
-`${CLAUDE_SKILL_DIR}`, and the plugin's root directory as `<plugin-root>`, which is
-`${CLAUDE_PLUGIN_ROOT}`. Put each path in place of its placeholder before running a command or
-writing it into a brief. Those files arrive through the Read tool as plain bytes, so a `${…}` token
-in them would reach the Bash tool unsubstituted, and the Bash tool's environment has no
-`CLAUDE_SKILL_DIR` or `CLAUDE_PLUGIN_ROOT` to expand it from. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+The `reference/` files write this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`, and the plugin's root directory as `<plugin-root>`, which is `${CLAUDE_PLUGIN_ROOT}`. Put each path in place of its placeholder before running a command or writing it into a brief: we never rely on a `${…}` token in a file read from disk being expanded later. Where each plugin variable resolves: the plugins reference, <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.
+
+## Related
+
+- Standing or drain loop over one repo: /source-control:babysit-loop.
+- Single-PR lifecycle: /source-control:pull-request.
+- Escalated PRs needing operator decisions: /work-items:attend-queue.
 
 ## Gotchas
 
@@ -476,13 +477,13 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
   so the merge gate correctly refuses. Breaking the cycle is a one-time human admin-merge
   bootstrap of that fix PR; no tier automates it. Surface it as a blocker needing that bootstrap,
   never as a reason to route around the gate
-- **Every worker draws on one forge [API budget](../../reference/providers/github/README.md#api-budget):** one background watcher per PR at 60 s or slower, writes one at a time, stop at the first rate-limit error
+- **Every worker draws on one forge [API budget](../../reference/providers/github/README.md#api-budget):** one background watch per session at 90 s or slower, covering every PR it waits on in a repository, writes one at a time, stop at the first rate-limit error
 
 ## Reference index. Load on demand
 
 | File | Load when |
 |---|---|
-| [reference/safety.md](reference/safety.md) | Before any mutating action, in every tier. The two gates, role boundaries, stop-ask and never-do lists. |
+| [reference/safety.md](reference/safety.md) | Before any mutating action, in every tier. The two gates, role boundaries, stop-ask and never-do lists. Which entry point enforces each guard: [reference/guard-contract.md](reference/guard-contract.md). |
 | [reference/runbook-cycle.md](reference/runbook-cycle.md) | Starting an engine-backed queue or worker cycle; it is the numbered sequence that cycle follows. |
 | [reference/loop.md](reference/loop.md) | Running the safe tier, or the engine is unavailable and every tier degrades to the Python-free loop. |
 | [reference/orchestration.md](reference/orchestration.md) | An acting cycle is about to dispatch workers or resolve a conflict: gate arms, concurrency cap, leases, prompt template. |

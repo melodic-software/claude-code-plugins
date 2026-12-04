@@ -3,6 +3,404 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.4] - 2026-12-03
+
+### Fixed
+
+- say which source has a /verify surface and never name /verify when off
+
+  confirm's Routing now counts product source as a runtime surface only
+  when an app, CLI or service in the repository runs it, and skips the
+  offer for library code nothing runs, since /verify drives a running
+  app. With native suggestions off, the reply carries no /verify offer,
+  withheld line or status line, unattended runs included. The three
+  native-suggestions cases now change a `python -m textkit` command, so each has a surface to offer, and the
+  on case gains a no-declined-offer grader so a reply that names the
+  offer as skipped, not made or withheld no longer passes.
+
+## [0.31.3] - 2026-12-03
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [0.31.2] - 2026-12-02
+
+### Changed
+
+- `/verification:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+
+## [0.31.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.31.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `verification.yaml` key, turns off the line in `/verification:confirm` that offers `/verify` for driving the change end to end. A run called with `--unattended` writes `Withheld suggestion (unattended): /verify` instead of the offer.
+
+## [0.30.19] - 2026-12-01
+
+### Changed
+
+- Rewrapped the README intro paragraph to match the rest of the file; the text is unchanged.
+
+## [0.30.18] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [0.30.17] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.30.16] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.30.15] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.30.14] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.30.13] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.30.12] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [0.30.11] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [0.30.10] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.30.9] - 2026-11-27
+
+### Changed
+
+- Trimmed `/verification:measure` (861 -> 349 chars), `/verification:confirm` (578 -> 324 chars), and user-only `/verification:setup` (654 -> 127 chars) frontmatter descriptions while preserving Stage 1 gating, the no-baseline rule, metrics triggers, and sibling boundaries.
+
+## [0.30.8] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.30.7] - 2026-11-26
+
+### Changed
+
+- `/verification:measure metrics` re-takes a baseline written under an earlier `code-metrics`
+  schema, now that reports use `code-metrics/v3`.
+
+## [0.30.6] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.30.5] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.30.4] - 2026-11-25
+
+### Changed
+
+- The ecosystem-resolution copy (1.1.2) reads the standards index over the org layer's index when the repository names a `standards_repository`.
+
+## [0.30.3] - 2026-11-24
+
+### Changed
+
+- References to the failing-test skill name `/testing:fix-failing`.
+
+## [0.30.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.30.1] - 2026-11-23
+
+### Changed
+
+- `confirm` now lists its context-dependent link under `## Related`, matching the committed skill-link table.
+
+## [0.30.0] - 2026-11-23
+
+### Changed
+
+- `confirm` passes a handed-in `--before` drive report on to `/source-control:pull-request evidence`.
+
+## [0.29.4] - 2026-11-23
+
+### Changed
+
+- `/verification:confirm` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [0.29.3] - 2026-11-22
+
+### Changed
+
+- `/verification:confirm` reads a record's `requires` from `docs/conventions/ecosystems/`, else the legacy `.claude/ecosystems/`. The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [0.29.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.29.1] - 2026-11-19
+
+### Fixed
+
+- The `confirm-lists-every-verifier-verdict` eval's `final-confirmed` grader passes a report that gives the final verdict in a table cell as `CONFIRMED (final)`. A table whose final verdict is NEEDS WORK still fails, as does an answer that lists CONFIRMED without stating it final.
+
+## [0.29.0] - 2026-11-19
+
+### Added
+
+- **`/verification:confirm` records one row per acceptance criterion with its verdict.** The record now takes a `--row` per criterion, complete ones included: the criterion, the files that meet it, the test or check that proves it, and the result. A fix's first row is the reported symptom with its reproduction test failing on the base and passing on the head; a refactor's is "behavior preserved: same tests pass". `confirm-verdict.sh show` prints the rows.
+
+## [0.28.1] - 2026-11-18
+
+### Fixed
+
+- The `confirm-lists-every-verifier-verdict` eval's `lists-both-in-order` grader passes a report that lists both verdicts in a table. Its window from "Verifier" to NEEDS WORK widens from 120 to 400 characters, so a table header no longer puts the verdicts out of reach. A wrong-order table still fails.
+
+## [0.28.0] - 2026-11-18
+
+### Added
+
+- Carries version 1.1.0 of the ecosystem resolution steps (`reference/ecosystem-resolution.md`). Without the `mutation-testing` plugin, `/verification:measure metrics` finds the repository's own mutation tool by those steps, and reports the covered-code mutation score as unavailable when none resolves.
+
+### Changed
+
+- `/verification:confirm` no longer ships .NET globs as its runtime-affecting path defaults. With no globs documented by the project, it matches each category (`e2e-ui-frontend`, `e2e-runtime-config`, `arch-test-triggers`) against the project's own frontend, settings and build files. Its live-app delegation no longer names example orchestrators or a browser driver.
+- `/verification:measure` no longer names example benchmark harnesses, mutation tools or those tools' names for the covered-code score, and its metrics table no longer gives language keywords as examples for the coupling and API-surface counts.
+
+## [0.27.0] - 2026-11-17
+
+### Added
+
+- `/verification:confirm outcome` on a branch other than the default branch, for a change E2E applies to, calls `/app-control:map refresh <control skill dir>` once when `affected.json` names no touched feature but lists unmatched changed files, so a feature the change adds is mapped on the ticket branch instead of only reported as not mapped.
+
+## [0.26.10] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.26.9] - 2026-11-17
+
+### Changed
+
+- `/verification:confirm`'s direct path (Stage 1 without the `toolchain` plugin) honors an ecosystem record's `requires`: it runs each declared probe before the command, and with any entry absent it skips the command as `skip (prerequisite missing: <name>)`, an environment skip that holds the verdict below `CONFIRMED`. It never installs a declared prerequisite, and an unattended run (`--unattended`, `CLAUDE_CODE_REMOTE`, `claude -p`, an autonomous loop) installs no lockfile dependencies either: it reports `skip (dependencies missing: unattended run)`.
+
+## [0.26.8] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.26.7] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.26.6] - 2026-11-16
+
+### Changed
+
+- `/verification:confirm` runs the project's own build, test and lint commands when the `toolchain` plugin is not enabled, and its report names `claude plugin enable toolchain`, preceded by `claude plugin install toolchain` when it is not installed.
+
+## [0.26.5] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract. `/verification:confirm`'s `## Next` names enabling app-control, installing it first if it is not installed.
+
+## [0.26.4] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.26.3] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.26.2] - 2026-11-15
+
+### Changed
+
+- The confirm, measure and setup skills and the config reference state their rules in plain case instead of capital-letter emphasis, and stale references in them are corrected.
+
+## [0.26.1] - 2026-11-15
+
+### Changed
+
+- `confirm` points at the plugin philosophy's "Capability tiers" section by its new name.
+
+## [0.26.0] - 2026-11-14
+
+### Changed
+
+- `/verification:confirm` accepts any ecosystem id `/toolchain:check` covers as its filter (one
+  with a record, one inferred this run, or one with a bundled default) and passes it through to
+  `/toolchain:check`. Before, the list was closed and lacked `markdown` and `go`.
+
+## [0.25.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.25.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.24.0] - 2026-11-13
+
+### Added
+
+- Eval case `confirm-failed-check-observation-first`: a capture check fails on a screenshot taken before the rebuild, and the report must name the stale capture as the first suspect before any verdict against the change.
+
+### Changed
+
+- `/verification:confirm` states the observation rule in Stage 2, where it reads a failed check, instead of in its Gotchas. When a check fails, it suspects how it observed the result first (the probe, the driver, the capture or the environment), observes again by another route, and counts the failure against the change only if it survives. When no second route can run, the verdict is `NOT VERIFIED`, not `NEEDS WORK`. The outcome, fix and refactor reports gain an `Observation check:` line naming the first suspect and what ruled it in or out.
+
+## [0.23.0] - 2026-11-13
+
+### Added
+
+- `confirm-verdict.sh` takes an optional `--dir <checkout>` naming the checkout whose common git directory holds the verdict record (`CONFIRM_VERDICT_DIR` still wins). Without `--dir`, it uses the current directory as before.
+
+## [0.22.7] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.22.6] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [0.22.5] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.22.4] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.22.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.22.2] - 2026-11-11
+
+### Changed
+
+- The `confirm` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+- `confirm` reads which settings hide `/verify` from its records instead of naming them, and its `CLAUDE_CODE_REMOTE` pointer links the env-vars section. `setup`'s "does not do" list now matches what `apply` writes: the one personal-override ignore line the operator confirms. No behavior change.
+
+## [0.22.1] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.22.0] - 2026-11-09
+
+### Added
+
+- `/verification:confirm` reads the Brief Goal's `Finish line:` line and reports it as its own row of the intent report: met, not met, or not checkable yet for a release or in-use line.
+
+## [0.21.1] - 2026-11-09
+
+### Changed
+
+- `/verification:confirm`'s verifier model record is rechecked against the Claude Fable 5.2 release; no change to how the verifier is chosen.
+
+## [0.21.0] - 2026-11-09
+
+### Added
+
+- **`setup --check` validates list keys.** A list key and its items are checked against the schema (type, length, required keys, allowed keys, patterns, key names) instead of being reported unchecked; a list key using a keyword the checker does not implement stays reported as unchecked. List keys are never written from the command line.
+
+## [0.20.8] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.20.7] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [0.20.6] - 2026-11-08
+
+### Fixed
+
+- `/verification:confirm` keeps a fresh-context verifier's verdict final ([#14045](https://github.com/melodic-software/claude-code-plugins/issues/14045)):
+  - The verdict is recorded and published as the verifier returned it. When it comes back with an open question or a scope doubt, the producing session never answers it and never upgrades the verdict; it fixes what the verdict names, or dispatches a new fresh verifier whose brief adds only facts, with no wanted verdict and none of the earlier verifiers' recommendations.
+  - The report (a new `Verifier verdicts` line in the outcome, fix and refactor templates) and the manifest list every verdict returned on the head beside the final one, and the evidence loop appends each one to `heads`.
+  - New eval case `confirm-verifier-needs-work-not-upgraded`: a NEEDS WORK verdict recommending acceptance is not recorded as CONFIRMED.
+
 ## [0.20.5] - 2026-11-07
 
 ### Changed

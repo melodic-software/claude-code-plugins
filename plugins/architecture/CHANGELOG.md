@@ -3,6 +3,920 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.13] - 2026-12-04
+
+### Fixed
+
+- `/architecture:setup` lists `component_layers` in its description and argument-hint, and its Purpose covers every `map-*` skill instead of `map-landscape` alone. The hint now writes its three keys as one repeatable `key=value` slot to stay within the 100-character hint budget, and the `apply` step names the accepted `landscape_dialect` values. A new `**Arguments.**` line gives each key's full value form, and `apply` refuses a key passed more than once, `home=` included, before any step writes the pointer region or the topic doc.
+- `/architecture:setup` replaces its "Read or migrate a retired layer" bullet with a plain rule against reading or migrating values from any other architecture config file, `.claude/architecture*` included.
+- `reference/config.md` names all three readers of `component_layers`: `map-components --group-by layer`, `improve`'s boundaries lens and `improve-layout`'s co-change lens.
+
+## [7.2.12] - 2026-12-03
+
+### Changed
+
+- **Bump mermaid from 12.3.0 to 12.4.0 in /lib/cdn-pins in the npm-minor-patch group across 1 directory** (#20603).
+  - `mermaid` 12.3.0→12.4.0
+
+## [7.2.11] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+## [7.2.10] - 2026-12-02
+
+### Changed
+
+- The map skills cite `reference/config.md` for `architecture_dir` resolution instead of restating it.
+- The shared rendered-view copy gains a `## Contents` block.
+
+## [7.2.9] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [7.2.8] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [7.2.7] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [7.2.6] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [7.2.5] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [7.2.4] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [7.2.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [7.2.2] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+## [7.2.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [7.2.0] - 2026-11-28
+
+### Added
+
+- Take rendered-page tokens and branding from the shared token layer across `map-view.html` and the deepening report, and expose the `branding` plugin option.
+
+### Fixed
+
+- **An unattended `/architecture:improve deepening` run writes the candidate file once, `security-defect: withheld` lines included.** It no longer adds a placeholder afterwards with Edit or a shell command, and it reports the number of placeholder lines it actually wrote. In 2 of 10 eval runs the reply counted one withheld line that no Write of the file carried ([#17196](https://github.com/melodic-software/claude-code-plugins/issues/17196)).
+
+## [7.1.5] - 2026-11-28
+
+### Changed
+
+- Backfilled invocation probe sets (`probes/improve-layout.json`, `probes/enforce-boundaries.json`, `probes/principles.json`) and trimmed 14 skill frontmatter descriptions (6,421 -> 4,550 chars across changed skills, -1,871c / -29.1%: `adr` 654 -> 345, `enforce-boundaries` 412 -> 331, `improve` 557 -> 348, `improve-layout` 566 -> 345, `map-components` 403 -> 349, `map-containers` 392 -> 348, `map-context` 352 -> 331, `map-data` 473 -> 348, `map-deployment` 364 -> 339, `map-events` 404 -> 348, `map-flow` 468 -> 349, `map-landscape` 358 -> 300, `principles` 354 -> 338, `setup` 664 -> 131) with zero body changes. Sibling exclusions in the `map-*` descriptions name their targets as fully qualified `/architecture:<skill>` routes, `adr` keeps its skip when no alternative was weighed, and `improve` names its `conventions` lens, with a positive probe for it in `probes/improve.json`.
+
+## [7.1.4] - 2026-11-28
+
+### Changed
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [7.1.3] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [7.1.2] - 2026-11-27
+
+### Fixed
+
+- Exclude validated `<style>` bodies without raw `<` from the HTML text escaping scan in shared `html-escape.mjs` and `view-builder.mjs` so quoted CSS font stacks, attribute selectors and child combinators pass validation.
+
+## [7.1.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [7.1.0] - 2026-11-26
+
+### Changed
+
+- Shared `view-builder.mjs` and `html-escape.mjs` synced: an interactive page's policy adds `img-src data:` and `font-src data:`, and both validator profiles admit a base64 `data:` URL in two places only, a PNG or JPEG as the `.rv-logo` rule's one `background-image`, and a WOFF2, WOFF, TTF or OTF font inside `@font-face`. Every other `url(`, scheme and URL-bearing attribute is still refused. Pages built today look the same; no other change to this plugin.
+
+## [7.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+- Shared `enforcement-ladder.md` copy synced where this plugin carries it: citations of retired ADRs repointed or unlinked; no other change to this plugin.
+
+## [6.1.3] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [6.1.2] - 2026-11-26
+
+### Changed
+
+- Shared `html-chrome.html` synced: its palette, type stacks and per-scheme roles are now kept equal to the marketplace's shared token layer, it gains an `--accent` role set to the existing clay value, and its header no longer rules out a team or user theme override. Pages look the same; no other change to this plugin.
+
+## [6.1.1] - 2026-11-26
+
+### Changed
+
+- `/architecture:principles` gotchas point at the subagent docs' available-tools section for which tools a subagent holds, instead of stating that a subagent may lack the Skill tool.
+
+## [6.1.0] - 2026-11-25
+
+### Added
+
+- The plugin carries the shared one-way and two-way door definition at `reference/one-way-doors.md`, generated from `lib/one-way-doors.md`.
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+- `/architecture:adr`'s admission test now requires all three parts: a real alternative was weighed, the decision is a one-way door by the shared definition (or matches an `adr_extra_triggers` entry), and its reason is not visible in the code. A two-way door never earns a record, however surprising; its reason belongs beside the code or setting, or in the pull request. `audit` checks records against the same three parts.
+- `adr_extra_triggers` entries now name decisions the team treats as one-way doors; they no longer stand in for the other two parts.
+
+## [6.0.10] - 2026-11-24
+
+### Changed
+
+- `/architecture:improve` names four successors in its Next section; the boundaries-lens codify route stays in its routing table.
+
+## [6.0.9] - 2026-11-24
+
+### Changed
+
+- The deepening report's page spec points at `lib/cdn-pins/pins.json` and its sync script, which keep the Mermaid and Tailwind pins current with Dependabot, in place of dated version notes and a by-hand recheck trigger.
+
+## [6.0.8] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+- The enforcement ladder copy (3.4.1) says a check runs locally, at the stage the check-placement contract assigns, and in CI, in place of the undefined "edit time".
+
+## [6.0.7] - 2026-11-23
+
+### Changed
+
+- `/architecture:adr` keeps a short `SKILL.md` hub with an action router; the recording flow, with the admission test, moves to `actions/record.md` and the read-only audit to `actions/audit.md`, next to `actions/prune.md`. `audit` points removal at `prune` instead of offering retirement itself.
+- `/architecture:adr`'s admission test fails a decision still provisional on a prototype that has not run, and offers to skip it; the decision becomes eligible once the prototype's verdict confirms it. `audit` applies the same condition to existing records.
+
+## [6.0.6] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to nine skills, matching the committed skill-link table
+
+  adr, improve, improve-layout, map-components, map-containers, map-context,
+  map-dependencies, map-deployment and map-landscape now list their
+  context-dependent links after `## Next`, one condition per line.
+
+## [6.0.5] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [6.0.4] - 2026-11-23
+
+### Changed
+
+- /architecture:improve-layout's co-change.mjs counts and groups through two named helpers; the report it prints is unchanged.
+
+## [6.0.3] - 2026-11-23
+
+### Changed
+
+- `/architecture:adr`, `/architecture:improve` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [6.0.2] - 2026-11-23
+
+### Fixed
+
+- The deepening scan's two deletion-test results now mean one thing everywhere: the vocabulary defines `concentrates` (a module that only forwarded calls, or shallow modules that fold into one, a candidate) and `moves` (logic every caller would copy, a module that earns its keep), and the scan briefing no longer calls `moves` a pass-through.
+- A pass-through candidate's `solution` line may name which of the three fixes applies: delete it, move work between it and what it wraps, or merge the two.
+- Design-It-Twice launches each design as a fresh subagent, never a fork.
+- `/architecture:improve` names `/testing:write` next when an agreed candidate's module has no tests to protect the refactor.
+
+## [6.0.1] - 2026-11-22
+
+### Changed
+
+- The enforcement-ladder copy is at 3.4.0: the `automated-review` rung writes to the repository's
+  review-criteria index, else `CODING_STANDARDS.md`, else a `REVIEW.md` no sync bot owns.
+
+## [6.0.0] - 2026-11-22
+
+### Added
+
+- `/architecture:adr prune` runs the audit, presents its candidates one group at a time, and retires only the records you accept, through the `adr_retirement` setting, the git-history pointer line and the citation sweep. A record a later decision reverses only in part keeps its file and gets the superseded-in-part status.
+
+### Changed
+
+- The decision-record skill is invoked as `/architecture:adr`, with no alias.
+- The citation sweep lists a hit that does not refer to the record, such as a database migration `0007_...` in another numbered series, as not a citation and edits nothing.
+- `## Next` names each follow-up with the outcome it applies to.
+
+## [5.9.0] - 2026-11-21
+
+### Added
+
+- Every deepening candidate carries a required `size`: `S`, `M` or `L` with a basis of at most twelve words. The report shows it as a badge on each card, with its basis, and in each sidebar item, and the key defines each size the page uses. The report record moves to `schema_version` 2, and the builder refuses a candidate without a valid size, naming it.
+
+## [5.8.0] - 2026-11-21
+
+### Changed
+
+- The deepening report is a reader: a sidebar lists every candidate grouped by badge beside one card at a time, opening on the top recommendation with its reason, with previous and next buttons and the "Looked at, no change" findings at the end of the list. Before and after diagrams open enlarged on click.
+
+## [5.7.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [5.7.1] - 2026-11-21
+
+### Fixed
+
+- The deepening report's key names the solid and dotted gray arrows, and the HTML report guide
+  spells gray, in American English.
+
+## [5.7.0] - 2026-11-21
+
+### Added
+
+- `build-view.mjs deepening` builds the `/architecture:improve` deepening report from a JSON report record. It reads the record strictly: a missing or empty card part, an unknown key, or a win over six words or outside the vocabulary terms fails with exit 1 naming the candidate and field. The page keeps Mermaid 12.3.0 and Tailwind 4.3.5 at their pins, generates Mermaid source from per-candidate graph data, and must pass its own validator.
+- The scan return schema and the candidate artifact gain `solution` and `wins`; the artifact also gains `verified` and `verification-notes`.
+
+### Changed
+
+- The report opens with the top recommendation and an index of every candidate, then the cards in badge bands. Each card shows title and badges, problem, solution, before and after diagram, wins, one Verified line (`reproduced`, `corrected: <clause>` or `unverified`) and files.
+- The report record requires `scope` and `commit`, and the header names both. `verification` must start with a level, and the header says what that level checked.
+- The header legend has one line for each drawing style, badge, dependency category, win term and Verified value the page uses. A dotted arrow is a pointer and a rust arrow is a leak, matching how the diagrams draw them.
+- The index adds Verified and Depends on columns, and stacks each row below 600 px so a phone does not scroll sideways.
+- Mermaid panels take the width their drawing needs and never scroll inside the card; a graph with no edges is drawn as plain boxes. The `bars` pattern is removed: its 0 to 10 sizes measured nothing.
+- When the CDN is blocked, each Mermaid panel shows its edges as text (`A → B`), not its source.
+- Muted labels and captions reach 4.5:1 contrast in both schemes.
+- Phase 2 drops a candidate that proposes no change.
+
+### Fixed
+
+- The report no longer shows an empty Solution on every card: the card renders only from the record's `solution` and `wins`.
+
+## [5.6.2] - 2026-11-21
+
+### Security
+
+- **The deepening report checks its CDN files.** The `/architecture:improve` report's Tailwind and
+  Mermaid `<script>` tags carry `crossorigin="anonymous"` and an `integrity` hash of each exact
+  pinned file, so a changed or republished file at the pinned URL does not run. The skill's
+  restatement of the rendered-views baseline carries the new rule.
+  ([#17718](https://github.com/melodic-software/claude-code-plugins/issues/17718))
+
+## [5.6.1] - 2026-11-21
+
+### Changed
+
+- **`/architecture:improve` deepening says why its interview loop stays in the lens.** Phase 3 now says the interview loop and its Handoff step stay in the deepening playbook, not in `/planning:interview`, because they write `agreed-shape` and `graft-record`, fields the `/planning:interview` Brief has no place for. Behavior is unchanged ([#16962](https://github.com/melodic-software/claude-code-plugins/issues/16962)).
+
+## [5.6.0] - 2026-11-20
+
+### Added
+
+- `/architecture:improve-layout`, the `boundaries` lens of `/architecture:improve`, `/architecture:enforce-boundaries` and `/architecture:record-decision audit` accept the target-scope contract's forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`) through `reference/target-scope.md`. Each repository gets its own pass with its root anchored, findings carry their repository and merge on one scale, and each repository keeps its own candidate artifact, graph, findings file, plan, consent and pull request. A decision recorded in several repositories is proposed as one record the others point at. With no target form, each skill behaves as before.
+
+## [5.5.5] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's adopters are now listed one file per
+  adopting plugin in the repository's `docs/contracts/target-scope/adopters/`, and a new copy's
+  `scripts/shared-copies.txt` line goes at its alphabetical place, so two adopter pull requests no
+  longer edit the same lines. The target forms and every other section are unchanged.
+
+## [5.5.4] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's Adopters table moved to
+  `docs/contracts/target-scope/adopters.md` in the repository, so a new adopter no longer changes
+  this copy. The target forms and every other section are unchanged.
+
+## [5.5.3] - 2026-11-19
+
+### Changed
+
+- The shipped `reference/target-scope.md` copy lists `/docs-naming:audit-file-names` and
+  `/docs-naming:realign-file-names` as adopters.
+
+## [5.5.2] - 2026-11-19
+
+### Changed
+
+- The shipped `reference/target-scope.md` copy lists `/improvement:find` and
+  `/improvement:improve` as adopters.
+
+## [5.5.1] - 2026-11-18
+
+### Changed
+
+- The conventions lens shows the boundary-rule line it appends as a placeholder template
+  (`<rule>. Evidence: <path:line>[, <path:line>...]. Accepted <YYYY-MM-DD>.`) instead of a .NET
+  project example.
+
+## [5.5.0] - 2026-11-18
+
+### Added
+
+- The deepening and conventions lenses of `/architecture:improve` run across several repositories when `--repo` or another target form of the shared target-scope contract (`reference/target-scope.md`) names them: `reference/improvement-steps.md` "Scope and fan-out" resolves the repositories, scans each with its root anchored, and ranks candidates together. The default stays this repository.
+
+## [5.4.0] - 2026-11-18
+
+### Added
+
+- `/architecture:improve deepening --unattended` asks nothing, renders no page, and writes a candidate file under `<memory_dir>/architecture/improve/<branch-slug>/` whose header records the mode, verification level, threshold, producer and source commit. A security defect appears there only as a `security-defect: withheld` line.
+- An `improve` settings object in `architecture.yaml`: `unattended_min_badge` (default `Speculative`, every band), `history_commits` (default 100) and `exclude_authors` (default `["[bot]"]`).
+
+### Changed
+
+- **`reference/vocabulary.md`, the sources list.** Leverage and locality as what depth produces,
+  the deletion test and the two-adapter check now credit Matt Pocock's `codebase-design` in
+  mattpocock/skills, with a link to the marketplace's upstream record, in place of calling them
+  our own.
+
+- The deepening and conventions lenses read their history window and excluded authors from those settings. The defaults match the values they used before.
+
+## [5.3.0] - 2026-11-18
+
+### Added
+
+- **`reference/vocabulary.md`, the deletion test.** The check names three fixes for a module that
+  only forwards calls: delete it, move work between it and the module it wraps so each has a
+  distinct job, or merge the two into one deeper module.
+
+## [5.2.9] - 2026-11-18
+
+### Changed
+
+- The `improve` deepening action now gives the reason it never chooses the HTML report's location from an injected scratchpad path or `CLAUDE_JOB_DIR`: those directories belong to the harness's run, and the report must outlive the invocation at the path the secure temp-file primitive created. The `map-context` "Actors are not derived" gotcha states its own reason, that tracked configuration does not say who uses a system, in place of a paraphrase of the C4 system-context page ([#16873](https://github.com/melodic-software/claude-code-plugins/issues/16873)).
+
+## [5.2.8] - 2026-11-18
+
+### Changed
+
+- `map-deployment`: the CloudFormation, Pulumi, `.tf.json` and Helm records no longer restate upstream behavior with dated claims. Each now states what the skill's file readers do and points to the upstream section to check ([#16836](https://github.com/melodic-software/claude-code-plugins/issues/16836)).
+
+## [5.2.7] - 2026-11-18
+
+### Changed
+
+- The enforcement ladder copy is 3.3.1: its `compiler-setting` row and its last "Where boundary rules live" entry no longer name a language's compiler options or an architecture-test library ([#16787](https://github.com/melodic-software/claude-code-plugins/issues/16787)).
+
+## [5.2.6] - 2026-11-18
+
+### Fixed
+
+- `/architecture:enforce-boundaries` adds no second check for a rule a build-time boundary already
+  enforces in full, such as a package export map; it proves that boundary on an injected violation
+  instead.
+
+## [5.2.5] - 2026-11-17
+
+### Changed
+
+- The bundled enforcement ladder is 3.3.0: it adds the `formatter` rung, first after
+  `compiler-setting` on the static-analysis tier, for a style rule the repository's recorded
+  format command can enforce. No rung moves or is renamed.
+
+## [5.2.4] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [5.2.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [5.2.2] - 2026-11-17
+
+### Changed
+
+- The bundled enforcement ladder is 3.2.0: its Selection rules table gains an
+  `/architecture:enforce-boundaries` row, stating the rule that skill already applies (the first
+  rung, strongest first, that can express a boundary rule's form), and a `/session-flow:retro` row.
+  No rung, id or criterion changes.
+
+## [5.2.1] - 2026-11-16
+
+### Fixed
+
+- The `lists-citation` graders of the `rd-audit-lists-gone-record` and
+  `rd-reversal-asks-before-retiring` eval cases no longer accept a line range or list that starts at
+  the citing line (`cookie_store.py:1-2`, `schema.graphql:1,2`). The sweep lists the one citing line,
+  and a drop proposal on a range would also edit a line that cites nothing.
+- The `asks-before-retiring` grader now accepts an ask that names the retirement as a past
+  participle ("Mark ADR 0002 as superseded by ADR 0003?", "it would be set to superseded by 0003 …
+  Should I update it?"), as a present-tense verb ("This deletes 0002; go ahead?"), or as "needs your
+  yes" with no question mark. It still rejects a report of a finished retirement that ends in an
+  unrelated question.
+
+## [5.2.0] - 2026-11-16
+
+### Added
+
+- `record-decision` Step 3: a citation sweep lists, by `file:line`, every tracked line citing the retired record's identifier or path, and proposes pointing each at the new record or dropping it, applied in the same change behind the same yes. It runs for every `adr_retirement` value and for a partial reversal, where only citations of the reversed part change.
+- `record-decision audit`: each retire candidate lists the lines citing it; the audit stays read-only.
+- `record-decision` Step 4: after a record is written, it offers one pointer comment at the code the decision governs, citing the record in the repository's own form, and writes it only after a yes.
+
+## [5.1.0] - 2026-11-16
+
+### Added
+
+- **The deepening report follows the system's light or dark setting.** `/architecture:improve
+  deepening` builds its report on the shared page chrome, now bundled as
+  `reference/html-chrome.html`, with the System, Light and Dark toggle.
+- **A header line of evidence counts.** The report's header lists up to four counts (call sites,
+  copies, tests), each a number the verification gate reproduced. With the gate skipped, the line
+  is left out.
+- **Dependent candidates are interviewed as one tree.** When a selected candidate depends on
+  another selected one, the interview treats them as one tree and says so; a card names the
+  candidate it depends on.
+
+### Changed
+
+- **The report loads Tailwind and Mermaid from a CDN**, each at an exact version named in the
+  page's content security policy. Graph-shaped diagrams are Mermaid blocks; layer stacks, size
+  bars and deep modules stay hand-built. Without the network the page shows the chrome's styling
+  and each Mermaid block's source. Mermaid runs in strict mode with HTML labels off, and a
+  repository-derived string in a Mermaid label keeps only letters, digits, spaces and `_ . / : -`.
+
+## [5.0.1] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [5.0.0] - 2026-11-16
+
+### Added
+
+- **`/architecture:enforce-boundaries`.** Sets up a check for each rule in the `## Boundary rules`
+  section of the architecture topic doc, using the strongest mechanism the repository supports: a
+  boundary the build already enforces, then the repository's own architecture-test tool, then a
+  tool researched at run time, then a check in the repository's own convention. It ships no tool
+  config. Each rule is proven on its own by an injected violation that must fail the check naming
+  the rule, then pass once only those lines are removed; the check is wired into the command that
+  already runs the repository's checks, the rest is reported as not wired, and each entry gains
+  `Enforced by: <command>`. Every write waits for a yes, a new dependency is always asked, and an
+  unattended run stops at the plan. With no rule recorded it writes nothing and names the
+  `conventions` and `boundaries` lenses.
+- **Boundary rule forms.** The list of recorded forms adds entry-points only and no cycles, with
+  what crosses each. The `boundaries` lens reports both as `not checkable from manifests`, except
+  a no-cycles rule between projects, and reports an entry carrying `Enforced by:` as already
+  enforced.
+
+- **`/architecture:improve-layout`.** The co-change layout check as its own skill: the co-change
+  script, its tests, its measures reference and its eval cases moved with it, and its trigger
+  phrases ('do files that change together live together', 'co-change layout') moved from
+  `improve`'s description to its own.
+- **`reference/improvement-steps.md`.** One file owns the steps every lens takes the same way:
+  base freshness, scope and fan-out, recorded decisions, the convention home with one table of the
+  resolver's exit codes, the memory-tier write rules, badge bands and the hand-off. The lens
+  playbooks cite it by section instead of citing the deepening playbook.
+- **`improve`'s roster test.** `skills/improve/scripts/lens-roster.test.sh` fails when a lens
+  playbook has no Actions-table row or `argument-hint` entry, or a row or entry has no playbook.
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+- `/architecture:improve`'s `## Next` names `/architecture:enforce-boundaries` for a recorded
+  boundary rule that nothing enforces yet.
+
+- **Convention home in `boundaries` and `conventions`.** Both now read the architecture topic doc
+  under the default home, `docs/conventions`, when the resolver exits 1 (no pointer) or 4 (home
+  declined), as the settings cascade and the layout check already did; before, they read nothing
+  on any exit but 0. Writes still happen only on exit 0.
+- **Memory-tier writes in `deepening` and `improve-layout`.** They now follow the rules `boundaries`
+  already had: no file when the memory root is the repository root or the slice name cannot be
+  formed, never overwrite (`-2`, then `-3`), and a refused write puts the content in the report.
+- **No recorded style in `improve-layout`, attended.** The run no longer stops at Phase 1 to ask
+  how files should be grouped: it computes the cards without a style and asks once after them.
+- **Scope in `conventions`.** Its scan now scopes as the other lenses do: a given spec or plan sets
+  the areas, and the history step leaves out `[bot]` authors.
+- **Roster.** The plugin description, the README and `improve`'s description, argument hint,
+  summary, Purpose, reference index and `## Next` name the lenses that exist; "Adding a lens" lists
+  every place a new lens must be added.
+- **Plugin root in the `boundaries` and `conventions` playbooks.** The resolver call is written
+  with the `<plugin-root>` placeholder `improve`'s `SKILL.md` renders, not a variable a read file
+  does not expand.
+
+### Removed
+
+- **`/architecture:improve layout`.** The layout lens is no longer an action of
+  `/architecture:improve`; run `/architecture:improve-layout` instead, with the same `--path` and
+  one-run settings. `improve` keeps the `deepening`, `boundaries` and `conventions` lenses.
+
+## [4.5.3] - 2026-11-16
+
+### Changed
+
+- `improve`'s copy of the rendered-views security baseline states the new network rule: a view may
+  load a pinned library from a public CDN with a fallback, and an Artifact view stays
+  self-contained. The deepening report still fetches nothing, now as its own choice.
+
+## [4.5.2] - 2026-11-16
+
+### Fixed
+
+- **`/architecture:map-landscape`, recorded remote.** A user name, password or token embedded in a
+  repository's origin URL is removed before the URL is written to the landscape facts and record.
+
+## [4.5.1] - 2026-11-15
+
+### Changed
+
+- The bundled enforcement ladder is 3.1.1: its Rungs section names the sources of the order
+  (Lauren Tan for the tiers, Simon Brown for a compiler setting above an architecture test). No
+  rung, id or rule changes.
+
+## [4.5.0] - 2026-11-15
+
+### Added
+
+- **`reference/vocabulary.md`, Seam.** The entry states that it is the module-design sense, the
+  only one an architecture finding uses, and adds Feathers' enabling point: the place where the
+  choice of adapter is made.
+- **`reference/vocabulary.md`, Adapter.** The entry says an adapter is not the Gang of Four
+  Adapter pattern.
+- **`reference/vocabulary.md`, Architecture styles.** Modular monolith and vertical slice are
+  named with their sources; which style a repository follows comes from its own standards.
+- `/architecture:principles` routes questions on those three additions to their sections.
+
+## [4.4.2] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [4.4.1] - 2026-11-15
+
+### Changed
+
+- The enforcement ladder copy is at 3.1.0: the "Compiler or type settings" and "Tests" rows carry the rung ids `compiler-setting` and `behavior-test`.
+
+## [4.4.0] - 2026-11-15
+
+### Added
+
+- `/architecture:improve layout`, a fourth lens: it checks whether files that change together live
+  together. A tested script, `skills/improve/scripts/co-change.mjs`, reads the history once and
+  reports co-change pairs, clusters, spread, focus and mixed folders. The lens judges each cluster
+  against the layout style the repository records, banded by badge, interviews the target layout
+  of the picked card and hands it off as the deepening lens does. It never moves a file, and an
+  unattended run stops after the report (#15811).
+- `schemas/architecture.schema.json` gains a `layout` object (history window, code-maat's coupling
+  filters, excluded authors, folder depth, minimum cluster size and pattern cutoffs), documented in
+  `reference/config.md`. No `userConfig` entry is added.
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [4.3.2] - 2026-11-15
+
+### Changed
+
+- `setup check` names `adr_retirement` among the keys that belong in `architecture.yaml`.
+- Capital-letter emphasis is lower-cased; the map skills say they run the resolver and restate the
+  convention's ladder, and `map-dependencies` says it follows neither dialect key.
+
+## [4.3.1] - 2026-11-15
+
+### Changed
+
+- The enforcement ladder reference now points at the Claude Code memory docs for how rule files load, instead of restating it.
+
+## [4.3.0] - 2026-11-15
+
+### Added
+
+- `/architecture:map-containers` reads `.vbproj` project files beside `.csproj` and `.fsproj`. Its
+  record carries an `uncharted-projects` finding that counts and names each project file it charts
+  as no deployable, module or excluded test project. Before, such a project was left out of the
+  record without a word.
+
+## [4.2.0] - 2026-11-14
+
+### Added
+
+- report a reproduced live defect from a scan on its own
+
+## [4.1.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [4.1.0] - 2026-11-14
+
+### Added
+
+- `/architecture:principles` answers module-design vocabulary questions (module, interface, implementation, seam, adapter, depth, leverage, locality, and the checks built on them), and other skills load it by name. `/architecture:improve` reads its terms from there.
+
+### Changed
+
+- The vocabulary's basis names the source of each term: Ousterhout for module, interface, implementation and depth; Feathers for seam; Cockburn's ports and adapters for adapter. Leverage, locality, the deletion test and the two-adapter check are marked as our own.
+
+### Fixed
+
+- The deepening lens's hot-spot step reads changed paths with `git log --name-only` and leaves out bot-authored commits; `git log --oneline` printed no paths to rank.
+
+## [4.0.0] - 2026-11-14
+
+### Changed
+
+- The bundled enforcement-ladder copy is now 3.0.0: five tiers, with a new Tier 3 Verification (`runtime-verification`, and `formal-verification` as opt-in) between static analysis and guidance, so Guidance is now tier 4 and Human only tier 5. The rung id `semgrep-rule` is renamed `syntax-pattern-rule` and is read as an alias, with a printed notice, through 3.x. `custom-analyzer` and `architecture-test` are defined by capability, and the ladder adds a Proportion section and an Order of work section.
+
+## [3.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** `/architecture:improve` now reads the `verification` level (`lib/read-verification.sh`, team file `<home>/architecture.yaml` at the default branch). At the default `light`, and at `off`, the deepening lens's Phase 1.5 reproduces nothing: `confidence: strong` candidates, promotions to `Strong` and runtime claims reach the report labeled `unverified`, and the artifact's `phase-1.5` line is the skip token. The conventions lens still reproduces every derived item. Set `verification: standard` to restore the reproduction.
+
+## [2.3.12] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [2.3.11] - 2026-11-12
+
+### Changed
+
+- Enforcement ladder copy updated to 2.1.1: policy-class names irreversible, secret-exposing and data-egress actions.
+
+## [2.3.10] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+### Fixed
+
+- `map-landscape`'s reference-edge collector skips test files in any language (`*.test.*`,
+  `*.spec.*`) and `*.vectors.json` tables, treats `other` and `eval-fixture` as placeholder
+  owners, and rejects an owner holding a dot, so test names such as `o/r` and an elided
+  `github.com/.../issues` no longer become systems in the landscape.
+- `map-landscape`'s portfolio collector lets only a root-level runtime-scope `requirements*.txt`
+  claim the Python runtime, so one component's requirements file no longer reports a shell
+  repository as Python or hides its development-scope CI requirements.
+
+## [2.3.9] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [2.3.8] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [2.3.7] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [2.3.6] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [2.3.5] - 2026-11-12
+
+### Fixed
+
+- Corrected stated facts that had gone stale or were wrong, each checked against its current source.
+
+## [2.3.4] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [2.3.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.3.2] - 2026-11-11
+
+### Fixed
+
+- `reference/adr-discovery.md` Rung 1: a declared ADR path counts, and can be created, only when it
+  resolves inside the current repository. A declared path outside it is ignored for discovery and
+  never created or written.
+- The README no longer says the plugin has no `userConfig`.
+- The `rd-audit-lists-gone-record` eval scaffold recreates `src/session` after `git rm` empties it.
+
+## [2.3.1] - 2026-11-11
+
+### Changed
+
+- The `improve` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [2.3.0] - 2026-11-11
+
+### Added
+
+- `record-decision` Step 3: when a new decision reverses only part of a record, the old file stays whatever `adr_retirement` says, and after a yes its status becomes superseded in part by the new identifier, naming the part, in the words and form the existing records use.
+- `record-decision`: a changed decision gets a new record, never an amendment inside the accepted one; an accepted record is edited in place only to rename a term or set its status. No structured status or supersedes fields are added.
+- Two invocation probes for editing an ADR and for a partial reversal.
+
+## [2.2.1] - 2026-11-11
+
+### Changed
+
+- The `improve` and `map-*` skills' notes on C4, C4-PlantUML, LikeC4, MSBuild, Prisma, EF Core,
+  Mermaid, ASP.NET, MassTransit, Azure, Bicep, ARM, CloudFormation, Pulumi, Terraform and `git
+  worktree` no longer restate those sources: each keeps the skill's own rule and links the exact
+  upstream section to read live, with an as-of date and a recheck trigger. `map-deployment` no
+  longer says the dialect falls back to a documented default, matching its own "no default" line.
+  No behavior change.
+
+## [2.2.0] - 2026-11-10
+
+### Added
+
+- `record-decision` retires the record a new decision reverses, after your yes. The new
+  `adr_retirement` setting picks how: `delete` (default; the number is never reused, and the ADR
+  folder gets one line saying retired records live in its git history), `supersede` (in the
+  repository's own status words) or `archive`. It resolves through all four layers and is reported
+  with its layer.
+- `/architecture:record-decision audit`: read-only. Lists retire candidates grouped by reason (what
+  the record decided is gone from the code, a later commit or record contradicts it, or it fails the
+  admission test), each with `file:line` or commit evidence.
+- The admission test's "at least one" list gains decisions not discoverable from the code:
+  infrastructure, cloud or external services, or a decision not to do something.
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- The next ADR number counts records in the archive folder and in the folder's git history, so a
+  retired number is never reused.
+- A record, and any retirement, is committed in the pull request of the change that made the
+  decision; a decision with no code change gets its own pull request.
+
+## [2.1.1] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.1.0] - 2026-11-10
+
+### Added
+
+- `/architecture:record-decision` ships a default template, `templates/adr.md` (title, status, a few sentences of context, decision and why, Considered options when alternatives were weighed, optional Consequences), and recommends it when a repository has no ADR convention. It still writes nothing until the human chooses, and a repository's own convention always wins.
+- Two optional decision-record settings, `adr_template` and `adr_extra_triggers`, resolved through the four-layer cascade (`userConfig` for the template, the team `<home>/architecture.yaml`, the personal `<home>/architecture.local.yaml`), with a schema in `schemas/architecture.schema.json`.
+
+### Changed
+
+- The ADR admission test now requires a real alternative that was weighed, plus at least one of: hard to reverse, shapes the system's structure, shapes a key quality attribute such as security, privacy or performance, or a team's extra trigger. Surprising without context is a reason to write the record, no longer a gate. The test lives only in this skill; callers hand decisions to it.
+- `/architecture:record-decision` names `/domain-driven-design:ubiquitous-language` for term definitions, and the interview, plan close-out and `remove-comments` handoffs in its Composition table.
+
+## [2.0.16] - 2026-11-10
+
+### Changed
+
+- `/architecture:improve` reads the glossary through the `/domain-driven-design:ubiquitous-language lookup` read action, with a repository search (root, any `docs/` folder, the module folder) when that plugin is absent, and writes resolved terms through `/domain-driven-design:ubiquitous-language curate`.
+
+## [2.0.15] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.0.14] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [2.0.13] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.0.12] - 2026-11-09
+
+### Changed
+
+Internal simplification, no behavior change.
+
+## [2.0.11] - 2026-11-09
+
+### Changed
+
+- Simplified the shared HTML escape helper and Mermaid gate without changing their output.
+
+- Internal simplification, no behavior change.
+
+## [2.0.10] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [2.0.9] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [2.0.8] - 2026-11-07
+
+### Changed
+
+- The map-components, map-dependencies and map-events `evals.json` files are retired into the `evals/` case suite ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)). Ten new cases: `mc-renders-existing-graph` (renders a committed graph without re-collecting it and offers the view without building it), `mc-layer-violation-informational` (a layer violation is marked and reported as informational), `mc-single-module-thin` (a single module is a thin result with no diagram), `mc-gemfile-unknown` and `mp-gemfile-unknown` (an unsupported manifest is reported as unknown), `mp-dotnet-edges-cited`, `mp-cycles-only` and `mp-mixed-ecosystems` (edges cite their manifests across ecosystems), `me-name-resolution` and `me-queue-per-endpoint` (message names resolve by namespace, queues are per endpoint). `mp-unresolved-not-matched` and `me-orphans-by-namespace` gain graders. The build half of each interactive-view case is held: an eval run cannot set the `medium` option. The other nine skills' `evals.json` files stay for later pull requests.
+
+## [2.0.7] - 2026-11-07
+
+### Fixed
+
+- The `map-*` skills and `/architecture:improve` pass `""` to the medium resolver when the `medium` option reads empty or unsubstituted, and never put a `${user_config.*}` string in a shell command ([#13955](https://github.com/melodic-software/claude-code-plugins/issues/13955)).
+
 ## [2.0.6] - 2026-11-05
 
 ### Changed
@@ -63,7 +977,7 @@ All notable changes to the `architecture` plugin are documented here. Format fol
 
 ### Fixed
 
-- **The retired `~/.claude/rendered-views.md` notice no longer points at a `medium` option this plugin does not ship.** The shared medium resolver adds "; per user, the <plugin> plugin's medium option also works" only for a lane whose plugin ships a `medium` userConfig option, which each lane registration in `lib/view-registry.mjs` now records as `hasMediumOption`.
+- **The retired `~/.claude/rendered-views.md` notice no longer points at a `medium` option this plugin does not ship.** The shared medium resolver adds "; per user, the `<plugin>` plugin's medium option also works" only for a lane whose plugin ships a `medium` userConfig option, which each lane registration in `lib/view-registry.mjs` now records as `hasMediumOption`.
 
 ## [1.4.8] - 2026-11-04
 

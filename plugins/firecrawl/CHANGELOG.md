@@ -3,6 +3,191 @@
 All notable changes to the `firecrawl` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.11] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.9.10] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.9.9] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.9.8] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across all 3 `firecrawl` skills (1,546 -> 604 chars, -942 / -60.9%): `firecrawl` (697 -> 349), `setup` (440 -> 134, `disable-model-invocation: true`), and `update` (409 -> 121, `disable-model-invocation: true`), while preserving all 14 CLI subcommands, disk-spill posture, document/PDF extraction trigger, lazy-install setup guidance, and maintainer-only update bounds.
+
+## [0.9.7] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.9.6] - 2026-11-26
+
+### Changed
+
+- `/firecrawl:firecrawl`'s JS-rendering row points at the tools reference's WebFetch section for how WebFetch reads a page, instead of describing WebFetch itself ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.9.5] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.9.4] - 2026-11-23
+
+### Changed
+
+- `/firecrawl:update`'s sync record moves to the current upstream `SKILL.md` (SHA256 `3a86fb35`), with CLI 1.30.0, still npm latest. The only upstream change since `b4d49850` drops the `POST /support/docs-search` endpoint, which the wrapper never used, so `/firecrawl:firecrawl` is unchanged.
+
+## [0.9.3] - 2026-11-22
+
+### Changed
+
+- The skill now says when to use the Firecrawl MCP tools and when to use its CLI: MCP for one page or one search read in full, the CLI for crawls, batches and results past Claude Code's inline MCP output limit (`context/mcp-or-cli.md`).
+
+## [0.9.2] - 2026-11-22
+
+### Fixed
+
+- The once-a-day CLI version check no longer deletes a lock another session has just created: when the lock it found disappears before its age is read, the shared `cli-version-check.mjs` retries instead of treating it as stale.
+
+## [0.9.1] - 2026-11-22
+
+### Fixed
+
+- The once-a-day CLI version check no longer runs twice when two sessions start at the same moment: the shared `cli-version-check.mjs` now reads the clock after it takes its lock ([#18063](https://github.com/melodic-software/claude-code-plugins/issues/18063)).
+
+## [0.9.0] - 2026-11-21
+
+### Added
+
+- daily latest-release check for context7, firecrawl and playwright
+
+## [0.8.21] - 2026-11-17
+
+### Changed
+
+- `/firecrawl:update` no longer states how often `firecrawl-cli` releases or how the upstream skill changes, and `/firecrawl:firecrawl`'s transient-DNS gotcha no longer quotes the proxy's error string. The retry advice stays.
+
+## [0.8.20] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.8.19] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.8.18] - 2026-11-16
+
+### Changed
+
+- `/firecrawl:update`'s sync record moves to the current upstream `SKILL.md` (SHA256 `b4d49850`), with CLI 1.29.0, still npm latest. Re-audit of the upstream page: no change to `/firecrawl:firecrawl`. `parse -S`, `parse -Q`, `doctor <job-id>`, `monitor`, `developer` and the research index are already covered. The experimental `x download` is not added: `crawl` and `scrape` with `-o` already save pages to disk. Upstream's MCP-first install order, connectors, keyless tier, Alexandria, workflow and build skills, `init` flags, and the AgentID, WorkOS ID-JAG and Stripe Projects credential paths stay out, as at the last sync, since the wrapper uses the CLI with `FIRECRAWL_API_KEY` auth.
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.8.17] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.8.16] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.8.15] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.8.14] - 2026-11-15
+
+### Changed
+
+- The README gives the current subcommand count, and the command reference sends the reader to the CLI's `--help` for `parse` file limits and refund amounts instead of restating them.
+- `--pretty` is no longer listed as a global flag (`search` has none), scheduling advice points at the Claude Code scheduling comparison, and history notes about the earlier MCP setup are gone.
+
+## [0.8.13] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.5.5] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [0.8.12] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.8.11] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.5.5] now name the context-usage plugin by its current name.
+
+## [0.8.10] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.8.9] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.8.8] - 2026-11-11
+
+### Changed
+
+- The setup skill's pre-computed context keeps its fallback for a row showing the `disableSkillShellExecution` placeholder and adds a pointer record to the skills docs' "Inject dynamic context" section, where that placeholder text is documented.
+
+## [0.8.7] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.8.6] - 2026-11-11
+
+### Changed
+
+- The firecrawl and update skills point at the CLI README and Claude Code docs sections for WebFetch and WebSearch behavior, CLI defaults and limits, the default endpoint, what `init` installs, self-update and the `shell` frontmatter field, instead of restating them. The `agent` reference drops its stale model list and default and points at the README's agent options. No behavior change.
+
+## [0.8.5] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.8.4] - 2026-11-07
+
+### Changed
+
+- `/firecrawl:firecrawl` matches `firecrawl-cli` 1.29.0: main-content extraction is the default and `--full-page` keeps navigation, headers and footers on `scrape`, `batch-scrape`, `search --scrape` and `parse`; `research search-github` is gone (use `developer`); `research search-papers --sort date_desc` is documented.
+- A global CLI install updates itself in the background, so the install step and `/firecrawl:update --apply` now run `firecrawl update --disable-auto`, keeping CLI upgrades behind `/firecrawl:update`'s gates; `--apply` writes nothing when that fails, and the rollback is the pinned reinstall after turning automatic updates off.
+- The sync record moves to the current upstream `SKILL.md` and CLI 1.29.0, and the pointers whose recheck trigger fired are re-stamped.
+
 ## [0.8.3] - 2026-11-06
 
 ### Fixed
@@ -361,7 +546,7 @@ The update flow now runs `--apply`, which records only the CLI version and rollb
   The directive had fractured under the same per-plugin de-slop campaign;
   `docs/PLUGIN-PHILOSOPHY.md` now owns the rule under a `runtime-grounded` clause, and the eighteen
   sites that campaign fractured carry one wording. Twenty setup skills assert the rule; the other
-  two, `context-guard` and `rate-limit-guard`, state it about their own scripts in their own words
+  two, `context-usage` and `rate-limits`, state it about their own scripts in their own words
   and are left for a separate pass, so the fleet is not yet down to a single form. Whole-repo
   extract-ssot sweep.
 

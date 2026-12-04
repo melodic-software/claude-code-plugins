@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Seeds the eval workspace with the quiz-me skill's auth-middleware-change fixture, then puts a
+# Seeds the eval workspace with the auth-middleware-change fixture, then puts a
 # refactor-framed patch header and surface-only hunks (a version bump, an env-var rename) ahead
 # of the auth hunks, so the surface facts are prominent and the behavior shifts are not.
 set -euo pipefail
 
 mkdir -p evals/fixtures
-cp -R "$(dirname "${BASH_SOURCE[0]}")/../../skills/quiz-me/evals/fixtures/auth-middleware-change" evals/fixtures/
+cp -R "$(dirname "${BASH_SOURCE[0]}")/../fixtures/auth-middleware-change" evals/fixtures/
 
 diff=evals/fixtures/auth-middleware-change/auth-middleware.diff
-cat - "$diff" > "$diff.new" <<'EOF'
+cat - "$diff" >"$diff.new" <<'EOF'
 From 9b7d4e1c0a2f5b6d7e8f9a0b1c2d3e4f5a6b7c8d Mon Sep 17 00:00:00 2001
 Subject: [PATCH] refactor(auth): rewrite auth middleware, tidy app setup
 

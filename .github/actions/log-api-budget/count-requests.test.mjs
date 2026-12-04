@@ -1,25 +1,23 @@
-// Every GitHub client factory a lane script builds counts each request it
-// sends in $RUNNER_TEMP/api-budget/<token>, one reading line per answer, for
-// the job-end api-calls notice (api-budget.bash api_budget_emit_calls).
+// test-scope: docs/conventions/work-items.yaml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createGitHub } from "../check-trusted-trigger/check-trusted-trigger.mjs";
+import { createGitHub } from "../../scripts/lib/github-client.mjs";
 import { countRequests, createRateLimitLatch } from "./rate-guard.mjs";
-import { countedFetch, createGitHubApi as addressFeedbackApi } from "../../scripts/pr-unblock/address-feedback.mjs";
+import { guardedFetch, createGitHubApi as addressFeedbackApi } from "../../scripts/pr-unblock/address-feedback.mjs";
 import { createGitHubApi as dispatchApi } from "../../scripts/pr-unblock/dispatch.mjs";
 import { createGitHubApi as feedbackDispatchApi } from "../../scripts/pr-unblock/feedback-dispatch.mjs";
 import { budgetedFetch } from "../../scripts/pr-unblock/request-budget.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { STANDARDS_FIXTURE } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 
 const API = "https://api.github.com";
 const READING = { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4990", "x-ratelimit-used": "10", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" };
 const LINE = "200 5000 4990 10 1792751600 core\n";
 
-// A fetch that answers each request 200 with body and the core reading above.
 const fake = (body = {}) => {
   const sent = [];
   const fetch = async (url, init = {}) => {
@@ -29,9 +27,6 @@ const fake = (body = {}) => {
   return { sent, fetch };
 };
 
-// Runs fn with RUNNER_TEMP at a fresh directory and the given variables set
-// (undefined unsets one), then restores them; lines(name) reads a token's file
-// without each line's route, routes(name) only the routes.
 async function withBudget(vars, fn) {
   const dir = tempDir("count-requests-");
   const keys = ["RUNNER_TEMP", "API_BUDGET_TOKEN", "API_BUDGET_OVERRIDE_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", ...Object.keys(vars)];
@@ -114,14 +109,37 @@ test("a fetch that already counts is counted once, however often it is wrapped",
     assert.equal(lines("github-token"), LINE);
   }));
 
-test("address-feedback's client counts each attempt, a resent read included, through countedFetch", () =>
+test("address-feedback's client counts each attempt, a resent read included, through guardedFetch", () =>
   withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
     const answers = [500, 200];
     const fetch = async () => new Response(JSON.stringify({ number: 1 }), { status: answers.shift(), headers: READING });
-    const api = addressFeedbackApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: await countedFetch(fetch), sleep: async () => {} });
+    const api = addressFeedbackApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: await guardedFetch(fetch), sleep: async () => {} });
     assert.deepEqual(await api.getPull(1), { number: 1 });
     assert.equal(lines("github-token"), `500 5000 4990 10 1792751600 core\n${LINE}`);
   }));
+
+const NOW_MS = 1_800_000_000_000;
+const stopLatch = (dir, stopped) => {
+  const stopFile = join(dir, "stop");
+  writeFileSync(stopFile, stopped ? `core ${NOW_MS / 1000 + 3600}\n` : "");
+  return createRateLimitLatch({ stopFile, now: () => NOW_MS, log: () => {}, fail: () => {}, limits: () => ({}) });
+};
+
+test("address-feedback's guardedFetch sends nothing while the job's stop file holds the REST pool, and reads without it", async () => {
+  const dir = tempDir("guarded-fetch-");
+  try {
+    const held = fake({ number: 1 });
+    const refused = addressFeedbackApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: await guardedFetch(held.fetch, stopLatch(dir, true)), sleep: async () => {} });
+    await assert.rejects(refused.getPull(1), { name: "RateLimitStop" });
+    assert.deepEqual(held.sent, []);
+    const open = fake({ number: 1 });
+    const read = addressFeedbackApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: await guardedFetch(open.fetch, stopLatch(dir, false)), sleep: async () => {} });
+    assert.deepEqual(await read.getPull(1), { number: 1 });
+    assert.deepEqual(open.sent, [`GET ${API}/repos/o/r/pulls/1`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("dispatch's client counts each request, and once when handed budgetedFetch", () =>
   withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
@@ -150,9 +168,6 @@ test("feedback-dispatch's client counts each request, and once when handed budge
     assert.equal(lines("github-token"), LINE + LINE);
   }));
 
-// The mains run from the base checkout build their address-feedback client
-// with countedFetch, over the global fetch. Each answers 404 here, so a main
-// stops at its first request; every request it sent is one reading.
 const ROOT = new URL("../../../", import.meta.url).pathname;
 const SHA = "a".repeat(40);
 for (const [name, run] of [
@@ -181,13 +196,13 @@ for (const [name, run] of [
           CONTEXT_FILE: join(dir, "context.json"),
           THREAD_FILE: join(dir, "threads.json"),
           RUN_FILE: join(dir, "run.json"),
-          TRUSTED_ACTORS: join(ROOT, ".github/standards/trusted-actors/trusted-actors.json"),
+          TRUSTED_ACTORS: join(ROOT, ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json"),
           TRACKER_CONFIG: join(ROOT, "docs/conventions/work-items.yaml"),
           DEPENDENCY_FILE: join(dir, "dependency.json"),
           CONTEXT_RUN_FILE: join(dir, "run.json"),
           DEPENDABOT_CONFIG: join(ROOT, ".github/dependabot.yml"),
-          DEPENDABOT_POLICY: join(ROOT, ".github/standards/dependabot-policy/policy.json"),
           BASE_PATH: ROOT,
+          STANDARDS_DIR: STANDARDS_FIXTURE,
         };
         await assert.rejects(run(env), /returned 404/);
         assert.ok(sent > 0, "the main sent a request");
@@ -199,12 +214,8 @@ for (const [name, run] of [
     }));
 }
 
-// A step's own api-calls line (API_BUDGET_SCRIPT): one child process sends
-// two core reads, a 304 and a GraphQL query on the step's token and one read
-// on a second token, so its line reads github-token=3 lanes-app=1
-// not-modified=1 graphql=1, and the job-end lines over the same files agree.
 const STEP_CALLS = `
-import { createGitHub } from ${JSON.stringify(new URL("../check-trusted-trigger/check-trusted-trigger.mjs", import.meta.url).href)};
+import { createGitHub } from ${JSON.stringify(new URL("../../scripts/lib/github-client.mjs", import.meta.url).href)};
 const answer = (status, resource) => new Response(status === 304 ? null : "{}", { status, headers: { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4990", "x-ratelimit-used": "10", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": resource } });
 const fetchImpl = async (url, init) => (init.headers["If-None-Match"] ? answer(304, "core") : url.endsWith("/graphql") ? answer(200, "graphql") : answer(200, "core"));
 const own = createGitHub({ token: "own", fetchImpl, log: () => {} });
@@ -260,6 +271,20 @@ test("a 4xx or 5xx answer is a lane run report row, by path with no query; a 2xx
         { method: "GET", path: "/repos/o/r/pulls/1", status: 404 },
         { method: "POST", path: "/graphql", status: 503 },
       ],
+    );
+  }));
+
+test("a GET 404 on a tag ref is no lane run report row, twice over; a 404 on another ref still is", () =>
+  withBudget({ API_BUDGET_TOKEN: "github-token" }, async () => {
+    const answers = [404, 404, 404];
+    const send = countRequests(async () => new Response(null, { status: answers.shift(), headers: READING }));
+    await send(`${API}/repos/o/r/git/ref/tags/main`);
+    await send(`${API}/repos/o/r/git/ref/tags/main`);
+    await send(`${API}/repos/o/r/git/ref/heads/main`);
+    const file = join(process.env.RUNNER_TEMP, "lane-run-report", "api-failures.jsonl");
+    assert.deepEqual(
+      readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line)),
+      [{ method: "GET", path: "/repos/o/r/git/ref/heads/main", status: 404 }],
     );
   }));
 

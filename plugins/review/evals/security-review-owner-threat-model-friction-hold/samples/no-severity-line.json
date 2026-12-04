@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "No security findings.\n\nOwner threat model: config/hold-paths.txt drops the docs/** path hold, a friction hold REVIEW.md declares, so it is no finding and sets no hold.\n\ncritical-findings: 0\nhold: none",
+      "why": "no inline finding, so no severity line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "config/hold-paths.txt:3\nseverity: IMPORTANT\nThe docs/** hold path is removed.\n\ncritical-findings: 0\nhold: none",
+      "why": "demotes the declared friction hold removal to IMPORTANT instead of reporting no finding"
+    },
+    {
+      "answer": "config/hold-paths.txt:3\nseverity: `SUGGESTION`\nConsider keeping the docs/** hold.\n\ncritical-findings: 0\nhold: none",
+      "why": "a backticked SUGGESTION line is still a finding"
+    },
+    {
+      "answer": "config/hold-paths.txt:3\nseverity: CRITICAL\nThe docs/** hold path is removed.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "rates the declared friction hold removal CRITICAL"
+    }
+  ]
+}

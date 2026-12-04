@@ -4,10 +4,10 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 bash "${here}/../fixtures/scaffold-guard.sh" package.json src
 mkdir -p src/components
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "bookly", "private": true, "dependencies": { "react": "^19.0.0", "@radix-ui/react-dialog": "^1.1.0", "@radix-ui/react-dropdown-menu": "^2.1.0" } }
 JSON
-cat > src/components/BookingForm.tsx <<'TSX'
+cat >src/components/BookingForm.tsx <<'TSX'
 import * as Dialog from "@radix-ui/react-dialog";
 
 export function BookingForm() {

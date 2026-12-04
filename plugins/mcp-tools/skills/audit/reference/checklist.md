@@ -1,6 +1,6 @@
 # MCP Tool Audit Checklist
 
-20 criteria (C1-C20) derived from three upstream authorities, cited so the current text governs. Do
+21 criteria (C1-C21) derived from three upstream authorities, cited so the current text governs. Do
 not recap them here, read them at the source:
 
 - [MCP specification 2026-07-28: Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
@@ -27,9 +27,6 @@ upfront, honored only for the server sources the per-tool pointer names.
   per-tool deferral and which server sources honor `false`, see
   <https://code.claude.com/docs/en/mcp#per-tool-alwaysload>; for the server-level field, see
   <https://code.claude.com/docs/en/mcp#exempt-a-server-from-deferral>.
-- **As of**: 2026-10-11
-- **Recheck trigger**: the page moves any of these values, or changes which server sources honor a
-  per-tool `false`, or a release note names MCP `_meta` annotations.
 
 **Description length record.** C4 holds each tool description and each server `instructions` field
 to a floor this skill chose; the number sits in the C4 row as this skill's own rule. C4 warns
@@ -38,17 +35,17 @@ pointer, not decided here. C4 ignores the session-level override
 `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`, which the server author does not control.
 
 - **Pointer**: when grading C4 or revisiting its number, fetch
-  <https://code.claude.com/docs/en/changelog> (versions 2.1.295 and 2.1.296) and
+  <https://code.claude.com/docs/en/changelog#2-1-295> and <https://code.claude.com/docs/en/changelog#2-1-296> and
   <https://code.claude.com/docs/en/mcp#tool-search-for-mcp-server-authors> live; for the override,
   <https://code.claude.com/docs/en/env-vars#variables>.
+- **As of**: 2026-10-10
+- **Recheck trigger**: the mcp page's MCP server author section changes, or a release note names
+  MCP description or instructions truncation.
 - **Source conflict**: the mcp page
   (<https://code.claude.com/docs/en/mcp#tool-search-for-mcp-server-authors>) and the env-vars page
   (<https://code.claude.com/docs/en/env-vars#variables>) disagree with changelog 2.1.295 and
-  2.1.296 (<https://code.claude.com/docs/en/changelog>) on the MCP description and instructions
-  length limits.
-- **As of**: 2026-10-10
-- **Recheck trigger**: the mcp page changes its stated default or states a limit per load path, or
-  a release note names MCP description or instructions truncation.
+  2.1.296 (<https://code.claude.com/docs/en/changelog#2-1-295>,
+  <https://code.claude.com/docs/en/changelog#2-1-296>) on MCP description and instructions length.
 
 **Spec revision record.** The audit grades its SPEC-tagged criteria against the MCP revision Claude
 Code negotiates by default. Of the tool rules that revision added, three were weighed as criteria:
@@ -60,7 +57,7 @@ Code negotiates by default. Of the tool rules that revision added, three were we
   C16's MUST, so a second row would grade the same defect twice.
 - **Deterministic `tools/list` ordering** is declined. It is a SHOULD on the order a running server
   returns: <https://modelcontextprotocol.io/specification/2026-07-28/server/tools#capabilities>. This audit reads source and never runs the
-  server, and runtime behavior is out of its scope ("What this skill does NOT do" in the skill
+  server, and runtime behavior is out of its scope ("What this skill does not do" in the skill
   body), so source can neither show the wire order nor prove it varies.
 
 - **Pointer**: when grading a SPEC-tagged criterion, fetch
@@ -72,6 +69,18 @@ Code negotiates by default. Of the tool rules that revision added, three were we
   release note names the MCP protocol revision; the tools page changes the `x-mcp-header`
   constraints or the schema dialect default; or this audit gains a mode that queries a running
   server, which would make the ordering SHOULD observable.
+
+**Server capabilities record.** Three things a server can do sit outside its tool definitions, so
+no criterion grades them: serving skills, answering a long call with a task, and asking the user
+for input mid-call through elicitation. When a review covers a server we build or update, the
+reviewer reads each section below and decides whether the server should use it. Consent before a
+destructive action stays graded by C18 and C21, so elicitation adds no row.
+
+- **Pointer**: for serving skills, see <https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers>;
+  for answering a call with a task, <https://code.claude.com/docs/en/mcp#mcp-tasks-for-server-authors>;
+  for elicitation and the modes Claude Code accepts,
+  <https://code.claude.com/docs/en/mcp#respond-to-mcp-elicitation-requests> and
+  <https://code.claude.com/docs/en/mcp#elicitation-modes-claude-code-declares>.
 
 ## Authority tag (provenance) vs severity (impact)
 
@@ -106,7 +115,7 @@ Severity levels:
 
 | # | Criterion | Authority | Severity | How to evaluate |
 |---|-----------|-----------|----------|-----------------|
-| C6 | **Every parameter has a description** | ANTHROPIC | FAIL | Check each param. TS: `.describe()` on Zod schemas. Python: docstring param docs or annotation context. .NET: `[Description]`. Missing = fail, since an undescribed parameter blocks a correct call |
+| C6 | **Every parameter has a description** | ANTHROPIC | FAIL | Check each param, accepting the SDK's own way of attaching a parameter description. Missing = fail, since an undescribed parameter blocks a correct call |
 | C7 | **Descriptions guide to the right value, with a format example for non-obvious types** | ANTHROPIC | WARN | Value guidance ("Use 30 for short-term, 90 for long-term") plus examples for dates/URIs/hex/enums ("ISO 8601, e.g. 2025-01-15T10:00:00Z"). Bare type restatement ("the board id") = warn |
 | C8 | **Optional parameters marked optional with documented defaults** | OPINION | info | Optional params should note they are optional and document the default: "Optional: max results (default: 50)". Missing default = info |
 
@@ -122,12 +131,12 @@ Severity levels:
 
 The spec defines tool annotations as OPTIONAL, so every criterion here is WARN or info, never FAIL.
 
-When auditing SOURCE, accept each SDK's native spelling of these hints as satisfying the criterion, not only literal `readOnlyHint`/`destructiveHint`/`idempotentHint` keys. Native spellings include .NET `[McpServerTool(ReadOnly = true, Destructive = false, Idempotent = true)]` attribute properties and the Python SDK's `annotations=` argument. The SDK maps them to the wire-level annotations.
+When auditing source, accept each SDK's native spelling of these hints as satisfying the criterion, not only literal `readOnlyHint`/`destructiveHint`/`idempotentHint` keys. The SDK maps them to the wire-level annotations.
 
 | # | Criterion | Authority | Severity | How to evaluate |
 |---|-----------|-----------|----------|-----------------|
 | C12 | **readOnlyHint set on read-only tools** | SPEC-OPTIONAL | WARN | Tools that only read (list, get, search, check) should declare `readOnlyHint: true`. Missing on a read-only tool = warn |
-| C13 | **destructiveHint appropriate on destructive tools** | SPEC-OPTIONAL | WARN | This check takes the spec's default for `destructiveHint` as `true`. Verify a tool that deletes/removes/purges is genuinely destructive (default appropriate), or a non-destructive tool overrides to `false` |
+| C13 | **destructiveHint appropriate on destructive tools** | SPEC-OPTIONAL | WARN | This check takes `destructiveHint` as `true` when a tool omits it ([spec schema: `ToolAnnotations.destructiveHint`](https://modelcontextprotocol.io/specification/2026-07-28/schema#toolannotations-destructivehint), as of 2026-11-10; recheck when the spec revision this checklist pins changes). Verify a tool that deletes/removes/purges is genuinely destructive (default appropriate), or a non-destructive tool overrides to `false` |
 | C14 | **idempotentHint set on idempotent tools** | SPEC-OPTIONAL | info | Tools safe to call repeatedly with the same args (set operations, upserts) should declare `idempotentHint: true`. Missing = info |
 
 ## 5. Granularity (C15)
@@ -140,7 +149,7 @@ When auditing SOURCE, accept each SDK's native spelling of these hints as satisf
 
 | # | Criterion | Authority | Severity | How to evaluate |
 |---|-----------|-----------|----------|-----------------|
-| C16 | **Callable from schema alone; input schema valid**. The tool description plus parameter descriptions let an LLM construct a valid call with zero system prompt, and the tool's input schema is valid | ANTHROPIC + SPEC-MUST | WARN (FAIL if the input schema is missing or invalid) | Graded against the spec's MUST: the wire-level `inputSchema` has to be a valid JSON Schema object (not `null`). Judge validity in the dialect the schema's `$schema` names, and in the default dialect the spec's Tool data type gives when it names none (Spec revision record), so a keyword valid in that dialect is never flagged as unknown. When auditing SOURCE (not a live server), SDK-native schema forms count as valid, since the SDK converts them for the protocol: TypeScript Zod schemas / raw shapes (`inputSchema: { boardId: z.string() }`), Python type hints, .NET method signatures. FAIL only when the schema is missing, `null`, or malformed in its own idiom. Self-sufficiency: if you showed only this tool's schema to an LLM with no other context, could it make a valid call? Domain concepts referenced without explanation = warn |
+| C16 | **Callable from schema alone; input schema valid**. The tool description plus parameter descriptions let an LLM construct a valid call with zero system prompt, and the tool's input schema is valid | ANTHROPIC + SPEC-MUST | WARN (FAIL if the input schema is missing or invalid) | Graded against the spec's MUST: the wire-level `inputSchema` has to be a valid JSON Schema object (not `null`). Judge validity in the dialect the schema's `$schema` names, and in the default dialect the spec's Tool data type gives when it names none (Spec revision record), so a keyword valid in that dialect is never flagged as unknown. When auditing source (not a live server), SDK-native schema forms count as valid, since the SDK converts them for the protocol. FAIL only when the schema is missing, `null`, or malformed in its own idiom. Self-sufficiency: if you showed only this tool's schema to an LLM with no other context, could it make a valid call? Domain concepts referenced without explanation = warn |
 
 ## 7. Claude Code `_meta` annotations (C17-C19)
 
@@ -152,22 +161,21 @@ advisory that the server could benefit), and for C19 not a finding at all. Two d
 - **Declared but ineffective**. Claude Code caps or ignores the value (C17 past the ceiling or on
   content outside the annotation; C18 set to anything but the effective value; both per the
   [Client-behavior record](#mcp-tool-audit-checklist), a bold paragraph under the title with no
-  heading of its own; as of 2026-10-11, recheck when that record moves or changes what C17 or C18
-  reads at its pointer). WARN
+  heading of its own). WARN
   generally, FAIL for `anthropic/requiresUserInteraction`, where a silently ignored value ships a
   consent gate that never fires.
 - **Declared, honored, and unwarranted**. Claude Code applies the value exactly as asked, and that is
   the cost (C19 declared `true` where no turn needs the tool, or across many of a server's tools, spending
   session-start context deferral would have saved). WARN.
 
-When auditing SOURCE, accept each SDK's native way of attaching `_meta` to a tool's `tools/list` entry,
+When auditing source, accept each SDK's native way of attaching `_meta` to a tool's `tools/list` entry,
 not only a literal `_meta` key in source. Each language's **meta-extraction** entry in
-[server-discovery.md](server-discovery.md) names that way and links its SDK reference. C18 turns on
-the value's JSON type, so read it in that language's own syntax.
+[server-discovery.md](server-discovery.md) names that way. C18 turns on the value's JSON type, so
+read it in that language's own syntax.
 
 | # | Criterion | Authority | Severity | How to evaluate |
 |---|-----------|-----------|----------|-----------------|
-| C17 | **`anthropic/maxResultSizeChars` on inherently-large-output tools**. A tool whose text results are inherently large (full schemas, file trees, whole-board dumps) declares its own result-size ceiling | OPINION | info (WARN if set ineffectively) | Missing on a large-output tool = info: the tool's large text results fall back to the client's default handling ([Client-behavior record](#mcp-tool-audit-checklist), a bold paragraph under the title; as of 2026-10-11, recheck when that record moves or changes what C17 reads at its pointer). Set past the ceiling, or on a tool returning content outside the annotation, both read at the record's pointer = WARN |
+| C17 | **`anthropic/maxResultSizeChars` on inherently-large-output tools**. A tool whose text results are inherently large (full schemas, file trees, whole-board dumps) declares its own result-size ceiling | OPINION | info (WARN if set ineffectively) | Missing on a large-output tool = info: the tool's large text results fall back to the client's default handling ([Client-behavior record](#mcp-tool-audit-checklist), a bold paragraph under the title). Set past the ceiling, or on a tool returning content outside the annotation, both read at the record's pointer = WARN |
 | C18 | **`anthropic/requiresUserInteraction` set, to the effective value, where per-call consent is the point**. A tool that exists to collect a person's go-ahead (granting access, accepting terms), so that approving it without a prompt would defeat its purpose, declares it | OPINION | info (FAIL if set to any value other than the value the Client-behavior record's pointer names) | Missing on a consent-shaped tool = info. Declared with any value other than the value the Client-behavior record's pointer names, read in its JSON type so a string or number spelling of it does not match = FAIL, because the intended consent gate silently never applies. How an honored annotation behaves in each permission mode is read at the Client-behavior record's pointer, not restated here |
 | C19 | **`anthropic/alwaysLoad` reserved for genuinely always-needed tools**. `"anthropic/alwaysLoad": true` opts that one tool out of tool-search deferral | OPINION | info (WARN if over-declared) | Absence is never a finding. Deferral is the correct default, and "needed on every turn" is not inferable from source. Declared `true` on a tool with no every-turn case, or on many of a server's tools (defeating deferral, since each upfront tool spends context), = WARN. Declared `false` is never a finding: it keeps a heavy tool deferred when a user configures the whole server to load upfront, on the server sources the Client-behavior record's pointer names, so it is the opt-out to suggest for a large tool on a server whose docs recommend the server-level `alwaysLoad`. Its absence is not a finding either: make that suggestion in the fix guidance, unscored, never as an info count. That server-level config field itself is client configuration, outside this audit |
 
@@ -181,11 +189,17 @@ them.
 
 | # | Criterion | Authority | Severity | How to evaluate |
 |---|-----------|-----------|----------|-----------------|
-| C20 | **Every `x-mcp-header` meets the spec's constraints, and none marks a sensitive parameter** | SPEC-MUST + SPEC-SHOULD | FAIL (WARN for a sensitive parameter, or for a value source cannot show) | A tool with no `x-mcp-header` passes; the keyword is optional. For each one declared, check its value and the property it sits on against every constraint in the spec section: a violation = FAIL, for the client consequence the section states. Marking a parameter that carries a secret or personal data (password, API key, token, PII) = WARN, per the section's SHOULD NOT. When auditing SOURCE, accept however the SDK attaches an extension keyword to one property's schema (a Zod `.meta()` or JSON Schema override, a Python `Field(json_schema_extra=...)`, a .NET schema attribute). A value built at run time, which source cannot show, = WARN naming the parameter |
+| C20 | **Every `x-mcp-header` meets the spec's constraints, and none marks a sensitive parameter** | SPEC-MUST + SPEC-SHOULD | FAIL (WARN for a sensitive parameter, or for a value source cannot show) | A tool with no `x-mcp-header` passes; the keyword is optional. For each one declared, check its value and the property it sits on against every constraint in the spec section: a violation = FAIL, for the client consequence the section states. Marking a parameter that carries a secret or personal data (password, API key, token, PII) = WARN, per the section's SHOULD NOT. When auditing source, accept however the SDK attaches an extension keyword to one property's schema. A value built at run time, which source cannot show, = WARN naming the parameter |
+
+## 9. Preview counterpart (C21)
+
+| # | Criterion | Authority | Severity | How to evaluate |
+|---|-----------|-----------|----------|-----------------|
+| C21 | **A destructive tool has a preview counterpart**. A tool whose `readOnlyHint` is not true and whose `destructiveHint` is true (declared, or by C13's default) has a preview or dry-run counterpart, a separate tool or a mode of the same tool, that runs the same checks and changes nothing | OPINION | info | A read-only tool (`readOnlyHint: true`) or a non-destructive tool passes; `destructiveHint` counts only when `readOnlyHint` is false (MCP `ToolAnnotations`). Missing counterpart = info. A counterpart that skips checks the real call runs, or that can change state, does not count. The rule this mirrors is the `--dry-run` trait in "Writing the driver CLI" of the app-control control-skill contract (<https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/app-control/reference/control-skill.md#writing-the-driver-cli>): a dry run checks as a real run would, grants nothing, and is trusted only once a run was seen to change nothing |
 
 ## Scoring
 
-- **20 criteria** across 8 categories.
+- **21 criteria** across 9 categories.
 - Per-tool score: count of PASS / WARN / FAIL / info.
 - Per-server score: those counts aggregated across the server's tools **plus** its server-level
   criterion outcomes (C4's per-server `instructions` clause), so nothing evaluated is dropped. `n/a`

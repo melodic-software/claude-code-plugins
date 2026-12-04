@@ -32,7 +32,7 @@ The definition of each door is [`<plugin-root>/reference/one-way-doors.md`](../.
 
 - **One-way door**: design it deliberately: write the criteria first, and run the Phase 2
   two-candidate step when its other triggers hold. Prompt for an ADR: when the thread resolves,
-  offer `/architecture:record-decision` (when that plugin is enabled) and note the offer in the
+  offer `/architecture:adr` (when that plugin is enabled) and note the offer in the
   thread. Unattended, list the ADR prompt in the run's output.
 - **Two-way door**: decide it fast, with a recommendation and its `Basis:` line; no ADR prompt.
 
@@ -48,7 +48,7 @@ built end to end through every layer it needs, to clean internal quality (clear 
 its seam, no cruft). This is a default the user can override with any style. While it is the only
 slice it is a two-way door; once other slices build on the style, changing it is a one-way door,
 so record it then with an ADR prompt. Unattended, record the slice as a captured assumption in its
-thread with a revisit trigger, never as `blocked`. Stumble: agents on greenfield work pick an
+thread with a recheck trigger, never as `blocked`. Stumble: agents on greenfield work pick an
 architecture style by habit and build a full layered skeleton before any slice runs end to end; the
 interview recorded no style decision for design to read.
 
@@ -56,8 +56,7 @@ Sources: Jimmy Bogard,
 [Vertical Slice Architecture](https://www.jimmybogard.com/vertical-slice-architecture/) (2018);
 Martin Fowler,
 [Is High Quality Software Worth the Cost?](https://martinfowler.com/articles/is-quality-worth-cost.html#HighQualitySoftwareIsCheaperToProduce)
-(2019), "High quality software is cheaper to produce". As of 2026-10-18; recheck when either page
-moves or changes.
+(2019), "High quality software is cheaper to produce".
 
 ## Investment by subdomain
 
@@ -87,6 +86,3 @@ Generic Subdomains. Sources:
   (O'Reilly, 2021), ch. 1, "Types of Subdomains" (secondary for the chapter contents: a
   [bookseller listing](https://www.schweitzer-online.de/ebook/Khononov/Learning-Domain-Driven-Design/9781098100100/A62801026/),
   because the publisher page refuses an unauthenticated fetch).
-
-As of 2026-10-18; recheck when a cited page moves or changes, or a recheck reaches Khononov's
-chapter through the publisher.

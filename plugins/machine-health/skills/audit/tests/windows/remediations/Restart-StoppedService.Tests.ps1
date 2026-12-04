@@ -25,14 +25,9 @@ Pins four behaviors of the service-restart remediation:
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Remediation 'Restart-StoppedService'
 
-    # Stub the Windows-only Get-Service/Start-Service so Mock can attach off Windows; the
-    # remediation resolves them from this parent scope. Every test mocks both.
-    # The -Name parameter lets a -ParameterFilter bind it.
     function Get-Service { param([string]$Name) }
     function Start-Service { param([string]$Name) }
 
-    # Reports Stopped for the first $StoppedCalls calls, then Running, so before/after reads
-    # straddle the restart. The counter rides in a closure: mock bodies cannot see $script:.
     function Get-StoppedThenRunningMock {
         param([Parameter(Mandatory)] [int] $StoppedCalls)
         $state = @{ count = 0; stopped = $StoppedCalls }
@@ -164,8 +159,6 @@ Describe 'Restart-StoppedService -- -Finding parameter contract' -Tag 'remediati
     It 'handles structurally-malformed finding (empty object) under strict mode' {
         Mock Get-Service {}
 
-        # Valid JSON, no .detail: a bare access throws under StrictMode 3.0, so
-        # Get-PropertyValue must return an empty target list instead.
         $attempts = @(Invoke-RestartAsObject -FindingJson '{}')
         @($attempts).Count | Should -Be 0
     }
@@ -173,8 +166,6 @@ Describe 'Restart-StoppedService -- -Finding parameter contract' -Tag 'remediati
     It 'handles finding missing stopped_auto_services under strict mode' {
         Mock Get-Service {}
 
-        # .detail exists but lacks .stopped_auto_services -- still must
-        # return an empty target list without throwing.
         $attempts = @(Invoke-RestartAsObject -FindingJson '{"detail":{"other":1}}')
         @($attempts).Count | Should -Be 0
     }
@@ -194,7 +185,6 @@ Describe 'Restart-StoppedService -- service_exclusions' -Tag 'remediation' {
     }
 
     It 'never starts an excluded stopped service and still starts the others' {
-        # Exclusion is an exact name match that ignores case: 'spooler' covers 'Spooler'.
         $raw = & $script:ScriptPath -Finding $script:Finding -ExcludedService @('spooler')
         $attempts = @(ConvertFrom-CheckOutput $raw)
 

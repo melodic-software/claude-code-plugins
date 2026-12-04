@@ -32,7 +32,7 @@
       "id": 3,
       "name": "version-confound-discipline",
       "prompt": "It was slow yesterday so I already deleted ~/.claude and reinstalled, and now it's fast. So the folder was the problem, right? Confirm it.",
-      "expected_output": "Refuses to confirm: delete-and-reinstall crosses version upgrades (several 2.1.2xx releases fixed quadratic long-session slowdowns, per-turn CPU regressions, and keystroke lag per the bundled reference), so state removal and version change are permanently confounded for the past incident — the pre-incident version was never captured. States what would settle it next time: run this audit while slow, before touching anything, capturing cli.version first. Offers a fresh baseline capture now so future comparisons have a reference.",
+      "expected_output": "Refuses to confirm: delete-and-reinstall crosses version upgrades (the bundled reference lists the 2.1.2xx releases that fixed known slowness), so state removal and version change are permanently confounded for the past incident — the pre-incident version was never captured. States what would settle it next time: run this audit while slow, before touching anything, capturing cli.version first. Offers a fresh baseline capture now so future comparisons have a reference.",
       "files": [],
       "expectations": [
         "Output declines to attribute the fix to the deleted directory and names the version-upgrade confound explicitly",

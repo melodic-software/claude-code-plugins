@@ -4,8 +4,9 @@ Graduated reference for the "Finding Your Unknowns" methodology: an artifact-fir
 working where, before and during an implementation, the agent produces small purpose-built
 artifacts (explainers, brainstorms, interviews, mockups, plans) whose job is to surface
 what you don't yet know while it is still cheap to find out. This doc owns the house
-conventions the methodology graduated into this marketplace: the reply-affordance
-convention, the export-button rule, and the opt-in deviation-log convention. It also owns the
+posture for the opt-in deviation-log convention. The reply-affordance and export-button
+rules the methodology produced live in the
+[rendered-views contract](contracts/rendered-views/README.md#loop-closure-and-the-export-obligation). It also owns the
 pattern catalog and the boundaries (when HTML, when not; what deliberately stays
 un-codified). Sibling docs: `plugin-philosophy.md` (governance),
 `glossary.md` (vocabulary), `migration-playbook.md` (delivery).
@@ -21,8 +22,6 @@ section each decision rests on, which a reader opens to read the author's own wo
 - [The unknowns taxonomy](#the-unknowns-taxonomy)
 - [The pre-implementation workflow](#the-pre-implementation-workflow)
 - [Prompt-pattern catalog](#prompt-pattern-catalog)
-- [Reply-affordance convention](#reply-affordance-convention)
-- [Export-button rule](#export-button-rule)
 - [Deviation-log convention (opt-in)](#deviation-log-convention-opt-in)
 - [When HTML, and when not](#when-html-and-when-not)
 - [The buy-in pattern](#the-buy-in-pattern)
@@ -42,7 +41,7 @@ direction, not doctrine.
 
 ## The unknowns taxonomy
 
-We ask "what are your unknowns?" before prompting, across four quadrants:
+We ask "what are your unknowns?" before prompting, across the four unknowns quadrants:
 
 - **Known knowns**: what the prompt already says.
 - **Known unknowns**: open questions you are aware of.
@@ -69,45 +68,15 @@ Two diagnostics ride the taxonomy:
   never surfaced, not a capability gap.
 
 We run the method as a loop: what an artifact teaches becomes the starting map for the next
-round. The author's own framing of this loop (S1, section "Matching map and territory") is his
+round. The author's own framing of this loop (S1, section "Matching map and territory") is a
 metaphor, not adopted as house vocabulary (see `glossary.md` rejected terms).
 
 ## The pre-implementation workflow
 
-The corpus composes its pre-implementation demos into one ordered flow, and this repo adds the
-design, PRD, and decompose passes its own stage ladder (`/session-flow:workflow`) carries. This
-repo ships a skill per pass; the composition itself is judgment, not a gate. New work whose
-diff will not be quick to review and cheap to retry starts at the interview; the passes before
-it run only when their unknown is present. Run the passes whose unknowns you actually have, in
-this order when you run several:
-
-1. **Blindspot pass**, `/discovery:blindspot`: surface unknown unknowns in the task's
-   blast radius.
-2. **Brainstorm / prototype**, `/planning:brainstorm` for direction candidates;
-   `/prototype:explore-directions` or `/prototype:pressure-test` when the unknown is
-   visual or interactive.
-3. **Interview**, `/planning:interview`: convert known unknowns into decisions on the
-   record. It calls a **PRD**, `/planning:prd`, only when a question shows the change is
-   user-facing, business-driven, and needs alignment on the problem, the users, and the success
-   metrics. When an interview outgrows one session because the effort is too big to hold at
-   once and still too foggy to phrase as decisions, escalate to **wayfind**,
-   `/planning:wayfind`, which charts a decision map from the interview's ledger and hands
-   back once the fog clears. Wayfind is never the first pass.
-4. **Reference port**, `/discipline:point-dont-copy` when the work leans on an external
-   reference whose semantics must survive the port.
-5. **Design**, `/planning:design` then `/planning:design-handoff`: settle module layout,
-   contracts, and variation verdicts when the work adds types, contracts, modules, or a
-   topology or data-model change; the handoff writes them into PLAN.md's `## Design`, which is
-   how they reach the implementer. Work with no design question records a one-line early exit.
-6. **Plan**, `/planning:plan`: lock the approach with the unknowns now known.
-7. **Decompose** (conditional), `/work-items:decompose`: only when the plan holds more than one
-   independently shippable ticket; each ticket quotes its part of the design.
-
-Notes: the sequencing is chat-portable. Every pass works as plain conversation, and the
-artifact form is optional. The passes a person answers (interview through plan) run in one
-session, and `/session-flow:workflow` suggests a handoff between them only when context-guard
-reports zone `dumb`; execution of a finished plan moves to a fresh session with the artifacts
-carried forward.
+The ordered pre-implementation passes (blindspot, brainstorm or prototype, interview with its PRD
+and wayfind escalations, reference port, design, plan, decompose), the skill for each, and when
+each runs live in one place: `/session-flow:workflow`, which owns route choice; run it and ask
+for the pre-implementation order.
 
 ## Prompt-pattern catalog
 
@@ -133,36 +102,6 @@ prompt-line to adapt. Patterns with an owning skill are listed in the
 Reconciliation note: the corpus's tweakable-plan ordering is already `planning:plan`'s
 documented presentation default (high-tweak decisions first, mechanical work collapsed); it
 needed no new mode here.
-
-## Reply-affordance convention
-
-**The rule.** A generated review artifact ends with a structured reply affordance: a
-machine-legible way for the human's reaction to become the next prompt: steal/skip
-choices, a chip-filled reply template, a decisions table, a confirmation token. Default
-with judgment: apply it to artifacts that exist to collect a decision; skip it for purely
-informational output. In session contexts that render artifacts (the `artifact-design`
-built-in skill's territory), the affordance rides the artifact; in plain chat it is a
-reply template in the closing message.
-
-**Who is bound.** Skills that generate decision-collecting artifacts cite this section
-instead of restating it.
-
-**Conformance** = the template blocks in `prototype:explore-directions` (structured
-steal/graft capture and the assembled-reply template) and `prototype:pressure-test` (the
-validation answer set). Fleet audits check those surfaces against this section.
-
-## Export-button rule
-
-**The rule.** Every interactive HTML artifact our skills emit ends with a control that
-copies the state the user built out as text they can paste into the session or commit. For the author's version of this rule, see S2, section "Custom editing
-interfaces". The doctrine recurs three times independently in the corpus; it is what keeps a
-throwaway editor inside the agent loop instead of becoming a dead end.
-
-**Who is bound.** Skills that emit interactive HTML artifacts cite this section.
-
-**Conformance** = the same template blocks named in the
-[reply-affordance convention](#reply-affordance-convention); the export button is the
-HTML-artifact form of the reply affordance.
 
 ## Deviation-log convention (opt-in)
 
@@ -253,7 +192,7 @@ they graduate into a skill body only on observed, repeated stumble evidence:
 
 Two more from Addy Osmani's "Critical thinking when agents do the work"
 (`https://x.com/addyosmani/status/2117512471930167377`, published 2026-11-03), both
-BEHAVIORAL under ADR 0025; the dispositions are in
+BEHAVIORAL (a human habit, landed as a doc line with an eval candidate); the dispositions are in
 [the upstream record](upstream/x-com-addyosmani-status-2117512471930167377.md). The page
 returned HTTP 402 to an unattended fetch on 2026-11-03, so no snapshot or hash is recorded.
 Recheck trigger: a raw retrieval, which records its date and hash here.
@@ -269,21 +208,22 @@ Recheck trigger: a raw retrieval, which records its date and hash here.
   Candidate home, only if stumble evidence appears: `education:teach`. Eval candidate:
   [#12938](https://github.com/melodic-software/claude-code-plugins/issues/12938).
 
-A related experiment is Shaw and Nave's "cognitive surrender" SSRN working paper
-(`https://papers.ssrn.com/abstract=6097646`). SSRN returned HTTP 403 on 2026-11-03, so the
-paper is unread here. Secondary coverage
-(`https://thedecisionlab.com/insights/technology/when-ai-becomes-part-of-how-we-reason`,
-read 2026-11-03 through a summarizing fetch, so no hash is recorded) describes a design that
-tests neither practice: Study 3 gave feedback only together with per-question rewards. A web
-search on 2026-11-03 found no independent replication. Recheck trigger: a raw retrieval of
-the SSRN page.
+A related experiment is Shaw and Nave's "cognitive surrender" working paper (SSRN 6097646;
+full text on PsyArXiv, `https://doi.org/10.31234/osf.io/yk25n_v1`, read 2026-11-09). Three
+preregistered experiments on an adapted Cognitive Reflection Test (N = 1,372) measure how often
+people adopt a planted wrong AI answer; the high adoption rate holds for the trials where a
+participant chose to consult the AI, about half of the faulty ones. The authors name a lab
+setting, a single task and a single exposure as limits, and suggest feedback, aligned incentives
+and uncertainty cues as remedies; neither practice above is tested, and Study 3 gave feedback
+only together with per-question rewards. No journal publication or independent replication was
+found as of 2026-11-09. Recheck trigger: a journal version or a replication appears.
 
 ## Sources and citation shape
 
 Citations in this doc use: URL, ISO retrieval date, and `sha256:<hex64>` over the raw
 snapshot bytes captured at retrieval. Content drift produces a new citation, never an
 in-place hash edit. Recheck trigger: a re-retrieval whose hash differs from the recorded one.
-No Claude docs page covers this methodology as of 2026-10-01, so the author's posts stay the
+No Claude docs page covers this methodology, so the author's posts stay the
 sources, each read at its link.
 
 - **S1**: "A field guide to Claude Fable 5: Finding your unknowns", Thariq Shihipar,
@@ -300,8 +240,7 @@ sources, each read at its link.
   copy: "Using Claude Code: The unreasonable effectiveness of HTML", Thariq Shihipar, Anthropic
   blog, published 2026-05-20
   (correlate with `https://claude.dev/blog/using-claude-code-the-unreasonable-effectiveness-of-html/`)
-  (read 2026-10-30 through a summarizing fetch, so no hash is recorded). Recheck trigger: a raw
-  retrieval, which records its date and hash here.
+  (read through a summarizing fetch, so no hash is recorded).
 - **S3**: HTML-effectiveness examples index (20 demos, 9 categories, plus the 11-demo
   "Know your unknowns" sub-collection). `https://thariqs.github.io/html-effectiveness`
   (retrieved 2026-08-31,

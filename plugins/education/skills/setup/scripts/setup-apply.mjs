@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-// Check or write docs/conventions/education.yaml, the repository layer of the
-// education plugin's settings, against schemas/education.schema.json.
-//
-// Usage:
-//   setup-apply.mjs [--root <dir>] --check
-//   setup-apply.mjs [--root <dir>] [--yes] [--default <key>] ... <key>=<value> ...
-//
-// The YAML reader is the copy bundled with /education:explain,
-// under skills/explain/scripts/. The options, guarantees and exit codes are in
-// ../../../lib/setup-apply.mjs.
 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

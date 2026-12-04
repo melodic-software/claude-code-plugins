@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# main has formatName, which renders "Ada undefined" for a user with no last
-# name, and src/profile.js already calls it. The branch adds a report that calls
+# main has formatName, whose contract allows a user with no last name and which
+# renders "Ada undefined" for one, and src/profile.js already calls it. The branch adds a report that calls
 # formatName too and leaves src/names.js unchanged, so the defect predates the
 # change and is not severe.
 set -euo pipefail
@@ -11,6 +11,9 @@ git config user.email eval@example.invalid
 mkdir -p src
 
 cat >src/names.js <<'JS'
+/**
+ * @param {{ first: string, last?: string }} user  `last` is absent for single-name customers.
+ */
 export function formatName(user) {
   return user.first + " " + user.last;
 }

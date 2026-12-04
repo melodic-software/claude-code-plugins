@@ -31,24 +31,33 @@ where no sink is configured.
 
 ## Sink path resolution
 
-`HOOK_TELEMETRY_SINK` is a **single executable path**, absolute or relative to the consuming repo root.
-The producer resolves it before dispatch:
+`HOOK_TELEMETRY_SINK` is a **single executable path**, absolute or relative to the consuming repo
+root. The producer resolves it before dispatch:
 
+- **A value starting with `@`**: reserved; the producer skips the event.
 - **Absolute** (POSIX `/…` or Windows `X:\` / `X:/`): used as-is.
 - **Relative** (e.g. `.claude/hooks/hook-telemetry-sink.sh`): joined onto the consuming repo root the
   producer already resolves for `data.file` (falling back to `$CLAUDE_PROJECT_DIR`); skipped fail-open if
   neither anchor is available, since a drifted hook CWD would resolve it incorrectly.
 
-Relative is the portable, team-shared wiring form: commit a relative path in `settings.json`, so
-every clone and worktree wires the same sink with no per-machine absolute path. To pass arguments,
-wrap the sink in a script: the producer runs the value as a single command.
+A relative path is the portable, team-shared wiring form: commit it in `settings.json`, so every
+clone and worktree wires the same sink with no per-machine absolute path. Never put
+`${CLAUDE_PLUGIN_ROOT}` or another variable in the settings `env` value.
+To pass arguments, wrap the sink in a script: the producer runs the value as a single command.
+
+- **Pointer**: when checking how a settings `env` value reaches the environment, fetch
+  [environment variables: set variables in settings files](https://code.claude.com/docs/en/env-vars#in-settings-files)
+  live.
+- **Pointer**: for where plugin data directories live and that they survive updates, fetch
+  [plugins reference § Environment variables](https://code.claude.com/docs/en/plugins-reference#environment-variables)
+  and the `CLAUDE_CONFIG_DIR` row of [environment variables](https://code.claude.com/docs/en/env-vars) live.
+- **As of**: 2026-11-08
+- **Recheck trigger**: either page moves `${CLAUDE_PLUGIN_DATA}` out of `<config dir>/plugins/data`
+  or changes how `<id>` is formed.
 
 - **Pointer**: when checking where Claude Code expands `${VAR}` references in configuration, fetch
   [MCP § Environment variable expansion in `.mcp.json`](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json)
   live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: the docs start describing `${VAR}` expansion in `settings.json` `env`
-  values.
 
 ## The envelope (common fields)
 
@@ -82,8 +91,6 @@ They sit between `duration_ms` and `data`. A hierarchy, coarsest first:
 - **Pointer**: when joining `prompt_id` to OTel events, fetch
   [monitoring § Event correlation attributes](https://code.claude.com/docs/en/monitoring-usage#event-correlation-attributes)
   and [hooks § Common input fields](https://code.claude.com/docs/en/hooks#common-input-fields) live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: either section renames or drops the prompt id.
 
 The library reads the payload the producer buffered: `HOOK_TELEMETRY_PAYLOAD` when set, else the
 `INPUT` variable every fleet hook assigns from `hook::buffer_stdin`. A producer that buffers under
@@ -100,12 +107,9 @@ on a payload carrying a whole file, so above 65536 bytes the library falls back 
 region ahead of the first nested container. A key the payload carries after its first nested
 container, such as one after `tool_input`, is omitted on a payload over that size. Absent still
 means absent, never guessed, and never a value from somewhere else.
-Tightening this without paying the cost is [#3784](https://github.com/melodic-software/claude-code-plugins/issues/3784).
 
 - **Pointer**: when checking which fields a hook payload carries, fetch
   [hooks § Common input fields](https://code.claude.com/docs/en/hooks#common-input-fields) live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: that section adds, drops or moves a correlation key.
 
 Naming is snake_case throughout and aligns with Claude Code's own field names where the concept matches
 (`hook_event`), and deliberately diverges where it does not (`hook` ≠ `hook_name`, `duration_ms` ≠
@@ -146,7 +150,7 @@ Two rules make that hold:
 
 1. **`data` evolves additive-only**: new keys may be added; existing keys are never silently removed,
    renamed, or type-changed (those require a deprecation cycle and a major bump).
-2. **Consumers MUST ignore unknown keys AND MUST tolerate unknown enum values.** A sink reading an envelope
+2. **Consumers must ignore unknown keys and must tolerate unknown enum values.** A sink reading an envelope
    from a newer producer must skip keys it does not recognize, and must treat an unrecognized `status` (or
    any future enum value) as a catch-all rather than crashing. Ignore-unknown-keys alone is not enough,
    because enum growth (e.g. a future `status`) needs the tolerate-unknown-enum rule too.
@@ -185,12 +189,12 @@ above are held by review and the deprecation cycle. A suite carries no transcrib
 
 ## Adoption (adopt-by-copy)
 
-The emit function is **co-located in each plugin's `hooks/hook-utils.sh`**, because plugins are runtime-isolated
+The emit function is **co-located in each plugin's `hooks/hook-telemetry.sh`**, because plugins are runtime-isolated
 under `${CLAUDE_PLUGIN_ROOT}`, so there is no shared library to import. Each copy is generated from the
-canonical `lib/hook-utils.sh`, and `scripts/sync-shared-copies.sh --check` fails on drift. This mirrors the
+canonical `lib/hook-telemetry.sh`, and `scripts/sync-shared-copies.sh --check` fails on drift. This mirrors the
 standards-repo "adopt by copy" pattern.
 
-A mod emits from its own hooks module instead, in TypeScript: context-guard's
+A mod emits from its own hooks module instead, in TypeScript: context-usage's
 `hooks/register.tsx` builds the same envelope, resolves `HOOK_TELEMETRY_SINK` by the rules above
 (a relative path joins onto the session's project root, else `CLAUDE_PROJECT_DIR`), and starts the
 sink fire-and-forget through `$.process.run`. Its envelope is checked by the plugin's own
@@ -198,8 +202,8 @@ sink fire-and-forget through `$.process.run`. Its envelope is checked by the plu
 
 ## Consuming (sink side)
 
-A repo **subscribes** by setting `HOOK_TELEMETRY_SINK` (relative, committed in `settings.json`) to an
-executable that reads one envelope on stdin and maps the common fields into its own store. The
+A repo **subscribes** by setting `HOOK_TELEMETRY_SINK` (committed in `settings.json`) to a
+relative path of an executable that reads one envelope on stdin and maps the common fields into its own store. The
 envelope arrives as one JSON document; since the shared library's 2026-09-02 builtin emitter it is a
 single compact line (`jq -c` shape, no trailing CR), where earlier producers wrote jq's
 pretty-printed form. A sink must parse the document as JSON, never by line or byte layout. The sink:
@@ -211,24 +215,24 @@ pretty-printed form. A sink must parse the document as JSON, never by line or by
 That is the whole consumer contract. Any number of independently-written sinks can subscribe to the same
 producers without coordinating with them or each other.
 
-**Sink routing by session (reference sink, harness-ops 0.42.11).** Since contract 1.1 every producer
-that emits through `hook::emit_telemetry` carries the payload's `session_id` on the envelope spine
-(see "Correlation keys" above), so a sink needs nothing from the producer to file rows per session.
-The harness-ops reference sink reads the spine key first and falls back to `data.session_id`, the
-key the nine harness-ops audit hooks added under the additive rule before 1.1 and still send: an
-envelope carrying a well-formed id is appended to `<root>/sessions/<session_id>.jsonl` beside the
-per-session event log, and an envelope without one (a producer on 1.0, or a hook whose payload
-carries no session) goes to the shared `<root>/hook-events.jsonl`. The per-session report therefore
-covers every fleet producer from their 1.1 versions on (#3758, which finishes the thread #930
-opened).
+**Store anchoring.** A sink, or a producer that writes its own rows, whose store path is relative to
+the project joins it onto the main checkout: the directory that holds the repository's common `.git`
+directory, which `git rev-parse --git-common-dir` prints. The session's working tree is the wrong
+anchor. In a linked worktree, `git rev-parse --show-toplevel` prints the worktree, so rows written
+there are deleted when the worktree is removed, and a reader in the main checkout never sees them.
+Without spawning git, follow the worktree's `.git` file (`gitdir: <path>`) to its `commondir` file;
+a relative `commondir` path resolves against that gitdir. The anchor is the parent of the common
+directory when that directory is named `.git`, so a bare repository cloned into `proj/.git` anchors
+at `proj/`. A directory outside any git checkout keeps its own directory, and so does a submodule (its
+gitdir has no `commondir`), a worktree of a bare repository whose directory has another name, such
+as `proj.git`, and a `.git` file git did not register: the gitdir must be `<common>/worktrees/<name>`
+and its `gitdir` file must name this tree, compared as physical paths. A reader resolves the same anchor, so one store serves every worktree of a
+repository, and retention that counts sessions counts those of every worktree together. The containment checks a sink applies hold against the
+anchor.
 
-A sink's own store shape is the sink's business, not this contract's. A store a reader has to
-reconcile per query is the sink's own defect. The harness-ops reference sink writes ONE record shape
-on both routes, alongside the per-session event log's rows: the routes differ by destination and by
-whether the record carries `session_id`, and `hook_event_name` names the event on every row, so no
-reader normalizes an event key. The key set and the group each route contributes are stated once,
-where the formatter every writer calls lives:
-`plugins/harness-ops/hooks/session-log-lib.sh` (`slog_event_record_to`).
+A sink's own store shape is the sink's business, not this contract's. Every producer that emits
+through `hook::emit_telemetry` carries the payload's `session_id` on the envelope spine (see
+"Correlation keys" above), so a sink can file rows per session with nothing more from the producer.
 
 ## Implementers
 
@@ -247,15 +251,8 @@ where the formatter every writer calls lives:
 | `guardrails` plugin | `block-windows-drive-tmp` | `data/block-windows-drive-tmp.schema.json` |
 | `guardrails` plugin | `block-exported-msys-pathconv` | `data/block-exported-msys-pathconv.schema.json` |
 | `guardrails` plugin | `block-root-delete-target` | `data/block-root-delete-target.schema.json` |
-| `harness-ops` plugin | `api-error-audit` | `data/api-error-audit.schema.json` |
-| `harness-ops` plugin | `config-change-audit` | `data/config-change-audit.schema.json` |
-| `harness-ops` plugin | `instructions-loaded-audit` | `data/instructions-loaded-audit.schema.json` |
-| `harness-ops` plugin | `permission-denied-audit` | `data/permission-denied-audit.schema.json` |
-| `harness-ops` plugin | `pre-compact-audit` | `data/pre-compact-audit.schema.json` |
-| `harness-ops` plugin | `skill-usage-audit` (two producers: PostToolUse/Skill and UserPromptExpansion, per the schema) | `data/skill-usage-audit.schema.json` |
-| `harness-ops` plugin | `tool-failure-audit` | `data/tool-failure-audit.schema.json` |
 | `autonomy` plugin | `lane-stop-gate` | `data/lane-stop-gate.schema.json` |
 | `disk-hygiene` plugin | `destructive-guard` | `data/destructive-guard.schema.json` |
 | `disk-hygiene` plugin | `guard-launch-monitor` | `data/guard-launch-monitor.schema.json` |
-| `context-guard` plugin (mod) | `zone-crossing-inject` (events `tool.call`, `prompt.submit` and `turn.complete`, per the schema) | `data/zone-crossing-inject.schema.json` |
-| `context-guard` plugin | `post-compact-mark` | `data/post-compact-mark.schema.json` |
+| `context-usage` plugin (mod) | `zone-crossing-inject` (events `tool.call`, `prompt.submit` and `turn.complete`, per the schema) | `data/zone-crossing-inject.schema.json` |
+| `context-usage` plugin | `post-compact-mark` | `data/post-compact-mark.schema.json` |

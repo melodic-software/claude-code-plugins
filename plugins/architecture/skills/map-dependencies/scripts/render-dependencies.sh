@@ -1,43 +1,18 @@
 #!/usr/bin/env bash
-# Render dependency-graph.json as a mermaid flowchart of internal edges.
-#
-# WHY. The JSON document is the model. This script is the human view, and it
-# is the reader that refuses a document it cannot match line by line. A
-# reformatted but valid JSON file exits 1 with a message and writes nothing.
-# An empty diagram is not what an unrecognized ecosystem looks like: result
-# "unknown" is prose, with no flowchart.
-#
-# Usage:
-#   render-dependencies.sh --record <dependency-graph.json> --out <dir>
-#       [--include-external | --external-only] [--cycles-only]
-#   render-dependencies.sh --help
-#
-# Writes <dir>/dependency-graph.md. Prints one summary line on stdout:
-#
-#   dependencies: result=<ok|unknown> ecosystem=<name> nodes=<n>
-#   internal_edges=<i> external_edges=<e> unresolved=<u> membership=<m>
-#   unread_files=<f> cycles=<c> aggregated=<yes|no> drawn_edges=<d>
-#
-# membership counts unresolved solution members. unread_files counts files
-# with reference tags or manifest declarations the collector did not turn into
-# an edge.
-#
-# The flowchart is mermaid `flowchart` in both landscape_dialect settings.
-# This script does not read the dialect. External package nodes are collapsed
-# unless --include-external (internal and external) or --external-only.
-# --cycles-only draws only internal edges that sit on a reported cycle.
-# Above the record's node_threshold, the flowchart aggregates to directories
-# and says so. The JSON stays at project resolution.
-#
-# Portability: bash plus POSIX awk. No jq, no `grep -P`, no python.
-#
-# Exit: 0 = written, or result unknown written as prose; 1 = unreadable
-# record, not schema_version 1, or not the one-object-per-line layout
-# dependency-graph.sh writes (nothing is written); 2 = usage.
 set -uo pipefail
 
 usage() {
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Render dependency-graph.json as a mermaid flowchart of internal edges.
+Usage: render-dependencies.sh --record <dependency-graph.json> --out <dir> [options]
+  --record <file>      dependency-graph.json from dependency-graph.sh
+  --out <dir>          directory dependency-graph.md is written into
+  --include-external   draw internal and external package nodes
+  --external-only      draw only external package nodes
+  --cycles-only        draw only internal edges on a reported cycle
+Exit: 0 written, or result unknown written as prose; 1 unreadable record, not schema_version 1,
+or not the one-object-per-line layout (nothing written); 2 usage.
+EOF
 }
 
 die() {
@@ -53,43 +28,43 @@ cycles_only=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --record)
-    [[ $# -ge 2 ]] || die "--record needs a file" 2
-    record="$2"
-    shift 2
-    ;;
-  --record=*)
-    record="${1#--record=}"
-    shift
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a directory" 2
-    outdir="$2"
-    shift 2
-    ;;
-  --out=*)
-    outdir="${1#--out=}"
-    shift
-    ;;
-  --include-external)
-    include_external=1
-    shift
-    ;;
-  --external-only)
-    external_only=1
-    shift
-    ;;
-  --cycles-only)
-    cycles_only=1
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a file" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a directory" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    --include-external)
+      include_external=1
+      shift
+      ;;
+    --external-only)
+      external_only=1
+      shift
+      ;;
+    --cycles-only)
+      cycles_only=1
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -105,23 +80,15 @@ fi
 grep -Eq '"schema_version"[[:space:]]*:[[:space:]]*1[[:space:]]*([,}]|$)' "$record" ||
   die "not a schema_version 1 record: $record" 1
 
-# Readers match objects by line. A valid JSON document in another layout
-# (compacted, or one key per line) would match nothing. Each array is either
-# empty on its key's line, or opens alone on that line and holds one object
-# per line until its closing bracket.
+# shellcheck source=../../../lib/record-layout.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/record-layout.sh"
 read -r -d '' LAYOUT_AWK <<'AWK' || true
 BEGIN {
+  nkeys = split("nodes edges cycles findings", keys, " ")
   shape["nodes"] = "^[[:space:]]*[{]\"id\":"
   shape["edges"] = "^[[:space:]]*[{]\"from\":"
   shape["cycles"] = "^[[:space:]]*[{]\"id\":"
   shape["findings"] = "^[[:space:]]*[{]\"kind\":"
-}
-function open_array(key,   rest) {
-  if (!match($0, "\"" key "\"[[:space:]]*:[[:space:]]*\\[")) return
-  rest = substr($0, RSTART + RLENGTH)
-  if (rest ~ /^[[:space:]]*\]/) { seen[key] = 1; return }
-  if (substr($0, 1, RSTART - 1) ~ /^[[:space:]]*$/ && rest ~ /^[[:space:]]*$/) { open = key; return }
-  problem = "the " key " array does not start on a line of its own"
 }
 open != "" {
   if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
@@ -129,22 +96,17 @@ open != "" {
   next
 }
 {
-  open_array("nodes")
-  if (problem == "" && open == "") open_array("edges")
-  if (problem == "" && open == "") open_array("cycles")
-  if (problem == "" && open == "") open_array("findings")
+  for (i = 1; i <= nkeys && problem == "" && open == ""; i++) open_array(keys[i])
   if (problem != "") exit
 }
 END {
   if (problem == "" && open != "") problem = "the " open " array never closes"
-  if (problem == "" && !("nodes" in seen)) problem = "no nodes array was found"
-  if (problem == "" && !("edges" in seen)) problem = "no edges array was found"
-  if (problem == "" && !("cycles" in seen)) problem = "no cycles array was found"
-  if (problem == "" && !("findings" in seen)) problem = "no findings array was found"
+  for (i = 1; i <= nkeys && problem == ""; i++)
+    if (!(keys[i] in seen)) problem = "no " keys[i] " array was found"
   print problem
 }
 AWK
-layout_problem="$(awk "$LAYOUT_AWK" "$record")"
+layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK$LAYOUT_AWK" "$record")"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout dependency-graph.sh writes ($layout_problem); regenerate it: $record" 1
 
@@ -189,6 +151,9 @@ function parent_dir(path,    slash) {
   if (slash == 0) return "."
   return substr(path, 1, RSTART - 1)
 }
+function node_key(id) {
+  return aggregated ? parent_dir(id) : id
+}
 function edge_on_cycle(from, to,    i, needle) {
   needle = " -> " from " -> " to " -> "
   for (i = 1; i <= cn; i++) if (index(" -> " cycle_id[i] " -> ", needle) > 0) return 1
@@ -208,7 +173,7 @@ function want_vertex(key, label) {
   vorder[vn] = key
   vlabel[key] = label
 }
-function want_draw(src, dst) {
+function want_draw(src, dst,    k) {
   if (src == "" || dst == "" || src == dst) {
     if (src != "" && src == dst) intra++
     return
@@ -219,16 +184,15 @@ function want_draw(src, dst) {
   dn++
   dsrc[dn] = src
   ddst[dn] = dst
-  want_vertex(src, src_label(src))
-  want_vertex(dst, dst_label(dst))
+  want_vertex(src, vertex_label(src))
+  want_vertex(dst, vertex_label(dst))
 }
-function src_label(key) {
-  if (key in pkg_label) return pkg_label[key]
-  return key
+function vertex_label(key) {
+  return (key in pkg_label) ? pkg_label[key] : key
 }
-function dst_label(key) {
-  if (key in pkg_label) return pkg_label[key]
-  return key
+function add_evidence(ev) {
+  gsub(/`/, "'\''", ev)
+  add_line("- `" ev "`")
 }
 function sort_at(arr, n,    i, j, tmp) {
   for (i = 2; i <= n; i++) {
@@ -299,8 +263,10 @@ END {
   external_n = 0
   external_edges = 0
   unresolved_n = 0
-  for (i = 1; i <= nn; i++) if (node_kind[i] == "project") project_n++
-  for (i = 1; i <= nn; i++) if (node_kind[i] == "package") external_n++
+  for (i = 1; i <= nn; i++) {
+    if (node_kind[i] == "project") project_n++
+    else if (node_kind[i] == "package") external_n++
+  }
   for (i = 1; i <= en; i++) {
     if (edge_kind[i] == "project" && edge_status[i] == "resolved") internal_n++
     if (edge_kind[i] == "package" && edge_status[i] == "resolved") external_edges++
@@ -316,21 +282,18 @@ END {
   dn = 0
   if (result == "ok") {
     for (i = 1; i <= en; i++) {
-      if (edge_kind[i] == "project" && edge_status[i] == "resolved" && draw_project) {
+      if (edge_status[i] != "resolved") continue
+      if (edge_kind[i] == "project" && draw_project) {
         if (cycles_only == 1 && !edge_on_cycle(edge_from[i], edge_to[i])) continue
-        src = aggregated ? parent_dir(edge_from[i]) : edge_from[i]
-        dst = aggregated ? parent_dir(edge_to[i]) : edge_to[i]
-        want_draw(src, dst)
-      } else if (edge_kind[i] == "package" && edge_status[i] == "resolved" && draw_package) {
-        src = aggregated ? parent_dir(edge_from[i]) : edge_from[i]
-        dst = edge_to[i]
-        want_draw(src, dst)
+        want_draw(node_key(edge_from[i]), node_key(edge_to[i]))
+      } else if (edge_kind[i] == "package" && draw_package) {
+        want_draw(node_key(edge_from[i]), edge_to[i])
       }
     }
     if (draw_project && cycles_only == 0) {
       for (i = 1; i <= nn; i++) {
         if (node_kind[i] != "project") continue
-        key = aggregated ? parent_dir(node_id[i]) : node_id[i]
+        key = node_key(node_id[i])
         want_vertex(key, key)
       }
     }
@@ -355,8 +318,10 @@ END {
     add_line("")
     if (cn == 0) add_line("None.")
     else for (i = 1; i <= cn; i++) add_line("- `" cycle_id[i] "`")
-    if (truncated) add_line("")
-    if (truncated) add_line("Cycle search stopped early.")
+    if (truncated) {
+      add_line("")
+      add_line("Cycle search stopped early.")
+    }
     add_line("")
     add_line("- Result: ok")
     add_line("- Ecosystem: " ecosystem)
@@ -376,21 +341,14 @@ END {
     add_line("")
     add_line("## Unresolved")
     add_line("")
-    unresolved_lines = 0
+    unresolved_lines = fn + 0
     for (i = 1; i <= en; i++) {
       if (edge_status[i] == "unresolved") {
-        ev = edge_evidence[i]
-        gsub(/`/, "'\''", ev)
-        add_line("- `" ev "`")
+        add_evidence(edge_evidence[i])
         unresolved_lines++
       }
     }
-    for (i = 1; i <= fn; i++) {
-      ev = finding_evidence[i]
-      gsub(/`/, "'\''", ev)
-      add_line("- `" ev "`")
-      unresolved_lines++
-    }
+    for (i = 1; i <= fn; i++) add_evidence(finding_evidence[i])
     if (unresolved_lines == 0) add_line("None.")
     add_line("")
     add_line("## External packages")

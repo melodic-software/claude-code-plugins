@@ -3,6 +3,556 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.0.1] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-path.sh`, `hook-git.sh`, and `hook-file-path.sh` shared modules in `hooks/bash-format.sh` (#20855). No runtime behavior change.
+
+## [5.0.0] - 2026-12-03
+
+### Removed
+
+- **Breaking:** the end-of-turn `Stop` row and its `bash_format_end_of_turn` option are removed. The git pre-commit `lint` entry runs the same ShellCheck lint at commit, so a turn end no longer starts a process for this plugin ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)). A saved `bash_format_end_of_turn` value no longer does anything.
+- The commit-time check runs only once the plugin's git `pre-commit` entry is installed in the repository: run `/bash-format:setup apply install-git-hooks` there to install it.
+
+## [4.0.7] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+- The pre-commit `lint` entry counts the files ShellCheck follows from a script's `source` lines
+  and `# shellcheck source=` directives toward the 2,000-line limit, so a short script that
+  sources a large library is linted with `--extended-analysis=false` at commit and with dataflow
+  analysis in `lint-full`, and lanes are balanced by that count. A script sourcing a 2,867-line
+  hook library no longer takes ShellCheck's dataflow pass over 4,900 lines at commit.
+
+## [4.0.6] - 2026-12-03
+
+### Changed
+
+- Git hooks start fewer processes per check: the binary-content test lists only the changed
+  paths instead of the whole index or pushed tree, a check with no binary file keeps its
+  changed-line list without another awk, and reading a staged file no longer pipes its index
+  entry through tr.
+
+- The `PostToolBatch` row starts bash only when a `Write`, `Edit` or `MultiEdit` call in the batch names a file this plugin handles, through the shared launcher's new `--skip-unless-batch-writes` flag. A batch of only reads, greps and globs now costs the `node` launcher alone, even when it reads such a file. What the hook rewrites, and when, is unchanged.
+
+### Fixed
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads a copy stamped over an older, shorter asset list as `stale`, not `modified`, when at most 8 of the entry's assets are installed, the stamp matches a subset of them, and each asset the stamp leaves out has an mtime no newer than the script copy. A hand edit to the script, `check-lib.sh`, a stamped asset, or a left-out asset with a newer mtime still reads `modified`. `copy` and `config-hook` judge every entry they copy before the first write, so refreshing one entry's shared `check-lib.sh` no longer makes the other entries in the same run read `modified` and get refused.
+
+- The vendored git-hook installer's `config-hook` no longer deletes a file the same run wrote when a retired entry's script name equals a current entry's script or asset name: it deletes a retired copy only while the file still holds that retired copy or its stub.
+- `config-hook` replaces a retired copy with a stub that exits 0, and reports `stubbed`, while a `hook.<plugin>-<entry>.*` git config key outside its own include still runs it, so that hook no longer fails on a missing file; it deletes the stub once no such key remains.
+- A retired check whose carrying entry is installed and wired but edited or out of date is said to run through that entry, naming the copy's state, instead of not running until the entry is installed; a carrier no longer wired into its hook manager is still said not to run it. `plan`'s retired `superseded` decision carries the carrier's state as `carrierState` (`missing` for an unwired carrier).
+- A lefthook job for a retired entry under a quoted hook key (`"pre-commit":`) or a dotted top-level block (`.common:`) is credited to that key instead of the hook above it.
+
+## [4.0.5] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [4.0.4] - 2026-12-02
+
+### Changed
+
+- `/bash-format:setup` `check inspect` and `apply install-git-hooks`: the shared install procedure now lives in `reference/git-hook-decisions.md` beside the decisions table, and the skill names only its own entries and notes.
+
+## [4.0.3] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [4.0.2] - 2026-12-02
+
+### Added
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads an optional `retiredEntries` list (`{ name, event, script, assets?, carriedBy? }`) from `entries.json`. `verify` reports an installed retired entry as superseded drift, naming its stamped copy, its pre-commit.d marker, its lefthook job, its husky line or its git config hook; `copy` deletes the marker and the stamped copy, or replaces the copy with a stub that exits 0 (`stubbed`) while a reported job, line or config hook still runs it, deleting the stub once that wiring is gone; it replaces an edited copy only with `--force` (`refused`). `config-hook` deletes a retired copy in its own directory, keeps an edited one until `--force`, and does so even once the plugin has no config-hook entry left. When `carriedBy` names the current entry on the same event that now runs the retired check, `verify` and `plan` say so, including when that entry is not installed or is declined. A decline of a retired entry does not carry to a current one.
+
+### Changed
+
+- The remote `bash-format-remote-format` and `bash-format-remote-lint` jobs run only when the commit stages a `.sh` or `.bash` file; lefthook skips them otherwise, so a commit without such a file starts none of this plugin's entry scripts.
+
+## [4.0.1] - 2026-12-02
+
+### Fixed
+
+- The git hooks' binary-content test reads blobs in binary mode (`awk -v BINMODE=rw`), so a commit or push of a file with CRLF line endings, such as one marked `-text`, goes through on Git for Windows. Before, that build's gawk dropped the CR before each LF, the byte offsets fell short, and the hook blocked the commit or push.
+
+## [4.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+## [3.3.0] - 2026-11-29
+
+### Added
+
+- `shellcheck_severity` in `docs/conventions/bash-format.yaml` sets the minimum severity the git hooks pass to ShellCheck (`error`, `warning`, `info` or `style`), so a repository whose CI lints at another severity can match it. Any other value is named on stderr and ignored.
+
+### Changed
+
+- The `lint` and `lint-full` git-hook entries run ShellCheck at its default severity (`style` and above) instead of `warning` and above, so an `info` or `style` finding on an added line now blocks, including the optional checks a `.shellcheckrc` enables (such as `check-set-e-suppressed`, SC2310). ShellCheck cannot set severity from an rcfile, so the hard-coded `-S warning` hid findings a CI ShellCheck run at the default severity reports.
+
+## [3.2.11] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [3.2.10] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [3.2.9] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [3.2.8] - 2026-11-28
+
+### Changed
+
+- Updated `/bash-format:setup` remote-job skip guidance to point at lefthook's `lefthook-local` and `skip` docs instead of naming a hardcoded `lefthook-local.yml` file.
+
+## [3.2.7] - 2026-11-28
+
+### Changed
+
+- The shared hook library's physical-path cache answers a lookup in the order its paths were primed from the next slot, and rules out an uncached path with one string match, so a plugins sync read no longer rescans the cache for every catalog entry; results are unchanged.
+
+## [3.2.6] - 2026-11-28
+
+### Changed
+
+- Trimmed `/bash-format:setup` user-invoked frontmatter description (506 -> 143 chars) to a one-line summary without trigger phrasing.
+
+## [3.2.5] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [3.2.4] - 2026-11-27
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: `checks_files` leaves out an exact rename (the same blob and mode under a new path), so a pure move is no longer formatted or linted as a changed file. `checks_files --include-exact-renames` keeps the full list for checks whose verdict depends on a file's name or location: the guardrails content scan and reference verify, and the spelling lint. A rename with an edit or a mode change is still listed and judged on its added lines only; a copy, an add and a modify are listed as before.
+
+## [3.2.3] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [3.2.2] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+- `git-hooks/shfmt-rewrite.sh` is reformatted by the pinned shfmt; no behavior change.
+
+## [3.2.1] - 2026-11-26
+
+### Changed
+
+- The `/bash-format:setup` `ENAMETOOLONG` gotcha points at the plugin loading reference for the plugin cache layout, instead of describing the cache path itself.
+
+## [3.2.0] - 2026-11-25
+
+### Added
+
+- In a repository whose `docs/conventions/source-control.yaml` names a `standards_repository`, the git-hook lint entry uses that repository's lint config from a local checkout (`STANDARDS_DIR`, else `<ghq root>/github.com/<owner>/<repo>`): typos and markdownlint-cli2 take it as the base the repository's own config merges over; ShellCheck and actionlint use it when the repository has no config of its own.
+
+## [3.1.4] - 2026-11-25
+
+### Changed
+
+- The ecosystem-resolution copy (1.1.2) reads the standards index over the org layer's index when the repository names a `standards_repository`.
+
+## [3.1.3] - 2026-11-24
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: `checks_changed_lines` and `checks_added_ranges` take an opt-in `--skip-reindent`, which leaves out an added line equal, leading and trailing whitespace aside, to a line the same file's diff removes (a reindent, or a move within the file). Without it, every added line still counts, so this plugin's checks judge the same lines as before.
+
+## [3.1.2] - 2026-11-24
+
+### Fixed
+
+- `setup` says "already configured" in those words when a repeat `apply` changes nothing.
+
+## [3.1.1] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [3.1.0] - 2026-11-23
+
+### Changed
+
+- `setup`'s `## Next` names `/performance:target` for a hook stage over its time budget in `setup check inspect`.
+
+## [3.0.0] - 2026-11-22
+
+### Added
+
+- `git-hooks/lint-full.sh --base <ref>` lints the scripts over 2,000 lines the branch changes from HEAD's merge-base with `<ref>`, pushed commits included. The pre-PR check and CI run it this way.
+
+### Changed
+
+- Setup names `docs/conventions/ecosystems/<ecosystem>.yaml` as the record it drafts commands for, in place of `.claude/ecosystems/`. The hook library's record note also finds a record at `docs/conventions/ecosystems/`; hooks still never run a record's command. The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+### Removed
+
+- The `lint-full` pre-push git-hook entry. At 11.8 s on a 44-file change it is over the check-placement convention's 3 s push budget, so `/source-control:pull-request` runs `git-hooks/lint-full.sh` in its pre-PR check instead. A lefthook remote stops running it on its next fetch; a local or shared copy an earlier `apply install-git-hooks` installed keeps running until you remove it: delete the `pre-push.d/bash-format.lint-full` marker and the `bash-format/lint-full.sh` copy under `git rev-parse --git-path hooks`, a `bash-format-lint-full` job in `lefthook.yml` or `lefthook-local.yml`, a `.husky/pre-push` line that runs `lint-full.sh`, and `.githooks/bash-format/lint-full.sh` (the README's "Git hook entries" section lists the same).
+
+## [2.3.3] - 2026-11-22
+
+### Fixed
+
+- The pre-push full lint of identical scripts in two directories now lints them once on every run. The probe for sourced files fed the script to ShellCheck through a pipe, so a ShellCheck that exited before reading all of it broke the pipe, the probe counted as failed, and each copy was linted separately.
+
+## [2.3.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [2.3.1] - 2026-11-21
+
+### Fixed
+
+- **A lefthook copy install runs format before lint, even under `parallel: true`.** For a local or shared install through lefthook, `install.mjs plan` now returns this plugin's `format` and `lint` pre-commit entries as one `lefthook-config` decision. Its snippet is one `piped` group job: format runs first, then lint. Before, plan returned two separate jobs. In a lefthook config with `parallel: true`, lint could then run beside format and block the commit once on a finding format would have fixed. The remote config already ships this group shape ([#16911](https://github.com/melodic-software/claude-code-plugins/issues/16911)).
+
+## [2.3.0] - 2026-11-20
+
+### Changed
+
+- The git-hooks remote plan names the git URL of the marketplace the plugin was installed from (its GitHub or git source), so a fork's install fetches the fork; the publisher URL in `entries.json` stays the default when the marketplace has no such source.
+
+## [2.2.5] - 2026-11-19
+
+### Changed
+
+- When the inherited `GIT_CONFIG_COUNT` is not a number, the end-of-turn check still runs no git and passes, and now prints one stderr line saying why.
+
+## [2.2.4] - 2026-11-18
+
+### Security
+
+- The end-of-turn hook runs its git-hook entry (`--worktree`) with `core.fsmonitor=false` and `core.hooksPath=/dev/null` in the child's environment (`hook::git_untrusted_env`, through `GIT_CONFIG_COUNT`), so the entry's git calls no longer start a `core.fsmonitor` command or git hook named in the repository's config.
+
+## [2.2.3] - 2026-11-18
+
+### Security
+
+- The format hook's adapter lookups (`.editorconfig` and `.shellcheckrc` discovery) run git through `rt_git`, which in a hook is `hook::git_untrusted`, so editing a shell file no longer starts a `core.fsmonitor` command or git hook named in that repository's config.
+
+## [2.2.2] - 2026-11-18
+
+### Fixed
+
+- The lefthook remote runs the pre-commit `format` and `lint` jobs in one piped group, `bash-format-remote`, format first, so a consumer whose `lefthook.yml` sets `parallel: true` no longer has a commit blocked by a finding format fixes. A failing job's skip hint names the group and the job inside it. A clone whose `lefthook-local.yml` skips `bash-format-remote-format` or `bash-format-remote-lint` at the top level must move that skip under the group, or every commit fails.
+
+### Security
+
+- `hook-utils.sh`'s repository-root lookups (`hook::in_git_working_tree`, `hook::repo_root_to`) pass the overrides `hook::git_untrusted` uses, so those git calls run with the repository's `core.fsmonitor`, git hooks and pager turned off, as its ignore check already does.
+
+## [2.2.1] - 2026-11-18
+
+### Security
+
+- The shared hook::file_is_gitignored check runs git with core.fsmonitor and core.hooksPath turned off on the command line, through the new hook::git_untrusted helper, so a repository whose config names a command cannot make it run.
+
+## [2.2.0] - 2026-11-18
+
+### Added
+
+- The git-hook entries ship as a lefthook remote (`git-hooks/lefthook-remote.yml`), and
+  `apply install-git-hooks scope=shared` prefers it: one `remotes:` entry naming the
+  marketplace's root `lefthook-remote.yml` runs them from main, with nothing copied.
+- The session-start drift check counts an entry installed through that remote as `ok`.
+- A failing remote job prints the per-clone `lefthook-local.yml` skip for that job.
+- A remote plan naming the root `lefthook-remote.yml` lists the plugins it turns on and reports
+  a missing tool, decline or migration for each of their entries, and `verify` prints a
+  `tool` line for each of their entries whose tool is missing.
+
+## [2.1.0] - 2026-11-17
+
+### Added
+
+- A `lint-full` pre-push entry runs ShellCheck with dataflow analysis on each pushed shell script over 2,000 lines, the scripts the pre-commit `lint` entry now checks without it, and blocks the push on a finding on a line the push adds. A script is read as the pushed tip holds it: in place when the work tree matches, else from a checkout of the tip. Installed hooks report the entry missing until `/bash-format:setup apply install-git-hooks` registers it.
+
+### Changed
+
+- The pre-commit `lint` entry runs ShellCheck in parallel lanes, up to one per CPU and at most 8, with the scripts balanced across lanes by line count. A script over 2,000 lines is linted with `--extended-analysis=false`, the setting the ShellCheck manual recommends for scripts that size, when ShellCheck is 0.10 or later; its dataflow checks (SC2218, SC2319, SC2320, SC2324) run at pre-push in `lint-full` instead. Every other script keeps dataflow analysis at commit. On a 44-file commit that touches 5,000- and 6,000-line scripts, the entry falls from 22.0 s to 3.0 s.
+
+## [2.0.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [2.0.0] - 2026-11-17
+
+### Added
+
+- Carries the shared format and lint runner (`lib/git-hooks/resolve-tool.sh`), which picks the plugin's shipped adapter for a file its tool's own config opts in and runs it with file names as arguments; it never runs an ecosystem record's command. No hook of this plugin uses it yet.
+
+- The git-hook installer reads two new `entries.json` fields. `earlierEntries` (`[{"from": <old entry>, "to": [<entries>]}]`) reports what an install of a split or renamed entry left as superseded drift, and carries a decline of the old entry to every entry it became. `resolved: true` on an entry takes its tools from the entry script's `--resolve` rows, which run nothing, so a missing-tool decision names only an adapter tool the repository's own config opts in to. A top-level `ecosystems` list names the ecosystem records the plugin's setup reports.
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- Carries version 1.1.0 of the ecosystem resolution steps (`reference/ecosystem-resolution.md`): `/toolchain:setup apply <ecosystem>` is the one writer of an ecosystem record's `fix-cmd` and `lint-cmd`, and a format or lint plugin's setup drafts them for it.
+
+- Formatting and linting are separate concerns, each with its own git-hook entry and its own row in `setup check`. The hooks run only the shipped adapters, through the shared runner (`lib/git-hooks/resolve-tool.sh`): shfmt where an `.editorconfig` section names shell files, as before, and ShellCheck on every staged shell file, as before (with the repository's `.shellcheckrc` when it has one). They never run a command from the repository's bash record (`.claude/ecosystems/bash.yaml`); `/toolchain:lint` and `/toolchain:check` run it on request, and `setup check` says when a record exists.
+- `setup check` reports, per concern, the adapter, its tool and whether it is found, read from the entries' `--resolve` rows (with paths, one row per file, naming the config that governs it). `setup apply` drafts `fix-cmd` and `lint-cmd` for `/toolchain:setup apply bash` when the repository wants a tool the plugin ships no adapter for, and never writes the record.
+- The `lint` entry fails closed when ShellCheck exits 1 with no `<path>:<line>` finding, showing its output.
+- The opt-in end-of-turn check runs the `lint` entry and drops only missing-tool lines from what it hands back, so a finding printed beside one still reaches Claude.
+
+### Removed
+
+- The single `shell-check` git-hook entry is retired for `format` (rewrites and re-stages) and `lint` (reports findings on added lines). Installed copies, lefthook jobs and the `checks.bash-format.shell-check.declined` key change; `setup check` reports an installed `shell-check` copy as superseded, `apply install-git-hooks` retires it, and a decline of `shell-check` carries to both new entries.
+- The SessionStart probe no longer reports a missing `shfmt` where no `.editorconfig` shell section is present, since nothing would run it there.
+
+### Fixed
+
+- A staged shell script whose name starts with `-` is formatted as a path instead of being read by shfmt as a flag.
+
+## [1.2.1] - 2026-11-16
+
+### Changed
+
+- The pre-commit check runs ShellCheck once per distinct staged script instead of once per path, and reports each finding under every path that holds the same bytes, so each copy's own added lines still decide what blocks. Copies are linted together only when nothing else ShellCheck reads can differ between them: the same extension and the same nearest `.shellcheckrc`, and, for copies in different directories, a probe that finds no `source` statement (a `SCRIPTDIR` search path resolves those from each script's own directory). A commit that changes 21 identical copies of a 5,174-line script lints that script once.
+
+## [1.2.0] - 2026-11-16
+
+### Added
+
+- `setup check inspect` lists what runs at each git hook stage in the repository, under whichever hook manager it uses (plain hooks, husky, Husky.Net, lefthook, git config hooks, or a hook no manager owns), and times this plugin's own entries that change no files, from installed copies that still match what the plugin ships, on the staged set, a message file or the branch against its upstream. Every other hook, an edited, forged or older copy, and a git config hook the repository disables is listed as not run, with the reason; a script path outside the work tree and the hooks directory is never followed. The installer's new `inspect` action is read-only.
+- The git-hook installer detects Husky.Net (`.husky/task-runner.json`) as husky with `variant: "husky.net"`, so it installs as husky does, and `inspect` lists the Husky.Net tasks a `husky run --group` or `--name` line selects.
+- Setup's `husky-config` decision says how to create a new `.husky/<event>` under Husky.Net: with `#!/bin/sh`, executable and staged at mode 100755, since git runs that file directly there and skips one that is not executable.
+
+## [1.1.14] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+- The shared hook library resolves `HOOK_TELEMETRY_SINK=@session-telemetry`, and `@harness-ops`, to the session-telemetry launcher.
+
+## [1.1.13] - 2026-11-15
+
+### Changed
+
+- The setup skill's text drops capital-letter emphasis; its steps are unchanged.
+
+## [1.1.12] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [1.1.11] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [1.1.10] - 2026-11-14
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: the changed-line ranges no longer read an added line starting `++ b/` as a file header, so findings in the hunks after it stay with their real file.
+
+## [1.1.9] - 2026-11-14
+
+### Fixed
+
+- **The pre-commit check re-stages the scripts shfmt rewrites without putting their paths on git's command line.** With many staged scripts, that list could pass the 32,767-character Windows command-line limit, and the rewritten scripts were then left unstaged. The shared `check-lib.sh` helper `checks_restage` now lists the unstaged changes once and gives `git add` the paths on stdin, which needs git 2.25 or later. A failed git call there now fails the hook instead of passing.
+
+## [1.1.8] - 2026-11-14
+
+### Fixed
+
+- The pre-commit and pre-push checks now test the changed files for binary content with a fixed number of processes instead of three per file. Each check reads the index, or each pushed tip, through one listing and one `git cat-file --batch`, and reads work tree files with no extra process. On Windows, a commit that staged a few hundred files spent minutes starting git once per file. A file still counts as binary only when its first 8,000 bytes hold a NUL byte, whatever its attributes say. Installed hooks report drift until reinstalled.
+
+## [1.1.7] - 2026-11-14
+
+### Fixed
+
+- A merge commit no longer formats or lints the files the merge takes unchanged from another parent: the pre-commit file list skips a path whose staged entry equals a merge head's. Installed hooks report drift until reinstalled. A merge the old hook already formatted keeps those files listed; restore them from the merge head or redo the merge.
+
+## [1.1.6] - 2026-11-14
+
+### Fixed
+
+- The shared hook library's command reader now says, when shfmt rejects text a guard lifted out of the command and named with `HOOK_BPS_SPAN`, which guard refused, that shfmt's `line:col` counts from the start of that text rather than the command, and the text's first 60 characters. Its own second readings (a backtick's unescaped text, a joined here-doc body) name themselves the same way. A refusal of the command itself reads as before.
+
+## [1.1.5] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+### Fixed
+
+- The pre-commit check now passes the staged shell scripts to ShellCheck in batches, each kept under 24,000 characters of paths. Before, one call took every path. Windows caps a command line at 32,767 characters, so there a commit with several hundred shell scripts could not launch ShellCheck and was blocked. Findings from every batch are still reported, and a ShellCheck failure in any batch still blocks.
+
+## [1.1.4] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.6.3] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [1.1.3] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+- Corrected in place: the released entries [0.2.0] now name the JavaScript formatting plugin `javascript-format`, its current name.
+
+## [1.1.2] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.2.0] now name the Python formatting plugin `python-format`, its current name.
+
+## [1.1.1] - 2026-11-12
+
+### Changed
+
+- Corrected in place: the released entries [0.6.9] now name the spell-check plugin `spelling`, its current name.
+
+## [1.1.0] - 2026-11-12
+
+### Added
+
+- A plugin can declare its former names as `earlierNames` in `git-hooks/entries.json`, and the git-hook installer then finds what an install under one of those names left: copies, `<event>.d/` markers, lefthook jobs, config-hook copies and keys, and decline keys. `verify` reports them as `superseded` drift, a decline under the earlier name still counts as declined, and `plan` returns them as a `superseded` decision that `apply install-git-hooks` removes on the user's yes, carrying this clone's resolved decline or opt-in to this plugin's key in its local config. A decline line under the earlier name in a system or global config file is reported with the command to remove it, never edited, since other clones may rely on it.
+
+## [1.0.23] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [1.0.22] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.0.21] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.0.20] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.0.19] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.0.18] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The setup skill's pre-computed context keeps its fallback for a row showing the `disableSkillShellExecution` placeholder and adds a pointer record to the skills docs' "Inject dynamic context" section, where that placeholder text is documented.
+- Eval cases that graded the removed reconfiguration wording now grade the decisions: the native configure route, the option key and value, a pointer at the convention, no uninstall, and the fresh-session recheck.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [1.0.17] - 2026-11-11
+
+### Fixed
+
+- The `setup` skill's git-hook decisions reference no longer restates when husky sets `core.hooksPath`; the `husky-install` row keeps its action: tell the user to run the project's install.
+- `setup check` no longer downgrades a tool the git pre-commit entry needs to INFO while the plugin's toggle is off and that entry is installed: the entry runs at commit outside Claude Code and reads no toggle, so the tool keeps the grade it gets with the toggle on.
+- `setup check` keeps a missing `node` FAIL while the plugin's toggle is off: every hook row launches `node`, and the enabled-gate runs only after it starts.
+
+## [1.0.16] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.15] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.14] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.13] - 2026-11-11
+
+### Changed
+
+- The `setup` skill's `apply install-git-hooks` step now lists every result the installer's `copy` prints (`installed`, `refreshed`, `unchanged`, `refused`, `blocked`, `unsafe-path`, `stage-failed`) and what each means.
+
+No behavior change.
+
+## [1.0.12] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.11] - 2026-11-09
+
+### Changed
+
+- Shared `check-lib.sh` synced where this plugin carries it ([#14868](https://github.com/melodic-software/claude-code-plugins/pull/14868)); no other change to this plugin.
+
+## [1.0.10] - 2026-11-09
+
+### Changed
+
+- Simplified the vendored git-hook check library and installer. They behave the same, but a git-hook copy you already installed shows as stale until setup refreshes it, because the copy's stamp covers the library's text.
+
+- Simplified the internals of the hook launcher; its behavior is unchanged.
+
+## [1.0.9] - 2026-11-09
+
+### Changed
+
+- **Shared `hook-utils.sh` synced; no change to this plugin's hooks.** The builtin JSON field readers share one key-depth check, and three helpers drop redundant steps.
+
+## [1.0.8] - 2026-11-09
+
+### Changed
+
+- Shared `hook-utils.sh` synced where this plugin carries it (#14227): `HOOK_TELEMETRY_SINK=@harness-ops` sends this plugin's hook telemetry to the harness-ops reference sink, and any other value starting with `@` is reserved and skipped. No other change to this plugin.
+
 ## [1.0.7] - 2026-11-06
 
 ### Changed
@@ -1385,7 +1935,7 @@ All notable changes to the `bash-format` plugin are documented here. Format foll
   session whose project directory is the user's home admitted everything under the OS temp root,
   including Claude Code's own per-session scratchpad, which lives there. Hooks that lint, rewrite, or
   autocorrect then ran on throwaway files that are not project content and carry no project config to
-  opt out with; the reported case was `typos-format` autocorrecting a shell variable in a scratch
+  opt out with; the reported case was `spelling` autocorrecting a shell variable in a scratch
   script and silently breaking it. The guard now rejects a file inside the OS temp tree when the
   project root is outside it. The exemption is deliberate and required. When the project root
   itself lives under temp, its files are still accepted. That covers a `mktemp -d` fixture
@@ -1480,7 +2030,7 @@ All notable changes to the `bash-format` plugin are documented here. Format foll
   silently uninstalled a separate user-scope record while the effective project/local install kept
   loading, and the reinstall landed at a scope that does not load. Both commands now carry
   `-s <scope>`, sourced from what `claude plugin list` reports for this plugin, the same fix
-  already applied to `session-flow` and `rate-limit-guard` in #1393.
+  already applied to `session-flow` and `rate-limits` in #1393.
 
 ## [0.6.2]
 
@@ -1601,7 +2151,7 @@ All notable changes to the `bash-format` plugin are documented here. Format foll
 ### Changed
 
 - **Breaking:** renamed the plugin `bash-lint` → `bash-format`, aligning with the hook-plugin
-  `<tool>-format` verb family (`biome-format`, `ruff-format`, `powershell-format`). The hook
+  `<tool>-format` verb family (`javascript-format`, `python-format`, `powershell-format`). The hook
   mutates files via shfmt, which "lint" undersold. This is a hard break with no marketplace
   `renames` entry: uninstall `bash-lint` and run `/plugin install bash-format@<marketplace>`.
   Renamed with it: the hook script (`hooks/bash-format.sh`), the telemetry `hook` value

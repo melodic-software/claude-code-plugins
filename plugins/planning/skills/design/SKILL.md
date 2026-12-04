@@ -1,5 +1,5 @@
 ---
-description: "Resolve design decisions (types, contracts, package topology, module boundaries) in discussion rounds before /planning:plan, as design artifacts. Use when: 'design this', 'type modeling', 'figure out the abstractions', 'model this domain', 'what should the types look like', 'how should I structure this', 'where do the module boundaries go', or entering /planning:plan without exploring the design space. Skip when scanning existing code for module friction: /architecture:improve does that, and /planning:design resolves decisions before /planning:plan. Handoff gate: /planning:design-handoff."
+description: "Resolve design decisions (types, contracts, package topology, module boundaries) in rounds before /planning:plan as design artifacts. Use: 'design this', 'type modeling', 'figure out the abstractions', 'model this domain', 'what should the types look like', 'how should I structure this', 'where do the module boundaries go', design space. Not for friction: /architecture:improve; gate: /planning:design-handoff."
 argument-hint: "[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]"
 user-invocable: true
 disable-model-invocation: false
@@ -8,20 +8,10 @@ metadata:
   summary: Resolve types, contracts, and module boundaries before planning
 ---
 
-**Arguments.** `[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]`.
-e.g., /planning:design library, /planning:design module, /planning:design status, /planning:design discuss,
+# Design
+
+**Arguments.** `[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]`. e.g., /planning:design library, /planning:design module, /planning:design status, /planning:design discuss,
 /planning:design handoff
-
-## Repository context. Gather first
-
-Collect these with **individual** Bash calls, one command per call, never combined:
-
-- Current branch, `git branch --show-current`
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-body Bash calls, not pre-compute lines. How the harness runs a skill's injected commands:
-[How injected commands run](https://code.claude.com/docs/en/skills#how-injected-commands-run), as
-of 2026-11-03; recheck when that section changes how injected commands run.
 
 ## Variables
 
@@ -29,9 +19,8 @@ Arguments: `$ARGUMENTS`
 
 ## Purpose
 
-Design answers WHAT before `/planning:plan` answers HOW: types, boundaries and package topology the
-user has validated through discussion. Exploration maps existing code, research gathers external
-facts, this skill turns both into a design. When the PROBLEM is still rough and no approach is
+Design answers what before `/planning:plan` answers how: types, boundaries and package topology the user has validated through discussion. Exploration maps existing code, research gathers external
+facts, this skill turns both into a design. When the problem is still rough and no approach is
 chosen, diverge first via `/planning:brainstorm` (cheapest→most-ambitious candidates, user
 reacts), then design the direction that resonated.
 
@@ -111,7 +100,7 @@ there. Placement:
 `/planning:design-handoff` writes the durable content (module layout, contracts, variation
 verdicts, conventions followed) into PLAN.md's `## Design`, the copy that reaches the plan, the
 implementer's brief, and the pull request body or linked issue where PLAN.md is published. Derive
-`<topic-slug>` from the task or branch name (kebab-case, ≤40 chars; shared with `/planning:interview` and `/planning:plan`). Skip
+`<topic-slug>` from the task or branch name (`git branch --show-current`; the task alone when that fails), kebab-case, ≤40 chars, shared with `/planning:interview` and `/planning:plan`. Skip
 artifact creation for read-only actions (`status`).
 
 ### Phase 1: Problem Space Decomposition
@@ -121,6 +110,7 @@ in the user's words)` and `Chosen direction` lines of `<memory_dir>/<topic-slug>
 `## Handoff` block when it exists; with neither, establish it:
 [`${CLAUDE_PLUGIN_ROOT}/context/problem-framing.md`](../../context/problem-framing.md). Its
 `time_units` user layer is `${user_config.time_units}` (unexpanded means unset).
+Then read the consumer's standards whose `Applies when` matches the design's concerns, resolved through the "Resolution ladder" section of [`${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md`](../../reference/standards-contract.md), and list each one applied under conventions followed. Read guidance through the binding's "Guidance layer (every rung)" paragraph: advice below every standard.
 
 Scan the whole problem space broadly before diving into any single capability. For each capability
 or concern:
@@ -157,10 +147,9 @@ boundary other modules will build on):
    `design-threads.md`.
 
 When the thread is about how a screen or interaction looks or feels, invoke
-`/prototype:explore-directions` via the Skill tool when it is among the available skills. When the
+`/prototype:explore-directions` (if enabled) via the Skill tool. When the
 candidates differ in logic or state (the rules, a state machine, a data model, an API surface) and
-a run can settle the fork, invoke `/prototype:pressure-test observe` via the Skill tool when it is
-among the available skills, because running each candidate on the same inputs shows which one
+a run can settle the fork, invoke `/prototype:pressure-test observe` (if enabled) via the Skill tool, because running each candidate on the same inputs shows which one
 holds where arguing them only predicts it. The test: name the event sequence or record that the
 criteria turn on; when nobody can yet say with confidence how each candidate handles it, a run
 settles the fork (pstack's `exhaust-the-design-space` principle). Confirm the scope of the
@@ -181,10 +170,14 @@ Open these threads when their trigger holds:
 - **Test-seam posture**: any feature with a testable surface. Sketch where its tests will attach;
   reuse an existing seam before adding one, put any new seam as high in the stack as it can go, and
   aim for the fewest seams that cover the surface. The change→test-type mapping lives in
-  `/testing:plan`'s classification table; cite it when the `testing` plugin is enabled, otherwise
+  the classification table of `/testing:plan` (if enabled); cite it, or without that plugin
   apply standard test-design judgment. The sketch is input, not the decision: `/planning:plan`'s
   Test strategy names the test boundaries from it and its Step 5 approval settles them; a seam the
   design needs as a contract still goes in Contracts.
+
+Round one names each of these threads whose trigger holds; test-seam's holds for any feature
+with a testable surface. One waiting on an unresolved thread is named with it and asked once that
+thread resolves.
 
 **Variation-point pass.** Always for `integration`, `module`, and `system`; for `library` and
 `data`, when the design touches an external system or a domain category. List every variation
@@ -197,7 +190,16 @@ autonomy rule, and sources:
 [`${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md`](${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md).
 A variation-intent answer from `/planning:interview` is settled, never re-asked.
 
+**Collaborative canvas mode.** When a thread's question is structural (module boundaries,
+topology, a data shape, a flow) and the person is present, offer once to work it out on a live
+canvas through `/visualization:visualize` (if enabled) in collaborative canvas mode. Offer it on no
+other question. When the canvas closes, ask for the fenced form: the written design artifact stays the record.
+
 Produce: `design-threads.md`
+
+### System-scope steps
+
+`system` scope only: read [reference/system-scope.md](reference/system-scope.md) "System-scope steps".
 
 ### Phase 3: Type Modeling
 
@@ -214,12 +216,6 @@ and each type's shape is set by the operations its busiest paths run on it. Two 
 
 Apply [`reference/type-discipline.md`](reference/type-discipline.md): Phase 3 meets each of its
 situations while it fills `type-inventory.md`, so find the row that matches and make its decision.
-Idioms for one language sit in that language's own file under `reference/type-discipline/`; open
-one only after detecting the language:
-
-| Language | File | Loaded when |
-|---|---|---|
-| TypeScript | [`reference/type-discipline/typescript.md`](reference/type-discipline/typescript.md) | the repository has a `tsconfig.json`, or the change touches `.ts`, `.tsx`, `.mts` or `.cts` files |
 
 The inventory covers:
 
@@ -229,7 +225,7 @@ The inventory covers:
   naming, collisions with common library types, namespaces) before naming
 - Follow the project's codified design principles (e.g. Law of Demeter, dependency direction,
   disambiguating overloaded terms) where declared; otherwise low-coupling/high-cohesion defaults
-- Invoke `/domain-driven-design:curate-language` via the Skill tool (if that plugin is enabled)
+- Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool
   the moment a domain term resolves, so the glossary owner applies the consumer's format,
   placement, and context routing; without it, record the resolved term and rejected synonyms in
   the design artifacts
@@ -260,6 +256,14 @@ naming during modeling does not replace it.
 - Adapter surfaces (infrastructure boundary)
 - Dependency direction enforcement per the project's declared layer rules
 
+When the work adds, splits, merges or moves a module or its interface, invoke
+`/architecture:principles` (if enabled) via the Skill tool before writing the topology, and name
+modules, interfaces, seams and adapters in its terms. For modules that already exist, name
+`/architecture:improve` (if enabled) as the step that finds which ones to reshape; this skill scans
+no code. When the architecture plugin is not enabled, say once that it would supply the
+module-design vocabulary and the friction scan, and proceed from
+[`design-principles.md`](${CLAUDE_PLUGIN_ROOT}/reference/design-principles.md).
+
 Produce: `library-topology.md` (library scope) or equivalent per scope.
 
 When the dependency graph reads more clearly visually, optionally also emit a self-contained HTML
@@ -268,8 +272,9 @@ Rules:
 [`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md).
 Resolve `medium` first per
 [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md)
-"Other optional views", with this plugin's `medium` option `${user_config.medium}`, and follow its
-result, which names the report line to print.
+"Other optional views", with this plugin's `medium` option `${user_config.medium}`, or `""` when that
+reads empty or unsubstituted (never put a `${user_config.*}` string in a shell command), and follow
+its result, which names the report line to print.
 
 ### Phase 5: Discussion Rounds
 
@@ -283,8 +288,16 @@ Each round:
    documents): public contracts, data shapes, and user-facing surfaces lead; settled-looking
    mechanical threads sit at the bottom. Order only; thread dependencies still govern what can
    resolve when.
-4. When discussion surfaces project-wide principles, suggest codifying them in the project's own
-   rules.
+4. For each project-wide principle discussion surfaces, when `/corrections:codify` (if enabled) is among the
+   available skills, hand it the choice of mechanism; it picks the strongest rung of the
+   enforcement ladder that can decide the rule and proves the check. Call it as
+   `/corrections:codify "<the principle>"` (if enabled). When the `corrections` plugin is not
+   enabled, propose the strongest mechanism that can
+   decide the rule: a change that makes the mistake impossible first, then a check that blocks it,
+   then a test, and an instruction only when nothing a machine runs can decide it. Say that
+   the `corrections` plugin was not available, so the proposal is unproven. When codify stops with no
+   proposal, as it does below its recurrence threshold, propose the same way and say that it
+   stopped.
 
 Continue until no new gaps surface, then run the `handoff` action.
 
@@ -293,6 +306,9 @@ Continue until no new gaps surface, then run the `handoff` action.
 Skip on early-exit, `status`, or trivial single-file work. Otherwise call each significant decision
 a one-way or two-way door, prompt an ADR for each one-way door, and scale investment by subdomain
 and quality bar: [`reference/reversibility.md`](reference/reversibility.md).
+
+The round that first calls a decision a one-way door recommends, in that question, an ADR once
+the thread resolves: `/architecture:adr` (if enabled), otherwise one the person writes.
 
 ## Terminology pass (`terminology` action)
 
@@ -304,7 +320,7 @@ Over the full type inventory, once type modeling stabilizes:
 3. Check overloaded-term disambiguation and domain accuracy against the project's domain
    vocabulary
 4. Record decisions in a terminology table inside `type-inventory.md`
-5. Invoke `/domain-driven-design:curate-language` via the Skill tool (if enabled) to sync resolved
+5. Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool to sync resolved
    terms and rejected synonyms into the project's glossary; the table above is the standalone
    fallback
 
@@ -319,7 +335,8 @@ On PASS, offer an interactive design view of PLAN.md's `## Design` (its sections
 the reader questions, a copy-out of the reply, sent to this session when connected). PLAN.md stays the
 record. Build it only with `${CLAUDE_PLUGIN_ROOT}/scripts/build-view.mjs` from that record, never
 hand-written; it runs the shared medium resolver and publish gate with this plugin's `medium` option
-`${user_config.medium}`, and you print the report line it prints. Procedure:
+`${user_config.medium}`, or `""` when that reads empty or unsubstituted (never put a
+`${user_config.*}` string in a shell command), and you print the report line it prints. Procedure:
 [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
 
 **Stub files (`scaffold_stubs`)**. Before invoking the gate, resolve `scaffold_stubs`, lowest layer
@@ -336,10 +353,9 @@ value, and that layer is dropped, so a valid higher layer still wins and otherwi
 With `true`, add a `## Stub scaffold` section to `design-threads.md` (or to `design-resolution.md`
 on an early exit) listing every new file the design introduces, each with the signatures it will
 declare (types, function and method signatures, exported constants), from the resolved type
-inventory and contracts. Each stub body is the language's ordinary not-implemented form (for
-example `raise NotImplementedError` in Python or `todo!()` in Rust), with no per-language reference
-file. After the gate passes, the handoff output names those files and signatures so
-`/planning:plan` can place the stub phase. With `false`, write no such section and name no stubs.
+inventory and contracts. Each stub body is the language's ordinary not-implemented form, with no
+per-language reference file. After the gate passes, the handoff output names those files and
+signatures so `/planning:plan` can place the stub phase. With `false`, write no such section and name no stubs.
 
 ## Scope-specific artifacts
 
@@ -349,50 +365,13 @@ file. After the gate passes, the handoff output names those files and signatures
 | `module` | domain-model.md, module-boundary.md, contracts.md, design-threads.md | none | none (no typed artifact, so no scope label) |
 | `data` | entity-relationships.md, schema-decisions.md, design-threads.md | `entity-relationships.md` | mermaid `erDiagram` by default; DBML when `diagram_dialect.data` resolves to `dbml` |
 | `integration` | contract-spec.md, sequence-flows.md, design-threads.md | `sequence-flows.md`, `contract-spec.md` | mermaid `sequenceDiagram` for the flows; an OpenAPI 3.1 sketch for the contract spec |
-| `system` | component-map.md, communication-patterns.md, design-threads.md | `component-map.md`, and only when `diagram_dialect.system` names a dialect | a C4 container view in LikeC4 or C4-PlantUML, never Mermaid's [C4 diagrams](https://mermaid.js.org/syntax/c4.html#c4-diagrams) (as of 2026-11-03; recheck when that page changes which C4 features it supports) |
+| `system` | component-map.md, communication-patterns.md, design-threads.md | `component-map.md`, and only when `diagram_dialect.system` names a dialect | a C4 container view in LikeC4 or C4-PlantUML, never Mermaid's [C4 diagrams](https://mermaid.js.org/syntax/c4.html#c4-diagrams) |
 
 `design-threads.md` is common across all scopes.
 
 ### Typed artifacts: dialect and scope label
 
-Typing adds a declared dialect and a scope label to artifacts this skill already emits; no new
-file. Everything the **Typed artifact** column does not name (`schema-decisions.md`,
-`communication-patterns.md`, every `library` and `module` artifact) stays prose with no dialect and
-no scope label. `component-map.md` is likewise untyped prose with no scope label whenever
-`diagram_dialect.system` is unset, so a downstream lookup finds nothing rather than an unlabeled
-diagram.
-
-**The scope label.** Every typed artifact opens with frontmatter naming the producing scope and the
-dialect of its fenced block:
-
-```markdown
----
-scope: data
-dialect: mermaid
----
-```
-
-`scope` is one of `data`, `integration`, `system`. `dialect` is one of `mermaid`, `dbml`,
-`openapi-3.1`, `likec4`, `c4-plantuml`. `/work-items:decompose` (when the `work-items` plugin is
-enabled) reads the label to inline the artifact under a provenance note naming scope and dialect;
-without that plugin the label is inert. The body is one fenced block in the declared dialect,
-followed by the artifact's prose. Tag the fence with the renderer name: `mermaid`, `dbml`, `yaml`
-for the OpenAPI 3.1 sketch, `likec4`, `plantuml`. An `integration` session labels two artifacts,
-one per typed file.
-
-**Resolving the dialect.** `diagram_dialect` is a team-shared convention key split by artifact kind
-(`diagram_dialect.data`, `diagram_dialect.system`). Resolve it per session, before writing a typed
-artifact, through
-[`${CLAUDE_PLUGIN_ROOT}/context/authoring-formats.md`](../../context/authoring-formats.md)
-"Resolution ladder", where `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset). This skill takes no dialect argument, so the argument layer is always empty.
-`diagram_dialect.data` defaults to `mermaid`, and every degrade writes the data artifact in
-`mermaid`. `diagram_dialect.system` has NO default: unset or degraded, emit no C4 container view
-and behave exactly as with no convention doc at all, reporting its provenance as
-`unset (no C4 view emitted)`.
-
-**Diagram craft.** For mermaid layout, readability, and syntax idiom, invoke
-`/visualization:visualize` via the Skill tool (if the `visualization` plugin is enabled). Without
-it, emit the plainest correct form of the dialect. The typed artifact is produced either way.
+For a scope whose row names a typed artifact, read [`${CLAUDE_SKILL_DIR}/reference/typed-artifacts.md`](reference/typed-artifacts.md). Its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}` and its `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset).
 
 ## Key behaviors
 
@@ -401,12 +380,10 @@ it, emit the plainest correct form of the dialect. The typed artifact is produce
   for the round after it resolves. Render a round via `AskUserQuestion` only when the plugin's
   `use_ask_user_question` user config (`${user_config.use_ask_user_question}`; unexpanded or empty means off) is on and the round
   is independent questions that fit one `AskUserQuestion` call (the per-call question limit:
-  <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>,
-  as of 2026-10-11; recheck when that section changes the per-call question limit). Inline prose
-  otherwise
+  <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>). Inline prose otherwise
 - **Grounding steps.** Ground a consequential recommendation in the affected code plus its
   consumers and in external research that reads official docs first, routed to
-  `/discovery:explore` and `/discovery:research` if enabled. A recommendation that changes is
+  `/discovery:explore` (if enabled) and `/discovery:research` (if enabled). A recommendation that changes is
   restated as old → new → why. Contract:
   [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md)
 - **Self-answer before asking.** Each candidate question first passes
@@ -414,8 +391,15 @@ it, emit the plainest correct form of the dialect. The typed artifact is produce
   is stated with its basis and source tag, not asked
 - **Track resolution status.** Every question and thread is resolved / directional / deferred.
   Deferred items carry a research tag naming the external investigation needed
-- **Codify rules when discovered.** When discussion surfaces a project-wide principle, suggest
-  codifying it immediately in the project's own rules files
+- **Codify rules when discovered.** When discussion surfaces a project-wide principle, route it
+  immediately: hand `/corrections:codify` (if enabled) the choice of
+  mechanism; it picks the strongest rung of the enforcement ladder that can decide the rule and
+  proves the check. Call it as `/corrections:codify "<the principle>"` (if enabled). When the `corrections` plugin is not enabled, propose the
+  strongest mechanism that can decide the rule: a change that makes the mistake impossible first,
+  then a check that blocks it, then a test, and an instruction only when nothing a machine runs
+  can decide it. Say that the `corrections` plugin is not enabled, so the proposal is unproven.
+  When codify stops with no proposal, as it does below its recurrence threshold, propose the same
+  way and say that it stopped
 - **Incremental artifacts.** Build artifacts as discussion progresses and update them as decisions
   evolve. Re-read multi-turn shared artifacts (`design-threads.md` and peers) from disk before
   every write, since another turn or agent may have changed them, and prefer appending or refining
@@ -433,20 +417,18 @@ it, emit the plainest correct form of the dialect. The typed artifact is produce
   variation-point pass. Skip on early-exit, `status`, or trivial single-file work. Apply
   [`reference/design-defaults.md`](reference/design-defaults.md) first (quality bar, consumer
   standards, the Brief's quality requirements, generalize-now-or-wait, per-tenant configurability
-  as vendor guidance), then recommend from SRP, OCP, LSP, ISP, DIP, composition over inheritance,
-  reuse and DRY of knowledge, coupling and cohesion, information hiding, deep modules and YAGNI per
-  [`design-principles.md`](${CLAUDE_PLUGIN_ROOT}/reference/design-principles.md).
+  as vendor guidance), then recommend from every principle
+  [`design-principles.md`](${CLAUDE_PLUGIN_ROOT}/reference/design-principles.md) lists.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Implementation planning**: `/planning:plan` (phases, sanity checks, file-level work items)
 - **Code writing**: the implementation stage
 - **External research**: the research capability; this skill synthesizes its results
 - **Diagram craft**: this skill selects the dialect; layout and idiom route to
-  `/visualization:visualize` if enabled, else the plainest correct form is emitted
+  `/visualization:visualize` (if enabled), else the plainest correct form is emitted
 - **UI/UX design**: user research, flows and information architecture are
-  `/user-experience:shape` (if enabled); look and response are `/user-interface:design` (if
-  enabled)
+  `/user-experience:shape` (if enabled); look and response are `/user-interface:design` (if enabled)
 - **Domain event workshops**: an EventStorming-style capability; this skill may suggest it within
   module design
 - **Product intent**: `/planning:prd` (problem, users, success metrics)
@@ -454,20 +436,29 @@ it, emit the plainest correct form of the dialect. The typed artifact is produce
 
 ## Next
 
-- Design finished, to gate and write into PLAN.md's `## Design`, which /planning:plan reads: /planning:design-handoff.
+- Design finished: /planning:design-handoff, which gates it and writes PLAN.md's `## Design` for the plan.
 - The contract is a UI component's props API (parts, variants, controlled state): /user-interface:design.
+
+## Related
+
+- Scanning existing code for module friction: /architecture:improve.
+- Recording a one-way-door decision: /architecture:adr.
+- Exploring UI layout variants for a thread: /prototype:explore-directions.
+- Testing competing logic variants: /prototype:pressure-test.
 
 ## Relationship to other skills
 
 | Skill | Relationship |
 |-------|-------------|
 | `/planning:interview` | **Before.** Locks the brief (scope + constraints); design explores the solution space within them |
-| `/domain-driven-design:curate-language` | **During.** Owns project-glossary updates when design resolves domain language; not type or boundary design |
+| `/domain-driven-design:ubiquitous-language curate` (if enabled) | **During.** Owns project-glossary updates when design resolves domain language; not type or boundary design |
 | `/visualization:visualize` (if enabled) | **During.** Owns visual-form choice and mermaid craft for a typed artifact's fenced block |
 | `/naming:name-it-better` (if enabled) | **During.** Proposes candidates for a name the design leaves undecided; the human picks, and the pick is recorded in the terminology table |
-| `/architecture:record-decision` (if enabled) | **During.** Records the ADR for a one-way door when its thread resolves ([`reference/reversibility.md`](reference/reversibility.md)) |
+| `/architecture:principles` (if enabled) | **During.** Supplies the module-design terms the topology uses when the work changes module structure (Phase 4) |
+| `/architecture:improve` (if enabled) | **Before.** Finds which existing modules to reshape; design decides the new shape |
+| `/architecture:adr` (if enabled) | **During.** Records the ADR for a one-way door when its thread resolves ([`reference/reversibility.md`](reference/reversibility.md)) |
 | `/work-items:decompose` (if enabled) | **After.** Reads a typed artifact's `scope` and `dialect` label to inline it into the spec container with a provenance note, and quotes each slice's part of PLAN.md's `## Design` into that slice's body |
-| `/discovery:explore` (if enabled) | **Before.** Maps existing code; design creates what SHOULD exist |
+| `/discovery:explore` (if enabled) | **Before.** Maps existing code; design creates what should exist |
 | `/discovery:research` (if enabled) | **Before + parallel.** Gathers external facts; deferred research items can run in parallel |
 | `/planning:design-handoff` | **The gate.** Owns the design→plan gate criteria and the plan-ready summary |
 | `/planning:plan` | **After the handoff gate.** Produces HOW; when design artifacts exist it consumes them instead of re-deriving design |

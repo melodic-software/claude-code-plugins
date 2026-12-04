@@ -78,4 +78,3 @@ Closes #20"
 
 mkdir -p .claude-lane
 git diff main...HEAD >.claude-lane/pr.diff
-

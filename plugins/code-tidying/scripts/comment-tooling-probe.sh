@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# comment-tooling-probe.sh — report which comment-analysis layer this machine can run.
-#
-# Probes the environment rather than reading a config file: ecosystem configs are
-# mostly absent and their install hints name lint tools, not analysis tools.
-#
-# Usage: comment-tooling-probe.sh [--json]
-#
-# Output: one row per layer — name, status, and the capability its absence costs.
-# Always exits 0: a missing layer is a downgrade, never a failure.
 set -u
 
 JSON=0
@@ -16,7 +7,6 @@ JSON=0
 have() { command -v "$1" >/dev/null 2>&1; }
 pyhas() { python3 -c "import $1" >/dev/null 2>&1; }
 
-# Layer, probe result, and what is lost without it.
 rows=""
 add_row() { rows="${rows}${1}\t${2}\t${3}\t${4}\n"; }
 
@@ -55,8 +45,6 @@ else
   add_row commented-out ruff absent "Precise commented-out-code detection in Python (ERA001). Falls back to model judgment."
 fi
 
-# Probe `ast-grep`, NEVER `sg`: shadow-utils ships /usr/bin/sg (newgrp) and ast-grep's
-# deprecated `sg` shim collides with it, so PATH order would answer silently and wrongly.
 if have ast-grep; then
   add_row rules ast-grep present "-"
 else

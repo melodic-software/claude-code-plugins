@@ -1,0 +1,15 @@
+{
+  "schema_version": "candidate-handoff/v1",
+  "producer": { "plugin": "example-audit", "skill": "audit" },
+  "repo": "/work/example",
+  "status": "gap",
+  "elapsed_ms": 9,
+  "candidates": [],
+  "gaps": [
+    {
+      "code": "tool-missing",
+      "surface": "duplication scanner",
+      "detail": "the scanner is not on PATH, so no duplication candidates were read"
+    }
+  ]
+}

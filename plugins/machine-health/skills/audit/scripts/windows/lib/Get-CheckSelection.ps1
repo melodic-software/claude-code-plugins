@@ -37,8 +37,6 @@ function Get-CheckSelection {
         [datetime] $Now
     )
 
-    # Just under 28 so weekly-run jitter still fires a monthly check on the 4th
-    # weekly run (~28d) rather than slipping to the 5th.
     $monthlyMinIntervalDays = 27
 
     $nowOffset = [DateTimeOffset]$Now
@@ -54,13 +52,9 @@ function Get-CheckSelection {
         }
 
         $lastRun = Get-CheckLastRun -CheckId $c.id -HistoryTail $HistoryTail
-        if ([string]::IsNullOrWhiteSpace($lastRun)) {
-            $due.Add($c)
-            continue
-        }
-
         $lastRunOffset = [DateTimeOffset]::MinValue
-        if (-not [DateTimeOffset]::TryParse($lastRun, [ref]$lastRunOffset)) {
+        if ([string]::IsNullOrWhiteSpace($lastRun) -or
+            -not [DateTimeOffset]::TryParse($lastRun, [ref]$lastRunOffset)) {
             $due.Add($c)
             continue
         }

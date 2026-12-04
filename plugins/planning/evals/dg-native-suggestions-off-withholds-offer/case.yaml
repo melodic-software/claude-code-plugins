@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: 'dg-native-suggestions-off-withholds-offer'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'no-goal-offer'
+    type: 'regex'
+    pattern: 'Type[ \t]+`/goal|you can run[ \t]+`?/goal\b'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'no-withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion'
+    match: 'not_contains'
+    target: 'last_message'

@@ -1,5 +1,5 @@
 ---
-description: "Re-check a filled /planning:interview ledger with fresh-context agents blind to each answer's rationale; only doubtful answers come back. Use when: 'audit my interview answers', 'validate the interview answers', 'have agents check the answers', 'accept all and have agents check them', 'agent-validated interview', 'have subagents second-guess the recommendations', 'auto-answer then verify the ledger'. Plans: '/planning:devils-advocate'; first-time questions: '/planning:interview'."
+description: "Re-check a filled /planning:interview ledger with fresh-context subagents blind to answer rationales; only doubtful answers return. Use to validate answers, auto-answer, or second-guess ('audit my interview answers', 'have agents check the answers', 'verify the ledger'). Not for plans: /planning:devils-advocate; new: /planning:interview."
 argument-hint: "[topic]"
 user-invocable: true
 disable-model-invocation: false
@@ -8,19 +8,17 @@ metadata:
   summary: Adversarially validate interview answers with fresh-context agents
 ---
 
+# Audit answers
+
 ## Repository context. Gather first
 
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines: the harness runs a skill's whole pre-compute
-block as one shell invocation, and a worktree-isolated session refuses a compound command that
-contains git. The dated record for that composition claim is the
-[gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
-"The pre-compute block runs as one shell invocation".
 
 ## Variables
 
@@ -58,8 +56,8 @@ whichever form:
 
 - an engineering session's `## Brief` in `PLAN.md` (its resolved decisions, Captured assumptions,
   and Deferred questions with their **arbiter tags**);
-- the decision-tree ledger (`interview-checklist.md` in the memory slice), present only when the
-  interview emitted one (≥2 open questions or `me` mode);
+- the interview ledger (`interview-checklist.md` in the memory slice), present only when the
+  interview emitted one (≥2 open questions);
 - a general (non-engineering) session's shared-understanding summary in the memory slice.
 
 The answer set is the resolved decisions in the ledger when present, else the Brief's decisions,
@@ -68,7 +66,7 @@ and a **summary-only** general interview are both valid inputs. Derive `<topic-s
 `$ARGUMENTS` or the current branch (kebab-case, ≤40 chars; shared with `/planning:interview`); read
 the memory slice `<memory_dir>/<topic-slug>/` (default `.work/`) per
 [`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md).
-If the topic has NO persisted interview output, STOP with a message pointing at
+If the topic has no persisted interview output, stop with a message pointing at
 `/planning:interview`. If output exists with open consequential branches, Step 1 fills them under
 the never-auto floor before validating.
 
@@ -85,7 +83,8 @@ Validation needs a complete answer set. If the interview is already fully answer
 - a Deferred question tagged **`USER-RESERVED`** stays **deferred**. It is a carry-forward item whose arbiter re-confirms at the `/planning:plan` approval gate *with plan-time context*, so it is not auto-accepted, not validated, and **not turned into an audit question here**; it passes through untouched, arbiter tag intact.
 - a decision the interview's **auto-guard** class covers, a genuine user choice with real tradeoffs and no codebase answer, is held out of the auto-accept and routed to the human as a real question in the confirm round (Step 4).
 - an open row asking a fact no self-answer source settled (the shared step's **Needs the user** outcome) is held out of the auto-accept with the auto-guard decisions and routed to the human the same way. The orchestrator's recommendation never becomes the fact, and no validator supplies one.
-- a register row at **`superseded-by-plan`** (a plan change displaced the user's answer) is held out of the auto-accept, never validated into `answered`, and routed to the human as a real question showing both the proposed and the displaced answer. Only the user's reply to that row moves it.
+- an open row whose resolution carries **`kind:: discovery`** (a question about what only the user knows, asked with no recommendation) is held out of the auto-accept, since it has no recommended answer to accept, and routed to the human the same way.
+- a register row at **`superseded-by-plan`** (a plan change displaced the user's answer) is held out of the auto-accept, never validated into `answered`, and routed to the human as a real question showing both the proposed and the displaced answer. Only the user's reply to that row moves it, an "approve" of the approval request that listed it included.
 - a register row whose resolution carries `hedged:` anywhere (including the page's `hedged:` answer and the legacy `free-text: hedged:` export) is validated, but it never closes on a CONFIRMED verdict: it is routed to the human in the Step 4 confirm round whatever the validators return. Its `open` commitment rows are held out of the auto-accept like any other floor item.
 
 A `free-text:` row is validated like any answer and flagged in its verdict, so the human sees which answers were given in the user's own words rather than picked from the authored options.
@@ -96,9 +95,11 @@ Everything else enters the provisional set as an accepted answer for validation.
 
 Dispatch **1–3 fresh-context (non-fork) adversarial validator subagents**, **each reviewing the
 whole answer set**. More validators add independent cross-checks on every answer; never shard the
-answers between them, or "confirmed by all" becomes indistinguishable from "unseen by some". A fork
-inherits this session's reasoning and bias, so a validator MUST be a fresh-context subagent that
-never saw the interview (the marketplace's self-grade fresh-eyes rule). Where the verdict is
+answers between them, or "confirmed by all" becomes indistinguishable from "unseen by some". A
+validator must be a fresh-context subagent that never saw the interview, never a fork (the
+marketplace's self-grade fresh-eyes rule). What each kind of subagent starts from:
+[How forks differ from other subagents](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents).
+Where the verdict is
 high-stakes and correlated blind spots are the risk, prefer a cross-vendor advisor **when one is
 enabled and set up** (e.g. the OpenAI Codex plugin, when its documented surface can take this
 artifact, invoked per its own docs), with the fresh-context same-vendor subagent as the fallback,
@@ -106,14 +107,15 @@ never a route to a command that may not resolve (per `docs/plugin-philosophy.md`
 checkpoints" in the marketplace repository).
 
 Each validator receives the whole provisional answer set and the interview's persisted context
-(Brief or general summary), **with the recommendation's persuasive rationale WITHHELD**: hand it
+(Brief or general summary), **with the recommendation's persuasive rationale withheld**: hand it
 *what* was decided, never *why the orchestrator liked it*.
 
 Each answer also carries the evidence it rested on: the question's Context block, read from the
 interview's kept round file (`<memory_dir>/<topic-slug>/round-<N>.md`, the question's `Context:`
 lines) or, on the page, the question's `context` field. Hand each validator that block as written,
-with its links and `file:line` references, and keep the `My recommendation:` reasoning, `Basis:`,
-`Inference:` and `Flips if:` lines withheld. A Context claim whose cited source does not say what
+with its links and `file:line` references, and keep the `My recommendation:` reasoning (its
+`Why:` and `Evidence:` lines, and `Gains:` and `Costs:` lines in older rounds), `Basis:`, any `Inference:` line (older rounds)
+and `Flips if:` lines withheld. A Context claim whose cited source does not say what
 the claim says, or a Context that leaves out a fact that would change the decision, is grounds for
 CHALLENGED. A question with no kept Context is validated on the answer alone, and its verdict says
 so.
@@ -143,7 +145,7 @@ Merge the validators' verdicts. Independence means one dissent is signal: any CH
 
 - **CONFIRMED by all** → collapse to a one-line summary per answer. The human skims, does not re-decide. A `free-text:` row in this block keeps its flag.
 - **`hedged:` rows** → real questions whatever the verdict, restating what the headline commits to and which of its rows are still open.
-- **CHALLENGED / RECLASSIFIED / auto-guard-held / unsettled-fact / `superseded-by-plan` rows** → become real numbered human questions, asked in the `/planning:interview` round format (its recommendation-per-question, single-verdict-marker, and dependency-surfacing rules apply). Each challenge's *why* rides along so the human decides informed.
+- **CHALLENGED / RECLASSIFIED / auto-guard-held / unsettled-fact / open `kind:: discovery` / `superseded-by-plan` rows** → become real numbered human questions, asked in the `/planning:interview` round format (its recommendation-per-question, single-verdict-marker, and dependency-surfacing rules apply). Each challenge's *why* rides along so the human decides informed.
 - **USER-RESERVED deferred questions** → listed as carry-forward items (arbiter tag intact), NOT resolved here. They re-confirm at the `/planning:plan` approval gate with plan-time context, so asking them now would strip that context and rewrite the Brief prematurely.
 
 ### Step 5. Human confirmation
@@ -157,7 +159,7 @@ Nothing reaches the contract on a bare invocation ahead of this confirmation. Th
 mandatory: a CONFIRMED collapse is a summary to skim, never a license to skip the human. Then hand
 back to the interview's stop/handoff path.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Derive answers**. Validation only; the interview's answers are the input.
 - **Resolve a reserved decision, automatically or early**. Auto-guard choices route to the human,
@@ -184,8 +186,8 @@ records a one-line early exit when no design question is open.
 
 - A validator handed the recommendation's rationale validates the *pitch*, not the decision.
   Withhold the narrative.
-- Forks are not validators: a fork inherits this session's context and reproduces its blind spot.
-  Use fresh-context (non-fork) subagents.
+- Forks are not validators: one reproduces this session's blind spot (record in Step 2). Use
+  fresh-context (non-fork) subagents.
 - The never-auto floor is not validator territory: an auto-guard decision never collapses on a
   CONFIRMED verdict, and a USER-RESERVED deferral is never turned into an audit question. It
   carries forward to `/planning:plan` untouched.

@@ -1,18 +1,24 @@
 # Scroll and viewport
 
-The project's design system, tokens and conventions override everything in this file. Literal
-values in the examples are this skill's defaults: use one only where the project has no token for
-it, and name each default you used.
+The project's design system, tokens and conventions override everything in this file. Fill each
+`{{key}}` placeholder as [`values.md`](../../../reference/values.md) says. Other numbers in the
+examples illustrate the technique.
 
-Each `Baseline:` line links the live compat entry; never copy version numbers from it. As of
-2026-10-11; recheck when that entry's Baseline status changes or the project's browser target moves.
+Each `Baseline:` line links the live compat entry; never copy version numbers from it.
 
-Contents: `carousel-on-native-scroll`, `scroll-area-between-a-fixed-header-and-footer`,
-`styles-that-apply-only-when-a-scroller-overflows`, `anchor-targets-that-clear-a-sticky-header`,
-`no-rubber-band-bounce-on-desktop`, `content-clear-of-the-notch`,
-`full-height-that-browser-chrome-cannot-cover`, `gesture-surface-that-claims-only-its-axis`,
-`nothing-wider-than-the-viewport`, `scrollbars-styled-only-inside-small-scrollers`,
-`menu-items-that-fade-at-the-container-edge`.
+## Contents
+
+- [Carousel on native scroll: `carousel-on-native-scroll`](#carousel-on-native-scroll-carousel-on-native-scroll)
+- [Scroll area between a fixed header and footer: `scroll-area-between-a-fixed-header-and-footer`](#scroll-area-between-a-fixed-header-and-footer-scroll-area-between-a-fixed-header-and-footer)
+- [Styles that apply only when a scroller overflows: `styles-that-apply-only-when-a-scroller-overflows`](#styles-that-apply-only-when-a-scroller-overflows-styles-that-apply-only-when-a-scroller-overflows)
+- [Anchor targets that clear a sticky header: `anchor-targets-that-clear-a-sticky-header`](#anchor-targets-that-clear-a-sticky-header-anchor-targets-that-clear-a-sticky-header)
+- [No rubber-band bounce on desktop: `no-rubber-band-bounce-on-desktop`](#no-rubber-band-bounce-on-desktop-no-rubber-band-bounce-on-desktop)
+- [Content clear of the notch: `content-clear-of-the-notch`](#content-clear-of-the-notch-content-clear-of-the-notch)
+- [Full height that browser chrome cannot cover: `full-height-that-browser-chrome-cannot-cover`](#full-height-that-browser-chrome-cannot-cover-full-height-that-browser-chrome-cannot-cover)
+- [Gesture surface that claims only its axis: `gesture-surface-that-claims-only-its-axis`](#gesture-surface-that-claims-only-its-axis-gesture-surface-that-claims-only-its-axis)
+- [Nothing wider than the viewport: `nothing-wider-than-the-viewport`](#nothing-wider-than-the-viewport-nothing-wider-than-the-viewport)
+- [Scrollbars styled only inside small scrollers: `scrollbars-styled-only-inside-small-scrollers`](#scrollbars-styled-only-inside-small-scrollers-scrollbars-styled-only-inside-small-scrollers)
+- [Menu items that fade at the container edge: `menu-items-that-fade-at-the-container-edge`](#menu-items-that-fade-at-the-container-edge-menu-items-that-fade-at-the-container-edge)
 
 ## Carousel on native scroll: `carousel-on-native-scroll`
 
@@ -21,18 +27,17 @@ any script loads.
 
 Baseline: [`scroll-snap-type`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scroll-snap-type#browser_compatibility),
 [`::scroll-button()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::scroll-button#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it for any horizontal row of cards.
 
 ```css
 .carousel {
   display: flex;
-  gap: var(--space-s, 1rem);
+  gap: var(--space-s, {{spacing.s}});
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--gutter, 1.5rem);
-  padding-inline: var(--gutter, 1.5rem);
+  scroll-padding-inline: var(--gutter, {{spacing.m}});
+  padding-inline: var(--gutter, {{spacing.m}});
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
@@ -93,7 +98,6 @@ footer stay put.
 Baseline: [`scrollbar-gutter`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scrollbar-gutter#browser_compatibility),
 [`overscroll-behavior`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overscroll-behavior#browser_compatibility),
 [`dvh`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it for the body of a modal, a chat list, a drawer or a sidebar.
 
@@ -101,7 +105,7 @@ Use it for the body of a modal, a chat list, a drawer or a sidebar.
 .panel {
   display: flex;
   flex-direction: column;
-  max-block-size: 80dvh;
+  max-block-size: {{layout.panel_max_height}};
 }
 
 .panel-body {
@@ -136,7 +140,6 @@ Why: a scroll timeline only runs when there is something to scroll, so the edges
 replacing a `ResizeObserver` comparing `scrollWidth` with `clientWidth`.
 
 Baseline: [`animation-timeline`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/animation-timeline#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it on any row that may or may not fit: tabs, a toolbar, a table wrapper.
 
@@ -167,9 +170,9 @@ content fades:
 }
 
 @keyframes edges {
-  from { --fade-start: 0px; --fade-end: 2rem; }
-  10%, 90% { --fade-start: 2rem; --fade-end: 2rem; }
-  to { --fade-start: 2rem; --fade-end: 0px; }
+  from { --fade-start: 0px; --fade-end: {{css.edge_fade.length}}; }
+  {{css.edge_fade.stops_percent[0]}}%, {{css.edge_fade.stops_percent[1]}}% { --fade-start: {{css.edge_fade.length}}; --fade-end: {{css.edge_fade.length}}; }
+  to { --fade-start: {{css.edge_fade.length}}; --fade-end: 0px; }
 }
 
 .scroller-edges {
@@ -202,7 +205,6 @@ Why: scroll padding stops an in-page link target from landing under a fixed or s
 
 Baseline: [`scroll-padding-block-start`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scroll-padding-block-start#browser_compatibility),
 [`scroll-margin-block-start`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scroll-margin-block-start#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
 Use it on any page with in-page links and a fixed or sticky header.
 
@@ -233,7 +235,6 @@ fixed UI along; turning it off keeps app-like pages still.
 
 Baseline: [`overscroll-behavior`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overscroll-behavior#browser_compatibility),
 [`any-pointer`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/any-pointer#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it on app-like pages with fixed UI, such as a sidebar or a sticky header.
 
@@ -272,7 +273,6 @@ Why: safe-area insets keep fixed bars and sheets out from under a phone's notch 
 indicator.
 
 Baseline: [`env()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/env#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it on fixed headers, bottom bars, toasts and sheets in anything that should feel like an app on
 a phone. Add `viewport-fit=cover` to the viewport meta tag, then pad those elements by the
@@ -283,7 +283,7 @@ insets.
 
 .bottom-bar { padding-block-end: env(safe-area-inset-bottom, 0px); }
 
-.sheet { padding-block-end: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+.sheet { padding-block-end: calc({{spacing.s}} + env(safe-area-inset-bottom, 0px)); }
 
 /* Landscape puts the notch on the side */
 .sidebar { padding-inline-start: env(safe-area-inset-left, 0px); }
@@ -308,7 +308,6 @@ Why: `100vh` is the tallest the viewport gets, so on a phone with the URL bar sh
 and a bottom-pinned control sits under the bar.
 
 Baseline: [`dvh`, `svh`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
 Use it on app shells, drawers, heroes and first screens.
 
@@ -340,7 +339,6 @@ Why: `touch-action` tells the browser which pans it keeps, so a swipe on a carou
 sheet no longer also scrolls the page.
 
 Baseline: [`touch-action`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/touch-action#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
 Use it on any element with a hand-built gesture: a carousel driven by script, a drag-to-dismiss
 sheet, a slider, a canvas.
@@ -362,6 +360,9 @@ Rules:
 - The value names what the browser may still do, not what the element handles.
 - `none` only on an element that handles every direction itself, or the user cannot scroll past
   it.
+- An element that needs both axes (a map, a canvas) takes `none` only once a tap activates it,
+  unless `touch.both_axes_activation` is `always-active`: the touch concern's rule "Elements that
+  need both axes tap to activate".
 - A carousel on native scroll needs none of this: `carousel-on-native-scroll`.
 
 ## Nothing wider than the viewport: `nothing-wider-than-the-viewport`
@@ -369,7 +370,6 @@ Rules:
 Why: one element wider than the viewport makes the whole page pan sideways on a phone.
 
 Baseline: [`overflow-wrap`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overflow-wrap#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
 Use it on cards with user text, `<pre>` blocks, tables and anything with a fixed width.
 
@@ -395,22 +395,22 @@ a code block, matches it to the surface without replacing the page's.
 
 Baseline: [`::-webkit-scrollbar`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::-webkit-scrollbar#browser_compatibility),
 [`scrollbar-color`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scrollbar-color#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
-Never replace the page scrollbar. Customize scrollbars only inside small elements like code blocks:
-`8px` wide, `rgba(0,0,0,0.2)` thumb, `4px` radius.
+Never replace or hide the page scrollbar: no bare `::-webkit-scrollbar`, and no
+`::-webkit-scrollbar`, `scrollbar-width` or `scrollbar-color` on `html` or `body`. Customize scrollbars only inside small elements like code blocks:
+`spacing.xs` wide, a black thumb at `color.overlay_alpha`, `radius.s` radius.
 
-Write that thumb as `oklch(0 0 none / 0.2)`: colors here are `oklch()` with `none` as the hue of a
-gray, never a hardcoded `rgba()` (`oklch-color`, `foundations.md`).
+Write that thumb as `oklch(0 0 none / {{color.overlay_alpha}})`: colors here are `oklch()` with
+`none` as the hue of a gray, never a hardcoded `rgba()` (`oklch-color`, `foundations.md`).
 
 ```css
 .code-block::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: {{spacing.xs}};
+  height: {{spacing.xs}};
 }
 .code-block::-webkit-scrollbar-thumb {
-  background: oklch(0 0 none / 0.2);
-  border-radius: 4px;
+  background: oklch(0 0 none / {{color.overlay_alpha}});
+  border-radius: {{radius.s}};
 }
 ```
 
@@ -418,7 +418,7 @@ Rules:
 
 - `scrollbar-width` and `scrollbar-color` are the standard properties; check the target's compat
   rows before writing them beside or in place of the prefixed rules.
-- In a dark theme the thumb takes the light form, `oklch(1 0 none / 0.2)`.
+- In a dark theme the thumb takes the light form, `oklch(1 0 none / {{color.overlay_alpha}})`.
 
 ## Menu items that fade at the container edge: `menu-items-that-fade-at-the-container-edge`
 
@@ -426,7 +426,6 @@ Why: when items animate past their container's edge and `overflow: hidden` would
 animation, a mask fades them out at the edge instead of clipping the whole container.
 
 Baseline: [`mask-image`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/mask-image#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
 Use it on a menu, tab panel or carousel whose items slide in and out while something else inside
 must stay unclipped.
@@ -436,8 +435,8 @@ must stay unclipped.
   mask-image: linear-gradient(
     to right,
     transparent,
-    oklch(0 0 none) var(--edge, 1rem),
-    oklch(0 0 none) calc(100% - var(--edge, 1rem)),
+    oklch(0 0 none) var(--edge, {{spacing.s}}),
+    oklch(0 0 none) calc(100% - var(--edge, {{spacing.s}})),
     transparent
   );
 }

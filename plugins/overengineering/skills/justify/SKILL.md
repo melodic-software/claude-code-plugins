@@ -1,5 +1,5 @@
 ---
-description: "Judges, on evidence, whether one named artifact (a file, doc section, dependency, component) had and still has a reason to exist, or whether a proposal (a plan step, design option, or mechanism to add) is needed at all. Read-only. Use when the user asks whether a thing needs to exist or still earns its keep, or of a proposal whether it is overengineered, whether we need X, or whether there is a simpler way. Not for the enforcement surface (overengineering:audit)."
+description: "Read-only: judges on evidence whether one artifact (file, doc section, dependency, component) had and still has reason to exist, or proposal (plan step, design option, mechanism to add) is needed. Use when asked if a thing needs to exist, earns keep, 'overengineered', 'we need X', 'simpler way'. Not for enforcement surface: /overengineering:audit."
 argument-hint: "[path|path#heading|kind:identifier|proposal]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,17 +9,22 @@ metadata:
   summary: Make one artifact, or one proposal before it is built, justify its existence on evidence
 ---
 
+# Justify
+
 **Arguments.** `[path|path#heading|kind:identifier|proposal]`. A proposal runs planned mode. none: conversation context, then offered git-age discovery, then ask
 
 ## Repository context. Gather first
 
-Run this as its own Bash call, never combined with another command:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Branch, `git symbolic-ref --quiet --short HEAD`
 
 It prints the branch on stdout, or fails with no output on a detached checkout or outside a
 repository. Read the exit status to decide whether there is a branch, and take the name from stdout.
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on.
 
 ## Purpose
 
@@ -169,12 +174,12 @@ row also carries:
 
 **Attended only.** Report first, then discuss. Where intent scores MEDIUM or LOW (§4), or tiers 1 to
 3 are silent and tier 4 could exist, ask before writing UNPROVEN: recommendation first, one small
-numbered set of questions, batched. Use `planning:interview`'s mechanics where installed, otherwise
+numbered set of questions, batched. Use `planning:interview`'s mechanics where enabled, otherwise
 ask inline. "I don't know" is accepted: it records UNPROVEN with the tier named.
 
 ## Boundary
 
-This lane reports and hands off. Each route is presence-gated: where the plugin is absent, say so,
+This lane reports and hands off. Each route is presence-gated: where the plugin is not enabled, say so,
 state what it would have owned, and record the fallback in `Routed-to`.
 
 | The finding is about | Owner |
@@ -204,6 +209,12 @@ summary states whether anything was persisted.
 
 - Findings filed on an artifact: /overengineering:realign.
 - A proposal judged: /planning:plan.
+
+## Related
+
+- Auditing the whole enforcement surface: /overengineering:audit.
+- Hunting unreachable dead code: /code-tidying:audit-dead-code.
+- Auditing derivable documentation: /docs-hygiene:audit-derivability.
 
 ## Gotchas
 

@@ -25,16 +25,12 @@ from typing import Any
 SIGNAL_HINT = "discovery-hint"
 SIGNAL_MTIME_CLUSTER = "sibling-mtime-cluster"
 SIGNAL_SIZE_COLLISION = "size-collision"
-# Fixed order: it is the order signals are listed on an entry and the order
-# that picks the group an entry is presented under.
 SIGNALS = (SIGNAL_HINT, SIGNAL_MTIME_CLUSTER, SIGNAL_SIZE_COLLISION)
 SIGNAL_READS = {
     SIGNAL_HINT: ["hints"],
     SIGNAL_MTIME_CLUSTER: ["path", "kind", "mtime_ns"],
     SIGNAL_SIZE_COLLISION: ["path", "kind", "stat_size", "device", "inode"],
 }
-# Siblings whose modification times chain together with no gap wider than this
-# are one cluster: one write-second plus the neighbor it rounds into.
 MTIME_CLUSTER_WINDOW_NS = 2_000_000_000
 RANKING_BASIS = (
     "Presentation order only. A signal is evidence, never proof an entry is "
@@ -173,12 +169,16 @@ def annotate(entries: list[dict[str, Any]]) -> dict[str, Any]:
             reached[path].append({"signal": group["signal"], "group": group["id"]})
     for signals in reached.values():
         signals.sort(key=lambda item: (SIGNALS.index(item["signal"]), item["group"]))
+    distinct = {
+        path: {item["signal"] for item in signals} for path, signals in reached.items()
+    }
 
     def order(path: str) -> tuple[int, str, str]:
-        signals = reached[path]
-        return (-len({item["signal"] for item in signals}), signals[0]["group"], path)
+        return (-len(distinct[path]), reached[path][0]["group"], path)
 
-    positions = {path: index for index, path in enumerate(sorted(reached, key=order), 1)}
+    positions = {
+        path: index for index, path in enumerate(sorted(reached, key=order), 1)
+    }
     for entry in entries:
         path = entry["path"]
         if path in positions:
@@ -188,14 +188,19 @@ def annotate(entries: list[dict[str, Any]]) -> dict[str, Any]:
                 "signals": reached[path],
             }
         else:
-            entry["review_rank"] = {"status": "unranked", "position": None, "signals": []}
-    by_signal = dict.fromkeys(SIGNALS, 0)
-    for signals in reached.values():
-        for signal in {item["signal"] for item in signals}:
-            by_signal[signal] += 1
+            entry["review_rank"] = {
+                "status": "unranked",
+                "position": None,
+                "signals": [],
+            }
+    by_signal = {
+        signal: sum(signal in seen for seen in distinct.values()) for signal in SIGNALS
+    }
     return {
         "basis": RANKING_BASIS,
-        "signal_reads": {signal: list(fields) for signal, fields in SIGNAL_READS.items()},
+        "signal_reads": {
+            signal: list(fields) for signal, fields in SIGNAL_READS.items()
+        },
         "mtime_cluster_window_ns": MTIME_CLUSTER_WINDOW_NS,
         "ranked_entries": len(positions),
         "unranked_entries": len(entries) - len(positions),

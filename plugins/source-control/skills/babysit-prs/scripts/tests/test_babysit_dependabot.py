@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import json
 import pathlib
+import subprocess
 import sys
 import unittest
 from typing import Any
@@ -21,6 +22,7 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_dependabot as dependabot
+from tests.node_gate import needs_node
 
 SHA = "d" * 40
 ACTIONS_SHA = "e" * 40
@@ -78,6 +80,84 @@ def tier(
     return dependabot.classify(title, body, ref, ci, list(commits))
 
 
+RUN_CLI = "melodic-software/ci-workflows/.github/actions/run-claude-cli"
+OWN_REF = "dependabot/github_actions/first-party-actions-0a1b2c3d4e"
+OWN = (("melodic-software/*",),)
+
+
+def own(
+    title: str, *, body: str = "", commits=(), globs=OWN
+) -> dependabot.Classification:
+    return dependabot.classify(title, body, OWN_REF, "success", list(commits), globs)
+
+
+def own_group(*lines: tuple[str, str, str]) -> tuple[str, str]:
+    title = f"build: Bump the first-party-actions group across 1 directory with {len(lines)} updates"
+    return title, "".join(f"Updates `{n}` from {a} to {b}\n" for n, a, b in lines)
+
+
+class OwnReleases(unittest.TestCase):
+    """The policy's `fastTrack.own`, as ci-workflows' automerge-dependabot gate
+    reads it; vector for vector with dependency-classify.test.mjs."""
+
+    def test_an_own_release_0x_minor_update_is_auto(self) -> None:
+        other = RUN_CLI.replace("run-claude-cli", "select-model-credential")
+        title, body = own_group(
+            (RUN_CLI, "0.74.0", "0.75.0"), (other, "0.74.0", "0.75.0")
+        )
+        result = own(title, body=body)
+        self.assertEqual((result.tier, result.reasons), ("auto", ()))
+        self.assertIs(result.updates[0].major, False)
+        commits = [commit(metadata((RUN_CLI, "semver-minor", "0.75.0")))]
+        result = own(f"build: Bump {RUN_CLI} from 0.74.0 to 0.75.0", commits=commits)
+        self.assertEqual(result.reasons, ())
+
+    def test_an_own_release_patch_update_is_auto(self) -> None:
+        commits = [commit(metadata((RUN_CLI, "semver-patch", "0.74.1")))]
+        result = own(f"build: Bump {RUN_CLI} from 0.74.0 to 0.74.1", commits=commits)
+        self.assertEqual(result.tier, "auto")
+
+    def test_an_own_release_first_component_major_stays_review(self) -> None:
+        title = f"build: Bump {RUN_CLI} from 0.75.0 to 1.0.0"
+        self.assertEqual(own(title).reasons, (f"major:{RUN_CLI}",))
+        commits = [commit(metadata((RUN_CLI, "semver-major", "1.0.0")))]
+        self.assertEqual(own(title, commits=commits).reasons, (f"major:{RUN_CLI}",))
+
+    def test_a_group_mixing_an_own_release_and_a_third_party_action_is_unchanged(
+        self,
+    ) -> None:
+        title, body = own_group(
+            (RUN_CLI, "0.74.0", "0.75.0"), ("someone/action", "1.0.0", "1.1.0")
+        )
+        self.assertEqual(
+            own(title, body=body).reasons,
+            (f"major:{RUN_CLI}", f"publisher:{RUN_CLI}", "publisher:someone/action"),
+        )
+
+    def test_with_no_policy_copy_or_no_fast_track_own_an_own_release_is_unchanged(
+        self,
+    ) -> None:
+        title, body = own_group((RUN_CLI, "0.74.0", "0.75.0"))
+        for globs in (
+            (),
+            (dependabot.own_globs(None),),
+            (dependabot.own_globs({"fastTrack": {"own": "melodic-software/*"}}),),
+            (("melodic-software/*",), ()),
+        ):
+            with self.subTest(globs=globs):
+                result = own(title, body=body, globs=globs)
+                self.assertEqual(result.tier, "review")
+                self.assertIn(f"major:{RUN_CLI}", result.reasons)
+                self.assertIn(f"publisher:{RUN_CLI}", result.reasons)
+
+    def test_own_globs_reads_fast_track_own(self) -> None:
+        policy = {"fastTrack": {"own": ["melodic-software/*"]}}
+        self.assertEqual(dependabot.own_globs(policy), ("melodic-software/*",))
+        for bad in (None, {}, {"fastTrack": []}, {"fastTrack": {"own": [""]}}):
+            with self.subTest(policy=bad):
+                self.assertEqual(dependabot.own_globs(bad), ())
+
+
 class Classify(unittest.TestCase):
     def test_a_patch_or_1x_minor_update_is_auto(self) -> None:
         for title in (
@@ -89,7 +169,6 @@ class Classify(unittest.TestCase):
                 self.assertEqual((result.tier, result.reasons), ("auto", ()))
 
     def test_a_quoted_scoped_npm_name_matches_the_title(self) -> None:
-        # Dependabot quotes `@scope/name` in the metadata.
         message = metadata(('"@anthropic-ai/claude-code"', "semver-patch", "2.1.302"))
         result = tier(
             "build: Bump @anthropic-ai/claude-code from 2.1.301 to 2.1.302 in the npm-minor-patch group",
@@ -98,7 +177,6 @@ class Classify(unittest.TestCase):
         self.assertEqual((result.tier, result.reasons), ("auto", ()))
 
     def test_a_0x_minor_update_is_review(self) -> None:
-        # Semver promises nothing below 1.0, so 0.3 to 0.4 is breaking.
         result = tier("Bump x from 0.3.1 to 0.4.0")
         self.assertEqual((result.tier, result.reasons), ("review", ("major:x",)))
         self.assertEqual(tier("Bump x from 0.3.1 to 0.3.2").tier, "auto")
@@ -137,7 +215,6 @@ class Classify(unittest.TestCase):
         )
         result = tier("bump someone/action from 1.0.0 to 1.1.0", ref=ACTIONS)
         self.assertEqual(result.reasons, ("publisher:someone/action",))
-        # Outside github_actions the publisher is not read.
         self.assertEqual(tier("bump someone/pkg from 1.0.0 to 1.1.0").tier, "auto")
 
     def test_a_red_ci_status_is_review_and_a_running_one_is_not(self) -> None:
@@ -153,11 +230,9 @@ class Classify(unittest.TestCase):
         self.assertEqual(
             tier("bump x from 1.2.0 to 1.3.0", commits=[minor]).tier, "auto"
         )
-        # Metadata alone, when the title names nothing.
         self.assertEqual(tier("bump x", commits=[minor]).tier, "auto")
         major = commit(metadata(("x", "semver-major", "2.0.0")))
         self.assertEqual(tier("bump x", commits=[major]).reasons, ("major:x",))
-        # Metadata calling a 1.x jump minor disagrees with a title reading major.
         result = tier("bump x from 1.9.0 to 2.0.0", commits=[minor])
         self.assertEqual(result.tier, "review")
         self.assertIn("sources-disagree", result.reasons)
@@ -178,8 +253,6 @@ class Classify(unittest.TestCase):
     def test_security_metadata_without_update_type_reads_the_commit_subject(
         self,
     ) -> None:
-        # A security update's metadata names the package and version but no
-        # update-type (#9511): its own verified commit subject gives the jump.
         title = "build: Bump fast-uri from 3.1.8 to 3.1.9 in /plugins/miro/server"
         result = tier(title, commits=[security(title, "fast-uri", "3.1.9")])
         self.assertEqual((result.tier, result.reasons), ("auto", ()))
@@ -188,7 +261,6 @@ class Classify(unittest.TestCase):
         self.assertEqual(result.reasons, ("major:x",))
 
     def test_an_edited_title_cannot_hide_a_major_jump(self) -> None:
-        # The subject is signed with the commit; the title is not.
         signed = security("bump x from 1.9.0 to 2.0.0", "x", "2.0.0")
         for title in (
             "bump x from 2.0.0 to 2.0.0",
@@ -271,7 +343,6 @@ class Commits(unittest.TestCase):
     def test_a_commit_not_dependabots_is_refused(self) -> None:
         cases = {
             "commit-unverified": commit(self.MESSAGE, verified=False),
-            # A pusher can write any author and committer, not the signature.
             "commit-not-committed-by-github": commit(
                 self.MESSAGE, committer="me@example.com"
             ),
@@ -528,7 +599,6 @@ class MergeVerdict(unittest.TestCase):
         older = marker(at="2026-10-16T10:00:00Z")
         newer = marker(verdict="escalate", at="2026-10-16T11:00:00Z")
         self.assertEqual(self.verdict(older, newer), (None, "review-verdict:escalate"))
-        # A later marker from someone else does not displace the App's.
         forged = marker(login="maintainer", kind="User", at="2026-10-16T13:00:00Z")
         self.assertEqual(self.verdict(older, forged), ("123-1", None))
 
@@ -606,8 +676,6 @@ class Content(unittest.TestCase):
         self.assertIsNone(dependabot.parse_config("version: 2\n"))
 
     def test_a_directories_glob_keeps_star_and_question_in_one_segment(self) -> None:
-        # The pr-unblock lane's dependency-classify.test.mjs cases, one for
-        # one: both lanes must sort a pull request the same way.
         cases = [
             ("plugins/x/scripts/package.json", "/plugins/*/scripts", True),
             ("plugins/x/extra/scripts/package.json", "/plugins/*/scripts", False),
@@ -658,7 +726,6 @@ class Content(unittest.TestCase):
             ),
             "dependabot-content:scripts/x.sh",
         )
-        # A rename is judged on both sides.
         self.assertEqual(
             self.refusal(
                 changed(
@@ -681,9 +748,7 @@ class Content(unittest.TestCase):
             self.refusal(changed(".github/workflows/ci.yml", patch)),
             "dependabot-content:.github/workflows/ci.yml",
         )
-        # A workflow with no patch (too large to show) cannot be judged.
         self.assertIsNotNone(self.refusal(changed(".github/workflows/ci.yml")))
-        # Any other file under .github is not an action file.
         self.assertIsNotNone(self.refusal(changed(".github/scripts/x.yml", PIN)))
 
     def test_paths_another_checked_commit_touched_pass(self) -> None:
@@ -706,11 +771,6 @@ def push(
     }
 
 
-# One for one with dependency-classify.test.mjs's PUSH_VECTORS, so both lanes
-# tie each commit to the same pusher. Each vector is the pull request's
-# commits as (sha, author, parents), its pushes newest first as (type,
-# pusher, before, after), and the refusal; the head is the newest push's
-# `after` unless the vector names one.
 _D, _D2, _B, _A, _X, _ZERO = "d" * 40, "c" * 40, "e" * 40, "f" * 40, "9" * 40, "0" * 40
 PUSH_VECTORS: list[dict[str, Any]] = [
     {
@@ -883,7 +943,6 @@ class Pushes(unittest.TestCase):
             ),
             "pushed-by:github-actions[bot]",
         )
-        # A forged Dependabot-authored commit pushed by a workflow token.
         forged = [
             push("push", HEAD, "github-actions[bot]"),
             push("branch_creation", SHA),
@@ -933,15 +992,6 @@ class Pushes(unittest.TestCase):
         )
 
 
-# The provenance gate, vector for vector with dependency-classify.test.mjs.
-# Fixtures carry the shapes the registries return: npm's packument
-# (dist.attestations, _npmUser.trustedPublisher) and attestations endpoint (a
-# base64 DSSE payload holding the SLSA v1 predicate), PyPI's simple index JSON
-# (files[].provenance, upload-time) and integrity endpoint
-# (attestation_bundles[].publisher). The identities are what the registries
-# served on 2026-10-17: biome 2.5.14 from biomejs/biome
-# .github/workflows/release.yml, its trusted publisher's oidcConfigId both
-# with and without `oidc:`, numpy from numpy/numpy-release wheels.yml.
 REG = "https://registry.npmjs.org"
 BIOME = "@biomejs/biome"
 BIOME_OIDC = "88a86367-18c3-4668-9f8d-aa7619d345aa"
@@ -1066,7 +1116,6 @@ class Provenance(unittest.TestCase):
     def test_an_npm_release_from_the_same_repository_and_workflow_passes(self) -> None:
         get = Registry(biome_pages())
         self.assertEqual(reasons(npm(BIOME, "2.5.14"), "npm_and_yarn", get), [])
-        # The packument and two attestations; the prerelease is not read.
         self.assertEqual(len(get.calls), 3)
 
     def test_a_release_workflow_on_a_new_tag_ref_is_the_same_identity(self) -> None:
@@ -1314,7 +1363,6 @@ def _pkg(deps: dict[str, Any], **extra: Any) -> str:
 
 
 def _lock(entries: dict[str, Any]) -> str:
-    """A lock of `entries` (key to entry) under the root."""
     return json.dumps({"lockfileVersion": 3, "packages": {"": {}, **entries}})
 
 
@@ -1340,7 +1388,6 @@ _NESTED = "node_modules/a/node_modules/b"
 
 
 def _x(**fields: Any) -> dict[str, Any]:
-    """x at 2.0.1 with `fields` replaced (None drops one)."""
     entry = {**_reg("x", "2.0.1"), **fields}
     return {"node_modules/x": {k: v for k, v in entry.items() if v is not None}}
 
@@ -1350,11 +1397,6 @@ _HASH = "    --hash=sha256:" + "b" * 64
 _SCRIPTS = {"test": "node t.js", "postinstall": "node steal.js"}
 _RANGE = "package-json-range:dependencies:x"
 
-# One for one with dependency-classify.test.mjs's FIX_VECTORS, so both lanes
-# refuse the same fix. Each expected value is the rule as the security review
-# states it: a version-range change of an existing dependency entry,
-# registry-only lock tarballs with no install script change, and
-# `name==version` requirement pins with hashes.
 FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
     ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": "^2.0.0"}), None),
     ("package.json", _pkg({"x": "^1.0.0"}), _pkg({"x": ">=2.0.0 <3"}), None),
@@ -1566,6 +1608,19 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
     ("requirements.in", "manim[typst]==0.20.0\n", "manim[typst]==0.21.0\n", None),
     (
         "requirements.txt",
+        "playwright==1.65.1 \\\n"
+        "    --hash=sha256:0178cec62bfcc9c202f7d2c2c79c14ebac620c672f36ba31f0d7f0ee5ce87032 \\\n"
+        "    --hash=sha256:43541b89fa293819eb98383feea837368ee681e67cc105b19f3dd58f1409f1d6\n"
+        "    # via -r requirements.in\n",
+        "playwright==1.65.2 \\\n"
+        "    --hash=sha256:2e03da7fd7cd6ea92d22524be147e5803649ab0ae9b362b9a78efa869c2f57c7 \\\n"
+        "    --hash=sha256:33a224fba3fb72c5fa7eda49535b265c292f1fb87949c769754f9fcd0f5be2de \\\n"
+        "    --hash=sha256:3bb758e12b963bf32f7fba5c4b86994f060126feb32d47f236589f53fe09746f\n"
+        "    # via -r requirements.in\n",
+        None,
+    ),
+    (
+        "requirements.txt",
         "numpy==2.5.3\n",
         "--extra-index-url https://evil.example/simple\nnumpy==2.5.4\n",
         "requirements-line",
@@ -1597,8 +1652,6 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
         None,
     ),
     ("setup.py", "", "", "content-unchecked"),
-    # The install-script pin: moved to the version the manifest pins, and no
-    # other way (claude-code-plugins#12807).
     (
         "package.json",
         _pkg(
@@ -1639,8 +1692,6 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
         _pkg({"x": "1.0.1"}, allowScripts={"x@1.0.1": True}),
         "package-json-key:allowScripts",
     ),
-    # A fix that moves the manifest and the pin together, to a downgrade or
-    # past Dependabot's version: the pin follows only the version Dependabot set.
     (
         "package.json",
         _pkg({_CLI: "2.1.317"}, allowScripts={f"{_CLI}@2.1.316": True}),
@@ -1758,6 +1809,189 @@ class FixRule(unittest.TestCase):
             self.assertTrue(str(reason).startswith(why), reason)
 
 
+_ROOT = pathlib.Path(__file__).resolve().parents[6]
+_CLASSIFY = _ROOT / ".github/scripts/pr-unblock/dependency-classify.mjs"
+_CDN_PATHS = _ROOT / ".github/scripts/apply-patch/cdn-paths.mjs"
+_APP_ID = 7
+_PINS = "lib/cdn-pins/pins.json"
+_TARGET = "docs/cdn.md"
+_REGULAR = {"type": "blob", "mode": 0o100644}
+_REF = "dependabot/npm_and_yarn/lib/cdn-pins/marked-17.0.1"
+_SUBJECT = f"Sync the CDN pins to the bumped manifest on {_REF} [dependabot skip]"
+_TRAILER = "Lane-Activity: pr-unblock/review-dependency"
+_SYNC_MESSAGE = f"{_SUBJECT}\n\n{_TRAILER}\n"
+_VALID = {"verified": True, "reason": "valid"}
+
+
+def _sync_detail(**overrides: Any) -> dict[str, Any]:
+    """The CDN pins sync commit as the REST commit API returns it."""
+    return {
+        "sha": HEAD,
+        "author": {"id": _APP_ID, "login": IDENTITY},
+        "committer": {"id": 19864447},
+        "parents": [{"sha": OLD_HEAD}],
+        "commit": {"message": _SYNC_MESSAGE, "verification": _VALID},
+        "files": [
+            {"filename": _PINS, "status": "modified"},
+            {"filename": _TARGET, "status": "modified"},
+        ],
+        **overrides,
+    }
+
+
+_UNSIGNED = {"message": "[dependabot skip]", "verification": {"verified": False}}
+CDN_SYNC_VECTORS: dict[str, tuple[dict[str, Any], dict[str, Any], list[str] | None]] = {
+    "the sync": (_sync_detail(), {}, [_PINS, _TARGET]),
+    "an extra file": (_sync_detail(files=[{"filename": "src/x.js", "status": "modified"}]), {}, [_PINS, _TARGET]),
+    "an added file": (_sync_detail(files=[{"filename": _TARGET, "status": "added"}]), {}, [_PINS, _TARGET]),
+    "a rename": (_sync_detail(files=[{"filename": _TARGET, "status": "renamed", "previous_filename": "a.md"}]), {}, [_PINS, _TARGET]),
+    "an executable before": (_sync_detail(), {f"before:{_TARGET}": {"type": "blob", "mode": 0o100755}}, [_PINS, _TARGET]),
+    "a symbolic link after": (_sync_detail(), {f"after:{_TARGET}": {"type": "blob", "mode": 0o120000}}, [_PINS, _TARGET]),
+    "another author": (_sync_detail(author={"id": 5, "login": "maintainer"}), {}, [_PINS, _TARGET]),
+    "a person's committer": (_sync_detail(committer={"id": 5}), {}, [_PINS, _TARGET]),
+    "an unverified signature": (_sync_detail(commit=_UNSIGNED), {}, [_PINS, _TARGET]),
+    "two parents": (_sync_detail(parents=[{"sha": OLD_HEAD}, {"sha": SHA}]), {}, [_PINS, _TARGET]),
+    "no skip marker": (_sync_detail(commit={"message": "sync", "verification": _VALID}), {}, [_PINS, _TARGET]),
+    "another row's subject": (_sync_detail(commit={"message": f"Fix the dependency update on {_REF} [dependabot skip]\n\n{_TRAILER}\n", "verification": _VALID}), {}, [_PINS, _TARGET]),
+    "another branch": (_sync_detail(commit={"message": _SYNC_MESSAGE.replace(_REF, "main"), "verification": _VALID}), {}, [_PINS, _TARGET]),
+    "no trailer": (_sync_detail(commit={"message": _SUBJECT, "verification": _VALID}), {}, [_PINS, _TARGET]),
+    "another trailer": (_sync_detail(commit={"message": f"{_SUBJECT}\n\nLane-Activity: pr-unblock/fix-ci-context\n", "verification": _VALID}), {}, [_PINS, _TARGET]),
+    "no files": (_sync_detail(files=[]), {}, [_PINS, _TARGET]),
+    "an unreadable base": (_sync_detail(), {}, None),
+}  # fmt: skip
+CDN_MESSAGE_VECTORS: dict[str, tuple[Any, Any]] = {
+    "the sync": (_SYNC_MESSAGE, _REF),
+    "no final newline": (_SYNC_MESSAGE.rstrip("\n"), _REF),
+    "trailing blank lines": (_SYNC_MESSAGE + "\n\n", _REF),
+    "a CRLF message": (_SYNC_MESSAGE.replace("\n", "\r\n"), _REF),
+    "a substring subject": (f"x {_SYNC_MESSAGE}", _REF),
+    "a second trailer": (f"{_SYNC_MESSAGE}Lane-Thread: 1\n", _REF),
+    "a body line": (f"{_SUBJECT}\n\nbody\n{_TRAILER}\n", _REF),
+    "no blank line": (f"{_SUBJECT}\n{_TRAILER}\n", _REF),
+    "the install-script pin row": (f"Approve the locked claude-code install script on {_REF} [dependabot skip]\n\n{_TRAILER}\n", _REF),
+    "the relock row": (f"Relock the dependency group's lagging directory on {_REF} [dependabot skip]\n\n{_TRAILER}\n", _REF),
+    "no head ref": (_SYNC_MESSAGE, None),
+    "an empty head ref": (_SYNC_MESSAGE.replace(_REF, ""), ""),
+    "a head ref with a space": (_SYNC_MESSAGE.replace(_REF, "a b"), "a b"),
+    "a head ref with a colon": (_SYNC_MESSAGE.replace(_REF, "a:b"), "a:b"),
+    "a non-ASCII head ref": (_SYNC_MESSAGE.replace(_REF, "déjà"), "déjà"),
+    "no message": (None, _REF),
+}  # fmt: skip
+CDN_RECORDS = {
+    "two targets": json.dumps({"targets": [{"path": _TARGET}, {"path": "a/b.md"}]}),
+    "no targets": json.dumps({"targets": []}),
+    "a parent path": json.dumps({"targets": [{"path": "../x"}]}),
+    "a .git part": json.dumps({"targets": [{"path": "a/.git/x"}]}),
+    "an empty part": json.dumps({"targets": [{"path": "a//b"}]}),
+    "a bump path": json.dumps(
+        {"targets": [{"path": "lib/cdn-pins/package-lock.json"}]}
+    ),
+    "the sync script": json.dumps({"targets": [{"path": "lib/cdn-pins/sync.mjs"}]}),
+    "the registry itself": json.dumps({"targets": [{"path": _PINS}]}),
+    "a duplicate": json.dumps({"targets": [{"path": _TARGET}, {"path": _TARGET}]}),
+    "a number path": json.dumps({"targets": [{"path": 1}]}),
+    "a null target": json.dumps({"targets": [None]}),
+    "no targets key": json.dumps({}),
+    "an array": json.dumps([]),
+    "not JSON": "{",
+    "a non-ASCII part": json.dumps({"targets": [{"path": "déjà.md"}]}),
+}
+
+_NODE_CDN = """
+const { cdnSyncMessageRefusal, cdnSyncRefusal } = await import(%s);
+const { cdnPaths } = await import(%s);
+const [vectors, records, appId, ref, messages] = JSON.parse(process.argv[1]);
+const refusals = [];
+for (const [detail, entries, paths] of vectors) {
+  const entry = async (side, path) => entries[`${side}:${path}`] ?? %s;
+  refusals.push(await cdnSyncRefusal(detail, appId, async () => paths && new Set(paths), entry, ref));
+}
+const messageRefusals = messages.map(([message, headRef]) => cdnSyncMessageRefusal(message, headRef ?? undefined));
+const sets = records.map((text) => {
+  try {
+    return [...cdnPaths(JSON.parse(text))].sort();
+  } catch {
+    return null;
+  }
+});
+console.log(JSON.stringify([refusals, sets, messageRefusals]));
+"""
+
+
+@needs_node
+class CdnSyncIsTheGates(unittest.TestCase):
+    """`cdn_sync_refusal` and `cdn_sync_paths` answer as the pr-unblock
+    lane's `cdnSyncRefusal` (dependency-classify.mjs) and `cdnPaths`
+    (cdn-paths.mjs) do, vector for vector."""
+
+    def test_both_gates_take_and_refuse_the_same_sync_commits(self) -> None:
+        script = _NODE_CDN % (
+            json.dumps(_CLASSIFY.as_uri()),
+            json.dumps(_CDN_PATHS.as_uri()),
+            json.dumps(_REGULAR),
+        )
+        vectors = list(CDN_SYNC_VECTORS.values())
+        proc = subprocess.run(
+            [
+                "node",
+                "--input-type=module",
+                "-e",
+                script,
+                json.dumps(
+                    [
+                        vectors,
+                        list(CDN_RECORDS.values()),
+                        _APP_ID,
+                        _REF,
+                        list(CDN_MESSAGE_VECTORS.values()),
+                    ]
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        refusals, sets, messages = json.loads(proc.stdout)
+        for (name, (detail, entries, paths)), js in zip(
+            CDN_SYNC_VECTORS.items(), refusals, strict=True
+        ):
+            py = dependabot.cdn_sync_refusal(
+                detail,
+                IDENTITY,
+                lambda p=paths: None if p is None else frozenset(p),
+                lambda side, path, e=entries: e.get(f"{side}:{path}", _REGULAR),
+                _REF,
+            )
+            with self.subTest(name):
+                self.assertEqual(py, js)
+        self.assertIsNone(refusals[0])
+        self.assertEqual(sum(r is None for r in refusals), 1)
+        wanted = {
+            "another row's subject": "cdn-sync-message",
+            "another branch": "cdn-sync-message",
+            "no trailer": "cdn-sync-trailer",
+            "another trailer": "cdn-sync-trailer",
+        }
+        for name, reason in wanted.items():
+            with self.subTest(name):
+                self.assertEqual(refusals[list(CDN_SYNC_VECTORS).index(name)], reason)
+        for (name, (message, ref)), js in zip(
+            CDN_MESSAGE_VECTORS.items(), messages, strict=True
+        ):
+            with self.subTest(name):
+                self.assertEqual(dependabot.cdn_sync_message_refusal(message, ref), js)
+        self.assertEqual(messages[:3], [None, None, None])
+        self.assertEqual(sum(m is None for m in messages), 3)
+        for (name, text), js in zip(CDN_RECORDS.items(), sets, strict=True):
+            py = dependabot.cdn_sync_paths(text)
+            with self.subTest(name):
+                self.assertEqual(None if py is None else sorted(py), js)
+        self.assertIsNotNone(sets[0])
+
+    def test_an_absent_registry_admits_nothing(self) -> None:
+        self.assertIsNone(dependabot.cdn_sync_paths(None))
+
+
 class BaseMergeShape(unittest.TestCase):
     """`is_base_merge` admits only a merge of the base GitHub made that changes
     nothing beyond the merge; `rebase_request` reads a forged Dependabot
@@ -1816,7 +2050,6 @@ class BaseMergeShape(unittest.TestCase):
                 self.assertIs(self.judge(self.merge(**commit), self.answers()), False)
 
     def test_a_file_both_sides_changed_may_differ_from_the_base(self) -> None:
-        # The merge of a lock file both sides changed is neither side's blob.
         merged = {"filename": "package-lock.json", "status": "modified", "sha": "d4"}
         both = {"filename": "package-lock.json", "status": "modified", "sha": "e5"}
         key = f"{self.C}{self.HEAD_PARENT}...{self.MERGE}"
@@ -1825,7 +2058,6 @@ class BaseMergeShape(unittest.TestCase):
             **{key: {"files": [merged]}, base_key: {"files": [both]}}
         )
         self.assertIs(self.judge(self.merge(), answers), True)
-        # The same blob mismatch on a file only the base changed is an edit.
         head_key = f"{self.C}{self.BASE_PARENT}...{self.HEAD_PARENT}"
         answers[head_key] = {"files": []}
         self.assertIs(self.judge(self.merge(), answers), False)
@@ -1844,7 +2076,6 @@ class BaseMergeShape(unittest.TestCase):
         )
 
     def test_a_forged_dependabot_author_counts_as_another_writer(self) -> None:
-        # Unsigned, so not Dependabot's: a recreate would drop it.
         forged = {
             "sha": "7" * 40,
             "parents": [{"sha": "3" * 40}],

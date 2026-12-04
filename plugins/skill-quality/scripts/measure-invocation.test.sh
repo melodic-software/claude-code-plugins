@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Black-box contract test for measure-invocation.sh.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -36,7 +35,6 @@ disable-model-invocation: false
 " >"$dir/SKILL.md"
 }
 
-# A probe set of 20 queries, both splits, both polarities.
 write_probes() {
   local skill_dir="$1"
   local competitor_dir="$2"
@@ -191,9 +189,6 @@ train_tr="$(jq -r '.skills[0].splits.train.trigger_rate' "$TMP/score.json")"
 val_tr="$(jq -r '.skills[0].splits.validation.trigger_rate' "$TMP/score.json")"
 train_ft="$(jq -r '.skills[0].splits.train.false_trigger_rate' "$TMP/score.json")"
 val_ft="$(jq -r '.skills[0].splits.validation.false_trigger_rate' "$TMP/score.json")"
-# Fixture descriptions are built so positives quote the target triggers and
-# negatives quote the rival's. Expect a strong floor, not a perfect 1.0 on
-# every token-overlap quirk.
 awk -v t="$train_tr" -v v="$val_tr" 'BEGIN { exit !((t+0) >= 0.5 && (v+0) >= 0.5) }'
 tr_ok=$?
 awk -v t="$train_ft" -v v="$val_ft" 'BEGIN { exit !((t+0) <= 0.5 && (v+0) <= 0.5) }'
@@ -220,9 +215,6 @@ else
   fail "self-compare delta should be 0, got $delta ($cmp_json)"
 fi
 
-# Treatment: flip one validation miss into a hit by copying baseline and
-# forcing predicted=true on a false-trigger-negative if any, else bump rates
-# via jq so compare shows a non-zero delta.
 jq '
   .skills[0].splits.validation.trigger_rate = ((.skills[0].splits.validation.trigger_rate // 0) + 0.25)
   | .skills[0].splits.validation.false_trigger_rate = ((.skills[0].splits.validation.false_trigger_rate // 0) * 0.5)
@@ -271,15 +263,12 @@ else
   pass "emit-plugin-eval refuses a non-empty out dir"
 fi
 
-# Pin: same-plugin competitors only, so no case gains a plugins: line.
 if [[ -f "$emit_dir/fixture-target-pos-train-01/prompt.md" ]] && ! grep -rq '^plugins:' "$emit_dir"; then
   pass "emit-plugin-eval writes no plugins: line without cross-plugin competitors"
 else
   fail "emit-plugin-eval wrote a plugins: line for same-plugin competitors only"
 fi
 
-# Cross-plugin competitors: one plugins: entry per distinct rival plugin,
-# sorted, without the target's own plugin, relative to the case directory.
 write_cross_probe() {
   mkdir -p "$TMP/$1"
   printf '%s\n' "{\"skill\": \"fixture:target\", \"plugin\": \"fixture\", \"skill_dir\": \"skills/target\",
@@ -344,7 +333,6 @@ else
   fail "score with an unloadable competitor should exit non-zero and name the derived path (rc=$rc): $out"
 fi
 
-# With no competitor_dirs entry, the rival resolves from its plugin:skill id.
 make_skill "$TMP/plugins/fixture/skills/rival" \
   "Anthropic skill-authoring playbook. Use when: 'create a skill', 'how to write SKILL.md', 'skill best practices', 'authoring playbook', 'progressive disclosure'."
 mkdir -p "$TMP/derived/probes"
@@ -446,8 +434,6 @@ else
   fail "score mishandled a quote in TMPDIR: $out"
 fi
 
-# emit-plugin-eval writes the CLI's default of 3 runs per case; --runs
-# overrides it, and a non-positive value is a usage error.
 if grep -qx 'runs: 3' "$emit_dir/fixture-target-pos-train-01/prompt.md"; then
   pass "emit-plugin-eval defaults to runs: 3"
 else
@@ -467,13 +453,11 @@ else
   fail "emit-plugin-eval --runs 0 should exit 2 (rc=$rc): $out"
 fi
 
-# The plugin_eval_runs setting: the team file sets the default, .local beats
-# the team file, --runs beats both, and an invalid layer warns and is dropped.
 cfg="$TMP/cfg-repo"
 mkdir -p "$cfg/docs/conventions"
 cp -R "$TMP/probes" "$TMP/skills" "$cfg/"
 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git init -q "$cfg"
-emit_runs() { # <out-name> [args...]: prints the runs line of the first case
+emit_runs() {
   local name="$1"
   shift
   MEASURE_INVOCATION_REPO_ROOT="$cfg" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
@@ -508,9 +492,6 @@ else
   fail "invalid .local plugin_eval_runs should warn and write runs: 3 (got '$got'): $(cat "$TMP/runs-bad.err")"
 fi
 
-# compare carries a paired normal-approximation interval on each trigger-rate
-# delta, from per-probe outcomes matched by id, and says "within noise" when
-# the interval contains 0.
 cmp_out="$(run compare "$TMP/score.json" "$TMP/score.json" 2>"$TMP/cmp.err")"
 if jq -e '.skills[0].validation.trigger_rate_within_noise == true
     and (.skills[0].validation.trigger_rate_delta_interval | length == 2)' <<<"$cmp_out" >/dev/null &&
@@ -519,8 +500,6 @@ if jq -e '.skills[0].validation.trigger_rate_within_noise == true
 else
   fail "self-compare should report an interval and within noise: $cmp_out $(cat "$TMP/cmp.err")"
 fi
-# Rewrites the validation cases of the fixture report into $2 positive probes
-# named with prefix $3, of which the first $4 are hits. Output file: $1.
 paired_report() {
   jq --argjson n "$2" --arg prefix "$3" --argjson hits "$4" \
     '.skills[0].cases |= (map(select(.split != "validation"))
@@ -558,8 +537,6 @@ else
   fail "interval should clamp at 1 and be null for one probe: $cmp_tiny $cmp_one"
 fi
 
-# validate warns when a should-trigger probe copies 4+ consecutive words of
-# the target listing; --copy-span widens the span; should-not probes are exempt.
 mkdir -p "$TMP/leak/probes"
 jq '.queries[0].request = "before I ship, check skill before publishing for me"
     | .queries[10].request = "Skill-authoring QA. Use when you want it"' \
@@ -587,6 +564,83 @@ if [[ $rc -eq 2 ]] && grep -q -- '--copy-span needs a positive integer' <<<"$out
   pass "validate --copy-span x is a usage error"
 else
   fail "validate --copy-span x should exit 2 (rc=$rc): $out"
+fi
+
+mkdir -p "$TMP/dmi/skills/dmi-rival" "$TMP/dmi/probes"
+printf '%s\n' '---
+description: "Skill-authoring QA. Use when: '\''check this skill'\'', '\''lint my skill'\'', '\''is this SKILL.md valid'\'', '\''validate skill quality'\'', '\''check skill before publishing'\''."
+disable-model-invocation: true
+---
+
+# User-only setup fixture
+' >"$TMP/dmi/skills/dmi-rival/SKILL.md"
+jq '.competitors += ["fixture:dmi-rival"] | .competitor_dirs["fixture:dmi-rival"] = "dmi/skills/dmi-rival"' \
+  "$TMP/probes/target.json" >"$TMP/dmi/probes/target.json"
+out="$(run validate "$TMP/dmi/probes" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] &&
+  grep -q "WARN: 1 competitor(s) in 1 probe file(s) set disable-model-invocation: true" <<<"$out" &&
+  ! grep -q "fixture:dmi-rival" <<<"$out"; then
+  pass "validate collapses disable-model-invocation: true competitor warnings into one summary line by default"
+else
+  fail "validate should collapse dmi:true competitor warnings by default (rc=$rc): $out"
+fi
+out_v="$(run validate --verbose "$TMP/dmi/probes" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -q "WARN:.*fixture:dmi-rival.*disable-model-invocation: true" <<<"$out_v"; then
+  pass "validate --verbose names each disable-model-invocation: true competitor"
+else
+  fail "validate --verbose should name each dmi:true competitor (rc=$rc): $out_v"
+fi
+dmi_score="$(run score "$TMP/dmi/probes" 2>"$TMP/dmi-score.err")"
+rc=$?
+dmi_tr="$(jq -r '.skills[0].splits.train.trigger_rate' <<<"$dmi_score")"
+dmi_winners="$(jq -r '.skills[0].cases[].winner' <<<"$dmi_score")"
+if [[ $rc -eq 0 ]] &&
+  grep -q "INFO: fixture:target: skipping competitor 'fixture:dmi-rival' (disable-model-invocation: true" "$TMP/dmi-score.err" &&
+  ! grep -q 'fixture:dmi-rival' <<<"$dmi_winners" &&
+  awk -v t="$dmi_tr" 'BEGIN { exit !(t+0 == 1) }'; then
+  pass "score skips disable-model-invocation: true competitors so user-only skills never beat model-invoked targets"
+else
+  fail "score should skip dmi:true competitor (rc=$rc train_tr=$dmi_tr) err=$(cat "$TMP/dmi-score.err")"
+fi
+
+mkdir -p "$TMP/plugins/derived-dmi/skills/setup" "$TMP/dmi-only/probes" "$TMP/dmi-emit-out"
+printf '%s\n' '---
+description: "Skill-authoring QA setup. Use when: '\''check this skill'\''."
+disable-model-invocation: true
+---
+
+# Derived dmi:true rival
+' >"$TMP/plugins/derived-dmi/skills/setup/SKILL.md"
+jq '.competitors = ["derived-dmi:setup"] | del(.competitor_dirs)' \
+  "$TMP/probes/target.json" >"$TMP/dmi-only/probes/target.json"
+dmi_only_score="$(run score "$TMP/dmi-only/probes" 2>"$TMP/dmi-only.err")"
+rc=$?
+if [[ $rc -eq 0 ]] &&
+  grep -q "INFO: fixture:target: skipping competitor 'derived-dmi:setup' (disable-model-invocation: true" "$TMP/dmi-only.err" &&
+  jq -e '.skills[0].splits.train.trigger_rate == 1' <<<"$dmi_only_score" >/dev/null; then
+  pass "score handles derived-path dmi:true competitors and empty remaining rival sets cleanly"
+else
+  fail "score should handle all-dmi derived competitor cleanly (rc=$rc) err=$(cat "$TMP/dmi-only.err")"
+fi
+run emit-plugin-eval "$TMP/dmi-only/probes" "$TMP/dmi-emit-out" >/dev/null 2>&1
+rc=$?
+if [[ $rc -eq 0 ]] && ! grep -q '^plugins:' "$TMP/dmi-emit-out/fixture-target-pos-train-01/prompt.md"; then
+  pass "emit-plugin-eval omits plugins: for cross-plugin competitors whose SKILL.md sets disable-model-invocation: true"
+else
+  fail "emit-plugin-eval should skip dmi:true cross-plugin rival (rc=$rc)"
+fi
+
+mkdir -p "$TMP/trav/probes"
+jq '.competitors = ["a:../../skills/rival"] | del(.competitor_dirs)' \
+  "$TMP/probes/target.json" >"$TMP/trav/probes/target.json"
+out="$(run score "$TMP/trav/probes" 2>&1)"
+rc=$?
+if [[ $rc -eq 1 ]] && grep -q "is not a plugin:skill id and has no competitor_dirs entry" <<<"$out"; then
+  pass "score rejects path-traversal competitor ids rather than deriving plugins/.../.."
+else
+  fail "score should reject traversal competitor id (rc=$rc): $out"
 fi
 
 if [[ $fails -gt 0 ]]; then

@@ -1,5 +1,5 @@
 ---
-description: "Statically validate a `claude plugin eval` suite (`prompt.md`, `case.yaml`, `graders/*.md`) before any run spends money: FAIL for what the binary rejects at load, WARN for documented authoring mistakes, and an offline check of each deterministic grader against the case's sample answers. Use when: 'validate my eval cases', 'check my eval suite', 'will this suite load', 'lint case.yaml', 'check my graders', 'why did my case fail to load', or before paying for a run. Not for the skill-creator JSON eval format."
+description: "Statically validate a claude plugin eval suite (prompt.md, case.yaml, graders/*.md) offline before spending money: load FAILs, authoring WARNs, deterministic grader check against sample answers. Use when 'validate my eval cases', 'lint case.yaml', 'why did my case fail to load'. Not for skill-creator JSON format."
 argument-hint: "[eval-dir]"
 user-invocable: true
 disable-model-invocation: false
@@ -42,8 +42,10 @@ sharing a name, a non-positive `weight`, `runs` / `max_turns` / `timeout_seconds
 supplies both), a case with no prompt (`prompt.md` body or `execution.prompt`), a grader missing an
 option its type requires, a grader or `prompt.md` whose frontmatter holds `---` on a line other
 than its two delimiter lines (the binary cannot load the file; spell it `-{3}` in a regex), a
-`plugins` entry that resolves outside the plugin under evaluation or, inside it, to anything but
-the plugin itself or a subdirectory of the case (see the containment record below), and a
+`plugins` entry that resolves outside the plugin under evaluation, inside the eval directory to
+anything but a subdirectory of the case, or to a directory other than the plugin itself that
+contains the case (see the containment record below), a regex `match` other than `contains`,
+`not_contains` or `count:N`, and a
 `schema_version` that is not a quoted version string or whose major is newer than the binary
 supports. The complete sets the script checks, so a question about a key or a type is answered
 here without opening the script:
@@ -75,6 +77,23 @@ is a record that is not JSON. Chain the records: a `uuid` on each, `parentUuid: 
 and the previous record's `uuid` on each later one. A record that is not a `user`, `assistant` or
 `system` message and carries no `uuid` (a `summary` or `file-history-snapshot` line) is off the
 chain and skipped. Why the chain matters is in the script's history-file drift record.
+
+Four more FAILs are this skill's own stale-reference checks, so a rename cannot leave a case
+testing a skill or agent that no longer exists:
+
+- a prompt whose leading `/<plugin>:<skill>` resolves to no `plugins/<plugin>/skills/<skill>/SKILL.md`;
+- a `context.scaffold_script`, `context.history_file` or `context.add_dirs` entry that names nothing
+  in the case directory;
+- a `tool_used` grader on `tool: Skill` whose `input_match` names, as a literal token, a
+  `<plugin>:<skill>` with no SKILL.md, or on `tool: Agent` a `<plugin>:<agent>` with no
+  `plugins/<plugin>/agents/<agent>.md` (a `/<plugin>:<skill>` token there is checked as a skill).
+  Character classes, lookarounds and tokens joined to another regex part are skipped; a token the
+  pattern leaves open on the right (at the end, or before `|` or `)`) matches as a substring, so a
+  prefix of a real name passes;
+- a tag in `<plugin>:<skill>` form that names no skill.
+
+The name checks resolve `plugins/` as the nearest directory named `plugins` above the suite, and
+are off for a suite with none. The path check always runs.
 
 **WARN is an authoring mistake the suite loads with** and then scores badly on: `target: files`
 (which reads the list of paths created, not their contents), an inline `(?i)` the grader's regex
@@ -118,14 +137,20 @@ it must pass, near misses it must reject, an empty answer, and an answer to a di
 | A sample file with no must-pass or no must-fail answers, or named after no grader | WARN |
 | A setting the script cannot reproduce offline, such as the `y` or `v` regex flag | WARN |
 | A pattern with Python-only syntax: `\A`, `\Z`, `\z`, a possessive quantifier, an atomic group, a `(?P<` group or `(?P=` reference, a `(?#` comment, a `(?(` conditional. The finding names the grader and the token | FAIL |
-| With `node` on PATH: a `pattern` or `input_match` that does not compile under JavaScript, or a sample JavaScript's `RegExp` sorts the other way | FAIL |
+| With `node` or `bun` on PATH: a `pattern` or `input_match` that does not compile under JavaScript, or a sample JavaScript's `RegExp` sorts the other way | FAIL |
+| With both on PATH: a sample whose verdict under `node` (V8) differs from its verdict under `bun` (JavaScriptCore) | FAIL |
 | An `llm` or `baseline` grader with samples: they need a paid judge calibration run | WARN |
 
 The script FAILs the Python-only tokens listed above; that check needs nothing installed. When
 `node` is on PATH it also grades each regex grader and each `tool_used` `input_match`, with their
-samples, through `RegExp`, and without `node` it skips that part silently. A grader built from the
-shared matchers is checked by `scripts/check-matchers.py`, which requires `node`; the plugin
-README's shared grader matchers section covers it.
+samples, through `RegExp`. `node` runs V8, but `claude plugin eval` runs graders in JavaScriptCore,
+because the CLI ships as a Bun executable, and the two engines can disagree: in one measured pass a
+whole-reply negative lookahead matched under V8 and found no match under JavaScriptCore. When `bun`
+is on PATH the script grades the same samples under it too, names the engine in each finding, and
+FAILs any sample the two engines sort differently. With neither on PATH it skips that part
+silently. A grader built from the shared matchers is checked by `scripts/check-matchers.py`, which
+requires `node` and grades under `node` alone; the plugin README's shared grader matchers section
+covers it.
 
 The script never calls a judge. Samples on an `llm` grader are the labeled answers a calibration
 run feeds the judge, and that run is the operator's to start.
@@ -136,19 +161,24 @@ run feeds the judge, and that run is the operator's to start.
   The sample check grades as the binary does, per its grader code read against the
   [grader types](https://code.claude.com/docs/en/plugin-evals#grader-types) table; Python's `re`
   stands in for the JavaScript regex engine, and the script's header lists where the two differ.
-- **As of**: 2026-10-01
+  The CLI's engine rests on [Bun joins Anthropic](https://bun.com/blog/bun-joins-anthropic) ("Claude
+  Code ships as a Bun executable") and the [Bun runtime](https://bun.com/docs/runtime) page ("Bun
+  uses the JavaScriptCore engine").
+- **As of**: 2026-11-16
 - **Recheck trigger**: the next Claude Code release, a release that adds a file the loader reads
-  from a case directory, or a grader whose sample verdict disagrees with its verdict in a real run.
+  from a case directory, a Claude Code build on a runtime other than Bun, or a grader whose sample
+  verdict disagrees with its verdict in a real run.
 
 ## When the parser stops
 
-The script reads a bounded YAML subset: scalars, quoted scalars, flow lists and mappings, block
-lists including lists of mappings, and block mappings three levels deep. An anchor, an alias, a tag,
-a block scalar, a merge key, tab indentation, a nested sequence in either spelling, a backslash
-escape outside `\\`, `\"`, `\/`, `\n`, `\t`, `\r`, or nesting past three levels is reported as
-`frontmatter not parsed (<construct>)` at FAIL, never waved through at exit 0, because a validator
-that green-lights input it could not read is worse than no validator. Simplify the file, or run the
-CLI, which carries the full parser.
+The script reads a bounded YAML subset: scalars, quoted scalars, literal (`|`) and folded (`>`)
+block scalars, flow lists and mappings, block lists including lists of mappings, and block mappings
+three levels deep. An anchor, an alias, a tag, a malformed block scalar header, a merge key, tab
+indentation, a nested sequence in either spelling, a backslash escape outside `\\`, `\"`, `\/`,
+`\n`, `\t`, `\r`, an unquoted value holding a colon followed by whitespace, or nesting past three
+levels is reported as `frontmatter not parsed (<construct>)`
+at FAIL, never waved through at exit 0, because a validator that green-lights input it could not
+read is worse than no validator. Simplify the file, or run the CLI, which carries the full parser.
 
 ## Mirroring record
 
@@ -165,14 +195,19 @@ The load-time FAIL findings match what the binary rejects when it loads a case, 
   one value.
 
 The `plugins` check takes the plugin under evaluation as the nearest directory at or above the
-suite with a plugin manifest, else the suite's parent. A case that needs a second plugin loads a
-stand-in from a subdirectory of its own directory; a stub shared between cases does not load.
+suite with a plugin manifest, else the suite's parent. It passes a second plugin under that root
+and outside the eval directory unless it contains the case's directory. It fails one inside the
+eval directory that is not in a subdirectory of the case's own directory, such as a stub shared
+between cases, and any entry other than the root that contains the case, such as the suite itself.
 
-- **Pointer**: the CLI's load refusal for a `plugins` entry outside its containment root, in the
-  "Run the plugin eval" step log of
+- **Pointer**: the `plugins` field in
+  <https://code.claude.com/docs/en/plugin-evals#prompt-md-fields>; the CLI's load refusal
+  for a `plugins` entry outside its containment root, in the "Run the plugin eval" step log of
   <https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524>; its refusal
   of a stub shared between cases, in the Fix section of
-  <https://github.com/melodic-software/claude-code-plugins/pull/13376>.
+  <https://github.com/melodic-software/claude-code-plugins/pull/13376>; the loader evidence for
+  entries outside the eval directory, in the `check_plugins` docstring of
+  `scripts/validate-cases.py`.
 - **As of**: 2026-11-04
 - **Recheck trigger**: a Claude Code release that changes that refusal message or how the
   containment root is chosen.

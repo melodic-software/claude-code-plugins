@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# Install what this repository's tests and lane work need, on demand:
-#   - Python at .python-version in a venv, with pytest and the rest of the
-#     hash-pinned wheels in .github/requirements-ci.txt (as pr-require-checks.yml
-#     installs them);
-#   - ShellCheck at the release CI lints with, in the venv's bin, when the one
-#     on PATH is another version (Linux x86_64 only; elsewhere it says so);
-#   - the locked Node packages (npm ci at the root and in
-#     .github/standards/runner-policy);
-#   - Playwright's Chromium, only with --playwright or SETUP_ENV_PLAYWRIGHT=1
-#     (https://playwright.dev/docs/ci: install browsers on each run, no cache).
-#
-#   bash scripts/setup-env.sh [--playwright] [--node] [--root DIR]
-#
-# --node runs only the Node step (scripts/check-affected.sh --tests uses it).
-#
-# Re-running is cheap: each step records the hash of the file it installed
-# from and skips while that hash matches. The venv goes to SETUP_ENV_VENV, else
-# <root>/.work/venv. Under GitHub Actions the venv and node_modules/.bin are
-# added to GITHUB_PATH for later steps.
 set -euo pipefail
 
 playwright=${SETUP_ENV_PLAYWRIGHT:-0}
@@ -32,7 +13,17 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,20p' "$0"
+      cat <<'EOF'
+Install what this repository's tests and lane work need: the Python venv, ShellCheck, the locked Node packages.
+
+  bash scripts/setup-env.sh [--playwright] [--node] [--root DIR]
+
+  --playwright  also install Playwright's Chromium (or SETUP_ENV_PLAYWRIGHT=1)
+  --node        run only the Node step
+  --root DIR    repository root (default: the current git top level)
+
+Exit: 0 installed; 2 an unknown argument; any other nonzero is a failed install step.
+EOF
       exit 0
       ;;
     *)
@@ -52,10 +43,10 @@ hash_of() {
 
 node_packages() {
   local dir key stamp
-  for dir in . .github/standards/runner-policy; do
+  for dir in . scripts/ci-deps; do
     key=$(hash_of "$dir/package-lock.json")
     stamp=$dir/node_modules/.setup-env
-    if [[ -f "$stamp" ]] && [[ "$(cat "$stamp")" = "$key" ]]; then
+    if [[ -f "$stamp" && "$(<"$stamp")" == "$key" ]]; then
       echo "setup-env: $dir/node_modules is current"
     else
       nice npm ci --no-audit --no-fund --prefix "$dir"
@@ -70,13 +61,12 @@ if [[ "$node_only" = 1 ]]; then
   exit 0
 fi
 
-# Python.
 want=$(tr -d '[:space:]' <.python-version)
 venv=${SETUP_ENV_VENV:-$root/.work/venv}
 bin=$venv/bin
 [[ -d "$venv/Scripts" ]] && bin=$venv/Scripts
 key="$want $(hash_of .github/requirements-ci.txt)"
-if [[ -f "$venv/.setup-env" ]] && [[ "$(cat "$venv/.setup-env")" = "$key" ]] && "$bin/python" -I -c "" 2>/dev/null; then
+if [[ -f "$venv/.setup-env" && "$(<"$venv/.setup-env")" == "$key" ]] && "$bin/python" -I -c "" 2>/dev/null; then
   echo "setup-env: Python $want venv is current: $venv"
 else
   py=""
@@ -102,9 +92,6 @@ else
   echo "setup-env: installed .github/requirements-ci.txt into $venv"
 fi
 
-# ShellCheck: scripts/check-affected.sh passes --rcfile, which the runner
-# image's ShellCheck predates, and .shellcheckrc enables checks only the
-# release CI pins knows.
 shellcheck_version=0.11.0
 shellcheck_sha256=b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
 have=""
@@ -122,7 +109,7 @@ else
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   release=shellcheck-v$shellcheck_version
-  curl -fsSL --retry 3 "https://github.com/koalaman/shellcheck/releases/download/v$shellcheck_version/$release.linux.x86_64.tar.gz" -o "$tmp/$release.tar.gz"
+  curl -fsSL --retry 7 --retry-all-errors "https://github.com/koalaman/shellcheck/releases/download/v$shellcheck_version/$release.linux.x86_64.tar.gz" -o "$tmp/$release.tar.gz"
   got=$(hash_of "$tmp/$release.tar.gz")
   if [[ "$got" != "$shellcheck_sha256" ]]; then
     echo "setup-env: the shellcheck $shellcheck_version download failed its checksum" >&2
@@ -136,7 +123,6 @@ fi
 
 node_packages
 
-# Playwright: --with-deps installs the browser's system libraries and needs sudo.
 if [[ "$playwright" = 1 ]]; then
   if sudo -n true 2>/dev/null; then
     node node_modules/playwright/cli.js install --with-deps chromium

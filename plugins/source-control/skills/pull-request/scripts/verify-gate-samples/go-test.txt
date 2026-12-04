@@ -1,0 +1,5 @@
+--- FAIL: TestGo (0.00s)
+    x_test.go:3: boom
+FAIL
+FAIL	x	0.002s
+FAIL

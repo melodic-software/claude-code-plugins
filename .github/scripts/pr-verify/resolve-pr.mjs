@@ -1,57 +1,5 @@
-// Resolves the pull request a pr-require-checks run passed, for pr-verify.yml.
-// The only event field it takes is the upstream run id; every other fact is
-// read back from the API. It proceeds only when all of these hold, and
-// otherwise writes proceed=false with a reason:
-// - the run is a completed pull_request run of pr-require-checks.yml, by
-//   exact path, in this repository on a head of this repository, that
-//   succeeded or failed only on holds an approving review of the head lifts
-//   or the `do-not-merge` label (heldOnly), so a person approves, and a
-//   session holding the pull request reads, a head pr-verify has judged;
-// - exactly one open PR into main has that run's head SHA as its current head
-//   and its head in this repository;
-// - the PR is not a draft and not a dependency manager's (a Bot account with
-//   one of DEPENDENCY_MANAGERS' logins), and the run did not start while it
-//   was a draft (draftRun), whose suites all skipped;
-// - under merge.verify-authors `lane` (the default) the lanes App opened it:
-//   a Bot account whose login is merge.agent-identity, compared as the
-//   pr-merge lane does (babysit_merge_policy._lane_authored); under
-//   `lane-or-owner` that App or a User or Bot whose id is on the trusted
-//   list (never matched by login), whose PRs the pr-merge lane adopts
-//   (babysit_merge_policy.adoption_refusal); under `any` anyone may
-//   have; any other value judges nothing;
-// - the head has no counted verdict yet: a FAIL at it under this PR's number
-//   or another the commit's pull requests carry, or a PASS or PASS-NOTES for
-//   this PR, each looked up by exact artifact name, uploaded by a completed
-//   run that the pr-merge lane's reader would count (countedBy, the same checks as
-//   babysit_verify_evidence.py). A run still going or one that uploaded
-//   nothing does not stop a new judgment, nor does a FAIL judged from a run
-//   that started on the draft (draftJudgments), and neither do passes that all
-//   started before the spec last changed (`specChanged`): the head is judged
-//   again, with reason `spec-changed`.
-// The babysit-prs test test_verify_rules_sync.py runs this file to keep
-// DEPENDENCY_MANAGERS, isDependencyManager and countedBy in step with the gate.
-// It also writes the PR's closing issues, or, when it closes none, the one
-// issue its body's `Refs:` lines name (refsIssue), with their authors and last
-// body editors to SPEC_FILE, and the spec text trusted humans wrote, with
-// intake's refinement on their issues, to SPEC_TEXT_FILE (linkedIssues).
-// The head SHA is the run's, never the PR's live head.
-// This PR's own plain-named FAIL at the head (written when it linked no issue,
-// or more than a name carries) stops a new judgment unless the PR now links
-// issues a FAIL name can carry and, since that FAIL's run was created, only
-// trusted people edited its body or connected or disconnected an issue, at
-// least once (relinkedByPeople): reason `relinked`. This PR's own FAIL at the
-// head, plain or named with its issues, also stops a new judgment unless,
-// since its last such FAIL's run was created, a trusted person edited the
-// body and only trusted people edited it or changed its links
-// (editedByPeople): reason `body-edited`. A body edit re-runs
-// pr-require-checks (`edited`), whose completion starts this run. The gate
-// weighs the pass either judgment writes by the same rules
-// (babysit_verify_evidence `_superseded`).
-// A judgment also reports relink-since-head: whether the PR's body or links
-// changed since the head commit (relinkedSince), which sets how long its pass
-// lasts (write-verdict.mjs retentionDays).
 
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -60,60 +8,73 @@ import {
   commitPulls,
   createGitHub,
   detailSuffix,
+  ETAG,
+  GitHubError,
   graphQLReader,
   isFault,
-  loadTrustedList,
   responseDetail,
-} from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
+} from "../lib/github-client.mjs";
+import { loadTrustedList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
+import { listChangedAt } from "../lib/trusted-actors.mjs";
 import { countRequests } from "../../actions/log-api-budget/rate-guard.mjs";
-import { titleRenamers } from "../../actions/select-trusted-text/select-trusted-text.mjs";
+import { PR_READS, prReads, titleRenamers } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { issuesSuffix, isVerdictName, NAME } from "./write-verdict.mjs";
-import { refsIssue, visibleLines } from "../pr-merge/merge-holds.mjs";
-import { carriesSplit, loadRules, personChecks, refinementSpec, SPLIT_CHILD_MARKER, splitChildBody, splitScope, taskItems, webHostsFrom } from "../intake-triage/admit.mjs";
+import { specSource } from "./spec-source.mjs";
+import { authorSkip, baselineOnly, syncedCopy, DEPENDENCY_MANAGERS, isDependencyManager, loginKey, refsIssue, VERIFY_HOLD_STEP, VERIFY_STATES, verifyMissingLine, verifyNotPassedLine, visibleLines } from "../pr-merge/merge-holds.mjs";
+import { GATE_ALIAS, gateEntries } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
+import { ACTIONS_BOT_ID, briefedIssue, carriesSplit, ownAgentIds, readSchedule, SOURCE_LABEL, sourceLabels, webHostsFrom } from "../intake-triage/admit.mjs";
+import { actionsBotOnly, baseAdmissionRules, DRIFT_TITLE, driftIssue, loadRules, ownAgentText, personChecks, elaborationSpec, SPLIT_CHILD_MARKER, splitChildBody, splitScope, taskItems, trustedDriftSpec, vendoredDriftLead, vendoredRows } from "../intake-triage/issue-spec.mjs";
+import { issueBody, issueTitle, SCHEDULE_MARKER } from "../recurring-schedule/file-due.mjs";
+import { FILING, incidentKey, readMarker } from "../maintenance-monitor-signals/issues.mjs";
 
-export { refsIssue };
+export { DEPENDENCY_MANAGERS, isDependencyManager, refsIssue, vendoredRows };
 
-// The name grammar lives with its writer; the resolver checks names against it.
 export { isVerdictName, NAME, NAME_MAX } from "./write-verdict.mjs";
 
 export const UPSTREAM_PATH = ".github/workflows/pr-require-checks.yml";
 export const VERIFY_PATH = ".github/workflows/pr-verify.yml";
-// babysit_classify.DEPENDENCY_MANAGER_LOGINS: the pr-merge lane refuses these
-// Bot accounts' pull requests before reading a verdict.
-export const DEPENDENCY_MANAGERS = Object.freeze(["dependabot", "dependabot-preview", "renovate", "renovate-bot"]);
-const VERIFY_AUTHORS = Object.freeze(["lane", "lane-or-owner", "any"]);
 
-// The jobs as JOBS_FILE lists them, each with the job page the verifier cites.
 export const shapeJobs = (runId, jobs) => ({
   run_id: Number(runId),
   jobs: jobs.map((job) => ({ name: String(job?.name ?? ""), conclusion: job?.conclusion ?? null, url: typeof job?.html_url === "string" ? job.html_url : null })),
 });
 
-// The file this script writes the jobs it read whole into, in RUNNER_TEMP
-// (outside the workspace the model reads); null when RUNNER_TEMP is unset.
 export const KEPT_JOBS = "pr-verify-upstream-jobs.json";
 export const keptJobsPath = (env) => (env.RUNNER_TEMP ? path.join(env.RUNNER_TEMP, KEPT_JOBS) : null);
 
 const SHA = /^[0-9a-f]{40}$/;
 const RUN_ID = /^[1-9][0-9]{0,19}$/;
+
+export function readUpstreamRun(eventText) {
+  const run = JSON.parse(eventText)?.workflow_run;
+  if (run === null || typeof run !== "object" || Array.isArray(run)) {
+    throw new Error("the event payload holds no workflow_run");
+  }
+  return run;
+}
+
+// The jobs of `run`'s own attempt, which a later attempt does not change
+// (https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt).
+export const attemptJobsPath = (repository, run, page) =>
+  `/repos/${repository}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100${page === undefined ? "" : `&page=${page}`}`;
+const isAttempt = (value) => Number.isSafeInteger(value) && value >= 1;
 const MAX_PAGES = 100;
 
-// A 200 whose completeness check failed: a list shorter than its count, or a
-// field the answer lacks. The verdict is unknown, so closing holds on it.
 const incomplete = (message) => Object.assign(new Error(message), { incomplete: true });
-// A list read short of its count. Past `cap`, the most the query reads, every
-// re-read meets the same limit, so it stays red; at or under it, a re-read can
-// return it whole, so it holds (incomplete).
 const shortList = (message, count, cap) => (Number.isSafeInteger(count) && count > cap ? new Error(message) : incomplete(message));
 
-const ISSUE_FIELDS = `number repository { nameWithOwner } body lastEditedAt
-          author { ...actor } editor { ...actor }
-          comments(first: 100) { totalCount nodes { databaseId createdAt updatedAt body lastEditedAt author { ...actor } editor { ...actor } } }`;
+const COMMENT_FIELDS = "totalCount pageInfo { hasNextPage endCursor } nodes { databaseId createdAt updatedAt body lastEditedAt author { ...actor } editor { ...actor } }";
+const ISSUE_FIELDS = `number repository { nameWithOwner } title body lastEditedAt
+          author { ...actor } editor { ...actor } labels(first: 50) { totalCount nodes { name } }
+          comments(first: 100) { ${COMMENT_FIELDS} }`;
 const ACTOR = "fragment actor on Actor { __typename login ... on User { databaseId } ... on Bot { databaseId } }";
-// resolvePull's spec read also takes RELINK_QUERY's fields (`links` its
-// timelineItems) and, when the body may be the spec, the first page of the
-// title renames select-trusted-text's TITLE_RENAMES reads (`renames`), so one
-// read serves linkedIssues, the relink rules and titleIsIntent.
+const COMMENT_PAGE_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) { number comments(first: 100, after: $after) { ${COMMENT_FIELDS} } }
+  }
+}
+${ACTOR}`;
+export const COMMENT_PAGES = 10;
 const RELINK_FIELDS = `userContentEdits(first: 100) { totalCount nodes { editedAt editor { ...actor } } }
       links: timelineItems(first: 100, itemTypes: [CONNECTED_EVENT, DISCONNECTED_EVENT]) {
         filteredCount nodes { ... on ConnectedEvent { createdAt actor { ...actor } } ... on DisconnectedEvent { createdAt actor { ...actor } } }
@@ -144,8 +105,6 @@ const REFS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 }
 ${ACTOR}`;
 
-// A pull request a closing pull request's `Siblings:` line names, with what
-// creditedSiblings checks before crediting it.
 const SIBLING_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
@@ -156,21 +115,16 @@ const SIBLING_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 }
 ${ACTOR}`;
 
-// A size split's sub-issue's native parent, with the text admit.mjs specOf
-// reads, for splitChildBody.
 const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
       parent { number repository { nameWithOwner } body lastEditedAt author { ...actor } editor { ...actor }
-        comments(first: 100) { totalCount nodes { databaseId createdAt updatedAt body lastEditedAt author { ...actor } editor { ...actor } } } }
+        comments(first: 100) { ${COMMENT_FIELDS} } }
     }
   }
 }
 ${ACTOR}`;
 
-// The pull request's body edits and issue connect and disconnect events, the
-// ways its linked issues change at one head, read whole in one query;
-// babysit_verify_evidence.RELINK_QUERY is the same text.
 export const RELINK_QUERY =
   "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){" +
   "pullRequest(number:$n){userContentEdits(first:100){totalCount " +
@@ -180,32 +134,19 @@ export const RELINK_QUERY =
   "... on DisconnectedEvent{createdAt actor{...actor}}}}}}}" +
   "fragment actor on Actor{__typename login ... on User{databaseId} ... on Bot{databaseId}}";
 
-// A User on the trusted list's humans: never the lanes App or another Bot.
 const trustedHuman = (actor, humans) => actor?.__typename === "User" && humans.has(actor.databaseId);
 
-// Whether at least one body edit or issue connect or disconnect on the pull
-// request falls from `since` on (a body edit, under `bodyEdit`), and every
-// one there was a trusted person's (babysit_verify_evidence
-// `_relinked_by_people`, which ends the window at a pass run's completion).
-// None there means the link changed some way this read cannot see. A failed
-// read, a list cut short, or an act with no readable time is false. `read`
-// lets one judgment share one RELINK_QUERY read.
 async function actedByPeople(github, repository, number, humans, since, bodyEdit, read) {
   const start = Date.parse(since ?? "");
-  const acts = Number.isNaN(start) ? null : await (read ?? (() => relinkActs(github, repository, number)))();
+  const acts = await actsFrom(github, repository, number, start, read);
   const inside = (acts ?? []).filter(([at]) => Date.parse(at) >= start);
   return inside.some(([, , kind]) => !bodyEdit || kind === "edit") && inside.every(([, actor]) => trustedHuman(actor, humans));
 }
 
 export const relinkedByPeople = (github, repository, number, humans, since, read) => actedByPeople(github, repository, number, humans, since, false, read);
 
-// The body-edit rule: a trusted person edited the body from `since`, this pull
-// request's last FAIL at the head, on, and every act there was such a person's.
 export const editedByPeople = (github, repository, number, humans, since, read) => actedByPeople(github, repository, number, humans, since, true, read);
 
-// Every body edit and issue connect or disconnect on the pull request, each
-// [time, actor, "edit" or "link"], read whole (RELINK_QUERY); null for a
-// failed read, a list cut short, or an act with no readable time.
 async function relinkActs(github, repository, number) {
   const [o, r] = repository.split("/");
   let pull;
@@ -217,9 +158,7 @@ async function relinkActs(github, repository, number) {
   return actsOf(pull?.userContentEdits, pull?.timelineItems);
 }
 
-// relinkActs' acts from the two connections RELINK_QUERY reads.
 function actsOf(edits, events) {
-  // totalCount counts every timeline item; filteredCount the kinds asked.
   if (!Array.isArray(edits?.nodes) || edits.totalCount !== edits.nodes.length || !Array.isArray(events?.nodes) || events.filteredCount !== events.nodes.length) {
     return null;
   }
@@ -227,22 +166,15 @@ function actsOf(edits, events) {
   return acts.some(([at]) => Number.isNaN(Date.parse(at ?? ""))) ? null : acts;
 }
 
-// Whether anyone edited the pull request's body or connected or disconnected
-// an issue from `since`, the head commit's time, on. Only then can a pass
-// judged at the head supersede a FAIL there (babysit_verify_evidence
-// `_superseded` needs such an act after the FAIL, which comes after the
-// commit), so write-verdict.mjs keeps such a pass as long as a FAIL. A time
-// or read that fails answers true.
+const actsFrom = async (github, repository, number, start, read) =>
+  Number.isNaN(start) ? null : (read ?? (() => relinkActs(github, repository, number)))();
+
 export async function relinkedSince(github, repository, number, since, read) {
   const start = Date.parse(since ?? "");
-  const acts = Number.isNaN(start) ? null : await (read ?? (() => relinkActs(github, repository, number)))();
+  const acts = await actsFrom(github, repository, number, start, read);
   return acts === null || acts.some(([at]) => Date.parse(at) >= start);
 }
 
-// babysit_merge_policy.names_nothing: whether a GraphQL answer says only that
-// `repository.<field>` names nothing, null there with every error a NOT_FOUND
-// at that path, as GitHub answers a `Refs: #<n>` whose number is no issue or
-// pull request.
 export function namesNothing(answer, field) {
   const repository = answer?.data?.repository;
   const errors = answer?.errors;
@@ -263,66 +195,49 @@ const actorFields = (actor, role) => ({
   [`${role}_type`]: typeof actor?.__typename === "string" ? actor.__typename : null,
 });
 
-// A Bot account with a dependency manager's login; a User named like one is not.
-export const isDependencyManager = (user) =>
-  user?.type === "Bot" &&
-  DEPENDENCY_MANAGERS.includes(String(user.login ?? "").toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, ""));
-
-// babysit_merge_policy._login_key: REST spells an App `app[bot]`, GraphQL `app`.
-const loginKey = (login) => String(login ?? "").trim().toLowerCase().replace(/\[bot\]$/, "");
-const laneAuthored = (user, laneIdentity) =>
-  loginKey(laneIdentity) !== "" && user?.type === "Bot" && loginKey(user.login) === loginKey(laneIdentity);
-const ownerAuthored = (user, ids) => (user?.type === "User" || user?.type === "Bot") && ids.includes(user.id);
-
-// pr-require-checks.yml's ci-status step that runs merge-holds.mjs on a lanes
-// App pull request, and the step after it that aggregates the lanes. A run
-// reports its own commit's step names, on a re-run too, so a held head whose
-// newest run predates the current name still reports OLD_HOLD_STEP.
 export const HOLD_STEP = "Fail a lanes App pull request on kill switch, hold path, verifier or veto";
 const OLD_HOLD_STEP = "Fail a lanes App pull request its body or a member holds";
 const HOLD_STEPS = [HOLD_STEP, OLD_HOLD_STEP];
 export const AGGREGATE_STEP = "Aggregate lane results";
-// The ci-status step that runs ci-workflows' check-contract (title,
-// `do-not-merge` label, issue linkage), and the one error line its run.sh
-// writes for the label, whose name pr-require-checks.yml leaves the default.
-export const CONTRACT_STEP = "Check the pull-request contract";
-export const DO_NOT_MERGE_LINE = "pr-contract: this PR carries the 'do-not-merge' label; remove it to merge.";
-// What merge-holds.mjs `holds` writes after each hold an approving review of
-// the head lifts, and the line the runner adds for the step's failing exit.
+/**
+ * The ci-status step that fails on ci-workflows' check-contract (title,
+ * `do-not-merge` label, issue linkage), its own error line, and the one error
+ * line check-contract's run.sh writes for the label, whose name
+ * pr-require-checks.yml leaves the default. check-contract runs inside the
+ * report-ci-status composite, which AGGREGATE_STEP names: that step still
+ * succeeds, but its log keeps check-contract's lines and exit. A run from
+ * before the composite reports OLD_CONTRACT_STEP, which ran check-contract
+ * itself.
+ */
+export const CONTRACT_STEP = "Fail on the contract or draft policy";
+export const CONTRACT_LINE = "ci-status: the pull-request contract or the draft policy failed; see the step above.";
+const OLD_CONTRACT_STEP = "Check the pull-request contract";
+const CONTRACT_STEPS = [CONTRACT_STEP, OLD_CONTRACT_STEP];
+export const DO_NOT_MERGE_LINE = "check-contract: this PR carries the 'do-not-merge' label; remove it to merge.";
 export const PERSON_LIFT = "; an approving review of this head by a person on the trusted-actor list lifts it";
 const STEP_EXIT = "Process completed with exit code 1.";
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// One such hold's whole log line, `#<n>: <reason>.`: a hold path or a
-// trusted-actor list widening, then PERSON_LIFT and its carry-over clause,
-// in today's wording and the earlier one, to the end of the line. A changed
-// path is author text, so only the full shape counts, never a substring.
 export const personHoldLine = (line, number) =>
   !line.includes("a cost path") &&
   new RegExp(
-    `^#${number}: (?:it changes .+, a hold path|it widens the trusted-actor list \\(.+\\))${escapeRegExp(PERSON_LIFT)}, and the approval carries over later merges (?:that bring only the base's changes|of the base that leave its net change the same); then re-run ci-status\\.$`,
+    `^#${number}: it changes .+, a hold path${escapeRegExp(PERSON_LIFT)}, and the approval carries over later merges (?:that bring only the base's changes|of the base that leave its net change the same); then re-run ci-status\\.$`,
   ).test(line);
 
-// The `##[error]` lines of a job log, without the runner's timestamp.
+const verifyLines = (number, head) => [verifyMissingLine(number, head), ...VERIFY_STATES.map((state) => verifyNotPassedLine(number, head, state))];
+export const verifyHoldLine = (line, number, head) => verifyLines(number, head).includes(line);
+const VERIFY_HOLD_NOTE = new RegExp(
+  `^(?:${verifyLines("\u0001", "\u0002")
+    .map((text) => escapeRegExp(text).replace("\u0001", "[1-9][0-9]*").replace("\u0002", "[0-9a-f]{40}"))
+    .join("|")})$`,
+);
+export const verifyHoldNote = (line) => VERIFY_HOLD_NOTE.test(line);
+
+/** The runner timestamps each line it writes; a multi-line value it echoes, such as a step's PR_BODY env, carries one only on its first line. */
 export const errorLines = (log) =>
   String(log)
     .split(/\r?\n/)
-    .flatMap((line) => /^﻿?(?:\S+ )?##\[error\](.*)$/.exec(line)?.slice(1) ?? []);
+    .flatMap((line) => /^﻿?\d{4}-\d\d-\d\dT\S+Z ##\[error\](.*)$/.exec(line)?.slice(1) ?? []);
 
-// Whether failed run `runId` failed only because a person has not yet approved
-// pull request `number`'s head or holds it with `do-not-merge`: of its latest
-// jobs only ci-status failed, its failed steps are HOLD_STEP, CONTRACT_STEP or
-// both, the lanes aggregate succeeded, and every error that job logged is one
-// of `number`'s holds an approval lifts (at least one when HOLD_STEP failed),
-// DO_NOT_MERGE_LINE (exactly once when CONTRACT_STEP failed, never otherwise)
-// or a failed step's exit. ci-status still fails, so such a head never merges
-// unapproved or labeled; the verdict a judgment writes lifts no hold path and
-// no label. A read that fails, a job or step list cut short, or any other
-// error is false.
-// The check is two halves: heldShape reads only the run's jobs, so it runs
-// before the commit's pull requests are read, and heldOnly reads the
-// ci-status log against the pull request's number.
-// `read` is the resolution's one jobs read (latestJobs). Returns the ci-status
-// job's id and its failed step names, or null.
 async function heldShape(read) {
   try {
     const listed = await read();
@@ -330,11 +245,12 @@ async function heldShape(read) {
     if (!Array.isArray(jobs) || listed.total_count !== jobs.length) {
       return null;
     }
-    const ci = jobs.filter((job) => job?.name === "ci-status");
+    const ci = gateEntries(jobs);
     if (ci.length !== 1 || ci[0].conclusion !== "failure" || !Number.isSafeInteger(ci[0].id)) {
       return null;
     }
-    if (jobs.some((job) => job !== ci[0] && !["success", "skipped", "neutral"].includes(job?.conclusion))) {
+    const alias = (job) => job?.name === GATE_ALIAS && job !== ci[0];
+    if (jobs.some((job) => job !== ci[0] && !alias(job) && !["success", "skipped", "neutral"].includes(job?.conclusion))) {
       return null;
     }
     const steps = Array.isArray(ci[0].steps) ? ci[0].steps : [];
@@ -342,8 +258,9 @@ async function heldShape(read) {
     const names = failed.map((step) => step?.name);
     if (
       failed.length === 0 ||
-      failed.some((step) => step.conclusion !== "failure" || ![...HOLD_STEPS, CONTRACT_STEP].includes(step.name)) ||
+      failed.some((step) => step.conclusion !== "failure" || ![...HOLD_STEPS, ...CONTRACT_STEPS, VERIFY_HOLD_STEP].includes(step.name)) ||
       new Set(names).size !== names.length ||
+      names.filter((name) => CONTRACT_STEPS.includes(name)).length > 1 ||
       !steps.some((step) => step?.name === AGGREGATE_STEP && step.conclusion === "success")
     ) {
       return null;
@@ -354,67 +271,48 @@ async function heldShape(read) {
   }
 }
 
-async function heldOnly(readLog, { ciId, names }, number) {
+async function heldOnly(readLog, { ciId, names }, number, head) {
   try {
     const errors = errorLines(await readLog(ciId));
     const reasons = errors.filter((line) => line !== STEP_EXIT);
     const person = reasons.filter((line) => personHoldLine(line, number));
     const label = reasons.filter((line) => line === DO_NOT_MERGE_LINE);
+    const own = reasons.filter((line) => line === CONTRACT_LINE);
+    const verify = reasons.filter((line) => verifyHoldLine(line, number, head));
+    const composite = names.includes(CONTRACT_STEP) ? 1 : 0;
     return (
-      errors.length - reasons.length === names.length &&
-      person.length + label.length === reasons.length &&
+      errors.length - reasons.length === names.length + composite &&
+      person.length + label.length + own.length + verify.length === reasons.length &&
+      verify.length === (names.includes(VERIFY_HOLD_STEP) ? 1 : 0) &&
       (person.length > 0) === names.some((name) => HOLD_STEPS.includes(name)) &&
-      label.length === (names.includes(CONTRACT_STEP) ? 1 : 0)
+      label.length === (names.some((name) => CONTRACT_STEPS.includes(name)) ? 1 : 0) &&
+      own.length === composite
     );
   } catch {
     return false;
   }
 }
 
-// The latest attempt's jobs of run `runId`, one page.
 const latestJobs = (github, repository, runId) => github("GET", `/repos/${repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100`);
 
-// pr-require-checks.yml's ci-status step that runs only when the run's event
-// is a draft's (`if: github.event.pull_request.draft == true`); every suite
-// skips on such a run.
 export const DRAFT_STEP = "Note a draft";
 
-// Whether checks run `runId` started while its pull request was a draft: its
-// latest ci-status job lists DRAFT_STEP as `success`; `skipped` is a ready
-// pull request's run. The step reads the run's own event, which a re-run
-// keeps, so marking the pull request ready since changes nothing. The jobs API
-// can list a finished job's steps empty or cut short (pr-require-checks.yml's
-// ci-status notes), so anything else (a read that fails, a job list cut short,
-// no one ci-status job, the step not listed once, or no such conclusion)
-// throws: no state is read from a missing step.
-// `read` as heldShape's.
 export async function draftRun(github, repository, runId, read) {
   const listed = await (read ?? (() => latestJobs(github, repository, runId)))();
   const jobs = listed?.jobs;
   if (!Array.isArray(jobs) || listed.total_count !== jobs.length) {
     throw shortList(`the jobs of run ${runId} could not be read whole`, listed?.total_count, 100);
   }
-  const ci = jobs.filter((job) => job?.name === "ci-status");
+  const ci = gateEntries(jobs);
   const steps = ci.length === 1 && Array.isArray(ci[0].steps) ? ci[0].steps.filter((step) => step?.name === DRAFT_STEP) : [];
   const conclusion = steps.length === 1 ? steps[0].conclusion : undefined;
   if (conclusion === "success" || conclusion === "skipped") {
     return conclusion === "success";
   }
   const message = `run ${runId}'s draft state could not be read: ci-status lists no conclusion for ${DRAFT_STEP}`;
-  // Only steps listed empty or cut short (one ci-status job, the step absent)
-  // can come back whole on a re-read, so only that holds. No single ci-status
-  // job, or the step listed with another conclusion, reads the same every
-  // time, so it stays red rather than holding the head unverified unseen.
   throw ci.length === 1 && steps.length === 0 ? incomplete(message) : new Error(message);
 }
 
-// For a counted FAIL's pr-verify run, whether it judged a checks run that
-// started on the draft: every pr-require-checks pull_request run at the head
-// created before it ran DRAFT_STEP. pr-verify starts when a checks run
-// completes, so the run it judged is among them. Such a FAIL judged suites
-// that never ran, which resolvePull no longer does. A read that fails, a list
-// cut short, a time that cannot be read, or no run before it answers false, so
-// the FAIL counts. babysit_verify_evidence `_draft_judged` is the same rule.
 export function draftJudgments(github, repository, head) {
   let listing;
   const drafts = new Map();
@@ -446,12 +344,36 @@ export function draftJudgments(github, repository, head) {
   };
 }
 
-// Every artifact with exactly this name; a read that fails throws.
-async function artifactsNamed(github, repository, name) {
+// A 304 to an authorized If-None-Match is not counted against the primary rate limit
+// (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests).
+const emptyListingTags = new WeakMap();
+const ETAG_FORM = /^(W\/)?"[!#-~]{1,200}"$/;
+
+async function artifactsNamed(github, repository, name, { emptyIsSafe = false } = {}) {
   const artifacts = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const path = `/repos/${repository}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100&page=${page}`;
-    const batch = (await github("GET", path))?.artifacts ?? [];
+    const tag = page === 1 && emptyIsSafe ? emptyListingTags.get(github) : undefined;
+    let listing;
+    try {
+      listing = await (tag === undefined ? github("GET", path) : github("GET", path, undefined, { "If-None-Match": tag }));
+    } catch (error) {
+      if (tag !== undefined && error instanceof GitHubError && error.status === 304) {
+        return [];
+      }
+      throw error;
+    }
+    if (
+      page === 1 &&
+      !emptyListingTags.has(github) &&
+      listing?.total_count === 0 &&
+      Array.isArray(listing.artifacts) &&
+      listing.artifacts.length === 0 &&
+      ETAG_FORM.test(listing[ETAG] ?? "")
+    ) {
+      emptyListingTags.set(github, listing[ETAG]);
+    }
+    const batch = listing?.artifacts ?? [];
     artifacts.push(...batch);
     if (batch.length < 100) {
       return artifacts;
@@ -460,18 +382,10 @@ async function artifactsNamed(github, repository, name) {
   throw new Error(`the ${name} artifacts have more than ${MAX_PAGES} pages`);
 }
 
-// Whether the pr-merge lane would count this artifact's run, and the run is
-// complete: of verifier origin (path, event, branch, repository, head
-// repository, a head SHA on the branch), completed, and for a pass concluded
-// success. A read that fails counts nothing.
 export async function countedBy(options) {
   return (await countedRun(options)) !== null;
 }
 
-// Whether a workflow run is of `path`'s origin: that file on `base`, started
-// by workflow_run, in this repository, with a full head SHA. Only steps of
-// such a run can upload its artifacts, so an artifact name alone proves
-// nothing until its run passes this.
 export const ofOrigin = (run, { path, repository, base = "main" }) =>
   run?.path === path &&
   run.event === "workflow_run" &&
@@ -480,7 +394,6 @@ export const ofOrigin = (run, { path, repository, base = "main" }) =>
   run.head_repository?.full_name === repository &&
   SHA.test(run.head_sha ?? "");
 
-// countedBy's run record, or null when it would not count.
 async function countedRun({ github, repository, runId, verdict, base }) {
   let run;
   try {
@@ -504,8 +417,6 @@ async function countedRun({ github, repository, runId, verdict, base }) {
   }
 }
 
-// Every pull request the commit belongs to, read through GraphQL when the
-// REST pages fail (commitPulls); a read that fails both ways throws.
 async function pullsOfCommit(github, repository, head) {
   const readRest = async () => {
     const pulls = [];
@@ -524,32 +435,6 @@ async function pullsOfCommit(github, repository, head) {
   return commitPulls({ repository, sha: head, readRest, readGraphQL: graphQLReader(github) });
 }
 
-// The names that hold a counted verdict at the head: this PR's PASS,
-// PASS-NOTES and FAIL, and a FAIL under each other number the commit's pull
-// requests carry, each in the form write-verdict.mjs artifactName writes.
-// It writes no head-ref digest, so no digest name is looked up; the change
-// that moves the writer to digest names adds their lookups beside these
-// until the last plain-named artifact expires. Given `issues`, this PR's linked issue
-// numbers, it looks up only this PR's FAIL names with `-i` and those issues
-// (write-verdict.mjs artifactName), so the caller reads the issues only for a
-// head the names without them leave unjudged; issues no name carries (over
-// the cap, or a number the pattern refuses) are never looked up, since the
-// writer names that FAIL plainly. A FAIL another PR left at the
-// head names issues this run never reads, so its suffixed name is missed and
-// the head is judged again; so is a head whose linked issues changed since
-// this PR's FAIL there. Each costs a run, and the earlier FAIL stays tied and
-// refuses the head unless the gate finds it superseded (`_superseded`: only
-// trusted people changed the link before the new pass started).
-// A counted FAIL answers `fail`; this PR's counted passes answer only their
-// runs' start times (`passes`), which `specChanged` weighs against the spec.
-// The FAIL names come first: a counted FAIL alone decides, so the passes are
-// looked up only when none is found. This PR's own FAIL (plain, or named
-// with its issues) answers instead `ownFail` and `ownLast`, the earliest and
-// latest creation times of its counted runs, so the caller can weigh a
-// relink (`relinkedByPeople`) or a body edit (`editedByPeople`) and then look
-// up the rest with `afterOwn`.
-// A FAIL whose run judged a checks run that started on the draft counts as
-// none (`draftJudged`, draftJudgments).
 async function judged({ github, repository, number, head, base, prs, issues, afterOwn = false, draftJudged }) {
   const named = (pr, verdict) => `pr-verify-${pr}-${head}-${verdict}`;
   const own = named(number, "fail");
@@ -568,25 +453,26 @@ async function judged({ github, repository, number, head, base, prs, issues, aft
   for (const name of names) {
     const [, , , verdict] = NAME.exec(name);
     const created = [];
-    for (const artifact of await artifactsNamed(github, repository, name)) {
+    for (const artifact of await artifactsNamed(github, repository, name, { emptyIsSafe: verdict !== "fail" })) {
       if (artifact?.name !== name || artifact.expired !== false) {
         continue;
       }
       const runId = artifact.workflow_run?.id;
       const run = Number.isSafeInteger(runId) ? await countedRun({ github, repository, runId, verdict, base }) : null;
-      if (run !== null && verdict === "fail" && (await draftJudged(run))) {
+      if (run === null) {
         continue;
       }
-      if (run !== null && verdict === "fail" && (name === own || name === own + suffix)) {
+      if (verdict !== "fail") {
+        passes.push({ at: run.run_started_at, verdict });
+      } else if (await draftJudged(run)) {
+        continue;
+      } else if (name === own || name === own + suffix) {
         created.push(Date.parse(run.created_at ?? ""));
-      } else if (run !== null && verdict === "fail") {
+      } else {
         return { fail: true, passes };
-      } else if (run !== null) {
-        passes.push(run.run_started_at);
       }
     }
     if (created.length > 0) {
-      // NaN for any missing time, which relinkedByPeople refuses.
       const at = (time) => (Number.isNaN(time) ? "" : new Date(time).toISOString());
       return { fail: false, passes, ownFail: at(Math.min(...created)), ownLast: at(Math.max(...created)) };
     }
@@ -594,26 +480,19 @@ async function judged({ github, repository, number, head, base, prs, issues, aft
   return { fail: false, passes };
 }
 
-// Whether every counted pass at the head started before the live spec last
-// changed (babysit_verify_evidence `_pass_refusal`, which refuses such a pass
-// `verify:spec-changed`): a linked issue's body edit, a spec comment added or
-// edited, or, for a pull request that is its own spec, a body edit. A pass
-// with no readable start time is stale. The gate also refuses a changed
-// closing set and a removed spec comment, which leave no time here; those
-// heads stay judged, as before.
-export function specChanged(passStarts, { linkedIssues: issues, specKind, bodyEditedAt }) {
+const started = ({ at }) => Date.parse(at ?? "");
+const newestPass = (passes) => passes.filter((pass) => !Number.isNaN(started(pass))).reduce((kept, pass) => (started(pass) > started(kept) ? pass : kept)).verdict;
+
+export function specChanged(passStarts, { linkedIssues: issues, specKind, bodyEditedAt, listChangedAt }) {
   const times = [
     ...issues.flatMap((issue) => [issue.last_edited_at, ...issue.spec_comments.map((comment) => comment.updated_at)]),
     ...(specKind === "pull-request" ? [bodyEditedAt] : []),
+    listChangedAt,
   ].map((time) => Date.parse(time ?? ""));
   const changed = Math.max(-Infinity, ...times.filter((time) => !Number.isNaN(time)));
   return !passStarts.some((start) => Date.parse(start ?? "") > changed);
 }
 
-// The pull requests the visible `Siblings: #<a>, #<b>` lines of a pull request
-// body name, read from its visible lines (merge-holds.mjs visibleLines, which
-// refsIssue reads) from the first column. A `Siblings:` line in any other form,
-// or more than SIBLINGS_MAX numbers, names none.
 export const SIBLINGS_MAX = 10;
 const SIBLINGS_LINE = /^siblings:/i;
 const SIBLINGS_PLAIN = /^Siblings:[ \t]*(#[1-9][0-9]{0,8}(?:[ \t]*,[ \t]*#[1-9][0-9]{0,8})*)[ \t]*$/;
@@ -634,14 +513,6 @@ export function siblingNumbers(body) {
   return numbers.size <= SIBLINGS_MAX ? [...numbers] : [];
 }
 
-// The siblings a closing pull request's body names (siblingNumbers) that
-// delivered part of one of its issues: each written by a trusted person or the
-// lanes App (`laneAppId`), merged into `base` in this repository, closing no
-// issue, with a `Refs:` line (refsIssue) naming that issue, and its body
-// unedited unless a trusted person edited it last, or the lanes App did
-// before the merge, with that body, which says the part. Read from GitHub,
-// never from the body's prose. A number that names nothing credits nothing;
-// any other failed read throws.
 async function creditedSiblings(readRefs, repository, number, body, base, humans, laneAppId) {
   const [owner, name] = repository.split("/");
   const lanesApp = (actor) => laneAppId !== undefined && actor?.__typename === "Bot" && actor.databaseId === laneAppId;
@@ -649,8 +520,6 @@ async function creditedSiblings(readRefs, repository, number, body, base, humans
   for (const sibling of siblingNumbers(body).filter((n) => n !== number)) {
     const answer = await readRefs("POST", "/graphql", { query: SIBLING_QUERY, variables: { owner, name, number: sibling } });
     const node = answer?.data?.repository?.issueOrPullRequest;
-    // A GraphQL error other than NOT_FOUND stays red, as the client's own
-    // GraphQL errors do; an answer with no node holds (incomplete).
     if (answer?.errors ? !namesNothing(answer, "issueOrPullRequest") : node === null || typeof node !== "object") {
       const message = `#${number}: sibling #${sibling} could not be read`;
       throw answer?.errors ? new Error(message) : incomplete(message);
@@ -666,30 +535,332 @@ async function creditedSiblings(readRefs, repository, number, body, base, humans
   return credited;
 }
 
-// The closing issues in this repository, or, when the pull request closes
-// none, the one issue its `Refs:` lines name (refsIssue), with their authors
-// and last body editors (`linkedIssues`), and the spec text: each body and comment written,
-// and last edited if ever, by a User on the trusted list's humans, the PR
-// author included, and, on an issue whose body is such text, intake's
-// refinement comment by the lanes App (`laneAppId`), the newest and only
-// while unedited (admit.mjs refinementSpec) and created before the pull
-// request, so nothing the App posts once a lane run has the issue becomes
-// spec (`specText`), with the body's done-when items that refinement lists
-// as checks a person runs (`person_checks`, admit.mjs personChecks under the
-// issue lane's `webHosts`); a split refinement whose record does not stand is
-// left out. Other Bot and App text is left out even where
-// select-trusted-text keeps it, except the body of a sub-issue the lanes App
-// filed in a size split, under the split-child trust rule, `taskList` being
-// admission's `task-list` (admit.mjs splitChildBody, its one home). Given the
-// `base` branch, a closing issue also carries the siblings that delivered part
-// of it (`credited_siblings`, creditedSiblings), so its diff is judged for the
-// rest.
-// The merge gate cannot see the refinement: an edit, a hide (isMinimized)
-// or a newer one after a pass leaves that pass standing. An edit only takes
-// the refinement out of spec, so no one gains a spec by it; a person's
-// correction made after a pass waits for the next head. `read` posts the
-// spec query for the variables it is given (resolvePull's folded one).
-export async function linkedIssues(github, readRefs, repository, number, humans, laneAppId, taskList, webHosts, read, base) {
+export function recurringSpec(issue, schedule) {
+  const marks = [...String(issue?.body ?? "").matchAll(SCHEDULE_MARKER)];
+  if (issue?.author?.__typename !== "Bot" || issue.author.databaseId !== ACTIONS_BOT_ID || marks.length !== 1) {
+    return null;
+  }
+  const rows = Array.isArray(schedule?.items) ? schedule.items.filter((row) => row?.id === marks[0][1]) : [];
+  return rows.length === 1 && typeof rows[0].title === "string" && rows[0].title !== "" ? `# ${issueTitle(rows[0])}\n\n${issueBody(rows[0])}` : null;
+}
+
+const PIN_PREFIX = "**Last audited upstream state:**";
+const PIN_MARKER = /^\*\*Last audited upstream state:\*\* `([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)@[0-9a-f]{40}`/;
+const COMPARE_FILES_CAP = 300;
+
+export function upstreamPages(dir = fileURLToPath(new URL("../../../docs/upstream/", import.meta.url)), prefix = "docs/upstream") {
+  const pages = new Map();
+  let names;
+  try {
+    names = readdirSync(dir, { recursive: true }).map(String).filter((name) => name.endsWith(".md")).sort();
+  } catch {
+    return pages;
+  }
+  for (const name of names) {
+    let line;
+    try {
+      line = readFileSync(path.join(dir, name), "utf8").split("\n").find((text) => text.includes(PIN_PREFIX));
+    } catch {
+      continue;
+    }
+    const mark = PIN_MARKER.exec(line ?? "");
+    if (mark) {
+      pages.set(`${prefix}/${name.split(path.sep).join("/")}`, mark[1]);
+    }
+  }
+  return pages;
+}
+
+const VENDORED_UNSAFE = new Set(["scripts", "hooks", "lib", ".claude-plugin", ".mcp.json", "evals", "..", "."]);
+const VENDOR_INERT = /(?:\.md|\.jsonc|^LICENSE)$/;
+export function vendoredPath(plugin, name) {
+  if (typeof plugin !== "string" || typeof name !== "string") {
+    return false;
+  }
+  const fragment = `.changes/${plugin}/`;
+  if (name.startsWith(fragment)) {
+    return /^[^/]+\.md$/.test(name.slice(fragment.length));
+  }
+  const parts = name.split("/");
+  const vendored = parts.slice(4, -1).includes("vendor");
+  const procedure = (parts[3] === "update" && !vendored) || (parts.at(-2) === "actions" && parts.at(-1) === "update.md");
+  return (
+    name.startsWith(`plugins/${plugin}/skills/`) &&
+    parts.length > 4 &&
+    parts.every((part) => part !== "" && !VENDORED_UNSAFE.has(part)) &&
+    !procedure &&
+    (vendored ? VENDOR_INERT.test(parts.at(-1)) : name.endsWith(".md"))
+  );
+}
+
+export const skillFile = (name) => typeof name === "string" && /^plugins\/[^/]+\/skills\/(?:[^/]+\/)+SKILL\.md$/i.test(name) &&!name.split("/").slice(4, -1).includes("vendor");
+
+const SYNC_STAMP = /^ {2}(upstream-version|upstream-sha|synced): ("?)[\w.\/@:+-]+\2$/;
+const PRECOMPUTE_FENCE = /(?:`{3,}|~{3,})\s*!/;
+
+function skillSurface(text) {
+  const lines = typeof text === "string" ? text.split("\n") : [];
+  const end = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
+  if (end === -1 || lines.some((line) => PRECOMPUTE_FENCE.test(line))) {
+    return null;
+  }
+  return {
+    front: lines.slice(1, end).map((line) => (SYNC_STAMP.test(line) ? line.slice(0, line.indexOf(":") + 1) : line)),
+    precompute: lines.slice(end + 1).filter((line) => line.includes("!`")),
+  };
+}
+
+export function skillTextSafe(base, head) {
+  const before = skillSurface(base);
+  const after = skillSurface(head);
+  return before !== null && after !== null && JSON.stringify(before) === JSON.stringify(after);
+}
+
+function vendoredSkillSafe(file) {
+  if (skillFile(file?.previous_filename)) {
+    return false;
+  }
+  return !skillFile(file?.filename) || (file.status === "modified" && skillTextSafe(file.texts?.base, file.texts?.head));
+}
+
+const VENDORED_REPORT_SCRIPT = fileURLToPath(new URL("../../../scripts/upstream-drift-vendored-report.sh", import.meta.url));
+const ALL_VENDORED_ROW = /^\s*"([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\|plugins\/([A-Za-z0-9][A-Za-z0-9_.-]*)\/[^|"]*\|[^|"]*(\|files-only)?"\s*$/;
+const ALL_VENDORED_ROW_ID = /^\s*"([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\|/;
+
+export function allVendoredRows(file = VENDORED_REPORT_SCRIPT) {
+  const rows = new Map();
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return rows;
+  }
+  for (const line of text.split("\n")) {
+    const row = ALL_VENDORED_ROW.exec(line);
+    if (row) {
+      const prev = rows.get(row[1]);
+      const plugin = !rows.has(row[1]) || prev?.plugin === row[2] ? row[2] : null;
+      const filesOnly = Boolean(row[3]) && (!rows.has(row[1]) || prev?.filesOnly === true);
+      rows.set(row[1], plugin === null ? null : { plugin, filesOnly });
+    } else {
+      const id = ALL_VENDORED_ROW_ID.exec(line)?.[1];
+      if (id !== undefined) {
+        rows.set(id, null);
+      }
+    }
+  }
+  return rows;
+}
+
+export function vendoredPluginPath(plugin, name) {
+  if (vendoredPath(plugin, name)) {
+    return true;
+  }
+  if (typeof plugin !== "string" || typeof name !== "string") {
+    return false;
+  }
+  const parts = name.split("/");
+  return (
+    name.startsWith(`plugins/${plugin}/reference/`) &&
+    parts.length > 3 &&
+    parts.every((part) => part !== "" && !VENDORED_UNSAFE.has(part)) &&
+    /\.(?:md|css)$/.test(parts.at(-1))
+  );
+}
+
+export function vendoredNonFilesOnlySpecText(id, plugin) {
+  return [
+    `# Upstream drift: ${id}`,
+    "",
+    `Bring this repository's vendored copy of upstream \`${id}\` in \`plugins/${plugin}/\` up to date per its row in \`scripts/upstream-drift-vendored-report.sh\`. Fold what changed upstream into the plugin's distilled files and add a changelog fragment under \`.changes/${plugin}/\`; leave the plugin's \`version\` and \`CHANGELOG.md\` unchanged. An upstream change that would change the design of one of this repository's skills is not applied without owner approval. The pull request changes only markdown under \`plugins/${plugin}/skills/\`, markdown, \`.jsonc\` and \`LICENSE\` files in its \`vendor/\` baselines, markdown or \`.css\` files under \`plugins/${plugin}/reference/\`, and that changelog fragment (no script, hook, library, manifest, MCP config, eval suite, update-procedure file, or \`SKILL.md\` frontmatter/command change beyond sync stamps), and closes this issue with \`Closes #<this issue>\`.`,
+    "",
+    "## Done when",
+    "",
+    `- [ ] The vendored copy of \`${id}\` in \`plugins/${plugin}/\` is brought up to date as its row's drift-check script reports it.`,
+    "- [ ] Relevant upstream changes are folded into the plugin's distilled files, or the pull request body says why any are left out.",
+    `- [ ] The plugin carries a changelog fragment under \`.changes/${plugin}/\` and its \`version\` and \`CHANGELOG.md\` are unchanged.`,
+    `- [ ] The pull request stays inside inert docs/reference/vendor files of \`plugins/${plugin}/\` and \`.changes/${plugin}/\` (with each \`SKILL.md\` outside \`vendor/\` keeping its frontmatter except sync stamps and its \`!\` command lines), and its body closes this issue with \`Closes\`.`,
+  ].join("\n");
+}
+
+export function driftSpec(issue, pages, files, rows = vendoredRows(), allRows = allVendoredRows()) {
+  if (!Array.isArray(files) || files.length === 0 || files.length >= COMPARE_FILES_CAP) {
+    return null;
+  }
+  const drift = driftIssue(issue, rows);
+  if (drift === null) {
+    const id = actionsBotOnly(issue) ? DRIFT_TITLE.exec(String(issue?.title ?? ""))?.[1] : undefined;
+    const lead = String(issue?.body ?? "").split("\n", 1)[0].replace(/\r$/, "");
+    const entry = id !== undefined && lead === vendoredDriftLead(id) ? allRows.get(id) : null;
+    if (!entry || entry.filesOnly || typeof entry.plugin !== "string") {
+      return null;
+    }
+    const inside = (name) => vendoredPluginPath(entry.plugin, name);
+    return files.every((file) => inside(file?.filename) && (file.previous_filename === undefined || inside(file.previous_filename)) && vendoredSkillSafe(file))
+      ? vendoredNonFilesOnlySpecText(id, entry.plugin)
+      : null;
+  }
+  if (drift.kind === "vendored") {
+    const plugin = rows.get(drift.id);
+    const inside = (name) => vendoredPath(plugin, name);
+    return typeof plugin === "string" && files.every((file) => inside(file?.filename) && (file.previous_filename === undefined || inside(file.previous_filename)) && vendoredSkillSafe(file)) ? trustedDriftSpec(drift) : null;
+  }
+  const own = [...pages].filter(([, upstream]) => upstream === drift.id).map(([page]) => page);
+  if (own.length === 0 || !files.every((file) => file?.status === "modified" && own.includes(file.filename))) {
+    return null;
+  }
+  return trustedDriftSpec(drift, own);
+}
+
+const MAIN_RED = "1 main red";
+export const MAIN_RED_TITLE = FILING[MAIN_RED].title;
+const MAIN_RED_KEY = incidentKey(MAIN_RED);
+
+export const MAIN_RED_SPEC = [
+  `# ${MAIN_RED_TITLE}`,
+  "",
+  "A required check on main fails or flakes. Make main's required checks pass again by fixing the cause of that failure. Fixing the cause is the whole delivery: the monitoring lane closes this issue on its own once the signal stays clear, so a pull request that links it with `Refs:` names no remaining work.",
+  "",
+  "## Done when",
+  "",
+  "- [ ] The cause of the failing or flaky required check on main is fixed, without weakening, skipping or deleting that check or any other.",
+  "- [ ] The change does not widen beyond that fix.",
+].join("\n");
+
+export const mainRedIncident = (issue) => actionsBotOnly(issue) && issue.title === MAIN_RED_TITLE && readMarker(issue.body)?.key === MAIN_RED_KEY;
+
+const MONITOR_BY_KEY = new Map(
+  Object.entries(FILING)
+    .filter(([signal]) => signal !== MAIN_RED)
+    .map(([signal, { title }]) => [incidentKey(signal), { signal, title }]),
+);
+
+export function monitorIncidentSpec(signal, title) {
+  return [
+    `# ${title}`,
+    "",
+    `The monitoring lane filed this incident for signal \`${signal}\`. Fix the cause of that signal without weakening, skipping or deleting any check, security control or billing/rate hold. Fixing the cause is the whole delivery: the monitoring lane closes this issue on its own once the signal stays clear, so a pull request that links it with \`Refs:\` names no remaining work.`,
+    "",
+    "## Done when",
+    "",
+    `- [ ] The cause of the \`${signal}\` monitoring signal is fixed, without weakening, skipping or deleting any check, security control or hold.`,
+    "- [ ] The change does not widen beyond that fix.",
+  ].join("\n");
+}
+
+export function monitorIncident(issue) {
+  if (!actionsBotOnly(issue)) {
+    return null;
+  }
+  const marker = readMarker(issue.body);
+  const entry = marker ? MONITOR_BY_KEY.get(marker.key) : undefined;
+  return entry && issue.title === entry.title ? monitorIncidentSpec(entry.signal, entry.title) : null;
+}
+
+export const DEAD_LINKS_MARKER = "<!-- link-check-dead-pointer rollup -->";
+export const DEAD_LINKS_TITLE = "Dead links found by the online link check";
+export const DEAD_LINKS_SPEC = [
+  `# ${DEAD_LINKS_TITLE}`,
+  "",
+  "Repair or demote dead external links reported by the weekly online link check, following `docs/contracts/link-dispositions/README.md`: point at a live source holding the same fact, demote to a stamped record or archived-snapshot citation without re-expanding into a copy, or add an exact-URL `.lycheeignore` entry for a live page that refuses the checker (under a reason comment of at most 2 lines ending in a URL that records the dated evidence). The online link-check workflow closes this rollup on its own once no dead links remain, so a pull request that links it with `Refs:` names no remaining work.",
+  "",
+  "## Done when",
+  "",
+  "- [ ] Each dead link the pull request addresses is removed, replaced with a live pointer or demoted record, or given an exact-URL `.lycheeignore` entry under its reason comment.",
+  "- [ ] The change does not weaken or disable the link check or widen beyond repairing those links.",
+].join("\n");
+
+export const deadLinksRollup = (issue) =>
+  actionsBotOnly(issue) &&
+  issue.title === DEAD_LINKS_TITLE &&
+  String(issue.body ?? "").split("\n", 1)[0].replace(/\r$/, "") === DEAD_LINKS_MARKER;
+
+const DEMOTION = "babysit-merge-demotion";
+const DEMOTION_MARKER = /^<!-- babysit-merge-demotion sha=[0-9a-f]{40} signal=(schedule|dispatch|canary|revert|read-back) -->$/;
+
+export function demotionAlertSpec(signal) {
+  return [
+    `# Resolve post-merge demotion (${signal})`,
+    "",
+    `A post-merge demotion alert (\`${DEMOTION}\`, signal \`${signal}\`) demoted unattended merging. Fix the underlying post-merge failure, restore or confirm the reverted change, or acknowledge an intentional deletion (such as in \`scripts/silent-revert-acknowledged.txt\` for a canary false positive) without weakening, skipping or deleting any check. The demotion lifts and closes automatically once resolved on main, so a pull request that links it with \`Refs:\` names no remaining work.`,
+    "",
+    "## Done when",
+    "",
+    `- [ ] The underlying cause of the post-merge \`${signal}\` demotion is fixed (or the intentional change is acknowledged) without weakening, skipping or deleting any check.`,
+    "- [ ] The change does not widen beyond resolving that demotion.",
+  ].join("\n");
+}
+
+export function demotionAlert(issue, laneAppId) {
+  const botFiled = actionsBotOnly(issue) || (laneAppId !== undefined && ownAgentText(issue, new Set([laneAppId])));
+  if (!botFiled || typeof issue?.title !== "string" || !issue.title.endsWith(": unattended merging demoted")) {
+    return null;
+  }
+  const first = String(issue.body ?? "").split("\n", 1)[0].replace(/\r$/, "");
+  const match = DEMOTION_MARKER.exec(first);
+  return match ? demotionAlertSpec(match[1]) : null;
+}
+
+const SKILL_READS_MAX = 10;
+
+async function fileText(github, repository, name, ref) {
+  const file = await github("GET", `/repos/${repository}/contents/${name.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`);
+  if (file?.encoding !== "base64" || typeof file.content !== "string") {
+    throw incomplete(`${name} at ${ref} could not be read`);
+  }
+  return Buffer.from(file.content, "base64").toString("utf8");
+}
+
+async function compareFiles(github, repository, base, head) {
+  const answer = await github("GET", `/repos/${repository}/compare/${base}...${head}`);
+  if (!Array.isArray(answer?.files)) {
+    throw incomplete(`the changed files from ${base} to ${head} could not be read`);
+  }
+  const mergeBase = answer.merge_base_commit?.sha;
+  const skills = answer.files.filter((file) => file?.status === "modified" && skillFile(file.filename));
+  if (skills.length === 0 || skills.length > SKILL_READS_MAX || typeof mergeBase !== "string") {
+    return answer.files;
+  }
+  const texts = new Map();
+  for (const { filename } of skills) {
+    texts.set(filename, { base: await fileText(github, repository, filename, mergeBase), head: await fileText(github, repository, filename, head) });
+  }
+  return answer.files.map((file) => (texts.has(file?.filename) ? { ...file, texts: texts.get(file.filename) } : file));
+}
+
+export const PERSON_CHECK = "Person check:";
+
+async function wholeComments(github, repository, number, first, label, subject) {
+  const unread = () => incomplete(`#${label}: ${subject}'s comments could not be read`);
+  if (!Array.isArray(first?.nodes) || !Number.isSafeInteger(first.totalCount)) {
+    throw unread();
+  }
+  const cap = COMMENT_PAGES * 100;
+  if (first.totalCount > cap) {
+    throw new Error(`#${label}: ${subject} has ${first.totalCount} comments, more than the ${cap} (${COMMENT_PAGES} pages) this read takes`);
+  }
+  const [owner, name] = repository.split("/");
+  const nodes = [...first.nodes];
+  let page = first;
+  for (let pages = 1; nodes.length < first.totalCount && pages < COMMENT_PAGES; pages += 1) {
+    const after = page.pageInfo?.endCursor;
+    if (page.pageInfo?.hasNextPage !== true || typeof after !== "string") {
+      throw unread();
+    }
+    const issue = (await github("POST", "/graphql", { query: COMMENT_PAGE_QUERY, variables: { owner, name, number, after } }))?.data?.repository?.issue;
+    page = issue?.number === number ? issue.comments : null;
+    if (!Array.isArray(page?.nodes) || page.nodes.length === 0) {
+      throw unread();
+    }
+    nodes.push(...page.nodes);
+  }
+  if (nodes.length !== first.totalCount) {
+    throw unread();
+  }
+  return { totalCount: first.totalCount, nodes };
+}
+
+export async function linkedIssues(github, readRefs, repository, number, humans, laneAppId, taskList, webHosts, read, base, schedule = readSchedule(), drift = {}) {
   const [owner, name] = repository.split("/");
   const variables = { owner, name, number };
   const data = await (read ? read(variables) : github("POST", "/graphql", { query: SPEC_QUERY, variables }));
@@ -699,12 +870,11 @@ export async function linkedIssues(github, readRefs, repository, number, humans,
   }
   const trusted = (actor) => trustedHuman(actor, humans);
   const written = (item) => trusted(item?.author) && (item.lastEditedAt == null || trusted(item.editor));
+  const ownIds = ownAgentIds(baseAdmissionRules(), laneAppId);
   let nodes = refs.nodes;
   const named = refs.totalCount === 0 ? refsIssue(data.data.repository.pullRequest.body) : null;
   if (named !== null) {
-    // `readRefs` keeps GraphQL errors, so a NOT_FOUND reaches namesNothing.
     const answer = await readRefs("POST", "/graphql", { query: REFS_QUERY, variables: { owner, name, number: named } });
-    // Only an exact NOT_FOUND names nothing; a null without it is no answer.
     const node = answer?.data?.repository?.issueOrPullRequest;
     if (answer?.errors ? !namesNothing(answer, "issueOrPullRequest") : node === null || typeof node !== "object") {
       const message = `#${number}: the Refs issue could not be read`;
@@ -712,43 +882,42 @@ export async function linkedIssues(github, readRefs, repository, number, humans,
     }
     nodes = node?.__typename === "Issue" ? [node] : [];
   }
-  const issues = nodes.filter(
-    (issue) => issue?.repository?.nameWithOwner === repository && Number.isSafeInteger(issue.number),
-  );
-  for (const issue of issues) {
-    const comments = issue.comments;
-    if (!Array.isArray(comments?.nodes) || comments.totalCount !== comments.nodes.length) {
-      throw shortList(`#${issue.number}: the issue's comments could not be read`, comments?.totalCount, 100);
-    }
+  const issues = [];
+  for (const issue of nodes.filter((item) => item?.repository?.nameWithOwner === repository && Number.isSafeInteger(item.number))) {
+    issues.push({ ...issue, comments: await wholeComments(github, repository, issue.number, issue.comments, issue.number, "the issue") });
   }
-  // The split sub-issues' bodies that count, by issue number.
   const childBodies = new Map();
   for (const issue of issues) {
     if (laneAppId === undefined || issue.author?.__typename !== "Bot" || issue.author.databaseId !== laneAppId || !String(issue.body ?? "").startsWith(SPLIT_CHILD_MARKER)) {
       continue;
     }
-    // A parent read short of its comments stops the run, as the issue's own
-    // comments do above: a judgment without the child's criteria would leave
-    // a pass the gate counts once the parent reads whole again (an outsider
-    // padding the parent past the page, then deleting the padding).
     const read = (await github("POST", "/graphql", { query: PARENT_QUERY, variables: { owner, name, number: issue.number } }))?.data?.repository?.issue;
     if (read === null || typeof read !== "object" || !Object.hasOwn(read, "parent")) {
       throw incomplete(`#${issue.number}: the split parent could not be read`);
     }
     const parent = read.parent;
     const here = parent?.repository?.nameWithOwner === repository;
-    if (here && (!Array.isArray(parent.comments?.nodes) || parent.comments.totalCount !== parent.comments.nodes.length)) {
-      throw shortList(`#${issue.number}: the split parent's comments could not be read`, parent.comments?.totalCount, 100);
-    }
-    const body = here ? splitChildBody({ ...issue, splitParent: { number: parent.number, spec: { ...parent, comments: parent.comments.nodes }, appId: laneAppId } }, humans, taskList) : null;
+    const comments = here ? await wholeComments(github, repository, parent.number, parent.comments, issue.number, "the split parent") : null;
+    const body = here ? splitChildBody({ ...issue, splitParent: { number: parent.number, spec: { ...parent, comments: comments.nodes }, appId: laneAppId } }, humans, taskList) : null;
     if (body !== null) {
       childBodies.set(issue.number, body);
+    }
+  }
+  const driftBodies = new Map();
+  const driftShaped = (issue) => issue.author?.__typename === "Bot" && issue.author.databaseId === ACTIONS_BOT_ID && DRIFT_TITLE.test(String(issue.title ?? ""));
+  if (named === null && typeof drift.changedFiles === "function" && issues.some(driftShaped)) {
+    const files = await drift.changedFiles();
+    const pages = drift.pages ?? upstreamPages();
+    for (const issue of issues) {
+      const body = driftSpec(issue, pages, files, drift.rows ?? vendoredRows(), drift.allRows ?? allVendoredRows());
+      if (body !== null) {
+        driftBodies.set(issue.number, body);
+      }
     }
   }
   const pullRequest = data.data.repository.pullRequest;
   const siblings = base !== undefined && named === null && issues.length > 0 ? await creditedSiblings(readRefs, repository, number, pullRequest.body, base, humans, laneAppId) : [];
   return {
-    // Who last edited the pull request's own body: null when never edited.
     bodyEditor: pullRequest.lastEditedAt == null ? null : (pullRequest.editor?.databaseId ?? 0),
     bodyEditedAt: pullRequest.lastEditedAt ?? null,
     linkedIssues: issues.map((issue) => ({
@@ -756,36 +925,43 @@ export async function linkedIssues(github, readRefs, repository, number, humans,
       ...actorFields(issue.author, "author"),
       last_edited_at: typeof issue.lastEditedAt === "string" ? issue.lastEditedAt : null,
       ...actorFields(issue.editor, "editor"),
-      // The humans' spec comments the model gets, which the gate recomputes
-      // with the same filter (babysit_verify_evidence._spec_comments); the
-      // refinement stays out, since that filter is human-only.
       spec_comments: issue.comments.nodes
         .filter(written)
         .map((comment) => ({ id: comment.databaseId, updated_at: comment.updatedAt })),
     })),
-    // How the spec was linked: `closes` for closing issues, `refs` for the one
-    // issue a `Refs:` line names, which the verifier judges as a partial slice.
     specKind: issues.length === 0 ? "none" : named !== null ? "refs" : "closes",
     specText: issues.map((issue) => {
-      const newest = written(issue) ? refinementSpec(issue.comments.nodes, laneAppId) : undefined;
+      const newest = written(issue) ? elaborationSpec(issue.comments.nodes, laneAppId) : undefined;
       const refinement = Date.parse(newest?.createdAt ?? "") < Date.parse(pullRequest.createdAt ?? "") ? newest : undefined;
-      // Under admission's guards and web hosts (admit.mjs personChecks).
       const checks = refinement === undefined ? [] : personChecks({ ...issue, comments: issue.comments.nodes }, humans, laneAppId, taskList, webHosts);
-      // A split refinement whose record does not stand reaches the verifier
-      // in no form, so its prose names no item a person runs; a split drafts
-      // no criteria (refine.mjs validateOutput), so nothing else goes with it.
       const counted = refinement !== undefined && (checks.length > 0 || !carriesSplit(refinement.body)) ? refinement : undefined;
+      const items = taskItems(issue.body, taskList);
+      const marked = written(issue) ? items.flatMap(({ text }, i) => (text.startsWith(PERSON_CHECK) ? [i + 1] : [])) : [];
+      const person = [...new Set([...checks, ...marked])].sort((a, b) => a - b);
+      const childBody = childBodies.get(issue.number);
+      const sources = sourceLabels(issue.labels?.nodes);
+      const spec = specSource({
+        written: written(issue),
+        body: issue.body,
+        splitChild: childBody,
+        splitMarked: String(issue.body ?? "").startsWith(SPLIT_CHILD_MARKER),
+        ownFiling: sources.length === 1 && SOURCE_LABEL.test(sources[0]) && ownAgentText(issue, ownIds),
+        briefed: briefedIssue({ ...issue, comments: issue.comments.nodes }, laneAppId),
+        recurring: recurringSpec(issue, schedule),
+        drift: driftBodies.get(issue.number) ?? null,
+        incident: mainRedIncident(issue) ? MAIN_RED_SPEC : null,
+        monitor: monitorIncident(issue),
+        deadLinks: deadLinksRollup(issue) ? DEAD_LINKS_SPEC : null,
+        demotion: demotionAlert(issue, laneAppId),
+      });
+      const scope = !written(issue) && childBody !== undefined ? splitScope(childBody) : null;
       return {
         number: issue.number,
         spec_kind: named !== null ? "refs" : "closes",
-        body: written(issue) && typeof issue.body === "string" ? issue.body : (childBodies.get(issue.number) ?? null),
-        // A trusted target-subset part's Scope line (admit.mjs splitScope):
-        // its done-when lines apply only to these targets.
-        ...(!written(issue) && childBodies.has(issue.number) && splitScope(childBodies.get(issue.number)) !== null && { scope: splitScope(childBodies.get(issue.number)) }),
+        ...spec,
+        ...(scope !== null && { scope }),
         comments: issue.comments.nodes.filter((comment) => written(comment) || comment === counted).map((comment) => String(comment.body ?? "")),
-        // The body's done-when items that refinement lists as checks a
-        // person runs (admit.mjs personChecks), each as written.
-        ...(checks.length > 0 && { person_checks: checks.map((n) => taskItems(issue.body, taskList)[n - 1].text) }),
+        ...(person.length > 0 && { person_checks: person.map((n) => items[n - 1].text) }),
         ...(siblings.some((sibling) => sibling.issue === issue.number) && {
           credited_siblings: siblings.filter((sibling) => sibling.issue === issue.number).map(({ number: sibling, body }) => ({ number: sibling, body })),
         }),
@@ -794,14 +970,14 @@ export async function linkedIssues(github, readRefs, repository, number, humans,
   };
 }
 
-export async function resolvePull({ github, readRefs = github, readLog, repository, upstreamRunId, humans, base = "main", verifyAuthors = "lane", laneIdentity, laneAppId, taskList, webHosts, ownerIds: owners = [], specFromBodyApps = [], keepJobs, rated }) {
-  const skip =(reason) => ({ proceed: false, reason });
-  if (!RUN_ID.test(String(upstreamRunId))) {
+export async function resolvePull({ github, readRefs = github, readLog, repository, upstreamRun: run, humans, base = "main", verifyAuthors = "lane", laneIdentity, laneAppId, baselineFile, syncedCopyConfig = {}, taskList, webHosts, ownerIds: owners = [], specFromBodyApps = [], keepJobs, keepReads, rated, schedule = readSchedule(), upstreamPages: pages, trustedListChangedAt }) {
+  const skip = (reason) => ({ proceed: false, reason });
+  if (!RUN_ID.test(String(run?.id))) {
     throw new Error("the upstream run id is not a run id");
   }
-  const run = await github("GET", `/repos/${repository}/actions/runs/${upstreamRunId}`);
+  const upstreamRunId = run.id;
   if (
-    String(run?.id) !== String(upstreamRunId) ||
+    !isAttempt(run.run_attempt) ||
     run.path !== UPSTREAM_PATH ||
     run.event !== "pull_request" ||
     run.status !== "completed" ||
@@ -812,11 +988,8 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
   ) {
     return skip("not-a-passing-run");
   }
-  // One read of the run's jobs serves heldShape, draftRun and, through
-  // keepJobs, upstream-jobs.mjs. A failed run whose jobs are not a hold's
-  // shape skips before the commit's pull requests are read.
   let jobs;
-  const readJobs = () => (jobs ??= latestJobs(github, repository, upstreamRunId));
+  const readJobs = () => (jobs ??= github("GET", attemptJobsPath(repository, run)));
   const shape = run.conclusion === "failure" && typeof readLog === "function" ? await heldShape(readJobs) : null;
   if (run.conclusion === "failure" && shape === null) {
     return skip("not-a-passing-run");
@@ -840,51 +1013,48 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
   if (pull.draft !== false) {
     return skip("draft");
   }
-  if (isDependencyManager(pull.user)) {
-    return skip("dependency-manager");
+  const unjudged = authorSkip(pull.user, verifyAuthors, laneIdentity, owners);
+  if (unjudged !== null) {
+    return skip(unjudged);
   }
-  if (!VERIFY_AUTHORS.includes(verifyAuthors)) {
-    return skip("verify-authors-invalid");
+  if (syncedCopy(pull, syncedCopyConfig)) {
+    return skip("synced-copy");
   }
-  if (verifyAuthors === "lane" && !laneAuthored(pull.user, laneIdentity)) {
-    return skip("author-not-lane");
-  }
-  if (verifyAuthors === "lane-or-owner" && !laneAuthored(pull.user, laneIdentity) && !ownerAuthored(pull.user, owners)) {
-    return skip("author-not-lane-or-owner");
-  }
-  if (run.conclusion === "failure" && !(await heldOnly(readLog, shape, pull.number))) {
+  if (run.conclusion === "failure" && !(await heldOnly(readLog, shape, pull.number, head))) {
     return skip("not-a-passing-run");
   }
-  // An unreadable draft state throws, as any other failed read here does: the
-  // step holds before its judgment (closing), so it writes no verdict, and the
-  // lost-run reconciler re-runs it once (reconcile.mjs faultHeld).
-  if (await draftRun(github, repository, upstreamRunId, readJobs)) {
-    return skip("draft-run");
+  if (baselineOnly(pull.user, [baselineFile], laneAppId, baselineFile)) {
+    const files = await github("GET", `/repos/${repository}/pulls/${pull.number}/files?per_page=100`);
+    const paths = Array.isArray(files) ? files.flatMap((file) => [file?.filename, ...(file?.previous_filename ? [file.previous_filename] : [])]) : null;
+    if (baselineOnly(pull.user, paths, laneAppId, baselineFile)) {
+      return skip("native-baseline");
+    }
   }
-  // draftRun read the list whole, or it would have thrown.
-  keepJobs?.((await readJobs()).jobs);
-  // Another workflow's reads of the same pull request (pr-rate-merge-risk.yml):
-  // `rated` answers whether its own artifact for this head already stands, and
-  // the verifier's judged-head rules do not apply. The closing issues are read
-  // as for a judgment; the body is never the spec here, since that workflow
-  // reads only a lanes App pull request.
+  const notDraftRun = async () => {
+    if (await draftRun(github, repository, upstreamRunId, readJobs)) {
+      return false;
+    }
+    keepJobs?.((await readJobs()).jobs);
+    return true;
+  };
+  const drift = { pages, changedFiles: () => compareFiles(github, repository, pull.base.sha, head) };
   if (rated !== undefined) {
     if (await rated({ github, repository, number: pull.number, head, base })) {
       return skip("already-rated");
     }
-    const { bodyEditor, bodyEditedAt, ...spec } = await linkedIssues(github, readRefs, repository, pull.number, humans, laneAppId, taskList, webHosts, undefined, base);
+    if (!(await notDraftRun())) {
+      return skip("draft-run");
+    }
+    const { bodyEditor, bodyEditedAt, ...spec } = await linkedIssues(github, readRefs, repository, pull.number, humans, laneAppId, taskList, webHosts, undefined, base, schedule, drift);
     return { proceed: true, reason: "ok", relinkSinceHead: false, prNumber: pull.number, headSha: head, baseSha: pull.base.sha, headRef: String(pull.head.ref ?? ""), ...spec };
   }
-  const prs =new Set(associated.map((item) => item?.number).filter((n) => Number.isSafeInteger(n) && n > 0));
+  const prs = new Set(associated.map((item) => item?.number).filter((n) => Number.isSafeInteger(n) && n > 0));
   const draftJudged = draftJudgments(github, repository, head);
+  const judgedSkip = (verdict) => ({ ...skip("already-judged"), prNumber: pull.number, verdict });
   let { fail, passes, ownFail, ownLast } = await judged({ github, repository, number: pull.number, head, base, prs, draftJudged });
   if (fail) {
-    return skip("already-judged");
+    return judgedSkip("fail");
   }
-  // The spec read carries the relink fields and, when the body may be the
-  // spec (bodyIsIntent's author half), the title renames' first page.
-  // `specPull` is the pull request of the latest answer, the one specRead
-  // comes from: undefined before any answer, null for an answer without one.
   const bodyMayBeSpec = humans.has(pull.user?.id) || specFromBodyApps.includes(pull.user?.id);
   let specPull;
   const readSpec = async (variables) => {
@@ -892,46 +1062,25 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
     specPull = answer?.data?.repository?.pullRequest ?? null;
     return answer;
   };
-  const readSpecIssues = () => linkedIssues(github, readRefs, repository, pull.number, humans, laneAppId, taskList, webHosts, readSpec, base);
-  // One relink read per judgment, shared by every rule that weighs it: the
-  // spec answer's, where a missing or malformed field reads as a failed
-  // read, or RELINK_QUERY's when no spec read answered.
+  const readSpecIssues = () => linkedIssues(github, readRefs, repository, pull.number, humans, laneAppId, taskList, webHosts, readSpec, base, schedule, drift);
   let acts;
   const readActs = () => (acts ??= specPull === undefined ? relinkActs(github, repository, pull.number) : Promise.resolve(actsOf(specPull?.userContentEdits, specPull?.links)));
-  // Why a judged head is judged again: `relinked` or `body-edited`.
   let reopened;
   let specRead;
   if (ownFail !== undefined) {
-    // This PR's plain FAIL stands unless it now links issues a FAIL name
-    // carries, which differ from the none or too many the FAIL recorded, and
-    // only trusted people changed the link since, or a trusted person edited
-    // the body since and every act was such a person's. A failed read keeps it.
     specRead = await readSpecIssues().catch(() => null);
     const suffix = specRead && issuesSuffix(specRead.linkedIssues.map((issue) => issue.number));
     const relinked = Boolean(suffix) && isVerdictName(`pr-verify-${pull.number}-${head}-fail${suffix}`) && (await relinkedByPeople(github, repository, pull.number, humans, ownFail, readActs));
     if (!relinked && !(await editedByPeople(github, repository, pull.number, humans, ownLast, readActs))) {
-      return skip("already-judged");
+      return judgedSkip("fail");
     }
     reopened = relinked ? "relinked" : "body-edited";
     ({ fail, passes } = await judged({ github, repository, number: pull.number, head, base, prs, afterOwn: true, draftJudged }));
     if (fail) {
-      return skip("already-judged");
+      return judgedSkip("fail");
     }
   }
   specRead ??= await readSpecIssues();
-  // No closing issue here: the title and body of a trusted person's PR, or
-  // of an App whose bodies a script writes (adoption.spec-from-body-apps),
-  // are the spec. A model-written body, the lanes App's included, never is:
-  // the run that wrote the diff would have written its spec too.
-  // A person is a kind human id on the trusted list, not a GitHub User: a
-  // model's account may be a User (babysit_merge_policy.lane_eligibility's twin).
-  // A body someone else edited is not the author's intent, unless a trusted
-  // person did it; an editor GitHub cannot name is someone else. The title
-  // follows the same rule through its latest rename (titleRenamers, shared
-  // with select-trusted-text, which keeps a title only when every renamer is
-  // listed). The spec answer holds the renames' first page; a longer list is
-  // read whole through titleRenamers, and a page with no node list stops the
-  // run as titleRenamers does.
   const { bodyEditor, bodyEditedAt, ...spec } = specRead;
   const byAuthorOrPerson = (id) => Number.isSafeInteger(id) && (id === pull.user?.id || humans.has(id));
   const bodyIsIntent = bodyMayBeSpec && (bodyEditor === null || byAuthorOrPerson(bodyEditor));
@@ -948,33 +1097,29 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
     spec.specKind = "pull-request";
     spec.specText = [{ number: pull.number, source: "pull-request", spec_kind: "pull-request", body, comments: [] }];
   }
-  // A pass judged before the spec last changed is one the gate refuses, so
-  // the head is judged again against the spec as it is now. A pass that still
-  // stands decides as a FAIL would, so the FAIL named with this PR's issues
-  // (read only now: the name records them) is looked up only past it.
-  if (passes.length > 0 && !specChanged(passes, { ...spec, bodyEditedAt })) {
-    return skip("already-judged");
+  if (passes.length > 0 && !specChanged(passes.map(({ at }) => at), { ...spec, bodyEditedAt, listChangedAt: await trustedListChangedAt?.() })) {
+    return judgedSkip(newestPass(passes));
   }
   const issues = spec.linkedIssues.map((issue) => issue.number);
   const named = await judged({ github, repository, number: pull.number, head, base, prs, issues, draftJudged });
   if (named.fail) {
-    return skip("already-judged");
+    return judgedSkip("fail");
   }
   if (named.ownFail !== undefined) {
-    // This PR's FAIL named with its issues stands unless a trusted person
-    // edited the body after its last FAIL here, plain or named, and every
-    // act since was such a person's. A time that cannot be read keeps it.
     const times = [ownLast, named.ownLast].filter((time) => time !== undefined).map((time) => Date.parse(time));
     const last = times.some(Number.isNaN) ? "" : new Date(Math.max(...times)).toISOString();
     if (!(await editedByPeople(github, repository, pull.number, humans, last, readActs))) {
-      return skip("already-judged");
+      return judgedSkip("fail");
     }
     reopened = "body-edited";
   }
+  if (!(await notDraftRun())) {
+    return skip("draft-run");
+  }
+  keepReads?.(prReads(pull.number, pull, specPull));
   return {
     proceed: true,
     reason: reopened ?? (passes.length > 0 ? "spec-changed" : "ok"),
-    // A re-opened head's pass may supersede the FAIL there, so it is kept as long.
     relinkSinceHead: reopened !== undefined || (await relinkedSince(github, repository, pull.number, run.head_commit?.timestamp, readActs)),
     prNumber: pull.number,
     headSha: head,
@@ -984,18 +1129,21 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
   };
 }
 
-// adoption.spec-from-body-apps as yq prints it, one id per line; anything but
-// an id leaves every App needing an issue.
 export function specFromBodyApps(text) {
   const ids = String(text ?? "").split(/\s+/).filter(Boolean);
   return ids.every((id) => /^[1-9][0-9]*$/.test(id)) ? ids.map(Number) : [];
 }
 
-// check-intent's reads, handed to check-intent-subscription in one job output
-// so a handoff does not repeat them: written by `carry` from the files and
-// outputs of the base-side steps, before the model runs, as base64 JSON. A
-// bundle over CARRY_MAX characters is not handed on, so the job output and the
-// env var that takes it stay small; the subscription job then reads again.
+/** `merge.synced-copy` from its JSON text, or none when it is absent or not an object. */
+export function syncedCopyFrom(text) {
+  try {
+    const value = JSON.parse(String(text ?? ""));
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
 export const CARRY_MAX = 96_000;
 const HEAD_REF = /^[A-Za-z0-9._/-]+$/;
 const ATTEMPT = /^[1-9][0-9]{0,4}$/;
@@ -1007,10 +1155,6 @@ export function packReads({ attempt, prNumber, headSha, baseSha, headRef, relink
   return packed.length <= CARRY_MAX ? packed : "";
 }
 
-// The carried reads when they hold for this run attempt: a re-run of the
-// subscription job alone is a new attempt that keeps check-intent's outputs,
-// and what was judged may have changed since, so it reads again. Anything
-// malformed is null, never a partial bundle.
 export function takeReads(carried, attempt) {
   if (String(carried ?? "").length > CARRY_MAX) {
     return null;
@@ -1041,8 +1185,6 @@ export function takeReads(carried, attempt) {
     : null;
 }
 
-// `carry`: the reads output, from the resolver's outputs and the data files
-// it and select-trusted-text wrote; empty when anything is missing.
 export function carryMain(env = process.env) {
   let packed = "";
   try {
@@ -1060,7 +1202,6 @@ export function carryMain(env = process.env) {
   } catch {
     packed = "";
   }
-  // Checked as the taker will, so a bad bundle is never handed on.
   if (packed !== "" && takeReads(packed, env.GITHUB_RUN_ATTEMPT) === null) {
     packed = "";
   }
@@ -1068,11 +1209,6 @@ export function carryMain(env = process.env) {
   console.log(packed === "" ? "resolve-pr: no reads handed on; a handoff reads again" : `resolve-pr: handed on ${packed.length} characters of reads`);
 }
 
-// For a workflow other than pr-verify.yml that reads the same pull request
-// (RATED_WORKFLOW_PATH, RATED_ARTIFACT_PREFIX): whether an unexpired
-// `<prefix>-<pr>-<head>` artifact of a run of that file's origin (ofOrigin)
-// already stands, so the head is not paid for twice. Undefined when neither is
-// set, which leaves the verifier's rules; a malformed value throws.
 export function ratedBy(env) {
   if (!env.RATED_WORKFLOW_PATH && !env.RATED_ARTIFACT_PREFIX) {
     return undefined;
@@ -1084,7 +1220,7 @@ export function ratedBy(env) {
   }
   return async ({ github, repository, number, head, base }) => {
     const name = `${prefix}-${number}-${head}`;
-    for (const artifact of await artifactsNamed(github, repository, name)) {
+    for (const artifact of await artifactsNamed(github, repository, name, { emptyIsSafe: true })) {
       const runId = artifact?.workflow_run?.id;
       if (artifact?.name !== name || artifact.expired !== false || !Number.isSafeInteger(runId)) {
         continue;
@@ -1098,17 +1234,17 @@ export function ratedBy(env) {
   };
 }
 
-// The lane a failure or hold names: pr-verify unless RESOLVE_LANE names
-// another reader of the same pull request.
 const laneOf = (env) => (/^[a-z][a-z0-9-]{0,40}$/.test(env?.RESOLVE_LANE ?? "") ? env.RESOLVE_LANE : "pr-verify");
+
+const writeJson = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 
 export async function main(env = process.env, { github, fetchImpl, latch } = {}) {
   if (env.CARRIED) {
     const taken = takeReads(env.CARRIED, env.GITHUB_RUN_ATTEMPT);
     if (taken !== null && env.CONTEXT_FILE && env.SPEC_FILE && env.SPEC_TEXT_FILE && env.GITHUB_OUTPUT) {
-      writeFileSync(env.SPEC_FILE, `${JSON.stringify(taken.linkedIssues, null, 2)}\n`);
-      writeFileSync(env.SPEC_TEXT_FILE, `${JSON.stringify(taken.specText, null, 2)}\n`);
-      writeFileSync(env.CONTEXT_FILE, `${JSON.stringify(taken.context, null, 2)}\n`);
+      writeJson(env.SPEC_FILE, taken.linkedIssues);
+      writeJson(env.SPEC_TEXT_FILE, taken.specText);
+      writeJson(env.CONTEXT_FILE, taken.context);
       const lines = [
         "proceed=true",
         "reason=carried",
@@ -1128,8 +1264,8 @@ export async function main(env = process.env, { github, fetchImpl, latch } = {})
   for (const key of [
     "GITHUB_TOKEN",
     "GITHUB_REPOSITORY",
+    "GITHUB_EVENT_PATH",
     "GITHUB_OUTPUT",
-    "UPSTREAM_RUN_ID",
     "SPEC_FILE",
     "SPEC_TEXT_FILE",
     "TRUSTED_ACTORS_PATH",
@@ -1138,13 +1274,10 @@ export async function main(env = process.env, { github, fetchImpl, latch } = {})
       throw new Error(`${key} is not set`);
     }
   }
+  const upstreamRun = readUpstreamRun(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
   const trusted = loadTrustedList(env.TRUSTED_ACTORS_PATH);
   const api = (keepGraphQLErrors) => createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL, fetchImpl, keepGraphQLErrors, latch });
-  // A job's log: GitHub answers with a redirect to storage, which is read
-  // without the token.
   const send = fetchImpl ?? fetch;
-  // The API request is counted for the job-end api-calls notice; the storage
-  // read it redirects to is not a GitHub API request.
   const counted = countRequests(send);
   const readLog = async (jobId) => {
     let response = await counted(`${env.GITHUB_API_URL ?? "https://api.github.com"}/repos/${env.GITHUB_REPOSITORY}/actions/jobs/${jobId}/logs`, {
@@ -1161,42 +1294,45 @@ export async function main(env = process.env, { github, fetchImpl, latch } = {})
     return response.text();
   };
   let jobs;
+  let reads;
+  const client = github ?? api(false);
   const result = await resolvePull({
-    github: github ?? api(false),
-    // The Refs read needs GraphQL errors back to tell a typo from a failure.
+    github: client,
     readRefs: github ?? api(true),
     readLog,
     repository: env.GITHUB_REPOSITORY,
-    upstreamRunId: env.UPSTREAM_RUN_ID,
+    upstreamRun,
     humans: trusted.humans,
-    // pr-verify.yml reads both from main's pr-pipeline.yaml; unset is `lane`.
     verifyAuthors: env.VERIFY_AUTHORS ?? "lane",
     laneIdentity: env.LANE_IDENTITY,
-    // The lanes App's id: merge.agent-identity's entry on the trusted list,
-    // with or without its [bot] suffix.
     laneAppId: trusted.logins.get(`${loginKey(env.LANE_IDENTITY)}[bot]`),
-    // Admission's task-list marker, from the checkout this script runs from
-    // (main's, in pr-verify.yml): a split sub-issue counts only by it.
+    baselineFile: env.BASELINE_FILE,
+    syncedCopyConfig: syncedCopyFrom(env.SYNCED_COPY),
     taskList: loadRules(fileURLToPath(new URL("../../actions/resolve-config/admission-rules.json", import.meta.url)))["task-list"],
-    // The issue lane's web hosts, which pr-verify.yml reads from main's
-    // pr-pipeline.yaml as admission does (resolve-config issueLaneWebHostsFromBase).
     webHosts: webHostsFrom(env.ISSUE_LANE_WEB_HOSTS),
     ownerIds: [...trusted.ids],
     specFromBodyApps: specFromBodyApps(env.SPEC_FROM_BODY_APPS),
     keepJobs: (list) => {
       jobs = list;
     },
+    keepReads: (kept) => {
+      reads = kept;
+    },
     rated: ratedBy(env),
+    trustedListChangedAt: env.STANDARDS_SHA ? () => listChangedAt(client, env.STANDARDS_SHA) : undefined,
   });
   if (result.proceed && !/^[A-Za-z0-9._/-]+$/.test(result.headRef)) {
     throw new Error("the head branch has a name the outputs cannot carry");
   }
   if (result.proceed) {
-    writeFileSync(env.SPEC_FILE, `${JSON.stringify(result.linkedIssues, null, 2)}\n`);
-    writeFileSync(env.SPEC_TEXT_FILE, `${JSON.stringify(result.specText, null, 2)}\n`);
-    // The run's jobs, read whole, for upstream-jobs.mjs (keptJobs).
-    if (jobs !== undefined && keptJobsPath(env)) {
-      writeFileSync(keptJobsPath(env), `${JSON.stringify(shapeJobs(env.UPSTREAM_RUN_ID, jobs))}\n`);
+    writeJson(env.SPEC_FILE, result.linkedIssues);
+    writeJson(env.SPEC_TEXT_FILE, result.specText);
+    const keptFile = jobs !== undefined && keptJobsPath(env);
+    if (keptFile) {
+      writeFileSync(keptFile, `${JSON.stringify(shapeJobs(upstreamRun.id, jobs))}\n`);
+    }
+    if (reads && env.RUNNER_TEMP) {
+      writeFileSync(path.join(env.RUNNER_TEMP, PR_READS), `${JSON.stringify(reads)}\n`);
     }
   }
   const lines = [
@@ -1207,12 +1343,14 @@ export async function main(env = process.env, { github, fetchImpl, latch } = {})
     `base-sha=${result.baseSha ?? ""}`,
     `head-ref=${result.headRef ?? ""}`,
     `relink-since-head=${result.relinkSinceHead ?? ""}`,
+    `judged-verdict=${result.verdict ?? ""}`,
   ];
   appendFileSync(env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
   const summary = {
     "author-not-lane": "skipped: author not the lanes App",
     "author-not-lane-or-owner": "skipped: author neither the lanes App nor a trusted actor",
     "verify-authors-invalid": "skipped: verify-authors value is invalid",
+    "synced-copy": "skipped: a merge.synced-copy App's sync pull request",
   }[result.reason];
   if (summary && env.GITHUB_STEP_SUMMARY) {
     appendFileSync(env.GITHUB_STEP_SUMMARY, `${summary}\n`);
@@ -1220,22 +1358,11 @@ export async function main(env = process.env, { github, fetchImpl, latch } = {})
   console.log(`resolve-pr: proceed=${result.proceed} reason=${result.reason}${result.proceed ? ` pr=${result.prNumber} head=${result.headSha}` : ""}`);
 }
 
-// The step's error annotation for a failed run, with the refused answer's
-// detail when a GitHub call failed.
 export const failureAnnotation = (error, env = process.env) => `::error::${laneOf(env)} could not resolve the pull request: ${error.message}${detailSuffix(error)}`;
 
-// The reason a GitHub fault writes, which pr-verify.yml's HELD_STEP runs on.
 export const HELD_REASON = "held";
-// pr-verify.yml's step that runs only on a held run, so the lost-run reconciler
-// reads its annotations only for such a run (reconcile.mjs faultHeld).
 export const HELD_STEP = "Note the hold";
 
-// The step's closing for the error main threw: a GitHub fault (isFault: a 5xx,
-// a 429, a rate-guard stop under API_BUDGET_HOLD, or no answer) or a 200 whose
-// completeness check failed (`incomplete`) holds green with a `held: ` notice
-// and proceed=false, so nothing is judged and the lost-run reconciler re-runs
-// the run once on its next pass (outage posture element 2); any other error
-// fails the step with failureAnnotation.
 export function closing(error, env = process.env) {
   if (!isFault(error) && error?.incomplete !== true) {
     return { lines: [failureAnnotation(error, env)], outputs: null, code: 1 };
@@ -1245,9 +1372,10 @@ export function closing(error, env = process.env) {
   return { lines: [`::notice title=${lane}::held: ${lane} could not resolve the pull request: ${why}`], outputs: `proceed=false\nreason=${HELD_REASON}\n`, code: 0 };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "carry") {
+const isEntry = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isEntry && process.argv[2] === "carry") {
   carryMain();
-} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+} else if (isEntry) {
   main().catch((error) => {
     const closed = closing(error);
     closed.lines.forEach((line) => console.log(line));

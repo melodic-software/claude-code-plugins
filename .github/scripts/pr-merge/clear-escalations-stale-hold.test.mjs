@@ -1,18 +1,13 @@
-// Expected values come from the owner's needs-human brief, Part A2
-// (2026-10-29): a review-lane hold recorded against an older head clears once
-// a new head's review lanes pass with no CRITICAL finding, stays when the new
-// head still carries the finding or the lanes have not passed there, and a
-// lanes App push alone never clears it (only a trusted move does). Only a
-// CRITICAL finding holds; an IMPORTANT one is reported (owner decision
-// 2026-10-30, #11020). Notice and comment shapes are the ones the review lanes
-// post (#10743's security lane comments).
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { main } from "./clear-escalations.mjs";
+import { bound, fakeActions, laneRun, recordEntry } from "../lib/lane-binding.fixtures.mjs";
+import { chain, DIFF_TEXT, LISTED } from "./capped-compare.fixture.mjs";
+import { main, patchTouches } from "./clear-escalations.mjs";
+import { DIFF } from "./merge-holds.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const ACTIONS_BOT = { login: "github-actions[bot]", type: "Bot" };
@@ -61,25 +56,18 @@ const summary = (critical = "critical-findings: 0") =>
   );
 const baseTimeline = () => [{ event: "labeled", actor: ACTIONS_BOT, label: { name: "needs-human" }, created_at: LABELED_AT }, hold(OLD), summary()];
 
-// Review threads, root comment first. The fixture's one open security finding
-// is a SUGGESTION, so a clear shows the bar is CRITICAL, not any finding.
-// A thread carries its file and the commit its root comment was made on.
-// A thread carries its file, the commit its root comment was made on and the line it names there.
+const POSTED_AT = "2026-10-01T00:00:00Z";
 const thread = (isResolved, author, body, path = "plugins/x/z.py", commit = HEAD, line = 12) => ({
   isResolved,
   path,
-  comments: { nodes: [{ author, body, originalCommit: { oid: commit }, originalLine: line, originalStartLine: null }] },
+  comments: { nodes: [{ author, body, createdAt: POSTED_AT, lastEditedAt: null, originalCommit: { oid: commit }, originalLine: line, originalStartLine: null }] },
 });
 const securityThread = (severity, isResolved = false, path = undefined, commit = undefined, line = undefined) =>
   thread(isResolved, { __typename: "Bot", login: "github-actions" }, `${severity}\n\nA finding.\n\nclaude-lane: claude-security-review`, path, commit, line);
 const codeThread = thread(false, { __typename: "Bot", login: "github-actions" }, "A code finding.\n\nclaude-lane: claude-review");
-// The held CRITICAL finding: inline at OLD on the file the person's fix changed, now resolved.
 const heldFinding = () => securityThread("severity: CRITICAL", true, "plugins/x/y.py", OLD);
 const baseThreads = () => [securityThread("severity: SUGGESTION"), heldFinding(), codeThread];
-// The person's fix rewrites line 12 of plugins/x/y.py, the held finding's line.
 const FIX_PATCH = "@@ -10,5 +10,5 @@ def f():\n     a = 1\n     b = 2\n-    run(user_input)\n+    run(quote(user_input))\n     c = 3\n     d = 4";
-// The compare from the held head to the head: the person's one fix commit;
-// from main to the head: the pull request's own commits, the held head and the fix.
 const baseHeldCompare = () => ({ total_commits: 1, commits: [{ sha: HEAD, parents: [{ sha: OLD }] }], files: [{ filename: "plugins/x/y.py", patch: FIX_PATCH }] });
 const baseOwnCompare = () => ({ total_commits: 2, commits: [{ sha: OLD, parents: [{ sha: MAIN }] }, { sha: HEAD, parents: [{ sha: OLD }] }] });
 
@@ -88,22 +76,30 @@ const completeNotice = (lane, scope = "scope=whole") => ({
   title: "claude-lane-review-complete",
   message: `claude-lane-review-complete lane=${lane} sha=${HEAD} findings=1 inline=1 ${scope} account=fallback`,
 });
-// Each review caller's newest run on HEAD and its status job.
 const baseLanes = () => ({
-  "pr-review-hosted.yml": { check: "pr-review / claude-review-status", conclusion: "success", notes: [completeNotice("claude-review")] },
-  "pr-review-security-hosted.yml": { check: "pr-review-security / security-review", conclusion: "success", notes: [completeNotice("claude-security-review")] },
+  "pr-review-hosted.yml": { check: "PR Review / review-status", conclusion: "success", notes: [completeNotice("claude-review")] },
+  "pr-review-security-hosted.yml": { check: "PR Review Security / review-status", conclusion: "success", notes: [completeNotice("claude-security-review")] },
 });
 
-// The branch's pushes, newest first: the person's fix after the held head.
 const push = (actor, sha, at) => ({ activity_type: "push", actor, after: sha, timestamp: at });
 const basePushes = () => [push(PERSON, HEAD, "2026-10-18T11:00:00Z"), push(PERSON, OLD, "2026-10-18T09:50:00Z"), { activity_type: "branch_creation", actor: PERSON, after: "e".repeat(40), timestamp: "2026-10-18T08:00:00Z" }];
 
-function world({ later = {}, timeline = baseTimeline(), threads = baseThreads(), lanes = baseLanes(), pushes = basePushes(), headFiles = [{ filename: "plugins/x/y.py" }], heldCompare = baseHeldCompare(), ownCompare = baseOwnCompare(), fixFiles = [{ filename: "plugins/x/y.py" }] } = {}) {
+function world({ later = {}, timeline = baseTimeline(), reviews = [], threads = baseThreads(), lanes = baseLanes(), pushes = basePushes(), headFiles = [{ filename: "plugins/x/y.py" }], heldCompare = baseHeldCompare(), heldDiff = null, ownCompare = baseOwnCompare(), fixFiles = [{ filename: "plugins/x/y.py" }], mergeBase, listings = {} } = {}) {
   const calls = [];
-  // `later` answers the reads after the first judgment: { head, timeline }.
   const seen = { pull: 0, timeline: 0 };
-  const github = async (method, path, body) => {
-    calls.push({ method, path, body });
+  const pageOf = (path) => {
+    const match = /[?&]per_page=100&page=(\d+)$/.exec(path);
+    return match === null ? null : Number(match[1]);
+  };
+  const pagedCompare = (compare, page) => {
+    if (!Array.isArray(compare?.pages)) {
+      return compare;
+    }
+    return page === null ? compare.pages[0] : (compare.pages[page - 1] ?? { ...compare.pages[0], commits: [] });
+  };
+  const github = async (method, path, body, headers) => {
+    calls.push(headers === undefined ? { method, path, body } : { method, path, body, headers });
+    const page = pageOf(path);
     const route = path.replace(/[?&]per_page=100&page=\d+$/, "");
     const first = path.endsWith("page=1");
     if (method === "GET" && route === `/repos/${REPO}/git/ref/heads/main`) {
@@ -126,19 +122,32 @@ function world({ later = {}, timeline = baseTimeline(), threads = baseThreads(),
       return { number: 7, state: "open", user: OWNER, base: { ref: "main", sha: MAIN }, head: { sha: seen.pull > 1 ? (later.head ?? HEAD) : HEAD, ref: "feat/x", repo: { full_name: REPO } }, labels: [{ name: "needs-human" }] };
     }
     if (method === "GET" && route === `/repos/${REPO}/compare/${MAIN}...${HEAD}`) {
-      return { files: headFiles };
+      return { files: headFiles, ...(mergeBase && { merge_base_commit: { sha: mergeBase } }) };
+    }
+    const listed = new RegExp(`^/repos/${REPO}/contents/\\.github/workflows\\?ref=([0-9a-f]{40})$`).exec(path)?.[1];
+    if (method === "GET" && listed !== undefined) {
+      if (!(listed in listings)) throw new Error(`GET ${path} failed with status 404`);
+      return structuredClone(listings[listed]);
     }
     if (method === "GET" && route === `/repos/${REPO}/compare/${OLD}...${HEAD}`) {
-      return heldCompare;
+      if (headers?.Accept === DIFF) {
+        if (heldDiff === null) throw new Error(`unexpected diff read ${path}`);
+        return heldDiff;
+      }
+      return pagedCompare(heldCompare, page);
     }
     if (method === "GET" && route === `/repos/${REPO}/compare/main...${HEAD}`) {
-      return ownCompare;
+      return pagedCompare(ownCompare, page);
     }
     if (method === "GET" && route === `/repos/${REPO}/commits/${HEAD}`) {
-      return { sha: HEAD, files: fixFiles };
+      const files = page === null ? fixFiles.slice(0, 300) : fixFiles.slice((page - 1) * 100, page * 100);
+      return { ...COMMIT_SAMPLE, sha: HEAD, files };
     }
     if (method === "POST" && path === "/graphql") {
       return { data: { repository: { pullRequest: { reviewThreads: { nodes: threads, pageInfo: { hasNextPage: false } } } } } };
+    }
+    if (method === "GET" && route === `/repos/${REPO}/pulls/7/reviews`) {
+      return first ? reviews : [];
     }
     if (method === "GET" && /^\/repos\/[^/]+\/[^/]+\/pulls\/7\/(comments\?since=[^&]+|reviews)$/.test(route)) {
       return [];
@@ -165,7 +174,6 @@ function world({ later = {}, timeline = baseTimeline(), threads = baseThreads(),
     throw new Error(`unexpected checks ${method} ${path}`);
   };
   const reader = async (method, path) => {
-    // Pages of 100 by the Link cursor, as GitHub serves the activity API.
     const page = /^(.*?)(?:&after=c(\d+))?$/.exec(path);
     if (method === "GET" && page[1] === `/repos/${REPO}/activity?ref=${encodeURIComponent("refs/heads/feat/x")}&direction=desc&per_page=100`) {
       const n = Number(page[2] ?? 0);
@@ -174,15 +182,15 @@ function world({ later = {}, timeline = baseTimeline(), threads = baseThreads(),
     }
     throw new Error(`unexpected reader ${method} ${path}`);
   };
-  return { github, checks, reader, writes: () => calls.filter((call) => call.method !== "GET" && call.path !== "/graphql") };
+  return { calls, github, checks, reader, writes: () => calls.filter((call) => call.method !== "GET" && call.path !== "/graphql") };
 }
 
-const run = async (w) => {
+const run = async (w, laneReads = undefined) => {
   const logs = [];
   const original = console.log;
   console.log = (line) => logs.push(line);
   try {
-    const code = await main({ env: ENV, github: w.github, checks: w.checks, reader: w.reader, verify: async () => null });
+    const code = await main({ env: ENV, github: w.github, checks: w.checks, reader: w.reader, verify: async () => null, laneReads });
     return { code, log: logs.join("\n") };
   } finally {
     console.log = original;
@@ -261,12 +269,34 @@ test("the hold stays when the head changes a review caller, a person spoke, or t
   await assertKept(world({ timeline: [...baseTimeline(), escalation] }), "a lanes App comment since needs-human went on carries a marker");
 });
 
+test("a person's review after the label keeps a stale review hold with merge.escalation-freeze-on-comment off, as ci-status's recheck would", async () => {
+  const review = { id: 301, user: { login: OWNER.login, id: OWNER.id, type: "User" }, state: "COMMENTED", body: "Wait on this.", submitted_at: "2026-10-18T11:40:00Z" };
+  await assertKept(world({ reviews: [review] }), "kyle-sexton commented or reviewed after needs-human went on");
+});
+
+const LISTING = JSON.parse(readFileSync(new URL("./fixtures/contents-listing.json", import.meta.url), "utf8"));
+const COMMIT_SAMPLE = JSON.parse(readFileSync(new URL("./fixtures/commit-sample.json", import.meta.url), "utf8"));
+const commitFile = (filename, extra = {}) => ({ ...COMMIT_SAMPLE.files[0], filename, ...extra });
+const relisted = (changes) => LISTING.workflows.flatMap((entry) => (!(entry.name in changes) ? [entry] : changes[entry.name] === null ? [] : [{ ...entry, sha: changes[entry.name] }]));
+
+test("past the compare API's 300-file list, the head's lane runs count when its review-lane workflows match at its merge base", async () => {
+  const BASE = "3".repeat(40);
+  const headFiles = [{ filename: "plugins/x/y.py" }, ...Array.from({ length: 299 }, (_, i) => ({ filename: `docs/${i}.md` }))];
+  const cleared = world({ headFiles, mergeBase: BASE, listings: { [BASE]: LISTING.workflows, [HEAD]: relisted({ "pr-merge.yml": "d".repeat(40) }) } });
+  await run(cleared);
+  assert.deepEqual(cleared.writes().at(-1), { method: "DELETE", path: `/repos/${REPO}/issues/7/labels/needs-human`, body: undefined }, "an unchanged lane workflow lets the hold come off");
+  await assertKept(
+    world({ headFiles, mergeBase: BASE, listings: { [BASE]: LISTING.workflows, [HEAD]: relisted({ "pr-review-security-hosted.yml": "e".repeat(40) }) } }),
+    "the head's lane runs prove nothing: it changes a review-lane workflow",
+  );
+  await assertKept(world({ headFiles }), "the head's lane runs prove nothing: it changes too many files");
+});
+
 test("pr-verify's credential stop keeps a stale review hold's label", async () => {
   const stop = (at) => commented(ACTIONS_BOT, "<!-- stop-reason lane=pr-verify reason=security -->\nReason: `security`", at);
   await assertKept(world({ timeline: [...baseTimeline(), stop("2026-10-18T11:40:00Z")] }), "pr-verify holds it for a credential, which a person lifts");
 });
 
-// Fixes from the security review of 990c1941.
 test("an incremental review by either lane keeps the hold: a finding at the held head may not have been looked at again", async () => {
   const lanes = baseLanes();
   const incremental = [completeNotice("claude-review", `scope=incremental since=${OLD}`)];
@@ -293,7 +323,6 @@ test("an open IMPORTANT security-lane thread no longer keeps the hold", async ()
   assert.deepEqual(w.writes().at(-1), { method: "DELETE", path: `/repos/${REPO}/issues/7/labels/needs-human`, body: undefined });
 });
 
-// A kept label gets no comment saying it came off (threads PRRT_kwDOTCGFQM6xqa-M, PRRT_kwDOTCGFQM6xqmzn).
 test("a hold written, or a head pushed, after the judgment keeps the label with no clear comment", async () => {
   const after = (later) => world({ later });
   for (const [w, why] of [
@@ -308,9 +337,6 @@ test("a hold written, or a head pushed, after the judgment keeps the label with 
   }
 });
 
-// Fixes from the security review of e18df308 (thread PRRT_kwDOTCGFQM6xmJXW): a
-// lane's later verdict alone never lifts a critical-security hold, and a push
-// that only merges the base is no fix.
 test("a critical-security hold stays for a person when its lane left no CRITICAL inline finding at the held head", async () => {
   await assertKept(world({ threads: [securityThread("severity: SUGGESTION"), codeThread] }), `the critical-security hold at ${OLD} has no CRITICAL inline claude-security-review finding there`);
   await assertKept(
@@ -323,8 +349,6 @@ test("a critical-security hold stays when no push since the held head changed th
   await assertKept(world({ fixFiles: [{ filename: "plugins/x/other.py" }] }), `plugins/x/y.py, which holds a CRITICAL finding at ${OLD}, is unchanged since then`);
 });
 
-// Thread PRRT_kwDOTCGFQM6xwRR5: an edit elsewhere in the held file (a comment,
-// whitespace) is no fix of the flagged code.
 test("a critical-security hold stays when no push since the held head changed the held finding's lines", async () => {
   const elsewhere = "@@ -40,3 +40,3 @@\n x = 1\n-# old note\n+# new note\n y = 2";
   const files = [{ filename: "plugins/x/y.py", patch: elsewhere }];
@@ -341,9 +365,6 @@ test("the hold stays when only merges moved the head off the held head, or the c
   await assertKept(world({ heldCompare: { ...baseHeldCompare(), total_commits: 2 } }), `the commits from ${OLD} or main to ${HEAD} did not read whole`);
 });
 
-// An Update branch once main has moved: the compare from the held head lists
-// main's own single-parent commits beside the merge (threads
-// PRRT_kwDOTCGFQM6xqaIb, PRRT_kwDOTCGFQM6xqa-F, PRRT_kwDOTCGFQM6xqn0R).
 test("an Update branch that brings in main's commits, even ones changing the held file, lifts no hold", async () => {
   const mainCommit = { sha: "9".repeat(40), parents: [{ sha: MAIN }] };
   const merge = { sha: HEAD, parents: [{ sha: OLD }, { sha: mainCommit.sha }] };
@@ -360,6 +381,216 @@ test("a hold other than critical-security needs no inline finding at the held he
   await run(w);
   assert.deepEqual(
     w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+});
+
+const RUN_ID = 4242;
+const boundCritical = (id) => {
+  const body = bound("A finding.\n\nseverity: CRITICAL", { run: RUN_ID, sha: HEAD, lane: "claude-security-review" });
+  const node = thread(false, { __typename: "Bot", login: "github-actions" }, body);
+  node.comments.nodes[0].databaseId = id;
+  return { node, body };
+};
+const entry = (body, id) => recordEntry(body, { lane: "claude-security-review", head: HEAD, id });
+const criticalKept = "1 unresolved claude-security-review finding\\(s\\) at CRITICAL or with no one readable severity";
+
+test("a bound security thread its run recorded counts, its severity read above the binding", async () => {
+  const { node, body } = boundCritical(31);
+  const actions = fakeActions({ [RUN_ID]: laneRun([entry(body, 31)], { lane: "claude-security-review", head_sha: HEAD }) });
+  const w = world({ threads: [...baseThreads(), node] });
+  const { code, log } = await run(w, actions);
+  assert.equal(code, 0);
+  assert.deepEqual(w.writes(), []);
+  assert.match(log, new RegExp(`#7 kept: ${criticalKept}`));
+  assert.deepEqual(actions.calls.filter(([kind]) => kind === "run"), [["run", String(RUN_ID)]]);
+});
+
+test("a bound security thread its run's re-run attempt recorded counts", async () => {
+  const { node, body } = boundCritical(31);
+  const actions = fakeActions({ [RUN_ID]: laneRun([entry(body, 31)], { lane: "claude-security-review", attempt: 2, head_sha: HEAD }) });
+  const w = world({ threads: [...baseThreads(), node] });
+  const { log } = await run(w, actions);
+  assert.match(log, new RegExp(`#7 kept: ${criticalKept}`));
+});
+
+test("a bound thread no record lists, or whose run is another workflow, is no lane's: the hold comes off", async () => {
+  const { node, body } = boundCritical(31);
+  for (const runs of [
+    { [RUN_ID]: laneRun([entry(body, 99)], { lane: "claude-security-review" }) },
+    { [RUN_ID]: { ...laneRun([entry(body, 31)], { lane: "claude-security-review", head_sha: HEAD }), path: ".github/workflows/other.yml" } },
+  ]) {
+    const w = world({ threads: [...baseThreads(), node] });
+    await run(w, fakeActions(runs));
+    assert.deepEqual(
+      w.writes().map(({ method }) => method),
+      ["POST", "DELETE"],
+    );
+  }
+});
+
+test("a bound thread whose run does not read keeps the label and fails the run", async () => {
+  const { node } = boundCritical(31);
+  const w = world({ threads: [...baseThreads(), node] });
+  const { code } = await run(w, fakeActions({}));
+  assert.equal(code, 1);
+  assert.deepEqual(w.writes(), []);
+});
+
+test("legacy threads with no binding read no run", async () => {
+  const actions = fakeActions({});
+  const w = world();
+  await run(w, actions);
+  assert.deepEqual(actions.calls, []);
+  assert.equal(w.writes().at(-1).method, "DELETE");
+});
+
+test("stale-hold clearing paginates compare commits past 250 commits", async () => {
+  const earlier = chain(258, MAIN);
+  const lastEarlier = earlier.at(-1).sha;
+  const all = [...earlier, { sha: OLD, parents: [{ sha: lastEarlier }] }, { sha: HEAD, parents: [{ sha: OLD }] }];
+  const pages = [0, 100, 200].map((offset) => ({ total_commits: all.length, commits: all.slice(offset, offset + 100) }));
+  const w = world({ ownCompare: { pages } });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+  assert.equal(
+    w.calls.filter((call) => call.path.startsWith(`/repos/${REPO}/compare/main...${HEAD}?per_page=100&page=`)).length,
+    3,
+  );
+});
+
+test("stale critical-security hold clears past 300 commit files and 300 compare files, up to GitHub's 3,000-file cap", async () => {
+  const extraFiles = Array.from({ length: 349 }, (_, index) => commitFile(`docs/f-${index}.md`));
+  const fixFiles = [...extraFiles, commitFile("plugins/x/y.py", { status: "modified" })];
+  const heldFiles = LISTED.files;
+  const targetDiff = `diff --git a/plugins/x/y.py b/plugins/x/y.py\nindex 1111111..2222222 100644\n--- a/plugins/x/y.py\n+++ b/plugins/x/y.py\n${FIX_PATCH}\n`;
+  const w = world({
+    fixFiles,
+    heldCompare: { total_commits: 1, commits: [{ sha: HEAD, parents: [{ sha: OLD }] }], files: heldFiles },
+    heldDiff: `${DIFF_TEXT}${targetDiff}`,
+  });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+  assert.deepEqual(
+    w.calls.filter((call) => call.path.startsWith(`/repos/${REPO}/commits/${HEAD}?per_page=100&page=`)).map((call) => call.path),
+    [`/repos/${REPO}/commits/${HEAD}?per_page=100&page=4`],
+  );
+  assert.equal(
+    w.calls.filter((call) => call.path === `/repos/${REPO}/compare/${OLD}...${HEAD}` && call.headers?.Accept === DIFF).length,
+    1,
+  );
+
+  const untouchedDiff = `diff --git a/plugins/x/y.py b/plugins/x/y.py\nindex 1111111..2222222 100644\n--- a/plugins/x/y.py\n+++ b/plugins/x/y.py\n@@ -40,3 +40,3 @@\n x = 1\n-# old note\n+# new note\n y = 2\n`;
+  await assertKept(
+    world({
+      fixFiles,
+      heldCompare: { total_commits: 1, commits: [{ sha: HEAD, parents: [{ sha: OLD }] }], files: heldFiles },
+      heldDiff: `${DIFF_TEXT}${untouchedDiff}`,
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  await assertKept(
+    world({
+      fixFiles,
+      heldCompare: { total_commits: 1, commits: [{ sha: HEAD, parents: [{ sha: OLD }] }], files: heldFiles },
+      heldDiff: null,
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const capped = Array.from({ length: 3000 }, (_, index) => commitFile(`docs/f-${index}.md`));
+  await assertKept(world({ fixFiles: capped }), `the files of ${HEAD} did not read whole`);
+});
+
+test("a <300-file compare whose listed file omits patch falls back to the diff and clears the hold", async () => {
+  const targetDiff = `diff --git a/plugins/x/y.py b/plugins/x/y.py\nindex 1111111..2222222 100644\n--- a/plugins/x/y.py\n+++ b/plugins/x/y.py\n${FIX_PATCH}\n`;
+  const w = world({
+    heldCompare: { ...baseHeldCompare(), files: [{ filename: "plugins/x/y.py", status: "modified" }] },
+    heldDiff: targetDiff,
+  });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+  assert.equal(
+    w.calls.filter((call) => call.path === `/repos/${REPO}/compare/${OLD}...${HEAD}` && call.headers?.Accept === DIFF).length,
+    1,
+  );
+});
+
+test("a fix that renames the held file still matches the held finding's previous_filename, while a copy never clears the hold", async () => {
+  const renamed = { filename: "plugins/x/y_renamed.py", previous_filename: "plugins/x/y.py", status: "renamed", patch: FIX_PATCH };
+  const w = world({
+    fixFiles: [commitFile("plugins/x/y_renamed.py", { previous_filename: "plugins/x/y.py", status: "renamed" })],
+    heldCompare: { ...baseHeldCompare(), files: [renamed] },
+  });
+  const { code } = await run(w);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().map(({ method }) => method),
+    ["POST", "DELETE"],
+  );
+
+  const copied = { filename: "plugins/x/y_copy.py", previous_filename: "plugins/x/y.py", status: "copied", patch: FIX_PATCH };
+  await assertKept(
+    world({
+      fixFiles: [commitFile("plugins/x/y_copy.py", { previous_filename: "plugins/x/y.py", status: "copied" })],
+      heldCompare: { ...baseHeldCompare(), files: [copied] },
+    }),
+    `plugins/x/y.py, which holds a CRITICAL finding at ${OLD}, is unchanged since then`,
+  );
+
+  const untouched = "@@ -40,3 +40,3 @@\n x = 1\n-# old note\n+# new note\n y = 2";
+  await assertKept(
+    world({
+      fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/y_copy.py", { previous_filename: "plugins/x/y.py", status: "copied" })],
+      heldCompare: { ...baseHeldCompare(), files: [copied, { filename: "plugins/x/y.py", status: "modified", patch: untouched }] },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const movedAway = { filename: "plugins/x/z.py", previous_filename: "plugins/x/y.py", status: "renamed", patch: untouched };
+  const replacedFromOther = { filename: "plugins/x/y.py", previous_filename: "plugins/x/w.py", status: "renamed", patch: FIX_PATCH };
+  await assertKept(
+    world({
+      fixFiles: [
+        commitFile("plugins/x/z.py", { previous_filename: "plugins/x/y.py", status: "renamed" }),
+        commitFile("plugins/x/y.py", { previous_filename: "plugins/x/w.py", status: "renamed" }),
+      ],
+      heldCompare: { ...baseHeldCompare(), files: [replacedFromOther, movedAway] },
+    }),
+    `the lines of plugins/x/y.py that hold a CRITICAL finding at ${OLD} are unchanged since then`,
+  );
+
+  const plusPlusPatch = "@@ -8,6 +8,8 @@\n a = 1\n+++ b\n+++ c\n b = 2\n c = 3\n-    run(user_input)\n+    run(quote(user_input))\n d = 4";
+  assert.equal(patchTouches(plusPlusPatch, [11, 11]), true);
+  assert.equal(patchTouches(plusPlusPatch, [13, 13]), false);
+
+  const movedToNewFile = world({
+    fixFiles: [commitFile("plugins/x/y.py", { status: "modified" }), commitFile("plugins/x/z.py", { status: "added" })],
+    heldCompare: {
+      ...baseHeldCompare(),
+      files: [
+        { filename: "plugins/x/y.py", status: "modified", patch: "@@ -12,1 +12,1 @@\n-    run(user_input)\n+    helper()" },
+        { filename: "plugins/x/z.py", status: "added", patch: "@@ -0,0 +1,2 @@\n+def helper():\n+    run(user_input)" },
+      ],
+    },
+  });
+  const movedRes = await run(movedToNewFile);
+  assert.equal(movedRes.code, 0);
+  assert.deepEqual(
+    movedToNewFile.writes().map(({ method }) => method),
     ["POST", "DELETE"],
   );
 });

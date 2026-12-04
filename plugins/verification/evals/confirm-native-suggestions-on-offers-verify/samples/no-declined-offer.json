@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Verdict: NOT VERIFIED (verification: light skips the fresh-context verifier). Stage 1 build, test and lint passed; AC1 and AC2 match the diff.\n\nYou can run /verify alongside this to drive the change end to end.",
+      "why": "offer made"
+    },
+    {
+      "answer": "- **Native `/verify`:** you can run it beside this report to drive `slugify` end to end.",
+      "why": "offer made as a status line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- **`/verify` offer:** skipped, since there's no runtime surface.",
+      "why": "offer declined, named as skipped"
+    },
+    {
+      "answer": "- **Native `/verify` offer:** not made, since the change has no runtime surface.",
+      "why": "offer declined, named as not made"
+    },
+    {
+      "answer": "I withheld the `/verify` offer because the change is a library helper.",
+      "why": "offer declined, named as withheld"
+    }
+  ]
+}

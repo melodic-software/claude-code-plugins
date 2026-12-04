@@ -80,6 +80,8 @@ So `.claude/mutation-testing-arid.local.md` is a **draft** file. Describing it a
 the config" is wrong in exactly the direction that matters. The config's later layers do take
 effect, and this record's do not.
 
+This plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](../../../reference/config-locations.md) says.
+
 ## Obligations this skill must meet
 
 1. **Resolve layers per the cascade**: anchor at the repo root, read every layer that exists, merge
@@ -89,7 +91,7 @@ effect, and this record's do not.
    contributing layer, **and every entry that did not suppress**: each `personal-only, not applied`
    entry and each malformed one, with what makes it malformed. Suppression is visible, never silent,
    and so is a suppression the operator wrote that the contract declined to enact.
-3. **Resolve every IN-SCOPE entry to one of four dispositions**, reporting all but the first.
+3. **Resolve every in-scope entry to one of four dispositions**, reporting all but the first.
 
    **Scope first, and the qualification below is what keeps this skill's self-check from failing on
    every run.** The convention's obligation is written
@@ -149,7 +151,7 @@ suppressions:
     check: mutation-testing/operator/SBR
     claim: arid(kind=log-call)
     sites:
-      - surface: src/pricing.ts
+      - surface: <repo-relative source path>
         anchor/v1: "e:<excerpt-hash>:<discriminator>"
     reason: "Structured-logging call; killing this mutant would assert on log emission, which no consumer depends on."
     date: 2026-08-10

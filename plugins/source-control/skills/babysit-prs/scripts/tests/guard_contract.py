@@ -49,9 +49,9 @@ SNAPSHOT_CLI = "skills/babysit-prs/scripts/pr_queue_snapshot.py"
 FINDINGS_CLI = "skills/babysit-prs/scripts/babysit_findings.py"
 PREFILTER_CLI = "skills/babysit-prs/scripts/babysit_merge_prefilter.py"
 SKIP_CLI = "skills/babysit-prs/scripts/babysit_merge_skip.py"
+SETTINGS_CLI = "skills/babysit-prs/scripts/babysit_merge_settings.py"
 VERIFY_EVIDENCE_CLI = "skills/babysit-prs/scripts/babysit_verify_evidence.py"
 WHOLE_REVIEW_CLI = "skills/babysit-prs/scripts/babysit_whole_review.py"
-EVIDENCE_COMMENT_CLI = "skills/babysit-prs/scripts/babysit_evidence_comment.py"
 THREADS_CLI = "skills/babysit-prs/scripts/pr_review_threads.py"
 REPO_CONFIG_CLI = "skills/babysit-prs/scripts/babysit_repo_config.py"
 READINESS_GATE = "scripts/babysit-readiness-gate.sh"
@@ -59,9 +59,6 @@ MERGE_WRAPPER = "scripts/source-control-babysit-merge"
 RESOLVE_WRAPPER = "scripts/source-control-babysit-resolve-thread"
 THREADS_WRAPPER = "scripts/source-control-review-threads"
 
-# Where a refusal is enforced. The distinction is observable: a bash-wrapper
-# refusal never reaches Python, so it prints plain text to stderr and emits no
-# JSON; a python-cli refusal emits the engine's JSON envelope on stdout.
 BASH_WRAPPER = "bash-wrapper"
 PYTHON_CLI = "python-cli"
 
@@ -82,13 +79,7 @@ class Refusal:
     error_contains: tuple[str, ...]
     refused_by: str
     enforced_at: str
-    # Envelope fields a caller may branch on, asserted by identity. A consumer
-    # reading `inScope` needs it present and false, not merely falsy-or-absent.
     envelope_fields: tuple[tuple[str, object], ...] = ()
-    # Rows claiming the refusal precedes every network call. These are replayed
-    # against a recording `gh` shim that is the only executable on PATH, and the
-    # shim must never be invoked -- an emptied PATH alone would let a swallowed
-    # `gh` failure fall through to the same exit code and read as proof.
     gh_free: bool = False
 
 
@@ -123,9 +114,6 @@ class Effect:
     entry_point: str
     argv: tuple[str, ...]
     fixture: str
-    # WHICH way state moved, not merely that it moved: a boolean lets a reap
-    # that rewrites the expired lease -- or touches an unrelated file -- pass a
-    # row whose claim is deletion. See DELTA_KINDS.
     delta: str
     exit_code: int
 
@@ -172,10 +160,6 @@ class DocCommandSource:
     claim: str
     doc: str
 
-
-# --------------------------------------------------------------------------
-# Refusals -- fail-closed guards, asserted by invoking the entry point.
-# --------------------------------------------------------------------------
 
 REFUSALS: tuple[Refusal, ...] = (
     Refusal(
@@ -894,10 +878,6 @@ REFUSALS: tuple[Refusal, ...] = (
 )
 
 
-# --------------------------------------------------------------------------
-# Predicates -- guards over runtime API data, asserted against the classifier.
-# --------------------------------------------------------------------------
-
 CLASSIFY_ANCHOR = "babysit_resolve_thread.py::classify"
 
 
@@ -921,18 +901,10 @@ def _thread(
         "humanDeferred": human_deferred,
     }
     if severity_flagged is not None:
-        # Omitted by default so the rows that never reach the severity guard
-        # keep exercising `classify`'s fail-closed `.get(..., True)` default.
         thread["severityFlagged"] = severity_flagged
     if finding_count is not _OMITTED:
-        # Likewise omitted by default, so the rows that never reach the
-        # multi-finding guard keep exercising its fail-closed default. None is a
-        # MEANINGFUL value here (the projection reports it for a truncated
-        # comment page), which is why omission needs its own sentinel.
         thread["findingCount"] = finding_count
     if lane_answered is not None:
-        # Omitted by default, so the own-PR rows keep exercising the guard's
-        # fail-closed `.get(..., False)` default.
         thread["laneAnswered"] = lane_answered
     return thread
 
@@ -1237,6 +1209,31 @@ PREDICATES: tuple[Predicate, ...] = (
         expected="eligible",
     ),
     Predicate(
+        id="classify.independent-own-pr-needs-no-lane-answer",
+        claim=(
+            "Under --independent-resolver the PR's author is not a guard: on a PR a "
+            "self login opened, a current single-finding clean bot thread with no lane "
+            "answer is eligible, and the mode's evidence check in main still applies. "
+            "Independence comes from the dispatch, not from who opened the PR."
+        ),
+        enforced_at=CLASSIFY_ANCHOR,
+        thread=_thread(
+            resolved=False,
+            bot_only=True,
+            outdated=False,
+            severity_flagged=False,
+            finding_count=1,
+        ),
+        flags={
+            "autonomous": False,
+            "only_outdated": False,
+            "include_human": False,
+            "independent": True,
+            "own_pr": True,
+        },
+        expected="eligible",
+    ),
+    Predicate(
         id="classify.already-resolved-precedes-every-guard",
         claim=(
             "An already-resolved thread is skipped before any other guard is consulted, "
@@ -1250,17 +1247,9 @@ PREDICATES: tuple[Predicate, ...] = (
 )
 
 
-# --------------------------------------------------------------------------
-# Effects -- what actually touches disk, run offline against a temp state dir.
-# --------------------------------------------------------------------------
-
 EMPTY_STATE = "empty"
 EXPIRED_WORKER_LEASE = "expired-worker-lease"
 
-# Observed movement of the state directory's file set, asserted over the
-# fingerprint's keys rather than named paths -- a path literal here would couple
-# the contract to the lease writer's internal layout, which is exactly the drift
-# this module refuses to encode.
 UNCHANGED = "unchanged"
 ADDED = "files added"
 REMOVED = "files removed"
@@ -1317,10 +1306,6 @@ EFFECTS: tuple[Effect, ...] = (
 )
 
 
-# --------------------------------------------------------------------------
-# Mechanisms -- HOW an entry point mutates, asserted against its source.
-# --------------------------------------------------------------------------
-
 MECHANISMS: tuple[Mechanism, ...] = (
     Mechanism(
         id="refresh.uses-server-side-update-branch",
@@ -1352,15 +1337,6 @@ MECHANISMS: tuple[Mechanism, ...] = (
         ),
         entry_point=WHOLE_REVIEW_CLI,
         must_contain=("convertPullRequestToDraft", "markPullRequestReadyForReview"),
-    ),
-    Mechanism(
-        id="evidence-comment.upserts-a-comment",
-        claim=(
-            "babysit_evidence_comment.py post performs a GitHub write: it posts or "
-            "rewrites the lane identity's one evidence-verification comment."
-        ),
-        entry_point=EVIDENCE_COMMENT_CLI,
-        must_contain=("upsert_marker_comment", "<!-- evidence-verification -->"),
     ),
     Mechanism(
         id="review.posts-a-comment",
@@ -1503,10 +1479,6 @@ MECHANISMS: tuple[Mechanism, ...] = (
     ),
 )
 
-
-# --------------------------------------------------------------------------
-# Entry points -- the mutating / read-only catalogue a permission rule cites.
-# --------------------------------------------------------------------------
 
 READ_ONLY = "read-only"
 MUTATING = "mutating"
@@ -1709,23 +1681,6 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
         backed_by=(),
     ),
     EntryPoint(
-        path=EVIDENCE_COMMENT_CLI,
-        wrapper=None,
-        mutation=MUTATING,
-        mutates_what="a pull request's evidence-verification comment",
-        gate=(
-            "enable-auto-merge.mjs runs `post` with the lane token before it "
-            "arms a pull request, live mode only"
-        ),
-        claim=(
-            "`post` reads the head's pr-capture artifact and its run under "
-            "BABYSIT_VERIFY_GH_TOKEN and, when a pr-verify-capture run on main "
-            "uploaded it, posts or rewrites the lane identity's one "
-            "evidence-verification comment linking it."
-        ),
-        backed_by=("evidence-comment.upserts-a-comment",),
-    ),
-    EntryPoint(
         path=WHOLE_REVIEW_CLI,
         wrapper=None,
         mutation=MUTATING,
@@ -1745,6 +1700,19 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
             "a draft and marks it ready again."
         ),
         backed_by=("whole-review.marks-ready", "whole-review.toggles-draft"),
+    ),
+    EntryPoint(
+        path=SETTINGS_CLI,
+        wrapper=None,
+        mutation=READ_ONLY,
+        mutates_what="nothing",
+        gate="n/a",
+        claim=(
+            "`show` reads the trust and cost settings from the operator's user "
+            "and managed settings files and prints them as JSON. No GitHub call "
+            "and no write on any path."
+        ),
+        backed_by=(),
     ),
     EntryPoint(
         path=SKIP_CLI,
@@ -1820,10 +1788,6 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
 )
 
 
-# --------------------------------------------------------------------------
-# Documents that spell out copyable wrapper command lines.
-# --------------------------------------------------------------------------
-
 DOC_COMMAND_SOURCES: tuple[DocCommandSource, ...] = (
     DocCommandSource(
         id="safety.pinned-command-degradation",
@@ -1878,21 +1842,12 @@ DOC_COMMAND_SOURCES: tuple[DocCommandSource, ...] = (
 )
 
 
-# --------------------------------------------------------------------------
-# Markdown emission.
-# --------------------------------------------------------------------------
-
 WRAPPER_BACKING_CLI = {
     MERGE_WRAPPER: MERGE_CLI,
     RESOLVE_WRAPPER: RESOLVE_CLI,
     THREADS_WRAPPER: THREADS_CLI,
 }
 
-# Flags the backing CLI accepts but the wrapper refuses, so a documented wrapper
-# command naming one is a command that always exits 2. The wrapper boundary is
-# narrower than the parser, and validating documented commands against the
-# parser alone would bless exactly the invocation the wrapper exists to prevent.
-# Matched as prefix families, mirroring the wrapper's own bash test.
 WRAPPER_DENIED_FLAGS: dict[str, tuple[str, ...]] = {
     MERGE_WRAPPER: ("--allow-unpinned-head",),
     RESOLVE_WRAPPER: (),
@@ -1939,11 +1894,6 @@ def _argv(argv: tuple[str, ...]) -> str:
 
 
 def _table_head(*columns: str) -> list[str]:
-    """A markdown header row plus its separator, derived from the columns.
-
-    Every table below emitted both by hand, so a column added to one line and
-    not the other rendered a broken table that only a reader would notice.
-    """
     return [
         "| " + " | ".join(columns) + " |",
         "| " + " | ".join("---" for _ in columns) + " |",

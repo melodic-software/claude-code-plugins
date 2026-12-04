@@ -17,24 +17,20 @@ Parse `$ARGUMENTS`:
   has already been resolved. Work from what you can observe: the resolved path, or a command you run.
   The sibling `audit-prompting-postures` states this same rule where it derives its report path.
 
-  **`target` must resolve to the active project root, and a path that does not is refused.** The
-  delegated interfaces accept no target: `audit-instructions` takes a surface scope and inventories
-  the active project, and `harness-memory:audit` takes an action verb. This pass dispatches skills and
-  never reads inside one, so there is no channel through which it could tell a delegate to look
-  elsewhere. A run given `../other-repo` would key, lock, and report against that path while every
-  delegated finding came from the active project. Findings attributed to the wrong repository are
-  worse than a refusal, because nothing downstream can detect the mismatch.
+  **A `target` that resolves to another repository runs as `--repo <target>`**, through the
+  per-repository pass in [multi-repository.md](multi-repository.md). This pass dispatches skills
+  and never reads inside one, so a delegate can look at another repository only through its own
+  target argument. `audit-instructions` and `harness-memory:audit` take `--repo`; the other
+  delegates take none and inventory the active project. A pass over `../other-repo` that ran those
+  would key, lock, and report against that path while their findings came from the active project.
+  Findings attributed to the wrong repository are worse than a gap, because nothing downstream can
+  detect the mismatch, so outside the active project those lanes are listed in `skipped` with the
+  reason `delegate takes no target`, never run. A delegate that gains a target argument gains its
+  lane in every repository's pass. The state key, the lock, and the report are keyed on the
+  resolved root, which is what lets each repository's pass keep its own.
 
-  So the argument is validated rather than silently reinterpreted: a `target` that does not resolve
-  to the active project root exits non-zero, naming both paths and the reason. Auditing another
-  repository means opening it as the project. Lifting the restriction is a change to the
-  **delegated** interfaces, each of which would have to accept and honor a target root, and belongs to
-  those skills rather than this one. The argument itself survives because the state key, the lock,
-  and the report are already keyed on the resolved root.
-
-  **The gate enforces both halves of that first sentence: the active project root, *and* a git
-  repository.** A `target` that is not inside a git repository is refused the same way: non-zero,
-  before Phase 0 does any work, naming the path and the reason, writing nothing.
+  **`target` must be a git repository.** A `target` that is not inside a git repository is refused:
+  non-zero, before Phase 0 does any work, naming the path and the reason, writing nothing.
 
   **Name the directory, not an empty string.** In the case this refusal is *for*, the default
   resolution above produces nothing: with no explicit `target` and no session-resolved project root,
@@ -119,10 +115,8 @@ pay for the largest fan-out in the pass to produce the section an operator is le
 in the same sitting. Default-off with an explicit flag puts that choice where the operator can price
 it, which is the same reason `--opinion` exists.
 
-**The flag also settles a live cross-plugin contradiction.** That skill's own body states that the
-coordinated pass composes it. This pass names it once, where it derives its report path, and never in
-its dispatch list, so the composition it claims had no invocation behind it. The lane is what makes
-the claim true.
+**The lane is also what makes that skill's own claim true.** Its body states that the coordinated
+pass composes it, and this lane is the invocation behind that composition.
 
 Its findings are judged tier, like every other delegated catalog's.
 

@@ -1,3 +1,4 @@
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/*.json
 """The settled marker of the post-merge check (`babysit_postmerge`).
 
 Expected values come from the marker contract the module documents: a merge
@@ -49,11 +50,11 @@ from test_babysit_postmerge import (  # noqa: E402
     identity_merge,
     merged_pr,
     schedule_run,
+    setUpModule,  # noqa: F401  (run by unittest)
+    tearDownModule,  # noqa: F401  (run by unittest)
 )
 from test_babysit_postmerge import pin as pin_comment  # noqa: E402
 
-# Forty days after the merge: past the dispatch deadline and the 30-day
-# retention of its pr-merge-dispatched record.
 LATE = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 SOON = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
 NUMBER = 7001
@@ -140,8 +141,6 @@ class AMarkerSettlesTheMerge(SettledCase):
     def test_a_marker_keeps_the_merge_verified_after_its_record_expired(
         self,
     ) -> None:
-        # Without the marker the same runs hold the lane as an unlisted
-        # record; with it the merge is verified and nothing about it is read.
         self.lane_dispatch(recorded=False)
         unsettled = self.settled_check()
         self.assertFalse(unsettled.readable)
@@ -176,7 +175,6 @@ class AMarkerSettlesTheMerge(SettledCase):
         self.assertEqual(len(reads), 1)
 
     def test_only_the_settled_merge_skips_its_runs(self) -> None:
-        # A later merge with no marker is judged on its runs as before.
         later = identity_merge(
             number=7002,
             url=f"https://github.com/{REPO}/pull/7002",
@@ -280,8 +278,6 @@ class WhatGetsSettled(SettledCase):
     def test_a_merge_verified_past_an_empty_record_listing_is_not_listed(
         self,
     ) -> None:
-        # The lane's run in time read empty twice; a later recorded lane run
-        # verifies the merge, but the empty listing leaves it unsettled.
         self.lane_dispatch(recorded=False)
         late = dispatch_run(
             12, actor=BOT, triggering_actor=BOT, created_at="2026-10-12T17:00:00Z"
@@ -303,10 +299,6 @@ class WhatGetsSettled(SettledCase):
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
 
     def test_a_pre_existing_red_run_in_the_window_is_not_listed(self) -> None:
-        # Schedule run 31, red again on the identity's re-run inside the
-        # window, fails only a check already failing on run 30 before the
-        # merge: charged to no merge, but a quarantine or baseline change
-        # could still charge it, so the merge stays unsettled.
         self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
         self.green_canary()
         self.gh.add_runs(
@@ -321,8 +313,8 @@ class WhatGetsSettled(SettledCase):
             ),
         )
         self.gh.attempts[(31, 1)] = schedule_run(31, created_at="2026-10-12T10:02:00Z")
-        self.gh.jobs[(30, 1)] = [failed_job(301, "test-bash", "Run the bash tests")]
-        self.gh.jobs[(31, 2)] = [failed_job(312, "test-bash", "Run the bash tests")]
+        self.gh.jobs[(30, 1)] = [failed_job(301, "Test Bash", "Run the bash tests")]
+        self.gh.jobs[(31, 2)] = [failed_job(312, "Test Bash", "Run the bash tests")]
         verdict = self.settled_check(now=SOON)
         self.assertEqual(verdict.failures, ())
         self.assertTrue(verdict.unattributed)
@@ -330,8 +322,6 @@ class WhatGetsSettled(SettledCase):
         self.assertEqual(verdict.report()["settle"], [])
 
     def test_a_superseded_red_run_in_the_window_is_not_listed(self) -> None:
-        # Red attempt 1 of run 11, then green run 12 on a later commit that
-        # descends from it: run 11 reads settled, within the compare budget.
         self.gh.descendants.add(TIP_SHA)
         self.gh.add_runs(
             "pr-require-checks.yml",
@@ -346,7 +336,6 @@ class WhatGetsSettled(SettledCase):
         self.assertEqual(verdict.report()["settle"], [])
 
     def test_a_flake_in_the_window_is_not_listed(self) -> None:
-        # Attempt 1 red, the identity's one re-run green.
         self.gh.add_runs(
             "pr-require-checks.yml",
             "workflow_dispatch",
@@ -361,10 +350,88 @@ class WhatGetsSettled(SettledCase):
         self.assertTrue(verdict.merges[0].verified, verdict.merges[0].pending)
         self.assertEqual(verdict.report()["settle"], [])
 
+    def flake_on_rerun(self) -> None:
+        """Dispatch run 11 (created 2026-10-12T10:05Z): attempt 1 red, the
+        identity's one re-run green."""
+        self.gh.add_runs(
+            "pr-require-checks.yml",
+            "workflow_dispatch",
+            dispatch_run(11, run_attempt=2),
+        )
+        self.gh.attempts[(11, 1)] = dispatch_run(11, "failure")
+        self.green_canary()
+
+    def test_a_flake_inside_its_quarantine_window_is_not_listed(self) -> None:
+        self.flake_on_rerun()
+        verdict = self.settled_check(now=datetime(2026, 10, 18, 11, 0, tzinfo=UTC))
+        self.assertTrue(verdict.merges[0].verified, verdict.merges[0].pending)
+        self.assertEqual(verdict.report()["settle"], [])
+
+    def test_a_flake_past_its_quarantine_window_with_no_demotion_is_listed(
+        self,
+    ) -> None:
+        self.flake_on_rerun()
+        verdict = self.settled_check(now=datetime(2026, 10, 20, 11, 0, tzinfo=UTC))
+        self.assertTrue(verdict.merges[0].verified, verdict.merges[0].pending)
+        self.assertEqual(
+            [e["number"] for e in verdict.report()["settle"]],
+            [NUMBER],
+            "a flake past its quarantine with no demotion record is final",
+        )
+
+    def test_a_demoted_flake_past_its_quarantine_window_is_not_listed(self) -> None:
+        self.flake_on_rerun()
+        self.gh.issues = [
+            {
+                "number": 8001,
+                "state": "open",
+                "user": {"login": "github-actions[bot]"},
+                "title": "post-merge demotion",
+                "created_at": "2026-10-12T10:40:00Z",
+                "body": "\n".join(
+                    [
+                        pm.demotion_marker(LATER_SHA, "dispatch"),
+                        "",
+                        f"- Failing run: https://github.com/{REPO}/actions/runs/11/attempts/1",
+                    ]
+                ),
+            }
+        ]
+        verdict = self.settled_check(now=datetime(2026, 10, 20, 11, 0, tzinfo=UTC))
+        self.assertTrue(verdict.merges[0].verified, verdict.merges[0].pending)
+        self.assertEqual(
+            verdict.report()["settle"], [], "an open demotion record keeps it unsettled"
+        )
+
+    def test_a_flake_whose_demotion_read_fails_is_not_listed_and_stays_readable(
+        self,
+    ) -> None:
+        self.flake_on_rerun()
+        self.gh.fail_reads.add("issues?state=open")
+        verdict = self.settled_check(now=datetime(2026, 10, 20, 11, 0, tzinfo=UTC))
+        self.assertTrue(verdict.readable, verdict.reason)
+        self.assertTrue(verdict.merges[0].verified, verdict.merges[0].pending)
+        self.assertEqual(
+            verdict.report()["settle"], [], "a failed demotion read is not final"
+        )
+
+    def test_a_superseded_flake_past_the_quarantine_window_is_not_listed(
+        self,
+    ) -> None:
+        self.gh.add_runs(
+            "pr-require-checks.yml",
+            "workflow_dispatch",
+            dispatch_run(11, "failure"),
+            dispatch_run(12, created_at="2026-10-12T10:10:00Z"),
+        )
+        self.green_canary()
+        verdict = self.settled_check(now=datetime(2026, 10, 20, 11, 0, tzinfo=UTC))
+        self.assertTrue(verdict.flakes, "run 11 reads as a superseded flake")
+        self.assertEqual(verdict.report()["settle"], [])
+
     def test_a_merge_another_app_enqueued_is_neither_listed_nor_settled(
         self,
     ) -> None:
-        # The fixture's merge: a sync App enqueued it.
         self.gh.merged = [merged_pr()]
         self.gh.pin_comments = [marker()]
         self.lane_dispatch()
@@ -414,7 +481,6 @@ class SettledForTheAnchor(SettledCase):
         state = verdict.merges[0]
         self.assertTrue(state.settled and state.final_by_runs)
         self.assertGreater(self.window_reads(), 0)
-        # The verdict reads as it would without the second judgment.
         self.assertEqual(verdict.report(), plain.report())
         self.assertFalse(plain.merges[0].final_by_runs)
         merged_at = pm._time(state.merge.merged_at)
@@ -423,8 +489,6 @@ class SettledForTheAnchor(SettledCase):
         self.assertEqual(self.gh.writes(), [])
 
     def test_unreadable_runs_hold_it_and_leave_the_verdict_readable(self) -> None:
-        # Its record expired: judged on its runs alone it is an unlisted-record
-        # hold, which here only keeps it from passing.
         self.lane_dispatch(recorded=False)
         verdict = self.rejudged(now=LATE)
         self.assertTrue(verdict.ok, verdict.reason)
@@ -445,8 +509,6 @@ class SettledForTheAnchor(SettledCase):
         self.assertIsNone(pm.advance_anchor(verdict, None))
 
     def test_the_merges_after_the_first_not_final_are_not_judged(self) -> None:
-        # The anchor stops at that merge, so judging later ones spends reads
-        # that cannot move it.
         merges = [
             pm.AutoMerge(n, MERGE_SHA, HEAD_SHA, "2026-10-12T10:00:00+00:00")
             for n in (1, 2, 3)
@@ -513,9 +575,6 @@ class Settle(SettledCase):
         self.assertEqual(self.gh.writes(), [])
 
     def test_a_merge_already_marked_is_not_marked_again(self) -> None:
-        # A reused report, or two runs at once, lists a merge whose marker
-        # already stands: nothing is posted. A marker that does not stand
-        # (another author, edited, another commit) still gets one.
         for comments, expected in (
             ([marker()], []),
             ([marker(author=HUMAN)], [NUMBER]),
@@ -572,14 +631,16 @@ class Settle(SettledCase):
         self.assertEqual(len(self.comment_posts()), 1)
 
     def test_settle_from_marks_only_merges_the_anchor_passed(self) -> None:
-        # #7336: a marker on a merge the anchor has not passed would hold the
-        # anchor for good, since a settled-only merge never moves it.
         self.lane_dispatch()
         report = self.settled_check(now=SOON).report()
         merged_at = datetime.fromisoformat(report["autoMerges"][0]["mergedAt"])
         for name, anchor, settled in (
             ("no anchor", None, []),
-            ("anchor before the merge", pm.Anchor(merged_at - timedelta(seconds=1)), []),
+            (
+                "anchor before the merge",
+                pm.Anchor(merged_at - timedelta(seconds=1)),
+                [],
+            ),
             ("anchor at the merge", pm.Anchor(merged_at), [NUMBER]),
         ):
             with self.subTest(name):

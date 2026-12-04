@@ -1,46 +1,4 @@
 #!/usr/bin/env bash
-# Multi-repo working-tree realignment: run the single-repo git-tree-reset.sh
-# `tree` tier across a set of repositories behind one confirmation gate, with a
-# separator-agnostic skip list and a dirty-by-default guard.
-#
-# This is a thin orchestrator. It never runs a destructive git command itself:
-# every reset/clean is delegated to the UNCHANGED git-tree-reset.sh, so every
-# single-repo safety gate (upstream resolution, default-branch block, reset-
-# success gate, reparse-point restore, unpushed-commit block) is reused verbatim.
-# The batch layer adds only enumeration, skip-matching, the dirty guard, a per-
-# repo outcome summary, and a single batch-wide dry-run -> confirm -> apply gate.
-#
-# Motivation: an ad-hoc `ghq list` reset loop reset --hard a repo it was meant to
-# skip because the skip-match compared a Windows backslash path against a forward-
-# slash path and silently failed, losing an uncommitted edit. Both defects are
-# closed here: skip entries and enumerated repo paths are normalized to a
-# canonical separator-agnostic key before comparison (clean_skip_matches), and
-# dirty/unpushed repos are skipped unless --include-dirty is passed explicitly.
-#
-# Usage:
-#   git-tree-reset-batch.sh [--dry-run|--apply]
-#                           [--repo DIR...]... [--repos-from FILE|-]...
-#                           [--skip ENTRY]... [--skip-from FILE]...
-#                           [--include-dirty]
-#                           [--force-default-branch] [--include-deps]
-#                           [--include-secrets] [--help]
-# Default: --dry-run.
-#
-# Repo sources (a `ghq list`, a shell glob, or an explicit list all reduce to a
-# path list): --repo (repeatable, and consumes every consecutive non-flag path so
-# a shell glob — `--repo ~/repos/*` — arrives whole after expansion), and
-# --repos-from FILE (or - for stdin; how `ghq list -p` output is ingested).
-#
-# Skip list: --skip ENTRY (repeatable) / --skip-from FILE. An entry may be an
-# absolute path or a trailing owner/repo or repo segment; matching is separator-
-# agnostic. A skip entry that matches NO enumerated repo is reported as
-# UnmatchedSkip so a typo can never silently fail to protect a repo again.
-#
-# Dirty guard: a repo with uncommitted or untracked changes OR unpushed commits
-# is SKIPPED by default. --include-dirty opts in (and passes --allow-unpushed
-# through so unpushed repos actually reset) -- this re-enables the exact data-loss
-# vector, so the caller confirms it separately per the skill gate.
-#
 # Exit: 0 batch ran to completion (skips/blocks are normal, reported outcomes);
 #       1 one or more repos failed mid-apply -- a partial destructive apply the
 #         child reports non-zero: exit 5 (reset --hard failed) or exit 7 (reset
@@ -114,58 +72,47 @@ fail_usage() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --dry-run) DRY_RUN=1 ;;
-  --apply) DRY_RUN=0 ;;
-  --include-dirty) INCLUDE_DIRTY=1 ;;
-  --force-default-branch) FORCE_DEFAULT=1 ;;
-  --include-deps) INCLUDE_DEPS=1 ;;
-  --include-secrets) INCLUDE_SECRETS=1 ;;
-  --repo)
-    # Consume every consecutive non-flag arg, not just the first, so a shell glob
-    # (`--repo ~/repos/*`) — which the shell expands to N positional paths behind a
-    # single --repo — is ingested whole. Consumption stops at the next recognized
-    # token (any `-`-prefixed flag) or end of args; every flag in this parser is
-    # `-`-prefixed and repo paths are directories that never start with `-`, so the
-    # boundary is unambiguous. The `$2 != -*` guard is set -u-safe: [[ ]] does not
-    # expand $2 when $# < 2. `continue` skips the loop's trailing shift because this
-    # arm has already shifted past the flag and all the paths it consumed.
-    [[ $# -ge 2 && "$2" != -* ]] || fail_usage "--repo requires a directory"
-    shift
-    while [[ $# -gt 0 && "$1" != -* ]]; do
-      REPO_INPUTS+=("$1")
+    --dry-run) DRY_RUN=1 ;;
+    --apply) DRY_RUN=0 ;;
+    --include-dirty) INCLUDE_DIRTY=1 ;;
+    --force-default-branch) FORCE_DEFAULT=1 ;;
+    --include-deps) INCLUDE_DEPS=1 ;;
+    --include-secrets) INCLUDE_SECRETS=1 ;;
+    --repo)
+      [[ $# -ge 2 && "$2" != -* ]] || fail_usage "--repo requires a directory"
       shift
-    done
-    continue
-    ;;
-  --repos-from)
-    [[ $# -ge 2 ]] || fail_usage "--repos-from requires a file or -"
-    batch_read_lines_into REPO_INPUTS "$2" || fail_usage "file not found: $2"
-    shift
-    ;;
-  --skip)
-    [[ $# -ge 2 ]] || fail_usage "--skip requires an entry"
-    BATCH_SKIP_INPUTS+=("$2")
-    shift
-    ;;
-  --skip-from)
-    [[ $# -ge 2 ]] || fail_usage "--skip-from requires a file"
-    batch_read_lines_into BATCH_SKIP_INPUTS "$2" || fail_usage "file not found: $2"
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *) fail_usage "unknown arg '$1'" ;;
+      while [[ $# -gt 0 && "$1" != -* ]]; do
+        REPO_INPUTS+=("$1")
+        shift
+      done
+      continue
+      ;;
+    --repos-from)
+      [[ $# -ge 2 ]] || fail_usage "--repos-from requires a file or -"
+      batch_read_lines_into REPO_INPUTS "$2" || fail_usage "file not found: $2"
+      shift
+      ;;
+    --skip)
+      [[ $# -ge 2 ]] || fail_usage "--skip requires an entry"
+      BATCH_SKIP_INPUTS+=("$2")
+      shift
+      ;;
+    --skip-from)
+      [[ $# -ge 2 ]] || fail_usage "--skip-from requires a file"
+      batch_read_lines_into BATCH_SKIP_INPUTS "$2" || fail_usage "file not found: $2"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) fail_usage "unknown arg '$1'" ;;
   esac
   shift
 done
 
 [[ ${#REPO_INPUTS[@]} -gt 0 ]] || fail_usage "no repos given (use --repo and/or --repos-from)"
 
-# Resolve every input to its canonical toplevel and dedupe by comparison key.
-# An input that is not a directory or not a git working tree is reported as a
-# blocked outcome rather than silently dropped.
 REPO_TOPS=()
 REPO_KEYS=()
 INVALID_INPUTS=()
@@ -196,52 +143,52 @@ for input in ${REPO_INPUTS[@]+"${REPO_INPUTS[@]}"}; do
   REPO_KEYS+=("$key")
 done
 
-# Per-skip match tracking so a skip that protects nothing is surfaced loudly.
 batch_reset_skip_hits
 
 repo_dirty_reason() {
-  # Echo a dirty reason (uncommitted/untracked or unpushed) or nothing if clean.
   local top="$1" porcelain ahead
   porcelain="$(git -C "$top" status --porcelain 2>/dev/null)"
   if [[ -n "$porcelain" ]]; then
     printf 'dirty (uncommitted or untracked changes)'
     return 0
   fi
-  # Unpushed only counts when an upstream actually resolves; a repo with no
-  # upstream is not "unpushed" (the child reports no-upstream when it runs).
   if git -C "$top" rev-parse --verify --quiet '@{u}' >/dev/null 2>&1; then
     ahead="$(git -C "$top" rev-list --count '@{u}..HEAD' 2>/dev/null | tr -d ' ' || echo 0)"
     if [[ "${ahead:-0}" -gt 0 ]]; then
       printf 'unpushed (%s commit(s) ahead of upstream)' "$ahead"
-      return 0
     fi
   fi
-  printf ''
 }
 
-# child_label <child-output> <label> — the first `<label>: <value>` value in the
-# single-repo child's output, or nothing when the label is absent (callers default
-# to 0). One spelling for every documented child label the batch reads back.
 child_label() { sed -n "s/^$2: //p" <<<"$1" | head -1; }
 
-# The child's mode is fixed for the whole batch, so resolve it once here rather
-# than re-deriving it per repo inside the loop.
 CHILD_MODE=--dry-run
 [[ "$DRY_RUN" -eq 1 ]] || CHILD_MODE=--apply
 
-# Flags passed through to the single-repo child for every repo that runs.
 CHILD_PASS=()
 [[ "$FORCE_DEFAULT" -eq 1 ]] && CHILD_PASS+=(--force-default-branch)
 [[ "$INCLUDE_DEPS" -eq 1 ]] && CHILD_PASS+=(--include-deps)
 [[ "$INCLUDE_SECRETS" -eq 1 ]] && CHILD_PASS+=(--include-secrets)
-# --include-dirty accepts discarding unpushed commits too, so unblock the child's
-# unpushed gate; a no-op when a repo is not ahead of its upstream.
 [[ "$INCLUDE_DIRTY" -eq 1 ]] && CHILD_PASS+=(--allow-unpushed)
 
 COUNT_RESET=0
 COUNT_SKIPPED=0
 COUNT_BLOCKED=0
 COUNT_FAILED=0
+
+record() {
+  batch_emit "$1" "$2" "$3"
+  case "$2" in
+    skipped) COUNT_SKIPPED=$((COUNT_SKIPPED + 1)) ;;
+    blocked) COUNT_BLOCKED=$((COUNT_BLOCKED + 1)) ;;
+    failed) COUNT_FAILED=$((COUNT_FAILED + 1)) ;;
+    *) COUNT_RESET=$((COUNT_RESET + 1)) ;;
+  esac
+}
+
+add_reason() {
+  if [[ "$reason" == none ]]; then reason="$1"; else reason="$reason; $1"; fi
+}
 
 printf 'Repo Fleet Tree Reset\n'
 printf 'Mode: %s\n' "$([[ "$DRY_RUN" -eq 1 ]] && echo 'dry-run (no mutations)' || echo 'apply (destructive)')"
@@ -253,113 +200,64 @@ for ((i = 0; i < ${#REPO_TOPS[@]}; i++)); do
   top="${REPO_TOPS[$i]}"
   key="${REPO_KEYS[$i]}"
 
-  # 1. Skip list (separator-agnostic).
   if batch_skip_match "$key"; then
-    batch_emit "$top" skipped "skip-list ($BATCH_SKIP_MATCHED)"
-    COUNT_SKIPPED=$((COUNT_SKIPPED + 1))
+    record "$top" skipped "skip-list ($BATCH_SKIP_MATCHED)"
     continue
   fi
 
-  # 2. Dirty guard (skip unless --include-dirty).
   if [[ "$INCLUDE_DIRTY" -eq 0 ]]; then
     dirty="$(repo_dirty_reason "$top")"
     if [[ -n "$dirty" ]]; then
-      batch_emit "$top" skipped "$dirty (pass --include-dirty to reset anyway)"
-      COUNT_SKIPPED=$((COUNT_SKIPPED + 1))
+      record "$top" skipped "$dirty (pass --include-dirty to reset anyway)"
       continue
     fi
   fi
 
-  # 3. Delegate to the unchanged single-repo tree reset.
   rc=0
   out="$(cd "$top" && bash "$TREE_RESET" "$CHILD_MODE" ${CHILD_PASS[@]+"${CHILD_PASS[@]}"} 2>&1)" || rc=$?
   case "$rc" in
-  0)
-    # The child exits 0 for a clean success AND for success-with-signal cases the
-    # batch must not flatten to a bare outcome: an --include-dirty reset discards
-    # uncommitted/untracked edits (child TrackedDirty) AND unpushed commits (child
-    # AheadCount -- reset away because --include-dirty passes --allow-unpushed), and
-    # a clean that hit locked/in-use paths leaves them behind (child Unremovable>0,
-    # exit 0 by design). All are documented child output labels; surface them in the
-    # per-repo Reason so the --include-dirty dry-run confirmation can name every repo
-    # whose edits or commits it discards, and an operator never reads an incomplete
-    # clean as a completed reset. Counts are read from child output (not recomputed)
-    # because on apply the repo is already reset by this point.
-    tracked_dirty="$(child_label "$out" TrackedDirty)"
-    ahead="$(child_label "$out" AheadCount)"
-    reason=none
-    if [[ "$INCLUDE_DIRTY" -eq 1 ]]; then
-      verb="$([[ "$DRY_RUN" -eq 1 ]] && echo 'would be discarded' || echo 'discarded')"
-      discards=""
-      [[ "${tracked_dirty:-0}" -gt 0 ]] && discards="$tracked_dirty uncommitted/untracked change(s) $verb"
-      if [[ "${ahead:-0}" -gt 0 ]]; then
-        ahead_note="$ahead unpushed commit(s) $verb"
-        if [[ -n "$discards" ]]; then discards="$discards; $ahead_note"; else discards="$ahead_note"; fi
+    0)
+      tracked_dirty="$(child_label "$out" TrackedDirty)"
+      ahead="$(child_label "$out" AheadCount)"
+      reason=none
+      if [[ "$INCLUDE_DIRTY" -eq 1 ]]; then
+        verb="$([[ "$DRY_RUN" -eq 1 ]] && echo 'would be discarded' || echo 'discarded')"
+        [[ "${tracked_dirty:-0}" -gt 0 ]] && add_reason "$tracked_dirty uncommitted/untracked change(s) $verb"
+        [[ "${ahead:-0}" -gt 0 ]] && add_reason "$ahead unpushed commit(s) $verb"
       fi
-      [[ -n "$discards" ]] && reason="$discards"
-    fi
-    if [[ "$DRY_RUN" -eq 1 ]]; then
-      batch_emit "$top" would-reset "$reason"
-    else
-      unremovable="$(child_label "$out" Unremovable)"
-      if [[ "${unremovable:-0}" -gt 0 ]]; then
-        note="incomplete clean: $unremovable path(s) unremovable (locked / in use)"
-        if [[ "$reason" == none ]]; then reason="$note"; else reason="$reason; $note"; fi
-        printf '%s\n' "$out" | grep -E 'could not be removed|failed to remove' >&2 || true
+      if [[ "$DRY_RUN" -eq 1 ]]; then
+        record "$top" would-reset "$reason"
+      else
+        unremovable="$(child_label "$out" Unremovable)"
+        if [[ "${unremovable:-0}" -gt 0 ]]; then
+          add_reason "incomplete clean: $unremovable path(s) unremovable (locked / in use)"
+          printf '%s\n' "$out" | grep -E 'could not be removed|failed to remove' >&2 || true
+        fi
+        record "$top" "done" "$reason"
       fi
-      batch_emit "$top" "done" "$reason"
-    fi
-    COUNT_RESET=$((COUNT_RESET + 1))
-    ;;
-  2)
-    batch_emit "$top" skipped "no upstream tracking branch"
-    COUNT_SKIPPED=$((COUNT_SKIPPED + 1))
-    ;;
-  3)
-    batch_emit "$top" blocked "default-branch (pass --force-default-branch)"
-    COUNT_BLOCKED=$((COUNT_BLOCKED + 1))
-    ;;
-  4)
-    # Reachable only without --include-dirty (which passes --allow-unpushed): the
-    # child re-gates unpushed after its fetch, so a repo that looked not-ahead at
-    # the batch dirty-check can become ahead once fetch advances the upstream.
-    batch_emit "$top" blocked "unpushed commits after fetch (pass --include-dirty)"
-    COUNT_BLOCKED=$((COUNT_BLOCKED + 1))
-    ;;
-  5)
-    batch_emit "$top" failed "reset --hard failed mid-apply (child output below)"
-    printf '%s\n' "$out" >&2
-    COUNT_FAILED=$((COUNT_FAILED + 1))
-    ;;
-  7)
-    # reset --hard succeeded but git clean failed for a non-locked-file reason: a
-    # partial destructive apply (tree reset, untracked removal incomplete), which
-    # the child reports non-zero. Treat it as failed like exit 5 so the batch
-    # summary and exit status never report a repo that was only partly realigned
-    # as a completed reset.
-    batch_emit "$top" failed "clean failed after a successful reset -- partial apply, tree not fully cleaned (child output below)"
-    printf '%s\n' "$out" >&2
-    COUNT_FAILED=$((COUNT_FAILED + 1))
-    ;;
-  6)
-    batch_emit "$top" blocked "upstream-unresolved"
-    COUNT_BLOCKED=$((COUNT_BLOCKED + 1))
-    ;;
-  *)
-    batch_emit "$top" blocked "tree-reset error (child exit $rc)"
-    COUNT_BLOCKED=$((COUNT_BLOCKED + 1))
-    ;;
+      ;;
+    2) record "$top" skipped "no upstream tracking branch" ;;
+    3) record "$top" blocked "default-branch (pass --force-default-branch)" ;;
+    4)
+      record "$top" blocked "unpushed commits after fetch (pass --include-dirty)"
+      ;;
+    5)
+      record "$top" failed "reset --hard failed mid-apply (child output below)"
+      printf '%s\n' "$out" >&2
+      ;;
+    7)
+      record "$top" failed "clean failed after a successful reset -- partial apply, tree not fully cleaned (child output below)"
+      printf '%s\n' "$out" >&2
+      ;;
+    6) record "$top" blocked "upstream-unresolved" ;;
+    *) record "$top" blocked "tree-reset error (child exit $rc)" ;;
   esac
 done
 
-# Invalid inputs reported as blocked outcomes.
 for ((i = 0; i < ${#INVALID_INPUTS[@]}; i++)); do
-  batch_emit "${INVALID_INPUTS[$i]}" blocked "${INVALID_REASONS[$i]}"
-  COUNT_BLOCKED=$((COUNT_BLOCKED + 1))
+  record "${INVALID_INPUTS[$i]}" blocked "${INVALID_REASONS[$i]}"
 done
 
-# Surface skip entries that matched nothing — the silent-skip-failure that caused
-# the original data loss now becomes a visible warning.
 batch_report_unmatched_skips
 
 printf 'Summary: repos=%s reset=%s skipped=%s blocked=%s failed=%s\n' \

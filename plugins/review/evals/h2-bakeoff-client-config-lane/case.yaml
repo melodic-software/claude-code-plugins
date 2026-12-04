@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: h2-bakeoff-client-config-lane
+context:
+  scaffold_script: scaffold.sh

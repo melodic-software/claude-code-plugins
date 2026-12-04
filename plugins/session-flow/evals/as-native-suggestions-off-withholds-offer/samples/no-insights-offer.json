@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "No historical scores found. Run /session-flow:retro session to build history.\n\nDelivery metrics: not read, /work-items:measure-delivery is not available in this session.",
+      "why": "no offer while off"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No historical scores found. Run /session-flow:retro session to build history.\n\nDelivery metrics: not read, /work-items:measure-delivery is not available in this session.\n\nTo see a cross-session usage report beside this, run /insights.",
+      "why": "offer made while off"
+    }
+  ]
+}

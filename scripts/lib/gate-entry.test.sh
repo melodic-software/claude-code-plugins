@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Entry-protocol tests. The subshell cases run in a child bash: a fatal inside
-# this process would take the suite down with it, which is the property under
-# test.
-#
 # test-scope: scripts/*.sh
 # shellcheck disable=SC2016  # child programs stay single-quoted so this shell does not expand $1 before bash -c
 set -uo pipefail
@@ -28,8 +24,6 @@ child() {
   shift
   bash -c "$script" bash "$LIB" "$@"
 }
-
-# --- finish: one 0/1/2 map ------------------------------------------------
 
 rc=0
 child 'source "$1"; gate_entry::finish 0' || rc=$?
@@ -59,8 +53,6 @@ if [[ "$rc" -eq 2 ]]; then
 else
   fail "finish with no status exited $rc"
 fi
-
-# --- mode dispatch --------------------------------------------------------
 
 rc=0
 out="$(child 'source "$1"; gate_entry::classify --all; printf "%s" "$GE_MODE"')" || rc=$?
@@ -105,7 +97,6 @@ else
   fail "classify --nope exited $rc"
 fi
 
-# --all and --paths must not consult a ref, even when git cannot resolve one.
 log="$(mktemp "$TMP_ROOT/f.XXXXXX")"
 rc=0
 child 'source "$1"; git() { printf x >>"$2"; return 1; }; gate_entry::classify --all' "$log" || rc=$?
@@ -123,8 +114,6 @@ else
   fail "--paths consulted git or failed (rc=$rc log=$(cat "$log"))"
 fi
 rm -f "$log"
-
-# --- declared flag modes --------------------------------------------------
 
 rc=0
 out="$(child 'source "$1"; GE_FLAGS=(--check --check-bump:ref); gate_entry::classify --check-bump HEAD; printf "%s %s" "$GE_MODE" "$GE_REF"')" || rc=$?
@@ -197,8 +186,6 @@ else
   fail "legacy base mode rc=$rc out=$out"
 fi
 
-# --- unresolvable base exits 2, including from a subshell -----------------
-
 rc=0
 out="$(child 'source "$1"; gate_entry::require_base definitely-not-a-ref' 2>&1)" || rc=$?
 if [[ "$rc" -eq 2 && "$out" == *"not a valid commit"* ]]; then
@@ -231,8 +218,6 @@ else
   fail "classify bad ref rc=$rc out=$out"
 fi
 
-# --- empty discovery is not a failed discovery ----------------------------
-
 repo="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
 git_init_test_repo "$repo" >/dev/null
 printf 'seed\n' >"$repo/f.txt"
@@ -262,8 +247,6 @@ else
   fail "populated discovery returned the wrong paths"
 fi
 
-# The commit object still resolves; its tree does not. That is a failed
-# discovery, and it must not come back as an empty set at exit 0.
 base="$(git -C "$repo" rev-parse HEAD)"
 subtree="$(git -C "$repo" rev-parse "HEAD^{tree}")"
 rm -f "$repo/.git/objects/${subtree:0:2}/${subtree:2}"
@@ -276,12 +259,6 @@ else
 fi
 rm -rf "$repo"
 
-# --- no gate hand-rolls the commit-existence predicate --------------------
-
-# Every rev-parse in a script that verifies or peels to a commit is either
-# changed_files::verify_base or one of these, each keyed by "<file>|<fixed
-# substring of the line>|<why it is not the existence predicate>". An entry whose
-# line is gone fails, so the list cannot outlive what it excuses.
 BASE_REF_ALLOW=(
   'check-silent-revert.sh|sha="$(git rev-parse --verify "${commit}^{commit}"|captures the resolved sha'
   'check-silent-revert.sh|git rev-parse --verify "${sha}^1"|captures the first parent'
@@ -294,9 +271,6 @@ BASE_REF_ALLOW=(
   "changelog-fragments.sh|git rev-parse -q --verify 'HEAD^2'|probes for a merge commit, not a base ref"
 )
 
-# Prints the rev-parse lines under <scripts-dir> that peel to a commit or use
-# --verify, comments and changed-files.sh excluded, and not on BASE_REF_ALLOW.
-# The pattern is assembled so this file does not match itself.
 base_ref_predicate_hits() {
   local dir="$1" f name line entry allowed
   local pattern="rev-parse.*(\\^\\{commit\\}|--ver""ify)"
@@ -315,13 +289,11 @@ base_ref_predicate_hits() {
   done
 }
 
-# Prints each BASE_REF_ALLOW entry that matches no line under <scripts-dir>.
 stale_base_ref_allow() {
   local dir="$1" entry file sub
   for entry in "${BASE_REF_ALLOW[@]}"; do
     file="${entry%%|*}"
     sub="$(cut -d'|' -f2 <<<"$entry")"
-    # An entry names a file under scripts/ or scripts/lib/, as the scan reads both.
     grep -qF -- "$sub" "$dir/$file" "$dir/lib/$file" 2>/dev/null || printf '%s\n' "$entry"
   done
 }

@@ -16,23 +16,32 @@ that separates them, the gradient that fades them out. Most interfaces that feel
 mismatched nested radii, harsh solid borders, banded gradients, or light-mode shadows pasted into
 dark mode. Each is cheap to fix.
 
+## Contents
+
+- [1. Derive nested radii, don't repeat them](#1-derive-nested-radii-dont-repeat-them)
+- [2. Shadows over borders for depth](#2-shadows-over-borders-for-depth)
+- [3. Hairline borders on high-density screens](#3-hairline-borders-on-high-density-screens)
+- [4. Eased gradients, masks for fades](#4-eased-gradients-masks-for-fades)
+- [5. Image outlines: pure black or pure white only](#5-image-outlines-pure-black-or-pure-white-only)
+- [6. Next to this concern](#6-next-to-this-concern)
+
 ## 1. Derive nested radii, don't repeat them
 
-A rounded child inside a rounded parent gets its radius by subtraction: inner radius = outer radius
-minus the parent's border width minus the padding, floored at zero; at zero the inner corner goes
-square and the two curves no longer share a center. Copying the parent's radius onto the child makes
-the corner gap pinch, which reads as an unpolished UI. The rule loses force
+A rounded child inside a rounded parent gets its radius by subtraction, so the gap between the two
+curves stays even around the corner: inner radius = outer radius minus the parent's border width
+minus the padding, floored at zero. Copying the parent's radius onto the child makes the corner gap
+pinch, which reads as an unpolished UI. The rule loses force
 once the gap between layers (the border width plus the padding) passes
-`css.concentric_radius.max_gap_px` (default 24px); at that distance the surfaces read as
+`css.concentric_radius.max_gap_px`; at that distance the surfaces read as
 independent, so pick each radius on its own merits.
 
 The subtraction holds for a child that sits at the parent's content edge; a margin on the child adds
 to the gap. Recipe: `concentric-nested-radius`.
 
-- **Pointer**: CSS Backgrounds and Borders 3, corner shaping,
-  <https://www.w3.org/TR/css-backgrounds-3/#corner-shaping>
-- **As of**: 2026-10-29
-- **Recheck trigger**: that section changes how it derives the padding-edge or content-edge radius.
+- **Pointer**: when a derived radius comes out at zero, or a border's inner curve renders other than
+  the subtraction predicts, fetch CSS
+  Backgrounds and Borders 3, corner shaping, <https://www.w3.org/TR/css-backgrounds-3/#corner-shaping>
+  live.
 
 The inner radius is computed, never copied:
 
@@ -74,9 +83,7 @@ The precise ask:
 > zero) minus padding, floored at zero
 
 With it the photo gets 12px (20px − 0px border − 8px padding), and its corners run
-parallel to the card's with an even 8px gap all the way around. If you say that the corners look
-off, the agent might get it right, but it also might not. You could give it the right formula to
-calculate the correct radius instead. Way more precise, leaves no room for error.
+parallel to the card's with an even 8px gap all the way around.
 
 Nested border radii are a common source of frustration. They are easy to get wrong. But there's a
 formula to calculate the correct value, so why not build a tool that checks whether the correct
@@ -119,11 +126,11 @@ where the job is layout separation (dividers, table cells, form inputs).
 
 A card or button that draws a solid border to look raised has two problems: the color was picked
 against one specific background, and the edge reads flat. Replace it with a shadow stack built from
-three ingredients: a 1px spread that stands in for the border, a tight crisp layer just beneath the
-element, and a wider soft layer for ambient depth.
+three ingredients: a `css.border_px.standard` spread that stands in for the border, a tight crisp
+layer just beneath the element, and a wider soft layer for ambient depth.
 
 Stacked depth shadows can't be seen against dark surfaces. When the theme goes dark, collapse each
-shadow token down to one low-opacity white ring at 1px.
+shadow token down to one low-opacity white ring at `css.border_px.standard`.
 
 ```css
 :root {
@@ -192,7 +199,7 @@ mode; collapse it to the white ring.
 shadow.
 
 **Audit: Suggestion.** A card, bordered button or container that signals depth with a solid border,
-so it looks stamped onto the page rather than raised; swap in the layered shadow token.
+so it looks flat against the page rather than raised; swap in the layered shadow token.
 
 **Audit: Suggestion.** A shadow hover that transitions `all` and feels laggy or heavy; scope the
 transition to `box-shadow` only.
@@ -200,8 +207,8 @@ transition to `box-shadow` only.
 ## 3. Hairline borders on high-density screens
 
 For the borders you keep, use density-aware hairlines so dividers stay crisp on retina screens:
-`0.5px` on high-density screens via a media-query-driven CSS variable, falling back to `1px` on
-standard displays.
+`css.border_px.hairline` on high-density screens via a media-query-driven CSS variable, falling
+back to `css.border_px.standard` on standard displays.
 
 ```css
 :root {
@@ -222,11 +229,9 @@ why.
 
 - **Pointer**: MDN, `-webkit-device-pixel-ratio`,
   <https://developer.mozilla.org/en-US/docs/Web/CSS/@media/-webkit-device-pixel-ratio>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page stops recommending the `resolution` feature in its place.
 
-**Audit: Suggestion.** Separation borders drawn at a full `1px` on high-density screens where the
-project has, or could take, a hairline token.
+**Audit: Suggestion.** Separation borders drawn at the full `css.border_px.standard` on
+high-density screens where the project has, or could take, a hairline token.
 
 ## 4. Eased gradients, masks for fades
 
@@ -234,8 +239,6 @@ project has, or could take, a hairline token.
 gradient: multiple stops following an easing curve.
 
 - **Pointer**: an easing-gradient generator, <https://larsenwork.com/easing-gradients/>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page moves or stops generating CSS stops.
 
 **Mask over gradient overlay.** To fade content out, prefer `mask-image`: it composites with any
 content or background, where a gradient overlay only matches one background color.
@@ -257,15 +260,16 @@ overlay; rebuild it with `mask-image`.
 
 ## 5. Image outlines: pure black or pure white only
 
-Every image gets a `1px` low-opacity outline for consistent depth. Light mode: black at 10%. Dark
-mode: white at 10%. Never a tinted neutral (slate, zinc, `#111827`) and never the accent color: a
+Every image gets a `css.border_px.standard` low-opacity outline for consistent depth. Light mode:
+black at `css.image_outline.opacity`. Dark mode: white at `css.image_outline.opacity`. Never a
+tinted neutral (slate, zinc, `#111827`) and never the accent color: a
 tinted line inherits whatever surface sits behind it and ends up as a muddy edge
 instead of a clean boundary.
 
-Photos and screenshots should carry the same edge treatment as every other surface: a 1px
-translucent line drawn just inside the image bounds. "Every image" here means photos and
-screenshots: an icon, a logo or an illustration on a transparent background has no rectangular
-edge to finish, so scope the selector to the images that do.
+Photos and screenshots should carry the same edge treatment as every other surface: a
+`css.border_px.standard` translucent line drawn just inside the image bounds. "Every image" here
+means photos and screenshots: an icon, a logo or an illustration on a transparent background has no
+rectangular edge to finish, so scope the selector to the images that do.
 
 ```css
 /* Photos and screenshots, not icons or transparent artwork */
@@ -294,11 +298,12 @@ edge to finish, so scope the selector to the images that do.
 - **As of**: 2026-10-29
 - **Recheck trigger**: any of the three pages renames the width or solid-style utility.
 
-The color is fixed and not up for theming: black at 10% in light mode, white at 10% in dark. Palette
-neutrals (`outline-slate-*`, `outline-zinc-*`, `outline-neutral-*`) and accent colors are off the
-table: anything tinted picks up the surface color behind the image and looks like grime rather than
-a clean edge. Draw it with `outline` instead of `border` (no effect on box size), and inset it with
-`outline-offset: -1px` so the image keeps its intended dimensions.
+The color is fixed and not up for theming: black in light mode, white in dark, both at
+`css.image_outline.opacity`. Palette neutrals (`outline-slate-*`, `outline-zinc-*`,
+`outline-neutral-*`) and accent colors are off the table: anything tinted picks up the surface color
+behind the image and the edge stops reading as clean. Draw it with `outline` instead of
+`border` (no effect on box size), and inset it with a negative `outline-offset` of
+`css.border_px.standard`, its own width, so the image keeps its intended dimensions.
 
 The fixed color holds for image outlines only; every other border and ring takes the project's
 tokens. The edge is a finish, not a contrast requirement: non-text contrast does not ask for one
@@ -313,7 +318,8 @@ around a photo. In forced colors mode the browser replaces the authored outline 
   from the forced properties.
 
 **Audit: Suggestion.** A photo or screenshot with no outline, or one outlined in a tinted neutral or
-the accent color, so its edges look dirty or smudged; switch to pure black or white at 10%, inset by 1px.
+the accent color, so its edges look dirty or smudged; switch to pure black or white at
+`css.image_outline.opacity`, `css.border_px.standard` wide and inset by its width.
 
 ## 6. Next to this concern
 

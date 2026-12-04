@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 This is a **check-only setup** under the plugin contract's carve-out for external prerequisites
@@ -44,7 +46,7 @@ Do not install anything, and do not change the `playwright_core` option.
 
 ## Next
 
-/animation:rotoscope <clip> <work dir>
+/animation:rotoscope `<clip>` `<work dir>`
 
 ## Gotchas
 

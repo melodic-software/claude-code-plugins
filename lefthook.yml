@@ -1,40 +1,34 @@
-# Git hooks for this repository (https://lefthook.dev/configuration/). Install once per clone:
-# `lefthook install`, which also fetches the guardrails git hooks named in `remotes:` below; until
-# then the .claude/settings.json pre-push row runs the check-affected check on a Claude Code
-# session's pushes and says to install. Placement rules:
-# docs/contracts/check-placement/README.md.
-pre-push:
-  jobs:
-    # Runs .claude/hooks/check-affected-pre-push.sh as committed at the merge-base with
-    # origin/main, never the pushed branch's copy, and that script runs the merge-base copy of any
-    # check tooling the branch changes, so a contributor branch checked out to review or fix
-    # cannot run its own check code. This file itself is read from the checked-out branch, as
-    # lefthook and husky always read their config, so a branch that edits lefthook.yml still
-    # controls this job: read a branch's diff to lefthook.yml, lefthook-local.yml, .lefthook/ and
-    # .lefthook-local/ before committing or pushing on it, since the guardrails hooks below fire at
-    # commit too.
-    # This job reads no stdin, so it judges HEAD rather than the pushed refs. Exit 1 is a failing
-    # check and blocks the push; anything else passes, and CI checks the pushed commit either way.
-    # Keep double quotes out of `run`: on Windows lefthook wraps it in double quotes without
-    # escaping them, and sh gets a cut-off script. mktemp paths hold no spaces, so $tmp needs none.
-    - name: check-affected
-      run: |
-        if ! mb=$(git merge-base HEAD refs/remotes/origin/main 2>/dev/null); then
-          echo 'check-affected pre-push: skipped, no origin/main merge-base to take the check from; CI checks it.' >&2
-          exit 0
-        fi
-        tmp=$(mktemp -d) || exit 0
-        trap 'rm -rf $tmp' EXIT
-        git archive $mb -- .claude/hooks/check-affected-pre-push.sh lib/hook-utils.sh 2>/dev/null | tar -x -C $tmp 2>/dev/null
-        [ -f $tmp/.claude/hooks/check-affected-pre-push.sh ] || exit 0
-        bash $tmp/.claude/hooks/check-affected-pre-push.sh --git-hook </dev/null
+skip_lfs: true
 
-# The guardrails git hooks, run from lefthook's fetched copy of this repository's main as in every
-# consumer (plugins/guardrails/README.md#git-hooks); each .lefthook/ script exits 0 when run from
-# the work tree, so a checked-out branch's copy never runs.
 remotes:
   - git_url: https://github.com/melodic-software/claude-code-plugins
     ref: main
     refetch_frequency: 1h
     configs:
-      - plugins/guardrails/git-hooks/lefthook-remote.yml
+      - lefthook-remote.yml
+  - git_url: https://github.com/melodic-software/ci-workflows
+    ref: main
+    refetch_frequency: 1h
+    configs:
+      - lefthook-remote.yml
+
+pre-commit:
+  # https://github.com/evilmartians/lefthook/blob/v2.2.4/internal/run/controller/job.go
+  # Over the 3 s pre-commit ceiling here (#20945); scripts/check-excluded-hook-jobs.sh runs them in CI.
+  exclude_tags:
+    - actionlint-remote-lint
+    - bash-format-remote
+    - code-tidying-remote-comment-lint
+    - go-format-remote-format
+    - instruction-placement-remote-index-check
+    - javascript-format-remote
+    - markdown-format-remote-format
+    - powershell-format-remote-format
+    - python-format-remote
+    - spelling-remote-lint
+
+pre-push:
+  jobs:
+    - name: branch-checks
+      run: scripts/pre-push-branch-checks.sh {1}
+      use_stdin: true

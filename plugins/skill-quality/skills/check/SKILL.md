@@ -1,5 +1,5 @@
 ---
-description: "Static quality gate for Claude Code skills. Use when checking or linting a SKILL.md or its frontmatter before shipping a skill or plugin, validating a skill's legacy evals.json (new cases: /evals:validate), checking whether the shared skill listing budget overflows, or measuring description auto-invocation against probes. Not for writing new skills, or running model-graded evals."
+description: "Static quality gate for skills. Use when linting a SKILL.md or frontmatter before shipping, validating legacy evals.json (new cases: /evals:validate), checking shared listing budget overflow, or measuring auto-invocation against probes. Not for writing skills or running model-graded evals."
 argument-hint: "[check|validate-evals|listing-budget|measure-invocation] [<skill-or-root> ...]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,16 +9,18 @@ metadata:
   summary: Static QA gate for skill frontmatter, caps, and evals
 ---
 
+# Check
+
 ## Purpose
 
 Static, deterministic quality gate for skill authoring. The `check` action runs the bundled
 `check-skill.sh`. Thirty checks with no model invocation, so results are reproducible in CI or a
 pre-commit hook. The `validate-evals` action checks a skill's existing `<skill>/evals/evals.json`
-(new evals are `case.yaml` suite cases, which `/evals:validate` checks) against the bundled JSON
+(new evals are `case.yaml` suite cases, which `/evals:validate` (if enabled) checks) against the bundled JSON
 schema, then runs the bundled `check-evals-quality.sh`, a deterministic eval-quality lint
 (duplicate case ids/names, missing fixtures, empty or vague grading criteria, set-coverage
 warnings) that goes beyond structure without ever running a model-graded eval. The `listing-budget` action runs `check-listing-budget.sh`, a separate, always-advisory
-report on the SHARED listing budget every loaded skill draws from together (a different, cross-skill
+report on the shared listing budget every loaded skill draws from together (a different, cross-skill
 limit from `check`'s per-skill entry cap). The `measure-invocation` action runs
 `measure-invocation.sh`, a repeatable probe harness that scores whether a skill's listing text
 would win the requests it should.
@@ -51,8 +53,6 @@ the `skills` dir of the installed version you mean:
 - **Pointer**: when locating an installed version on disk, or judging which versions stay there,
   fetch <https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk> and
   <https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions> live.
-  **As of**: 2026-10-11. **Recheck trigger**: either section changing the cache layout or how
-  long a previous version stays on disk.
 
 ```shell
 CHECK_SKILL_SKILLS_ROOT=<installed-version-dir>/skills \
@@ -83,7 +83,7 @@ Parse `$ARGUMENTS`:
 - **`listing-budget`** *(no root)*. Report the shared listing-budget estimate over every
   listing-eligible skill under the resolved root.
 - **`listing-budget <root> [<root> ...]`**. Pool every listing-eligible skill under each given root
-  into ONE shared aggregate (e.g. every plugin's skills dir in a marketplace repo). Every root given
+  into one shared aggregate (e.g. every plugin's skills dir in a marketplace repo). Every root given
   must exist.
 - **`measure-invocation`** *(default `validate` then `score`)*. Run the description-invocation
   probe harness. See Action: measure-invocation.
@@ -110,7 +110,7 @@ Parse `$ARGUMENTS`:
 3. Report per skill:
    - **PASS / FAIL / INCOMPLETE** from the script's exit code (0 = pass, 1 = one or more `FAIL:`
      lines, 3 = no failure, but a deadline left script tests unrun, each named on a `SKIP` line; that
-     is not a pass). In root mode that exit code is the AGGREGATE over every skill, so the per-skill
+     is not a pass). In root mode that exit code is the aggregate over every skill, so the per-skill
      verdict is that skill's own `CHECK-SKILL <name>: PASS`, `CHECK-SKILL <name>: FAIL` or
      `CHECK-SKILL <name>: INCOMPLETE` line instead.
    - The `FAIL:` lines verbatim (each is an actionable defect). A description/verb-contract polarity
@@ -134,24 +134,23 @@ that line before editing, since it may be an illustrative example path rather th
 ## Action: validate-evals
 
 This action reads only the skill-creator JSON file a skill may still carry. A skill's new evals
-are `case.yaml` cases in its plugin's `evals/` directory: `/evals:design skill <name>` writes them
-and `/evals:validate` checks them. Point an author adding evals there. Under `check
+are `case.yaml` cases in its plugin's `evals/` directory: `/evals:design skill <name>` (if enabled) writes them
+and `/evals:validate` (if enabled) checks them. Point an author adding evals there. Under `check
 --require-evals`, check 14 passes a skill with no JSON file when a case in its plugin's `evals/`
 lists the skill's directory name in a one-line `tags: [...]`.
 
 1. Locate `<skills-root>/<skill-name>/evals/evals.json`. If absent, report that the skill ships no
-   skill-creator file (not a failure) and that its suite cases, if any, are `/evals:validate`'s.
+   skill-creator file (not a failure) and that its suite cases, if any, belong to `/evals:validate` (if enabled).
 2. Read the bundled schema at
    [`${CLAUDE_PLUGIN_ROOT}/reference/evals.schema.json`](../../reference/evals.schema.json) and the
    skill's `evals.json`.
-3. If a JSON-schema validator is available (`check-jsonschema`, `ajv`, or `python -m jsonschema`),
-   run it and report conformance. Otherwise validate structurally against the schema: `skill_name`
-   and a non-empty `evals` array are required; each case requires `id`, `prompt`, and at least one
-   non-empty grading criterion: a non-empty `expected_output` string, a non-empty `expectations`
-   array, or a non-empty `assertions` array (a case that cannot be graded is not an eval); a
-   rich-form case may add `name` (kebab-case) and `files`, and any case may add `difficulty`
-   (`hard` or `routine`), `why_hard` (the reason a person judged it hard) and `source` (where
-   the case came from).
+3. If a JSON-schema validator is available, run it and report conformance. Otherwise validate
+   structurally against the schema: `skill_name` and a non-empty `evals` array are required; each
+   case requires `id`, `prompt`, and at least one non-empty grading criterion: a non-empty
+   `expected_output` string, a non-empty `expectations` array, or a non-empty `assertions` array
+   (a case that cannot be graded is not an eval); a rich-form case may add `name` (kebab-case)
+   and `files`, and any case may add `difficulty` (`hard` or `routine`), `why_hard` (the reason
+   a person judged it hard) and `source` (where the case came from).
 4. Report each violation with its JSON path, or confirm the file conforms.
 5. Run the deterministic eval-quality lint over every located file, all at once. The script
    accepts multiple paths:
@@ -171,7 +170,7 @@ lists the skill's directory name in a one-line `tags: [...]`.
    reason; the schema verdict from steps 3-4 still stands.
 
 `validate-evals` checks structure and lint only. A suite case runs with and without the plugin,
-and `/evals:plugin-eval` reads the delta.
+and `/evals:plugin-eval` (if enabled) reads the delta.
 
 ## Action: listing-budget
 
@@ -188,42 +187,33 @@ and `/evals:plugin-eval` reads the delta.
 3. Report the printed aggregate, every budget row it was compared against with its verdict (one
    row, or a band of context-window sizes when no window is pinned), the source the script labels
    for the budget or fraction (a settings file, `SLASH_COMMAND_TOOL_CHAR_BUDGET`, an override, or
-   the documented default), and the biggest contributors when it overflows. Say that managed
-   policy is not read. The action is complete when the report names all of those elements; the
-   script exiting 0 alone is not the done-condition (it is advisory and always exits 0 on a
-   successful run). `--help` lists the settings scopes it reads and their order.
+   the documented default), the biggest contributors when it overflows, and each `WARN: workflow`
+   line. Say that managed policy is not read. The action is complete when the report names all of
+   those elements; the script exiting 0 alone is not the done-condition (it is advisory and always
+   exits 0 on a successful run). `--help` lists the settings scopes it reads and their order.
 
 This is a **different, cross-skill limit** from `check`'s per-skill listing-entry cap
-(`description` + `when_to_use`): the shared budget every loaded skill draws from together
-(`skillListingBudgetFraction`). The script exits 0 regardless of overflow, because the live budget
-depends on the model's context window, which no file records, and on managed policy, which it does
-not read. Point `/doctor` at the live session for the authoritative resolved cost. The scripts'
-encoded constants are recorded once each: in the comment above `DESC_CHAR_CAP=` in
-[`${CLAUDE_PLUGIN_ROOT}/scripts/check-skill.sh`](../../scripts/check-skill.sh) and in the header
-of [`${CLAUDE_PLUGIN_ROOT}/scripts/check-listing-budget.sh`](../../scripts/check-listing-budget.sh)
-(scripts, so no section anchor; as of 2026-10-11; recheck trigger: `DESC_CHAR_CAP` being renamed
-or either record's pointer changing).
+(`description` + `when_to_use`): the shared budget every loaded skill draws from together. The
+script exits 0 regardless of overflow, because the live budget depends on session and policy
+inputs no repository file records (the budget's basis: pointer below). Point `/doctor` at the live session for the authoritative resolved cost. The scripts'
+encoded constants are recorded once, in the [plugin README's Checks section](../../README.md#checks).
 
 - **Pointer**: when you need the per-entry cap, the shared budget's basis, its default, or its
   override, fetch <https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars>,
   <https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction> and
-  <https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short> live. **As of**:
-  2026-10-11. **Recheck trigger**: any of those sections changing a default, the budget's basis,
-  or the override.
+  <https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short> live.
 
 **Only listing-eligible skills count.** The report skips a skill with
 `disable-model-invocation: true` and counts the rest, so a skill whose description never reaches
-the listing does not inflate the aggregate. A consumer's `skillOverrides` can free further
-description characters, which repository content cannot reveal, so the reported figure is an
-upper bound for anyone who sets it. A missing explicit root and a nonnumeric override are both
+the listing does not inflate the aggregate. The reported figure is an upper bound for a consumer
+who sets `skillOverrides`, which repository content cannot reveal (what it frees:
+[Skills, "Skill descriptions are cut short"](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)).
+A missing explicit root and a nonnumeric override are both
 environment errors (exit 2), never a silent skip or a coerced-to-zero budget.
 
 - **Pointer**: when deciding which skills' descriptions reach the listing, fetch
   <https://code.claude.com/docs/en/skills#control-who-invokes-a-skill> and
-  <https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings> live. **As
-  of**: 2026-10-11. **Recheck trigger**: either section changing which frontmatter or setting
-  keeps a description out of the listing, or a release note naming the skill listing budget or
-  `skillOverrides`.
+  <https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings> live.
 
 ## Action: measure-invocation
 
@@ -255,9 +245,7 @@ Model-graded `claude plugin eval` cases are emitted on demand. Contract:
    checks that the target skill fired through a `tool_used` grader on the `Skill` tool.
    - **Pointer**: when an emitted case fails to load or its grader shape is in doubt, fetch
      <https://code.claude.com/docs/en/plugin-evals#write-a-case-manually> and
-     <https://code.claude.com/docs/en/plugin-evals#grader-types> live. **As of**: 2026-10-11.
-     **Recheck trigger**: either section changing the case layout, the `prompt.md` fields, or the
-     `tool_used` grader fields.
+     <https://code.claude.com/docs/en/plugin-evals#grader-types> live.
 3. Report per skill, per split (`train` and `validation`): `trigger_rate` and
    `false_trigger_rate`, sample size, and the method name. A rewrite is compared with `compare`
    against `probes/baselines/listing-overlap.json` beside the scored probes directory (or a later
@@ -281,15 +269,18 @@ and review against the invariant.
 
 - **Pointer**: when deciding whether the Skill tool can reach a target, or how many skills one
   call runs, fetch <https://code.claude.com/docs/en/skills#control-who-invokes-a-skill> live (the
-  tools reference's `Skill` row links to it and has no section anchor of its own). **As of**:
-  2026-10-11. **Recheck trigger**: that section or the `Skill` row changing how many skills one
-  call runs or which frontmatter blocks Skill-tool invocation, or a release note naming the Skill
-  tool.
+  tools reference's `Skill` row links to it and has no section anchor of its own).
 
 ## Next
 
 - A FAIL or WARN to fix in a skill being authored: /playbooks:skill-authoring.
 - All checks pass and the change is ready to ship: /verification:confirm.
+
+## Related
+
+- Validate new case.yaml eval suites: /evals:validate.
+- Run model-graded plugin evals: /evals:plugin-eval.
+- Fix flagged agent-doc completion criteria: /docs-hygiene:write-for-agents.
 
 ## Gotchas
 
@@ -312,14 +303,11 @@ and review against the invariant.
   none) to make them block.
 - `check-skill.sh` runs `npx markdownlint-cli2` for check 6; when `npx` is absent that check downgrades
   to a WARN rather than failing, so a run on a machine without Node still gates on every other check.
-- **Check 6 defers to the skill's own repo markdownlint config.** `markdownlint-cli2` discovers config
-  from its working directory downward, never above it, so the checker runs it from the top level of the
-  git repo holding the skill: a repo-root `.markdownlint-cli2.jsonc` applies whichever directory or root
-  you started from. (Claim: config applies from parent directories only "up to the current
-  directory". Basis: the `markdownlint-cli2` v0.23.2 README, Configuration section, and a reproduction
-  against this repo. As of 2026-09-23. Recheck when the repo's `markdownlint-cli2` pin changes major or
-  minor version.) A skill in no git repo (a marketplace-installed skill in the plugin cache, which has
-  no config) is linted where the checker stands, and markdownlint applies its DEFAULTS, so rules a repo deliberately disables (commonly
+- **Check 6 defers to the skill's own repo markdownlint config.** The checker runs `markdownlint-cli2`
+  from the top level of the git repo holding the skill, so a repo-root `.markdownlint-cli2.jsonc`
+  applies whichever directory or root you started from (where it discovers config:
+  [markdownlint-cli2 README, "Configuration"](https://github.com/DavidAnson/markdownlint-cli2#configuration)). A skill in no git repo (a marketplace-installed skill in the plugin cache, which has
+  no config) is linted where the checker stands, and markdownlint applies its defaults, so rules a repo deliberately disables (commonly
   `MD013` line-length for injection blocks and tables, `MD041` first-line-heading for a frontmatter/H2
   start, `MD060` table-pipe style) fire as spurious failures on a skill that passes in-repo. This is the
   usual cause of a "shipped marketplace skill fails the marketplace's own gate" report: it is a
@@ -341,24 +329,22 @@ and review against the invariant.
   empty or whitespace-containing value. The field is optional. What the runtime does with a named
   model it will not use is runtime behavior, not a second finding.
   - **Pointer**: when the accepted values or the runtime fallback are in doubt, fetch
-    <https://code.claude.com/docs/en/skills#frontmatter-reference> (the `model` row) live. **As
-    of**: 2026-10-11. **Recheck trigger**: that row defining a grammar for the value or changing
-    its fallback.
+    <https://code.claude.com/docs/en/skills#frontmatter-reference> (the `model` row) live.
 - Check 1 also fails an unquoted plain `description` with a colon followed by a space on any line,
   or a line ending in a colon (a YAML mapping indicator). A quoted or block-scalar description may
   contain it.
 - Check 3 (trigger-keyword preservation) is advisory: it warns on a dropped phrase and never fails
   the run. It tracks single-quoted `'phrase'` triggers and each unquoted comma-separated item of a
   field's `Use when` clause, up to the period or semicolon that ends it. A dropped phrase found verbatim in a
-  sibling skill's description/when_to_use under the same skills root, where the sibling did NOT
-  already carry it at the base ref, is a trigger MOVE and warns naming the host, because the listing
+  sibling skill's description/when_to_use under the same skills root, where the sibling did not
+  already carry it at the base ref, is a trigger move and warns naming the host, because the listing
   still routes the phrase. A phrase absent everywhere, or one the sibling carried all along
   (coincidental overlap, not a move), warns as dropped and asks the reviewer to confirm the
   description still names the intent the phrase carried (a deliberate consolidation of near-synonym
   triggers into an intent category) or to restore it. Treat that warning as a review item, not
   noise.
 - Check 19 (injection shell-declaration) FAILs only when a `!` injection carries *detectable*
-  bash-only syntax (`/dev/null`, `command -v`, a pipe into a Unix text tool) AND no `shell:` is
+  bash-only syntax (`/dev/null`, `command -v`, a pipe into a Unix text tool) and no `shell:` is
   declared; portable-looking commands downgrade to a WARN, since static analysis cannot prove
   portability. A `shell:` declaration is trusted wholesale. The check does not validate that the
   injected commands actually match the declared shell (so `shell: pwsh` with bash-only commands is
@@ -380,21 +366,21 @@ and review against the invariant.
   `list`) with no redirection, substitution, chaining or pipe other than a trailing `|| echo`
   fallback. A WARN line names no block, so finding it means reading the skill's fenced shell blocks.
 - Check 23 (completion-criteria signal) is an advisory heuristic, never a FAIL. It fires only when a
-  numbered procedure of three or more steps carries NO completion-signal token at all. It detects
+  numbered procedure of three or more steps carries no completion-signal token at all. It detects
   the absence of any done-condition, and cannot grade whether a stated criterion is observable or
   good; its broad token set means it under-reports by design. The write-side doctrine whose floor it
   checks is `docs-hygiene:write-for-agents` (steps state observable completion criteria; guard
   premature completion, post-completion obligations, and legwork). When authoring new agent docs or
-  fixing a flagged procedure, invoke `/docs-hygiene:write-for-agents` via the Skill tool.
+  fixing a flagged procedure, invoke `/docs-hygiene:write-for-agents` (if enabled) via the Skill tool.
 - Check 24 (explicit invocation mode) FAILs a marketplace plugin skill (`plugins/*/skills/*`) whose
-  frontmatter omits `disable-model-invocation`, and only WARNs anywhere else: the absent-key default
-  is already `false`, so a consumer's own skill is informed by this fleet's convention rather than
-  broken by it. A non-boolean value FAILs everywhere: the check reads the bare scalar, so a quoted
+  frontmatter omits `disable-model-invocation`, and only WARNs anywhere else, so a consumer's own
+  skill is informed by this fleet's convention rather than broken by it (the key's default:
+  [Skills, "Frontmatter reference"](https://code.claude.com/docs/en/skills#frontmatter-reference)). A non-boolean value FAILs everywhere: the check reads the bare scalar, so a quoted
   `"false"` fails as the YAML string it is, while a trailing `# comment` naming the exception class
   is fine. The rubric that owns the decision, the
   model-invoked default and the only three exception classes a `true` may claim, is
   [`docs/contracts/invocation-mode/README.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md).
-  Class attribution is NOT machine-checkable: only a `setup` skill's `true` is deterministic (class
+  Class attribution is not machine-checkable: only a `setup` skill's `true` is deterministic (class
   (ii), the plugin-philosophy setup contract), so every other `true` emits a note to hand-verify
   rather than a warning no scan could clear.
 - Check 25 (description/verb-contract polarity) FAILs on a listing-surface mismatch between the
@@ -430,7 +416,7 @@ and review against the invariant.
   sharing one rollup, never one merged corpus. Pooling them would change what those checks mean,
   which is why it is not done. `listing-budget` is the opposite by design: it pools, because the
   budget it reports is the shared one.
-- **In root mode each skill is gated with the DISPATCHED tree's git context, never the caller's.**
+- **In root mode each skill is gated with the dispatched tree's git context, never the caller's.**
   Every git-backed check (3 trigger preservation, 8 vendor byte-identity, 9 stale metadata, 13
   committed artifacts) joins two values that both derive from the working directory: the repository
   root, and the skill's path within it. A child left at the caller's directory takes those from two
@@ -440,7 +426,7 @@ and review against the invariant.
   named notes rather than borrowing the caller's repository, and `CHECK_SKILL_BASE_REF` is resolved
   against the dispatched repository, so a ref that exists only there is accepted and one absent
   there is an environment error in that child.
-- **One resolved root stays the DEFAULT deliberately.** An explicit root list is how you widen
+- **One resolved root stays the default deliberately.** An explicit root list is how you widen
   coverage; the resolution ladder never grows on its own to the union of every skills tree in
   reach. Widening the default would silently widen every existing consumer's gate, including this
   repo's CI, so broader coverage is something a caller asks for rather than something the ladder

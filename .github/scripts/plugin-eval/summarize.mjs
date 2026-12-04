@@ -1,37 +1,4 @@
 #!/usr/bin/env node
-// summarize.mjs: the job summary for one `claude plugin eval` JSON result.
-//
-//   summarize.mjs <results.json> [--plugin <name>] [--redact] [--annotation <file>]
-//
-// Prints Markdown: a with-versus-without table with one verdict per case,
-// then one health line per case. The verdict is read in the order
-// /evals:plugin-eval's reference/ci.md gives: a partial document, then any
-// run that skipped its paid graders or errored, then a two-arm case with no
-// delta, each NOT COMPARABLE, and only then the score against the run's
-// threshold, PASS or FAIL. A case whose case.yaml (<suite.root>/<dir>) sets
-// context.history_file and whose result records no without-arm key ran
-// single-arm by design and is scored alone, as run-validity.py reads it. A NOT
-// COMPARABLE case shows no score. The health
-// line reads each with-arm run's kept trace (--keep-temp): whether the
-// plugin's skills were loaded (the init message's skill list) and how many
-// runs called one of them through the Skill tool, called one of the plugin's
-// agents through the Agent tool, or had a skill slash-invoked by the case
-// prompt, which makes no Skill call. --plugin names the plugin;
-// without it, suite.root's last segment does.
-//
-// --redact, for a pull request run whose prompts the pull request supplies,
-// prints each case as `case <n>` and leaves out every error and partial
-// reason text, so no model output reaches the public job summary.
-//
-// --annotation writes, when the result is not PASS, one `::error` workflow
-// command naming each case that is not PASS with its verdict and reason, so
-// a red run says which cases failed; the caller prints it outside any
-// stop-commands block. Its title says "Plugin eval verdict", which tells an
-// eval result apart from a step that failed.
-//
-// The last line is `Result: PASS`, `Result: FAIL` or `Result: NOT COMPARABLE`.
-// Exit 0 when every case passes, 1 when any case fails, is not comparable,
-// or the result holds no case, 2 on a usage error or an unreadable result.
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
@@ -45,7 +12,6 @@ const list = (value) => (Array.isArray(value) ? value : []);
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const fixed = (value) => (num(value) === null ? "–" : value.toFixed(2));
 const signed = (value) => (num(value) === null ? "–" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}`);
-// Table cells and health lines carry case names and errors from the result.
 const cell = (text) => String(text).replaceAll(/[\r\n]+/g, " ").replaceAll("|", "\\|").replaceAll("@", "@​");
 
 const readTrace = (path) => {
@@ -67,15 +33,8 @@ const readTrace = (path) => {
 
 const ownSkill = (plugin) => (name) => typeof name === "string" && (plugin ? name.startsWith(`${plugin}:`) : true);
 
-// The plugin skill a case prompt opens with as a slash command, such as
-// improvement:find, else null. A slash-invoked skill makes no Skill tool call.
 export const slashSkill = (prompt) => (typeof prompt === "string" ? (/^\s*\/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)/.exec(prompt)?.[1] ?? null) : null);
 
-// {kept, loaded, fired} over a case's with-arm runs: kept counts the traces
-// read, loaded is true, false, or null when no kept trace lists skills. A run
-// fires when it calls one of the plugin's skills through the Skill tool or
-// one of its agents through the Agent tool, or when the case prompt
-// slash-invokes one of its skills (`invoked`) that its init lists.
 export function health(runs, { plugin, base, invoked = null }) {
   const own = ownSkill(plugin);
   let kept = 0;
@@ -88,15 +47,15 @@ export function health(runs, { plugin, base, invoked = null }) {
       continue;
     }
     kept += 1;
-    const init = trace.find((line) => line.type === "system" && line.subtype === "init");
-    if (Array.isArray(init?.skills)) {
-      loaded = loaded === true || init.skills.some(own);
+    const skills = trace.find((line) => line.type === "system" && line.subtype === "init")?.skills;
+    if (Array.isArray(skills)) {
+      loaded = loaded === true || skills.some(own);
     }
     const calls = trace
       .filter((line) => line.type === "assistant")
       .flatMap((line) => list(line.message?.content))
       .filter((part) => part?.type === "tool_use");
-    const slashed = invoked !== null && own(invoked) && Array.isArray(init?.skills) && init.skills.includes(invoked);
+    const slashed = invoked !== null && own(invoked) && Array.isArray(skills) && skills.includes(invoked);
     const called = calls.some((part) => (part.name === "Skill" ? own(part.input?.skill) : part.name === "Agent" && own(part.input?.subagent_type)));
     if (slashed || called) {
       fired += 1;
@@ -105,9 +64,6 @@ export function health(runs, { plugin, base, invoked = null }) {
   return { kept, loaded, fired };
 }
 
-// A case.yaml context key in block or flow form, read without a YAML parser
-// the way run-validity.py's context_value reads it; any other shape, or an
-// empty value continued on the next line, gives null.
 const CONTEXT_BLOCK = /^context:\s*(?:#.*)?$/;
 const CONTEXT_FLOW = /^context:\s*\{(.*)\}\s*(?:#.*)?$/;
 const scalar = (text) => {
@@ -151,8 +107,6 @@ export function contextValue(text, key) {
   return null;
 }
 
-// A reader of <suite.root>/<dir>/case.yaml, a relative root read against base
-// (the result file's directory): the text, or null when it cannot be read.
 export const caseYamlReader = (result, base) => (dir) => {
   const root = result?.suite?.root;
   if (typeof root !== "string" || !root || typeof dir !== "string" || !dir || (!isAbsolute(root) && !base)) {
@@ -165,8 +119,6 @@ export const caseYamlReader = (result, base) => (dir) => {
   }
 };
 
-// [{name, verdict, reason, score, without, delta}] for each case. caseYaml
-// maps a case dir to its case.yaml text, or null.
 export function verdicts(result, { redact = false, caseYaml = () => null } = {}) {
   const said = (text) => (redact ? "(redacted)" : text);
   const twoArm = result.suite?.ablation !== "none";
@@ -199,6 +151,12 @@ export function verdicts(result, { redact = false, caseYaml = () => null } = {})
       return notComparable("the case carries no score");
     }
     const scored = `score ${fixed(row.score)} against threshold ${fixed(threshold)}`;
+    const indicators = list(c?.arms?.with).flatMap((run) => list(run?.graders).filter((g) => g?.scored === false));
+    const shown = indicators.length ? indicators.filter((g) => g?.passed === true).length / indicators.length : 1;
+    if (row.score >= threshold && shown < threshold) {
+      const missed = [...new Set(indicators.filter((g) => g?.passed !== true).map((g) => String(g?.name)))].join(", ");
+      return { ...row, verdict: FAIL, reason: `${scored}, but its unscored with-arm graders passed ${fixed(shown)} (${said(missed)})` };
+    }
     return { ...row, verdict: row.score >= threshold ? PASS : FAIL, reason: singleArm ? `ran single-arm by design (context.history_file), so no delta: ${scored}` : scored };
   });
 }
@@ -228,19 +186,17 @@ export function summarize(result, { plugin, base, redact = false, caseYaml = cas
     }),
     "",
   ];
-  const result_ = rows.length === 0 || rows.some((r) => r.verdict === NOT_COMPARABLE) ? NOT_COMPARABLE : rows.some((r) => r.verdict === FAIL) ? FAIL : PASS;
+  const overall = rows.length === 0 || rows.some((r) => r.verdict === NOT_COMPARABLE) ? NOT_COMPARABLE : rows.some((r) => r.verdict === FAIL) ? FAIL : PASS;
   if (rows.length === 0) {
     lines.push("The result holds no case.", "");
   }
-  lines.push(`Result: ${result_}`);
+  lines.push(`Result: ${overall}`);
   const failing = rows.filter((r) => r.verdict !== PASS).map((r) => `${r.verdict}: ${r.name} (${r.reason})`);
   const message = rows.length === 0 ? "the result holds no case" : failing.join("; ");
-  const annotation = result_ === PASS ? "" : `::error title=${property(`Plugin eval verdict: ${owner || "unknown plugin"}`)}::${data(`${result_}. ${message}`)}`;
-  return { text: lines.join("\n"), result: result_, annotation };
+  const annotation = overall === PASS ? "" : `::error title=${property(`Plugin eval verdict: ${owner || "unknown plugin"}`)}::${data(`${overall}. ${message}`)}`;
+  return { text: lines.join("\n"), result: overall, annotation };
 }
 
-// Workflow-command escaping (GitHub's toolkit command.ts): data escapes %, CR
-// and LF; a property also escapes : and ,.
 const data = (text) => String(text).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 const property = (text) => data(text).replace(/:/g, "%3A").replace(/,/g, "%2C");
 

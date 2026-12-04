@@ -9,15 +9,13 @@ import { PATH_RULES, segments } from "./protected-paths.mjs";
 import { denyRules, main, PATTERNS } from "./deny-rules.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 const REPO_ROOT = join(import.meta.dirname, "../../..");
 const ISSUE_REFUSE = loadRules(REPO_ROOT).issue.refuse;
 const refused = (path) => Object.values(PATH_RULES).some((rule) => rule(segments(path)));
 
-// A gitignore pattern as the permission docs describe Edit rules
-// (https://code.claude.com/docs/en/permissions#how-path-patterns-match): a
-// leading `/` anchors at the checkout, a bare name matches at any depth, `**/`
-// spans zero or more directories, a trailing `/**` everything below, `*` one
-// segment's characters.
 function matches(rule, path) {
   const pattern = /^Edit\((.*)\)$/.exec(rule)[1];
   const anchored = pattern.startsWith("/");
@@ -69,9 +67,6 @@ test("a row that refuses no path rule gets no rules", () => {
   assert.deepEqual(denyRules(["symlink", "gitlink"], DIRS), []);
 });
 
-// The lane must never lose an edit apply-patch would push: no tracked file it
-// accepts, and none of these, matches a rule. The paths it refuses that the
-// lane hits most match one.
 test("the rules match only paths apply-patch refuses, plugins/ settings files included, and cover the common ones", () => {
   const dirs = execFileSync("git", ["-C", REPO_ROOT, "ls-tree", "-d", "--name-only", "HEAD"], { encoding: "utf8" }).split("\n").filter(Boolean);
   const rules = denyRules(ISSUE_REFUSE, dirs);

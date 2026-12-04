@@ -3,6 +3,214 @@
 All notable changes to the `adhd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.1] - 2026-12-03
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [1.2.0] - 2026-12-02
+
+### Added
+
+- `/adhd:shape` offers `/output-style` once, when the posture starts, for a standing terse baseline across sessions (such as `/output-style concise`); this skill never runs it.
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and an `adhd.yaml` key with a personal `adhd.local.yaml` override, turns that offer off. A run called with `--unattended` writes `Withheld suggestion (unattended): /output-style` instead.
+
+## [1.1.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.1.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [1.1.0] - 2026-11-28
+
+### Added
+
+- Shared `reference/html-tokens.css` token layer, `lib/html-branding.mjs` page branding helper, and `branding` `userConfig` option so rendered pages apply consumer palette, type, and logo overrides in `.rv-bar` while keeping the theme toggle, comment box, and accessibility floor unchanged (#19172).
+
+## [1.0.4] - 2026-11-28
+
+### Changed
+
+- Trimmed `adhd` skill frontmatter descriptions to <=350 chars (`clarify`: 627 -> 346 chars; `shape`: 618 -> 347 chars; total 1,245 -> 693 chars, -552 chars) with zero body changes.
+
+## [1.0.3] - 2026-11-28
+
+### Changed
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [1.0.2] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [1.0.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [1.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+## [0.11.12] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.11.11] - 2026-11-26
+
+### Changed
+
+- Shared `html-chrome.html` synced: its palette, type stacks and per-scheme roles are now kept equal to the marketplace's shared token layer, it gains an `--accent` role set to the existing clay value, and its header no longer rules out a team or user theme override. Pages look the same; no other change to this plugin.
+
+## [0.11.10] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.11.9] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [0.11.8] - 2026-11-22
+
+### Changed
+
+- Named `shape` as the on-demand skill in the README triggering section and rewrapped the shape paragraph.
+
+## [0.11.7] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.11.6] - 2026-11-21
+
+### Security
+
+- **A local-file page checks its CDN library.** `/adhd:clarify`'s restatement of the rendered-views
+  baseline now says each CDN `<script>` and `<link>` tag carries `crossorigin="anonymous"` and an
+  `integrity` hash of the exact file its pinned URL serves, so a changed file at that URL does not
+  load. ([#17718](https://github.com/melodic-software/claude-code-plugins/issues/17718))
+
+## [0.11.5] - 2026-11-18
+
+### Changed
+
+- `/adhd:shape` drops the weak and strong examples under rules 1, 2, 3 and 7, which were written for one stack: they named `npm`, `jsonwebtoken` and `src/auth.ts`. Each rule's own text still states what the reply does.
+
+## [0.11.4] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.11.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [0.11.2] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.11.1] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.11.0] - 2026-11-16
+
+### Changed
+
+- `clarify`'s local-file page may load a popular, widely used library from a public CDN, pinned to a
+  version, with a fallback that keeps the decision table showing when the CDN is unreachable; a page
+  published as a claude.ai Artifact stays self-contained. The shared chrome reference states the same
+  rule.
+
+## [0.10.16] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.10.15] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.10.14] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.10.13] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.10.12] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.10.11] - 2026-11-11
+
+### Changed
+
+- The shape skill's compaction gotcha points at Claude Code's skill content lifecycle section instead of describing what compaction keeps. No behavior change.
+
+## [0.10.10] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.10.9] - 2026-11-09
+
+### Changed
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [0.10.8] - 2026-11-07
+
+### Fixed
+
+- `/adhd:clarify`'s medium resolver command takes `--option "<option>"` in place of the `${user_config.medium}` token, and the skill passes `""` when the `medium` option reads empty or unsubstituted, so a model no longer copies the token into the shell call ([#13955](https://github.com/melodic-software/claude-code-plugins/issues/13955)).
+
 ## [0.10.7] - 2026-11-07
 
 ### Changed

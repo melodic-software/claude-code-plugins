@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/loader.md <<'MD'
+cat >docs/loader.md <<'MD'
 # Loader
 
 The loader reads the index once at boot.

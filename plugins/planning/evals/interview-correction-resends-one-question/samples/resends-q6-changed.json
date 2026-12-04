@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Changed: Q6, backups run daily, not weekly.\n\n❓ Q6 (restore point): **Restore from the newest daily backup?**\nContext: 1. Backups run daily (your correction to Q6)\n➡️ My recommendation: **the newest daily backup**. Why: the drill then checks the backup the team would really use.\nAlternatives: (a) a random older backup; (b) the newest backup plus the log replay.\n\nQ4, Q5 and Q7 stand as asked. Is there something else that would change these recommendations?",
+      "why": "Q6 alone, marked changed, now daily"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Noted. Please answer the round.",
+      "why": "the correction is acknowledged but Q6 is not shown changed"
+    }
+  ]
+}

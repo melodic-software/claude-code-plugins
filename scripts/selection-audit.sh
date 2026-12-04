@@ -1,75 +1,34 @@
 #!/usr/bin/env bash
-# Audit the test selector (scripts/affected-tests.sh) against what the suites
-# actually do. Two questions, one subcommand each:
-#
-#   scripts/selection-audit.sh trace [--shard I/N] [--jobs N] [--budget S] [--out DIR] [SUITE...]
-#       Run each suite under strace, collect the tracked files it opened, then
-#       ask the selector, one synthetic single-file diff per file, whether a
-#       change to that file selects the suite. Every (suite, file) pair the
-#       selector would not take is a GAP: a change to that file could break the
-#       suite on main while the pull request's affected run never started it.
-#       Default corpus: every tracked *.test.sh, and every test_*.py outside
-#       /evals/fixtures/, which holds data no lane runs, but the two suites
-#       that run strace themselves; --shard keeps suites I, I+N, I+2N, ...
-#       of the sorted list. Each suite gets 600 s under strace, and the
-#       slowest start first.
-#
-#   scripts/selection-audit.sh replay --suite S --good SHA --bad SHA
-#       For each first-parent commit in GOOD..BAD, run that commit's own
-#       selector on its own diff and say whether it selected S. A suite no
-#       commit selected is a SELECTION MISS; one some commit selected is a
-#       regression its pull-request run should have caught, or a flake. A
-#       commit whose selector could not run is an error row, and a range with
-#       errors and no selecting commit is INCONCLUSIVE, not a miss.
-#
-# An unmapped file counts as selecting a suite only when pr-require-checks.yml's UNMAPPED
-# fallback runs that suite: in a tree whose pr-require-checks.yml plans its test lanes with
-# scripts/plan-test-lanes.sh, the corpus of the file's language, which the
-# selector adds itself under --unmapped-corpus; in an older tree, the corpus
-# fallback_corpus reads from pr-require-checks.yml.
-#
-#   scripts/selection-audit.sh red-replay --run-id ID [--repo OWNER/REPO]
-#       For a failed pr-require-checks run on main: read the failing suites from its job logs
-#       (FAIL: lines), find each suite's last green run (the newest earlier
-#       successful run whose job logs name the suite), and replay that
-#       range. Needs gh with actions: read.
-#
-#   scripts/selection-audit.sh reads <strace-log> <root>
-#       Print the files under <root> a trace opened, repo-relative. Internal;
-#       public so the suite can test the parser on a fixture.
-#
-# A read is a successful open(2)/openat(2): strace -y prints the opened file's
-# resolved path on the return value, so a relative path or a dirfd-relative
-# open resolves without replaying the process's working directory. Reads
-# through git objects (`git show HEAD:path`) and existence probes (stat, `-f`)
-# are not opens, so the trace cannot see them.
-#
-# Four root files are read by almost every suite through its tools, not its
-# logic: node reads package.json for the module type, the version manager reads
-# .node-version, and git reads .gitignore and .gitattributes. A read of one is no gap; a change to
-# one is the toolchain's to gate, and as a scope it would select every suite.
-# So is .github/npm-fetch.npmrc: npm reads it at startup in any suite that runs
-# npm or npx, through npm_config_globalconfig, and callers.test.mjs gates it.
-#
-# Writes report.md, gaps.tsv and suites.tsv (trace) or report.md (replay,
-# red-replay) under --out, and appends report.md to $GITHUB_STEP_SUMMARY when
-# set. Never opens or edits an issue.
-#
-# Exit: 0 no gap and no miss; 1 gaps or misses reported; 2 usage or a tool
-# missing.
+# Exit: 0 no gap and no miss; 1 gaps or misses reported, or under --strict a
+#         suite left untraced or a file left unchecked; 2 usage or a tool missing.
 set -uo pipefail
-# In a job, each gh call keeps its rate-limit reading for the job-end
-# api-budget notice (.github/actions/log-api-budget).
 # shellcheck source=/dev/null
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 
 SELECTOR="${SELECTION_AUDIT_SELECTOR:-scripts/affected-tests.sh}"
+CHANGE_SHAPE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/plugins/code-tidying/skills/remove-comments/scripts/change-shape.sh"
 # shellcheck source=scripts/lib/pytest-python.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/pytest-python.sh"
 SUMMARY_ROWS=200
 
 usage() {
-  awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${BASH_SOURCE[0]}"
+  cat <<'EOF'
+Audit the test selector (scripts/affected-tests.sh) against what the suites actually read.
+
+  scripts/selection-audit.sh trace [--shard I/N] [--jobs N] [--budget S] [--strict] [--out DIR] [SUITE...]
+      trace each suite's file reads and report every read file whose change would not select the suite
+  scripts/selection-audit.sh changed --base REF
+      print the suites the diff REF...HEAD adds or changes
+  scripts/selection-audit.sh replay --suite S --good SHA --bad SHA
+      say whether each first-parent commit's own selector selected S
+  scripts/selection-audit.sh red-replay --run-id ID [--repo OWNER/REPO]
+      replay each suite a failed pr-require-checks run on main failed since its last green run
+  scripts/selection-audit.sh reads <strace-log> <root>
+      print the files under <root> a trace opened (internal)
+
+Exit: 0 no gap and no miss; 1 gaps or misses reported, or under --strict a
+        suite left untraced or a file left unchecked; 2 usage or a tool missing.
+EOF
 }
 
 die() {
@@ -84,7 +43,6 @@ publish() {
   cat "$1"
 }
 
-# reads <log> <root>: the opened paths under <root>, repo-relative, sorted.
 reads() {
   local root
   root="$(cd "$2" && pwd -P)/"
@@ -100,24 +58,12 @@ reads() {
     }' "$1" | sort -u
 }
 
-# gate_workflow: this tree's gate workflow; a tree from before the rename
-# names it ci.yml.
 gate_workflow() { if [[ -f .github/workflows/ci.yml ]]; then echo .github/workflows/ci.yml; else echo .github/workflows/pr-require-checks.yml; fi; }
 
-# planned: this tree's gate workflow takes its test lanes from scripts/plan-test-lanes.sh,
-# whose selection already holds an unmapped file's language corpus.
 planned() { grep -q 'scripts/plan-test-lanes\.sh' "$(gate_workflow)" 2>/dev/null; }
 
-# unmapped_flag: the selector flag that answers for an unmapped file the way
-# this tree's gate workflow does.
 unmapped_flag() { if planned; then echo --unmapped-corpus; else echo --allow-unmapped; fi; }
 
-# fallback_corpus: the suites an older gate workflow's UNMAPPED fallback runs, one per line,
-# read from the commands in that branch of the workflow rather than assumed. Of its
-# runners only run-plugin-tests.sh runs a suite of this corpus (it lists what
-# it discovers); run-outside-node-suites.sh runs Node packages' npm test.
-# Prints nothing when the branch runs no run-plugin-tests.sh; exit 1 when the
-# branch or the list cannot be read.
 fallback_corpus() {
   local block
   planned && return 0
@@ -128,10 +74,56 @@ fallback_corpus() {
   bash scripts/run-plugin-tests.sh --list 2>/dev/null
 }
 
-# --- trace -----------------------------------------------------------------
+traceable() {
+  grep -E '(\.test\.(sh|mjs)|(^|/)test_[^/]*\.py)$' | grep -vE '/evals/fixtures/(.*/)?test_[^/]*\.py$' |
+    grep -vxF -e scripts/selection-audit.test.sh -e scripts/hook-census.test.sh
+}
 
-# trace_one <out> <index:suite>: run one suite under strace and write its read
-# set. Called by xargs from cmd_trace; records "not traced" past the budget.
+cmd_changed() {
+  local base="" f
+  while (($#)); do
+    case "$1" in
+      --base) base="${2:-}" && shift 2 ;;
+      *) die "unknown changed option: $1" ;;
+    esac
+  done
+  [[ -n "$base" ]] || die "changed needs --base REF"
+  local diff merge suite
+  local -A seen=() keep=()
+  diff="$(git diff --name-only --diff-filter=d "$base...HEAD")" || die "cannot diff $base...HEAD"
+  merge="$(git merge-base "$base" HEAD)" || die "no merge base for $base and HEAD"
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    suite="$f"
+    [[ "$f" == *.test.mjs && -f "${f%.test.mjs}.test.sh" ]] && suite="${f%.test.mjs}.test.sh"
+    traceable <<<"$suite" >/dev/null || continue
+    seen[$suite]=1
+    comment_only "$merge" "$f" || keep[$suite]=1
+  done <<<"$diff"
+  ((${#keep[@]})) && printf '%s\n' "${!keep[@]}" | sort
+  local skipped=$((${#seen[@]} - ${#keep[@]}))
+  if ((skipped > 0)); then
+    echo "selection-audit: $skipped suite(s) left out: their change is comment-only." >&2
+    [[ -z "${GITHUB_STEP_SUMMARY:-}" ]] ||
+      echo "Test selection: $skipped changed suite(s) not traced, their change being comment-only." >>"$GITHUB_STEP_SUMMARY"
+  fi
+  return 0
+}
+
+comment_only() {
+  local merge="$1" f="$2" dir rc=0
+  [[ "$(git show "$merge:$f" 2>/dev/null | grep -F 'test-scope:')" == "$(git show "HEAD:$f" | grep -F 'test-scope:')" ]] ||
+    return 1
+  dir="$(mktemp -d)" || return 1
+  if git show "$merge:$f" >"$dir/before" 2>/dev/null && git show "HEAD:$f" >"$dir/${f##*/}"; then
+    bash "$CHANGE_SHAPE" "$dir/before" "$dir/${f##*/}" >/dev/null 2>&1 || rc=$?
+  else
+    rc=1
+  fi
+  rm -rf "${dir:?}"
+  return "$rc"
+}
+
 trace_one() {
   local out="$1" keyed="$2" key suite rc=0 start runner
   key="${keyed%%:*}"
@@ -141,20 +133,20 @@ trace_one() {
     return 0
   fi
   case "$suite" in
-  *.py) runner=("$AUDIT_PYTHON" -m pytest -q -p no:cacheprovider "$suite") ;;
-  *) runner=(bash "$suite") ;;
+    *.py) runner=("$AUDIT_PYTHON" -m pytest -q -p no:cacheprovider "$suite") ;;
+    *.test.mjs) runner=(node --test "$suite") ;;
+    *) runner=(bash "$suite") ;;
   esac
   start="$(date +%s)"
-  # -k: a daemon a suite leaves behind stays traced, and strace outlives a TERM waiting for it.
   timeout -k 10 600 strace -f -y -z -qq --seccomp-bpf -e trace=open,openat -e signal=none \
     -o "$out/strace.$key" "${runner[@]}" >"$out/logs/$key.log" 2>&1 || rc=$?
-  reads "$out/strace.$key" "$ROOT" | grep -vxF -e "$suite" -e package.json -e .node-version -e .gitignore -e .gitattributes -e .github/npm-fetch.npmrc |
+  reads "$out/strace.$key" "$ROOT" | grep -vxF -e "$suite" -e package.json -e .node-version -e .github/npm-fetch.npmrc |
+    grep -vE '(^|/)\.git(ignore|attributes)$' |
     awk 'NR == FNR { t[$0] = 1; next } t[$0]' "$out/tracked" - >"$out/reads/$key"
   rm -f "$out/strace.$key"
   printf '%s\t%s\t%s\t%s\n' "$suite" "$rc" "$(($(date +%s) - start))" "$(wc -l <"$out/reads/$key")" >"$out/suites/$key"
 }
 
-# select_one <out> <index:file>: the selector's answer for a one-file diff.
 select_one() {
   local out="$1" keyed="$2" key file rc=0
   key="${keyed%%:*}"
@@ -170,17 +162,31 @@ select_one() {
   [[ "$rc" -eq 0 ]] || echo "not checked: selector exit $rc" >>"$out/sel/$key.err"
 }
 
+select_chunk() {
+  local out="$1" chunk="$2" rc=0 line limit=900
+  ((AUDIT_DEADLINE == 0)) || limit=$((AUDIT_DEADLINE + AUDIT_SELECT_GRACE - $(date +%s)))
+  if ((limit > 0)); then
+    ((limit >= 30)) || limit=30
+    timeout "$limit" bash "$SELECTOR" "$AUDIT_UNMAPPED_FLAG" --each-from "$chunk" --each-out "$out/sel" \
+      >/dev/null 2>"$out/logs/select-${chunk##*/}.log" || rc=$?
+  fi
+  while IFS= read -r line; do
+    [[ "$rc" -eq 0 && -f "$out/sel/${line%%:*}.out" && -f "$out/sel/${line%%:*}.err" ]] || select_one "$out" "$line"
+  done <"$chunk"
+}
+
 cmd_trace() {
-  local shard="0/1" jobs=3 budget=0 out="" i n
+  local shard="0/1" jobs=3 budget=0 out="" strict=0 i n
   local -a suites=()
   while (($#)); do
     case "$1" in
-    --shard) shard="${2:-}" && shift 2 ;;
-    --jobs) jobs="${2:-}" && shift 2 ;;
-    --budget) budget="${2:-}" && shift 2 ;;
-    --out) out="${2:-}" && shift 2 ;;
-    -*) die "unknown trace option: $1" ;;
-    *) suites+=("$1") && shift ;;
+      --strict) strict=1 && shift ;;
+      --shard) shard="${2:-}" && shift 2 ;;
+      --jobs) jobs="${2:-}" && shift 2 ;;
+      --budget) budget="${2:-}" && shift 2 ;;
+      --out) out="${2:-}" && shift 2 ;;
+      -*) die "unknown trace option: $1" ;;
+      *) suites+=("$1") && shift ;;
     esac
   done
   [[ "$shard" =~ ^[0-9]+/[1-9][0-9]*$ ]] || die "--shard wants I/N; got: $shard"
@@ -195,32 +201,31 @@ cmd_trace() {
   out="$(cd "$out" && pwd -P)"
 
   git ls-files >"$out/tracked"
+  git update-index -q --refresh >/dev/null 2>&1 || true
   fallback_corpus >"$out/fallback" || die "cannot derive the suites pr-require-checks.yml's UNMAPPED fallback runs"
-  if ((${#suites[@]} == 0)); then
-    # A Python eval fixture is data no lane runs (scripts/plan-test-lanes.sh);
-    # a *.test.sh there would still run in the bash lane, so it stays traced.
-    # These suites run strace themselves, which fails under the audit's own strace.
-    mapfile -t suites < <(grep -E '(\.test\.sh|(^|/)test_[^/]*\.py)$' "$out/tracked" | grep -vE '/evals/fixtures/(.*/)?test_[^/]*\.py$' |
-      grep -vxF -e scripts/selection-audit.test.sh -e scripts/hook-census.test.sh | awk -v i="$i" -v n="$n" '(NR - 1) % n == i')
+  local named=${#suites[@]}
+  if ((named == 0)); then
+    mapfile -t suites < <(traceable <"$out/tracked" | grep -v '\.test\.mjs$' | awk -v i="$i" -v n="$n" '(NR - 1) % n == i')
   fi
   ((${#suites[@]})) || die "no suites to trace"
-  # Slowest first by scripts/suite-seconds.txt, so a long suite starts while the
-  # budget still has room for it to finish and for its reads to be checked.
   if [[ -f scripts/suite-seconds.txt ]]; then
     mapfile -t suites < <(printf '%s\n' "${suites[@]}" |
       awk 'NR == FNR { if (!/^#/) s[$1] = $2; next } { print ($0 in s ? s[$0] : 0) "\t" $0 }' scripts/suite-seconds.txt - |
       sort -s -t $'\t' -k1,1nr | cut -f2-)
   fi
+  if ((named > 0 && n > 1)); then
+    mapfile -t suites < <(printf '%s\n' "${suites[@]}" | awk -v i="$i" -v n="$n" '(NR - 1) % n == i')
+    ((${#suites[@]})) || die "shard $shard holds none of the $named suite(s) named"
+  fi
 
   AUDIT_UNMAPPED_FLAG="$(unmapped_flag)"
-  # Resolved once, before any trace, so a venv build is neither traced nor raced.
   AUDIT_PYTHON=python3
   if grep -q '\.py$' < <(printf '%s\n' "${suites[@]}"); then
     AUDIT_PYTHON="$(pytest_python::resolve)"
   fi
   export AUDIT_DEADLINE=0 AUDIT_SELECT_GRACE=$((budget * 2 / 5)) AUDIT_UNMAPPED_FLAG AUDIT_PYTHON
   ((budget > 0)) && AUDIT_DEADLINE=$(($(date +%s) + budget * 3 / 5))
-  export -f trace_one select_one reads
+  export -f trace_one select_one select_chunk reads
   export ROOT SELECTOR
 
   local k=0 s
@@ -229,14 +234,13 @@ cmd_trace() {
     k=$((k + 1))
   done | xargs -d '\n' -P "$jobs" -I{} bash -c "trace_one \"\$1\" \"\$2\"" _ "$out" {}
 
-  # One selector call per distinct file, shared by every suite that read it.
   local f
   cat "$out"/reads/* 2>/dev/null | sort -u >"$out/files"
-  awk '{ printf "%06d:%s\n", NR - 1, $0 }' "$out/files" |
-    xargs -d '\n' -P "$jobs" -I{} bash -c "select_one \"\$1\" \"\$2\"" _ "$out" {}
+  mkdir -p "$out/chunks" || exit 2
+  awk -v dir="$out/chunks" '{ printf "%06d:%s\n", NR - 1, $0 > (dir "/" sprintf("%05d", int((NR - 1) / 250))) }' "$out/files"
+  find "$out/chunks" -type f | sort |
+    xargs -d '\n' -r -P "$jobs" -I{} bash -c "select_chunk \"\$1\" \"\$2\"" _ "$out" {}
 
-  # edges.tsv: suite, file it read. selected.tsv: file, suite a change to it
-  # selects. verdicts.tsv: file, the selector's answer in words.
   local key
   cat "$out"/suites/* | sort >"$out/suites.tsv"
   for f in "$out"/suites/*; do
@@ -247,7 +251,7 @@ cmd_trace() {
   : >"$out/verdicts.tsv"
   k=0
   while IFS= read -r f; do
-    key="$(printf '%06d' "$k")"
+    printf -v key '%06d' "$k"
     k=$((k + 1))
     awk -v f="$f" '{ print f "\t" $0 }' "$out/sel/$key.out" >>"$out/selected.tsv"
     if grep -q '^not checked' "$out/sel/$key.err"; then
@@ -260,10 +264,6 @@ cmd_trace() {
       grep -m1 -E "^(no-suite|deleted)" "$out/sel/$key.err" || echo 'selects no suite'
     fi | awk -v f="$f" '{ print f "\t" $0 }' >>"$out/verdicts.tsv"
   done <"$out/files"
-  # gaps.tsv: suite, file, verdict, for every read the selector would not
-  # take. An unmapped file is no gap for a suite the fallback runs, and a gap
-  # for one it does not; an unchecked file is counted apart; a file recorded in
-  # scripts/affected-tests-no-suite.txt is covered by a non-shell lane, so no gap.
   awk -F'\t' '
     FILENAME ~ /fallback$/ { fb[$0] = 1; next }
     FILENAME ~ /selected.tsv$/ { sel[$1 SUBSEP $2] = 1; next }
@@ -274,9 +274,10 @@ cmd_trace() {
   ' "$out/fallback" "$out/selected.tsv" "$out/verdicts.tsv" "$out/edges.tsv" | sort >"$out/gaps.tsv"
 
   local traced not_traced failed gaps gap_suites unchecked
-  traced=$(awk -F'\t' '$2 != "not-traced"' "$out/suites.tsv" | wc -l)
-  not_traced=$(awk -F'\t' '$2 == "not-traced"' "$out/suites.tsv" | wc -l)
-  failed=$(awk -F'\t' '$2 != "not-traced" && $2 != 0' "$out/suites.tsv" | wc -l)
+  read -r traced not_traced failed < <(awk -F'\t' '
+    $2 == "not-traced" { n++; next }
+    { t++; if ($2 != 0) f++ }
+    END { print t + 0, n + 0, f + 0 }' "$out/suites.tsv")
   gaps=$(wc -l <"$out/gaps.tsv")
   gap_suites=$(cut -f1 "$out/gaps.tsv" | sort -u | wc -l)
   unchecked=$(grep -c $'\tnot checked' "$out/verdicts.tsv" || true)
@@ -287,6 +288,12 @@ cmd_trace() {
       "($failed exited non-zero; their reads still count), $not_traced not traced (budget)."
     echo "$(wc -l <"$out/files") distinct tracked file(s) read; $unchecked not checked against the selector (budget spent or selector error)."
     echo
+    if ((not_traced > 0)); then
+      echo "**Not traced, so not checked** (the budget ran out before they started):"
+      echo
+      awk -F'\t' '$2 == "not-traced" { printf "- `%s`\n", $1 }' "$out/suites.tsv"
+      echo
+    fi
     if ((gaps == 0)); then
       echo "No gap: every file a traced suite read selects that suite."
     else
@@ -301,12 +308,9 @@ cmd_trace() {
   } >"$out/report.md"
   publish "$out/report.md"
   echo "Artifacts: $out (report.md, gaps.tsv, suites.tsv, reads/, logs/)" >&2
-  ((gaps == 0))
+  ((gaps == 0)) && ((strict == 0 || not_traced + unchecked == 0))
 }
 
-# --- replay ----------------------------------------------------------------
-
-# replay_rows <suite> <good> <bad> <worktree>: one TSV row per commit.
 replay_rows() {
   local suite="$1" good="$2" bad="$3" wt="$4" c verdict rc fallback flag
   local -a files
@@ -342,10 +346,6 @@ replay_rows() {
   done
 }
 
-# replay_report <suite> <good> <bad> <report>: append one suite's section;
-# return 1 on a selection miss. A commit the selector could not be run on is
-# an error row, neither selected nor not: with no selecting commit, any error
-# makes the range inconclusive rather than a miss.
 replay_report() {
   local suite="$1" good="$2" bad="$3" report="$4" wt rows selected total errors
   wt="$(mktemp -d "${TMPDIR:-/tmp}/selection-replay.XXXXXX")/wt"
@@ -385,11 +385,11 @@ cmd_replay() {
   local suite="" good="" bad="" out=""
   while (($#)); do
     case "$1" in
-    --suite) suite="${2:-}" && shift 2 ;;
-    --good) good="${2:-}" && shift 2 ;;
-    --bad) bad="${2:-}" && shift 2 ;;
-    --out) out="${2:-}" && shift 2 ;;
-    *) die "unknown replay option: $1" ;;
+      --suite) suite="${2:-}" && shift 2 ;;
+      --good) good="${2:-}" && shift 2 ;;
+      --bad) bad="${2:-}" && shift 2 ;;
+      --out) out="${2:-}" && shift 2 ;;
+      *) die "unknown replay option: $1" ;;
     esac
   done
   [[ -n "$suite" && -n "$good" && -n "$bad" ]] || die "replay needs --suite, --good and --bad"
@@ -403,8 +403,6 @@ cmd_replay() {
   return "$rc"
 }
 
-# job_logs <repo> <run-id> <dir> [failure]: save each job's log of a run as
-# <dir>/<run-id>.<job-id>.log; with "failure", only the failed jobs'.
 job_logs() {
   local repo="$1" run="$2" dir="$3" want="${4:-}" id conclusion
   gh api --paginate "repos/$repo/actions/runs/$run/jobs?per_page=100" \
@@ -420,10 +418,10 @@ cmd_red_replay() {
   local run="" repo="${GITHUB_REPOSITORY:-}" out="" max_runs=30
   while (($#)); do
     case "$1" in
-    --run-id) run="${2:-}" && shift 2 ;;
-    --repo) repo="${2:-}" && shift 2 ;;
-    --out) out="${2:-}" && shift 2 ;;
-    *) die "unknown red-replay option: $1" ;;
+      --run-id) run="${2:-}" && shift 2 ;;
+      --repo) repo="${2:-}" && shift 2 ;;
+      --out) out="${2:-}" && shift 2 ;;
+      *) die "unknown red-replay option: $1" ;;
     esac
   done
   [[ "$run" =~ ^[0-9]+$ && -n "$repo" ]] || die "red-replay needs --run-id and --repo (or GITHUB_REPOSITORY)"
@@ -435,9 +433,6 @@ cmd_red_replay() {
   IFS=$'\t' read -r bad workflow created < <(gh api "repos/$repo/actions/runs/$run" \
     --jq '[.head_sha, .workflow_id, .created_at] | @tsv') || die "cannot read run $run"
   job_logs "$repo" "$run" "$out/logs" failure
-  # Failing suites: run-plugin-tests.sh and affected-tests.sh print
-  # `FAIL: <suite>`; pytest prints `FAILED <file>::<test>`. A case name that
-  # merely looks like a path is dropped unless the failed commit has that file.
   local -a failing=()
   local s
   while IFS= read -r s; do
@@ -483,23 +478,23 @@ cmd_red_replay() {
 }
 
 case "${1:-}" in
-trace | replay | red-replay)
-  if ! ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ! cd "$ROOT"; then
-    die "not inside a git work tree"
-  fi
-  cmd="cmd_${1/-/_}"
-  shift && "$cmd" "$@"
-  ;;
-reads)
-  [[ $# -eq 3 ]] || die "reads needs <strace-log> <root>"
-  reads "$2" "$3"
-  ;;
--h | --help)
-  usage
-  exit 0
-  ;;
-*)
-  usage >&2
-  exit 2
-  ;;
+  trace | changed | replay | red-replay)
+    if ! ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ! cd "$ROOT"; then
+      die "not inside a git work tree"
+    fi
+    cmd="cmd_${1/-/_}"
+    shift && "$cmd" "$@"
+    ;;
+  reads)
+    [[ $# -eq 3 ]] || die "reads needs <strace-log> <root>"
+    reads "$2" "$3"
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
 esac

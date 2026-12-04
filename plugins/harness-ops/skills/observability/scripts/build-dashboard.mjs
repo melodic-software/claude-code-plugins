@@ -1,14 +1,6 @@
 #!/usr/bin/env node
-// Build the observability trend dashboard: headline metrics, any number of
-// tables, and the findings, rendered from a JSON model.
-//
-// Every interpolated field goes through escapeHtml from the synced helper.
-// The page is self-contained: inline style, no script, no image, no link.
-// stampPage adds the generator marker. validateRenderedPage refuses a page
-// this builder would not accept, including its own output if a template edit
-// breaks the allowlist.
-
 import { readFileSync, realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -16,32 +8,60 @@ import {
   stampPage,
   validateRenderedPage,
 } from "../../../lib/html-escape.mjs";
+import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../../../lib/plugin-options.mjs";
+import { findRoot, resolveBranding } from "../../../lib/view-settings.mjs";
 
-const CSS = `
-:root {
-  --ivory: #faf9f5;
-  --slate: #141413;
-  --clay-deep: #a0512e;
-  --gray-300: #d1cfc5;
-  --gray-500: #87867f;
-  --serif: ui-serif, Georgia, serif;
-  --sans: system-ui, sans-serif;
-  --mono: ui-monospace, monospace;
-  --bg: var(--ivory);
-  --fg: var(--slate);
-  --muted: var(--gray-500);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: var(--slate);
-    --fg: var(--ivory);
-    --muted: var(--gray-300);
+const PLUGIN_ROOT = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+const TOKENS_URL = new URL("../../../reference/html-tokens.css", import.meta.url);
+const REPORT_BRAND_CSS = [
+  ".rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }",
+  ".rv-brand-mark { margin: 0; display: inline-block; width: 1.5rem; height: 1.5rem; background-size: contain; background-repeat: no-repeat; background-position: center; }",
+  ".rv-brand-label { margin: 0; font-family: var(--sans); font-weight: 600; font-size: 0.95rem; color: var(--fg); }",
+].join("\n");
+
+function readBrandingOption(explicitOption) {
+  if (typeof explicitOption === "string" && explicitOption !== "" && !/^\$\{user_config\./.test(explicitOption)) {
+    return explicitOption;
+  }
+  if (process.env.CLAUDE_PLUGIN_OPTION_BRANDING) {
+    return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
+  }
+  try {
+    return readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"]).branding?.value ?? null;
+  } catch (err) {
+    if (err instanceof OptionsError) {
+      process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
+      return null;
+    }
+    throw err;
   }
 }
+
+function reportBranding({ brandingOption = null } = {}) {
+  const tokens = readFileSync(TOKENS_URL, "utf8").replace(/\r\n?/g, "\n").replace(/^(?:\s*\/\*[\s\S]*?\*\/\s*)+/, "").trim();
+  const branding = resolveBranding({ userConfig: readBrandingOption(brandingOption), projectRoot: findRoot() });
+  for (const notice of branding.notices) {
+    process.stderr.write(`notice: ${notice.text}\n`);
+  }
+  const logo = branding?.logo;
+  const parts = [];
+  if (logo?.kind === "image") {
+    parts.push(`<p class="rv-brand-mark rv-logo" title="${escapeHtml(logo.label || "Brand logo")}"></p>`);
+  } else if (logo?.kind === "svg") {
+    process.stderr.write("notice: branding logo: static report pages embed PNG or JPEG logos only; SVG logo omitted\n");
+  }
+  if (logo?.label) {
+    parts.push(`<p class="rv-brand-label">${escapeHtml(logo.label)}</p>`);
+  }
+  const barHtml = parts.length ? `<section class="rv-bar">${parts.join("")}</section>\n` : "";
+  const extraCss = [barHtml ? REPORT_BRAND_CSS : "", branding?.css ?? ""].filter(Boolean).join("\n");
+  return { styleBlock: [tokens, CSS, extraCss].filter(Boolean).join("\n"), barHtml };
+}
+
+const CSS = `
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
-html { color-scheme: light dark; }
 body {
   margin: 0 auto;
   max-width: 960px;
@@ -56,6 +76,7 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; border-bottom: 1px solid var(--gray-300); padding: 0.45rem 0.5rem; vertical-align: top; }
 code { font-family: var(--mono); }
 .muted { color: var(--muted); }
+summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 `.trim();
 
 function asText(value) {
@@ -74,7 +95,7 @@ function e(value) {
 
 function texts(value) {
   return asList(value)
-    .map((item) => asText(item))
+    .map(asText)
     .filter((item) => item !== "");
 }
 
@@ -117,9 +138,10 @@ ${body}
  * @param {Record<string, unknown>} model
  * @returns {string}
  */
-export function buildDashboardPage(model) {
+export function buildDashboardPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const title = asText(source.title) || "Observability report";
+  const { styleBlock, barHtml } = reportBranding({ brandingOption });
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -127,11 +149,11 @@ export function buildDashboardPage(model) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(title)}</title>
 <style>
-${CSS}
+${styleBlock}
 </style>
 </head>
 <body>
-<p class="muted">Observability dashboard</p>
+${barHtml}<p class="muted">Observability dashboard</p>
 <h1>${e(title)}</h1>
 <p class="muted">${e(source.scope)}</p>
 <section id="metrics">
@@ -159,28 +181,32 @@ function fail(message, code) {
   process.exit(code);
 }
 
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function runCheck(path) {
   let html;
   try {
     html = readFileSync(path, "utf8");
   } catch (error) {
-    fail(error instanceof Error ? error.message : String(error), 2);
+    fail(messageOf(error), 2);
   }
   const verdict = validateRenderedPage(html);
   if (!verdict.ok) fail(verdict.failures.join(","), 1);
 }
 
-function runBuild() {
+function runBuild(brandingOption = null) {
   let model;
   try {
     model = JSON.parse(readFileSync(0, "utf8"));
   } catch (error) {
-    fail(`invalid JSON (${error instanceof Error ? error.message : String(error)})`, 2);
+    fail(`invalid JSON (${messageOf(error)})`, 2);
   }
   if (!model || typeof model !== "object" || Array.isArray(model)) {
     fail("JSON root must be an object", 2);
   }
-  const page = buildDashboardPage(model);
+  const page = buildDashboardPage(model, { brandingOption });
   const verdict = validateRenderedPage(page);
   if (!verdict.ok) fail(`refused to emit (${verdict.failures.join(",")})`, 1);
   process.stdout.write(page);
@@ -193,8 +219,13 @@ function main() {
     runCheck(args[1]);
     return;
   }
-  if (args.length > 0) fail("usage: build-dashboard.mjs [< model.json] | --check <file>", 2);
-  runBuild();
+  let brandingOption = null;
+  if (args.length === 2 && args[0] === "--branding-option") {
+    brandingOption = args[1];
+  } else if (args.length > 0) {
+    fail("usage: build-dashboard.mjs [--branding-option <value>] [< model.json] | --check <file>", 2);
+  }
+  runBuild(brandingOption);
 }
 
 function invokedDirectly() {

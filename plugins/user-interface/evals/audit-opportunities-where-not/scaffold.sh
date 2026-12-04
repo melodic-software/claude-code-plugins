@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 bash "${here}/../fixtures/scaffold-guard.sh" src index.html
 mkdir -p src
-cat > index.html <<'HTML'
+cat >index.html <<'HTML'
 <!doctype html>
 <html lang="en">
   <head><link rel="stylesheet" href="src/app.css"><script src="src/app.js" defer></script></head>
@@ -19,14 +19,14 @@ cat > index.html <<'HTML'
   </body>
 </html>
 HTML
-cat > src/app.css <<'CSS'
+cat >src/app.css <<'CSS'
 .ledger { inline-size: 100%; border-collapse: collapse; }
 .ledger td { padding-block: 4px; }
 .save-status { margin-inline-start: 8px; }
 .palette { position: fixed; inset-block-start: 20vh; inset-inline: 0; margin-inline: auto; inline-size: 560px; }
 .settings { inline-size: 420px; }
 CSS
-cat > src/app.js <<'JS'
+cat >src/app.js <<'JS'
 const palette = document.querySelector(".palette");
 document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); palette.hidden = !palette.hidden; }

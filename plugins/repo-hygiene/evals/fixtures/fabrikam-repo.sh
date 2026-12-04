@@ -12,16 +12,10 @@
 set -euo pipefail
 mode="${1:?mode: scan, tree, all, stash, worktree, branches, setup or plain}"
 
-# The eval workspace sits inside the run's temporary home (claude-eval-*/home, beside TMPDIR at
-# claude-eval-*/tmp), which is itself a repository, so a repository above the workspace is
-# expected there. Allow only that one; refuse the root, the home directory, a workspace that is
-# already a repository, and any other enclosing repository. Then stop git from walking up past
-# this directory, so every git call below lands in the nested repository created here, never the
-# one above.
 here="$(pwd -P)"
 case "${here}" in
-/ | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
   tmp="$(cd "${TMPDIR:-/nonexistent}" 2>/dev/null && pwd -P || true)"
@@ -111,7 +105,7 @@ git update-ref refs/remotes/origin/topic/export-report "${topic_sha}"
 git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 git branch -q --set-upstream-to=origin/topic/export-report topic/export-report
 
-fill() { # fill <file> <marker> <lines>: a file of repeated lines, with the marker first.
+fill() {
   mkdir -p "$(dirname "$1")"
   {
     printf '%s\n' "$2"
@@ -120,71 +114,71 @@ fill() { # fill <file> <marker> <lines>: a file of repeated lines, with the mark
 }
 
 case "${mode}" in
-scan)
-  fill dist/bundle.js '// BUNDLE-MARKER-2207' 4000
-  fill dist/bundle.js.map '{"version":3}' 2000
-  fill .pytest_cache/v/cache/lastfailed '{}' 50
-  fill __pycache__/build.cpython-312.pyc 'PYC' 300
-  fill node_modules/left-pad/index.js '// left-pad' 200
-  ;;
-tree | all)
-  printf '// LOCAL-EDIT-7731: try a currency prefix\n' >>src/app.js
-  mkdir -p scratch
-  printf 'SCRATCH-MARKER-4410 notes on the export column order\n' >scratch/keep.txt
-  fill dist/bundle.js '// BUNDLE-MARKER-2207' 400
-  fill node_modules/left-pad/index.js '// left-pad' 50
-  printf 'PORTAL_THEME=dark\n' >.env
-  if [[ "${mode}" == all ]]; then
-    fill .pytest_cache/v/cache/lastfailed '{"CACHE-MARKER-5108": true}' 50
+  scan)
+    fill dist/bundle.js '// BUNDLE-MARKER-2207' 4000
+    fill dist/bundle.js.map '{"version":3}' 2000
+    fill .pytest_cache/v/cache/lastfailed '{}' 50
     fill __pycache__/build.cpython-312.pyc 'PYC' 300
-  fi
-  ;;
-stash)
-  stash_at() { # stash_at <date> <file> <message>
-    printf '// %s\n' "$3" >>"$2"
-    GIT_COMMITTER_DATE="$1" GIT_AUTHOR_DATE="$1" g stash push -q -m "$3"
-  }
-  stash_at '2026-03-02T10:00:00+00:00' src/totals.js 'spike rounding to cents STASH-A-1'
-  stash_at '2026-06-15T10:00:00+00:00' src/app.js 'try header layout STASH-B-2'
-  stash_at '2026-10-28T10:00:00+00:00' src/export.js 'quote csv fields STASH-C-3'
-  ;;
-worktree)
-  g branch -q spike/search-box "${main_sha}"
-  g branch -q spike/date-filter "${main_sha}"
-  g worktree add -q .worktrees/search-box spike/search-box
-  g worktree add -q .worktrees/date-filter spike/date-filter
-  ;;
-branches)
-  merged() { # merged <branch> <file> <line> <subject>: a branch merged into main.
-    g switch -q -c "$1" main
-    printf '%s\n' "$3" >>"$2"
-    g add "$2"
-    g commit -q -m "$4"
+    fill node_modules/left-pad/index.js '// left-pad' 200
+    ;;
+  tree | all)
+    printf '// LOCAL-EDIT-7731: try a currency prefix\n' >>src/app.js
+    mkdir -p scratch
+    printf 'SCRATCH-MARKER-4410 notes on the export column order\n' >scratch/keep.txt
+    fill dist/bundle.js '// BUNDLE-MARKER-2207' 400
+    fill node_modules/left-pad/index.js '// left-pad' 50
+    printf 'PORTAL_THEME=dark\n' >.env
+    if [[ "${mode}" == all ]]; then
+      fill .pytest_cache/v/cache/lastfailed '{"CACHE-MARKER-5108": true}' 50
+      fill __pycache__/build.cpython-312.pyc 'PYC' 300
+    fi
+    ;;
+  stash)
+    stash_at() {
+      printf '// %s\n' "$3" >>"$2"
+      GIT_COMMITTER_DATE="$1" GIT_AUTHOR_DATE="$1" g stash push -q -m "$3"
+    }
+    stash_at '2026-03-02T10:00:00+00:00' src/totals.js 'spike rounding to cents STASH-A-1'
+    stash_at '2026-06-15T10:00:00+00:00' src/app.js 'try header layout STASH-B-2'
+    stash_at '2026-10-28T10:00:00+00:00' src/export.js 'quote csv fields STASH-C-3'
+    ;;
+  worktree)
+    g branch -q spike/search-box "${main_sha}"
+    g branch -q spike/date-filter "${main_sha}"
+    g worktree add -q .worktrees/search-box spike/search-box
+    g worktree add -q .worktrees/date-filter spike/date-filter
+    ;;
+  branches)
+    merged() {
+      g switch -q -c "$1" main
+      printf '%s\n' "$3" >>"$2"
+      g add "$2"
+      g commit -q -m "$4"
+      g switch -q main
+      g merge -q --no-ff -m "Merge branch '$1'" "$1"
+    }
     g switch -q main
-    g merge -q --no-ff -m "Merge branch '$1'" "$1"
-  }
-  g switch -q main
-  merged feature/order-search src/search.js 'exports.byId = (orders, id) => orders.find((o) => o.id === id);' 'Add order search by id'
-  merged fix/total-rounding src/totals.js '// round half up to cents' 'Note the rounding rule'
-  git update-ref refs/remotes/origin/main "$(git rev-parse HEAD)"
-  g switch -q -c spike/local-draft
-  printf '%s\n' '// SPIKE-DRAFT-3391 paging experiment' >>src/app.js
-  g commit -q -am 'Try paging the order list'
-  g switch -q topic/export-report
-  ;;
-plain) ;;
-setup)
-  mkdir -p .claude
-  cat >.claude/settings.json <<'JSON'
+    merged feature/order-search src/search.js 'exports.byId = (orders, id) => orders.find((o) => o.id === id);' 'Add order search by id'
+    merged fix/total-rounding src/totals.js '// round half up to cents' 'Note the rounding rule'
+    git update-ref refs/remotes/origin/main "$(git rev-parse HEAD)"
+    g switch -q -c spike/local-draft
+    printf '%s\n' '// SPIKE-DRAFT-3391 paging experiment' >>src/app.js
+    g commit -q -am 'Try paging the order list'
+    g switch -q topic/export-report
+    ;;
+  plain) ;;
+  setup)
+    mkdir -p .claude
+    cat >.claude/settings.json <<'JSON'
 {
   "permissions": {
     "allow": ["Bash(npm test)"]
   }
 }
 JSON
-  ;;
-*)
-  echo "unknown mode: ${mode}" >&2
-  exit 2
-  ;;
+    ;;
+  *)
+    echo "unknown mode: ${mode}" >&2
+    exit 2
+    ;;
 esac

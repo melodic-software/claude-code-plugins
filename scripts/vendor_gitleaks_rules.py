@@ -3,7 +3,7 @@ r"""Vendor gitleaks' default rules into the regex file audit-sessions redaction 
 
 Reads gitleaks `config/gitleaks.toml` from a path or an https URL, rewrites the Go RE2 syntax that
 Python `re` reads differently, compiles every rule with warnings as errors, and writes
-`plugins/session-flow/skills/audit-sessions/vendor/gitleaks/gitleaks-rules.json`: `rules` (id, regex,
+`plugins/session-flow/vendor/gitleaks/gitleaks-rules.json`: `rules` (id, regex,
 keywords), `excluded` (id, reason), `source`, `source_version` and the `vendored` date.
 
 Rewrites:
@@ -45,7 +45,7 @@ from pathlib import Path
 MIN_PYTHON = (3, 11)
 DEFAULT_OUTPUT = (
     Path(__file__).resolve().parents[1]
-    / "plugins/session-flow/skills/audit-sessions/vendor/gitleaks/gitleaks-rules.json"
+    / "plugins/session-flow/vendor/gitleaks/gitleaks-rules.json"
 )
 POSIX_CLASSES = {
     "alnum": "0-9A-Za-z",
@@ -67,7 +67,6 @@ POSIX_CLASS = re.compile(r"\[:(\w+):\]")
 
 
 def _rewrite_set(pattern: str, i: int) -> tuple[int, str]:
-    """Copy the set opening at `i`, expanding POSIX classes; return the index after it."""
     out = ["["]
     i += 1
     if pattern.startswith("^", i):
@@ -93,7 +92,6 @@ def _rewrite_set(pattern: str, i: int) -> tuple[int, str]:
 
 def normalize(pattern: str) -> str:
     out: list[str] = []
-    # Scoped (?i: groups to close, per open group; [0] is the whole pattern.
     scoped = [0]
     i = 0
     while i < len(pattern):
@@ -192,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    import tomllib  # 3.11+, gated above
+    import tomllib
 
     try:
         config = tomllib.loads(read_source(args.source).decode("utf-8"))

@@ -3,6 +3,350 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.0] - 2026-12-04
+
+### Removed
+
+- `/bugs:scan` no longer reads `filing_posture` from `docs/conventions/bugs.yaml` or the other bugs layers, so the notice about it is gone too. It reads `filing_posture` only from `docs/conventions/work-items.yaml`, and uses `manual-only` when that file does not set it. A value left in a bugs layer is ignored, and `/bugs:setup check` warns about it. The config reference drops that layer from the resolution order and drops the key row, and the schema now describes the key as ignored.
+
+### Fixed
+
+- `/bugs:scan` now says filing needs both `--track` and `filing_posture: allowed`, and a lane rule alone never enables it. Its unattended Step 7 row files only when the Step 6 posture gate allows; otherwise it reports only.
+- The scan, setup and write skills, the README, the config reference, the schema and the retirement record drop wording that had gone stale: "for one release", "no longer reads", and two coaching sentences in `/bugs:write`. The instruction to ask for a screenshot of a visual defect stays.
+
+## [2.2.3] - 2026-12-03
+
+### Changed
+
+- `/bugs:scan` and `reference/target-scope.md` state the no-target default directly (the run covers this checkout) instead of describing it against an earlier version of the skill.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [2.2.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.2.1] - 2026-12-02
+
+### Fixed
+
+- `/bugs:write` and the config reference: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value. `/bugs:setup` now reports and, when asked, writes `native_suggestions`.
+
+## [2.2.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `bugs.yaml` key, turns off the line in `/bugs:write` that offers `/bug` for a defect in Claude Code itself. A run called with `--unattended` writes `Withheld suggestion (unattended): /bug` instead of the offer. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+## [2.1.0] - 2026-12-01
+
+### Changed
+
+- `/bugs:scan` now recommends `/claude-security:claude-security` (if enabled) for a verified security-relevant finding in resting code, and keeps `/review:security-review` (if enabled) for a finding inside an open pull request's changes. It still files the finding and never starts either one. A `## Boundary` section and `reference/native-surfaces.md` hold the decision and its live pointers.
+
+## [2.0.5] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [2.0.4] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [2.0.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [2.0.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.0.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [2.0.0] - 2026-11-28
+
+### Removed
+
+- Stop reading retired `~/.claude/bugs.md` and `.claude/bugs.local.md` files; demote `bugs-r001` to `report-only` and remove the `/bugs:setup` old-file migration path.
+
+## [1.0.5] - 2026-11-28
+
+### Changed
+
+- Trimmed `bugs` skill frontmatter descriptions (`scan`: 737 -> 350 chars; `setup`: 225 -> 141 chars; `write`: 510 -> 344 chars; total 1,472 -> 835 chars, -637 chars) with zero body changes.
+
+## [1.0.4] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [1.0.3] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [1.0.2] - 2026-11-26
+
+### Fixed
+
+- A retired `lanes` key in `~/.claude/bugs.md` is no longer read; `/bugs:setup apply` now moves it
+  as `areas`, and the old-file warning and `check` name it, so the focus areas are not lost.
+
+## [1.0.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.0.0] - 2026-11-26
+
+### Changed
+
+- **`/bugs:scan` hunts focus areas, not lanes.** "Lane" now means only a worker that serves one
+  pipeline stage, so the slice a scan rotates through is a focus area. The flag is `--area <name>`
+  (`--lane` is gone, with no alias), the `docs/conventions/bugs.yaml` key is `areas` (rename a
+  `lanes:` key to `areas:`), the persisted cursor block writes `area`, `area-index` and
+  `area-count`, the scope tag is `in-area` / `out-of-area`, and a filed item's provenance line is
+  `Filed by /bugs:scan (area: <name>)`. Rotation reads only the new keys, so the first run after
+  upgrading falls through to the date-derived floor until it files or persists under the new names.
+  `/bugs:setup` checks and writes `areas`.
+
+## [0.26.5] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.26.4] - 2026-11-25
+
+### Changed
+
+- The issue house style also reads `issue-tracker.md` from the org layer, the standards repository `standards_repository` names, when the repository has none of its own.
+
+## [0.26.3] - 2026-11-24
+
+### Changed
+
+- The gotchas cascade script checks a layer file through its one readability helper on every read path.
+
+## [0.26.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.26.1] - 2026-11-23
+
+### Changed
+
+- `/bugs:scan` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+- `/bugs:write` no longer gather repository context that no step read.
+
+## [0.26.0] - 2026-11-22
+
+### Added
+
+- A `gotchas_file` `userConfig` option names your own Markdown file whose `## Gotchas` section `/bugs:scan` and `/bugs:write` read in every repository, in place of `~/.claude/bugs.md`.
+- Retirement record `bugs-r001` (`retirements.yaml`, with the shared `lib/check-retirements.sh`) declares the old `.claude/bugs.local.md`. `/bugs:setup check` names each old config file it finds, and `/bugs:setup apply` moves its settings to the new location after a preview and a yes, checks the new location resolves the same values, then deletes the old file.
+
+### Changed
+
+- The personal override moves from `.claude/bugs.local.md` to `docs/conventions/bugs.local.md`. `concat-gotchas.sh` takes the option's file as `--user-file`, labels each block by its layer, and while an old file (`~/.claude/bugs.md` or `.claude/bugs.local.md`) exists it still reads it wherever the new file is absent and prints one warning per old file naming the new location and `/bugs:setup apply`.
+
+## [0.25.2] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [0.25.1] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's adopters are now listed one file per
+  adopting plugin in the repository's `docs/contracts/target-scope/adopters/`, and a new copy's
+  `scripts/shared-copies.txt` line goes at its alphabetical place, so two adopter pull requests no
+  longer edit the same lines. The target forms and every other section are unchanged.
+
+## [0.25.0] - 2026-11-19
+
+### Added
+
+- `/bugs:scan` accepts the target-scope contract's forms (`--repo`, `--repos-from`, `--owner`,
+  `--fleet`, `--skip`, or the same request in words) and runs its pipeline once per repository
+  with the root anchored. Lanes, filing posture, the lane cursor, the budget, persisted reports and
+  `--track` filing stay per repository, and the merged report names each finding's repository.
+  With no target form, the scan runs as before.
+- The plugin ships `reference/target-scope.md`, a generated copy of the target-scope contract.
+
+## [0.24.3] - 2026-11-19
+
+### Changed
+
+- `/bugs:scan`'s Lenses 1, 2 and 5 no longer give language-specific empty values (`null`/`None`, `undefined`, not-a-number) as examples. Lens 1 drops its declared-non-null example, Lens 2 drops the value from its edge list, and Lens 5 drops its raw-empty-value example; each lens's objective and other examples are unchanged.
+
+## [0.24.2] - 2026-11-18
+
+### Changed
+
+- The `scan` skill's refill cap drops the unsourced ~1:50 signal-to-noise figure and keeps the token-sink reason, now stated by mechanism: each refill wave pays the full gate again ([#16873](https://github.com/melodic-software/claude-code-plugins/issues/16873)).
+
+## [0.24.1] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.24.0] - 2026-11-15
+
+### Changed
+
+- `/bugs:scan` now treats a run as unattended when `--unattended` is passed or the environment says nobody is present (`CLAUDE_CODE_REMOTE` set, `claude -p`, an autonomous loop). Before, only the flag counted. An unattended run runs none of the scanned code.
+- The rule for running scanned code, the evidence labels and the verification gate's prompt now live in `reference/run-reviewed-code.md`, a generated copy of the marketplace contract `docs/contracts/run-reviewed-code/` that the review plugin shares. `skills/scan/context/verification-gate.md` points at that file instead of keeping its own wording. The gate's verdicts and return shapes are unchanged.
+
+## [0.23.5] - 2026-11-15
+
+### Changed
+
+- The README points at the scan skill's Effort table for the verified-finding count that ends a
+  scan instead of a fixed three; issue numbers leave headings and capital-letter emphasis is
+  lower-cased.
+
+## [0.23.4] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [0.23.3] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [0.23.2] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.23.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [0.23.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.22.2] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.22.1] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.22.0] - 2026-11-12
+
+### Added
+
+- read issue-body skeletons from the org issue-body contract
+
+  track add, decompose, the agent brief and bugs:write now take their
+  issue-body headings from the issue-body contract the standards sync
+  delivers into each plugin's reference/ directory, the same record the
+  org issue forms are generated from. triage checks an issue body against
+  the contract with scripts/check-body.mjs, which accepts a field under
+  a `##` or `###` heading and treats a form's skipped answer as empty. The tidy
+  deferred-item body follows the task type.
+
+- fan the synced issue-body contract into the plugins
+
+  The standards sync delivers the contract once, to
+  docs/contracts/issue-body/contract.json. sync-shared-copies.sh now
+  copies a JSON canonical byte for byte (JSON has no comment syntax for a
+  header) and generates plugins/bugs and plugins/work-items
+  reference/issue-body-contract.json from it; the cross-plugin registry
+  records the cluster.
+
+## [0.21.7] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.21.6] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [0.21.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.21.4] - 2026-11-11
+
+### Changed
+
+- `write` again gives the reason it never runs `/bug` for the person: it sends session material
+  outside this repository, and only the person decides what goes. No behavior change.
+
+## [0.21.3] - 2026-11-10
+
+### Changed
+
+- The scan, write and setup skills point at the live docs sections for worktree isolation, the
+  file types Read handles and plugin reconfiguration instead of restating them, and the `/bug`
+  boundary no longer describes what `/bug` sends or where. No behavior change.
+
+## [0.21.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.21.1] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+## [0.21.0] - 2026-11-08
+
+### Changed
+
+- `/bugs:write` reads the repository's house style before filing a report by any path other than `/work-items:track add`, which reads it itself.
+
 ## [0.20.1] - 2026-11-07
 
 ### Changed

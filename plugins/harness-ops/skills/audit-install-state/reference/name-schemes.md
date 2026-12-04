@@ -14,7 +14,7 @@ question." It reads exactly like a dead process.
 ## The rule
 
 **Establish the naming scheme before applying any liveness check, and require positive evidence that
-a number IS a PID before treating a lookup miss as "dead."**
+a number is a PID before treating a lookup miss as "dead."**
 
 The engine implements this as a gate, not as advice: `verdict_for()` classifies the name first and
 calls the probe *only* when `number_meaning == "pid"`. Every other name returns
@@ -30,7 +30,7 @@ property rather than a convention someone has to remember.
 | `plugins/cache/<marketplace>/<plugin>/<version>/.in_use/<n>` | PID of the Claude Code process that loaded that plugin version | **yes** |
 | `.in_use/<n>.tmp.<hash>` | A staging temp beside the marker, reported by one community source and never observed on an audited tree | no: stays `unknown` until observed |
 | `ide/<n>.lock` | Listening **TCP port**; real PID is in the body | no, and the body is not opened |
-| `rate-limit-guard/*.tmp.<n>` | Git Bash / MSYS2 `$$`, a shell PID in its own namespace | no, judge by age and zero length |
+| `rate-limits/*.tmp.<n>` | Git Bash / MSYS2 `$$`, a shell PID in its own namespace | no, judge by age and zero length |
 | `shell-snapshots/snapshot-<shell>-<n>-<rand>` | Epoch milliseconds | no, no PID in the name at all |
 | `backups/.claude.json.backup.<n>` | Epoch milliseconds | no |
 | `paste-cache/<hex>` | Content hash | no |
@@ -45,15 +45,12 @@ the default is what keeps the engine correct on an install it has never seen.
 
 ### The `.in_use` row's record
 
-- **Claim.** The number is the PID of the Claude Code process that loaded that plugin version, one
-  marker per enabled plugin version, all carrying the same PID for one session.
-- **Basis.** The Claude Code CHANGELOG (entry 2.1.169) calls these files `.in_use` PID lock files
-  and describes a daily sweep of stale markers from crashed sessions; on every audited tree the
-  number matched the live session's PID. No docs page (claude-directory.md, plugins/manifest-reference.md,
-  plugins/create-marketplace.md) carries a row.
-- **As of.** 2026-09-11, Claude Code 2.1.268.
-- **Recheck trigger.** claude-directory.md or plugins/manifest-reference.md gains an `.in_use` row, or the
-  CHANGELOG names the file again.
+- **Decision.** The engine reads the number as the PID of the Claude Code process that loaded that
+  plugin version, one marker per enabled plugin version, all carrying the same PID for one
+  session. Our observation: on every audited tree the number matched the live session's PID.
+- **Pointer.** When stating what the file is or how stale markers are cleared, read the 2.1.169
+  entry of the [Claude Code CHANGELOG](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)
+  live; no docs page carries an `.in_use` row.
 
 Because a plugin cache holds one marker per enabled version, the engine groups `pid_typed` rows by
 PID with a count and a bounded path list. A group whose PID is the auditing process or one of its

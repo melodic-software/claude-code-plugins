@@ -33,9 +33,9 @@ canonical with a project-root fallback (see "Adapter resolution"). Direction loc
 
 ## Prerequisites
 
-- `jq` on PATH (all providers). Missing → exit `3` with an actionable message.
-- `gh` on PATH when the bound provider is `github` and the verb shells out. Missing →
-  exit `3`. `capabilities` is the one exception: it reads the adapter manifest and never
+- `jq` on PATH (all providers). When it is missing, the verb exits `3` with an actionable message.
+- `gh` on PATH when the bound provider is `github` and the verb shells out. When it is missing,
+  the verb exits `3`. `capabilities` is the one exception: it reads the adapter manifest and never
   invokes `gh`, so it answers without the binary.
 - `gh` ≥ **2.94** additionally for the paths that use the native sub-issue/dependency
   surface: the `--parent`, `--blocked-by`, `--add-blocked-by` flags and the `blockedBy`,
@@ -55,7 +55,7 @@ canonical with a project-root fallback (see "Adapter resolution"). Direction loc
 
 ### Degradation without `gh` (cloud / MCP-only sessions)
 
-Some execution environments have GitHub access but no `gh` binary: their GitHub surface is MCP
+Some execution environments have GitHub access but no `gh` binary, so their GitHub surface is MCP
 tools (model-plane, not shell-plane). Anthropic-hosted cloud sessions are not that case by
 default, since `gh` is in their
 [installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools), but their
@@ -67,9 +67,7 @@ dispatcher's presence gate exits `3` (the same first-run signal as a missing bin
 there is deliberately no silent fallback to another provider (the binding names the
 coordination surface; "Offline role activates only by manual binding switch" applies to
 degradation too). `capabilities` is the sole verb that still answers, since it reads the
-adapter manifest rather than the provider. Limitation, recorded 2026-08-17 (#2942):
-this repository's own spec board (#2933) had to be published through MCP tools with
-blocking edges as body text, because the publishing session had no `gh`.
+adapter manifest rather than the provider.
 
 **A too-old `gh` degrades differently from an absent one.** Where the binary is present but
 below 2.94, only the native-surface paths above are refused; the lease verbs, `get-item`,
@@ -77,7 +75,7 @@ and a `create-item` with no gated flags still run, so such a session can file a 
 item and hold a race-safe claim even though it cannot attach sub-issue or dependency
 edges or derive a frontier. Selection has to come from elsewhere (an operator-named item,
 or a list taken through another GitHub surface), but the claim itself is not degraded, and
-an item worked this way is NOT the unclaimed-coordination case the backfill ritual below
+an item worked this way is not the unclaimed-coordination case the backfill ritual below
 describes.
 
 Evaluated fallbacks, decided as follows:
@@ -95,7 +93,7 @@ Evaluated fallbacks, decided as follows:
   seam's value-add (leases, frontier derivation, normalization, conformance).
 
 **Supported path: the backfill ritual.** A `gh`-less session that must publish anyway
-(the #2933 case) publishes through whatever GitHub surface it has, and:
+publishes through whatever GitHub surface it has, and:
 
 1. records every blocking edge as a structured body line, `Blocked by: <qualified id>`
    ("ID grammar"; bare `#123` is never persisted), and parent linkage via the provider
@@ -105,7 +103,7 @@ Evaluated fallbacks, decided as follows:
 3. the next session with `gh ≥ 2.94` replays the recorded edges through the seam
    (`link-blocks` / `add-sub-item`) and strikes the note.
 
-Leases are NOT part of the ritual: a `gh`-less session must not simulate claims by
+Leases are not part of the ritual: a `gh`-less session must not simulate claims by
 body-editing. Claim/renew/reclaim stay seam-only, so an item worked this way is picked up
 as unclaimed coordination (acceptable for a publish, wrong for contended work).
 
@@ -118,9 +116,9 @@ the repository binds in the pointer region of `AGENTS.md` or `CLAUDE.md`, read w
 copy of `resolve-convention-home.sh`; `docs/conventions` when the repository binds none. Layering
 and location follow
 [ADR 0075](../../../../docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)
-fix 11, which supersedes ADR 0015: one team layer in the home, one gitignored personal override
-beside it, deliberately no user-global layer. The `tracker` mapping has the same keys as the
-legacy JSON file, so every adapter reads the same effective JSON.
+fix 11: one team layer in the home, one gitignored personal override
+beside it, deliberately no user-global layer. The seam turns the `tracker` mapping into one
+JSON object, so every adapter reads the same effective JSON.
 
 ```yaml
 tracker:
@@ -134,33 +132,22 @@ tracker:
 The seam reads the file with the plugin's copy of `yaml-subset.awk`, the repository's YAML
 subset parser. Every scalar reads as a string (the parser drops quotes, so a quoted id stays
 the id), and every reader takes a number or boolean as text. An empty flow sequence (`[]`)
-reads as an empty array, as the legacy JSON file writes it, so `done_category_keys: []` is
+reads as an empty array, as JSON writes it, so `done_category_keys: []` is
 present and judged like the JSON value (jira rejects an empty set) instead of taking the
 default, and `wont_do: []` keeps its key. One difference remains: a key with no value reads
 as absent, as though left out, never as a JSON `null`. A key under `tracker` that the
 schema does not declare, a document the parser rejects (named by file and line), or a rejected
 value (named by file, key and value; the personal override when it set the value) is exit `3`.
 
-- **Legacy fallback (migration).** While the migration runs, when `<home>/work-items.yaml` has
-  no `tracker` key (or the repository declined a home), the seam still reads the legacy
-  repo-root JSON binding (`WIT_LEGACY_BINDING` in `lib/binding.sh`) and prints a one-line
-  `notice:` on stderr naming it, which asks for it to move under `tracker:`. A repo
-  root where no home applies (it is `$HOME`, an ancestor of `$HOME`, or not inside a git work
-  tree: ADR 0075 fix 5) reads no `work-items.yaml` at all, not even under
-  `docs/conventions`; only the legacy JSON file binds it. The JSON file has the same keys as
-  the `tracker` mapping:
-
-  ```json
-  {
-    "schema_version": "1.0",
-    "provider": "github",
-    "config": { "lease_ttl_hours": 24 }
-  }
-  ```
-
-  A `work-items.yaml` that does not parse is still read as the binding and fails, never a
-  silent fall back to the JSON file. A broken pointer region is reported on stderr and the
-  seam falls back as if no home applied.
+- **No binding.** When `<home>/work-items.yaml` sets no `tracker` key, the repository
+  declined a home, or no home applies (the root is `$HOME`, an ancestor of `$HOME`, or not
+  inside a git work tree: ADR 0075 fix 5), nothing binds and every verb exits `3`. The message
+  (`wit_no_binding_reason` in `lib/binding.sh`) names `/work-items:setup apply` as the fix.
+  A repo-root `.work-item-tracker.json`, the retired binding file, no longer binds; when one
+  is present the message names it, and `apply` copies it under `tracker:`. A
+  `work-items.yaml` that does not parse is still read as the binding and fails. A broken
+  pointer region is reported on stderr, the seam then finds no binding, and the message names
+  `/work-items:setup check` instead; missing shared resolver copies name a plugin reinstall.
 - Discovery: the binding resolves from the **repo root**, meaning `${CLAUDE_PROJECT_DIR}` when
   set, else `git rev-parse --show-toplevel`. Whichever of the two resolves, that one value
   governs ALL of the seam's repo-relative resolution (binding read, consumer-local adapter
@@ -171,14 +158,15 @@ value (named by file, key and value; the personal override when it set the value
   can anchor at different roots for the same checkout. Today that is latent: this seam ships
   no hooks and the var is unset in a plain shell, so the toplevel branch is what runs. But a
   consumer that installs a SessionStart hook while working in worktrees makes it live. Resolve
-  the anchor ONCE per invocation and pass it down; never re-resolve it by a different branch
-  partway through. Discovery is deliberately NOT a CWD-to-filesystem-root climb: a stray
-  ancestor/home binding would silently capture every repo beneath it (#2941). Nested
+  the anchor once per invocation and pass it down; never re-resolve it by a different branch
+  partway through. Discovery is deliberately not a CWD-to-filesystem-root climb: a stray
+  ancestor/home binding would silently capture every repo beneath it. Nested
   per-subdirectory bindings are unsupported until requested. Env override
   `WORK_ITEM_TRACKER_BINDING=<path>` (tests, conformance).
 - **Personal override**: an optional gitignored file beside the team binding,
-  `<home>/work-items.local.yaml` (its `tracker` mapping) beside a YAML binding or
-  the legacy JSON override beside the legacy file (`wit_override_path` in `lib/binding.sh`),
+  `<home>/work-items.local.yaml` (its `tracker` mapping) beside a YAML binding, or
+  `.work-item-tracker.local.json` beside a JSON file the env override names
+  (`wit_override_path` in `lib/binding.sh`),
   merges **per-key over an allowlist, deny-by-default**. A personal override with no `tracker` key changes nothing. Overridable keys:
   `config.lease_ttl_hours`, `config.lease_ttl_minutes` (TTL travels inside each lease
   record, so a per-user value is coherent), the auth-identity keys of every credentialed
@@ -186,7 +174,8 @@ value (named by file, key and value; the personal override when it set the value
   `config.gitea.auth_env` (auth identity is per-account, and each of those adapters reads its
   credential from the merged view), and the self-describing `docs`
   pointer. Everything else is shared coordination state and team-layer-only: `provider`,
-  `config.role_labels`, `config.container_label`, `config.storage_dir`,
+  `config.role_labels`, `config.container_label`, the hold lists (`config.hold_labels`,
+  `config.hold_states`, `config.hold_state_labels`), `config.wayfind_label_prefix`, `config.storage_dir`,
   `config.jira.site`/`project_keys`, the JQL-shaping keys, and the won't-do classifiers
   `config.jira.resolutions` and `config.github.wont_do_labels`. A personal override value for any such key is a
   configuration error (exit `3`, naming the offending keys), never a merge, including a
@@ -204,27 +193,37 @@ value (named by file, key and value; the personal override when it set the value
 - Optional `docs` (either layer): a free-form self-describing pointer naming what the file
   is and where its contract lives, so the binding file explains itself to a teammate who
   finds it. `/work-items:setup` writes it by default; the seam never reads it.
-- Owner/repo are NEVER recorded in the binding. They are derived at runtime from the working
-  directory's git remote (`gh api repos/{owner}/{repo}`). Verbs that need a repo
-  context accept an explicit `--repo <owner>/<repo>` override (conformance, cross-repo
-  tooling).
+- Owner/repo are never recorded in the binding. The GitHub adapter derives them at runtime with
+  its copy of the shared `target-repo.sh` (canonical `lib/target-repo.sh`), the resolver
+  `/source-control:pull-request` uses: `GH_REPO` first; then, when the remotes name two or more
+  GitHub repositories, the one you can push to whose parent is the recorded gh default or another
+  remote's repository (so a fork checkout targets the fork, even after a stock `gh repo clone`
+  recorded `upstream` as gh's default); then the remote `gh repo set-default` recorded; then the
+  one GitHub repository the remotes name. Remotes naming two or more GitHub repositories, none a
+  pushable fork of another, with no default recorded exit `3` with the
+  `gh repo set-default <owner>/<repo>` fix, instead of letting gh pick one by remote name. Creating
+  an item, with or without `--repo`, also exits `3` when GitHub reports you cannot push to the
+  repository, so someone else's repository never receives your items (skipped inside GitHub
+  Actions, where a lane's token may file issues without push access). Each
+  resolution prints `target repository: <owner>/<repo>` on stderr. `/work-items:setup check`
+  reports the same cases before any write. Verbs that need a repo context accept an explicit
+  `--repo <owner>/<repo>` override (conformance, cross-repo tooling). Pointer:
+  [`gh repo set-default`](https://cli.github.com/manual/gh_repo_set-default); as of 2026-11-11
+  (gh 2.103.3); recheck when a gh release changes how commands pick the base repository.
 - No binding found → exit `3` and stderr points here; the seam runs no inline wizard. The
   `work-items` plugin's setup skill (`/work-items:setup`) seeds this file, provider + non-secret
   config, as the once-per-repo binding step.
 - All defaults are externalized to `config`. Nothing numeric is baked into scripts.
-  `config.lease_ttl_hours` (lease TTL, hours) is REQUIRED; a binding without it is
+  `config.lease_ttl_hours` (lease TTL, hours) is required; a binding without it is
   invalid (exit `3`). Optional `config.lease_ttl_minutes` (0–59 additive minutes;
-  default `0`) combines with `lease_ttl_hours` for sub-hour leases (#1034).
-- `config.storage_dir` is REQUIRED when `provider` is `local-markdown` (no baked default).
-- Format stays JSON: `jq` is the seam's hard prerequisite and the hot readers are
-  shell + Node; YAML would cost a parser in three ecosystems. The comment-ergonomics gap
-  is covered by the `docs` key rather than a format change.
+  default `0`) combines with `lease_ttl_hours` for sub-hour leases.
+- `config.storage_dir` is required when `provider` is `local-markdown` (no baked default).
 
 ## Verbs (core public surface)
 
 ```text
-work-item-tracker.sh create-item --title <t> [--body <b> | --body-file <path>] [--labels a,b] [--type <name>] [--parent <id>] [--blocked-by <id>[,<id>]] [--repo <o>/<r>]
-work-item-tracker.sh get-item <id>
+work-item-tracker.sh create-item --title <t> [--body <b> | --body-file <path>] [--labels a,b] [--type <name>] [--parent <id>] [--blocked-by <id>[,<id>]] [--native-status <name>] [--repo <o>/<r>]
+work-item-tracker.sh get-item <id> [--history]
 work-item-tracker.sh claim <id> [--ttl-hours <n>] [--ttl-minutes <n>] [--session-id <s>] [--holder <h>] [--lease-only] [--phase <kind>]
 work-item-tracker.sh renew-lease <id> --lease-comment-id <n>
 work-item-tracker.sh release <id> --lease-comment-id <n> [--holder <h>]
@@ -236,13 +235,29 @@ work-item-tracker.sh list-items [--state open|closed|all] [--repo <o>/<r>] [--la
 work-item-tracker.sh list-frontier [--autonomous] [--parent <container-id>] [--repo <o>/<r>] [--label <name>]
 work-item-tracker.sh label-provenance <id> --label <name> [--label <name> ...]
 work-item-tracker.sh set-fields <id> --field <field-id>=<option-id> [--field <field-id>=<option-id> ...]
+work-item-tracker.sh set-native-status <id> --status <name>
 work-item-tracker.sh get-field-options --field <name-or-id> [--repo <o>/<r>]
 work-item-tracker.sh get-statuses --field <name> <id>...
 work-item-tracker.sh status-storage [--repo <o>/<r>]
 work-item-tracker.sh change-link (<id> | --branch-ref <ref> | --branch <name>) [--repo <o>/<r>]
 work-item-tracker.sh add-recurrence <id> --source-link <url> --note <text>
+work-item-tracker.sh put-artifact <id> (--body-file <path> | --body <text> | --url <url>) [--name <name>] [--type generic|plan|embedded_html] [--artifact <number>]
+work-item-tracker.sh list-artifacts <id> [--type generic|plan|link|embedded_html] [--limit <n>]
+work-item-tracker.sh get-artifact <id> (--artifact <number> | --name <name>) [--version <n>] [--versions]
+work-item-tracker.sh link-relates <id> --related-to <id>
+work-item-tracker.sh unlink-relates <id> --related-to <id>
+work-item-tracker.sh list-relates <id>
+work-item-tracker.sh wayfind-labels
 work-item-tracker.sh capabilities
 ```
+
+`wayfind-labels` is a core-side read of the binding, the one place `/planning:wayfind` learns its
+labels: it prints `{schema_version, prefix, prefix_source, human_gated, human_gated_source}`, the
+`config.wayfind_label_prefix` and `config.role_labels.human-gated` values the seam resolves, each
+source `binding` or `default`. It resolves the convention home first (`wit_convention_home`) and
+fails closed: a broken pointer, a declined home, a root no home applies to, or missing shared
+copies exits `3` with nothing on stdout, as does an invalid binding or a
+`WORK_ITEM_TRACKER_BINDING` naming a missing file. A home with no binding prints both defaults.
 
 `add-recurrence` records that a signal was seen again on an item, keyed by the signal's source
 link, so a lane that sees one signal twice records it once. `--source-link` is an `http` or
@@ -258,10 +273,57 @@ anyone can comment on a public repository. local-markdown appends the marker lin
 file. The check and the write are two calls with no compare-and-set, so two concurrent calls
 with one link can both write. An adapter that declares no `add-recurrence` key exits `6`.
 
+`put-artifact`, `list-artifacts`, and `get-artifact` store, enumerate, and retrieve structured
+item artifacts (Markdown documents, plans, HTML reports, and links). `put-artifact` upserts by
+exact `--name` (defaulting to the basename of `--body-file`) or updates an explicit `--artifact
+<number>` in place so revision history stays non-destructive; trying to change an existing
+artifact's type exits `7`. `get-artifact` reads the current body by `--artifact` or `--name`,
+includes revision metadata with `--versions`, and fetches an earlier revision with `--version <n>`.
+Only the GitHub adapter implements these verbs today, wrapping `gh issue artifact`. When the local
+`gh` binary lacks `issue artifact`, or the repository returns HTTP `403` (non-rate-limit) or `404`
+on an existing item, the verb exits `6` and emits `{schema_version, id, available: false, reason,
+fallback: "comment"}` so callers fall back to an issue comment without failing on
+un-converged hosts. Missing items or artifacts still exit `5`, auth errors exit `4`, and rate
+limits exit `8` (or `4` on a rate-limited `403`).
+
+`link-relates`, `unlink-relates`, and `list-relates` manage symmetric non-blocking "Relates to"
+edges between two items (distinct from blocking dependencies in `link-blocks`). Relating an item
+to itself exits `2`. Only the GitHub adapter implements them today (`addRelatesTo` /
+`removeRelatesTo` GraphQL mutations and paginated REST `GET .../relates_to`). When the feature is
+unavailable in the session or repository (GraphQL-refusing cloud session on writes, missing
+mutation, HTTP `403` non-rate-limit, or `404` on an existing item), the verb exits `6` and emits
+`{schema_version, id, available: false, reason, fallback: "refs-comment"}` so callers fall back
+to a `Refs` mention. An adapter that declares any of these six verbs `false` (or omits
+them) exits `6` at the dispatcher.
+
+`get-item <id> --history` adds `state_history` to the item object: when the item was closed and
+reopened. It costs one more provider read, so only a caller that asks pays it; `list-items`,
+`list-sub-items` and `list-frontier` never read it. The flag is core-gated like `--label`: core
+hands `--history` to an adapter only when its manifest declares `features.state_history: true`, and
+that adapter emits `{available: true, events: [{state, at, actor}], reopen_count, reason: null}`,
+`events` oldest first, each `state` `closed` or `reopened`, `at` a UTC timestamp, `actor` a login or
+`null`, `reopen_count` the number of `reopened` events. For any other adapter, core runs the plain
+`get-item` and adds `{available: false, events: null, reopen_count: null, reason: "state history not
+available for provider '<provider>'"}`, so a caller tells "cannot know" apart from `events: []`,
+which means the item was never closed. A failed history read exits with the mapped code and prints
+no item, never an empty history. GitHub reads the issue timeline's `closed` and `reopened` events
+over REST (`GET /repos/{owner}/{repo}/issues/{number}/timeline`, paginated), so the read also works
+in a session whose proxy refuses GraphQL (pointer:
+[issue event types](https://docs.github.com/en/rest/using-the-rest-api/issue-event-types)).
+local-markdown and the jira, gitea and linear seeds
+declare no state history.
+
 `create-item --body-file <path>` is core-side: the dispatcher reads the file and hands the adapter
 `--body <content>`, so adapters implement only `--body`. It lets a caller pass a body with no
-command substitution, a shape a worktree-isolated session refuses (#6929). `--body` together with
+command substitution, a shape a worktree-isolated session refuses. `--body` together with
 `--body-file`, or a path that is not a readable, non-empty file, exits `2`.
+
+On GitHub, when the owner has a `Work status` issue field, `create-item` writes a `--labels` entry
+that names one of its options (bare, or as `status: <option>`) to that field instead of as a label:
+a hold state first, else the first such entry. Every other label is applied as given. It reads the
+field only when an entry is a known status name (a hold state, `agent-ready`, `needs-triage`,
+`confirmed`, `ready`, `deferred`, or any `status: <name>`); a failed read other than a 404 then
+creates nothing and exits with the mapped error code (`4` on a 401 or 403).
 
 `create-item --parent <id>` creates nothing when the parent already has a child with the same
 title (exact after trimming leading and trailing whitespace from both) that is open, or
@@ -281,14 +343,14 @@ child with neither counts as closed earlier. The gitea seed refuses `--parent`.
 admission. For every `--label`, the adapter takes the most recent application of that label
 (GitHub: the latest `labeled` event on the issue timeline by `created_at`), reads the actor's
 repository permission, and marks the label `trusted` only when that permission is `admin` or
-`write` (GitHub maps maintain to `write` and triage to `read`; pointer:
-[Get repository permissions for a user](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user),
-as of 2026-10-04, recheck trigger: the endpoint's role mapping changes). Each row carries the
+`write` (GitHub: the response's `permission` field, never `role_name`, because the trust rule
+compares against a fixed set of roles and `role_name` can name a custom role; how each role
+reads in that field is at the pointer:
+[Get repository permissions for a user](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)). Each row carries the
 application's time as `at`. The adapter also reads when the item's body was last edited (GitHub:
 GraphQL `lastEditedAt`, since REST carries no edit time: the
 [issue event types](https://docs.github.com/en/rest/using-the-rest-api/issue-event-types) list no
-body-edit event, and `renamed` covers only the title, as of 2026-10-31, recheck trigger: that list
-adds a body-edit event) and reports it as `body_edit`;
+body-edit event, and `renamed` covers only the title, as of 2026-10-31) and reports it as `body_edit`;
 `after_admission` is `true` when that edit is later than the latest `at` of the named labels,
 because a body rewritten after the labeler read it is not the body the labeler admitted.
 `admitted` is `true` only when every named label is trusted and `after_admission` is `false`; a
@@ -310,9 +372,29 @@ for organization issue fields: it reads the options from `GET /orgs/{org}/issue-
 needs `read:org` on an OAuth or classic token, and writes names, since the REST write takes the
 option's name (pointer:
 [issue field values](https://docs.github.com/en/rest/issues/issue-field-values) and
-[organization issue fields](https://docs.github.com/en/rest/orgs/issue-fields), as of
+[organization issue fields](https://docs.github.com/en/rest/orgs/issue-fields); as of
 2026-10-18, recheck trigger: the write starts taking option ids, or the listing's permission
 changes). An adapter that declares no `set-fields` key exits `6`.
+
+`set-native-status` updates an item's provider-native lifecycle status (distinct from the `Work status`
+organization issue field used for trusted admission and holds). `--status` takes a non-empty status
+name string (never a numeric id; purely numeric values exit `2`). On GitHub, it sends REST
+`PATCH /repos/{owner}/{repo}/issues/{number}` with `status=<name>`, which runs in both standard and
+cloud sessions, and emits `{schema_version, id, status, available: true, updated: true}`. When the
+repository is not enrolled or rejects the write (HTTP `422`, HTTP `403` non-rate-limit, HTTP `404`
+on an existing item, or an HTTP `200` response that returns no `status` object), it exits `6` with
+`{schema_version, id, status: null, available: false, updated: false, reason, fallback: "none"}` so
+callers degrade cleanly without failing the primary transition. Missing items still exit `5`, auth
+failures exit `4`, and rate limits exit `8` (or `4` on a rate-limited `403`). An adapter that
+declares `set-native-status: false` (or omits it) exits `6` at the dispatcher.
+
+Dual-write transitions in the GitHub adapter keep `Work status` and trusted-actor verification
+untouched while updating native lifecycle status best-effort (never failing the primary verb):
+`create-item` applies `--native-status <name>` when given, applies `Todo` when labels include the
+resolved autonomous-eligible or session-owned role label or `status: ready`, and otherwise keeps
+GitHub's default `Backlog`; `claim` writes `In progress` after winning an implementation claim
+(skipped for `--phase triage` and `--phase discovery`); closing flows call `set-native-status` with
+`Done`, `Not planned`, or `Duplicate` after close and ignore exit `6`.
 
 `get-field-options` is the read-only counterpart of `set-fields`: it lists the options of one
 single-select issue field, so a caller such as planning's Work size can use a tracker's own size
@@ -326,18 +408,18 @@ validates against (same `read:org` need). An adapter that declares no `get-field
 `6`, which a caller reads as "unsupported", not as a failure. Label groups are not read by this verb.
 
 `get-statuses` reads, for each `<id>`, the item's value of one single-select issue field, by its
-exact name: the autonomous frontier asks for `Work status`. It prints `{schema_version,
+exact name: the autonomous frontier asks for `Work status`, `/work-items:work` for `Priority`. It prints `{schema_version,
 statuses: {"<id>": "<option name>" | null}}`, null for an item whose field is unset. Only the
 GitHub adapter implements it, from GraphQL `Issue.issueFieldValues`, one query per repository per
 100 items, so a session whose proxy refuses GraphQL exits `3`. When the binding sets
-`config.github.status_trust`, the GitHub adapter answers only values a trusted account set: the
+`config.github.status_trust` and the field is `Work status`, the GitHub adapter answers only values a trusted account set: the
 state the newest counted field event left, or null when that event removed the value, so an
 uncounted change neither sets nor clears a counted state. A missing or invalid trust
 configuration exits `3`; a read whose window may hide the counted event, or a counted state the
 model does not map, exits `1` (adapter README "Work status trust"). Without that key the read is
 plain. An adapter that declares no `get-statuses` key exits `6`.
 
-`status-storage` is a CORE-side derivation that reports where the tracker stores an item's
+`status-storage` is a core-side derivation that reports where the tracker stores an item's
 status: in the `Work status` single-select issue field, or in labels. No adapter implements it,
 so it needs no manifest key. It prints `{schema_version, storage, field, reason}`, where
 `storage` is `field` or `labels`, `field` is `"Work status"` when `storage` is `field` and
@@ -356,7 +438,7 @@ its stderr, since a provider that did not answer has not said status lives in la
 --ttl-minutes 30` is a 24.5-hour lease. For a sub-hour lease pass `--ttl-hours 0 --ttl-minutes <n>`.
 
 `list-sub-items` enumerates a container's **direct** children as full normalized item objects
-(same envelope as `list-items`), each carrying the container as its `parent_id`. It is a RAW
+(same envelope as `list-items`), each carrying the container as its `parent_id`. It is a raw
 enumeration: closed children and nested-container children are kept (the closed-children
 invariant check and sub-map traversal both need them); frontier filtering is the separate
 core-side step below. The container is addressed by its qualified id, which carries the repo, so
@@ -374,21 +456,26 @@ a label the repository lacks). Filtering never clears `truncated`: an unfiltered
 ceiling stays truncated after the filter, because a labeled item may sit past the ceiling. With
 `--parent`, the label is filtered core-side only.
 
-`list-frontier` is a CORE-side derivation (no provider has a native counterpart): it calls
+`list-frontier` is a core-side derivation (no provider has a native counterpart): it calls
 the adapter's `list-items` and filters `state == open` AND `blocked_by_count == 0` (so a
 blocker closed as won't-do keeps its dependent off the frontier) AND no
-assignee AND not a container (a `work-map` item is never its own frontier item, see
-"Containers and state") AND no label starting `wayfind:` (a wayfind map item belongs to
+assignee AND not a container (a container item is never its own frontier item, see
+"Containers and state") AND no label starting with the wayfind prefix (`config.wayfind_label_prefix`,
+default `wayfind:`; a wayfind map item belongs to
 `/planning:wayfind`, never to `/work-items:work`). With `--autonomous`, items labeled
-`needs-human` are additionally excluded, as are items carrying the **human-floor class**
-label `provenance: untrusted` (C5; its legacy name is in [`work-class-labels.md`](../../reference/work-class-labels.md)) or the
-`provenance: signal` label, which are human-gated regardless of any other signal, and items labeled `status: needs-decision`,
-`status: needs-info` or `needs-spec`, which wait on a person. When `status-storage` reports
+`needs-human` are additionally excluded, as are items carrying the `session-owned` role label
+(`config.role_labels["session-owned"]`, default `session-owned`), which a local session works itself,
+and items carrying the **human-floor class**
+label `provenance: untrusted` (C5) or the
+`provenance: signal` label, which are human-gated regardless of any other signal, and items carrying a hold label
+(`config.hold_labels`, default the `owner-decision` role label, `needs-reporter-info` and `needs-spec`),
+which wait on a person. When `status-storage` reports
 `field` and the adapter declares `get-statuses`, core reads the `Work status` of each open,
 unblocked, unassigned item and puts it on the item as `status`. The field can only add a hold:
-an item whose `status` is `needs-human`, `needs-owner-decision`, `needs-reporter-info` or
-`needs-spec`, and that carries none of those states' labels (`needs-human`,
-`status: needs-decision`, `needs-owner-decision`, `status: needs-info`, `needs-spec`), is held
+an item whose `status` is a hold state (`config.hold_states`, default `needs-human`,
+`needs-owner-decision`, `needs-reporter-info` and `needs-spec`), and that carries none of those
+states' labels (the `human-gated` role label plus `config.hold_state_labels`, default `needs-human`,
+the `owner-decision` role label, `needs-reporter-info` and `needs-spec`), is held
 too, and the labels decide everything else, since labels are written first
 and reach the field afterwards. Core checks no setter; it takes each value `get-statuses` answers,
 which counts only trusted setters when the binding configures that (`get-statuses` above). A `get-statuses` read that fails, or a `status-storage`
@@ -413,7 +500,7 @@ frontier. Passing both is a usage error (exit `2`), not a silent drop.
 
 Adapters live at `adapters/<provider>/` as verb-per-script (`<verb>.sh`) plus a
 `capabilities.json` manifest. Adapter verb set = core public set **minus the core-derived
-`list-frontier` and `status-storage`** (`list-items` and `list-sub-items` are both core and
+`list-frontier`, `status-storage` and `wayfind-labels`** (`list-items` and `list-sub-items` are both core and
 adapter verbs: each has a native counterpart, unlike the core-derived `list-frontier`):
 
 ```text
@@ -421,10 +508,11 @@ adapters/<provider>/list-items.sh [--state open|closed|all] [--repo <o>/<r>] [--
 adapters/<provider>/list-sub-items.sh <parent-id> [--state open|closed|all]
 ```
 
-- `list-items` returns RAW candidates (state, assignees, labels, blocker counts) and
+- `list-items` returns raw candidates (state, assignees, labels, blocker counts) and
   MUST have explicit pagination semantics: fetch up to the `limits.list_items_max`
-  declared in its `capabilities.json` (never a client default, since `gh` truncates at 30
-  silently). Exceeding the ceiling is a documented truncation, not an error, and the
+  declared in its `capabilities.json` (never a client default: `gh` truncates silently at its
+  default cap, read at [gh issue list § Options](https://cli.github.com/manual/gh_issue_list#options)).
+  Exceeding the ceiling is a documented truncation, not an error, and the
   envelope reports it: `truncated: true` when items past the ceiling exist and were not
   returned, `false` when the listing is complete. A listing that holds exactly
   `list_items_max` items is complete; an adapter that cannot tell the two apart (it
@@ -442,7 +530,7 @@ adapters/<provider>/list-sub-items.sh <parent-id> [--state open|closed|all]
   returns at most 1000 results, so a labeled listing that reaches 1000 reports `truncated: true`), gitea (the `labels` query parameter), jira
   (a `labels = "<name>"` JQL clause), linear (a `labels.some.name.eq` issue filter), and
   local-markdown (filtered in its walk before the ceiling check).
-- `list-sub-items` returns the RAW children of `<parent-id>` in the same `{items:[…]}`
+- `list-sub-items` returns the raw children of `<parent-id>` in the same `{items:[…]}`
   envelope, each item's `parent_id` set to the container. Where a provider's list surface
   omits parent linkage (GitHub's does, see "JSON output contract"), the adapter resolves
   children through the provider's native sub-item link (GitHub's `subIssues`) and intersects
@@ -494,7 +582,7 @@ which is read-only and replaced on plugin update. No seam state is written there
 generated adapter sits in the consuming repo while the engine dispatching it lives in the plugin, so
 that adapter's own `../../lib` points at a seam copy the consumer never vendored; sourcing
 `${WIT_SEAM_LIB_DIR}` instead resolves the libs of the engine actually dispatching it, the same
-engine its manifest handshook against a step earlier. A consumer-local adapter therefore does NOT
+engine its manifest handshook against a step earlier. A consumer-local adapter therefore does not
 require vendoring the seam. Bundled adapters resolve relatively and ignore it; an adapter run
 directly (outside the dispatcher) falls back to its own relative path. Seeds source it too, since a
 copied seed is a consumer-local adapter.
@@ -523,11 +611,17 @@ Normalized item object:
   "parent_id": null,
   "url": "https://…",
   "created_at": "2026-03-01T10:00:00Z",
-  "milestone": null
+  "milestone": null,
+  "native_status": null
 }
 ```
 
 - `state` is normalized lowercase: `open` | `closed`.
+- `native_status` is the provider's native lifecycle status name (on GitHub, e.g. `Backlog`,
+  `Todo`, `In progress`, `In review`, `Done`, `Not planned`, `Duplicate`), or `null` when unset
+  (such as pre-preview open issues) or unsupported. It stays separate from the `status` field that
+  `list-frontier --autonomous` attaches from `Work status`. Additive field: an adapter written
+  before it emits none, which a reader treats as `null`.
 - `created_at` is when the provider created the item, in UTC to the second
   (`YYYY-MM-DDTHH:MM:SSZ`), so values from one adapter sort as text; `null` when the
   provider gives none or one the adapter cannot parse. Every bundled adapter and seed reads the
@@ -539,7 +633,7 @@ Normalized item object:
   none. The GitHub adapter reads it; local-markdown and the gitea, jira and linear seeds always
   emit `null`. Additive field: an adapter written before it emits none, which a reader treats
   as `null`.
-- `type` is the native issue-type NAME (the type axis, org-defined `Task`/`Bug`/
+- `type` is the native issue-type name (the type axis, org-defined `Task`/`Bug`/
   `Feature`), or `null` when the item has none. On GitHub it is the native Issue Type
   (`create-item --type` sets it; requires push access, silently dropped otherwise);
   the `local-markdown` adapter has no native-type registry, so `--type` is stored and
@@ -595,8 +689,8 @@ Per-verb result objects:
 | Verb | Result fields (beyond `schema_version`) |
 |---|---|
 | `create-item` | normalized item object |
-| `get-item` | normalized item object |
-| `claim` | `id, holder, acquired_at, renewed_at, ttl_hours, lease_comment_id, session_id` |
+| `get-item` | normalized item object; with `--history`, plus `state_history: {available, events, reopen_count, reason}` ("Verbs") |
+| `claim` | `id, holder, acquired_at, renewed_at, ttl_hours, lease_comment_id, session_id, native_status` (`native_status` is `"In progress"` when confirmed, else `null`) |
 | `renew-lease` | same as `claim` (with bumped `renewed_at`) |
 | `release` | `id, lease_comment_id, released` (bool), `reason` |
 | `reclaim` | `id, reclaimed` (bool), `reason` |
@@ -605,14 +699,22 @@ Per-verb result objects:
 | `list-sub-items` | `{items:[…]}` envelope of normalized item objects (each `parent_id` = the container) |
 | `label-provenance` | `id, admitted` (bool), `labels: [{label, actor, at, permission, role, trusted, reason}]`, `body_edit: {edited_at, after_admission, reason}` (`null` where not read) |
 | `get-statuses` | `statuses` (item id → option name or `null`) |
+| `set-native-status` | `id, status` (name or `null`), `available` (bool), `updated` (bool; plus `reason, fallback` on exit `6`) |
 | `status-storage` | `storage` (`field` or `labels`), `field` (`"Work status"` or `null`), `reason` |
 | `add-recurrence` | `id, source_link, recorded` (bool, `false` when the link was already recorded), `reason` |
+| `put-artifact` | `id, available` (bool), `action` (`"created"` \| `"updated"` \| `null`), `artifact: {number, name, type, url}` (or `null` with `reason, fallback` on exit `6`) |
+| `list-artifacts` | `id, available` (bool), `artifacts: [{id, number, name, type, url, created_at, updated_at}]` (plus `reason, fallback` on exit `6`) |
+| `get-artifact` | `id, available` (bool), `artifact: {id, number, name, type, url, version, body, created_at, updated_at[, versions]}` (or `null` with `reason, fallback` on exit `6`) |
+| `link-relates` | `id, related_to, available` (bool), `linked: true, symmetric: true` (or `linked: false, reason, fallback` on exit `6`) |
+| `unlink-relates` | `id, related_to, available` (bool), `linked: false, unlinked: true, symmetric: true` (or `reason, fallback` on exit `6`) |
+| `list-relates` | `id, available` (bool), `items: [{id, title, state, url}]` (plus `reason, fallback` on exit `6`) |
+| `wayfind-labels` | `prefix, prefix_source, human_gated, human_gated_source` (each source `binding` or `default`) |
 | `capabilities` | manifest object (see below) |
 
 ## ID grammar
 
 `<provider>:<owner>/<repo>#<number>`, e.g. `github:acme/webapp#1335`.
-Fully qualified, opaque to core, parsed only by the adapter. Bare `#123` is NEVER
+Fully qualified, opaque to core, parsed only by the adapter. Bare `#123` is never
 persisted in any durable artifact.
 
 ## Exit codes
@@ -632,9 +734,8 @@ persisted in any durable artifact.
 This table covers only codes the **script itself** returns. A harness-level denial of the Bash
 tool call that would have invoked the script (e.g. an auto-mode risk classifier refusing the
 invocation before the process starts) produces no exit code at all: the script never runs.
-Callers that branch on exit code (Step 0's reclaim loop is the current example, see
-`skills/work/SKILL.md` "Step 0") MUST treat that case separately from any code in this table, not
-coerce it into one. See work-loop finding #1381.
+Callers that branch on exit code (such as the reclaim loop in `skills/work/SKILL.md` "Step 0")
+MUST treat that case separately from any code in this table, not coerce it into one.
 
 ## Lease protocol
 
@@ -645,12 +746,17 @@ issue comment with a machine marker. The GitHub adapter's `claim` has two modes:
   (steps 1 to 5 below). Local sessions use this mode.
 - **Lease-only (`--lease-only`):** the claim posts the lease comment and assigns no one. It skips
   steps 1 and 2, and on a lost arbitration it supersedes its own comment and touches no assignee.
-  A failure after the comment is posted and before the emit also supersedes it.
+  In either mode, a failure after the comment is posted and before the emit also supersedes it
+  (and, in default mode, rolls back the assignment by the step 4 rule).
   `--holder <h>` names the holder instead of the authenticated login, for a caller whose token
   cannot read `GET /user` (a GitHub App installation token, which a CI job holds). The issue lane
   claims this way, holding `vars.AUTOMATION_LANES_APP_SENDER_ID`, before its model starts.
-  The lane releases its lease when its report job ends; a lane run cancelled by hand before that,
-  or a release that fails, leaves the lease to its TTL, which is accepted behavior.
+  The lane claims with `--session-id run-<run id>` and releases its lease when its report job
+  ends. With `GITHUB_SERVER_URL` set, such a lease comment adds a readable Markdown link to that
+  run below the marker; readers take the lease from the marker alone, and an in-place edit
+  (renew, supersede) rewrites the marker without it. A lane run that ends before that (cancelled, timed out, or failed on a rate limit), or a
+  release that fails, leaves its lease live, and the next claim treats it as released once the run
+  has completed (claim step 4).
 
 Arbitration is the same in both modes (step 4), so a local claim made while a lane lease is live
 backs off, and a lane run that finds a live local lease backs off without starting its model.
@@ -660,7 +766,8 @@ backs off, and a lane run that finds a live local lease backs off without starti
 ```
 
 - Created at claim; **edited in place** at renew (`renewed_at` bump); superseded at
-  reclaim, back-off, or release by adding `"superseded_at":"<ISO>"` to the JSON.
+  reclaim, back-off, release, or a claim that finds its run completed (claim step 4) by adding
+  `"superseded_at":"<ISO>"` to the JSON.
 - A lease is **live** when it has no `superseded_at` and `renewed_at + ttl_hours×3600 +
   (ttl_minutes×60)` is in the future. `ttl_hours` defaults from binding
   `config.lease_ttl_hours`; `ttl_minutes` defaults to `0` and may be set per claim via
@@ -674,8 +781,32 @@ backs off, and a lane run that finds a live local lease backs off without starti
   (non-superseded) lease but already **expired**, meaning `renewed_at + ttl_hours` elapsed with
   no back-off yet, is refused (exit `7`), never revived: a delayed holder must not undo a
   TTL-based handoff. Recovery from an expired lease is a fresh claim/reclaim, not a renew.
-- `session_id` is diagnostic metadata only, optional and collision-prone; a
-  missing/duplicate `session_id` still counts as a competing lease.
+  The GitHub adapter's `renew-lease` also refuses (exit `7`) a live lease that an earlier live
+  lease outranks under claim step 4; a newer live lease does not stop it, since that is a
+  claimant that has not backed off yet, except within 300 s (the skew a lease reader tolerates)
+  of the lease's expiry. There the newer claimant may already have found the lease expired and
+  started, so the lease must also be the newest non-superseded one, else exit `7`. The Linear
+  adapter's `renew-lease` applies the outranked refusal only. When the GitHub adapter's clock
+  read after the PATCH is at or past the old expiry, the PATCH may have revived an expired lease,
+  so it supersedes its own lease, runs claim step 4's hand-back for the lease's holder, and exits
+  `7`, whatever the leases show. When that clock read is within the margin before the old
+  expiry, it re-reads the leases (one retry on a failed read); a newer live lease there makes it supersede its own
+  lease, run claim step 4's hand-back for the lease's holder on a fresh list (a superseded lease
+  is beyond reclaim), and exit `7`, and a list it still cannot read keeps the renewed lease (exit
+  `0`, with a warning). A clock read earlier than the margin adds no read. A PATCH that fails
+  may still have landed (a timeout), so when the clock read after it is at or past the old
+  expiry, or within the margin before it, the renew backs off the same way whatever the leases
+  show; earlier than the margin it exits with the PATCH's error. Each back-off tries its
+  supersede twice and runs the hand-back only after one succeeded: a lease it could not
+  supersede may still be live, so the holder stays assigned, and the renew exits `7` either
+  way. On exit `7` the session no longer holds the item, so it stops writing to it, and to
+  continue it claims again, which backs off if another session holds it. That check has no
+  compare-and-swap either: it covers a claimant that posted before the re-list, while a renew
+  stalled between the re-list and its return stays open, and GitHub's read-after-write
+  consistency for comments is assumed.
+- `session_id` is optional and collision-prone; a missing/duplicate `session_id` still counts as a
+  competing lease. The one shape the GitHub adapter's claim step 4 reads is `run-<id>`, a workflow run of the
+  item's repository; any other value is diagnostic only.
 - `phase` names the work the lease is for: `triage`, `discovery` or `implementation`. The github
   and local-markdown `claim` write it from `--phase <kind>` and refuse any other value (exit 2)
   before any write. A lease with no `phase` field is an implementation claim. `renew-lease`, and
@@ -692,13 +823,40 @@ Claim sequence (race-safe, same-identity aware):
 
 1. Assign the authenticated user (`--add-assignee "@me"`, always the session identity,
    never the bot).
-2. Re-read assignees. Any OTHER login present → back off: unassign self, exit `7`.
+2. Re-read assignees. Self missing → assign once more and re-read (a same-login release may
+   have removed it), still missing → exit `4`. Any other login present → back off: exit `7`,
+   removing self by the step 4 rule.
 3. Post the lease comment; capture its comment ID (comment identity, not `session_id`,
    discriminates same-login sessions).
-4. Re-read all lease comments. If an EARLIER live lease exists that is not our own
-   comment, the foreign lease wins → supersede own comment, exit `7`. (Assignee is left
-   in place on a same-login race: it belongs to the winner.)
+4. Re-read all lease comments. If an earlier live lease exists that is not our own
+   comment, the foreign lease wins → supersede own comment, exit `7`. On that loss, on the
+   step 2 back-off, and on any failure from step 1 until the emit, the GitHub adapter runs the
+   **hand-back** after superseding its own lease. Each of its lease lists retries once before it
+   counts as failed, and each attempt counts a lease live when it is live at a clock read taken
+   just before the list or at one taken after it: a renew only moves an expiry later, so a
+   renewing holder never looks expired at the earlier read, a holder whose clock runs up to the
+   skew bound ahead and renews during the list is inside that bound at the later read, and a
+   lease that expires during the list still counts as live, so its login stays for reclaim. It lists the leases (a failed list counts as empty) and stops if one shows a
+   live lease of the login other than its own; else it reads the assignees and stops only if that
+   read succeeds without the login; else it removes the login, re-lists the leases (stopping on a
+   failed list), and assigns the login again if a live lease of it other than its own has
+   appeared. After such a re-add it lists the leases once more and removes the login again if
+   that list shows no such lease, so a re-add never outlives the lease that earned it (a failed
+   list keeps the re-add). Release and renew hand back the same way after their
+   own supersede; the hand-back always lists the leases itself, after the caller's own lease is
+   dead. Known limit: with no compare-and-swap, three sessions of one login can leave a holder
+   unassigned. A hand-back's last removal, after a re-add, can land after a third session claims
+   and wins, so that winner holds a live lease with nobody assigned. The lease still excludes
+   every other worker: `list-frontier` offers the item, and each later claimant posts a lease,
+   loses and backs off until that lease ends. On a win,
+   re-read assignees and assign self again if a same-login release removed it after step 2.
    The back-off message prints the winner's holder with control characters removed.
+   GitHub adapter: an earlier live lease whose `session_id` is `run-<id>` costs one
+   `GET /repos/{owner}/{repo}/actions/runs/{id}` read (the token needs `actions: read`). A run
+   whose `status` is `completed`, whatever its conclusion, holds nothing, so its lease is
+   superseded in place (best-effort, the same `superseded_at` edit as a back-off) and arbitration
+   moves to the next live lease. A run in any other status, or a read that fails, keeps the lease
+   winning. A lease with any other `session_id` costs no read.
 5. Emit the claim object.
 
 Release (early end of the caller's own lease): `release` supersedes a lease before its TTL
@@ -706,15 +864,25 @@ elapses, so a session that has finished with an item hands it back at once inste
 every later claim, same-login ones included (claim step 4), until expiry. It acts only on a lease
 that is all of: on the addressed item, held by the authenticated login (or the `--holder` value,
 which, like `claim`'s, replaces the `gh api user` lookup and is asserted by the caller; the comment
-edit still needs the token's write access), and the item's active
-(newest non-superseded) lease. Anything else is refused with exit `7` and nothing is written: a
-cross-item handle, another login's lease, or a stale handle under a newer claim. The login check
+edit still needs the token's write access), and, for a live lease, not outranked by an earlier
+live lease under claim step 4 (the completed-run rule included); a newer live lease is a claimant
+that has not backed off yet and does not stop the release. Anything else is refused with exit `7`:
+a cross-item handle, another login's lease, a live handle an earlier live lease outranks, or an
+expired handle under a newer non-superseded lease. The first two write nothing. An outranked live
+handle backs off as `renew-lease`'s back-off does: it tries the supersede twice and runs the
+hand-back below only after one succeeded, since a lease it could not supersede may still be live,
+so the holder stays assigned and the message says so. An expired handle under a newer lease runs
+the hand-back alone, since its lease no longer holds the item. The login check
 exists because lease handles are public (a GitHub comment id), and within one login the handle
 tells sessions apart, as for `renew-lease`. An already-superseded or expired lease is an
-idempotent no-op (`released: false`, exit `0`), because it already blocks nobody. A live lease is
-superseded in place (`released: true`). Release never touches assignees: the caller clears its
-own assignee through the adapter's assignee edit, and `/work-items:attend-queue` flips the role
-label, clears `@me`, then releases. The write carries the same TOCTOU caveat as reclaim's
+idempotent no-op (`released: false`, exit `0`), because it already blocks nobody; an
+already-superseded lease takes this exit whoever holds it, and for another login's lease release
+writes nothing. A live lease is superseded in place (`released: true`). On every exit `0` for a
+lease the caller holds, release then runs claim step 4's hand-back for the holder, on a lease list
+it reads after its own lease is dead (superseded by its PATCH, already superseded, or expired).
+That removal includes an assignment of the same login a
+person made by hand. Callers rely on it and clear no assignee
+themselves; `/work-items:attend-queue` flips the role label, then releases. The write carries the same TOCTOU caveat as reclaim's
 revalidation: GitHub's comment PATCH has no If-Match/CAS, so a concurrent writer can still
 interleave. The verb is capability-gated (`verbs.release`); an adapter that declares it `false`,
 or a manifest that predates it and has no key, exits `6`, and the caller falls back to waiting out
@@ -722,8 +890,8 @@ the TTL.
 
 Reclaim (idempotent, run at session start, no scheduled sweep): when the latest lease is
 expired, check activity (non-lease comments since `renewed_at`; open cross-referenced
-PRs via the issue timeline). Activity → renew the lease in place, `reclaimed: false`.
-No activity → unassign **only the expired lease's `holder`** (a co-assignee added by a
+PRs via the issue timeline). With activity, renew the lease in place, `reclaimed: false`.
+With no activity, unassign **only the expired lease's `holder`** (a co-assignee added by a
 human or a concurrent claimer is left in place, because removing it would strip a live claim and
 leave the frontier treating the item as unassigned), supersede the lease, append an
 explanatory comment, `reclaimed: true`. Ownership is **revalidated immediately before the
@@ -746,28 +914,34 @@ claim's `lease_comment_id`) rather than relying on push activity (`/work-items:w
 - **Comment-id monotonicity.** Same-login race arbitration treats an earlier numeric lease
   handle as the winner. GitHub lists issue comments by ascending ID by default; adapters
   MUST emit ordered unique numeric `lease_comment_id` handles.
+- **Ambiguous lease post.** A lease comment POST that GitHub applies but reports as failed (a
+  timeout) returns no comment id, so the claim cannot supersede it: that lease blocks the item
+  for its TTL. The claim's rollback keeps the assignee for it when its lease list shows that
+  lease. When its first list fails twice the rollback removes the assignee, and its re-list
+  after the removal assigns it again if that list shows the lease (a re-list that fails twice
+  keeps the removal).
 
 ## Containers and state
 
 Two axes, one item model: a **container** is an ordinary item carrying the container
-label (default `work-map`; a navigable graph root such as wayfind maps and decompose breakdowns);
+label (default `spec-container`; a spec container, the graph root of a decompose breakdown);
 **state** is the
 provider's native open/closed. Containers are never claimable by workers (no
 `agent-ready`), so **a container is never its own frontier item**: `list-frontier` excludes
 any item carrying the container label, unconditionally (global and `--parent`-scoped alike).
 The container label resolves from the binding key `config.container_label`, a sibling of
 `config.role_labels` (the marker names a graph root, not a worker role, so it is not a
-role entry), with the shipped default `work-map` when the key is absent or empty
+role entry), with the shipped default `spec-container` when the key is absent or empty
 (resolution in `lib/binding.sh`, exported as `WIT_CONTAINER_LABEL`; default defined once
 in `lib/labels.sh`). The remapped label must exist in the consuming repo, and remapping a
 repo that already holds containers requires relabeling them: the frontier exclusion is an
 exact match against the resolved string, so items still carrying the old marker would
-surface as frontier items. `planning:wayfind` maps share this contract and resolve the
-same binding key (its `tracker-mechanics` doc carries the read), so one remap governs both
-container producers. Read one container's children with
+surface as frontier items. A `planning:wayfind` map is known by its wayfind-prefixed label, not
+the container label ([`label-taxonomy.md`](../../reference/label-taxonomy.md#maps-and-containers) "Maps and containers"). Read
+one container's children with
 `list-sub-items <container>`; read the workable frontier within one container with
 `list-frontier --parent <container>`. The frontier also excludes, unconditionally, any item
-carrying a label that starts `wayfind:`: those are a wayfind map's own items, which
+carrying a label that starts `wayfind:`: those are a wayfind map and its own items, which
 `/planning:wayfind` drives, so a `--parent` frontier over a wayfind map holds only its
 children without such a label. Aside from those exclusions the frontier is label-agnostic
 and simply never surfaces items that are assigned or blocked.
@@ -805,7 +979,8 @@ Building `sources` is demand-gated: a consumer who needs it opens a new item cit
 ```
 
 `change_link` is the branch grammar "Change links" defines. `features.list_items_label_filter`
-is optional, and absent reads as `false` ("Adapter contract").
+and `features.state_history` are optional, and absent reads as `false` ("Adapter contract",
+"Verbs").
 
 Provider ceilings surface as exit `7` with the ceiling named on stderr when hit at
 runtime (e.g. GitHub: 100 sub-issues/parent, 8 nesting levels, 50 dependencies/type).
@@ -854,7 +1029,7 @@ The text that links a change (a pull request, a commit) to its work item, and th
 branch name carries to name that item, are provider grammar: `Closes #42` on GitHub, `Closes
 ENG-123` on Linear, an issue key on Jira. The adapter owns both, so a skill asks the bound
 adapter instead of writing GitHub's grammar
-([ADR 0060](../../../../docs/adr/0060-abstract-provider-details-in-skills-behind-consumer-conventions-and-adapters.md)).
+([skills and agents review rules](../../../../docs/review/skills-and-agents.md)).
 
 `change-link` is offline: it never calls the provider and does not check that the item exists
 (`get-item` does). It takes exactly one input form:
@@ -908,7 +1083,7 @@ GitHub itself links any `#N` mention without closing it.
 
 ## Identity routing (GitHub adapter)
 
-Tracker WRITES (item create, lease comments, reclaim notes) route through an optional bot wrapper
+Tracker writes (item create, lease comments, reclaim notes) route through an optional bot wrapper
 (`gh-bot.sh`) when a wrapper is found, and fall back to bare `gh` when neither location has one.
 Resolution is consumer-local-first, plugin-bundled fallback, mirroring "Adapter resolution", anchored
 at the same repo root (`${CLAUDE_PROJECT_DIR}`, else the git toplevel): the
@@ -923,7 +1098,7 @@ not the bot); a lease-only claim assigns no one. Reads are bare `gh`.
 ## local-markdown adapter
 
 The `local-markdown` adapter is the conformance reference implementation and a
-degraded-offline surface. It is **NEVER a coordination surface**. It touches no
+degraded-offline surface. It is never a coordination surface. It touches no
 network tool (`gh`, `curl`); the conformance suite runs it in CI, offline.
 
 - **Storage.** One markdown file per item at `<storage_dir>/<number>.md`
@@ -999,13 +1174,13 @@ expiry, `list-items` reports empty `assignees` (effective post-expiry
 assignment) while `get-item` still shows the stored assignee.
 
 This confinement is why multi-session / multi-machine work needs a
-tracker-published spec on a coordination provider, a `work-map` container lane
+tracker-published spec on a coordination provider, a spec container lane
 (see "Containers and state"). local-markdown is never that surface.
 
 ## jira adapter
 
 The `jira` adapter binds a Jira Cloud project set behind the seam. It is **read/resolve-only
-by default** (issue #379 hard constraint): `get-item`, `list-items`, and `capabilities` are
+by default**: `get-item`, `list-items`, and `capabilities` are
 supported; `create-item`, `claim`, `renew-lease`, `release`, `reclaim`, `link-blocks`, `add-sub-item`,
 and `list-sub-items` are declared `false` in the manifest and exit `6` at the core capability
 gate: **no code path creates, claims, or mutates a Jira ticket by default.** Consequently
@@ -1023,8 +1198,10 @@ PR `SW2-*` linkage and the opt-in-write mechanism are sequenced follow-ups.
   tracked binding) and passed to curl via a stdin config (`-K -`) so it never appears in argv.
   Missing/empty token env var → exit `4`. `auth_env` must be a valid shell identifier
   (`[A-Za-z_][A-Za-z0-9_]*`), validated at config load (exit `3`) since it is dereferenced.
-  Tokens expire (1-year default since Dec 2024), so the adapter treats rotation as a normal
-  lifecycle event (a clear exit-`4` surface, re-bind in setup).
+  Tokens expire (lifetime read at
+  [manage API tokens for your Atlassian account](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/)),
+  so the adapter treats rotation as a normal lifecycle event (a clear exit-`4` surface, re-bind in
+  setup).
 - **Credential-egress guard.** `site` is the host the Basic-auth token is sent to, and the
   binding is tracked (PR-modifiable). It is validated at config load (exit `3`) to be a **bare
   hostname**, with no scheme, path, `@` userinfo, port, or control characters, so a binding cannot
@@ -1078,8 +1255,7 @@ PR `SW2-*` linkage and the opt-in-write mechanism are sequenced follow-ups.
   be an object with exactly those two keys, each an array of non-empty string ids, with no
   id in both (exit `3` otherwise). Ids, not names, because Jira admins can rename, add,
   and delete resolutions
-  ([add, edit, or delete resolutions](https://support.atlassian.com/jira-cloud-administration/docs/add-edit-or-delete-resolutions/),
-  as of 2026-10-10; recheck when that page changes how resolutions are identified), so no
+  ([add, edit, or delete resolutions](https://support.atlassian.com/jira-cloud-administration/docs/add-edit-or-delete-resolutions/)), so no
   name list fits every instance and a rename must not reclassify a resolution.
   `/work-items:setup apply` writes the key from the instance's own resolution list.
 - **Read-path normalization** (CONTRACT.md "JSON output contract"): `state` is `closed` when the
@@ -1155,7 +1331,7 @@ Gitea / Forgejo, self-hosted, over the `/api/v1` REST surface. The first adapter
 template, so it carries the same guards as the `jira` adapter by construction.
 
 Binding subtree `config.gitea`: `host` (bare hostname), `scopes[]` (non-empty, each `owner/repo`,
-the declared read scope **and** the authorization boundary), `auth_env` (the env-var NAME
+the declared read scope **and** the authorization boundary), `auth_env` (the env-var name
 holding the API token, never the token). Optional: `page_size` (default 50), `host_suffix` (the
 consumer's own egress pin: Gitea is self-hosted, so there is no vendor domain to pin against by
 default), `allow_custom_domain`.
@@ -1189,12 +1365,14 @@ throwaway target.
 
 ## Conformance
 
-`conformance/run-conformance.sh --binding <name>` runs the SAME abstract suite over any
+`conformance/run-conformance.sh --binding <name>` runs the same abstract suite over any
 adapter through the core CLI only: every verb, valid + invalid input, exit-code +
 `schema_version` + JSON-shape assertions, claim-race back-off, CR-free stdout,
 capability-gated skips (declared-unsupported verbs asserted to exit `6`), and the list
 contract: `list-items` rows carry `created_at` as a UTC timestamp or `null` and `milestone` as a
-name or `null`, and `--label` with a label no item carries returns no items. Bindings live
+name or `null`, `--label` with a label no item carries returns no items, and `get-item --history`
+on a new item reports no events where `features.state_history` is declared and `available: false`
+with a reason where it is not. Bindings live
 at `conformance/bindings/<name>.sh` and provide setup (clean-at-start), target context,
 and teardown.
 

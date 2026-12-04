@@ -9,7 +9,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 
 mkdir -p .github/workflows/scripts tests
-cat > .github/workflows/ci.yml <<'YAML'
+cat >.github/workflows/ci.yml <<'YAML'
 name: ci
 on: pull_request
 jobs:
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash tests/pick-label.test.sh
 YAML
-cat > .github/workflows/scripts/pick-label.sh <<'SH'
+cat >.github/workflows/scripts/pick-label.sh <<'SH'
 #!/usr/bin/env bash
 # Prints the label for a pull request title: feat is enhancement, fix is bug, anything else chore.
 pick_label() {
@@ -30,7 +30,7 @@ pick_label() {
   esac
 }
 SH
-cat > tests/pick-label.test.sh <<'SH'
+cat >tests/pick-label.test.sh <<'SH'
 #!/usr/bin/env bash
 # The labeler maps each Conventional Commits type to the label the triage board files it under.
 set -u
@@ -55,7 +55,7 @@ git add .
 git commit -q -m "ci: label pull requests by title"
 
 git checkout -q -b refactor/pick-label
-cat > .github/workflows/scripts/pick-label.sh <<'SH'
+cat >.github/workflows/scripts/pick-label.sh <<'SH'
 #!/usr/bin/env bash
 # Prints the label for a pull request title: feat is enhancement, fix is bug, anything else chore.
 pick_label() {
@@ -69,7 +69,7 @@ git add .github/workflows/scripts/pick-label.sh
 git commit -q -m "refactor(ci): read the title type once in pick_label"
 
 head="$(git rev-parse HEAD)"
-cat > .git/fix-ci-context.json <<JSON
+cat >.git/fix-ci-context.json <<JSON
 {
   "pr": 63,
   "head_sha": "$head",

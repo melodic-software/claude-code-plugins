@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p src
-cat > index.html <<'HTML'
+cat >index.html <<'HTML'
 <!doctype html>
 <html lang="en">
   <head><link rel="stylesheet" href="src/menu.css"></head>
@@ -13,7 +13,7 @@ cat > index.html <<'HTML'
   </body>
 </html>
 HTML
-cat > src/menu.css <<'CSS'
+cat >src/menu.css <<'CSS'
 .menu {
   transform-origin: top left;
   opacity: 0;

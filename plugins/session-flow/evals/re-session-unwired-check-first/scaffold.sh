@@ -63,3 +63,5 @@ Run `npm test` before committing.
 EOF
 git add .
 git commit -q -m "feat(billing): charge and invoice clients"
+
+mkdir -p session-data/memory

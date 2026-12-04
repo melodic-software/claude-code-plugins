@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
-# In a CI job the adapter wraps its gh calls and records into the job's
-# RUNNER_TEMP; the stubs here answer the unwrapped calls.
 unset RUNNER_TEMP
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GITHUB_ACTIONS
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -12,16 +11,14 @@ source "$(dirname "$S")/../../lib/verb-test-helpers.sh"
 
 assert_help "$S"
 assert_usage_error "$S" --nope
-assert_usage_error "$S" --title x --type # --type needs a value
+assert_usage_error "$S" --title x --type
+assert_usage_error "$S" --title x --native-status
+assert_usage_error "$S" --title x --native-status 3
 
-# --- create-item succeeds on a mocked gh 2.45 that serves REST only ---
-# GraphQL-backed calls (`issue create`, `issue view`, `repo view`) fail with the
-# sandbox's HTTP 403; `gh api` succeeds. Below 2.94 the create, the emit read and
-# the repo resolve must all take the REST path. Direct adapter invocation
-# (dispatcher gate is covered in work-item-tracker.test.sh).
 if command -v jq >/dev/null 2>&1; then
   STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
   PROJECT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  git -C "$PROJECT" init -q
   cat >"$STUB/gh" <<'EOF'
 #!/usr/bin/env bash
 if [[ "$1" == "--version" ]]; then
@@ -55,16 +52,57 @@ case "$1 $2" in
   ;;
 esac
 case "$1" in
-issue | repo)
+repo)
+  if [[ "$2 $3" == "set-default --view" ]]; then
+    printf 'No default remote repository has been set for this directory.\n' >&2
+    exit 0
+  fi
+  printf 'HTTP 403: GitHub GraphQL is not available from Claude Code sessions\n' >&2
+  exit 1
+  ;;
+issue)
   printf 'HTTP 403: GitHub GraphQL is not available from Claude Code sessions\n' >&2
   exit 1
   ;;
 api)
   case "$*" in
+  *"--jq .permissions.push") [[ "$2" == repos/up/r ]] && echo false || echo true ;;
+  *"/issue-fields"*)
+    if [[ -n "${GH_STUB_FIELDS_ERR:-}" ]]; then
+      printf '%s\n' "$GH_STUB_FIELDS_ERR" >&2
+      exit 1
+    fi
+    printf '%b' "${GH_STUB_FIELDS-}"
+    ;;
+  *"-X PATCH"*)
+    if [[ -n "${GH_STUB_PATCH_ERR:-}" ]]; then
+      printf '%s\n' "$GH_STUB_PATCH_ERR" >&2
+      exit 1
+    fi
+    st=""
+    for a in "$@"; do
+      case "$a" in status=*) st="${a#status=}" ;; *) : ;; esac
+    done
+    jq -cn --arg s "$st" '{number: 42, status: {id: 3, name: $s, category: "planned"}}'
+    ;;
+  *"/issue-field-values"*)
+    cat >"$GH_STUB_DIR/field.json"
+    if [[ -n "${GH_STUB_FIELD_WRITE_ERR:-}" ]]; then
+      printf '%s\n' "$GH_STUB_FIELD_WRITE_ERR" >&2
+      exit 1
+    fi
+    ;;
   *"--method POST"*) printf '42\n' ;;
   *"/labels?"*) printf '%b' "${GH_STUB_LABELS-type: bug\ntype: feature\ntype: task\n}" ;;
   *"repos/{owner}/{repo}"*) printf 'o/r\n' ;;
-  *) printf '{"number":42,"title":"t","state":"open","assignees":[],"labels":[{"name":"a"},{"name":"type: task"}],"type":{"name":"Task"},"html_url":"https://github.com/o/r/issues/42"}\n' ;;
+  *"--jq .full_name") printf '%s\n' "${2#repos/}" ;;
+  *)
+    if [[ -n "${GH_STUB_ISSUE_STATUS:-}" ]]; then
+      jq -cn --arg s "$GH_STUB_ISSUE_STATUS" '{number: 42, title: "t", state: "open", assignees: [], labels: [{name: "a"}, {name: "type: task"}], type: {name: "Task"}, html_url: "https://github.com/o/r/issues/42", status: {id: 3, name: $s, category: "planned"}}'
+    else
+      printf '{"number":42,"title":"t","state":"open","assignees":[],"labels":[{"name":"a"},{"name":"type: task"}],"type":{"name":"Task"},"html_url":"https://github.com/o/r/issues/42"}\n'
+    fi
+    ;;
   esac
   exit 0
   ;;
@@ -75,7 +113,7 @@ EOF
   chmod +x "$STUB/gh"
   run_create() {
     : >"$STUB/calls.log"
-    CLAUDE_PROJECT_DIR="$PROJECT" GH_STUB_DIR="$STUB" PATH="$STUB:$PATH" bash "$S" "$@"
+    (cd "$PROJECT" && CLAUDE_PROJECT_DIR="$PROJECT" GH_STUB_DIR="$STUB" PATH="$STUB:$PATH" bash "$S" "$@")
   }
 
   OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a,b --repo o/r)"
@@ -93,6 +131,34 @@ EOF
   assert_contains "create-item on gh 2.45 POSTs to the issues endpoint" "$CALLS" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=b --jq .number"
   assert_not_contains "create-item on gh 2.45 never calls issue create" "$CALLS" "issue create"
+
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 agent-ready\n48484079 needs-human\n48484079 ready\n' run_create --title t --body b --labels a,agent-ready,status:\ ready,needs-human --repo o/r)"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_contains "create-item with a Work status field keeps the other labels as labels" "$CALLS" \
+    "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a --jq .number"
+  assert_contains "create-item with a Work status field writes the hold state to the field" "$CALLS" \
+    "api -X POST -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/issues/42/issue-field-values --input -"
+  assert_eq "create-item with a Work status field writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 agent-ready\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels agent-ready --repo o/r >/dev/null 2>&1
+  assert_eq "create-item exits 8 when the Work status write fails" "8" "$?"
+  OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a,agent-ready --repo o/r)"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_contains "create-item with no Work status field applies a status label as a label" "$CALLS" \
+    "-f labels[]=a -f labels[]=agent-ready --jq .number"
+  assert_not_contains "create-item with no Work status field writes no field" "$CALLS" "issue-field-values"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: API rate limit exceeded (HTTP 429)' run_create --title t --body b --labels a,agent-ready --repo o/r 2>/dev/null)"
+  assert_eq "create-item stops when the Work status field cannot be read" "8" "$?"
+  assert_not_contains "create-item creates nothing on an unread Work status field" "$(<"$STUB/calls.log")" "repos/o/r/issues -f"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Resource not accessible by integration (HTTP 403)' run_create --title t --body b --labels status:\ ready --repo o/r 2>/dev/null)"
+  assert_eq "create-item maps a 403 on the Work status read to EX_AUTH" "4" "$?"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Resource not accessible by integration (HTTP 403)' run_create --title t --body b --labels 'type: bug' --repo o/r)"
+  assert_eq "create-item with no status label creates the issue whatever the field read would do" "0" "$?"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_not_contains "create-item with no status label reads no Work status field" "$CALLS" "issue-fields"
+  assert_contains "create-item with no status label applies its labels" "$CALLS" "-f labels[]=type: bug --jq .number"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Not Found (HTTP 404)' run_create --title t --body b --labels a,agent-ready --repo o/r 2>/dev/null)"
+  assert_contains "create-item on an owner with no issue fields applies the labels" "$(<"$STUB/calls.log")" \
+    "-f labels[]=a -f labels[]=agent-ready --jq .number"
 
   OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t)"
   rc=$?
@@ -142,8 +208,7 @@ EOF
   assert_contains "create-item on gh 2.94 calls issue create" "$(<"$STUB/calls.log")" "issue create"
   assert_not_contains "create-item without --parent reads no sub-issues" "$(<"$STUB/calls.log")" "api graphql"
 
-  # --- sibling dedupe under --parent: open, closed within 24h, closed earlier ---
-  siblings() { # <state> <closedAt or null> <title>
+  siblings() {
     printf '{"data":{"repository":{"issue":{"subIssues":{"nodes":[{"number":7,"title":%s,"state":"%s","closedAt":%s,"repository":{"nameWithOwner":"O/R"}}]}}}}}' \
       "$(jq -cn --arg t "$3" '$t')" "$1" "$2"
   }
@@ -178,7 +243,6 @@ EOF
   assert_eq "create-item --parent with a differently titled sibling creates a new issue" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   rm -f "$DEDUPE_ERR"
 
-  # CLAUDE_CODE_REMOTE=true: the cloud proxy refuses GraphQL, so gh 2.94 takes REST.
   OUT="$(CLAUDE_CODE_REMOTE=true GH_STUB_VERSION=2.94.0 run_create --title t --labels a --repo o/r)"
   rc=$?
   assert_eq "create-item on gh 2.94 in a remote session → exit 0" "0" "$rc"
@@ -195,7 +259,6 @@ EOF
     "$(<"$STUB/err")" "unavailable in this Claude Code cloud session"
   assert_not_contains "create-item --parent in a remote session sends nothing" "$(<"$STUB/calls.log")" "POST"
 
-  # A native create the proxy refuses with its GraphQL 403 retries over REST.
   OUT="$(GH_STUB_REFUSE=1 GH_STUB_VERSION=2.94.0 run_create --title t --labels a --repo o/r)"
   rc=$?
   assert_eq "create-item on a refused gh 2.94 create falls back → exit 0" "0" "$rc"
@@ -205,7 +268,6 @@ EOF
   assert_contains "create-item on a refused gh 2.94 create POSTs over REST" "$CALLS" \
     "api --method POST repos/o/r/issues"
 
-  # The refused native create degrades --type to a label, which the REST POST must carry.
   GH_STUB_REFUSE=1 GH_STUB_VERSION=2.94.0 run_create --title t --type Task --labels a --repo o/r >/dev/null 2>&1
   rc=$?
   assert_eq "create-item --type on a refused gh 2.94 create falls back → exit 0" "0" "$rc"
@@ -220,7 +282,44 @@ EOF
   GH_STUB_REFUSE=1 GH_STUB_VERSION=2.94.0 run_create --title t --parent github:o/r#1 --repo o/r >/dev/null 2>&1
   assert_eq "create-item --parent on a refused gh 2.94 create → usage error" "2" "$?"
 
-  rm -rf "$STUB" "$PROJECT"
+  THEIRS="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  git -C "$THEIRS" init -q
+  git -C "$THEIRS" remote add origin https://github.com/up/r
+  : >"$STUB/calls.log"
+  (cd "$THEIRS" && CLAUDE_PROJECT_DIR="$THEIRS" GH_STUB_DIR="$STUB" GH_STUB_VERSION=2.45.0 PATH="$STUB:$PATH" bash "$S" --title t >/dev/null 2>&1)
+  assert_eq "create-item in a clone you cannot push to → exit 3" "3" "$?"
+  assert_not_contains "create-item in a clone you cannot push to files nothing" "$(<"$STUB/calls.log")" "--method POST"
+  GH_STUB_VERSION=2.45.0 run_create --title t --repo up/r >/dev/null 2>&1
+  assert_eq "create-item --repo naming a repository you cannot push to → exit 3" "3" "$?"
+  assert_not_contains "create-item --repo naming a repository you cannot push to files nothing" "$(<"$STUB/calls.log")" "--method POST"
+
+  OUT="$(WIT_WRITE_SPACING_S=0 GH_STUB_VERSION=2.94.0 GH_STUB_ISSUE_STATUS=Todo run_create --title t --labels agent-ready --repo o/r)"
+  assert_eq "create-item --labels agent-ready exits 0" "0" "$?"
+  assert_eq "create-item --labels agent-ready emits native_status Todo" "Todo" "$(jq -r '.native_status' <<<"$OUT")"
+  assert_contains "create-item --labels agent-ready PATCHes native status Todo" "$(<"$STUB/calls.log")" \
+    "api -X PATCH repos/o/r/issues/42 -f status=Todo"
+
+  OUT="$(WIT_WRITE_SPACING_S=0 GH_STUB_VERSION=2.94.0 GH_STUB_ISSUE_STATUS=Todo run_create --title t --labels session-owned --repo o/r)"
+  assert_eq "create-item --labels session-owned PATCHes native status Todo" "0" "$?"
+  assert_contains "create-item --labels session-owned sends status=Todo" "$(<"$STUB/calls.log")" \
+    "api -X PATCH repos/o/r/issues/42 -f status=Todo"
+
+  OUT="$(WIT_WRITE_SPACING_S=0 GH_STUB_VERSION=2.94.0 GH_STUB_ISSUE_STATUS=Backlog run_create --title t --labels needs-triage --repo o/r)"
+  assert_eq "create-item intake (needs-triage) exits 0" "0" "$?"
+  assert_eq "create-item intake surfaces GitHub default Backlog" "Backlog" "$(jq -r '.native_status' <<<"$OUT")"
+  assert_not_contains "create-item intake skips redundant PATCH" "$(<"$STUB/calls.log")" "-X PATCH"
+
+  OUT="$(WIT_WRITE_SPACING_S=0 GH_STUB_VERSION=2.94.0 GH_STUB_ISSUE_STATUS=Backlog run_create --title t --native-status Backlog --repo o/r)"
+  assert_eq "create-item --native-status Backlog exits 0" "0" "$?"
+  assert_contains "create-item --native-status Backlog sends explicit PATCH" "$(<"$STUB/calls.log")" \
+    "api -X PATCH repos/o/r/issues/42 -f status=Backlog"
+
+  OUT="$(WIT_WRITE_SPACING_S=0 GH_STUB_VERSION=2.94.0 GH_STUB_PATCH_ERR='gh: Validation Failed (HTTP 422)' run_create --title t --labels agent-ready --repo o/r 2>/dev/null)"
+  assert_eq "create-item degrades cleanly on HTTP 422 native status → exit 0" "0" "$?"
+  assert_eq "create-item on 422 still emits created id" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
+  assert_eq "create-item on 422 emits native_status null" "null" "$(jq -r '.native_status' <<<"$OUT")"
+
+  rm -rf "$STUB" "$PROJECT" "$THEIRS"
 fi
 
 [[ $FAILED -eq 0 ]] || exit 1

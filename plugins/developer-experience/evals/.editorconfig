@@ -1,6 +1,5 @@
-# The fixture repositories are copied into eval workspaces byte for byte: their Makefile recipes
-# and Tarnquill.sln sections are tab-indented, as make and the solution format write them.
-
-[fixtures/**]
+# reader: fixture repositories the evals read; make recipes need tabs and Visual Studio writes .sln files tab-indented:
+# https://github.com/melodic-software/claude-code-plugins/pull/10899
+[fixtures/**/{Makefile.txt,*.sln.txt}]
 indent_style = unset
 indent_size = unset

@@ -1,5 +1,5 @@
 ---
-description: "Plain-language explanation of a concept, code, error, architecture or the previous assistant response: a concrete analogy and no jargon first, higher altitude (high-school, then peer level) only on request. Use when the user says 'I don't understand this', 'I don't get it', 'what does this actually do', 'what does this mean', 'explain simply' or 'rephrase that'; with no argument it explains the previous assistant response. A faithful restructure is adhd:clarify (if installed), a diagram or ELI5 is education:illustrate, multi-session coaching is education:teach."
+description: "Plain-language explanation/rephrase (concept, code, error, architecture, or last reply; no arg): analogy, no jargon first; high-school/peer on request. Use when: 'I don't understand this', 'what does this actually do', 'explain simply'. Not for restructures: /adhd:clarify (if installed), diagrams: /education:illustrate, coaching: /education:teach."
 argument-hint: "[thing to explain]"
 user-invocable: true
 disable-model-invocation: false
@@ -26,8 +26,8 @@ already lands, just answer.
    re-read this turn. A recalled paraphrase does not count.
 
    For a subsystem of the current codebase, when the discovery skills are available, invoke
-   `/discovery:explore --output explain <subsystem>` for what the code does and
-   `/discovery:trace-intent <subsystem>` for why it was built that way, and explain from what they
+   `/discovery:explore --output explain <subsystem>` (if enabled) for what the code does and
+   `/discovery:trace-intent <subsystem>` (if enabled) for why it was built that way, and explain from what they
    return. Keep trace-intent's confidence wording: a reason it marked inferred stays hedged
    ("appears to", "likely"), and one it could not find stays "not found", in plain words. Without those skills,
    read the files yourself and cite them; state a reason for a design choice only when a file you
@@ -122,15 +122,15 @@ Close every explanation with this single line; only the starting-rung report fol
 > Want to actually learn this, not just get past it? `/education:teach topic <x>`
 > runs a multi-session coached deep-dive.
 
-## Boundaries
+## What this skill does not do
 
 - **Multi-session coaching** (workspace, mission, glossary, persistent state) is
   `/education:teach`. Its `explain <concept>` action writes a lesson into a teach workspace; this
   skill is a standalone one-shot with no workspace.
 - **A faithful restructure** of a dense, decision-heavy message, same precision and words, is
-  `adhd:clarify` (if installed). This skill trades precision for plain words.
+  `adhd:clarify` (if enabled). This skill trades precision for plain words.
 - **Re-pitching a message that did not land**, with the missing context, in Simplified Technical
-  English and the project's own vocabulary, is `/discipline:wait-what` (if installed), which only the human fires.
+  English and the project's own vocabulary, is `/discipline:wait-what` (if enabled), which only the human fires.
 - **A picture** (a diagram rather than a paragraph) is `/education:illustrate`; invoke it via the
   Skill tool.
 
@@ -138,6 +138,11 @@ Close every explanation with this single line; only the starting-rung report fol
 
 - The reader wants to keep learning the topic across sessions: `/education:teach`.
 - The reader wants a diagram instead of prose: `/education:illustrate`.
+
+## Related
+
+- Faithful restructure keeping original precision: /adhd:clarify.
+- Re-pitch a missed message in Simplified Technical English: /discipline:wait-what.
 
 ## Gotchas
 

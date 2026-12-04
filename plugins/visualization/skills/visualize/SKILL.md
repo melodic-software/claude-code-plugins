@@ -1,5 +1,5 @@
 ---
-description: "When the built-in ClaudeDesign tool resolves in this session and the person names, links, or asks for work in an existing claude.ai/design project, prefer it for that project; this skill for rendering its own output. Decide the best visual form and medium for what is in the conversation right now, then render it. Use when asked to visualize, diagram, chart, draw, sketch, or render something, or which visual form fits it best. Infers the target, picks a form (a mermaid diagram, a markdown table, a hand-authored SVG/CSS chart, ASCII/Unicode art, code-shape sketches, or a rich rendered page) and a medium through the shared medium resolver, and asks only when the target is ambiguous and no form was named. Routes chart craft and artifact-design fundamentals to those capabilities when installed. Not for polishing a specific chart's colors/axes (a chart-craft/dataviz capability owns that) or restating dense text in plainer words (a comprehension/digest concern)."
+description: "When the built-in ClaudeDesign tool resolves in this session and the person names, links, or asks for work in an existing claude.ai/design project, prefer it; this skill renders its own output. Decide the best visual form (mermaid, table, chart, sketch, page) and medium, then render. Use when asked to visualize, diagram, chart, draw, sketch, or render something. Not for chart craft."
 argument-hint: "[<medium>] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
@@ -78,17 +78,22 @@ process, sequence, or state in the domain, prefer a mermaid family. Pseudocode
 never paraphrases pasted code when a structural form answers the question. Pick
 the smallest view that makes the key point clear, place it beside the short
 text it supports, keep only the calls, files, props, states, and boundaries the
-question needs, and use one form, sometimes several, rarely all. One example per
-form lives in [`context/code-shapes.md`](context/code-shapes.md); its paths and
-identifiers are placeholders.
+question needs, and use one form, sometimes several, rarely all.
+[`context/code-shapes.md`](context/code-shapes.md) has a section per form, most with an
+example; its paths and identifiers are placeholders.
 
-When the form is a chart and a chart-craft/dataviz capability is installed, invoke
-it for the craft (form heuristic, palette, mark specs); when it is not installed,
+A diagram that will be committed to the repository (a doc, ADR or README) is Mermaid source, over
+any canvas or page, so it diffs and reviews as text. The one exception is the `excalidraw-file`
+diagram target (Step 3): the person chose a diagram file they edit by hand, and that file is the
+diagram.
+
+When the form is a chart and a chart-craft/dataviz capability is enabled, invoke
+it for the craft (form heuristic, palette, mark specs); when it is not enabled,
 fall back to a simple, honest default (a labeled bar/line as inline SVG on a
 page, or a Unicode bar/sparkline in the terminal) and say the craft capability was
 unavailable.
 
-When the form hand-authors CSS or SVG styling outside the page chrome (Step 3) and `/user-interface:write-css` is installed, use it to write that CSS, since it applies the project's design system and conventions first; without it, write the CSS here. The page chrome stays governed by the bundled chrome reference either way.
+When the form hand-authors CSS or SVG styling outside the page chrome (Step 3), use `/user-interface:write-css` (if enabled) to write that CSS, since it applies the project's design system and conventions first; without it, write the CSS here. The page chrome stays governed by the bundled chrome reference either way.
 
 When the form is a hand-tweakable visual layout, render this skill's rich page
 (or the form Step 3's resolved medium calls for) and offer the person the
@@ -99,8 +104,7 @@ medium keeps delivery on the machine (its `publishes` is false), do not offer it
 Where the medium permits publishing, offer it as an explicit alternative, never a
 silent default: the canvas is a published, persistent Artifact the person edits
 and shares (how, per the pointer in
-[the catalog's design canvas section](context/decision-matrix.md#design-canvas-bundled-design-skill-presence-gated-preview),
-as of 2026-10-11; recheck when that heading is renamed or its pointer moves), where
+[the catalog's design canvas section](context/decision-matrix.md#design-canvas-bundled-design-skill-presence-gated-preview)), where
 this skill's page paths are throwaway or plain-static. The Boundary section below carries the sentence to offer and its gate
 basis; the canvas surface facts and their verified-on/recheck record live in the
 catalog spoke.
@@ -117,12 +121,12 @@ layers, first hit wins:
    caller declaring that nobody is present. Take it out first, then read the rest.
 2. **Resolved preference**. Run the shared medium resolver, adding `--argument <medium>`,
    `<medium>` being the argument's word, when there is one. `<option>` is this plugin's `medium`
-   option, `${user_config.medium}`; pass `""` when that reads empty or as an unsubstituted
-   placeholder. Read each option value from this text; never put a `${user_config.*}` string in a
-   shell command.
+   option, `${user_config.medium}` (`""` if empty/unsubstituted), and `<branding JSON>` is
+   `${user_config.branding}` (omit `--branding-option` when empty/unsubstituted; otherwise
+   single-quote it, escaping any `'` as `'\''`, never double-quote JSON or put `${user_config.*}` in shell):
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --lane visualization:visualize --option "<option>" [--argument <medium>]
+   node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --producer visualization:visualize --option "<option>" [--argument <medium>] [--branding-option '<branding JSON>']
    ```
 
    It prints one JSON line, then the report line naming the medium and what decided it, then any
@@ -140,61 +144,30 @@ layers, first hit wins:
    (rendered diagrams, real charts, dashboards).
 
 Whichever layer decides, name it in the output: the resolver's report line, or "shipped
-default" for auto.
+default" for auto. Copy the resolver's `view: ...` report line and each notice into the reply word for word. When the form is a diagram, also resolve `diagram_target` as **Diagram target** below says, on every surface including the terminal, and print its one line and any unavailable line in their exact form.
 
 **Surface gate: the rich page is a capability that can be absent.** A published
 Artifact is gated;
 [the catalog's availability entry](context/decision-matrix.md#availability-gating-why-the-surface-is-often-absent)
-points at the live conditions (as of 2026-10-11; recheck when that heading is renamed
-or its pointer moves). So when a page is warranted:
+points at the live conditions. So when a page is warranted:
 publish an Artifact only if that surface is available; otherwise write a
 self-contained local HTML file and open it; if neither page surface is available,
 degrade **visibly** to the best terminal form with a one-line notice. Never assume
 the Artifact surface exists. A medium that does not publish keeps the page on the
 machine; a publishing one prefers publishing but degrades the same way.
 
+When a canvas server is connected, read [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server"; its `hosted_canvas` option value is `${user_config.hosted_canvas}`.
+
+When the form is a diagram, read [`${CLAUDE_SKILL_DIR}/context/diagram-target.md`](context/diagram-target.md) to resolve `diagram_target`; its option value is `${user_config.diagram_target}`, and its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
+
 **Code-shape sketches take these same layers** (under auto they build no page, per
 layer 3; an argument or resolved medium is honored for them as for any form), with
 one exception: a pull-request diff, fetched content, or another repository's files
-are never rendered to HTML until this lane is wired through the rendered-views escape helper. That exception overrides layer 1 and the
-preference; when a page was asked for, say in one line why it was not produced.
+are never rendered to HTML until this skill is wired through the rendered-views escape helper, and
+never written to a diagram file. That exception overrides layer 1, the preference and
+`diagram_target`; when a page or file was asked for, say in one line why it was not produced.
 
-**Page chrome.** When authoring a rich page, take the palette, type stacks,
-radii, and accessibility floor (link/focus contrast tokens, color-scheme and
-reduced-motion behavior) from this plugin's bundled chrome reference,
-`${CLAUDE_PLUGIN_ROOT}/reference/html-chrome.html`, rather than inventing a
-look per page. The chrome does not settle layout habits, so name the ones to leave
-out: italic accent words in headings, numbered "01 / 02 / 03" section labels,
-pill-shaped buttons or badges, and a hero banner above the content, plus any style
-the user names. When the user dislikes a choice in the rendered page, add it to
-that list for the rest of the session and render again. A general "avoid a generic
-look" only swaps one default for another.
-
-**Local-file placement.** Write the local HTML file via the platform's temp
-primitive, never into the consumer's repository tree. On Unix/Linux/Git Bash,
-create a private run directory and echo it in the same call,
-`d=$(mktemp -d "${TMPDIR:-/tmp}/visualize-XXXXXX"); echo "$d"`, then write the
-page to `<echoed dir>/visualize.html`. Echo it because shell state does not
-survive between Bash calls: the directory name is random, so an unechoed path is
-unrecoverable in the call that writes the file. Carry the temp root in the positional template, the one form GNU and BSD `mktemp` accept identically, since `-p`/`--tmpdir`/`-t` differ between the dialects and a bare relative template silently creates the file in the **current directory**, the consumer's repository. Keep the `XXXXXX` placeholders **trailing**. BSD `mktemp` (macOS) substitutes only trailing Xs, so an extension after them is not portable.
-That is why the page takes a fixed name inside the generated directory rather
-than a `visualize-XXXXXX.html` template, which macOS cannot create at all. On Windows,
-a user-scoped temp under
-`%LOCALAPPDATA%\Temp`. One file per run. The path is handed back to the user, so
-do not delete it. It must still be readable when they open it. Open it for the
-user (`start <path>` on Windows, `open <path>` on macOS, `xdg-open <path>` on
-Linux) and report the absolute path.
-
-A **mermaid diagram** is the sharp case. A local HTML file renders it only if the
-page **embeds** a mermaid renderer inline. What a published Artifact page may load
-is in [Artifacts: Page constraints](https://code.claude.com/docs/en/artifacts#page-constraints)
-(as of 2026-11-03; recheck when that table changes what a page may load). Keep
-the file self-contained; never load a renderer from the network, which breaks offline use and, for output kept local or otherwise sensitive,
-would expose the page to a third party. A plain file with a bare `mermaid` block
-does not render. So if no mermaid-capable surface is reachable and no trusted
-renderer can be embedded, deliver the mermaid **source** fence in the terminal and
-say it is unrendered. Never open a page that shows source instead of the promised
-picture.
+When the medium is a rich page or a local file, read [`${CLAUDE_SKILL_DIR}/context/rich-page.md`](context/rich-page.md) before authoring; its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 Parse every mermaid block before it is emitted, whatever the medium. Write each diagram to a
 `.mmd` file (or use the markdown file holding the ` ```mermaid ` fence) and run:
@@ -205,8 +178,8 @@ node "${CLAUDE_PLUGIN_ROOT}/lib/mermaid-gate.mjs" [--svg-dir "<dir>"] <file>...
 
 Stdout is one JSON report; each block has `file`, `line`, `status` (`ok` or `error`) and `render`
 (`svg` or `source`). Exit 1 means a block failed to parse. For a local file, pass `--svg-dir` and
-embed the SVG a block names in place of the fence. For an Artifact, omit `--svg-dir`: the Artifact
-renders mermaid natively and needs the parse only.
+embed the SVG a block names in place of the fence. For an Artifact, omit `--svg-dir` and run the parse
+only (why: [the catalog's Published Artifact entry](context/decision-matrix.md#published-artifact)).
 
 - `status: error`: do not write the page. Report the block's `file`, `line` and `error`, fix the
   diagram, run the gate again.
@@ -217,9 +190,8 @@ renders mermaid natively and needs the parse only.
 - The gate uses `mmdc` only at the minimum version in `prerequisites.json` or newer, found on PATH
   or at `node_modules/.bin/mmdc` under the working directory. An older one is treated as absent.
   A failure that is not a parse error (no Chrome) falls back to source with the failure as the
-  reason. Pointer: <https://github.com/mermaid-js/mermaid-cli/releases>. As of 2026-10-03.
-  Recheck when the Artifact runtime's Mermaid version (see `context/decision-matrix.md`) moves to
-  a different major.
+  reason. Pointer: <https://github.com/mermaid-js/mermaid-cli/releases>. Recheck when the
+  Artifact runtime's Mermaid version (see `context/decision-matrix.md`) moves to a different major.
 - Check the prerequisites with
   `node "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.mjs" check "${CLAUDE_PLUGIN_ROOT}" --data-dir "${CLAUDE_PLUGIN_DATA}"`.
 
@@ -246,8 +218,7 @@ first, when either is genuinely ambiguous:
 The pasted-code case honors `${user_config.thin_context_prompt}`. Read an empty
 value, or one that still reads as an unsubstituted `${user_config…}` placeholder,
 as unset, and apply `auto` (how a saved option reaches skill content:
-[Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value),
-as of 2026-11-03; recheck when that section says what an unset option renders).
+[Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)).
 `auto` is the behavior above; `always` offers the
 ranked menu on any bare code paste; `never` renders the recommended form without
 asking. Any other value is reported and treated as `auto`.
@@ -265,17 +236,22 @@ interrogate form by form; one question, then render.
   Emit a ` ```mermaid ` block as portable source the user can render elsewhere,
   and prefer a page when the *rendered* diagram is the point.
 - **A rich page** follows the Artifact tool's own contract and, when an
-  artifact-design capability is installed, its guidance. The page-contract facts
+  artifact-design capability is enabled, its guidance. The page-contract facts
   live once in [`context/decision-matrix.md`](context/decision-matrix.md). When the subject is a
   product UI, match that product's own colors, type, spacing, and components rather than the
   plugin chrome; use real labels and data; support desktop and mobile.
-- Report what you produced and, for a page, its path or link.
+- Report what you produced and, for a page or diagram file, its path or link.
 
 ## Next
 
 /visualization:present
 
 It turns the material into a slide deck when the request is for slides rather than one visual.
+
+## Related
+
+- Interactive parameter explorer with prompt output: /playgrounds:use.
+- Explain a concept from scratch with diagrams: /education:illustrate.
 
 ## Gotchas
 
@@ -286,6 +262,12 @@ It turns the material into a slide deck when the request is for slides rather th
   an Artifact is worse, not richer. Match richness to the content.
 - **The Artifact surface is often unavailable.** Gate on it; never let a missing
   surface become a silent failure. Degrade visibly down the fallback chain.
+- **Canvas tools in the tool list are not a reason to use them.** In the Claude Code terminal,
+  render locally even when an Excalidraw or tldraw server is connected (Step 3).
+- **The `excalidraw-file` target is not a canvas.** It needs no server, so an absent Excalidraw
+  server is no reason to fall back; only a missing repository, a failed structural check, or an
+  existing file you may not replace is. The file it leaves is untracked work in the person's
+  repository: report the path and leave staging to them.
 - **Craft is not this skill's job.** If you find yourself writing palette or axis
   guidance, stop and route to the chart-craft capability instead.
 - **Prefer a mermaid family known to render** on an Artifact page, or verify a
@@ -298,8 +280,8 @@ It turns the material into a slide deck when the request is for slides rather th
 
 An **interactive parameter explorer whose output returns as a prompt** (controls
 beside a live preview with a copy-out prompt, the "playground" shape) is not a form
-this skill renders. When the first-party `playground` plugin is installed, route the
-request to its `playground` skill, or to the `playgrounds` wrapper's `/playgrounds:use`
+this skill renders. When the first-party `playground` plugin is enabled, route the
+request to its `playground` skill, or to the `playgrounds` wrapper's `/playgrounds:use` (if enabled)
 when that wrapper is enabled, which also owns the install uplift and cloud delivery
 guidance. When neither is enabled, say the capability exists as an installable
 plugin and continue with this skill's closest static form (a rich page without the
@@ -308,24 +290,26 @@ round-trip controls), never a hand-built imitation of the explorer.
 The **design canvas** is the bundled `design` skill, a native surface this skill overlaps on
 hand-tweakable layouts, so a request for a mockup or a one-pager can mean either:
 
-- **`design` (bundled skill)**: drafts artboards on one canvas, published as a persistent,
-  shareable Claude Design Artifact under the person's account that they edit in a desktop browser. It is reserved for the
-  person to run; the model does not invoke it.
+- **`design` (bundled skill)**: drafts artboards on one canvas the person keeps and edits
+  (what it publishes and where it is edited:
+  [Artifacts: Draft a design canvas](https://code.claude.com/docs/en/artifacts#draft-a-design-canvas)).
+  It is reserved for the person to run; the model does not invoke it.
 - **This skill (marketplace plugin)**: picks the form and medium and renders a throwaway or
   plain-static page.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/visualization.local.yaml` value wins over the team `docs/conventions/visualization.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `/design` sentence below and write nothing in its place, not even a note that it was skipped or why.
+
 **Routing:** when the form is a hand-tweakable layout and Step 3's medium permits publishing,
 render this skill's page and tell the person: If /design is available in your session (gate
-basis: the verification record below), you can run it instead of or alongside this skill for a
-hand-editable design canvas. A local skill named `design` at any level silently shadows the
-bundled command, and the bundled one never appears in your skill listing, so a `design` entry in
-that listing is a shadowing local skill: do not make the offer, and tell the person a local
-`design` skill shadows the bundled canvas command. A local `design` skill that disables model
+basis: the verification record below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside this skill for a
+hand-editable design canvas. Treat a `design` entry in your skill listing as a local skill
+shadowing the bundled command (how same-name skills resolve:
+[Skills, "Resolve skills that share a name"](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)):
+do not make the offer, and tell the person a local `design` skill shadows the bundled canvas command. A local `design` skill that disables model
 invocation shadows it too and is hidden from you, so every offer adds that `/design`'s description
 should read "Make a new Design artifact from a brief"; anything else is a local skill, not the
-canvas, and not to be run for it. When the caller passes `--unattended`,
-record the `/design` suggestion in the run's output and do not ask the person; without that
-flag, tell the person as above.
+canvas, and not to be run for it. When the caller passes `--unattended`, omit the suggestion, write
+`Withheld suggestion (unattended): /design` in the run's output and do not ask the person.
 
 **Mutation gate:** the canvas publishes a persistent Artifact under the person's account, so it is
 never a silent default and nothing tracked in a repository references it. This skill never runs it.
@@ -335,8 +319,7 @@ bundled `design` registration as model-invocation-disabled, user-invocable and g
 why this skill only ever offers it. Settings can remove it; which settings, and how, are read from
 the pointers in the catalog spoke's design canvas section
 ([context/decision-matrix.md](context/decision-matrix.md#design-canvas-bundled-design-skill-presence-gated-preview)),
-which owns the remaining surface facts (as of 2026-10-11; recheck when that heading is renamed or
-its settings pointers move).
+which owns the remaining surface facts.
 
 - **Pointer**: probe: the `design` records in `docs/native-surfaces/records.json`.
 - **As of**: 2026-09-29
@@ -350,8 +333,7 @@ then it means that project, not a new render:
 - **`ClaudeDesign` (built-in tool)**: the editor for a claude.ai/design project the person
   already has; the model calls it by name. A new Design artifact comes from the bundled `design`
   skill above, which the person runs
-  ([Artifacts: Draft a design canvas](https://code.claude.com/docs/en/artifacts#draft-a-design-canvas),
-  as of 2026-11-03; recheck when that section changes how a new design canvas is made).
+  ([Artifacts: Draft a design canvas](https://code.claude.com/docs/en/artifacts#draft-a-design-canvas)).
 - **This skill (marketplace plugin)**: picks the form and medium and renders its own output.
 
 **Routing:** when the person names or links an existing claude.ai/design project, or asks for the
@@ -363,8 +345,13 @@ editor; this skill is the form and medium router.
 to the project the person named, and only after they asked for the change. When the tool asks for
 an approval or refuses a write, report it and never retry around it. The approval and refusal
 cases are probed behavior recorded in
-[context/claude-design-tool.md](context/claude-design-tool.md#the-built-in-claudedesign-tool-verification-record)
-(as of 2026-10-11; recheck when that record's approval and denial row changes or moves).
+[context/claude-design-tool.md](context/claude-design-tool.md#the-built-in-claudedesign-tool-verification-record).
+
+The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form: a chart in the transcript. Where it loads and how it is turned off live on the upstream pages that [context/easel-mod.md](context/easel-mod.md) points to, beside the records behind this routing.
+**Routing:** when a transcript chart of quantities is asked for and the mod's chart tool resolves in this session, use that tool; this skill keeps every other form and medium, and draws its own chart wherever the mod is absent. It never switches the mod on or off.
+
+- **`figma-generate-diagram` (marketplace plugin)**: draws a diagram in a FigJam file; the model or the person invokes it ([records: `${CLAUDE_SKILL_DIR}/context/figma-generate-diagram.md`](context/figma-generate-diagram.md)). **Routing:** when the person asks for FigJam as the medium, resolve `hosted_canvas` and print its line as [`${CLAUDE_SKILL_DIR}/context/collaborative-canvas.md`](context/collaborative-canvas.md) "Canvas server" says, then route to `/figma:figma-generate-diagram` (if enabled); this skill keeps every other medium. **Mutation gate:** we treat FigJam as a hosted canvas, so route only on the person's own FigJam request, and never when `hosted_canvas` is `deny` or the resolved medium keeps delivery on the machine (`publishes` false); then, or when the skill is not enabled, say why in one line and render here.
+- **`SendUserFile` (built-in tool)**: sends a session file to the person; the model calls it ([records](context/send-user-file.md)). **Routing:** when `SendUserFile` resolves in this session, send a page this skill wrote as a local HTML file (Step 3) with it, rendered, as well as reporting its path. **Mutation gate:** when the resolved medium keeps delivery on the machine (`publishes` false), do not send it.
 
 ## What this skill does NOT do
 
@@ -373,5 +360,7 @@ cases are probed behavior recorded in
 - **Does not restate rendering-surface facts**. They live once in the catalog spoke.
 - **Does not digest or re-explain dense text**. That is a comprehension concern, not a form concern.
 - **Does not explain a topic from scratch**. A one-idea-per-diagram picture explainer of a concept or codebase topic, ELI5 included, is `education:illustrate` (if enabled). This skill picks a form for what is already in the conversation.
-- **Does not render a pull-request diff, fetched content, or another repository's files to HTML** until this lane is wired through the rendered-views escape helper. Those stay terminal fences.
+- **Does not render a pull-request diff, fetched content, or another repository's files to HTML** until this skill is wired through the rendered-views escape helper. Those stay terminal fences.
 - **Does not publish an Artifact when that surface is absent or the resolved medium does not publish**. It steps down the fallback chain.
+- **Does not ship or install a canvas server**. It uses one the person connected, under Step 3's canvas rule.
+- **Does not stage or commit a diagram file**. The `excalidraw-file` target leaves the file untracked for the person to review.

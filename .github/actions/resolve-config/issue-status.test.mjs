@@ -1,23 +1,18 @@
-// models.issue-status: the label collapse and the Work status field reader,
-// over the live config. Expected values are written by hand: the option ids
-// from the org field as read on 2026-11-01, and the label table and collapse
-// order from the owner decision Q-WS (architecture owner-decisions; Refs #7577).
+// test-scope: .github/actions/resolve-config/package.json
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { parse } from "yaml";
 
-import { checkStatus, collapseStatus, issueStatus as readStatus, statusOption } from "./issue-status.mjs";
+import { checkStatus, collapseStatus, issueStatus as readStatus, StatusDisagreement, statusBotSetters, statusOption } from "./issue-status.mjs";
 import { Rejection } from "./resolve.mjs";
 
 const CONFIG = parse(readFileSync(new URL("../../../docs/conventions/pr-pipeline.yaml", import.meta.url), "utf8")).models[
   "issue-status"
 ];
 const FIELD = 48484079;
-// A listed human in the live trusted-actor list, an account not on it, and
-// the lanes App.
-const TRUSTED = JSON.parse(readFileSync(new URL("../../standards/trusted-actors/trusted-actors.json", import.meta.url), "utf8"));
+const TRUSTED = JSON.parse(readFileSync(new URL("../../scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json", import.meta.url), "utf8"));
 const LISTED = 153232337;
 const UNLISTED = 42;
 const issueStatus = (fieldValues, setter = LISTED) =>
@@ -36,8 +31,7 @@ const OPTIONS = {
 
 for (const [label, state] of [
   ["needs-triage", "needs-triage"],
-  ["status: needs-info", "needs-reporter-info"],
-  ["status: needs-decision", "needs-owner-decision"],
+  ["needs-reporter-info", "needs-reporter-info"],
   ["needs-spec", "needs-spec"],
   ["agent-ready", "agent-ready"],
   ["status: confirmed", "confirmed"],
@@ -57,11 +51,11 @@ for (const [why, labels, state] of [
   ["needs-owner-decision with agent-ready", ["agent-ready", "needs-owner-decision"], "needs-owner-decision"],
   ["mixed-case labels", ["Status: Ready", "Agent-Ready"], "agent-ready"],
   ["status: ready with agent-ready", ["status: ready", "agent-ready"], "agent-ready"],
-  ["needs-human with every other state", ["needs-triage", "status: confirmed", "status: ready", "admission-deferred", "agent-ready", "status: needs-info", "needs-spec", "status: needs-decision", "needs-human"], "needs-human"],
+  ["needs-human with every other state", ["needs-triage", "status: confirmed", "status: ready", "admission-deferred", "agent-ready", "needs-reporter-info", "needs-spec", "needs-owner-decision", "needs-human"], "needs-human"],
   ["needs-human with agent-ready", ["agent-ready", "needs-human"], "needs-human"],
-  ["needs-decision over needs-spec and needs-info", ["status: needs-info", "needs-spec", "status: needs-decision"], "needs-owner-decision"],
-  ["needs-spec over needs-info", ["status: needs-info", "needs-spec"], "needs-spec"],
-  ["needs-info over agent-ready", ["agent-ready", "status: needs-info"], "needs-reporter-info"],
+  ["needs-decision over needs-spec and needs-info", ["needs-reporter-info", "needs-spec", "needs-owner-decision"], "needs-owner-decision"],
+  ["needs-spec over needs-info", ["needs-reporter-info", "needs-spec"], "needs-spec"],
+  ["needs-info over agent-ready", ["agent-ready", "needs-reporter-info"], "needs-reporter-info"],
   ["agent-ready over admission-deferred", ["admission-deferred", "agent-ready"], "agent-ready"],
   ["admission-deferred over status: ready", ["status: ready", "admission-deferred"], "deferred"],
   ["status: ready over status: confirmed", ["status: confirmed", "status: ready"], "ready"],
@@ -95,7 +89,6 @@ test("read: an issue with no Work status value reads null", () => {
   assert.equal(issueStatus([{ field: 15462270, option: 27053568 }]), null);
 });
 
-// A row with no option fails like issueDimensions does with one.
 test("read: a trusted row with no option fails closed", () => {
   assert.throws(() => issueStatus([{ field: FIELD, option: null }]), (error) => error instanceof Rejection && error.code === "unmapped-status");
 });
@@ -110,14 +103,16 @@ test("write: a state no option maps is rejected", () => {
   assert.throws(() => statusOption("blocked", CONFIG), (error) => error instanceof Rejection && error.code === "undefined-status");
 });
 
-// The owner's rule for Work status bot setters: the job token's bot and
-// the melodic- Apps count for every state but agent-ready; third-party bots
-// never count; agent-ready counts only from a listed human or the lanes App.
 const ACTIONS_BOT = 41898282;
 const MELODIC_AI = 288071998;
 const CLAUDE_BOT = 209825114;
 const LANES_APP = 337595936;
-const BOT_SETTERS = [41898282, 300666570, 288071998, 296023097, 300690090, 302525172, 315045210, 337859524];
+const BOT_SETTERS = [
+  ACTIONS_BOT,
+  ...TRUSTED.actors
+    .filter((actor) => actor.kind === "bot" && actor.login.startsWith("melodic-") && actor.login !== "melodic-automation-lanes[bot]")
+    .map((actor) => actor.id),
+];
 
 test("read: github-actions[bot] setting needs-human reads needs-human, and melodic-ai[bot] setting confirmed reads confirmed", () => {
   assert.equal(issueStatus([{ field: FIELD, option: OPTIONS["needs-human"] }], ACTIONS_BOT), "needs-human");
@@ -125,7 +120,8 @@ test("read: github-actions[bot] setting needs-human reads needs-human, and melod
 });
 
 test("read: every bot-setter counts for every state but agent-ready, which reads null", () => {
-  assert.deepEqual(CONFIG["bot-setters"].map((entry) => entry.id), BOT_SETTERS);
+  assert.ok(BOT_SETTERS.includes(MELODIC_AI) && BOT_SETTERS.length > 2);
+  assert.deepEqual(statusBotSetters(TRUSTED).map((entry) => entry.id), BOT_SETTERS);
   for (const setter of BOT_SETTERS) {
     for (const [state, option] of Object.entries(OPTIONS)) {
       assert.equal(issueStatus([{ field: FIELD, option }], setter), state === "agent-ready" ? null : state, `${setter} ${state}`);
@@ -175,12 +171,68 @@ test("check: a third-party bot, the lanes App, a wrong id or login, and a repeat
   rejectsSetters([actions, { id: MELODIC_AI, login: "melodic-ai[bot]" }, { id: MELODIC_AI, login: "melodic-ai[bot]" }], `id ${MELODIC_AI} twice`);
 });
 
-// The trusted-actor list may drop or rename a melodic- bot before the config
-// follows: that entry stops counting, so its value reads as unset and the
-// labels decide, and the config still loads.
+test("bot setters: an explicit bot-setters list replaces the derived one, each entry counting while the list holds it as that bot", () => {
+  const list = {
+    version: 1,
+    actors: [
+      { id: 61, login: "other-bot[bot]", kind: "bot" },
+      { id: 71, login: "melodic-derived[bot]", kind: "bot" },
+      { id: 81, login: "melodic-moved[bot]", kind: "bot" },
+    ],
+  };
+  const config = {
+    ...CONFIG,
+    "bot-setters": [
+      { id: 41898282, login: "github-actions[bot]" },
+      { id: 61, login: "other-bot[bot]" },
+      { id: 81, login: "melodic-old-name[bot]" },
+      { id: 91, login: "melodic-unlisted[bot]" },
+    ],
+  };
+  assert.deepEqual(statusBotSetters(list, config), [
+    { id: 41898282, login: "github-actions[bot]" },
+    { id: 61, login: "other-bot[bot]" },
+  ]);
+  const row = [{ field: FIELD, option: OPTIONS["needs-human"] }];
+  for (const [setter, state] of [[61, "needs-human"], [41898282, "needs-human"], [71, null], [81, null], [91, null]]) {
+    assert.equal(readStatus({ fieldValues: row, fieldSetters: { [FIELD]: setter } }, config, list), state, String(setter));
+  }
+  assert.deepEqual(statusBotSetters(list, { ...CONFIG, "bot-setters": [] }), []);
+});
+
+test("bot setters: github-actions[bot], then the listed melodic- bots but the lanes App, in list order", () => {
+  const list = {
+    version: 1,
+    actors: [
+      { id: 11, login: "person", kind: "human" },
+      { id: 21, login: "melodic-one[bot]", kind: "bot" },
+      { id: CLAUDE_BOT, login: "claude[bot]", kind: "bot" },
+      { id: LANES_APP, login: "melodic-automation-lanes[bot]", kind: "bot" },
+      { id: 31, login: "melodic-person", kind: "human" },
+      { id: 199161495, login: "cursoragent", kind: "bot" },
+      { id: 41, login: "not-melodic-x[bot]", kind: "bot" },
+      { id: 51, login: "melodic-two[bot]", kind: "bot" },
+    ],
+  };
+  assert.deepEqual(statusBotSetters(list), [
+    { id: 41898282, login: "github-actions[bot]" },
+    { id: 21, login: "melodic-one[bot]" },
+    { id: 51, login: "melodic-two[bot]" },
+  ]);
+  assert.deepEqual(statusBotSetters({ version: 1, actors: [] }), [{ id: 41898282, login: "github-actions[bot]" }]);
+  assert.deepEqual(statusBotSetters(undefined), [{ id: 41898282, login: "github-actions[bot]" }]);
+  const row = [{ field: FIELD, option: OPTIONS["needs-human"] }];
+  for (const [setter, state] of [[21, "needs-human"], [51, "needs-human"], [41898282, "needs-human"], [CLAUDE_BOT, null], [41, null], [199161495, null]]) {
+    assert.equal(readStatus({ fieldValues: row, fieldSetters: { [FIELD]: setter } }, CONFIG, list), state, String(setter));
+  }
+  const ready = [{ field: FIELD, option: OPTIONS["agent-ready"] }];
+  assert.equal(readStatus({ fieldValues: ready, fieldSetters: { [FIELD]: 21 } }, CONFIG, list), null);
+  assert.equal(readStatus({ fieldValues: ready, fieldSetters: { [FIELD]: LANES_APP } }, CONFIG, list), "agent-ready");
+});
+
 test("read: a melodic- bot-setter the trusted-actor list no longer holds as that bot is ignored, not rejected", () => {
   const dropped = { ...TRUSTED, actors: TRUSTED.actors.filter((actor) => actor.id !== MELODIC_AI) };
-  const renamed = { ...TRUSTED, actors: TRUSTED.actors.map((actor) => (actor.id === MELODIC_AI ? { ...actor, login: "melodic-ai-2[bot]" } : actor)) };
+  const renamed = { ...TRUSTED, actors: TRUSTED.actors.map((actor) => (actor.id === MELODIC_AI ? { ...actor, login: "ai-2[bot]" } : actor)) };
   const row = [{ field: FIELD, option: OPTIONS["needs-human"] }];
   const setters = { [FIELD]: MELODIC_AI };
   for (const [why, list] of [["dropped", dropped], ["renamed", renamed], ["no list", undefined]]) {
@@ -188,12 +240,9 @@ test("read: a melodic- bot-setter the trusted-actor list no longer holds as that
     assert.equal(readStatus({ fieldValues: row, fieldSetters: setters }, CONFIG, list), null, why);
   }
   assert.equal(readStatus({ fieldValues: row, fieldSetters: setters }, CONFIG, TRUSTED), "needs-human");
-  // github-actions[bot] is not on the list and counts without it.
   assert.equal(readStatus({ fieldValues: row, fieldSetters: { [FIELD]: ACTIONS_BOT } }, CONFIG, { actors: [] }), "needs-human");
 });
 
-// The value (REST) and setter (GraphQL) are separate reads; `fieldNames`
-// carries the option the newest event left, and a disagreement throws.
 test("read: a value the newest field event names differently throws, for any setter", () => {
   const fieldValues = [{ field: FIELD, option: OPTIONS["needs-human"] }];
   for (const setter of [LISTED, LANES_APP, ACTIONS_BOT]) {
@@ -216,9 +265,6 @@ test("check: field-events-since must be a real ISO UTC time, and may be unset", 
   }
 });
 
-// With `fieldEvents` (resolve-config.mjs fieldEvents, oldest first), the
-// newest event whose setter counts for the value it set decides; an uncounted
-// change neither sets nor clears. The REST value holds the newest write.
 const set = (actorId, to) => ({ field: String(FIELD), removed: false, actorId, to });
 const removal = (actorId) => ({ field: String(FIELD), removed: true, actorId, to: null });
 const fromEvents = (fieldEvents, now) =>
@@ -259,4 +305,9 @@ test("events: a full window with no counted setter throws; one with a counted se
     readStatus({ fieldValues: [{ field: FIELD, option: OPTIONS[now] }], fieldSetters: {}, fieldEvents, fieldEventsFull: true }, CONFIG, TRUSTED);
   assert.throws(() => full([set(UNLISTED, "ready")], "ready"), /no counted setter among its newest field events/);
   assert.equal(full([set(LISTED, "needs-human"), set(UNLISTED, "ready")], "ready"), "needs-human");
+});
+
+test("read: the two reads disagreeing throws StatusDisagreement, so a reader may read again", () => {
+  assert.throws(() => fromEvents([set(LISTED, "needs-human")]), StatusDisagreement);
+  assert.throws(() => fromEvents([set(LISTED, "ready")], "needs-human"), StatusDisagreement);
 });

@@ -1,6 +1,6 @@
 ---
-description: "When the bundled claude-api skill resolves in this session, prefer its prompt-audit for application-code prompts and model migration; this skill for Claude Code instruction surfaces. Report-only audit of CLAUDE.md, AGENTS.md, rules, skills, agents and hook text for stale, misstated, or conflicting instructions. Use when: 'audit instructions', 'too prescriptive', 'stale Claude Code behavior', 'my @path import is not loading', 'which instruction wins'. Missing text: audit-prompting-postures."
-argument-hint: "[scope] [--target-model <version>] [--opinion] [--persist-findings] [--unattended]"
+description: "If claude-api resolves in this session, prefer it for app prompts; this skill audits Claude Code instructions (CLAUDE.md, AGENTS.md, rules, skills, agents, hooks) report-only for stale/conflicting text. Use when: 'audit instructions', 'too prescriptive', 'which instruction wins'. Not for missing text: /harness-config:audit-prompting-postures."
+argument-hint: "[scope] [--repo <repo> ...] [--target-model <ver>] [--opinion] [--persist-findings] [--unattended]"
 disallowed-tools: Edit, NotebookEdit
 user-invocable: true
 disable-model-invocation: false
@@ -9,11 +9,11 @@ metadata:
   summary: Find instructions current models no longer need across CLAUDE.md, AGENTS.md, rules, and skill bodies
 ---
 
+# Audit instructions
+
 ## Purpose
 
-Audit whether the instructions you have written for Claude Code are still earning their context cost
-against **current** model capability. As models improve, prior-model-era scar tissue accretes:
-workarounds for mistakes the model no longer makes, prescriptive step lists that now constrain more
+Audit whether the instructions you have written for Claude Code are still earning their context cost against **current** model capability. As models improve, prior-model-era scar tissue accretes: workarounds for mistakes the model no longer makes, prescriptive step lists that now constrain more
 than they help, bare prohibitions, and show-your-thinking directives. This skill sweeps the
 locally-owned instruction surfaces, cites each finding to current official prompting doctrine, tiers
 it by how confident the evidence can be, and packages proposed removals or rewrites as a human-gated
@@ -24,7 +24,7 @@ per-surface applicability, and the `OPINION`-tier enablement policy, lives in
 [reference/criteria.md](reference/criteria.md); the deterministic pre-scan is `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`.
 One check has a different unit of judgment, do two surfaces contradict each other, and Phase B2
 answers it against [reference/conflict-criteria.md](reference/conflict-criteria.md).
-Every `context/`, `reference/` and `scripts/` path below, linked or bare, is under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open plugin files by the `${CLAUDE_PLUGIN_ROOT}` paths this skill names, with the Read tool, never `cat`, `sed` or `head`; never Glob or Grep the plugin directory.
+Every `context/`, `reference/` and `scripts/` path below, linked or bare, is under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open this plugin's own files by the `${CLAUDE_PLUGIN_ROOT}` paths this skill names, one Read each, never a shell read (`cat`, `sed` or `head`) and never a Glob or Grep of the plugin directory: the paths are already known, a sandbox can deny a Glob or Grep on the plugin directory and invalidate the run, and a recursive search of the plugin cache that a subagent abandons can leave an orphaned `grep` process pinning a CPU on Windows.
 
 ## Read-only contract
 
@@ -39,8 +39,7 @@ Phase D's `persist-report.sh`. Either can mutate a file this skill has already r
 this is an instruction-held contract with a narrowed accident surface, not an enforced one. Never
 describe it to an operator as a guarantee. We treat the restriction as clearing on the operator's
 next message, so whoever accepts a diff can apply it (Pointer: the
-[skills frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference).
-As of: 2026-08-12. Recheck trigger: that section changes how long the restriction lasts). `audit-prompting-postures` carries the identical declaration and caveat: both state one contract.
+[skills frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)). `audit-prompting-postures` carries the identical declaration and caveat: both state one contract.
 
 ## Scope boundary (route out)
 
@@ -64,7 +63,7 @@ On **memory-layer surfaces** (CLAUDE.md, a natively read AGENTS.md, CLAUDE.local
 `.claude/rules/`, and `rules/` under the user root Phase A resolves), this skill runs only the
 model-era checks I6–I39. It never runs or reports the hygiene checks I1–I5 (line-necessity, length,
 placement, inferable content, rule-to-hook) on these surfaces; that layer belongs to the
-`harness-memory` plugin. When it is installed, route memory-layer hygiene to its `audit` skill; when
+`harness-memory` plugin. When it is enabled, route memory-layer hygiene to its `audit` skill; when
 it is not, emit a single one-line pointer to the official CLAUDE.md include/exclude guidance
 (recorded with I1–I5 in [reference/criteria.md](reference/criteria.md)). Either way, no I1–I5
 hygiene finding is ever produced here. On **non-memory surfaces** (skill bodies, agent definitions,
@@ -120,11 +119,10 @@ set, distribution facts, recheck triggers: [reference/bundled-claude-api.md](ref
 - **This skill (marketplace plugin).** Report-only catalog audit that adds over-prescription with
   target-model scope, stale Claude Code behavior claims, and the cross-surface conflict pass.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+
 **Routing.** At the end of the run, offer it to the person:
-If /doctor is available in your session (gate basis: `DISABLE_DOCTOR_COMMAND` or a
-`skillOverrides` entry hides it, and its `prompt-audit` needs the bundled `claude-api` skill; records in
-[reference/native-doctor.md](reference/native-doctor.md)), you can run `/doctor prompt-audit`
-alongside this skill. An unattended run records the offer in its output instead of asking.
+If /doctor is available in your session (gate basis: the settings that can hide it, and our rule to offer it only when the bundled `claude-api` skill also resolves; records in [reference/native-doctor.md](reference/native-doctor.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/doctor prompt-audit` alongside this skill. An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor` in the output, and does not ask.
 **Mutation gate.** Never ask the audit to apply its proposals, and never chain into `/doctor`.
 **Availability is never assumed.** Offer it only when `doctor` and the bundled `claude-api` skill
 both resolve in this session, else report the offer as skipped; never state that either is present.
@@ -132,7 +130,7 @@ Records: [reference/native-doctor.md](reference/native-doctor.md).
 
 ## Arguments
 
-Full form: `[scope] [--target-model <version>] [--opinion] [--no-stopping-condition] [--persist-findings] [--unattended] [--resume]`; scope: claude-md|rules|skills|agents|hooks|output-styles|conflicts|all (default: all). Parse `$ARGUMENTS` for an optional scope filter. It narrows which surfaces may **produce** findings,
+Full form: `[scope] [--repo <repo> ...] [--target-model <version>] [--opinion] [--no-stopping-condition] [--persist-findings] [--unattended] [--resume]`; scope: claude-md|rules|skills|agents|hooks|output-styles|conflicts|all (default: all). Parse `$ARGUMENTS` for an optional scope filter. It narrows which surfaces may **produce** findings,
 never which surfaces are read. Phase A always inventories the full comparison set, because I15 is a
 relation between two surfaces and a scoped run still needs the counterpart:
 
@@ -154,11 +152,11 @@ checks and rows (its "Model scoping" section) fire only when this resolved targe
 scope; non-matching ones are inert and the report lists them as `skipped-for-target`.
 
 - **Default resolution ladder:** (1) an explicit `--target-model` always wins; (2) otherwise use
-  the session's EFFECTIVE model, what this session actually runs, which a `--model` launch
-  override may have set rather than the bare settings pin, and normalize it alias → model VERSION
+  the session's effective model, what this session actually runs, which a `--model` launch
+  override may have set rather than the bare settings pin, and normalize it alias → model version
   against the live model-config docs at run time; (3) anything that cannot be normalized to a
   single version fails loud (below). The normalized token is the catalog's local grammar,
-  lowercase family and version joined by hyphens (`opus-5`, `sonnet-5`, `fable-5`), derived from
+  lowercase family and version joined by hyphens (`opus-5-5`, `sonnet-5`, `fable-5-2`), derived from
   the documented model the alias or full model name resolves to, not a string upstream publishes.
   Matching against catalog scopes is exact equality of the normalized version token, and the
   catalog's "Model scoping" section owns that predicate.
@@ -197,6 +195,7 @@ invocation; a run never infers it, and a run without the flag asks.
 
 `--resume` continues the latest run under this project's state key, re-running only the lanes whose
 report is incomplete or whose inputs changed; Phase B's "Run files and resume" owns the mechanics.
+`--repo <repo>`, or another target form (`--repos-from`, `--owner`, `--fleet`, `--skip`), runs one pass per repository: read `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/multi-repository.md` first. With none, the audit covers this project.
 
 ## Phase A: Inventory
 
@@ -227,8 +226,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.s
 It emits `file:line:check-id` candidate rows for I6 (a prohibition sentence with no paired positive
 or rationale marker, per the catalog's Detect), I10 (reasoning-echo directives), the I8 families
 under per-family ids (`I8-a` instructed self-check, `I8-b` conservative-reporting, `I8-c`
-don't-think / don't-reason, `I8-f` think-carefully steer; I8-c's tag-naming sub-detect is lane-only,
-as are I8's base row and `I8-d` short-turn assumptions, whose phrasings are too varied for a pattern
+don't-think / don't-reason, `I8-f` think-carefully steer, `I8-g` keep-going exhortation; I8-c's
+tag-naming sub-detect is lane-only, as are I8's base row and `I8-d` short-turn assumptions, whose phrasings are too varied for a pattern
 that would earn its false-positive rate; `I8-e` forced interim-status cadence is likewise unseeded,
 on a narrower ground: its skeleton is patternable, and it waits only on an attested instance to
 calibrate the interval forms against), I23 (self-estimated context-budget phrasing, the budget clause
@@ -259,7 +258,7 @@ the budget as a line count: the line figure is derived per run from the bytes pe
 We size a lane by the context window of the model the lane runs on, never the parent's (Pointer:
 when deciding whose window sizes a lane, fetch
 [subagents: what loads at startup](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup)
-live. As of: 2026-10-11. Recheck trigger: that section changes how a subagent's window is sized).
+live).
 
 `<lane model window>` is the `--window-tokens` value: the context window in tokens of the model the
 lane runs on. When the lane's model resolves to no documented window, pass 200000, our setting for
@@ -348,9 +347,9 @@ what belongs to `harness-memory:audit`'s C6 instead.
 Every removal or rewrite proposal is re-judged before it reaches the report, at the `standard` and `strict` verification levels: resolve the level with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-instructions` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`, and `off`, which acts as `light` here, dispatch no Phase C verifier and never re-judge inline in its place: follow "When dispatch is unavailable" below with every verification mode `skipped` for the reason `verification: skipped (<level>)`. Dispatch **fresh-context,
 non-fork** subagents, since this is a self-grade of the audit's own proposals and a fork that inherits the
 producing context would not be independent (pointer: when checking what a fork inherits, fetch [How forks differ from other subagents](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents)
-live; as of 2026-11-01, recheck when that table changes what a fork inherits), prompted to refute: "would removing this instruction cause Claude to make mistakes? Argue that it is still load-bearing." Where the removal call is
+live), prompted to refute: "would removing this instruction cause Claude to make mistakes? Argue that it is still load-bearing." Where the removal call is
 high-stakes and correlated blind spots are the risk, prefer a cross-vendor advisor **when one is
-installed and set up**, e.g. the OpenAI Codex plugin, invoked per its own docs, with the
+enabled and set up**, e.g. the OpenAI Codex plugin, invoked per its own docs, with the
 fresh-context same-vendor subagent as the stated fallback, never a route to a command that may not
 resolve (per `docs/plugin-philosophy.md` "Fresh-eyes checkpoints" in the marketplace repository).
 Batch one verifier per lane that produced proposals (not one per finding or per surface), counted
@@ -372,15 +371,7 @@ gate fails, dropped for that named reason.
 
 ### When dispatch is unavailable
 
-Phases B and C **require** fresh-context, non-fork subagent dispatch. When the Agent tool is
-blocked, unavailable, or the session cannot spawn subagents (including a nested session at the spawn-depth limit; Pointer: when this skill runs inside a subagent, fetch [subagents: let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents) live. As of: 2026-10-11. Recheck trigger: that section changes the depth limit or what a subagent at it can spawn):
-
-1. **Disclose in the report header** which phases ran inline, which were skipped, and why dispatch
-   was unavailable, so a run that skipped verification is distinguishable from a verified one.
-2. **Mark unverified proposals.** Every removal or rewrite without an independent verifier carries an
-   `(unverified)` marker in the findings table and is never surfaced as a confident removal.
-3. **Extend the cost line.** The Phase D cost line lists phases that did not run and names the
-   verification mode per surface (`verified` | `inline` | `skipped`).
+When the Agent tool is blocked or unavailable, the spawn-depth limit is reached, or the verification level is `light` or `off`, read [context/no-dispatch.md](context/no-dispatch.md) before Phase B; phases B and C require fresh-context dispatch.
 
 ## Phase D: Report
 
@@ -452,8 +443,8 @@ End with a **Routing** subsection listing every excluded upstream-owned
 or memory-layer surface and where its findings should go, plus the catalog's
 [AGENTS.md content-home advisory](reference/criteria.md#agentsmd-content-home-advisory), and a **Recommended follow-through**
 subsection. An editorial cut (removal would not change behavior, or the content is derivable)
-may be applied from this report. A consequential deletion, a rule that governs a situation and
-is outside the exception register, is applicable only when the commit cites a closed
+or an enforced cut (prose a located check enforces) may be applied from this report. Any other
+consequential deletion, a governing rule outside the exception register, applies only when the commit cites a closed
 `/harness-config:unhobble watch` (qualifying sessions met, zero attributed rows).
 
 Open the Sources line with the two official pages the paths and doctrine derive from (code.claude.com
@@ -466,16 +457,16 @@ plainly that nothing has been applied.
 
 ## Next
 
-- An editorial cut is applied from the report; a consequential cut cites a closed watch: `/harness-config:unhobble watch`.
+- An editorial or enforced cut is applied from the report; another consequential cut cites a closed watch: `/harness-config:unhobble watch`.
 - A finding lands on the memory layer: `/harness-memory:audit`.
 - Project instructions still live in `CLAUDE.md`: `/instruction-placement:migrate plan`.
 - Posture guidance is absent rather than wrong: `/harness-config:audit-prompting-postures`.
+- A rule a check could enforce moves to a mechanism: `/corrections:codify rules <file>`.
 
 ## Gotchas
 
 - **Examples are not scaffolding.** Flag an example block only when it pins the model's *approach*
-  to a task, never when it steers output format; for how many to keep, fetch [use examples effectively](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#use-examples-effectively)
-  live (as of 2026-11-03; recheck when that section changes how many examples or what they should steer).
+  to a task, never when it steers output format; for how many to keep, fetch [use examples effectively](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#use-examples-effectively) live.
 - **Bare-prohibition rewrites go positive first.** The primary remediation is "say what to do
   instead of what not to do"; adding a rationale is the fallback where a genuine hard "never"
   survives. Do not mechanically delete every prohibition the pre-scan flags.
@@ -486,7 +477,7 @@ plainly that nothing has been applied.
 - **A conflict pair needs two files.** Feeding `conflict-scan.sh` one surface at a time reproduces
   Phase B's blind spot and always reports clean.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Never edits an instruction file and never auto-files a tracker item; output is a report plus
   proposed diffs the human applies.

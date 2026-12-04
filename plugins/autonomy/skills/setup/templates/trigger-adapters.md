@@ -4,7 +4,7 @@ Adapter shapes the trigger/dispatch slice wires, one per surface class. `<...>` 
 resolve from the binding at wire time; no org, fleet, or vendor value is baked in, and vendor
 event names appear only as marked examples. Every shape carries the contract's six adapter
 obligations inline: normalize+enqueue only, idempotent dedup, provenance + raw link,
-traceparent injection, admission enforcement, acknowledgment. Every shape STAMPS
+traceparent injection, admission enforcement, acknowledgment. Every shape stamps
 `signal.work_class` from the security-surface classification rules where they resolve, and
 leaves it absent where they do not; admission then evaluates the item with the work-class axis
 `"*"` after the `C5` trust tests.
@@ -34,7 +34,7 @@ marker line plus one fenced JSON block:
 ```
 
 Dedup identity derivation (obligation 2): use the surface-native unique event id where the
-surface issues one (delivery id, event id). FALLBACK, never a bare content hash: compose
+surface issues one (delivery id, event id). Fallback, never a bare content hash: compose
 `<surface-class>:<origin-locator>:<delivery-id-or-event-timestamp>:<content-hash>`. The
 enqueue is an atomic identity-keyed create/upsert where the tracker offers one; otherwise
 search-before-create backed by create-then-reconcile (re-search after create; oldest wins,
@@ -44,7 +44,9 @@ close the newer as an audited duplicate).
 
 A platform event workflow (marked example, GitHub Actions class: `on: issues` types
 `labeled`/`assigned`, `on: issue_comment` type `created` for @-mention forms,
-`on: pull_request`, where the workflow file must exist on the default branch to fire):
+`on: pull_request`, with the workflow file on the default branch; for which branch's file an event
+runs, see
+[Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issues)):
 
 1. Filter to the signal condition (`<trigger-label>` applied, assignment to
    `<automation-identity>`, @-mention token).
@@ -58,7 +60,7 @@ A platform event workflow (marked example, GitHub Actions class: `on: issues` ty
    fail-closed floor); never dropped.
 6. Acknowledge: comment the item reference back on the source event per
    [`ack-reply.md`](ack-reply.md).
-7. Kick the drain: after enqueue + ack, invoke the SAME queue-drain entrypoint (the
+7. Kick the drain: after enqueue + ack, invoke the same queue-drain entrypoint (the
    work-item queue capability's autonomous drain mode via the invocation-adapter seam) so
    push-originated work gets an event-fired dispatch attempt instead of waiting for the
    scheduled catch-up. There is one entrypoint, and concurrent kicks are harmless via the seam lease;
@@ -112,10 +114,11 @@ work class, claims an item or merges. Admission still decides what the drain may
 only shortens the wait. The job runs no model step.
 
 Token and secrets: the job token needs `contents: read` (to read the policy file) and the
-always-granted `metadata: read` (the permission endpoint); declare `permissions: contents: read`
-and nothing else. The routine token is exposed only to the step that fires, after step 2 passes.
-Labels need the triage role or higher, and triage maps to `read`, so a triage user's label does
-not kick. The drain applies the same bar at admission: it reads who last applied the
+metadata permission the permission endpoint needs (see "Permission values" below); declare
+`permissions: contents: read` and nothing else. The routine token is exposed only to the step that
+fires, after step 2 passes. Step 2 admits only a user whose `permission` value is `admin`
+or `write`, so any other user's label does not kick; how repository roles map to those values is
+in "Permission values" below. The drain applies the same bar at admission: it reads who last applied the
 autonomous-eligible role label, never a `work-class:` label, and refuses the item unless that
 labeler holds `write` or higher (the
 `work-items` plugin's `/work-items:work-loop`, "Admission gate").
@@ -130,26 +133,20 @@ Vendor facts this shape depends on:
 
 - **Permission values.** Pointer:
   [Get repository permissions for a user](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)
-  (`admin`, `write`, `read`, `none`; maintain maps to `write`, triage to `read`) and the
-  "Metadata" section of
+  and the "Metadata" section of
   [Permissions required for fine-grained personal access tokens](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens).
-  As of: 2026-10-04. Recheck trigger: the endpoint's role mapping or required permission changes.
-- **Routine triggers.** Pointer: "Add an API trigger" and "Supported events" on
-  [Routines](https://code.claude.com/docs/en/routines), which the page now calls scheduled tasks
-  (the `/fire` endpoint; `text` arrives as untrusted data; GitHub triggers cover pull request,
-  release and issue events). As of: 2026-10-31. Recheck trigger: the supported GitHub events
-  change, or `/fire` leaves its beta header.
+- **Routine triggers.** Pointer:
+  [Add an API trigger](https://code.claude.com/docs/en/routines#add-an-api-trigger) and
+  [Supported events](https://code.claude.com/docs/en/routines#supported-events).
 - **App actions on a user's behalf.** Pointer:
-  [Authenticating with a GitHub App on behalf of a user](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user)
-  (requests made with a user access token are attributed to that user; an installation token
-  attributes them to the App). As of: 2026-10-04. Recheck trigger: GitHub changes how user
-  access token activity is attributed.
+  [Authenticating with a GitHub App on behalf of a user](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-with-a-github-app-on-behalf-of-a-user).
 
 ## temporal: scheduled drain + poll-detector
 
-Two shapes on the same scheduled surface (marked example: `schedule` cron, with a shortest
-interval of 5 minutes, delays under load, and 60-day public-repo auto-disable, plus
-`workflow_dispatch` for manual kicks):
+Two shapes on the same scheduled surface (marked example: `schedule` cron, whose interval floor,
+delays and auto-disable rules are in
+[schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule),
+plus `workflow_dispatch` for manual kicks):
 
 - **Drain** (dispatch, not an adapter): invoke the work-item queue capability's autonomous
   drain mode via the invocation-adapter seam, where the seam lease claims race-safely; the drain
@@ -160,14 +157,14 @@ interval of 5 minutes, delays under load, and 60-day public-repo auto-disable, p
   `signal.transport: "poll"`, `signal.source_surface` = this surface's id in the binding's
   `surfaces` map, `signal.raw_link` = a durable reference to the observed state (https
   permalink; a local-scheduler surface may use an absolute `file:` or artifact-store URI). A
-  detector-fired temporal signal carries NO `signal.routine` and never stamps
+  detector-fired temporal signal carries no `signal.routine` and never stamps
   `signal.work_class`. It carries no stamped class, and a routine identity or a stamped class
   on it is rejected fail-closed. Admission runs the `C5` trust tests on the observed state: a PR
   or an issue runs that surface's tests, and any other state (a chat backstop included) fails
   closed to `C5`, human-gated. State-based detections with no instance
   identity bound dedup retention to open items, and re-detection after closure is a new signal.
 
-The scheduled-ROUTINE shape is the temporal surface's other producer, wired per
+The scheduled-routine shape is the temporal surface's other producer, wired per
 [`routine-definitions.md`](routine-definitions.md): unlike the poll-detector it carries
 `signal.routine`, and it resolves `signal.producer_identity`, along with `signal.source_surface`
 and `signal.raw_link`, from the platform's authenticated run context, never from job arguments.
@@ -177,8 +174,8 @@ and `signal.raw_link`, from the platform's authenticated run context, never from
 No standing wiring: an executing session files follow-up work through the queue seam
 directly, carrying the envelope with `signal.provenance: "agent"` and
 `signal.parent_item` = the canonical URL of the item the session was dispatched on
-(REQUIRED: the admission seam verifies the session-to-parent association against the
-queue's own lease record; an unverifiable association is NO provenance, a trust hold that
+(required: the admission seam verifies the session-to-parent association against the
+queue's own lease record; an unverifiable association is no provenance, a trust hold that
 enqueues the item human-gated). `signal.raw_link` = a durable reference to the emitting context (the parent
 item or its run permalink). Dedup identity composes the parent item + the follow-up's
 content hash + the filing timestamp.
@@ -197,18 +194,15 @@ vendor-hosted channel agents are advisory, plan-gated):
    event permalink.
 4. Acknowledge in-thread per [`ack-reply.md`](ack-reply.md).
 
-A continuous routine never enqueues its RUN here: the feed emission may wake the routine's
+A continuous routine never enqueues its run here: the feed emission may wake the routine's
 ratified temporal surface, and the run enters via the temporal adapter carrying `signal.routine`
 and `signal.producer_identity`; `channel-feed` carries only the ordinary feed signal.
 
-Vendor facts this shape depends on, for Slack, where Claude ships as two separate products:
+Vendor facts this shape depends on, for Slack, where Claude ships as Claude Tag (the earlier
+Claude Code in Slack integration is retired):
 
-- **Claude Tag.** Pointer: [Work with Claude Tag](https://claude.com/docs/claude-tag/overview)
-  (Claude in Slack channels with admin-governed access; Team and Enterprise plans only; public
-  beta). As of: 2026-10-31. Recheck trigger: Claude Tag leaves public beta, or the plans that
-  include it change.
-- **Claude Code in Slack, the earlier version.** Pointer:
-  [Claude Code in Slack](https://code.claude.com/docs/en/slack) (answers channel @mentions only
-  from Pro, Max and Ultra accounts, in a Slack workspace no organization has connected to Claude
-  Tag; each session runs under the mentioning user's own account). As of: 2026-10-31. Recheck
-  trigger: the page retires this version, or the plans or workspaces it answers change.
+- **Claude Tag.** Pointer:
+  [Plans that include Claude Tag](https://claude.com/docs/claude-tag/overview#plans-that-include-claude-tag).
+- **Claude Code in Slack, the earlier version (retired).** Pointer:
+  [Claude Code in Slack](https://code.claude.com/docs/en/slack) and
+  [How Claude Tag differs from the earlier app](https://claude.com/docs/claude-tag/admins/migrate-from-earlier#how-claude-tag-differs-from-the-earlier-app).

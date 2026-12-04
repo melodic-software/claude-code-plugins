@@ -1,5 +1,5 @@
 ---
-description: "Verify and configure repo-fleet-hygiene for a consumer project. check inspects the optional .claude/repo-fleet-hygiene.conf read-only (presence, parse validity, path resolution); apply creates or updates it by adding bounded fleet roots, exact repositories, and remote-keyed canonical checkout overrides, preserving unrelated entries. Use when: 'set up repo fleet audit', 'is repo-fleet-hygiene configured', 'configure fleet roots', 'canonical repo override', 'dotfiles-manager checkout'. Re-runnable and safe."
+description: "Inspect optional .claude/repo-fleet-hygiene.conf read-only (check) or add fleet roots, exact repos, and canonical checkout overrides (apply)."
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
@@ -7,18 +7,20 @@ allowed-tools:
 argument-hint: "[check|apply] [--config <path>] [--root <dir>]... [--repo <dir>]... [--skip <name>]..."
 ---
 
-**Arguments.** `[check|apply] [--config <path>] [--root <dir>]... [--repo <dir>]... [--skip <name>]...`. Full form: [check|apply] [--config <path>] [--root <dir>]... [--repo <dir>]... [--canonical <github.com/owner/repo=path>]... [--ack-unavailable <github.com/owner/repo>]... [--skip <name>]... [--extend-skip <name>]... [--max-depth <1..12>]
+# Setup
+
+**Arguments.** `[check|apply] [--config <path>] [--root <dir>]... [--repo <dir>]... [--skip <name>]...`. Full form: `[check|apply] [--config <path>] [--root <dir>]... [--repo <dir>]... [--canonical <github.com/owner/repo=path>]... [--ack-unavailable <github.com/owner/repo>]... [--skip <name>]... [--extend-skip <name>]... [--max-depth <1..12>]`
 
 ## Purpose
 
 Verify and manage the audit's optional Git-format configuration. Setup owns only this file; it never
 edits Claude Code settings, `pluginConfigs`, Git remotes, branches, worktrees, or the installed plugin.
 
-The config file itself is optional to *create*, but a no-argument `/repo-fleet-hygiene:audit`
-requires scope from somewhere: CLI bare path / `--root` / `--repo`, or `fleet.root` / `fleet.repo`
-entries in a consumed config. Absence of every config on the ladder is therefore INFO for `check`
-(nothing to validate yet) and a hard failure for a subsequent no-argument audit, not a silent
-default to the current project. Check-centric per the uniform setup contract
+The config file itself is optional to *create*. A `/repo-fleet-hygiene:audit` takes scope from a
+CLI bare path / `--root` / `--repo`, or `fleet.root` / `fleet.repo` entries in a consumed config.
+Absence of every config on the ladder is therefore INFO for `check` (nothing to validate yet); a
+subsequent no-argument audit then follows its no-scope ladder and exits 3 only when no rung
+resolves. Check-centric per the uniform setup contract
 (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in the marketplace repository):
 `check` inspects read-only; `apply` creates or updates the file, then re-runs `check`. No argument
 or `check` runs the check; `apply` runs the check first, then the write. All non-interactive: when
@@ -51,7 +53,7 @@ wants to add names to the defaults wants `--extend-skip`.
 ## `check` (read-only)
 
 The config file and the grammar below are the source of truth. Probe, report a PASS/FAIL/INFO table
-with one remediation line per FAIL, and modify nothing. Do NOT run the collector. That is
+with one remediation line per FAIL, and modify nothing. Do not run the collector. That is
 `/repo-fleet-hygiene:audit`; `check` only validates the configuration the audit would consume, using
 `git config --file` and read-only filesystem probes.
 
@@ -211,7 +213,7 @@ override is therefore not needed merely to steer the audit away from a linked wo
 resolves that itself. Never add one because two directory names look similar; verify the normalized
 GitHub remote identity on both sides first.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Run a fleet audit. That is `/repo-fleet-hygiene:audit`. `check` validates config only; it never
   walks the fleet.

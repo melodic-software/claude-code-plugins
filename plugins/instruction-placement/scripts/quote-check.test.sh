@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# Regression tests for quote-check.sh.
-#
-# Every case runs on page snapshots through QUOTE_CHECK_FIXTURE_DIR, so no case
-# touches the network. The snapshots go through the real fetch-docs.sh and
-# docs-cache.sh, so a change to either that breaks the check fails here.
 # test-scope: plugins/instruction-placement/scripts/fetch-docs.sh
 # test-scope: plugins/instruction-placement/scripts/docs-cache.sh
+# test-scope: plugins/instruction-placement/scripts/docs-cache-notes.sh
 
 set -uo pipefail
 
@@ -14,28 +10,9 @@ SCRIPT="$SCRIPT_DIR/quote-check.sh"
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 
-FAILED=0
-CASE_NUM=0
+# shellcheck source=../lib/test-helpers.sh
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
-assert_contains() {
-  if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "contains: $3" "$2"; fi
-}
-
-# --------------------------------------------------------------------------
-# Fixtures: an index listing two pages, and a snapshot of only one of them
-# --------------------------------------------------------------------------
 FIXTURE="$SCRATCH/pages"
 mkdir -p "$FIXTURE"
 cat >"$FIXTURE/llms.txt" <<'EOF'
@@ -88,9 +65,6 @@ run_fixture() {
   QUOTE_CHECK_FIXTURE_DIR="$FIXTURE" QUOTE_CHECK_SOURCES="$1" bash "$SCRIPT" 2>"$SCRATCH/stderr"
 }
 
-# --------------------------------------------------------------------------
-# One run over every case
-# --------------------------------------------------------------------------
 OUT="$(run_fixture "$SOURCES")"
 RC=$?
 assert_eq "drift and unverified results still exit 0" "0" "$RC"
@@ -113,7 +87,6 @@ verified T-9
 verified T-10"
 assert_eq "one result per well-formed record, in list order" "$EXPECTED" "$OUT"
 
-# The same cases, line by line, so a failure names the one that broke.
 assert_contains "a matching snapshot is verified" "$OUT" "verified T-1"
 assert_contains "link markup and bold are dropped before matching" "$OUT" "verified T-2"
 assert_contains "a table row matches with its cells joined by ' | '" "$OUT" "verified T-3"
@@ -130,9 +103,6 @@ assert_contains "a URL with no anchor is checked against the whole page" "$OUT" 
 assert_contains "a record with an empty quote is skipped, and said so" "$(cat "$SCRATCH/stderr")" \
   "skipped a record that is not id, url, quote, as_of: T-11"
 
-# --------------------------------------------------------------------------
-# Arguments and the list
-# --------------------------------------------------------------------------
 ERR="$(bash "$SCRIPT" extra-arg 2>&1 >/dev/null)"
 RC=$?
 assert_eq "an argument exits 2" "2" "$RC"
@@ -158,9 +128,6 @@ RC=$?
 assert_eq "a list with no records exits 0" "0" "$RC"
 assert_eq "a list with no records prints nothing" "" "$OUT"
 
-# --------------------------------------------------------------------------
-# Every fetch goes through fetch-docs.sh
-# --------------------------------------------------------------------------
 assert_eq "the script calls no curl or wget of its own" "" "$(grep -nE 'curl|wget' "$SCRIPT")"
 
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"

@@ -1,5 +1,5 @@
 ---
-description: "C4 container diagram of one software system: deployables, the stores and brokers their tracked configuration binds, and the edges those endpoints resolve to. Use when 'what actually runs', 'deployables and databases', 'modular monolith', 'which services bind to which broker'. Skip for which repositories exist (map-landscape), inside one deployable (map-components), or environment topology."
+description: "C4 container diagram of a system: deployables, stores and brokers their tracked config binds, and resolved endpoint edges. Use for 'what actually runs', 'deployables and databases', 'modular monolith', or service-to-broker binding. Not for repos (/architecture:map-landscape), one deployable (/architecture:map-components), or environment topology."
 argument-hint: "[system] [--dialect likec4|c4-plantuml] [--out <dir>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,10 +9,12 @@ metadata:
   summary: Chart deployables, the stores they bind, and contained modules
 ---
 
+# Map containers
+
 ## Repository context
 
-The current repository is both the CONSUMER, whose convention home declares where artifacts land,
-and the DEFAULT SUBJECT, the repository whose tracked files name deployables and stores.
+The current repository is both the consumer, whose convention home declares where artifacts land,
+and the default subject, the repository whose tracked files name deployables and stores.
 
 Collect with an **individual** Bash call, one command per call: the project root,
 `git rev-parse --show-toplevel`. Treat a failure (not a repository, git unavailable) as an unknown
@@ -38,14 +40,9 @@ Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. This skill writes into `
 It does not read `landscape_dialect` and it does not add a dialect key. The diagram dialect is
 `diagram_dialect.system` from the authoring-formats topic doc.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"` and
-follow the exit code. Never parse the root instruction file yourself. Exit 0 means read
-`<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, and 3 mean there is no declared
-home to read.
-
-In order: `--out <dir>` wins for this run alone, then a declared `architecture_dir`, then one
-question. `architecture_dir` has NO default. An undeclared and unconfirmed home, including every
-non-interactive run, STOPS and points at `/architecture:setup`. Do not invent a directory.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself.
 
 Resolve `diagram_dialect.system` by restating this ladder, then running the resolver rather than
 parsing the topic doc yourself. The ladder is a resolution order, not a task list:
@@ -59,7 +56,7 @@ parsing the topic doc yourself. The ladder is a resolution order, not a task lis
    `<root>/<home>/authoring-formats/README.md` to the resolver.
 4. Layer order is one layer deep: an explicit `--dialect` argument, then the team convention doc.
    There is no personal override.
-5. `diagram_dialect.system` has NO default. Allowed values are `likec4` and `c4-plantuml`. When it
+5. `diagram_dialect.system` has no default. Allowed values are `likec4` and `c4-plantuml`. When it
    is unset, write `containers.json` and `containers.md` with the tables, and draw no diagram block.
 6. Degrade soft, and say so. No pointer, no doc, no key, or an unrecognized value (mermaid
    included, which the convention refuses) each resolve to emitting no view. The resolver names
@@ -95,8 +92,7 @@ omit `--graph`. The collector reads `ProjectReference` Include attributes itself
 
 Keep the `${CLAUDE_SKILL_DIR}` anchor;
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md` § Script paths](${CLAUDE_PLUGIN_ROOT}/reference/config.md#script-paths)
-says why. **As of**: 2026-10-11. **Recheck trigger**: that section is renamed or removed, or its
-own recheck trigger fires.
+says why.
 
 The record is schema_version 1 in the one-object-per-line layout the script writes. Container lines
 start with `{"id":`. Module lines start with `{"container":`. Edge lines start with `{"from":`.
@@ -213,10 +209,11 @@ End every run with this block, in this order, filled from the record and the scr
 After the report, offer an interactive view of `containers.json` in one sentence. The markdown and the record
 stay authoritative. Build it only with `${CLAUDE_PLUGIN_ROOT}/scripts/build-view.mjs containers`, never
 hand-written; the shared medium resolver decides the destination, with this plugin's `medium` option
-`${user_config.medium}`, and its report line is printed. Procedure:
+`${user_config.medium}`, or `""` when that reads empty or unsubstituted (never put a
+`${user_config.*}` string in a shell command), and its report line is printed. Procedure:
 [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Draw environment topology, replicas, or scaling. That is `/architecture:map-deployment`.
 - Chart the modules inside one deployable as their own diagram. That is `/architecture:map-components`.
@@ -232,45 +229,48 @@ hand-written; the shared medium resolver decides the destination, with this plug
 
 ## Next
 
-- Inside one deployable, or one request's path through it: `/architecture:map-components` or
-  `/architecture:map-flow`.
+- Inside one deployable's modules: `/architecture:map-components`.
+- One request's path through a deployable: `/architecture:map-flow`.
 - Neighboring repositories need a landscape: `/architecture:map-landscape`.
 - The view opens a topology or binding change to decide: `/planning:design system`.
-- The view settles a decision worth keeping: `/architecture:record-decision`.
+- The view settles a decision worth keeping: `/architecture:adr`.
+
+## Related
+
+- Environment topology and replicas: /architecture:map-deployment.
+- External systems and actors: /architecture:map-context.
 
 ## Gotchas
 
-- **A container diagram is one software system.** The primary elements are the containers inside
-  that system. Deployment concerns such as clustering and failover are not this diagram. Basis:
-  <https://c4model.com/diagrams/container> and <https://c4model.com/>. As of: 2026-09-29. Recheck
-  when the container-diagram page changes its scope, its primary elements, or moves deployment
-  concerns onto this diagram.
-- **C4-PlantUML container syntax: read against the README, never run.** Claim: the `plantuml`
-  block uses `!include <C4/C4_Container>`, `System_Boundary(alias, label, ?tags, ?link, ?descr)`,
-  `Container`, `ContainerDb`, and `ContainerQueue` as `(alias, label, ?techn, ?descr, ...)`, and
-  `Rel(from, to, label, ?techn, ...)`. Basis:
-  <https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md>, which shows that stdlib
-  include verbatim. As of: 2026-09-29. Recheck when that README changes those signatures or the
-  include path, or when a host with Java can run PlantUML over a rendered block. No PlantUML run
-  has parsed this output.
-- **LikeC4 container syntax: parsed by the CLI.** Claim: the `likec4` block declares
-  `softwareSystem`, `container`, and `store` and `queue` kinds (`style { shape storage }` and
-  `shape queue`), nests the containers in the system, relates them by dotted name, and draws
-  `view containers of <system>` with `include *`. Basis: <https://likec4.dev/dsl/specification/>,
-  <https://likec4.dev/dsl/model/>, <https://likec4.dev/dsl/views/>, and
-  <https://likec4.dev/dsl/styling/>, plus `likec4@1.59.4
-  validate` exiting 0 on the golden blocks in `${CLAUDE_PLUGIN_ROOT}/lib/likec4-golden/`
-  (`containers.c4`, `containers-stores.c4`, `containers-broker.c4`, `containers-endpoints.c4`), which
-  `collect-containers.test.sh` diffs against. As of: 2026-09-29. Recheck when any of those pages
-  changes that syntax or a newer `likec4` release ships: set `LIKEC4_VALIDATE=1` when running the
-  test to re-run the CLI.
-- **A search store is read from a host or a compose image.** Claim: an Azure AI Search endpoint is
-  `https://<service-name>.search.windows.net`, so a host with that suffix is labeled
-  `Azure AI Search`. Basis:
-  <https://learn.microsoft.com/en-us/azure/search/search-create-service-portal>. As of: 2026-09-29.
-  Recheck when that page changes the endpoint form or the service moves to another domain. The
-  other hosts the collector labels are listed in `store_technology`; a search service on any other
-  host is labeled `unknown`.
+- **A container diagram is one software system.** It draws the containers inside that one system,
+  and no deployment concerns. Pointer: when checking a container view's scope or elements, fetch
+  [C4 container diagram § Scope](https://c4model.com/diagrams/container#scope),
+  [§ Primary elements](https://c4model.com/diagrams/container#primary-elements) and
+  [§ Notes](https://c4model.com/diagrams/container#notes) live.
+- **C4-PlantUML container syntax: read against the README, never run.** The renderer writes the
+  macros. No PlantUML run has parsed this output. Pointer: when checking the macros or the
+  include the renderer writes, fetch
+  [C4-PlantUML README § Container diagram](https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md#container-diagram)
+  and
+  [§ Including the C4-PlantUML library](https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md#including-the-c4-plantuml-library)
+  live.
+- **LikeC4 container syntax: parsed by the CLI.** The record is a probe: `likec4@1.59.4
+  validate` exits 0 on the golden blocks in `${CLAUDE_PLUGIN_ROOT}/lib/likec4-golden/`
+  (`containers.c4`, `containers-stores.c4`, `containers-broker.c4`, `containers-endpoints.c4`),
+  which `collect-containers.test.sh` diffs against. Pointer: when checking the syntax the
+  collector writes, fetch
+  [LikeC4 specification § Element kind](https://likec4.dev/dsl/specification/#element-kind),
+  [model § Element](https://likec4.dev/dsl/model/#element),
+  [views § Scoped views](https://likec4.dev/dsl/views/#scoped-views) and
+  [styling § Shape](https://likec4.dev/dsl/styling/#shape) live. As of: 2026-11-10. Recheck
+  trigger: any of those sections changes that syntax, or a newer `likec4` release ships: set
+  `LIKEC4_VALIDATE=1` when running the test to re-run the CLI.
+- **A search store is read from a host or a compose image.** A host ending
+  `.search.windows.net` is labeled `Azure AI Search`. Pointer: when checking the service's
+  endpoint form, fetch
+  [Create a search service § Name your service](https://learn.microsoft.com/en-us/azure/search/search-create-service-portal#name-your-service)
+  live. The other hosts the collector labels are listed in
+  `store_technology`; a search service on any other host is labeled `unknown`.
 - **An endpoint is not an edge until it resolves.** A `localhost` URL with no `applicationUrl` on a
   charted deployable, a service name with no compose build context, and a URL naming an external
   service are all `external-endpoint` findings. A `uses` edge is one per ordered pair.
@@ -295,7 +295,7 @@ hand-written; the shared medium resolver decides the destination, with this plug
   `FROM`, without its digest and without `--platform` and other options. A last `FROM` that names an
   earlier stage takes that stage's image.
 - **The dialect key is `diagram_dialect.system`, and it has no default.** Every C4 view of the
-  code reads the key the authoring-formats convention assigns to C4 system views, the same key `/planning:design` reads for its design container view. It refuses
+  code reads the key the authoring-formats convention assigns to C4 system views, the same key `/planning:design` (if enabled) reads for its design container view. It refuses
   mermaid. Unset, `containers.md` carries the tables and no diagram,
   and the report says no view was emitted. The key is documented in
   `${CLAUDE_PLUGIN_ROOT}/reference/config.md`.

@@ -1,16 +1,18 @@
 # Handoff document structure + full-path write procedure
 
-Reference consulted while WRITING a full-path handoff (delivery-decision logic, meaning the STOP
+Reference consulted while writing a full-path handoff (delivery-decision logic, meaning the STOP
 gate, the launch gates, and the exit checklists, stays in the citing skill's `SKILL.md`; path choice
 and destination resolution live in the sibling `save-point.md` engine doc).
 
-Reader is a session with NO prior context. It will act on this file. Be specific. A vague handoff
+Reader is a session with no prior context. It will act on this file. Be specific. A vague handoff
 costs the next session a re-investigation, which is the cost this document exists to avoid.
 
-**Shape 3.** A handoff written by this procedure carries `handoff_shape: 3` in its frontmatter:
-a hot file plus one archive file per hop ([Shape 3](#shape-3-hot-file-and-per-hop-archive)).
-Shape-2 files (one self-contained file per hop, [Body sections (shape 2)](#body-sections-shape-2))
-still validate and read unchanged, and a shape-2 chain's next hop writes shape 3. Every
+**Shape 5.** A handoff written by this procedure is the shape `new` writes by default,
+`handoff_shape: 5`: a handoff file plus one archive file per hop
+([Shape 3](#shape-3-handoff-file-and-per-hop-archive), with the order and moves of
+[Shape 4](#shape-4) and the Reminders of [Shape 5](reminders.md#shape-5-reminders)). Shape-2, shape-3 and
+shape-4 files ([Body sections (shape 2)](#body-sections-shape-2)) still validate and read
+unchanged, and their chain's next hop writes shape 5. Every
 deterministic field is written by the engine script
 `${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py` (`new` writes the skeleton, `fill` replaces its
 slots from one JSON object, `validate` gates it, `emit` prints its resume prompt); the model
@@ -21,7 +23,10 @@ key) are shape 1: read normally, tolerated by the validator with one WARN, and n
 
 ## Contents
 
-- [Shape 3: hot file and per-hop archive](#shape-3-hot-file-and-per-hop-archive)
+- [Shape 3: handoff file and per-hop archive](#shape-3-handoff-file-and-per-hop-archive)
+  - [Shape 4](#shape-4)
+    - [Role chains: the standing-rules file](#role-chains-the-standing-rules-file)
+  - [Shape 5: Reminders](#shape-5-reminders)
 - [Body sections (shape 2)](#body-sections-shape-2)
   - [Cumulative sections and provenance tags](#cumulative-sections-and-provenance-tags)
   - [Original goal](#original-goal)
@@ -41,81 +46,150 @@ key) are shape 1: read normally, tolerated by the validator with one WARN, and n
   - [This session](#this-session)
   - [Prior sessions](#prior-sessions)
   - [Resume prompt](#resume-prompt)
+    - [New-session launch](#new-session-launch)
 - [How this document is referenced elsewhere](#how-this-document-is-referenced-elsewhere)
 - [Full-path write procedure](#full-path-write-procedure)
-  - [Frontmatter shape 3](#frontmatter-shape-3)
+  - [Frontmatter shape 5](#frontmatter-shape-5)
   - [Frontmatter shape 2](#frontmatter-shape-2)
   - [Chain continuity, same task only](#chain-continuity-same-task-only)
   - [Legacy predecessors and unfinished skeletons](#legacy-predecessors-and-unfinished-skeletons)
 
-## Shape 3: hot file and per-hop archive
+## Shape 3: handoff file and per-hop archive
 
-A shape-3 handoff is two files. The **hot file** is what a resume reads: a direct child of the
-handoffs directory, named and discovered like every other handoff. The **hop file**,
-`handoffs/archive/<chain-root-stem>/h<N>-<session8>.md`, is what this hop moved out of the hot
-file: `new` writes it once, with every predecessor section the hot file does not carry, verbatim.
-No reader globs the archive; a hot file names the archive section a question needs, and one
-targeted read (a search or a section read of one hop file) answers it. A hop file is never edited
-after its hop validates. Before validating, content this hop writes but the hot file cannot hold
-may be appended to this hop's own file; content from earlier hops is already in their files.
+A shape-3 handoff is two files. The **handoff file** is what a resume reads: a direct child of the
+handoffs directory, named and discovered like every other handoff. The **archive file**,
+`handoffs/archive/<chain-root-stem>/h<N>-<session8>.md`, is what this hop moved out of the handoff
+file: `new` writes it once, with every predecessor section the handoff file does not carry, verbatim.
+No reader globs the archive; a handoff file names the archive section a question needs, and one
+targeted read (a search or a section read of one archive file) answers it. An archive file is
+append-only. Before validating, content this hop writes but the handoff file cannot hold may be
+appended to this hop's own file; content from earlier hops is already in their files. After
+emit, only `save_point.py amend` changes the tip hop's pair: it appends each replaced section and
+each retired entry to the archive file under `## Amended …` and the retire headings, and never edits
+what is there. An earlier hop's file is never edited.
 
-Sections, in the one order `validate` checks:
-
-| Order | Section | Holds |
-|---|---|---|
-| 1 | Original goal | the goal quote, the owner's intent and vision, dated amendments and the opening ask, verbatim; copied off disk each hop, a new amendment appended below |
-| 2 | Review before you continue | what to read before the next action, tailored to it: archive sections by file and heading, the instruction file a preference points at, the command that re-reads live state |
-| 3 | Direction changes | one line per change of direction, `- [h<k>] <change> (<cause>)`, the cause owner-directed (quoting the owner) or agent-initiated; a remaining action that serves no recorded goal or detour is flagged `DRIFT` |
-| 4 | Resumption brief | where the work stands and the single next action; a stated purpose is its first line, `Purpose: <text>`, which `new --purpose` writes |
-| 5 | Completion criteria | observable goal-states with met/unmet marks |
-| 6 | Remaining actions, in order | every action still to take |
-| 7 | Open questions | each with its options, a recommendation and what it unblocks |
-| 8 | Current rules | each goal-scoped rule's current text, verbatim, `- [R<n>] …` |
-| 9 | Observations | session-wide observations, summarized; detail stays in the archive or the transcript |
-| 10 | Pending commands | every command waiting on the user, verbatim |
-| 11 | Environment to re-establish | branch, services, background tasks, the task list to recreate |
-| 12 | Decisions in force | the decisions the remaining actions depend on |
-| 13 | Suggested skills | which skills to invoke for the remaining work, as in shape 2; the purpose argument selects them |
-| 14 | This session | the `did: … · left: …` line and its `Re-scan: …` line, as in shape 2 |
-| 15 | Prior sessions | the last rows of the table, the newest describing the predecessor |
-| 16 | Standing preferences | rules that bind beyond this chain's goal, `- [R<n>] … (pending promotion: <instruction file>)` |
-| 17 | Resume prompt | the rails block, as in shape 2; always last |
-
-A shape-3 file written before `Suggested skills` joined this list still validates, with a warning;
-the next hop's skeleton adds the section.
+The sections and their order are the file's `ShapeSpec` in
+`${CLAUDE_PLUGIN_ROOT}/scripts/handoff_chain.py`. `new` writes them in that order, each slot's
+instruction says what the section holds, and `validate` fails any other order. The carry
+mechanics are the script's too: `new` copies the goal, rules, preferences, questions, decisions
+and direction trail off disk, folds old trail lines behind a pointer, and names each id floor in
+its slot; `retire` writes the listing and its pointer; `validate` fails a carried entry that
+changed or left any other way, and names the fix.
 
 What the writer owns, since no script can judge it:
 
 - **Rules are current, not historical.** A changed rule is rewritten in place under its id, its
-  new text verbatim; a retired rule is deleted from the hot file and listed in this hop's file
-  under `## Retired rules` as `- [R<n>] <why it no longer binds>`, which `validate` requires. The
-  predecessor's text of both is already in this hop's file. A rule never leaves to meet the size
-  cap. A new rule takes the next unused id, which the skeleton's slot names. Ids are never reused.
+  new text verbatim; one that no longer binds leaves through `retire`. A rule never leaves to meet
+  the size cap.
 - **A preference leaves once its instruction file holds it.** A rule that binds beyond this
   chain's goal stays under Standing preferences, marked pending promotion, until the instruction
-  file it belongs in carries it; then the hot file keeps only the pointer under Review before you
-  continue, and this hop's file lists it under `## Retired rules` as `- [R<n>] promoted to
-  <instruction file>`. Auto memory is not a destination; an edit to the user's own instruction files goes
-  through the owner.
-- **No live GitHub fact.** Issue, PR, check and review state goes stale between hops. The hot
+  file it belongs in carries it; then it leaves through `retire` with the reason `promoted to
+  <instruction file>`, and the handoff file keeps only the pointer under Review before you continue.
+  Auto memory is not a destination; an edit to the user's own instruction files goes through the
+  owner.
+- **No live GitHub fact.** Issue, PR, check and review state goes stale between hops. The handoff
   file lists the re-read command instead, taken from the source-control plugin's surface (for a
   pull request, `/source-control:pull-request` names its status read); `validate` warns on a
-  state claim it recognizes.
-- **Over the size cap, move written content out.** `validate` names the cap and three sizes: the
-  core (Original goal, Direction changes, Resumption brief, Current rules, Standing preferences),
-  which never moves; the carried part `new` writes (its frontmatter keys, Prior sessions, Resume
-  prompt); and everything else, the written part. Shorten written sections, appending what they
-  drop to this hop's file. When the core plus the carried part alone is over the cap, the file
-  emits marked UNVALIDATED instead: never shorten the core or cut written sections for it. Past
-  the Read page cap (25,000 tokens' worth) `validate` fails whatever the core holds.
+  state claim it recognizes. A terminal state (closed, merged, reverted) does not go stale, so
+  it draws no warning; "not merged" still does.
+- **Never shorten what binds to meet the size cap.** Fitting is `fill`'s on shape 4 and 5. When binding
+  content alone is over the cap, the answer is a relevance call, never a cut.
+- **Keep by relevance; retire with a reason.** Relevance is the writer's call. An amendment,
+  direction-change line, question or decision that is superseded, answered or done may leave the
+  handoff file; every amendment that still binds stays. An amendment unit with any clause still
+  binding stays whole, or that clause is first written as a rule `[R<n>]` and the unit retired
+  `codified in [R<n>]`; a unit is never split. Retire through the `retire` list of `fill` (before
+  emit) or `amend` (after), never by deleting lines; each slot's instruction names the ref form for
+  its section.
+- **A carried entry keeps its text or says why not.** Rewrite one in place only when its
+  substance changed, ending it `Rewritten h<N>: <why>` for this hop `N`; never shorten one to save
+  bytes.
 
-**From shape 2.** The first shape-3 hop of a shape-2 chain reads the predecessor as usual: its
+- **A security or design decision carries its rationale.** Tag it after its id and end it with
+  `buys:`, `surface:` and `cost:`, in the form the decisions slot gives; `validate` fails a tagged
+  entry missing a field, naming the fix, and an untagged entry needs none. Tagging a carried
+  decision or updating its `cost:` changes its text, so it ends `Rewritten h<N>: <why>`. A resumed
+  session reads the three fields before building on the decision (`/session-flow:reanchor`).
+
+**From shape 2.** The first archive file of a shape-2 chain, written by its first shape-4 hop (or a
+shape-3 hop written earlier), reads the predecessor as usual: its
 cumulative sections, every Prior-sessions row and its other sections land in that hop's file
 verbatim, and `new` replaces the `Opening ask: see <root>` pointer with the root's own verbatim
 ask. The writer then states the rules still in force under Current rules, with ids, reading the
-predecessor's Constraints in the hop file, and writes the direction trail so far. Hop numbers
-count from the chain root, shape-1 and shape-2 hops included; hop files start at that first
-shape-3 hop (`archive_from`).
+predecessor's Constraints in the archive file, and writes the direction trail so far. Hop numbers
+count from the chain root, shape-1 and shape-2 hops included; archive files start at that first
+archive-file hop (`archive_from`).
+
+### Shape 4
+
+A shape-4 file (`handoff_shape: 4`) has the same frontmatter, archive files and id rules as shape 3,
+with its sections in another order: binding sections stay whole in the handoff file, and movable ones
+may move to this hop's file (the shape-4 `ShapeSpec` marks which). Shape 5 keeps all of it. Bare
+`new` writes shape 5, the default, and continues a shape-4 chain as shape 5. Its stderr
+`budget:` line gives the bytes left for the written slots and each size-classed slot's budget:
+write the slots to it. `fill` does the rest (fit, moves with pointers, the slot-size refusal) and
+prints the verdict and the rails.
+
+- **A history pointer** in Review before you continue uses the form of `fill`'s move pointer,
+  `archive/<chain-stem>/h<k>-<session8>.md#<heading>`, naming an exact archive file and section;
+  `validate` fails one whose file or heading is not on disk.
+
+#### Role chains: the standing-rules file
+
+A role chain is a long-running session for an ongoing role, such as a monitor, whose rules and
+decisions outgrow the handoff file. Start one with `new --standing-rules`; every later hop keeps
+it, flag or not, because `new` reads the predecessor's `standing_rules` key. Its handoff file
+holds what the next action needs and one pointer line for each body that lives elsewhere, so it
+fits one Read page. The rules sit in a gitignored file rather than a committed per-role
+instruction file, which would publish role rules in a public repository.
+
+- **Where the rules and decisions live.** `fill` moves Current rules, Standing preferences and
+  Decisions in force into `standing-rules/<chain-root-stem>.md`, one file per chain in a folder
+  beside the handoff files, so it is gitignored with the rest of the memory tier. It stays out of
+  `archive/`, whose files never change once written, because every hop rewrites it; and out of
+  the handoffs folder itself, so the direct-child `*-handoff-*.md` listing never matches it. Each
+  section stays in its usual place in the handoff file as one line,
+  `- Standing rules: standing-rules/<chain-root-stem>.md#<section>`. The binding order and
+  the entry mechanics (ids, rewrite in place, `retire`) do not change: a decision leaves only
+  through `retire`, listed with its reason under `## Retired decisions` in the archive file. A
+  handoff file that still holds Decisions in force inline validates; its next `fill` moves them.
+- **Chains started before the move.** A hop whose `standing_rules` key names the old path,
+  `archive/<chain-root-stem>/standing-rules.md`, still validates and reads from it, and `amend`
+  edits it there. The chain's next hop writes the new path and leaves the old file as it was.
+- **How a resume loads them.** The directive reads
+  `Read @<standing-rules file> then @<handoff file>, …`, so the rules and decisions load before
+  the handoff file. A standing-rules file over one Read page makes the directive say to page it.
+- **History.** Each hop's `fill` rewrites the file, and `new` copies the predecessor's rules and
+  decisions into the new archive file as usual. `validate` therefore reads an older handoff
+  file's entries from its successor's archive file, and fails a rule or decision that leaves the
+  file without a retirement, as in the handoff file. `read --section`, `chain` and other readers
+  that follow a pointer read the file as it is now, the tip's entries.
+- **Changing entries after emit.** `amend` reads the file, applies `sections` and `retire` to
+  the entries there, and writes the file, the archive file and the handoff file together.
+- **No forks.** One file serves one line of hops, so `fill` and `amend` refuse a hop when another
+  session's handoff follows the same predecessor. A retry by the same session is not a fork.
+
+#### The retired-entries index
+
+A role chain's `- Retired entries: <archive file> § <heading>` lines live in one index,
+`archive/<chain-root-stem>/retired-index.md`, beside the chain's archive files. Review before you
+continue holds one line in their place,
+`- Retired entries index: archive/<chain-root-stem>/retired-index.md`; read the index, then the
+archive file it names, only when an earlier entry's history matters.
+
+- **Writing.** `fill` and `amend` move every retire pointer out of Review before you continue
+  into the index: the lines already there first, each new one appended once, none removed. `new`
+  copies the predecessor's index lines into its Review section and its archive file, and `fill`
+  collapses them again.
+- **Validation.** `validate` reads the index with Review before you continue: each heading this
+  hop retired under is named there, and every pointer the predecessor held, in its handoff file or
+  in the copy of its index in this hop's file, is still in one of the two. A missing index fails.
+- **Ordinary chains.** A chain without `standing_rules` keeps its pointers in Review before you
+  continue, as below.
+
+### Shape 5: Reminders
+
+Shape 5 is shape 4 with `## Reminders` in the place of `## Pending commands`: entry shape, actors, triggers, due and retire rules are in [`reminders.md`](reminders.md#shape-5-reminders).
 
 ## Body sections (shape 2)
 
@@ -125,12 +199,12 @@ reader who needs more.
 
 | Order | Section | Owns |
 |---|---|---|
-| 1 | Original goal | what the work is FOR, in the user's own words, plus the opening ask |
+| 1 | Original goal | what the work is for, in the user's own words, plus the opening ask |
 | 2 | Resumption brief | the resumption decision |
 | 3 | Completion criteria | what "done" means, observably |
 | 4 | Constraints that must hold | invariants whose violation breaks the work (cumulative) |
 | 5 | Environment to re-establish | machine and session state `/clear` destroyed |
-| 6 | Side effects already applied | persistent effects that must NOT be repeated (cumulative) |
+| 6 | Side effects already applied | persistent effects that must not be repeated (cumulative) |
 | 7 | File roles in this work | which file plays which role, and how far its change got |
 | 8 | Decisions already settled | closed choices, with the reasoning that closed them (cumulative) |
 | 9 | Approaches tried and abandoned | directions walked and rejected (cumulative) |
@@ -139,7 +213,7 @@ reader who needs more.
 | 12 | Open questions to investigate | unknowns the resuming session can resolve itself |
 | 13 | Blockers needing an outside decision | work that cannot proceed without someone else |
 | 14 | Suggested skills | which skills to invoke for the remaining work |
-| 15 | This session | one past-tense `did: … · left: …` line about THIS hop, then its `Re-scan: …` attestation line |
+| 15 | This session | one past-tense `did: … · left: …` line about this hop, then its `Re-scan: …` attestation line |
 | 16 | Prior sessions | one table row per prior hop, copied forward |
 | 17 | Resume prompt | the rails block exactly as emitted on screen; always last |
 
@@ -156,7 +230,7 @@ raise with the user, not a box to tick. (Its `Amended:` line is the field that l
 one level deeper than they are written.
 
 **Layering is not truncation.** No section carries a length budget except the brief. Progressive
-disclosure governs the ORDER facts are met in, never whether they survive. Sections 8, 9, and 10
+disclosure governs the order facts are met in, never whether they survive. Sections 8, 9, and 10
 exist specifically for what a summarizer discards first: rationale, negative knowledge, and
 hard-won facts. Those read as "old" while being the most expensive to rediscover.
 
@@ -164,7 +238,8 @@ hard-won facts. Those read as "old" while being the most expensive to rediscover
 provenance" rule governs every body section here (and, per that rule, prompt-only's inline bullets
 too): plain statement only for what this session itself verified, an explicit
 `UNVERIFIED (<source>)` marker on anything inherited. The met/unmet marks in Completion criteria
-carry the same rule.
+carry the same rule, and every claim about code or state is dated (that rule's "Write history, not
+the present").
 
 ### Cumulative sections and provenance tags
 
@@ -174,7 +249,7 @@ forward verbatim off disk and the writer appends. Every other section is rewritt
 state of now).
 
 - **Every entry carries an `[hN]` tag**, written `- [h3] …`, naming the hop that asserted it (`N` counts
-  from the root of the chain; hop 1 is `[h1]`). The tag IS this document's `UNVERIFIED (<source>)`
+  from the root of the chain; hop 1 is `[h1]`). The tag is this document's `UNVERIFIED (<source>)`
   marker for a carried entry: an entry tagged with an earlier hop was verified by that hop, not
   this one. **Re-verifying an entry this session re-tags it to the current hop**; leaving the
   old tag is the honest default when nothing re-checked it. `N` never exceeds the chain length.
@@ -201,10 +276,9 @@ state of now).
     for the per-call cap.
   - **As of**: 2026-10-11
   - **Recheck trigger**: that section changes the per-call cap; re-derive the 300-line threshold.
-- **`UNVERIFIED (predecessor failed validation)` entries do not expire for now.** Each hop carries
-  them forward until the writer re-verifies and re-tags them or moves them under `Superseded:`;
-  automatic expiry is deferred.
-- **A hop's re-scan attestation is not an entry.** It describes how THIS hop closed §4, so it
+- **`UNVERIFIED (predecessor failed validation)` entries do not expire.** Each hop carries
+  them forward until the writer re-verifies and re-tags them or moves them under `Superseded:`.
+- **A hop's re-scan attestation is not an entry.** It describes how this hop closed §4, so it
   lives in §15's `Re-scan:` line (see "Constraints that must hold" and "This session") and is
   never appended to a cumulative section. An attestation entry that an earlier chain wrote into
   §4 is an ordinary entry: it is carried, or moved under `Superseded:`, never deleted.
@@ -221,7 +295,7 @@ machinery reads as mission to the session that inherits it.
   section exists because re-derivation is what fails. Where the goal was never put in one sentence,
   quote the closest thing the user actually wrote and mark it `RECONSTRUCTED`: a reconstruction is a
   defect to settle with them, not a substitute for their words.
-- **Amended:** `None.` until the goal changes. It changes ONLY on an explicit statement from whoever
+- **Amended:** `None.` until the goal changes. It changes only on an explicit statement from whoever
   set it, never because the work went somewhere else. Record an amendment as a new dated verbatim
   quote with the prior goal kept above it, so the chain shows what the goal was and when it stopped
   being that. A writer never amends the goal on its own authority.
@@ -241,7 +315,7 @@ action actually serves, then route it: re-derive an action that serves the goal,
 goal has changed. Staying silent is what lets drift run. Nothing else in this document would have
 caught it, because every other section describes the work faithfully.
 
-**A successor handoff COPIES the goal and its amendments; it never restates them.** The write
+**A successor handoff copies the goal and its amendments; it never restates them.** The write
 procedure below makes that a disk read, not a recollection: `new --previous <file>` copies the
 goal quote and every amendment off the predecessor unchanged and writes the `Opening ask:`
 pointer. The drift-check line is the one part re-answered each hop, because it is about the next
@@ -253,11 +327,11 @@ Six lines maximum. The one section a reader may stop at *after* the goal above i
 
 Carries: when it was written and against which branch or commit, where the work stands in one line,
 and the single next concrete action. Name the section that governs that action so a reader wanting
-more is routed rather than left searching. It does NOT restate the goal. §1 owns that, verbatim,
+more is routed rather than left searching. It does not restate the goal. §1 owns that, verbatim,
 and a six-line onboarding surface is exactly where a goal gets compressed into the process that was
 serving it.
 
-The brief names the FIRST action only. It always points at `Remaining actions, in order`, which owns
+The brief names the first action only. It always points at `Remaining actions, in order`, which owns
 the full sequence. Otherwise a session that completes the one named action has nothing to go on.
 
 This deliberately restates facts owned below, because it is an onboarding surface on a document read cold.
@@ -283,7 +357,7 @@ settle mechanically, which is why writers drift to process framing. So each crit
 both halves, the goal-state and the command or diff that settles it.
 
 ```markdown
-- [x] `dotnet test` green on the affected projects
+- [x] the project's test command exits 0 on the affected projects
 - [ ] the retry path is exercised by a test that fails without the fix
 ```
 
@@ -323,8 +397,8 @@ the `Re-scan:` line of section 15 must say which. Silence on this point reads as
 is never a third option:
 
 - The re-scan read the lossless on-disk transcript instead of, or in addition to, the model-visible
-  conversation, which stays lossless across compaction (the same record `retro`'s parser reads:
-  `${CLAUDE_PLUGIN_ROOT}/skills/retro/scripts/parse_transcript.py`, paths resolved per retro's
+  conversation, which stays lossless across compaction (the same record the plugin's parser reads:
+  `${CLAUDE_PLUGIN_ROOT}/scripts/parse_transcript.py`, paths resolved per retro's
   "Paths"; `/session-flow:running-retro`'s "2. Resolve inputs for the subagent" is a worked example
   of reading it without flooding the current context with the raw record).
 - It did not, and the line states so explicitly: "Re-scan: visible conversation only; a
@@ -344,6 +418,12 @@ was running, the exact command that restores it, and the observable that confirm
 Covers branch and worktree, services and ports, environment variables, background tasks, and the
 session's task list.
 
+**Claude account.** On shape 3 and later, `new` writes the section's first line,
+`- Claude account at handoff: orgId <id>`, from the `orgId` of `claude auth status --json`, or
+`orgId unknown (<reason>)` when the read fails. It records that ID only, never the email.
+`/session-flow:keep-going` compares it with the account active at resume. Leave the line as `new`
+wrote it.
+
 **Worktree claims.** A worktree lock names the session that holds it, and the resuming session has
 a new session id, so its claim gate reads this session's lock as foreign. Read
 `git worktree list --porcelain` this turn; each `locked` reason containing
@@ -357,6 +437,56 @@ headlines and the resuming session runs it before any write in the worktree. A c
 carries no headlines, so the entry here is its only record. Carry forward a predecessor's entry
 whose lock still names the older session id, since this session never took that claim over. No
 such lock: say none is held.
+
+**Recurring work and off-thread work.** One entry per item still running, so the resumed session
+re-arms it without the user re-pasting a command
+([resume procedure](resume.md), which the resume-context hook injects):
+
+- `- [loop] every <interval|self-paced> · since <UTC ISO> · prompt (<L> lines):`, then the loop's
+  prompt verbatim on exactly the next `<L>` indented lines (`lines` never inflects);
+- `- [cron] <expression> · recurring|once · since <UTC ISO> · prompt (<L> lines):`, then the
+  prompt the same way;
+- `` - [monitor] <description> · since <UTC ISO> · command: `<cmd>` ``;
+- `- [off-thread] <kind> <name>: <state read this turn> · kept because <why>` for each subagent,
+  background command, peer session or lane still open, or the single line
+  `- Off-thread work: none recorded.`, which lets the resumed session skip reconcile.
+
+Enumerate the loops as the engine doc's "Loop-aware re-arm" bullet says (every surviving launch,
+none stopped or past the recurring-task expiry). The redaction pass covers these entries; prefer an
+environment-variable reference to a secret in a command. A command or prompt that lost text to
+redaction ends with `· restore: manual (held a secret; re-create from <source>)`, and the resumed
+session never re-arms it. `validate` fails an entry holding `<REDACTED` without that ending, and
+warns on a `[loop]` or `[cron]` entry whose `<L>` does not match its indented lines. Keep an
+entry's `since` from the hop that first recorded it: a `since` earlier than the `previous_handoff`
+file name's `<TS>` marks the entry as carried across more than one hop, `validate` warns on it, and
+the resumed session shows its command or prompt and re-arms it only after the user confirms. These
+entries replace the below-rail `Re-arm <i> of <n>` block on the full path.
+
+**Plugin changes.** `/clear` is not a plugin reload: a plugin installed, updated, enabled or
+disabled during this session reaches the resuming session only after the user types
+`/reload-plugins` (what each command does:
+[Commands § All commands](https://code.claude.com/docs/en/commands#all-commands)). Write one entry
+naming each changed plugin, its version and whether it should now be on or off, the restore step
+(the user types `/reload-plugins` after `/clear` and before pasting), and the observable: for a
+plugin installed, updated or enabled, a skill from it resolves instead of `Unknown skill`; for one
+disabled or uninstalled, its skills no longer resolve. Give the user that step in the below-rail
+note the engine doc's "Plugin reload" bullet prescribes. Never write that `/clear` or the resume prompt loads the new version.
+Never tell the user to quit and relaunch Claude Code for it either: a skill loaded before
+`/reload-plugins` keeps the hooks it registered until `/clear`
+([Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents)),
+so the restore step's order already loads the new version and its hooks.
+No plugin changed: say so.
+
+**Plugin profile.** When `/plugin-profiles:profile` is among the available skills (enabled),
+invoke `/plugin-profiles:profile status` via the Skill tool and write its "Start another session
+here in this profile with:" line here as the restore entry, as given; with no such line, say no
+profile is in force. Otherwise write nothing about plugin profiles.
+
+For the line that reopens the producing session, invoke `/plugin-profiles:profile launch --json`
+(if enabled) without a profile name. Pass its non-null `file` to `new --settings-file <file>`.
+Use that same settings file on the prompt-only reopen line, including on a profile change.
+
+For a separate session, use the selected profile's [new-session launch](#new-session-launch).
 
 **TaskList.** Branch on which task tools this session has (read its tool list), never on the model
 name:
@@ -375,9 +505,6 @@ Which task tools exist and which sessions get them are upstream facts we do not 
   subagent) will have, fetch
   [Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability)
   live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: that section changes which task tools exist, or which sessions, models, or
-  opt-ins get them.
 
 Format when there is a list:
 
@@ -485,8 +612,8 @@ was observed: a file, a command's output, an error string.
 This is the section that beats compaction. Write it long.
 
 ```markdown
-- The hook fires twice per Write on Windows, once with a normalized path and once raw — observed in
-  `.claude/observability/hooks.jsonl` across 40 events.
+- 2026-11-24, as of owner/repo@a1b2c3d: the hook fires twice per Write on Windows, once with a
+  normalized path and once raw — observed in `.claude/observability/hooks.jsonl` across 40 events.
 ```
 
 ### Remaining actions, in order
@@ -539,7 +666,7 @@ blocker: what is stuck, who or what unblocks it, and what to do meanwhile.
 Which skills the resuming session should invoke for the remaining work, each tied to a concrete
 remaining item, not generic recommendations.
 
-Use fully-qualified names (`plugin:skill`) and qualify each with "if installed": the resuming
+Use fully-qualified names (`plugin:skill`) and qualify each with "if enabled": the resuming
 session may run under a different plugin set, and a missing skill degrades to doing that work
 inline.
 
@@ -547,7 +674,7 @@ When no skill maps to the remaining work, write `None — remaining work runs in
 
 ### This session
 
-One `did/left` line, about THIS hop only, in the past tense, then one `Re-scan:` line:
+One `did/left` line, about this hop only, in the past tense, then one `Re-scan:` line:
 
 ```markdown
 did: wrote the re-run test and got it green · left: the staging migration and the double-run check
@@ -566,7 +693,7 @@ of itself: beside the high-resolution sections above, a summary gets read instea
 
 ### Prior sessions
 
-One table row per PRIOR hop, in chain order, copied forward verbatim by the script and appended
+One table row per prior hop, in chain order, copied forward verbatim by the script and appended
 to, never authored:
 
 ```markdown
@@ -575,32 +702,73 @@ to, never authored:
 | 2026-09-01T10:00:00Z | <UUID> | /home/<user>/.claude/projects/<slug>/<UUID>.jsonl | did: … · left: … | 20260901T100000Z-handoff-<topic>.md |
 ```
 
-`new` copies the predecessor's rows unchanged and appends the predecessor's OWN row: its `date`,
+`new` copies the predecessor's rows unchanged (on shapes 3 and 4 only the newest, so that with the
+new row the table holds at most `PRIOR_ROWS_KEPT` rows, per `save_point.py`; older rows stay in the
+archive files) and appends the predecessor's own row: its `date`,
 `session_id`, and `transcript` from its frontmatter, its `## This session` line as `did/left`, its
 filename. A shape-1 predecessor has no `This session` line, so its cell reads
 `UNVERIFIED (shape-1 predecessor; brief: <first line of its Resumption brief>)`. Hop 1 writes the
 literal line `None (first hop).` instead of a table. The validator checks that the predecessor's
-rows are a prefix of this file's and that exactly one row was added.
+rows (its newest ones, on shapes 3 and 4) come first, verbatim, and that exactly one row was added.
 
-This table plus the frontmatter `chain:` is how a fresh session sees the whole chain from ONE
+This table plus the frontmatter `chain:` is how a fresh session sees the whole chain from one
 file: high-resolution for the last session (the sections above), one pointer-backed line per
 session before it (this table, each row naming the file and transcript to open for more).
 
 ### Resume prompt
 
-The final section, always. It stores the copy/paste resume prompt exactly as it is emitted on
-screen: the copy instruction, the two U+2500 rails with the prompt between them, and the
+The final section, always. A new-session handoff records its checkout and start command first.
+Then come the copy instruction, the two U+2500 rails with the prompt between them, and the
 below-rail lines; when a goal applies, also the goal region (its own instruction line and rail
-pair, above or below the resume region). The on-screen rails block IS this section, printed by
+pair, above or below the resume region). The on-screen rails block is this section, printed by
 `save_point.py emit <file>`, never regenerated from the conversation. Every rule about what goes
 between the rails (the directive, `Prior session:`, `Handoff origin:`, `Next:`, `Then:`, the
 goal region) is owned by [`save-point.md`](save-point.md) "Emit the copy/paste resume prompt",
 full-path block. `new` writes every line of it except the `Next:` headlines and the optional
 goal-region and below-rail slots.
 
+#### New-session launch
+
+A forked side task, a switch to another plugin profile, and a reminder handed to a new local
+session at chain close each get one terminal command. For a closing reminder, start a follow-up
+handoff with `new --no-previous` and record its trigger and action there. Print the command for
+that follow-up. The original handoff keeps `Next: none (closed)`.
+
+- Pass `--start-command` to `save_point.py new` on the handoff for the new session.
+  With plugin-profiles (if enabled), pass its `command` as one argument, exactly as returned by
+  `/plugin-profiles:profile launch --json`. Reuse the result for the producing profile unless
+  the user named another one, in which case request `launch <next profile> --json`.
+  Without the plugin, pass the flag alone for plain `claude` and say if a requested profile
+  could not be applied. An ordinary same-session handoff keeps its `/clear` instruction.
+- The checkout defaults to the producing checkout, or the session's working directory outside
+  Git. Supply `--launch-dir <checkout>` when the work belongs in a different checkout. `new`
+  records the checkout and command in the `launch` frontmatter list, or an empty list for a
+  same-session handoff. `emit` reads that list and prints an error if the checkout is missing.
+  Report that error to the user.
+- `emit` writes `<handoff stem>.prompt.txt` beside the handoff file. It copies the resume
+  region, or, for a goal in either position, `/goal`, one space, then the goal region. The command
+  changes to the absolute checkout and passes the file's contents as one initial prompt. An
+  unreadable prompt file stops the launch. The user pastes only that command. `fill` and `amend`
+  refresh the prompt when they emit. `tidy_work.py clean` keeps or prunes it with its handoff.
+- Use the printed form for the session's shell. `emit --shell posix` selects bash, zsh or Git
+  Bash. `emit --shell powershell` requires PowerShell 7.3 or newer, and refuses when `claude`
+  resolves to a `.cmd` or `.bat` shim, since cmd.exe cuts a multi-line prompt at its first
+  newline and expands `%VAR%` text in it. Git Bash calls `pwsh`
+  for a PowerShell profile command. For shell quoting and Claude flags, see
+  [PowerShell argument passing](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_parsing#passing-arguments-that-contain-quote-characters)
+  and the [CLI reference](https://code.claude.com/docs/en/cli-reference#cli-flags).
+- For a prompt-only handoff, write the selected redacted region to
+  `<memory_dir>/handoffs/<TS>-handoff-<topic>.prompt.txt` after the self-ignore check.
+  Include the same `/goal` and space prefix for a goal. Run
+  `save_point.py launch <prompt-file> --checkout <absolute checkout>` with the selected
+  `--start-command <command>` when available. Print its output. Keep the prompt file alongside
+  the other handoff artifacts for recovery.
+  In the Python-absent fallback, check the checkout and use the same shell form as
+  `_launch_command` in [save_point.py](../scripts/save_point.py).
+
 ## How this document is referenced elsewhere
 
-The emitted resume directive points at the handoff FILE and names exactly one section, `Original
+The emitted resume directive points at the handoff file and names exactly one section, `Original
 goal`, by name and never by number, because its alignment clause has to say what the resuming
 session confirms; `/session-flow:keep-going`, `/session-flow:reanchor`, and the handoff enforcement
 checklist name that same section for the same reason. Renaming §1 therefore requires an edit to
@@ -612,16 +780,43 @@ renaming or reordering the rest still requires none, and no change here orphans 
 written to disk (shape-1 files are never rewritten).
 
 Consumers cite this section list rather than restating it. A copy of the list in another file
-drifts silently, and it has before.
+drifts silently.
+
+**Readers go through the script.** A section is read by name with
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py" read <file> --section "<name>"`, which
+follows a move to the archive file, and a chain is walked with `save_point.py chain <file> --json`:
+every handoff file the walk reaches (a missing or unreadable one is a link with that status, not an
+error), and every hop's date, session id, Direction changes, This session and Observations, read
+from the next hop's file when a handoff file is gone. Neither reads by position, so shapes 2, 3 and 4
+read alike, and both exit 3 on a shape newer than the script knows. What each reader uses:
+
+| Skill | Reads |
+|---|---|
+| retro | `parse_transcript.py --chain-from`'s `handoff_journey`; without it, `chain --json`; any other section through `read` |
+| orient | `chain --json` for the timeline; `read` for Prior sessions and each section the briefing uses |
+| find-handoff | `emit` for Resume prompt; `read` for any section the operator asks about |
+| reanchor | `chain --json` for the links; `validate` per shape-3 or shape-4 link; `read` for Original goal on a shape-1 or shape-2 link or when `validate` cannot run, and for each section holding a premise |
+| continue-in-background | `validate` before launch; `read` for Environment to re-establish and Remaining actions, in order |
+
+**A broken link.** When `new --previous` finds its predecessor missing or unreadable, it writes
+the handoff anyway, names the file as `previous_handoff` with `previous_status: missing` or
+`unreadable`, and gives Prior sessions one row naming it; `validate` warns and skips the checks
+against it.
+
+**UNVERIFIED names its settle.** In a file stamped `checks: 3` or higher, every `UNVERIFIED` mark
+in a section the session wrote ends its line with `(settle: <command or URL>)`, the command or
+source that settles it; `validate` fails one that does not. Prior sessions and Resume prompt are
+exempt.
 
 ## Full-path write procedure
 
 Write the file into the handoff location (`save-point.md` "Where save-points live"). The
-procedure is: resolve the memory root, run the existing guards, run `new`, write the slots JSON,
-run `fill`, run `validate`, then `emit`. Every step that needs no judgment is the script's; the
-model supplies only the values for the `<!-- FILL: … -->` slots, and `fill` applies all of them in
-one write, so an interrupt mid-batch cannot leave a partly filled skeleton. The Edit tool is the
-repair path after a failed `validate`, not a step of the procedure.
+procedure, for the shape `new` writes by default, shape 4, is: resolve the memory root, run the
+existing guards, run `new`, write the slots JSON to the `budget:` line `new` printed, and run
+`fill`, which validates the file and prints the verdict and the rails. Every step that needs no judgment is the
+script's; the model supplies only the values for the `<!-- FILL: … -->` slots, and `fill` applies
+all of them in one write, so an interrupt mid-batch cannot leave a partly filled skeleton. The
+Edit tool is the repair path after a FAIL line, not a step of the procedure.
 
 ```bash
 TOPIC=<short-kebab-topic>                  # e.g. plan-rev2, retry-loop, post-merge
@@ -684,9 +879,11 @@ done
 # 5. Skeleton. Exactly one of --previous / --no-previous (see "Chain continuity").
 #    `new` reads CLAUDE_CODE_SESSION_ID itself and prints the file's absolute
 #    forward-slash path: reuse THAT string for every later step (fill, validate,
-#    emit, the directive); never recompute the path in bash. When the invocation
+#    emit, the directive); never recompute the path in bash. On stderr it prints
+#    the `budget:` line the slot values are written to. When the invocation
 #    carried purpose text, add --purpose "$PURPOSE" (save-point.md, "The purpose
-#    argument tailors emphasis only").
+#    argument tailors emphasis only"). The first hop of a role chain adds
+#    --standing-rules ("Role chains: the standing-rules file"); later hops need not.
 SAVE_POINT="${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py"
 FILE=$("$PY" -X utf8 "$SAVE_POINT" new --topic "$TOPIC" --memory-dir "$MEMORY_ROOT" --no-previous)
 #   or, continuing a prior handoff's task:
@@ -696,7 +893,7 @@ FILE=$("$PY" -X utf8 "$SAVE_POINT" new --topic "$TOPIC" --memory-dir "$MEMORY_RO
 # 6. Slot values, then one fill. Read the slot names out of $FILE itself: the set
 #    is branch-dependent (goal, intent, vision, opening-ask and the bare rules
 #    and preferences slots only on a first hop; goal-new and the <section>-new
-#    slots only after a shape-3 predecessor),
+#    slots only after a shape-3 or shape-4 predecessor),
 #    so a remembered template hits fill's unknown-key refusal. Write ONE JSON
 #    object keyed by those names, every value a string; a multi-line value is one
 #    string with escaped newlines ("First headline\nSecond headline"), which the
@@ -707,10 +904,10 @@ FILE=$("$PY" -X utf8 "$SAVE_POINT" new --topic "$TOPIC" --memory-dir "$MEMORY_RO
 SLOTS="${FILE%.md}.slots.json"             # beside the handoff, same stem
 #    Write $SLOTS with the Write tool, then apply every slot in a single write:
 "$PY" -X utf8 "$SAVE_POINT" fill "$FILE" --slots "$SLOTS"
-# 7. Validate; exit 0 gates the rails (save-point.md "Emit the copy/paste resume prompt").
-"$PY" -X utf8 "$SAVE_POINT" validate "$FILE"
-# 8. Print the stored resume prompt; paste its output on screen verbatim.
-"$PY" -X utf8 "$SAVE_POINT" emit "$FILE"
+#    A refusal names what to change; change it and re-run the same fill.
+# 7. fill printed the verdict, then the rails. PASS or WARN: paste those rails
+#    verbatim. FAIL: fix what its lines name with the Edit tool, then re-run
+#    validate and paste emit's output (save-point.md "Full path only").
 ```
 
 `new` exits 0 and prints the path it wrote; 1 when it refuses (memory root at or above the repo
@@ -736,43 +933,89 @@ checkout run), `new` refuses and asks for an explicit `--memory-dir`.
 - **Our decision.** We treat the plugin data dir as keyed to the plugin identifier and nothing else
   (no project, checkout or session), and we rely only on the substitution the page documents: a
   SKILL.md body writes the plain `${CLAUDE_PLUGIN_DATA}` token, and a script run through Bash
-  derives the dir itself (`save_point.py` `_plugin_data_root`), never reading the variable from
+  derives the dir itself (`plugin_paths.py` `data_root`), never reading the variable from
   its environment or a `${CLAUDE_PLUGIN_DATA:-default}` form.
 - **Pointer**: [Plugin manifest reference § Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)
   and [§ Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves),
   for the data-dir layout and which processes receive the variable.
-- **As of**: 2026-10-11
-- **Recheck trigger**: either section changes the data-dir layout, where the variable
-  substitutes, or which processes receive it.
 
-`fill` prints nothing and exits 0 once every required slot is keyed and no key names a slot the
-file does not carry. It exits 1 when it refuses: a required slot absent from the JSON, a key
-naming no slot in the file, a slot name occurring twice in the file, a value that itself carries a
-`FILL` slot marker, no slot in the file at all, or a closing `next` value whose line above is not
-exactly `Next:`. It exits 2 on usage, on a target that is missing, unreadable, or not a handoff
-file (no `type: handoff` frontmatter, the same guard `validate` and `emit` apply), and on a slots
-file that is missing, unreadable, not valid JSON, not a JSON object, or holds a value that is not a
-string or not encodable as UTF-8. Every refusal names the offending slot or key and leaves the
-target byte-identical, so a corrected JSON re-runs cleanly; nothing is half-applied. The write
-itself goes to a temporary file in the target's own directory and is then replaced into place, so
-an interrupted write cannot leave a truncated handoff.
+Every `fill` refusal names the slot or key and leaves the target byte-identical, so the fix is the
+JSON and a re-run of the same `fill`, never a hand-edit; nothing is half-applied.
 
 **Python-absent fallback.** When the ladder finds no Python 3.10+, say so in one line
 (`validator unavailable: no python3/python on PATH`), write the file by hand from this document:
-after a shape-3 predecessor, a shape-3 hot file (frontmatter below, the 17 headings in order) and
-its hop file holding the predecessor's sections other than Original goal and Resume prompt,
-copied with the Read and Write tools, never retyped; otherwise a shape-2 file (the 17 headings in
-order). Both end in the `## Resume prompt` section in the engine doc's full-path form. Mark the checklist box `validate: SKIPPED (no interpreter)`, and
-still emit the rails from the file's `## Resume prompt` section. Never a shape-1 file, never a
-silent skip. This path is unchanged by `fill`: with no interpreter there is no `fill` either, so
-the hand-written file needs no slots JSON.
+after a shape-3, shape-4 or shape-5 predecessor, a shape-5 handoff file (the frontmatter below with
+`handoff_shape: 5` and the `checks:` value `CHECKS` names in `save_point.py`, then the sections
+in the table below, in order) and its archive file holding the predecessor's sections other than
+Original goal and Resume prompt, copied with the Read and Write tools, never retyped; otherwise a
+shape-2 file (the 17 headings of [Body sections (shape 2)](#body-sections-shape-2), in order).
+Both end in the `## Resume prompt` section in the engine doc's full-path form. Nothing moves on
+this path: every section stays in the handoff file. Mark the checklist box
+`validate: SKIPPED (no interpreter)`, and still emit the rails from the file's `## Resume prompt`
+section. Never a shape-1 file, never a silent skip. This path is unchanged by `fill`: with no
+interpreter there is no `fill` either, so the hand-written file needs no slots JSON.
 
-### Frontmatter shape 3
+| # | Section | Holds |
+|---|---|---|
+| 1 | Original goal | the goal quote, the owner's intent and vision, dated amendments and the opening ask, verbatim; copied off disk each hop, a new amendment appended below; an amendment leaves only as a retire listing |
+| 2 | Resumption brief | where the work stands and the single next action; a stated purpose is its first line, `Purpose: <text>` |
+| 3 | Remaining actions, in order | every action still to take |
+| 4 | Completion criteria | observable goal-states with met/unmet marks |
+| 5 | Open questions | `- [Q<n>] …`, each with its options, a recommendation and what it unblocks; copied off disk each hop; an answered one leaves only as a retire listing |
+| 6 | Current rules | each goal-scoped rule's current text, verbatim, `- [R<n>] …`; copied off disk each hop, a changed one rewritten in place under its id; a retired one leaves only as a retire listing |
+| 7 | Standing preferences | rules that bind beyond this chain's goal, `- [R<n>] … (pending promotion: <instruction file>)`; copied off disk each hop; a promoted one leaves only as a retire listing |
+| 8 | Decisions in force | `- [D<n>] …`, the decisions the remaining actions depend on, a claim about code or state in one dated; copied off disk each hop; a settled one leaves only as a retire listing |
+| 9 | Reminders | `- [M<n>] <actor> · <trigger> · <what to do> · added h<k> <date>`, every item that affects a later session ([Shape 5](reminders.md#shape-5-reminders)); copied off disk each hop; a done one leaves only as a retire listing |
+| 10 | Environment to re-establish | branch, services, background tasks, the task list to recreate |
+| 11 | This session | the `did: … · left: …` line and its `Re-scan: …` line |
+| 12 | Review before you continue | what to read before the next action: archive sections by file and heading, the instruction file a preference points at, the command that re-reads live state; every `- Retired entries:` line the predecessor holds, carried forward verbatim, plus one per archive file and retire heading this hop used (a role chain holds them in its retired-entries index and one line naming it) |
+| 13 | Direction changes | one line per change of direction, `- [h<k>] <change> (<cause>)`, a remaining action that serves no recorded goal or detour flagged `DRIFT`; copied off disk each hop with the predecessor's `- Folded:` line kept verbatim; a superseded line leaves only as a retire listing |
+| 14 | Observations | session-wide observations, summarized, each claim dated |
+| 15 | Suggested skills | which skills to invoke for the remaining work |
+| 16 | Prior sessions | the predecessor's newest rows, then one row describing the predecessor, the table holding at most `PRIOR_ROWS_KEPT` rows (`save_point.py`) |
+| 17 | Resume prompt | the rails block; always last |
+
+Without a script, the hand-writer owns the carry that `new`, `fill` and `retire` own otherwise:
+
+- **Copy, never retype.** Every entry, `- Retired entries:` line and `- Folded:` line the
+  predecessor's handoff file holds is copied with the Read and Write tools. Fold nothing by hand: a
+  Direction changes line stays until a later `new` folds it.
+- **Retire by moving, with a reason.** An entry that no longer binds (an answered question, a
+  settled decision, a retired rule or promoted preference, a superseded amendment unit or trail
+  line) leaves the handoff file only by moving into this hop's file under its retire heading: the
+  entry verbatim, then a line `Retired: <reason>`. The `retire` list's `[h<k>]#<i>` ref names the
+  i-th line tagged `[h<k>]`; by hand, move that line itself. An entry never leaves to meet the
+  size cap.
+
+  | Handoff-file section | Retire heading in the archive file |
+  |---|---|
+  | Original goal (amendment units) | `## Retired goal amendments` |
+  | Direction changes | `## Retired direction changes` |
+  | Open questions | `## Retired open questions` |
+  | Current rules, Standing preferences | `## Retired rules` |
+  | Decisions in force | `## Retired decisions` |
+  | Reminders | `## Retired reminders` |
+
+- **Point at every retirement.** For each retire heading but `## Retired rules` that this hop used,
+  add `- Retired entries: <archive file> § <heading>` to Review before you continue, and keep every
+  such line the predecessor holds: a dropped one leaves earlier retirements unreachable, and no
+  check runs without an interpreter to catch it. On a role chain, append the new lines to
+  `archive/<chain-root-stem>/retired-index.md` instead, each once, removing none, and keep its one
+  `- Retired entries index:` line in Review before you continue.
+- **Role chains keep their split.** Current rules, Standing preferences and Decisions in force
+  stay in the standing-rules file, edited there, and the handoff file keeps their pointer lines.
+- **Carry each id floor, and raise it.** Copy `next_rule_id`, `next_question_id`,
+  `next_decision_id` and `next_reminder_id` from the predecessor's frontmatter, then raise each past every id this hop
+  added. Never lower one, even when the highest id was retired: the next hop would offer that id
+  again.
+
+### Frontmatter shape 5
 
 ```yaml
 ---
 type: handoff
-handoff_shape: 3
+handoff_shape: 5
+checks: <CHECKS in save_point.py>         # rule-set version the file was written under
 date: <ISO-8601 UTC>
 topic: <kebab>
 session_id: <UUID>
@@ -781,15 +1024,19 @@ previous_handoff: <prior-filename>.md     # CONDITIONAL — omit at the first ho
 chain_root: <root-filename>.md            # replaces chain:
 hop: <N>                                  # counted from the chain root, every shape included
 archive: archive/<chain-root-stem>/       # relative to the handoffs directory
-archive_from: <M>                         # first shape-3 hop; hop files exist from M on
+archive_from: <M>                         # first archive-file hop (shape 3 or later); archive files exist from M on
+standing_rules: standing-rules/<chain-root-stem>.md  # CONDITIONAL — role chains only; older hops name archive/<chain-root-stem>/standing-rules.md
 next_rule_id: <K>                         # first [R<n>] id this hop may assign; never lowered
+next_question_id: <K>                     # first [Q<n>] id this hop may assign; never lowered
+next_decision_id: <K>                     # first [D<n>] id this hop may assign; never lowered
+next_reminder_id: <K>                     # first [M<n>] id this hop may assign; never lowered (shape 5)
 repo: <the Handoff origin: line's first slot>
 ---
 ```
 
 `new` writes every key; `date`, `topic`, `session_id`, `transcript` and `previous_handoff` mean
-what they mean in shape 2. A fork (two successors of one predecessor) gives two hot files with the
-same `hop` and two sibling hop files, told apart by their session prefix.
+what they mean in shape 2. A fork (two successors of one predecessor) gives two handoff files with the
+same `hop` and two sibling archive files, told apart by their session prefix.
 
 ### Frontmatter shape 2
 
@@ -797,6 +1044,7 @@ same `hop` and two sibling hop files, told apart by their session prefix.
 ---
 type: handoff
 handoff_shape: 2
+checks: 2                                 # rule-set version the file was written under
 date: <ISO-8601 UTC, e.g. 2026-06-04T14:30:00Z>
 topic: <kebab>
 session_id: <UUID>                        # REQUIRED — CLAUDE_CODE_SESSION_ID at write time
@@ -816,16 +1064,14 @@ knows is a hard failure that says "read it, do not rewrite it" (exit 3), never a
 `session_id` captures the current session for downstream chain-walkers (the sibling `retro` skill's
 transcript parser, `find-handoff`'s chain validation) and is the id the below-rail
 `claude --resume` line reopens. It is `CLAUDE_CODE_SESSION_ID`, resolved via Bash (skill markdown
-does not template-expand env vars). It must be a UUID with a transcript to match: `new` refuses an
+expands only the documented string substitutions, not arbitrary env vars:
+<https://code.claude.com/docs/en/skills#available-string-substitutions>). It must be a UUID with a transcript to match: `new` refuses an
 unset value and a non-UUID (such as a Remote Control bridge id; `CLAUDE_CODE_BRIDGE_SESSION_ID` is
-never read), and the literal `unknown` shape 1 allowed is no longer a value. Which subprocesses
+never read), and the literal `unknown` a shape-1 file may carry is refused too. Which subprocesses
 carry each variable, and the form of its value, are upstream facts: read them live.
 
 - **Pointer**: [Environment variables § Variables](https://code.claude.com/docs/en/env-vars#variables),
   the `CLAUDE_CODE_SESSION_ID` and `CLAUDE_CODE_BRIDGE_SESSION_ID` rows.
-- **As of**: 2026-10-11
-- **Recheck trigger**: either row changes which subprocesses carry the variable or the form of its
-  value.
 
 `transcript` is the session's own on-disk
 record, resolved from the transcript location the docs give and `stat`ed at write; when the lookup
@@ -834,8 +1080,6 @@ misses, the honest `unresolved (…)` value is stored (WARN on validate, FAIL un
 
 - **Pointer**: when resolving where a session's transcript lives, fetch
   [Application data](https://code.claude.com/docs/en/claude-directory#application-data) live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: that section moves or renames the conversation transcript path.
 
 `previous_handoff` (the prior file's bare name, relative to the handoff directory, never a
 `handoffs/`-prefixed path) is the backward chain pointer. The walker resolves the prior session's
@@ -848,49 +1092,43 @@ stable detection contract `/session-flow:find-handoff` keys off to recover a los
 
 ### Chain continuity, same task only
 
-Pass `--previous <file>` ONLY when this session actually continued that handoff's work: it resumed
+Pass `--previous <file>` only when this session actually continued that handoff's work: it resumed
 from that handoff (the resume prompt loaded it), or the task/topic clearly matches. Pass
 `--no-previous` otherwise; `new` requires exactly one of the two and never picks a file itself. A
 shared handoff directory accumulates entries from unrelated tasks, so pointing at the newest file
 regardless would splice unrelated sessions into one chain, and a later `/session-flow:retro` would
 aggregate stale transcripts and decisions as if they belonged to the current work. The first
-handoff of a NEW task is `--no-previous`, even when older, unrelated handoffs exist in the
+handoff of a new task is `--no-previous`, even when older, unrelated handoffs exist in the
 directory. Older entries lacking `session_id` cause chain-walkers to break cleanly at the first
 absent field.
 
 **Carrying the goal forward: read it off disk, never out of memory.** With `--previous`, `new`
 opens that file and reproduces its `Original goal` verbatim quote and every recorded amendment
-into this handoff unchanged; after a shape-3 predecessor it also carries the current rules,
-standing preferences, direction trail and last `## Prior sessions` rows, and writes the rest of
-the predecessor into this hop's file (a `--shape 2` successor carries the five cumulative sections
-and every row instead).
+into this handoff unchanged, with the rest of the carry ([Shape 3](#shape-3-handoff-file-and-per-hop-archive)).
 Rebuilding the goal from the conversation is how the drift starts: the conversation is what
 already lost it, and each rebuild is individually plausible, which is why the loss is invisible
 until many hops later. The prior file is on disk and one read away. A writer that did not open it
 has not carried the goal forward, whatever its text ends up saying. Same rule as the live
 `TaskList` call in a session that has the task tools: the check is that the read happened, not that the result looks right. The
-validator checks the copy: whatever the predecessor held must survive in the hot file or this
-hop's file (shape 3), or in the successor in place or under `Superseded:` (shape 2); its FAIL
+validator checks the copy: whatever the predecessor held must survive in the handoff file or this
+hop's file (shapes 3 and 4), or in the successor in place or under `Superseded:` (shape 2); its FAIL
 lines name what went missing.
 
 ### Legacy predecessors and unfinished skeletons
 
 **Shape-1 predecessors are read, never rewritten.** `--previous` accepts a shape-1 file. `new`
-moves the sections it has into the hop file verbatim (a `--shape 2` successor instead maps it: an
+moves the sections it has into the archive file verbatim (a `--shape 2` successor instead maps it: an
 absent cumulative section becomes `None. (shape-1 predecessor had no <section>)`); the
-older 7-section body (`## Task`, `## Progress`, `## Decisions made`, …) is NOT aliased onto the
+older 7-section body (`## Task`, `## Progress`, `## Decisions made`, …) is not aliased onto the
 14-section names; an absent `Original goal` becomes a
 `<!-- FILL: goal — RECONSTRUCTED … -->` slot that the validator refuses to pass while empty or
 placeholder-shaped (settle the goal with the user, then fill it); the `Opening ask:` pointer gains
 `(shape-1 root, no verbatim ask recorded)`; its `## Prior sessions` row carries the
 `UNVERIFIED (shape-1 predecessor; brief: …)` cell.
 
-**A predecessor that fails shape-2 validation** (or a hand-written Python-absent file) is still
-copied forward: in a shape-2 successor every carried entry is prefixed
-`UNVERIFIED (predecessor failed validation):`, and `validate` on the successor downgrades the predecessor-derived checks (chain prefix, Prior
-sessions prefix) to WARN naming the predecessor's failure, so one bad hop never blocks every later
-hop. The predecessor is never rewritten. Validation looks one level back only, except that a shape-3 file walks its shape-3
-predecessors' frontmatter to find their hop files.
+**A predecessor that fails validation** (or a hand-written Python-absent file) is still
+copied forward and never rewritten; `validate` says which of its checks against the predecessor
+it downgrades to WARN, and why.
 
 **Unfinished skeletons stay on disk and are never a save-point.** A `new` run that was never
 filled (compaction mid-write, a fix loop that ended `UNVALIDATED`) leaves a `type: handoff` file

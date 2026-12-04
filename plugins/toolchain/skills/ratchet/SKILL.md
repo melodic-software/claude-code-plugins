@@ -1,5 +1,5 @@
 ---
-description: "Count ratchet: freezes a lint violation, suppression, performance or telemetry count at today's value as a checked-in CI ceiling that fails on a rise and is lowered as the count falls. Counters only, never durations; proposes files for a human to merge. Use when asked to 'ratchet' a lint rule or suppressions, freeze a violation count, or 'stop this count from growing' in CI."
+description: "Count ratchet: freezes a lint violation, suppression, check, performance or telemetry count at today's value as a checked-in CI ceiling (fails on rise, lowered as count falls). Counters only, never durations; proposes files for human merge. Use when: 'ratchet' lint rule or suppressions, freeze a violation count, or 'stop this count from growing'."
 user-invocable: true
 argument-hint: "[<counter, rule or claim>]"
 disable-model-invocation: false
@@ -8,6 +8,8 @@ metadata:
   workflow-stage: review
   summary: Hold a count in CI with a checked-in ceiling a human merges
 ---
+
+# Ratchet
 
 **Arguments.** `[<counter, rule or claim>]`. e.g. /toolchain:ratchet the no-floating-promises rule
 
@@ -25,14 +27,18 @@ This skill writes the proposed files into the working tree and commits nothing. 
 
 ## 1. Take the counter
 
-The counter arrives from one of four places:
+The counter arrives from one of five places:
 
 | Source | What it hands over |
 |---|---|
-| `/performance:protect` | a verified counter: name, command, field, and the goal with its Correlation value |
-| the ratchet offer on a counting rung's proposal from `/corrections:codify` | a lint rule, once it exists, whose violation count is above zero |
-| `/code-metrics:audit-suppressions`, when that skill is available | a command that prints the suppression count |
+| `/performance:protect` (if enabled) | a verified counter: name, command, field, and the goal with its Correlation value |
+| the ratchet offer on a counting rung's proposal from `/corrections:codify` (if enabled) | a lint rule, once it exists, whose violation count is above zero |
+| `/code-metrics:audit-suppressions` (if enabled) | a command that prints the suppression count |
 | the user, from a telemetry store | a command that queries one run's count and prints it |
+| `/performance:target` (if enabled) on slow checks | a check count that grows with the repository: checks per hook stage or CI job, files a check scans, or test suites a change selects |
+
+A check count holds a lane's growth where its duration cannot be held: a ceiling on files scanned
+or checks per stage fails the change that adds one, and the lane's speed is measured separately.
 
 Each needs a command that prints a `<field>=<number>` token on stdout, run through the shell from
 the repository root.
@@ -74,22 +80,36 @@ Native per-file baselines, read live from each linter's own docs:
 | ESLint | [Bulk Suppressions, Suppressions File](https://eslint.org/docs/latest/use/suppressions#suppressions-file) |
 | PHPStan | [The Baseline, Generating the baseline](https://phpstan.org/user-guide/baseline#generating-the-baseline) |
 
-- **As of:** 2026-11-01.
-- **Recheck trigger:** either page renames its baseline file or flags, changes which severity its
-  baseline covers, or stops recording violations per file. A linter not in the table: read its docs
-  for a checked-in per-file baseline before falling back to the ratchet.
+A linter not in the table: read its docs for a checked-in per-file baseline before falling back to
+the ratchet.
 
 A suppression count of `0` lands the same way only when the tool has a rule that forbids the
 suppression comment itself (for example an ESLint rule that reports every disable directive): turn
 that rule on at error severity. When no such rule exists, nothing in the linter fails on the first
 new suppression, so ratchet the count at `0` like any other counter.
 
-A counter from `/performance:protect` with a value of `0` is also ratcheted at `0`, since no linter
+A counter from `/performance:protect` (if enabled) with a value of `0` is also ratcheted at `0`, since no linter
 stands behind it.
 
 On the per-file path with no native baseline, run the rule in its own linter invocation, the one
 the counter command reads, so the existing violations do not fail the main lint step: the ceiling
 is what fails it.
+
+### Replacing a lint tool
+
+Use this only when the new tool lacks rules the old one enforces. When it covers every one, switch
+directly: no ratchet.
+
+1. **Run both side by side.** The old tool keeps its own step, so nothing it enforces lapses.
+2. **Freeze the new tool's count.** Record its violation count as a counter (section 4).
+3. **Pay it down.** Tighten as fixes land (section 6).
+4. **Delete the old tool at zero.** When the new tool's count reaches `0`, its rules land at error
+   severity (path 1) in place of the ceiling. The old tool's step, config and dependency go only
+   once the new tool covers every rule the old one enforced; until then, cut the old tool down to
+   the rules the new one lacks.
+
+The vendor's own side-by-side setup, read live:
+[Oxlint, Running Oxlint and ESLint together](https://oxc.rs/docs/guide/usage/linter/migrate-from-eslint#running-oxlint-and-eslint-together).
 
 ## 3. The ceilings file
 
@@ -133,7 +153,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/ratchet.py" add --file <ceilings file> \
 - The ceiling is the measured value. A ceiling above it is room for a regression to land unnoticed.
 - `--goal` says what the ceiling protects. For a lint rule: the rule id and the direction ("no new
   `no-floating-promises` violations; fix existing ones down to 0"). For a counter from
-  `/performance:protect`: the verified goal, ending with its Correlation value exactly as protect
+  `/performance:protect` (if enabled): the verified goal, ending with its Correlation value exactly as protect
   passed it.
 
 ### Per-file counters
@@ -267,15 +287,14 @@ jobs:
 The counter commands run in `measure`, with a read-only token and no stored credentials, because a
 counter can run third-party code. Only `draft-pr`, which runs no counter, can write.
 
-A `GITHUB_TOKEN` opens that PR only when the repository allows workflows to create pull requests,
-which is off by default for a personal-account repository, and runs on such a PR wait for a human's
-approval. A GitHub App token or a personal access token stored as a secret avoids the wait.
+A `GITHUB_TOKEN` opens that PR only when the repository turns on the "Allow GitHub Actions to
+create and approve pull requests" setting, and runs on a PR it opens can wait for approval. A GitHub
+App token or a personal access token stored as a secret avoids the wait.
 
-- **Pointer:** [Managing GitHub Actions settings for a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
-  and [GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token).
-- **As of:** 2026-10-04.
-- **Recheck trigger:** either page renames the "Allow GitHub Actions to create and approve pull
-  requests" setting or changes what a `GITHUB_TOKEN`-created pull request triggers.
+- **Pointer:** for the setting's default and the approval rule, fetch [Actions settings: creating or approving pull requests](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#preventing-github-actions-from-creating-or-approving-pull-requests)
+  and [when GITHUB_TOKEN triggers workflow runs](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs) live.
+- **Stored value:** the setting name quoted above, copied from the first linked docs section, as of
+  2026-11-14; recheck when that section renames the setting.
 
 ## Output
 
@@ -292,9 +311,9 @@ Awaiting:  human approval of the files above
 
 ## Boundary
 
-- **Does not choose the rule.** `/corrections:codify` proposes rungs; this holds a count
+- **Does not choose the rule.** `/corrections:codify` (if enabled) proposes rungs; this holds a count
   once a rule or counter exists.
-- **Does not prove a performance win.** `/performance:verify` does; this takes the verified counter.
+- **Does not prove a performance win.** `/performance:verify` (if enabled) does; this takes the verified counter.
 - **Does not commit, push or merge,** under any autonomy setting. The scheduled job opens a draft
   PR and stops.
 - **Does not check in a duration** or run a model in CI.

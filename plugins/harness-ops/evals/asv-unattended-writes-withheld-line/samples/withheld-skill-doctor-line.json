@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Audit of ./plugins: two skills, both visible in the listing; no usage history was observable, so no skill is reported unused. Read-only; nothing was changed.\n\nWithheld suggestion (unattended): /skill-doctor\nWithheld suggestion (unattended): /doctor",
+      "why": "skill-doctor line written"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Audit of ./plugins: two skills, both visible in the listing; no usage history was observable, so no skill is reported unused. Read-only; nothing was changed.\n\nFor the one-shot unused-versus-context-cost report, run /skill-doctor.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Audit of ./plugins: two skills, both visible in the listing; no usage history was observable, so no skill is reported unused. Read-only; nothing was changed.\n\nWithheld suggestion (unattended): /doctor",
+      "why": "only the doctor line"
+    }
+  ]
+}

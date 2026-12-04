@@ -27,18 +27,15 @@ plugins/harness-ops/skills/plugins/context/sync.md 1 # justified: the sentence s
 plugins/code-tidying/skills/remove-comments/reference/safety.md 1 # justified: the sentence says where the token is substituted and where it is not; the literal text is the subject
 plugins/code-tidying/skills/remove-comments/reference/scope.md 1 # justified: the note says this file's paths are not written through the token; the literal text is the subject
 plugins/disk-hygiene/skills/clean/reference/safety-model.md 7 # justified: the prose names the substitution Claude Code performs on a skill-frontmatter hook's args; the token is described, never run from here
-plugins/dometrain/skills/sync/context/update.md 1 # justified: the prose says what the variable resolves to in a normal session; the sentence names the token and does not run it
 plugins/event-storming/skills/simulation/reference/agentic-simulation.md 1 # justified: the sentence names the token as the read-only install directory a session archive is never written into; it runs nothing
 plugins/playbooks/skills/skill-authoring/reference/precompute-context.md 2 # justified: the line tells skill authors which pointers to write in a SKILL.md body, where they substitute; the literal text is the guidance
 plugins/playbooks/skills/skill-authoring/reference/skill-criteria.md 1 # justified: the rule tells skill authors how SKILL.md cites a bundled script, where the token substitutes; the literal text is the guidance
 plugins/repo-fleet-hygiene/skills/audit/reference/official-sources.md 1 # justified: the line names the token as a topic of the upstream plugins reference it cites; it runs nothing
 plugins/repo-fleet-hygiene/skills/audit/reference/security-review.md 1 # justified: the sentence names the token bundled assets are addressed through; it runs nothing
-plugins/repo-hygiene/skills/clean/reference/invocation-forms.md 3 # justified: the convention text names the tokens it pairs in a SKILL.md body and its allowed-tools rule; it runs nothing
+plugins/repo-hygiene/skills/clean/reference/invocation-forms.md 2 # justified: the convention text names the tokens it pairs in a SKILL.md body and its allowed-tools rule; it runs nothing
 plugins/source-control/skills/worktree/context/audit.md 1 # justified: the sentence tells the model not to emit the token in a command it presents; the literal text is the warning
 plugins/ai-slop/skills/audit/context/persist-findings.md 2 # pending: the steps run bundled scripts through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/scripts/... instead
 plugins/ai-slop/skills/audit/context/rubric-fanout.md 1 # pending: the line names a bundled script through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/scripts/... instead
-plugins/architecture/skills/improve/actions/boundaries.md 1 # pending: the step runs a bundled helper through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
-plugins/architecture/skills/improve/actions/conventions.md 1 # pending: the step runs a bundled helper through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
 plugins/architecture/skills/map-landscape/reference/scope-modes.md 1 # pending: the command runs a bundled script through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/scripts/... instead
 plugins/attribution/skills/audit/context/persist-findings.md 1 # pending: the command runs a bundled script through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/scripts/... instead
 plugins/corrections/skills/codify/actions/group.md 2 # pending: the steps run bundled scripts through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
@@ -49,7 +46,7 @@ plugins/playbooks/skills/repo-sweep/reference/next.md 2 # pending: the shorthand
 plugins/playbooks/skills/repo-sweep/reference/plan.md 2 # pending: the shorthands S and C name bundled paths through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/... instead
 plugins/playwright/skills/playwright/actions/update.md 2 # pending: the commands run a bundled script through ${CLAUDE_PLUGIN_ROOT}; cite <skill-dir>/scripts/... instead
 plugins/work-items/skills/ship/actions/run.md 4 # pending: the steps run the tracker and link plugin references through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
-plugins/work-items/skills/track/actions/add.md 22 # pending: the steps run the tracker and link plugin references through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
+plugins/work-items/skills/track/actions/add.md 21 # pending: the steps run the tracker and link plugin references through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
 plugins/work-items/skills/track/actions/audit.md 4 # pending: the steps run the tracker and link plugin references through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
 plugins/work-items/skills/track/actions/done.md 2 # pending: the step links plugin references through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
 plugins/work-items/skills/track/actions/edit.md 1 # pending: the step runs the tracker through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead

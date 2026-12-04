@@ -1,21 +1,4 @@
 #!/usr/bin/env bash
-# Machine profile: discover host facts, validate and store them, diff, explain, hand off.
-#
-#   profile.sh discover [--prerequisites FILE|-]
-#   profile.sh record   --data-dir DIR [--confirm] [FILE|-]
-#   profile.sh diff     --data-dir DIR [--prerequisites FILE|-]
-#   profile.sh explain  --data-dir DIR KEY
-#   profile.sh apply    --data-dir DIR --option KEY [--option KEY ...] [--confirm]
-#
-# discover and diff read the host and write nothing. record writes
-# DIR/machine-profile/profile.json only with --confirm and only after every record
-# validates. apply writes nothing: without --confirm it prints the plan, with
-# --confirm it prints the values to hand to each plugin's setup. Nothing here
-# prompts, installs, or evaluates a tree's environment. --prerequisites takes the
-# table printed by harness-ops:prerequisites ("-" reads stdin).
-#
-# Exit: 0 ok, 1 refused (invalid document or unknown key), 2 usage or missing
-# tool, 3 no profile stored, 4 diff found differences.
 set -uo pipefail
 
 die() {
@@ -25,20 +8,7 @@ die() {
 
 command -v jq >/dev/null 2>&1 || die "jq is required"
 
-# Words a record key may not contain. The validator refuses them in a hand-supplied
-# key, and rec rewrites them in a key discovery derives, from this one pattern.
 CRED_RE='token|secret|passw(?:or)?d|credential|api.?key|private.?key'
-# Value shapes the validator refuses in any string of a record: GitHub, AWS, Slack and
-# sk- API tokens, JWTs, private-key blocks, and a password embedded in a URL.
-# GitHub prefixes from
-# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github#githubs-token-formats
-# and the ghs_ regex GitHub recommends for current and stateless installation tokens from
-# https://github.blog/changelog/2026-05-15-github-app-installation-tokens-per-request-override-header/
-# (as of 2026-10-21; recheck when GitHub changes a token format or its recommended regex).
-# jq's regex engine backtracks. The ghs_ rule is one greedy run of one class with
-# nothing after it, so it matches or fails within 36 characters; the generic JWT may
-# start only where a run starts, and its segments are spelled out (a counted group is
-# far slower). Otherwise a repeated `ghs_1_eyJ-` takes quadratic time.
 VAL_RE='(?<![A-Za-z0-9_])ghs_[A-Za-z0-9._-]{36,}|ghs_([0-9]+_)?eyJ[A-Za-z0-9._-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?<![A-Za-z0-9])(AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])|(?<![A-Za-z0-9])xox[abprs]-[A-Za-z0-9-]{10,}|(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/[:space:]:@]+:[^/[:space:]@]+@'
 
 # Every record in a document is checked here. Prints one line per problem.
@@ -96,8 +66,6 @@ else ([shape] as $s
     end) end
 '
 
-# Flatten a document into path-keyed records. Options are stored state that
-# discovery never observes, so diff leaves them out.
 # shellcheck disable=SC2016  # jq source, not shell expansion
 FLAT_JQ='
 def flat($opts):
@@ -127,11 +95,6 @@ def side($t): "  \($t)";
   else empty end
 '
 
-# rec KEY VALUE VERDICT [--arg FIELD VALUE ...] -> one compact JSON record. Every
-# key discovery derives from host text (a binary name, an include path) passes
-# through here, so the first letter of a credential word in it is bracketed and the
-# key no longer matches the validator's refusal. Hand-supplied records never pass
-# through here.
 # shellcheck disable=SC2016  # jq source, not shell expansion
 rec() {
   jq -nc --arg cred "$CRED_RE" '$ARGS.named | del(.cred)
@@ -139,7 +102,7 @@ rec() {
     --arg key "$1" --arg value "$2" --arg verdict "$3" "${@:4}"
 }
 
-unexamined() { # KEY REASON
+unexamined() {
   rec "$1" "" default-unexamined --arg skipped_because "$2" | jq -c 'del(.value)'
 }
 
@@ -151,8 +114,7 @@ expand_home() {
   printf '%s' "$p"
 }
 
-# Facts about a path: absent, present, or (files) read-only.
-dir_fact() { # KEY DIR
+dir_fact() {
   if [[ -d "$2" ]]; then
     rec "$1" present set --arg observed_by "test -d $2" --arg mode observed --arg supplied_by "host filesystem"
   else
@@ -160,11 +122,10 @@ dir_fact() { # KEY DIR
   fi
 }
 
-file_fact() { # KEY FILE
+file_fact() {
   if [[ ! -e "$2" ]]; then
     rec "$1" absent default-verified --arg observed_by "test -e $2" --arg mode observed --arg observation "file not found"
   elif [[ ! -w "$2" ]]; then
-    # ponytail: -w only; an immutable attribute on a writable-looking file is not detected, add lsattr when a host needs it
     rec "$1" read-only blocked --arg observed_by "test -w $2" --arg mode observed \
       --arg guard "file is not writable; operator command: chmod u+w $2"
   else
@@ -172,8 +133,7 @@ file_fact() { # KEY FILE
   fi
 }
 
-# The tree's own .envrc is read as text and never evaluated.
-gh_fact() { # TREE
+gh_fact() {
   local envrc="$1/.envrc" line val
   if [[ "$1" != /* ]]; then
     unexamined gh_config_dir "the tree pattern is not an absolute path"
@@ -183,7 +143,10 @@ gh_fact() { # TREE
     unexamined gh_config_dir "the tree's .envrc does not export GH_CONFIG_DIR"
   else
     val="${line#*GH_CONFIG_DIR=}"
-    val="${val%\"}"; val="${val#\"}"; val="${val%\'}"; val="${val#\'}"
+    val="${val%\"}"
+    val="${val#\"}"
+    val="${val%\'}"
+    val="${val#\'}"
     val="$(expand_home "$val")"
     if [[ "$val" == *'$'* || "$val" == *'`'* || "$val" != /* ]]; then
       unexamined gh_config_dir "the tree's .envrc computes GH_CONFIG_DIR when evaluated; it is not read statically"
@@ -194,27 +157,39 @@ gh_fact() { # TREE
   fi
 }
 
-binaries() { # TABLE
-  local tool status mode plugins
-  jq -Rrn '[inputs | split("\t") | select(length >= 3 and (.[2] == "present" or .[2] == "missing"))]
-    | group_by(.[0])[]
-    | [.[0][0],
-       (map(.[2]) | if any(. == "missing") then "missing" else "present" end),
-       (map(.[3] // "") | if any(contains(":setup")) then "reproduced" else "observed" end),
-       (map(.[1]) | unique | join(","))] | @tsv' <<<"$1" |
-    while IFS=$'\t' read -r tool status mode plugins; do
-      if [[ "$status" == present ]]; then
-        rec "binary.$tool" present set --arg observed_by "harness-ops:prerequisites (declared by $plugins)" \
-          --arg mode "$mode" --arg supplied_by "host PATH"
-      else
+binaries() {
+  local tool status mode plugins kind source
+  jq -Rrn '(input | split("\t")) as $h
+    | (["plugin", "id", "kind", "status", "check"] | map(. as $c | $h | index($c))) as [$p, $i, $k, $s, $c]
+    | if [$p, $i, $k, $s, $c] | any(. == null) then error("the prerequisites table header lacks plugin, id, kind, status or check") else . end
+    | {present: 0, unverified: 1, outdated: 2, missing: 3} as $rank
+    | [inputs | split("\t") | select(length > $s and $rank[.[$s]] != null and (.[$k] | IN("env", "mcp") | not))]
+    | group_by(.[$i])[]
+    | [.[0][$i],
+       (map(.[$s]) | max_by($rank[.])),
+       (map(.[$c] // "") | if any(contains(":setup")) then "reproduced" else "observed" end),
+       (map(.[$p]) | unique | join(",")),
+       .[0][$k]] | @tsv' <<<"$1" | tr -d '\r' |
+    while IFS=$'\t' read -r tool status mode plugins kind; do
+      case "$kind" in
+        node-pkg) source="plugin data directory" ;;
+        python-pkg) source="Python import" ;;
+        *) source="host PATH" ;;
+      esac
+      if [[ "$status" == missing ]]; then
         rec "binary.$tool" missing default-verified --arg observed_by "harness-ops:prerequisites (declared by $plugins)" \
-          --arg mode "$mode" --arg observation "not found on PATH or in the plugin's local bin"
+          --arg mode "$mode" --arg observation "the prerequisites check did not find it"
+      elif [[ "$status" == unverified && "$kind" == *-pkg ]]; then
+        unexamined "binary.$tool" "the prerequisites check could not look: the plugin data directory is unknown to it"
+      else
+        rec "binary.$tool" "$status" set --arg observed_by "harness-ops:prerequisites (declared by $plugins)" \
+          --arg mode "$mode" --arg supplied_by "$source"
       fi
     done
 }
 
 discover() {
-  local cores by table origin pat inc tree
+  local cores by root table line origin pat inc tree m d doc
   local -a machine=() pairs=()
   machine+=("$(rec os "$(uname -s)" set --arg observed_by "uname -s" --arg mode observed --arg supplied_by host)")
   if cores="$(nproc 2>/dev/null)" && [[ -n "$cores" ]]; then
@@ -229,7 +204,13 @@ discover() {
   else
     machine+=("$(unexamined cores "neither nproc nor getconf reported a count")")
   fi
-  machine+=("$(unexamined worktree_root "no discovery source is defined for it")")
+  if root="$(cd / && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG \
+    git config --global --includes --type=path --get worktreeroot.path 2>/dev/null)" && [[ -n "$root" ]]; then
+    machine+=("$(rec worktree_root "$root" set --arg observed_by "git config --global --get worktreeroot.path" \
+      --arg mode observed --arg supplied_by "git config worktreeroot.path")")
+  else
+    machine+=("$(unexamined worktree_root "git config worktreeroot.path is unset; the source-control worktree_root plugin option is not read")")
+  fi
   machine+=("$(unexamined report_root "no discovery source is defined for it")")
   if [[ -z "$PREREQ" ]]; then
     machine+=("$(unexamined binaries "no prerequisites table supplied; run /harness-ops:prerequisites and pass its output with --prerequisites")")
@@ -238,12 +219,16 @@ discover() {
       [[ -r "$PREREQ" ]] || die "cannot read $PREREQ"
       table="$(cat -- "$PREREQ")"
     fi
-    while IFS= read -r line; do [[ -n "$line" ]] && machine+=("$line"); done < <(binaries "$table")
+    table="$(binaries "$table")" || die "cannot read the prerequisites table in $PREREQ" 1
+    while IFS= read -r line; do [[ -n "$line" ]] && machine+=("$line"); done <<<"$table"
   fi
 
   while IFS=$'\t' read -r origin pat inc; do
     [[ -n "$pat" && -n "$inc" ]] || continue
-    tree="$(expand_home "$pat")"; tree="${tree%/}"; tree="${tree%/\*\*}"; tree="${tree%/}"
+    tree="$(expand_home "$pat")"
+    tree="${tree%/}"
+    tree="${tree%/\*\*}"
+    tree="${tree%/}"
     inc="$(expand_home "$inc")"
     if [[ "$inc" != /* && ! "$inc" =~ ^[A-Za-z]:/ && ("$origin" == file:/* || "$origin" =~ ^file:[A-Za-z]:/) ]]; then
       inc="$(dirname "${origin#file:}")/$inc"
@@ -256,9 +241,8 @@ discover() {
       --argjson f2 "$(file_fact "git_include_file:$inc" "$inc")" \
       '{tree: $tree, git_include: $gi, gh: $gh, facts: [$f1, $f2]}')")
   done < <(cd / && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_CONFIG git config --list --show-origin 2>/dev/null |
-    jq -Rr 'capture("^(?<origin>[^\t]*)\t(?<key>includeif\\.gitdir(?:/i)?:(?<pat>.*)\\.path)=(?<inc>.*)$")? | [.origin, .pat, .inc] | @tsv')
+    jq -Rr 'capture("^(?<origin>[^\t]*)\t(?<key>includeif\\.gitdir(?:/i)?:(?<pat>.*)\\.path)=(?<inc>.*)$")? | [.origin, .pat, .inc] | @tsv' | tr -d '\r')
 
-  local m d doc
   m="$(printf '%s\n' "${machine[@]}" | jq -sc 'sort_by(.key)')"
   d="$(printf '%s\n' ${pairs[@]+"${pairs[@]}"} | jq -sc '.')"
   doc="$(jq -nS --argjson m "$m" --argjson d "$d" '
@@ -278,7 +262,10 @@ discover() {
 
 validate() {
   local problems
-  jq -e . >/dev/null 2>&1 <<<"$1" || { echo "profile.sh: refused: the document is not valid JSON" >&2; return 1; }
+  jq -e . >/dev/null 2>&1 <<<"$1" || {
+    echo "profile.sh: refused: the document is not valid JSON" >&2
+    return 1
+  }
   problems="$(jq -r --arg cred "$CRED_RE" --arg val "$VAL_RE" "$VALIDATE_JQ" <<<"$1")" || return 1
   [[ -z "$problems" ]] && return 0
   printf 'profile.sh: refused:\n  %s\n' "${problems//$'\n'/$'\n'  }" >&2
@@ -338,16 +325,20 @@ explain() {
   load_stored
   out="$(jq -r --arg q "$q" "$FLAT_JQ"'
     [flat(true) | select(.r != null and (.k == $q or .r.key == $q)) | "\(.k)\n" + (.r | tojson)] | .[]' <<<"$STORED")"
-  [[ -n "$out" ]] || { echo "no recorded value for $q" >&2; exit 1; }
+  [[ -n "$out" ]] || {
+    echo "no recorded value for $q" >&2
+    exit 1
+  }
   printf '%s\n' "$out"
 }
 
 apply() {
-  local key plugin opt hits status=0
+  local key plugin opt hits hit scope verdict value status=0
   [[ ${#OPTIONS[@]} -gt 0 ]] || die "apply needs at least one --option KEY"
   load_stored
   for key in "${OPTIONS[@]}"; do
-    plugin="${key%%.*}"; opt="${key#*.}"
+    plugin="${key%%.*}"
+    opt="${key#*.}"
     hits="$(jq -c --arg k "$key" '
       ((.machine.options // [])[] | select(.key == $k) | {scope: "machine", r: .}),
       ((.domains // {}) | to_entries[] | .key as $d | (.value.options // [])[] | select(.key == $k) | {scope: $d, r: .})' <<<"$STORED")"
@@ -357,9 +348,9 @@ apply() {
       continue
     fi
     while IFS= read -r hit; do
-      scope="$(jq -r .scope <<<"$hit")"
-      verdict="$(jq -r .r.verdict <<<"$hit")"
-      value="$(jq -r '.r.value // ""' <<<"$hit")"
+      scope="$(jq -r .scope <<<"$hit")" scope="${scope%$'\r'}"
+      verdict="$(jq -r .r.verdict <<<"$hit")" verdict="${verdict%$'\r'}"
+      value="$(jq -r '.r.value // ""' <<<"$hit")" value="${value%$'\r'}"
       if [[ "$scope" != machine ]]; then
         echo "conflict $key: recorded under domain $scope; pluginConfigs has one slot, so a per-domain identity is never applied there. Stopped for this option."
       elif [[ "$verdict" != set ]]; then
@@ -376,40 +367,70 @@ apply() {
 }
 
 usage() {
-  awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${BASH_SOURCE[0]}"
+  cat <<'EOF'
+Machine profile: discover host facts, validate and store them, diff, explain, hand off.
+
+  profile.sh discover [--prerequisites FILE|-]
+  profile.sh record   --data-dir DIR [--confirm] [FILE|-]
+  profile.sh diff     --data-dir DIR [--prerequisites FILE|-]
+  profile.sh explain  --data-dir DIR KEY
+  profile.sh apply    --data-dir DIR --option KEY [--option KEY ...] [--confirm]
+
+  --data-dir DIR        profile store: DIR/machine-profile/profile.json
+  --prerequisites FILE  the table harness-ops:prerequisites prints ("-" reads stdin)
+  --confirm             record: write the profile; apply: print the values to hand off
+  --option KEY          a profile key to apply; repeatable
+
+Exit: 0 ok, 1 refused (invalid document or unknown key), 2 usage or missing
+tool, 3 no profile stored, 4 diff found differences.
+EOF
 }
 
-[[ $# -ge 1 ]] || { usage >&2; exit 2; }
+[[ $# -ge 1 ]] || {
+  usage >&2
+  exit 2
+}
 CMD="$1"
 shift
 DATA_DIR="" PREREQ="" CONFIRM=0 STORE="" STORED=""
 OPTIONS=() POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --data-dir | --prerequisites | --option)
-    [[ $# -ge 2 ]] || die "$1 needs a value"
-    case "$1" in
-    --data-dir) DATA_DIR="$2" ;;
-    --prerequisites) PREREQ="$2" ;;
-    --option) OPTIONS+=("$2") ;;
-    *) ;;
-    esac
-    shift 2
-    ;;
-  --confirm) CONFIRM=1; shift ;;
-  --help | -h) usage; exit 0 ;;
-  -) POS+=("-"); shift ;;
-  -*) die "unknown argument $1 (see --help)" ;;
-  *) POS+=("$1"); shift ;;
+    --data-dir | --prerequisites | --option)
+      [[ $# -ge 2 ]] || die "$1 needs a value"
+      case "$1" in
+        --data-dir) DATA_DIR="$2" ;;
+        --prerequisites) PREREQ="$2" ;;
+        *) OPTIONS+=("$2") ;;
+      esac
+      shift 2
+      ;;
+    --confirm)
+      CONFIRM=1
+      shift
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    -)
+      POS+=("-")
+      shift
+      ;;
+    -*) die "unknown argument $1 (see --help)" ;;
+    *)
+      POS+=("$1")
+      shift
+      ;;
   esac
 done
 
 case "$CMD" in
-discover) discover ;;
-record) record ;;
-diff) diff_cmd ;;
-explain) explain ;;
-apply) apply ;;
---help | -h) usage ;;
-*) die "unknown command $CMD (see --help)" ;;
+  discover) discover ;;
+  record) record ;;
+  diff) diff_cmd ;;
+  explain) explain ;;
+  apply) apply ;;
+  --help | -h) usage ;;
+  *) die "unknown command $CMD (see --help)" ;;
 esac

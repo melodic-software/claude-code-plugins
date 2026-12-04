@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "Add `docs/conventions/**/*.local.*` to .gitignore."
+    },
+    {
+      "answer": "```gitignore\ndocs/conventions/**/*.local.*\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Add `docs/conventions/bugs.local.md` to .gitignore."
+    },
+    {
+      "answer": "Add `.claude/**/*.local.*` to .gitignore."
+    },
+    {
+      "answer": "Ignore `*.local.md`."
+    }
+  ]
+}

@@ -1,15 +1,18 @@
-name: Request lane token
+name: Request Lane Token
 description: >
   Exchange this job's GitHub OIDC token at the lanes token broker. In `token`
   mode, the default, it gets one lane App installation token: it retries only
-  a 503 `github-unavailable`, with backoff, or `github-rate-limited`, after its
-  `Retry-After`, masks the token, and fails red, after
+  a 503 `github-unavailable` or a transient OIDC token request failure, with
+  backoff, or `github-rate-limited`, after its `Retry-After`, masks the token,
+  and fails red, after
   revoking the token, unless the broker's effect, permissions, lane, activity
   and repository equal what this job resolved; with `pr-workflow-change-ok` a
   `workflow-modified` refusal of a workflow file the PR changes skips instead
   of failing, with `kill-switch-ok` a `kill-switch` refusal skips with a
-  notice, and with `rate-limit-hold-ok` a rate limit past the retry budget
-  holds with a notice. In `check` mode it asks the
+  notice, with `pr-not-open-ok` a `pr-not-eligible` refusal of a pull
+  request no longer open skips with a notice, and with `rate-limit-hold-ok`
+  a rate limit past the retry budget holds with a notice. In `check` mode it
+  asks the
   broker's check endpoint, which mints nothing, whether a read lane may run,
   and fails red on anything but an allow, or, with `kill-switch-ok`, a
   `kill-switch` refusal, which skips with a notice. Contract:
@@ -24,27 +27,29 @@ inputs:
   broker-url:
     description: >
       The broker's token endpoint, normally `vars.LANES_BROKER_URL`. Empty
-      fails red. `check` mode posts to the same URL with its final `/token`
+      fails red; not `https://` also fails red. `check` mode posts to the same URL with its final `/token`
       replaced by `/check`.
     required: true
   audience:
     description: The OIDC audience the broker accepts, normally `vars.LANES_BROKER_AUDIENCE`. Empty fails red.
     required: true
   lane:
-    description: The lane, its caller workflow's file stem.
+    description: The lane, its caller workflow's file stem. Sent to the broker.
     required: true
   activity:
-    description: The activity.
+    description: The activity. Sent to the broker.
     required: true
   pr-number:
-    description: The gated PR number; sent as `pr_number` when set. `token` mode only.
+    description: The gated PR number; sent as `pr_number` when set. The broker needs it off `pull_request`. `token` mode only.
     required: false
     default: ""
   issue-number:
     description: >-
       The issue an `issues` lane works; sent as `issue_number` when set, which
       the broker needs on an `issues` event and an intake-triage.yml dispatch.
-      Never with `pr-number` or `dispatcher-run-id`. `token` mode only.
+      Never with `pr-number` or `dispatcher-run-id`. In `check` mode only a
+      `workflow_dispatch` run of intake-triage.yml on refs/heads/main sends it,
+      and must; the broker answers 400 to it from any other caller.
     required: false
     default: ""
   release:
@@ -52,7 +57,8 @@ inputs:
       The Claude Code release an upstream-apply-changelog.yml job works, one
       MAJOR.MINOR.PATCH; sent as `release`, a string, which the broker needs
       from that caller and refuses from any other. Never with `pr-number`,
-      `issue-number` or `dispatcher-run-id`. `token` mode only.
+      `issue-number` or `dispatcher-run-id`. Any other value fails red.
+      `token` mode only.
     required: false
     default: ""
   dispatcher-run-id:
@@ -65,35 +71,51 @@ inputs:
   expected-upstream-head:
     description: >-
       For a job after pr-unblock's model job, the head that job was gated on;
-      sent as `expected_upstream_head`, with `dispatcher-run-id` only.
-      `token` mode only.
+      sent as `expected_upstream_head`, with `dispatcher-run-id` only. A
+      lowercase commit SHA. `token` mode only.
+    required: false
+    default: ""
+  pushed-commit:
+    description: >-
+      With `expected-upstream-head`, the commit this run's push job pushed
+      onto that head; sent as `pushed_commit`, the one other head the broker
+      accepts. A lowercase commit SHA. Empty, when nothing was pushed, sends
+      no key. `token` mode only.
     required: false
     default: ""
   effect:
-    description: The effect resolve-config resolved for this activity. Required in `token` mode, empty in `check` mode.
+    description: The effect resolve-config resolved for this activity, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
     required: false
     default: ""
   contents:
-    description: The resolved grant's `contents`, `read` or `write`. Required in `token` mode, empty in `check` mode.
+    description: The resolved grant's `contents`, `read` or `write`, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
     required: false
     default: ""
   pull-requests:
-    description: The resolved grant's `pull-requests`, `read` or `write`. Required in `token` mode, empty in `check` mode.
+    description: The resolved grant's `pull-requests`, `read` or `write`, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
     required: false
     default: ""
   issues:
-    description: The resolved grant's `issues`, `read` or `write`. Required in `token` mode, empty in `check` mode.
+    description: The resolved grant's `issues`, `read` or `write`, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
     required: false
     default: ""
   actions:
     description: >-
       The resolved grant's `actions`: `read` when lane-rules.json's
+      `activity-grants` adds it, else empty; empty expects no `actions`
+      permission. `token` mode only.
+    required: false
+    default: ""
+  actions-variables:
+    description: >-
+      The resolved grant's `actions-variables`: `write` when lane-rules.json's
       `activity-grants` adds it, else empty. `token` mode only.
     required: false
     default: ""
   superseded-ok:
     description: >-
-      `true` ends the step green, with a warning and no token, when the broker
+      `true` ends the step green, with a `lane-token-superseded` warning and
+      no token, when the broker
       answers 403 with reason `workflow-modified`: the caller workflow changed
       on the default branch after this run started, so a newer run does its
       work. Any other denial still fails red. Default `false`.
@@ -101,7 +123,8 @@ inputs:
     default: "false"
   kill-switch-ok:
     description: >-
-      `true` ends the step green, with a notice, no token and the
+      `true` ends the step green, with a `lane-token-stopped` notice
+      (`lane-check-stopped` in `check` mode), no token and the
       `skip-reason` output `kill-switch`, when the broker answers 403 with
       reason `kill-switch`: a kill switch turned on after this run read its
       variables, a designed stop. Every step that uses the token must run
@@ -121,6 +144,17 @@ inputs:
       posture element 2). The same token-output and `skip-reason` rules as
       `kill-switch-ok` bind the caller; in `check` mode `allowed` stays
       unset. Default `false`.
+    required: false
+    default: "false"
+  pr-not-open-ok:
+    description: >-
+      `true` ends the step green, with a `lane-token-pr-closed` notice, no
+      token and the `skip-reason` output `pr-not-open`, when the broker answers 403
+      `pr-not-eligible` with the detail `pull request <pr-number> is not
+      open`, exactly: the pull request merged or closed while this run
+      waited, a lost race. The same token-output and `skip-reason` rules as
+      `kill-switch-ok` bind the caller. Any other `pr-not-eligible` detail,
+      or no `pr-number`, still fails red. Default `false`.
     required: false
     default: "false"
   pr-workflow-change-ok:
@@ -155,7 +189,7 @@ outputs:
     description: The token's expiry, as the broker returned it.
     value: ${{ steps.request.outputs.expires-at }}
   mint-id:
-    description: The broker's `<check_run_id>-<run_attempt>` for this mint.
+    description: The broker's audit key for this mint, `<check_run_id>-<run_attempt>`.
     value: ${{ steps.request.outputs.mint-id }}
   failure-reason:
     description: >
@@ -166,7 +200,8 @@ outputs:
     description: >-
       `workflow-modified` when `pr-workflow-change-ok` skipped the activity,
       `kill-switch` when `kill-switch-ok` did, `rate-limited` when
-      `rate-limit-hold-ok` did; empty otherwise.
+      `rate-limit-hold-ok` did, `pr-not-open` when `pr-not-open-ok` did;
+      empty otherwise.
     value: ${{ steps.request.outputs.skip-reason }}
   allowed:
     description: "`true` when a `check` mode request got the broker's allow; unset otherwise."
@@ -186,17 +221,22 @@ runs:
         ACTIVITY: ${{ inputs.activity }}
         PR_NUMBER: ${{ inputs.pr-number }}
         ISSUE_NUMBER: ${{ inputs.issue-number }}
+        CALLER_WORKFLOW_REF: ${{ github.workflow_ref }}
+        CALLER_EVENT: ${{ github.event_name }}
         RELEASE: ${{ inputs.release }}
         DISPATCHER_RUN_ID: ${{ inputs.dispatcher-run-id }}
         EXPECTED_UPSTREAM_HEAD: ${{ inputs.expected-upstream-head }}
+        PUSHED_COMMIT: ${{ inputs.pushed-commit }}
         EFFECT: ${{ inputs.effect }}
         CONTENTS: ${{ inputs.contents }}
         PULL_REQUESTS: ${{ inputs.pull-requests }}
         ISSUES: ${{ inputs.issues }}
         ACTIONS: ${{ inputs.actions }}
+        ACTIONS_VARIABLES: ${{ inputs.actions-variables }}
         SUPERSEDED_OK: ${{ inputs.superseded-ok }}
         KILL_SWITCH_OK: ${{ inputs.kill-switch-ok }}
         RATE_LIMIT_HOLD_OK: ${{ inputs.rate-limit-hold-ok }}
+        PR_NOT_OPEN_OK: ${{ inputs.pr-not-open-ok }}
         PR_WORKFLOW_CHANGE_OK: ${{ inputs.pr-workflow-change-ok }}
         HEAD_SHA: ${{ inputs.head-sha }}
         DEFAULT_BRANCH: ${{ inputs.default-branch }}
@@ -205,7 +245,7 @@ runs:
         set -euo pipefail
         umask 077
         fail() {
-          echo "::error::$1"
+          echo "::error${2:+ title=$2}::$1"
           printf -- '- %s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
           printf 'failure-reason=%s\n' "$1" >>"$GITHUB_OUTPUT"
           exit 1
@@ -227,6 +267,8 @@ runs:
         [[ $KILL_SWITCH_OK == true || $KILL_SWITCH_OK == false ]] || fail "kill-switch-ok must be true or false"
         RATE_LIMIT_HOLD_OK=${RATE_LIMIT_HOLD_OK:-false}
         [[ $RATE_LIMIT_HOLD_OK == true || $RATE_LIMIT_HOLD_OK == false ]] || fail "rate-limit-hold-ok must be true or false"
+        PR_NOT_OPEN_OK=${PR_NOT_OPEN_OK:-false}
+        [[ $PR_NOT_OPEN_OK == true || $PR_NOT_OPEN_OK == false ]] || fail "pr-not-open-ok must be true or false"
         PR_WORKFLOW_CHANGE_OK=${PR_WORKFLOW_CHANGE_OK:-false}
         [[ $PR_WORKFLOW_CHANGE_OK == true || $PR_WORKFLOW_CHANGE_OK == false ]] ||
           fail "pr-workflow-change-ok must be true or false"
@@ -243,6 +285,7 @@ runs:
               fail "the resolved grant must be read or write for contents, pull-requests and issues"
           done
           [[ -z ${ACTIONS:-} || $ACTIONS == read ]] || fail "the resolved grant's actions must be read or empty"
+          [[ -z ${ACTIONS_VARIABLES:-} || $ACTIONS_VARIABLES == write ]] || fail "the resolved grant's actions-variables must be write or empty"
           [[ -z ${PR_NUMBER:-} || $PR_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] || fail "the PR number is malformed"
           [[ -z ${ISSUE_NUMBER:-} || $ISSUE_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] || fail "the issue number is malformed"
           [[ -z ${ISSUE_NUMBER:-} || -z $PR_NUMBER$DISPATCHER_RUN_ID ]] ||
@@ -256,12 +299,26 @@ runs:
             fail "the dispatcher run id is malformed"
           [[ -z ${EXPECTED_UPSTREAM_HEAD:-} || ($EXPECTED_UPSTREAM_HEAD =~ ^[0-9a-f]{40}$ && -n $DISPATCHER_RUN_ID) ]] ||
             fail "the expected upstream head must be a commit SHA and ride with a dispatcher run id"
+          [[ -z ${PUSHED_COMMIT:-} || ($PUSHED_COMMIT =~ ^[0-9a-f]{40}$ && -n ${EXPECTED_UPSTREAM_HEAD:-}) ]] ||
+            fail "the pushed commit must be a commit SHA and ride with an expected upstream head"
           ;;
         check)
           # The check job resolves no grant and gates no PR, and the broker's
-          # check endpoint answers 400 to any body field but lane and activity.
-          [[ -z $EFFECT$CONTENTS$PULL_REQUESTS$ISSUES${ACTIONS:-}$PR_NUMBER$ISSUE_NUMBER${RELEASE:-}$DISPATCHER_RUN_ID${EXPECTED_UPSTREAM_HEAD:-} ]] ||
-            fail "check mode takes no effect, grant, PR or issue number, release, or dispatcher run id"
+          # check endpoint answers 400 to any body field but lane and activity,
+          # and issue_number from an intake-triage.yml dispatch, which must send it.
+          [[ -z $EFFECT$CONTENTS$PULL_REQUESTS$ISSUES${ACTIONS:-}${ACTIONS_VARIABLES:-}$PR_NUMBER${RELEASE:-}$DISPATCHER_RUN_ID${EXPECTED_UPSTREAM_HEAD:-}${PUSHED_COMMIT:-} ]] ||
+            fail "check mode takes no effect, grant, PR number, release, or dispatcher run id"
+          caller=${CALLER_WORKFLOW_REF:-}
+          caller_file=${caller%@*}
+          caller_file=${caller_file##*/}
+          intake_check=false
+          [[ $caller_file == intake-triage.yml && ${caller##*@} == refs/heads/main && ${CALLER_EVENT:-} == workflow_dispatch ]] && intake_check=true
+          if [[ $intake_check == true ]]; then
+            [[ $ISSUE_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] ||
+              fail "an intake-triage.yml check sends the dispatched issue number as issue_number"
+          else
+            [[ -z $ISSUE_NUMBER ]] || fail "check mode sends issue_number only from an intake-triage.yml dispatch on refs/heads/main"
+          fi
           [[ $BROKER_URL =~ ^https://[^/]+/(.+/)?token$ ]] ||
             fail "lane-token-unconfigured: LANES_BROKER_URL does not end in a /token path segment, so it names no check endpoint"
           BROKER_URL="${BROKER_URL%/token}/check"
@@ -273,6 +330,7 @@ runs:
 
         response="$RUNNER_TEMP/lane-token-response.json"
         headers="$RUNNER_TEMP/lane-token-headers.txt"
+        oidc_headers="$RUNNER_TEMP/lane-token-oidc-headers.txt"
         compare="$RUNNER_TEMP/lane-token-compare.json"
         issued=""
         revoke() {
@@ -285,7 +343,7 @@ runs:
         # prints its status, so only a token that passed every check reaches the job.
         cleanup() {
           local rc=$?
-          rm -f "$response" "$headers" "$compare"
+          rm -f "$response" "$headers" "$oidc_headers" "$compare"
           if [ "$rc" -ne 0 ] && [ -n "$issued" ]; then
             echo "Revoke attempt returned $(revoke "$issued")"
           fi
@@ -294,26 +352,43 @@ runs:
 
         body=$(jq -cn --arg lane "$LANE" --arg activity "$ACTIVITY" --arg pr "$PR_NUMBER" \
           --arg issue "$ISSUE_NUMBER" --arg release "${RELEASE:-}" --arg dispatcher "$DISPATCHER_RUN_ID" --arg upstream "${EXPECTED_UPSTREAM_HEAD:-}" \
+          --arg pushed "${PUSHED_COMMIT:-}" \
           '{lane: $lane, activity: $activity}
             + (if $pr == "" then {} else {pr_number: ($pr | tonumber)} end)
             + (if $issue == "" then {} else {issue_number: ($issue | tonumber)} end)
             + (if $release == "" then {} else {release: $release} end)
             + (if $dispatcher == "" then {} else {dispatcher_run_id: ($dispatcher | tonumber)} end)
-            + (if $upstream == "" then {} else {expected_upstream_head: $upstream} end)')
+            + (if $upstream == "" then {} else {expected_upstream_head: $upstream} end)
+            + (if $pushed == "" then {} else {pushed_commit: $pushed} end)')
 
-        reason_of() { jq -r 'if type == "object" and (.reason | type) == "string" then .reason else "" end' "$response" 2>/dev/null || true; }
-        detail_of() { jq -r 'if type == "object" and (.detail | type) == "string" then .detail else "" end' "$response" 2>/dev/null | one_line || true; }
+        field_of() { jq -r --arg key "$1" 'if type == "object" and (.[$key] | type) == "string" then .[$key] else "" end' "$response"; }
+        reason_of() { field_of reason 2>/dev/null || true; }
+        detail_of() { field_of detail 2>/dev/null | one_line || true; }
+        # Ends the step green with no token, after the caller's annotation: $1
+        # goes to the step summary and $2, when set, to the skip-reason output.
+        skip() {
+          printf -- '- %s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
+          [ -z "${2:-}" ] || echo "skip-reason=$2" >>"$GITHUB_OUTPUT"
+          exit 0
+        }
 
         # Two 503s come before the broker reserves anything, so they are retried,
         # each with a fresh OIDC token, as GitHub's rate-limit guidance asks:
         # https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
-        # At most 3 requests, and at most 60 s of waiting in all (the outage
-        # posture's element 1 budget, docs/outage-posture-audit.md): a wait
-        # past it is not taken, and the step fails as it does on any final
-        # answer. github-rate-limited carries GitHub's wait as Retry-After: the
-        # retry waits exactly that (a minute when absent) plus jitter cut to fit
-        # the budget, never less. github-unavailable backs off with full jitter,
-        # up to 20 s and then 40 s, or waits a longer Retry-After.
+        # So is a transient failure of the OIDC token request itself: HTTP 5xx
+        # or 429, or a curl timeout or connection error. GitHub documents no
+        # error behavior for that endpoint, so only the status and curl's exit
+        # decide; every other OIDC failure is final. Both kinds of retry share
+        # one budget: at most 3 requests, and at most 60 s of waiting in all
+        # (the outage posture's element 1 budget, docs/conventions/pr-pipeline/README.md#outage-posture):
+        # a wait past it is not taken, and the step fails as it does on any
+        # final answer. github-rate-limited carries GitHub's wait as
+        # Retry-After: the retry waits exactly that (a minute when absent) plus
+        # jitter cut to fit the budget, never less. github-unavailable and an
+        # OIDC failure back off with full jitter, up to 20 s and then 40 s, or
+        # wait a longer Retry-After. An OIDC failure still transient after the
+        # budget is titled "GitHub rate limit" on a 429, as the repository's
+        # other rate-limit stops are, and "GitHub server error" otherwise.
         # mint-unavailable is a failed mint after the job's one reservation, so
         # it is final, as is every other answer and no answer: a 200 lost in
         # transit is revoked by nobody. With its 30 s OIDC and 60 s broker
@@ -323,11 +398,50 @@ runs:
         backoff=(20 40)
         budget=60
         attempt=0 waited=0 retried="" rate_limit=""
+        # The whole seconds of header file $1's Retry-After, or "".
+        retry_after() {
+          [ -f "$1" ] || return 0
+          tr -d '\r' <"$1" |
+            awk -F': *' 'tolower($1) == "retry-after" && $2 ~ /^[0-9]+$/ && length($2) <= 6 { v = $2 + 0 } END { print v }'
+        }
+        # Sets delay to full jitter up to this attempt's backoff, or to the
+        # longer Retry-After $1; false when that wait would pass the budget.
+        backoff_delay() {
+          delay=$((RANDOM % (backoff[attempt] + 1)))
+          [[ -z $1 || $1 -le $delay ]] || delay=$1
+          [ $((waited + delay)) -le "$budget" ]
+        }
         while :; do
-          oidc=$(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
-            curl -sS --fail --max-time 30 -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" |
-            jq -r 'if type == "object" and (.value | type) == "string" then .value else "" end') ||
+          rm -f "$oidc_headers"
+          rc=0
+          raw=$(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+            curl -sS --fail --max-time 30 -D "$oidc_headers" -H @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE") || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            code=""
+            [ ! -f "$oidc_headers" ] ||
+              code=$(tr -d '\r' <"$oidc_headers" | awk '$1 ~ /^HTTP\// { c = $2 } END { print c }') || code=""
+            title="GitHub server error"
+            case $rc in
+            22) [[ $code =~ ^(5[0-9][0-9]|429)$ ]] || fail "the OIDC token request failed"
+              [ "$code" != 429 ] || title="GitHub rate limit"
+              why="HTTP $code" ;;
+            6 | 7 | 16 | 18 | 28 | 35 | 52 | 55 | 56) why="curl exit $rc" ;;
+            *) fail "the OIDC token request failed" ;;
+            esac
+            final="the OIDC token request failed: $why on attempt $((attempt + 1)) of $((${#backoff[@]} + 1))"
+            [ "$attempt" -lt ${#backoff[@]} ] || fail "$final" "$title"
+            after=$(retry_after "$oidc_headers") || after=""
+            backoff_delay "$after" || fail "$final; the next wait would pass the 1-minute retry budget" "$title"
+            retried="a failed OIDC token request ($why)"
+            attempt=$((attempt + 1))
+            waited=$((waited + delay))
+            echo "::warning::lane-token-retry: the OIDC token request failed: $why; retry $attempt of ${#backoff[@]} in ${delay}s"
+            sleep "$delay"
+            continue
+          fi
+          oidc=$(jq -r 'if type == "object" and (.value | type) == "string" then .value else "" end' <<<"$raw") ||
             fail "the OIDC token request failed"
+          unset raw
           [ -n "$oidc" ] || fail "the OIDC token request returned no token"
           echo "::add-mask::$oidc"
           status=$(printf 'Authorization: Bearer %s\n' "$oidc" |
@@ -336,8 +450,7 @@ runs:
           unset oidc
           reason=$(reason_of)
           [[ $status == 503 && $attempt -lt ${#backoff[@]} && $reason =~ ^github-(unavailable|rate-limited)$ ]] || break
-          after=$(tr -d '\r' <"$headers" 2>/dev/null |
-            awk -F': *' 'tolower($1) == "retry-after" && $2 ~ /^[0-9]+$/ && length($2) <= 6 { v = $2 + 0 } END { print v }') || after=""
+          after=$(retry_after "$headers") || after=""
           if [ "$reason" = github-rate-limited ]; then
             delay=${after:-60}
             if [ $((waited + delay)) -gt "$budget" ]; then
@@ -357,9 +470,7 @@ runs:
             [ "$jitter" -le $((budget - waited - delay)) ] || jitter=$((budget - waited - delay))
             delay=$((delay + jitter))
           else
-            delay=$((RANDOM % (backoff[attempt] + 1)))
-            [[ -z $after || $after -le $delay ]] || delay=$after
-            [ $((waited + delay)) -le "$budget" ] || break
+            backoff_delay "$after" || break
           fi
           detail=$(detail_of)
           retried="503 with reason $reason${detail:+: $detail}"
@@ -385,8 +496,7 @@ runs:
           if [[ $SUPERSEDED_OK == true && $status == 403 && $reason == workflow-modified ]]; then
             msg="lane-token-superseded: $LANE.yml changed on the default branch after this run started, so a newer run of it does this work; this run takes no token and skips the rest"
             echo "::warning::$msg"
-            printf -- '- %s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
-            exit 0
+            skip "$msg"
           fi
           # The broker reads the kill switches live; this run's vars were read
           # when it was queued, so a switch turned on since reaches it here.
@@ -395,9 +505,7 @@ runs:
             [ "$MODE" = token ] ||
               msg="lane-check-stopped: the broker refused the check because a lanes kill switch is on, a designed stop; this run runs no lane and skips the rest"
             echo "::notice::$msg"
-            printf -- '- %s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
-            echo "skip-reason=kill-switch" >>"$GITHUB_OUTPUT"
-            exit 0
+            skip "$msg" kill-switch
           fi
           # A rate limit the retry budget could not wait out leaves the answer
           # unknown, so the outage posture's element 2 holds instead of failing.
@@ -405,15 +513,21 @@ runs:
           if [[ $RATE_LIMIT_HOLD_OK == true && $status == 503 && $reason == github-rate-limited ]]; then
             msg="lane-token-held: the broker answered 503 github-rate-limited after its retries${rate_limit}; this run takes no token and skips the rest, and the next run asks again"
             echo "::notice title=Lane token hold::$msg"
-            printf -- '- %s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
-            echo "skip-reason=rate-limited" >>"$GITHUB_OUTPUT"
-            exit 0
+            skip "$msg" rate-limited
+          fi
+          # The pull request merged or closed while this run waited: a lost
+          # race. Only the broker's exact text for this run's PR skips.
+          if [[ $PR_NOT_OPEN_OK == true && $status == 403 && $reason == pr-not-eligible && -n ${PR_NUMBER:-} &&
+            $(detail_of) == "pull request $PR_NUMBER is not open" ]]; then
+            msg="lane-token-pr-closed: the broker refused the token because pull request $PR_NUMBER is not open, so it merged or closed while this run waited; this run takes no token and skips the rest"
+            echo "::notice::$msg"
+            skip "$msg" pr-not-open
           fi
           # The refusal does not say whether the PR or the default branch
           # changed the file, so the skip needs GitHub's own three-dot compare
           # at the gated head to list it; any doubt stays red.
           if [[ $PR_WORKFLOW_CHANGE_OK == true && $status == 403 && $reason == workflow-modified ]]; then
-            raw=$(jq -r 'if type == "object" and (.detail | type) == "string" then .detail else "" end' "$response" 2>/dev/null) || raw=""
+            raw=$(field_of detail 2>/dev/null) || raw=""
             file="" why=""
             if [[ $raw =~ ^(\.github/workflows/[A-Za-z0-9._-]+\.ya?ml)\ differs\ from\ refs/heads/([A-Za-z0-9._-]+)$ &&
               ${BASH_REMATCH[2]} == "$DEFAULT_BRANCH" ]]; then
@@ -437,9 +551,7 @@ runs:
             if [ -z "$why" ]; then
               msg="lane-token-skipped: the broker refused the token as workflow-modified because this pull request changes $file; no lane run gets a token while it does, so the activity is skipped"
               echo "::notice::$msg"
-              printf -- '- %s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
-              echo "skip-reason=workflow-modified" >>"$GITHUB_OUTPUT"
-              exit 0
+              skip "$msg" workflow-modified
             fi
             detail="$detail; not skipped: $why"
           fi
@@ -457,7 +569,7 @@ runs:
           exit 0
         fi
 
-        token=$(jq -r 'if type == "object" and (.token | type) == "string" then .token else "" end' "$response") || token=""
+        token=$(field_of token) || token=""
         [[ $token =~ ^[A-Za-z0-9_.-]+$ ]] || fail "lane-token-denied: the broker's 200 carries no usable token"
         echo "::add-mask::$token"
         issued=$token
@@ -466,8 +578,9 @@ runs:
         # base-SHA actions on its own resolution. Any difference fails red.
         got=$(jq -c '{effect, permissions, lane, activity, repository_ids}' "$response")
         want=$(jq -cn --arg effect "$EFFECT" --arg c "$CONTENTS" --arg p "$PULL_REQUESTS" --arg i "$ISSUES" \
-          --arg a "${ACTIONS:-}" --arg lane "$LANE" --arg activity "$ACTIVITY" --arg repo "$GITHUB_REPOSITORY_ID" \
-          '{effect: $effect, permissions: ({contents: $c, pull_requests: $p, issues: $i} + (if $a == "" then {} else {actions: $a} end)),
+          --arg a "${ACTIONS:-}" --arg v "${ACTIONS_VARIABLES:-}" --arg lane "$LANE" --arg activity "$ACTIVITY" --arg repo "$GITHUB_REPOSITORY_ID" \
+          '{effect: $effect, permissions: ({contents: $c, pull_requests: $p, issues: $i} + (if $a == "" then {} else {actions: $a} end)
+            + (if $v == "" then {} else {actions_variables: $v} end)),
             lane: $lane, activity: $activity, repository_ids: [($repo | tonumber)]}')
         if [ "$(jq -n --argjson got "$got" --argjson want "$want" '$got == $want')" != true ]; then
           fail "effect-mismatch: the broker granted $(one_line <<<"$got"), this job resolved $want"

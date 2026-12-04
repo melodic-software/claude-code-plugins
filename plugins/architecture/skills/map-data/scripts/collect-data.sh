@@ -1,84 +1,20 @@
 #!/usr/bin/env bash
-# Collect an entity-relationship record from committed schema declarations.
-#
-# WHY. An ERD is a fact only when every box and every cardinality comes from a
-# declaration in a named file. This script reads those declarations. It does
-# not open a database connection, even when --live is passed: a live adapter
-# is not shipped, and the record says so instead of drawing.
-#
-# Usage:
-#   collect-data.sh [--repo <path>] [--out <file>] [--generated-on <date>] [--live]
-#   collect-data.sh --help
-#
-# Tracked files only (`git ls-files`). Source tiers, first that is present wins
-# the diagram. Every other shipped tier that is also present is compared, and
-# a disagreement is a mismatch row, not a silent choice.
-#
-#   1. model      Prisma schema (*.prisma)
-#   2. orm        Entity Framework fluent one-to-many and one-to-one chains, from Entity<T>() or from
-#                 the one IEntityTypeConfiguration<T> class in a file (builder.HasOne/HasMany)
-#   3. migration  SQL under a migrations directory (root or nested), replayed from a stated statement subset
-#
-# The EF reader takes HasOne/HasMany with a generic argument or, for one-to-many
-# only, a lambda navigation (HasMany(e => e.Posts), HasOne(e => e.Blog)) whose
-# target type comes from the property declared on the configured entity's class
-# (ICollection/List/IList/IEnumerable/HashSet<T> for a collection, T or T? for a
-# reference). The foreign key is one column, HasForeignKey("Col") or
-# HasForeignKey(e => e.Col); HasPrincipalKey is one column the same way.
-# Requiredness is IsRequired(), IsRequired(true) or IsRequired(false) and, when none is
-# written, the foreign-key property's declared type on the dependent class: T?,
-# Nullable<T> and string? are optional, a built-in value type is required.
-# Unreadable: a composite key, a navigation with no single declared type, an
-# IsRequired argument other than true or false, and a
-# foreign key with no IsRequired whose property is undeclared or has any other
-# type (a plain string is nullable or not by project setting).
-#
-# A recognized mechanism this script does not extract (Django models, SQLAlchemy
-# columns, EF [ForeignKey] annotations, implicit
-# Prisma many-to-many) refuses the record, as does an EF chain or an ALTER TABLE
-# action it cannot read when that tier wins; stderr names what stopped the EF
-# read. A losing tier it cannot read is a
-# not-compared mismatch row. A shipped diagram plus an unread
-# mechanism would be a partial read.
-#
-# Output: data-model.json, schema_version 1, one object per line.
-#
-#   {
-#     "schema_version": 1,
-#     "generated_on": "YYYY-MM-DD",
-#     "subject": "<github.com origin repository name, else directory basename>",
-#     "status": "drawn" | "refused",
-#     "reason": "",
-#     "source_tier": "model" | "orm" | "migration" | "none",
-#     "source_tool": "prisma" | "ef-fluent" | "sql-migration" | "none",
-#     "mechanisms": [ one {"name":...} object per line, or [] ],
-#     "modules": [ one {"id":...} object per line, or [] ],
-#     "entities": [ one {"id":...} object per line, or [] ],
-#     "attributes": [ one {"entity":...} object per line, or [] ],
-#     "relationships": [ one {"from":...} object per line, or [] ],
-#     "mismatches": [ one {"kind":...} object per line, or [] ]
-#   }
-#
-# Relationship "from" is the foreign-key entity. "to" is the referenced entity.
-# cardinality is the mermaid token with the referenced entity on the left
-# (||--o{ is one referenced row to zero-or-more foreign-key rows). A foreign key
-# covered by a unique or primary-key column set is one-to-one: ||--o| when
-# required, |o--o| when optional. "references" is the referenced column list,
-# empty when the declaration does not name it. A composite foreign key with no
-# unique column set inside it has no readable cardinality, so the record refuses
-# with unknown-cardinality instead of drawing one-to-many.
-#
-# Portability: bash plus POSIX awk. No jq, no python, no database client.
-#
-# Exit: 0 = a record was written (including a refusal); 1 = the path is not a
-# readable directory; 2 = usage.
 set -uo pipefail
 
 # shellcheck source=../../../lib/github-remote.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/github-remote.sh"
 
 usage() {
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Collect an entity-relationship record from committed schema declarations.
+Usage: collect-data.sh [--repo <path>] [--out <file>] [--generated-on <date>] [--live]
+  --repo <path>          repository to read (tracked files only)
+  --out <file>           where data-model.json is written (default stdout)
+  --generated-on <date>  date recorded in the record
+  --live                 accepted; no live adapter ships, so the record says so
+Writes data-model.json, schema_version 1, one object per line.
+Exit: 0 a record was written (including a refusal); 1 the path is not a readable directory; 2 usage.
+EOF
 }
 
 die() {
@@ -103,32 +39,32 @@ live=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || die "--repo needs a path" 2
-    repo="$2"
-    shift 2
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    out_file="$2"
-    shift 2
-    ;;
-  --generated-on)
-    [[ $# -ge 2 ]] || die "--generated-on needs a value" 2
-    generated_on="$2"
-    shift 2
-    ;;
-  --live)
-    live=1
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a value" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --live)
+      live=1
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -149,8 +85,7 @@ fi
 
 write_record() {
   local status="$1" reason="$2" tier="$3" tool="$4"
-  local mech_file="$5" module_file="$6" entity_file="$7" attr_file="$8" rel_file="$9" mismatch_file="${10}"
-  local dest body
+  local dest body key sep=""
   body="$(
     {
       printf '{\n'
@@ -161,17 +96,11 @@ write_record() {
       printf '  "reason": "%s",\n' "$(json_escape "$reason")"
       printf '  "source_tier": "%s",\n' "$(json_escape "$tier")"
       printf '  "source_tool": "%s",\n' "$(json_escape "$tool")"
-      emit_array mechanisms "$mech_file"
-      printf ',\n'
-      emit_array modules "$module_file"
-      printf ',\n'
-      emit_array entities "$entity_file"
-      printf ',\n'
-      emit_array attributes "$attr_file"
-      printf ',\n'
-      emit_array relationships "$rel_file"
-      printf ',\n'
-      emit_array mismatches "$mismatch_file"
+      for key in mechanisms modules entities attributes relationships mismatches; do
+        printf '%s' "$sep"
+        emit_array "$key" "$TMP/$key.tsv"
+        sep=$',\n'
+      done
       printf '\n}\n'
     }
   )"
@@ -203,15 +132,6 @@ emit_array() {
   printf '\n  ]'
 }
 
-empty_tsvs() {
-  : >"$1"
-  : >"$2"
-  : >"$3"
-  : >"$4"
-  : >"$5"
-  : >"$6"
-}
-
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 MECH="$TMP/mechanisms.tsv"
@@ -220,12 +140,17 @@ ENTS="$TMP/entities.tsv"
 ATTRS="$TMP/attributes.tsv"
 RELS="$TMP/relationships.tsv"
 MISMATCHES="$TMP/mismatches.tsv"
-empty_tsvs "$MECH" "$MODS" "$ENTS" "$ATTRS" "$RELS" "$MISMATCHES"
+for f in "$MECH" "$MODS" "$ENTS" "$ATTRS" "$RELS" "$MISMATCHES"; do : >"$f"; done
 
 refuse() {
-  local reason="$1"
-  write_record refused "$reason" none none "$MECH" "$MODS" "$ENTS" "$ATTRS" "$RELS" "$MISMATCHES"
+  write_record refused "$1" none none
   exit 0
+}
+
+clear_drawn() {
+  : >"$ENTS"
+  : >"$ATTRS"
+  : >"$RELS"
 }
 
 if [[ "$live" -eq 1 ]]; then
@@ -269,7 +194,6 @@ entity_id() {
   fi
 }
 
-# file lists
 : >"$TMP/prisma.txt"
 : >"$TMP/sql.txt"
 : >"$TMP/cs.txt"
@@ -279,35 +203,34 @@ unshipped=""
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -n "$rel" ]] || continue
   case "$rel" in
-  data-model.json | data-model.md | data-model.dbml | */data-model.json | */data-model.md | */data-model.dbml)
-    continue
-    ;;
-  *) ;;
+    data-model.json | data-model.md | data-model.dbml | */data-model.json | */data-model.md | */data-model.dbml)
+      continue
+      ;;
+    *) ;;
   esac
   [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] || continue
   case "$rel" in
-  *.prisma)
-    printf '%s\n' "$rel" >>"$TMP/prisma.txt"
-    ;;
-  *.sql)
-    case "$rel" in
-    migrations/* | Migrations/* | */migrations/* | */Migrations/*)
-      printf '%s\n' "$rel" >>"$TMP/sql.txt"
+    *.prisma)
+      printf '%s\n' "$rel" >>"$TMP/prisma.txt"
+      ;;
+    *.sql)
+      case "$rel" in
+        migrations/* | Migrations/* | */migrations/* | */Migrations/*)
+          printf '%s\n' "$rel" >>"$TMP/sql.txt"
+          ;;
+        *) ;;
+      esac
+      ;;
+    *.cs)
+      printf '%s\n' "$rel" >>"$TMP/cs.txt"
+      ;;
+    *.py)
+      printf '%s\n' "$rel" >>"$TMP/py.txt"
       ;;
     *) ;;
-    esac
-    ;;
-  *.cs)
-    printf '%s\n' "$rel" >>"$TMP/cs.txt"
-    ;;
-  *.py)
-    printf '%s\n' "$rel" >>"$TMP/py.txt"
-    ;;
-  *) ;;
   esac
 done < <(git -C "$repo" ls-files)
 
-# Unshipped mechanisms. A hit refuses the whole record after mechanisms are listed.
 scan_unshipped() {
   local rel line
   while IFS= read -r rel || [[ -n "$rel" ]]; do
@@ -343,7 +266,6 @@ if [[ -s "$TMP/sql.txt" ]]; then
   add_mech sql-migration migration yes "$first_sql"
 fi
 
-# --- Prisma -----------------------------------------------------------------
 parse_prisma() {
   local rel="$1" module
   module="$(module_of "$rel")"
@@ -569,7 +491,6 @@ if [[ -s "$TMP/prisma.txt" ]]; then
   done <"$TMP/prisma.txt"
 fi
 
-
 SQL_ENTS="$TMP/sql-entities.tsv"
 SQL_ATTRS="$TMP/sql-attributes.tsv"
 SQL_RELS="$TMP/sql-relationships.tsv"
@@ -588,13 +509,6 @@ if [[ -s "$TMP/sql.txt" ]]; then
       printf '\n'
     } >>"$TMP/sql-replay.sql"
   done < <(sort "$TMP/sql.txt")
-  # One replay across every migration file. The sentinel carries the path so
-  # evidence and module follow the file that declared the row. Readable
-  # statements: CREATE TABLE (inline and table-level FOREIGN KEY, UNIQUE and
-  # PRIMARY KEY), CREATE UNIQUE INDEX, DROP INDEX, DROP TABLE, and ALTER TABLE
-  # ADD COLUMN, DROP COLUMN, DROP CONSTRAINT of a constraint this replay
-  # recorded, ADD [CONSTRAINT n] FOREIGN KEY, UNIQUE and PRIMARY KEY. Any other
-  # ALTER TABLE action sets the flag and the tier is not used.
   awk -v ents="$SQL_ENTS" -v attrs="$SQL_ATTRS" -v rels="$SQL_RELS" -v flag="$TMP/sql-flag" '
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     function stripq(s) {
@@ -950,7 +864,6 @@ if [[ -s "$TMP/sql.txt" ]]; then
   fi
 fi
 
-# --- EF fluent --------------------------------------------------------------
 ef_seen=0
 ef_bad=0
 ef_why=""
@@ -970,11 +883,6 @@ EF_OPT=""
 cfg_entity=""
 cfg_builder=""
 
-# One awk pass over the tracked .cs files, one row per property declared in a
-# class body: module, class, property, declared type (tab separated). Braces set
-# the enclosing class; a property is the header before a "{" that has a type, a
-# name and no "(" or "=". Anything else (fields, methods, positional record
-# members) has no row, so a lookup that needs it finds nothing and the chain refuses.
 ef_load_decls() {
   [[ "$ef_decls_ready" -eq 0 ]] || return 0
   ef_decls_ready=1
@@ -1033,9 +941,6 @@ ef_load_decls() {
   ' >>"$EF_DECLS")
 }
 
-# ef_decl_type <module> <class> <property>: the declared type when the class
-# declares that property with exactly one type, preferring the module's own
-# declarations over the rest of the repository; nothing otherwise.
 ef_decl_type() {
   EF_M="$1" EF_C="$2" EF_P="$3" awk -F'\t' '
     $2 == ENVIRON["EF_C"] && $3 == ENVIRON["EF_P"] { any[$4] = 1; if ($1 == ENVIRON["EF_M"]) here[$4] = 1 }
@@ -1047,8 +952,6 @@ ef_decl_type() {
   ' "$EF_DECLS"
 }
 
-# ef_lambda_member <call> <text>: sets EF_MEMBER to P when the text holds
-# call(x => x.P) with the same variable on both sides; fails otherwise.
 ef_lambda_member() {
   local re="$1"'[[:space:]]*\([[:space:]]*\(?('"$ef_id"')\)?[[:space:]]*=>[[:space:]]*('"$ef_id"')\.('"$ef_id"')[[:space:]]*\)'
   EF_MEMBER=""
@@ -1056,8 +959,6 @@ ef_lambda_member() {
   [[ -n "$EF_MEMBER" ]]
 }
 
-# ef_nav_target <module> <class> <property> <collection|reference>: sets EF_NAV
-# to the entity a navigation property points at, from its declared type.
 ef_nav_target() {
   local ty re
   ef_load_decls
@@ -1074,24 +975,17 @@ ef_nav_target() {
   [[ -n "$EF_NAV" ]]
 }
 
-# ef_optional <module> <class> <property>: sets EF_OPT from a foreign-key
-# property's declared type, as EF Core does: nullable is optional, a non-nullable
-# value type is required. A type whose nullability depends on the project
-# (plain string, an enum) or a property that is not declared fails.
 ef_optional() {
   local ty
   ef_load_decls
   ty="$(ef_decl_type "$1" "$2" "$3")"
   case "$ty" in
-  *"?" | "Nullable<"* | "System.Nullable<"*) EF_OPT=yes ;;
-  int | uint | long | ulong | short | ushort | byte | sbyte | Guid | System.Guid | DateTime | DateTimeOffset) EF_OPT=no ;;
-  *) return 1 ;;
+    *"?" | "Nullable<"* | "System.Nullable<"*) EF_OPT=yes ;;
+    int | uint | long | ulong | short | ushort | byte | sbyte | Guid | System.Guid | DateTime | DateTimeOffset) EF_OPT=no ;;
+    *) return 1 ;;
   esac
 }
 
-# ef_config_class <flattened source>: sets cfg_entity and cfg_builder when the
-# file declares exactly one IEntityTypeConfiguration<T> class whose Configure
-# takes an EntityTypeBuilder<T> parameter; both empty otherwise.
 ef_config_class() {
   local needle='IEntityTypeConfiguration<' rest re
   cfg_entity=""
@@ -1140,7 +1034,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
       re='(^|[^A-Za-z0-9_.])'"$cfg_builder"'[[:space:]]*\.[[:space:]]*$'
       [[ "$root" =~ $re ]] && configured="$cfg_entity"
     fi
-    [[ "$part" =~ HasOne\<([A-Za-z_][A-Za-z0-9_]*)\> ]] && one="${BASH_REMATCH[1]}" # portability-ok: C# generic type argument, not a GNU \< \> word boundary
+    [[ "$part" =~ HasOne\<([A-Za-z_][A-Za-z0-9_]*)\> ]] && one="${BASH_REMATCH[1]}"   # portability-ok: C# generic type argument, not a GNU \< \> word boundary
     [[ "$part" =~ HasMany\<([A-Za-z_][A-Za-z0-9_]*)\> ]] && many="${BASH_REMATCH[1]}" # portability-ok: C# generic type argument, not a GNU \< \> word boundary
     [[ "$part" =~ HasForeignKey\(\"([A-Za-z_][A-Za-z0-9_]*)\"\) ]] && fk="${BASH_REMATCH[1]}"
     if [[ -z "$fk" ]] && ef_lambda_member HasForeignKey "$part"; then fk="$EF_MEMBER"; fi
@@ -1203,20 +1097,20 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
       ef_why="$fk_entity.$fk has no declared type that settles whether it is nullable"
       break
     fi
-    if [[ "$kind" == "one-to-one" ]]; then
-      token="$([[ "$optional" == "yes" ]] && printf '|o--o|' || printf '||--o|')"
-    else
-      token="$([[ "$optional" == "yes" ]] && printf '|o--o{' || printf '||--o{')"
-    fi
+    case "$kind/$optional" in
+      one-to-one/yes) token='|o--o|' ;;
+      one-to-one/*) token='||--o|' ;;
+      */yes) token='|o--o{' ;;
+      *) token='||--o{' ;;
+    esac
     from="$(entity_id "$module" "$fk_entity")"
     to="$(entity_id "$module" "$pk_entity")"
-    # entities (once)
-    for pair in "$fk_entity" "$pk_entity"; do
-      eid="$(entity_id "$module" "$pair")"
+    for entity in "$fk_entity" "$pk_entity"; do
+      eid="$(entity_id "$module" "$entity")"
       esc_id="$(json_escape "$eid")"
       if ! grep -F -q "\"id\":\"$esc_id\"" "$EF_ENTS"; then
         printf '{"id":"%s","name":"%s","module":"%s","evidence":"%s"}\n' \
-          "$esc_id" "$(json_escape "$pair")" "$(json_escape "$module")" "$(json_escape "$rel")" >>"$EF_ENTS"
+          "$esc_id" "$(json_escape "$entity")" "$(json_escape "$module")" "$(json_escape "$rel")" >>"$EF_ENTS"
       fi
     done
     printf '{"from":"%s","to":"%s","cardinality":"%s","columns":"%s","references":"%s","optional":"%s","kind":"%s","evidence":"%s","tool":"ef-fluent"}\n' \
@@ -1233,22 +1127,14 @@ if [[ "$ef_seen" -eq 1 ]]; then
 fi
 
 if [[ -n "$unshipped" ]]; then
-  : >"$ENTS"
-  : >"$ATTRS"
-  : >"$RELS"
+  clear_drawn
   refuse "partial-read"
 fi
 if [[ -n "$prisma_flag" ]]; then
-  : >"$ENTS"
-  : >"$ATTRS"
-  : >"$RELS"
-  add_mech prisma model yes "$first_prisma"
+  clear_drawn
   refuse "$prisma_flag"
 fi
 
-# Winner. An unreadable tier refuses the record only when it is the winner. A
-# tier that loses and cannot be read is left out of the mismatch comparison and
-# reported as not compared.
 winner_tool="none"
 winner_tier="none"
 if [[ -s "$TMP/prisma.txt" ]]; then
@@ -1292,9 +1178,6 @@ elif [[ -s "$TMP/sql.txt" ]]; then
   cat "$SQL_RELS" >>"$RELS"
 fi
 
-# Mark fk flags on attributes whose name is a relationship column. Done in the
-# renderer from the relationship list. Attributes stay fk:no unless the EF
-# path set them, or a later pass here rewrites prisma/sql rows.
 mark_fk() {
   awk '
     FNR == NR && /"from":/ {
@@ -1329,24 +1212,7 @@ if [[ -s "$RELS" && -s "$ATTRS" ]]; then
   mark_fk
 fi
 
-# Keep only winner entities? No: entities from other shipped tools stay in the
-# record so mismatches can name them. The renderer draws the winner tool only.
-# Tag is the tool on relationships. Entities do not carry a tool. Mismatch
-# comparison uses relationship tool fields.
-#
-# Drop entities that belong only to a non-winner tool when the winner also
-# declared that module, otherwise a SQL-only table in a prisma module shows up
-# as a drawn entity. Renderer filters relationships by tool == source_tool and
-# entities that are an endpoint of a winner relationship OR have evidence from
-# a winner file. Evidence for prisma/sql contains the file path. EF evidence is
-# the cs path. Filter here: keep entities whose evidence file extension matches
-# the winner, and relationships whose tool matches the winner. Other tools
-# relationships are copied aside for mismatch then removed from the drawn set.
-# Mismatch rows are computed first.
-
-shipped_tools="$(grep -c '"shipped":"yes"' "$MECH" || true)"
-if [[ $((${shipped_tools:-0} - not_compared)) -ge 2 ]]; then
-awk -v winner="$winner_tool" -v rels="$RELS" -v mismatches="$MISMATCHES" '
+AWK_FIELD='
   function field(line, key,    re, s, i) {
     re = "\"" key "\":\""
     i = index(line, re)
@@ -1355,7 +1221,11 @@ awk -v winner="$winner_tool" -v rels="$RELS" -v mismatches="$MISMATCHES" '
     i = index(s, "\"")
     if (i == 0) return ""
     return substr(s, 1, i - 1)
-  }
+  }'
+
+shipped_tools="$(grep -c '"shipped":"yes"' "$MECH" || true)"
+if [[ $((${shipped_tools:-0} - not_compared)) -ge 2 ]]; then
+  awk -v winner="$winner_tool" -v mismatches="$MISMATCHES" "$AWK_FIELD"'
   function jesc(s) {
     gsub(/\\/, "\\\\", s)
     gsub(/"/, "\\\"", s)
@@ -1405,79 +1275,36 @@ awk -v winner="$winner_tool" -v rels="$RELS" -v mismatches="$MISMATCHES" '
 ' "$RELS"
 fi
 
-awk -v winner="$winner_tool" '
-  function field(line, key,    re, s, i) {
-    re = "\"" key "\":\""
-    i = index(line, re)
-    if (i == 0) return ""
-    s = substr(line, i + length(re))
-    i = index(s, "\"")
-    if (i == 0) return ""
-    return substr(s, 1, i - 1)
-  }
-  field($0, "tool") == winner { print }
-' "$RELS" >"$TMP/rels-win.json"
-mv "$TMP/rels-win.json" "$RELS"
+keep_rows() {
+  awk -v key="$2" -v want="$3" -v contains="$4" "$AWK_FIELD"'
+    {
+      v = field($0, key)
+      if (contains ? index(v, want) > 0 : v == want) print
+    }
+  ' "$1" >"$1.keep"
+  mv "$1.keep" "$1"
+}
+
+keep_rows "$RELS" tool "$winner_tool" 0
 
 if grep -F -q '"cardinality":"unknown"' "$RELS"; then
-  : >"$ENTS"
-  : >"$ATTRS"
-  : >"$RELS"
+  clear_drawn
   : >"$MISMATCHES"
   refuse "unknown-cardinality"
 fi
 
-# Entities: keep those whose evidence extension matches the winner tool.
-# prisma -> .prisma, sql-migration -> .sql, ef-fluent -> .cs
 case "$winner_tool" in
-prisma) ext=".prisma" ;;
-sql-migration) ext=".sql" ;;
-ef-fluent) ext=".cs" ;;
-*) ext="" ;;
+  prisma) ext=".prisma" ;;
+  sql-migration) ext=".sql" ;;
+  ef-fluent) ext=".cs" ;;
+  *) ext="" ;;
 esac
-awk -v ext="$ext" '
-  function field(line, key,    re, s, i) {
-    re = "\"" key "\":\""
-    i = index(line, re)
-    if (i == 0) return ""
-    s = substr(line, i + length(re))
-    i = index(s, "\"")
-    if (i == 0) return ""
-    return substr(s, 1, i - 1)
-  }
-  {
-    ev = field($0, "evidence")
-    if (index(ev, ext) > 0) print
-  }
-' "$ENTS" >"$TMP/ents-win.json"
-mv "$TMP/ents-win.json" "$ENTS"
-awk -v ext="$ext" '
-  function field(line, key,    re, s, i) {
-    re = "\"" key "\":\""
-    i = index(line, re)
-    if (i == 0) return ""
-    s = substr(line, i + length(re))
-    i = index(s, "\"")
-    if (i == 0) return ""
-    return substr(s, 1, i - 1)
-  }
-  {
-    ev = field($0, "evidence")
-    if (index(ev, ext) > 0) print
-  }
-' "$ATTRS" >"$TMP/attrs-win.json"
-mv "$TMP/attrs-win.json" "$ATTRS"
+keep_rows "$ENTS" evidence "$ext" 1
+keep_rows "$ATTRS" evidence "$ext" 1
 
-# A module is listed only when the winning tier declared an entity in it.
 sed -n 's/.*"module":"\([^"]*\)".*/{"id":"\1"}/p' "$ENTS" | sort -u >"$MODS"
 
-# Stable order
-sort -o "$MECH" "$MECH"
-sort -o "$MODS" "$MODS"
-sort -o "$ENTS" "$ENTS"
-sort -o "$ATTRS" "$ATTRS"
-sort -o "$RELS" "$RELS"
-sort -o "$MISMATCHES" "$MISMATCHES"
+for f in "$MECH" "$MODS" "$ENTS" "$ATTRS" "$RELS" "$MISMATCHES"; do sort -o "$f" "$f"; done
 
-write_record drawn "" "$winner_tier" "$winner_tool" "$MECH" "$MODS" "$ENTS" "$ATTRS" "$RELS" "$MISMATCHES"
+write_record drawn "" "$winner_tier" "$winner_tool"
 exit 0

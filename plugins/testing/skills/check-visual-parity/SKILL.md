@@ -1,5 +1,5 @@
 ---
-description: "Hold a UI pixel-for-pixel steady through a change: PNG screenshots of the listed states before the first edit (baseline), then again at each green checkpoint, with differing pixels counted against pixel_tolerance (compare). Never edits a baseline. Use when: a plan phase has a Parity contract line, a refactor must leave the UI unchanged, 'check visual parity', 'did this change the UI'."
+description: "Hold UI pixel-for-pixel steady through a change: PNG screenshots of listed states before first edit (baseline), then at each green checkpoint counting differing pixels vs pixel_tolerance (compare). Never edits baseline. Use when plan phase has Parity contract line, refactor must leave UI unchanged, 'check visual parity', 'did this change the UI'."
 argument-hint: "<baseline|compare> [states]"
 user-invocable: true
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: test
   summary: Baseline screenshots before a change, pixel counts against them after
 ---
+
+# Check visual parity
 
 ## Purpose
 
@@ -43,15 +45,16 @@ re-captures it, and never edits a capture harness or the app's styles to make a 
    output, and give that state the gap report (the state, the command, and that it needs that
    command to run to a verdict). Never move it to another route: the suite holds its baseline,
    and another renderer's capture would measure the renderer change.
-2. **A driver that writes PNG files.** When `/app-control:drive` is among the available skills,
-   capture each state with `/app-control:drive capture --kind screenshot --out <the baseline or
-   after directory>`, and use the result only when drive reports a non-empty PNG file at that
+2. **A driver that writes PNG files.** Capture each state with
+   `/app-control:drive capture --kind screenshot --out <the baseline or after directory>` (if enabled),
+   and use the result only when drive reports a non-empty PNG file at that
    path. Drive names its files for the feature and a step number
    (`checkout-cart-02-screenshot.png`), and compare pairs images by filename, so rename or copy
    each drive PNG to its state name (`invoice-list-empty.png`) in the baseline or after directory,
    and record that state name in `baseline-routes.txt`. When drive reports `screenshot` as a
-   capability gap, or writes no PNG, fall through to the next choice. Otherwise capture only
-   through the Playwright CLI (`/playwright:playwright`, when it is among the available skills) or
+   capability gap, or writes no PNG, fall through to the next choice. When the `app-control` plugin is not enabled, or drive fell
+   through, capture only
+   through the Playwright CLI (`/playwright:playwright` (if enabled)) or
    through the repository's own harness when that harness writes PNG files. Any other driver,
    including one that returns screenshots only into the conversation, cannot feed a pixel count:
    stop with the gap report (what to hold, which driver resolved, and that a PNG-writing driver is
@@ -88,9 +91,11 @@ pixel_tolerance:
   reason: "subpixel text: the CI image renders without hinting"
 ```
 
-The user-global `~/.claude/testing.yaml`, the personal override `.claude/testing.local.yaml`
-(`source=personal-override`) and the plugin option can only lower the team value. The script reports a raise as ignored, and names an invalid
-layer and drops it. Quote a `reason` that holds a colon followed by a space.
+The personal override `docs/conventions/testing.local.yaml` (`source=personal-override`) and the
+plugin option can only lower the team value. The script reports a raise as ignored, and names an
+invalid layer and drops it. Quote a `reason` that holds a colon followed by a space.
+
+Config locations across all plugins: [config locations](../../reference/config-locations.md).
 
 A tolerance above 0 is used only with its recorded reason; never pass a higher `--tolerance` than
 this line gives. To keep a known baseline mismatch under tolerance, the team records a
@@ -126,7 +131,7 @@ At each green checkpoint:
 1. Capture each state through the route that captured its baseline (read it from
    `baseline-routes.txt`). When that route is unavailable now, for example drive reports a
    capability gap or writes an empty PNG, do not fall through to another route: two renderers
-   differ in browser build, font rasterisation and scale factor, so the count would measure the
+   differ in browser build, font rasterization and scale factor, so the count would measure the
    renderer change. Stop that state with the gap report and name the route it needs. Capture the
    same states, on the same host with the same settings, into
    `<memory_dir>/<branch-slug>/visual-parity/after/<checkpoint>/`, and run `manifest` on that

@@ -1,5 +1,5 @@
 ---
-description: "What makes a test worth keeping: where each expected value must come from, when call-count and database checks are legitimate, and the can't-fail and change-detector taxonomy keyed to testing:audit rule ids. Use when writing, reviewing or fixing tests, or asking 'is this test worth keeping', 'where should the expected value come from', 'is this test tautological', 'should I assert this mock call'."
+description: "Reference on what makes a test worth keeping: expected-value provenance, legitimate call-count and database checks, and the can't-fail/change-detector taxonomy keyed to /testing:audit rule ids. Use when writing/reviewing tests or asking 'is this test worth keeping', 'is this test tautological', or 'should I assert this mock call'."
 user-invocable: false
 disable-model-invocation: false
 metadata:
@@ -10,7 +10,7 @@ metadata:
 # Test value
 
 A test is worth keeping when it fails for the bug it guards and passes for any correct
-implementation. `/tdd:principles` (when the `tdd` plugin is enabled) carries the wider Beck and
+implementation. `/tdd:principles` (if enabled) carries the wider Beck and
 Khorikov doctrine.
 
 ## 1. Every expected value names its independent source
@@ -39,7 +39,7 @@ rather than its expected behavior, and can validate bugs (the first paper also f
 detecting faults than EvoSuite's). Basis: https://arxiv.org/abs/2410.21136,
 https://arxiv.org/abs/2412.14137, https://arxiv.org/abs/2607.22883 (abstracts read). Measured on
 LLM test generators run on benchmark repositories; the transfer to an agent writing tests mid-task
-is inferred. As of 2026-10-06. Recheck when a study measures an interactive coding agent's own
+is inferred. Recheck when a study measures an interactive coding agent's own
 tests, or one of the three papers is revised.
 
 ### A property is stated before it runs
@@ -48,7 +48,7 @@ A property is a source only when it comes from the spec, requirement, docstring 
 written down before it runs against the code. A property found by watching what the code does is a
 recording, and one that re-implements the code (`add(a, b) === a + b`) is the restated expectation
 this section rules out. A new property needs evidence that it can fail: a mutant it kills
-(`/mutation-testing:audit --exercised`, when that plugin is enabled) or a known-bad input marked
+(`/mutation-testing:audit --exercised` (if enabled)) or a known-bad input marked
 expected-fail, such as Hypothesis `@example(...).xfail()`.
 
 Verification record. Claim: a material share of LLM-written property tests are unsound or
@@ -56,7 +56,7 @@ superficial (a wrong implementation also satisfies them), and Hypothesis documen
 examples as a check that a test does fail on some inputs. Basis:
 https://aclanthology.org/2026.findings-acl.683/, https://arxiv.org/abs/2307.04346,
 https://hypothesis.readthedocs.io/en/latest/reference/api.html. Measured on Python libraries and
-benchmark functions. As of 2026-10-06. Recheck when Hypothesis renames or drops `example.xfail`.
+benchmark functions.
 
 ### In a rewrite, the old code is the source and the test is a pin
 
@@ -76,14 +76,10 @@ independent only while the implementer cannot rewrite it; a re-recorded or hand-
 claim to review. Consumer-driven contract tools such as Pact need the
 provider to run them too, which rules them out for public third-party APIs.
 
-Verification record. Claim: a contract test checks that calls to a test double return what the
-real service would; Pact's docs say it does not fit APIs whose provider will not also use Pact or
-whose consumers cannot be identified, such as public APIs; vcrpy records real responses once and
-its `none` record mode errors on any unrecorded request. Basis:
-https://martinfowler.com/bliki/ContractTest.html,
-https://docs.pact.io/getting_started/what_is_pact_good_for,
-https://vcrpy.readthedocs.io/en/latest/usage.html. As of 2026-10-06. Recheck when Pact's
-suitability page or vcrpy's record modes change.
+For where Pact does not fit, see
+<https://docs.pact.io/getting_started/what_is_pact_good_for#what-is-it-not-good-for>; correlate
+with <https://martinfowler.com/bliki/ContractTest.html>. For replaying a recording read-only, see
+vcrpy's `none` record mode, <https://vcrpy.readthedocs.io/en/latest/usage.html#none>.
 
 ## 2. Call counts are legitimate at unmanaged, state-changing boundaries
 
@@ -95,9 +91,7 @@ dependency or a query call the same assertion pins the implementation and breaks
 
 Verification record. Claim: only unmanaged dependencies should be mocked, and interactions with
 them (calls that change their state) are observable behavior to verify. Basis:
-https://enterprisecraftsmanship.com/posts/when-to-mock/. As of 2026-09-29. Recheck when that post
-or Khorikov's *Unit Testing Principles, Practices, and Patterns* publishes a revision that changes
-the managed/unmanaged split.
+https://enterprisecraftsmanship.com/posts/when-to-mock/.
 
 ## 3. A managed database is real, and reading it back is state verification
 
@@ -111,12 +105,8 @@ The named exception is the EF Core carve-out: mocking `DbContext` is acceptable 
 writes (verifying that code called `Add` or `SaveChanges()`). Never mock `DbSet` for queries; LINQ
 over an in-memory collection does not behave like the provider.
 
-Verification record. Claim: mocking `DbContext` "can be a good approach for testing various
-non-query functionality, such as calls to Add or SaveChanges()", mocking `DbSet` for queries should
-be avoided, and tests against the production database system are recommended. Basis:
-https://learn.microsoft.com/en-us/ef/core/testing/choosing-a-testing-strategy. As of 2026-09-29
-(page updated 2026-06-26). Recheck when that page's "Mocking or stubbing DbContext and DbSet"
-section or its Summary changes.
+Pointer: [Choosing a testing strategy § Mocking or stubbing DbContext and DbSet](https://learn.microsoft.com/en-us/ef/core/testing/choosing-a-testing-strategy#mocking-or-stubbing-dbcontext-and-dbset)
+and its [Summary](https://learn.microsoft.com/en-us/ef/core/testing/choosing-a-testing-strategy#summary).
 
 ## 4. Refactoring stays inside the loop
 
@@ -128,8 +118,7 @@ Verification record. Claim: Canon TDD is five steps (list, one test, make it pas
 refactor to improve the implementation design", repeat until the list is empty), and "copying
 actual, computed values & pasting them into the expected values of the test ... defeats double
 checking". Basis: https://newsletter.kentbeck.com/p/canon-tdd (redirected from
-tidyfirst.substack.com; published 2023-12-11). As of 2026-09-29. Recheck when Beck publishes a
-revision of Canon TDD or a successor post that changes step 4.
+tidyfirst.substack.com; published 2023-12-11).
 
 A rewrite pin (§1) is not the copying Beck rules out: its values come from a second
 implementation, the old one, so the check is double, but on sameness only.
@@ -139,13 +128,17 @@ than its desired behavior; temporarily sabotaging the code under test confirms e
 characterization assertion can fail; Jest says to fix a bug before regenerating snapshots so the
 snapshot does not record it. Basis: https://michaelfeathers.silvrback.com/characterization-testing,
 https://blog.ploeh.dk/2025/11/03/empirical-characterization-testing/,
-https://jestjs.io/docs/snapshot-testing. As of 2026-10-06. Recheck when Feathers or Seemann
-revises the post, or Jest's snapshot page changes its regeneration advice.
+https://jestjs.io/docs/snapshot-testing.
 
 ## Next
 
 - The suite needs checking for the shapes in the taxonomy below: /testing:audit.
-- A folder of low-value tests needs rewriting or pruning: /testing:cleanup <folder>.
+- A folder of low-value tests needs rewriting or pruning: /testing:cleanup `<folder>`.
+
+## Related
+
+- Broader Beck and Khorikov TDD doctrine: /tdd:principles.
+- Dynamic surviving-mutant checks: /mutation-testing:audit.
 
 ## 5. Taxonomy, keyed to `/testing:audit` rule ids
 
@@ -156,7 +149,7 @@ revises the post, or Jest's snapshot page changes its regeneration advice.
 | `rule-zero-assertion` | a test body with no assertion | assert the behavior |
 | `rule-recomputed-expectation` | both sides the same expression: `expect(LIMIT).toBe(LIMIT)` | take the expected side from §1 |
 | `rule-inert-assertion` | an assertion that never runs: unawaited `toBeVisible()`, `assert (x == 1, "msg")`, `m.called_once_with(...)`, bare `.Should();`, `Assert.True(true)`, `Assert.NotNull(typeof(T))` | await it, fix the tuple, use `assert_called_once_with`, assert a value the code computes |
-| `rule-conditional-assertion` | every assertion inside an `if`, a `catch` or a loop over the result; a C# `return;` before every assertion | assert unconditionally; check the length first; skip the test instead of returning |
+| `rule-conditional-assertion` | every assertion inside an `if`, a `catch` or a loop over the result; a C# `return;` before every assertion | assert unconditionally; check the length first; skip the test instead of returning <!-- portability-ok: R6 kept-adapter rule summary for testing:audit --> |
 | `rule-flaky-passes-suite`, `rule-only-not-forbidden` | Playwright retries without `failOnFlakyTests`; no `forbidOnly` | set both in the config |
 
 **Checks little** (can fail, but misses most wrong answers):
@@ -168,6 +161,12 @@ revises the post, or Jest's snapshot page changes its regeneration advice.
 | `rule-weak-oracle` | `toBeDefined`, `is not None`, `toThrow()` alone | assert the value or the exception type |
 | `rule-throw-only-oracle` | `var w = new Widget(); Assert.NotNull(w);`: only a throwing constructor fails it | assert what the constructor sets; `cant-fail-ok: <why>` for a smoke test kept to prove wiring |
 | `rule-snapshot-only` | a snapshot is the only oracle | review it as code; scrub volatile values (times, ids, seeds) with the tool's matcher or scrubber; when your own change breaks it, fix the bug or confirm the diff is intended before regenerating, never re-approve blind (§4) |
+
+A surviving mutant on changed code is one more signal of this class: the changed line was
+altered and every test stayed green, so unless the mutant is equivalent (behaves exactly as the
+original), no test checks the behavior the mutant changed. Assert that behavior, with an expected
+value from §1. `/mutation-testing:audit` (if enabled) produces the surviving
+mutants for a change.
 
 **Change detectors** (fail on any edit, prove no behavior):
 
@@ -193,6 +192,11 @@ Also judgment only:
 - a hand-copied inventory (an export list, a manifest, declared capability flags) compared to the
   source: a change detector, unless the list is an external contract (`cant-fail-ok: <why>`), and a
   capability flag is tested by exercising what it promises;
+- an exact error message asserted where no caller or user reads it (`toThrow('name is required')`,
+  `pytest.raises(ParseError, match="empty")`, `Assert.That(ex.Message, Is.EqualTo(...))`): a
+  change detector that fails on rewording, since the error type callers branch on is the contract.
+  Fix: assert the type. When the message is user-facing text or a published error string, it is
+  the contract: keep the assertion and mark it `cant-fail-ok: <why>`;
 - a test kept alive only to preserve an export, global or wrapper that no production caller uses;
 - an absence check with no paired presence case: every assertion checks that a value the subject
   returns or changes is empty or missing (`toEqual([])`, `toBeUndefined`, `is None`,
@@ -200,7 +204,8 @@ Also judgment only:
   another input, so a do-nothing implementation passes. Fix: add the paired case, where a different
   input produces the value and the test asserts it exactly, such as
   `expect(validateOrder(valid).errors).toEqual([])` beside
-  `expect(validateOrder(noSku).errors).toEqual(['sku required'])`. When the absence is the contract
+  `expect(validateOrder(noSku).errors).toEqual(['sku required'])`, where the error text is what
+  the order form shows the user, so the message is the contract. When the absence is the contract
   and a paired presence case already exists, keep the test; do not delete or rewrite an absence
   assertion for its shape alone. A mock-interaction absence stays under `rule-mock-only-oracle` and
   §2;

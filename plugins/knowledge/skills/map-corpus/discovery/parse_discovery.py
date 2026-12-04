@@ -42,11 +42,8 @@ PINNED_SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
 TRACKING_PARAMS_RE = re.compile(r"^(utm_.*|gclid|fbclid)$")
 
-# markdown link targets: [text](target) and <https://...> autolinks
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 MD_AUTOLINK_RE = re.compile(r"<(https?://[^>\s]+)>", re.IGNORECASE)
-# leading backtick allowed (inline-code URLs still count as discovered);
-# backtick excluded from the URL chars so the closing fence never rides along
 BARE_URL_RE = re.compile(r"(?<![(<\"'])(https?://[^\s)\]>\"'`]+)", re.IGNORECASE)
 
 
@@ -71,45 +68,37 @@ def normalize_url(url: str, strip_punct: bool = False) -> str | None:
         url = url.rstrip(".,;")
     parts = urlsplit(url)
     scheme = parts.scheme.lower()
-    if scheme not in ("http", "https"):
+    if scheme not in ("http", "https") or not parts.netloc:
         return None
-    if not parts.netloc:
-        return None
-    netloc = parts.netloc
-    if "@" in netloc:  # lowercase host only; userinfo is case-significant
-        userinfo, host = netloc.rsplit("@", 1)
-        netloc = userinfo + "@" + host.lower()
-    else:
-        netloc = netloc.lower()
-    # trailing slashes dropped, bare root included: one spelling per
-    # resource, so root-with-slash dedupes against the bare origin
+    userinfo, at, host = parts.netloc.rpartition("@")
+    netloc = userinfo + at + host.lower()
     path = parts.path.rstrip("/")
-    kept = [
-        (k, v)
-        for k, v in parse_qsl(parts.query, keep_blank_values=True)
-        if not TRACKING_PARAMS_RE.match(k)
-    ]
-    query = urlencode(kept)
-    return urlunsplit((scheme, netloc, path, query, ""))  # fragment dropped
+    query = urlencode(
+        [
+            (k, v)
+            for k, v in parse_qsl(parts.query, keep_blank_values=True)
+            if not TRACKING_PARAMS_RE.match(k)
+        ]
+    )
+    return urlunsplit((scheme, netloc, path, query, ""))
 
 
 def extract_markdown_urls(text: str, base_url: str) -> list:
-    """Link targets from markdown: [](), <autolink>, and bare URLs."""
-    found = []  # (target, is_bare_text_capture)
-    for regex, bare in (
+    urls = []
+    for regex, bare_text_capture in (
         (MD_LINK_RE, False),
         (MD_AUTOLINK_RE, False),
         (BARE_URL_RE, True),
     ):
-        found.extend((m.group(1), bare) for m in regex.finditer(text))
-    urls = []
-    for target, bare in found:
-        if target.startswith("#"):
-            continue
-        absolute = urljoin(base_url, target)
-        normalized = normalize_url(absolute, strip_punct=bare)
-        if normalized:
-            urls.append(normalized)
+        for match in regex.finditer(text):
+            target = match.group(1)
+            if target.startswith("#"):
+                continue
+            normalized = normalize_url(
+                urljoin(base_url, target), strip_punct=bare_text_capture
+            )
+            if normalized:
+                urls.append(normalized)
     return urls
 
 
@@ -122,8 +111,6 @@ def extract_sitemap_xml_urls(data: bytes) -> list:
     fetches external entities, and bundled libexpat >= 2.4 caps entity
     amplification — this check makes the refusal explicit and loud.)
     """
-    # scan the WHOLE input: a prefix window is bypassable by padding the prolog,
-    # and the full scan is cheap next to the XML parse that reads every byte
     for marker in (b"<!DOCTYPE", b"<!ENTITY"):
         if marker in data:
             fail(
@@ -142,7 +129,7 @@ def extract_sitemap_xml_urls(data: bytes) -> list:
         )
     urls = []
     for element in root.iter():
-        tag = element.tag.rsplit("}", 1)[-1]  # strip namespace
+        tag = element.tag.rsplit("}", 1)[-1]
         if tag == "loc" and element.text:
             normalized = normalize_url(element.text)
             if normalized:
@@ -157,7 +144,6 @@ def extract_sitemap_xml_urls(data: bytes) -> list:
 
 
 def glob_regex(pattern: str):
-    """Path glob: '**' spans directories, '*' and '?' stay inside one segment."""
     out, i = [], 0
     while i < len(pattern):
         if pattern.startswith("**/", i):
@@ -179,7 +165,6 @@ def glob_regex(pattern: str):
 
 
 def extract_repo_tree_urls(data: bytes, args) -> tuple:
-    """Raw URLs for the listed blobs the globs keep, plus the repository record."""
     adapter = ADAPTERS[args.forge]
     for flag, value in (("--owner", args.owner), ("--repo", args.repo)):
         if not value or not REPO_NAME_RE.match(value) or value in (".", ".."):
@@ -195,7 +180,7 @@ def extract_repo_tree_urls(data: bytes, args) -> tuple:
     try:
         listing = json.loads(data)
         paths = adapter.blob_paths(listing)
-    except ValueError as exc:  # json.JSONDecodeError and ListingError
+    except ValueError as exc:
         fail(2, f"tree listing {args.snapshot!r} is unusable: {exc}")
     includes = [glob_regex(g) for g in args.include]
     excludes = [glob_regex(g) for g in args.exclude]
@@ -274,12 +259,18 @@ def main(argv=None) -> int:
             "--ref and --include instead of --base-url).",
         )
     if repo_rung and args.base_url:
-        fail(2, "repo-tree builds its base URL from the repository seed; drop --base-url.")
+        fail(
+            2,
+            "repo-tree builds its base URL from the repository seed; drop --base-url.",
+        )
 
     if not repo_rung and (
         args.owner or args.repo or args.ref or args.include or args.exclude
     ):
-        fail(2, f"--owner/--repo/--ref/--include/--exclude apply to repo-tree, not {args.rung}.")
+        fail(
+            2,
+            f"--owner/--repo/--ref/--include/--exclude apply to repo-tree, not {args.rung}.",
+        )
     if not repo_rung and normalize_url(args.base_url) is None:
         fail(2, f"--base-url {args.base_url!r} is not a valid http(s) URL.")
 
@@ -300,7 +291,7 @@ def main(argv=None) -> int:
         urls, base_url, repository = extract_repo_tree_urls(data, args)
     elif args.rung == "sitemap-xml":
         urls = extract_sitemap_xml_urls(data)
-    else:  # llms-txt, sitemap-md: both are markdown-ish text
+    else:
         try:
             text = data.removeprefix(b"\xef\xbb\xbf").decode("utf-8")
         except UnicodeDecodeError as exc:

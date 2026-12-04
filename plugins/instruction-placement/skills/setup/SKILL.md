@@ -1,15 +1,19 @@
 ---
-description: "Verify instruction-placement's prerequisites, resolve its effective configuration for this repository, and register its rules-index git pre-commit entry. Confirm that the index target exists AND that nothing in the repository stops Claude Code loading it (a root CLAUDE.md is read instead of the AGENTS.md beside it, so an unimported AGENTS.md index is inert while every other gate reports green), that `git` backs tracked-file discovery, and that the Claude Code CLI plus `jq` are present for the optional empirical load probe. Reports the resolved index target, breadth ceiling, and index row cap, naming which came from configuration and which from a default. Use when: 'set up instruction-placement', 'configure instruction-placement', 'where will the index go', 'why is my index not loading', 'is instruction-placement working', or before a first audit on a new repository. Actions: check (read-only, default) | apply (point at each remediation) | apply install-git-hooks [scope=local|shared]. Re-runnable."
-argument-hint: "[check|apply [install-git-hooks [scope=local|shared]]]"
+description: "Check instruction-placement prerequisites and index reachability (check, check inspect) or configure git hooks (apply, install-git-hooks)."
+argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared]]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools:
   - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs\" verify:*)"
   - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs verify:*)"
+  - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs\" inspect:*)"
+  - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs inspect:*)"
   - "Bash(node \"${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs\" plan:*)"
   - "Bash(node ${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs plan:*)"
 shell: bash
 ---
+
+# Setup
 
 ## Pre-computed context
 
@@ -18,7 +22,8 @@ shell: bash
 ## Purpose
 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`, "Setup is
-explicit and repeatable"): `check` inspects and reports, `apply` points at what it found.
+explicit and repeatable"): `check` inspects and reports, `check inspect` runs only the `check inspect` section, `apply`
+points at what it found.
 
 The warrant is all three criteria, but one carries the weight. **The index target is an external
 referent whose validity cannot be established by a configuration prompt.** A prompt stores the path
@@ -31,26 +36,24 @@ skill's job; `/instruction-placement:check` asks the same question again on ever
 This skill treats the root `AGENTS.md` as shadowed wherever a `CLAUDE.md`, `.claude/CLAUDE.md` or
 `CLAUDE.local.md` sits in the working directory or above it, and treats direct `AGENTS.md` reading
 as dependent on the CLI floor and session recorded in `skills/migrate/reference/sources.md`, "The
-minimum CLI version". Canary runs on Claude Code 2.1.278 observed the shadowing.
+minimum CLI version". A CI canary observed the shadowing (same file, "The CI canary").
 
 - **Pointer**: for when Claude Code reads `AGENTS.md` and when that support is unavailable, see
   <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> and
   <https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable>.
-- **As of**: 2026-09-29
-- **Recheck trigger**: those sections change which file names shadow `AGENTS.md`, or a release note
-  names `AGENTS.md` or instruction-file loading.
 
 Secondary warrants: `git` backs tracked-file discovery for nested instruction files, `node` runs the
 git-hook installer and the session-start drift probe, and the optional empirical load probe needs
-the Claude Code CLI plus `jq`. The only consumer-project files this plugin owns are its git-hook
-entry copies, which `apply install-git-hooks` writes.
+the Claude Code CLI plus `jq`. The consumer-project files this skill writes are its git-hook entry
+copies, which `apply install-git-hooks` writes.
 
 ## Action: check (default)
 
 Read-only. Report each item with a verdict, and never repair anything.
 
 **1. Index target, the one that matters.** Resolve it the way `check` does (explicit argument,
-then root `AGENTS.md`, then root `CLAUDE.md`), then verify reachability:
+then the root `AGENTS.md` or `CLAUDE.md` that holds the index marker, then root `AGENTS.md`, then
+root `CLAUDE.md`), then verify reachability:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/render-index.sh" reachable --file <resolved target>
@@ -78,8 +81,8 @@ than "missing". An absent optional prerequisite is not a failure.
 
 **5. Git pre-commit entry.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
 from the repository. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is INFO
-(this clone said no; silent at session start), and `missing`, `stale` or `modified` is a FAIL
-whose remediation is `apply install-git-hooks`. The entry needs no external tool. Outside a git
+(this clone said no; silent at session start), and `missing`, `stale`, `modified` or `superseded` is a FAIL
+whose remediation is `apply install-git-hooks`; a `superseded` detail lists what an install under an earlier plugin name left, which that action removes on the user's yes. The entry needs no external tool. Outside a git
 repository, report INFO and skip the step.
 
 **6. Effective configuration.** Print each value with its **source**, so a surprising number is
@@ -87,7 +90,7 @@ traceable:
 
 | Setting | Default | Source to report |
 |---|---|---|
-| index target | root `AGENTS.md`, else root `CLAUDE.md` | resolved-from |
+| index target | the root file holding the index marker, else root `AGENTS.md`, else root `CLAUDE.md` | resolved-from |
 | `breadth_max` | 75 | `user_config` or default |
 | `index_max_rows` | 40 | `user_config` or default |
 
@@ -98,7 +101,7 @@ are different facts about a repository.
 
 **Writes nothing on its own.** Every remediation here edits a file that steers agent behavior, and
 that is the operator's call, not a setup skill's. `apply` presents the exact change and asks. The
-one write path is `apply install-git-hooks`, which writes only files this plugin owns.
+only write path is `apply install-git-hooks`, which writes only files this plugin owns.
 
 | Finding | Proposed remediation |
 |---|---|
@@ -107,50 +110,26 @@ one write path is `apply install-git-hooks`, which writes only files this plugin
 | No index home | Name the file `render-index.sh write` would target, and offer to create the block |
 | `git` absent | State the degradation; there is nothing to install on the consumer's behalf |
 | `node` absent | Name it and the consequence (the git-hook entry cannot be installed or verified); install nothing |
-| Git entry `missing`, `stale` or `modified` | `apply install-git-hooks` |
+| Git entry `missing`, `stale`, `modified` or `superseded` | `apply install-git-hooks` |
 | `jq` or CLI absent | Name the tool and that only `verify-load.sh` is affected |
 
 After an accepted change, re-run the reachability check and report the new verdict. An `apply` that
 does not re-verify has not finished.
 
+## Action: check inspect (read-only)
+
+Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check inspect", with `<plugin>` = `instruction-placement` and
+`<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`.
+
 ## Action: apply install-git-hooks [scope=local|shared]
 
-Registers the plugin's git-hook entry (`git-hooks/entries.json`) with the repository's hook manager.
-The installer script only detects, renders and writes files the plugin owns; every step that needs
-judgment comes back to you as a `decisions[]` item, which you reason about and apply with your own
-edit tools.
-
-1. **Scope.** Use the argument when given. Otherwise, when the user is present, ask: `local` (this
-   clone only, nothing committed) or `shared` (committed under `.githooks/instruction-placement/`,
-   so every teammate and agent gets it). When nobody can answer, use `local`.
-2. **Plan.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" plan --scope <scope>` and
-   read the JSON: `manager`, `actions[]`, `decisions[]`.
-3. **Manager conflict.** A `manager-conflict` decision lists the evidence (two managers, or one this
-   installer does not drive, such as the pre-commit framework). Show it and ask which manager should
-   carry the entry; rerun `plan` with `--manager lefthook|husky|plain`. Without an answer, stop here
-   and report.
-4. **Actions.** When `actions[]` holds `copy` items, run
-   `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" copy --scope <scope>` (plus the same
-   `--manager` when you passed one). It prints `installed`, `refreshed`, `unchanged`, `refused` or
-   `blocked` per entry; `refused` means a locally edited copy, which the `modified` decision covers,
-   and `blocked` means another tool owns the local hooks directory, which the `hooks-path-owned`
-   decision covers.
-5. **Decisions.** Read [reference/git-hook-decisions.md](reference/git-hook-decisions.md) for what
-   each kind asks of you, apply each one, then rerun `plan` until only the decisions you chose to
-   leave remain.
-6. **Verify.** Run `verify` and report its lines as `check` step 5 does.
+Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
+`instruction-placement`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step
+5, and the entry `index-check`.
 
 The entry rewrites nothing: at commit it fails when a staged path is under `.claude/rules/` or is
 the index file and the generated rules index no longer matches, and prints the regenerate command.
 A repository with no index block is never failed.
-
-When the user does not want the entry in this clone, run
-`node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" decline --entry index-check`; the
-session-start drift line then stays silent until `verify` runs by hand, and `--undo` reverses it.
-Add `--global` (with or without `--undo`) to decline the entry in every clone;
-`git config --global checks.git-hooks.declined true` declines every entry of every plugin, and an
-entry's own key set to `false` in a clone opts that entry back in. The [adoption
-path](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md) explains each install scope to the user.
 
 ## Hard rules
 

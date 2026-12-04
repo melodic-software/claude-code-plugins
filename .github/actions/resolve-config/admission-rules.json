@@ -1,11 +1,23 @@
 {
-  "description": "What intake admission (.github/scripts/intake-triage/admit.mjs) requires before it adds agent-ready to an issue apply-verdict set to status: ready (#9212's ten criteria, owner decision Q51). Agents may change it; no floor or sync binds it (owner decision 2026-10-22).",
+  "description": "What intake admission (.github/scripts/intake-triage/admit.mjs) requires before it adds agent-ready to an issue apply-verdict set to status: ready (#9212's ten criteria, owner decision Q51). Agents may change it; no floor or sync binds it (owner decision 2026-10-22). `parent-container-labels` marks a spec container parent, which /work-items:decompose always labels needs-human, so needs-human on it does not hold its children; it must hold the tracker binding's container label (docs/conventions/work-items.yaml tracker.config.container_label, default spec-container), and a missing key reads as empty. `own-agents` names the identities whose own filings admission takes with no person (ADR 0111): `identities` lists `lanes-app` (the lanes App, whatever its id) or a Bot account's numeric id, and `source-cap` is how many open issues one `source: <producer>` label may hold before the next one waits. List only an identity whose filings never carry outside text: never github-actions[bot], which any workflow on GITHUB_TOKEN acts as; it stays trusted only for upstream-drift issues. `hold-sources` lists `source: <producer>` labels whose issues are refused for a listed human with a stated reason instead of admitted, whoever filed them (an own agent, github-actions[bot] in any shape, or a listed human), such as a design finding a person decides. A missing key reads as identities [lanes-app], source-cap 5 and hold-sources []. `own-actor-holds` turns back on, one by one, admission holds that guard only against our own actors (each off unless set true, read by admit.mjs ownActorHolds through merge-holds.mjs switchOn; a skipped hold is logged): `own-agent-edit` holds an own-agent filing whose body a listed human or another own agent edited (an outsider's or github-actions[bot]'s edit always holds), `own-agent-source` one with no single `source:` label, and `own-agent-size` one over the size it may take or over the scan cap, for a person; `parent-filer` counts only a listed human's parent; `agent-decision-record` needs the lanes App's `**Agent decision recorded.**` comment before agent answers count; `attended-remover` counts only a listed human's removal of attended; `earlier-intent-carry` (apply-verdict.mjs) carries an earlier verdict's intent flag; `needs-human-workflow` (apply-verdict.mjs) keeps needs-human the lanes App set when every reason marker since reads workflow (a marker counts only on the first line of a lanes App comment; lib/stop-reason.mjs). The untrusted-provenance, outside-actor, security, cost and intent holds take no switch.",
+  "own-agents": { "identities": ["lanes-app"], "source-cap": 5, "hold-sources": [] },
+  "own-actor-holds": {
+    "own-agent-edit": false,
+    "own-agent-source": false,
+    "own-agent-size": false,
+    "parent-filer": false,
+    "agent-decision-record": false,
+    "attended-remover": false,
+    "earlier-intent-carry": false,
+    "needs-human-workflow": false
+  },
   "types": ["Bug", "Task"],
   "types-under-parent": [],
   "types-parent-if-present": ["Feature"],
+  "parent-container-labels": ["spec-container"],
   "sizes": ["small", "medium"],
   "uncertainty": ["known", "knowable"],
-  "refuse-labels": ["duplicate", "needs-owner-decision", "do-not-merge", "wontfix", "host-run", "attended"],
+  "refuse-labels": ["duplicate", "needs-owner-decision", "do-not-merge", "host-run", "attended"],
   "cordoned-milestones": ["After zero"],
   "task-list": "- [ ] ",
   "size-split": { "on-decline": "subset", "max-parts": 10 }

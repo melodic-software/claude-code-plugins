@@ -1,0 +1,31 @@
+{
+  "config": {
+    "MD033": {
+      "allowed_elements": [
+        "details",
+        "summary",
+        // reader: placeholder elements of the fill-in templates a skill fills; the owner made template files recorded lint exceptions:
+        // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/tidy/templates/apps-area.template.md
+        "analyzer-driven-pattern",
+        "apps-area-name",
+        "auth-wiring-glob",
+        "authority-on-your-app-framework",
+        "authority-on-your-framework",
+        "authority-on-your-hosting-framework",
+        "authority-on-your-language-idioms",
+        "authority-on-your-observability-stack",
+        "authority-on-your-testing-stack",
+        "authority-per-ecosystem",
+        "config-consolidation-pattern",
+        "dependency-root-area-name",
+        "generated-code-glob",
+        "host-wiring-area-name",
+        "language-modernization-pattern",
+        "orchestrator-config",
+        "polyglot-services-area-name",
+        "project-specific-protected-area"
+      ],
+      "table_allowed_elements": ["br"]
+    }
+  }
+}

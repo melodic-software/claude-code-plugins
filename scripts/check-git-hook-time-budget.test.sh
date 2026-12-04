@@ -1,0 +1,481 @@
+#!/usr/bin/env bash
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GITHUB_ACTIONS
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$SELF_DIR/check-git-hook-time-budget.sh"
+
+# shellcheck source=lib/test-harness.sh
+. "$SELF_DIR/lib/test-harness.sh"
+
+TMP="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TMP"' EXIT
+
+gate() { bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 "$@"; }
+
+x=1
+case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) x=10 ;; *) ;; esac
+
+g() { git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "${@:2}"; }
+
+make_root() {
+  local r=$1 cfg=plugins/dummy/git-hooks
+  mkdir -p "$r/$cfg" "$r/plugins/absent/git-hooks" "$r/.lefthook/pre-commit" "$r/.lefthook/pre-push" "$r/rec"
+  printf '%s\n' 'skip_lfs: true' >"$r/lefthook.yml"
+  printf '%s\n' 'pre-commit:' '  jobs:' '    - name: commit-entry' '      script: commit-entry.sh' '      runner: sh' \
+    'pre-push:' '  jobs:' '    - name: push-entry' '      script: push-entry.sh' '      runner: sh' '      use_stdin: true' >"$r/$cfg/lefthook-remote.yml"
+  printf '%s\n' 'pre-commit:' '  jobs:' '    - name: skip-entry' '      script: skip-entry.sh' '      runner: sh' >"$r/plugins/absent/git-hooks/lefthook-remote.yml"
+  printf '%s\n' '{"entries": [{"name": "skip", "event": "pre-commit", "tools": ["no-such-tool"]}]}' >"$r/plugins/absent/git-hooks/entries.json"
+  printf '%s\n' "$2" >"$r/.lefthook/pre-commit/commit-entry.sh"
+  printf '%s\n' "$3" >"$r/.lefthook/pre-push/push-entry.sh"
+  # shellcheck disable=SC2016
+  printf '%s\n' 'case ",$(git config --get checks.skipmissing)," in' \
+    '*,no-such-tool,*) echo "SKIPPED: no-such-tool (missing)" >&2 && exit 0 ;;' 'esac' 'sleep 5' >"$r/.lefthook/pre-commit/skip-entry.sh"
+  echo rec >"$r/.gitignore"
+  printf 'root\n' >"$r/README.md"
+  g "$r" init -q -b main && g "$r" add -A && g "$r" commit -q -m base
+}
+
+RECORD_COMMIT="git diff --cached --name-only | wc -l | tr -d ' ' >'$TMP/REC/staged'"
+RECORD_PUSH="printf '%s %s\n' \"\$1\" \"\$2\" >'$TMP/REC/args'; cat >'$TMP/REC/stdin'; git rev-parse HEAD HEAD~1 >'$TMP/REC/heads'"
+
+r="$TMP/fast"
+make_root "$r" "${RECORD_COMMIT//REC/fast/rec}" "${RECORD_PUSH//REC/fast/rec}"
+if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"; then
+  ok "fast entries pass, with the entry whose tool is missing left out of the total"
+else
+  fail "fast entries should pass: $out"
+fi
+if [[ "$out" == *commit-entry*push-entry*"every hook is within its budget"* ]]; then
+  ok "the report names each entry"
+else
+  fail "the report should name each entry: $out"
+fi
+if [[ "$out" == *"skip-entry"*"skipped: no-such-tool is not installed"* ]]; then
+  ok "an entry whose tool is missing is reported as skipped with the tool"
+else
+  fail "the skipped entry should be named with its tool: $out"
+fi
+if [[ "$(cat "$r/rec/staged" 2>/dev/null)" == 10 ]]; then
+  ok "the pre-commit entry sees a 10-file staged change"
+else
+  fail "the pre-commit entry should see 10 staged files, saw: $(cat "$r/rec/staged" 2>/dev/null)"
+fi
+if [[ "$(cat "$r/rec/args" 2>/dev/null)" == "origin https://example.invalid/repo.git" ]]; then
+  ok "the pre-push entry gets the remote name and URL"
+else
+  fail "the pre-push entry args were: $(cat "$r/rec/args" 2>/dev/null)"
+fi
+mapfile -t heads <"$r/rec/heads" 2>/dev/null
+if [[ "${heads[1]:-}" == "$(g "$r" rev-parse HEAD)" && "$(cat "$r/rec/stdin" 2>/dev/null)" == "refs/heads/hook-budget-check ${heads[0]:-none} refs/heads/hook-budget-check 0000000000000000000000000000000000000000" ]]; then
+  ok "the pre-push entry reads one commit past HEAD of the real tree, pushed as a new non-default branch"
+else
+  fail "the pre-push entry stdin lines were: $(cat "$r/rec/stdin" 2>/dev/null); heads: ${heads[*]:-none}"
+fi
+
+# shellcheck disable=SC2016
+RECORD_RANGE='git diff --name-only "$(git symbolic-ref --short refs/remotes/origin/HEAD)...HEAD" | wc -l | tr -d " " >'"'$TMP/wide/rec/range'"
+r="$TMP/linked"
+# shellcheck disable=SC2016
+make_root "$r" 'touch "${0%/*}/seen-through-link"' ':'
+env -u MSYS bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 >/dev/null 2>&1
+if [[ -e "$r/.lefthook/pre-commit/seen-through-link" ]]; then
+  ok "a remote entry runs from a link to the real root, not a copy of it, with MSYS unset as on an Actions runner"
+else
+  fail "the remote entry should run through a link to $r; its write did not land there, so the root was copied"
+fi
+rm -f "$r/.lefthook/pre-commit/seen-through-link"
+env MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' timeout 120 bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 </dev/null >/dev/null 2>&1
+if [[ -e "$r/.lefthook/pre-commit/seen-through-link" ]]; then
+  ok "the remote root is still linked when MSYS argument conversion is off (MSYS_NO_PATHCONV=1, MSYS2_ARG_CONV_EXCL='*')"
+else
+  fail "with MSYS argument conversion off the remote root was not linked, so the entry never ran through it"
+fi
+
+r="$TMP/wide"
+make_root "$r" ':' "$RECORD_RANGE"
+g "$r" update-ref refs/remotes/origin/main HEAD
+g "$r" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+mkdir -p "$r/plugins/wide"
+for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/wide/f$i.txt"; done
+g "$r" add -A
+g "$r" commit -q -m "a 1500-file change past origin/main"
+gate --root "$r" --force --runs 1 >/dev/null 2>&1
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 10 ]]; then
+  ok "a 1500-file change past origin/main still gives the pre-push entry only the fixture commit's 10 files"
+else
+  fail "the pre-push range should hold the one fixture file whatever the change's size, held: $(cat "$r/rec/range" 2>/dev/null)"
+fi
+
+r="$TMP/ownroot"
+make_root "$r" ':' ':'
+mkdir -p "$r/scripts"
+printf '%s\n' 'pre-push:' '  jobs:' '    - name: own-root' '      run: scripts/pp.sh {1}' >>"$r/lefthook.yml"
+# shellcheck disable=SC2016
+printf '%s\n' '#!/usr/bin/env bash' 'cd "$(dirname "$0")/.." || exit 2' "${RECORD_RANGE//wide/ownroot}" >"$r/scripts/pp.sh"
+chmod +x "$r/scripts/pp.sh"
+g "$r" add -A
+g "$r" commit -q -m "a run: entry that checks the tree holding its script"
+g "$r" update-ref refs/remotes/origin/main HEAD
+g "$r" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+mkdir -p "$r/plugins/wide"
+for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/wide/f$i.txt"; done
+g "$r" add -A
+g "$r" commit -q -m "a 1500-file change past origin/main"
+gate --root "$r" --force --runs 1 >/dev/null 2>&1
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 10 ]]; then
+  ok "a run: entry whose script checks its own tree runs from the push clone, so it sees only the fixture commit's 10 files"
+else
+  fail "the run: entry should check the push clone's 10-file fixture range, not the real checkout's change, held: $(cat "$r/rec/range" 2>/dev/null)"
+fi
+
+excluded_case() {
+  local r="$TMP/excluded-$1" what=$2 slow=$3
+  shift 3
+  make_root "$r" "${slow_commit:-:}" ':'
+  mkdir -p "$r/plugins/grouped/git-hooks"
+  printf '%s\n' 'pre-commit:' '  jobs:' '    - name: grouped' '      group:' '        piped: true' '        jobs:' \
+    '          - name: grouped-fast' '            script: grouped-fast.sh' '            runner: sh' \
+    '          - name: grouped-slow' '            script: grouped-slow.sh' '            runner: sh' >"$r/plugins/grouped/git-hooks/lefthook-remote.yml"
+  printf '%s\n' ':' >"$r/.lefthook/pre-commit/grouped-fast.sh"
+  printf '%s\n' "${slow_group:-:}" >"$r/.lefthook/pre-commit/grouped-slow.sh"
+  printf '%s\n' 'pre-commit:' "$@" >>"$r/lefthook.yml"
+  g "$r" add -A && g "$r" commit -q -m "exclude the slow entry"
+  if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
+    [[ "$out" == *"$slow"*"outside the total: lefthook.yml exclude_tags skips it here"* ]]; then
+    ok "$what"
+  else
+    fail "$what: $out"
+  fi
+}
+slow_commit='sleep 5' excluded_case block "a slow entry listed under exclude_tags, with a trailing comment, runs outside the total" \
+  commit-entry '  exclude_tags:' '    - commit-entry  # CI only'
+slow_commit='sleep 5' excluded_case flow "a slow entry in a flow-style exclude_tags list runs outside the total" \
+  commit-entry '  exclude_tags: [other, "commit-entry"]'
+slow_group='sleep 5' excluded_case group "a group excluded by its name runs outside the total" \
+  grouped-slow '  exclude_tags:' '    - grouped'
+slow_group='sleep 5' excluded_case member "one excluded member of a piped group runs outside the total" \
+  grouped-slow '  exclude_tags:' '    - grouped-slow'
+if [[ "$out" == *"group grouped total"* ]]; then
+  ok "the piped group's other member still counts toward the total"
+else
+  fail "the group's remaining member should still be timed into the total: $out"
+fi
+
+r="$TMP/excluded-ci"
+make_root "$r" ':' 'echo "left to CI"; exit 1'
+printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - skip-entry' 'pre-push:' '  exclude_tags:' '    - push-entry' >>"$r/lefthook.yml"
+g "$r" commit -q -am "exclude the entries that would fail in CI"
+if out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" && [[ "$out" != *FAIL:* ]]; then
+  ok "in CI, an excluded entry whose tool is missing or that exits 1 with 'left to CI' neither fails the hook nor prints FAIL"
+else
+  fail "excluded entries must not fail the gate in CI or print FAIL: $out"
+fi
+rm -f "$r/.lefthook/pre-push/push-entry.sh"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: push-entry could not start (exit 127)"* ]]; then
+  ok "an excluded entry whose script is missing still fails the hook, since the plugin's other consumers run it"
+else
+  fail "a missing excluded script should fail with exit 127 named (exit $rc): $out"
+fi
+
+r="$TMP/exempt"
+make_root "$r" 'sleep 5' ':'
+mkdir -p "$r/scripts"
+printf '%s\n' '# exempt from the budget' 'commit-entry' >"$r/scripts/git-hook-budget-exempt.txt"
+g "$r" add -A && g "$r" commit -q -m "exempt the slow entry"
+if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
+  [[ "$out" == *"commit-entry"*"outside the total: exempt from the hook budget"* ]]; then
+  ok "an entry named in scripts/git-hook-budget-exempt.txt runs outside its hook's total"
+else
+  fail "the exempt slow entry should stay outside the total: $out"
+fi
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) --sizes "120 200" 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"10 staged files of 120 lines each"*"FAIL: pre-commit took"* ]]; then
+  ok "an exempt entry still counts toward its hook's total at every size but the largest"
+else
+  fail "the exempt entry should count at the smaller size (exit $rc): $out"
+fi
+
+r="$TMP/sized"
+# shellcheck disable=SC2016
+make_root "$r" 'if [ "$(git show :src/one.sh | wc -l)" -gt 300 ]; then sleep 5; fi' ':'
+if gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) >/dev/null 2>&1; then
+  ok "an entry that is fast on small files passes at the default test size"
+else
+  fail "the size-dependent entry should pass on 120-line files"
+fi
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) --sizes "120 400" 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"10 staged files of 400 lines each"*"FAIL: pre-commit took"* ]]; then
+  ok "a hook that fits on small files but not on large ones fails on its largest size"
+else
+  fail "the 400-line size should fail the hook (exit $rc): $out"
+fi
+
+r="$TMP/slow"
+make_root "$r" 'sleep 0.6' ':'
+out="$(gate --root "$r" --force --runs 1 --budget-ms 200 2>&1)"
+rc=$?
+if ((rc == 1)); then
+  ok "an over-budget hook exits 1"
+else
+  fail "an over-budget hook should exit 1, got $rc: $out"
+fi
+if [[ "$out" == *"FAIL: pre-commit took"*"slowest entry: commit-entry"* ]]; then
+  ok "the failure names the hook and its slowest entry"
+else
+  fail "the failure should name pre-commit and commit-entry: $out"
+fi
+if [[ "$out" != *"FAIL: pre-push"* ]]; then
+  ok "the hook within budget does not fail"
+else
+  fail "pre-push should stay within budget: $out"
+fi
+
+r="$TMP/scaled"
+make_root "$r" "sleep $((6 * x))e-1" ':'
+out="$(bash "$SCRIPT" --sizes 120 --root "$r" --force --runs 1 --budget-ms $((500 * x)) --ref-ms 2000 --ref-host-ms 1000 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"ratio 2.00; scaled budget ${x}.000 s"* ]]; then
+  ok "a runner twice as slow as the reference host doubles the budget, so 0.6 s passes a 0.5 s budget"
+else
+  fail "expected ratio 2.00 to scale 0.5 s to 1.000 s and pass (rc $rc): $out"
+fi
+
+r="$TMP/slowpush"
+make_root "$r" ':' 'sleep 0.6'
+out="$(gate --root "$r" --force --runs 1 --budget-ms 500 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"FAIL: pre-push took"*"slowest entry: push-entry"* ]]; then
+  ok "a slower pre-push entry fails its scaled budget"
+else
+  fail "expected the 0.6 s pre-push entry to fail a 0.5 s budget (rc $rc): $out"
+fi
+
+r="$TMP/leftci"
+make_root "$r" ':' 'echo "changelog-fragments: origin/main is not fetched; fragment checks left to CI." >&2'
+rm -r "$r/plugins/absent"
+g "$r" commit -q -am "no absent tool"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"FAIL: push-entry did not run every check on the pushed range"* ]]; then
+  ok "in CI a pre-push entry that leaves a check to CI fails the gate"
+else
+  fail "expected exit 1 for a skipped pre-push check under GITHUB_ACTIONS=true (rc $rc): $out"
+fi
+r="$TMP/winonly"
+make_root "$r" ':' 'echo "pre-push-branch-checks.sh: on Windows the pre-push checks are left to CI (Check Plugins and Check Catalog run them)." >&2'
+rm -r "$r/plugins/absent"
+g "$r" commit -q -am "no absent tool"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+rc=$?
+want=1
+((x == 1)) || want=0
+if [[ $rc -eq $want ]]; then
+  ok "in CI branch-checks' Windows left-to-CI line passes on Windows only (ADR 0072), exit $rc"
+else
+  fail "expected exit $want for branch-checks' Windows left-to-CI line under GITHUB_ACTIONS=true (rc $rc): $out"
+fi
+
+r="$TMP/lookalike"
+make_root "$r" ':' 'echo "other-check: on Windows only the quick scan runs; the full scan is left to CI." >&2'
+rm -r "$r/plugins/absent"
+g "$r" commit -q -am "no absent tool"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"FAIL: push-entry did not run every check"* ]]; then
+  ok "in CI another entry's 'on Windows only ... left to CI' line still fails the gate"
+else
+  fail "expected exit 1 for a look-alike Windows-only line from another entry (rc $rc): $out"
+fi
+
+r="$TMP/leftci"
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"WARNING: push-entry did not run every check"* ]]; then
+  ok "locally the same skip is a warning"
+else
+  fail "expected a local warning and exit 0 (rc $rc): $out"
+fi
+
+# shellcheck disable=SC2016
+WHOLE_TREE='git ls-files | while read -r f; do git hash-object "$f" >/dev/null; done'
+r="$TMP/small"
+make_root "$r" ':' "$WHOLE_TREE"
+small="$(bash "$SCRIPT" --sizes 120 --root "$r" --force --runs 1 --budget-ms $((300 * x)) 2>&1)"
+small_rc=$?
+r="$TMP/big"
+make_root "$r" ':' "$WHOLE_TREE"
+mkdir -p "$r/plugins/bulk"
+for i in $(seq 1 1500); do printf 'file %d\n' "$i" >"$r/plugins/bulk/f$i.txt"; done
+g "$r" add -A
+g "$r" commit -q -m "a bigger repository"
+big="$(bash "$SCRIPT" --sizes 120 --root "$r" --force --runs 1 --budget-ms $((300 * x)) 2>&1)"
+big_rc=$?
+ref_small="$(sed -n 's/^reference workload: \([0-9]*\) ms.*/\1/p' <<<"$small")"
+ref_big="$(sed -n 's/^reference workload: \([0-9]*\) ms.*/\1/p' <<<"$big")"
+if [[ $small_rc -eq 0 && $big_rc -eq 1 && "$big" == *"FAIL: pre-push took"* ]]; then
+  ok "a whole-tree pre-push entry passes on a small repository and fails on one with 1500 more files"
+else
+  fail "expected small to pass and big to fail (small rc $small_rc, big rc $big_rc): $small // $big"
+fi
+if [[ -n "$ref_small" && -n "$ref_big" ]] && ((ref_big * 2 > ref_small && ref_small * 2 > ref_big)); then
+  ok "the reference stays flat as the repository grows (${ref_small} ms, then ${ref_big} ms)"
+else
+  fail "the reference should not grow with the repository: ${ref_small:-none} ms, then ${ref_big:-none} ms"
+fi
+
+r="$TMP/piped"
+make_root "$r" ':' ':'
+printf '%s\n' 'pre-commit:' '  jobs:' '    - name: pair' '      group:' '        piped: true' '        jobs:' \
+  '          - name: pair-format' '            script: pair-format.sh' '            runner: sh' \
+  '          - name: pair-lint' '            script: pair-lint.sh' '            runner: sh' >"$r/plugins/dummy/git-hooks/pair.yml"
+printf '%s\n' 'echo formatted >>src/one.sh && git add src/one.sh' >"$r/.lefthook/pre-commit/pair-format.sh"
+printf '%s\n' "grep -q formatted src/one.sh || sleep $((x + 1))" >"$r/.lefthook/pre-commit/pair-lint.sh"
+g "$r" add -A
+g "$r" commit -q -m "a piped pair"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((500 * x)) 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"group pair (piped):"*"pair-format"*"pair-lint"*"group pair total"* ]]; then
+  ok "a piped group runs its members in order on one staged state, so the lint that reuses the format's work stays fast"
+else
+  fail "expected the piped pair to pass a 0.5 s budget with its lint after its format (rc $rc): $out"
+fi
+
+r="$TMP/ci"
+make_root "$r" ':' ':'
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"skip-entry"*"FAIL: no-such-tool is not installed on this runner"* ]]; then
+  ok "in CI an entry whose tool is missing fails the gate with the tool's name"
+else
+  fail "expected exit 1 naming no-such-tool under GITHUB_ACTIONS=true (rc $rc): $out"
+fi
+
+r="$TMP/runnerless"
+make_root "$r" ':' ':'
+printf '%s\n' 'pre-commit:' '  jobs:' '    - name: runnerless-entry' '      run: sleep 1' >"$r/plugins/dummy/git-hooks/extra.yml"
+g "$r" add -A
+g "$r" commit -q -m runnerless
+out="$(gate --root "$r" --force --runs 1 --budget-ms 500 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"FAIL: pre-commit took"*"slowest entry: runnerless-entry"* ]]; then
+  ok "a runner-less run: entry is timed, so a 1 s sleep fails a 0.5 s budget"
+else
+  fail "expected the runner-less sleep 1 to fail the 0.5 s budget (rc $rc): $out"
+fi
+
+r="$TMP/nostart"
+make_root "$r" ':' ':'
+rm "$r/.lefthook/pre-commit/commit-entry.sh"
+g "$r" commit -q -am "drop the entry script"
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == *"FAIL: commit-entry could not start"* ]]; then
+  ok "an entry whose script is missing fails the gate instead of passing silently"
+else
+  fail "expected exit 1 naming commit-entry as unable to start (rc $rc): $out"
+fi
+
+r="$TMP/scoped"
+make_root "$r" "touch '$TMP/scoped/rec/ran'" ':'
+printf 'more\n' >>"$r/README.md"
+g "$r" commit -q -am docs
+out="$(gate --root "$r" --base HEAD~1 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"not applicable"* && ! -e "$r/rec/ran" ]]; then
+  ok "a change outside the hook surface is not applicable and runs no entry"
+else
+  fail "expected not applicable with no entry run (rc $rc): $out"
+fi
+printf '# touched\n' >>"$r/lefthook.yml"
+g "$r" commit -q -am hooks
+out="$(gate --root "$r" --base HEAD~1 --runs 1 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$out" == *"lefthook.yml changed"* && -e "$r/rec/ran" ]]; then
+  ok "a change to lefthook.yml times the entries"
+else
+  fail "expected the entries to run after a lefthook.yml change (rc $rc): $out"
+fi
+out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
+if [[ "$out" == applies=true ]]; then
+  ok "--scope-only prints only applies=true when the change touches a hook config"
+else
+  fail "--scope-only should print applies=true after a lefthook.yml change, got: $out"
+fi
+out="$(gate --root "$r" --base HEAD --scope-only 2>/dev/null)"
+if [[ "$out" == applies=false ]]; then
+  ok "--scope-only prints only applies=false when the change touches no hook surface"
+else
+  fail "--scope-only should print applies=false on an empty change, got: $out"
+fi
+mkdir -p "$r/plugins/new/.claude-plugin"
+echo '{"name": "new"}' >"$r/plugins/new/.claude-plugin/plugin.json"
+g "$r" add -A
+g "$r" commit -q -m "add a plugin"
+out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
+if [[ "$out" == applies=true ]]; then
+  ok "adding a plugin makes the gate apply, so growth is timed without a hook change"
+else
+  fail "--scope-only should print applies=true after a plugin.json is added, got: $out"
+fi
+echo '{"name": "new", "version": "1"}' >"$r/plugins/new/.claude-plugin/plugin.json"
+g "$r" commit -q -am "edit a plugin"
+out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
+if [[ "$out" == applies=false ]]; then
+  ok "editing an existing plugin.json does not make the gate apply"
+else
+  fail "--scope-only should print applies=false for a plugin.json edit, got: $out"
+fi
+
+r="$TMP/runscope"
+make_root "$r" ':' ':'
+mkdir -p "$r/scripts/lib"
+printf '%s\n' 'pre-push:' '  jobs:' '    - name: local-push' '      run: scripts/pp.sh {1}' >>"$r/lefthook.yml"
+# shellcheck disable=SC2016
+printf '%s\n' '#!/usr/bin/env bash' 'SCRIPT_DIR="$(dirname "$0")"' '. "$SCRIPT_DIR/lib/helper.sh"' 'gate="$SCRIPT_DIR/check-x.sh"' '"$gate"' '# see scripts/other.sh' 'echo "run scripts/other.sh" >&2' 'true # scripts/other.sh' >"$r/scripts/pp.sh"
+printf '%s\n' 'helper() { :; }' >"$r/scripts/lib/helper.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$r/scripts/check-x.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$r/scripts/other.sh"
+g "$r" add -A
+g "$r" commit -q -m "a local pre-push run entry"
+printf '%s\n' 'exit 0' >>"$r/scripts/check-x.sh"
+g "$r" commit -q -am "touch only the script the entry calls"
+out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
+if [[ "$out" == applies=true ]]; then
+  ok "a change to a script a lefthook.yml run: entry calls makes the gate apply"
+else
+  fail "--scope-only should print applies=true after scripts/check-x.sh changed, got: $out"
+fi
+printf '%s\n' 'helper2() { :; }' >>"$r/scripts/lib/helper.sh"
+g "$r" commit -q -am "touch only the file the entry sources"
+out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
+if [[ "$out" == applies=true ]]; then
+  ok "a change to a file a lefthook.yml run: entry sources makes the gate apply"
+else
+  fail "--scope-only should print applies=true after scripts/lib/helper.sh changed, got: $out"
+fi
+printf '%s\n' 'exit 0' >>"$r/scripts/other.sh"
+g "$r" commit -q -am "touch an unrelated script"
+out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
+if [[ "$out" == applies=false ]]; then
+  ok "a change to a script no entry reaches leaves the gate not applicable"
+else
+  fail "--scope-only should print applies=false after scripts/other.sh changed, got: $out"
+fi
+for mode in --scope-only --runs; do
+  args=("$mode")
+  [[ "$mode" == --runs ]] && args+=(1)
+  out="$(gate --root "$r" --base no-such-ref "${args[@]}" 2>/dev/null)"
+  rc=$?
+  if [[ $rc -eq 2 && "$out" != *applies=false* ]]; then
+    ok "a --base that is not a commit exits 2 ($mode), so the workflow's fallback times the hooks"
+  else
+    fail "--base no-such-ref ($mode) should exit 2 with no applies=false, got rc $rc: $out"
+  fi
+done
+
+test_harness::report

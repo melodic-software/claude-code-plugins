@@ -1,12 +1,14 @@
 ---
-description: "Online video course (Dometrain, Teachable) extracted lesson by lesson and synthesized into recommendations for the current repository; Pluralsight and Udemy URLs are recognized but have no adapter yet. Use when the user gives a course URL or asks to digest a course, to analyze an already extracted course, or to check or resume a course digest in progress. One public video goes to /knowledge:video-digest."
+description: "Extract an online video course (Dometrain, Teachable; Pluralsight/Udemy recognized without adapter) lesson by lesson into repository recommendations. Use when: 'digest a course', 'analyze an extracted course', 'resume a course digest', or given a course URL (extract/analyze/status/resume). Not for one public video: /knowledge:video-digest."
 argument-hint: "[extract|analyze|status|resume|continue] [url|slug]"
 user-invocable: true
 disable-model-invocation: false
 shell: bash
 ---
 
-**Arguments.** `[extract|analyze|status|resume|continue] [url|slug]`. e.g., /knowledge:course-digest <url>, /knowledge:course-digest extract <url>, /knowledge:course-digest resume <slug>, /knowledge:course-digest status
+# Course Digest
+
+**Arguments.** `[extract|analyze|status|resume|continue] [url|slug]`. e.g., /knowledge:course-digest `<url>`, /knowledge:course-digest extract `<url>`, /knowledge:course-digest resume `<slug>`, /knowledge:course-digest status
 
 ## Pre-computed context
 
@@ -16,8 +18,6 @@ printf 'Playwright Chromium: '; node -e "const fs=require('fs'),path=require('pa
 printf 'ffmpeg: '; command -v ffmpeg >/dev/null 2>&1 && ffmpeg -version 2>/dev/null | head -1 || command -v ffmpeg >/dev/null 2>&1 || echo "MISSING — install ffmpeg (see Prerequisites)"
 printf 'ImageMagick: '; command -v magick >/dev/null 2>&1 && magick -version 2>/dev/null | head -1 || command -v magick >/dev/null 2>&1 || echo "MISSING — install ImageMagick 7 (see Prerequisites)"
 ```
-
-# Course Digest
 
 Transform online video courses into structured knowledge and actionable repo recommendations, without watching a single video.
 
@@ -67,12 +67,12 @@ Slug conformance is form-only (kebab-case `[a-z0-9-]`, ≤ 40 chars, Windows-res
 ## Prerequisites (verify before starting)
 
 1. **course-extraction deps**. `node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/setup-deps.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}"`. Installs the pipeline's node dependencies into `${CLAUDE_PLUGIN_DATA}` (persists across plugin updates) and provisions Playwright's Chromium into `${CLAUDE_PLUGIN_DATA}/ms-playwright`. Idempotent. Safe to re-run, and re-run after a plugin update.
-2. **Platform auth**. Set `COURSE_EMAIL`/`COURSE_PASSWORD` (Dometrain → Clerk) or `TEACHABLE_EMAIL`/`TEACHABLE_PASSWORD` (Teachable) in your shell before invoking; they inherit into the pipeline's node subprocess. The env-var prefix is course-config-driven via `platformConfig.authEnvPrefix`. Session cookies persist under `${CLAUDE_PLUGIN_DATA}/auth/<platform>.auth-state.json` and are reused across runs. **Interactive manual login is the fallback** when no credentials are set. It opens a browser window for you to log in. NOTE: the manual-login prompt (`node:readline` + headed browser) may not function under headless plugin execution; env-var + cookie-reuse carry the skill regardless, and manual login is a known limitation there, not a blocker. These credentials live in shell environment variables, not in plugin `userConfig`: this plugin's `userConfig` options are non-secret scalars, and a stored option value is not a secret store.
-3. **ffmpeg**, required for video frame extraction (scene detection, interval capture). Check: `ffmpeg -version`. Install: `winget install Gyan.FFmpeg` (Windows), `brew install ffmpeg` (macOS), `sudo apt install ffmpeg` (Linux). Floor 7.1+ (newer codecs, AV1, Opus, degrade or fail below this).
-4. **ImageMagick 7**, required by `classify-frames.js` for contact sheet generation (`magick montage`). Check: `magick -version`. Install: `winget install ImageMagick.ImageMagick` (Windows), `brew install imagemagick` (macOS), `sudo apt install imagemagick` (Linux). Ubuntu <26.04 ships v6. V7 may require building from source.
-5. **A browser tool for Phase 1 (course discovery)**, picked by the browser-tool rubric `/testing:run-e2e` owns. A missing tool is a prerequisite gap to report, not a reason to switch tools. Frame extraction needs no browser tool: the scripts read HLS URLs themselves.
+2. **Platform auth**. Set `COURSE_EMAIL`/`COURSE_PASSWORD` (Dometrain → Clerk) or `TEACHABLE_EMAIL`/`TEACHABLE_PASSWORD` (Teachable) in your shell before invoking; they inherit into the pipeline's node subprocess. The env-var prefix is course-config-driven via `platformConfig.authEnvPrefix`. Session cookies persist under `${CLAUDE_PLUGIN_DATA}/auth/<platform>.auth-state.json` and are reused across runs. **Interactive manual login is the fallback** when no credentials are set. It opens a browser window for you to log in. NOTE: the manual-login prompt (`node:readline` + headed browser) may not function under headless plugin execution; env-var + cookie-reuse carry the skill regardless, and manual login is a known limitation there, not a blocker. These credentials live in shell environment variables, not in plugin `userConfig`: this plugin's `userConfig` options are non-secret scalars. Where option values are kept: <https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored>.
+3. **ffmpeg**, required for video frame extraction (scene detection, interval capture). Check: `ffmpeg -version`. Floor 7.1+ (newer codecs, AV1, Opus, degrade or fail below this). Packages and builds: [ffmpeg download](https://ffmpeg.org/download.html#get-packages).
+4. **ImageMagick 7**, required by `classify-frames.js` for contact sheet generation (`magick montage`). Check: `magick -version`. Install: `winget install ImageMagick.ImageMagick` (Windows), `brew install imagemagick` (macOS), `sudo apt install imagemagick` (Linux). When the distro package is below 7, use an install fallback from `/knowledge:video-digest`'s Prerequisites section ("When the usual install falls short").
+5. **A browser tool for Phase 1 (course discovery)**, picked by the browser-tool rubric `/testing:run-e2e` (if enabled) owns; otherwise the first browser tool the session offers, named in the run report. A missing tool is a prerequisite gap to report, not a reason to switch tools. Frame extraction needs no browser tool: the scripts read HLS URLs themselves.
 
-If any prerequisite fails, stop and inform the user. Re-run `setup-deps.mjs` for the node dependencies + Chromium; the media binaries (ffmpeg, ImageMagick) are OS-level installs via your platform's package manager per the commands above.
+If any prerequisite fails, stop and inform the user. Re-run `setup-deps.mjs` for the node dependencies + Chromium; the media binaries (ffmpeg, ImageMagick) are OS-level installs via the download pointer and platform package commands above, or, for ImageMagick below 7, the install fallback item 4 names.
 
 ## Running the pipeline scripts
 
@@ -102,12 +102,14 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir 
 node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <path-to-course-data> --metadata-only
 ```
 
-Script uses Playwright's bundled Chromium with a fresh temp context (not Chrome itself. Chrome 136+ blocks CDP on default profiles). Auth handled via `addCookies()` after context launch: with credentials set it logs in and saves state; subsequent runs inject cached cookies automatically. Skips already-extracted lessons (crash-safe, resumable). Runs headless by default (`--show-browser` to show the browser).
+Script uses Playwright's bundled Chromium with a fresh temp context, never the installed Chrome or its default profile. Auth handled via `addCookies()` after context launch: with credentials set it logs in and saves state; subsequent runs inject cached cookies automatically. Skips already-extracted lessons (crash-safe, resumable). Runs headless by default (`--show-browser` to show the browser).
+
+- **Pointer**: when deciding whether the installed Chrome could stand in for the bundled Chromium, fetch <https://developer.chrome.com/blog/remote-debugging-port> live; it covers remote debugging against Chrome's default data directory.
 
 **Key technical details:**
 
 - Uses `--disable-blink-features=AutomationControlled` to bypass automation detection on course platform logins
-- Chrome profiles are NOT used. Playwright's own Chromium with a dedicated temp context dir in the OS temp directory
+- Chrome profiles are not used. Playwright's own Chromium with a dedicated temp context dir in the OS temp directory
 - Auth state saved to `${CLAUDE_PLUGIN_DATA}/auth/<platform>.auth-state.json` (session expiry depends on the platform's auth provider, configured in `platformConfig.authWarnDays`)
 - HLS video URLs captured via DOM read from the video player element (selector from `platformConfig.videoPlayerSelector`). No claude-in-chrome needed
 - Frame extraction via ffmpeg scene detection (threshold 0.1), with interval fallback for sparse results
@@ -116,15 +118,20 @@ Script uses Playwright's bundled Chromium with a fresh temp context (not Chrome 
 - SIGINT handler saves progress on Ctrl+C. No work lost on interruption
 
 **Long-running extractions (50+ lessons):** a large course can outlast a single Bash call, so run the
-extraction in the background; it resumes by rerunning the same command:
+extraction as one `run_in_background` Bash call so the harness tracks the task. It resumes by
+rerunning the same command. The
+log goes to `<work-root>/.work/<slug>/`, which is never committed, so the shell creates no file in
+the course directory before `run.mjs` has checked its visibility. Start this command as one
+background call:
 
 ```bash
-# Run in the background so the extraction does not hold a foreground call. The log goes to
-# <work-root>/.work/<slug>/, which never commits, so the shell creates no file in the course
-# directory before run.mjs has checked its visibility.
-nohup node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <course-dir> > <work-root>/.work/<slug>/extraction.log 2>&1 &
-echo $!  # save PID
+node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <course-dir> > <work-root>/.work/<slug>/extraction.log 2>&1
+```
 
+In an unattended session, pass a `timeout` sized for the course (limits and which sessions they
+apply to: the time-limit pointer below). Then run each of these as its own foreground call while the task runs:
+
+```bash
 # Monitor progress periodically
 tail -20 <work-root>/.work/<slug>/extraction.log
 
@@ -132,12 +139,13 @@ tail -20 <work-root>/.work/<slug>/extraction.log
 cat <course-dir>/run-report.json
 ```
 
-If the run is stopped, start the same command again: it skips lessons already extracted.
+If the run is stopped, or reaches the background time limit, start the same command again: it skips
+lessons already extracted.
 
-- **Pointer**: for the current foreground timeout and background time limits, fetch
-  <https://code.claude.com/docs/en/tools-reference#timeout-and-output-limits> live.
-- **As of**: 2026-10-18
-- **Recheck trigger**: that section or its background-command time-limit section changes.
+- **Pointer**: for the current foreground timeout, fetch
+  <https://code.claude.com/docs/en/tools-reference#timeout-and-output-limits> live; for the
+  background time limit's default and maximum, fetch
+  <https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands> live.
 
 ## Platform detection and adapter architecture
 
@@ -202,7 +210,7 @@ Multi-modal extraction gaps beyond these three (code OCR from frames, slide-text
 
 ### Dedup semantics
 
-Dedup phase (`classify-frames.js --phase dedup`) **reports** near-duplicates but does NOT
+Dedup phase (`classify-frames.js --phase dedup`) **reports** near-duplicates but does not
 delete frame files. Actual frame curation happens in `generate-manifests.js` which sets
 `keep: true/false` per frame. Frame PNG files remain on disk. Manifests define which frames to use
 during synthesis.
@@ -239,7 +247,7 @@ After every module, and whenever a session ends mid-pipeline:
 2. Include: what was completed, what remains, task-by-task breakdown, known issues, quality notes
 3. Update `course.json` phase markers with timestamps
 
-At a module boundary, route the next step with `/session-flow:workflow`. Give it the facts a
+At a module boundary, route the next step with `/session-flow:workflow` (if enabled). Give it the facts a
 compaction focus needs: the course slug, the next module, and the `course.json` path. A new
 session resumes with `/knowledge:course-digest continue <slug>`.
 
@@ -247,8 +255,6 @@ Without session-flow, the user picks the next step from the docs.
 
 - **Pointer**: for when context fills up, see
   <https://code.claude.com/docs/en/context-window#when-your-context-fills-up>.
-- **As of**: 2026-10-02
-- **Recheck trigger**: that section moves, or changes its `/compact` or `/clear` guidance.
 
 The `continue` action reads the continuation prompt and reconstructs task context. No args defaults to checking `course.json` for the most recent in-progress course.
 
@@ -293,6 +299,16 @@ plugin. Basis: the plugins reference,
 <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
 2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves, or
 lists the Bash tool among the processes that receive the variables.
+
+## Next
+
+- Verify course claims before adoption: /discovery:research.
+- Scope verified action items into work: /planning:interview.
+
+## Related
+
+- Single public YouTube or X video: /knowledge:video-digest.
+- Routing module-boundary session continuation: /session-flow:workflow.
 
 ## Storage
 

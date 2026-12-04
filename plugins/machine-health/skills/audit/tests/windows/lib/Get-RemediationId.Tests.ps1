@@ -1,10 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Get-RemediationId.ps1 -- remediation ids derived
-from the shipped remediation scripts.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-RemediationId.ps1'
@@ -12,7 +7,6 @@ BeforeAll {
 
 Describe 'Get-RemediationId' -Tag 'lib' {
     It 'returns the two shipped remediation ids' {
-        # The ids remediation-policy.md and approvals.schema.json document.
         Get-RemediationId | Should -Be @('clear-temp-files', 'restart-stopped-service')
     }
 

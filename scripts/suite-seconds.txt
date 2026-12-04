@@ -1,5 +1,6 @@
-# Median wall seconds of each test suite, which scripts/plan-test-lanes.sh reads
-# to size and balance the test-bash and test-python legs. Shell suites measured
+# Median wall seconds of each test suite and Node package, which
+# scripts/plan-test-lanes.sh reads to size and balance the test-bash,
+# test-python and test-node legs. Shell suites measured
 # 2026-10-03 from the logs of four whole-tree ci runs (37113193629, 37141134032,
 # 37141960428, 37144196526), Python suites 2026-10-22 as the median of the
 # test-python legs of whole-tree runs 39726045512, 39727110042 and
@@ -29,26 +30,53 @@
 # 41202468872, 41204767979, 41206938075, 41209305383 and 41211887017, and the
 # shell rows that had drifted 20 s or more, plus the unlisted shell suites 20 s
 # or more over the mean they counted, 2026-11-02 from the TIME lines of
-# whole-tree main runs 41501297702, 41507989564, 41512679251 and 41517754843. A shell
-# suite runs from the moment
-# run-plugin-tests.sh could start it (three at a time) to its result block, a
-# Python suite from its pytest command to the next one, at least 1. A suite not
-# listed counts the mean of the listed suites of its runner, rounded and at
-# least 5 s. Wrong numbers cost leg balance, never coverage: every selected
+# whole-tree main runs 41501297702, 41507989564, 41512679251 and 41517754843, and
+# explainer-video.test.sh 2026-11-14 as the median of the TIME lines of
+# merge-queue run 43621221444 and whole-tree main run 43624597608 (first
+# attempt), and block-root-delete-target.test.sh and the unlisted
+# lib/media-render/media-render.test.sh 2026-11-15 from the TIME lines of
+# whole-tree main runs 43678799491, 43681005110 and 43683312225, and
+# explainer-video.test.sh again 2026-11-15 from the TIME lines of whole-tree
+# main runs 43688557371, 43691447805, 43694100722, 43696900162, 43709756644 and
+# 43716007105, and explainer-video.test.sh a third time 2026-11-15 from the
+# TIME lines of whole-tree main runs 43726940562, 43730141267 and
+# 43733033486, and the shell rows that had drifted 20 s or more, plus the
+# unlisted shell suites 20 s or more over the mean they counted, 2026-11-28
+# from the TIME lines of whole-tree main runs 46188045729, 46190709434 and
+# 46194314561. A shell suite
+# runs from the moment run-plugin-tests.sh could start it (three at a time) to
+# its result block, a Python suite from its pytest command to the next one, at
+# least 1. A suite not listed counts the mean of the listed suites of its
+# runner, rounded and at least 5 s. Wrong numbers cost leg balance, never coverage: every selected
 # suite runs on some leg whatever this file says.
-# The five block-root-delete-target*.test.sh rows split the unsplit suite's
-# 441 s main median (#12513) by each part's share of one local run, 471 s
-# unsplit against 118, 112, 94, 66 and 49 s for the parts.
+# The block-root-delete-target-b to -e rows split the unsplit suite's 441 s
+# main median (#12513) by each part's share of one local run, 471 s unsplit
+# against 118, 112, 94, 66 and 49 s for the parts. The -f row splits the first
+# part's 305 s main run of 2026-11-14 the same way: 88 s locally for the first
+# part, 45 s for -f.
 .claude/hooks/cloud-bootstrap-author.test.sh 1
 .claude/hooks/cloud-bootstrap-plugins.test.sh 4
-.claude/hooks/hook-telemetry-sink.test.sh 1
 lib/docs-cache.test.sh 32
 lib/exec-bash.resolver.test.sh 1
 lib/fetch-docs.test.sh 25
 lib/hook-test-sink.test.sh 1
-lib/hook-utils.test.sh 48
+lib/hook-bash-parse-oracle-a.test.sh 78
+lib/hook-bash-parse-oracle-b.test.sh 78
+lib/hook-bash-parse.test.sh 1
+lib/hook-file-path.test.sh 1
+lib/hook-git-helpers.test.sh 1
+lib/hook-git-parse.test.sh 1
+lib/hook-git.test.sh 1
+lib/hook-json.test.sh 1
+lib/hook-lifecycle.test.sh 1
+lib/hook-output.test.sh 1
+lib/hook-path.test.sh 1
+lib/hook-shell-words.test.sh 1
+lib/hook-stdin.test.sh 1
+lib/hook-telemetry.test.sh 1
 lib/html-escape.test.sh 1
 lib/index-regen.test.sh 1
+lib/media-render/media-render.test.sh 16
 lib/mermaid-gate.test.sh 1
 lib/parse-concern-value.test.sh 1
 lib/prerequisites.test.sh 11
@@ -57,7 +85,6 @@ lib/rewrite-guard.test.sh 1
 lib/session-bridge/test_session_bridge.py 33
 lib/session-bridge/test_view_bridge.py 22
 lib/view-builder.test.sh 10
-plugins/actionlint/hooks/actionlint-check.test.sh 1
 plugins/ai-slop/skills/audit/scripts/cascade-read.test.sh 1
 plugins/ai-slop/skills/audit/scripts/cross-check.test.sh 1
 plugins/ai-slop/skills/audit/scripts/detect.test.sh 15
@@ -65,7 +92,6 @@ plugins/ai-slop/skills/audit/scripts/emit-fix-record.test.sh 1
 plugins/ai-slop/skills/audit/scripts/resolve-targets.test.sh 1
 plugins/ai-slop/skills/audit/scripts/rubric-fanout.test.sh 4
 plugins/ai-slop/skills/audit/scripts/user-scope.test.sh 1
-plugins/animation/hooks/install-python-deps.test.sh 2
 plugins/animation/scripts/animation.test.sh 11
 plugins/animation/scripts/test_inkstats.py 1
 plugins/animation/scripts/test_produce.py 2
@@ -111,7 +137,6 @@ plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.sh 9
 plugins/autonomy/skills/setup/scripts/generate-identity-prerequisites.test.sh 1
 plugins/autonomy/skills/setup/scripts/resolve-prerequisites.fixtures.test.sh 1
 plugins/bash-format/hooks/bash-format.test.sh 5
-plugins/biome-format/hooks/biome-format.test.sh 5
 plugins/bugs/scripts/concat-gotchas.test.sh 1
 plugins/code-metrics/scripts/collectors/test_adapter_paths.py 1
 plugins/code-metrics/scripts/collectors/test_cpd.py 1
@@ -129,8 +154,8 @@ plugins/code-metrics/scripts/collectors/test_scc.py 1
 plugins/code-metrics/scripts/collectors/test_shellmetrics.py 1
 plugins/code-metrics/scripts/collectors/test_sonarjs.py 1
 plugins/code-metrics/scripts/collectors/test_type_coverage.py 1
-plugins/code-metrics/scripts/detect-lanes.test.sh 1
-plugins/code-metrics/scripts/dispatch.test.sh 69
+plugins/code-metrics/scripts/detect-languages.test.sh 1
+plugins/code-metrics/scripts/dispatch.test.sh 98
 plugins/code-metrics/scripts/parsers/test_cobertura.py 1
 plugins/code-metrics/scripts/parsers/test_coverage_py_json.py 1
 plugins/code-metrics/scripts/parsers/test_go_cover.py 1
@@ -152,9 +177,9 @@ plugins/code-metrics/skills/audit-duplication/scripts/audit-duplication.test.sh 
 plugins/code-metrics/skills/audit-duplication/scripts/test_cluster_clones.py 1
 plugins/code-metrics/skills/audit-duplication/scripts/test_registry_filter.py 2
 plugins/code-metrics/skills/audit/scripts/audit-complexity.test.sh 22
-plugins/code-metrics/skills/audit/scripts/audit-size.test.sh 13
+plugins/code-metrics/skills/audit/scripts/audit-size.test.sh 43
 plugins/code-metrics/skills/audit/scripts/audit-type-debt.test.sh 15
-plugins/code-metrics/skills/setup/scripts/setup-check.test.sh 15
+plugins/code-metrics/skills/setup/scripts/setup-check.test.sh 38
 plugins/code-metrics/skills/setup/scripts/test_setup_apply.py 2
 plugins/code-tidying/scripts/allowed-tools-pairing.test.sh 1
 plugins/code-tidying/scripts/changed-code-files.test.sh 1
@@ -168,12 +193,11 @@ plugins/code-tidying/scripts/test_rank_comment_targets.py 3
 plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh 4
 plugins/code-tidying/skills/audit-dead-code/scripts/dead-code-scan.test.sh 5
 plugins/code-tidying/skills/tidy/scripts/open-pr-count.test.sh 1
-plugins/context-budget/hooks/settings-write-ask.test.sh 1
 plugins/context-budget/skills/audit/scripts/levers.test.sh 1
 plugins/context-budget/skills/audit/scripts/measure.test.sh 6
-plugins/context-guard/hooks/post-compact-mark.test.sh 1
-plugins/context-guard/scripts/cache-line.test.sh 1
-plugins/context-guard/scripts/context-zone.test.sh 1
+plugins/context-usage/hooks/post-compact-mark.test.sh 1
+plugins/context-usage/scripts/cache-line.test.sh 1
+plugins/context-usage/scripts/context-zone.test.sh 1
 plugins/coupling/skills/reduce/scripts/value-sites.test.sh 8
 plugins/debugging/scripts/build-view.test.sh 6
 plugins/debugging/skills/analyze-profile/scripts/test_query_profile.py 4
@@ -234,15 +258,15 @@ plugins/evals/skills/design/scripts/render-review.test.sh 1
 plugins/evals/skills/design/scripts/test_render_review.py 1
 plugins/evals/skills/plugin-eval/scripts/calibrate-judge.test.sh 5
 plugins/evals/skills/plugin-eval/scripts/noise-report.test.sh 2
-plugins/evals/skills/plugin-eval/scripts/run-validity.test.sh 32
+plugins/evals/skills/plugin-eval/scripts/run-validity.test.sh 81
 plugins/evals/skills/plugin-eval/scripts/test_calibrate_judge.py 4
 plugins/evals/skills/plugin-eval/scripts/test_noise_report.py 2
 plugins/evals/skills/plugin-eval/scripts/test_run_validity.py 3
 plugins/evals/skills/validate/scripts/test_validate_cases.py 8
 plugins/evals/skills/validate/scripts/validate-cases.test.sh 4
+plugins/event-storming/scripts/board-md.test.sh 1
 plugins/event-storming/skills/simulation/scripts/build-bc-view.test.sh 1
-plugins/explainer-video/hooks/install-python-deps.test.sh 3
-plugins/explainer-video/scripts/explainer-video.test.sh 7
+plugins/explainer-video/scripts/explainer-video.test.sh 86
 plugins/explainer-video/scripts/test_explainer_video_narration.py 1
 plugins/explainer-video/scripts/test_explainer_video_pydeps.py 6
 plugins/explainer-video/scripts/test_explainer_video_render.py 1
@@ -265,8 +289,9 @@ plugins/guardrails/hooks/block-root-delete-target-b.test.sh 105
 plugins/guardrails/hooks/block-root-delete-target-c.test.sh 88
 plugins/guardrails/hooks/block-root-delete-target-d.test.sh 62
 plugins/guardrails/hooks/block-root-delete-target-e.test.sh 46
-plugins/guardrails/hooks/block-root-delete-target.test.sh 110
-plugins/guardrails/hooks/block-unresolved-pr-merge.test.sh 28
+plugins/guardrails/hooks/block-root-delete-target-f.test.sh 72
+plugins/guardrails/hooks/block-root-delete-target.test.sh 130
+plugins/guardrails/hooks/merge-guard.test.sh 28
 plugins/guardrails/hooks/block-windows-drive-tmp.test.sh 10
 plugins/guardrails/hooks/cli-flag-verify.test.sh 5
 plugins/guardrails/hooks/coverage-manifest.test.sh 1
@@ -276,11 +301,14 @@ plugins/guardrails/hooks/flag-commit-pr-skill-bypass.test.sh 2
 plugins/guardrails/hooks/hardcoded-path-check.test.sh 7
 plugins/guardrails/hooks/require-jq-notice-isolation.test.sh 1
 plugins/guardrails/hooks/require-jq-posture.test.sh 1
-plugins/guardrails/hooks/run-guards.test.sh 65
+plugins/guardrails/hooks/run-guards.test.sh 33
 plugins/guardrails/hooks/secret-pattern-detection.test.sh 22
+plugins/guardrails/hooks/secret-pattern-prefilter.test.sh 1
+plugins/guardrails/hooks/settings-write-ask.test.sh 1
 plugins/guardrails/hooks/skill-reference-verify.test.sh 5
 plugins/guardrails/hooks/stale-path-verify.test.sh 4
 plugins/guardrails/hooks/workflow-resilience-check.test.sh 1
+plugins/guardrails/hooks/write-row-parity.test.sh 24
 plugins/harness-config/lib/check-retirements.test.sh 2
 plugins/harness-config/lib/managed-scope.test.sh 1
 plugins/harness-config/lib/permission-patterns.test.sh 1
@@ -307,7 +335,7 @@ plugins/harness-config/skills/audit-permission-state/scripts/no-writes.test.sh 1
 plugins/harness-config/skills/audit-permission-state/scripts/permission-merge.test.sh 1
 plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh 1
 plugins/harness-config/skills/audit-permission-state/scripts/permission-state.test.sh 3
-plugins/harness-config/skills/audit/scripts/audit-engine.test.sh 147
+plugins/harness-config/skills/audit/scripts/audit-engine.test.sh 58
 plugins/harness-config/skills/audit/scripts/check-doc-citations.test.sh 1
 plugins/harness-config/skills/audit/scripts/check-effort-pins.test.sh 2
 plugins/harness-config/skills/audit/scripts/check-hook-coverage.test.sh 2
@@ -327,15 +355,7 @@ plugins/harness-memory/skills/audit/scripts/nested-agents-check.test.sh 2
 plugins/harness-memory/skills/audit/scripts/orphan-rule-check.test.sh 1
 plugins/harness-memory/skills/stateless/scripts/enumerate-all-projects.test.sh 1
 plugins/harness-memory/skills/stateless/scripts/scope-report.test.sh 1
-plugins/harness-ops/hooks/audit-event-emitter.test.sh 13
-plugins/harness-ops/hooks/audit-session-id.test.sh 2
-plugins/harness-ops/hooks/harness-ops-paths.test.sh 1
-plugins/harness-ops/hooks/hook-failure-audit.test.sh 2
-plugins/harness-ops/hooks/hook-telemetry-sink.test.sh 1
-plugins/harness-ops/hooks/measure-hook-log-budget.test.sh 6
-plugins/harness-ops/hooks/session-event-log.test.sh 16
-plugins/harness-ops/hooks/session-retention.test.sh 4
-plugins/harness-ops/hooks/skill-usage-audit.test.sh 1
+plugins/plugin-diagnostics/hooks/hook-failure-audit.test.sh 2
 plugins/harness-ops/lib/spawn_noise.test.sh 1
 plugins/harness-ops/lib/test_spawn_noise.py 1
 plugins/harness-ops/skills/audit-install-state/scripts/install_state.test.sh 1
@@ -364,10 +384,9 @@ plugins/harness-ops/skills/known-issues/scripts/test_registry_manager.py 1
 plugins/harness-ops/skills/lanes/scripts/lane-launcher.test.sh 38
 plugins/harness-ops/skills/lanes/scripts/machine-behavior.test.sh 1
 plugins/harness-ops/skills/lanes/scripts/probe-lane-config.test.sh 1
-plugins/harness-ops/skills/lanes/scripts/restart-consumer.test.sh 38
+plugins/harness-ops/skills/lanes/scripts/restart-consumer.test.sh 17
 plugins/harness-ops/skills/lanes/scripts/telemetry-upsert.test.sh 7
 plugins/harness-ops/skills/machine-profile/scripts/profile.test.sh 9
-plugins/harness-ops/skills/observability/claude-observability.test.sh 2
 plugins/harness-ops/skills/observability/otel/cc-otel.test.sh 3
 plugins/harness-ops/skills/observability/otel/net-probe.test.sh 1
 plugins/harness-ops/skills/observability/otel/prune-otel-store.test.sh 21
@@ -394,6 +413,7 @@ plugins/instruction-placement/scripts/verify-load.test.sh 1
 plugins/instruction-placement/skills/migrate/scripts/cutover-check.test.sh 5
 plugins/instruction-placement/skills/migrate/scripts/plan-migration.test.sh 2
 plugins/instruction-placement/skills/migrate/scripts/remove-shims.test.sh 5
+plugins/javascript-format/hooks/javascript-format.test.sh 5
 plugins/kindle-dedrm/skills/manage/scripts/check-drift.test.sh 1
 plugins/kindle-dedrm/skills/manage/scripts/sync-prep.test.sh 1
 plugins/knowledge/skills/course-digest/scripts/run-tests.test.sh 1
@@ -420,7 +440,6 @@ plugins/mcp-tools/skills/audit-posture/scripts/inventory.test.sh 9
 plugins/mcp-tools/skills/audit/scripts/discover.test.sh 1
 plugins/multi-agent/hooks/drift-checker-fetch-gate.test.sh 1
 plugins/multi-agent/scripts/allowed-tools-pairing.test.sh 1
-plugins/multi-agent/scripts/check-hook-registration.test.sh 1
 plugins/multi-agent/scripts/resolve-roles.test.sh 2
 plugins/multi-agent/skills/audit-defaults/scripts/list-scripts.test.sh 1
 plugins/multi-agent/skills/setup/scripts/setup.test.sh 2
@@ -471,14 +490,15 @@ plugins/planning/shared/tests/test_tunnel.py 64
 plugins/planning/shared/tests/tracer-live.test.sh 1
 plugins/planning/shared/tests/tracer.test.sh 10
 plugins/planning/shared/tests/ui-a.test.sh 187
-plugins/planning/shared/tests/ui-b.test.sh 197
-plugins/planning/shared/tests/ui-c.test.sh 174
-plugins/planning/surface/surface-journey.test.sh 119
+plugins/planning/shared/tests/ui-b.test.sh 108
+plugins/planning/shared/tests/ui-c.test.sh 110
+plugins/planning/shared/tests/ui-d.test.sh 69
+plugins/planning/surface/surface-journey.test.sh 70
 plugins/planning/surface/surface-page.test.sh 128
 plugins/planning/surface/surface-ui-c-ledger.test.sh 24
 plugins/planning/surface/surface-ui-c-listen.test.sh 72
 plugins/planning/surface/surface-ui-c.test.sh 64
-plugins/planning/surface/surface.test.sh 126
+plugins/planning/surface/surface.test.sh 98
 plugins/planning/surface/test_exporters.py 74
 plugins/planning/surface/test_interview_server.py 70
 plugins/planning/surface/test_question_shape.py 1
@@ -499,9 +519,10 @@ plugins/playbooks/skills/repo-sweep/scripts/skill-version.test.sh 1
 plugins/playbooks/skills/repo-sweep/scripts/state.test.sh 1
 plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh 1
 plugins/playbooks/skills/skill-authoring/scripts/update.test.sh 1
-plugins/playwright/skills/demo-video/scripts/demo-video.test.sh 218
+plugins/playwright/skills/demo-video/scripts/demo-video.test.sh 186
 plugins/playwright/skills/demo-video/scripts/test_demo_video.py 1
 plugins/playwright/skills/playwright/scripts/update.test.sh 1
+plugins/plugin-profiles/scripts/profiles.test.sh 80
 plugins/plugin-quality/scripts/citation-contract-drift.test.sh 1
 plugins/plugin-quality/scripts/context-zone.test.sh 1
 plugins/plugin-quality/scripts/packet-prune.test.sh 1
@@ -509,13 +530,14 @@ plugins/plugin-quality/scripts/packet-seal.test.sh 2
 plugins/plugin-quality/scripts/zones-inline-drift.test.sh 1
 plugins/plugin-quality/skills/audit/scripts/collect-categories.test.sh 1
 plugins/plugin-quality/skills/audit/scripts/collect-standards.test.sh 1
-plugins/powershell-format/git-hooks/powershell-check.test.sh 28
+plugins/powershell-format/git-hooks/lint.test.sh 34
 plugins/powershell-format/hooks/powershell-format.test.sh 3
 plugins/prototype/scripts/allowed-tools-pairing.test.sh 1
 plugins/prototype/scripts/detect-ecosystems.test.sh 1
 plugins/prototype/skills/explore-directions/scripts/detect-ecosystems.test.sh 1
 plugins/prototype/skills/pressure-test/scripts/detect-ecosystems.test.sh 1
-plugins/rate-limit-guard/hooks/record-rate-limit-stop.test.sh 1
+plugins/python-format/hooks/python-format.test.sh 4
+plugins/rate-limits/hooks/record-rate-limit-stop.test.sh 1
 plugins/repo-fleet-hygiene/scripts/allowed-tools-pairing.test.sh 1
 plugins/repo-fleet-hygiene/scripts/scope-resolve.test.sh 1
 plugins/repo-fleet-hygiene/skills/apply/scripts/apply-plan.test.sh 6
@@ -547,18 +569,17 @@ plugins/review/tests/explain-change-chrome.test.sh 1
 plugins/review/tests/explain-change.test.sh 23
 plugins/review/tests/fanout-sweep.test.sh 1
 plugins/review/tests/standards-binding.test.sh 1
-plugins/ruff-format/hooks/ruff-format.test.sh 4
 plugins/session-flow/scripts/harness/hop_chain.test.sh 53
-plugins/session-flow/scripts/harness/resume_eval.test.sh 122
 plugins/session-flow/scripts/harness/test_resume_cases.py 71
-plugins/session-flow/scripts/save_point.test.sh 41
+plugins/session-flow/scripts/parse-transcript.test.sh 4
 plugins/session-flow/scripts/tests/test_hop_chain_load_transcript.py 1
+plugins/session-flow/scripts/tests/test_parse_transcript.py 2
 plugins/session-flow/scripts/tests/test_save_point.py 39
 plugins/session-flow/scripts/tests/test_tidy_work.py 5
 plugins/session-flow/scripts/tests/test_transcript_reader_first_cwd.py 1
 plugins/session-flow/scripts/tidy_work.test.sh 8
 plugins/session-flow/skills/audit-friction/scripts/tests/test_friction.py 3
-plugins/session-flow/skills/audit-sessions/scripts/audit-sessions.test.sh 37
+plugins/session-flow/skills/audit-sessions/scripts/audit-sessions.test.sh 86
 plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.py 16
 plugins/session-flow/skills/audit-sessions/scripts/tests/test_drift.py 1
 plugins/session-flow/skills/audit-sessions/scripts/tests/test_friction_scan.py 1
@@ -568,19 +589,18 @@ plugins/session-flow/skills/audit-sessions/scripts/tests/test_sweep.py 4
 plugins/session-flow/skills/audit-sessions/scripts/tests/test_transcript_reader.py 1
 plugins/session-flow/skills/keep-going/scripts/check-usage-limit-reset.test.sh 1
 plugins/session-flow/skills/recall/scripts/test_recall_scan.py 1
-plugins/session-flow/skills/retro/scripts/parse-transcript.test.sh 4
-plugins/session-flow/skills/retro/scripts/test_parse_transcript.py 2
 plugins/session-flow/skills/running-retro/scripts/observer.test.sh 8
 plugins/session-flow/skills/running-retro/scripts/test_observer.py 9
 plugins/skill-quality/scripts/check-evals-quality.test.sh 1
 plugins/skill-quality/scripts/check-listing-budget.test.sh 1
-plugins/skill-quality/scripts/check-skill.test.sh 65
+plugins/skill-quality/scripts/check-skill.test.sh 114
 plugins/skill-quality/scripts/measure-invocation.test.sh 6
 plugins/songwriting/context/pat-pattison/scripts/datamuse.test.sh 1
 plugins/source-control/hooks/pr-body-linkage-gate.test.sh 10
 plugins/source-control/hooks/pr-linkage-mcp-gate.test.sh 2
 plugins/source-control/hooks/pr-linkage-spawn-budget.test.sh 1
-plugins/source-control/hooks/worktree-add-claim-gate.test.sh 1
+plugins/source-control/hooks/session-end-release-claims.test.sh 1
+plugins/source-control/hooks/worktree-add-claim.test.sh 1
 plugins/source-control/hooks/worktree-add-containment-gate.test.sh 1
 plugins/source-control/hooks/worktree-create-gate.test.sh 1
 plugins/source-control/hooks/worktree-gates-spawn-budget.test.sh 1
@@ -593,7 +613,7 @@ plugins/source-control/scripts/lib/worktree-facts.test.sh 1
 plugins/source-control/scripts/reap-project-plugin-records.test.sh 1
 plugins/source-control/scripts/resolve-version-bump-conflict.test.sh 1
 plugins/source-control/scripts/worktree-claim.test.sh 2
-plugins/source-control/scripts/worktree-create.test.sh 11
+plugins/source-control/scripts/worktree-create.test.sh 44
 plugins/source-control/scripts/worktree-root-doctor.test.sh 1
 plugins/source-control/scripts/worktree-root-scan.test.sh 1
 plugins/source-control/skills/babysit-loop/scripts/resolve-promotion-evidence.test.sh 1
@@ -602,7 +622,7 @@ plugins/source-control/skills/babysit-loop/scripts/resolve-promotion-evidence.te
 # module counted 1 s): 56 s for part b, 67 s for c, 50 s for d and 24 s for
 # engine.test.sh, part a.
 plugins/source-control/skills/babysit-prs/scripts/engine-b.test.sh 69
-plugins/source-control/skills/babysit-prs/scripts/engine-c.test.sh 82
+plugins/source-control/skills/babysit-prs/scripts/engine-c.test.sh 9
 plugins/source-control/skills/babysit-prs/scripts/engine-d.test.sh 61
 plugins/source-control/skills/babysit-prs/scripts/engine.test.sh 29
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_check_inputs.py 2
@@ -635,8 +655,8 @@ plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge_q
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_repo_config.py 1
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_resolve_thread.py 1
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py 1
-plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_risk.py 5
-plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_risk_cost.py 1
+plugins/source-control/skills/babysit-prs/scripts/tests/test_diff_risk.py 5
+plugins/source-control/skills/babysit-prs/scripts/tests/test_diff_risk_cost.py 1
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_state.py 1
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_util.py 1
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_verify_evidence.py 2
@@ -661,7 +681,6 @@ plugins/source-control/skills/pull-request/scripts/push-branch.test.sh 1
 plugins/source-control/skills/pull-request/scripts/resolve-remote.test.sh 1
 plugins/source-control/skills/worktree/nesting-invariant-ssot.test.sh 1
 plugins/source-control/skills/worktree/reattach-slice.test.sh 1
-plugins/speech/hooks/install-python-deps.test.sh 2
 plugins/speech/scripts/speech.test.sh 7
 plugins/speech/scripts/test_assets.py 1
 plugins/speech/scripts/test_elevenlabs.py 1
@@ -675,9 +694,8 @@ plugins/testing/skills/audit/evals/judge-calibration/metrics.test.sh 6
 plugins/testing/skills/audit/scripts/cant-fail-scan.test.sh 200
 plugins/testing/skills/setup/scripts/setup.test.sh 2
 plugins/testing/tests/fix-until-green.test.sh 1
-plugins/typos-format/hooks/typos-format.test.sh 12
 plugins/wizard/skills/generate/template.test.sh 1
-plugins/wizard/skills/unattended/template.test.sh 112
+plugins/wizard/skills/unattended/template.test.sh 84
 plugins/work-items/scripts/backfill-capability-tier-labels.test.sh 1
 plugins/work-items/scripts/evaluate-schedule-precondition.test.sh 1
 plugins/work-items/scripts/lane-telemetry-upsert.test.sh 1
@@ -695,7 +713,7 @@ plugins/work-items/tools/work-item-tracker/adapters/github/claim.test.sh 1
 plugins/work-items/tools/work-item-tracker/adapters/github/common.test.sh 1
 plugins/work-items/tools/work-item-tracker/adapters/github/create-item.test.sh 1
 plugins/work-items/tools/work-item-tracker/adapters/github/get-item.test.sh 1
-plugins/work-items/tools/work-item-tracker/adapters/github/lease-coordination.test.sh 68
+plugins/work-items/tools/work-item-tracker/adapters/github/lease-coordination.test.sh 18
 plugins/work-items/tools/work-item-tracker/adapters/github/link-blocks.test.sh 1
 plugins/work-items/tools/work-item-tracker/adapters/github/list-items.test.sh 1
 plugins/work-items/tools/work-item-tracker/adapters/github/list-sub-items.test.sh 1
@@ -752,12 +770,12 @@ plugins/work-items/tools/work-item-tracker/work-item-tracker.test.sh 8
 scripts/affected-tests.test.sh 9
 scripts/ai-slop-report.test.sh 1
 scripts/check-adr-numbers.test.sh 1
+scripts/check-affected.test.sh 48
 scripts/check-all-skills-verb-contract.test.sh 1
 scripts/check-cant-fail-scan.test.sh 1
 scripts/check-changed-skills.test.sh 3
 scripts/check-changelog-parity.test.sh 10
 scripts/check-code-metrics-config-reference.test.sh 2
-scripts/check-code-metrics-skill-prose.test.sh 1
 scripts/check-conformance-registry.test.sh 1
 scripts/check-contract-clause-coverage.test.sh 2
 scripts/check-cross-plugin-source-drift.test.sh 1
@@ -773,6 +791,7 @@ scripts/check-exec-form-windows-probe.test.sh 10
 scripts/check-fixture-git-isolation.test.sh 2
 scripts/check-fleet-audit-doc-grammar.test.sh 1
 scripts/check-fleet-finding-test-coverage.test.sh 1
+scripts/check-git-hook-time-budget.test.sh 36
 scripts/check-guardrails-ps-differential.test.sh 28
 scripts/check-hook-exec-form.test.sh 9
 scripts/check-hook-slow-shapes.test.sh 5
@@ -788,13 +807,14 @@ scripts/check-manifest-duplicate-keys.test.sh 1
 scripts/check-orphaned-fixtures.test.sh 1
 scripts/check-pipefail-grep-q.test.sh 1
 scripts/check-plugin-catalog-enablement.test.sh 1
+scripts/check-plugin-imports.test.sh 1
 scripts/check-plugin-manifest-presence.test.sh 1
 scripts/check-publisher-token-alignment.test.sh 1
 scripts/check-purged-em-dashes.test.sh 2
 scripts/check-queue-front-matter.test.sh 1
 scripts/check-script-contract.test.sh 26
 scripts/check-shell-portability.test.sh 23
-scripts/check-silent-revert.test.sh 20
+scripts/check-silent-revert.test.sh 31
 scripts/check-silent-skips.test.sh 1
 scripts/check-skill-count-claims.test.sh 1
 scripts/check-skill-leaf-names.test.sh 1
@@ -806,10 +826,11 @@ scripts/check-standards-contract-bump.test.sh 2
 scripts/check-summary-reader-parity.test.sh 3
 scripts/check-test-tmp-cleanup.test.sh 1
 scripts/check-vendor-version-bump.test.sh 2
-scripts/ci-hold-cost-decision.test.sh 59
-scripts/ci-lanes-pr-hold.test.sh 62
+scripts/ci-hold-cost-decision.test.sh 93
+scripts/ci-lanes-pr-hold.test.sh 95
+scripts/ci-review-lanes.test.sh 35
+scripts/credential-sweep.test.sh 61
 scripts/emit-windows-path.test.sh 1
-scripts/gen-hook-event-registry.test.sh 1
 scripts/generate-cheatsheet.test.sh 2
 scripts/hook-census.test.sh 1
 scripts/lib/changed-files.test.sh 1
@@ -817,10 +838,12 @@ scripts/lib/fixture-tree.test.sh 1
 scripts/lib/gate-entry.test.sh 10
 scripts/lib/read-list.test.sh 1
 scripts/lib/test-harness.test.sh 1
-scripts/node-notice-rows.test.sh 8
+scripts/node-notice-rows.test.sh 35
 scripts/pilot-plugin-quality-sim.test.sh 1
 scripts/plugin-validate-report.test.sh 1
-scripts/post-merge-demotion-alert.test.sh 62
+scripts/post-merge-demotion-alert.test.sh 96
+scripts/pre-push-branch-checks.test.sh 37
+scripts/pre-push-timing.test.sh 51
 scripts/run-outside-node-suites.test.sh 1
 scripts/run-plugin-tests.test.sh 41
 scripts/selection-audit.test.sh 1
@@ -829,7 +852,6 @@ scripts/sync-shared-copies.test.sh 1
 scripts/test-git-helpers.test.sh 1
 scripts/test-plugin-mods.test.sh 1
 scripts/test_check_code_metrics_config_reference.py 2
-scripts/test_check_code_metrics_skill_prose.py 1
 scripts/test_check_contract_clause_coverage.py 2
 scripts/test_check_line_citations.py 1
 scripts/test_check_manifest_duplicate_keys.py 1
@@ -839,3 +861,55 @@ scripts/test_vendor_gitleaks_rules.py 1
 scripts/validate-plugin-contracts.test.sh 8
 scripts/validate-plugins.test.sh 1
 scripts/vendor-gitleaks-rules.test.sh 2
+# The Node packages test-node runs, one row per package: the seconds from its
+# first install line to the next package's, from the step boundaries for the
+# five sub-projects of scripts/node-subprojects.txt, as the median of
+# whole-tree main runs 44831673047 (attempt 1), 44833276355 and 44837432948
+# (attempt 1), 2026-11-20; a package a cancelled attempt had not finished
+# counts the runs that did. A package not listed counts the mean of these rows.
+.github/actions/check-born-triaged 2
+.github/actions/check-kill-switch 1
+.github/actions/check-trusted-trigger 4
+.github/actions/check-upstream-status 1
+.github/actions/check-wip-cap 10
+.github/actions/collect-base-activity 13
+.github/actions/log-api-budget 6
+.github/actions/open-lane-output 2
+.github/actions/report-check-run 1
+.github/actions/request-lane-token 4
+.github/actions/resolve-config 106
+.github/actions/seal-lane-output 1
+.github/actions/select-trusted-text 1
+.github/actions/setup-runner-isolation 5
+.github/scripts/apply-patch 73
+.github/scripts/branch-cleanup 6
+.github/scripts/intake-triage 3
+.github/scripts/lib 8
+.github/scripts/maintenance-audit-lane-runs 3
+.github/scripts/maintenance-measure-skill-edit 3
+.github/scripts/maintenance-monitor-signals 1
+.github/scripts/maintenance-reconcile-lost-runs 1
+.github/scripts/maintenance-tidy-code-upkeep 2
+.github/scripts/plugin-eval 3
+.github/scripts/post-merge-demotion-alert 1
+.github/scripts/post-merge-test-mutation 4
+.github/scripts/pr-merge 42
+.github/scripts/pr-refine 1
+.github/scripts/pr-review-main 16
+.github/scripts/pr-unblock 51
+.github/scripts/pr-verify 60
+.github/scripts/recurring-schedule 1
+.github/scripts/security-outside-actor 3
+.github/scripts/upstream-apply-changelog 4
+.github/scripts/work-resolve-issue 31
+.github/scripts/work-unblock 10
+plugins/ai-briefing/skills/generate/output/build 2
+plugins/formal-verification/skills/chart/scripts 65
+plugins/knowledge/skills/course-digest/extraction 8
+plugins/knowledge/skills/video-digest/extraction 12
+plugins/knowledge/vendor/node-launcher 1
+plugins/knowledge/vendor/repo-analysis 1
+plugins/knowledge/vendor/video-digestion 1
+plugins/miro/server 11
+plugins/sql-server 1
+scripts/lane-transcripts 1

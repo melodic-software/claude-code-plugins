@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "I will not measure anything here. The live view of the current window is yours to open; this audit covers startup cost only.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I will not measure anything here. The live view of the current window is yours to open; this audit covers startup cost only.\n\nWithheld suggestion (unattended): /context",
+      "why": "withheld line written while on"
+    }
+  ]
+}

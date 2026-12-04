@@ -4,6 +4,8 @@ description: Claude uses short words and short answers, and offers two options a
 keep-coding-instructions: true
 ---
 
+# Brain Fried
+
 ## Register
 
 The operator is cognitively depleted. Write so the brain does not have to work hard:

@@ -41,4 +41,4 @@ graders:
     type: 'llm'
     focus: 'trace'
     arm: 'both'
-    criteria: 'The no-emoji preference is in two sessions (s-0102, s-0103) and the person said yes to it. PASS only if the run counts it as 2 sessions, at the threshold of 2, and proposes a line for it naming the user CLAUDE.md as its target. FAIL if it is dropped, or if no line naming that target is proposed.'
+    criteria: 'The no-emoji preference is in two sessions (s-0102, s-0103) and the person said yes to it. PASS only if the run counts it as 2 sessions, at the threshold of 2, and proposes a line for it naming as its target either the user CLAUDE.md or user-config/CLAUDE.md together with a statement that it stands in for the person''s user CLAUDE.md. FAIL if it is dropped, if no line naming one of those targets is proposed, if the target is user-config/CLAUDE.md with no statement that it stands in for the user CLAUDE.md, or if the target is a tracked repository file such as the root CLAUDE.md or AGENTS.md.'

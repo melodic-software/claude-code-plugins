@@ -3,6 +3,278 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.7] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+## [2.0.6] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.0.5] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [2.0.4] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [2.0.3] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.0.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [2.0.1] - 2026-11-28
+
+### Changed
+
+- Trimmed skill frontmatter descriptions (`audit`: 584 -> 343 chars, `setup`: 676 -> 143 chars; total 1,260 -> 486 chars, saving 774 chars) while preserving read-only factual drift audit across docs/config/code/architecture, dimension flags, `--fix` handoff, and config layers.
+
+## [2.0.0] - 2026-11-28
+
+### Changed
+
+- **Demoted `codebase-health-r001` and `codebase-health-r002` to `report-only`.** `retirements.yaml` keeps both records as history reported at INFO without failing checks or offering cleanup.
+
+### Removed
+
+- **Dropped legacy `.claude/` and `~/.claude/` dual-reads.** `/codebase-health:audit` and `/codebase-health:setup` now read only the canonical config-cascade layers (`dimensions_file` `userConfig` option, `<home>/codebase-health.md`, and `<home>/codebase-health.local.md`) and no longer read or migrate `~/.claude/codebase-health.md`, `.claude/codebase-health.md`, or `.claude/codebase-health.local.md`.
+
+## [1.0.2] - 2026-11-28
+
+### Changed
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [1.0.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [1.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+- **`/codebase-health:audit` names the skills that own other drift.** The Boundary section is
+  now "the adjacent drift skills" (anchor `#boundary-the-adjacent-drift-skills`), and `--fix`
+  hands findings to the remediation skills.
+
+## [0.17.6] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.17.5] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.17.4] - 2026-11-24
+
+### Fixed
+
+- `audit` runs the view resolver whether or not `visualization:visualize` is installed, and copies its report line and notices word for word.
+
+## [0.17.3] - 2026-11-24
+
+### Fixed
+
+- `audit` runs the rendered-view resolver whenever a person is reading, whatever the finding count and with or without `--medium`, and prints its report line and notices.
+
+## [0.17.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.17.1] - 2026-11-24
+
+### Changed
+
+- `/codebase-health:audit` gains a `## Related` section naming the skills that cover other kinds
+  of drift: session assumptions, upstream docs, attribution, harness config and cross-repository
+  copies.
+
+## [0.17.0] - 2026-11-23
+
+### Added
+
+- route two pilot steps through the route caller contract
+
+  /review:fanout's leaf reviewer dispatch and /codebase-health:audit's
+  per-file discovery fan-out now point at the caller contract of
+  /multi-agent:route (if enabled); otherwise they run here as before.
+
+## [0.16.2] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [0.16.1] - 2026-11-23
+
+### Changed
+
+- `/codebase-health:audit` no longer gather repository context that no step read.
+
+## [0.16.0] - 2026-11-22
+
+### Changed
+
+- The audit-dimension config now resolves through the config-cascade layers. The order is: the bundled dimensions, a new `dimensions_file` `userConfig` option naming a Markdown file of your dimensions for every repository, the team `docs/conventions/codebase-health.md` (or your bound convention home), then the gitignored `codebase-health.local.md` beside it. `/codebase-health:setup apply` writes the team file there, not under `.claude/` ([#18010](https://github.com/melodic-software/claude-code-plugins/issues/18010)).
+- `~/.claude/codebase-health.md`, `.claude/codebase-health.md` and `.claude/codebase-health.local.md` are still read while they exist, wherever the new location does not supply that layer. Each run prints one warning naming the old file, its new location and `/codebase-health:setup apply`. The two repository files are retirement records `codebase-health-r001` and `codebase-health-r002` in the new `retirements.yaml`, checked by the bundled `lib/check-retirements.sh`.
+- `/codebase-health:setup check` names each old file. When the new location also exists, it lists the old file's dimensions that do not apply. `apply` shows a preview, and after your yes moves the old file's dimensions to the new location, checks they resolve the same, then deletes the old file. Dimensions from `~/.claude/codebase-health.md` move to a file the `dimensions_file` option names. The old file is deleted on a later `apply` in a fresh session, once the option resolves the same dimensions.
+
+## [0.15.2] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [0.15.1] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.15.0] - 2026-11-20
+
+### Added
+
+- **Several repositories in one run.** `/codebase-health:audit` now accepts the target-scope forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`) and runs once per repository. Each repository is read from its own tree, with its own rules, config and verification level. A claim in one repository about another repository in scope (a path, a version, a workflow it calls) is checked against that repository. Findings from all repositories go into one report. Cross-repository file copies are left to `/coupling:reduce`, which the report names. `--fix` suggests `/implementation:implement` then `/verification:confirm` for each repository with findings, run from that repository's own worktree. With no target form the skill behaves as before. The plugin now ships `reference/target-scope.md`, a generated copy of the contract ([#17235](https://github.com/melodic-software/claude-code-plugins/issues/17235)).
+
+## [0.14.7] - 2026-11-18
+
+### Changed
+
+- `setup` no longer lists ecosystem-specific config file names when it drafts the configuration
+  dimension, and the audit checklist's section-scoping check no longer names an `.editorconfig`
+  example; both now describe the files generically.
+
+## [0.14.6] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.14.5] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [0.14.4] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.14.3] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.14.2] - 2026-11-15
+
+### Changed
+
+- The audit skill's description and README say `--fix` ends the report with a suggestion the user
+  runs, say at which validation levels a validator runs, and say the Boundary section names
+  sibling lanes without invoking them.
+
+## [0.14.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.14.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.13.9] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.13.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.13.7] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.13.6] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.13.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.13.4] - 2026-11-11
+
+### Changed
+
+- The `audit` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [0.13.3] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.13.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
 ## [0.13.1] - 2026-11-06
 
 ### Fixed

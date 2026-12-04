@@ -1,14 +1,5 @@
 #!/usr/bin/env bash
-# Contract test for CHECK_DATA_ROOT in the spoke-plugin-root, plugin-options-docs,
-# changelog-parity and cross-plugin-source-drift checks: each reads the tree the
-# variable names, not the one holding the script. scripts/check-affected.sh relies
-# on it when the pre-push hook runs a merge-base copy of the scripts against a branch.
-#
-#   bash scripts/check-data-root.test.sh
-#
-# Each case runs the real script against a fixture tree. This repository's own
-# tree passes all four checks, so a script that ignored the variable would exit
-# 0 on the failing fixture.
+# test-scope: docs/conventions/attribution.yaml
 # test-scope: plugins/*/.claude-plugin/plugin.json plugins/*/README.md
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -20,8 +11,6 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 
-# run_in <root> <command...>: sets RC and OUT (stdout and stderr), from a
-# working directory that is neither the script's tree nor <root>.
 run_in() {
   local root="$1"
   shift
@@ -34,7 +23,6 @@ check() {
   if eval "$cond"; then ok "$name"; else bad "$name" "rc=$RC out=$OUT"; fi
 }
 
-# check-spoke-plugin-root.sh
 spoke_bad="$tmp/spoke-bad"
 spoke_ok="$tmp/spoke-ok"
 mkdir -p "$spoke_bad/plugins/p/skills/s/reference" "$spoke_bad/scripts" "$spoke_ok/scripts"
@@ -47,7 +35,6 @@ check "spoke-plugin-root reads the tree CHECK_DATA_ROOT names" \
 run_in "$spoke_ok" bash "$SELF_DIR/check-spoke-plugin-root.sh" --check
 check "spoke-plugin-root passes a clean tree CHECK_DATA_ROOT names" '[[ $RC == 0 ]]'
 
-# sync-plugin-options-docs.py
 opts_bad="$tmp/opts-bad"
 opts_ok="$tmp/opts-ok"
 for root in "$opts_bad" "$opts_ok"; do
@@ -65,7 +52,6 @@ check "plugin-options-docs --check leaves the named tree's README alone" \
 run_in "$opts_ok" python3 "$SELF_DIR/sync-plugin-options-docs.py" --check
 check "plugin-options-docs passes a clean tree CHECK_DATA_ROOT names" '[[ $RC == 0 ]]'
 
-# The generated block points at upstream docs instead of restating them (#12700).
 opts_gen="$tmp/opts-gen"
 mkdir -p "$opts_gen/plugins/p/.claude-plugin"
 printf '# p\n' >"$opts_gen/plugins/p/README.md"
@@ -76,8 +62,8 @@ run_in "$opts_gen" python3 "$SELF_DIR/sync-plugin-options-docs.py"
 block="$(cat "$opts_gen/plugins/p/README.md")"
 check "plugin-options-docs block restates no upstream fact" \
   '[[ $block != *CLAUDE_PLUGIN_OPTION_* && $block != *--config* && $block != *--values-stdin* && $block != *"settings scopes"* && $block != *"will prompt for"* && $block != *"options dialog"* ]]'
-check "plugin-options-docs block carries its as-of date and recheck trigger" \
-  '[[ $block == *"As of 20"* && $block == *"Recheck trigger:"* ]]'
+check "plugin-options-docs block, pointers only, carries no as-of date or recheck trigger" \
+  '[[ $block == *"### Upstream documentation"* && $block != *"As of"* && $block != *"Recheck trigger"* ]]'
 check "plugin-options-docs block keeps a sensitive option off the command line" \
   '[[ $block == *"Never put this plugin'"'"'s \`sensitive\` option(s) (\`tok\`) on a command line"* ]]'
 check "plugin-options-docs points a mixed plugin at the install fallback" \
@@ -98,22 +84,6 @@ check "plugin-options-docs withholds the install fallback when every option is s
 check "plugin-options-docs offers no by-hand route when every option is sensitive" \
   '[[ $block != *"**By hand:**"* ]]'
 
-# The generator's inputs and outputs pass the stamp check's trigger-less rule: READMEs with the block,
-# the plugin manifests it reads, the generator and this test, plus this change's own fragments. Only
-# that rule is read: an expiry finding depends on today's date, so it would fail as dates age.
-stamped=("$SELF_DIR/sync-plugin-options-docs.py" "$SELF_DIR/check-data-root.test.sh")
-for readme in "$SELF_DIR"/../plugins/*/README.md; do
-  grep -qF 'END GENERATED: plugin options' "$readme" && stamped+=("$readme")
-done
-for other in "$SELF_DIR"/../plugins/*/.claude-plugin/plugin.json "$SELF_DIR"/../.changes/*/docs-12700-plugin-options-pointers-*.md; do
-  [[ -f $other ]] && stamped+=("$other")
-done
-RC=0
-OUT="$(bash "$SELF_DIR/../plugins/attribution/skills/audit/scripts/check-stamps.sh" --trigger-less "${stamped[@]}" 2>&1)" || RC=$?
-check "plugin-options-docs files pass check-stamps --trigger-less" \
-  '[[ ${#stamped[@]} -gt 2 && $RC == 0 && $OUT == *"\"trigger_less_check\": true"* && $OUT != *rule-trigger-less-stamp* ]]'
-
-# check-changelog-parity.sh
 parity_bad="$tmp/parity-bad"
 parity_ok="$tmp/parity-ok"
 for root in "$parity_bad" "$parity_ok"; do
@@ -130,7 +100,6 @@ RC=0
 OUT="$(cd "$tmp" && CHECK_DATA_ROOT="$parity_bad" CHANGELOG_PARITY_ROOT="$parity_ok" bash "$SELF_DIR/check-changelog-parity.sh" --check 2>&1)" || RC=$?
 check "changelog-parity still prefers CHANGELOG_PARITY_ROOT when both are set" '[[ $RC == 0 ]]'
 
-# check-cross-plugin-source-drift.sh
 drift_bad="$tmp/drift-bad"
 drift_ok="$tmp/drift-ok"
 for root in "$drift_bad" "$drift_ok"; do

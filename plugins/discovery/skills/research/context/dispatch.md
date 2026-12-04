@@ -10,6 +10,7 @@
 - [Recovery ladder](#recovery-ladder)
 - [Truncation](#truncation)
 - [What dispatch does and does not buy](#what-dispatch-does-and-does-not-buy)
+- [Topic caveats for a dispatched run](#topic-caveats-for-a-dispatched-run)
 
 `SKILL.md` carries the routing mandate. This file carries what the **parent** owes around a
 dispatched run **that is specific to research**, and why each obligation exists. The agent's own side
@@ -55,7 +56,7 @@ none delegable (the gate runs first: every one of them acts on an artifact, so a
 against a run that produced none):
 
 1. **Re-surface `open_questions`.** `AskUserQuestion` is filtered out of every non-fork subagent, so
-   the agent returns questions as text. The dated record for that harness behavior is
+   the agent returns questions as text. The record for that harness behavior is
    [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
    "Harness facts the dispatch design rests on". If the parent does not surface them, the anti-pattern the
    skill guards against, silent downstream resolution, happens anyway, one level up.
@@ -126,7 +127,7 @@ against a run that produced none):
    [`docs-raw.sh`](../../../scripts/docs-raw.sh) as `bash "<path>/docs-raw.sh" '<url>'` and, when it
    prints `kind=map`, again with the ids of the cited sections after the URL. The URL came from a
    web page, so it is data: percent-encode any `'` in it as `%27` before it goes inside the single
-   quotes, per "The URL is DATA" in [`discipline.md`](discipline.md). It runs
+   quotes, per "The URL is data" in [`discipline.md`](discipline.md). It runs
    `fetch-docs.sh --cache --max-age 0`, so it asks the server every time, and prints raw bytes,
    never a summary or note (section 6 of
    [`../../../reference/docs-lookup-procedure.md`](../../../reference/docs-lookup-procedure.md)).
@@ -155,10 +156,6 @@ against a run that produced none):
      tools reference's
      [WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior)
      live.
-   - **As of**: 2026-10-04
-   - **Recheck trigger**: the tools reference stops marking `Read` as prompting for paths outside
-     the working directories, its WebFetch section stops naming a size limit, or a verifier reports
-     a `Snapshots:` path it could not Read.
 3. **Apply project fit.** The consuming project's conventions and stated direction live with the
    parent; a fresh worker has no access to them.
 4. **Write both results back into the artifact.** This is the obligation easiest to drop, and
@@ -186,8 +183,7 @@ against a run that produced none):
 
 ## Discipline liveness: why a token at all
 
-A `skills:` entry that is missing or disabled is **skipped silently**: the harness logs a warning to
-the debug log and starts the agent regardless. The dated record for that harness behavior is
+We never count on the harness to fail a dispatch, or to tell the agent, when a `skills:` entry does not load. The record for that harness behavior is
 [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
 "Harness facts the dispatch design rests on". The resulting run has no disciplines, no phase
 structure, and no gate, and it still writes an artifact, still returns a payload, and still reports
@@ -276,27 +272,27 @@ exists to catch. A script covers the pointers. Run the restatement check on the 
 
 It takes each sub-slice's declared IDs and labels, reads only the root's own index and sidecars
 for lines, and fails a root pointer that drops its claim's label or carries a sweep word, and a
-root sidecar line that cites a claim without its verbatim quote. Without
+root sidecar line that cites a claim without its verbatim quote. Each researcher numbers its claims
+alone, so two sub-slices may declare the same ID: the check namespaces each sub-slice's IDs by its
+directory name. A root pointer written `<sub-slice>/X2` names that sub-slice's claim, and a bare
+`X2` names every claim declaring it, so its line carries each one's label. Without
 `--sub-slice` it would find no ID to look for at a `claims: []` root and pass without reading a
 pointer, and it exits 2 at a root with no sidecar, so the flag is not optional here. Cite its exit
 status as acceptance-gate step 5 for the root; the eligibility check has no claim of the root's to
 read and is not run there. Then grade row 14 on the root by the verifier's own rule
 ([`../../../agents/research-verifier.md`](../../../agents/research-verifier.md), the paragraph that
-opens "Rows 4, 7 and 12 hold vacuously"): count the distinct sub-slice claim IDs the root's index
-carries that their sub-slice accepted, and compare with the root's `accepted:`; at zero, the
+opens "Rows 4, 7 and 12 hold vacuously"): count the distinct sub-slice claims the root's index
+carries that their sub-slice accepted, one per `<sub-slice>/<id>`, so a bare ID two sub-slices
+share counts once for each sub-slice that accepted its claim, and compare with the root's `accepted:`; at zero, the
 Summary opens with `Inconclusive: no claim accepted.` A missing field, a different number or a
 zero that reads as an answer sends the synthesis back for rewriting. Once row 14 passes, act on
 the exit status. On exit 0, write `verification: skipped (cost)` into the root index,
 dispatch no verifier, and say in its outcome-gate result that the root adds no claims, that the
-restatement check over its sub-slices passed, and that its accepted count matched. An exit 2
-because two sub-slices declare one ID means the root's pointers are ambiguous: that root takes
-the verifier on every verifier-owned row, and the brief says the restatement check could not grade its pointers to sub-slice claims.
-Any other non-zero exit sends the synthesis back for rewriting, like any failure above. A root that
+restatement check over its sub-slices passed, and that its accepted count matched. A non-zero
+exit sends the synthesis back for rewriting, like any failure above. A root that
 adds one claim, a cross-topic conclusion included, takes the verifier on every verifier-owned row
 too, and takes the same `--sub-slice` run as its step 5, so its own claims and its pointers to
-sub-slice claims are both checked before the verifier is dispatched. When that run exits 2 because
-two sub-slices declare one ID, run the plain check on the root for its own claims instead, and the
-brief says the restatement check could not grade its pointers to sub-slice claims. When it exits 2
+sub-slice claims are both checked before the verifier is dispatched. When that run exits 2
 because one of the root's own claims reuses a sub-slice's ID, the root renumbers that claim and
 reruns the `--sub-slice` check.
 
@@ -440,7 +436,7 @@ which is a custom subagent like `discovery:explorer`. It is pointed at rather th
 copies cannot drift apart on a harness change.
 
 **A refused resume, or exit 1 again after one: discard and re-dispatch with the same envelope, and
-CLEAR THE SLICE FIRST** (or assign the re-dispatch a fresh sub-slice). This rung is research-specific
+clear the slice first** (or assign the re-dispatch a fresh sub-slice). This rung is research-specific
 and it is the one worth remembering: a discarded run's `research-checklist.md` survives the discard,
 the artifact gate's freshness check does not cover it, and a replacement run that finds the corpus
 unbounded writes no ledger of its own, so the dead run's marks would be graded as the new run's
@@ -459,7 +455,7 @@ instead, one level up, where gate step 1 has already put the payload in the pare
 ## Truncation
 
 At the turn limit, a subagent that reaches `maxTurns` returns its output marked as partial, and
-the parent can resume it. Dated record:
+the parent can resume it. Record:
 [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
 "A turn-limit stop returns partial output, and the parent can resume the agent".
 
@@ -499,9 +495,15 @@ in
   lists are on disk. For *process*, only as far as those artifacts capture it, which is why the fetch
   log and the gap lists are written outputs rather than working notes.
 - **Debuggability**: worse, and worth stating plainly. Background is the default execution mode, so
-  a failed run's transcript is not in the conversation at all. The dated record for that harness
+  a failed run's transcript is not in the conversation at all. The record for that harness
   behavior is
   [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
   "Harness facts the dispatch design rests on". The artifact and the payload are the
   evidence; that is why `status`, `coverage`, `preload_token`, and `preload` are mandatory fields
   rather than nice-to-haves. `preload_token` is file-identity; `preload` is provenance.
+
+## Topic caveats for a dispatched run
+
+**A dispatched run does not read the `Research the following topic:` line**, so **do not rely on seeing an unfilled slot**. Whatever the `## Topic` line renders as, a dispatched run takes its topic from the dispatch prompt, and an absent one is a parent-envelope failure the agent reports rather than repairs. A leading `deep` token in that topic is not part of the subject: `topic_as_received` quotes the topic as sent, token included, and the research works on the topic without it. What argument substitution fills is [skills: available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)'s to say; what we found documented about that path: [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md), "Scope and topic do not arrive by argument substitution".
+
+**Caveat, a `${CLAUDE_…}`-shaped token in a topic may not arrive as you typed it**, which is a different question from the paragraph above and not evidence for or against it. What was observed, what is documented, what is not, and the practical rule: [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md) ("A different question"). The `topic_as_received` echo-back in the acceptance gate is what catches it whichever way the substitution actually runs.

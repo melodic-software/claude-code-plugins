@@ -3,6 +3,356 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.10] - 2026-12-03
+
+### Changed
+
+- `/education:teach` points course-grounded claims at `/dometrain:dometrain-grounding`, the skill in Dometrain's official plugin, since this marketplace no longer ships a `dometrain` plugin.
+
+## [3.2.9] - 2026-12-02
+
+### Changed
+
+- `/education:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+
+## [3.2.8] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [3.2.7] - 2026-12-02
+
+### Changed
+
+- `/education:teach`, `/education:illustrate` and `/education:quiz-me` now also send the page they write (a lesson, primer, explainer page or quiz report) with the built-in `SendUserFile` tool when it resolves in the session, so a reader on Remote Control or in a cloud session gets the page instead of only its path. Each skill gains a Boundary section for the tool.
+
+## [3.2.6] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [3.2.5] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [3.2.4] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [3.2.3] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.2.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [3.2.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [3.2.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), chrome theme toggle, and branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) across `page-kit.mjs`, `quiz-me`, and `illustrate` HTML views.
+
+## [3.1.6] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across 4 `education` skills (2,009 -> 1,169 chars, -840 / -41.8%): `explain` (570 -> 349), `illustrate` (611 -> 341), `quiz-me` (677 -> 344), and `teach` (151 -> 135, `disable-model-invocation: true`), while preserving altitude/preset/non-gating postures, `(if installed)` qualifiers, and sibling exclusions (`setup` untouched at 140 chars).
+
+## [3.1.5] - 2026-11-28
+
+### Changed
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [3.1.4] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [3.1.3] - 2026-11-27
+
+### Fixed
+
+- Exclude validated `<style>` bodies without raw `<` from the HTML text escaping scan in shared `html-escape.mjs` and `view-builder.mjs` so quoted CSS font stacks, attribute selectors and child combinators pass validation.
+
+## [3.1.2] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [3.1.1] - 2026-11-26
+
+### Changed
+
+- `teach` names its successors in `## Next`: `/education:quiz-me` after a codebase lesson on a change just made, `/planning:interview` when a change to the concept comes next.
+
+## [3.1.0] - 2026-11-26
+
+### Changed
+
+- Shared `view-builder.mjs` and `html-escape.mjs` synced: an interactive page's policy adds `img-src data:` and `font-src data:`, and both validator profiles admit a base64 `data:` URL in two places only, a PNG or JPEG as the `.rv-logo` rule's one `background-image`, and a WOFF2, WOFF, TTF or OTF font inside `@font-face`. Every other `url(`, scheme and URL-bearing attribute is still refused. Pages built today look the same; no other change to this plugin.
+
+## [3.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+- The README calls `explain` and `illustrate` the two one-shot skills, not lanes.
+
+## [2.1.16] - 2026-11-26
+
+### Changed
+
+- `/education:setup` points at the plugin manifest reference's user configuration sections for how Claude Code asks for and stores `userConfig` values, instead of describing it ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [2.1.15] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [2.1.14] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [2.1.13] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [2.1.12] - 2026-11-24
+
+### Changed
+
+- `/education:explain` now carries a `## Related` section. In `/education:illustrate` the
+  `## Related` section moves after `## Next` and lists one condition per line.
+
+## [2.1.11] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [2.1.10] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [2.1.9] - 2026-11-18
+
+### Changed
+
+- `teach` now lists the directory a topic's slug would sit in before it gives or creates a workspace path, because different raw names can share one slug ([#16781](https://github.com/melodic-software/claude-code-plugins/issues/16781)).
+
+### Removed
+
+- `teach` no longer names a language or a tool in three spots: the list of manifest files in codebase mode's structure survey, the `.cursor/rules/` entry among the guidance files it reads, and the `C++`/`C#` example of a slug collision in `SKILL.md` and `context/lessons.md` ([#16781](https://github.com/melodic-software/claude-code-plugins/issues/16781)).
+
+## [2.1.8] - 2026-11-17
+
+### Changed
+
+- `illustrate`'s ELI5 gotcha keeps its rule (do not promise that every ELI5 request reaches this skill) and points at the skills docs' name-resolution section instead of saying which other plugin a typed `/eli5` reaches.
+- `teach`'s workspace-root ladder gives the reason for reading the pointer file in its own Read call: the eval sandbox denied the chained call in the `te-root-declared-substitution` eval.
+
+## [2.1.7] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [2.1.6] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [2.1.5] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [2.1.4] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [2.1.3] - 2026-11-15
+
+### Changed
+
+- The teach, quiz-me and setup instructions drop capital-letter emphasis.
+
+## [2.1.2] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [2.1.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [2.1.0] - 2026-11-14
+
+### Changed
+
+- `/education:illustrate` hands its record to `/explainer-video:produce` as a storyboard, one moment per diagram, and names the related pull-request and video skills under `## Related`.
+
+## [2.0.2] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [2.0.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [2.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [1.2.10] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.2.9] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [1.2.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.2.7] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.2.6] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.2.5] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.2.4] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- Eval cases that graded the removed reconfiguration wording now grade the decisions: the native configure route, the option key and value, a pointer at the convention, no uninstall, and the fresh-session recheck.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [1.2.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.2.2] - 2026-11-11
+
+### Changed
+
+- The `illustrate` explainer template points its 16px body size at user-interface's body-text floor and names `typography.measure_ch` beside its 65ch paragraphs, and its build test points the 4.5:1 check at user-interface's contrast floor. No rendered value changes.
+
+## [1.2.1] - 2026-11-11
+
+### Changed
+
+- The `setup` skill no longer says `apply` writes only `docs/conventions/education.yaml`: on an
+  explicit yes it also writes the convention-home region and the `.gitignore` line, as its step 5
+  and the script already did. `quiz-me` points at the setup routes and the plugin-reconfiguration
+  convention instead of restating a CLI form. No behavior change.
+
+## [1.2.0] - 2026-11-09
+
+### Added
+
+- **`setup --check` validates list keys.** A list key and its items are checked against the schema (type, length, required keys, allowed keys, patterns, key names) instead of being reported unchecked; a list key using a keyword the checker does not implement stays reported as unchecked. List keys are never written from the command line.
+
+## [1.1.4] - 2026-11-09
+
+### Changed
+
+- Simplified the shared HTML escape helper without changing its output.
+
+- Internal simplification, no behavior change.
+
+## [1.1.3] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [1.1.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [1.1.1] - 2026-11-07
+
+### Fixed
+
+- `/education:illustrate`'s medium resolver command takes `--option "<option>"` in place of the `${user_config.medium}` token, and it and `/education:teach` pass `""` when the `medium` option reads empty or unsubstituted, never a `${user_config.*}` string in a shell command ([#13955](https://github.com/melodic-software/claude-code-plugins/issues/13955)).
+
 ## [1.1.0] - 2026-11-06
 
 ### Added
@@ -1094,7 +1444,7 @@ Two consumer-visible default changes (lesson format, topic-workspace location). 
   userConfig (`off`, `on-request`, `always`, `above-threshold`) tunes how
   often a quiz is offered, never whether the merge is blocked. A
   `recall <query>` action answers "what did we do
-  on <ticket>" from a retained report library first, git/tracker
+  on `<ticket>`" from a retained report library first, git/tracker
   archaeology second. Reports are keyed on repo identity and stored under
   `${CLAUDE_PLUGIN_DATA}` (or the new `report_library_dir` userConfig),
   never in the consuming repo's tree.

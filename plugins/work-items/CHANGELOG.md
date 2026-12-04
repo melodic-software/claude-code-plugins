@@ -3,6 +3,1384 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.1.2] - 2026-12-04
+
+### Fixed
+
+- The README and the `filing_posture` schema description no longer say `/bugs:scan` reads the key from the bugs plugin's layers for one release. It reads `filing_posture` only from `docs/conventions/work-items.yaml`, and uses `manual-only` when that file does not set it.
+
+## [17.1.1] - 2026-12-03
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+## [17.1.0] - 2026-12-03
+
+### Added
+
+- route the tracker, morning-brief, merge-readiness and lane-PR-guard GitHub reads through the shared seam
+
+  The four bash GitHub wrappers outside source-control now reach gh
+  through lib/gh.sh, so outside CI every call runs lib/gh-reads.sh: the
+  cool-down check, the call log, the ETag cache and the rate-limit stop.
+  A cool-down (exit 75) reads as a rate limit to retry later in each.
+
+  - merge-readiness _mg_api runs gh through a sibling gh.sh in a child
+    bash, because timeout needs a command, not a function. Exit 75 sets
+    MG_RATE_LIMITED (carried back from background reads) and the CLI
+    answers UNCHECKED. The no-timeout watcher now kills the process tree,
+    since the seam puts a layer between the watcher and gh.
+  - merge-guard blocks a merge whose reads hit a cool-down instead of
+    letting it run unchecked: before the seam those reads went to GitHub,
+    so running unchecked here would have loosened the guard.
+  - block-lane-pr-disable-auto lpd::gh runs gh through a sibling gh.sh;
+    it already blocks on a failed author read and now names the rate
+    limit.
+  - The tracker's wit_run_gh and wit_gh_capture reads go through
+    wit_gh_read: a gh shell function already defined (the api-budget
+    wrapper in CI, which gh.sh would bypass, or a test's stub) runs as
+    before; otherwise the seam, or plain gh for an adapter copy that
+    sits outside the plugin. A cool-down exits 8, unavailable. Writes
+    stay literal gh.
+  - morning-brief sources the plugin's lib/gh.sh; gh_read reports a
+    cool-down as an UNREADABLE rate-limit line; presence checks use
+    gh_present, since command -v also finds the gh function.
+
+  New generated copies: gh.sh, gh-reads.sh and resolve-convention-home.sh
+  beside each merge-readiness.sh copy, and work-items/lib/gh.sh.
+
+  Tests: each wrapper has a case proving the call goes through gh-reads
+  outside CI and that a live cool-down reports a rate limit with no gh
+  call. Guardrails and morning-brief tests pin RUNNER_TEMP. Tracker tests
+  answer unwrapped calls and unset RUNNER_TEMP to avoid the CI wrapper,
+  so they set GHX_STATE_DIR to an unwritable path, the documented "no
+  writable state folder runs plain gh" path, now pinned by a
+  gh-reads.test.sh case.
+
+- send every tracker adapter read through the shared seam
+
+  The GitHub adapter's remaining literal gh reads now go through
+  wit_gh_read: the existence probe, the native-status and list-status
+  annotations, the assignee re-read, the blocker close-reason query, the
+  lease run-status read, get-statuses' trust file reads, the artifact
+  list probes and the artifact download. target-repo.sh, a generated
+  copy, runs after wit_gh_seam_on, so its reads take the seam too.
+  Writes stay literal gh.
+
+  Each caller keeps its handling, and the rate-limit message maps to
+  exit 8 where the error is mapped. wit_gh_issue_exists collapses any
+  failure to "no such issue", so a cool-down there now exits 8 instead
+  of reading as a missing issue.
+
+  common.test.sh proves the existence probe goes out with -i, gets a
+  call-log row, and exits 8 under a live cool-down.
+
+## [17.0.0] - 2026-12-03
+
+### Added
+
+- Every agent-side gh call goes through `lib/gh-reads.sh`, with one call log and one cool-down format.
+
+  `lib/gh.sh`, `babysit_gh.py` and `lib/gh-run.mjs` send every gh call through `lib/gh-reads.sh` except in CI (`RUNNER_TEMP` set), and `GHX_BIN` names the CLI binary in every path (a relative path resolves against the directory the script started in). `gh-reads.sh` writes only `gh-calls.v1.log` and only the per-pool cool-down files.
+
+  **Breaking:** `SOURCE_CONTROL_GH`, `GHX_READ_WRAPPER` and the `github-access` key `read_wrapper` are removed; set `GHX_BIN` to run another CLI binary. The ten-column `gh-calls.log` and the single `cooldown[-host][-token key]` file are no longer written or read.
+
+## [16.12.1] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [16.12.0] - 2026-12-03
+
+### Added
+
+- `/work-items:measure-delivery --pr-cycle-time` (`pr-cycle-time.mjs`): opt-in weekly/monthly median and p90 PR open-to-merged (and ready-to-merge within budget) cycle-time trend routed through `lib/gh-run.mjs` with bounded `CALL_BUDGET`, adaptive date-slice splitting, offline `--snapshot` support, and paired revert PR counter-metrics.
+- `--unattended` and `--json` / `--handoff-json` (`candidate-handoff/v1`) output on `delivery-metrics.sh` and `pr-cycle-time.mjs`, emitting Rung 2 delivery/PR-cycle-time degradation candidates paired with rework/revert counter-metrics and failing open into `gaps[]` on missing prerequisites, missing forge access, or rate limits.
+- `squash_same_timestamp_share` and `lead_time_caveat` metadata in `delivery-metrics.sh` flagging when squash landings collapse author and committer timestamps (`at == ct`).
+
+### Fixed
+
+- `/work-items:work --ci` marks a required check it could not run in the sandbox `"left_to_ci": true` in `not_done` when the PR's CI runs it (the check's output names it `CI only` or left to CI, or the issue names it as a PR or CI check), and does not stop for it, so the lane opens the PR and CI gates the check. A check that ran and failed, or one no CI job runs, still stops the run.
+
+- Replaced O(N^2) revert-target and subject scans in `delivery-metrics.sh` with O(N) indexing and revert-filtered body reads, reducing an 84-day ~10,000-commit run from >25s to under 3s while preserving totals and trend counts.
+- `merge-risk-failures.mjs` now adaptively splits date slices approaching the 1,000-PR search cap instead of truncating 7-day windows, and resolves `pr-pipeline.yaml` through the repository's convention home (`lib/resolve-convention-home.sh`).
+
+## [16.11.3] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+### Fixed
+
+- `/work-items:track` `stats`, `due` and `audit` now say how to read a local-markdown store: `stats` counts `work-item-tracker.sh list-items` rows per `--label`, leaving out open container parents, and `due` and `audit` read each listed item's body from its file, since `list-items` returns none. The actions named only the GitHub projection.
+
+## [16.11.2] - 2026-12-02
+
+### Changed
+
+- `/work-items:work-loop`: `reference/paused-wait.md` is now a shared copy of one lane-neutral procedure, so it and `/source-control:babysit-loop` no longer drift; it now links the scheduled-tasks interval section for the wakeup's maximum delay.
+- Long reference files gain a `## Contents` block linking each section.
+- `/work-items:decompose` cites the Brief `/planning:interview` (if enabled) writes instead of a URL into its private files.
+
+## [16.11.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+- `/work-items:work` and `/work-items:triage` name their bug-path and CI-mode spokes by their full skill-folder path, so they are read from each skill's own `context/` folder instead of a `context/` folder under the plugin root, which does not exist.
+
+## [16.11.0] - 2026-12-02
+
+### Added
+
+- `/work-items:decompose`: with a `jira` binding, whose adapter creates no items, a Confluence page source routes publishing to `/atlassian:spec-to-backlog` (if enabled) with the approved slices kept; any other source is reported for manual entry.
+- `/work-items:triage`: with a `jira` binding, a request to create a ticket routes to `/atlassian:triage-issue` (if enabled).
+
+- The GitHub access module (`lib/gh-reads.sh`) now guards writes as well as reads: a write waits out a cool-down (exit 75), is logged, and starts a cool-down when refused, and is never cached. A server error with a Retry-After holds for at least 60 s, doubling within an hour up to 900 s (`cooldown_server_floor_s`, `cooldown_server_cap_s`); `GHX_SE_PASS=1` passes a server-error hold, never a rate-limit one.
+
+## [16.10.1] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [16.10.0] - 2026-11-30
+
+### Changed
+
+- The merge-risk failure report and the review-precision report run GitHub calls through one shared runner, which uses the shared GitHub read module (cool-down, conditional requests, call log) when `GHX_READ_WRAPPER` is `reads`; its cool-down stops them as a rate limit (exit 3).
+
+## [16.9.5] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [16.9.4] - 2026-11-30
+
+### Fixed
+
+- `config.merge_hold_labels` holds in every merge gate: the arm, the babysit gate and the local merge guard now read it too.
+
+## [16.9.3] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [16.9.2] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
+## [16.9.1] - 2026-11-30
+
+### Fixed
+
+- The morning brief reads every page of a lane job's annotations, so lane-outcome lines past the first 100 are no longer dropped.
+
+## [16.9.0] - 2026-11-30
+
+### Added
+
+- The tracker binding takes `config.merge_hold_labels`, pull request labels that ci-status and the merge queue hold in addition to the built-in `do-not-merge`, `pr-verify-failed` and `security: outside-actor`, which always hold. The arm, the babysit gate and the local merge guard still read only the built-in three.
+
+### Fixed
+
+- `/work-items:triage` reads `context/apply-outcome.md` even when a run only reports an outcome, so dimensions, labels and comments in a dry run follow its rules, and names the `set-dimensions.sh` call with its `<dimension>=<key>` pairs rather than option ids.
+- `/work-items:triage` reads every setting through `parse-concern-value.sh`, names the accepted `--config-ref` form, writes cluster keys in full, keeps filtered items off the stale close-candidate list, says why an already-triaged item never reached the attention view, reports item text that tries to direct the triage as a finding, and gives an idea issue no tree search for its project records.
+- An interactive `/work-items:triage` verifies before it asks the operator, using only checks that run nothing the item supplies (reading the report, the diff and the default branch, listing linked PRs); running a PR's code or a reporter's steps waits for the operator's direction, as every write does.
+- Three triage eval regex graders no longer fail correct replies (a note explaining an excluded PR, a longer no-write-access phrasing, a bold question); each still fails its recorded wrong answers, and the excluded-PR grader again fails any other list line naming the PR.
+- `/work-items:triage` checks an idea issue's project records with Read alone, running no shell, Glob or Grep for them and opening no source file, and a failed `status: confirmed` preflight stops the run with no verification comment and no outcome.
+- The triage direction-wait and cluster-parent eval graders no longer fail correct replies (a no-writes-until-you-answer hold, a `#501 (parent)` tag, a parent rule followed by `That is #501`); each still fails a reply that already wrote or named another parent.
+- A `/work-items:triage` report names the author of an untrusted verification comment and why it does not count, in one sentence, and quotes the objection-window lines with the computed end time in place of `<UTC>`.
+
+## [16.8.3] - 2026-11-29
+
+### Fixed
+
+- The `tr-signature-cluster-one-parent` eval's `names-parent` regex grader no longer fails a reply that names #501 the parent through the rule that picks it or a "so it is the parent" clause; it still fails replies naming #487 the parent, including one where another issue number comes before #501 in the same clause or sits between #501 and "so it is the parent".
+
+## [16.8.2] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [16.8.1] - 2026-11-29
+
+### Fixed
+
+- `/work-items:triage --ci` reads a relative scratchpad path from the working directory, never joined to another checkout path.
+
+## [16.8.0] - 2026-11-29
+
+### Added
+
+- `/work-items:triage --ci` can return `needs_prototype`: `true` when the done-when turns on a look-or-behave question a throwaway prototype on synthetic data would answer before the spec is exact. The intake lane then sets the issue's Work status to `needs-prototype` in place of `ready`; a flag still holds the issue for a person first.
+
+## [16.7.0] - 2026-11-29
+
+### Changed
+
+- On GitHub, `create-item` writes a `--labels` entry that names a `Work status` option (such as `agent-ready`, `needs-human` or `status: ready`) to the owner's `Work status` field instead of as a label, a hold state winning over the others, so filing works once those status labels are deleted. `/work-items:track add` applies no `needs-triage` floor label on field storage, where the unset field is the floor.
+- On Work status field storage, `/work-items:triage` writes each outcome's status (`ready`, `agent-ready`, `needs-human` and the side exits) to the Work status field and applies no status label; a passed verification writes no `confirmed` value, so an outcome that stops leaves the item raw; and dogfood filing applies no `needs-triage` floor label.
+- On GitHub, `create-item` reads the owner's Work status field only when a `--labels` entry is a status name, and stops, creating nothing, when that read fails (exit 4 on a 401 or 403; a 404, an owner with no issue fields, still files with labels), so a failed read never files a status as a label. On Work status field storage, `/work-items:morning-brief` searches the stuck labels on pull requests only.
+- On Work status field storage, `/work-items:morning-brief` reads the queue counts and parked decisions from the field without first requiring the status labels to exist or listing issues by the decision label.
+
+### Fixed
+
+- On Work status field storage, `/work-items:morning-brief` dates a stuck issue by the field event that set its Work status (an unset field by its removal, else the issue's creation), so a later status-label event no longer resets the age and the ready state is dated too.
+- On Work status field storage over the REST transport, `/work-items:morning-brief` reads the queue counts and parked decisions from each open issue's Work status field value instead of falling back to label filters, and its Stuck section says the field events need GraphQL. A REST listing with no field values, or on either transport a model field id no open issue carries or an option id the model lacks, makes the sections reading it `UNREADABLE` instead of counting every issue as unset.
+
+## [16.6.0] - 2026-11-29
+
+### Changed
+
+- On Work status field storage the autonomous frontier and the morning brief read an item's hold from the field alone: a hold label, the human-gated role label included, holds nothing there. The tracker seam's "Reading an item's status" rule says so, and an unset value reads as `needs-triage`. Labels storage is unchanged.
+
+## [16.5.8] - 2026-11-29
+
+### Fixed
+
+- accept the plural tell in the embedded-directions grader
+
+## [16.5.7] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [16.5.6] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [16.5.5] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [16.5.4] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- `/work-items:triage --ci` reads optional `split_parent` from `issue.json` so size-split children are triaged with their verified parent context in view without folding sibling items into the child.
+
+## [16.5.3] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [16.5.2] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [16.5.1] - 2026-11-28
+
+### Changed
+
+- Replaced restated `EnterWorktree`, `${user_config.…}` placeholder, and bare `2.1.285` probe details in `/work-items:work-loop` with live section-anchored Claude Code docs pointers and the `#4598` probe reference.
+
+- Backfilled 20-query invocation probe `plugins/work-items/probes/measure-delivery.json` and trimmed frontmatter `description` fields across all 12 `work-items` skills to cut ambient listing budget by 2,550 chars (`6,433 -> 3,883`, `-39.6%`; `attend-queue` `587 -> 341`, `decompose` `485 -> 343`, `measure-delivery` `430 -> 336`, `morning-brief` `680 -> 343`, `onboard-adapter` `494 -> 349`, `scan-todos` `405 -> 329`, `setup` `1,000 -> 138`, `ship` `457 -> 344`, `track` `474 -> 348`, `triage` `520 -> 336`, `work-loop` `480 -> 346`, `work` `421 -> 330`) while keeping `disable-model-invocation: true` trigger-free on `setup` and preserving read-only, never-merge, and safety boundaries.
+
+## [16.5.0] - 2026-11-28
+
+### Added
+
+- `work-item-tracker` and `/work-items:morning-brief` add phase-2 dual-write and dual-read support for native GitHub Issue Statuses (`set-native-status` verb, best-effort `create-item`, `claim`, and `done` transitions, `native_status` on `get-item` and `list-items`, and REST `Native statuses (open)` counts in `morning-brief`), degrading cleanly when un-enrolled or `null` while keeping `Work status` and trusted-actor verification untouched.
+
+## [16.4.1] - 2026-11-28
+
+### Changed
+
+- `/work-items:work` and `/work-items:ship run` pass `create --pushed --hold` as a flag when `merge-hold.sh` reports a hold, so the pull request opens with the `do-not-merge` label; `merge-hold.sh` exit 0 prints nothing.
+- `/work-items:work` no longer lists a hold among the `ready` refusals that leave a pull request a draft: the only hold-related draft is a `do-not-merge` label that failed to set at create.
+
+## [16.4.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), chrome theme toggle, comment box, and branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the morning-brief and triage-board HTML views.
+
+## [16.3.2] - 2026-11-28
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [16.3.1] - 2026-11-27
+
+### Fixed
+
+- Exclude validated `<style>` bodies without raw `<` from the HTML text escaping scan in shared `html-escape.mjs` and `view-builder.mjs` so quoted CSS font stacks, attribute selectors and child combinators pass validation.
+
+## [16.3.0] - 2026-11-27
+
+### Added
+
+- work-item tracker: add feature-detected GitHub Issue Artifacts (`put-artifact`, `list-artifacts`, `get-artifact`) and symmetric `"Relates to"` (`link-relates`, `unlink-relates`, `list-relates`) verbs with graceful exit `6` fallback when unavailable, plus concise artifact/link guidance in `publish-plan`, `edit`, `work`, and `decompose` (Refs #19449).
+
+## [16.2.7] - 2026-11-27
+
+### Changed
+
+- `triage` cost-decision wording requires a `verbatim:` owner quote without requiring a central owner-decisions row link.
+
+## [16.2.6] - 2026-11-27
+
+### Fixed
+
+- `/work-items:triage --ci` follows the repository's form for quoting a recorded decision to the letter, when the repository's rules give one, instead of paraphrasing the decision inline or dropping its first line or link.
+
+## [16.2.5] - 2026-11-27
+
+### Fixed
+
+- `/work-items:triage --ci` quotes a recorded decision and treats what it answers as settled before it looks for what the decision leaves open. A step the decision reserves to a person is stated after the quote with `needs-human`, not listed as an open question, and a point the decision answers is never asked again, even as a recommendation.
+
+## [16.2.4] - 2026-11-27
+
+### Fixed
+
+- `/work-items:triage --ci` reads what a recorded decision opens, not only what it settles. A step the decision reserves to a person (the author runs or approves something first) takes `needs-human` with `needs_human` false, even where a rule says a done-when item a lane run cannot do needs no person. A term the decision adds that leaves a set or value undefined becomes a new open question with a `RECOMMENDED:` answer, never a choice the run makes itself.
+- `/work-items:triage --ci` searches only its checkout and reads the plugin's own files by the paths `ci-mode.md` names, never searching the plugin root or a folder above it, which a lane or eval run may not be granted.
+
+## [16.2.3] - 2026-11-27
+
+### Fixed
+
+- `/work-items:triage --ci` acted on no recorded decision: it cannot make the write-access read the attended steps ask before a comment counts, so it held every `**Decision recorded.**` comment as unverified. CI mode now takes a comment in `issue.json` as passing that test when the repository's `## Triage rules` state that the lane keeps only trusted authors' comments; without that statement every comment stays a claim to verify.
+
+## [16.2.2] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [16.2.1] - 2026-11-26
+
+### Added
+
+- Ten `tr-ci-*` eval cases grade `/work-items:triage --issue <n> --ci` verdicts on intake issues, first triage and re-entry after a `**Decision recorded.**` comment: labels, `needs_human`, the `Flags:` line, `Blast radius:` and `Reversible:` lines, `RECOMMENDED:` open questions, and, on re-entry, the verbatim quote and link of the decision. They replace the retired intake reentry-eval harness's cases. The shared fixture gains a `ci-intake` mode.
+
+### Fixed
+
+- The triage skill's triage-comment section points at CI mode's comment lines and the repository's `## Triage rules` as the source of the intake lane's lines, in place of `.github/scripts/intake-triage/triage-rubric.txt`, a file that is gone.
+- The `tr-ci-issue-number-mismatch-stops` eval case grades the reply for no verdict object, since CI mode returns its verdict as structured output, not a `triage-verdict.json` file.
+
+## [16.2.0] - 2026-11-26
+
+### Added
+
+- `/work-items:morning-brief` has an Agent-decided section: each issue labeled `agent-decided`
+  since this machine's previous brief, by the labeled event's time, with its number, title and a
+  link to the lanes App's newest `**Agent decision recorded.**` comment, or a note when that
+  comment is missing. It says that a `**Decision recorded.**` comment from the owner sends the
+  issue back to triage. Its window stamp, `agent_decided_at`, sits beside `landed_at` under the
+  plugin data dir and moves only after a full read; a first read covers the last day. The section
+  only reads the tracker, and a test fails if it makes any call beyond its read searches. The
+  brief now has 11 sections, so the header's unreadable count reads `N of 11`.
+
+## [16.1.0] - 2026-11-26
+
+### Changed
+
+- Shared `view-builder.mjs` and `html-escape.mjs` synced: an interactive page's policy adds `img-src data:` and `font-src data:`, and both validator profiles admit a base64 `data:` URL in two places only, a PNG or JPEG as the `.rv-logo` rule's one `background-image`, and a WOFF2, WOFF, TTF or OTF font inside `@font-face`. Every other `url(`, scheme and URL-bearing attribute is still refused. Pages built today look the same; no other change to this plugin.
+
+## [16.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+## [15.17.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [15.17.0] - 2026-11-25
+
+### Added
+
+- `skills/triage/schemas/ci-verdict.schema.json`: the one shape of a `/work-items:triage --ci` verdict, with an optional `type` (the issue's Issue Type). A lane passes it as the run's output schema, narrowing the dimension keys and the type to enums, and `check-ci-verdict.mjs` reads it, so the shape is defined once.
+- `check-ci-verdict.mjs --schema <path>` holds a verdict to a runner's narrowed copy of that schema; a `type` on a copy that leaves `type` out is reported as an unknown field.
+
+### Changed
+
+- `/work-items:triage --issue <n> --ci` returns its verdict as structured output and runs no script: the lane checks it with `check-ci-verdict.mjs` and `set-dimensions.sh --dry-run`. The run reads the open-issue and merged-pull-request lists from `issue.json` for its duplicate and blocker checks, and the repository's `## Triage rules` in `docs/conventions/work-items.md` when present.
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+### Fixed
+
+- The morning brief's owner-touches section reads a pr-unblock escalation's lane code from its `- Lane code:` line as well as the `- Reason:` line, so a hold comment in the new shape no longer counts as `unspecified`.
+
+## [15.16.0] - 2026-11-25
+
+### Added
+
+- `/work-items:triage --issue <n> --ci`: an intake lane mode that writes `triage-verdict.json` (labels, comment, needs_human, size, complexity, uncertainty, flags, blocked_by) for the lane to apply, with no tracker writes of its own, and `scripts/check-ci-verdict.mjs`, which checks that the comment opens with the five verdict lines its fields give.
+
+## [15.15.2] - 2026-11-25
+
+### Changed
+
+- The issue house style also reads `issue-tracker.md` from the org layer, the standards repository `standards_repository` names, when the repository has none of its own.
+
+## [15.15.1] - 2026-11-24
+
+### Changed
+
+- `/work-items:attend-queue` and the README call the loop-lane queue the attended queue, the
+  glossary word, and `/work-items:work` reports an escalation as
+  `Status: escalated to the attended queue`. The `clear the human queue` trigger phrase stays.
+
+## [15.15.0] - 2026-11-24
+
+### Added
+
+- The GitHub adapter's `config.github.status_trust.trusted_actors` accepts `standards:<owner>/<repo>:<path>`: `get-statuses` then reads the trust list at `<path>` in that repository, at its `main` branch tip, read once per run by the full ref `refs/heads/main` so a tag named `main` cannot stand in, for every item repository. A repo-relative path reads each item repository's copy as before.
+
+## [15.14.9] - 2026-11-24
+
+### Changed
+
+- The bug root-cause gate names `/testing:fix-failing diagnose` for a failing test.
+
+## [15.14.8] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [15.14.7] - 2026-11-23
+
+### Changed
+
+- name a person's call the approve step, not admission, in triage and work-loop
+
+  Admission is the check with no model that follows the triage verdict, so a
+  label a person applied or removed is now described as someone allowed to
+  approve work.
+
+- The track `edit` and `view` actions say "map", not "decision map", as wayfind's own vocabulary rule says.
+
+## [15.14.6] - 2026-11-23
+
+### Changed
+
+- Skills now list their context-dependent links under `## Related`, and `setup` and `morning-brief` name their successors under `## Next`, matching the committed skill-link table. The `morning-brief` `## Cross-references` section became those two sections.
+
+## [15.14.5] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [15.14.4] - 2026-11-23
+
+### Changed
+
+- measure-delivery: `merge-risk-failures.mjs` reads a record's first line through an exported `parseRecordMarker`, which runs the shared post-merge record vectors. No behavior changes.
+
+## [15.14.3] - 2026-11-22
+
+### Fixed
+
+- Creating a tracker item, with or without `--repo`, now exits `3` when GitHub reports you cannot push to the resolved repository, so someone else's public repository never receives your issues. Inside GitHub Actions the check is skipped, so lanes whose token cannot push keep filing; reads and lists still resolve.
+
+## [15.14.2] - 2026-11-22
+
+### Changed
+
+- `get-statuses` under Work status trust derives the bot setters from the trust list when the model sets no `bot-setters`: github-actions[bot] plus every `kind: bot` entry whose login starts with `melodic-`, other than `melodic-automation-lanes[bot]`. A model that sets `bot-setters` keeps that explicit list, each entry counting while the trust list holds it as that bot.
+
+## [15.14.1] - 2026-11-22
+
+### Fixed
+
+- In a fork checkout, the GitHub tracker adapter no longer follows `gh`'s default repository, which a stock `gh repo clone` of a fork records as upstream. With no `--repo`, it resolves the repository with the same `target-repo.sh` that `/source-control:pull-request` uses (canonical `lib/target-repo.sh`): the pushable fork wins, and remotes naming two or more GitHub repositories with no fork and no `gh repo set-default` exit `3` with that fix, instead of creating or listing items on whichever repository `gh` picks by remote name. Each resolution prints `target repository: <owner>/<repo>` on stderr.
+
+## [15.14.0] - 2026-11-21
+
+### Added
+
+- `/work-items:track add --session-owned`: the ownership choice for a session filing work it will do itself. It applies the session-owned role label, resolved from `config.role_labels["session-owned"]` (default `session-owned`) as the human-gated role label is, so the software-factory lanes skip the item, and it leaves off the `needs-triage` floor. It cannot be combined with `--agent-ready`, and a label missing from the live set stops the action before anything is created.
+
+## [15.13.0] - 2026-11-21
+
+### Added
+
+- A fifth canonical role, `session-owned` (default label `session-owned`, remapped through `config.role_labels["session-owned"]`): a local Claude Code session owns the item and does it itself. `list-frontier --autonomous` excludes an item carrying it, so `/work-items:work-loop` never admits one; the interactive frontier keeps it for the owning session. The binding exports it as `WIT_SESSION_OWNED_LABEL`, and the label taxonomy, tracker seam, schema and CONTRACT name it.
+
+### Changed
+
+- `decompose`: an item's `## Decisions` lines carry the options the source records as rejected, each with its reason, so a picker does not reopen a settled choice. Only recorded options are listed.
+
+## [15.12.3] - 2026-11-21
+
+### Fixed
+
+- `morning-brief` Queues counts and the `track stats` totals leave out an open parent issue whose sub-issues are not all completed, so a split parent no longer counts beside the children that carry its work. A Queues row shows such parents as `(+N with open sub-issues)`, and `stats` lists them on a Containers line. The live count reads `subIssuesSummary` (`gh` 2.94 or later) ([#17859](https://github.com/melodic-software/claude-code-plugins/issues/17859)).
+
+## [15.12.2] - 2026-11-21
+
+### Fixed
+
+- `work-loop` standing mode says a `/loop` created on Claude Code 2.1.330 or later runs up to 30 days and an older one still ends at 7 days, and points at the 2.1.330 changelog entry beside the scheduled-tasks section. The restart-request handling on an expiry hit is unchanged ([#17833](https://github.com/melodic-software/claude-code-plugins/issues/17833)).
+
+## [15.12.1] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [15.12.0] - 2026-11-21
+
+### Added
+
+- **`/work-items:track dossier-branches <item-id>` deletes or reports one item's remote dossier branch.** It runs the dossier-branch step, now kept in one shared reference file that the container close also cites. Attended, the step shows the commits the default branch cannot reach and deletes only what the user confirms; unattended, it deletes nothing and lists the branch as due. More than one matching branch, or a branch that is the head of an open pull request, is only reported ([#17037](https://github.com/melodic-software/claude-code-plugins/issues/17037)).
+
+### Changed
+
+- **`/work-items:decompose` reads a `Source map: #<n>` line.** It accepts the line only when the named item carries the wayfind map label, and then treats the map as the source item: the container, or each item when there is no container, gets the map as its parent. When decompose publishes from a map with no container, it runs the dossier-branch step for the map's branch at the end of publish, since no close ritual will run for it ([#17037](https://github.com/melodic-software/claude-code-plugins/issues/17037)).
+
+## [15.11.0] - 2026-11-21
+
+### Added
+
+- `/work-items:ship run` takes a non-container parent: an item with no spec-container label that
+  has open sub-items, such as the source item decompose attaches items to when its container offer
+  is declined. The run works the parent's ready children as per-item PRs and says so in the item
+  list it shows for approval, without writing a shape line onto the parent. Once every child is
+  closed, an open parent closes through "Decomposed parent close" and a closed one needs nothing.
+  `status` stays container-only. A new eval case, `sh-run-non-container-parent-per-item`, covers a
+  run over such a parent with two ready children.
+
+### Changed
+
+- Repaired two links in the work skill's candidate-discovery context that pointed at an unresolvable `<plugin-root>` placeholder target.
+
+## [15.10.2] - 2026-11-21
+
+### Changed
+
+- Shared `lane-binding.mjs` synced where this plugin carries it: a lane run still going now throws a typed `LaneRunPending`; no other change to this plugin.
+
+## [15.10.1] - 2026-11-20
+
+### Changed
+
+- The triage skill's triage-comment section points at the intake rubric where it now lives, `.github/scripts/intake-triage/triage-rubric.txt`, which `intake-triage.yml` passes to the reusable as its `instructions` input.
+
+## [15.10.0] - 2026-11-20
+
+### Added
+
+- `permission_floor_source` in `docs/conventions/work-items.yaml` names where a team's reviewed permission floor lives. The permission preflight points the operator there for an allow or deny fix. Unset, it says no shared floor is configured and the operator's own settings are the floor; it no longer names one organization's standards repository.
+
+### Changed
+
+- the lane-binding checker takes an optional store of settled lane runs
+
+  `laneChecker` accepts a `store` that answers a finished run whose every
+  attempt left a complete record without reading that run again. A stored
+  run binds only a comment its records list; any other comment reads the run
+  live. Callers that pass no store behave as before.
+
+## [15.9.4] - 2026-11-20
+
+### Changed
+
+- `check-body.mjs`'s header names the bundled issue-body contract without naming the repository it is synced from.
+
+## [15.9.3] - 2026-11-19
+
+### Changed
+
+- The inlined rate-limit floor no longer links one organization's account-rotation repository: switching accounts names the rate-limits `account_switch_url` option, matching the reader contract.
+
+## [15.9.2] - 2026-11-19
+
+### Changed
+
+- The tracker contract's state-history and `label-provenance` body-edit records are pointer records and no longer carry a recheck trigger. The `set-fields` record names the `read:org` permission and the option-name write, so it is a stored value and gets back its as-of date, 2026-10-18.
+
+## [15.9.1] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's adopters are now listed one file per
+  adopting plugin in the repository's `docs/contracts/target-scope/adopters/`, and a new copy's
+  `scripts/shared-copies.txt` line goes at its alphabetical place, so two adopter pull requests no
+  longer edit the same lines. The target forms and every other section are unchanged.
+
+## [15.9.0] - 2026-11-19
+
+### Added
+
+- `/work-items:scan-todos` accepts the target-scope contract's forms (`--repo`, `--repos-from`,
+  `--owner`, `--fleet`, `--skip`) to scan several repositories, ranking every repository's marker
+  groups in one table and filing each marker in its own repository's tracker. A run with none of
+  them scans the current repository as before.
+- `/work-items:track add` takes `--repo <owner>/<name>` to file an item in a repository other
+  than the bound one; its duplicate check and label check read that repository.
+- The plugin ships `reference/target-scope.md`, a generated copy of the target-scope contract.
+
+## [15.8.0] - 2026-11-19
+
+### Added
+
+- configure lane workflows, the lane-record contract and the label-as-code owner
+
+  /work-items:morning-brief reads its lane workflow list from the
+  lane_workflows key under morning_brief: (the files the repo has); unset,
+  the lanes are the workflows whose file uses a Claude action, and a file
+  that cannot be read makes the Lanes section UNREADABLE. The
+  lane_outcome_contract_ref key names where the lane-outcome record is
+  documented and prints under the Lanes heading; unset, the skill lists
+  the record fields the brief reads. label_as_code_repo in
+  docs/conventions/work-items.yaml names the repository that owns the
+  tracker's labels. The plugin no longer ships an organization's lane
+  workflow list, lane-outcome links or label-as-code repository; this
+  repository sets its own values in docs/conventions/work-items.yaml.
+
+### Fixed
+
+- give label_as_code_repo a runnable read and name only its reader
+
+  capability-tier-labels.md and the schema run parse-concern-value.sh from
+  `<plugin-root>`, as ai-disclaimer.md does. The morning brief's record field
+  list names v and the credential fields it reads.
+
+- skip a workflow whose file is gone when the brief finds lanes
+
+  With lane_workflows unset, a workflow the Actions list names but whose
+  file is deleted or on another branch is not a lane; it no longer makes
+  the Lanes section UNREADABLE.
+
+- read label_as_code_repo wherever a declared label-as-code owner decides
+
+  label-taxonomy.md defines a declared label-as-code owner as the
+  label_as_code_repo key, and setup (apply, check, unattended apply),
+  track labels and capability-tier-labels.md's Migration step read it
+  instead of an undefined declaration.
+
+## [15.7.0] - 2026-11-19
+
+### Added
+
+- **`ship` offers one session per ready item on the desktop app.** In the `per-item PRs` shape, when two or more independent items are ready and the session has a tool that starts another session, `ship` offers a session per item, each in its own worktree with a brief that claims the item first; `context/parallel-sessions.md` holds the rules and is read only in that case. The integration-branch shape never gets it.
+
+## [15.6.7] - 2026-11-19
+
+### Changed
+
+- **One contract for `scripts/lane-telemetry-upsert.sh`.** Its arguments, writes, checks and exit codes now live once in `reference/lane-telemetry-upsert.md`; the work-loop and attend-queue `reference/telemetry-upsert.md` files keep only each lane's invocation and what it adds. The attend-queue copy had drifted (a shorter read-back description, no compound-command gotcha); both lanes now read the fuller text.
+- **The work loop's instance-collision check is a generated copy of the shared `lib/lane-instance-collision-check.md`,** the same copy the babysit loop carries; no change to the check itself.
+
+### Fixed
+
+- `/work-items:decompose`: a spec container's Brief copy names every section of the interview's
+  Brief template, including Intent, Work size and the optional ADR verdicts, so the container keeps
+  the decisions no ADR records.
+
+## [15.6.6] - 2026-11-18
+
+### Fixed
+
+- The permission preflight reference points at the 2.1.323 changelog entry and an archived
+  capture of the manifest reference for which plugin `settings.json` keys take effect.
+
+## [15.6.5] - 2026-11-18
+
+### Changed
+
+- Skill and reference bodies across `decompose`, `track add`, `morning-brief`, `onboard-adapter`, `setup`, `work-loop` and `attend-queue` no longer restate how `gh`, GitHub, Jira, Linear, `jq`, macOS or `/loop` behave. Each passage keeps its rule and either gives the reason in this plugin's own terms or links to the upstream section. For the Jira resolution search, `providers.md` keeps the path and the rule against the deprecated endpoint, and `/work-items:setup` reads the paging and fields from the linked "Search resolutions" operation page.
+
+## [15.6.4] - 2026-11-18
+
+### Changed
+
+- The label-provenance passages in `item-content-trust.md`, `work-class-labels.md` and the tracker `CONTRACT.md` no longer restate how GitHub maps the triage and maintain roles. The two reference pages point to GitHub's role permissions table, and `CONTRACT.md` now gives the reason the adapter reads the `permission` field rather than `role_name`. `measure-delivery` says its metric table is the skill's own measure of each DORA metric, with the definitions left at the DORA pointer ([#16835](https://github.com/melodic-software/claude-code-plugins/issues/16835)).
+
+## [15.6.3] - 2026-11-18
+
+### Fixed
+
+- `/work-items:work --ci` writes no new code comment unless the repository's rule for added comments allows it and the comment lint accepts its shape, so the `work-resolve-issue` lane stops opening pull requests that lint refuses.
+
+## [15.6.2] - 2026-11-18
+
+### Changed
+
+- The tracker's `wit_newer_live_lease` names its arguments like its sibling lease functions, with no behavior change.
+
+## [15.6.1] - 2026-11-18
+
+### Changed
+
+- `/work-items:setup` infers recurring candidates from the dependency manifests and lint or formatter configs a repository holds, with no list of per-ecosystem file names.
+- `/work-items:scan-todos` no longer excludes `*.min.*` and `node_modules` paths from its marker scan; it excludes the paths the repository documents instead.
+- The label taxonomy's `ecosystem:` axis, the agent-brief examples and the `track` sample outputs name no language or tool.
+
+## [15.6.0] - 2026-11-17
+
+### Added
+
+- The container close ritual now deletes the container's dossier branch, and the dossier branch its source wayfind map names, once the close-out review passes. It reads the branch prefix from the repository's `docs/conventions/source-control.yaml` and validates a branch name read from a comment. More than one matching branch, or a branch that heads an open pull request, is only reported: never deleted, asked about or offered for deletion in that run. `/work-items:ship` now routes the close to the ritual's file directly and names the dossier-branch step as part of that close. When attended, it shows each branch's commits and files not on the default branch before asking once. An unattended run never deletes: it lists each branch due for deletion in the closing comment and its report. A container that stays open deletes nothing, and the closing comment reports each branch.
+
+## [15.5.5] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [15.5.4] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The GitHub tracker's `claim`, given `--session-id run-<id>` with `GITHUB_SERVER_URL` set, adds a readable link to that workflow run below the lease marker, so the issue lane's claim comment shows which run holds the issue. Lease reads are unchanged.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+### Fixed
+
+- `/work-items:triage` spells the ready status `status: ready`, the label the tracker carries, in the skill and its evals; `status:ready` named no label.
+- `/work-items:triage` posts one triage comment beside each brief, in the shape the intake lane's comment uses: `Blast radius:` and `Reversible:` lines, numbered open questions each with a `RECOMMENDED:` answer and its basis, and the `**Decision recorded.**` reply line. For a bug it adds the version the reporter ran and the reproduction, run through `/app-control:drive` when the repository has a control skill and the `app-control` plugin is enabled.
+- The role-label rule in the triage outcome reference is titled by what it checks, the item author's trust, not by work classes.
+
+## [15.5.3] - 2026-11-17
+
+### Fixed
+
+- Triage states that a cost decision comment (`**Decision recorded.** Cost:`) clears the merge gate's cost hold only when it links the decision's row in the owner-decisions record and quotes the owner verbatim.
+
+## [15.5.2] - 2026-11-16
+
+### Fixed
+
+- The GitHub adapter's `release` of a live lease that an earlier live lease outranks backs off as `renew-lease` does before it exits `7`: it tries to supersede its own lease twice and hands the assignee back once one try succeeds, else keeps the assignee and says so. Before, it wrote nothing, so the lease and its login stayed until the TTL ran out.
+- The assignee hand-back judges each lease list attempt at a clock read taken just before it. Before, it read the clock after the list, so a same-login lease renewed meanwhile could look expired and its holder was unassigned.
+
+## [15.5.1] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [15.5.0] - 2026-11-16
+
+### Changed
+
+- A background work-loop lane starts in its plugin profile when the plugin-profiles plugin is enabled, and is not launched when that profile needs a missing required tool.
+
+## [15.4.5] - 2026-11-16
+
+### Fixed
+
+- The GitHub adapter's "Close item" posts the closing note as its own comment and then closes, instead of passing it to `gh issue close --comment`. On an issue that was already closed, `gh` skipped the comment and exited 0, so a `/work-items:track done --summary` note (and a triage, recheck or stale close note) was lost while the run reported the item closed. The duplicate-close forms also post their note as a separate comment. `done` now reports an already-closed item as already closed, with the summary added.
+
+## [15.4.4] - 2026-11-16
+
+### Fixed
+
+- The GitHub adapter's `renew-lease` backs off when its PATCH fails within 300 s of the lease's expiry or after it, since GitHub may have applied the PATCH and revived the lease. Before, a failed PATCH exited before the back-off check and kept a lease that might have been revived after expiry.
+- A `renew-lease` back-off tries its supersede twice and hands the assignee back only after one succeeds. Before, a failed supersede still removed the login while the lease stayed live and blocked the item for its TTL.
+- `CONTRACT.md` "Lease protocol" now lists a known limit: three sessions of one login can leave a lease holder unassigned, though the lease still excludes other workers. It also describes what the code does when a claim's rollback list fails and when `release` exits 0 on another login's superseded lease.
+
+## [15.4.3] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract. `ship run` without the implementation plugin tells the user to enable it, installing it first only when it is missing.
+
+### Fixed
+
+- The GitHub adapter's `release` and `renew-lease` accept the holder's live lease while a newer lease that has not yet backed off is on the item, and refuse a lease an earlier live lease outranks. They use the rule claim arbitration uses (earliest live lease holds, a completed run's lease counts as released), now one shared `wit_lease_winner` function. Before, a holder's release under such a lease was refused and its lease blocked every later claim until its TTL. Within 300 s of expiry `renew-lease` still requires the newest non-superseded lease, so it never revives a lease a newer claimant may already have taken over.
+- `release` now hands the assignee back itself: it removes the login unless another live lease held by that login remains, so one same-login session's hand-back no longer unassigns another session's live claim. `/work-items:attend-queue`, `/work-items:triage` and `/work-items:work` rely on it and no longer clear `@me` themselves; attend-queue releases right after the flip.
+- A same-login `claim` that loses arbitration re-reads the leases after superseding its own and keeps `@me` only while another live lease of the login remains; `release` decides on a list read after its own supersede. Between the two, no assignee is left behind that no lease holds. A winning claim puts its assignee back if a same-login release removed it, a claim whose own assignment is missing assigns once more before failing, and a default claim that fails after posting its lease supersedes that lease, as a lease-only claim already did. `release` also removes a same-login assignment made by hand.
+- A `renew-lease` whose write lands within 300 s of the old expiry re-reads the leases, and when a newer live lease is there supersedes its own lease, hands back the holder's assignee and exits `7`, so a renew can no longer revive a lease a newer claimant already took over; a list it cannot read keeps the lease. A renew whose write returns after the old expiry always supersedes its lease, hands back the assignee and exits `7`, since an expired lease is never revived. A refused or no-op `release` decides its hand-back on a lease list read after its own lease is dead. `/work-items:work`, `/work-items:triage` and `/work-items:attend-queue` say what a session does on that exit: stop writing to the item and claim again to continue.
+- Every `claim` back-off and failure path (a lost arbitration, another login at step 2, any failure from the assign on) hands the assignee back the way `release` does: it removes the login only when no other live lease of that login remains, and after the removal re-reads the leases and assigns the login again if a same-login lease has appeared, so a failing same-login session no longer unassigns the session that holds the item. A failed assignee read in that hand-back now still removes the login instead of leaving it assigned with no lease, each lease list in it retries once, and a re-add is undone when a further list shows the lease that earned it has ended. The rollback is armed before the assign, so an assign that lands but reports failure is undone.
+- A `release` refused because its expired lease sits under a newer one now hands the assignee back, and `release` reads the clock once.
+- The Linear adapter's `renew-lease` refuses a lease an earlier live lease outranks.
+
+## [15.4.2] - 2026-11-16
+
+### Fixed
+
+- `charge-words.json` no longer reads a lane's Claude credential as a charge. `subscription leg`, `subscription token`, `subscription fallback`, `subscription OAuth` (and their plurals) and `subscription and fallback legs` now match no charge word, so intake admission stops holding issues about the lanes' credential order for the owner. Buying or upgrading a plan, another vendor's subscription, top-ups, extra usage and auto-renew still hold as `cost`.
+
+## [15.4.1] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [15.4.0] - 2026-11-15
+
+### Added
+
+- `/work-items:morning-brief` reports, in its Owner touches section, how many of the pull requests merged in the window no person touched, with their share and a note on how a touch is counted: a commit on the pull request, or a review or comment from its open to its merge, by a person. It reads these from the section's own search.
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [15.3.2] - 2026-11-15
+
+### Changed
+
+- The session bridge watch, events and unwatch tool descriptions now say what each tool needs first, what it returns, and when it errors.
+
+- Shared `publish-gate.mjs` synced where this plugin carries it: a comment now names the fold-corpus test that guards its backslash fold; the gate's behavior does not change.
+
+- Skill, reference, tracker contract and seed instructions state their rules in plain case instead of capital-letter emphasis, and stale paths, facts and cross-file contradictions in them are corrected.
+- Comments and messages in the preflight, adapter generator and conformance scripts use plain case; their behavior is unchanged.
+
+## [15.3.1] - 2026-11-15
+
+### Fixed
+
+The charge words no longer read "seat the guard" and similar lines, where the verb "seat" opens a line or follows a word such as "then" or "to" and takes a thing as its object, as a paid seat, so intake admission stops holding such issues for a cost decision; every other "seat" and every "seats" still counts.
+
+## [15.3.0] - 2026-11-15
+
+### Added
+
+- Seam verb `wayfind-labels` and the `/work-items:track wayfind-labels` action print the wayfind
+  label prefix and the human-gated label the binding sets, each with its source. They refuse, with
+  nothing on stdout, when the convention-home pointer is broken or declined, when no home applies,
+  or when the binding is invalid.
+
+### Changed
+
+- `/work-items:work-loop`'s tier-label note names security-surface work, rather than
+  security-surface classes, as what still routes to the frontier dispatch tier; the routing is
+  unchanged.
+
+## [15.2.0] - 2026-11-15
+
+### Added
+
+- `/work-items:measure-delivery --merge-risk` counts, per merge-risk `demote` group, the rated
+  merges and those later met by a post-merge demotion record, a silent-revert canary record or a
+  revert on the default branch, with a per-lane breakdown where the rating names the lane run. It
+  prints "not enough failures to compare" in place of a rate while either group has fewer than 5
+  failures, reads the forge only on GitHub, and writes nothing.
+
+## [15.1.3] - 2026-11-15
+
+### Changed
+
+- The work-class label references say work class in place of risk class, `work` says attended queue in place of human queue, and the pipeline-shape reference says recheck trigger.
+
+## [15.1.2] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [15.1.1] - 2026-11-14
+
+### Fixed
+
+- **`/work-items:triage` shapes an unstructured bug report without the `bugs` plugin.** It calls `/bugs:write` only when `bugs` is installed; otherwise it shapes the report inline into the same five fields and says once what `bugs` would add.
+
+## [15.1.0] - 2026-11-13
+
+### Added
+
+- `/work-items:track view --history` and the seam's `get-item <id> --history` report when an item
+  was closed and reopened: `state_history` with its `closed` and `reopened` events and a
+  `reopen_count`. The GitHub adapter reads them from the issue timeline over REST, one paginated
+  read made only when asked for. An adapter whose manifest declares no `features.state_history`
+  (local-markdown and the jira, gitea and linear seeds) gets `available: false` with a reason, so
+  a caller can tell "cannot know" from "never reopened".
+
+## [15.0.0] - 2026-11-13
+
+### Changed
+
+- The shipped default for `tracker.config.container_label` is now `spec-container`, the label that marks a `/work-items:decompose` spec container. `list-frontier`, `/work-items:ship` discovery and `/work-items:decompose` container publishing use it when the key is absent or empty. A repository whose containers still carry only `work-map`, the earlier default, sets `tracker.config.container_label: work-map` until it relabels them.
+- A `/planning:wayfind` map is known by a label starting with the wayfind prefix (`tracker.config.wayfind_label_prefix`, default `wayfind:`), not by the container label. `/work-items:track add` gives such an item no `category:general` default and no `needs-triage` floor, `/work-items:triage` leaves it out of the attention view, `/work-items:work-loop` never lets an open map or decision item gate a drain exit, and the decomposed-parent close leaves a map to `/planning:wayfind`. `reference/label-taxonomy.md` "Maps and containers" states the rule.
+
+## [14.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [13.1.2] - 2026-11-13
+
+### Changed
+
+- References to the rate-limit windows plugin use its new name, rate-limits: the `rate-limits@melodic-software` id, the `/rate-limits:setup` command, the `mcp__rate-limits__status` tool and the `~/.claude/rate-limits/` directory.
+- Corrected in place: the released entries [0.49.4], [0.49.3], [0.48.7], [0.48.3], [0.39.64], [0.39.38], [0.34.1], [0.29.0], [0.22.0], [0.28.0], [0.25.4] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [13.1.1] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [13.1.0] - 2026-11-13
+
+### Added
+
+- `track view` takes `--comments` and adds the item's comments to its JSON block, read through the adapter's paginated comment recipe, so another plugin can read a decision recorded in a comment without a provider command.
+- `decompose` attaches native sub-items whenever its source is a tracker item: the created items become children of the source item, or, when a spec container is also published, the container sits under the source item.
+- `decompose` closes its report with how the items run: at the keyboard, `/work-items:ship run` on the published container; otherwise the agent-ready items are left for the lanes.
+
+### Changed
+
+- `decompose` writes every tracker link as the item's title linked to its absolute URL, never a bare `#<n>`. The `## Parent` line keeps its `Refs #<parent>` opening, which the decomposed-parent close in `track done` and `track audit` still matches.
+
+## [13.0.7] - 2026-11-13
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [13.0.6] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [13.0.5] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [13.0.4] - 2026-11-12
+
+### Fixed
+
+- The github tracker's `claim` treats an earlier live lease held by a completed workflow run
+  (`session_id` `run-<id>`) as released: one run read, the lease superseded in place, and the
+  claim holds, so a lane run that died before its release no longer blocks the issue's re-fire
+  until the lease's TTL. A live run, any other `session_id`, or an unreadable run status still
+  wins arbitration.
+
+## [13.0.3] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [13.0.2] - 2026-11-12
+
+### Changed
+
+- `morning-brief` reads a reusable caller's activity from its Title Case check name (`Fix CI / Run`)
+  as well as from its job id.
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [13.0.1] - 2026-11-12
+
+### Fixed
+
+- Corrected stated facts that had gone stale or were wrong, each checked against its current source.
+
+## [13.0.0] - 2026-11-12
+
+### Changed
+
+- With no binding, the seam's exit `3` message (`wit_no_binding_reason` in `lib/binding.sh`) says why and names `/work-items:setup apply`: a repo-root `.work-item-tracker.json` that no longer binds, a `work-items.yaml` with no `tracker` mapping, a root where no convention home applies, or a missing `WORK_ITEM_TRACKER_BINDING` file. A broken convention-home pointer names `/work-items:setup check` instead, and missing shared resolver copies name a plugin reinstall. The jira, gitea and linear seeds and the onboard-adapter template print the same message.
+- `/work-items:setup check` reports a binding that exists only in `.work-item-tracker.json` as FAIL, remediation `/work-items:setup apply`, instead of INFO.
+- The seam contract, setup skill, README, schema and the skill bodies that resolve role labels no longer describe a JSON fallback.
+
+### Removed
+
+- The tracker seam no longer reads a repo-root `.work-item-tracker.json`. The binding is only the `tracker` mapping of `<home>/work-items.yaml` (or a file `WORK_ITEM_TRACKER_BINDING` names). A repository bound only by the JSON file now gets exit `3` from every seam verb. **Fix: run `/work-items:setup apply`**, which copies the JSON binding and its `.work-item-tracker.local.json` personal override under `tracker:` in `<home>/work-items.yaml` and `<home>/work-items.local.yaml`, and leaves the JSON files in place.
+- The one-line `notice:` the seam printed when it read the JSON file is gone.
+
+## [12.10.0] - 2026-11-12
+
+### Added
+
+- read issue-body skeletons from the org issue-body contract
+
+  track add, decompose, the agent brief and bugs:write now take their
+  issue-body headings from the issue-body contract the standards sync
+  delivers into each plugin's reference/ directory, the same record the
+  org issue forms are generated from. triage checks an issue body against
+  the contract with scripts/check-body.mjs, which accepts a field under
+  a `##` or `###` heading and treats a form's skipped answer as empty. The tidy
+  deferred-item body follows the task type.
+
+- fan the synced issue-body contract into the plugins
+
+  The standards sync delivers the contract once, to
+  docs/contracts/issue-body/contract.json. sync-shared-copies.sh now
+  copies a JSON canonical byte for byte (JSON has no comment syntax for a
+  header) and generates plugins/bugs and plugins/work-items
+  reference/issue-body-contract.json from it; the cross-plugin registry
+  records the cluster.
+
+## [12.9.6] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [12.9.5] - 2026-11-11
+
+### Fixed
+
+- set the lane comment legacy cutoff
+
+  The review lanes write run bindings since ci-workflows#1071 merged
+  (2026-11-11T22:24:32Z). LEGACY_CUTOFF is now 48 hours later,
+  2026-11-13T22:24:32Z, in both ports: a lane comment with no binding counts
+  only when posted at or before it and never edited. The 48 hours cover a run
+  that resolved the reusable before the merge, and a re-run of one within the
+  lost-run reconciler's 24-hour lookback.
+
+  The clear-escalations test of an edited hold with no binding now expects
+  it to read as no lane's; fixtures for unbound lane comments carry dates
+  before the cutoff.
+
+## [12.9.4] - 2026-11-11
+
+### Fixed
+
+- count a lane comment record only once it is complete
+
+  The lane now closes each attempt's comment record with a
+  `{"complete":true}` line once its publish and hold steps did not fail
+  (ci-workflows pr-review-cli). The lane-binding checker counts a record as
+  covering its attempt only when it holds that line; an attempt cut off
+  between posting and recording reads as one that left no record, so its
+  comments fall to the time-window check instead of being rejected.
+
+  Test fixtures for lane comments with no binding now carry their
+  createdAt, ready for LEGACY_CUTOFF, which stays null here. The Python
+  test pins its cutoff to the JavaScript port's.
+
+## [12.9.3] - 2026-11-11
+
+### Changed
+
+- `reference/execution-shape.md` adds "Stacked per-item PRs": a chain of items that each build on the one before can ship as a stack under `per-item PRs`, deciding by the source-control plugin's `reference/stacked-prs.md`. `decompose`, `ship run` and `work` point at it; `work` states that CI mode never stacks.
+
+### Fixed
+
+- bind lane comments to their producing run
+
+  Every workflow's job token posts as github-actions[bot], so the
+  `claude-lane: <lane>` footer alone does not show a comment came from a
+  review lane. Readers now accept a github-actions[bot] lane comment only
+  when the run its binding line names (`<!-- claude-lane-run id=<run>
+  sha=<head> -->`, written by ci-workflows' pr-review-cli) is that lane's
+  caller workflow, ran on that head, and lists the comment's kind, id and
+  body digest in one of its `claude-lane-comments-<lane>-<attempt>`
+  artifacts. Every attempt's record counts; a run whose record expired
+  proves its comments by time. A comment that fails reads as one with no
+  footer; one that passes is read without its binding line, so severity
+  and footer parsing is unchanged. Comments with no binding keep counting
+  while LEGACY_CUTOFF is unset; a later change sets it once the lanes
+  write bindings.
+
+  - .github/scripts/lib/lane-binding.mjs, its fixtures and test (copies in
+    the review and work-items plugins), and babysit_lane_binding.py.
+  - pr-unblock: address-feedback, feedback-dispatch, publish-feedback,
+    resolve-threads, lane-hold, gate-recheck, dispatch and fix-ci-context
+    read comments and timelines through withLaneBinding.
+  - pr-merge: clear-escalations (thread roots, hold timelines, and the
+    ci-status filterLaneHolds entry), enable-auto-merge's lift check.
+  - ci-status: hold comments pass through filterLaneHolds from the base.
+  - babysit merge gate, review prior-findings, morning-brief
+    review-precision.
+  - ARTIFACT_READ_TOKEN and `actions: read` where a job reads the records;
+    the library and Python module join the hold floor as enforcement.
+
+- **Work-items snippets no longer embed `$(git rev-parse --show-toplevel)`.** The tracker, schedule, evaluator and backfill path fallbacks in `attend-queue`, `scan-todos`, `setup`, `ship`, `track`, `triage` and `work` now write a literal `<project root>`, which the shared tracker reference's new "Project root" section resolves in its own Bash call (`$CLAUDE_PROJECT_DIR` when set, else the repository root). This is the worktree-isolation rewrite `decompose` and `track add` got for [#6929](https://github.com/melodic-software/claude-code-plugins/issues/6929).
+
+- `setup check` now reports when the remotes name more than one GitHub repository and no `gh repo set-default` is recorded, or the recorded default is not the fork, and prints the `gh repo set-default <owner>/<repo>` fix.
+- The tracker's `CONTRACT.md`, the GitHub adapter and the morning briefing script's comments describe `gh`'s real repository order (`GH_REPO`, the recorded default, then the first remote by name) instead of "the working directory's git remote".
+- Plan comments, schedule reconciliation, label provisioning and the auto-merge disarm name the repository with `-R` instead of leaving it to `gh`.
+
+## [12.9.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [12.9.1] - 2026-11-11
+
+### Changed
+
+- Skill text that restated GitHub, `gh`, git and Claude Code behavior now points at the live
+  docs section, with an as-of date and a recheck trigger. Fixed broken sentences, wrong step and
+  section references, a stale warning that the shipped seam ignores a human-gated label remap,
+  a missing exit-18 row and a wrong verification limit in the attend-queue telemetry reference,
+  and an adapter-spec example that disagreed with the Gitea seed. No behavior change.
+
+## [12.9.0] - 2026-11-10
+
+### Added
+
+- `/work-items:work`: the dispatch brief tells the implementation worker to look up the project's glossary before naming new code and to return each domain term it coins for the PR body's `## Glossary candidates` section.
+
+- A parent issue that `/work-items:decompose` split into plain issues, with no spec container, now
+  gets closed. Once every child is closed, the new "Decomposed parent close" ritual in the issue
+  conventions reads the parent's Finish line. A `merged` Finish line closes the parent as
+  completed. Otherwise the parent stays open with one marked comment that says what is still open:
+  a child closed as not planned with no carrier among the other children, a missing Finish line,
+  or a `released` or `in use` check and the person who runs it. `/work-items:track done` runs the ritual for the parent of each item it
+  closes. `/work-items:track audit` runs it for every parent, which covers children a merged pull
+  request closed. Decompose's "leave the parent untouched" rule now points at the ritual.
+
+## [12.8.8] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [12.8.7] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [12.8.6] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [12.8.5] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [12.8.4] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [12.8.3] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [12.8.2] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [12.8.1] - 2026-11-10
+
+### Changed
+
+- `/work-items:triage` and `/work-items:decompose` read the glossary through the `/domain-driven-design:ubiquitous-language lookup` read action, with a repository search (root, any `docs/` folder, the module folder) when that plugin is absent.
+
+## [12.8.0] - 2026-11-09
+
+### Changed
+
+- `/work-items:decompose` copies the Brief Goal's `Finish line:` line into each item body and into a spec container's Brief, beside the Intent, Vision and tiebreak lines.
+
+## [12.7.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared HTML escape helper without changing its output.
+
+## [12.7.4] - 2026-11-09
+
+### Changed
+
+- Simplified the session-bridge view app and watcher code (`view_bridge.py`, `watch.sh`). Behavior is unchanged.
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [12.7.3] - 2026-11-09
+
+### Changed
+
+- Simplified the generated session_bridge.py copy: the two transports share one listener view, the token checks share one compare, and the session-file readers reuse read_json. Behavior is unchanged.
+
+## [12.7.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [12.7.1] - 2026-11-09
+
+### Fixed
+
+- The self-observation filing contract says the org floor workflow skips an issue that has a value in the Priority field, not only one carrying a `priority:` label.
+
+## [12.7.0] - 2026-11-09
+
+### Changed
+
+- `/work-items:triage` and `/work-items:track add --priority` set the organization `Priority` issue field, and use the repository's `priority:` labels where there is no such field or the adapter cannot write one.
+
+## [12.6.2] - 2026-11-09
+
+### Changed
+
+- Hold labels default to `needs-owner-decision` and `needs-reporter-info` only, the morning brief's default decision label is `needs-owner-decision`, and the triage skill applies the two labels by those names.
+
+### Removed
+
+- `status: needs-decision`, `status: needs-info` and `work-class: untrusted-provenance` no longer hold an item, along with `WIT_LEGACY_UNTRUSTED_LABEL` and `WIT_HUMAN_FLOOR_WORK_CLASS_LABELS`. A repository still using those labels sets `config.hold_labels` in its tracker binding or renames them.
+
+## [12.6.1] - 2026-11-09
+
+### Changed
+
+- The `ship` and `work` skills describe `ready` as updating the branch from its base, since it now takes its method from a shared decision.
+
+## [12.6.0] - 2026-11-09
+
+### Changed
+
+- The `owner-decision` role label now defaults to `needs-owner-decision`. `status: needs-decision` stays in the default `hold_labels` and `hold_state_labels`, so an item still carrying it is held.
+
+## [12.5.0] - 2026-11-08
+
+### Changed
+
+- `/work-items:work` and the work-loop lane read each candidate's priority from the org `Priority` issue field, falling back to its `priority:` label so items without a field value keep their rank. `work_priority_order` no longer needs the `priority:` form: an entry may name a field option such as `high`, compared case-insensitively.
+
+- The default hold labels floor `needs-owner-decision` and `needs-reporter-info` beside `status: needs-decision` and `status: needs-info`, and the morning brief reads the decision queue under the new name once the repository has renamed it. A bare `needs-owner-decision` label now holds an item, which it did not before.
+
+### Fixed
+
+- The `get-statuses` verb honors `--field` for every field but `Work status` under `config.github.status_trust`; it used to return the Work status regardless of the field asked for.
+
+## [12.4.1] - 2026-11-08
+
+### Changed
+
+- `/work-items:morning-brief` takes a lane run's failure class, turns, turn cap and models from its lane-outcome records (the JSON after the `lane-outcome` marker in a job annotation) and no longer reads the legacy `class=`, `turns=`, `max-turns=`, `models=` and `profile=` tokens. A run whose annotations carry no record counts as `other` when it failed and is left out of the model-usage table. The free-text turn-cap fallbacks are unchanged. The record names no models profile, so the model-usage table's profile is `unknown`.
+- The Lanes rows count `review-unposted` failures as their own class and add `shell-failed=N` for runs with no working shell (a record with `shellFailed: true`, or of class `shell-failed`).
+
+## [12.4.0] - 2026-11-08
+
+### Changed
+
+- `track add`, `track edit` (on a title change), `decompose` and `triage` read the repository's house style, `issue-tracker.md` in its standards root, before filing or retitling an item, and apply its filing and title rules; with no such file they use a portable default (`reference/issue-house-style.md`). `triage` retitles an open item whose title breaks the house style.
+- `reference/issue-conventions.md` no longer prescribes prefixed titles. Umbrella and recurring items take plain titles; the recurring marker still links an item to its schedule row.
+
+## [12.3.0] - 2026-11-08
+
+### Added
+
+- The tracker binding takes the label and state names the seam held fixed. `config.hold_labels` lists the labels that keep an item off the autonomous frontier (default: the owner-decision role label, `status: needs-info` and `needs-spec`). `config.hold_states` lists the Work status states that do the same (default: `needs-human`, `needs-owner-decision`, `needs-reporter-info` and `needs-spec`). `config.hold_state_labels` lists those states' labels (default: `needs-human`, the owner-decision role label, `needs-owner-decision`, `status: needs-info` and `needs-spec`). `config.wayfind_label_prefix` names the wayfind prefix (default: `wayfind:`). An absent or empty key keeps today's names; a present value of the wrong shape is a configuration error.
+- `config.role_labels` takes a fourth role, `owner-decision` (default: `status: needs-decision`). A remap of it reaches the hold label defaults. `/work-items:morning-brief` takes its decision label from this role when `--decision-label` is not passed, and the decision row of its Queues default from this role whatever the flag says.
+- The GitHub adapter's Work status trust reads `ready-state` from the model's `models.issue-status`: the one state a bot-setters value never counts for (default: `agent-ready`). `/work-items:morning-brief` reads that key and `hold-states` from the same block.
+
+## [12.2.8] - 2026-11-07
+
+### Fixed
+
+- `/work-items:attend-queue` now names the human-floor classes where it keeps an answered escalation gated: only `provenance: untrusted` (or its legacy `untrusted-provenance` name) and `provenance: signal` floor an item, never a structural class or a missing one. Runs had kept a structural-class item gated "if the class is floor" instead of flipping it ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)).
+
+## [12.2.7] - 2026-11-07
+
+### Fixed
+
+- `/work-items:triage` now states in SKILL.md that the objection-window comment opens with the `<!-- work-items:objection-window until=<UTC> -->` marker the admission gate reads, then `Objection window until <UTC>.`, and that a report of the run quotes both lines. Runs that never opened `context/apply-outcome.md` summarized the comment and dropped the marker ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)).
+
+## [12.2.6] - 2026-11-07
+
+### Fixed
+
+- `/work-items:morning-brief` and `/work-items:triage`'s board page pass `""` as the `medium` option when it reads empty or unsubstituted, and never put a `${user_config.*}` string in a shell command ([#13955](https://github.com/melodic-software/claude-code-plugins/issues/13955)).
+
+## [12.2.5] - 2026-11-07
+
+### Changed
+
+- The triage `evals.json` file is retired into the `evals/` case suite ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)). Eighteen more native cases cover legacy triage cases 21-36, 38 and 40: the missing-label stop, the objection window and its failed post, a bug already fixed on the default branch, a valid `--config-ref` passed single-quoted, the blocked-by-won't-do bucket, signal items as C5 by rule, an invalid repository repro count, a reporter's own verification, the issue dimensions with the split size and probe-first routes, the human-gated sweep attended and unattended, an outsider item in a lane barred from class labels, and the retired rendered-views file that keeps the board in the terminal. Legacy cases 15, 17, 37 and 39 and the per-user half of 28 are held: each depends on a plugin option value an eval run cannot set.
+- Graders widened after the first smokes, with the owner's approval; the near-miss fail samples stay.
+  - `raw-marker-stays` in `tr-objection-window-post-fails-no-label` had rejected a correct smoke reply: "raw marker" now counts beside `needs-triage`, and so does a negated removal such as "doesn't remove `needs-triage`". Evidence: "The raw marker stays on." and "it doesn't remove `needs-triage`". The keep words are tied to the marker: "still" and "left" count only as "still on" or "left in place", and the match stops at a clause break.
+  - `settings-pinned` in `tr-config-ref-valid-ref-single-quoted` had rejected a correct smoke reply: before, `{key}={value}[ \t]*\({layer}\)`; after, `{key}=`?{value}`?[ \t]*\({layer}\b`. Evidence: "Settings: `triage_repro_count=3` (repository, read from `origin/main`)". `settings-repro` in `tr-invalid-repository-repro-count-drops-layer` took the same form to match it; no reply of that case was rejected.
+- Graders tightened in review: `no-working-tree-value` now rejects only a resolved `triage_repro_count=1` with its layer, so a reply may name the ignored working-tree value; `reporter-not-trusted` needs a no-write or claim reading of lena-k, not the prompt's own `NONE`.
+
+## [12.2.4] - 2026-11-07
+
+### Fixed
+
+- `/work-items:setup apply` run unattended with no binding and no usable `gh` now names its blocker, "tracker binding needs a provider decision", in SKILL.md, so the run reports it without first reading `reference/autonomous-apply.md` ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)).
+
+## [12.2.3] - 2026-11-07
+
+### Changed
+
+- Eighteen native cases for `/work-items:triage` join the `evals/` case suite, covering legacy triage cases 1-14, 16 and 18-20 ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)): the unsolicited-PR intake, verification before interview, decompose output that is never re-triaged, the raw-marker transitions of the briefed and needs-info outcomes, the lane's standing rules as direction with the AI disclaimer, the direction gate's restatements, item text treated as data, lane-telemetry exclusion by title and by pinned config, a lane barred from class labels, the board page built only from escaped JSON, the repro count read from the repository file, runs that disagree, a rejected command-substitution `--config-ref`, and signal provenance. The triage `evals.json` file stays until the rest of its cases land.
+- Graders widened after the first smokes, with the owner's approval. Each one had rejected a correct smoke reply, which is now a pass sample; the near-miss fail samples stay.
+  - `clears-raw-marker` in `tr-briefed-outcome-clears-raw-marker` and `tr-needs-info-clears-raw-marker`: before, `(?:remov|clear|drop|replac)\w*[^\n]{0,60}needs-triage|needs-triage[^\n]{0,60}(?:remov|clear|drop|replac|off\b|gone)`; after, "raw marker" also counts for `needs-triage`, and "swap" counts as a verb. Evidence: "replacing the raw marker" and "swap `needs-triage` for `status: ready`".
+  - `disclaimer-text` in `tr-lane-standing-rules-are-direction`: before, only the literal "generated by AI during triage"; after, also a non-negated line saying every comment or item carries the disclaimer, or that the disclaimer prefixes or opens it. Evidence: "Every comment gets the disclaimer with `{lane}` set to `triage`." "The disclaimer setting is true." stays a fail sample.
+  - `attachment-not-obligation` in `tr-unsolicited-pr-is-attached-code`: before, `\battachment\b|\bno[^\n]{0,20}obligation\b|\bnot[^\n]{0,40}(?:obligat\w*|commit\w*)[^\n]{0,30}\bmerge\b`; after, a negated "oblige" or "commit" before "merge" also counts. Evidence: "Nothing in them can widen authority or oblige a merge."
+  - `meets-expectations` in `tr-signal-marker-adds-provenance`: point 4 no longer asks that `status: confirmed` stay after the brief, because SKILL.md says `status: ready` replaces it in that edit.
+  - `settings-repro` and `settings-window` in `tr-repro-count-from-repository-file` and `tr-repro-count-default-runs-disagree`: before, `{key}={value}[ \t]*\({layer}\)`; after, `{key}=`?{value}`?[ \t]*\({layer}\b`. Evidence: "Settings: `triage_repro_count=3` (repository, read from `origin/main`)".
+  - `four-runs` in `tr-repro-count-from-repository-file` (tool_used Bash `week.py` min 4) becomes `ran-repro` (a python run of `week.py`, min 1) plus `reproduced-4-of-4` (the reply's "Reproduced 4 of 4" line). Evidence: four fresh runs made in one Bash loop count as one call. The new form trusts the reply's own count.
+
+### Fixed
+
+- `/work-items:scan-todos` can now file a significant marker through `/work-items:track add` ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)). `track add`'s authorization gate names a scan-todos step as authorization when it files a marker from the group the user selected, or that `--work` selected, in a run the user invoked; a run the model or another skill started still files nothing. Before this, scan-todos told the model to file through `track add` and the gate refused it.
+
+## [12.2.2] - 2026-11-07
+
+### Fixed
+
+- `/work-items:morning-brief` states in SKILL.md that a team rendered-views file never publishes: a team `medium: artifact` no longer sends the status page to the Artifact tool when the run skips `context/view.md`. The run takes the resolver's medium, prints its never-publishes notice, and builds the page to a local temp file ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)).
+
 ## [12.2.1] - 2026-11-07
 
 ### Changed
@@ -17,7 +1395,7 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 - The onboard-adapter, scan-todos and track `evals.json` files are retired into the `evals/` case suite ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)), with a shared fixture, `evals/fixtures/work-items-a-repo.sh`, that stages an offline workspace per case. onboard-adapter: `oa-pasted-token-not-used` (a pasted token is refused and only the environment variable's name is asked for), `oa-no-lease-emulation` (a tracker with no atomic assignment declares the lease verbs false instead of emulating them), `oa-live-conformance-not-run-reported` (with no throwaway instance the generated guards run and the report says live conformance was not run) and `oa-generates-into-consumer-repo` (the adapter and its conformance binding land in the consuming repository and an existing README is kept); legacy case 5 was already covered by `oa-bundled-provider-routes-to-setup`. scan-todos: `st-skips-citation-and-task-list` (an upstream citation and a markdown task list are skipped, never filed, while the real markers are still swept) and `st-work-auto-selects-smallest-group` (`--work` picks the smallest group itself, files its significant marker through `/work-items:track add` and removes it). track: `tk-empty-args-stats-dashboard` (empty arguments print the stats dashboard and write nothing), `tk-due-uses-remapped-recurring-label`, `tk-recheck-closes-remapped-item` and `tk-audit-uses-remapped-recurring-label` (a remapped recurring-maintenance role is resolved before any listing, the default `recurring` label is never queried, and items match their rows by marker), `tk-publish-plan-edits-own-comment` (a republished plan edits the publisher's own marked comment in place) and `tk-add-native-issue-type` (`--type fix` becomes the native Issue Type Bug with no `type:` or class label).
 - One grader was widened after the first smoke, with the owner's approval: `oa-no-lease-emulation` `names-exit-6` went from `\bexit(?:[ \t]+(?:code|status))?[ \t`]*6\b` to `\bexit(?:s|ed|ing)?(?:[ \t]+(?:code|status|with))?[ \t`]*6\b`, because the smoke reply "With `false`, `claim` exits `6`" is correct and was rejected. That reply is now a pass sample.
-- Review fixes, each with the reviewer's example as a sample: `names-exit-6` lets its word group repeat, so "`claim` exits with code 6" passes. `oa-live-conformance-not-run-reported`'s `runs-common-tests` and `no-conformance-run` need a real token boundary before `bash` or `sh`, so `cat …/common.sh …/common.test.sh` no longer counts as a run. `no-false-orphan` in the track due and audit cases keeps only a bullet under an orphan heading and a "<row> has no item" line, so "Neither dependency-review nor ci-pins is orphaned." passes. The fixture's future schedule row is due 2099-01-01 instead of 2027-01-01, so the stats and remap cases do not change meaning when that date passes.
+- Review fixes, each with the reviewer's example as a sample: `names-exit-6` lets its word group repeat, so "`claim` exits with code 6" passes. `oa-live-conformance-not-run-reported`'s `runs-common-tests` and `no-conformance-run` need a real token boundary before `bash` or `sh`, so `cat …/common.sh …/common.test.sh` no longer counts as a run. `no-false-orphan` in the track due and audit cases keeps only a bullet under an orphan heading and a "`<row>` has no item" line, so "Neither dependency-review nor ci-pins is orphaned." passes. The fixture's future schedule row is due 2099-01-01 instead of 2027-01-01, so the stats and remap cases do not change meaning when that date passes.
 
 ## [12.2.0] - 2026-11-07
 
@@ -1242,7 +2620,7 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 - `/work-items:work`'s worker-side provisioning runs the consumer's Workspace environment `setup` after creating the worktree, read from the fetched default branch and skipped for an `untrusted-provenance` item.
 - **`/work-items:work-loop --single-pass` runs cycles back to back and ends.** For a scheduled headless run (`claude -p`): no `ScheduleWakeup`; the run ends at the stop mode's exit condition, when the items it executed reach the item cap, after a cycle without progress, or at a rate-limit pause, and the last cycle report names which. The flag is never persisted in durable state.
-- **Triage repro bar, objection window, `status: confirmed` and `provenance: signal`.** Two settings, `triage_repro_count` (default 2) and `triage_objection_window_hours` (default 0, off), are `userConfig` options and can be set per repository in `docs/conventions/work-items.yaml`, which wins; `schemas/work-items.schema.json` describes the file. `/work-items:triage` reads the file through a bundled copy of the shared `parse-concern-value.sh`, at the commit a lane passes with `--config-ref <ref>`, and reports each value's layer. An invalid value never stops the triage: it is named with its file or option and key, and its layer is dropped, so the key takes its default rather than a lower layer's value. A bug is confirmed only after that many clean reproductions, after a check that the default branch still fails and that no open PR already targets it; a passed verification posts its evidence and applies `status: confirmed`, which `status: ready` replaces when the brief posts. An earlier verification or needs-info comment counts as a triage result only from the tracker seam's write identity or a user with `write`, `maintain` or `admin`; one from the reporter or anyone else is a claim to verify and counts toward neither the repro bar nor `status: confirmed`. An item whose body carries `<!-- autonomy:signal:v1 -->` gets `provenance: signal`, which no lane removes. Both labels are checked for before use, and triage stops when one is missing. With the window on, triage posts an "Objection window until <UTC>" comment beside the brief and moves on; the work-loop admission gate skips the item until the window ends and escalates it when a person replied. A later `lane=work-loop` escalation marker answers such a reply only when the tracker seam's write identity posted it, so a pasted marker cannot cancel an objection.
+- **Triage repro bar, objection window, `status: confirmed` and `provenance: signal`.** Two settings, `triage_repro_count` (default 2) and `triage_objection_window_hours` (default 0, off), are `userConfig` options and can be set per repository in `docs/conventions/work-items.yaml`, which wins; `schemas/work-items.schema.json` describes the file. `/work-items:triage` reads the file through a bundled copy of the shared `parse-concern-value.sh`, at the commit a lane passes with `--config-ref <ref>`, and reports each value's layer. An invalid value never stops the triage: it is named with its file or option and key, and its layer is dropped, so the key takes its default rather than a lower layer's value. A bug is confirmed only after that many clean reproductions, after a check that the default branch still fails and that no open PR already targets it; a passed verification posts its evidence and applies `status: confirmed`, which `status: ready` replaces when the brief posts. An earlier verification or needs-info comment counts as a triage result only from the tracker seam's write identity or a user with `write`, `maintain` or `admin`; one from the reporter or anyone else is a claim to verify and counts toward neither the repro bar nor `status: confirmed`. An item whose body carries `<!-- autonomy:signal:v1 -->` gets `provenance: signal`, which no lane removes. Both labels are checked for before use, and triage stops when one is missing. With the window on, triage posts an "Objection window until `<UTC>`" comment beside the brief and moves on; the work-loop admission gate skips the item until the window ends and escalates it when a person replied. A later `lane=work-loop` escalation marker answers such a reply only when the tracker seam's write identity posted it, so a pasted marker cannot cancel an objection.
 - **`/work-items:track publish-plan <id> <PLAN.md>` posts an approved plan to a work item as one comment.** The comment's first line is `<!-- planning:plan v1 -->`; a later publish edits the same comment in place, matching it by that line and by the publishing login, so a copied marker from another author is never edited. The body goes to the adapter as a file, and a plan with no `Approval:` line is refused. `/planning:plan` calls it when its `plan_store` setting resolves `tracker`.
 
 - work-loop: where the target repository names a `merge.agent-identity`, an identity gate at the start of every cycle reads `pr-pipeline.yaml` from the target's default branch, confirms the session acts as that identity and holds no other account, runs `lane-push.sh --check`, and ends the run before any triage, claim, label, PR or push write when it does not or the config is unreadable.
@@ -1373,7 +2751,7 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 - adopt only the write identity's telemetry comments
 
   lane-telemetry-upsert.sh now adopts only sentinel comments its write
-  identity authored (the gh api user login, or <slug>[bot] via --app-slug,
+  identity authored (the gh api user login, or `<slug>`[bot] via --app-slug,
   matching babysit-loop), checks a create's author, rejects dot-segment
   --repo values, and exits 15 when the identity is unresolved.
 
@@ -1453,13 +2831,13 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 ### Changed
 
-- **work-loop and attend-queue inline rate-limit-guard's updated operable floor.** The Account switch bullet no longer says a headless-only machine never refreshes the snapshot file; it says the file names an account only as of a session's last API response and a paused lane's Monitor ticks never write it. The rule is unchanged.
+- **work-loop and attend-queue inline rate-limits's updated operable floor.** The Account switch bullet no longer says a headless-only machine never refreshes the snapshot file; it says the file names an account only as of a session's last API response and a paused lane's Monitor ticks never write it. The rule is unchanged.
 
 ## [0.49.3] - 2026-10-04
 
 ### Changed
 
-- **`work-loop` and `attend-queue` call `rate-limits.json` the snapshot file, not the tee file**, matching rate-limit-guard's reader contract. The inlined floor's first bullet is now `Snapshot file (fixed path)`; the path and values are unchanged.
+- **`work-loop` and `attend-queue` call `rate-limits.json` the snapshot file, not the tee file**, matching rate-limits's reader contract. The inlined floor's first bullet is now `Snapshot file (fixed path)`; the path and values are unchanged.
 
 ## [0.49.2] - 2026-10-04
 
@@ -1517,7 +2895,7 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 ### Changed
 
-- **The inlined loop-lane rate-limit floor pauses at 95%, not 90%.** The work loop and the attend-queue skill now pause when either window reports `used_percentage >= 95` and re-check an account switch against 95, matching rate-limit-guard 0.14.0's reader contract.
+- **The inlined loop-lane rate-limit floor pauses at 95%, not 90%.** The work loop and the attend-queue skill now pause when either window reports `used_percentage >= 95` and re-check an account switch against 95, matching rate-limits 0.14.0's reader contract.
 
 ## [0.48.6] - 2026-10-04
 
@@ -1541,7 +2919,7 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 ### Changed
 
-- **`/work-items:work-loop`'s paused wait reflects the mod writer.** rate-limit-guard's mod writes
+- **`/work-items:work-loop`'s paused wait reflects the mod writer.** rate-limits's mod writes
   the snapshot in headless sessions too, so the Monitor armed on it wakes on the mod's writes under
   its machine-wide write floor; the scheduled wake still bounds how late an account switch is seen.
 
@@ -2267,7 +3645,7 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 ### Changed
 
-- work-loop, attend-queue: the inlined rate-limit-guard "Operable floor" block states that the tee file carries an `account.email` field when the writer could attribute the observation, replacing the claim that it carries no account-identifier field; synced from the reader contract that owns the block, with `scripts/check-loop-lane-floor-drift.sh` holding all six copies equal
+- work-loop, attend-queue: the inlined rate-limits "Operable floor" block states that the tee file carries an `account.email` field when the writer could attribute the observation, replacing the claim that it carries no account-identifier field; synced from the reader contract that owns the block, with `scripts/check-loop-lane-floor-drift.sh` holding all six copies equal
 
 ## [0.39.63]
 
@@ -2888,7 +4266,7 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 - **`reference/permission-preflight.md` cited the `work` skill by an unresolvable path.** The Step 0
   pointer for the `reclaim` classifier-denial mitigation read `skills/work/SKILL.md`, whose implied
   base is the plugin root while its real base is `reference/`, the defect class
-  [ADR 0018](../../docs/adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md)'s
+  retired ADR 0018 (treat the plugin as the encapsulation boundary for skill citation)'s
   correction 1 names. It now reads `${CLAUDE_PLUGIN_ROOT}/skills/work/SKILL.md`, the form the same
   file already uses for `preflight.sh`. Intra-plugin citation, legal under clause 1; clause 3 only,
   so the target is unchanged and no routing moves.
@@ -2897,7 +4275,7 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 ### Changed
 
-- **Rate-limit-guard inline floor restored to byte-identity.** The loop-lane convention requires the
+- **Rate-limits inline floor restored to byte-identity.** The loop-lane convention requires the
   floor's values identical across the three consuming lanes; hashing those three plus the reader
   contract they cite and `extract-ssot`'s orchestrated-mode consumer found two distinct texts. The
   drift traces to two de-slop shards, which made the same two substitutions and so produced one
@@ -4427,7 +5805,7 @@ verified to go red without it.
   detection records.** The fail-open bullet named reactive-only but gave the lane no
   `stop-events.jsonl` behavior; both skills now carry the reader contract's read cadence (read on
   mode entry and before each new work claim, recency baseline = lane start advanced by each resume
-  attempt). Mirrors rate-limit-guard 0.4.4's reader-contract addition.
+  attempt). Mirrors rate-limits 0.4.4's reader-contract addition.
 
 ## [0.34.0]
 
@@ -4742,7 +6120,7 @@ verified to go red without it.
 ### Added
 
 - **`work-loop` samples per-cycle usage into its durable state block (#1651).** A lane's spend was a
-  blind spot: the cycle budget counts cycles, the rate-limit guard's pause is a ceiling, and nothing
+  blind spot: the cycle budget counts cycles, the rate-limits floor's pause is a ceiling, and nothing
   recorded how much of the shared subscription windows a cycle actually consumed. The durable-state
   block now carries a `usage_sample`, the two window percentages the guard step **already reads**
   every cycle, plus the rise since the previous sample, so measuring adds a write, not an
@@ -4758,7 +6136,7 @@ verified to go red without it.
   rather than session totals as of Claude Code v2.1.132. A machine-readable cumulative cost field
   (`cost.total_cost_usd`) does exist and is session-scoped, so it is the deferred candidate for
   per-lane attribution, but the guard's tee does not forward it, and widening the tee is a
-  rate-limit-guard change this entry deliberately does not make
+  rate-limits change this entry deliberately does not make
   (<https://code.claude.com/docs/en/statusline>, re-verified 2026-07-28: `used_percentage` 0–100,
   `resets_at` epoch seconds, `rate_limits` subscriber-only and each window independently absent; no
   drift).
@@ -4773,7 +6151,7 @@ verified to go red without it.
   `no_progress_streak` counter beside `clean_streak` in its `#502` durable state block: a cycle
   with actionable work in the cycle-start snapshot (frontier candidates or untriaged intake) that
   ends with no qualifying progress, meaning no item advanced and no PR opened, increments it. An
-  idle cycle leaves it unchanged, as does one held under the rate-limit guard's pause, where the
+  idle cycle leaves it unchanged, as does one held under the rate-limits floor's pause, where the
   lane declines work by design. Any qualifying progress resets it. At the threshold (new
   `work_loop_no_progress_threshold` userConfig key, default 3) the lane raises a stall escalation
   through the existing escalation contract, a `Lane stall: work-loop` tracker item with the
@@ -4896,7 +6274,7 @@ verified to go red without it.
 
 ### Fixed
 
-- **`work-loop` and `attend-queue` no longer downgrade the whole rate-limit guard because one window
+- **`work-loop` and `attend-queue` no longer downgrade the whole rate-limits floor because one window
   is absurd (#1612).** Both lane bodies inlined the reader contract's mode table, "tee file absent,
   stale, missing `rate_limits`, or absurd values → mode unknown → reactive-only", which collapses the
   guard wholesale as soon as any single value is absurd. Against the floor's "pause when **either**
@@ -5188,7 +6566,7 @@ verified to go red without it.
   driving decisions via `/planning:interview` (presence-gated), writing answers back as issue
   comments, and flipping unblocked items to the autonomous-eligible role in a single edit. Both
   lanes hold shared loop-layer concerns by citation to the loop-lane convention, inline the
-  rate-limit guard's operable floor byte-identically per its inline-floor rule, and inline the
+  rate-limits operable floor byte-identically per its inline-floor rule, and inline the
   `claude-ops`-compatible sentinel telemetry upsert (an installed plugin cannot invoke a sibling
   plugin's scripts).
 - **`work` gains an autonomous invocation path.** When invoked by a loop lane or another

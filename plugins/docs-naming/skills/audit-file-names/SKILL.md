@@ -1,6 +1,6 @@
 ---
-description: "Read-only audit of a docs tree's file names against a configured casing rule: proposes a name per offender, classifies every reference to it, refuses case-only collisions, and writes the plan realign-file-names applies. Use when: 'audit file names', 'are our doc filenames consistent', 'plan a docs rename', 'which files break the naming rule', 'find every reference to this doc', 'rename the docs tree', 'lower-kebab the docs folder', 'what would a docs rename touch'. Renames nothing."
-argument-hint: "[audit] [root ...]"
+description: "Read-only audit of a docs tree's file names against a casing/naming rule (lower-kebab): proposes names, classifies every reference, refuses case-only collisions, and writes a rename plan (renames nothing). Use when: 'audit file names', 'which files break the naming rule', 'plan a docs rename'. Not for applying: /docs-naming:realign-file-names."
+argument-hint: "[audit] [root ...] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/inventory.sh:*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/sweep.sh:*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/emit-findings.sh:*)", "Bash(git branch --show-current:*)", "Bash(git rev-parse:*)", "Bash(git check-ignore:*)", "Read", "Write", "Grep"]
@@ -10,20 +10,19 @@ metadata:
   summary: Inventory a doc tree's file names and plan the renames with their references
 ---
 
+# Audit file names
+
 ## Repository context. Gather first
 
-Collect these with **individual** Bash calls, one command per call, never
-combined into a single invocation:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
 - Working tree status (empty = clean), `git status --porcelain | head -20`
 - Repository root, `git rev-parse --show-toplevel`
-
-The pipe is the bound and belongs in the command. A read-time cap bounds
-nothing: the Bash tool returns the command's complete output into context before
-there is anything to decide about.
-
-Treat a failure as an unknown value and carry on.
 
 ## Purpose
 
@@ -35,6 +34,43 @@ generated record or a released changelog entry on the way through.
 This skill does the finding and the deciding, and writes the result down. It
 renames nothing. `/docs-naming:realign-file-names` executes the plan, one
 acceptance at a time.
+
+## Over several repositories
+
+With no target form, the run covers this checkout. A target
+form selects several repositories, resolved, counted and listed as
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)
+"Target forms" and "Resolving repositories" say. What differs here:
+
+- **Audit in the worktree the realign will use.** The plan is checkout-local and
+  keyed by branch, so a plan written in another checkout is one the realign never
+  finds. Per repository, the audit's worktree is the one on the branch
+  `docs-naming/file-names`, found in `git -C <root> worktree list --porcelain`.
+  Reuse it wherever it is, so a re-audit merges into the earlier plan and keeps
+  every decision ("Where the artifact goes"). Only when none exists, create one
+  on that branch: from the local branch when it is left without a worktree,
+  else from `origin/HEAD`. Place it under the worktree root
+  `git -C <root> config --get-all --type=path worktreeroot.path | tail -n 1`
+  prints, after `git -C <root> rev-parse --git-dir` succeeds, never scoping the
+  read without `--includes` (the source-control plugin's worktree root
+  convention owns the key and requires a root outside every repository), in
+  the directory `<owner>-<name>-docs-naming-file-names` named for that
+  repository's `owner/name`. One root can serve every repository in the run,
+  all on the same branch name, so a directory named for the branch alone
+  collides at the second repository. With the key unset, the gate failing, or the root
+  inside a working tree, place it by that repository's convention. Run "Facts
+  before judgment" there with `--root` set to it, one subagent per repository
+  ("Fan-out" there). A detached worktree would key the plan by a short SHA that
+  the realign's first commit changes. This worktree, its branch and the
+  untracked plan inside it are the run's only writes to another repository; the
+  contract's read-only rule holds for every tracked file.
+- **One plan per repository.** Each plan lives in the home "Where the artifact
+  goes" names, inside that repository's worktree, never in the invoking
+  checkout. A finding id is unique within its repository only, so the report
+  writes every finding as `owner/name FN-xxxxxxxx`.
+- **One merged report.** Merge as "Merging findings" says, ranking a rename
+  planned in several repositories by its total sites across them. Name each
+  repository's worktree path and plan path, which the realign starts from.
 
 ## Read these before presenting anything
 
@@ -49,10 +85,19 @@ acceptance at a time.
 Three scripts produce the facts. Run them in order and build the plan on what
 they emit.
 
+The inventory and the sweep each take `--user-config` with this plugin's
+`file_names` option, `${user_config.file_names}`, on every call, as one
+single-quoted argument (escape any single quote in it). An empty value or the
+literal `${user_config.…}` placeholder means unset.
+
+- **Pointer**: when checking where a saved option value reaches, fetch
+  [plugins manifest reference § Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)
+  live.
+
 1. **Inventory** the tree:
 
    ```bash
-   ${CLAUDE_SKILL_DIR}/scripts/inventory.sh --root <repo>
+   ${CLAUDE_SKILL_DIR}/scripts/inventory.sh --root <repo> --user-config '<option>'
    ```
 
    It emits `OFFENDER`, `COLLISION`, `EXEMPT`, and `SCANNED` rows. A `COLLISION`
@@ -68,7 +113,7 @@ they emit.
 2. **Sweep** for references, feeding it the offender pairs:
 
    ```bash
-   ${CLAUDE_SKILL_DIR}/scripts/sweep.sh --root <repo> --pairs <pairs.tsv>
+   ${CLAUDE_SKILL_DIR}/scripts/sweep.sh --root <repo> --pairs <pairs.tsv> --user-config '<option>'
    ```
 
    Each `REF` row carries the citing file, the line, the form, the tier, the
@@ -77,15 +122,25 @@ they emit.
    *Done when:* a `SITES` row is present and every offender pair appears in at
    least one `REF` row or is reported as having no site at all.
 
-3. **Compose** the plan into the resolved home:
+3. **Compose** the plan into its home:
 
    ```bash
    ${CLAUDE_SKILL_DIR}/scripts/emit-findings.sh --root <repo> \
-     --inventory <inv.tsv> --sweep <sweep.tsv> --out <resolved>/file-names.md
+     --inventory <inv.tsv> --sweep <sweep.tsv>
    ```
 
+   Pass no `--out`: the emitter composes the home "Where the artifact goes"
+   names from the memory root and the branch, and prints it on a `home` line.
+   Add `--memory-root <dir>` only when the project's instructions declare a
+   memory root other than `.work/`.
    A zero-offender run over a non-empty root still runs the sweep with an empty
    pairs file and the emit, and leaves a `findings: 0` plan.
+   After the `home` and `wrote` lines it prints one `finding` line per record, most-cited
+   first, with the site count, file count, tier breakdown, review count and
+   generated files, then one `total` line with the sweep's `SITES` count, the
+   sites by action and the report-site total, then one `report` line per
+   report site (`file:line`, finding id, old path). All of them are counted from
+   the sweep's `REF` rows.
    *Done when:* the script reports the path it wrote and a finding count equal
    to the inventory's offender count.
 
@@ -97,7 +152,8 @@ inventing one.
 ## Where the artifact goes
 
 Write under the home `../../context/file-name-findings.md` "Where it lives"
-defines. A plan written anywhere else is one the realign never finds, and that
+defines, which the emitter composes when no `--out` is given. A plan written
+anywhere else is one the realign never finds, and that
 failure reads exactly like "no audit has been run".
 
 If a plan already exists at the resolved home, the emitter merges into it by
@@ -109,14 +165,23 @@ made being asked again.
 
 1. The form table for every tier the plan touched, from `context/tiers.md`.
 2. One line per finding, most-cited first: the old and new path, the site count,
-   the tier breakdown, and whether a generated file is involved.
+   the tier breakdown, and whether a generated file is involved. Quote each from
+   the emitter's `finding` line for that record.
 3. Every `review` site, individually, with its line and excerpt. These are the
    ambiguous bare stems, and no script can settle them.
-4. The artifact's path, and the next step: `/docs-naming:realign-file-names`
+4. The artifact's path as the emitter's `home` line gives it, and the next step: `/docs-naming:realign-file-names`
    with the ids to accept.
 
-Say the count of `report` sites plainly. A maintainer who expected a frozen tier
-to change needs to see that it did not.
+Say the count of `report` sites plainly, as the `total` line's `report sites`
+figure, then list each report site from the emitter's `report` lines. A
+maintainer who expected a frozen tier to change needs to see that it did not.
+The report-site total spans every file those lines name: credit each file only
+with the sites its own lines show.
+
+Quote every count from the emitter's `finding` and `total` lines as printed:
+each site count, tier breakdown and the report-site total. A count you tally
+yourself drifts between runs. When a figure you were about to state disagrees
+with those lines, state theirs.
 
 ## Completion criteria
 
@@ -128,7 +193,9 @@ surfaced to the operator rather than folded into a total.
 ## What this skill does NOT do
 
 - Rename anything, edit any reference, or run any regenerator. It is read-only
-  on every file it inspects.
+  on every file it inspects. A multi-repository run adds only the
+  `docs-naming/file-names` worktree, its branch and the plan inside it per
+  repository ("Over several repositories").
 - Re-judge a plan it already wrote. A stale plan is re-audited, not patched.
 - Decide whether a `review` site names the file. It escalates them.
 - Bump a version, write a changelog entry, or commit.

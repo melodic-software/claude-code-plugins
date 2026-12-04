@@ -24,6 +24,12 @@ back up.
 
 ## What it re-anchors
 
+Read a handoff's premises section by section with
+`python3 -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py" read <file> --section "<name>"`:
+every section but Prior sessions and Resume prompt can hold one (Decisions in force, Current rules,
+Observations, Environment to re-establish and the rest), and a section moved to the archive file is
+read from there.
+
 1. **Handoff / plan premises.** For every PR, issue, or branch a handoff or
    locked plan references, confirm it is still in the state the document claims:
    open vs merged/closed, same head, same base, not renamed. A plan that
@@ -48,9 +54,8 @@ back up.
    name and, when the session is working inside a plugin's source tree, that
    the version effective in the current project's scope (honoring install-scope
    precedence, not merely the highest installed version a plugin listing
-   reports; pointer: <https://code.claude.com/docs/en/plugins/install#choose-an-install-scope>,
-   as of 2026-10-11, recheck trigger: that section changes the scopes or their
-   precedence) matches that source manifest; a rename or version bump
+   reports; pointer: <https://code.claude.com/docs/en/plugins/install#choose-an-install-scope>)
+   matches that source manifest; a rename or version bump
    silently invalidates cited invocations and assumed behavior. When a cited plugin's source manifest is not
    locatable in the working tree, report the version comparison as unverifiable
    rather than guessing Claude Code's internal cache layout.
@@ -59,35 +64,48 @@ back up.
    step neither re-does settled work nor chases a closed thread.
 5. **The recorded goal, and whether the planned work still serves it.** A
    handoff's `Original goal` is a premise like any other, a documented claim
-   about what the work is FOR, and the cross-link comparison below is the one
+   about what the work is for, and the cross-link comparison below is the one
    test only reanchor performs (the other resume-path checks read a single
    document). Confirm it is present; confirm a document that chains from another
    carries the prior link's quote **unchanged**, read from that file rather than
    from the current document's own wording; then confirm the planned next
    actions still connect to it, stated in one sentence. A quote that was
    re-derived instead of copied is reported as drift between the links, the
-   paraphrase IS the drift, and it is invisible at any single hop because each
-   rewording is individually plausible. For a shape-3 handoff (`handoff_shape: 3`)
-   that comparison is
-   `python3 -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py" validate <file>`
-   (`python` when `python3` is absent, 3.10+) on each shape-3 link: an exit 0 means
-   that link's goal section starts with its predecessor's verbatim, and a FAIL line
-   naming `Original goal` is the drift finding, so the links' text never needs
-   reading. Open the prior link's file only for a shape-1 or shape-2 link, or when
-   `validate` cannot run. An absent `Original goal` is itself a
+   paraphrase is the drift, and it is invisible at any single hop because each
+   rewording is individually plausible. List the links with
+   `python3 -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py" chain <file> --json`
+   (`python` when `python3` is absent, 3.10+): each link's file, shape and status.
+   For a shape-3 or shape-4 link that comparison is `save_point.py validate <link>`:
+   an exit 0 means that link's goal section starts with its predecessor's verbatim,
+   and a FAIL line naming `Original goal` is the drift finding, so the links' text
+   never needs reading. A link `chain` reports `missing` or `unreadable` ends the
+   comparison there; name it in the report. For a shape-1 or shape-2 link, or when
+   `validate` cannot run, read the goal with
+   `save_point.py read <link> --section "Original goal"`. An absent `Original goal` is itself a
    defect: never infer the goal from the process the document describes, because
    that process is the thing that drifted. Ask for it in the user's own words.
    Where the next actions cannot be tied to the goal in a sentence, that is the
    finding, not a wording problem.
+6. **Inherited security and design decisions.** For each `Decisions in force`
+   entry tagged `[security]` or `[design]` after its id, print its id with its
+   `buys:`, `surface:` and `cost:` values as the handoff records them. Then apply
+   the rule: when `cost` exceeds `buys`, or `surface` is `none` for a
+   `[security]` decision, bring the decision back to the owner before building
+   on it. An inherited decision is a premise like any other; executing it on its
+   id alone is how a reversed decision wastes a session's work. A tagged entry
+   missing a field is that `validate` FAIL; report it as the decision's finding.
 
 ## Flow
 
 1. Gather the session's inputs, the handoff / plan / memory files, the
-   `Original goal` they record, and any PRs, issues, branches, skills, or plugin
-   versions they name. When an input chains from a prior handoff, the goal check
-   compares links, which a single document cannot do: validate a shape-3 input,
-   and open the prior file for an older one (check 5).
-2. Run the five checks above against live reality. Fetch/read the live source
+   `Original goal` they record, the tagged decisions they carry, and any PRs, issues, branches, skills, or plugin
+   versions they name, reading a handoff's sections with `save_point.py read`.
+   When an input chains from a prior handoff, the goal check compares links,
+   which a single document cannot do: list them with `save_point.py chain`,
+   validate each shape-3 or shape-4 link, and read `Original goal` with
+   `save_point.py read` for a shape-1 or shape-2 link or when `validate`
+   cannot run (check 5).
+2. Run the six checks above against live reality. Fetch/read the live source
    (`git fetch` the base, query `gh`, read installed vs repo-source manifests).
    When a check cannot reach what it needs (no network, no `gh`, no fetch),
    report that premise as **unverifiable** rather than assuming it is unchanged;
@@ -97,17 +115,17 @@ back up.
    the re-anchored picture. Surface it; do not silently rewrite the plan or
    auto-fix. The session re-plans on the corrected reality.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Does not inventory worktrees.** Enumerating every worktree by
-  path / branch / PR / commit-age staleness is `/source-control:worktree`
-  status's job when that plugin is installed (it reports no behind-base or
+  path / branch / PR / commit-age staleness is the job of `/source-control:worktree status` (if enabled)
+  (it reports no behind-base or
   dirty-tree signal); reanchor does its own base-drift check (a `git`
   behind-count on the working branch) and never reimplements that
   cross-worktree inventory.
 - **Does not classify PR feedback or run the PR loop.** Per-PR fresh-evidence
-  discipline and feedback triage are `/source-control:babysit-prs`'s job when
-  it is installed; reanchor never performs them. It only checks whether a
+  discipline and feedback triage are the job of `/source-control:babysit-prs` (if enabled);
+  reanchor never performs them. It only checks whether a
   *referenced* PR is still in its claimed state.
 - **Does not re-anchor a standing rule or discipline.** Correcting behavioral
   doctrine mid-session (a standing-rule re-anchor) is a separate concern; this
@@ -123,6 +141,16 @@ back up.
   `/session-flow:keep-going` via the Skill tool,
   reanchor never re-derives the next action or amends a recorded goal, which
   changes only on an explicit statement from whoever set it.
+
+## Next
+
+/session-flow:keep-going
+
+## Related
+
+- Read-only situation briefing without drift checks: /session-flow:orient.
+- Inventory all worktrees: /source-control:worktree.
+- Triage PR feedback loop: /source-control:babysit-prs.
 
 ## Gotchas
 

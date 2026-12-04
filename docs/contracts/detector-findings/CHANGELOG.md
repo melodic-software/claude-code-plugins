@@ -4,6 +4,57 @@ Notable changes to the detector-findings contract (SemVer). Changing a producer-
 the coexistence obligations, or an enforceability verdict is a major bump; additive guidance or a new
 adopter row is a minor bump; docs-only clarification is a patch.
 
+## [3.12.1] - 2026-12-02
+
+**Patch, docs-only.** The three `harness-config/audit-instructions` rows that linked the skill's
+private `criteria.md` now name `/harness-config:audit-instructions` checks I31, I32 and I33. No
+row, producer-owned field's rule or enforceability verdict moves.
+
+## [3.12.0] - 2026-11-25
+
+**Minor, additive.** New adopter row `code-tidying/remove-comments/rule-glossary-candidate`: a domain
+term an ADR-candidate comment uses that the consumer's glossary lacks, SUGGESTION, not
+auto-applicable. No existing row, producer-owned field's rule or enforceability verdict moves.
+
+## [3.11.0] - 2026-11-19
+
+**Minor, additive.** Each detector plugin now reads its own bundled copy of this contract, so "Where
+the file goes" states what a producer needs without the `review` plugin: the findings directory and
+branch slug, the self-ignore guard, the file name and no-overwrite rule, and what the consumer
+admits (`type:`, `branch:`, the `## Findings` header, cell escaping, repo-relative paths). The
+consumer's statement stays in `review`'s `change-set.md` and `findings-file-shape.md`, and this
+contract must agree with it. Adopter wording now says a producer reads its bundled copy rather than
+fetching the contract. Two crosswalk-adjacent sentences are reworded with no change in meaning. No
+producer-owned field's rule, coexistence obligation, or enforceability verdict moves.
+
+## [3.10.0] - 2026-11-17
+
+**Minor, additive.** "A candidate that is not a finding" lets a producer write the evidence for
+each declined candidate, such as a demonstration, in a `## Declined candidates` section after
+`## Surfaces`, one line per candidate. The fix action does not parse it, and the per-rule count in
+`## Surfaces` is unchanged. `mutation-testing:audit` writes each demonstrated equivalent mutant
+there. No producer-owned field's rule, coexistence obligation, or enforceability verdict moves.
+
+## [3.9.1] - 2026-11-14
+
+**Patch, docs-only.** The shared-emitter decision's trigger and the
+`check-cross-plugin-source-drift.sh` pointer use the glossary term "recheck trigger". No
+producer-owned field's rule, coexistence obligation, or enforceability verdict moves.
+
+## [3.9.0] - 2026-11-13
+
+**Minor, additive.** Three crosswalk rows and one Adopters row admit `code-tidying:remove-comments`,
+which writes its report's closing lists to the findings directory in every remove mode:
+`code-tidying/remove-comments/rule-open-root-cause` (a workaround comment, removed or kept, or a
+correctness suppression kept, IMPORTANT through the degradation limb),
+`code-tidying/remove-comments/rule-reshape-flag` and
+`code-tidying/remove-comments/rule-lint-proposal` (both SUGGESTION). `Confidence` is omitted on
+all three, none is auto-applicable, and each declares its remediation can lie outside `Location`'s
+file. Their remedies are pinned 3 of 3 positive, each in one scope, with no negative assertion.
+The counts that cite the Adopters table now count seven rows, two of them meeting the remedy bar
+in full; the old count of one was already wrong before this release. No producer-owned field's
+rule, coexistence obligation, or enforceability verdict moves.
+
 ## [3.8.1] - 2026-10-11
 
 **Patch, docs-only.** The `testing:audit` adopter row, and the two counts that cite it, count
@@ -318,7 +369,7 @@ moves, no coexistence obligation changes, and no enforceability verdict changes.
   it. That link resolves only inside the marketplace checkout, and every current adopter fetches
   this contract over `raw.githubusercontent.com` at run time, so a producer reading the contract the
   way the contract tells it to could not follow it.
-  [ADR 0018](../../adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md)
+  ADR 0018
   makes the plugin the encapsulation boundary for citation: name the public invocation, never a path
   into another plugin's private tree. The sentence now reads "which `/review:fanout` names under
   'Shared inputs'", keeping the section name so a reader in this checkout still lands in the right

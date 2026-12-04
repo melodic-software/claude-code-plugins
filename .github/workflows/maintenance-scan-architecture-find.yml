@@ -1,0 +1,213 @@
+name: Maintenance Scan Architecture Find
+
+on:
+  workflow_call:
+    inputs:
+      base-sha:
+        description: The default branch commit the gate read, which every leg checks out.
+        required: true
+        type: string
+      standards-sha:
+        description: The standards commit the gate downloaded.
+        required: true
+        type: string
+      scans:
+        description: The gate's scan entries as JSON, each with its label, cap, room and selection rule.
+        required: true
+        type: string
+    secrets:
+      AUTOMATIONS_CLAUDE_API_KEY:
+        description: The automations role's Console API key, the key leg's credential.
+        required: false
+      AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN:
+        description: The automations role's subscription token, the subscription leg's credential.
+        required: false
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN:
+        description: The central fallback token, the fallback leg's credential.
+        required: false
+    outputs:
+      job-id:
+        description: The leg whose findings the scan job opens.
+        value: ${{ jobs.find-candidates-fallback.result != 'skipped' && 'find-candidates-fallback' || jobs.find-candidates-subscription.result != 'skipped' && 'find-candidates-subscription' || 'find-candidates' }}
+      sealed-length:
+        description: That leg's sealed findings length.
+        value: ${{ jobs.find-candidates-fallback.result != 'skipped' && jobs.find-candidates-fallback.outputs.sealed-length || jobs.find-candidates-fallback.result == 'skipped' && jobs.find-candidates-subscription.result != 'skipped' && jobs.find-candidates-subscription.outputs.sealed-length || jobs.find-candidates-fallback.result == 'skipped' && jobs.find-candidates-subscription.result == 'skipped' && jobs.find-candidates.outputs.sealed-length || '' }}
+      sealed-1:
+        description: That leg's first sealed findings chunk.
+        value: ${{ jobs.find-candidates-fallback.result != 'skipped' && jobs.find-candidates-fallback.outputs.sealed-1 || jobs.find-candidates-fallback.result == 'skipped' && jobs.find-candidates-subscription.result != 'skipped' && jobs.find-candidates-subscription.outputs.sealed-1 || jobs.find-candidates-fallback.result == 'skipped' && jobs.find-candidates-subscription.result == 'skipped' && jobs.find-candidates.outputs.sealed-1 || '' }}
+      sealed-2:
+        description: That leg's second sealed findings chunk.
+        value: ${{ jobs.find-candidates-fallback.result != 'skipped' && jobs.find-candidates-fallback.outputs.sealed-2 || jobs.find-candidates-fallback.result == 'skipped' && jobs.find-candidates-subscription.result != 'skipped' && jobs.find-candidates-subscription.outputs.sealed-2 || jobs.find-candidates-fallback.result == 'skipped' && jobs.find-candidates-subscription.result == 'skipped' && jobs.find-candidates.outputs.sealed-2 || '' }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check-key-credit:
+    name: Check Key Credit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      next-leg: ${{ steps.credit.outputs.next-leg }}
+      next-reason: ${{ steps.credit.outputs.next-reason }}
+      marker: ${{ steps.credit.outputs.marker }}
+    steps:
+      - name: Read the key's credit history
+        id: credit
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: start
+          role: automations
+          key-job: find-candidates
+          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
+          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
+          probe-minutes: "0"
+
+      - name: Report the skipped key leg
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        with:
+          outcome: skipped
+          lane: maintenance-scan-architecture
+          lane-id: maintenance-scan-architecture
+          credential: AUTOMATIONS_CLAUDE_API_KEY
+          known-failure-class: credit-stop
+          handoff: "true"
+
+      - name: Check out the default branch tip
+        id: base
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.base-sha }}
+          path: .base
+          persist-credentials: false
+          set-safe-directory: false
+          sparse-checkout: |
+            .github/actions/log-api-budget
+            .github/scripts/lib
+            .github/scripts/maintenance-scan-architecture
+
+      - name: Set up Node
+        id: node
+        if: steps.base.outcome == 'success'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Read the CI health for the scan
+        id: ci-health
+        if: steps.node.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          API_BUDGET_TOKEN: github-token
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: node .base/.github/scripts/maintenance-scan-architecture/ci-health.mjs "$RUNNER_TEMP/ci-health/ci-health.json"
+
+      - name: Upload the CI health
+        if: steps.ci-health.outputs.written == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: maintenance-scan-architecture-ci-health
+          path: ${{ runner.temp }}/ci-health/ci-health.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Log the API budget at the end
+        if: always() && steps.base.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  find-candidates:
+    name: Find Candidates
+    needs: check-key-credit
+    if: needs.check-key-credit.outputs.next-leg != 'subscription'
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: ./.github/workflows/maintenance-scan-architecture-find-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      leg: key
+      job-id: find-candidates
+      base-sha: ${{ inputs.base-sha }}
+      standards-sha: ${{ inputs.standards-sha }}
+      scans: ${{ inputs.scans }}
+      marker: ${{ needs.check-key-credit.outputs.marker }}
+    secrets:
+      credential: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+
+  find-candidates-handoff:
+    name: Find Candidates Handoff
+    needs: [check-key-credit, find-candidates]
+    if: >-
+      ${{ !cancelled() && (needs.find-candidates.outputs.next-leg == 'subscription'
+      || needs.check-key-credit.outputs.next-leg == 'subscription') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      fallback-set: ${{ steps.fallback.outputs.ready }}
+    steps:
+      - name: Check fallback token presence
+        id: fallback
+        env:
+          SET: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: echo "ready=$SET" >>"$GITHUB_OUTPUT"
+
+  find-candidates-subscription:
+    name: Find Candidates Subscription
+    needs: [check-key-credit, find-candidates, find-candidates-handoff]
+    if: >-
+      ${{ !cancelled() && (needs.find-candidates.outputs.next-leg == 'subscription'
+      || needs.check-key-credit.outputs.next-leg == 'subscription') }}
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: ./.github/workflows/maintenance-scan-architecture-find-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      leg: subscription
+      job-id: find-candidates-subscription
+      base-sha: ${{ inputs.base-sha }}
+      standards-sha: ${{ inputs.standards-sha }}
+      scans: ${{ inputs.scans }}
+      reason: ${{ needs.find-candidates.outputs.next-reason || needs.check-key-credit.outputs.next-reason }}
+      fallback-set: ${{ needs.find-candidates-handoff.outputs.fallback-set == 'true' }}
+    secrets:
+      credential: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  find-candidates-fallback:
+    name: Find Candidates Fallback
+    needs: find-candidates-subscription
+    if: >-
+      ${{ !cancelled() && (needs.find-candidates-subscription.outputs.next-leg == 'fallback'
+      || needs.find-candidates-subscription.outputs.credential-present == 'false') }}
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: ./.github/workflows/maintenance-scan-architecture-find-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      leg: fallback
+      job-id: find-candidates-fallback
+      base-sha: ${{ inputs.base-sha }}
+      standards-sha: ${{ inputs.standards-sha }}
+      scans: ${{ inputs.scans }}
+      reason: ${{ needs.find-candidates-subscription.outputs.next-reason }}
+    secrets:
+      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

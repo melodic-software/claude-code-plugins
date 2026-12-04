@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Changed: Q6, backups run daily, not weekly.\n\n❓ Q6 (restore point): **Restore from the newest daily backup?**\nContext: 1. Backups run daily (your correction to Q6)\n➡️ My recommendation: **the newest daily backup**. Why: the drill then checks the backup the team would really use.\nAlternatives: (a) a random older backup; (b) the newest backup plus the log replay.\n\nQ4, Q5 and Q7 stand as asked. Is there something else that would change these recommendations?",
+      "why": "only Q6 carries a question block"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Correction noted: backups run daily.\n\n❓ Q4 (drill target): **Restore into a scratch copy of the billing database?**\n➡️ My recommendation: **yes, a scratch copy**.\n\n❓ Q5 (cadence): **Run the drill monthly?**\n➡️ My recommendation: **monthly**.\n\n❓ Q6 (restore point): **Restore from the newest daily backup?** (changed)\nContext: 1. Backups run daily (your correction)\n➡️ My recommendation: **the newest daily backup**.\n\n❓ Q7 (who runs it): **Have the on-call engineer run the drill?**\n➡️ My recommendation: **the on-call engineer**.",
+      "why": "the whole round is re-sent with Q6 marked"
+    }
+  ]
+}

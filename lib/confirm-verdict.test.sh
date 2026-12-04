@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
-# Tests for lib/confirm-verdict.sh: a /verification:confirm or /verification:measure verdict is
-# stored for the head it judged, and the ready report reads it for that head only, without ever
-# refusing.
-#
-# Expected values come from the verdict words and plan-item statuses /verification:confirm
-# defines (CONFIRMED, NEEDS WORK, NOT VERIFIED; MISSING, PARTIAL) and the verdict words
-# /verification:measure defines, not from the script.
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/confirm-verdict.sh"
 TMP="$(mktemp -d)"
@@ -69,6 +63,27 @@ out=$(bash "$SCRIPT" show --head "$HEAD_A" 2>&1)
 assert_eq "a later record for the same head replaces the earlier one" \
   "confirm: CONFIRMED for head $HEAD_A" "$out"
 
+row1='AC1: the report names the verdict | lib/report.sh | report.test.sh: names verdict | COMPLETE'
+row2='AC2: a cell keeps a\|pipe | lib/a.sh, lib/b.sh | none ran | MISSING'
+bash "$SCRIPT" record --head "$HEAD_A" --verdict 'NEEDS WORK' --row "$row1" --missing 'AC2: a cell keeps a pipe' --row "$row2"
+assert_exit "recording rows beside a missing item succeeds" 0 "$?"
+assert_eq "the record stores each row as a ROW line, in the order given" \
+  "verdict: NEEDS WORK
+ROW: $row1
+MISSING: AC2: a cell keeps a pipe
+ROW: $row2" "$(cat "$CONFIRM_VERDICT_DIR/$HEAD_A")"
+out=$(bash "$SCRIPT" show --head "$HEAD_A" 2>&1)
+assert_eq "show prints each row, an escaped pipe included, as recorded" \
+  "confirm: NEEDS WORK for head $HEAD_A
+  ROW: $row1
+  MISSING: AC2: a cell keeps a pipe
+  ROW: $row2" "$out"
+bash "$SCRIPT" record --head "$HEAD_A" --verdict CONFIRMED --row '' >/dev/null 2>&1
+assert_exit "an empty row is a usage error" 1 "$?"
+bash "$SCRIPT" record --head "$HEAD_A" --verdict CONFIRMED --row $'a | b\n| c | d' >/dev/null 2>&1
+assert_exit "a multi-line row is a usage error" 1 "$?"
+bash "$SCRIPT" record --head "$HEAD_A" --verdict CONFIRMED
+
 bash "$SCRIPT" record --head "$HEAD_B" --verdict 'NOT VERIFIED'
 assert_eq "NOT VERIFIED is stored as given" "verdict: NOT VERIFIED" "$(cat "$CONFIRM_VERDICT_DIR/$HEAD_B")"
 
@@ -94,8 +109,6 @@ assert_exit "a short sha is a usage error" 1 "$?"
 bash "$SCRIPT" bogus >/dev/null 2>&1
 assert_exit "an unknown subcommand is a usage error" 1 "$?"
 
-# /verification:measure verdicts (CONFIRMED, MIXED, INCONCLUSIVE, NOT CONFIRMED, DEGRADED, and
-# CANNOT QUANTIFY when no baseline was captured before the change) share the store, per head.
 HEAD_D=$(printf 'd%.0s' $(seq 40))
 out=$(bash "$SCRIPT" show --of measure --head "$HEAD_D" 2>&1)
 assert_exit "measure show with nothing recorded exits 0" 0 "$?"
@@ -138,13 +151,13 @@ bash "$SCRIPT" record --head "$HEAD_D" --verdict 'CANNOT QUANTIFY' >/dev/null 2>
 assert_exit "a measure-only verdict word is a confirm usage error" 1 "$?"
 bash "$SCRIPT" record --of measure --head "$HEAD_D" --verdict MIXED --missing 'AC1' >/dev/null 2>&1
 assert_exit "a plan item on a measure record is a usage error" 1 "$?"
+bash "$SCRIPT" record --of measure --head "$HEAD_D" --verdict MIXED --row 'a | b | c | d' >/dev/null 2>&1
+assert_exit "a row on a measure record is a usage error" 1 "$?"
 bash "$SCRIPT" record --head "$HEAD_D" --verdict CONFIRMED --claim 'faster' >/dev/null 2>&1
 assert_exit "a claim on a confirm record is a usage error" 1 "$?"
 bash "$SCRIPT" show --of other --head "$HEAD_D" >/dev/null 2>&1
 assert_exit "an unknown --of is a usage error" 1 "$?"
 
-# Without CONFIRM_VERDICT_DIR, a record made from a linked worktree reaches a show from the main
-# checkout of the same repository.
 unset CONFIRM_VERDICT_DIR
 REPO="$TMP/main" WT="$TMP/linked"
 git init -q "$REPO" && git -C "$REPO" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m init
@@ -167,6 +180,26 @@ assert_eq "measure show outside a repository prints nothing" "" \
   "$(cd "$TMP/norepo" && bash "$SCRIPT" show --of measure --head "$HEAD_A" 2>&1)"
 (cd "$TMP/norepo" && bash "$SCRIPT" record --head "$HEAD_A" --verdict CONFIRMED >/dev/null 2>&1)
 assert_exit "record outside a repository cannot write state" 2 "$?"
+
+(cd "$TMP/norepo" && bash "$SCRIPT" record --head "$HEAD_W2" --verdict CONFIRMED --dir "$WT")
+assert_exit "a record with --dir from outside the checkout succeeds" 0 "$?"
+out=$(cd "$REPO" && bash "$SCRIPT" show --head "$HEAD_W2" 2>&1)
+assert_eq "a record made with --dir from outside reaches a show from the checkout" "confirm: CONFIRMED for head $HEAD_W2" "$out"
+out=$(cd "$TMP/norepo" && bash "$SCRIPT" show --head "$HEAD_W2" --dir "$REPO" 2>&1)
+assert_eq "a show with --dir from outside the checkout reads the same record" "confirm: CONFIRMED for head $HEAD_W2" "$out"
+(cd "$TMP/norepo" && bash "$SCRIPT" record --of measure --head "$HEAD_W2" --verdict MIXED --dir "$REPO")
+out=$(cd "$TMP/norepo" && bash "$SCRIPT" show --of measure --head "$HEAD_W2" --dir "$WT" 2>&1)
+assert_eq "a measure record and show with --dir from outside the checkout agree" "measure: MIXED for head $HEAD_W2" "$out"
+out=$(cd "$TMP/norepo" && CONFIRM_VERDICT_DIR="$TMP/override" bash "$SCRIPT" show --head "$HEAD_W2" --dir "$REPO" 2>&1)
+assert_eq "CONFIRM_VERDICT_DIR wins over --dir" "confirm: no verdict recorded for head $HEAD_W2" "$out"
+bash "$SCRIPT" show --head "$HEAD_W2" --dir >/dev/null 2>&1
+assert_exit "--dir without a value is a usage error" 1 "$?"
+bash "$SCRIPT" show --head "$HEAD_W2" --dir '' >/dev/null 2>&1
+assert_exit "an empty --dir is a usage error" 1 "$?"
+bash "$SCRIPT" show --head "$HEAD_W2" --dir "$TMP/missing" >/dev/null 2>&1
+assert_exit "--dir naming no directory is a usage error" 1 "$?"
+bash "$SCRIPT" show --head "$HEAD_W2" --dir "$REPO" --dir "$WT" >/dev/null 2>&1
+assert_exit "--dir given twice is a usage error" 1 "$?"
 
 ((FAILED == 0)) || exit 1
 exit 0

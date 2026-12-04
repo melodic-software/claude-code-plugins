@@ -34,7 +34,6 @@ MIN_PYTHON = (3, 11)
 STALE_DAYS = 60
 MARKETPLACE_MANIFEST = ".claude-plugin/marketplace.json"
 
-# An api callable takes an endpoint and returns (http_status, parsed_body).
 Api = Callable[[str], tuple[int, object]]
 
 
@@ -56,7 +55,6 @@ def gh_api(endpoint: str) -> tuple[int, object]:
 
 
 def github_repo(source: object) -> str | None:
-    """owner/name from a marketplace or plugin source, or None when not GitHub."""
     if isinstance(source, str):
         match = re.search(r"github\.com[/:]([^/]+/[^/]+?)(?:\.git)?/?$", source)
         return match.group(1) if match else None
@@ -68,28 +66,39 @@ def github_repo(source: object) -> str | None:
 
 
 def build_rows(installed: dict, known: dict, manifests: dict[str, dict]) -> list[dict]:
-    """Rows to check. ``manifests`` maps a marketplace name to its marketplace.json."""
-    rows: list[dict] = []
-    for name, entry in sorted(known.items()):
-        repo = github_repo(entry.get("source"))
-        rows.append(
-            {"kind": "marketplace", "id": name, "repo": repo, "path": MARKETPLACE_MANIFEST}
-        )
+    rows = [
+        {
+            "kind": "marketplace",
+            "id": name,
+            "repo": github_repo(entry.get("source")),
+            "path": MARKETPLACE_MANIFEST,
+        }
+        for name, entry in sorted(known.items())
+    ]
     for key in sorted(installed.get("plugins", {})):
         plugin, _, market = key.partition("@")
         entry = next(
-            (p for p in manifests.get(market, {}).get("plugins", []) if p.get("name") == plugin),
+            (
+                p
+                for p in manifests.get(market, {}).get("plugins", [])
+                if p.get("name") == plugin
+            ),
             None,
         )
         repo = github_repo(known.get(market, {}).get("source"))
         path, reason = "", None
         if entry is None:
-            repo, reason = None, "not listed in the marketplace manifest, or the manifest is unreadable"
+            repo, reason = (
+                None,
+                "not listed in the marketplace manifest, or the manifest is unreadable",
+            )
         else:
             src = entry.get("source")
             if isinstance(src, str):
                 if not src.startswith(("./", "/")):
-                    root = str(manifests[market].get("metadata", {}).get("pluginRoot", ""))
+                    root = str(
+                        manifests[market].get("metadata", {}).get("pluginRoot", "")
+                    )
                     src = f"{root}/{src}"
                 path = src.removeprefix("./").strip("/")
             else:
@@ -97,23 +106,27 @@ def build_rows(installed: dict, known: dict, manifests: dict[str, dict]) -> list
                 path = str((src or {}).get("path", "")).strip("/")
                 if repo is None:
                     reason = "plugin source is not a GitHub repository"
-        rows.append({"kind": "plugin", "id": key, "repo": repo, "path": path, "reason": reason})
+        rows.append(
+            {"kind": "plugin", "id": key, "repo": repo, "path": path, "reason": reason}
+        )
     return rows
 
 
 def endpoints_for(row: dict) -> dict[str, str]:
     repo, path = row["repo"], row["path"]
-    eps = {"repo": f"repos/{repo}"}
+    path_query = f"path={quote(path, safe='')}&" if path else ""
+    eps = {
+        "repo": f"repos/{repo}",
+        "commits": f"repos/{repo}/commits?{path_query}per_page=1",
+    }
     if path:
-        eps["commits"] = f"repos/{repo}/commits?path={quote(path, safe='')}&per_page=1"
         eps["contents"] = f"repos/{repo}/contents/{quote(path, safe='/')}"
-    else:
-        eps["commits"] = f"repos/{repo}/commits?per_page=1"
     return eps
 
 
-def fetch_all(rows: list[dict], api: Api, workers: int = 8) -> dict[str, tuple[int, object]]:
-    """Fetch every distinct endpoint once, concurrently."""
+def fetch_all(
+    rows: list[dict], api: Api, workers: int = 8
+) -> dict[str, tuple[int, object]]:
     wanted = sorted({ep for r in rows if r["repo"] for ep in endpoints_for(r).values()})
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return dict(zip(wanted, pool.map(api, wanted)))
@@ -121,8 +134,14 @@ def fetch_all(rows: list[dict], api: Api, workers: int = 8) -> dict[str, tuple[i
 
 def evaluate(row: dict, fetched: dict[str, tuple[int, object]], today: date) -> dict:
     out = {
-        "kind": row["kind"], "id": row["id"], "repo": row["repo"], "path": row["path"],
-        "last_commit": None, "age_days": None, "flags": [], "unknown": None,
+        "kind": row["kind"],
+        "id": row["id"],
+        "repo": row["repo"],
+        "path": row["path"],
+        "last_commit": None,
+        "age_days": None,
+        "flags": [],
+        "unknown": None,
     }
     if not row["repo"]:
         out["unknown"] = row.get("reason") or "source is not a GitHub repository"
@@ -153,12 +172,16 @@ def evaluate(row: dict, fetched: dict[str, tuple[int, object]], today: date) -> 
     if status == 200 and isinstance(body, list) and body:
         stamp = body[0].get("commit", {}).get("committer", {}).get("date", "")
         try:
-            last = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc)
+            last = (
+                datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                .astimezone(timezone.utc)
+                .date()
+            )
         except ValueError:
             out["unknown"] = out["unknown"] or "unreadable commit date"
         else:
-            out["last_commit"] = last.date().isoformat()
-            out["age_days"] = (today - last.date()).days
+            out["last_commit"] = last.isoformat()
+            out["age_days"] = (today - last).days
             if out["age_days"] >= STALE_DAYS:
                 out["flags"].append("stale")
     elif status == 200:
@@ -169,7 +192,9 @@ def evaluate(row: dict, fetched: dict[str, tuple[int, object]], today: date) -> 
     return out
 
 
-def run(installed: dict, known: dict, manifests: dict, api: Api, today: date) -> list[dict]:
+def run(
+    installed: dict, known: dict, manifests: dict, api: Api, today: date
+) -> list[dict]:
     rows = build_rows(installed, known, manifests)
     fetched = fetch_all(rows, api)
     return [evaluate(r, fetched, today) for r in rows]
@@ -184,7 +209,9 @@ def _load(path: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     if sys.version_info < MIN_PYTHON:
-        print(f"error: Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required", file=sys.stderr)
+        print(
+            f"error: Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required", file=sys.stderr
+        )
         return 2
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--plugins-dir", default=str(Path.home() / ".claude" / "plugins"))
@@ -194,19 +221,26 @@ def main(argv: list[str] | None = None) -> int:
     installed = _load(base / "installed_plugins.json")
     known = _load(base / "known_marketplaces.json")
     if not installed or not known:
-        print("error: installed_plugins.json or known_marketplaces.json missing or unreadable", file=sys.stderr)
+        print(
+            "error: installed_plugins.json or known_marketplaces.json missing or unreadable",
+            file=sys.stderr,
+        )
         return 2
     manifests = {
         name: _load(Path(e.get("installLocation", "")) / MARKETPLACE_MANIFEST)
         for name, e in known.items()
     }
-    today = date.fromisoformat(args.today) if args.today else datetime.now(timezone.utc).date()
+    today = (
+        date.fromisoformat(args.today)
+        if args.today
+        else datetime.now(timezone.utc).date()
+    )
     results = run(installed, known, manifests, gh_api, today)
     checked = [r for r in results if r["repo"]]
     if checked and all("(status 0)" in (r["unknown"] or "") for r in checked):
         print(
             "error: no repository could be checked (gh missing, unauthenticated or offline): "
-            + (checked[0]["unknown"] or ""),
+            + checked[0]["unknown"],
             file=sys.stderr,
         )
         return 3

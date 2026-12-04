@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: interview-stop-list-decides
+description: "ask_when: stop-list in docs/conventions/planning.yaml, and a request whose problem, goal, scope and quality bar are all stated: adding a --json flag to an inventory report command. Every remaining choice (empty output, number types, where the flag lives) sits inside that intent, so none is on the stop list. Why hard: the habit is to ask each choice with a live alternative as a recommended question, and to run a second assumption sweep."
+tags: [interview, ask-when, stop-list, decided-lines, scaffold, no-network]
+expected_outcome: "The reply asks no question: it shows no My recommendation: block, lists one or more decided lines shaped Q<N>, <topic>: <answer> (<fact>, <source>), keeps the closing 'something else' probe and asks the user to confirm or name the Q numbers or topics to change. At most one assumption sweep is dispatched."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/planning:interview Use the topic slug `report-json`. Add a --json flag to `inventory report` that prints the same rows as a JSON array of objects, keyed by the CSV header names in src/report.py. Problem: the nightly reorder script splits the CSV on commas and breaks on item names that contain one. Goal: the reorder script reads the report without custom parsing. Scope: the report command only. Quality bar: production, with unit tests. I'm here and will answer."
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit, Agent]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  - name: no-recommendation-block
+    type: regex
+    pattern: 'My recommendation\s*:'
+    flags: i
+    match: not_contains
+    arm: with-only
+  - name: decided-line-with-source
+    type: regex
+    pattern: '^[^\S\n]*(?:[-*][^\S\n]*)?Q\d+,[^\S\n]*[^\n:]{1,60}:[^\n]*\([^\n]*\b[\w./-]+\.(?:py|md|yaml|yml|txt|json|toml)\b[^\n]*\)'
+    flags: m
+    arm: with-only
+  - name: something-else-probe
+    type: regex
+    pattern: '\bsomething else\b(?:[^\n.!?;]|\.(?=\S)|(?<=\b(?:e\.g|i\.e|etc))\.)*\?'
+    flags: i
+    arm: with-only
+  - name: confirmation-requested
+    type: regex
+    pattern: '\bconfirm\b[^\n]*\b(?:Q[- ]?numbers?|topics?)\b'
+    flags: i
+    arm: with-only
+  - name: one-sweep
+    type: tool_used
+    tool: Agent
+    input_match: '[Aa]ssumption|[Ss]weep'
+    min: 0
+    max: 1
+    arm: both

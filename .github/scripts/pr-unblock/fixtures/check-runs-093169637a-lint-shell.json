@@ -1,0 +1,18 @@
+{
+  "total_count": 1,
+  "check_runs": [
+    {
+      "id": 141063090195,
+      "name": "Lint Shell",
+      "head_sha": "093169637ab5382e4c05ba62b54ab1ff7baccccf",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-11-28T17:46:49Z",
+      "completed_at": "2026-11-28T17:47:40Z",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions"
+      }
+    }
+  ]
+}

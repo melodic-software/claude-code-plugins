@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# file-provenance.sh — is this file owned here, or written by a sync from elsewhere?
-# A synced copy's fix belongs upstream, since the next sync overwrites it. An
-# untracked file is `local`: with no history, nothing proves it is synced.
 
 set -uo pipefail
 
@@ -26,16 +23,16 @@ quiet=0
 target=""
 while (($# > 0)); do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --synced) quiet=1 ;;
-  -*)
-    usage >&2
-    exit 2
-    ;;
-  *) target="$1" ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --synced) quiet=1 ;;
+    -*)
+      usage >&2
+      exit 2
+      ;;
+    *) target="$1" ;;
   esac
   shift
 done
@@ -49,17 +46,16 @@ emit() {
   printf '%s\t%s\t%s\n' "$1" "$2" "$3"
 }
 
-if [[ ! -f "$target" ]]; then
+emit_local() {
   emit local none unknown
-  ((quiet)) && exit 1
-  exit 0
-fi
+  exit "$quiet"
+}
 
-upstream=unknown
+[[ -f "$target" ]] || emit_local
+
 if grep -q 'SYNC-MANAGED' "$target" 2>/dev/null; then
-  found=$(grep -m1 -oE 'Source of truth: *[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' "$target" 2>/dev/null | sed -E 's/.*: *//')
-  [[ -n "$found" ]] && upstream="$found"
-  emit synced header "$upstream"
+  upstream=$(grep -m1 -oE 'Source of truth: *[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' "$target" 2>/dev/null | sed -E 's/.*: *//')
+  emit synced header "${upstream:-unknown}"
   exit 0
 fi
 
@@ -68,12 +64,10 @@ if [[ -n "$dir" ]] && git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2
   last=$(git -C "$dir" log -1 --format='%an%n%s' -- "$(basename "$target")" 2>/dev/null | tr -d '\r')
   author="${last%%$'\n'*}"
   subject="${last#*$'\n'}"
-  if [[ -n "$last" ]] && { [[ "$author" == *standards-sync* ]] || [[ "$subject" == "chore: sync standards"* ]]; }; then
-    emit synced commit "$upstream"
+  if [[ "$author" == *standards-sync* || "$subject" == "chore: sync standards"* ]]; then
+    emit synced commit unknown
     exit 0
   fi
 fi
 
-emit local none unknown
-((quiet)) && exit 1
-exit 0
+emit_local

@@ -1,5 +1,5 @@
 ---
-description: "Static pixel-art sprites (characters, items, icons, portraits, faces, battlers, props) as engine-ready PNG sheets, rendered with no external tools and reviewed until they read. Use when asked to 'make a sprite', 'pixel art of X', 'draw a 32x32 icon', 'character portrait', 'RPG Maker face', 'item icons', or 'pixel-art character design'. Movement cycles: /pixel-art:animate; composed scenes: /pixel-art:scene."
+description: "Static pixel-art sprites (characters, items, icons, portraits, faces, battlers, props) as engine-ready PNG sheets, rendered natively and reviewed until they read. Use when: 'make a sprite', 'draw a 32x32 icon', 'character portrait', or RPG Maker face. Not for movement cycles: /pixel-art:animate; scenes: /pixel-art:scene."
 argument-hint: "<what to draw> [size] [palette] [engine]"
 user-invocable: true
 disable-model-invocation: false
@@ -21,8 +21,7 @@ criteria. Ask only what changes the output. State every unspecified field as a d
 Write `brief.md` beside the spec before the first render. A later run that finds it there reads it
 and does not ask again.
 
-When the request is vague or high-stakes, offer `/planning:interview` (if the planning plugin is
-installed). Planning owns a numbered-question brief. If planning is not installed, or the user does
+When the request is vague or high-stakes, offer `/planning:interview` (if enabled). Planning owns a numbered-question brief. If planning is not enabled, or the user does
 not accept, continue with the in-skill brief, which is the default and works alone. Do not start
 the interview unless the user accepts.
 
@@ -90,7 +89,7 @@ or the preview file sent with a file-sending tool when one exists.
 
 ## Next
 
-/pixel-art:animate <the same spec> to give the sprite movement cycles.
+/pixel-art:animate `<the same spec>` to give the sprite movement cycles.
 
 ## Gotchas
 

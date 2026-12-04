@@ -1,6 +1,6 @@
 {
   "work-resolve-issue": {
-    "stage": "work",
+    "stage": "build",
     "forbidden-effects": ["merge"],
     "never": "Merges, or marks its pull request ready"
   },
@@ -10,9 +10,10 @@
     "never": "Writes to a branch"
   },
   "work-unblock": {
-    "stage": "work",
+    "stage": "admit",
     "forbidden-effects": ["mutate-branch", "publish-artifact", "merge"],
-    "never": "Writes to a branch, or labels an issue that carries a hold label"
+    "activity-grants": { "publish-lane-level": { "actions-variables": "write" } },
+    "never": "Writes to a branch, labels an issue that carries a hold label, or writes any repository variable but the lane level"
   },
   "pr-refine": {
     "stage": "refine",
@@ -29,15 +30,10 @@
     "forbidden-effects": ["mutate-branch", "merge"],
     "never": "Pushes fixes"
   },
-  "pr-review-security": {
+  "pr-run-plugin-evals": {
     "stage": "verify",
-    "forbidden-effects": ["mutate-branch", "merge"],
-    "never": "Pushes fixes"
-  },
-  "pr-verify": {
-    "stage": "verify",
-    "forbidden-effects": ["mutate-branch", "merge"],
-    "never": "Pushes fixes"
+    "forbidden-effects": ["mutate-branch", "mutate-tracker", "merge"],
+    "never": "Writes to the branch"
   },
   "pr-explain": {
     "stage": "verify",
@@ -56,7 +52,7 @@
     "never": "Runs work; it only produces `ci-status`"
   },
   "pr-unblock": {
-    "stage": "unblock",
+    "stage": "fix",
     "forbidden-effects": ["merge"],
     "never": "Merges"
   },
@@ -65,15 +61,11 @@
     "forbidden-effects": [],
     "never": "Merges above the rung, past a hold, or a PR that touches a denied path"
   },
-  "post-merge-verify": {
+  "post-merge-test-mutation": {
     "stage": "post-merge",
-    "forbidden-effects": ["mutate-branch", "merge"],
-    "never": "Edits PRs"
-  },
-  "post-merge-sweep-comments": {
-    "stage": "post-merge",
-    "forbidden-effects": ["merge"],
-    "never": "Reopens merged PRs"
+    "forbidden-effects": ["mutate-branch", "mutate-tracker", "merge"],
+    "forbidden-gating": ["gate"],
+    "never": "Gates, or runs a mutant beside a Claude credential or a write token"
   },
   "upstream-apply-changelog": {
     "stage": "upstream",
@@ -89,5 +81,20 @@
     "stage": "maintenance",
     "forbidden-effects": ["mutate-tracker", "merge"],
     "never": "Merges, marks a pull request ready, or writes to main or a branch outside chore/hill-climb-<plugin>-<skill>-<run id>, which holds only the skill's markdown and one .changes/<plugin>/ fragment"
+  },
+  "maintenance-audit-lane-runs": {
+    "stage": "maintenance",
+    "forbidden-effects": ["mutate-branch", "merge"],
+    "never": "Writes to a branch, or labels an issue agent-ready"
+  },
+  "maintenance-scan-architecture": {
+    "stage": "maintenance",
+    "forbidden-effects": ["mutate-branch", "publish-artifact", "merge"],
+    "never": "Writes to a branch or a pull request, holds a lanes App token outside File Findings, labels an issue agent-ready, or files an issue without exactly one label, a scan entry's from its lanes block"
+  },
+  "work-prototype-issue": {
+    "stage": "build",
+    "forbidden-effects": ["mutate-tracker", "merge"],
+    "never": "Writes outside the issue's prototype folder on its dossier branch, force-pushes, opens or merges a pull request, sets a status, label or field, or deploys a preview"
   }
 }

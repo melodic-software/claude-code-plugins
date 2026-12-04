@@ -83,6 +83,14 @@ re-read the page.
   Recheck: a release note touching `plugin eval` sandbox paths or `TMPDIR`; then rerun the positive
   control with a `/tmp` `TMPDIR`, and when its write works, drop the SKILL.md gotcha.
 
+- GitHub Actions: with `TMPDIR` moved out of `/tmp`
+  ([PR 12643](https://github.com/melodic-software/claude-code-plugins/pull/12643)), a `Bash,Write`
+  case scored 1.00 in one run with `env-scrub` on, its graders matching a `git merge` call and the
+  file that merge brings in ([run](https://github.com/melodic-software/claude-code-plugins/actions/runs/41706844559)).
+  The earlier pass, also `env-scrub` on, logged only sandbox refusals under `/tmp`
+  ([record](https://github.com/melodic-software/claude-code-plugins/issues/6649#issuecomment-6589725145)).
+  As of 2026-11-04. Recheck: when the recheck trigger of the hub's GitHub Actions row fires.
+
 ## Worktrees
 
 - The Bash guard's `eval` refusal: `claude plugin eval --help` refused from a worktree-isolated
@@ -140,7 +148,7 @@ Kept traces (`--keep-temp`):
   At that version a skill's `context/`, `reference/`, `actions/` and `templates/` reads succeeded
   with no grant.
 - 2.1.316, one with-arm run each of this plugin's `grading-method-choice`: copied to a directory
-  named `evals`, the `Read` of `skills/methodology/reference/grading.md` was denied with the text
+  named `evals`, the `Read` of a methodology reference file (`grading.md` then; its content is now the upstream [Grade your evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests#grade-your-evaluations) section) was denied with the text
   above and listed in `permission_denials`; copied to `evals-plugin`, the same `Read` succeeded,
   verified 2026-10-31. The run's sandbox settings listed the plugin root under `denyRead`. Every
   denial above is this plugin, whose directory is named `evals` like the default eval directory,

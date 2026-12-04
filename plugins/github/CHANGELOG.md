@@ -3,6 +3,100 @@
 All notable changes to the `github` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.2] - 2026-12-03
+
+### Fixed
+
+- `/github:advise --unattended` asks nothing: it states each open decision as a decision point (the options and the evidence that would settle it) rather than a question, reports a missing, ambiguous or every-area topic rather than asking about it, runs `--apply` as `propose` with an unresolved target reported as a decision point, makes no browser-automation offer, states proactive suggestions rather than offering them, and still finishes when a doc fetch or `gh` read is blocked.
+
+## [0.7.1] - 2026-12-03
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [0.7.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option, turns off the line in `/github:advise` that suggests `/install-github-app`. A run called with `--unattended` writes `Withheld suggestion (unattended): /install-github-app` instead of the offer. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+## [0.6.2] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [0.6.1] - 2026-11-28
+
+### Changed
+
+- Fixed a missing space in the setup skill's config-file list (no behavior change).
+
+## [0.6.0] - 2026-11-28
+
+### Added
+
+- Primary-tier `projects-and-issues` audit recipe (`reference/recipes/projects-and-issues.md`) covering native issue statuses (including actor-provenance trust-boundary separation), Repository Boards versus organization Projects, native Issue Artifacts, symmetric `"Relates to"` links and sub-issues, issue types and fields, and label archiving hygiene.
+
+### Changed
+
+- Updated `reference/recipes/actions-policy.md` to audit workflow action lockfiles (`actions.lock`), self-repository local action shorthand (`$/...`) and nested `parallel:` step policy coverage, unarchived single-file artifact (`archive: false`) basename alignment with retention rules, repository Actions event/actor policies with active-workflow existence verification, and OIDC repository-property (`repo_property_*`) custom-property inclusions with org-admin-only editability.
+- Updated `reference/recipes/billing.md` to audit per-product metered usage summaries on the enhanced billing platform and org/repository artifact and log retention ceilings.
+- Updated `reference/recipes/rulesets-repo-drift.md` to audit immutable-release enablement alongside tag-protection rulesets on release-publishing repositories.
+- Promoted `projects-and-issues` to primary tier in `reference/areas.md` and extended `github.test.sh` to enforce full recipe inventory and `areas.md` link parity.
+
+- Trimmed `github` skill frontmatter descriptions (`advise` 528 -> 345 chars, `audit` 728 -> 348 chars, `setup` 284 -> 126 chars; total 1540 -> 819 chars, -721 chars) while preserving coverage areas, live `gh` and official docs grounding, read-only posture, actions, and `/github:advise` <-> `/github:audit` boundaries.
+
+## [0.5.10] - 2026-11-23
+
+### Changed
+
+- `advise` and `audit` gain a `## Related` section that names each other, per the accepted skill-link table.
+
+## [0.5.9] - 2026-11-19
+
+### Changed
+
+- The Actions policy recipe no longer names a third-party linter for workflow YAML; it only says that linting workflow files is out of this plugin's scope.
+- The `routing.yaml` example in the change-routing reference no longer names an infrastructure-as-code tool's directory in its `handoff` instructions.
+
+## [0.5.8] - 2026-11-18
+
+### Changed
+
+- The advise skill's `/install-github-app` Boundary cites the "is a built-in setup command" row of its verification record for who can invoke the command and whether it is gated, in place of restating it. It still offers the command and never runs it. No behavior change.
+
+## [0.5.7] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.5.6] - 2026-11-15
+
+### Changed
+
+- The audit skill describes all three conventions layers, the personal override included, and the security-posture recipe states answering every applicable item as a requirement rather than a hedge.
+
+## [0.5.5] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.5.4] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.5.3] - 2026-11-11
+
+### Changed
+
+- The advise and audit skills point at the `gh api` options section for which flags write, instead of restating them with a pinned `gh` version. No behavior change.
+
 ## [0.5.2] - 2026-11-04
 
 ### Changed

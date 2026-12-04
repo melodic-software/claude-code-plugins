@@ -102,7 +102,6 @@ describe("acquireYouTubeMedia", () => {
     if (autoOnly.success) {
       expect(autoOnly.data?.caption.rung).toBe("auto-en");
       expect(autoOnly.data?.caption.isAutoCaption).toBe(true);
-      // #6740: the original speech track beats the bare auto `en` (a translation).
       expect(autoOnly.data?.caption.path).toBe(`${workDir}/7zZy1QTvokM.en-orig.vtt`);
     }
 
@@ -154,6 +153,51 @@ describe("acquireYouTubeMedia", () => {
     }
   });
 
+  it("bounds only the video-only pass to the download section in full mode", async () => {
+    const workDir = "/tmp/fake-work";
+    /** @type {string[][]} */
+    const spawnedArgs = [];
+    const result = await acquireYouTubeMedia(
+      DRIVER_WATCH_URL,
+      {
+        workDir,
+        mode: "full",
+        videoId: DRIVER_VIDEO_ID,
+        downloadSection: "*1:00:00-1:20:00",
+      },
+      {
+        ...NO_THROTTLE,
+        sleep: async () => {},
+        spawn: async (/** @type {string} */ _command, /** @type {string[]} */ args) => {
+          spawnedArgs.push(args);
+          return spawnOk();
+        },
+        listFiles: async () => [
+          `${workDir}/7zZy1QTvokM.mp4`,
+          `${workDir}/7zZy1QTvokM.en.en-orig.vtt`,
+          `${workDir}/7zZy1QTvokM.info.json`,
+        ],
+        readFile: async (filePath) => {
+          if (filePath.endsWith(".info.json")) {
+            return JSON.stringify({ id: "7zZy1QTvokM", title: "Driver Video" });
+          }
+          return "WEBVTT\n\n";
+        },
+      },
+    );
+
+    expect(result.success).toBe(true);
+    const videoPasses = spawnedArgs.filter((args) => !args.includes("--skip-download"));
+    const captionPasses = spawnedArgs.filter((args) => args.includes("--skip-download"));
+    expect(videoPasses).toHaveLength(1);
+    expect(captionPasses.length).toBeGreaterThan(0);
+    const videoArgs = videoPasses[0];
+    expect(videoArgs[videoArgs.indexOf("--download-sections") + 1]).toBe("*1:00:00-1:20:00");
+    for (const args of captionPasses) {
+      expect(args).not.toContain("--download-sections");
+    }
+  });
+
   it("still fails in full mode when no video downloaded and no captions exist", async () => {
     const workDir = "/tmp/fake-work";
     const result = await acquireYouTubeMedia(
@@ -169,6 +213,102 @@ describe("acquireYouTubeMedia", () => {
     );
 
     expect(result.success).toBe(false);
+  });
+
+  describe("caption wait on a live-derived video", () => {
+    const workDir = "/tmp/fake-work";
+    const NOW = Date.parse("2026-11-11T12:00:00.000Z");
+    const HOUR = 60 * 60 * 1000;
+    const justEnded = {
+      live_status: "was_live",
+      release_timestamp: (NOW - 3 * HOUR) / 1000,
+      duration: 2 * 3600,
+    };
+
+    /**
+     * @param {"full" | "transcript"} mode
+     * @param {object} infoFields
+     * @param {string | null} [captionWaitDeadline]
+     * @param {boolean} [skipCaptionWait]
+     */
+    const acquireUncaptioned = (
+      mode,
+      infoFields,
+      captionWaitDeadline = null,
+      skipCaptionWait = false,
+    ) =>
+      acquireYouTubeMedia(
+        DRIVER_WATCH_URL,
+        { workDir, mode, videoId: DRIVER_VIDEO_ID, captionWaitDeadline, skipCaptionWait },
+        {
+          ...NO_THROTTLE,
+          now: () => NOW,
+          sleep: async () => {},
+          spawn: spawnOk,
+          listFiles: async () => [
+            ...(mode === "full" ? [`${workDir}/7zZy1QTvokM.mp4`] : []),
+            `${workDir}/7zZy1QTvokM.info.json`,
+          ],
+          readFile: async () =>
+            JSON.stringify({ id: "7zZy1QTvokM", title: "Stream", ...infoFields }),
+        },
+      );
+
+    it("holds transcript mode with captions pending and the next check time", async () => {
+      const result = await acquireUncaptioned("transcript", { live_status: "post_live" });
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("captions pending, next check at 2026-11-11T12:30:00.000Z");
+      expect(result.captionWait).toMatchObject({ state: "wait", liveStatus: "post_live" });
+    });
+
+    it("holds full mode instead of completing caption-less", async () => {
+      const result = await acquireUncaptioned("full", justEnded);
+      expect(result.success).toBe(false);
+      expect(result.captionWait).toMatchObject({ state: "wait", liveStatus: "was_live" });
+    });
+
+    it("skips an open wait in full mode when the caller can transcribe the media, and says so", async () => {
+      const result = await acquireUncaptioned("full", justEnded, null, true);
+      expect(result.success).toBe(true);
+      expect(result.data?.caption).toBeNull();
+      expect(result.captionWait).toBeUndefined();
+      expect(result.data?.acquireMetrics?.captionWait).toContain(
+        "caption wait skipped on a ranged run with no captions (live_status was_live",
+      );
+    });
+
+    it("still holds transcript mode when asked to skip, since it has no media to transcribe", async () => {
+      const result = await acquireUncaptioned("transcript", { live_status: "post_live" }, null, true);
+      expect(result.success).toBe(false);
+      expect(result.captionWait).toMatchObject({ state: "wait", liveStatus: "post_live" });
+    });
+
+    it("keeps today's caption-less path for a video that is not live-derived", async () => {
+      const result = await acquireUncaptioned("full", { live_status: "not_live" });
+      expect(result.success).toBe(true);
+      expect(result.data?.caption).toBeNull();
+      expect(result.data?.acquireMetrics?.captionWait).toBeUndefined();
+      expect(result.captionWait).toBeUndefined();
+    });
+
+    it("falls through caption-less once a held row's deadline passed, and says so", async () => {
+      const deadline = new Date(NOW - 1).toISOString();
+      const result = await acquireUncaptioned("full", { live_status: "post_live" }, deadline);
+      expect(result.success).toBe(true);
+      expect(result.data?.caption).toBeNull();
+      expect(result.data?.acquireMetrics?.captionWait).toContain(
+        "falls through to ASR or transcriptDegradation",
+      );
+    });
+
+    it("stops transcript mode as today once the deadline passed, naming the ended wait", async () => {
+      const deadline = new Date(NOW - 1).toISOString();
+      const result = await acquireUncaptioned("transcript", { live_status: "post_live" }, deadline);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("ladder exhausted");
+      expect(result.error).toContain(`caption wait ended at deadline ${deadline}`);
+      expect(result.captionWait).toMatchObject({ state: "expired" });
+    });
   });
 
   it("classifies a bare .en.vtt as platform-asr when the source declares that class", async () => {

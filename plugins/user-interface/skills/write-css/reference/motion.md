@@ -1,19 +1,24 @@
 # Motion
 
-The project's design system, tokens and conventions override everything in this file. Literal
-values in the examples are this skill's defaults: use one only where the project has no token for
-it, and name each default you used.
+The project's design system, tokens and conventions override everything in this file. A
+configurable value in an example is a `{{key}}` placeholder; fill each as
+[`values.md`](../../../reference/values.md) says.
 
-Each `Baseline:` line links the live compat entry; never copy version numbers from it. As of
-2026-10-11; recheck when that entry's Baseline status changes or the project's browser target moves.
+Each `Baseline:` line links the live compat entry; never copy version numbers from it.
 
 The motion rules these recipes serve (which curve, how long, reduced motion, hover motion) are the
 `motion` concern of `/user-interface:design`; the recipes are the CSS for them.
 
-Contents: `opt-in-motion`, `reduced-motion-swap`, `motion-tokens`,
-`transition-a-custom-property-with-property`, `shadow-change-that-fades-and-does-not-repaint`,
-`hover-that-keeps-its-hit-area`, `cross-document-view-transitions`,
-`indicator-that-slides-to-the-active-item`.
+## Contents
+
+- [Opt-in motion: `opt-in-motion`](#opt-in-motion-opt-in-motion)
+- [Reduced-motion swap: `reduced-motion-swap`](#reduced-motion-swap-reduced-motion-swap)
+- [Motion tokens: `motion-tokens`](#motion-tokens-motion-tokens)
+- [Transition a custom property with `@property`: `transition-a-custom-property-with-property`](#transition-a-custom-property-with-property-transition-a-custom-property-with-property)
+- [Shadow change that fades and does not repaint: `shadow-change-that-fades-and-does-not-repaint`](#shadow-change-that-fades-and-does-not-repaint-shadow-change-that-fades-and-does-not-repaint)
+- [Hover that keeps its hit area: `hover-that-keeps-its-hit-area`](#hover-that-keeps-its-hit-area-hover-that-keeps-its-hit-area)
+- [Cross-document view transitions: `cross-document-view-transitions`](#cross-document-view-transitions-cross-document-view-transitions)
+- [Indicator that slides to the active item: `indicator-that-slides-to-the-active-item`](#indicator-that-slides-to-the-active-item-indicator-that-slides-to-the-active-item)
 
 ## Opt-in motion: `opt-in-motion`
 
@@ -21,17 +26,16 @@ Why: movement is added only for people who have not asked to reduce motion, inst
 afterwards.
 
 Baseline: [`prefers-reduced-motion`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it for every transition or animation that moves or scales something.
 
 ```css
 @media (hover: hover) and (pointer: fine) {
-  .button:hover .icon { transform: translateX(2px); }
+  .button:hover .icon { transform: translateX({{animation.travel_px.small}}px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .button .icon { transition: transform 200ms var(--ease-out, ease-out); }
+  .button .icon { transition: transform {{animation.duration_ms.hover}}ms var(--ease-out, ease-out); }
 }
 ```
 
@@ -47,7 +51,6 @@ Rules:
 Why: movement swaps to opacity; feedback stays.
 
 Baseline: [`prefers-reduced-motion`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion#browser_compatibility).
-As of 2026-10-29, recheck on a status change.
 
 Use it when motion already exists in shared keyframes, classes or duration tokens and was not
 built opt-in: make the swap there, at the token or config level, which fixes every instance at
@@ -55,8 +58,8 @@ once (the `motion` concern's `reduced-motion` rule).
 
 ```css
 /* Existing shared rules, written before reduced motion was handled */
-.modal  { transition: opacity 200ms var(--ease-out, ease-out), scale 200ms var(--ease-out, ease-out); }
-.drawer { transition: opacity 300ms var(--ease-out, ease-out), transform 300ms var(--ease-out, ease-out); }
+.modal  { transition: opacity {{animation.duration_ms.large}}ms var(--ease-out, ease-out), scale {{animation.duration_ms.large}}ms var(--ease-out, ease-out); }
+.drawer { transition: opacity {{animation.duration_ms.large}}ms var(--ease-out, ease-out), transform {{animation.duration_ms.large}}ms var(--ease-out, ease-out); }
 
 @media (prefers-reduced-motion: reduce) {
   .modal  { transition-property: opacity; } /* was opacity, scale */
@@ -81,7 +84,7 @@ Why: easing curves defined once and a duration per role make every transition fe
 system.
 
 Baseline: [`cubic-bezier()`](https://developer.mozilla.org/en-US/docs/Web/CSS/easing-function#browser_compatibility),
-widely available. As of 2026-10-11, recheck on a status change.
+widely available.
 
 Use them in every transition and animation. The values come from the resolved config, never from
 this file: `config.values.animation.easing` holds each curve as four control points, written as the
@@ -90,10 +93,10 @@ for each role. The project's own easing and duration tokens beat both.
 
 ```css
 :root {
-  --ease-out: cubic-bezier(<animation.easing.out>);
-  --ease-in: cubic-bezier(<animation.easing.in>);
-  --ease-in-out: cubic-bezier(<animation.easing.in_out>);
-  --duration-medium: <animation.duration_ms.medium>ms;
+  --ease-out: cubic-bezier({{animation.easing.out}});
+  --ease-in: cubic-bezier({{animation.easing.in}});
+  --ease-in-out: cubic-bezier({{animation.easing.in_out}});
+  --duration-medium: {{animation.duration_ms.medium}}ms;
 }
 
 .dropdown { transition: opacity var(--duration-medium) var(--ease-out); }
@@ -109,8 +112,9 @@ Rules:
   too, with a warning that its slow start can read as lag.
 - `out` is for anything entering or leaving, `in` for a permanent exit, `in_out` for something
   already on screen that moves or morphs, and `drawer` for a drawer or sheet on the way in and out.
-- Keep each transition within its role: `press` for press feedback, `small` for tooltips and small
-  popovers, `medium` for dropdowns, menus and any other UI transition, `large` for modals, dialogs,
+- Keep each transition within its role: `press` for press feedback, `hover` for hover feedback,
+  `small` for tooltips and small popovers, `medium` for dropdowns, menus and any other UI
+  transition, `large` for modals, dialogs,
   drawers, sheets and toasts, `page` for page-level and full-screen transitions.
   Small, frequent UI sits near the short end of its role, and an exit runs at most
   `animation.duration_ms.exit_factor` of its entrance.
@@ -126,7 +130,6 @@ Why: a registered property interpolates, so one state change drives several valu
 number fed in by a script eases in CSS.
 
 Baseline: [`@property`](https://developer.mozilla.org/en-US/docs/Web/CSS/@property#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it when one state change should drive several values, or a script feeds a number such as
 pointer position or progress into CSS.
@@ -159,7 +162,7 @@ pointer position or progress into CSS.
 .card .more { opacity: var(--progress); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .card { transition: --progress 0.25s var(--ease-out, ease-out); }
+  .card { transition: --progress {{animation.duration_ms.medium}}ms var(--ease-out, ease-out); }
 }
 ```
 
@@ -180,7 +183,7 @@ Why: fading the opacity of two pre-drawn shadows is composited, where animating 
 repaints every frame.
 
 Baseline: [`opacity`](https://developer.mozilla.org/en-US/docs/Web/CSS/opacity#browser_compatibility),
-widely available. As of 2026-10-11, recheck on a status change.
+widely available.
 
 Use it on cards that lift on hover, most of all in a grid of many cards or with a large blur.
 
@@ -214,7 +217,7 @@ Use it on cards that lift on hover, most of all in a grid of many cards or with 
 
 @media (prefers-reduced-motion: no-preference) {
   .card::before,
-  .card::after { transition: opacity 0.25s var(--ease-out, ease-out); }
+  .card::after { transition: opacity {{animation.duration_ms.hover}}ms var(--ease-out, ease-out); }
 }
 ```
 
@@ -232,7 +235,7 @@ Why: an element that moves on hover moves its own hit area, so at the edge the c
 hover ends, the element returns and hover starts again: a flicker loop.
 
 Baseline: [`transform`](https://developer.mozilla.org/en-US/docs/Web/CSS/transform#browser_compatibility),
-widely available. As of 2026-10-29, recheck on a status change.
+widely available.
 
 Use it on any card or button that lifts, slides or scales on hover.
 
@@ -244,11 +247,11 @@ Use it on any card or button that lifts, slides or scales on hover.
 .card { display: block; }
 
 @media (hover: hover) and (pointer: fine) {
-  .card:hover .card-inner { transform: translateY(-4px); } /* parent hover area never moves */
+  .card:hover .card-inner { transform: translateY(-{{animation.travel_px.small}}px); } /* parent hover area never moves */
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .card-inner { transition: transform 200ms var(--ease-out, ease-out); }
+  .card-inner { transition: transform {{animation.duration_ms.hover}}ms var(--ease-out, ease-out); }
 }
 ```
 
@@ -264,7 +267,6 @@ Why: two lines crossfade between pages of a multi-page site, replacing a client-
 page-transition script.
 
 Baseline: [`@view-transition`](https://developer.mozilla.org/en-US/docs/Web/CSS/@view-transition#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 ```css
 @view-transition { navigation: auto; }
@@ -284,7 +286,6 @@ and writes a `transform` and a width.
 
 Baseline: [`anchor-name`](https://developer.mozilla.org/en-US/docs/Web/CSS/anchor-name#browser_compatibility),
 [`anchor-scope`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/anchor-scope#browser_compatibility).
-As of 2026-10-11, recheck on a status change.
 
 Use it for the underline on a tab row or the bar beside a side nav.
 
@@ -315,15 +316,15 @@ Use it for the underline on a tab row or the bar beside a side nav.
   inset-block-end: 0;
   inset-inline-start: anchor(start);
   inline-size: anchor-size(inline);
-  block-size: 2px;
+  block-size: {{css.border_px.strong}}px;
   background: currentColor;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .tabs ul::after {
     transition:
-      inset-inline-start 0.25s var(--ease-out, ease-out),
-      inline-size 0.25s var(--ease-out, ease-out);
+      inset-inline-start {{animation.duration_ms.medium}}ms var(--ease-out, ease-out),
+      inline-size {{animation.duration_ms.medium}}ms var(--ease-out, ease-out);
   }
 }
 ```

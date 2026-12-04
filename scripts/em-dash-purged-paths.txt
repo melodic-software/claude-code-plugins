@@ -112,6 +112,7 @@ docs/upstream/mattpocock-skills.md
 docs/upstream/aiforui-course.md
 docs/upstream/trailofbits-skills.md
 docs/upstream/addyosmani-agent-skills.md
+docs/upstream/t3dotgg-tstack.md
 
 # Plugin instruction surfaces, purged in the campaign's per-plugin shards. The
 # skills glob is intentionally open: a NEW skill added to one of these plugins
@@ -129,7 +130,7 @@ plugins/ai-briefing/README.md
 plugins/ai-briefing/CHANGELOG.md
 plugins/ai-briefing/skills/*/SKILL.md
 plugins/ai-briefing/skills/generate/reference/*.md
-plugins/ai-briefing/skills/generate/evals/fixtures/*.md
+plugins/ai-briefing/evals/fixtures/*.md
 plugins/ai-slop/CHANGELOG.md
 plugins/ai-slop/README.md
 plugins/ai-slop/skills/*/SKILL.md
@@ -151,9 +152,6 @@ plugins/autonomy/skills/setup/templates/*.md
 plugins/bash-format/README.md
 plugins/bash-format/CHANGELOG.md
 plugins/bash-format/skills/*/SKILL.md
-plugins/biome-format/README.md
-plugins/biome-format/CHANGELOG.md
-plugins/biome-format/skills/*/SKILL.md
 plugins/bugs/README.md
 plugins/bugs/CHANGELOG.md
 plugins/bugs/reference/*.md
@@ -166,12 +164,11 @@ plugins/harness-config/skills/*/SKILL.md
 plugins/harness-config/skills/*/context/*.md
 plugins/harness-config/skills/*/reference/*.md
 plugins/harness-config/skills/*/templates/*.md
-# The harness-memory plugin was purged whole, its audit eval fixture included.
+# The harness-memory plugin was purged whole.
 plugins/harness-memory/*.md
 plugins/harness-memory/skills/*/SKILL.md
 plugins/harness-memory/skills/*/context/*.md
 plugins/harness-memory/skills/*/reference/*.md
-plugins/harness-memory/skills/audit/evals/fixtures/*.md
 # The harness-ops plugin was purged whole, its changelog eval fixtures included.
 plugins/harness-ops/*.md
 plugins/harness-ops/skills/*/SKILL.md
@@ -189,7 +186,7 @@ plugins/code-tidying/skills/*/SKILL.md
 plugins/code-tidying/skills/*/context/*.md
 plugins/code-tidying/skills/*/reference/*.md
 plugins/code-tidying/skills/*/templates/*.md
-plugins/code-tidying/skills/tidy/lanes/*.md
+plugins/code-tidying/skills/tidy/areas/*.md
 plugins/codebase-health/README.md
 plugins/codebase-health/CHANGELOG.md
 plugins/codebase-health/skills/*/SKILL.md
@@ -205,9 +202,9 @@ plugins/context-budget/README.md
 plugins/context-budget/CHANGELOG.md
 plugins/context-budget/skills/*/SKILL.md
 plugins/context-budget/skills/audit/reference/*.md
-plugins/context-guard/*.md
-plugins/context-guard/reference/*.md
-plugins/context-guard/skills/*/SKILL.md
+plugins/context-usage/*.md
+plugins/context-usage/reference/*.md
+plugins/context-usage/skills/*/SKILL.md
 plugins/context7/README.md
 plugins/context7/CHANGELOG.md
 plugins/context7/skills/*/SKILL.md
@@ -261,10 +258,6 @@ plugins/docs-naming/skills/*/templates/*
 plugins/domain-driven-design/README.md
 plugins/domain-driven-design/CHANGELOG.md
 plugins/domain-driven-design/skills/*/SKILL.md
-plugins/dometrain/README.md
-plugins/dometrain/CHANGELOG.md
-plugins/dometrain/skills/*/SKILL.md
-plugins/dometrain/skills/sync/context/*.md
 plugins/education/README.md
 plugins/education/CHANGELOG.md
 plugins/education/skills/*/SKILL.md
@@ -320,6 +313,9 @@ plugins/improvement/skills/*/SKILL.md
 plugins/improvement/skills/find/context/*.md
 plugins/instruction-placement/README.md
 plugins/instruction-placement/skills/*/SKILL.md
+plugins/javascript-format/README.md
+plugins/javascript-format/CHANGELOG.md
+plugins/javascript-format/skills/*/SKILL.md
 plugins/kindle-dedrm/README.md
 plugins/kindle-dedrm/CHANGELOG.md
 plugins/kindle-dedrm/skills/*/SKILL.md
@@ -378,7 +374,6 @@ plugins/planning/reference/*.md
 plugins/planning/skills/*/SKILL.md
 plugins/planning/skills/*/context/*.md
 plugins/planning/skills/*/templates/*.md
-plugins/planning/skills/questionnaire/templates/questionnaire.md
 plugins/planning/skills/design-handoff/evals/fixtures/*.md
 plugins/planning/skills/interview/evals/fixtures/*/*.md
 # The playbooks plugin was purged whole; the Boris and model-adaptation chapters
@@ -405,10 +400,13 @@ plugins/prototype/README.md
 plugins/prototype/CHANGELOG.md
 plugins/prototype/context/*.md
 plugins/prototype/skills/*/SKILL.md
-plugins/rate-limit-guard/README.md
-plugins/rate-limit-guard/CHANGELOG.md
-plugins/rate-limit-guard/reference/*.md
-plugins/rate-limit-guard/skills/*/SKILL.md
+plugins/python-format/README.md
+plugins/python-format/CHANGELOG.md
+plugins/python-format/skills/*/SKILL.md
+plugins/rate-limits/README.md
+plugins/rate-limits/CHANGELOG.md
+plugins/rate-limits/reference/*.md
+plugins/rate-limits/skills/*/SKILL.md
 plugins/repo-fleet-hygiene/README.md
 plugins/repo-fleet-hygiene/CHANGELOG.md
 plugins/repo-fleet-hygiene/skills/*/SKILL.md
@@ -425,9 +423,6 @@ plugins/review/context/*.md
 plugins/review/reference/*.md
 plugins/review/skills/*/SKILL.md
 plugins/review/skills/*/context/*.md
-plugins/ruff-format/README.md
-plugins/ruff-format/CHANGELOG.md
-plugins/ruff-format/skills/*/SKILL.md
 # The session-flow plugin was purged whole. The globs stop short of
 # plugins/session-flow/scripts/tests/fixtures/**, whose handoff files are parsed
 # test input rather than prose, and of the keep-going vendor tree.
@@ -459,9 +454,7 @@ plugins/source-control/reference/*.md
 plugins/source-control/skills/*/SKILL.md
 plugins/source-control/skills/babysit-loop/reference/*.md
 plugins/source-control/skills/babysit-prs/reference/*.md
-plugins/source-control/skills/commit/.claude/*.md
 plugins/source-control/skills/commit/reference/*.md
-plugins/source-control/skills/pull-request/.claude/*.md
 plugins/source-control/skills/pull-request/reference/*.md
 plugins/source-control/skills/pull-request/templates/*.md
 plugins/source-control/skills/setup/.claude/*.md
@@ -469,6 +462,9 @@ plugins/source-control/skills/setup/reference/*.md
 plugins/source-control/skills/worktree/context/*.md
 plugins/source-control/skills/worktree/fixtures/*.md
 plugins/source-control/skills/worktree/reference/*.md
+plugins/spelling/README.md
+plugins/spelling/CHANGELOG.md
+plugins/spelling/skills/*/SKILL.md
 # The tdd plugin was purged whole. Five verbatim Beck and Khorikov quotations keep their em dashes
 # inside markers naming the source; the gate honors those.
 plugins/tdd/*.md
@@ -480,9 +476,6 @@ plugins/toolchain/CHANGELOG.md
 plugins/toolchain/reference/*.md
 plugins/toolchain/skills/*/SKILL.md
 plugins/toolchain/skills/check/context/*.md
-plugins/typos-format/README.md
-plugins/typos-format/CHANGELOG.md
-plugins/typos-format/skills/*/SKILL.md
 plugins/verification/README.md
 plugins/verification/CHANGELOG.md
 plugins/verification/skills/*/SKILL.md

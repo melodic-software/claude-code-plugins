@@ -1,6 +1,6 @@
 {
   "name": "planning",
-  "version": "2.13.1",
+  "version": "8.6.1",
   "userConfig": {
     "surface": {
       "type": "string",
@@ -15,11 +15,51 @@
     "question_pacing": {
       "type": "string",
       "title": "Interview question pacing",
-      "description": "How /planning:interview asks a frontier: round (default, every ready question in one message) or single (one per message, largest blast radius first). Asking for the other pacing in a session overrides it there; a repository's planning.yaml in its convention home overrides this value.",
+      "description": "How /planning:interview asks a round's ready questions: round (default, one message), single (one question per message, largest blast radius first) or auto (single for a broad, open-ended topic, else round). A session request overrides it there; a repository's planning.yaml overrides this value.",
       "default": "round",
       "options": [
         "round",
-        "single"
+        "single",
+        "auto"
+      ]
+    },
+    "question_detail": {
+      "type": "string",
+      "title": "Interview question detail",
+      "description": "How much of each question /planning:interview prints: standard (default; hides Origin, Basis, Checked against and the source quote), full (the whole block) or lightning (condensed entries, up to 8 a round in one message). The round file keeps the full block.",
+      "default": "standard",
+      "options": [
+        "full",
+        "standard",
+        "lightning"
+      ]
+    },
+    "ask_when": {
+      "type": "string",
+      "title": "Interview ask filter",
+      "description": "Which choices /planning:interview asks in the terminal: decision (default, every choice with a live alternative) or stop-list (only the interview's stop list; the rest is decided from evidence and shown as one line you can reopen). A session request or planning.yaml overrides it.",
+      "default": "decision",
+      "options": [
+        "decision",
+        "stop-list"
+      ]
+    },
+    "questions_per_round": {
+      "type": "number",
+      "title": "Interview questions per round",
+      "description": "The most questions one /planning:interview round asks (default 4); ready questions over it go to the next round. A shared session holds at most 8 whatever this says. A session request or planning.yaml overrides it.",
+      "default": 4,
+      "min": 1
+    },
+    "citation_links": {
+      "type": "string",
+      "title": "Interview citation links",
+      "description": "How /planning:interview prints a file citation: plain (default, file.md:48), vscode (a link that opens the line in VS Code, in its WSL remote form inside WSL) or file (a file:// link to the file). The round file always keeps plain labels; planning.yaml overrides this value.",
+      "default": "plain",
+      "options": [
+        "plain",
+        "vscode",
+        "file"
       ]
     },
     "use_ask_user_question": {
@@ -97,9 +137,25 @@
       "description": "Where planning views go. auto (default): plan, brainstorm and design views go to a private Artifact, kept by the publish gate for a non-public repository or credential-shaped record; PRD and interview views stay local. terminal: no page; file: local; artifact: publish anyway; hosted = artifact.",
       "default": "auto",
       "options": ["auto", "terminal", "file", "artifact", "hosted"]
+    },
+    "branding": {
+      "type": "string",
+      "title": "Rendered-view branding (JSON)",
+      "description": "Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored.",
+      "default": ""
+    },
+    "native_suggestions": {
+      "type": "string",
+      "title": "Native command suggestions",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /goal or /plan. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in planning.yaml beats this option.",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
     }
   },
-  "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a decision map, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
+  "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
   "author": {
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"

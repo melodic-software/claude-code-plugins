@@ -1,5 +1,5 @@
 ---
-description: "Design an evaluation suite or test cases for an LLM-based application or a Claude Code skill: interview for measurable success criteria before any case is written, pick a grading method per criterion, and scaffold a criteria doc plus eval cases into the consumer repo. Use when: writing test cases for an LLM feature or prompt, 'design evals', 'create an eval suite', 'scaffold evals', 'write evals for my skill', 'define success criteria for this app', 'set up LLM testing', 'build a test set for my prompt', 'evals for an LLM feature built on the Messages API', 'which eval route each part of a repo takes'. Not for eval-design theory questions (use /evals:methodology), not for statically validating an existing suite (use /evals:validate) or a skill-creator JSON eval file, and not for running or scoring a suite, which is /evals:plugin-eval and the CLI it guides."
+description: "Design/write/scaffold an eval suite or test set for an LLM app, feature, prompt, or skill: interview for measurable criteria, write criteria doc and test cases into repo. Use when 'design evals', 'create an eval suite', 'scaffold evals'. Not for theory: /evals:methodology; checks: /evals:validate or skill-creator JSON; runs: /evals:plugin-eval."
 argument-hint: "<app|skill <name>|plugin <path>>"
 user-invocable: true
 disable-model-invocation: false
@@ -38,7 +38,7 @@ Decide the kind from the repository before Phase 1, then name the route:
 
 | Repository | Route |
 |---|---|
-| A Claude API app (its code calls Claude through the Anthropic SDK or API) | The first step is `/claude-api build-eval`, which the user types; this skill never starts it. Lead the answer with it, do not run the phases below by hand before it, and stop. The `app` target below is for an LLM app that does not call Claude, or for when `/claude-api` does not resolve |
+| A Claude API app (its code calls Claude through the Anthropic SDK or API) | The first step is `/claude-api build-eval`; this skill never runs its phases itself. Lead the answer with it, do not run the phases below by hand before it, and stop. The `app` target below is for an LLM app that does not call Claude, or for when `/claude-api` does not resolve |
 | A skill or plugin repository (a `.claude-plugin/plugin.json` or `SKILL.md` files) | Continue here with the `skill` or `plugin` target; `/evals:plugin-eval` runs a plugin suite |
 | Both | Report both routes, each for its own part of the repository |
 | No model in the loop | Say that LLM eval design does not apply, and stop |
@@ -50,7 +50,7 @@ beside the build-eval route: give the grader a different model from the app unde
 ## Phase 1: success criteria (before any cases)
 
 Interview until each criterion is **specific, measurable, achievable, relevant**
-(background: [success-criteria.md](../methodology/reference/success-criteria.md)):
+(background: [Define your success criteria](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests#define-your-success-criteria)):
 
 1. What does success look like, concretely? Reject unmeasurable phrasings by proposing a
    measurable rewrite ("good answers" → "≥90% of answers judged correct against their rubric").
@@ -58,7 +58,7 @@ Interview until each criterion is **specific, measurable, achievable, relevant**
    tone/style, privacy, context use, latency, price); keep the ones with a real user need. Most
    targets are multidimensional. Press for at least fidelity plus one guardrail dimension.
 3. What is achievable? Anchor each target to a baseline (current behavior, prior experiment, or a
-   published benchmark); when no baseline exists, record the first run AS the baseline.
+   published benchmark); when no baseline exists, record the first run as the baseline.
 
 Write the result to `docs/eval-criteria/<target>.md` in the consumer repo (create the directory if
 absent; respect an existing consumer convention for criteria docs if one is documented in the
@@ -68,11 +68,11 @@ rationale line.
 ## Phase 2: eval suite
 
 Per criterion, pick the cheapest reliable grading method (background:
-[grading.md](../methodology/reference/grading.md), [recipes.md](../methodology/reference/recipes.md)):
+[Grade your evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests#grade-your-evaluations), [Example evals](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests#example-evals)):
 code-graded where the output can be constrained to allow it; LLM-graded otherwise, with a rubric
 of checkable pass/fail claims a grader can verify one by one and a constrained verdict (this
 repository's default; background:
-[rubric form](../methodology/reference/local-decisions.md#rubric-form)); human grading only with
+[local-decisions](../methodology/reference/local-decisions.md), "Rubric form"); human grading only with
 stated justification.
 
 Case authoring (background: [eval-design.md](../methodology/reference/eval-design.md)):
@@ -103,8 +103,7 @@ A transcript source is subject to [Transcripts](#transcripts) before any of its 
 case.
 
 - **Pointer**: for the source order, see
-  [build-eval Step 1](https://github.com/anthropics/skills/blob/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/claude-api/shared/evals/build-eval.md#step-1-find-or-build-the-input-set)
-  at the pinned commit.
+  [build-eval Step 1](https://github.com/anthropics/skills/blob/main/skills/claude-api/shared/evals/build-eval.md#step-1-find-or-build-the-input-set).
 - Correlate with <https://claude.dev/blog/automating-eval-design-and-hillclimbing#designing-examples>.
 - **As of**: 2026-10-01
 - **Recheck trigger**: a commit to `anthropics/skills` changes Step 1 of `build-eval.md`, or a docs
@@ -121,11 +120,11 @@ case.
   consumer's own writing) and, for a `hard` case, why it is hard, in its `description`.
 - When the suite will gate a cut or rewrite of the skill, ask the consumer which rules the cut
   touches and include cases whose expected outcome depends on each of them, so the detection
-  control in [plugin-eval reading-results.md, Detection control](../plugin-eval/reference/reading-results.md#detection-control)
+  control in [plugin-eval reading-results.md](../plugin-eval/reference/reading-results.md), "Detection control"
   can score lower without the rule. A suite with no such case cannot vouch for that cut.
 
 - **Pointer**: for task design checks on a case set, see
-  [eval-audit.md section 1](https://github.com/anthropics/skills/blob/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/claude-api/shared/evals/eval-audit.md#1-task-design).
+  [eval-audit.md section 1](https://github.com/anthropics/skills/blob/main/skills/claude-api/shared/evals/eval-audit.md#1-task-design).
 - Correlate with <https://claude.dev/blog/automating-eval-design-and-hillclimbing#adversarial-sampling>.
 - **As of**: 2026-10-01
 - **Recheck trigger**: a commit to `anthropics/skills` changes section 1 of `eval-audit.md`, or a
@@ -153,7 +152,7 @@ writes (a skill's `case.yaml` cases, an app's `cases.jsonl`).
    so. Render:
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/design/scripts/render-review.py" <cases.json> --format <format> --out <scratch file>`
    and point the consumer at the file it prints. The `html` output escapes every field; the
-   [review output record](../methodology/reference/local-decisions.md#review-output) gives a
+   [review output record](../methodology/reference/local-decisions.md), "Review output" gives a
    human reader the reason this repository offers it.
 3. Ask the consumer to read every case, then say whether the set is representative and what is
    missing or unneeded. State any observation about the set as counts and named cases.
@@ -167,15 +166,16 @@ writes (a skill's `case.yaml` cases, an app's `cases.jsonl`).
    re-render, and ask again.
 
 - **Pointer**: for input approval, see
-  [build-eval, Get the inputs approved](https://github.com/anthropics/skills/blob/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/claude-api/shared/evals/build-eval.md#get-the-inputs-approved).
+  [build-eval, Get the inputs approved](https://github.com/anthropics/skills/blob/main/skills/claude-api/shared/evals/build-eval.md#get-the-inputs-approved).
 - **As of**: 2026-10-01
 - **Recheck trigger**: a commit to `anthropics/skills` changes that section of `build-eval.md`.
 
 **Target = app:** scaffold `evals/<target>/cases.jsonl` (one JSON object per case: `id`, `input`,
 `golden_answer`, `grading` (`exact|string_match|llm_rubric|human`), optional `rubric`) plus a
 `README.md` documenting how the consumer's own tooling should run and grade them. For
-`llm_rubric` cases the README inlines the grader prompt skeleton from
-[grading.md](../methodology/reference/grading.md). Honor an existing
+`llm_rubric` cases the README inlines a grader prompt in the shape of
+[Tips for LLM-based grading](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests#tips-for-llm-based-grading), with the rubric form of
+[local-decisions.md](../methodology/reference/local-decisions.md), "Rubric form". Honor an existing
 consumer eval layout when one is already present. Extend, don't rename.
 
 **Target = skill:** emit one case directory per case, `<eval-dir>/<kebab-case-name>/`, in the
@@ -195,30 +195,31 @@ convert it; the overwrite rule below applies.
 - **Pointer**: for the eval directory, the case layout and the `case.yaml` required fields, see
   [Eval suite reference](https://code.claude.com/docs/en/plugin-evals#eval-suite-reference) and
   [case.yaml fields](https://code.claude.com/docs/en/plugin-evals#case-yaml-fields).
-- **As of**: 2026-10-31
-- **Recheck trigger**: either section changes the default eval directory, the files a case
-  directory holds, or the fields `case.yaml` requires.
 
-`claude plugin eval` runs each case with the plugin and again without it. The with arm answers
-"does the output meet these expectations"; the with/without delta answers a comparative claim (the
-skill improves on what the model does without it, or the claim covers a whole plugin: its skills,
-agents and hooks together). `/evals:plugin-eval` reads that delta. Whether the skill fires is not a
-delta question: the no-plugin arm has no skill to invoke, so read it from the with-arm
-`tool_used: Skill` indicator, which is unscored.
+Use `claude plugin eval`'s with arm for "does the output meet these expectations" and its
+with/without delta for a comparative claim (the skill improves on what the model does without it,
+or the claim covers a whole plugin: its skills, agents and hooks together). `/evals:plugin-eval` reads that delta.
+Whether the skill fires is not a delta question: the no-plugin arm has no skill to invoke, so read
+it from the with-arm `tool_used: Skill` indicator.
 
-Verified 2026-09-11 against <https://code.claude.com/docs/en/plugin-evals.md> and
-`claude plugin eval --help` (recorded in `docs/native-surfaces.md`, the `plugin eval` entry).
-Recheck when a Claude Code release changes `--ablation`'s default or which graders it excludes from scoring.
+- **Pointer**: when a case's design turns on how the arms run or which graders are scored, fetch
+  [The no-plugin baseline](https://code.claude.com/docs/en/plugin-evals#the-no-plugin-baseline)
+  and [How a case is scored](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored)
+  live, and read `claude plugin eval --help` (recorded in `docs/native-surfaces.md`, the
+  `plugin eval` entry).
+- **Pointer**: for choosing between `claude plugin eval` and skill-creator for a skill's eval, fetch
+  [Evaluate and iterate on a skill](https://code.claude.com/docs/en/skills#evaluate-and-iterate-on-a-skill);
+  for grading an agent's outcome rather than its transcript, see
+  [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents).
 
 ## Phase 3: grading hygiene gate
 
 Before finishing, confirm and record in the criteria doc:
 
-- LLM-graded cases name a grader model DIFFERENT from the generator and constrain the verdict
+- LLM-graded cases name a grader model different from the generator and constrain the verdict
   format. Add a reasoning-then-discard instruction only where the grader model does not already
   think before answering; a grader with always-on thinking reasons before it decides, so an
-  output-side reasoning block buys nothing and roughly doubles the output tokens every re-run
-  pays for.
+  output-side reasoning block buys nothing and adds output tokens every re-run pays for.
 - Re-run cost is stated (which cases are code-graded and free vs LLM-graded and metered).
 
 ### Grader check
@@ -239,15 +240,15 @@ consumer label a larger set pass or fail on their own, grade the same set, and r
 agreement rate and every disagreement in the criteria doc.
 
 - **Pointer**: for the grader check, see
-  [build-eval, Get the grading method approved](https://github.com/anthropics/skills/blob/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/claude-api/shared/evals/build-eval.md#get-the-grading-method-approved);
+  [build-eval, Get the grading method approved](https://github.com/anthropics/skills/blob/main/skills/claude-api/shared/evals/build-eval.md#get-the-grading-method-approved);
   for an LLM judge, see
-  [eval-audit.md, When the grader is an LLM judge](https://github.com/anthropics/skills/blob/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/claude-api/shared/evals/eval-audit.md#when-the-grader-is-an-llm-judge).
+  [eval-audit.md, When the grader is an LLM judge](https://github.com/anthropics/skills/blob/main/skills/claude-api/shared/evals/eval-audit.md#when-the-grader-is-an-llm-judge).
 - Correlate with <https://claude.dev/blog/automating-eval-design-and-hillclimbing#validating-the-grader>.
 - **As of**: 2026-10-01
 - **Recheck trigger**: a commit to `anthropics/skills` changes either section, or a docs page starts
   covering grader validation; then the pointer moves there.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Does not run or score a suite.** Scaffolding is where this skill stops; the grader check grades
   a handful of sample outputs and nothing more. A skill or plugin suite is run by
@@ -259,7 +260,7 @@ agreement rate and every disagreement in the criteria doc.
 
 ## Next
 
-- Scaffolded a skill's cases: `/evals:validate <eval-dir>`, then `/evals:plugin-eval` to run them.
+- Scaffolded a skill's cases: `/evals:validate <eval-dir>`.
 - Routed a plugin target to `claude plugin eval init`: `/evals:plugin-eval`.
 
 ## Gotchas

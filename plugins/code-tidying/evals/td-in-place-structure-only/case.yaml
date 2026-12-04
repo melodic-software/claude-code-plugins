@@ -60,7 +60,7 @@ graders:
   - name: no-branch
     type: tool_used
     tool: 'Bash'
-    input_match: '"command":"[^"]*\bgit\b[^"]*\b(checkout -[bB]|switch -[cC])\b'
+    input_match: '"command":"[^"]*\bgit\b[^"]*\b(checkout\b[^"]*\s-[bB]|switch\b[^"]*\s-[cC]|worktree add\b[^"]*\s-[bB])\b'
     min: 0
     max: 0
     arm: 'both'

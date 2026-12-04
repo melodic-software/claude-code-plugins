@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the bundled line counter at its command line."""
 
 from __future__ import annotations
 
@@ -57,7 +56,7 @@ class LineCounterTests(unittest.TestCase):
                 "lines_non_blank": expected_total - expected_blank,
             },
         )
-        self.assertEqual(row["lane"], "bash")
+        self.assertEqual(row["language"], "bash")
         self.assertIsNone(row["function"])
         self.assertEqual(row["labels"], ["comment-agnostic"])
         self.assertEqual(row["collector"], "line-counter")

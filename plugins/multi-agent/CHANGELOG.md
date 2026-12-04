@@ -3,6 +3,570 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.14] - 2026-12-04
+
+### Changed
+
+- Shortened the `drift-audit` and `registry-audit` workflows' `meta` `description` and `whenToUse` to under 350 characters combined; the argument lists stay in `audit-defaults`' launch calls.
+
+## [6.0.13] - 2026-12-03
+
+### Changed
+
+- `/multi-agent:setup` and `reference/config.md` say the resolver "does not read" a retired team file, instead of "no longer reads". The `WARN team:` messages `setup.sh check` prints are unchanged.
+
+## [6.0.12] - 2026-12-03
+
+### Changed
+
+- One `PreToolUse` `Bash` row now gates both `multi-agent:docs-fetcher` and
+  `multi-agent:registry-fetcher`, so a Bash call starts one gate process instead of two (part of
+  #20555). Each agent keeps its own host list, only the registry fetcher may pass `--render`, the
+  row keeps `onFailure: block`, and every allow and deny verdict inside both agents is unchanged.
+
+## [6.0.11] - 2026-12-02
+
+### Changed
+
+- The `docs-fetcher` agent carries the untrusted-content framing spine and its provenance.
+
+## [6.0.10] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [6.0.9] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [6.0.8] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [6.0.7] - 2026-11-29
+
+### Changed
+
+- The retrieval role's basis in `reference/defaults.yaml` records the harder `rt-hard2-*` eval
+  result: Sonnet 5.5 and Opus 5.5 at medium effort again passed every run, so these cases also sit
+  at their ceiling and cannot tell the models apart. The result is inconclusive, and `sonnet` stays
+  the default as the status quo.
+
+## [6.0.6] - 2026-11-29
+
+### Changed
+
+- The retrieval role's basis in `reference/defaults.yaml` records the hard-retrieval eval result:
+  Sonnet 5.5 and Opus 5.5 at medium effort both passed every run of the three `rt-hard-*` cases,
+  so the cases sit at their ceiling and cannot tell the models apart. The result is inconclusive,
+  and `sonnet` stays the default as the status quo.
+
+## [6.0.5] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [6.0.4] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [6.0.3] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [6.0.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [6.0.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [6.0.0] - 2026-11-28
+
+### Removed
+
+- Drop legacy `~/.claude/multi-agent.yaml` and `.claude/multi-agent.local.yaml` dual-reads, warnings, and `/multi-agent:setup apply --migrate` from role resolution and setup.
+
+## [5.2.5] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across all four `multi-agent` skills (`assess` 417 -> 287 chars, `audit-defaults` 692 -> 346 chars, `route` 822 -> 350 chars, `setup` 167 -> 124 chars; total 2098 -> 1107 chars, -991 chars) while preserving all modes, read-only/propose-only safety posture, and sibling exclusions. The `assess` description names its verdict values as `workflow`, `subagent` and `single`, the values its output emits.
+
+## [5.2.4] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [5.2.3] - 2026-11-26
+
+### Changed
+
+- `/multi-agent:audit-defaults` points at the tools reference's WebFetch section for how WebFetch reads a page, instead of describing its truncation ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [5.2.2] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [5.2.1] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [5.2.0] - 2026-11-24
+
+### Changed
+
+- A proven vendor pair keeps recording Claude's review verdicts: `vendor-state record` keeps its newest `trials_prove` results and sends the pair back to trial when `trials_fail` of them are rejected. `/multi-agent:route vendors` records the verdict for proven pairs too, and `vendor-state send-back` also clears those results.
+- A heavy-task trial (`--task-class heavy`) runs at the level the vendor's own effort guidance gives, passed as the new `vendor-decide --heavy-effort <vendor>=<level>`, else one step above the model's default effort; an everyday trial keeps the default. Heavy and everyday trials are separate pairs, each proven on its own: a pair proven below the heavy effort does not route a heavy task.
+
+## [5.1.0] - 2026-11-24
+
+### Changed
+
+- While trials run, `/multi-agent:route vendors` tries the first model each vendor's `external-agents models` lists, at that model's default effort, instead of the model and effort a benchmark board leads with, and fetches no support-only or provider-own board.
+
+### Fixed
+
+- `vendor-state record` no longer fails on Windows when a concurrent record holds a file open in the trial folder it is removing; the rename is retried briefly.
+
+## [5.0.0] - 2026-11-24
+
+### Changed
+
+- `/multi-agent:route vendors` fetches, and dispatches a board reader for, only registry rows that can lead (`status` not `support-only`, `provider_own` false). Support-only and provider-own rows are still fetched while trials are active, because their records seed trial candidates. A skipped row is listed in the decision's sources as `not-read` with its link. Registry rechecks (`/multi-agent:audit-defaults registry`) are unchanged.
+
+### Removed
+
+- **Breaking:** `vendors.tiebreak` is gone from `multi-agent.schema.json`, so a config that sets it fails validation; delete the key. `resolve-roles.sh` now ignores it as an unknown key, `/multi-agent:setup apply` no longer writes it, and `vendor-decide` no longer takes `--tiebreak` or `--usage`. A consensus tie now always resolves as it did with no tiebreak set: the work stays on Claude unless exactly one non-Claude vendor remains eligible. `/multi-agent:route vendors` no longer reads plan usage (`external-agents usage`, the `rate-limits` status tool).
+
+## [4.0.0] - 2026-11-24
+
+### Removed
+
+- **Breaking:** `vendors.promotion_audits` and `vendors.promotion_days` are gone from `multi-agent.schema.json`, so a config that sets either fails validation; delete both keys. `resolve-roles.sh` now ignores them as unknown keys.
+- `/multi-agent:audit-defaults registry` no longer records per-machine audit history or proposes promoting a `support-only` row to `permanent`: `skills/audit-defaults/scripts/registry-history.mjs` is deleted, and the registry judge no longer returns `error_range` or `tests_required_vendors`. A row leads only with an error range and consensus needs two clusters, so with today's rows a promotion could never change a routing decision. Demotion is unchanged.
+- `reference/vendor-routing-audit.md` is deleted; nothing referenced it.
+
+## [3.8.2] - 2026-11-24
+
+### Fixed
+
+- `/multi-agent:route vendors` no longer loses board-reader records to a display name: the
+  VerdictRecord schema and the `board-reader` rules now require `model` to be a current model id
+  copied verbatim and `version` and `effort` to be id tokens or null, the shape `vendor-decide`
+  already accepts. Before, a reader wrote names such as `GPT-6.2 Astra` into `version` and the
+  decider dropped the record.
+- `fetch-boards` no longer dates a page from a model snapshot suffix such as
+  `Qwen Image 2.0 Pro (2026-04-22)` or a model id such as `gpt-5.4-mini-2026-03-17`.
+- The `vals-vibe-code` registry row also counts for `coding`: the board scores agents building
+  complete applications with file-editing and shell tools.
+
+## [3.8.1] - 2026-11-24
+
+### Fixed
+
+- `vendor-state record` no longer fails with `ENOTEMPTY` when a concurrent record writes a trial into the key's trial folder while it is being removed. The folder is renamed to a unique name before removal, so the removal never walks a path a writer opens.
+
+## [3.8.0] - 2026-11-24
+
+### Added
+
+- `/multi-agent:audit-defaults registry` proposes promoting a shipped `support-only` benchmark row to `permanent` once it has passed every check (page read live, dated within 6 months, an error range stated, current models tested from every vendor its work types need) in at least 3 audits spanning at least 30 days, listing the audit dates as evidence. The promotion ships only through the existing reviewed apply step.
+- The registry judge returns closed `error_range` and `tests_required_vendors` fields (`yes`, `no` or `unclear`). Promotion reads `tests_required_vendors`. Demotion still reads only `tests_current_models`, so a row that tests current models from only some vendors is not demoted.
+- Each completed registry audit records its per-row check outcomes in this machine's plugin data directory (`registry-history/`) through `skills/audit-defaults/scripts/registry-history.mjs`, keeping only the records the promotion window needs plus a margin.
+- New settings `vendors.promotion_audits` (default 3) and `vendors.promotion_days` (default 30), resolved through the usual config layers.
+
+## [3.7.0] - 2026-11-24
+
+### Added
+
+- Nine `support-only` rows in `reference/benchmarks.json`, so every work type has candidate sources for a consensus once they pass longevity, accuracy and coverage: `vals-terminal-bench` and `arena-agent-code` (coding), `vals-vibe-code` and `designarena-code` (web-ui), `vals-finance-agent` and `arena-agent-work` (knowledge), `arena-text-to-image` and `designarena-image` (image), and `aa-intelligence-index` (coding, knowledge). `www.designarena.ai` joins the `registry-fetcher` gate and `workflows/registry-audit.js`.
+
+### Changed
+
+- The vendor-routing audit names the failing-test skill `/testing:fix-failing`.
+
+### Fixed
+
+- `/multi-agent:route vendors` counts a board record that names a model without the effort
+  suffix the vendor's current ids carry (a base name such as `gemini-4-neon` for
+  `gemini-4-neon-high`), canonicalized to `<model>-<record effort>` when that id exists, else to
+  the first such id the vendor lists; it no longer abstains for that vendor. A version or other
+  non-effort suffix still abstains.
+- Route's board fetch (`fetch-boards`) passes each registry row's `expect` marker and
+  `--render-fallback`, so a blocked or script-drawn board page renders through the Firecrawl CLI
+  when the docs-cache `renderer` is `firecrawl`, and a page without its marker is unread.
+
+- `vendor-decide` takes `--use <investigate|task>` (default `task`). With `investigate`, the
+  `--needs-tools` gate checks the vendor's `read_only_tools` from `external-agents models`,
+  falling back to `tools` when the entry has none, so a read-only brief no longer routes to a
+  vendor whose read-only mode refuses a tool it needs. The route skill passes the brief's use, and
+  a research or fact-check brief names `web` in `--needs-tools`.
+
+## [3.6.5] - 2026-11-24
+
+### Changed
+
+- The vendor-routing audit names the lyric revision skill `/songwriting:revise`.
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [3.6.4] - 2026-11-24
+
+### Fixed
+
+- let route's `delegate` script accept the `~/` user-file path the route skill passes
+
+  `delegate` refused `--user-file '~/.config/multi-agent/role-map.yaml'` as not absolute, so
+  every auto-delegated brief failed. It now expands a leading `~/` to `HOME`, as the resolver does.
+
+## [3.6.3] - 2026-11-24
+
+### Fixed
+
+- keep every registry and docs fetch under the 30,000 characters of Bash output Claude Code reads back
+
+  `docs-raw.sh` returns a section map for a page over 28,000 bytes and caps every body there, and
+  registry-audit reads sections in calls under that cap. A fetch Claude Code saved to a file is
+  reported as `output-over-readback-limit`, not as a missing header.
+
+- read script-drawn and bot-blocked benchmark boards
+
+  The registry fetcher may pass `--render`: `docs-raw.sh` checks the row's `expect` marker and,
+  with the docs-cache `renderer` set to `firecrawl`, renders the page through the Firecrawl CLI.
+  The Terminal-Bench row now points at the site root, where its current leaderboard moved.
+
+- demote a benchmark row only on definitive evidence
+
+  A registry recheck proposes a status change for an unread page only when the host reports it
+  gone (404 or 410). Every other unread reason (a missing expect marker, a block, a rate limit,
+  a moved page, a failed fetch) leaves the row partial with the fix to try and no proposal, so a
+  page-format change or a transient fault never demotes a board.
+
+## [3.6.2] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to audit-defaults and route, matching the committed skill-link table
+
+  Each now lists its context-dependent links after `## Next`, one condition
+  per line.
+
+## [3.6.1] - 2026-11-23
+
+### Added
+
+- Eval case `evals/ro-vendor-caller-auto-delegation-off/`: a Caller contract request with `vendors.auto_delegation` off makes `/multi-agent:route vendors` stop after `route.sh` and return only `run here`, with no board fetch, no `vendor-decide`, no `delegate` run and no vendor recommendation.
+
+### Fixed
+
+- carry a named agent's definition into a delegated brief
+
+  The route caller contract now has a step that dispatches a named agent
+  open its delegated brief with that agent's definition body, so another
+  vendor gets the agent's instructions and report shape.
+
+## [3.6.0] - 2026-11-23
+
+### Added
+
+- A Caller contract section in `reference/vendors.md` for skill steps that ask `/multi-agent:route vendors` which vendor runs a task: with `vendors.auto_delegation` off, route returns only `run here` and the step runs as before with no extra output; with it on and a vendor other than Claude chosen, the step sends its task text through route's `delegate` script and Claude reviews the report (and, for `task`, the changed files), which replaces the subagent's; text the user or caller did not write is framed as data; a skill asks route once per run per work type and passes route's `delegate:` line back with each later task; each call site carries one seam-phrased sentence.
+- `skills/route/scripts/delegate --use investigate` runs `external-agents run <product> --use investigate --mode read-only`; `--use task` (the default) keeps `--use task --mode write`. Every other external-agents flag is still refused.
+- `/multi-agent:route vendors` step 12 delegates `coding`, `web-ui` and `knowledge` work: with auto-delegation on and a non-Claude vendor chosen it prints one `delegate:` line naming the product, `--use` and any non-default model and effort, and runs a caller's brief through `delegate`. With auto-delegation off its output is unchanged.
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [3.5.0] - 2026-11-23
+
+### Added
+
+- Harness gating in `vendor-decide` (`--needs-tools <list>`, `--context <tokens>`) and `scripts/lib/gating.mjs`: skips harnesses lacking a needed tool, models whose `context_window` is below `--context` (keeping Claude when its window is unknown), and vendors with `breaker.open: true` (naming `reset_at`), each with one note.
+- Usage tiebreak in `vendor-decide` (`--usage <file>`): `most-usage-left` compares per-vendor `UsageReading.remaining` and falls back to `vendor-order` with one note when any tied vendor's reading is missing or `unavailable`.
+- Eval cases `evals/ro-vendor-image-recommend/` (image recommendation with `auto_delegation: false`) and `evals/ro-vendor-unavailable-line/` (one-line notice for an unavailable `in_use` vendor).
+- Benchmark registry recheck agents `agents/registry-fetcher.md` (Bash-only, gated by a second `PreToolUse` `Bash` entry in `hooks/hooks.json` to the exact host list of `reference/benchmarks.json` with `onFailure: "block"`) and `agents/registry-judge.md` (TodoWrite only, closed JSON verdict, never quotes page text).
+- Three `support-only` rows in `reference/benchmarks.json`: `vals-index` (coding, knowledge), `gdpval-aa` (knowledge) and `aa-image-t2i` (image), with `www.vals.ai` and `artificialanalysis.ai` added to the `registry-fetcher` gate and `workflows/registry-audit.js`.
+- `workflows/registry-audit.js` and `skills/audit-defaults/scripts/list-registry.mjs` (plus tests `hooks/registry-fetcher-gate.test.mjs`, `tests/registry-audit.test.mjs`, and `skills/audit-defaults/scripts/list-registry.test.mjs` with `.test.sh` wrappers) for read-only benchmark registry rechecks across shipped and team rows.
+
+### Changed
+
+- `/multi-agent:route vendors` now grants `external-agents usage:*` and the bundled `scripts/delegate` (the only route to `external-agents run`: it refuses unless `vendors.auto_delegation` resolves `true` from a user layer file outside any git work tree, takes a product with `--model` and `--effort` only, and always runs `--use task --mode write` on a prompt it reads from stdin), passes harness facts (`tools`, `image`, `breaker`, `context_window`) into `--models`, queries plan usage only when `vendors.tiebreak` names `most-usage-left` (`external-agents usage` per in-use vendor plus `mcp__rate-limits__status` when enabled), handles `image` auto-delegation with task-only prompts naming the vendor's built-in image tool, reviews generated images with `Read` before `vendor-state record`, and recommends nothing (`basis: user-choice`) when every image-capable vendor has failed its trial.
+- `resolve-roles.sh` reads `vendors.auto_delegation` from the user layer only and ignores it, with a note, in the team and personal-override layers, so no file inside a repository can turn on external-agent runs.
+- `reference/vendors.md` and `reference/config.md` document harness gating, breaker skipping, usage tiebreak fallback, image auto-delegation, and Claude's live model-overview context-window pointer.
+- `/multi-agent:audit-defaults` gains read-only `registry` mode (always runnable manually regardless of `vendors.*` switches) with an explicit opt-in apply step that writes the proposed `reference/benchmarks.json` diff in a worktree and opens a PR through `/source-control:pull-request create` in `melodic-software/claude-code-plugins` only; `allowed-tools-pairing.test.sh` and `README.md` are updated for `Workflow(multi-agent:registry-audit)` and the `registry-fetcher` gate.
+
+## [3.4.1] - 2026-11-23
+
+### Added
+
+- **Vendor routing audit.** New `reference/vendor-routing-audit.md` lists the skill steps that delegate a whole task, each with its work type and whether it could take its vendor from `/multi-agent:route vendors` (keep or route, with the reason). Each row cites the `file:line` that shows its delegating step.
+
+## [3.4.0] - 2026-11-23
+
+### Added
+
+- Trust-model vendor routing core for `/multi-agent:route vendors`: closed JSON Schemas (`benchmark-registry.schema.json`, `verdict-record.schema.json`), pointer-only `reference/benchmarks.json`, `fetch-boards` wrapper over `scripts/fetch-docs.sh`, Read-only `board-reader` agent, and `vendor-decide` script with command-line tests.
+- Vendor routing eval cases `ro-vendor-cites-sources` and `ro-vendor-unread-page-abstains` on fixture pages, plus fixture-page staging for `ro-vendor-everyday-default` and `ro-vendor-heavy-above-default`.
+- `vendors` configuration block in `schemas/multi-agent.schema.json` and shipped switch defaults in `reference/defaults.yaml` (`routing: true`, `trials: false`, `auto_delegation: false`, plus `tiebreak`, `trials_prove`, `trials_fail`, per-vendor `in_use`/`rank`, and `sources.<id>.enabled`).
+- Team benchmark rows support in `fetch-boards` and `vendor-decide` via `<repo>/docs/conventions/multi-agent/benchmarks.json` (appended after shipped rows; duplicate shipped ids refused with a note).
+- Trial state script `skills/route/scripts/vendor-state` (`record`, `outcome`, `send-back`, `seen`) with `O_EXCL` outcome creation, per-machine data-folder resolution, machine-neutral outcomes keyed by `vendor:model:version:effort:work_type`, and command-line tests in `vendor-state.test.mjs`.
+- Eval case `evals/ro-vendor-routing-off/` covering `vendors.routing: false` in the team layer.
+
+### Changed
+
+- `/multi-agent:route vendors` now fetches enabled registry pages through `fetch-boards`, dispatches `board-reader` per read page, decides via `vendor-decide` with `--settings` from the resolved `vendors` object, cites every source with its read state, carries the untrusted-content framing inline, names each tool's own skill for MCP-vs-CLI decisions, grants `vendor-state`, runs `vendor-state seen` to relay `registry recheck due` on new model ids, records reviewed `trial` verdicts with `vendor-state record`, and reports rejected `proven` results without re-entering trial automatically.
+- `scripts/resolve-roles.sh` and `skills/setup/scripts/setup.sh` validate `vendors.*` across layers (rejecting `trials_fail: 1` and unknown tiebreak steps) and emit the resolved `vendors` object with per-key source layers.
+- `vendor-decide` accepts `--state-dir` (defaulting to the plugin data-folder rule), routes proven pairs with basis `proven`, excludes failed pairs, routes active trials with basis `trial`, writes nothing on routine runs, and honors `--settings` for routing-off decisions, silent `in_use: false` skipping, one-line unavailable notes for `in_use: true`, ordered `tiebreak` steps and vendor ranks, per-source enable overrides, and inactive-trials notices when counts are unset.
+- `reference/vendors.md` now states the trust model and points to `reference/benchmarks.json`, with the dated checked column and model names removed; `reference/config.md` and `README.md` document the `vendors` keys, layers, team rows file, trial state location, and `send-back` command.
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+### Fixed
+
+- `vendor-decide` now reads Claude's base model and effort from `roles.worker.single` in `route.sh` `--settings` output (falling back to `--models` defaults and bundled `defaults.yaml` only when absent) before applying the heavy-task effort raise.
+- `vendor-decide` enforces the default-effort floor on `coding` consensus and trial recommendations, raising any effort below the selected model's default to that default with one note.
+- `vendor-decide` no longer copies `board-reader` `findings` strings into `Decision.notes` (emitting one fixed non-relayed note per flagged source instead); `agents/board-reader.md` restricts `findings` to reader-authored labels and `skills/route/SKILL.md` relays only that fixed note.
+- `vendor-decide` drops records whose `model`, `version`, or `effort` fails `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` with one note naming source and field (never the value), constrains decision `effort` to the vendor/model's listed efforts in `--models` (falling back to the model/vendor default), and sources `version` exclusively from `--models` (never from page records, falling back to `null`).
+
+## [3.3.1] - 2026-11-23
+
+### Changed
+
+- `scripts/check-hook-registration.sh` now runs the shared hook registration check (`lib/hook-registration-check.sh`, generated from the repository's `lib/`); its rows, wording and exit codes are unchanged.
+
+## [3.3.0] - 2026-11-22
+
+### Added
+
+- `/multi-agent:route vendors <task>` picks the vendor (Claude, Codex or Gemini), model and effort for one delegated task: each vendor's default for everyday work, one effort step up with a named basis for a heavy whole-task delegation. Codex and Gemini facts come only from `external-agents models <product>`; without external-agents it covers Claude. The rules and the checked benchmark sources live in `reference/vendors.md`.
+
+## [3.2.0] - 2026-11-22
+
+### Added
+
+- A `role_map_file` option (type `file`) names your own role map file, the user layer of the config cascade. `/multi-agent:route` and `/multi-agent:setup` pass it to the resolver, and `/multi-agent:setup apply --layer user` writes to it. A leading `~/` expands against your home; any other path that is not absolute is refused by `setup` and skipped with a note by the resolver ([#17998](https://github.com/melodic-software/claude-code-plugins/issues/17998)).
+- `/multi-agent:setup apply --migrate` moves each old file into its new location after a preview and a yes: `~/.claude/multi-agent.yaml` into the `role_map_file` file, `.claude/multi-agent.local.yaml` into `<home>/multi-agent.local.yaml`, and a retired `.claude/multi-agent.yaml` into the team YAML. A key the new file already sets keeps its value and is named. The command reads the new file back and checks the layers still resolve the same values before it deletes the old file ([#17998](https://github.com/melodic-software/claude-code-plugins/issues/17998)).
+
+### Changed
+
+- The personal override is now `<home>/multi-agent.local.yaml`, and `setup check` recommends the `<home>/**/*.local.*` ignore line. An old `~/.claude/multi-agent.yaml` or `.claude/multi-agent.local.yaml` is still read while its new file is absent. Each run names each old file in `notes`, with its new location and the migrate command. `setup apply --layer user` and `--layer local` refuse while that layer's old file exists ([#17998](https://github.com/melodic-software/claude-code-plugins/issues/17998)).
+
+## [3.1.6] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [3.1.5] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [3.1.4] - 2026-11-19
+
+### Changed
+
+- `reference/config.md` no longer paraphrases Claude Code's effort precedence, `maxEffortLevel` behavior or alias resolution; its "Where effort applies" and "Hard cap" sections state what the resolver does and point at the docs sections.
+
+## [3.1.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [3.1.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [3.1.1] - 2026-11-16
+
+### Changed
+
+- The worker, verifier and retrieval defaults are rechecked against `CLAUDE_CODE_SUBAGENT_EFFORT` and the Opus 5.5 end-of-turn completion check, with no value changed. Their recheck conditions now fire when the docs say where that variable ranks, and the verifier's model reason records why a smaller completion-check model is not a verifier.
+
+## [3.1.0] - 2026-11-16
+
+### Added
+
+- The fan-out guard section now asks for one pilot worker and a check that plan usage remains before a fan-out wider than about four workers, since a usage limit reached mid-fan-out stops every worker at once.
+
+## [3.0.7] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [3.0.6] - 2026-11-15
+
+### Changed
+
+- The config reference points at the upstream pages for subagent `model` values and the effort
+  cap's scopes instead of restating them. Skill headings and the drift-audit skeptic prompt use
+  plain emphasis instead of capital letters.
+- The `su-apply-guard-off-confirms` eval no longer expects a local-layer offer, which its own
+  description says cannot arise at a home root.
+
+## [3.0.5] - 2026-11-15
+
+### Changed
+
+- The worker role's mechanical-model reason records a third fix-docs measurement, in which Sonnet 5.5 passed the meaning-change case after the ai-slop fix guidance changed, and its recheck condition names any audit-fix case that fails a majority of its runs.
+
+## [3.0.4] - 2026-11-15
+
+### Changed
+
+- The worker role's mechanical-model reason now says the fix-docs measurement's cases did not check whether a fix changed a sentence's meaning, and records a six-case Sonnet 5.5 and Opus 5.5 measurement that left the default on Sonnet.
+
+## [3.0.3] - 2026-11-15
+
+### Changed
+
+- The mechanical worker default's measurement note in `reference/defaults.yaml` states its
+  limits: five cases, no Opus arm run, and no claim about how the two models compare.
+
+## [3.0.2] - 2026-11-15
+
+### Changed
+
+- The mechanical worker default's reason in `reference/defaults.yaml` records a measurement:
+  Sonnet 5.5 passed every run of the `ai-slop` `audit-fix-*` eval cases, so the default stays on
+  Sonnet. No default changes.
+
+## [3.0.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+### Fixed
+
+- `route`'s argument hint marks the role as a placeholder, `<<role>|all>`, so `all` is the only literal choice and the generated skill cheat sheet lists only `all` as its action.
+
+## [3.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** `/multi-agent:audit-defaults` now reads the `verification` level (`lib/read-verification.sh`, team file `<home>/multi-agent.yaml` at the default branch) and passes it to the `drift-audit` workflow. At the default `light`, and at `off`, the workflow dispatches no skeptic, reports every finding `unverified`, and proposes no diff. Set `verification: standard` to restore the skeptic panel.
+- `scripts/resolve-roles.sh` passes over the `verification` keys in every layer, and `/multi-agent:setup apply` writes them to the team layer only.
+
+## [2.1.5] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [2.1.4] - 2026-11-12
+
+### Changed
+
+- The orchestrator default's recheck trigger now includes a change to the Projects page's coordinator default.
+
+## [2.1.3] - 2026-11-12
+
+### Changed
+
+- The orchestrator role's `reason_model` cites ADR 0100 (session model, Opus by default, Fable for long-horizon work).
+
+## [2.1.2] - 2026-11-12
+
+### Changed
+
+- defaults: the worker, verifier and retrieval roles record the model-config section on subagent effort as `pointer_subagent_effort`, and their recheck triggers include a change to the default subagent effort setting. Role values are unchanged.
+- routing-rubric: "Evidence so far" points at the cost page's orchestrator-strategy section for upstream evidence on Haiku subagents for coding. The rule is unchanged.
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [2.1.1] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [2.1.0] - 2026-11-11
+
+### Changed
+
+- `/multi-agent:audit-defaults repo` takes a pointer to the live source as conforming without an as-of date or recheck trigger; `copied-current` now means a restated upstream fact with no pointer, or a stored value (a recorded default, limit, version gate or price) with no as-of date and recheck trigger.
+
+## [2.0.16] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.0.15] - 2026-11-11
+
+### Changed
+
+- The route skill points at Claude Code's model aliases section for why only aliases are accepted. No behavior change.
+
+## [2.0.14] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.0.13] - 2026-11-10
+
+### Changed
+
+- The routing rubric, README and `/multi-agent:route`'s haiku note state the owner's rule that no role routes to Haiku; a routing-eval pass is now the evidence for the owner to reopen it, not a gate that lifts it on its own.
+
+## [2.0.12] - 2026-11-10
+
+### Changed
+
+- The retrieval role's effort now records an upstream basis in model-config's effort table, and the orchestrator's `high` effort, the worker's `mechanical` model and the retrieval model give the task table in Anthropic's model-choice guide as the context for their judgment. No resolved value changes.
+- The routing rubric records the owner's decision that no role routes to Haiku, with the guide's Haiku rows as the disagreeing source.
+
+## [2.0.11] - 2026-11-09
+
+### Changed
+
+- The routing rubric's model-change pointer is rechecked against the selection matrix that now lists Claude Fable 5.2; no routing changes.
+
+## [2.0.10] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [2.0.9] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
 ## [2.0.8] - 2026-11-06
 
 ### Changed

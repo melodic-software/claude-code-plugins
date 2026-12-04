@@ -2,7 +2,7 @@
 """Adapter for `type-coverage`, the TypeScript type-debt collector.
 
 Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <lane> <measure> <file>...`, `install_hint`.
+`collect <language> <measure> <file>...`, `install_hint`.
 
 The measure is type-coverage's own ratio, the count of identifiers whose type
 is not `any` over the total identifier count. It is not mypy's Any-expression
@@ -17,7 +17,7 @@ Facts verified against type-coverage 2.30.1 and typescript 5.9.3 on
   location (`filePath`, 0-based `line` and `character`, the identifier
   `text`). So `collect` runs
   `type-coverage --detail --json-output --show-relative-path -- <files>` and
-  the lane row's `any_count` is `null` when the tool listed no locations at
+  the language row's `any_count` is `null` when the tool listed no locations at
   all.
 - `--show-relative-path` makes `filePath` relative to the working directory
   (the tool resolves it against the cwd otherwise), which is how the
@@ -61,6 +61,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 
 from adapter_paths import (
     dispatch,
@@ -71,13 +72,9 @@ from adapter_paths import (
 
 NAME = "type-coverage"
 MEASURE = "type_coverage"
-LANE = "typescript"
+LANGUAGE = "typescript"
 LOCAL_BIN = os.path.join("node_modules", ".bin", "type-coverage")
 NO_TYPESCRIPT = "type-coverage needs a resolvable typescript (the probe found none)"
-# Prints the tsconfig program's source files (absolute paths, dependencies
-# included) as a JSON array, or `null` when no tsconfig.json resolves from the
-# working directory, through the same `typescript` the tool itself uses. The
-# `node_modules` exclusion is applied here, by path segment.
 PROGRAM_SCRIPT = """
 const ts = require('typescript');
 const path = require('path');
@@ -144,11 +141,11 @@ def _under_node_modules(path: str) -> bool:
     return "node_modules" in re.split(r"[\\/]", path)
 
 
-def _row(lane: str, file: str | None, values: dict, labels: list[str]) -> dict:
+def _row(language: str, file: str | None, values: dict, labels: list[str]) -> dict:
     return {
         "file": file,
         "function": None,
-        "lane": lane,
+        "language": language,
         "values": values,
         "collector": NAME,
         "labels": labels,
@@ -183,12 +180,12 @@ def program_files() -> tuple[set[str] | None, str]:
 
 def translate(
     raw: str,
-    lane: str,
+    language: str,
     files: list[str],
     program: set[str] | None,
     why_no_program: str,
 ) -> tuple[list[dict], list[str]]:
-    """The rows for one capture, the lane row first, and the notes for
+    """The rows for one capture, the language row first, and the notes for
     stderr: a row per scope file in the tsconfig program when the tool counted
     anything; scope files outside the program are named in a note, never
     given a 0."""
@@ -198,10 +195,7 @@ def translate(
     notes: list[str] = []
     file_rows: list[dict] = []
     if payload.get("totalCount") and isinstance(details, list):
-        listed: dict[str, int] = {}
-        for entry in details:
-            key = _key(str(entry.get("filePath", "")))
-            listed[key] = listed.get(key, 0) + 1
+        listed = Counter(_key(str(entry.get("filePath", ""))) for entry in details)
         outside: list[str] = []
         for path in files:
             key = _key(path)
@@ -213,13 +207,13 @@ def translate(
                 continue
             file_rows.append(
                 _row(
-                    lane,
+                    language,
                     path,
                     {
                         "type_coverage_pct": None,
                         "typed_identifiers": None,
                         "total_identifiers": None,
-                        "any_count": listed.get(key, 0),
+                        "any_count": listed[key],
                     },
                     [],
                 )
@@ -235,8 +229,8 @@ def translate(
                 f"{len(outside)} scope file(s) are outside the tsconfig program "
                 f"and were not measured: {shown}"
             )
-    lane_row = _row(
-        lane,
+    language_row = _row(
+        language,
         None,
         {
             "type_coverage_pct": float(percent) if percent is not None else None,
@@ -244,12 +238,12 @@ def translate(
             "total_identifiers": payload.get("totalCount"),
             "any_count": len(details) if isinstance(details, list) else None,
         },
-        ["lane-total"],
+        ["language-total"],
     )
-    return [lane_row, *file_rows], notes
+    return [language_row, *file_rows], notes
 
 
-def collect(lane: str, measure: str, files: list[str]) -> int:
+def collect(language: str, measure: str, files: list[str]) -> int:
     if measure != MEASURE:
         print(f"{NAME}.py: cannot collect {measure}", file=sys.stderr)
         return 2
@@ -274,11 +268,9 @@ def collect(lane: str, measure: str, files: list[str]) -> int:
     program: set[str] | None = None
     why = ""
     if isinstance(payload, dict) and payload.get("totalCount"):
-        # Only a run that counted something needs to know which files the
-        # program holds; the no-tsconfig case never reaches node.
         program, why = program_files()
     try:
-        rows, notes = translate(result.stdout, lane, files, program, why)
+        rows, notes = translate(result.stdout, language, files, program, why)
     except (ValueError, TypeError, AttributeError) as exc:
         print(f"{NAME}.py: unparsable {NAME} output ({exc})", file=sys.stderr)
         return 3
@@ -290,11 +282,9 @@ def collect(lane: str, measure: str, files: list[str]) -> int:
 
 
 def measures() -> None:
-    print(f"{LANE}/{MEASURE}")
+    print(f"{LANGUAGE}/{MEASURE}")
 
 
-# The dispatcher relays this line when the probe fails, so it names both
-# halves of the requirement, not just the binary.
 INSTALL_HINT = (
     "type-coverage: npm install --save-dev type-coverage typescript "
     "(https://github.com/plantain-00/type-coverage; type-coverage needs a resolvable typescript)"

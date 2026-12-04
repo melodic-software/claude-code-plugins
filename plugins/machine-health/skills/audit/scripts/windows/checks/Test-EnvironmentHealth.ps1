@@ -38,9 +38,6 @@ $commands = @(
     "Get-ChildItem Env: | Where-Object Name -match '(_TOKEN|_API_KEY|_SECRET|_PASSWORD)$' | Select-Object Name"
 )
 
-# Legacy System Properties editor truncates a User Path REG_SZ/REG_EXPAND_SZ
-# at 2047 characters. WARN before that ceiling so a human can act; CRIT at
-# the ceiling because further appends are silently lost.
 $userPathWarnChars = 1800
 $userPathCritChars = 2047
 
@@ -67,10 +64,6 @@ function Get-NormalizedPathEntry {
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] [string] $PathEntry)
 
-    # Windows accepts both separators for the same directory. A REG_EXPAND_SZ
-    # value often keeps a forward slash after the expanded token
-    # (%SystemRoot%/System32) while the live process PATH uses backslashes.
-    # Scope lookup compares those two strings, so leave them in one form.
     $normalized = $PathEntry.Trim().TrimEnd('\', '/').ToLowerInvariant()
     return $normalized.Replace('/', '\')
 }
@@ -149,9 +142,6 @@ function Read-PersistentEnvironment {
         $kind = $key.GetValueKind($name).ToString()
         $value = $null
         if (-not $isCredential) {
-            # 1 = RegistryValueOptions.DoNotExpandEnvironmentNames. Numeric so
-            # the check does not depend on Microsoft.Win32.Registry at parse
-            # time (Pester on a non-Windows host still has to load this file).
             $raw = $key.GetValue($name, $null, 1)
             if ($raw -is [string[]]) { $value = ($raw -join ';') }
             elseif ($null -ne $raw) { $value = [string]$raw }
@@ -213,8 +203,6 @@ function New-FindingList {
     [CmdletBinding()]
     [OutputType([System.Collections.Generic.List[object]])]
     param()
-    # Unary comma: an empty List enumerates to nothing, so a bare return
-    # would bind $null and the next .Count would throw under StrictMode.
     return , [System.Collections.Generic.List[object]]::new()
 }
 
@@ -235,9 +223,7 @@ $CheckBody = {
         Write-Verbose "Test-EnvironmentHealth: machine Environment unreadable. $machineError"
     }
 
-    $allVars = [System.Collections.Generic.List[pscustomobject]]::new()
-    foreach ($row in $userVars) { $allVars.Add($row) }
-    foreach ($row in $machineVars) { $allVars.Add($row) }
+    $allVars = @($userVars) + @($machineVars)
 
     $disableFindings = New-FindingList
     foreach ($row in $allVars) {
@@ -258,14 +244,8 @@ $CheckBody = {
             })
     }
 
-    $userPathRow = $null
-    foreach ($row in $userVars) {
-        if ($row.name -eq 'Path') { $userPathRow = $row; break }
-    }
-    $machinePathRow = $null
-    foreach ($row in $machineVars) {
-        if ($row.name -eq 'Path') { $machinePathRow = $row; break }
-    }
+    $userPathRow = $userVars | Where-Object name -eq 'Path' | Select-Object -First 1
+    $machinePathRow = $machineVars | Where-Object name -eq 'Path' | Select-Object -First 1
 
     $userPathKind = $null
     $userPathRaw = ''
@@ -281,9 +261,6 @@ $CheckBody = {
     $userEntries = @(Split-PathEntries $userPathRaw)
     $machineEntries = @(Split-PathEntries $machinePathRaw)
 
-    # One pass per scope builds the persisted-entry rows and the per-scope
-    # normalized lookup Get-PathScope reads, so each entry is expanded and
-    # normalized once.
     $userNorm = @{}
     $machineNorm = @{}
     $persistedEntries = [System.Collections.Generic.List[pscustomobject]]::new()
@@ -329,9 +306,6 @@ $CheckBody = {
             })
     }
 
-    # Live search order is the process PATH (what CreateProcess actually
-    # walks). Scope labels still come from the persisted User/Machine lists
-    # so a conda-prepended directory is 'unknown' rather than mislabeled.
     $processEntries = [System.Collections.Generic.List[string]]::new()
     foreach ($p in @(Split-PathEntries $env:PATH)) { $processEntries.Add($p) }
     if ($processEntries.Count -eq 0) {
@@ -375,33 +349,20 @@ $CheckBody = {
     $shadowed = New-FindingList
     foreach ($exeName in ($nameToHits.Keys | Sort-Object)) {
         $hits = $nameToHits[$exeName]
-        $uniqueNorms = [System.Collections.Generic.List[string]]::new()
-        foreach ($h in $hits) {
-            $n = Get-NormalizedPathEntry $h.path
-            if (-not $uniqueNorms.Contains($n)) { $uniqueNorms.Add($n) }
-        }
+        $uniqueNorms = @($hits | ForEach-Object { Get-NormalizedPathEntry $_.path } | Select-Object -Unique)
         if ($uniqueNorms.Count -lt 2) { continue }
         $winner = $hits[0]
-        $otherScopes = [System.Collections.Generic.List[string]]::new()
-        $otherPaths = [System.Collections.Generic.List[string]]::new()
-        for ($i = 1; $i -lt $hits.Count; $i++) {
-            $otherScopes.Add($hits[$i].scope)
-            $otherPaths.Add($hits[$i].path)
-        }
-        $warn = Test-ScopeLowerThanExpected -WinnerScope $winner.scope -OtherScopes @($otherScopes)
+        $others = @($hits | Select-Object -Skip 1)
+        $warn = Test-ScopeLowerThanExpected -WinnerScope $winner.scope -OtherScopes @($others.scope)
         $shadowed.Add([pscustomobject]@{
                 name         = $winner.file
                 winner_path  = $winner.path
                 winner_scope = $winner.scope
-                other_paths  = $otherPaths
+                other_paths  = @($others.path)
                 warn         = $warn
             })
     }
 
-    # Severity ladder (most severe first). No finding here writes anything;
-    # CRIT is reserved for the User Path length ceiling because further
-    # appends are silently discarded by the legacy editor. Everything else
-    # is a shape a human decides what to do with.
     $severity = 'OK'
     $reasons = [System.Collections.Generic.List[string]]::new()
     $processReasons = [System.Collections.Generic.List[string]]::new()
@@ -419,15 +380,10 @@ $CheckBody = {
         $reasons.Add('User Path is REG_SZ (breaks %TOKEN% expansion)')
     }
 
-    $truthyDisable = New-FindingList
-    foreach ($d in $disableFindings) {
-        if ($d.disables_updates) { $truthyDisable.Add($d) }
-    }
+    $truthyDisable = @($disableFindings | Where-Object disables_updates)
     if ($truthyDisable.Count -gt 0) {
         if ($severity -eq 'OK') { $severity = 'WARN' }
-        $scopes = [System.Collections.Generic.List[string]]::new()
-        foreach ($d in $truthyDisable) { $scopes.Add($d.scope) }
-        $reasons.Add("DISABLE_AUTOUPDATER set ($($scopes -join ', '))")
+        $reasons.Add("DISABLE_AUTOUPDATER set ($($truthyDisable.scope -join ', '))")
     }
 
     if ($credentialFindings.Count -gt 0) {
@@ -435,10 +391,7 @@ $CheckBody = {
         $reasons.Add("$($credentialFindings.Count) credential-named variable(s)")
     }
 
-    $shadowWarns = New-FindingList
-    foreach ($s in $shadowed) {
-        if ($s.warn) { $shadowWarns.Add($s) }
-    }
+    $shadowWarns = @($shadowed | Where-Object warn)
     if ($shadowWarns.Count -gt 0) {
         if ($severity -eq 'OK') { $severity = 'WARN' }
         $processReasons.Add("$($shadowWarns.Count) shadowed executable(s) with lower-precedence winner")
@@ -449,11 +402,7 @@ $CheckBody = {
     if ($duplicateFindings.Count -gt 0) { $infoBits.Add("$($duplicateFindings.Count) duplicate PATH entry group(s)") }
     $shadowInfo = $shadowed.Count - $shadowWarns.Count
     if ($shadowInfo -gt 0) { $processReasons.Add("$shadowInfo shadowed executable name(s)") }
-    $falsyDisable = New-FindingList
-    foreach ($d in $disableFindings) {
-        if (-not $d.disables_updates) { $falsyDisable.Add($d) }
-    }
-    if ($falsyDisable.Count -gt 0) { $infoBits.Add('DISABLE_AUTOUPDATER set but not truthy') }
+    if ($truthyDisable.Count -lt $disableFindings.Count) { $infoBits.Add('DISABLE_AUTOUPDATER set but not truthy') }
 
     if ($infoBits.Count -gt 0) {
         if ($severity -eq 'OK') { $severity = 'INFO' }

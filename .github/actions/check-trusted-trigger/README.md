@@ -9,29 +9,7 @@ condition 1 and the actor and author parts of condition 2).
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `event-name` | `${{ github.event_name }}` | The triggering event |
-| `event-path` | `${{ github.event_path }}` | The event payload file |
-| `trusted-actors-path` | `.base/.github/standards/trusted-actors/trusted-actors.json` | The list, from the base-SHA checkout |
-| `pr-number` | empty | The PR on `workflow_dispatch`; ignored otherwise |
-| `github-token` | `${{ github.token }}` | Reads this run's own record on every path, the PR on `workflow_dispatch` and `workflow_run`, and its branch ref on `workflow_dispatch` |
-| `denied-actor-ids` | empty | Comma- or space-separated user ids that stop the lane with `bot-actor` |
-| `triggering-actor` | `${{ github.triggering_actor }}` | The login that started this run attempt; only routes `github-actions[bot]` to the reconciler check |
-| `dispatcher-run-id` | empty | The dispatcher run that sent a `github-actions[bot]` `workflow_dispatch`; empty keeps today's rules |
-| `dispatcher-workflow` | empty | The workflow path that run must have; empty stops every dispatcher-sent run |
-| `run-dispatcher-workflow` | empty | The workflow path a dispatcher run started by `workflow_run` must have; empty stops every such run |
-| `run-dispatcher-upstreams` | empty | Space-separated workflow paths that dispatcher's upstream run may have; empty stops every such run |
-| `run-dispatcher-relay` | empty | The workflow path of a review-comment relay that dispatcher's upstream run may have instead; empty accepts no relay |
-| `expected-upstream-head` | empty | For a job after pr-unblock's model job, the head that job gated; set on any path but a `workflow_run` dispatcher, it stops the run |
-| `pushed-commit` | empty | With `expected-upstream-head`, the commit apply-feedback-patch pushed onto it, the one other head the PR may be at; set without it, or not a lowercase SHA, it stops the run |
-| `lanes-app-id` | empty | The lanes App bot's user id: an upstream it started vouches |
-| `dispatched-workflow` | empty | The workflow path this dispatched run must have; empty stops every dispatcher-sent run |
-| `require-pr` | `true` | `false` checks only the actors and reads no PR |
-| `require-kind` | empty | `human` narrows the actor-only checks to actors listed as `kind: human` |
-| `app-label` | empty | With `require-kind: human`, the one label the lanes App may apply to an issue to start the lane |
-| `fault-reason` | empty | `true` writes reason `read-fault` for a stop that a read GitHub failed to answer caused (a 5xx or 429, a rate-guard stop, or no answer); `proceed` stays `false`, and a refusal on an answer GitHub gave keeps its reason |
-| `reconciler-workflow` | empty | The lost-run reconciler's workflow path: a `github-actions[bot]` re-run proceeds only as its recorded re-run; empty stops every such re-run |
+[`action.yml`](action.yml) declares each input with its default and description.
 
 ## Rules
 
@@ -82,12 +60,21 @@ condition 1 and the actor and author parts of condition 2).
     not checked. Such a run reports the default branch and its tip at the time as `head_branch`
     and `head_sha` (pr-merge.yml run 38779143370, started by review run 38779135732 on a PR
     branch), so the branch, tag and ancestry checks apply unchanged;
+  - the ten-minute cap runs from the `started_at` of its one started job named `Dispatch` at its
+    `run_attempt`, read through `GET /actions/runs/{dispatcher-run-id}/jobs`, not from
+    `run_started_at`, so the job's wait for a runner does not count. `created_at` must still be no
+    earlier than `run_started_at` and no later than `updated_at`. A failed jobs read, or no such
+    job, stops the run;
   - its record is named `pr-feedback-dispatched-<upstream run id>-<this run's id>`, exactly two
     ids;
   - the upstream run, read through `GET /actions/runs/{upstream run id}`, has that `id`, a `path`
     listed in `run-dispatcher-upstreams`, `event` `pull_request`, `repository` and
     `head_repository` both this repository, an `actor` and `triggering_actor` that are the lanes
     App (`lanes-app-id`) or a listed human, and `head_sha` equal to the PR's current head. With
+    `reconciler-workflow` set, a `triggering_actor` of `github-actions[bot]` at attempt 2 or 3 is
+    accepted instead through the reconciler's record of that attempt, checked as for a
+    `workflow_run` upstream (the reconciler section below); the `actor` must still be the lanes
+    App or a listed human. With
     `expected-upstream-head`, `head_sha` must equal it instead, and the PR head must be it or
     `pushed-commit`, the commit this run's apply-feedback-patch job pushed. Any other head stops
     the run, a verified lanes App commit included: a signature proves an App token made a commit,
@@ -110,7 +97,8 @@ condition 1 and the actor and author parts of condition 2).
     stops the run; the entry's head SHA is not compared);
   - its `actor` and `triggering_actor` are each the lanes App (`lanes-app-id`) or a listed human,
     and a re-run attempt still needs a listed human;
-  - its record is named `pr-unblock-target-dispatched-<40-hex commit>-<this run's id>`, and the
+  - its record is named `pr-unblock-target-dispatched-<40-hex commit>-<this run's id>`, one of
+    the run's records when it dispatched more than one run, and the
     tag and ancestry checks read that commit, read after the record, in place of `head_sha`.
     Since 2025-12-08 a `pull_request_target` run takes its workflow file and checkout commit
     from the default branch, so only that branch's dispatcher can upload the record
@@ -118,7 +106,7 @@ condition 1 and the actor and author parts of condition 2).
 
   Each record name is read only for its own dispatcher event.
 
-  Feedback dispatch stays person-only: a `pr-feedback-dispatch.yml` run re-run by
+  Feedback dispatch stays person-only: a `pr-dispatch-feedback.yml` run re-run by
   `github-actions[bot]` fails the `kind: human` re-runner rule above, so the lost-run reconciler
   never re-runs one. The half-hourly sweep in `.github/scripts/pr-unblock/feedback-dispatch.mjs`
   recovers a run an outage lost with a fresh attempt-1 run, which this check already trusts.
@@ -153,12 +141,14 @@ condition 1 and the actor and author parts of condition 2).
   re-runner below. With `require-kind: human`, the
   sender and the re-runner must be listed as `kind: human`. Any `require-pr` value other than `true` or `false`, or `require-kind` value other
   than empty or `human`, stops with `no-pr`.
-- **App label (`app-label`).** On an `issues` event with `require-kind: human` whose sender is
-  `lanes-app-id`, the label event must be `labeled` with exactly that label, or it stops with
-  `bot-actor`; the label alone admits the issue, and no comment or edit history is read. An
-  event with no issue number stops with `untrusted-actor`. The re-runner, read as below, must be
-  the App (its id listed) or a listed human, not denied, or it stops with `untrusted-rerunner`. Empty keeps the App denied on
-  every event.
+- **App label or field (`app-label`, `app-field-id` and `app-field-option`).** On an `issues`
+  event with `require-kind: human` whose sender is `lanes-app-id`, the event must be `labeled`
+  with exactly `app-label`, or `field_added` setting field `app-field-id` to option
+  `app-field-option`, or it stops with `bot-actor`; that event alone admits the issue, and no
+  comment or edit history is read. An event with no issue number stops with `untrusted-actor`.
+  The re-runner, read as below, must be the App (its id listed) or a listed human, not denied,
+  or it stops with `untrusted-rerunner`. With `app-label` empty and the field pair unset (either
+  id empty or not a positive integer), the App is denied on every event.
 - **`workflow_run`.** Same repository when `workflow_run.head_repository.full_name` equals the
   repository. The PR is looked up from the run's head SHA, because `pull_requests` is empty for
   more than forks: exactly one open same-repository PR whose head is still that SHA, or `no-pr`.
@@ -190,8 +180,11 @@ condition 1 and the actor and author parts of condition 2).
     attempt's `run_started_at`, whose `workflow_run.id` names a run that has that `id`, this
     repository, `path` equal to `reconciler-workflow`, `head_branch` the default branch, `event`
     `schedule` or `workflow_dispatch` by an `actor` listed as `kind: human`, any re-run of it by a
-    `triggering_actor` listed as `kind: human`, and a `run_started_at` no later than the attempt's
-    and at most ten minutes before it;
+    `triggering_actor` listed as `kind: human` or by `github-actions[bot]` at an attempt this same
+    reconciler record check vouches for (that is, its own
+    `reconcile-rerun-<recording run id>-<attempt>-<head_sha>` record from a reconciler run at
+    attempt 1 or re-run by a listed human; one hop, never chained further), and a
+    `run_started_at` no later than the attempt's and at most ten minutes before it;
   - that run's `head_sha` passes the same tag and ancestry checks as a dispatcher run.
 
   Any run can upload an artifact with that name, so each listed artifact's run is read and
@@ -216,10 +209,11 @@ condition 1 and the actor and author parts of condition 2).
   `untrusted-actor`. This run's own re-runner is then checked as above.
 
   `ci-status-rerun-workflow` adds a second recorder for the upstream run only:
-  `pr-feedback-dispatch.yml`'s `rerun-ci-status` job, which uploads
-  `rerun-ci-status-<run id>-<attempt>-<head_sha>` immediately before it re-runs a ci-status job,
-  naming the attempt that re-run starts. Its upstream is a completed review run or a completed
-  `pr-review-approved.yml` relay of an approval by a listed human. A github-actions[bot] upstream at attempt 2 or later is
+  `pr-dispatch-feedback.yml`, whose `rerun-ci-status` job and `post-verify-notes` job's last steps
+  upload `rerun-ci-status-<run id>-<attempt>-<head_sha>` immediately before they re-run a ci-status
+  job, naming the attempt that re-run starts. Its upstream is a completed review run, a completed
+  `pr-review-approved.yml` relay of an approval by a listed human (`rerun-ci-status`), or a
+  completed `pr-verify.yml` run that uploaded a verdict (`post-verify-notes`). A github-actions[bot] upstream at attempt 2 or later is
   checked as above against `GET /actions/runs/{id}/attempts/{attempt}` and that name (at attempts 2
   and 3 the reconciler's name is read first), except that the recording run's `event` must be
   `workflow_run` and its `actor` is not checked, since such a run runs the default branch's file,
@@ -233,7 +227,10 @@ condition 1 and the actor and author parts of condition 2).
   re-run, or within ten minutes of an upload whose re-run then failed, takes that attempt and is
   vouched for; that includes a same-repository PR branch's workflow granted `actions: write`. It
   re-runs only that run at that head, and `sender`, `workflow_run.actor` and the PR author must
-  still be listed. The recorder records only when the review run that started it is at attempt 1,
+  still be listed. The same holds one hop up: a github-actions[bot] re-run of a recording run is
+  vouched for by its own reconciler record, so a re-run of that recording run started by another
+  workflow of this repository in the window after the reconciler's upload takes the recorded
+  attempt and is vouched for too. The recorder records only when the review run that started it is at attempt 1,
   was re-run by an actor listed as `kind: human` in the default branch's list, or is the lost-run
   reconciler's attempt 2 whose `reconcile-rerun-<run id>-2-<head_sha>` record passes the
   reconciler re-run check above, at attempt 2 only, as the reconciler re-runs a review once (`reconcilerRecordVouches`, run through
@@ -255,11 +252,15 @@ condition 1 and the actor and author parts of condition 2).
   value that is not a list of positive integers stops with `list-unreadable`.
 - **Head ref.** The PR's head branch must match `^[A-Za-z0-9._/-]+$`; any other branch name, such
   as one carrying `$(`, stops with `no-pr`.
-- **Base.** The PR's `base.ref` must equal the payload's `repository.default_branch`, on
-  `pull_request`, `workflow_dispatch` and `workflow_run` alike: lanes read the list and scripts
-  from the default branch, so a PR stacked on any other branch stops with `untrusted-base`, as
-  does a payload without the default branch. `report-check-run` maps it to no skip reason, so the
-  check posts failure, not neutral.
+- **Base.** The PR's `base.ref` must equal the payload's `repository.default_branch`, or the PR
+  must be a layer of a native stack whose `stack.base.ref` equals it, on `pull_request`,
+  `workflow_dispatch` and `workflow_run` alike. Lanes read the list and scripts from the default
+  branch, so a stack layer's `base-sha` output is `stack.base.sha`, a default-branch commit, never
+  its own `base.sha`, the unmerged layer below. A PR into any other branch outside such a stack, a
+  stack into another branch, a malformed `stack.base.sha`, and a payload without the default
+  branch stop with `untrusted-base`. The `workflow_run` GraphQL fallback carries no stack, so a
+  layer read through it stops too. `report-check-run` maps `untrusted-base` to no skip reason, so
+  the check posts failure, not neutral.
 - **`no-pr` for everything unhandled.** Any other event (including `pull_request_target`), a
   missing or malformed `pr-number`, an empty repository, an unreadable event payload, a PR fetch
   that fails, and a `workflow_run` with zero or more than one matching open PR all stop with
@@ -279,17 +280,13 @@ that cannot stops it with `untrusted-rerunner`.
 
 ## Outputs
 
-| Output | Values |
-|---|---|
-| `proceed` | `true` or `false` |
-| `reason` | `ok`, `fork`, `no-pr`, `head-lag`, `untrusted-base`, `bot-actor`, `untrusted-actor`, `untrusted-rerunner`, `untrusted-author`, `list-unreadable`, or `read-fault` with `fault-reason: true` |
-| `pr-number`, `head-ref`, `head-sha`, `base-sha` | The resolved PR; empty unless `proceed` is `true` |
+[`action.yml`](action.yml) declares each output and its description.
 
 Reasons are checked in the order list and denied ids, event and PR, head lag, fork, base, denied actor, actor,
 re-runner, author. Every failure, including
 an unreadable payload or a failed API call, ends in `proceed=false`, and the step always exits 0.
 Set `CLAUDE_BRANCH` for the model step from `head-ref`, and record `head-sha` before the model runs
-for [`check-signed-commits`](../check-signed-commits/README.md).
+for `check-signed-commits` (retired).
 
 Pass every output, `head-ref` included, to later steps through `env:` and read it as a shell
 variable. Never write `${{ steps.gate.outputs.head-ref }}` or any other output inside `run:`: the

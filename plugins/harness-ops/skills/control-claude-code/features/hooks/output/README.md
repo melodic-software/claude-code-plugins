@@ -23,16 +23,24 @@ Undo what the hook wrote, the way the plugin's README says; a hook that only rep
 
 ## Drive
 
-1. Read the plugin's `hooks/hooks.json` for the event and matcher, and its README for what the hook
-   shows.
-2. `type "<a prompt that fires the event>" --key Enter --session <session>`.
-3. `wait-for "<text the hook shows>" --session <session>`, then capture `screenshot`.
-4. Capture `logs` with the same prompt.
+First read the plugin's `hooks/hooks.json` for the event and matcher, and its README for what the
+hook shows.
+
+1. `type "<a prompt that fires the event>" --key Enter --session <session>`. Result: the driver
+   prints `typed`.
+2. `wait-for "<text the hook shows>" --session <session>`, then capture `screenshot`. Result: the
+   hook's text shows in the session (for a hook that blocks, why it blocked), the driver prints
+   `seen: <that text>`, and `screenshot` prints the `.png` path; with no such text by `stepMs`,
+   `wait-for` exits 1.
+3. Capture `logs` with the same prompt. Result: the driver prints
+   its `log: <path>` line and exits 0, and the `.jsonl` holds the
+   turn the hook ran in.
+4. **Proof.** Result: the session shows the text the plugin's README says the hook shows when its
+   event fires. Captures: screenshot
 
 ## Gotchas
 
 - Fire the hook through a tool the restricted launch keeps, such as a file read in the working
   directory. Which tools it removes: the `--restricted` row of
-  <https://code.claude.com/docs/en/cli-reference#cli-flags> (as of 2026-10-26; recheck when that
-  row changes which tools it removes).
+  <https://code.claude.com/docs/en/cli-reference#cli-flags>.
 - Never wait on text the prompt itself holds: the typed prompt shows in the transcript first.

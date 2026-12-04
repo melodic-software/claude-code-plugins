@@ -35,7 +35,7 @@ Authorize the candidate-count consent gate for the whole repo. Tag any `alive` n
 
 This step's args run the remove pass, which does not read audit rows. Run
 `/code-tidying:remove-comments audit .` first for history narration and ticket back-references,
-and fix its findings in the same step. When the `code-tidying` plugin is not installed, the step
+and fix its findings in the same step. When the `code-tidying` plugin is not enabled, the step
 does not run: report it as not run and say once that the `code-tidying` plugin would run it. CI workflows stay excluded unless the operator lifts them
 by hand, for example `remove-comments override .github/workflows/ci.yml`; the skill's Hard rules
 section owns the exclusion and its lift channels. Findings on files synced from another repository
@@ -45,7 +45,7 @@ are fixed upstream, never in this sweep; filter them out before fixing.
 
 - skill: testing:audit
 - args: .
-- applies-when: repo has tests in JavaScript, TypeScript, Python, or C#
+- applies-when: repo has tests in JavaScript, TypeScript, Python, or C# <!-- portability-ok: R6 kept-adapter language applicability for testing:audit -->
 - prime: false
 - checked: true
 
@@ -64,25 +64,25 @@ needs tracked work in the step's `Scope decisions:` instead.
 ### tidy
 
 - skill: code-tidying:tidy
-- args: <lane> | <lane1>,<lane2>,... | all
-- applies-when: repo has source code or prose that at least one tidy lane covers
+- args: `<area>` | `<area1>`,`<area2>`,... | all
+- applies-when: repo has source code or prose that at least one tidy focus area covers
 - checked: false
 
 #### Notes
 
-`code-tidying:tidy` runs one lane per invocation. When the sweep should tidy more than one lane,
-resolve `args` to a comma-separated lane list or `all` (every lane in the union of bundled and
-`.claude/tidy-lanes/*.md` names that applies to this repo, excluding the maintainer-only
-`self-update` lane). `next` invokes tidy once per lane in that list inside this single step.
-Present findings from every lane together for review; one step commit covers all lanes. Pass
+`code-tidying:tidy` runs one focus area per invocation. When the sweep should tidy more than one focus area,
+resolve `args` to a comma-separated focus area list or `all` (every focus area in the union of bundled and
+`.claude/tidy-areas/*.md` names that applies to this repo, excluding the maintainer-only
+`self-update` focus area). `next` invokes tidy once per focus area in that list inside this single step.
+Present findings from every focus area together for review; one step commit covers all focus areas. Pass
 `in-place` on every tidy invocation: it stays on the current branch, opens no branch or PR, and
 leaves the changes staged for the step commit. Glob scope runs through tidy's `<glob>...` row.
 
-Claim: tidy takes one lane per call, its catalog is the union of `.claude/tidy-lanes/*.md` and its
-bundled lanes, `self-update` is maintainer-only, and `in-place` is a flag on every invocation.
-Basis: `code-tidying` 0.23.20 `skills/tidy/SKILL.md` (argument-hint, Action Router `<glob>...`,
-`in-place`, and `self-update` rows). As of: 2026-09-29. Recheck: tidy accepts several lanes in one
-call, changes where it reads lanes from, or renames `in-place`; prefer the lane list tidy's own
+Claim: tidy takes one focus area per call, its catalog is the union of `.claude/tidy-areas/*.md` and its
+bundled focus areas, `self-update` is maintainer-only, and `in-place` is a flag on every invocation.
+Basis: `code-tidying` 1.0.0 `skills/tidy/SKILL.md` (argument-hint, Action Router `<glob>...`,
+`in-place`, and `self-update` rows). As of: 2026-11-25. Recheck: tidy accepts several focus areas in one
+call, changes where it reads focus areas from, or renames `in-place`; prefer the focus area list tidy's own
 `help` prints over this note when they differ.
 
 ## Phase 2: existence and copies
@@ -120,6 +120,31 @@ closure record is wanted.
 The audit's `--fix` applies nothing: it suggests `/implementation:implement` and then
 `/verification:confirm`, and tells the model not to invoke either. The bare audit stops at the
 report, and the step applies the agreed fixes itself.
+
+### glossary
+
+- skill: domain-driven-design:ubiquitous-language
+- args: audit
+- applies-when: repo has a ubiquitous-language glossary
+- checked: true
+
+#### Notes
+
+Read-only: tick `report-only <n>` or `no-findings`. Removals and merges go through
+`/domain-driven-design:ubiquitous-language prune` after a yes, renames through `/docs-hygiene:rename-references`, each in its
+own change, never in this step.
+
+### adr-audit
+
+- skill: architecture:adr
+- args: audit
+- applies-when: repo has an ADR folder
+- checked: true
+
+#### Notes
+
+Read-only: tick `report-only <n>` or `no-findings`. Retirements go through
+`/architecture:adr prune` in their own change, after a yes, never in this step.
 
 ### overengineering
 
@@ -178,7 +203,12 @@ rewrites only; moves belong to the instruction-placement step.
 #### Notes
 
 Apply repo-scope delete and rewrite findings only; moves belong to the instruction-placement step.
-Drop findings on `~/.claude`; the dotfiles sweep handles them.
+List findings on `~/.claude` in the step report; a listed finding counts toward `report-only <n>`,
+never `no-findings`. When the repository being swept is the dotfiles source that renders a
+finding's target file, apply its delete or rewrite findings to that source file instead, never its
+moves. Re-derive each edit against the source file's own content, since a template or a hand-edited
+render differs from it, and list a finding that does not map cleanly onto the source instead. Skip
+a `~/.claude` finding the source file already has as a repo-scope finding.
 
 ### harness-memory
 
@@ -191,8 +221,13 @@ Drop findings on `~/.claude`; the dotfiles sweep handles them.
 
 Run the audit, then `fix`. Apply deletes and rewrites only; skip C1 and C3 moves, which belong to
 the instruction-placement step. C9 additions are in scope too: one line per missing build or test
-command, verified against the repo's manifest or task runner. Drop findings on `~/.claude` and
-auto-memory; the dotfiles sweep handles them.
+command, verified against the repo's manifest or task runner. List findings on `~/.claude` and
+auto-memory in the step report; a listed finding counts toward `report-only <n>`, never
+`no-findings`. When the repository being swept is the dotfiles source that renders a finding's
+target file, apply its deletes, rewrites and C9 additions to that source file instead, never its C1
+or C3 moves. Re-derive each edit against the source file's own content, since a template or a
+hand-edited render differs from it, and list a finding that does not map cleanly onto the source
+instead. Skip a `~/.claude` finding the source file already has as a repo-scope finding.
 
 ### prompting-postures
 
@@ -249,21 +284,21 @@ migrations in the working tree for the step commit.
 One step: audit, then realign, then check.
 
 Run realign whenever the audit reported a finding the user decided, accepted or declined, so it can
-offer the `.claude/instruction-placement.md` suppression entry for each decline. When realign writes
+offer the `<home>/instruction-placement.yaml` suppression entry for each decline. When realign writes
 that file, the change is the step commit even if every finding was declined. When there are no
 findings, realign is skipped: the checklist done line and the `Playbook-Step` trailers list only
 the skills that ran (audit and check), because `history.sh` reads each listed `skill@version` as run.
 
 Claim: `instruction-placement:realign` writes a declined finding to the tracked
-`${CLAUDE_PROJECT_DIR}/.claude/instruction-placement.md`, on an explicit yes. Basis:
-`instruction-placement` 0.15.22 `skills/realign/SKILL.md` (`Recording a decline so it survives the
-checkout`). As of: 2026-09-29. Recheck: realign changes the decline write or the suppression
+`<home>/instruction-placement.yaml` (default home `docs/conventions`), on an explicit yes. Basis:
+`instruction-placement` 1.10.0 `skills/realign/SKILL.md` (`Recording a
+decline so it survives the checkout`). As of: 2026-11-22. Recheck: realign changes the decline write or the suppression
 file path.
 
 ### progressive-disclosure
 
 - skill: docs-hygiene:audit-progressive-disclosure
-- args: <instruction roots>
+- args: `<instruction roots>`
 - applies-when: repo has agent-instruction markdown
 - checked: true
 
@@ -294,14 +329,14 @@ Pass the instruction roots (CLAUDE.md, AGENTS.md, .claude/, skill directories), 
 
 #### Override
 
-Stay on the current branch. Do not create a branch or a pull request, and do not commit per reduction; leave all changes uncommitted, repo-sweep makes the step commit. Record route-lane findings in the ledger; file tracker items only when the user approves.
+Stay on the current branch. Do not create a branch or a pull request, and do not commit per reduction; leave all changes uncommitted, repo-sweep makes the step commit. Record route-step findings in the ledger; file tracker items only when the user approves.
 
 ## Phase 5: prose
 
 ### be-concise
 
 - skill: writing:be-concise
-- args: <human-facing markdown files> edit in place
+- args: `<human-facing markdown files>` edit in place
 - applies-when: repo has human-facing markdown such as READMEs or docs
 - checked: true
 
@@ -312,7 +347,7 @@ Name each human-facing file explicitly. Never pass agent-instruction files.
 ### compress
 
 - skill: docs-hygiene:compress
-- args: audit <markdown files>
+- args: audit `<markdown files>`
 - applies-when: repo has prose markdown the be-concise step did not cover
 - checked: false
 
@@ -361,7 +396,7 @@ read-only and `fix` is an explicit separate action. Basis: `ai-slop` 0.11.4 `ski
 
 `--fix` runs only each ecosystem's format-only `fix-cmd`. After it, run `/toolchain:lint all` in
 check mode so every ecosystem's `check-cmd` also covers the whole repository, and report its
-failures. When the `toolchain` plugin is not installed, run each ecosystem's own lint command
+failures. When the `toolchain` plugin is not enabled, run each ecosystem's own lint command
 instead and say once that the `toolchain` plugin would run every ecosystem's lint through `/toolchain:lint`.
 
 Claim: `toolchain:lint` with `--fix` runs only each ecosystem's format-only `fix-cmd`, check mode
@@ -381,7 +416,7 @@ default changes, or `all` stops widening the file list.
 ### evals-validate
 
 - skill: evals:validate
-- args: <eval suite paths>
+- args: `<eval suite paths>`
 - applies-when: repo has plugin eval suites
 - prime: false
 - checked: true

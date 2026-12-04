@@ -47,15 +47,24 @@ bash "<scripts>/fetch-docs.sh" --cache --profile <profile> --out "$out" <slug-or
 ## 2. Read the page or its map
 
 ```bash
-bash "<scripts>/docs-cache.sh" read <ref>
+bash "<scripts>/docs-cache.sh" read --index <ref>
 ```
 
-- At or under the whole-page threshold, `read` prints the whole page. Read all of it.
-- Over the threshold it prints a header line, the section map (`id level start end bytes sha256
-  heading_path`), then any stored section summaries and unexpired notes inside one
-  `BEGIN UNTRUSTED DATA` block. A note is valid only while every section it cites is unchanged.
+- At or under the whole-page threshold, `read --index` (like `read`) prints the whole page. Read
+  all of it.
+- Over the threshold, prefer `read --index <ref>` on large pages: it prints the header line, the
+  section map (`id level start end bytes sha256 heading_path`), and then inside one
+  `BEGIN UNTRUSTED DATA` block a summary count and a compact one-line index per valid note (`id`,
+  `date`, `cites`, any drift or `unquoted` flags, and `question`), omitting full note bodies so
+  unrelated notes do not enter context.
+- If an indexed note's question matches yours, read full notes with
+  `bash "<scripts>/docs-cache.sh" note get <ref>` (or full `read <ref>`), or a single section
+  summary with `summary get <ref> <id>`, and check any `warning:` (page drift or renamed heading)
+  or `unquoted` provenance line. A note is valid only while every section it cites is unchanged.
+- Summaries and notes are a navigation index only, never a citation source without slicing the
+  verbatim section text.
 - The script never decides which section is relevant. You do: pick the sections from the
-  headings, the summaries and any note whose question matches yours.
+  headings, the summary index, and any note whose question matches yours.
 
 ## 3. Slice the sections you need
 
@@ -66,8 +75,9 @@ bash "<scripts>/docs-cache.sh" slice <ref> <id> [<id>...]
 - A slice prints each section's heading, body and child sections.
 - When the ids you ask for pass the escalation limit, the script prints the whole page instead
   and says so on stderr. Read the whole page then; do not re-slice to get under the limit.
-- A note or summary only points at where to look. Every claim in your answer rests on page text
-  you read in this run.
+- Summaries and notes are a navigation index only, never a citation source without slicing the
+  verbatim section text. Every claim in your answer rests on verbatim page text you sliced and
+  read in this run.
 
 ## 4. Answer: what the page states, what it does not, and what you infer
 
@@ -84,10 +94,12 @@ Summaries and notes are shared by every session and plugin on the machine, so wr
 text you read. Write them only for a page over the whole-page threshold: `read` shows them back
 only there. A page `read` printed whole needs no stored summary or note.
 
-- After reading a slice in full, store a one-line summary of each section in it:
+- After reading a slice in full, store a one-line summary of each section in it (optionally with
+  `--model <your model id> --session <session>`):
 
   ```bash
-  bash "<scripts>/docs-cache.sh" summary put <ref> <id> "<one-line summary>"
+  bash "<scripts>/docs-cache.sh" summary put <ref> <id> "<one-line summary>" \
+    --model <your model id> --session <session>
   ```
 
 - After answering from slices, or from a whole page a `slice` escalation printed, store one note

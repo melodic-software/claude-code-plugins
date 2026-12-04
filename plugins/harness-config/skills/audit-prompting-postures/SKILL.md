@@ -1,5 +1,5 @@
 ---
-description: "Find posture guidance an instruction component lacks that the official prompting guide says its purpose needs: delegation, guardrails, stop rules, destructive-action confirmation. Report-only. Use when: 'posture audit', 'audit prompting postures', 'is my skill missing guardrails', 'missing delegation criteria', 'should this component confirm destructive actions', 'does my CLAUDE.md say when to stop', 'align my components with the prompting guide'. Text present and wrong: audit-instructions."
+description: "Report-only audit of posture guidance instructions lack per official prompting guide: missing delegation criteria, guardrails, stop rules (when to stop), confirm destructive actions. Use when: 'posture audit', 'audit prompting postures', 'is my skill missing guardrails', or align CLAUDE.md. Not for wrong text: /harness-config:audit-instructions."
 argument-hint: "[skills|agents|hooks|output-styles|claude-md|rules|all]"
 disallowed-tools: Edit, NotebookEdit
 user-invocable: true
@@ -9,11 +9,13 @@ metadata:
   summary: Find posture guidance the prompting guide says a component needs but does not carry
 ---
 
+# Audit prompting postures
+
 **Arguments.** `[skills|agents|hooks|output-styles|claude-md|rules|all]`. default: all
 
 ## Purpose
 
-The official prompting guide prescribes posture guidance that agentic components should CARRY:
+The official prompting guide prescribes posture guidance that agentic components should carry:
 delegation criteria, scope guardrails, grounding instructions, autonomy postures, confirmation
 gates. `audit-instructions` detects instruction text that is present and wrong; this skill detects
 text that is absent and needed. It classifies each component by purpose, checks the postures that
@@ -33,15 +35,14 @@ Phase D's persist script, and a shell mutates files too. That closes the likelie
 capability, and a skill auditing assurance must not overstate its own. We treat the restriction as
 clearing on the human's next message, so whoever accepts a proposal can apply it (Pointer: when
 deciding how long the restriction lasts, fetch
-[skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference) live.
-As of: 2026-10-11. Recheck trigger: that section or a release note changes how long
-`disallowed-tools` lasts).
+[skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)
+live).
 
 ## Scope boundary (route out)
 
 - Text that is present and wrong, covering over-prescription, stale claims, emphasis language and
   retired parameters, is `audit-instructions`. When one sweep wants both lanes, run both skills; a
-  coordinated pass (`audit-pass`, when installed) composes them.
+  coordinated pass (`audit-pass`, when enabled) composes them.
 - Structural skill lint is `skill-quality:check`; token brevity is `docs-hygiene:compress`.
 - Upstream-owned surfaces (installed plugin cache, managed materializations) produce routing
   recommendations to the owning repository, never in-place proposals, the same exclusion
@@ -50,13 +51,13 @@ As of: 2026-10-11. Recheck trigger: that section or a release note changes how l
 ## Phase A: Fetch the guide
 
 The posture catalog in [reference/postures.md](reference/postures.md) carries, per posture, an
-applicability predicate and a POINTER to the guide section that states the recommended wording.
+applicability predicate and a pointer to the guide section that states the recommended wording.
 It carries no copied sample text, so no proposal is written before the page it cites is in hand. It
 names two kinds of page, fetched at different times and failing differently.
 
 **The best-practices page: fetched here, every run, before any judging.** It is this skill's one
 non-negotiable input: nearly every posture points at it. If it cannot be fetched,
-**ABORT the run**, naming the URL and the failure; continuing would emit a catalog of
+**abort the run**, naming the URL and the failure; continuing would emit a catalog of
 `wording-unverified` postures, a report shaped like an audit that audited nothing. Same posture the sibling takes on its
 own single input (`audit-instructions/SKILL.md`, "Fail loud on ambiguity").
 
@@ -89,7 +90,7 @@ says which scopes honor the setting; resolve the **effective** value across them
 copy, which answers the wrong question whichever way the override runs.
 **The mode is the second question, not the only one, and either can rule the file out.** Availability
 comes first and is not a mode question: a session where support is unavailable, for a reason the
-liveness record lists, reads no `AGENTS.md` under ANY mode, and inventorying one would let Phase C
+liveness record lists, reads no `AGENTS.md` under any mode, and inventorying one would let Phase C
 propose posture additions to a surface nothing loads. No hooks setting is among those reasons. A
 mode that loads no `AGENTS.md` rules it out the same way. Exclude on a condition
 known to rule it out; most are readable, so resolve before falling back.
@@ -104,10 +105,10 @@ importing record already covers.
 
 - **Pointer**: when deciding which files a mode loads, fetch
   [memory: choose which instruction files load](https://code.claude.com/docs/en/memory#choose-which-instruction-files-load)
-  live. **As of**: 2026-11-03. **Recheck trigger**: that section adds, removes or changes a mode.
+  live.
 
 **The inventory bounds what may produce a finding, not what counts as evidence.** Phase C's
-mechanical-gate rule reads outside it to establish PRESENCE, which can only turn a MISSING into a
+mechanical-gate rule reads outside it to establish presence, which can only turn a MISSING into a
 PRESENT, never add a finding on an excluded surface.
 
 For each component, classify its purpose from its own description and body. The classification
@@ -131,7 +132,8 @@ absence on a component whose purpose clearly needs it becomes a finding. Three s
   (`permissions.deny` / `ask`), hook config registering a PreToolUse matcher over the action, and
   **the script the component delegates the action to**, following the invocation and reading it, since a
   component whose destructive step runs through a script that performs the approval check is gated.
-  Any one of the three is PRESENT, cited by file and rule, or by script and line.
+  Any one of the three is PRESENT, cited by file and rule, or by script and line. For a MISSING
+  P7, the catalog's P7 "Proposal when MISSING" line names who picks the mechanism.
 - **Repo conventions win on wording.** The proposal adapts the guide's substance to the
   component's own voice and the repo's terseness conventions; it never pastes a guide block
   verbatim into a proposal without trimming to what the component needs.
@@ -142,6 +144,14 @@ Dispatch one fresh-context, non-fork verifier per surface batch, prompted to ref
 addition: "argue this component's purpose does not need this posture, or that it already carries
 it." A refuted finding is **demoted to `info` and kept, never dropped**. It stays a row carrying its
 refutation, because deleting it erases the evidence that Phase D ran and disagreed.
+
+**Search scope.** Search plugin sources with the Grep or Glob tool rooted at the installed version
+directory of the plugin in question (its `installPath` in `plugins/installed_plugins.json` under the
+config directory), never the whole plugin cache; search transcripts with Grep rooted at one session
+directory; bound any shell walk with `timeout` below the Bash tool's own. Put this rule in every
+verifier brief: a recursive search of `~/.claude/plugins/cache` walks every marketplace and cached
+version. The orphaned-search report behind this rule:
+[#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
 
 **A run with no proposed addition still runs Phase D, on the verdicts.** Refuting proposals can only
 remove findings, so on a clean run the same verifier is prompted the other way: "argue that a
@@ -188,14 +198,14 @@ the environment. **Persist only through this script: never run a standalone `mkd
 of your own, against the plugin data directory.** (Pointer: when deciding where `${CLAUDE_PLUGIN_DATA}`
 resolves, fetch
 [plugins manifest reference: where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)
-live; for why an inline command against the data directory is avoided, read the eval-trace
-evidence in #12039. As of: 2026-11-01. Recheck trigger: that section changes which environments
-receive `${CLAUDE_PLUGIN_DATA}`, or a later eval trace shows an inline command against the data
-directory running undenied.)
+live.)
 
-`${CLAUDE_PLUGIN_DATA}` is machine-global, not per-project, so a fixed `last-audit.md` is silently
-overwritten by the next run from any other root, this skill's only durable deliverable, destroyed by
-ordinary use of it. The scheme is `<repo-identity>/<worktree-discriminator>`, defined by the
+We key the report per project because one data directory serves every project on the machine, so
+a fixed `last-audit.md` would be silently overwritten by the next run from any other root, this
+skill's only durable deliverable, destroyed by ordinary use of it (Pointer: when deciding the data
+directory's scope, fetch
+[plugins manifest reference: environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)
+live). The scheme is `<repo-identity>/<worktree-discriminator>`, defined by the
 marketplace's `plugin-data-report-keying` convention and reused rather than reinvented, and it
 lives in one executable rather than being restated per skill,
 [`lib/state-key.sh`](../../lib/state-key.sh), with `lib/state-key.test.sh` beside it, which the
@@ -205,19 +215,15 @@ An uninstall can delete the plugin's data directory, so when a report must outli
 closing line says to copy it out of the data directory (Pointer: when deciding whether a report
 survives an uninstall, fetch
 [plugins CLI reference: what an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps)
-live. As of: 2026-10-11. Recheck trigger: that section or a release note changes what uninstalling
-does with `${CLAUDE_PLUGIN_DATA}`).
+live).
 
 Let the script derive the key. Do **not** express the path as a condition over `${CLAUDE_PROJECT_DIR}`
-"when set": that placeholder is substituted in this skill's markdown before it reaches you, so the
-literal token is never visible and the condition is not yours to evaluate. Derive the key from a
-command you run.
+"when set": where that placeholder is substituted (pointer below) makes the condition not yours
+to evaluate. Derive the key from a command you run.
 
 - **Pointer**: when deciding where a skill placeholder is substituted, fetch
   [skills: available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that section changes where or when `${CLAUDE_PROJECT_DIR}` is substituted.
 
 **Open the report with a three-line header**, so a file that survives is self-describing:
 
@@ -232,16 +238,26 @@ Then summarize in chat:
 | # | Posture | Component | Verdict | Proposed addition or pointer |
 |---|---------|-----------|---------|------------------------------|
 
-Verdicts are a closed set of four tokens: `MISSING` (finding, with proposed addition as a fenced diff),
+Verdicts are a closed set of four tokens: `MISSING` (finding, with proposed addition as a fenced diff;
+a MISSING P7 instead carries the catalog's P7 "Proposal when MISSING": the named
+`/corrections:codify "<the rule>"` (if enabled) call, otherwise the strongest
+mechanism as a fenced diff of the file that would carry it, marked unproven),
 `PRESENT` (where it is), `NOT-APPLICABLE` (with the failed predicate), `info` (a Phase D verifier
 refuted it, always kept as a row, never dropped, never a proposal to apply). Two markers are
 orthogonal and ride **alongside** a verdict, never in place of one: `wording-unverified` (a subpage
-fetch failed in Phase C, so the fifth column carries the guide POINTER, and a pointer is never
+fetch failed in Phase C, so the fifth column carries the guide pointer, and a pointer is never
 dressed up as guide wording) and `(unverified)` (Phase D could
 not verify this proposal; see "When dispatch is unavailable"). End with a coverage line naming components
 inventoried, classified and unclassified, and a Sources line citing the pages fetched this run with
 dates. End every run with a verifier attestation line naming the surface batches verified, verified
 inline, or skipped, and which check the verifier ran on each: `proposals` or `verdicts`.
+
+## Related
+
+- Audit existing instruction text that is wrong or stale: /harness-config:audit-instructions.
+- Run a coordinated pass combining both lanes: /harness-config:audit-pass.
+- Pick strongest enforcement rung for a missing P7 destructive-action gate: /corrections:codify.
+- Structural skill lint: /skill-quality:check.
 
 ## Gotchas
 
@@ -255,7 +271,7 @@ inline, or skipped, and which check the verifier ran on each: `proposals` or `ve
   models, the proposal must be model-neutral or carry the same condition, since components here run on
   any consumer model.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Never edits a component and never auto-applies a proposal. This is held by instruction, since
   `disallowed-tools` narrows the surface but `Write` and `Bash` remain and both can mutate a file.

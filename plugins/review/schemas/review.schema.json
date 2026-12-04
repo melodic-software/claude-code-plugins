@@ -22,7 +22,7 @@
       "default": "run"
     },
     "fanout_diversity": {
-      "description": "How /review:fanout run-everything spreads its leaf reviews. lens: one reviewer agent per concern (security, architecture, code, docs, each project criteria slice). model: the same review prompt sent once to each distinct fan-out model tier the role map resolves. codex: the lens roster, with the Codex reviewer as the model-diversity panel in place of the model tiers. Skipped for a change set that edits this file.",
+      "description": "How /review:fanout run-everything spreads its leaf reviews. lens: one reviewer agent per concern (security, architecture, code, docs, each project criteria slice). model: the same review prompt sent once to each distinct fan-out model the role map resolves. codex: the lens roster, with the Codex reviewer as the model-diversity panel in place of the fan-out models. Skipped for a change set that edits this file.",
       "enum": ["lens", "model", "codex"],
       "default": "lens"
     },
@@ -31,6 +31,105 @@
       "type": "integer",
       "minimum": 1,
       "default": 2
+    },
+    "reproduce_findings": {
+      "description": "The proof stage of /review:fanout and /review:council. off: skipped, and the report is unchanged. label: each finding at or above reproduce_findings_floor goes to a read-only refute gate, and every finding is labeled reproduced, verified-by-reading, refuted or not-attempted, and a refuted finding stays in the report at low confidence, not acted on, with a Dismissed line. require: as label, and every finding at or above the floor that was not reproduced stays in the report at low confidence, not acted on, with a Dismissed line. No value runs reviewed code without a person's yes to that exact command. Skipped for a change set that edits this file.",
+      "enum": ["off", "label", "require"],
+      "default": "off"
+    },
+    "reproduce_findings_floor": {
+      "description": "The lowest tier the proof stage sends to its refute gate when reproduce_findings is label or require. Findings below it are labeled not-attempted. A value outside these tiers is reported, and every finding then goes to the gate. Skipped for a change set that edits this file.",
+      "enum": ["CRITICAL", "IMPORTANT", "SUGGESTION"],
+      "default": "IMPORTANT"
+    },
+    "smell_baseline": {
+      "description": "Which design-smell list the code-reviewer agent checks. default: the shipped baseline in the plugin's reference/design-smells.md. off: no smell check. A repository-relative path to a .md file: the repository's own list; a missing file falls back to the shipped baseline. Skipped for a change set that edits this file.",
+      "type": "string",
+      "pattern": "^(default|off|(?!/)(?!.*\\.\\.)[^\\s\\\\]+\\.md)$",
+      "default": "default"
+    },
+    "loosened_check_verdict": {
+      "description": "Policy floor. What the bundled criterion 'Fail a change that loosens a check' makes of a loosening the spec does not allow. fail: a blocking finding. note: a finding at the lowest tier, which blocks nothing. fail in this file or in the user's option wins over note in the other. Read from the default branch's committed copy, so a pull request cannot relax it for its own review.",
+      "enum": ["fail", "note"],
+      "default": "fail"
+    },
+    "loosened_check_patterns": {
+      "description": "The repository's own entries for the bundled criterion 'Fail a change that loosens a check': each a path glob, whose matched files count as a check's own code or settings, or, starting with text:, a regular expression matched against each added or removed line. Every layer's entries apply. Read from the default branch's committed copy, so a pull request cannot drop one for its own review.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": []
+    },
+    "loosened_check_decision_record": {
+      "description": "The https URL prefix, ending in /, of the record that holds the decisions allowing a loosened check. Set: the bundled criterion 'Fail a change that loosens a check' also needs the spec to cite the decision, with a line link under this prefix and the owner's words after verbatim: in double quotes. Unset: no citation is needed. Read from the default branch's committed copy, so a pull request cannot change it for its own review. Repository only: no user option sets it.",
+      "type": "string",
+      "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/(?!.*(^|/)\\.{1,2}/)([A-Za-z0-9._~%+-]+/)*$"
+    },
+    "native_suggestions": {
+      "description": "Whether /review:council and /review:quality-gate suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option. Unattended runs never suggest them.",
+      "enum": ["on", "off"],
+      "default": "on"
+    },
+    "council_lanes": {
+      "description": "The council's lane switch. on: an unattended run (a lane, claude -p, an autonomous loop) may start /review:council in this repository. off: an unattended run stops with success and says the switch is off. An attended run never reads it. Repository only: no user option sets it.",
+      "enum": ["on", "off"],
+      "default": "off"
+    },
+    "council_max_rounds": {
+      "description": "How many review rounds /review:council runs at most. Above 1, /review:fanout fix runs between rounds and each later round reviews only what that fix changed; the loop stops earlier on a round with no new or unresolved CRITICAL or IMPORTANT finding.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "council_scores": {
+      "description": "on: the /review:council report carries a mark table by member and round. Marks never rank, gate or stop anything.",
+      "enum": ["on", "off"],
+      "default": "off"
+    },
+    "council_members": {
+      "description": "The council's member catalog, keyed by member id. Each member names a provider (claude, codex, antigravity) and optionally a model (an alias, <provider>/flagship, or a provider model id), a shipped brief (correctness, design, adversarial) and an effort. Unset: three claude members on opus, briefed correctness, design and adversarial. A member its provider's adapter cannot run as written is skipped with the reason, never replaced.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9-]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provider"],
+        "properties": {
+          "provider": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "model": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$" },
+          "brief": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "effort": { "type": "string", "pattern": "^[a-z]+$" }
+        }
+      }
+    },
+    "council_panel": {
+      "description": "The member ids /review:council runs when no council_rules entry matches the change. Unset: every member in council_members.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[a-z0-9-]+$" }
+    },
+    "council_rules": {
+      "description": "Selection rules /review:council tries in order; the first whose every term matches the change decides the members. paths: any changed path matches any glob. size: fanout's size tier, promotion included. risk: the highest merge-risk level on the reviewed head is at or above this one.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "when", "members"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "when": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "paths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+              "size": { "type": "array", "minItems": 1, "items": { "enum": ["small", "medium", "large"] } },
+              "risk": { "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] }
+            }
+          },
+          "members": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9-]+$" } }
+        }
+      }
     }
   }
 }

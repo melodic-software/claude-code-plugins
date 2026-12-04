@@ -3,13 +3,15 @@
 - Status: accepted; Decision 1 partly superseded by
   [ADR 0044](0044-default-structured-team-config-to-a-docs-convention-file-with-a-claude-fallback.md)
   for structured surfaces; its expression criterion amended by
-  [ADR 0064](0064-home-plugin-customization-in-docs-conventions-yaml.md)
+  [ADR 0064](0064-home-plugin-customization-in-docs-conventions-yaml.md); Decision 4's
+  "canonical in `harness-config`" superseded in part by
+  ADR 0019's 2026-10-02 amendment:
+  the canonical is the repository's `lib/check-retirements.sh`
 - Date: 2026-09-01
 
 ## Context
 
-Fleet inventory (2026-08-31, `.work/customization-consistency-inventory/INVENTORY.md`, memory
-tier) found ~20 consumer-facing configuration surfaces across 51 setup skills, twelve verified
+Fleet inventory (2026-08-31, not committed) found ~20 consumer-facing configuration surfaces across 51 setup skills, twelve verified
 cross-plugin drift classes, and eight bespoke, mutually drifting implementations of "detect the
 old convention and clean it up". Several surfaces are prose the model reads: a repo map, audit
 targets, lane descriptions, carried in dedicated `.claude/<name>.md` files with a three-layer
@@ -59,9 +61,9 @@ constraints below.
    ends for a consumer when the record's cleanup runs, and for the fleet when the record is
    demoted to report-only. This is the one sanctioned dual-read; silent shims remain forbidden.
 6. **Machine-scope exclusion.** The retirement schema is repository-scope only; there is no
-   `scope` field. Machine-scope surfaces under `~/.claude/` (context-guard, rate-limit-guard,
-   machine-health) keep their bespoke detection, with the twin drift between context-guard and
-   rate-limit-guard fixed by the sync registry rather than by the schema.
+   `scope` field. Machine-scope surfaces under `~/.claude/` (context-usage, rate-limits,
+   machine-health) keep their bespoke detection, with the twin drift between context-usage and
+   rate-limits fixed by the sync registry rather than by the schema.
 
 ## Alternatives considered
 

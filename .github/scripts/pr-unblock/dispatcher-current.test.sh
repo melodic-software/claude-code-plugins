@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Tests for dispatcher-current.sh with stub gh and git on PATH. The stub gh
-# serves the Actions run and contents reads, with a rate-limit header block
-# first when called with -i as the api-budget wrapper calls it; the stub git
-# prints the tip's blob. Each case runs with RUNNER_TEMP emptied, so the script
-# leaves its gh calls unwrapped, except the one that sets CASE_RUNNER_TEMP.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -60,19 +55,18 @@ STUB
 cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB/git"
-cat "$STUB/tip"
+# The tip commit for a HEAD read, the tip's blob for a HEAD:<path> read.
+if [[ ${*: -1} == HEAD ]]; then cat "$STUB/tip_sha"; else cat "$STUB/tip"; fi
 STUB
 chmod +x "$TMP/bin/gh" "$TMP/bin/git"
 
-# run_case <path> <head> <blob at that head> <blob at the tip> [run id]
-# EVENT is the dispatcher run's event (push), ARTIFACTS its artifact listing,
-# SELF_RUN this run's id.
 run_case() {
   STUB="$(mktemp -d "$TMP/case.XXXXXX")"
   printf '%s\n%s\n%s\n' "$1" "$2" "${EVENT-push}" >"$STUB/run"
   printf '%s\n' "${ARTIFACTS-$NO_ARTIFACTS}" >"$STUB/artifacts"
   printf '%s\n' "$3" >"$STUB/blob"
   printf '%s\n' "$4" >"$STUB/tip"
+  printf '%s\n' "${TIP_SHA-2222222222222222222222222222222222222222}" >"$STUB/tip_sha"
   : >"$STUB/calls"
   : >"$STUB/git"
   : >"$STUB/output"
@@ -89,7 +83,13 @@ check "same file: exit 0" 0 "$RC"
 check "same file: not stale" '' "$(cat "$STUB/output")"
 check "same file: reads the run, then the file at its head" \
   "repos/o/r/actions/runs/41217038328 repos/o/r/contents/$UNBLOCK?ref=$HEAD" "$(tr '\n' ' ' <"$STUB/calls" | sed 's/ $//')"
-check "same file: reads the tip's blob of that path" "-C .base rev-parse -q --verify HEAD:$UNBLOCK" "$(cat "$STUB/git")"
+check "same file: reads the tip commit, then the tip's blob of that path" \
+  "-C .base rev-parse -q --verify HEAD|-C .base rev-parse -q --verify HEAD:$UNBLOCK" "$(paste -sd'|' "$STUB/git")"
+
+TIP_SHA=$HEAD run_case "$UNBLOCK" "$HEAD" "$BLOB_A" "$BLOB_B"
+check "dispatcher on the tip: exit 0" 0 "$RC"
+check "dispatcher on the tip: not stale" '' "$(cat "$STUB/output")"
+check "dispatcher on the tip: reads the run alone" 'repos/o/r/actions/runs/41217038328' "$(cat "$STUB/calls")"
 
 run_case "$UNBLOCK" "$HEAD" "$BLOB_A" "$BLOB_B"
 check "older file: exit 0" 0 "$RC"
@@ -99,9 +99,9 @@ check "older file: one warning naming the file" 1 "$(grep -c "^::warning::dispat
 run_case "$UNBLOCK" "$HEAD" "$BLOB_A" ''
 check "file gone from the tip: stale" 'stale=true' "$(cat "$STUB/output")"
 
-run_case .github/workflows/pr-feedback-dispatch.yml "$HEAD" "$BLOB_A" "$BLOB_B"
+run_case .github/workflows/pr-dispatch-feedback.yml "$HEAD" "$BLOB_A" "$BLOB_B"
 check "the run's own dispatcher file is compared: stale" 'stale=true' "$(cat "$STUB/output")"
-check "the run's own dispatcher file is the one read" "repos/o/r/contents/.github/workflows/pr-feedback-dispatch.yml?ref=$HEAD" "$(tail -n 1 "$STUB/calls")"
+check "the run's own dispatcher file is the one read" "repos/o/r/contents/.github/workflows/pr-dispatch-feedback.yml?ref=$HEAD" "$(tail -n 1 "$STUB/calls")"
 
 for fault in fail_run fail_contents; do
   FAIL=$fault run_case "$UNBLOCK" "$HEAD" "$BLOB_A" "$BLOB_B"
@@ -122,8 +122,6 @@ check "a path outside the workflows reads no contents" 'repos/o/r/actions/runs/4
 run_case "$UNBLOCK" 'main' "$BLOB_A" "$BLOB_B"
 check "a head that is no commit id reads no contents" 'repos/o/r/actions/runs/41217038328' "$(cat "$STUB/calls")"
 
-# A pull_request_target dispatcher's head is the PR head; the commit it ran is
-# the one its record names for this run.
 REC=4444444444444444444444444444444444444444
 artifact() { printf '{"name":"%s","expired":%s,"workflow_run":{"id":%s}}' "$1" "${2-false}" "${3-41217038328}"; }
 listing() {
@@ -140,6 +138,10 @@ check "target: reads the run, its record, then the file at the recorded commit, 
 
 EVENT=pull_request_target ARTIFACTS="$(listing "$(artifact other)" "$OWN_RECORD")" run_case "$UNBLOCK" "$HEAD" "$BLOB_A" "$BLOB_B"
 check "target, older file: stale" 'stale=true' "$(cat "$STUB/output")"
+
+TIP_SHA=$REC EVENT=pull_request_target ARTIFACTS="$(listing "$OWN_RECORD")" run_case "$UNBLOCK" "$HEAD" "$BLOB_A" "$BLOB_B"
+check "target, record names the tip: reads no contents" 0 "$(grep -c contents "$STUB/calls")"
+check "target, record names the tip: not stale" '' "$(cat "$STUB/output")"
 
 for case in \
   "no record|$(listing)" \
@@ -166,8 +168,6 @@ ARTIFACTS="$(listing "$OWN_RECORD")" run_case "$UNBLOCK" "$HEAD" "$BLOB_A" "$BLO
 check "push dispatcher: a target record is not read, and its head is compared" \
   "repos/o/r/actions/runs/41217038328 repos/o/r/contents/$UNBLOCK?ref=$HEAD" "$(tr '\n' ' ' <"$STUB/calls" | sed 's/ $//')"
 
-# In a job the script wraps its gh calls: each response's header block becomes
-# a reading in the job's api-budget state, and the verdict is unchanged.
 CASE_RUNNER_TEMP="$TMP/runner" run_case "$UNBLOCK" "$HEAD" "$BLOB_A" "$BLOB_B"
 check "in a job: exit 0" 0 "$RC"
 check "in a job: stale" 'stale=true' "$(cat "$STUB/output")"

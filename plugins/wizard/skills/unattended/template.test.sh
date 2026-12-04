@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Behavioral tests for the unattended PowerShell library.
 # test-scope: plugins/wizard/README.md
 set -uo pipefail
 
@@ -71,25 +70,25 @@ SKILL_MD="$SCRIPT_DIR/SKILL.md"
 README_MD="$SCRIPT_DIR/../../README.md"
 SKILL_FLAT="$(tr '\n' ' ' <"$SKILL_MD" | tr -s ' ')"
 # shellcheck disable=SC2016 # backticks quote literal SKILL.md text
-if [[ "$SKILL_FLAT" == *'Assert-NotInside -Name <wsl-distro>'* && "$SKILL_FLAT" != *'<distro-or-service>'* \
-  && "$SKILL_FLAT" == *'compares `Name` with `WSL_DISTRO_NAME` only'* && "$SKILL_FLAT" == *'a service, container or process is not detected'* ]]; then
+if [[ "$SKILL_FLAT" == *'Assert-NotInside -Name <wsl-distro>'* && "$SKILL_FLAT" != *'<distro-or-service>'* &&
+  "$SKILL_FLAT" == *'compares `Name` with `WSL_DISTRO_NAME` only'* && "$SKILL_FLAT" == *'a service, container or process is not detected'* ]]; then
   pass "SKILL.md scopes Assert-NotInside to a WSL distro"
 else
   fail "SKILL.md scopes Assert-NotInside to a WSL distro" "wording missing or still says distro-or-service"
 fi
 
-if [[ "$SKILL_FLAT" == *'WIZARD_INSIDE_MARKER'* && "$SKILL_FLAT" == *'the test seam'* ]] \
-  && grep -Fq 'the test seam for template.test.sh' "$TEMPLATE"; then
-  pass "WIZARD_INSIDE_MARKER is named as the test seam in the template and SKILL.md"
+if [[ "$SKILL_FLAT" == *'WIZARD_INSIDE_MARKER'* && "$SKILL_FLAT" == *'the test seam'* ]] &&
+  grep -Fq "\$env:WIZARD_INSIDE_MARKER" "$TEMPLATE"; then
+  pass "WIZARD_INSIDE_MARKER is named as the test seam in SKILL.md and read by the template"
 else
-  fail "WIZARD_INSIDE_MARKER is named as the test seam in the template and SKILL.md" "seam not named"
+  fail "WIZARD_INSIDE_MARKER is named as the test seam in SKILL.md and read by the template" "seam not named"
 fi
 
 # shellcheck disable=SC2016 # backticks quote literal SKILL.md text
-if grep -Fxq '#requires -Version 7.0' < <(head -n 1 "$TEMPLATE") \
-  && [[ "$SKILL_FLAT" == *'requires PowerShell 7 (`pwsh`)'* && "$SKILL_FLAT" == *'`pwsh -File <script>` (Windows PowerShell 5.1 fails at `#requires`)'* ]] \
-  && grep -Fq 'winget install --id Microsoft.PowerShell' "$README_MD" \
-  && grep -Fq 'Needs PowerShell 7' "$README_MD"; then
+if grep -Fxq '#requires -Version 7.0' < <(head -n 1 "$TEMPLATE") &&
+  [[ "$SKILL_FLAT" == *'requires PowerShell 7 (`pwsh`)'* && "$SKILL_FLAT" == *'`pwsh -File <script>` (Windows PowerShell 5.1 fails at `#requires`)'* ]] &&
+  grep -Fq 'winget install --id Microsoft.PowerShell' "$README_MD" &&
+  grep -Fq 'Needs PowerShell 7' "$README_MD"; then
   pass "the PowerShell 7 requirement and its Windows install path are stated"
 else
   fail "the PowerShell 7 requirement and its Windows install path are stated" "requirement or install path missing"
@@ -127,10 +126,10 @@ code="$(WIZARD_TEST_SECRET="$SECRET" run_pwsh redact "
 ")"
 msg="$(cat "$TEST_TMPDIR/redact.out")"
 transcript="$(find "$TEST_TMPDIR/redact" -name 'transcript-*.log' | head -1)"
-if [[ "$msg" == *'"schema": "cutover.result/1"'* || "$msg" == *'"schema":  "cutover.result/1"'* ]] \
-  && [[ -f "$TEST_TMPDIR/redact/result-latest.json" ]] \
-  && ! grep -Fq "$SECRET" "$transcript" \
-  && grep -Fq '***' "$transcript"; then
+if [[ "$msg" == *'"schema": "cutover.result/1"'* || "$msg" == *'"schema":  "cutover.result/1"'* ]] &&
+  [[ -f "$TEST_TMPDIR/redact/result-latest.json" ]] &&
+  ! grep -Fq "$SECRET" "$transcript" &&
+  grep -Fq '***' "$transcript"; then
   pass "result envelope is written and the transcript redacts the secret"
 else
   fail "result envelope is written and the transcript redacts the secret" "json=$msg transcript=$(head -c 400 "$transcript" 2>/dev/null)"
@@ -248,7 +247,6 @@ else
   fail "a native proof's nonzero exit keeps the resource unreleased" "$msg"
 fi
 
-# Prove must be a real proof: name|prove block|expected outcome.
 # shellcheck disable=SC2016 # PowerShell expressions are literal data, not shell expansions
 for case in 'provefalse|$false|held' 'provenone||held' 'provetrue|$true|released' 'provecmp|1 -eq 1|released'; do
   IFS='|' read -r name prove outcome <<<"$case"
@@ -262,8 +260,8 @@ for case in 'provefalse|$false|held' 'provenone||held' 'provetrue|$true|released
     'held=' + ((Get-Content -Raw (Join-Path \$dir 'result-latest.json') | ConvertFrom-Json).held_resources -join ',')
   ")"
   msg="$(cat "$TEST_TMPDIR/$name.out")"
-  if [[ "$outcome" == held && "$msg" == *'prove fleet failed: proof failed'* && "$msg" != *released* && "$msg" == *'held=fleet'* ]] \
-    || [[ "$outcome" == released && "$msg" == *released* && "$msg" != *failed* && "$msg" == *'held='* && "$msg" != *'held=fleet'* ]]; then
+  if [[ "$outcome" == held && "$msg" == *'prove fleet failed: proof failed'* && "$msg" != *released* && "$msg" == *'held=fleet'* ]] ||
+    [[ "$outcome" == released && "$msg" == *released* && "$msg" != *failed* && "$msg" == *'held='* && "$msg" != *'held=fleet'* ]]; then
     pass "proof '$prove' leaves the resource $outcome"
   else
     fail "proof '$prove' leaves the resource $outcome" "$msg"
@@ -409,8 +407,8 @@ code="$(WIZARD_TEST_SECRET="$SECRET" run_pwsh jsonredact "
   try { Add-Preflight -Name 'db' -Test { \$false } -Fix \"retry with \$value\" } catch { }
   Complete-UnattendedResult -Status failed
 ")"
-if ! grep -Fq "$SECRET" "$TEST_TMPDIR/jsonredact/result-latest.json" \
-  && grep -Fq 'retry with ***' "$TEST_TMPDIR/jsonredact/result-latest.json"; then
+if ! grep -Fq "$SECRET" "$TEST_TMPDIR/jsonredact/result-latest.json" &&
+  grep -Fq 'retry with ***' "$TEST_TMPDIR/jsonredact/result-latest.json"; then
   pass "the result JSON redacts a secret carried in a step detail"
 else
   fail "the result JSON redacts a secret carried in a step detail" "$(cat "$TEST_TMPDIR/jsonredact/result-latest.json" 2>/dev/null)"
@@ -424,8 +422,8 @@ code="$(run_pwsh irrlist "
 ")"
 msg="$(cat "$TEST_TMPDIR/irrlist.out")"
 transcript="$(find "$TEST_TMPDIR/irrlist" -name 'transcript-*.log' | head -1)"
-if grep -Fq 'irreversible actions: wsl --unregister Ubuntu-26.04; git push --force' "$transcript" \
-  && [[ "$msg" == *'schema=cutover.result/1'* && "$msg" == *'declared=wsl --unregister Ubuntu-26.04|git push --force'* ]]; then
+if grep -Fq 'irreversible actions: wsl --unregister Ubuntu-26.04; git push --force' "$transcript" &&
+  [[ "$msg" == *'schema=cutover.result/1'* && "$msg" == *'declared=wsl --unregister Ubuntu-26.04|git push --force'* ]]; then
   pass "the declared irreversible list is in the transcript and the result JSON"
 else
   fail "the declared irreversible list is in the transcript and the result JSON" "$msg $(head -c 400 "$transcript" 2>/dev/null)"
@@ -504,7 +502,6 @@ else
   fail "a wrong confirmation answer aborts the run" "$msg"
 fi
 
-# Assert-ParsedState: name|value expression|expected (throws, or the item count).
 # shellcheck disable=SC2016 # PowerShell expressions are literal data, not shell expansions
 for case in 'parsednull|$null|throws' 'parsedarray|@()|throws' "parsedblank|'   '|throws" "parsedblanks|@('', ' ')|throws" \
   "parsedone|'Ubuntu-26.04'|1" "parsedtwo|@('a', 'b')|2" 'parsedlines|("a" + [Environment]::NewLine + "b")|2'; do
@@ -513,8 +510,8 @@ for case in 'parsednull|$null|throws' 'parsedarray|@()|throws' "parsedblank|'   
     try { Assert-ParsedState -Name 'listing' -Value $value; 'passed' } catch { \$_.Exception.Message }
   ")"
   msg="$(cat "$TEST_TMPDIR/$name.out")"
-  if [[ "$expected" == throws && "$msg" == *"could not read listing: parsed listing is empty. Unknown state is a stop, not 'already absent'"* && "$msg" != *passed* ]] \
-    || [[ "$expected" != throws && "$msg" == *"read listing: $expected item(s)"* && "$msg" == *passed* ]]; then
+  if [[ "$expected" == throws && "$msg" == *"could not read listing: parsed listing is empty. Unknown state is a stop, not 'already absent'"* && "$msg" != *passed* ]] ||
+    [[ "$expected" != throws && "$msg" == *"read listing: $expected item(s)"* && "$msg" == *passed* ]]; then
     pass "Assert-ParsedState on '$value' gives $expected"
   else
     fail "Assert-ParsedState on '$value' gives $expected" "$msg"
@@ -567,8 +564,6 @@ else
   fail "a real run records mode run and no dry-run fields" "$msg"
 fi
 
-# Dry runs launch a copy of the template with a small stages block, as the operator would.
-# Every mutating block writes under DRY_MARKER, so a leftover file proves a block ran.
 DRY_STAGES="$(
   cat <<'PS'
 # STAGES
@@ -586,14 +581,15 @@ Invoke-UnattendedRun -ResultDirectory (Join-Path $env:DRY_DIR 'results') -Irreve
 PS
 )"
 
-# run_launch <name> <stages> [script flags...]: prints the exit code; output lands in $TEST_TMPDIR/<name>/{out,err}.
-# -NonInteractive makes a reached Read-Host throw, so a prompt shows up as a failure.
 run_launch() {
   local name="$1" stages="$2" dir
   shift 2
   dir="$TEST_TMPDIR/$name"
   mkdir -p "$dir"
-  { sed '/^# STAGES$/,$d' "$TEMPLATE"; printf '%s\n' "$stages"; } >"$dir/copy.ps1"
+  {
+    sed '/^# STAGES$/,$d' "$TEMPLATE"
+    printf '%s\n' "$stages"
+  } >"$dir/copy.ps1"
   (
     cd "$dir" || exit 99
     DRY_DIR="$dir" DRY_MARKER="$dir/marker" DRY_WAIT="${DRY_WAIT:-20}" DRY_SET_SECRET=sekret \
@@ -602,7 +598,6 @@ run_launch() {
   printf '%s' "$?"
 }
 
-# summarize <result json>: one line of the fields the tests compare.
 summarize() {
   pwsh -NoProfile -Command "
     \$json = Get-Content -Raw '$1' | ConvertFrom-Json
@@ -623,12 +618,12 @@ for mode in whatif test; do
   prompted=0
   # portability-ok: false positive, fixed-string grep with no -P option
   grep -Fq 'NonInteractive' "$dir/err" && prompted=1
-  if [[ "$code" == 0 ]] \
-    && [[ "$summary" == "mode=$mode status=ok steps=5 resources=1 irreversible=1 secrets=0 $DRY_DELTA" ]] \
-    && [[ -z "$leftovers" ]] \
-    && [[ "$outside" == './copy.ps1 ./err ./out ' ]] \
-    && [[ ! -e "$dir/results/result-latest.json" ]] \
-    && [[ "$prompted" == 0 ]]; then
+  if [[ "$code" == 0 ]] &&
+    [[ "$summary" == "mode=$mode status=ok steps=5 resources=1 irreversible=1 secrets=0 $DRY_DELTA" ]] &&
+    [[ -z "$leftovers" ]] &&
+    [[ "$outside" == './copy.ps1 ./err ./out ' ]] &&
+    [[ ! -e "$dir/results/result-latest.json" ]] &&
+    [[ "$prompted" == 0 ]]; then
     pass "$flag runs no block, prompts nothing, reports the plan and writes only the dry result"
   else
     fail "$flag runs no block, prompts nothing, reports the plan and writes only the dry result" "code=$code summary=$summary leftovers=$leftovers outside=$outside err=$(head -c 300 "$dir/err")"
@@ -636,8 +631,8 @@ for mode in whatif test; do
 done
 
 out="$(cat "$TEST_TMPDIR/dry-whatif/out")"
-if [[ "$out" == *'What if: dep [ok] preflight'* && "$out" == *'What if: make marker [would-run]'* && "$out" == *'What if: already there [skipped] already done'* \
-  && "$out" == *'What if: blast radius: 5 step(s) would run, 1 resource(s) would be taken out of service, 1 declared irreversible action(s)'* ]]; then
+if [[ "$out" == *'What if: dep [ok] preflight'* && "$out" == *'What if: make marker [would-run]'* && "$out" == *'What if: already there [skipped] already done'* &&
+  "$out" == *'What if: blast radius: 5 step(s) would run, 1 resource(s) would be taken out of service, 1 declared irreversible action(s)'* ]]; then
   pass "-WhatIf narrates every step, done ones included, and ends with the blast radius counts"
 else
   fail "-WhatIf narrates every step, done ones included, and ends with the blast radius counts" "$out"
@@ -658,17 +653,16 @@ else
   fail "-Test wins over -WhatIf" "code=$code $(cat "$TEST_TMPDIR/dry-both/out")"
 fi
 
-# The same stages without a flag do the work; the wait times out after 1s, which stops the run.
 code="$(DRY_WAIT=1 run_launch real "$DRY_STAGES")"
 dir="$TEST_TMPDIR/real"
 summary="$(summarize "$dir/results/result-latest.json" 2>&1)"
 timed_out=0
 # portability-ok: false positive, fixed-string grep with no -P option
 grep -Fq 'timed out waiting for gone' "$dir/err" && timed_out=1
-if [[ "$code" != 0 && "$summary" == mode=run\ status=failed* ]] \
-  && [[ -f "$dir/marker" && -f "$dir/marker.take" && -f "$dir/marker.prove" && -f "$dir/marker.release" && ! -e "$dir/marker.done" ]] \
-  && [[ "$timed_out" == 1 ]] \
-  && [[ ! -e "$dir/results/result-dry-latest.json" ]]; then
+if [[ "$code" != 0 && "$summary" == mode=run\ status=failed* ]] &&
+  [[ -f "$dir/marker" && -f "$dir/marker.take" && -f "$dir/marker.prove" && -f "$dir/marker.release" && ! -e "$dir/marker.done" ]] &&
+  [[ "$timed_out" == 1 ]] &&
+  [[ ! -e "$dir/results/result-dry-latest.json" ]]; then
   pass "a run without flags executes the blocks and writes result-latest.json"
 else
   fail "a run without flags executes the blocks and writes result-latest.json" "code=$code summary=$summary err=$(head -c 300 "$dir/err")"
@@ -707,8 +701,8 @@ summary="$(summarize "$dir/results/result-dry-latest.json" 2>&1)"
 preflight_failed=0
 # portability-ok: false positive, fixed-string grep with no -P option
 grep -Fq 'preflight failed: dep. Fix: install it' "$dir/err" && preflight_failed=1
-if [[ "$code" != 0 && "$summary" == 'mode=test status=failed steps=0 resources=0 irreversible=0 secrets=0 delta=dep held=' && ! -e "$dir/marker" ]] \
-  && [[ "$preflight_failed" == 1 ]]; then
+if [[ "$code" != 0 && "$summary" == 'mode=test status=failed steps=0 resources=0 irreversible=0 secrets=0 delta=dep held=' && ! -e "$dir/marker" ]] &&
+  [[ "$preflight_failed" == 1 ]]; then
   pass "-Test lists a failed preflight in the delta and stops before later steps"
 else
   fail "-Test lists a failed preflight in the delta and stops before later steps" "code=$code summary=$summary err=$(head -c 300 "$dir/err")"
@@ -727,8 +721,8 @@ dir="$TEST_TMPDIR/dry-undeclared"
 undeclared_refused=0
 # portability-ok: false positive, fixed-string grep with no -P option
 grep -Fq 'irreversible step other was not declared' "$dir/err" && ! grep -Fq 'NonInteractive' "$dir/err" && undeclared_refused=1
-if [[ "$code" != 0 && "$(summarize "$dir/results/result-dry-latest.json" 2>&1)" == mode=whatif\ status=failed* ]] \
-  && [[ "$undeclared_refused" == 1 ]]; then
+if [[ "$code" != 0 && "$(summarize "$dir/results/result-dry-latest.json" 2>&1)" == mode=whatif\ status=failed* ]] &&
+  [[ "$undeclared_refused" == 1 ]]; then
   pass "a dry run still refuses an undeclared irreversible step, before any prompt"
 else
   fail "a dry run still refuses an undeclared irreversible step, before any prompt" "code=$code $(head -c 300 "$dir/err")"
@@ -748,17 +742,13 @@ dir="$TEST_TMPDIR/dry-elevation"
 elevation_refused=0
 # portability-ok: false positive, fixed-string grep with no -P option
 grep -Fq 'refusing to run unelevated' "$dir/err" && elevation_refused=1
-if [[ "$code" != 0 && "$(summarize "$dir/results/result-dry-latest.json" 2>&1)" == mode=test\ status=failed* && ! -e "$dir/marker" ]] \
-  && [[ "$elevation_refused" == 1 ]]; then
+if [[ "$code" != 0 && "$(summarize "$dir/results/result-dry-latest.json" 2>&1)" == mode=test\ status=failed* && ! -e "$dir/marker" ]] &&
+  [[ "$elevation_refused" == 1 ]]; then
   pass "a dry run still enforces the elevation guard"
 else
   fail "a dry run still enforces the elevation guard" "code=$code $(head -c 300 "$dir/err")"
 fi
 
-# Declared secrets: the mocks below stand in for the prompt (Read-Host) and the credential store (Get-Secret).
-# A function outranks a cmdlet in PowerShell command resolution, so the calls the library makes reach the mocks.
-# Read-Host records 'prompt:<Prompt>' in $global:Log and answers 'typed-<Name>'.
-# An empty PSModulePath keeps a real SecretManagement install from answering when no store mock is defined.
 SECRET_MOCKS="$(
   cat <<'PS'
 $global:Log = [System.Collections.Generic.List[string]]::new()
@@ -809,7 +799,6 @@ else
   fail "without a credential store the rung is skipped silently" "code=$code out=$(cat "$TEST_TMPDIR/store-absent.out") err=$(head -c 300 "$TEST_TMPDIR/store-absent.err")"
 fi
 
-# The passwords are built from parts: the transcript records this command text, so a literal would match itself.
 NONSTRING_MOCK="$(
   cat <<'PS'
 function Get-Secret {
@@ -845,8 +834,8 @@ for value in cred-pw-XYZ hash-pw-XYZ System.Management.Automation.PSCredential S
 done
 # portability-ok: false positive, fixed-string grep with no -P option
 warned="$(grep -Fc 'not a string; the store rung skipped it' "$TEST_TMPDIR/store-nonstring/result-latest.json")"
-if [[ "$code" == 0 && "$leaked" == 0 && "$warned" == 4 ]] \
-  && [[ "$msg" == 'prompt:Secret CRED_A|prompt:Secret HASH_A|prompt:Secret BYTES_A|stage|got:typed-CRED_A|got:typed-HASH_A|got:typed-BYTES_A|prompt:Secret CRED_UNDECLARED|got:typed-CRED_UNDECLARED' ]]; then
+if [[ "$code" == 0 && "$leaked" == 0 && "$warned" == 4 ]] &&
+  [[ "$msg" == 'prompt:Secret CRED_A|prompt:Secret HASH_A|prompt:Secret BYTES_A|stage|got:typed-CRED_A|got:typed-HASH_A|got:typed-BYTES_A|prompt:Secret CRED_UNDECLARED|got:typed-CRED_UNDECLARED' ]]; then
   pass "a store secret that is not a string is skipped with a warning, prompted for, and never recorded by type name"
 else
   fail "a store secret that is not a string is skipped with a warning, prompted for, and never recorded by type name" "code=$code leaked=$leaked warned=$warned msg=$msg err=$(head -c 300 "$TEST_TMPDIR/store-nonstring.err")"
@@ -876,9 +865,6 @@ else
   fail "a declared secret resolves environment over file over store over prompt" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/precedence.err")"
 fi
 
-# Native store rungs: stub `security` (macOS Keychain) and `pass` (Linux) print "native-<name>" for a NATIVE_ or ALL_ name
-# and exit 1 otherwise; each appends its own name to $STUB_LOG so a test can tell which command was consulted.
-# WIZARD_PLATFORM is the platform seam; PATH puts the stubs first, or holds only pwsh for the absent-command case.
 STUBS="$TEST_TMPDIR/stubs"
 NOSTUBS="$TEST_TMPDIR/nostubs"
 mkdir -p "$STUBS" "$NOSTUBS"
@@ -888,7 +874,6 @@ printf '%s\n' '#!/bin/sh' 'echo security >>"$STUB_LOG"' 'case "$3" in NATIVE_* |
 # shellcheck disable=SC2016 # stub script bodies are literal data, not shell expansions
 printf '%s\n' '#!/bin/sh' 'echo pass >>"$STUB_LOG"' 'case "$3" in NATIVE_* | ALL_*) echo "native-$3" ;; DIR_*) printf "%s\n" "$3" "|-- child" ;; *) exit 1 ;; esac' >"$STUBS/pass"
 chmod +x "$STUBS/security" "$STUBS/pass"
-# pass is asked only for names that are entry files in the store; DIR_A is a directory there, as pass itself lists it.
 PASS_STORE="$TEST_TMPDIR/pass-store"
 mkdir -p "$PASS_STORE/DIR_A"
 for entry in NATIVE_A NATIVE_ONLY NATIVE_LEAK UNKNOWN_A DIR_A/child; do
@@ -1086,8 +1071,8 @@ for value in env-secret-value file-secret-value store-STORE_LEAK typed-LEAK_PROM
 done
 # portability-ok: false positive, fixed-string grep with no -P option
 masked="$(grep -Fc '***' "$transcript")"
-if [[ "$code" == 0 && "$leaked" == 0 && "$masked" -ge 4 ]] \
-  && [[ "$(tail -n 1 "$TEST_TMPDIR/leak.out")" == 'names=LEAK_ENV|LEAK_FILE|STORE_LEAK|LEAK_PROMPT' ]]; then
+if [[ "$code" == 0 && "$leaked" == 0 && "$masked" -ge 4 ]] &&
+  [[ "$(tail -n 1 "$TEST_TMPDIR/leak.out")" == 'names=LEAK_ENV|LEAK_FILE|STORE_LEAK|LEAK_PROMPT' ]]; then
   pass "declared secret values stay out of the transcript and the result JSON, which lists names only"
 else
   fail "declared secret values stay out of the transcript and the result JSON, which lists names only" "code=$code leaked=$leaked out=$(tail -n 1 "$TEST_TMPDIR/leak.out") err=$(head -c 300 "$TEST_TMPDIR/leak.err")"
@@ -1108,8 +1093,8 @@ msg="$(tail -n 1 "$TEST_TMPDIR/declared-twice.out")"
 failed_recorded=0
 # portability-ok: false positive, fixed-string grep with no -P option
 grep -Fq '"status": "failed"' "$TEST_TMPDIR/declared-twice/result-latest.json" && failed_recorded=1
-if [[ "$code" == 0 && "$msg" == 'threw:secret DUP_A is declared twice' ]] \
-  && [[ "$failed_recorded" == 1 ]]; then
+if [[ "$code" == 0 && "$msg" == 'threw:secret DUP_A is declared twice' ]] &&
+  [[ "$failed_recorded" == 1 ]]; then
   pass "a secret declared twice fails the run before any prompt or stage"
 else
   fail "a secret declared twice fails the run before any prompt or stage" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/declared-twice.err")"
@@ -1136,9 +1121,9 @@ for mode in whatif test; do
   delta_listed=0
   # portability-ok: false positive, fixed-string grep with no -P option
   grep -Fq '"DRY_DECL_UNSET"' "$dir/results/result-dry-latest.json" && delta_listed=1
-  if [[ "$code" == 0 && "$prompted" == 0 && ! -e "$dir/marker" ]] \
-    && [[ "$summary" == "mode=$mode status=ok steps=2 resources=0 irreversible=0 secrets=2 delta=secret DRY_DECL_UNSET|make marker held=" ]] \
-    && [[ "$delta_listed" == 1 ]]; then
+  if [[ "$code" == 0 && "$prompted" == 0 && ! -e "$dir/marker" ]] &&
+    [[ "$summary" == "mode=$mode status=ok steps=2 resources=0 irreversible=0 secrets=2 delta=secret DRY_DECL_UNSET|make marker held=" ]] &&
+    [[ "$delta_listed" == 1 ]]; then
     pass "$flag reports a declared unresolved secret as a would-run delta entry and prompts nothing"
   else
     fail "$flag reports a declared unresolved secret as a would-run delta entry and prompts nothing" "code=$code summary=$summary err=$(head -c 300 "$dir/err")"

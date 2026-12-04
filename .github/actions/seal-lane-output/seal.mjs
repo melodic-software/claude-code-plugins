@@ -1,9 +1,3 @@
-// Seal named payload files to an X25519 public key as one bundle, cut into
-// fixed-size base64 chunks that each fit one environment variable. Each
-// payload gets its own ephemeral key and random nonce; the key comes from
-// HKDF-SHA256 over the shared secret, and AES-256-GCM binds the header, the
-// payload name, the run id and the producing job id, so a record moved to
-// another name, job or run does not open. README.md states the format.
 import crypto from "node:crypto";
 import { appendFileSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -23,8 +17,6 @@ export class SealError extends Error {}
 
 export const keyIdOf = (raw) => crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
 
-// The public key file: one line, `x25519 <key id> <base64 raw key>`, where the
-// key id is the first 16 hex digits of the raw key's SHA-256.
 export function parsePublicKey(text) {
   const match = KEY_LINE.exec(String(text).trim());
   const raw = match && Buffer.from(match[2], "base64");
@@ -43,7 +35,6 @@ export function context(name, runId, jobId) {
   return Buffer.from(`lane-output/v${VERSION}\0${name}\0${runId}\0${jobId}`);
 }
 
-// One record: version (1) | key id (8) | ephemeral public key (32) | nonce (12) | ciphertext | tag (16).
 export function sealRecord(recipient, name, data, runId, jobId) {
   const bound = context(name, runId, jobId);
   const ephemeral = crypto.generateKeyPairSync("x25519");
@@ -57,7 +48,6 @@ export function sealRecord(recipient, name, data, runId, jobId) {
   return Buffer.concat([header, cipher.update(data), cipher.final(), cipher.getAuthTag()]);
 }
 
-// The bundle: per payload, name length (1) | name | record length (4, big-endian) | record.
 export function sealBundle(recipient, payloads, runId, jobId) {
   const parts = [];
   for (const [name, data] of payloads) {
@@ -69,7 +59,6 @@ export function sealBundle(recipient, payloads, runId, jobId) {
   return Buffer.concat(parts);
 }
 
-// `name=path` lines; a missing path or a symbolic link is an absent payload.
 export function readPayloads(text, cwd) {
   const payloads = [];
   const seen = new Set();
@@ -109,12 +98,10 @@ export function main(env = process.env) {
   }
   const recipient = parsePublicKey(keyText);
   const payloads = readPayloads(env.PAYLOADS ?? "", cwd);
-  const lines = [];
-  if (payloads.length > 0) {
-    const { length, parts } = chunks(sealBundle(recipient, payloads, env.GITHUB_RUN_ID, env.JOB_ID ?? ""), maxChunks);
-    lines.push(`sealed-length=${length}`, ...parts.map((part, i) => `sealed-${i + 1}=${part}`));
-  }
-  if (lines.length > 0) appendFileSync(env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
+  if (payloads.length === 0) return;
+  const { length, parts } = chunks(sealBundle(recipient, payloads, env.GITHUB_RUN_ID, env.JOB_ID ?? ""), maxChunks);
+  const lines = [`sealed-length=${length}`, ...parts.map((part, i) => `sealed-${i + 1}=${part}`)];
+  appendFileSync(env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

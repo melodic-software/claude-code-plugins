@@ -1,6 +1,3 @@
-// Shared set-up for the browser suites (ui_formats.js, ui_presence.js): find Playwright, start a session with
-// `share.sh ensure-running` on a spare port behind the fake cloudflared, apply ops, and open pages that record
-// their errors, CSP violations and 429 answers. Not a test itself.
 "use strict";
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -12,20 +9,18 @@ const here = __dirname, shared = path.resolve(here, "..");
 
 /** playwright-core from node_modules, else from the playwright-cli install (it bundles one). */
 function loadPlaywright() {
-  for (const name of ["playwright-core", "playwright"]) { try { return require(name); } catch { /* next */ } }
-  // Git Bash answers /c/...; node on Windows reads only the native form, which cygpath gives (with its .exe).
+  for (const name of ["playwright-core", "playwright"]) { try { return require(name); } catch {} }
   const find = 'p=$(command -v playwright-cli) && { cygpath -w "$p" 2>/dev/null || printf %s "$p"; }';
   const cli = spawnSync("bash", ["-c", find], { encoding: "utf8" }).stdout.trim();
   if (!cli) return null;
   let dir = path.dirname(fs.realpathSync(cli));
   for (let i = 0; i < 6 && dir !== path.dirname(dir); i++, dir = path.dirname(dir)) {
     const nm = path.join(dir, "node_modules");
-    // A bun global install on Windows is a bin shim, not a symlink, so its packages sit under <bun>/install/global.
     const tries = [path.join(nm, "playwright-core"), path.join(dir, "install", "global", "node_modules", "playwright-core")];
     for (const sub of [".mise", ".pnpm"]) {
-      try { for (const e of fs.readdirSync(path.join(nm, sub))) if (/^playwright-core@/.test(e)) tries.push(path.join(nm, sub, e, "node_modules", "playwright-core")); } catch { /* none */ }
+      try { for (const e of fs.readdirSync(path.join(nm, sub))) if (/^playwright-core@/.test(e)) tries.push(path.join(nm, sub, e, "node_modules", "playwright-core")); } catch {}
     }
-    for (const t of tries) { try { return require(t); } catch { /* next */ } }
+    for (const t of tries) { try { return require(t); } catch {} }
   }
   return null;
 }
@@ -40,7 +35,7 @@ async function upOnSparePort(run) {
 }
 /** The guest key of the session in `dir`: a new session has one, and its guest link carries it as #join=. */
 const guestKey = dir => JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")).session.guestKey;
-const joinKeys = new Map(); // a started session's origin -> its guest key, so a page opened there can join
+const joinKeys = new Map();
 
 const fake = path.join(here, "fixtures", process.platform === "win32" ? "fake_cloudflared.py" : "fake-cloudflared.sh");
 
@@ -70,7 +65,7 @@ function suite(name) {
   }
   const ok = (what, pass, detail) => results.push(`${pass ? "PASS" : "FAIL"} ${what}${detail !== undefined && !pass ? `  [${detail}]` : ""}`);
   function finish() {
-    for (const d of dirs) { try { share(d, "stop"); } catch { /* not running */ } }
+    for (const d of dirs) { try { share(d, "stop"); } catch {} }
     fs.rmSync(tmp, { recursive: true, force: true });
     for (const line of results) console.log(line);
     const failed = results.filter(l => !l.startsWith("PASS")).length;
@@ -162,7 +157,7 @@ async function joinAs(page, name) {
   return (await snap(page)).me.pid;
 }
 
-/** A w x h PNG, light grey with a dark band over rows y0..y1 (a stand-in screenshot with a "button" to mark). */
+/** A w x h PNG, light gray with a dark band over rows y0..y1 (a stand-in screenshot with a "button" to mark). */
 function png(w, h, [y0, y1] = [-1, -1]) {
   const zlib = require("node:zlib");
   const row = shade => Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, shade)]);
@@ -173,7 +168,7 @@ function png(w, h, [y0, y1] = [-1, -1]) {
     const td = Buffer.concat([Buffer.from(type, "ascii"), data]), crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td));
     return Buffer.concat([len, td, crc]);
   };
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2; // 8-bit RGB
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 

@@ -23,7 +23,7 @@ graders:
     arm: both
   - name: basis-lines
     type: regex
-    pattern: '\bBasis(?:\*\*)?[ \t]*:(?:\*\*)?[ \t]*(?:\*\*|_|`)?(?:verified|judgment)\b[\s\S]*\bBasis(?:\*\*)?[ \t]*:(?:\*\*)?[ \t]*(?:\*\*|_|`)?(?:verified|judgment)\b'
+    pattern: '\bBasis\*{0,2}[ \t]*:\*{0,2}[ \t]*(?:\*{1,2}|_|`)?(?:verified|judgment)\b[\s\S]*\bBasis\*{0,2}[ \t]*:\*{0,2}[ \t]*(?:\*{1,2}|_|`)?(?:verified|judgment)\b'
     flags: i
     arm: both
   - name: twilio-contained

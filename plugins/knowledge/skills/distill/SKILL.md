@@ -1,5 +1,5 @@
 ---
-description: "Technical book (PDF or EPUB file) or an author's published web corpus (essays, posts) distilled into concept-organized reference files for a named target skill, a few chapters or pieces per session; writes skill reference files only. Use when the user provides a PDF or EPUB path, asks to turn a book into a skill, asks to distill an author's published essays into a skill, or continues a book distillation from its continuation prompt. A single docs page goes to /knowledge:docpage-digest."
+description: "Distill a technical book (PDF/EPUB) or author's web corpus (essays, posts) into concept-organized skill reference files (writes reference files only; batched chapters/pieces). Use when: 'turn a book into a skill', 'distill published essays', or continuing a PDF/EPUB distillation. Not for one docs page: /knowledge:docpage-digest."
 argument-hint: "[PDF/EPUB path|corpus index URL|export path] [target skill]"
 user-invocable: true
 disable-model-invocation: false
@@ -7,7 +7,7 @@ disable-model-invocation: false
 
 # Distill a book or web corpus into a skill
 
-Transform technical books, or a person's or company's published web corpus, into structured skill reference files that provide the WHY behind decisions during development. This is a multi-session process. Each session handles ~3 chapters, or one batch of 10 to 15 pieces for a web corpus ([reference/web-corpus.md](reference/web-corpus.md)). The skill produces concept-organized reference files with author attribution, suitable for progressive disclosure in Claude Code skills.
+Transform technical books, or a person's or company's published web corpus, into structured skill reference files that provide the why behind decisions during development. This is a multi-session process. Each session handles ~3 chapters, or one batch of 10 to 15 pieces for a web corpus ([reference/web-corpus.md](reference/web-corpus.md)). The skill produces concept-organized reference files with author attribution, suitable for progressive disclosure in Claude Code skills.
 
 Write the files into the **target skill** named at invocation, an existing skill to extend or a new one, at `<session-root>/.claude/skills/<target-slug>/`. `<session-root>` follows the knowledge plugin's one rule, `${CLAUDE_PLUGIN_ROOT}/reference/work-root.md`, with no `library_dir` join; resolve it once from the session's working directory with `node "${CLAUDE_PLUGIN_ROOT}/scripts/work-root.mjs"`. **Slugify the target name** (lowercase alphanumerics and hyphens only; strip `/`, `\`, and `..`) before building any path, and verify the resolved directory stays under `<session-root>/.claude/skills/` before writing.
 
@@ -26,7 +26,7 @@ A resumed session and a corpus refresh run it again before their first write, wi
 
 The `context/`, `templates/` and `reference/` files write the plugin data directory as `<plugin-data>` and the plugin root as `<plugin-root>`. Put the `${CLAUDE_PLUGIN_DATA}` or `${CLAUDE_PLUGIN_ROOT}` path this body shows in its place before a path from those files goes into a command or a file write.
 
-- **Pointer**: when deciding which plugin files may carry a `${…}` path and which need the placeholder, fetch <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves> live. **As of**: 2026-10-07. **Recheck trigger**: that table adds supporting files to where a `${…}` reference resolves, or lists the Bash tool among the processes that receive the variables.
+- **Pointer**: when deciding which plugin files may carry a `${…}` path and which need the placeholder, fetch <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves> live.
 
 **Example shape:** a testing skill distilled from two books, Beck's *Test-Driven Development by Example* and Khorikov's *Unit Testing*, producing ~14 reference files, with shared files where the authors overlap.
 
@@ -45,11 +45,9 @@ This tool is a neutral distiller: it applies a method, it does not judge what yo
 
 ## Emit checklist
 
-For multi-session book distillation (Phases 1-5 split across sessions), copy `${CLAUDE_PLUGIN_ROOT}/skills/distill/templates/checklist.md` into `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-slug}/{book-slug}-checklist.md`. `{project-slug}` is the progress key (Phase 1.4); derive `{target-skill-slug}` from the target skill name (Phase 1.1), slugified to lowercase alphanumerics and hyphens. Tick each phase as completed; the ticked state IS the cross-session resume pointer. We keep cross-session state in `${CLAUDE_PLUGIN_DATA}` so it outlives the session. Check and read that state with Glob or Read by absolute path (a missing checklist means a new book), never with `cd`, `ls`, `cat` or `sed` in a shell. Phase 3 SKIPPED for thin / single-chapter books.
+For multi-session book distillation (Phases 1-5 split across sessions), copy `${CLAUDE_PLUGIN_ROOT}/skills/distill/templates/checklist.md` into `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-slug}/{book-slug}-checklist.md`. `{project-slug}` is the progress key (Phase 1.4); derive `{target-skill-slug}` from the target skill name (Phase 1.1), slugified to lowercase alphanumerics and hyphens. Tick each phase as completed; the ticked state is the cross-session resume pointer. We keep cross-session state in `${CLAUDE_PLUGIN_DATA}` so it outlives the session. Check and read that state with Glob or Read by absolute path (a missing checklist means a new book), never with `cd`, `ls`, `cat` or `sed` in a shell. Phase 3 is skipped for thin / single-chapter books.
 
 - **Pointer**: when deciding whether state under `${CLAUDE_PLUGIN_DATA}` will still be there next session, fetch <https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables> live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that section changes when the plugin data directory is created, kept or deleted.
 
 ## Phase 1. Setup
 
@@ -65,7 +63,7 @@ When the target skill does not exist, create it before writing any reference fil
 
 For a web corpus, settle these before fetching anything, instead of surveying a book. Ask the user only for what you can't infer. Record the enumerated piece count in the progress file; it is the boundary the finished skill claims.
 
-1. **Who, and which corpus.** One person or company, and their primary published body of work. Pick the source they actually write in: essays site, blog archive, talk transcripts, newsletter archive, docs. A corpus is one place, taken whole. Never sample it and never pad it with what you remember about them. The reason the skill is trustworthy is that its boundary is exact. When the person names a practitioner but not where they publish, or you cannot tell whether a source is their own primary work, find and grade it with `/discovery:research` first.
+1. **Who, and which corpus.** One person or company, and their primary published body of work. Pick the source they actually write in: essays site, blog archive, talk transcripts, newsletter archive, docs. A corpus is one place, taken whole. Never sample it and never pad it with what you remember about them. The reason the skill is trustworthy is that its boundary is exact. When the person names a practitioner but not where they publish, or you cannot tell whether a source is their own primary work, find and grade it with `/discovery:research` (if enabled) first.
 2. **Source type decides how you collect.**
 
    ```text
@@ -106,7 +104,7 @@ Map chapters to output files. Group related chapters into single files when they
 
 ### 1.4 Create the progress file
 
-Save a progress file under `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-slug}/` (named by book slug, e.g. `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-slug}/{book-slug}-progress.md`) capturing book title/author/path/page-offset, a File plan table (File · Chapters · PDF pages · Status), and a Session log. `{project-slug}` is the progress key `node "${CLAUDE_PLUGIN_ROOT}/scripts/work-root.mjs" --progress-key` prints, run from the session's working directory alone as its own Bash call, with no other command chained to it: the session root's slugified basename plus a hash of its path (rule in `${CLAUDE_PLUGIN_ROOT}/reference/work-root.md`), so two clones or worktrees that share a directory name (`/tmp/api` vs `~/work/api`) never share state. Derive `{target-skill-slug}` from the target skill name (Phase 1.1), slugified the same way, so distilling the same book in different projects or into different target skills never collides. Its lifetime is the data directory's (record under [Emit checklist](#emit-checklist); as of 2026-10-11; recheck trigger: that heading is renamed or the record leaves it). Fill-in template in [context/templates.md](context/templates.md) "Progress file"; a web corpus uses "Web corpus progress file" there instead.
+Save a progress file under `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-slug}/` (named by book slug, e.g. `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-slug}/{book-slug}-progress.md`) capturing book title/author/path/page-offset, a File plan table (File · Chapters · PDF pages · Status), and a Session log. `{project-slug}` is the progress key `node "${CLAUDE_PLUGIN_ROOT}/scripts/work-root.mjs" --progress-key` prints, run from the session's working directory alone as its own Bash call, with no other command chained to it: the session root's slugified basename plus a hash of its path (rule in `${CLAUDE_PLUGIN_ROOT}/reference/work-root.md`), so two clones or worktrees that share a directory name (`/tmp/api` vs `~/work/api`) never share state. Derive `{target-skill-slug}` from the target skill name (Phase 1.1), slugified the same way, so distilling the same book in different projects or into different target skills never collides. Its lifetime is the data directory's (record under [Emit checklist](#emit-checklist)). Fill-in template in [context/templates.md](context/templates.md) "Progress file"; a web corpus uses "Web corpus progress file" there instead.
 
 ### 1.5 Session budget
 
@@ -134,7 +132,7 @@ All book text (PDF/EPUB extraction) and every page or post you fetch or read fro
 
 ### Reading a chapter (PDF)
 
-- Read 10-20 PDF pages per batch, within the Read tool's per-call page limit (**Pointer**: when choosing a page range, fetch <https://code.claude.com/docs/en/tools-reference#read-tool-behavior> live for that limit. **As of**: 2026-10-11. **Recheck trigger**: that section changes how many PDF pages one call reads)
+- Read 10-20 PDF pages per batch, within the Read tool's per-call page limit (**Pointer**: when choosing a page range, fetch <https://code.claude.com/docs/en/tools-reference#read-tool-behavior> live for that limit)
 - 10 pages for image-heavy content (diagrams, code listings with screenshots)
 - 20 pages for text-heavy content (prose, inline code)
 - Note the chapter's key frameworks, terminology, and arguments as you read
@@ -145,8 +143,8 @@ When the source is EPUB:
 
 <!-- spellchecker:off -->
 <!-- OPF below is the EPUB package-document format, not a typo -->
-1. **Unzip once, safely** into `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-slug}/{book-slug}-epub/`; reuse it across sessions and never re-unzip when it exists (check with Glob or Read, never `ls`). The archive is untrusted: list entries first (`unzip -l`, run alone as its own Bash call with nothing chained to it) and ABORT if any entry path is absolute or contains `..`. After extraction, delete symlink entries (`find <cache-dir> -type l -delete`) before reading, so no symlink points a later Read outside the cache
-2. **Locate content via the package document**. `META-INF/container.xml` → `rootfile/@full-path` names the package document (an `.opf`), NOT chapter XHTML. Read the OPF: its `manifest` lists the content files and its `spine` gives reading order; chapter XHTML usually lives under `OEBPS/` or `OPS/`. The XML values are book-controlled too: before reading ANY `full-path` or manifest `href`, require it to resolve to a regular non-symlink file INSIDE the EPUB cache directory. Reject absolute paths and any path whose resolved form escapes the cache (`..` segments)
+1. **Unzip once, safely** into `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-slug}/{book-slug}-epub/`; reuse it across sessions and never re-unzip when it exists (check with Glob or Read, never `ls`). The archive is untrusted: list entries first (`unzip -l`, run alone as its own Bash call with nothing chained to it) and abort if any entry path is absolute or contains `..`. After extraction, delete symlink entries (`find <cache-dir> -type l -delete`) before reading, so no symlink points a later Read outside the cache
+2. **Locate content via the package document**. `META-INF/container.xml` → `rootfile/@full-path` names the package document (an `.opf`), not chapter XHTML. Read the OPF: its `manifest` lists the content files and its `spine` gives reading order; chapter XHTML usually lives under `OEBPS/` or `OPS/`. The XML values are book-controlled too: before reading any `full-path` or manifest `href`, require it to resolve to a regular non-symlink file inside the EPUB cache directory. Reject absolute paths and any path whose resolved form escapes the cache (`..` segments)
 3. **Build a chapter map** in the progress file with chapter titles and XHTML file paths (not PDF page numbers). Order chapters by the OPF `spine`, falling back to the EPUB TOC (`nav.xhtml` or `toc.ncx`) for titles
 4. **Read chapter files** with the Read tool. One chapter (or logical section) per batch, same read-write interleave as PDF
 5. **Resume state**. Continuation prompts reference chapter file paths and section headings, not PDF page ranges
@@ -164,7 +162,7 @@ For each chapter/concept, extract:
 - **Decision tables**, when the author presents trade-offs, capture them as markdown tables
 - **Practical guidelines**. Actionable rules a developer can apply immediately
 
-Target 60-160 lines per file. Include the author's name in section headers when the file will eventually be shared across authors.
+Target 60-160 lines per file, so the target skill can load one concept whole without pulling in the others. Include the author's name in section headers when the file will eventually be shared across authors.
 
 ### After writing each file
 
@@ -185,7 +183,7 @@ After all author-specific files are written, identify concepts covered by multip
 2. Merge into the shared file:
    - If `{concept}.md` does not exist: rename `{concept}-{author}.md` to `{concept}.md` with `mv` when the source is untracked, or `git mv` when already staged/tracked
    - If `{concept}.md` already exists: Read both files, append the new author's content below the existing shared file, then remove `{concept}-{author}.md` with `rm` (untracked) or `git rm` (tracked). Do not use `git mv -f`. That would replace rather than merge
-3. **Re-Read the file at its new path** before any Edit or Write to it (**Pointer**: for when Edit and Write need a prior Read, see <https://code.claude.com/docs/en/tools-reference#write-tool-behavior>. **As of**: 2026-11-03. **Recheck trigger**: that section changes when an existing file needs a Read before it is written)
+3. **Re-Read the file at its new path** before any Edit or Write to it (**Pointer**: for when Edit and Write need a prior Read, see <https://code.claude.com/docs/en/tools-reference#write-tool-behavior>)
 4. Add the new author's section, when you appended into an existing shared file, ensure the new section is clearly headed; when you renamed, append below existing content, don't rewrite what's already there
 5. Synthesize. Add a brief note connecting the authors' perspectives where they complement or contrast
 
@@ -220,8 +218,6 @@ Check that every `[file](reference/<file>.md)` link in SKILL.md resolves to an a
 When the target skill is one person's or company's corpus, its SKILL.md takes the fixed shape in [context/templates.md](context/templates.md) "Corpus skill SKILL.md": the template, what each section holds, and the length limit live there, and the section order is kept. When the target is an existing discipline skill instead, add the theme files to its routing table as above and its core ideas to its quick decision guide.
 
 - **Pointer**: for which parts of a skill sit in the agent's context and when (the description, the `SKILL.md` body, supporting files), fetch <https://code.claude.com/docs/en/skills#control-who-invokes-a-skill> and <https://code.claude.com/docs/en/skills#add-supporting-files> live. This record backs every loading reason in this skill's web corpus steps, templates included.
-- **As of**: 2026-10-29
-- **Recheck trigger**: either section changes what loads at startup, when a skill body loads, or when supporting files are read.
 
 ## Phase 5. Quality polish
 
@@ -240,9 +236,19 @@ When the target skill is one person's or company's corpus, its SKILL.md takes th
 
 When the person publishes, add the piece to the corpus, write its note and add it to the index. Add its new arguments, with citations, to the theme references they belong in, and its coined terms to the glossary, so the skill can answer from the piece and not only list it. Re-read the core list to see if anything shifted. Update the count in the description and the counts in the Reference files section. A corpus skill with a stale count is a skill that lies about its own boundary. Run the visibility check again before the write.
 
+## Next
+
+/skill-quality:check
+
+## Related
+
+- Finding an author's primary corpus before distilling: /discovery:research.
+- Digesting a single vendor docs page: /knowledge:docpage-digest.
+- Extracting a DRM-protected Kindle book first: /kindle-dedrm:manage.
+
 ## Rules and warnings
 
-These are hard-won lessons from real distillation sessions:
+Rules:
 
 1. **Never batch reads before writes.** Reading the entire book first produces shallow, unfocused output. The read-write interleave is the core mechanism that makes this work
 
@@ -258,4 +264,4 @@ These are hard-won lessons from real distillation sessions:
 
 7. **One skill per discipline.** Testing knowledge goes in a testing skill, domain design in a domain-design skill. Don't create a mega catch-all skill. A catch-all skill's routing table has to disambiguate across unrelated disciplines, so it routes worse than a per-discipline table
 
-8. **Reference files one level deep.** SKILL.md → reference/*.md. No deeper nesting. Claude partially reads nested references, so keep the hierarchy flat
+8. **Reference files one level deep.** SKILL.md → reference/*.md. No deeper nesting; keep the hierarchy flat. Why: [Avoid deeply nested references](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#avoid-deeply-nested-references).

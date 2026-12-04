@@ -1,6 +1,6 @@
 ---
-description: "Run one coordinated, resumable audit pass over a repo: a three-scope inventory, then each owning plugin's checks lane by lane, presence-gated, with findings persisted per lane and one human gate for the whole pass. Read-only unless --fix. Use when: 'audit pass', 'run one pass over this repo', 'coordinate the audit skills', 'audit this repo end to end', 'resume the audit', 'one reconciled findings report', 'sweep all three scopes', or a release needs one diffable findings artifact."
-argument-hint: "[target] [--fix] [--opinion] [--postures] [--lanes <list>] [--resume] [--report-to <dir>]"
+description: "Run one coordinated, resumable audit pass over a repo: three-scope inventory, each owning plugin's checks lane by lane, findings persisted per lane with one human gate (read-only unless --fix) for one reconciled findings report/release artifact. Use when: 'audit pass', 'audit this repo end to end', 'resume the audit', or sweep all three scopes."
+argument-hint: "[target] [--repo <repo> ...] [--fix] [--opinion] [--postures] [--lanes <list>] [--resume]"
 user-invocable: true
 disable-model-invocation: false
 disallowed-tools: Edit, NotebookEdit
@@ -9,11 +9,11 @@ metadata:
   summary: Run one coordinated, resumable audit pass over a repo with a single human gate
 ---
 
+# Audit pass
+
 ## Purpose
 
-One bounded, ordered pass over a target repository's Claude Code **instruction** surface, coordinated
-across three scopes and resumable mid-run. It **adds no criteria of its own**: every check is
-delegated to the plugin that owns it. What it contributes is what invoking those skills by hand
+One bounded, ordered pass over a target repository's Claude Code **instruction** surface, coordinated across three scopes and resumable mid-run. It **adds no criteria of its own**: every check is delegated to the plugin that owns it. What it contributes is what invoking those skills by hand
 yields none of: a three-scope inventory before any check runs, a run-time-derived exclusion set,
 stable finding identity, suppression memory, incremental persistence and resume, and one human gate
 for the pass. All of it is specified in [reference/run-contract.md](reference/run-contract.md).
@@ -26,6 +26,7 @@ for the pass. All of it is specified in [reference/run-contract.md](reference/ru
 | [reference/finding-identity.md](reference/finding-identity.md) | Emitting, comparing, or suppressing a finding: the `(check, claim, sites)` tuple, `surface`, `anchor`, and the derived `finding_id`. |
 | [reference/run-contract.md](reference/run-contract.md) | Deciding which contract file owns a rule, or resolving a `§N` cross-reference from inside one. |
 | [reference/arguments.md](reference/arguments.md) | A run is invoked with an argument whose precedence, default, or refusal is not settled by the `Arguments` table. |
+| [reference/multi-repository.md](reference/multi-repository.md) | A run names a target form or another repository: what each repository's pass, its delegates, its state and `--fix` do. |
 | [reference/exclusion-set.md](reference/exclusion-set.md) | Deriving the scan set, or justifying why a path was skipped. |
 | [reference/run-state-and-resumability.md](reference/run-state-and-resumability.md) | Starting, leasing, or resuming a run, and diagnosing a lock that outlived its holder. |
 | [reference/report-location-and-schema.md](reference/report-location-and-schema.md) | Writing the report, or judging what `--report-to` may target. |
@@ -52,7 +53,7 @@ with a narrowed accident surface, never an enforced guarantee. `Write` is kept, 
 the report persist under `${CLAUDE_PLUGIN_DATA}`, and it can mutate a file, so never describe the
 restriction to an operator as mechanical. `audit-instructions` states the same posture.
 
-- **Pointer**: when deciding how long the restriction lasts, fetch [skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference) live. **As of**: 2026-10-11. **Recheck trigger**: that section changes what `disallowed-tools` removes or how long it lasts.
+- **Pointer**: when deciding how long the restriction lasts, fetch [skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference) live.
 
 **`scripts/run-state.sh` writes under that same plugin data directory and nowhere else**, never
 inside a target repository. It takes the data directory as an argument rather than discovering one,
@@ -94,7 +95,7 @@ Parse `$ARGUMENTS`. The names and their one-line meanings:
 
 | Argument | Meaning |
 |---|---|
-| `target` | The git repository to audit. Defaults to the active project root; a `target` resolving anywhere else is refused non-zero. |
+| `target`, or a target form (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`) | The git repository to audit, by default the active project root. A target form, or a `target` naming another repository, runs one pass per repository per [reference/multi-repository.md](reference/multi-repository.md). |
 | `--fix` | The explicit mutation override. Absent, the pass writes nothing into the target. |
 | `--opinion` | Run the `OPINION`-tier checks the delegated catalogs declare default-off. |
 | `--postures` | Dispatch the opt-in posture lane. Off by default: it is the additive catalog and the largest fan-out in the pass. |
@@ -126,9 +127,8 @@ bash "$S" lease acquire --run-dir "<run-dir>" --run-id "<run-id>" --plugin-data 
 ```
 
 `paths` derives `<plugin-data>/runs/<state-key>/<run-id>` through the plugin's own `lib/state-key.sh`,
-the library whose header records the keying scheme. Pass `--plugin-data` explicitly: `${CLAUDE_PLUGIN_DATA}`
-substitutes in this text but is **not** exported to the Bash tool's environment, so a shell cannot
-expand it. `acquire` takes it too, and refuses a `--run-dir` that is not under
+the library whose header records the keying scheme. Pass `--plugin-data` explicitly with the `${CLAUDE_PLUGIN_DATA}` value from this text; never rely on the shell to expand it (Pointer: fetch [manifest reference: where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves) live).
+`acquire` takes it too, and refuses a `--run-dir` that is not under
 `<plugin-data>/runs/`. It is the only command that *creates* a directory, so it is where the write
 tree is pinned; a wrong or invented run dir would otherwise be created and written into.
 
@@ -190,18 +190,17 @@ is a reported derived-tier artifact, so a surface that silently drops out of sco
 fails the determinism property rather than looking like an improvement.
 
 **Output styles are the case a walk alone cannot get right.** A style changes the instructions
-Claude receives, `keep-coding-instructions` changes what a custom one keeps, and a plugin's
-`force-for-plugin` style can be live without the user's `outputStyle` naming it, so a walk plus
-settings reports a selection as live when it is not. Report the resolved live style and what
-resolved it.
+Claude receives, and the live style can differ from the one the user's settings name, so a walk
+plus settings can report a selection as live when it is not. Report the resolved live style and
+what resolved it.
 
-- **Pointer**: when resolving the live style and what it changes, fetch [output styles: how output styles work](https://code.claude.com/docs/en/output-styles#how-output-styles-work) and [create a custom output style](https://code.claude.com/docs/en/output-styles#create-a-custom-output-style) live. **As of**: 2026-10-11. **Recheck trigger**: either section changes what `keep-coding-instructions` keeps or how `force-for-plugin` interacts with `outputStyle`.
+- **Pointer**: when resolving the live style and what it changes, fetch [output styles: how output styles work](https://code.claude.com/docs/en/output-styles#how-output-styles-work) and [create a custom output style](https://code.claude.com/docs/en/output-styles#create-a-custom-output-style) live.
 
 **Shadowed definitions fall out of this inventory, not out of a catalog.** Where skills, subagents
 or MCP servers share a name across scopes, the pass compares names across the precedence order
 read live, deterministic, model-free and derived tier, and reports at `info` in its own section
 naming the live definition and the shadowed one, never as a conflict finding or merged into one.
-When deciding which same-named definition is live, fetch [skills: resolve skills that share a name](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name), [subagents: choose the subagent scope](https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope) and [MCP: scope hierarchy and precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence) live (as of 2026-11-03; recheck when any of the three changes how a name collision resolves or its scope order).
+When deciding which same-named definition is live, fetch [skills: resolve skills that share a name](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name), [subagents: choose the subagent scope](https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope) and [MCP: scope hierarchy and precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence) live.
 
 ## Phase 2: Derive the exclusion set
 
@@ -280,6 +279,14 @@ delegated catalogs spawn their own subagents, and this pass cannot reach inside 
 concurrency at 3–5 lanes and let incremental persistence carry the rest. It is what degrades a blown
 session ceiling into a resumed run.
 
+**Search scope.** Search plugin sources with the Grep or Glob tool rooted at the installed version
+directory of the plugin in question (its `installPath` in `plugins/installed_plugins.json` under the
+config directory), never the whole plugin cache; search transcripts with the delegated skill's own
+scripts or Grep rooted at one session directory; bound any shell walk with `timeout` below the Bash
+tool's own. Put this rule in every lane and subagent brief: a recursive search of
+`~/.claude/plugins/cache` walks every marketplace and cached version. The orphaned-search report
+behind this rule: [#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
+
 The guarded-append call above bounds nothing inside a lane; what it buys is that an intra-lane
 overrun costs the lanes still running rather than the whole pass.
 
@@ -287,7 +294,7 @@ overrun costs the lanes still running rather than the whole pass.
 
 This pass builds no replacement for `/doctor` and hands the instruction-file audit to `/doctor
 prompt-audit` rather than running it; for what each owns, fetch [memory: audit your instruction files](https://code.claude.com/docs/en/memory#audit-your-instruction-files)
-live (as of 2026-11-03; recheck when that section changes what either covers). **Both are
+live. **Both are
 operator-run, so neither is dispatched.** Their records (version floors, write posture),
 what the presence check verifies versus probes, and the absence classification are in
 [reference/doctor-handoff.md](reference/doctor-handoff.md).
@@ -324,30 +331,13 @@ what keeps Phase 3's rule from reading as advice a coordinator may opt out of.
 
 ## Phase 5: Apply, only under `--fix`
 
-Per-finding confirmation, project scope only, bounded by the scope table under "Read-only contract, and where mutation can reach". Refuse and name the
-canonical source if a fix or a suppression would write into a derived-exclusion path.
+Only under `--fix`: read [reference/apply.md](reference/apply.md).
 
-The apply-verify step judges work this same run produced, so it is delegated: hand the applied diff
-and the finding it claims to resolve, the artifact rather than this run's reasoning, to a cross-vendor
-advisor when one is installed and set up (the OpenAI Codex plugin, say, invoked per its own docs),
-with a **fresh-context (non-fork) subagent** as the stated fallback. Resolve the `verification` level once per run with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-pass` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`, and `off`, which acts as `light` here, neither this apply-verify dispatch nor Phase 6's main-session verification runs and nothing is verified inline in their place: record `skipped` for the reason `verification: skipped (<level>)` and mark findings and fixes `(unverified)`, as "When dispatch is unavailable" below says. A delegated lane applies its own skill's level.
+Every run resolves the `verification` level once with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-pass` and copies its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`, and `off`, which acts as `light` here, neither this apply-verify dispatch nor Phase 6's main-session verification runs and nothing is verified inline in their place: record `skipped` for the reason `verification: skipped (<level>)` and mark findings and fixes `(unverified)`, as "When dispatch is unavailable" below says. A delegated lane applies its own skill's level.
 
 ### When dispatch is unavailable
 
-The apply-verify step and delegated lanes that mandate subagent dispatch **require** that dispatch.
-When the Agent tool is blocked, unavailable, or the probed depth budget does not permit the spawn a
-step needs:
-
-1. **Record per-lane verification mode** in the lane's terminating record and the assembled report (`verified` |
-   `inline` | `skipped`) for every lane that mandates independent verification.
-2. **Mark unverified findings.** Proposals or applied fixes that did not receive an independent
-   verifier carry an `(unverified)` marker and are never presented as resolved.
-3. **Do not silently complete.** The `skipped` section and report header name dispatch
-   unavailability, and the probed depth budget, when either prevented a mandated verification phase.
-4. **The main-session pass is the one that survives a lowered depth budget**, because it spawns from
-   the top of the session rather than from inside a lane. A run that could verify no lane inline can
-   usually still verify the assembled set, so `inline` per lane and a completed Phase 6 verification
-   is the ordinary shape on a depth-1 host, not a degraded one.
+When the Agent tool is blocked, unavailable, or the depth budget forbids a spawn a step needs, or the verification level is `light` or `off`, read [reference/no-dispatch.md](reference/no-dispatch.md).
 
 ## Phase 6: Assemble, verify the assembled set, report
 
@@ -415,11 +405,10 @@ cannot compute a tiered match. Keys, layer merge, precedence inversion, and the 
 dispositions are in [reference/suppression.md](reference/suppression.md); the cross-consumer key
 contract is this marketplace's separately published **finding-suppression** convention.
 
-**Only the team layer enacts a suppression.** A personal entry for an id the team layer does not
-carry is reported as `personal-only, not applied` rather than applied, since absence from the team layer
-is the team's *unsuppressed* state, so honoring a personal-only entry would hide a finding the team
-never accepted. A suppression is a decision about the repository, so it belongs in the layer the
-repository tracks; a personal layer drafts one for promotion.
+**Only the team layer enacts a suppression.** A personal entry for an id the team layer does not carry is reported as
+`personal-only, not applied` rather than applied, since absence from the team layer is the team's *unsuppressed* state,
+so honoring a personal-only entry would hide a finding the team never accepted. A suppression is a decision about the
+repository, so it belongs in the layer the repository tracks; a personal layer drafts one for promotion.
 
 Two report obligations. Every entry names its reason, its date, and **which cascade layer supplied
 it**. And **only an exact match is silent**: a one-sided anchor change carries forward as
@@ -449,25 +438,28 @@ interval rather than needing to be subtracted from it, which also avoids having 
 mutation apart from a coincidental identical one.
 
 A **third** capture is taken after Phase 5 and compared against the audit endpoint, for a different
-purpose: it confirms the applied set matches the accepted set, so a `--fix` run that changed
-something nobody approved is visible. That is a mutation-integrity check, reported separately from
-the determinism one.
+purpose: it confirms the applied set matches the accepted set, so a `--fix` run that changed something
+nobody approved is visible. That is a mutation-integrity check, reported separately from the determinism one.
 
 When it held, any derived-tier inequality is a defect, and judged-tier growth beyond the tolerance in
-[reference/determinism-tiers.md](reference/determinism-tiers.md) **fails the self-check as an
-instability finding against this skill**, naming the checks that moved, never absorbed by
-recalibration.
+[reference/determinism-tiers.md](reference/determinism-tiers.md) **fails the self-check as an instability
+finding against this skill**, naming the checks that moved, never absorbed by recalibration.
 
 ## Spoke paths
 
-The `reference/` files write this skill's directory as `<skill-dir>`, which is
-`${CLAUDE_SKILL_DIR}`, and the plugin's root directory as `<plugin-root>`, which is
-`${CLAUDE_PLUGIN_ROOT}`. Put those paths in place of the placeholders before running a command or
-writing one into a brief. Those files arrive through the Read tool as plain bytes, so a `${…}` token
-in them would reach the Bash tool unsubstituted, and the Bash tool's environment has no
-`CLAUDE_SKILL_DIR` or `CLAUDE_PLUGIN_ROOT` to expand it from. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+The `reference/` files write this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`, and
+the plugin's root directory as `<plugin-root>`, which is `${CLAUDE_PLUGIN_ROOT}`. Put those paths in place
+of the placeholders before running a command or writing one into a brief, so no command depends on a `${…}`
+token in a file this skill reads at run time.
+
+- **Pointer**: when deciding where a `${…}` token resolves, fetch
+  <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves> live.
+
+## Related
+
+- Propose missing automations outside existing surfaces: /harness-config:audit-automation-gaps.
+- Audit settings-file grant portability directly: /harness-config:audit-permission-grants.
+- Run one instruction surface audit directly: /harness-config:audit-instructions.
 
 ## Gotchas
 
@@ -476,14 +468,13 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
   claims to hold belongs to the canonical source. Refuse; name that source.
 - **A whole-surface (`s:`) suppression survives every edit to the file and dies on a rename.** Not a
   bug: a finding about a file *as a whole* must not be retired by editing a line inside it.
-- **A judged finding does not contribute to the determinism gate, which is the norm rather than a weakness.** Every
-  delegated check passes through model refinement first; the gate belongs to the derived tier.
-- **Never propose an `@path` import as a context saving.** An import does not defer loading, so a
-  split remediation must name a load-deferring destination and price what it costs. Pointer: when
-  judging whether a split saves context, fetch
+- **A judged finding does not contribute to the determinism gate, which is the norm rather than a weakness.** Most
+  delegated checks pass through model refinement first; the gate belongs to the derived tier, which
+  also holds the rows a delegate's script or engine emits with no model in the path.
+- **Never propose an `@path` import as a context saving.** A split remediation must name a load-deferring
+  destination and price what it costs. Pointer: when judging whether a split saves context, fetch
   [memory: import additional files](https://code.claude.com/docs/en/memory#import-additional-files)
-  and [memory: my CLAUDE.md is too large](https://code.claude.com/docs/en/memory#my-claude-md-is-too-large)
-  live. As of: 2026-10-11. Recheck trigger: either section says imported files load lazily.
+  and [memory: my CLAUDE.md is too large](https://code.claude.com/docs/en/memory#my-claude-md-is-too-large) live.
 
 ## What this skill does NOT do
 

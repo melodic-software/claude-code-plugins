@@ -1,3 +1,6 @@
+<!-- GENERATED from lib/paused-wait.md by scripts/sync-shared-copies.sh. Do not edit this copy:
+edit the canonical source, then rerun the script. -->
+
 # Paused wait and account switch
 
 `SKILL.md`'s inlined floor owns the **Account switch** rule; this file owns how the paused lane
@@ -23,8 +26,8 @@ fp() { jq -er "$1"' | strings | select(length >= 3 and length <= 254 and contain
 fp .oauthAccount.emailAddress < "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
 ```
 
-The file goes in on stdin because a native Windows `jq` cannot open an MSYS-style path argument.
-`sha256sum` is absent on stock macOS, so the pipeline falls back to `shasum -a 256`. The `select`
+The file goes in on stdin, never as a path argument, so the read does not depend on how a `jq`
+build resolves paths. The hash step falls back to `shasum -a 256` where `sha256sum` is absent. The `select`
 is the snapshot writer's shape whitelist (reader contract, "Snapshot file shape"), so a corrupt value such as
 `logged-out` is not an account. A non-zero exit (file absent, unparsable, key missing, not a string,
 or not email-shaped) means **cannot attribute**; discard the output. A failed `jq` still leaves the
@@ -32,19 +35,19 @@ hash step printing the hash of empty input, `e3b0c44298fc1c14`; that value is ne
 so it also means cannot attribute. The address never reaches the output or a command line.
 
 Read the snapshot file once into a variable and derive everything from that copy: `snap=$(cat
-"$HOME/.claude/rate-limit-guard/rate-limits.json")`, then `printf '%s' "$snap" | fp .account.email`
+"$HOME/.claude/rate-limits/rate-limits.json")`, then `printf '%s' "$snap" | fp .account.email`
 for the fingerprint and the same `printf` into `jq` for `captured_at` and the windows. Never reopen
 the path between them: another session's write can replace the file, and a fingerprint from one
 snapshot beside windows from another attributes the windows to the wrong account.
 
 `.oauthAccount.emailAddress` is internal Claude Code state, not a documented surface. Its
-verification record is the recheck trigger in the `rate-limit-guard` reader contract
-(`plugins/rate-limit-guard/reference/reader-contract.md` in the marketplace repository, cited for
+verification record is the recheck trigger in the `rate-limits` reader contract
+(`plugins/rate-limits/reference/reader-contract.md` in the marketplace repository, cited for
 provenance only).
 
-The Monitor armed on the snapshot file fires on each write by rate-limit-guard's mod, headless sessions
+The Monitor armed on the snapshot file fires on each write by rate-limits's mod, headless sessions
 included, under the mod's machine-wide write floor. Between writes a paused lane still wakes on its
-`ScheduleWakeup` schedule, whose maximum delay bounds how late a switch is seen.
+`ScheduleWakeup` schedule, whose maximum delay ([let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval)) bounds how late a switch is seen.
 
 ## At pause entry
 
@@ -69,8 +72,8 @@ included, under the mod's machine-wide write floor. Between writes a paused lane
    the per-window rule from `SKILL.md`: a window that is absent or absurd is unknown, and the other
    window still counts.
    - Every plausible window below the inlined floor's **Pause threshold (fixed)**: **resume**.
-     Clear `rate_limit_latch`, `paused_until`, and `latched_account` together, and resume claiming
-     work.
+     Clear `rate_limit_latch`, `paused_until`, and `latched_account` together, and resume the
+     lane's normal work and schedule.
    - Any plausible window at or above that threshold: **re-latch**. Stay paused, rewrite
      `paused_until` to the new account's pause end (the floor's Pause end rule) and
      `latched_account` to the new fingerprint. `rate_limit_latch` stays set.

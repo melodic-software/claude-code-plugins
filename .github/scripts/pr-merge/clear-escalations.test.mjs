@@ -1,16 +1,12 @@
-// Expected values come from the needs-human recheck acceptance criteria and report-escalation.sh's
-// comment format: an App-set needs-human on a PR escalated as workflow-staged
-// comes off within one sweep once main stages no .github/workflows/ change into
-// the head, with one comment naming the reason and the head; a label a person
-// set, a reason that still holds, a label a person added back, a marker a
-// person wrote, and a person speaking after the escalation all keep it. Per the
-// owner decision on #8387, a bot account speaking after the label (AI review,
-// another lane) does not keep it.
+// test-scope: .github/workflows/*.yml
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { main, NATIVE_READS_PER_RUN, SESSION_CHECKS_PER_RUN } from "./clear-escalations.mjs";
-import { refusalBody } from "./enable-auto-merge.mjs";
+import { workflowText } from "../lib/workflow-text.mjs";
+import { main, MENDED_OUTPUT, NATIVE_READS_PER_RUN, REQUIRED_SUITE_MARKER, SESSION_CHECKS_PER_RUN } from "./clear-escalations.mjs";
+import { refusalBody, unblockHold } from "./enable-auto-merge.mjs";
+import { unblockStops } from "./merge-holds.mjs";
 import { escalationActivity, escalationRoute, ROUTES } from "../pr-unblock/escalation-routes.mjs";
 import { CREDENTIAL_HOLD, SIGNED_COMMITS_HOLD } from "../pr-unblock/gate-source.mjs";
 
@@ -23,32 +19,24 @@ const ACTIONS_BOT = { login: "github-actions[bot]", type: "Bot" };
 const MAIN = "a".repeat(40);
 const HEAD = "b".repeat(40);
 const KEY = "c".repeat(40);
-const ENV = { GITHUB_REPOSITORY: REPO, KILL_SWITCH: "proceed", TRACKER_CONFIG: "/nonexistent/work-items.yaml" };
+const STRICT = fileURLToPath(new URL("./fixtures/escalation-holds-on.json", import.meta.url));
+const ENV = { GITHUB_REPOSITORY: REPO, KILL_SWITCH: "proceed", TRACKER_CONFIG: "/nonexistent/work-items.yaml", RESOLVED_CONFIG: STRICT };
 
-const escalationBody = (reason) =>
-  `<!-- work-items:escalation lane=pr-unblock kind=escalated -->\n<!-- pr-unblock resume-key=${KEY} -->\nThe pr-unblock lane stopped on this pull request and needs a person: why.\n\n- Reason: \`${reason}\`\n- Resume key: \`${KEY}\` (the head the lane stopped on)\n`;
+const escalationBody = (reason, codeLabel = "Lane code") =>
+  `<!-- work-items:escalation lane=pr-unblock kind=escalated -->\n<!-- pr-unblock resume-key=${KEY} -->\n### pr-unblock / report-escalation\nHeld for a person: why.\n\n- ${codeLabel}: \`${reason}\`\n- Resume key: \`${KEY}\` (the head the lane stopped on)\n- To resume: deal with the reason above.\n`;
 const labeled = (actor, at) => ({ event: "labeled", actor, label: { name: "needs-human" }, created_at: at });
 const commented = (user, body, at, updatedAt = at) => ({ event: "commented", user, actor: user, body, created_at: at, updated_at: updatedAt });
 const escalated = (reason = "workflow-staged", { user = BOT, at = "2026-10-18T10:00:05Z" } = {}) => commented(user, escalationBody(reason), at);
 
-// One open pull request (number 7) labeled needs-human; `timeline` is its timeline and
-// `mainFiles` the files main changed since its merge base with the head.
-// `headChecks` is the head's check runs, as the job token lists them, or an
-// Error its read throws.
-// The head's pr-require-checks runs are suites 500 and 501.
 const REQUIRED_SUITES = [500, 501];
 const check = (name, conclusion, { id = 1, slug = "github-actions", suite = 500 } = {}) => ({ id, name, status: "completed", conclusion, app: { slug }, check_suite: { id: suite } });
 const RED = [check("test-node", "failure")];
-// `evidence` is what the gate's reader (enable-auto-merge pythonVerify) answers.
-// `reviewThreads` is the GraphQL reviewThreads page answered for a cursor.
 const threadPage = (nodes, hasNextPage = false) => ({ nodes, pageInfo: { hasNextPage, endCursor: hasNextPage ? "next" : null } });
-function world({ timeline, mainFiles = [{ filename: "README.md" }], mergeable = false, pullFiles = [], reviewComments = [], reviews = [], threadsFail = false, reviewThreads = () => threadPage([]), author, headChecks = [], evidence = () => null, numbers = [7], headRepo = REPO, reader, listed = ["needs-human"], labels = ["needs-human"], sessionNumbers = [], statuses = [], keyStatuses = [] }) {
+function world({ timeline, mainFiles = [{ filename: "README.md" }], mergeable = false, pullFiles = [], reviewComments = [], reviews = [], threadsFail = false, reviewThreads = () => threadPage([]), author, headChecks = [], evidence = () => null, numbers = [7], headRepo = REPO, reader, listed = ["needs-human"], labels = ["needs-human"], sessionNumbers = [], statuses = [], keyStatuses = [], sessionThreads = [], edits = [], mergeBase, dotGithub = {} }) {
   const calls = [];
   const known = (number) => numbers.includes(number) || sessionNumbers.includes(number);
   const checks = async (method, path) => {
     calls.push({ method, path, token: "checks" });
-    // `statuses` is the HEAD's REST statuses, newest first, or an Error;
-    // `keyStatuses` the KEY's, an older head a lane stopped on.
     const statusHead = new RegExp(`^/repos/${REPO}/commits/([0-9a-f]{40})/statuses\\?`).exec(path)?.[1];
     if (statusHead === HEAD || statusHead === KEY) {
       const rows = statusHead === HEAD ? statuses : keyStatuses;
@@ -63,8 +51,9 @@ function world({ timeline, mainFiles = [{ filename: "README.md" }], mergeable = 
     if (path === `/repos/${REPO}/actions/workflows/pr-require-checks.yml/runs?head_sha=${HEAD}&per_page=100`) {
       return { workflow_runs: REQUIRED_SUITES.map((id) => ({ id: id * 10, check_suite_id: id })) };
     }
-    assert.equal(path, `/repos/${REPO}/commits/${HEAD}/check-runs?filter=all&per_page=100&page=1`);
-    return { check_runs: headChecks };
+    const page = Number(new RegExp(`^/repos/${REPO}/commits/${HEAD}/check-runs\\?filter=all&per_page=100&page=(\\d+)$`).exec(path)?.[1]);
+    assert.ok(page >= 1, path);
+    return { check_runs: headChecks.slice((page - 1) * 100, page * 100) };
   };
   const reads = [];
   const verify = async (pull, rung) => {
@@ -91,7 +80,14 @@ function world({ timeline, mainFiles = [{ filename: "README.md" }], mergeable = 
       return { number: Number(number), state: "open", user: author, base: { ref: "main", sha: MAIN }, head: { sha: HEAD, ref: "feat/x", repo: { full_name: headRepo } }, labels: labels.map((name) => ({ name })), mergeable };
     }
     if (method === "GET" && route === `/repos/${REPO}/compare/${HEAD}...${MAIN}`) {
-      return { files: mainFiles };
+      return { files: mainFiles, ...(mergeBase && { merge_base_commit: { sha: mergeBase } }) };
+    }
+    const dotRef = new RegExp(`^/repos/${REPO}/contents/\\.github\\?ref=([0-9a-f]{40})$`).exec(path)?.[1];
+    if (method === "GET" && dotRef !== undefined) {
+      if (!(dotRef in dotGithub)) {
+        throw new Error(`GET ${path} failed with status 404`);
+      }
+      return structuredClone(dotGithub[dotRef]);
     }
     if (method === "GET" && route === `/repos/${REPO}/pulls/7/files`) {
       return path.endsWith("page=1") ? pullFiles : [];
@@ -103,6 +99,14 @@ function world({ timeline, mainFiles = [{ filename: "README.md" }], mergeable = 
       }
       const page = Number(/page=(\d+)$/.exec(path)[1]);
       return (kindOf === "comments" ? reviewComments : reviews).slice((page - 1) * 100, page * 100);
+    }
+    if (method === "POST" && path === "/graphql" && body.query.includes("userContentEdits")) {
+      assert.deepEqual(body.variables, { o: "melodic-software", r: "claude-code-plugins", n: 8 });
+      return { data: { repository: { pullRequest: { userContentEdits: { totalCount: edits.length, nodes: edits }, timelineItems: { filteredCount: 0, nodes: [] } } } } };
+    }
+    if (method === "POST" && path === "/graphql" && body.query.includes("root: comments")) {
+      assert.deepEqual({ ...body.variables, after: undefined }, { owner: "melodic-software", name: "claude-code-plugins", number: 8, after: undefined });
+      return { data: { repository: { pullRequest: { reviewThreads: threadPage(sessionThreads) } } } };
     }
     if (method === "POST" && path === "/graphql") {
       assert.deepEqual({ ...body.variables, after: undefined }, { owner: "melodic-software", name: "claude-code-plugins", number: 7, after: undefined });
@@ -139,6 +143,27 @@ test("an App-set needs-human whose workflow-staged reason cleared comes off with
   assert.match(comment.body.body, /`workflow-staged`/);
   assert.match(comment.body.body, new RegExp(`\`${HEAD}\``));
   assert.deepEqual(removal, { method: "DELETE", path: `/repos/${REPO}/issues/7/labels/needs-human`, body: undefined });
+});
+
+test("a hold comment that labels its lane code `- Reason:` clears the same way", async () => {
+  const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), commented(BOT, escalationBody("workflow-staged", "Reason"), "2026-10-18T10:00:05Z")] });
+  assert.equal((await run(w)).code, 0);
+  assert.equal(w.writes()[0].body.body.split("\n")[0], `<!-- pr-pipeline needs-human-cleared reason=workflow-staged head=${HEAD} -->`);
+  assert.equal(w.writes().length, 2, "the cleared comment, then the label removal");
+});
+
+test("main's tip the job resolved with git ls-remote (MAIN_TIP_SHA) is used, not read again; any other value reads it", async () => {
+  const tipReads = (w) => w.calls.filter((call) => call.method === "GET" && call.path === `/repos/${REPO}/git/ref/heads/main`).length;
+  const given = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated()] });
+  assert.equal((await run(given, { MAIN_TIP_SHA: MAIN })).code, 0);
+  assert.equal(tipReads(given), 0, "no REST read of main's tip when the job passed it in");
+  assert.equal(given.writes().length, 2, "the same comment and label removal as with the read");
+  assert.ok(given.calls.some((call) => call.path === `/repos/${REPO}/compare/${HEAD}...${MAIN}`), "the compare names the tip passed in");
+  for (const value of [undefined, "", "main", MAIN.slice(1)]) {
+    const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated()] });
+    assert.equal((await run(w, { MAIN_TIP_SHA: value })).code, 0);
+    assert.equal(tipReads(w), 1, `MAIN_TIP_SHA=${value} falls back to one read of main's tip`);
+  }
 });
 
 test("an App-set needs-human on an item flagged security: outside-actor is never removed", async () => {
@@ -209,10 +234,21 @@ test("a person's comment, review, or review comment after the label keeps it", a
   }
 });
 
-// GitHub's timeline carries no event for a reply inside an existing review
-// thread: on #10526 and #10533 every reply-only review a person submitted is
-// absent from issues/<n>/timeline (no `reviewed`, no `line-commented`), while
-// pulls/<n>/comments lists the reply and pulls/<n>/reviews its review.
+function switchesOff() {
+  const file = join(TRUSTED_DIR, "resolved-off.json");
+  writeFileSync(file, JSON.stringify({ merge: { "escalation-freeze-on-comment": false, "escalation-trusted-push": false } }));
+  return { RESOLVED_CONFIG: file };
+}
+
+test("with merge.escalation-freeze-on-comment false, a person's comment, review or reply after the label keeps nothing, and the run logs it", async () => {
+  for (const spoke of [commented(OWNER, "Leave this for a person.", "2026-10-18T12:00:00Z"), reviewed(OWNER, "2026-10-18T12:00:00Z")]) {
+    const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated(), spoke] });
+    const { logs } = await run(w, switchesOff());
+    assert.equal(w.writes().length, 2, spoke.event);
+    assert.ok(logs.some((line) => line === "clear-escalations: #7 kyle-sexton commented or reviewed after needs-human went on, but merge.escalation-freeze-on-comment is off, so that keeps nothing"), logs.join("\n"));
+  }
+});
+
 const BOT_THREAD = { id: 101, user: ACTIONS_BOT, body: "Finding.", pull_request_review_id: 201, created_at: "2026-10-18T09:00:00Z", updated_at: "2026-10-18T09:00:00Z" };
 const reply = (user, at, updatedAt = at) => ({ id: 102, user, body: "Wait on this.", pull_request_review_id: 202, in_reply_to_id: 101, created_at: at, updated_at: updatedAt });
 const BOT_REVIEW = { id: 201, user: ACTIONS_BOT, state: "COMMENTED", body: "**claude-review**: 1 inline finding(s)", submitted_at: "2026-10-18T09:00:00Z" };
@@ -289,14 +325,6 @@ test("a reason a person decides is never cleared", async () => {
   assert.deepEqual(w.writes(), []);
 });
 
-// escalation-routes.json now ends these in a failing status, not a person.
-// A fix-ci label an older lane run set comes off while the head's own CI
-// checks read failed. Any other stays on for a person, on the head the lane
-// stopped on and on a new one alike: a lane posts a pr-unblock/* status on a
-// head only when it stops there or clears its own failure, so a new head
-// carries nothing that proves the cause gone or fails it in the label's place.
-// unresolved-conflict, workflow-staged, protected-path-conflict,
-// feedback-protected-path and feedback-not-landed keep their own check.
 test("a label for a reason now routed to a failing status: fix-ci comes off on a red head, others stay after the head moves", async () => {
   for (const reason of ["ci-fix-escalated", "ci-fix-round-cap"]) {
     const atHead = commented(BOT, escalationBody(reason).replaceAll(KEY, HEAD), "2026-10-18T10:00:05Z");
@@ -314,8 +342,8 @@ test("a label for a reason now routed to a failing status: fix-ci comes off on a
   assert.ok(others.includes("feedback-untaken-threads") && others.includes("unexpected-path-staged"));
   assert.deepEqual(
     others.filter((reason) => escalationActivity(reason) === "review-dependency"),
-    ["dependency-round-cap", "dependency-invalid", "dependency-fix-not-landed", "dependency-pin-invalid", "dependency-pin-not-applied", "dependency-pin-protected-path", "dependency-escalate-none", "dependency-config-unreadable", "dependency-files-truncated", "dependency-control-uncited", "dependency-workflow-unpinned"],
-    "only dependency-security-close, dependency-escalate, dependency-escalate-<owner reason> and dependency-fix-refused hold for a person",
+    ["dependency-round-cap", "dependency-invalid", "dependency-fix-not-landed", "dependency-pin-invalid", "dependency-pin-not-applied", "dependency-pin-protected-path", "dependency-escalate-none", "dependency-config-unreadable", "dependency-files-truncated", "dependency-fix-refused", "dependency-control-uncited", "dependency-workflow-unpinned"],
+    "only dependency-security-close, dependency-escalate and dependency-escalate-<owner reason> hold for a person",
   );
   for (const reason of others) {
     const atHead = commented(BOT, escalationBody(reason).replaceAll(KEY, HEAD), "2026-10-18T10:00:05Z");
@@ -329,19 +357,12 @@ test("a label for a reason now routed to a failing status: fix-ci comes off on a
   }
 });
 
-// Per the owner decision of 2026-10-25, feedback-not-landed needs no person
-// once the head moved off its resume key and no review thread the lane
-// replied to is left unresolved, and, per the owner's later direction on the
-// security finding, a trusted push moved it or both review lanes read the new
-// head clean: a lanes App push alone never clears it (tests below the trusted
-// move). GraphQL names the lanes App bot without the `[bot]` REST adds.
 const LANE_AUTHOR = { __typename: "Bot", login: "melodic-automation-lanes" };
 const PERSON_AUTHOR = { __typename: "User", login: "kyle-sexton" };
 const reviewThread = (isResolved, authors, totalCount = authors.length) => ({ isResolved, comments: { totalCount, nodes: authors.map((author) => ({ author })) } });
 const notLanded = (head = KEY) => commented(BOT, escalationBody("feedback-not-landed").replaceAll(KEY, head), "2026-10-18T10:00:05Z");
 
 test("feedback-not-landed stays on the head the lane's fix did not reach", async () => {
-  // Any feedback-not-landed key on the head keeps it, beside one that moved.
   const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), notLanded(), notLanded(HEAD)] });
   const { logs } = await run(w);
   assert.deepEqual(w.writes(), []);
@@ -385,15 +406,11 @@ test("feedback-not-landed stays when a person spoke after the label, on the time
   }
 });
 
-// The security finding on #10252: a fix-ci label came off with no CI result
-// read. Only a failed GitHub Actions check on the current head other than
-// ci-status clears it; ci-status itself fails on the label, so it is skipped.
 test("a fix-ci label comes off only while the head's own checks read failed", async () => {
   const timeline = [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")];
   for (const [label, headChecks, cleared] of [
     ["red", RED, true],
     ["timed out", [check("test-bash (1/4)", "timed_out")], true],
-    // ci-status reads a cancelled lane job as red, so it stays red without the label.
     ["cancelled", [check("test-node", "cancelled")], true],
     ["green", [check("test-node", "success"), check("lint", "success", { id: 2 })], false],
     ["only ci-status red", [check("ci-status", "failure"), check("test-node", "success", { id: 2 })], false],
@@ -401,9 +418,7 @@ test("a fix-ci label comes off only while the head's own checks read failed", as
     ["no checks", [], false],
     ["another app's failure", [check("test-node", "failure", { slug: "someone-else" })], false],
     ["read fails", new Error("HTTP 502"), false],
-    // An advisory lane is no pr-require-checks lane: ci-status would go green.
     ["only pr-test-platforms red", [check("test-windows", "failure", { suite: 900 }), check("test-node", "success", { id: 2 })], false],
-    // A contract-only run's later skip does not hide the real run's failure.
     ["a failed lane with a newer skipped duplicate", [check("test-node", "failure"), check("test-node", "skipped", { id: 2, suite: 501 })], true],
   ]) {
     const w = world({ timeline, headChecks });
@@ -412,6 +427,44 @@ test("a fix-ci label comes off only while the head's own checks read failed", as
     assert.equal(w.writes().at(-1)?.method === "DELETE", cleared, label);
     assert.ok(w.calls.filter((call) => call.token === "checks").length <= 2, label);
   }
+});
+
+const requiredRunsReads = (w) => w.calls.filter((call) => call.path.startsWith(`/repos/${REPO}/actions/workflows/pr-require-checks.yml/runs?`)).length;
+const RECORDED = JSON.parse(readFileSync(new URL("./fixtures/clear-escalations-head-check-runs.json", import.meta.url), "utf8")).check_runs;
+const LIVE_SUITE = 124682814960;
+const LABELED_SUITE = 124682695859;
+const isMarker = (run) => run.name === REQUIRED_SUITE_MARKER.name;
+
+test("the Mark Lanes check run names pr-require-checks' suites, so the workflow-runs read is skipped", async () => {
+  const timeline = [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")];
+  for (const [label, headChecks, cleared, reads] of [
+    ["recorded head: Test Selection (0) failed in the live suite, beside a cancelled and a labeled-event suite", RECORDED, true, 0],
+    ["recorded head listed oldest first", [...RECORDED].reverse(), true, 0],
+    ["recorded labeled-event suite alone: its skipped Mark Lanes still names it, and only its CI Status failed", RECORDED.filter((run) => run.check_suite.id === LABELED_SUITE), false, 0],
+    ["recorded head without the live suite's Mark Lanes: its failure is not pr-require-checks'", RECORDED.filter((run) => !(isMarker(run) && run.check_suite.id === LIVE_SUITE)), false, 0],
+    ["recorded head with its failure moved to the Windows workflow's suite: no pr-require-checks job fails", RECORDED.map((run) => (run.conclusion === "failure" && run.name !== "CI Status" ? { ...run, check_suite: { id: 124682814962 } } : run)), false, 0],
+    ["recorded head with every Mark Lanes from another app: the workflow-runs read decides", RECORDED.map((run) => (isMarker(run) ? { ...run, app: { slug: "someone-else" } } : run)), false, 1],
+    ["hand-built, no live shape: no Mark Lanes run, red in a listed suite", RED, true, 1],
+    ["hand-built, no live shape: no Mark Lanes run, green", [check("test-node", "success")], false, 1],
+  ]) {
+    const w = world({ timeline, headChecks });
+    const { code } = await run(w);
+    assert.equal(code, 0, label);
+    assert.equal(w.writes().at(-1)?.method === "DELETE", cleared, `${label}: cleared`);
+    assert.equal(requiredRunsReads(w), reads, `${label}: pr-require-checks runs reads`);
+  }
+});
+
+test("the suite marker is pr-require-checks.yml's only Mark Lanes job, and it has no needs", () => {
+  const dir = new URL("../../workflows/", import.meta.url);
+  const workflow = workflowText(readFileSync(new URL("pr-require-checks.yml", dir), "utf8"));
+  const job = workflow.job(REQUIRED_SUITE_MARKER.job);
+  assert.equal(/^ {4}name: (.*)$/m.exec(job)?.[1], REQUIRED_SUITE_MARKER.name, "the mark-lanes job carries the marker's check-run name");
+  assert.doesNotMatch(job, /^ {4}needs:/m, "mark-lanes starts with the run, so its check run exists before any job can fail");
+  const named = readdirSync(dir)
+    .filter((file) => /\.ya?ml$/.test(file))
+    .flatMap((file) => [...readFileSync(new URL(file, dir), "utf8").matchAll(/^ {4}name: (.*)$/gm)].filter((match) => match[1].trim() === REQUIRED_SUITE_MARKER.name).map(() => file));
+  assert.deepEqual(named, ["pr-require-checks.yml"], "no other workflow job carries the marker's name");
 });
 
 test("a reason still held for a person keeps the label beside a fail-routed one", async () => {
@@ -434,8 +487,6 @@ test("report-escalation.sh's lane-stopped comment since the label is the lane's 
   assert.equal(w.writes().at(-1)?.method, "DELETE");
 });
 
-// publish-feedback.mjs posts the round record and the model-run line after
-// each address-feedback round on an escalated PR (gate-source.mjs knows both).
 test("address-feedback's round record since the label is pr-unblock's own, not another marker", async () => {
   const round = commented(BOT, "<!-- pr-unblock:address-feedback-round -->\n<!-- pr-unblock:address-feedback-model-run 5000-1 -->\nRound 1.", "2026-10-18T10:30:00Z");
   const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated(), round] });
@@ -466,14 +517,11 @@ test("a sweep that finds its own comment for this head retries only the removal"
   );
 });
 
-// pr-merge's own escalations, in babysit_merge.py's verify_escalation_body and
-// risk_comment_body formats: the marker line, then a line naming `at head `<sha>``.
 const OLD = "d".repeat(40);
 const verifyBody = (head) =>
   `<!-- babysit-merge-verify-escalation -->\nUnattended merge: the verifier verdict refuses \`verify:fail\` at head \`${head}\`. That refusal needs a human, who merges in person; the pr-merge lane will not merge this pull request.`;
 const riskBody = (head) =>
   `<!-- babysit-merge-risk -->\nUnattended merge: risk **HIGH** at head \`${head}\`. Only LOW merges without a human. This pull request waits for one.\n\n\`\`\`text\nHIGH workflow-change: .github/workflows/ci.yml\n\`\`\``;
-// pr-merge writes its comment, then the label.
 const mergeEscalated = (body) => [commented(BOT, body, "2026-10-18T09:59:58Z"), labeled(BOT, "2026-10-18T10:00:00Z")];
 
 test("a pr-merge verify escalation at an old head comes off as head-moved, naming both heads", async () => {
@@ -496,9 +544,6 @@ test("a pr-merge risk comment at an old head comes off as head-moved", async () 
   assert.equal(w.writes()[0].body.body.split("\n")[0], `<!-- pr-pipeline needs-human-cleared reason=head-moved head=${HEAD} -->`);
 });
 
-// Under merge.lane-prs native, enable-auto-merge judges the new head
-// once the label is off and labels it again only for a cause a person must
-// clear, so the label comes off under native as under gate.
 test("a pr-merge escalation at an old head comes off under lane-prs native and gate alike", async () => {
   for (const [lanePrs, author] of [["native", BOT], ["gate", BOT], ["native", OWNER]]) {
     const w = world({ timeline: mergeEscalated(riskBody(OLD)), author });
@@ -506,21 +551,17 @@ test("a pr-merge escalation at an old head comes off under lane-prs native and g
     assert.equal(w.writes().length, 2, lanePrs);
     assert.equal(w.writes()[1].method, "DELETE", lanePrs);
   }
-  // At the current head it stays.
   const current = world({ timeline: mergeEscalated(riskBody(HEAD)), author: BOT });
   await run(current, { LANE_PRS: "native" });
   assert.deepEqual(current.writes(), []);
 });
 
-// enable-auto-merge puts a missing label back under its standing escalation
-// comment with no new comment: that label is still pr-merge's.
 test("a label put back under pr-merge's standing escalation comment is pr-merge's", async () => {
   const escalation = `<!-- work-items:escalation lane=pr-merge kind=escalated -->\n${riskBody(OLD)}`;
   const relabeled = [commented(BOT, escalation, "2026-10-18T08:00:00Z"), labeled(BOT, "2026-10-18T10:00:00Z")];
   const w = world({ timeline: relabeled, author: BOT });
   await run(w, { LANE_PRS: "native" });
   assert.equal(w.writes().length, 2);
-  // Without the escalation line, an old comment pairs with no label.
   const unpaired = world({ timeline: [commented(BOT, riskBody(OLD), "2026-10-18T08:00:00Z"), labeled(BOT, "2026-10-18T10:00:00Z")], author: BOT });
   await run(unpaired, { LANE_PRS: "native" });
   assert.deepEqual(unpaired.writes(), []);
@@ -563,9 +604,7 @@ test("a pr-merge escalation naming the current head is kept", async () => {
   for (const timeline of [
     mergeEscalated(verifyBody(HEAD)),
     mergeEscalated(riskBody(HEAD)),
-    // Rewritten in place at the new head after the label.
     [commented(BOT, verifyBody(HEAD), "2026-10-18T09:59:58Z", "2026-10-18T12:00:00Z"), labeled(BOT, "2026-10-18T10:00:00Z")],
-    // Either marker at the current head holds it.
     [...mergeEscalated(verifyBody(OLD)), commented(BOT, riskBody(HEAD), "2026-10-18T12:00:00Z")],
   ]) {
     const w = world({ timeline });
@@ -609,7 +648,6 @@ test("a pr-merge comment rewritten just before the label pairs with it", async (
 });
 
 test("a pr-merge risk comment created long ago and rewritten to escalate just before the label pairs with it", async () => {
-  // babysit_merge.py appends its persisted-refusal line, then adds the label.
   const escalatedRisk = `${riskBody(OLD)}\n\nThis refusal has stood unchanged at this head, so a person is needed: the pr-merge lane added the human-gated label.`;
   const w = world({ timeline: [commented(BOT, escalatedRisk, "2026-10-18T08:30:00Z", "2026-10-18T09:59:59Z"), labeled(BOT, "2026-10-18T10:00:00Z")] });
   await run(w);
@@ -619,8 +657,6 @@ test("a pr-merge risk comment created long ago and rewritten to escalate just be
 });
 
 test("a pr-merge escalation posted as a new comment beside an older reasons comment pairs with the label", async () => {
-  // babysit_merge.py posts the escalation new, then adds the label; the
-  // earlier reasons comment it extends stays as it was.
   const line = "This refusal has stood unchanged at this head, so a person is needed: the pr-merge lane added the human-gated label.";
   const timeline = (head) => [
     commented(BOT, riskBody(head), "2026-10-18T08:30:00Z"),
@@ -637,16 +673,12 @@ test("a pr-merge escalation posted as a new comment beside an older reasons comm
 });
 
 test("an old pr-merge comment with nothing written beside a later label is kept", async () => {
-  // The label came on for another reason whose comment write failed.
   const w = world({ timeline: [commented(BOT, riskBody(OLD), "2026-10-17T08:00:00Z"), labeled(BOT, "2026-10-18T10:00:00Z")] });
   await run(w);
   assert.deepEqual(w.writes(), []);
 });
 
 test("a Dependabot-major escalation at an old head beside an older pr-merge comment comes off as head-moved", async () => {
-  // babysit_merge.py's major_escalation_body, posted before the label it adds.
-  // Under `merge.dependabot.majors: review` pr-merge judges the new head
-  // afresh, so a moved head clears it like its other escalations.
   const major = `<!-- work-items:escalation lane=pr-merge kind=escalated -->\n<!-- babysit-merge-dependabot-major -->\nUnattended merge: \`actions/checkout 5.0.0\` is a major version update at head \`${OLD}\`.`;
   for (const prior of [riskBody(OLD), verifyBody(OLD)]) {
     const w = world({
@@ -683,10 +715,6 @@ test("a feedback-protected-path label comes off once the PR changes nothing unde
   }
 });
 
-// A review lane's hold: its marker comment, by claude[bot], or by
-// github-actions[bot] when the comment ends in the lane's footer (the
-// pr-review-cli shape). Adding a label the PR already carries writes no
-// `labeled` event, so the hold may sit under the App's own label.
 const HOLD = "<!-- claude-lane-hold lane=claude-security-review sha=" + HEAD + " criteria=trust-gate -->";
 const laneHold = (user, at, { footer = true, updatedAt = at } = {}) =>
   commented(user, `${HOLD}\nChanges a trust gate.${footer ? "\n\n`claude-lane: claude-security-review`\n" : ""}`, at, updatedAt);
@@ -726,9 +754,6 @@ test("a review-lane hold a person approved by unlabeling no longer keeps a later
   assert.equal(w.writes().at(-1)?.method, "DELETE");
 });
 
-// ci-status (pr-require-checks.yml, "Fail a review-lane hold an untrusted
-// account lifted") accepts a lift only from a `human` of trusted-actors.json,
-// and counts a review lane's own `labeled` event as a hold.
 test("a review-lane hold an account off the trusted list unlabeled, or that the list does not read, keeps a later escalation", async () => {
   const timeline = [laneHold(ACTIONS_BOT, "2026-10-18T08:00:00Z"), unlabeled(STRANGER, "2026-10-18T09:00:00Z"), labeled(BOT, "2026-10-18T10:00:00Z"), escalated()];
   const w = world({ timeline });
@@ -750,17 +775,19 @@ test("a review lane's labeled event is a hold until a trusted person unlabels it
   assert.equal(lifted.writes().at(-1)?.method, "DELETE");
 });
 
-test("a review-lane hold edited after the unlabel keeps it", async () => {
-  const w = world({
-    timeline: [
-      laneHold(ACTIONS_BOT, "2026-10-18T08:00:00Z", { updatedAt: "2026-10-18T09:30:00Z" }),
-      unlabeled(OWNER, "2026-10-18T09:00:00Z"),
-      labeled(BOT, "2026-10-18T10:00:00Z"),
-      escalated(),
-    ],
-  });
-  await run(w);
-  assert.deepEqual(w.writes(), []);
+test("a review-lane hold with no binding counts only unedited: an edit after posting makes it no lane's", async () => {
+  const timeline = (updatedAt) => [
+    laneHold(ACTIONS_BOT, "2026-10-18T08:00:00Z", { updatedAt }),
+    unlabeled(OWNER, "2026-10-18T09:00:00Z"),
+    labeled(BOT, "2026-10-18T10:00:00Z"),
+    escalated(),
+  ];
+  const edited = world({ timeline: timeline("2026-10-18T09:30:00Z") });
+  await run(edited);
+  assert.equal(edited.writes().at(-1)?.method, "DELETE");
+  const kept = world({ timeline: [laneHold(ACTIONS_BOT, "2026-10-18T11:00:00Z"), labeled(BOT, "2026-10-18T10:00:00Z"), escalated()] });
+  await run(kept);
+  assert.deepEqual(kept.writes(), []);
 });
 
 test("a hold marker from github-actions[bot] with no lane footer, or from another bot, is not a review-lane hold", async () => {
@@ -771,9 +798,6 @@ test("a hold marker from github-actions[bot] with no lane footer, or from anothe
   }
 });
 
-// check-signed-commits' escalation comment, as its report job posts it with
-// GITHUB_TOKEN: SIGNED_COMMITS_HOLD on the first line. Its label write adds no
-// `labeled` event when a lane escalation already put the label on.
 const signedHold = (user, at, updatedAt = at) =>
   commented(user, `${SIGNED_COMMITS_HOLD}\nLane commit check: these commits are not GitHub-verified, so no lane continues on this pull request until a human reviews them.\n\n- \`${KEY}\``, at, updatedAt);
 
@@ -811,8 +835,6 @@ test("check-signed-commits' hold a person lifted by unlabeling no longer keeps a
   assert.deepEqual(edited.writes(), [], "edited after the unlabel");
 });
 
-// pr-verify's stop on a withheld fail, as verify-notes.mjs posts it with
-// GITHUB_TOKEN under a label already on, which adds no `labeled` event.
 const credentialHold = (user, at, updatedAt) => commented(user, `${CREDENTIAL_HOLD}\nReason: \`security\`\n\npr-verify withheld its fail at head \`${"a".repeat(40)}\`.`, at, updatedAt);
 
 test("pr-verify's credential stop keeps the label a clearing escalation would take off, until a person lifts it", async () => {
@@ -829,11 +851,6 @@ test("pr-verify's credential stop keeps the label a clearing escalation would ta
   assert.ok(!forgedLogs.some((line) => line.includes("for a credential")), "the marker from a person is not the hold");
 });
 
-// enable-auto-merge's own person refusal comment (refusalBody), then its
-// label: under merge.lane-prs native the only writer of a lanes App PR's
-// pr-merge label. #10090's shape: a risk hold on unbound reviews at the head
-// the PR still has. Reader answers use babysit_verify_evidence.py's own
-// constants (FAIL, MISSING, UNREADABLE, the `unreadable:` reviews answer).
 const UNBOUND = "pr-merge's gate holds it on its risk score (evidence-unbound:claude-review: not bound: rerun-not-allowed)";
 const SECURITY = "pr-merge's gate holds it on its risk score (security-finding: 1 open CRITICAL finding)";
 const REPEATED = "pr-merge's gate refuses its verifier verdict (verify:repeated-fail)";
@@ -841,7 +858,6 @@ const TOO_OLD = "pr-merge's gate refuses its verifier verdict (verify:too-old)";
 const UNTRUSTED = "pr-merge's lane does not take its issue link (untrusted-provenance)";
 const UNTRUSTED_SPEC = "pr-merge's gate refuses its verifier verdict (verify:untrusted-spec)";
 const COST = "pr-merge's gate holds it on its risk score (cost-review-required: infra/main.tf)";
-// Labels enable-auto-merge set before #9826 made these lane causes.
 const SPEC_CHANGED = "pr-merge's gate refuses its verifier verdict (verify:spec-changed)";
 const NATIVE = { LANE_PRS: "native" };
 const nativeEscalated = (reason, head = HEAD) => mergeEscalated(refusalBody(true, reason, head, "needs-human"));
@@ -849,7 +865,6 @@ const clean = (pull) => ({ head: pull.headRefOid, refusal: null, ineligible: nul
 const refusing = (refusal) => (pull) => ({ head: pull.headRefOid, refusal, ineligible: null });
 const risk = (codes) => `pr-merge's gate holds it on its risk score (${codes})`;
 const reviewsNow = (reviews) => (pull) => ({ ...clean(pull), reviews });
-// The reader's early answer for a link it does not take: no verdict, no risk score.
 const ineligible = (why) => (pull) => ({ head: pull.headRefOid, refusal: "verify:ineligible", ineligible: why });
 const DELETE = { method: "DELETE", path: `/repos/${REPO}/issues/7/labels/needs-human`, body: undefined };
 
@@ -865,11 +880,6 @@ test("enable-auto-merge's label at the current head comes off once the gate's re
   assert.deepEqual(removal, DELETE);
 });
 
-// The person refusal written out by hand, its reason lines as given: one line
-// per reason before reasons wrapped, or a reason wrapped at 100 columns with
-// two-space continuations. LONG_UNBOUND's ";" is its 99th column (the risk
-// prefix is 44, then 17 + 37 + 1), so the wrap cuts right after "; " and the
-// lane code after it is on the next line.
 const handRefusal = (reasonLines, head = HEAD) =>
   [
     "<!-- work-items:escalation lane=pr-merge kind=escalated -->",
@@ -890,7 +900,6 @@ test("enable-auto-merge's long refusal comes off in the old one-line format and 
     const { logs } = await run(w, NATIVE);
     assert.deepEqual(w.writes().at(-1), DELETE, `${body}\n${logs.join("\n")}`);
   }
-  // A person's code on the wrapped line still keeps the label.
   for (const body of [handRefusal([LONG_SECURITY]), handRefusal(wrapAfterSemicolon(LONG_SECURITY))]) {
     const w = world({ timeline: mergeEscalated(body), author: BOT, evidence: clean });
     await run(w, NATIVE);
@@ -900,16 +909,10 @@ test("enable-auto-merge's long refusal comes off in the old one-line format and 
 
 test("enable-auto-merge's label comes off when the reader now reads a refusal the lanes clear for the same cause", async () => {
   for (const [reason, evidence] of [
-    // A lane-class verifier label: any verdict the lanes clear, read whole.
     [SPEC_CHANGED, refusing("verify:fail")],
     [SPEC_CHANGED, refusing("verify:earlier-fail")],
-    // A risk label: a risk score read whole, now naming only lane causes.
     [UNBOUND, (pull) => ({ ...clean(pull), reviews: "evidence-unbound:claude-review: not bound: rerun-allowed" })],
-    // A lane verdict now passes, and the risk score it hid names only lane causes.
     [SPEC_CHANGED, reviewsNow("evidence-unbound:claude-review: not bound: rerun-allowed")],
-    // Owner rule 2026-10-27: the repeated-FAIL cap and an old pull request
-    // hold for the lanes, so their labels come off at the head where the
-    // reader still refuses them (#10134's shape).
     [REPEATED, refusing("verify:repeated-fail")],
     [TOO_OLD, refusing("verify:too-old")],
   ]) {
@@ -919,9 +922,6 @@ test("enable-auto-merge's label comes off when the reader now reads a refusal th
   }
 });
 
-// Owner decision Q-CLEAR B: a label whose recorded cause is a person's is
-// never lifted at the head it was raised at, whatever the reader answers; a
-// person removes it, or a push clears it as head-moved. It is not read.
 const PERSON_CLASS = [
   SECURITY,
   risk("trust-gate:trusted-actors: widens the trusted actors"),
@@ -930,11 +930,8 @@ const PERSON_CLASS = [
   risk("high-path:.github/workflows/**: .github/workflows/ci.yml"),
   UNTRUSTED_SPEC,
   UNTRUSTED,
-  // A link reason, the reader's own unread link included.
   "pr-merge's lane does not take its issue link (unreadable: timed out)",
-  // Off the lane list: one the reader always pairs with a link answer.
   "pr-merge's gate refuses its verifier verdict (verify:ineligible)",
-  // A code not known to be a lane's, matched whole, or a person's beside a lane's.
   risk("a-new-code: x"),
   risk("files-incomplete-x: d"),
   "pr-merge's gate refuses its verifier verdict (verify:fail-x)",
@@ -972,9 +969,6 @@ test("a lane-class label comes off at its head once nothing refuses", async () =
   }
 });
 
-// A risk score is read only when the verdict passes (babysit_verify_evidence.py
-// `evidence`), so a refusal or an unread answer hides a lane's recorded cause:
-// the label stays.
 test("a lane-class label stays when the reader's answer no longer shows its cause", async () => {
   for (const [reason, evidence] of [
     [SPEC_CHANGED, refusing("verify:unreadable")],
@@ -983,7 +977,6 @@ test("a lane-class label stays when the reader's answer no longer shows its caus
     [SPEC_CHANGED, reviewsNow("unreadable: no agent identity")],
     [UNBOUND, refusing("verify:fail")],
     [SPEC_CHANGED, ineligible("not-agent-ready")],
-    // A lane cause recorded never lifts a person's now.
     [risk("files-incomplete: the listing did not read whole"), reviewsNow("high-path:infra/**: infra/main.tf")],
     [UNBOUND, reviewsNow("security-finding: 1 open CRITICAL finding")],
     [SPEC_CHANGED, refusing("verify:untrusted-spec")],
@@ -997,13 +990,10 @@ test("a lane-class label stays when the reader's answer no longer shows its caus
 
 test("enable-auto-merge's label stays while its cause, or another a person must clear, holds at the head", async () => {
   for (const evidence of [
-    // A security finding or a trusted-actor widening stays a person's.
     (pull) => ({ ...clean(pull), reviews: "security-finding: 1 open CRITICAL finding" }),
     (pull) => ({ ...clean(pull), reviews: "trust-gate:trusted-actors: widens the trusted actors" }),
-    // A verifier refusal a person must clear, an issue link the trust hold refuses.
     refusing("verify:untrusted-spec"),
     ineligible("untrusted-provenance"),
-    // Unread, read at another head, or a read that fails.
     () => null,
     () => ({ ...clean({ headRefOid: OLD }) }),
     () => {
@@ -1012,7 +1002,6 @@ test("enable-auto-merge's label stays while its cause, or another a person must 
   ]) {
     const w = world({ timeline: nativeEscalated(UNBOUND), author: BOT, evidence });
     const { code, logs } = await run(w, NATIVE);
-    // Kept as a verdict, never a per-PR error: a null answer included.
     assert.equal(code, 0, `${evidence}\n${logs.join("\n")}`);
     assert.deepEqual(w.writes(), [], String(evidence));
   }
@@ -1052,8 +1041,6 @@ test("a pr-merge person comment not in enable-auto-merge's exact shape, or edite
   }
 });
 
-// Main's head-moved rule (#9826): no read; enable-auto-merge judges the new
-// head and labels it again only for a cause a person must clear.
 test("enable-auto-merge's refusal at an old head comes off as head-moved without a read", async () => {
   const w = world({ timeline: nativeEscalated(SECURITY, OLD), author: BOT, evidence: clean });
   await run(w, NATIVE);
@@ -1098,8 +1085,6 @@ test("enable-auto-merge's comment is not read under merge.lane-prs gate", async 
   }
 });
 
-// enable-auto-merge puts the label back under its standing comment after
-// this script took it off; the put-back is judged again like the first.
 test("a label enable-auto-merge put back after this script cleared it is judged again", async () => {
   const timeline = [
     ...nativeEscalated(UNBOUND),
@@ -1126,8 +1111,6 @@ test("at most NATIVE_READS_PER_RUN reader runs a run", async () => {
   assert.equal(logs.filter((line) => /reader runs this run/.test(line)).length, 2);
 });
 
-// More labels held for a person than reads a run: the start moves with the
-// run number, so each one is read within as many runs as there are labels.
 test("labels past the read cap are read on a later run", async () => {
   const numbers = Array.from({ length: NATIVE_READS_PER_RUN + 1 }, (_, i) => 7 + i);
   const read = new Set();
@@ -1142,13 +1125,7 @@ test("labels past the read cap are read on a later run", async () => {
   assert.deepEqual([...read].sort((a, b) => a - b), numbers);
 });
 
-// A trusted move: the head left every resume key through pushes the base
-// trusted-actors.json lists as a `human` (never the lanes App's own entry),
-// read with the job token (`reader`). Expected values come from the owner rule
-// of 2026-10-26: a person is needed only for intent, design or a HIGH/CRITICAL
-// security finding, so a mechanical stop comes off once trusted evidence shows
-// its cause gone.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -1174,8 +1151,6 @@ writeFileSync(
 );
 const TRUST_ENV = { TRUSTED_ACTORS_PATH: TRUSTED, BABYSIT_VERIFY_GH_TOKEN: "job-token" };
 
-// The branch's activity, newest first: created before the label, then `pushes`
-// ({ actor, after, at }) after it.
 const activityOf = (pushes) => [
   ...pushes.map(({ actor, after, at }) => ({ activity_type: "push", actor, after, before: KEY, timestamp: at })).reverse(),
   { activity_type: "branch_creation", actor: PERSON, after: KEY, before: "0".repeat(40), timestamp: "2026-10-17T09:00:00Z" },
@@ -1186,8 +1161,6 @@ const GREEN = [run_("ci-status", "failure", 1), run_("test-node", "success", 2),
 
 const ACTIVITY = `/repos/${REPO}/activity?ref=${encodeURIComponent("refs/heads/feat/x")}&direction=desc&per_page=100`;
 
-// The job-token reads: branch activity, main's tip when the lane escalated,
-// whether the head contains it, and the head's check runs.
 function readerFor({ pushes = [pushedBy(PERSON)], contains = true, checkRuns = GREEN, calls = [] } = {}) {
   return async (method, path) => {
     calls.push(path);
@@ -1234,15 +1207,19 @@ test("a lanes App push is not a trusted move: the App never lifts its own stop w
   }
 });
 
-// feedback-not-landed after a push no trusted person made: the review lanes'
-// runs, status jobs and completion records at the head, read with the job
-// token (`scopes` names each lane's record scope; a lane left out has no run),
-// and the security lane's reviewed-head marker carrying its summary.
-const REVIEW_FILES = { "claude-review": ["pr-review-hosted.yml", "pr-review / claude-review-status"], "claude-security-review": ["pr-review-security-hosted.yml", "pr-review-security / security-review"] };
-function laneReader({ pushes = [pushedBy(APP_ACTOR)], scopes = { "claude-review": "incremental since=" + KEY, "claude-security-review": "whole" }, runStatus = "completed" } = {}) {
+const REVIEW_FILES = { "claude-review": "pr-review-hosted.yml", "claude-security-review": "pr-review-security-hosted.yml" };
+const STATUS_JOBS = { "claude-review": "PR Review / review-status", "claude-security-review": "PR Review Security / review-status" };
+const PRE_RENAME_STATUS_JOBS = { "claude-review": "pr-review / review-status", "claude-security-review": "pr-review-security / review-status" };
+const TITLE_STATUS_JOBS = { "claude-review": "PR Review / Status", "claude-security-review": "PR Review Security / Status" };
+const TITLE_ID_STATUS_JOBS = { "claude-review": "pr-review / Status", "claude-security-review": "pr-review-security / Status" };
+const PLANNED_STATUS_JOBS = { "claude-review": "PR Review / Publish Review", "claude-security-review": "PR Review Security / Publish Review" };
+const PLANNED_ID_STATUS_JOBS = { "claude-review": "pr-review / Publish Review", "claude-security-review": "pr-review-security / Publish Review" };
+const RETIRED_STATUS_JOBS = { "claude-review": "pr-review / claude-review-status", "claude-security-review": "pr-review-security / security-review" };
+function laneReader({ pushes = [pushedBy(APP_ACTOR)], scopes = { "claude-review": "incremental since=" + KEY, "claude-security-review": "whole" }, runStatus = "completed", jobs = STATUS_JOBS } = {}) {
   const fallback = readerFor({ pushes });
   return async (method, path) => {
-    for (const [index, [lane, [file, job]]] of Object.entries(REVIEW_FILES).entries()) {
+    for (const [index, [lane, file]] of Object.entries(REVIEW_FILES).entries()) {
+      const job = jobs[lane];
       const runId = 800 + index;
       const jobId = 900 + index;
       if (path === `/repos/${REPO}/actions/workflows/${file}/runs?head_sha=${HEAD}&event=pull_request&per_page=100`) {
@@ -1266,17 +1243,24 @@ const REVIEWER_AUTHOR = { __typename: "Bot", login: "github-actions" };
 const severityThread = (severity) => ({ ...reviewThread(false, [REVIEWER_AUTHOR]), opening: { nodes: [{ body: `Finding.\n\n${severity}\n\nclaude-lane: claude-security-review` }] } });
 const WAITING = `a push no trusted person made moved the head; waiting for clean review lanes at ${HEAD}`;
 
-// An open SUGGESTION or IMPORTANT finding is reported, not held: only a
-// CRITICAL one holds (owner decision on #11020).
 test("feedback-not-landed comes off after a lanes App push once both review lanes read the new head clean, an open SUGGESTION or IMPORTANT thread included", async () => {
-  for (const severity of ["severity: SUGGESTION", "severity: IMPORTANT"]) {
-    const w = world({ timeline: notLandedTimeline(), reader: laneReader(), reviewThreads: () => threadPage([reviewThread(true, [LANE_AUTHOR]), severityThread(severity)]) });
+  for (const [severity, jobs] of [
+    ["severity: SUGGESTION", STATUS_JOBS],
+    ["severity: IMPORTANT", STATUS_JOBS],
+    ["severity: SUGGESTION", PRE_RENAME_STATUS_JOBS],
+    ["severity: SUGGESTION", TITLE_STATUS_JOBS],
+    ["severity: SUGGESTION", TITLE_ID_STATUS_JOBS],
+    ["severity: SUGGESTION", PLANNED_STATUS_JOBS],
+    ["severity: SUGGESTION", PLANNED_ID_STATUS_JOBS],
+  ]) {
+    const label = `${severity} ${jobs["claude-review"]}`;
+    const w = world({ timeline: notLandedTimeline(), reader: laneReader({ jobs }), reviewThreads: () => threadPage([reviewThread(true, [LANE_AUTHOR]), severityThread(severity)]) });
     const { code } = await run(w, TRUST_ENV);
-    assert.equal(code, 0, severity);
+    assert.equal(code, 0, label);
     const [comment, removal] = w.writes();
-    assert.equal(comment.body.body.split("\n")[0], `<!-- pr-pipeline needs-human-cleared reason=feedback-not-landed head=${HEAD} -->`, severity);
+    assert.equal(comment.body.body.split("\n")[0], `<!-- pr-pipeline needs-human-cleared reason=feedback-not-landed head=${HEAD} -->`, label);
     assert.match(comment.body.body, /both review lanes completed a review of it/);
-    assert.deepEqual(removal, { method: "DELETE", path: `/repos/${REPO}/issues/7/labels/needs-human`, body: undefined }, severity);
+    assert.deepEqual(removal, { method: "DELETE", path: `/repos/${REPO}/issues/7/labels/needs-human`, body: undefined }, label);
   }
 });
 
@@ -1285,6 +1269,15 @@ test("feedback-not-landed stays after a lanes App push while the review lanes ha
     ["no lane run", laneReader({ scopes: {} }), notLandedTimeline()],
     ["only one lane ran", laneReader({ scopes: { "claude-security-review": "whole" } }), notLandedTimeline()],
     ["runs still in progress", laneReader({ runStatus: "in_progress" }), notLandedTimeline()],
+    ["a status job under another caller job", laneReader({ jobs: { ...STATUS_JOBS, "claude-review": "other / review-status" } }), notLandedTimeline()],
+    ["the other lane's status job name", laneReader({ jobs: { ...STATUS_JOBS, "claude-security-review": "PR Review / review-status" } }), notLandedTimeline()],
+    ["the other lane's Title Case status job name", laneReader({ jobs: { ...STATUS_JOBS, "claude-security-review": "PR Review / Status" } }), notLandedTimeline()],
+    ["the Title Case status job under another caller job", laneReader({ jobs: { ...STATUS_JOBS, "claude-review": "other / Status" } }), notLandedTimeline()],
+    ["the other lane's planned status job name", laneReader({ jobs: { ...STATUS_JOBS, "claude-security-review": "PR Review / Publish Review" } }), notLandedTimeline()],
+    ["the planned status job under another caller job", laneReader({ jobs: { ...STATUS_JOBS, "claude-review": "other / Publish Review" } }), notLandedTimeline()],
+    ["pr-review.yml's Title Case job", laneReader({ jobs: { ...STATUS_JOBS, "claude-review": "pr-review / Claude" } }), notLandedTimeline()],
+    ["the review status job's retired name", laneReader({ jobs: { ...STATUS_JOBS, "claude-review": RETIRED_STATUS_JOBS["claude-review"] } }), notLandedTimeline()],
+    ["the security status job's retired name", laneReader({ jobs: { ...STATUS_JOBS, "claude-security-review": RETIRED_STATUS_JOBS["claude-security-review"] } }), notLandedTimeline()],
     ["an incremental security review", laneReader({ scopes: { "claude-review": "whole", "claude-security-review": `incremental since=${KEY}` } }), notLandedTimeline()],
     ["no security summary", laneReader(), notLandedTimeline(commented(ACTIONS_BOT, "CI summary.", "2026-10-18T11:30:00Z"))],
     ["a summary of an earlier head", laneReader(), notLandedTimeline(securitySummary(0, KEY))],
@@ -1332,9 +1325,6 @@ test("feedback-not-landed comes off after a trusted person's push, as before, wi
   assert.ok(!calls.some((path) => path.includes("/actions/")), calls.join("\n"));
 });
 
-// Per the owner's direction on the security finding: clean review lanes stand
-// in for a person only when every escalation recorded against the label since
-// it was last removed is a lane-only one.
 test("feedback-not-landed stays after a lanes App push when another escalation is recorded against the label", async () => {
   for (const [label, earlier, named] of [
     ["a pr-merge risk hold", commented(BOT, riskBody(OLD), "2026-10-18T09:00:00Z"), "<!-- babysit-merge-risk -->"],
@@ -1368,6 +1358,34 @@ test("workflow-staged stays when any push since the label is by an account off t
   }
 });
 
+test("with merge.escalation-trusted-push false, a push by one of our own actors off the human list (the lanes App, a listed bot) moves the head, and the run logs each pusher", async () => {
+  for (const [pushes, logins] of [
+    [[pushedBy(APP_ACTOR)], BOT.login],
+    [[pushedBy({ login: BOT.login, id: 1, type: "Bot" })], BOT.login],
+    [[pushedBy({ login: "claude[bot]", id: 209825114, type: "Bot" })], "claude[bot]"],
+  ]) {
+    const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ pushes }) });
+    const { logs } = await run(w, { ...TRUST_ENV, ...switchesOff() });
+    assert.equal(w.writes().length, 2, JSON.stringify(pushes));
+    assert.equal(w.writes()[1].method, "DELETE");
+    assert.ok(logs.includes(`clear-escalations: #7 ${logins} is one of our actors but not a listed human, and merge.escalation-trusted-push is off, so that push counts`), logs.join("\n"));
+  }
+});
+
+test("with merge.escalation-trusted-push false, a push by an account that is not one of our actors still keeps the label", async () => {
+  for (const pushes of [[pushedBy(STRANGER)], [pushedBy(STRANGER, "e".repeat(40), "2026-10-18T10:30:00Z"), pushedBy(APP_ACTOR)]]) {
+    const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ pushes }) });
+    await run(w, { ...TRUST_ENV, ...switchesOff() });
+    assert.deepEqual(w.writes(), [], JSON.stringify(pushes));
+  }
+});
+
+test("with merge.escalation-trusted-push false and a trusted-actor list that does not read, even the lanes App's push keeps the label", async () => {
+  const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ pushes: [pushedBy(APP_ACTOR)] }) });
+  await run(w, { ...TRUST_ENV, TRUSTED_ACTORS_PATH: join(TRUSTED_DIR, "absent.json"), ...switchesOff() });
+  assert.deepEqual(w.writes(), []);
+});
+
 test("workflow-staged stays when the head does not contain main as it was at the escalation", async () => {
   const w = world({ timeline: stagedTimeline(), mainFiles: WORKFLOW_MAIN, reader: readerFor({ contains: false }) });
   await run(w, TRUST_ENV);
@@ -1391,9 +1409,6 @@ test("workflow-staged stays when the activity page does not reach back to the la
   assert.deepEqual(w.writes(), []);
 });
 
-// The activity API ignores `page`: each next page is the Link rel="next"
-// cursor (merge-holds.mjs branchActivity). `rows` split into pages of 100;
-// `link` decides whether page n names page n + 1.
 const pagedReader = (rows, link = (n, pages) => n + 1 < pages.length) => {
   const pages = Array.from({ length: Math.max(1, Math.ceil(rows.length / 100)) }, (_, n) => rows.slice(n * 100, n * 100 + 100));
   return async (method, path) => {
@@ -1405,7 +1420,6 @@ const pagedReader = (rows, link = (n, pages) => n + 1 < pages.length) => {
     return Object.defineProperty(page, Symbol.for("github.link"), { value: link(n, pages) ? `<https://api.github.com/repositories/1/activity?after=c${n + 1}>; rel="next"` : null });
   };
 };
-// `count` trusted pushes since the label, the newest landing the head, then the branch's creation.
 const longHistory = (count) => activityOf(Array.from({ length: count }, (_, i) => pushedBy(PERSON, i === count - 1 ? HEAD : "e".repeat(40), new Date(Date.parse("2026-10-18T11:00:00Z") + i * 1000).toISOString())));
 
 test("workflow-staged comes off when the trusted move reads past the first activity page, or ends on an empty one", async () => {
@@ -1430,8 +1444,6 @@ test("workflow-staged stays at the activity cursor's end: a full page with no ne
   }
 });
 
-// Page 1 alone would clear the hold (the empty-page case above), so only a
-// read that stops at the failed page 2 keeps it.
 test("workflow-staged stays when a later activity page fails to read or is not a list", async () => {
   const pages = pagedReader(longHistory(99), (n) => n === 0);
   for (const [label, page2] of [
@@ -1477,11 +1489,11 @@ const CI_FIX = ["ci-fix-round-cap", "ci-fix-empty", "ci-fix-invalid", "ci-fix-no
 
 test("a ci-fix stop comes off once a trusted push moved the head and no check but ci-status fails there", async () => {
   for (const reason of CI_FIX) {
-    const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated(reason)], reader: readerFor() });
+    const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated(reason)], headChecks: GREEN, reader: readerFor() });
     await run(w, TRUST_ENV);
     assert.equal(w.writes().length, 2, reason);
     assert.match(w.writes()[0].body.body, new RegExp(`reason=${reason} head=${HEAD}`));
-    assert.match(w.writes()[0].body.body, /no check other than ci-status fails/);
+    assert.match(w.writes()[0].body.body, /no check other than CI Status fails/);
   }
 });
 
@@ -1497,19 +1509,89 @@ test("a ci-fix stop stays while a check fails, runs, or none has passed at the h
     [...GREEN, run_("test-go", null, 4)],
     [],
   ]) {
-    const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")], reader: readerFor({ checkRuns }) });
+    const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")], headChecks: checkRuns, reader: readerFor({ checkRuns }) });
     await run(w, TRUST_ENV);
     assert.deepEqual(w.writes(), [], JSON.stringify(checkRuns));
   }
-  const unmoved = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")], reader: readerFor({ pushes: [pushedBy(STRANGER)] }) });
+  const unmoved = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")], headChecks: GREEN, reader: readerFor({ pushes: [pushedBy(STRANGER)] }) });
   await run(unmoved, TRUST_ENV);
   assert.deepEqual(unmoved.writes(), []);
 });
 
 test("a ci-fix stop passes with a neutral check at the head", async () => {
-  const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")], reader: readerFor({ checkRuns: [...GREEN, run_("pr-unblock / publish-feedback", "neutral", 4)] }) });
+  const neutral = [...GREEN, run_("pr-unblock / publish-feedback", "neutral", 4)];
+  const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")], headChecks: neutral, reader: readerFor({ checkRuns: neutral }) });
   await run(w, TRUST_ENV);
   assert.equal(w.writes().at(-1)?.method, "DELETE");
+});
+
+const CHECK_RUNS_AT_HEAD = `/repos/${REPO}/commits/${HEAD}/check-runs?`;
+const REQUIRED_RUNS_AT_HEAD = `/repos/${REPO}/actions/workflows/pr-require-checks.yml/runs?head_sha=${HEAD}&`;
+
+test("a ci-fix stop reads the head's check runs once a run, whichever check judges it, and its verdict holds", async () => {
+  const unreadReader = (calls) => {
+    const inner = readerFor({ calls });
+    return async (method, path) => {
+      if (path.startsWith(CHECK_RUNS_AT_HEAD)) {
+        calls.push(path);
+        throw new Error("HTTP 502");
+      }
+      return inner(method, path);
+    };
+  };
+  for (const [label, headChecks, cleared, readerOf = (calls) => readerFor({ calls, checkRuns: headChecks })] of [
+    ["failing", RED, true],
+    ["cancelled", [check("test-node", "cancelled")], true],
+    ["passing", GREEN, true],
+    ["unread", new Error("HTTP 502"), false, unreadReader],
+  ]) {
+    const readerCalls = [];
+    const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")], headChecks, reader: readerOf(readerCalls) });
+    const { code } = await run(w, TRUST_ENV);
+    assert.equal(code, 0, label);
+    assert.equal(w.writes().at(-1)?.method === "DELETE", cleared, `${label}: cleared`);
+    const paths = [...w.calls.map((call) => call.path), ...readerCalls];
+    const checkRunReads = paths.filter((path) => path.startsWith(CHECK_RUNS_AT_HEAD)).length;
+    const requiredReads = label === "unread" ? 0 : 1;
+    assert.equal(paths.filter((path) => path.startsWith(REQUIRED_RUNS_AT_HEAD)).length, requiredReads, `${label}: pr-require-checks runs read ${requiredReads} time(s)`);
+    if (label === "unread") {
+      assert.ok(checkRunReads <= 2, `${label}: a failed check-runs read is tried again once, no more: ${checkRunReads}`);
+    } else {
+      assert.equal(checkRunReads, 1, `${label}: check runs read once`);
+    }
+  }
+});
+
+test("a check-runs read that failed once is tried again for the next check of the same head", async () => {
+  const w = world({ timeline: [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated")], headChecks: GREEN, reader: readerFor() });
+  const checks = w.checks;
+  let failed = 0;
+  w.checks = async (method, path) => {
+    if (path.startsWith(CHECK_RUNS_AT_HEAD) && failed === 0) {
+      failed += 1;
+      throw new Error("HTTP 502");
+    }
+    return checks(method, path);
+  };
+  const { code } = await run(w, TRUST_ENV);
+  assert.equal(code, 0);
+  assert.equal(failed, 1, "the first check-runs read failed");
+  assert.equal(w.writes().at(-1)?.method, "DELETE", "the retried read finds the head green and the label comes off");
+});
+
+test("a needs-human ci-fix stop and a needs-session stop judged at one head share one check-runs read a run", async () => {
+  const keyStatuses = [status("failure", ACTIONS_BOT, "2026-10-18T10:00:01Z", laneContext("ci-fix-escalated"))];
+  const timeline = [labeled(BOT, "2026-10-18T10:00:00Z"), escalated("ci-fix-escalated"), sessionLabeled(BOT, "2026-10-18T10:00:01Z"), stopped("ci-fix-escalated", KEY)];
+  const readerCalls = [];
+  const w = world({ timeline, sessionNumbers: [8], keyStatuses, headChecks: GREEN, reader: readerFor({ calls: readerCalls }) });
+  const { code, logs } = await run(w, TRUST_ENV);
+  assert.equal(code, 0);
+  assert.deepEqual(
+    w.writes().filter((call) => call.method === "DELETE").map((call) => call.path),
+    [`/repos/${REPO}/issues/7/labels/needs-human`, `/repos/${REPO}/issues/8/labels/needs-session`],
+    logs.join("\n"),
+  );
+  assert.equal([...w.calls.map((call) => call.path), ...readerCalls].filter((path) => path.startsWith(CHECK_RUNS_AT_HEAD)).length, 1);
 });
 
 test("a protected-path or own-patch stop stays, even once the PR is mergeable after a trusted move with everything green", async () => {
@@ -1621,9 +1703,24 @@ test("a workflow-staged keep line names main's SHA and the first workflow file i
     const { logs } = await run(w);
     assert.ok(logs.includes(`clear-escalations: #7 kept: workflow-staged still holds at ${HEAD}: main ${MAIN} changes ${named}`), logs.join("\n"));
   }
-  const cut = world({ timeline: inlineTimeline(), mainFiles: Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}` })) });
+  const many = Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}` }));
+  const cut = world({ timeline: inlineTimeline(), mainFiles: many });
   const { logs } = await run(cut);
   assert.ok(logs.includes(`clear-escalations: #7 kept: workflow-staged still holds at ${HEAD}: main ${MAIN}'s file listing against it may be cut short`), logs.join("\n"));
+});
+
+test("past the compare API's 300-file list, workflow-staged reads .github/workflows' tree at main's merge base and tip", async () => {
+  const many = Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}` }));
+  const BASE = "3".repeat(40);
+  const listing = JSON.parse(readFileSync(new URL("./fixtures/contents-listing.json", import.meta.url), "utf8")).dotGithub;
+  const tree = (changes) => listing.map((entry) => (entry.name in changes ? { ...entry, sha: changes[entry.name] } : entry));
+  const same = world({ timeline: inlineTimeline(), mainFiles: many, mergeBase: BASE, dotGithub: { [BASE]: listing, [MAIN]: tree({ scripts: "9".repeat(40) }) } });
+  await run(same);
+  assert.equal(same.writes().at(-1)?.method, "DELETE", "an unchanged workflows tree takes the label off");
+  const moved = world({ timeline: inlineTimeline(), mainFiles: many, mergeBase: BASE, dotGithub: { [BASE]: listing, [MAIN]: tree({ workflows: "8".repeat(40) }) } });
+  const kept = await run(moved);
+  assert.ok(kept.logs.includes(`clear-escalations: #7 kept: workflow-staged still holds at ${HEAD}: main ${MAIN} changes .github/workflows`), kept.logs.join("\n"));
+  assert.ok(!moved.writes().some((write) => write.method === "DELETE"), "a changed workflows tree keeps the label");
 });
 
 test("a person's reply or review on the second page of either listing keeps it", async () => {
@@ -1674,8 +1771,6 @@ test("a thread opened, or a person's reply, while the gate's reader runs keeps e
 });
 
 test("a person's reply inside an existing thread after feedback-not-landed's own thread read keeps the label", async () => {
-  // The reply lands while the check reads the trusted move with the job
-  // token, after its thread read saw none.
   const reviewComments = [BOT_THREAD];
   const trusted = readerFor();
   const reader = async (method, path) => {
@@ -1702,10 +1797,6 @@ test("a person's comment written before the label and edited after it, or in the
   }
 });
 
-// The session-builder queue label (#11087): report-escalation.sh puts
-// needs-session on before its lane-stopped comment for a fail-routed reason
-// whose escalation-routes.json entry names it, and its `clear` mode posts
-// success over the stop's failing status when a same-head retry lands.
 const sessionLabeled = (actor, at = "2026-10-18T10:00:00Z") => ({ event: "labeled", actor, label: { name: "needs-session" }, created_at: at });
 const stopBody = (reason, head = HEAD, activity = escalationActivity(reason)) =>
   `<!-- pr-unblock:lane-stopped activity=${activity} -->\nThe pr-unblock lane stopped \`${activity}\` on this pull request: why. The lane labels it \`needs-session\` for a session builder, who makes the change this lane cannot, and the run ends in a failing \`pr-unblock/${activity}\` status on the head the lane gated.\n\n- Reason: \`${reason}\`\n- Head: \`${head}\`\n- Run: https://github.com/${REPO}/actions/runs/1\n`;
@@ -1765,11 +1856,6 @@ test("a needs-session a person added, or one with no lane stop since it went on,
   }
 });
 
-// The new-head lift (#11200): a stop's status sits on the stop's head, so a
-// push leaves nothing that marks the new head mended. The label comes off
-// when the head is none of the stops' heads, the new head carries no failing
-// status for their activities, and its checks pass; ci-status, which the
-// label keeps red, is not counted.
 const NEW_HEAD_GREEN = [check("test-node", "success"), check("ci-status", "failure", { id: 2 })];
 const laneContext = (reason) => `pr-unblock/${escalationActivity(reason)}`;
 
@@ -1781,16 +1867,24 @@ test("a needs-session stop on an older head comes off once the new head carries 
     const { code, logs } = await run(w);
     assert.equal(code, 0);
     assert.deepEqual(w.writes(), [{ method: "DELETE", path: `/repos/${REPO}/issues/8/labels/needs-session`, body: undefined }], reason);
-    const cleared = new RegExp(`#8 needs-session cleared: ${reason} stopped at ${KEY}, and no ${laneContext(reason)} status fails at the new head ${HEAD}; no check other than ci-status fails`);
+    const cleared = new RegExp(`#8 needs-session cleared: ${reason} stopped at ${KEY}, and no ${laneContext(reason)} status fails at the new head ${HEAD}; no check other than CI Status fails`);
     assert.ok(logs.some((line) => cleared.test(line)), logs.join("\n"));
   }
+});
+
+test("a red CI Status and its ci-status alias are not counted either", async () => {
+  const headChecks = [check("test-node", "success"), check("CI Status", "failure", { id: 2 }), check("ci-status", "failure", { id: 3 })];
+  const keyStatuses = [status("failure", ACTIONS_BOT, "2026-10-18T10:00:01Z", laneContext("ci-fix-escalated"))];
+  const w = sessionWorld({ timeline: [sessionLabeled(BOT), stopped("ci-fix-escalated", KEY)], keyStatuses, headChecks });
+  assert.equal((await run(w)).code, 0);
+  assert.deepEqual(w.writes(), [{ method: "DELETE", path: `/repos/${REPO}/issues/8/labels/needs-session`, body: undefined }]);
 });
 
 test("a new head keeps needs-session while the stop's status fails there or its checks do not pass", async () => {
   for (const [options, kept] of [
     [{ statuses: [status("failure")], headChecks: NEW_HEAD_GREEN }, /pr-unblock\/fix-ci reads failure at the new head/],
     [{ statuses: [status("pending"), status("success")], headChecks: NEW_HEAD_GREEN }, /pr-unblock\/fix-ci reads pending at the new head/],
-    [{ headChecks: RED }, /stays at the new head: a check other than ci-status fails/],
+    [{ headChecks: RED }, /stays at the new head: a check other than CI Status fails/],
     [{ headChecks: [check("ci-status", "failure")] }, /stays at the new head/],
     [{ headChecks: [{ ...check("test-node", "success"), status: "in_progress", conclusion: null }] }, /stays at the new head/],
     [{ headChecks: new Error("HTTP 403") }, /stays at the new head/],
@@ -1822,4 +1916,117 @@ test("a needs-session stop whose head statuses do not read keeps the label witho
   assert.equal(code, 0);
   assert.deepEqual(w.writes(), []);
   assert.ok(logs.some((line) => /::warning title=clear-escalations::#8: HTTP 403/.test(line)), logs.join("\n"));
+});
+
+const NOTE_ROOT = { databaseId: 41898282 };
+const gqlComment = (createdAt, __typename, login) => ({ createdAt, author: { __typename, login } });
+const noteThread = ({ resolved = true, commit = HEAD } = {}) => ({
+  isResolved: resolved,
+  root: { nodes: [{ author: NOTE_ROOT, body: "<!-- pr-verify:fail-note -->\nThe verifier's note.", createdAt: "2026-11-18T01:20:00Z", originalCommit: { oid: commit } }] },
+  comments: {
+    totalCount: 3,
+    nodes: [gqlComment("2026-11-18T01:20:00Z", "Bot", "github-actions"), gqlComment("2026-11-18T01:47:48Z", "User", "kyle-sexton"), gqlComment("2026-11-18T01:58:58Z", "Bot", "melodic-automation-lanes")],
+  },
+});
+const findingThread = ({ resolved = false, laneAt } = {}) => ({
+  isResolved: resolved,
+  root: { nodes: [{ author: { databaseId: 41898283 }, body: "A finding.", createdAt: "2026-11-18T01:10:00Z", originalCommit: { oid: HEAD } }] },
+  comments: { totalCount: 1, nodes: [gqlComment("2026-11-18T01:10:00Z", "Bot", "claude"), ...(laneAt ? [gqlComment(laneAt, "Bot", "melodic-automation-lanes")] : [])] },
+});
+const bodyEdit = (editor, editedAt = "2026-11-18T01:40:00Z") => ({ editedAt, editor });
+const KYLE_EDIT = bodyEdit({ __typename: "User", login: "kyle-sexton", databaseId: PERSON_ID });
+const PASSED = { head: HEAD, refusal: null, ineligible: null, reviews: null, atHead: ["fail", "pass-notes"], supersededAtHead: true };
+let outputs = 0;
+const outputFile = () => join(TRUSTED_DIR, `output-${(outputs += 1)}`);
+const settled = (reason = "feedback-disputed", options = {}) =>
+  sessionWorld({
+    timeline: [sessionLabeled(BOT, "2026-11-18T01:59:00Z"), commented(BOT, stopBody(reason), "2026-11-18T01:59:02Z")],
+    statuses: [status("failure", ACTIONS_BOT, "2026-11-18T01:59:01Z", "pr-unblock/address-feedback")],
+    sessionThreads: [noteThread()],
+    edits: [KYLE_EDIT],
+    evidence: () => PASSED,
+    ...options,
+  });
+
+test("a feedback stop pr-verify settled gets its status cleared first, and its label comes off once that success lands", async () => {
+  for (const reason of ["feedback-disputed", "feedback-untaken-threads", "feedback-uncertain"]) {
+    assert.equal(ROUTES[reason].label, "needs-session");
+    const failing = status("failure", ACTIONS_BOT, "2026-11-18T01:59:01Z", "pr-unblock/address-feedback");
+    const w = settled(reason);
+    const output = outputFile();
+    const { code, logs } = await run(w, { TRUSTED_ACTORS_PATH: TRUSTED, GITHUB_OUTPUT: output });
+    assert.equal(code, 0);
+    assert.equal(readFileSync(output, "utf8"), `${MENDED_OUTPUT}=${HEAD}\n`, "the head goes to report-escalation.sh clear");
+    assert.deepEqual(w.writes(), [], `${reason}: the label waits for the status clear\n${logs.join("\n")}`);
+    assert.ok(logs.some((line) => /#8 needs-session kept until its status clears: pr-verify passed .* after a trusted body edit superseded its FAIL/.test(line)), logs.join("\n"));
+    assert.deepEqual(
+      w.reads.map(({ pull }) => [pull.number, pull.headRefOid]),
+      [[8, HEAD]],
+      "one reader run, at the stop's head",
+    );
+    const success = status("success", ACTIONS_BOT, "2026-11-18T02:30:00Z", "pr-unblock/address-feedback");
+    assert.match(unblockHold(unblockStops([failing])), /pr-unblock\/address-feedback is failure/);
+    assert.equal(unblockHold(unblockStops([success, failing])), null, "enable-auto-merge no longer holds the head");
+    const next = settled(reason, { statuses: [success, failing] });
+    const nextOutput = outputFile();
+    await run(next, { TRUSTED_ACTORS_PATH: TRUSTED, GITHUB_OUTPUT: nextOutput });
+    assert.deepEqual(next.writes(), [{ method: "DELETE", path: `/repos/${REPO}/issues/8/labels/needs-session`, body: undefined }], `${reason}: the next run lifts the label`);
+    assert.equal(existsSync(nextOutput), false, "a cleared status is not cleared again");
+    assert.equal(next.reads.length, 0, "the same-head lift spends no reader run");
+  }
+});
+
+test("a status clear that failed is requested again on the next run, and never once a condition fails", async () => {
+  const failing = status("failure", ACTIONS_BOT, "2026-11-18T01:59:01Z", "pr-unblock/address-feedback");
+  for (let tick = 0; tick < 2; tick += 1) {
+    const w = settled("feedback-disputed", { statuses: [failing] });
+    const output = outputFile();
+    await run(w, { TRUSTED_ACTORS_PATH: TRUSTED, GITHUB_OUTPUT: output });
+    assert.equal(readFileSync(output, "utf8"), `${MENDED_OUTPUT}=${HEAD}\n`, `tick ${tick}: the head is handed to the clear again`);
+    assert.deepEqual(w.writes(), [], `tick ${tick}: the label stays`);
+  }
+  const lapsed = settled("feedback-disputed", { statuses: [failing], sessionThreads: [noteThread(), findingThread()] });
+  const output = outputFile();
+  await run(lapsed, { TRUSTED_ACTORS_PATH: TRUSTED, GITHUB_OUTPUT: output });
+  assert.equal(existsSync(output), false, "a new open thread stops the retry");
+  assert.deepEqual(lapsed.writes(), []);
+});
+
+test("a settled-looking feedback stop keeps needs-session when any one condition fails", async () => {
+  const BOT_EDIT = bodyEdit({ __typename: "Bot", login: "melodic-automation-lanes", databaseId: APP_ID });
+  for (const [name, options, env, kept] of [
+    ["an untrusted person edited the body", { edits: [KYLE_EDIT, bodyEdit({ __typename: "User", login: "someone", databaseId: 999 }, "2026-11-18T01:41:00Z")] }, {}, /no trusted person edited the body/],
+    ["only an untrusted person edited it", { edits: [bodyEdit({ __typename: "User", login: "someone", databaseId: 999 })] }, {}, /no trusted person edited the body/],
+    ["a bot edited the body", { edits: [BOT_EDIT] }, {}, /no trusted person edited the body/],
+    ["the only edit predates the FAIL", { edits: [bodyEdit(KYLE_EDIT.editor, "2026-11-18T01:00:00Z")] }, {}, /no trusted person edited the body/],
+    ["the pass is older than the FAIL", { evidence: () => ({ ...PASSED, refusal: "verify:fail", atHead: ["fail", "pass"], supersededAtHead: false }) }, {}, /no counted pass at .* supersedes its FAIL/],
+    ["a pass at the head did not supersede the FAIL there", { evidence: () => ({ ...PASSED, supersededAtHead: false }) }, {}, /no counted pass at .* supersedes its FAIL/],
+    ["the reader read another head", { evidence: () => ({ ...PASSED, head: KEY }) }, {}, /no counted pass/],
+    ["a non-verifier thread is open", { sessionThreads: [noteThread(), findingThread()] }, {}, /1 review thread\(s\) are unresolved/],
+    ["a fail-note thread is open", { sessionThreads: [noteThread({ resolved: false })] }, {}, /1 review thread\(s\) are unresolved/],
+    ["the lane answered a non-verifier thread before the stop", { sessionThreads: [noteThread(), findingThread({ resolved: true, laneAt: "2026-11-18T01:58:50Z" })] }, {}, /not a pr-verify fail note/],
+    ["no fail-note thread", { sessionThreads: [findingThread({ resolved: true })] }, {}, /no pr-verify fail-note thread/],
+    ["the trusted list does not read", {}, { TRUSTED_ACTORS_PATH: "/nonexistent/trusted-actors.json" }, /trusted-actor list did not read/],
+  ]) {
+    const w = settled("feedback-disputed", options);
+    const output = outputFile();
+    const { code, logs } = await run(w, { TRUSTED_ACTORS_PATH: TRUSTED, GITHUB_OUTPUT: output, ...env });
+    assert.equal(code, 0, name);
+    assert.deepEqual(w.writes(), [], name);
+    assert.equal(existsSync(output), false, `${name}: no head goes to the status clear`);
+    assert.ok(logs.some((line) => /#8 needs-session kept: feedback-disputed still fails/.test(line) && kept.test(line)), `${name}\n${logs.join("\n")}`);
+  }
+});
+
+test("only the three feedback stops are mended this way, and only at their own head", async () => {
+  const other = settled("ci-fix-escalated");
+  const output = outputFile();
+  const { logs } = await run(other, { TRUSTED_ACTORS_PATH: TRUSTED, GITHUB_OUTPUT: output });
+  assert.deepEqual(other.writes(), []);
+  assert.equal(existsSync(output), false, "no head goes to the status clear");
+  assert.equal(other.reads.length, 0, "no reader run for a stop pr-verify does not settle");
+  assert.ok(logs.some((line) => /#8 needs-session kept: ci-fix-escalated still fails .*not a stop pr-verify settles/.test(line)), logs.join("\n"));
+  const security = settled("feedback-disputed-security");
+  await run(security, { TRUSTED_ACTORS_PATH: TRUSTED });
+  assert.deepEqual(security.writes(), [], "a security stop routes to needs-human, never to this mend");
 });

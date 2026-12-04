@@ -4,12 +4,12 @@ The audit's default deliverable: what the report must contain, in what order, an
 rules that keep it honest. The report is read-only and is the durable asset. The fix path, when
 it exists, is a separate explicitly-invoked override.
 
-## Framing: smart zone, not dollars
+## Framing: light zone, not dollars
 
 The report leads with **reclaimed reasoning space**: the share of the context window the fixed
 payload occupies and what measured trims would return to the model's working room. Cost per
-million tokens is never the lead and never a required line. When the `context-guard` plugin is
-installed, its zone vocabulary (smart/acceptable/dumb bands) may frame the headline; absent it,
+million tokens is never the lead and never a required line. When the `context-usage` plugin is
+enabled, its zone vocabulary (light/moderate/heavy bands) may frame the headline; absent it,
 report the payload as a percentage of the measured window (`totalTokens` / `maxTokens` in sdk
 mode; the displayed fraction in cli-parse mode).
 
@@ -21,7 +21,7 @@ mode; the displayed fraction in cli-parse mode).
    settings, not the operator's machine. When the state key is `nonrepo` (the working directory
    is not a git checkout), project settings, `.mcp.json`, and `CLAUDE.md` discovery are outside
    the measured tree, so the reported total is a floor for a session opened inside a project.
-2. **Headline.** Fixed payload as tokens and as a share of the window; one sentence of smart-zone
+2. **Headline.** Fixed payload as tokens and as a share of the window; one sentence of light-zone
    framing. The deferred pool is stated beside it as *recurring request weight outside the
    window*. That dual-ledger sentence appears exactly once.
 3. **Category totals.** The measured category table from the baseline snapshot, as measured.
@@ -34,8 +34,7 @@ mode; the displayed fraction in cli-parse mode).
    not measurable rather than as not additive. Unmeasured tools (candidates this run
    that were not priced) are listed as unmeasured, not omitted. Silence reads as "measured
    zero". Some tools exist only in an interactive session; [`interactive-only-tools.json`](interactive-only-tools.json)
-   names them, plus the interactive-only MCP server class (relayed as of 2026-10-11; recheck when
-   that file moves or its `tools` list or `notes` change). These are listed as
+   names them, plus the interactive-only MCP server class. These are listed as
    **known-uncovered**, a distinct category from unmeasured-but-candidate, because they were
    never candidates in this headless sweep. The names come from the attribution record's
    `knownUncovered.tools` (product-level surfaces) plus `knownUncovered.notes` (the
@@ -49,17 +48,19 @@ mode; the displayed fraction in cli-parse mode).
    emitted config, and the official citation. A row with `saving: "runtime-resolved"` does not
    print its stored category as the saving; print the measured resolution, including an explained
    zero when the listing cap is saturated; what the cap counts is read at
-   [skills § Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)
-   (as of 2026-11-03; recheck when that section changes the listing budget's unit). A row with `measurementScope: "unmeasurable-in-this-session-kind"` is its own group,
+   [skills § Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short).
+   A row with `measurementScope: "unmeasurable-in-this-session-kind"` is its own group,
    "unmeasurable in this session kind", and is not reported as a measured zero. Grouped by
    category, `removes-weight` first. Postures bind: `never-recommend` rows appear under a
    "priced, not recommended" heading; `report-only` vendor weight closes the group as the honest
    floor.
 6. **Routes.** The catalogue's route-outs (`/skill-doctor` and `/doctor`, both of which the
    operator runs; what each covers is read at their rows in
-   [commands § All commands](https://code.claude.com/docs/en/commands#all-commands), as of
-   2026-11-03; recheck when either row is renamed, removed, or changes what it covers; memory
-   files, hooks, live occupancy to their owners), each in one line.
+   [commands § All commands](https://code.claude.com/docs/en/commands#all-commands); memory
+   files, hooks, live occupancy to their owners), each in one line. The two user-only commands
+   follow the SKILL.md `native_suggestions` rule: left out with nothing in their place when it
+   resolves `off` (`--unattended` included), and a withheld line each when it is `on` under
+   `--unattended`.
 7. **Degradations and caveats.** Every `caveats[]` entry from the records used, plus anything the
    engine could not measure and why. The attribution record already merges the baseline with
    each deny run and the combined additivity run, so a deny-run disclosure is in that list and

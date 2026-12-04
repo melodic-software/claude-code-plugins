@@ -17,34 +17,33 @@ an interaction just by dragging it, which shortens the feedback loop and speeds 
   400ms is too slow. Bracket the plausible answer on both sides.
 - **Easing as a curve, not a text field.** A bezier or spring editor if the tooling has one,
   otherwise a select of the project's named easing curves (the motion tokens
-  `/user-interface:write-animation` builds from).
+  `/user-interface:write-animation` builds from), or user-interface's `animation.easing.*` curves
+  when the project names none.
 - **A speed multiplier on anything that moves**: 1x, 0.5x, 0.25x. Most motion problems are
   invisible at full speed and obvious at a quarter of it. Implement it as a multiplier on the
   duration so the curve is the same shape, just stretched.
 - **Nothing else.** A panel with twenty controls is a second interface to learn. If a value isn't
   in question, leave it in the code.
 
-[DialKit](https://github.com/joshpuckett/dialkit) is the default panel in a React project; its
-README lists the controls it ships. Plain `<input type="range">` is fine everywhere else. Don't build a custom panel.
+Resolve the panel library from the repository through the plugin's copy of the ecosystem
+resolution steps, [reference/ecosystem-resolution.md](../reference/ecosystem-resolution.md). When
+none resolves, use plain `<input type="range">` controls. Don't build a custom panel.
+
+On an explore-directions mockup whose level sets `controls: everything` (the level's definition,
+resolved as [levels.md](../skills/explore-directions/reference/levels.md) says from
+[levels.default.yaml](../reference/levels.default.yaml) and the repository's settings), controls
+for everything that can vary are the default: the panel covers every value that can vary, not only
+the brief's numbers, and "Nothing else" above holds at every other level and in every other skill.
+That panel is the bundled controls runtime drawing one manifest, not a custom panel:
+[controls.md](../skills/explore-directions/reference/controls.md).
 
 ## Two implementation rules
 
-**1. In a DOM or CSS prototype, controls write to CSS variables, not React state.**
-
-```jsx
-<div
-  ref={root}
-  style={{ "--duration": `${duration * speed}ms`, "--ease": ease, "--blur": `${blur}px` }}
->
-```
+**1. In a DOM or CSS prototype, controls write to CSS variables on the prototype root, not to
+component state.**
 
 A slider that re-renders the whole tree on every input stutters, and the user reads that stutter
 as the animation feeling bad, then spends ten minutes fixing an animation that was fine all along.
-Outside React, set them imperatively on the prototype root:
-
-```js
-root.style.setProperty('--duration', `${value}ms`);
-```
 
 A canvas generator has no CSS to bind: each control change re-renders the canvas from the current
 values.
@@ -67,6 +66,7 @@ Top-right, fixed, clear of the switcher's bottom-center bar when the prototype h
 same posture as the switcher: harness chrome, not part of the design being judged; neutral,
 unbranded, no project tokens. If a variant occupies the top-right (a toast stack, a menu), move the
 panel to top-left rather than shrinking it.
+When the mockup carries the controls manifest and is served through the notes host, its control panel is the dock's Controls tab.
 
 ## Replay
 

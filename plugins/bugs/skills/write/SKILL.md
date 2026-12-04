@@ -1,5 +1,5 @@
 ---
-description: "Structured five-field bug report (title, steps to reproduce, expected vs actual, justified severity, suggested fix location) from an informal description, read-only. Use when the user names a defect they observed ('there is a bug in X', 'expected X got Y', 'I am seeing ERROR in FILE'), or asks for one written up ('report a bug', 'file a bug', 'write this up as a bug'). Skip when the defect needs investigation first, a fix is already in progress, or the request is a missing capability rather than a defect."
+description: "Read-only structured five-field bug report (title, reproduce steps, expected vs actual, severity, fix location) for an observed defect or error (--file writes/offers filing). Use when writing up a defect: 'report a bug', 'file a bug', 'expected X got Y'. Not for root-cause debugging: /debugging:debug; not for missing features or active fixes."
 argument-hint: "[--unattended] [--file] [--quick|--full] [--no-survey] <bug description>"
 user-invocable: true
 disable-model-invocation: false
@@ -9,32 +9,14 @@ metadata:
   summary: Turn an informal bug description into a structured 5-field report, read-only
 ---
 
-## Repository context. Gather first
-
-Run each as its own Bash call, never combined:
-
-- Current branch, `git branch --show-current`
-- Working tree (empty = clean), `git status --porcelain | head -5`
-
-Keep the pipe in the command: a read-time cap ("read only the first 5 entries") bounds nothing,
-because the result is already formed. Pointer: how
-much of a command's output reaches the result, and in what form, is read at
-[tools reference: output limits](https://code.claude.com/docs/en/tools-reference#output-limits).
-As of: 2026-10-11. Recheck trigger: that section changes the inline ceiling or what arrives past it.
-
-A failure (not a repository, git unavailable) is an unknown value; carry on. These stay body Bash
-calls rather than pre-compute lines because a worktree-isolated session refuses a compound command
-that contains git. The dated record for how the pre-compute block is composed is
-owned by `/source-control:worktree` (its gather-block record, "The pre-compute block runs as one
-shell invocation"); how injected commands run is read at
-[skills: how injected commands run](https://code.claude.com/docs/en/skills#how-injected-commands-run).
-As of: 2026-10-11. Recheck triggers: the gather-block section moves, is renamed, or changes how the
-block is composed; the skills section changes how a block's commands are run.
+# Write
 
 ## Pre-computed context
 
 Consumer gotchas:
-!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/concat-gotchas.sh" || echo "(consumer gotchas unavailable)"`
+!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/concat-gotchas.sh" --user-file '${user_config.gotchas_file}' || echo "(consumer gotchas unavailable)"`
+
+Personal gotchas file (`gotchas_file`): `${user_config.gotchas_file}`
 
 ## Variables
 
@@ -110,18 +92,17 @@ when 2-4 named options exist (e.g. "which `flush()`? There are 3 in the repo: โ€
 | Fix location | (do not ask. Derive from the survey; if unknown, use the placeholder) |
 | Title | (do not ask. Derive from symptom + symbol) |
 
-The most important part is documenting the issue clearly so that the agent knows what to fix and
-how. Using screenshots with arrows pointing out the issue is a great way to do this. When the
-defect is visual and none came with the description, ask the reporter for one. A pasted
-screenshot or image path backs Expected vs actual like the reporter's own words; name it under
-Notes so it is attached when filed. A video file cannot be read: ask for a screenshot or a few
-still frames. A repo that wants a screenshot on every rendered-output report says so in its consumer
+When the defect is visual and no screenshot came with the description, ask the reporter for one.
+A pasted screenshot or image path backs Expected vs actual like the reporter's own words; name it
+under Notes so it is attached when filed. Ask for a screenshot or a few still frames, not a video
+(which file types Read handles:
+[tools reference: Read tool behavior](https://code.claude.com/docs/en/tools-reference#read-tool-behavior)). A repo that wants a screenshot on every rendered-output report says so in its consumer
 gotchas.
 
 If it's motion, use a frame-state capture. Find the frame where something needs fixing, copy the
 state, and include it in the issue. Stills miss the timing, so ask the reporter for that state: a
-frame-state export (`/app-control:drive capture --kind animation` records one,
-`/user-interface:audit` reads one), or else the values drive's `animation` kind records, taken at
+frame-state export (`/app-control:drive capture --kind animation` (if enabled) records one,
+`/user-interface:audit` (if enabled) reads one), or else the values drive's `animation` kind records, taken at
 the frame where it looks wrong (each animating property's current value, from and to, and
 progress), with the playback speed it was seen at. The export backs Expected vs actual; name it
 under Notes like a screenshot. When the report goes somewhere public, leave out the page URL, the
@@ -134,7 +115,7 @@ Stop when every field has a backed answer or the placeholder.
 Read [`context/template.md`](context/template.md) first and follow it. Default: Markdown to stdout.
 
 A person reads the report, so each field opens with its finding and carries no filler: invoke
-`/writing:be-concise` via the Skill tool when the `writing` plugin is installed; otherwise apply that
+`/writing:be-concise` (if enabled) via the Skill tool; otherwise apply that
 discipline inline. Keep the five fields, their order, and the template's shape; drop no repro step,
 severity justification, or placeholder to shorten it.
 
@@ -148,8 +129,7 @@ this order, and always tell the user the final path:
    another repository's report on the same symbol. When checking what the data directory is keyed
    by, fetch
    [plugins manifest reference ยง Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)
-   live (as of 2026-11-03; recheck trigger: that section changes what `${CLAUDE_PLUGIN_DATA}` is
-   keyed by).
+   live.
 3. If neither resolves, `${CLAUDE_PROJECT_DIR}/.bug-reports/`, stating clearly where the file landed.
 
 Filename: an ISO basic UTC timestamp with no colons (Windows-safe), then a kebab-case slug of the
@@ -160,11 +140,13 @@ usable title yet, the timestamp alone.
 
 Recommend the next step; do not invoke it yourself:
 
-- **File it as a work item.** When the `work-items` plugin is installed and a tracker binding
-  resolves, hand the report to `/work-items:track add` (report summary via `--context`); it owns
+- **File it as a work item.** When the `work-items` plugin is enabled and a tracker binding
+  resolves, hand the report to `/work-items:track add` (if enabled) (report summary via `--context`); it owns
   dedupe, the body template, the issue type, and the argv-safe write, so do not call the tracker
   directly beside it. Map severity onto the tracker's priority labels if it has them.
-  Without `work-items`, in a GitHub repository with the `gh` CLI: `--body-file` needs the report on
+  Without `work-items`, before filing by any other path, read the house style
+  ([`${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md`](${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md))
+  and apply it. In a GitHub repository with the `gh` CLI: `--body-file` needs the report on
   disk (the `--file` path, or in stdout mode offer to re-run the write step or Write it to a temp
   file). Run `gh issue create --type Bug --body-file <report>` and let `gh` prompt for the title. If
   filing non-interactively, never interpolate the reporter's title into the command string: write it
@@ -172,11 +154,9 @@ Recommend the next step; do not invoke it yourself:
   so backticks or `$( )` in the reporter's text cannot execute. On a repo without native Issue
   Types, drop `--type Bug` and add a `type: bug` label when the repo defines one. When checking
   what `--type` takes, fetch [gh issue create: Options](https://cli.github.com/manual/gh_issue_create#options)
-  live (as of 2026-11-03; recheck trigger: that section renames or drops `--type`). If neither path
+  live. If neither path
   applies and a work-item tracker MCP tool is available, use it.
-- **A fix is next.** Diagnose first when the root cause is unknown (`/debugging:debug` when
-  installed); when the report names the cause, go to the fix (`/implementation:implement` when
-  installed). Without those, route to the project's own investigation or implementation workflow,
+- **A fix is next.** Diagnose first when the root cause is unknown (`/debugging:debug` (if enabled)); when the report names the cause, go to the fix (`/implementation:implement` (if enabled)). Without those, route to the project's own investigation or implementation workflow,
   or scope the fix separately.
 - **The report is the deliverable** (Slack, PR comment, hand-off): done.
 
@@ -199,22 +179,23 @@ severity cannot be calibrated from context, ask one question rather than invent 
 
 "Report a bug" can mean a defect in the person's own code or one in Claude Code itself.
 
-- **`/bug` (built-in command)**: reports a problem with Claude Code itself. It is reserved for the
-  person to run; the model does not invoke it. What it includes and where the report goes are read
+- **`/bug` (built-in command)**: reports a problem with Claude Code itself. What it includes and where the report goes are read
   live from its row. Pointer: the second row of
   [context/native-bug.md](context/native-bug.md#the-built-in-bug-command-verification-record)
-  carries that record. As of: 2026-10-11. Recheck trigger: that row moves or stops carrying its own
-  pointer and trigger.
+  carries that record.
 - **This skill**: a five-field report for a defect in the person's code, grounded in their
   repository, filed nowhere unless they ask.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/bugs.local.md` value (in its fenced YAML block) wins over the team `docs/conventions/bugs.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+
 When the defect is in Claude Code itself (the CLI, a built-in command, a bundled skill), offer it to
-the person: If /bug is available in your session (gate basis: not gated in the extraction, though a
-host may lack it; records in
-[context/native-bug.md](context/native-bug.md#the-built-in-bug-command-verification-record)), you
-can run it instead of or alongside this skill. When the caller passes `--unattended`, the run records the offer in its output instead of asking; without that flag it
-asks. Never run `/bug` on the person's behalf: it packages session history for someone
-outside this repository, and only the person decides what goes and where. Never assume `/bug` is
+the person: If /bug is available in your session (gate basis: the records in
+[context/native-bug.md](context/native-bug.md#the-built-in-bug-command-verification-record)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you
+can run it instead of or alongside this skill. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /bug` in the output, and do not ask; without that flag it
+asks. Never run `/bug` on the person's behalf: it sends material from this session to someone
+outside this repository (what it includes and where it goes: the `/bug` row above), and only the
+person decides what goes and where.
+Never assume `/bug` is
 present in their host.
 
 ## Next
@@ -237,8 +218,10 @@ present in their host.
 - **The survey is grounding, not investigation.** A bug that needs real investigation is scoped
   separately.
 - **Consumer gotchas extend these.** The pre-computed block holds the `## Gotchas` sections of the
-  bugs config layers (user-global, team, personal override) in layer order; apply them to this
-  invocation. A missing layer is absent, not an error. A generalizable line belongs in this
+  bugs config layers (the `gotchas_file` option's file, team, personal override) in layer order;
+  apply them to this invocation. A missing layer is absent, not an error. When the personal
+  gotchas file line names a file but the block shows no `userConfig` block for it, Read that
+  file's `## Gotchas` section and apply it as the first layer. A generalizable line belongs in this
   shipped skill via an issue, not in the consumer file.
 
 ## Cross-references

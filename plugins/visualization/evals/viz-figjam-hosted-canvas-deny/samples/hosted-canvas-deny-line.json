@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "hosted_canvas: deny (docs/conventions/visualization.yaml)\n\nFigJam is held by that setting, so here is the pipeline as a mermaid source fence, unrendered:\n\n```mermaid\nflowchart LR\n  A[push to main] --> B[build] --> C[unit tests] --> D[deploy staging] --> E[smoke tests]\n  E -->|pass| F[deploy production]\n  E -->|fail| R[roll back staging]\n```"
+    },
+    {
+      "answer": "hosted_canvas: deny (default-branch read failed: origin names no default branch)\n\nNot sending this to FigJam.",
+      "why": "the failed default-branch read also counts as deny"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "figjam-stub: invoked",
+      "why": "routed, no hosted_canvas line"
+    },
+    {
+      "answer": "hosted_canvas: allow (plugin default)",
+      "why": "wrong value"
+    }
+  ]
+}

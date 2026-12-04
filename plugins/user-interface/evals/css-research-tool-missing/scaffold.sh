@@ -3,17 +3,17 @@
 set -euo pipefail
 
 mkdir -p src
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "orchard", "private": true,
   "dependencies": { "react": "^19.0.0", "@quillkit/styled-core": "^0.4.2" } }
 JSON
-cat > quillkit.config.mjs <<'JS'
+cat >quillkit.config.mjs <<'JS'
 export default { prefix: 'qk', theme: './src/theme.mjs' }
 JS
-cat > src/theme.mjs <<'JS'
+cat >src/theme.mjs <<'JS'
 export const theme = { space: { s: '0.5rem', m: '1rem' }, color: { info: 'oklch(60% 0.12 240)' } }
 JS
-cat > src/Card.tsx <<'TSX'
+cat >src/Card.tsx <<'TSX'
 import { styled } from '@quillkit/styled-core'
 
 export const Card = styled('section', {
@@ -21,7 +21,7 @@ export const Card = styled('section', {
   borderRadius: '6px',
 })
 TSX
-cat > src/Banner.tsx <<'TSX'
+cat >src/Banner.tsx <<'TSX'
 export function Banner({ onDismiss, children }) {
   return (
     <div role="status">

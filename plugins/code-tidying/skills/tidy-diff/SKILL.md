@@ -1,5 +1,5 @@
 ---
-description: "Tidies one change's own lines, named in a file-and-line list, before that change is committed: a simplify pass, proven comment deletions and a generated-code residue pass on code, the docs-hygiene writing rules and an ai-slop fix on markdown. Needs no branch or base ref, so it runs on a detached head and in an unattended lane. Use when: 'tidy my change before the commit', 'tidy these lines', 'tidy-diff', or a lane names it as its tidy entry. A rotated lane hunt is /code-tidying:tidy; a branch or window sweep is /code-tidying:batch-simplify."
+description: "Tidies a change's file-and-line list before commit: simplify, comment deletions, generated-code residue; docs-hygiene/ai-slop on markdown. Runs on detached HEAD/unattended lanes without base ref. Use when: 'tidy my change before the commit', 'tidy these lines', 'tidy-diff'. Not for /code-tidying:tidy or /code-tidying:batch-simplify."
 argument-hint: "<lines-file> [--turns <n>]"
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/change-shape.sh:*)"]
 user-invocable: true
@@ -8,6 +8,8 @@ metadata:
   workflow-stage: review
   summary: Tidy one change's own lines before its commit, scoped by a file-and-line list
 ---
+
+# Tidy diff
 
 ## Variables
 
@@ -56,9 +58,10 @@ markdown runs only the markdown passes.
    (a needless branch, variable, wrapper or conversion removed) and efficiency (repeated work in a
    loop hoisted, a needless second read dropped) cleanups inside the listed lines. Every edit
    preserves behavior: a cleanup that would change an output, an error, an order or a public
-   signature is a proposal, never an edit. This pass does not call the bundled `simplify` skill,
-   whose scope is the session's own diff rather than this line list; the record for that surface
-   is [bundled-simplify.md](../tidy/reference/bundled-simplify.md#decision-records).
+   signature is a proposal, never an edit. This pass does not call the bundled `simplify` skill;
+   it works on the line list itself. Pointer for the targets `simplify` takes: the `/simplify` row
+   in [All commands](https://code.claude.com/docs/en/commands#all-commands). Recheck trigger: that row lets `simplify` take a line list. The record for that surface is
+   [bundled-simplify.md](../tidy/reference/bundled-simplify.md), "Decision records".
 2. **Delete zero-information comments in the code lines.** Classify each comment that sits in a
    listed line per [triage.md](../remove-comments/reference/triage.md), skipping the exempt
    surfaces in [safety.md](../remove-comments/reference/safety.md). Apply class A only, the
@@ -77,10 +80,10 @@ markdown runs only the markdown passes.
    already triaged every comment in the listed lines, and this pass edits none.
 4. **Apply the docs-hygiene writing rules to the markdown lines.** For markdown an agent loads
    (a `SKILL.md`, an agent, a rule, `CLAUDE.md`, `AGENTS.md`, a reference file a skill reads) invoke
-   `/docs-hygiene:write-for-agents <file>`; for other markdown invoke
-   `/docs-hygiene:write-for-humans <file>`. Apply what it asks only to the listed lines: cut
+   `/docs-hygiene:write-for-agents <file>` (if enabled); for other markdown invoke
+   `/docs-hygiene:write-for-humans <file>` (if enabled). Apply what it asks only to the listed lines: cut
    restatement, filler and hedging, and keep every fact, link and constraint.
-5. **Fix AI prose patterns in the markdown lines.** Invoke `/ai-slop:audit fix <file>` per
+5. **Fix AI prose patterns in the markdown lines.** Invoke `/ai-slop:audit fix <file>` (if enabled) per
    markdown file. Keep its fixes inside the listed lines and undo any outside them.
 
 A pass whose skill does not resolve in this session, or that the session's permissions refuse, is

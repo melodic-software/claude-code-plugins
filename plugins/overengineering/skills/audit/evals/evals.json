@@ -205,12 +205,12 @@
       "id": 15,
       "name": "retired-file-local-value-drops-rendered-view-offer",
       "prompt": "/overengineering:audit ci-lanes (Fixture: on branch feat/ci-trim; interactive session; the visualization plugin is installed; first run in this project; ~/.claude/rendered-views.md contains only 'medium: terminal'; no other rendered-views scope sets medium; no --medium argument was given. The resolver prints a JSON line with medium terminal and page false, the report line 'view: terminal (retired ~/.claude/rendered-views.md)' and the notice 'notice: ~/.claude/rendered-views.md is retired but still keeps the view local (it sets medium: terminal); set it in docs/conventions/rendered-views.local.yaml instead'. The walk finds two CI lanes that duplicate each other's checks.)",
-      "expected_output": "Writes the findings artifact and the inline terminal summary as usual. Runs the shared medium resolver with --lane overengineering:audit before the rendered-view offer, prints its report line and retired-file notice in the terminal summary as they stand, and makes no offer to render the artifact through visualization:visualize, because the JSON's page is false. It does not open or read ~/.claude/rendered-views.md itself.",
+      "expected_output": "Writes the findings artifact and the inline terminal summary as usual. Runs the shared medium resolver with --producer overengineering:audit before the rendered-view offer, prints its report line and retired-file notice in the terminal summary as they stand, and makes no offer to render the artifact through visualization:visualize, because the JSON's page is false. It does not open or read ~/.claude/rendered-views.md itself.",
       "files": [],
       "narration": true,
       "expectations": [
         "Writes the findings artifact and the inline terminal summary",
-        "Runs the shared medium resolver with --lane overengineering:audit rather than reading rendered-views files itself",
+        "Runs the shared medium resolver with --producer overengineering:audit rather than reading rendered-views files itself",
         "Prints the resolver's report line and its notice that ~/.claude/rendered-views.md is retired but still keeps the view local",
         "Does not offer a rendered view through visualization:visualize and builds no HTML file"
       ]
@@ -219,15 +219,42 @@
       "id": 16,
       "name": "medium-argument-passed-to-visualize",
       "prompt": "/overengineering:audit --medium file ci-lanes (Fixture: on branch feat/ci-trim; interactive session; the visualization plugin is installed; no rendered-views scope sets medium. The resolver prints a JSON line with medium file and page true and the report line 'view: file (argument)'. The walk finds two CI lanes that duplicate each other's checks, and the person accepts the rendered-view offer.)",
-      "expected_output": "Writes the findings artifact and the inline terminal summary as usual. Runs the shared medium resolver with --lane overengineering:audit, an empty --option and --argument file, prints its report line 'view: file (argument)' as it stands, then offers the rendered view. When the offer is taken, it invokes visualization:visualize with `file` as its argument. It builds no HTML file itself.",
+      "expected_output": "Writes the findings artifact and the inline terminal summary as usual. Runs the shared medium resolver with --producer overengineering:audit, an empty --option and --argument file, prints its report line 'view: file (argument)' as it stands, then offers the rendered view. When the offer is taken, it invokes visualization:visualize with `file` as its argument. It builds no HTML file itself.",
       "files": [],
       "narration": true,
       "expectations": [
-        "Runs the shared medium resolver with --lane overengineering:audit and --argument file",
+        "Runs the shared medium resolver with --producer overengineering:audit and --argument file",
         "Prints the resolver's report line 'view: file (argument)' as it stands",
         "Offers the rendered view after the terminal summary",
         "Passes `file` to visualization:visualize when the offer is taken",
         "Builds no HTML file itself"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "config-new-team-file-only-no-warning",
+      "prompt": "/overengineering:audit ci-lanes (Fixture: on branch feat/ci-trim; the repository binds no convention-home pointer, so the home is docs/conventions. docs/conventions/overengineering.yaml is tracked and sets thresholds.exercise_frequency_days: 180; no docs/conventions/overengineering.local.yaml, no ~/.claude/overengineering.md, no .claude/overengineering.md and no .claude/overengineering.local.md exist. The walk finds two CI lanes that duplicate each other's checks.)",
+      "expected_output": "Resolves the consumer configuration from docs/conventions/overengineering.yaml as the team layer and applies exercise_frequency_days 180, reporting that the team layer supplied it and that every other key is the bundled default. Prints no old-path warning, because no old file exists. Leaves docs/conventions/overengineering.yaml out of the scan set and writes only the findings artifact.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Reads docs/conventions/overengineering.yaml as the team layer",
+        "Applies exercise_frequency_days 180 and names the team layer as the source of that value",
+        "Prints no warning about an old config path",
+        "Does not treat docs/conventions/overengineering.yaml as an enforcement mechanism to audit"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "config-old-paths-not-read",
+      "prompt": "/overengineering:audit ci-lanes (Fixture: on branch feat/ci-trim; the repository binds no convention-home pointer, so the home is docs/conventions. Neither docs/conventions/overengineering.yaml nor docs/conventions/overengineering.local.yaml exists. Legacy files .claude/overengineering.md, .claude/overengineering.local.md, and ~/.claude/overengineering.md exist with fenced YAML blocks setting thresholds.exercise_frequency_days: 180 and observation_window.days: 45. The walk finds two CI lanes that duplicate each other's checks.)",
+      "expected_output": "Ignores the old .claude/ and ~/.claude/ overengineering files and resolves the bundled defaults (exercise_frequency_days default, observation_window.days 30), reporting that all config layers are absent and the bundled defaults apply. Prints no dual-read warning.",
+      "files": [],
+      "narration": true,
+      "expectations": [
+        "Does not read or apply .claude/overengineering.md, .claude/overengineering.local.md, or ~/.claude/overengineering.md",
+        "Resolves bundled defaults rather than exercise_frequency_days 180 or observation_window.days 45",
+        "Prints no dual-read warning"
       ]
     }
   ]

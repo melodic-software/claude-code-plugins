@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/upgrade.md <<'MD'
+cat >docs/upgrade.md <<'MD'
 # Upgrade notes
 
 Run the migration before you restart the workers. It’s safe to run twice.

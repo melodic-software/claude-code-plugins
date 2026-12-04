@@ -3,6 +3,1004 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.3.4] - 2026-12-04
+
+### Changed
+
+- Migrate all guardrails hooks, git-hooks assets, and dispatcher from monolithic `hooks/hook-utils.sh` to focused `hook-{json,path,git,shell-words,bash-parse,stdin,file-path,output,telemetry,git-parse}.sh` modules, fix `HOOK_BPS_PARSES` / extglob soft-mode handling and `sudo` flag handling, and remove `hooks/hook-utils.sh` (#20855).
+
+## [6.3.3] - 2026-12-04
+
+### Changed
+
+- On Windows, `block-windows-drive-tmp` learns whether POSIX `/tmp` is the user temp directory from the `/tmp` line of `/proc/mounts` (its `usertemp` option, or a source equal to `%TEMP%`) instead of running `cygpath` twice and `mount`, so a Bash call that names a temp path no longer forks them. When `/proc/mounts` is unreadable or has no `/tmp` line, the guard runs the old probes. A host where `mount` and `/proc/mounts` disagree about `/tmp` now follows `/proc/mounts` ([#20556](https://github.com/melodic-software/claude-code-plugins/issues/20556)).
+
+### Fixed
+
+- On Windows, `block-windows-drive-tmp` now blocks a copy, move or creation into a drive-root temp path in three forms it let through: a trailing redirect or a `find -exec ... \;` terminator taken as the destination (`cp ./a /c/tmp/x 2>&1`, `cp a C:/tmp/x >/dev/null`, `find . -exec cp {} /c/tmp/ \;`), a write on one line of a multi-line command (`cp ./a /c/tmp/x` then `echo done`), and a write inside a subshell, an unquoted `$(...)` or backticks (`(mkdir -p /c/tmp/x)`, `echo $(touch C:/tmp/y)`). The new checks skip heredoc bodies and `#` comments, which are checked as before.
+
+## [6.3.2] - 2026-12-03
+
+### Changed
+
+- On Windows, `block-windows-drive-tmp` splits a command that names `/tmp` into segments in the same shell instead of a process substitution, so a Bash call that mentions a temp path starts one process fewer. Every verdict is unchanged: `hooks/block-windows-drive-tmp.test.sh`, which covers multi-segment commands, and `hooks/bash-row-parity.test.sh`'s 246 recorded decisions both pass unchanged ([#20556](https://github.com/melodic-software/claude-code-plugins/issues/20556)).
+
+## [6.3.1] - 2026-12-03
+
+### Changed
+
+- `pre-push-content` scans every non-merge commit of a push in one pass instead of one scan per commit, so a 50-commit push of 1,000-line files drops from about 5.5 s to about 1.8 s; it still judges each commit's own added lines, names the commit that adds each finding, and scans merges against every parent as before.
+
+- The `pre-commit-content` and `pre-push-content` git hooks judge machine-specific paths for all files in one batch instead of one full path scan per file over 32 KB or holding non-ASCII text, so a push of 100 new 1,000-line files drops from about 4.3 s to about 0.9 s and a 675-file push from about 4.1 s to about 1.9 s; each file keeps the same findings.
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+## [6.3.0] - 2026-12-03
+
+### Added
+
+- `warn-plugin-cache-walk` warns, and never blocks, when a Bash or PowerShell command runs `grep -r`, `rg`, `find` or `du` over the whole plugin cache: the `.claude/plugins` directory, its `cache`, or a marketplace or plugin directory in it, rather than one `<marketplace>/<plugin>/<version>` directory. The warning, in `additionalContext` with no permission decision, points at the Grep or Glob tool rooted at the plugin's `installPath` and at `timeout` on shell walks. On a Windows host, audit subagents running such walks left grep processes with no parent when the Bash tool timed out, which kept CPU near 99% for hours. It runs inside the existing Bash/PowerShell guard row, with pure bash string tests and no extra process. An `rg --files` listing of the cache warns too. A `find` with `-maxdepth` 4 or less passes. Kill switch: `warn_plugin_cache_walk_enabled`, on by default.
+
+## [6.2.0] - 2026-12-03
+
+### Added
+
+- route the tracker, morning-brief, merge-readiness and lane-PR-guard GitHub reads through the shared seam
+
+  The four bash GitHub wrappers outside source-control now reach gh
+  through lib/gh.sh, so outside CI every call runs lib/gh-reads.sh: the
+  cool-down check, the call log, the ETag cache and the rate-limit stop.
+  A cool-down (exit 75) reads as a rate limit to retry later in each.
+
+  - merge-readiness _mg_api runs gh through a sibling gh.sh in a child
+    bash, because timeout needs a command, not a function. Exit 75 sets
+    MG_RATE_LIMITED (carried back from background reads) and the CLI
+    answers UNCHECKED. The no-timeout watcher now kills the process tree,
+    since the seam puts a layer between the watcher and gh.
+  - merge-guard blocks a merge whose reads hit a cool-down instead of
+    letting it run unchecked: before the seam those reads went to GitHub,
+    so running unchecked here would have loosened the guard.
+  - block-lane-pr-disable-auto lpd::gh runs gh through a sibling gh.sh;
+    it already blocks on a failed author read and now names the rate
+    limit.
+  - The tracker's wit_run_gh and wit_gh_capture reads go through
+    wit_gh_read: a gh shell function already defined (the api-budget
+    wrapper in CI, which gh.sh would bypass, or a test's stub) runs as
+    before; otherwise the seam, or plain gh for an adapter copy that
+    sits outside the plugin. A cool-down exits 8, unavailable. Writes
+    stay literal gh.
+  - morning-brief sources the plugin's lib/gh.sh; gh_read reports a
+    cool-down as an UNREADABLE rate-limit line; presence checks use
+    gh_present, since command -v also finds the gh function.
+
+  New generated copies: gh.sh, gh-reads.sh and resolve-convention-home.sh
+  beside each merge-readiness.sh copy, and work-items/lib/gh.sh.
+
+  Tests: each wrapper has a case proving the call goes through gh-reads
+  outside CI and that a live cool-down reports a rate limit with no gh
+  call. Guardrails and morning-brief tests pin RUNNER_TEMP. Tracker tests
+  answer unwrapped calls and unset RUNNER_TEMP to avoid the CI wrapper,
+  so they set GHX_STATE_DIR to an unwritable path, the documented "no
+  writable state folder runs plain gh" path, now pinned by a
+  gh-reads.test.sh case.
+
+## [6.1.3] - 2026-12-03
+
+### Fixed
+
+- The merge guard judges check runs and commit statuses with the shared check rollup rule (`check-rollup.jq`): of several runs of one check, the last-created (highest id) stands, so a lower-id queued run cannot hide a failure from `--auto`; a completed run with no conclusion now holds as pending instead of passing; a status with no state holds as pending. Its policy layers (ignored checks, the skipped-run fallback, matrix supersession, the CI Status replacement) order runs the same way, and a missing rule file leaves the merge unchecked, never ready.
+
+## [6.1.2] - 2026-12-03
+
+### Changed
+
+- The secret guard on Write, Edit and NotebookEdit no longer starts grep for content that holds none of the fixed text every secret pattern needs (`AKIA`, `ghp_`, `-----BEGIN` and the rest, listed beside each pattern in `lib/secret-detection/secret-patterns.sh`), and decides such content before its path checks. A clean edit skips the grep process and, for a file in the project under a temp directory with a short Windows name, two `cygpath` processes; on one Windows host the row's p50 on a clean Write or Edit drops by about a fifth. Content holding any of that text, or longer than 32,768 characters, is scanned by grep as before. The git hooks and the Bash guard that share the library skip grep the same way. Every verdict is unchanged; `hooks/write-row-parity.test.sh` pins the Write, Edit and NotebookEdit rows' decisions and messages on 180 payloads (#20557).
+
+## [6.1.1] - 2026-12-03
+
+### Changed
+
+- Shared `check-rollup.jq` synced where this plugin carries it ([#20802](https://github.com/melodic-software/claude-code-plugins/pull/20802)); no other change to this plugin.
+
+### Fixed
+
+- The git guards (block-dangerous-git, block-no-verify, block-noncanonical-commit, block-convention-violation) now recognize git behind a variable (`$G push --force`, `"${G}" ...`), a command substitution or backticks (`"$(which git)" ...`), a path to the binary (`/usr/bin/git`, `git.exe`, `git.cmd`) and a wrapper, and give each the verdict plain `git` gets. A variable bound to a literal earlier in the command is split into its words when they add only wrappers and global options (`G="git -C /repo"; $G push ...` is judged in `/repo`); any other expansion at the command position, unless a later word is git, is judged as git only by block-dangerous-git and block-no-verify, so the commit-message and cross-domain checks never prompt on a command that may not be git. An expansion that also hides the subcommand (`$(echo git push --force)`) is still not read. No verdict is loosened.
+
+## [6.1.0] - 2026-12-03
+
+### Added
+
+- `block-dangerous-git` now stops a `git push` refspec with an empty source (`git push origin :feature`), which deletes that ref on the remote; a lone `:` (the matching-branches push) and a dry run pass. An attended session asks, an unwatched one blocks, and the new `push-delete` token in `block_dangerous_git_allow` permits it. This replaces the `Bash(git push * :**)` permission ask rules, whose mid-pattern `:*` drew a Claude Code syntax warning when a desktop WSL `claude -p` session started.
+
+### Changed
+
+- Git hooks start fewer processes per check: the binary-content test lists only the changed
+  paths instead of the whole index or pushed tree, a check with no binary file keeps its
+  changed-line list without another awk, and reading a staged file no longer pipes its index
+  entry through tr.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads a copy stamped over an older, shorter asset list as `stale`, not `modified`, when at most 8 of the entry's assets are installed, the stamp matches a subset of them, and each asset the stamp leaves out has an mtime no newer than the script copy. A hand edit to the script, `check-lib.sh`, a stamped asset, or a left-out asset with a newer mtime still reads `modified`. `copy` and `config-hook` judge every entry they copy before the first write, so refreshing one entry's shared `check-lib.sh` no longer makes the other entries in the same run read `modified` and get refused.
+
+- The `block-main-checkout-edit` hook's headless hint runs `git worktree add --no-track`, so the worktree's new branch no longer tracks the default branch; its test asserts the flag.
+
+- The vendored git-hook installer's `config-hook` no longer deletes a file the same run wrote when a retired entry's script name equals a current entry's script or asset name: it deletes a retired copy only while the file still holds that retired copy or its stub.
+- `config-hook` replaces a retired copy with a stub that exits 0, and reports `stubbed`, while a `hook.<plugin>-<entry>.*` git config key outside its own include still runs it, so that hook no longer fails on a missing file; it deletes the stub once no such key remains.
+- A retired check whose carrying entry is installed and wired but edited or out of date is said to run through that entry, naming the copy's state, instead of not running until the entry is installed; a carrier no longer wired into its hook manager is still said not to run it. `plan`'s retired `superseded` decision carries the carrier's state as `carrierState` (`missing` for an unwired carrier).
+- A lefthook job for a retired entry under a quoted hook key (`"pre-commit":`) or a dotted top-level block (`.common:`) is credited to that key instead of the hook above it.
+
+- `block-root-delete-target` judges a recursive delete or move operand written with `${NAME:?}`, `${NAME:?msg}`, `${NAME?}`, `${NAME:-word}`, `${NAME-word}`, `${NAME:=word}` or `${NAME=word}` the way it judges `$NAME`, because each expands to `$NAME` whenever `NAME` is set. So `rm -rf "${HOME:?}"` is refused as a root delete, `D=/elsewhere; rm -rf "${D:?}/docs"` is judged as a delete of `/elsewhere/docs`, and `"${X:?}/"`, `"${X:?}"/*` and an unquoted `${S:?}/x` are refused like `"$X/"`, `"$X"/*` and `${S}/x`. It also judges each operand with every name unset, so `${NAME:-word}`, `${NAME-word}`, `${NAME:=word}` and `${NAME=word}` read as `word` and `${NAME:+word}` and `${NAME+word}` as nothing, and with every name set, where `${NAME:+word}` reads as `word`. So `rm -rf "${X:-/etc}/x"` is judged as a delete of `/etc/x` and `rm -rf "${X:+y}/etc"` as a delete of `/etc`. A default word written with `$'...'` or `$"..."` is refused as a bare variable. It judges `"$NAME"/x` as `"$NAME/x"`, and resolves a name bound to a literal inside a default word, so `D=/elsewhere; rm -rf "$D"/docs` and `D=/elsewhere; rm -rf "${A:-$D}/docs"` are judged as deletes of `/elsewhere/docs`. These operands used to pass unchecked. The old reading still applies too, so no operand that was refused before is let through. The bare-variable refusal's Fix line now says only to write the path out literally.
+
+- The `block-convention-violation` hook checks a `git -C <dir> commit` subject against the convention of the repository at `<dir>`, resolving a relative `-C` from the earlier ones as git does. Before, it always used the session directory's convention, so the wrong pattern blocked or allowed a commit to another repository. A commit with no `-C` still uses the session repository's convention. When one command holds several stdin-form commits, the first one takes the first heredoc subject even when it is not checked (its repository has no convention, it is an `--amend`, or a merge or rebase is in progress), so a later commit never judges that subject by its own repository's pattern.
+
+## [6.0.4] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+- The guard dispatcher (`run-guards.sh`) looks jq up on PATH once per call, so each guard's jq check reads bash's hash table instead of searching PATH again. On a Windows host with a long PATH that search cost about 27 ms per guard, 11 times per Bash call. Every verdict is unchanged; `hooks/bash-row-parity.test.sh` pins the Bash, PowerShell and Monitor rows' decisions on 246 payloads (#20556).
+
+## [6.0.3] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [6.0.2] - 2026-12-02
+
+### Added
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads an optional `retiredEntries` list (`{ name, event, script, assets?, carriedBy? }`) from `entries.json`. `verify` reports an installed retired entry as superseded drift, naming its stamped copy, its pre-commit.d marker, its lefthook job, its husky line or its git config hook; `copy` deletes the marker and the stamped copy, or replaces the copy with a stub that exits 0 (`stubbed`) while a reported job, line or config hook still runs it, deleting the stub once that wiring is gone; it replaces an edited copy only with `--force` (`refused`). `config-hook` deletes a retired copy in its own directory, keeps an edited one until `--force`, and does so even once the plugin has no config-hook entry left. When `carriedBy` names the current entry on the same event that now runs the retired check, `verify` and `plan` say so, including when that entry is not installed or is declined. A decline of a retired entry does not carry to a current one.
+
+## [6.0.1] - 2026-12-02
+
+### Fixed
+
+- The git hooks' binary-content test reads blobs in binary mode (`awk -v BINMODE=rw`), so a commit or push of a file with CRLF line endings, such as one marked `-text`, goes through on Git for Windows. Before, that build's gawk dropped the CR before each LF, the byte offsets fell short, and the hook blocked the commit or push.
+
+## [6.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+## [5.6.12] - 2026-12-01
+
+### Fixed
+
+- `block-pr-poller` blocks a `gh event listen` on a pull request whose `--event` list is not the full set the PR monitor uses (review submitted, state changed, head changed, merge conflict, check suite status changed). A smaller set sleeps through a check finishing, a hold label clearing or a new push. Both of its reasons now print that full command.
+
+## [5.6.11] - 2026-11-30
+
+### Changed
+
+- The merge guard reads `merge.verify-approval-lift` by the hold-switch rule CI uses: only true is on and only false is off, and YAML's `True` and `TRUE` read as true.
+
+## [5.6.10] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [5.6.9] - 2026-11-30
+
+### Fixed
+
+- The merge guard holds on the tracker binding's `config.merge_hold_labels` (read from the default branch's `docs/conventions/work-items.yaml`) as on the built-in hold labels; a binding that does not read leaves the merge unchecked.
+
+## [5.6.8] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [5.6.7] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
+## [5.6.6] - 2026-11-30
+
+### Changed
+
+- The merge guard no longer lets a trusted person's approval of the head lift a pr-verify FAIL unless the repository's `docs/conventions/pr-pipeline.yaml` sets `merge.verify-approval-lift: true`. While it is off, the refusal names the approval that would have lifted the FAIL.
+
+## [5.6.5] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+- `block-pr-poller`'s reason now says `/source-control:pull-request monitor` waits on one fixed event set and, without that skill, to pass the same `--event` list on every `gh event listen` wait, since each different event set opens another subscription and each account has a limited number.
+
+## [5.6.4] - 2026-11-29
+
+### Changed
+
+- The `pre-commit-content` and `pre-push-content` scans read every staged or pushed file with one `git cat-file --batch` and filter the added lines in one `awk` run. A scan used to start `git` and `awk` once per file. The number of processes a scan starts no longer grows with the number of files, and its findings are the same. On bash older than 4.1, such as the bash 3.2 macOS ships, the scan reads each file on its own and reports the same findings.
+
+## [5.6.3] - 2026-11-29
+
+### Changed
+
+- The merge guard reads a pull request whose only failure is CI Status's pr-verify hold for this head (its annotations), plus a `pr-verify` commit status, as waiting on pr-verify's verdict: a judged author's head with no pass refuses with `no-verify-pass` or `verify-fail` instead of `not-ready` with "fix failing checks". Any other CI Status failure, or a hold line for another head or pull request, still reads `not-ready`. Once pr-verify has passed the head, or a trusted approval lifts its FAIL, it refuses with `no-verify-pass` until CI Status re-runs on that, and past the 30-minute wait reads `not-ready` with CI Status as the failing check. A pr-verify read that fails on that path reads `not-ready` too, never `UNCHECKED`, so the guard fails closed there. The `plugins/guardrails/README.md` merge-guard row describes this.
+
+## [5.6.2] - 2026-11-29
+
+### Fixed
+
+- `block-root-delete-target` now refuses an `eval` whose quoted operand holds a command substitution, such as `eval "$(…)"`, `` eval "`…`" `` or `eval '$(…)'`, whatever the substitution prints. Before, `eval "$(cat <<'EOF' … EOF)"` and `eval "$(echo 'rm -rf /')"` ran a root delete unchecked. The guard does not read the substitution's output, so an `eval` of an ordinary delete printed this way, such as `eval "$(echo 'rm -rf ./build')"`, is refused too: run the command directly instead. The unquoted `eval $(…)` form is not covered ([#19918](https://github.com/melodic-software/claude-code-plugins/issues/19918)).
+
+## [5.6.1] - 2026-11-29
+
+### Fixed
+
+- `block-foreground-wait` no longer refuses a Monitor command that waits with an `until` loop. On PreToolUse it moved from the `Bash|PowerShell` row to its own `Bash|Monitor` row, which hands it the Monitor call itself rather than a Bash copy of it ([Match Monitor commands](https://code.claude.com/docs/en/hooks#match-monitor-commands)), so a Monitor call passes and a foreground Bash `until` or `--watch` without `run_in_background` is still refused. Injected skill commands still run it. Both refusals now say to set `run_in_background` to true or run the command with Monitor.
+
+## [5.6.0] - 2026-11-29
+
+### Added
+
+- `subagent-shell-context`, a `SubagentStart` hook that gives each subagent one line of context: run shell commands one per call with absolute paths and no `cd` prefix (`git -C <dir>`), the rule `block-cd-prefix` enforces. Subagents whose briefs a plugin or built-in agent wrote hit that block more often than main sessions. `block_cd_prefix_enabled` turns both off.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [5.5.9] - 2026-11-28
+
+### Changed
+
+- Overlap `pr-verify` config, trusted-actor, FAIL-index, and PASS artifact reads with checks/reviews/threads, cache commit-pinned standards reads, skip unused standards lookups when author eligibility is already settled, and cut redundant `jq` and option-reader forks in `merge-readiness.sh`.
+
+## [5.5.8] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [5.5.7] - 2026-11-28
+
+### Fixed
+
+- The merge guard now refuses a merge at a head pr-verify failed when no PASS or PASS-NOTES was judged after the FAIL, instead of letting it through after the 30-minute no-verdict wait. An approving review of the head by a person on the trusted-actor list lifts it, as the merge queue does.
+
+## [5.5.6] - 2026-11-28
+
+### Changed
+
+- The shared hook library's physical-path cache answers a lookup in the order its paths were primed from the next slot, and rules out an uncached path with one string match, so a plugins sync read no longer rescans the cache for every catalog entry; results are unchanged.
+
+## [5.5.5] - 2026-11-28
+
+### Changed
+
+- Trimmed `/guardrails:setup` user-invoked frontmatter description (986 -> 136 chars) to a one-line summary without trigger phrasing.
+
+## [5.5.4] - 2026-11-27
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: `checks_files` leaves out an exact rename (the same blob and mode under a new path), so a pure move is no longer formatted or linted as a changed file. `checks_files --include-exact-renames` keeps the full list for checks whose verdict depends on a file's name or location: the guardrails content scan and reference verify, and the spelling lint. A rename with an edit or a mode change is still listed and judged on its added lines only; a copy, an add and a modify are listed as before.
+- The content scan (`content-scan.sh`, end-of-turn mode) and `reference-verify` pass `--include-exact-renames`, so both still judge an exactly renamed file as before.
+
+## [5.5.3] - 2026-11-27
+
+### Changed
+
+- The merge guard reads the reviews, check runs, commit statuses, review threads and pr-verify settings in parallel once the pull request itself is read, so a merge on a ready PR waits about 4.5 s instead of 6.5 s. What it checks and how it reports a failed read are unchanged.
+
+## [5.5.2] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [5.5.1] - 2026-11-26
+
+### Fixed
+
+- **The foreground-wait guard no longer sends an `until` loop to the Monitor tool.** Its refusal said to "watch it with the Monitor tool", but a Monitor command also reaches Bash-matcher hooks as a Bash call, so the guard refused the very call it suggested. The message now points to Bash with `run_in_background` and says Monitor is for a stream of events, not a wait for one condition. Two captured payloads of one Monitor call, the Monitor event and its Bash twin, are test fixtures.
+
+## [5.5.0] - 2026-11-26
+
+### Changed
+
+- The shared `session-attended.env`, `session-attended.sh` and `session-attended.mjs` copies gain a reader for `CLAUDE_CODE_EXECPATH`, which the fleet peer list uses; the attended predicate and guardrails' ask-or-deny behavior do not change.
+
+### Removed
+
+- **`block-body-format-violation` no longer judges a `## Loosened checks` section.** It reads no
+  linked issue and refuses no body for a loosened check, so a pull request with
+  `No related issue: <reason>` and a reasoned section opens. Review and pr-verify judge the
+  section by the review plugin's loosened-check rule. The hook's section, opener and issue-format
+  checks are unchanged ([#19312](https://github.com/melodic-software/claude-code-plugins/issues/19312)).
+
+## [5.4.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [5.4.0] - 2026-11-26
+
+### Changed
+
+- The ask-or-deny choice in block-dangerous-git, block-root-delete-target and settings-write-ask reads attendance from one predicate shared with session-flow (`hooks/session-attended.sh`, `hooks/session-attended.mjs`, the variables named in `hooks/session-attended.env`). A session is attended when `CLAUDE_CODE_SESSION_ATTENDED` is `1` and `CLAUDE_CODE_ENTRYPOINT` is not an Agent SDK value, so a session started through the Agent SDK now gets a deny where it got an ask. A missing or unreadable predicate copy denies. `GUARDRAILS_SESSION_UNWATCHED=1` still turns an ask into a deny after the predicate.
+
+## [5.3.0] - 2026-11-26
+
+### Added
+
+- The Bash and PowerShell guards now also check each command a skill injects as it loads
+  (`` !`...` `` and ` ```! ` blocks), through a `PreSkillShellCommand` hook entry that runs the
+  same guards, arguments, timeout and `onFailure: "block"` as the `PreToolUse` `Bash|PowerShell`
+  entry. A command a guard refuses on a tool call is not run while the skill loads, and the skill
+  loads without its output. The entry requires Claude Code 2.1.332 or later; an earlier version
+  runs injected commands without calling it.
+
+### Changed
+
+- The guard dispatcher no longer reads `hook_event_name` from the payload. Its telemetry and
+  abort-notice event label is always `PreToolUse`, the reply shape the hooks reference asks of a
+  script shared with `PreSkillShellCommand`, and no guard's verdict depends on which event fired.
+
+## [5.2.3] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+- `git-hooks/reference-verify.sh` starts `hooks/run-guards.sh` once per range instead of once per changed file ([#18577](https://github.com/melodic-software/claude-code-plugins/issues/18577)). It uses the new `run-guards.sh --batch <dir>` mode, which loads `hook-utils.sh` once, then sources `run-guards.sh` again in a forked subshell for each file's payload and runs the three verifiers there. Findings still name `<path>:<line>`, and a verifier failure on one file still reports that file unchecked and fails the check. The edit-time hook rows do not pass `--batch` and run as before.
+
+## [5.2.2] - 2026-11-25
+
+### Fixed
+
+- The merge guard's README entry says to post a reply or comment that quotes a merge command in backticks with `--body-file <file>` or `-F body=@<file>`, since the guard refuses that text on the command line and does not read a body file.
+
+## [5.2.1] - 2026-11-25
+
+### Fixed
+
+- The merge guard reads every page of a pull request's reviews, check runs and commit statuses (and of the changed files, branch rules, annotations and pr-verify artifacts it reads), not only the first 100 ([#18954](https://github.com/melodic-software/claude-code-plugins/issues/18954)). A change request in a later review, or a failed or pending check past the first 100, now blocks the merge. A list longer than 20 pages lets the merge run with the "will run unchecked" notice, as the review-thread read already did past 2,000 threads.
+
+## [5.2.0] - 2026-11-25
+
+### Added
+
+- `block-pr-poller` denies a Monitor command, or a background Bash command, that loops, sleeps and polls a pull request (`gh pr view`, `gh pr checks`, `gh pr status`, or `gh api` on its pulls, check runs, statuses, artifacts or comments). The reason names `/source-control:pull-request monitor` and `gh event listen` on the pull request. The monitor skill's `monitor-poll.sh` passes. Kill switch: `block_pr_poller_enabled`.
+
+## [5.1.1] - 2026-11-25
+
+### Changed
+
+- The merge guard's pr-verify run check now lives in `hooks/pr-verify-run.jq`, shared with the source-control PR monitor; it counts the same runs as before.
+
+## [5.1.0] - 2026-11-24
+
+### Added
+
+- `block-body-format-violation` refuses a pull request body (`gh pr create`, `gh pr edit` with a body, or a GitHub MCP pull request create or update) whose Loosened checks section is not empty unless an issue it links (by a closing keyword, or with none, by its one first-column `Refs:` issue) has a body holding the owner-decision record line link and the owner's words after the verbatim marker in double quotes. The heading, the record pattern and the marker come from the repository's three Loosened checks keys; a repository that sets none is not judged. It reads at most three linked issues with `gh api`, and an unreadable issue, or a linked issue past the third, passes with a warning.
+
+## [5.0.0] - 2026-11-24
+
+### Added
+
+- `block-body-format-violation` now refuses a `gh issue create`, or a GitHub MCP `create_issue` or `issue_write` create, whose body completes no issue kind the target repository declares in `issue_body_required_sections`: a required `##` or `###` heading missing, empty, or answered `_No response_`. It names the closest kind and each heading to add. A repository that declares no issue format is not judged; `issue_body_format_gate: false` turns the check off.
+
+### Changed
+
+- The merge guard is now `hooks/merge-guard.sh`, switched by `merge_guard_enabled` beside `merge_guard_ignored_checks`.
+- What makes a pull request ready to merge is decided in one script, `hooks/merge-readiness.sh`, a copy of the same script the source-control pull-request skill runs before it merges. A refusal now points at `/source-control:pull-request merge`.
+- Every page of review threads is read: an unresolved thread past the first 100 blocks, where the guard used to let the merge run unchecked.
+- A pull request pr-verify judges and has not judged is no longer held for good: 30 minutes after the head's last check finished, with no check still running, the merge runs with a notice that no verdict was read.
+
+### Removed
+
+- The `block_unresolved_pr_merge_enabled` setting is gone ([#18822](https://github.com/melodic-software/claude-code-plugins/issues/18822)). A saved value there is no longer read, so a saved `false` turns the guard back on; set `merge_guard_enabled` instead.
+
+## [4.4.0] - 2026-11-24
+
+### Added
+
+- New guard `block-body-format-violation`: refuses a `gh pr create`, a `gh pr edit` with a body, or a GitHub MCP pull request create or update whose body breaks the format the target repository declares in `docs/conventions/source-control.yaml` (`pr_body_required_sections`, and the opener line where `linkage_gate_uses_pattern` matches a workflow), naming each missing or empty section and the line to add. A repository that declares neither key is not judged. Switches: `block_body_format_violation_enabled` (userConfig) and `pr_body_format_gate: false` in the repository's team file or git-ignored personal override.
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: `checks_changed_lines` and `checks_added_ranges` take an opt-in `--skip-reindent`, which leaves out an added line equal, leading and trailing whitespace aside, to a line the same file's diff removes (a reindent, or a move within the file). Without it, every added line still counts.
+- The pre-commit and pre-push content scans judge machine-specific paths with `--skip-reindent`, so a reindented line holding a pre-existing path passes, and still block one the change adds. Secret patterns, and every other guardrails check, still judge every added line, so a reindented line holding a secret blocks.
+
+## [4.3.0] - 2026-11-24
+
+### Added
+
+- `block-unresolved-pr-merge` takes the trusted-actor list it judges pr-verify's scope with from the `<owner>/<repo>` that `standards_repository` names (`components/trusted-actors/trusted-actors.json`, at its `main` branch tip, read once by the full ref `refs/heads/main` so a tag named `main` cannot stand in) when the base branch's `docs/conventions/source-control.yaml` sets `trusted_actors_source: standards`. Without that key, or with `repository`, it reads the repository's copy as before; any other value, `standards` with no valid `standards_repository`, or a standards read that fails, lets the merge run unchecked with a warning, as other failed reads do.
+
+## [4.2.1] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [4.2.0] - 2026-11-24
+
+### Added
+
+- `retirements.yaml` records `guardrails-r005` to `guardrails-r024` cover what the `reference-verify` git-hook entry, removed in 4.0.0, installed: the `pre-push.d/guardrails.reference-verify` marker, the `guardrails/reference-verify.sh` copy and the eight assets beside it (`run-guards.sh`, `abort-boundary.sh`, `hook-utils.sh`, `cli-flag-verify.sh`, `skill-reference-verify.sh`, `stale-path-verify.sh`, `verify-cli-flag.sh`, `cli-flag-cache.sh`). `r005` to `r014` cover `.git/hooks/`, found from a linked worktree too; `r015` to `r024` cover a shared `.githooks/`. `/guardrails:setup check` reports each copy, and `apply` removes each one you confirm. A file at one of these paths whose content does not match the record, such as your own, is left alone.
+
+### Changed
+
+- `stale-path-verify` checks cited paths against its deleted-paths cache with one `awk` call
+
+  Each run used to load every path in the cache into a bash array. Now the guard first collects
+  the cited paths that are missing from the working tree. One `awk` call then checks the cache's
+  shape (the HEAD sha, `ok`, the `end <count>` sentinel, and no second sentinel) and prints the
+  cited paths the cache lists. A cache that fails the shape check is rebuilt from history, as
+  before.
+
+- The `reference-verify` removal steps in `/guardrails:setup` and the README now list all eight assets and cover only what the records do not: a lefthook job, a husky line, and a copy under `.githooks/local/` or another `core.hooksPath`.
+
+## [4.1.0] - 2026-11-23
+
+### Added
+
+- `block-unresolved-pr-merge` now refuses a merge, auto-merge or merge-queue request of a pull request that pr-verify judges until a PASS or PASS-NOTES verdict exists at the PR's head commit. It reads the verdict the way `/source-control:pull-request merge` does, with the same artifact names. A repository without `.github/workflows/pr-verify.yml` on its base branch, a fork or non-default-base PR, a dependency-manager bot's PR, and an author `merge.verify-authors` does not cover are never held. A failed read fails open with a notice.
+- `block-unresolved-pr-merge` now refuses removing the `pr-verify-failed` label through `gh pr edit` or `gh issue edit --remove-label`, a REST `DELETE issues/{n}/labels/pr-verify-failed`, or a GraphQL `removeLabelsFromLabelable` whose label ids name it. Only a PASS verdict at a newer head clears that label.
+- Both new checks follow `block_unresolved_pr_merge_enabled`.
+
+## [4.0.0] - 2026-11-22
+
+### Added
+
+- `git-hooks/reference-verify.sh --base <ref>` checks every commit from HEAD's merge-base with `<ref>`, pushed ones included. The pre-PR check and CI run it this way.
+
+### Changed
+
+- The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+- A cli-flag finding names `git config checks.guardrails.reference-verify.declined true` as the way to stop the check in a clone.
+
+### Removed
+
+- The `reference-verify` git-hook entry. At about 10 s on a 44-file change it is over the check-placement convention's 3 s push budget, so `/source-control:pull-request` runs `git-hooks/reference-verify.sh` in its pre-PR check instead. `pre-push-content` is the one pre-push entry left. A lefthook remote stops running it on its next fetch; a local or shared copy an earlier `apply install-git-hooks` installed keeps running until you remove it: delete the `pre-push.d/guardrails.reference-verify` marker and the `guardrails/reference-verify.sh` copy under `git rev-parse --git-path hooks`, a `guardrails-reference-verify` job in `lefthook.yml` or `lefthook-local.yml`, a `.husky/pre-push` line that runs `reference-verify.sh`, and `.githooks/guardrails/reference-verify.sh` (the README's "Git hooks" section lists the same).
+
+## [3.12.4] - 2026-11-22
+
+### Changed
+
+- Shared `resolve-convention-pattern.sh` synced where this plugin carries it: only a comment changed, naming source-control's drafting layers after their move ([#18000](https://github.com/melodic-software/claude-code-plugins/issues/18000)); enforcement behavior is unchanged.
+
+## [3.12.3] - 2026-11-21
+
+### Changed
+
+- `settings-write-ask` now returns `deny` instead of `ask` when nobody can answer a prompt:
+  `CLAUDE_CODE_SESSION_ATTENDED` is not `1` (as in `claude -p` and `claude --bg`), or
+  `GUARDRAILS_SESSION_UNWATCHED` is `1`. This is the same test the blocking guards use, so an
+  unattended lane never waits on this hook's prompt.
+
+## [3.12.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [3.12.1] - 2026-11-21
+
+### Changed
+
+- **The vendored git-hook installer renders a format and lint pair as one piped lefthook group.** `lib/git-hooks/install.mjs` now returns a plugin's pre-commit `format` and `lint` entries as one `lefthook-config` decision, carrying `entries`, so lint runs after format even under `parallel: true`. This plugin's own entries render as before ([#16911](https://github.com/melodic-software/claude-code-plugins/issues/16911)).
+
+## [3.12.0] - 2026-11-20
+
+### Changed
+
+- `block-lane-pr-disable-auto` reads the lanes App login from the new `block_lane_pr_disable_auto_app` option instead of naming one publisher's App. Unset, the default, the guard blocks a disable on any pull request a GitHub App opened (`app/<slug>` or `<slug>[bot]`), since it cannot tell which App is the lanes App; a pull request a person opened passes, and one whose author cannot be read stays blocked.
+
+## [3.11.0] - 2026-11-20
+
+### Changed
+
+- The git-hooks remote plan names the git URL of the marketplace the plugin was installed from (its GitHub or git source), so a fork's install fetches the fork; the publisher URL in `entries.json` stays the default when the marketplace has no such source.
+
+## [3.10.6] - 2026-11-19
+
+### Changed
+
+- `block-noncanonical-commit.sh`'s header names the configure command as `/plugin configure guardrails@<marketplace>`, not one publisher's marketplace.
+
+## [3.10.5] - 2026-11-19
+
+### Changed
+
+- The shared `hook-utils.sh`: `hook::git_untrusted_env` prints one stderr line when `GIT_CONFIG_COUNT` is not a number. This plugin's hooks do not call it.
+
+## [3.10.4] - 2026-11-18
+
+### Security
+
+- `hpp::resolve_scan_root`, which `hardcoded-path-check` and `block-github-post-content` run against the project directory, passes the overrides `hook::git_untrusted` uses to its `git rev-parse`, so the repository's `core.fsmonitor`, git hooks and pager stay off there too.
+
+## [3.10.3] - 2026-11-18
+
+### Security
+
+- The convention resolver (`resolve-convention-pattern.sh`, run by `block-convention-violation`) and `stale-path-verify` no longer start the `core.fsmonitor` command a repository's own config names: their `git ls-files` and `git check-ignore` calls pass `--no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null`. The other git calls guardrails hooks make (`rev-parse`, `show`, `config`, `branch`, `log`) take the same overrides, through `hook::git_untrusted` where the hook loads `hook-utils.sh`.
+
+## [3.10.2] - 2026-11-18
+
+### Security
+
+- The git ignore checks in secret-pattern-detection (`secret_pattern_detection_skip_gitignored`),
+  hardcoded-path-check and the shared hook::file_is_gitignored run git with core.fsmonitor and
+  core.hooksPath turned off on the command line, through the new hook::git_untrusted helper, so a
+  repository whose config names a command cannot make it run.
+
+## [3.10.1] - 2026-11-18
+
+### Fixed
+
+- The README intro and the manifest description now both count 22 toggleable guards, the guards
+  with their own `userConfig` switch; the README said twenty and the manifest 25.
+
+## [3.10.0] - 2026-11-18
+
+### Added
+
+- `apply install-git-hooks scope=shared` now commits a lefthook `remotes:` entry naming the
+  marketplace's root `lefthook-remote.yml`, which carries every plugin's git hooks; a consumer
+  whose entry names this plugin's own config still verifies `ok`.
+- A failing remote job now prints the per-clone `lefthook-local.yml` skip for that job, except the
+  secret and machine-path content scans, which still never suggest skipping them.
+- A remote plan naming the root `lefthook-remote.yml` lists the plugins it turns on and reports
+  a missing tool, decline or migration for each of their entries, and `verify` prints a
+  `tool` line for each of their entries whose tool is missing.
+
+## [3.9.0] - 2026-11-18
+
+### Added
+
+- Opt-in guard, off by default: `block-main-checkout-edit` denies a Write, Edit or NotebookEdit to a file that is not git-ignored in a repository's main checkout while it is on the remote default branch (`origin/HEAD`). The reason gives the steps to make the edit in a worktree. Linked worktrees, other branches, a detached HEAD, git-ignored paths, paths outside a repository and repositories with no `origin/HEAD` pass. Writes made by shell commands are not seen. To turn it on, set `block_main_checkout_edit_enabled` to `true` (README, "How to set these").
+
+## [3.8.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [3.8.0] - 2026-11-17
+
+### Added
+
+- The git-hook installer reads two new `entries.json` fields. `earlierEntries` (`[{"from": <old entry>, "to": [<entries>]}]`) reports what an install of a split or renamed entry left as superseded drift, and carries a decline of the old entry to every entry it became. `resolved: true` on an entry takes its tools from the entry script's `--resolve` rows, which run nothing, so a missing-tool decision names only an adapter tool the repository's own config opts in to. A top-level `ecosystems` list names the ecosystem records the plugin's setup reports.
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [3.7.0] - 2026-11-16
+
+### Added
+
+- `setup check inspect` lists what runs at each git hook stage in the repository, under whichever hook manager it uses (plain hooks, husky, Husky.Net, lefthook, git config hooks, or a hook no manager owns), and times this plugin's own entries that change no files, from installed copies that still match what the plugin ships, on the staged set, a message file or the branch against its upstream. Every other hook, an edited, forged or older copy, and a git config hook the repository disables is listed as not run, with the reason; a script path outside the work tree and the hooks directory is never followed. The installer's new `inspect` action is read-only.
+- The git-hook installer detects Husky.Net (`.husky/task-runner.json`) as husky with `variant: "husky.net"`, so it installs as husky does, and `inspect` lists the Husky.Net tasks a `husky run --group` or `--name` line selects.
+- Setup's `husky-config` decision says how to create a new `.husky/<event>` under Husky.Net: with `#!/bin/sh`, executable and staged at mode 100755, since git runs that file directly there and skips one that is not executable.
+
+## [3.6.0] - 2026-11-16
+
+### Added
+
+- **`settings-write-ask`, from context-budget.** A PreToolUse checkpoint on Write, Edit and NotebookEdit that asks before a file-editing tool writes a settings file Claude Code reads. Its decisions are unchanged; the reason now opens with `guardrails:`. Option `settings_write_ask_enabled` (on by default). The README's "Settings-write ask" section carries its limits and the #3864 decision.
+- **`connected-page-gate`, from review.** A PreToolUse guard on the Artifact tool that denies publishing an HTML page whose content security policy names a loopback `connect-src`. Its decisions are unchanged; the reason now opens with `guardrails:`. Option `connected_page_guard_enabled` (on by default).
+- Anyone who had set either option under context-budget or review sets it again under guardrails: the old values do not carry over.
+
+## [3.5.1] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [3.5.0] - 2026-11-16
+
+### Added
+
+- New guard `block-lane-pr-disable-auto` on the Bash tool blocks `gh pr merge <n> -R <owner>/<repo> --disable-auto`, and the `disablePullRequestAutoMerge` mutation through `gh api graphql`, on a pull request the lanes App (`melodic-automation-lanes[bot]`) opened (#16484). A session runs under the owner's login, so the pr-merge lane read such a disable as the owner's veto and never armed the pull request again (#14799, #16372). The block says to hold the pull request with the `do-not-merge` label, which the lane disarms on and re-arms after by itself. A target the guard cannot read literally (a shell variable, `$(...)`, backticks, no PR number) is blocked; a pull request by any other author passes. Turn it off with `block_lane_pr_disable_auto_enabled`, on by default.
+
+## [3.4.9] - 2026-11-15
+
+### Fixed
+
+- The `reference-verify` pre-push entry no longer judges lines that a merged branch brings in when one of the remote's tracking refs already holds them, for any branch. Before, it skipped such lines only for a merge of the default branch, so a push that merged a long-lived integration branch ran the verifiers on every file that branch changed. That could take minutes, long enough for the remote to drop the idle ssh connection. The entry now uses the same rule as `pre-push-content`, and the README row also names the `Connection to <host> closed by remote host.` failure.
+
+## [3.4.8] - 2026-11-15
+
+### Changed
+
+- The plugin description counts 18 guards, the two advisory guards' option descriptions say only that they are off by default and how to turn them on, and the README states where the reference verifiers run and how hook budgets are set.
+- The root-delete guard's block messages name the real cause of an unfollowable `cd` and say where a literal path goes for robocopy and .NET delete calls; the setup skill says which actions ask questions.
+
+## [3.4.7] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+### Fixed
+
+- `block-github-post-content` blocks again a `gh pr|issue` `--attach` operand under the Bash tool whose alt text holds a home path after a character the path patterns do not take as a left boundary (a second `#`, `,`, `;`, `|`, `<`, `-` or a letter). An alt text holding `/` or `\` is now judged with the whole operand, so such an alt text beside a home-directory source blocks, failing closed; an alt text without one is still judged with the base name only.
+
+## [3.4.6] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [3.4.5] - 2026-11-14
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: the changed-line ranges no longer read an added line starting `++ b/` as a file header, so the hunks after it stay with their real file and the pre-push content scan still judges them.
+- `reference-verify.sh` reads the lines a copied file adds with the same hunk parse, so an added `++ b/` line in a copy no longer moves the later hunks to another path.
+
+## [3.4.4] - 2026-11-14
+
+### Fixed
+
+- The `pre-commit-content` and `pre-push-content` git hooks now scan a regular file that a commit turns from a symlink or a submodule, on its whole content (in a merge, on the lines the merge adds). Before, the scans skipped this type change, so a secret or machine path added that way passed. A regular file turned into a symlink is still not scanned as content.
+
+## [3.4.3] - 2026-11-14
+
+### Changed
+
+- Shared `check-lib.sh` synced where this plugin carries it: it gains `checks_restage`, which no guardrails hook calls.
+
+## [3.4.2] - 2026-11-14
+
+### Fixed
+
+- The pre-commit and pre-push checks now test the changed files for binary content with a fixed number of processes instead of three per file. Each check reads the index, or each pushed tip, through one listing and one `git cat-file --batch`, and reads work tree files with no extra process. On Windows, a commit that staged a few hundred files spent minutes starting git once per file. A file still counts as binary only when its first 8,000 bytes hold a NUL byte, whatever its attributes say. Installed hooks report drift until reinstalled.
+
+## [3.4.1] - 2026-11-14
+
+### Changed
+
+- The shared check library reads the merge heads once per run. No behavior change for these hooks: the pre-commit content scan does not list files through the library's file list. Installed hooks report drift until reinstalled.
+
+### Fixed
+
+- `block-root-delete-target` no longer refuses a python or node program fed on a quoted heredoc (`python3 - <<'EOF'`, `node - <<'EOF'`) because a backtick or `$(` span in its strings holds a word like "form" and a paren. Such a span is still read when it holds a `$`, a glob, brace, pipe or redirection character, a backslash other than `\n`, `\t` or `\r`, or a deleter, shell or eval word at the start of a word, also after the shell joins quoted pieces (`r""m`); any other heredoc shape is scanned as before.
+
+## [3.4.0] - 2026-11-14
+
+### Added
+
+- **A repository or user can choose which guards deny the call when they crash ([#15992](https://github.com/melodic-software/claude-code-plugins/issues/15992)).** The new `deny_on_crash` option (comma-separated guard names, empty by default), or a `deny_on_crash` list in a repository's `docs/conventions/guardrails.yaml` at its local `origin/HEAD`, names `PreToolUse` guards whose crash denies the tool call. Such a guard exits as a block, and its "guard did not run" notice says the call was denied and how to take the guard off the list. A guard neither layer names still allows the call with the notice, as before. An unknown name, `all` and `*` included, is ignored and reported in the crash notice. The setting is read only when a guard crashes, so a call that does not crash starts no extra process.
+
+### Fixed
+
+- When `block-root-delete-target` cannot parse a substitution or here-doc body, or a program a shell reads, that it lifted out of the command, its refusal now names the guard, says that shfmt's `line:col` counts from the start of that body rather than the command, and shows the body's first 60 characters. The shared command reader's own second readings (a backtick's unescaped text, a joined here-doc body) name themselves the same way. A refusal of the command itself reads as before.
+
+## [3.3.3] - 2026-11-14
+
+### Changed
+
+- **pre-commit-content finds the files a merge takes unchanged from another parent with one git diff per parent, instead of one git process per file.**
+
+### Fixed
+
+- **pre-push-content no longer takes minutes on a pushed merge whose diff against a parent touches many files ([#15980](https://github.com/melodic-software/claude-code-plugins/issues/15980)).** It ran git several times for every file in each parent's diff, and the remote could close the connection and fail the push while the hook ran. It now reads only the files the merge changes against every parent, one git process each, plus a fixed number of diffs per parent. A non-merge commit's files cost one git process each instead of three. A file holding a NUL byte is still judged whole for secrets.
+- **pre-push-content now judges the lines a merge adds in a file that a parent other than the first holds as a symlink or a submodule.** Those lines were dropped before they were judged.
+- **pre-commit-content and pre-push-content now judge a merged file whose bytes equal another parent's but whose mode differs.** Such a file was skipped as taken whole from that parent. A regular file that a merge makes from another parent's symlink, holding the link's target text, is now judged like any other file the merge changes. A file judged whole (one holding a NUL byte, or whose name holds a quote, a backslash or a control character) is now judged when only its mode differs from that parent's.
+
+## [3.3.2] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [3.3.1] - 2026-11-14
+
+### Fixed
+
+- **block-github-post-content no longer blocks a `gh pr|issue` `--attach` file run through the Bash tool for the directory it sits in ([#15979](https://github.com/melodic-software/claude-code-plugins/issues/15979)).** gh uploads the file and posts only its alt text or base name, so under the Bash tool a home path or the project root in the operand's directory is no longer judged. The alt text, the base name, and every other word are still judged, and a secret anywhere in the operand still blocks. A home path right after the `#` (`--attach './x.png#<home path>'`) now blocks too. An operand the shell could expand, one after a dash flag without `=`, and a joined `--attach=<path>` after a word the shell could expand are still judged whole, since a flag left right before the joined word would post it. Under the PowerShell tool every `--attach` operand is still judged whole, because PowerShell's argument passing to native commands can change what gh receives.
+
+## [3.3.0] - 2026-11-13
+
+### Added
+
+- **block-dangerous-git can allow only a lease pinned to a full commit id ([#15940](https://github.com/melodic-software/claude-code-plugins/issues/15940)).** The new `block_dangerous_git_unpinned_lease` option (`allow` by default, `block`), or `unpinned_lease: block` in a repository's `docs/conventions/guardrails.yaml` at its local `origin/HEAD`, blocks a lease that pins no full commit id: `--force-with-lease` with `--force-if-includes`, or the empty expect `--force-with-lease=<ref>:`. Either layer set to `block` blocks it. The default is unchanged, since git documents both forms as safe. Every force-push block message now names only `--force-with-lease=<ref>:<full-sha>`, the form that passes under both values.
+
+## [3.2.0] - 2026-11-13
+
+### Added
+
+- `block-foreground-wait` denies a foreground Bash call that waits with an `until` loop or a `--watch` flag. The reason says to set `run_in_background` to true or watch the command with the Monitor tool. A call whose `run_in_background` is true passes, as do the words in quotes, comments and heredoc bodies. A `--watch` after `--` is matched only for a script runner, which passes it to the script (`npm test -- --watch`); `block_foreground_wait_script_runners` lists the runners, by default `npm,pnpm,yarn,bun,npx`. Kill switch: `block_foreground_wait_enabled`, on by default.
+
+## [3.1.5] - 2026-11-13
+
+### Changed
+
+- The comments in `secret-pattern-detection.sh`, its test suite, `flag-commit-pr-skill-bypass.sh` and `lib/powershell/ps-command.sh` no longer describe the removed `block-hook-bypass` guard as present: the temp-tree decline states its own rules. Comment-only change; no runtime behavior changes.
+
+## [3.1.4] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.16.1] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [3.1.3] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [3.1.2] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.18.0] now name the context-usage plugin by its current name.
+
+## [3.1.1] - 2026-11-12
+
+### Changed
+
+- Corrected in place: the released entries [0.41.1], [0.32.5], [0.18.3] now name the spell-check plugin `spelling`, its current name.
+
+- References to the spell-check plugin use its new name, `spelling`.
+
+## [3.1.0] - 2026-11-12
+
+### Added
+
+- A plugin can declare its former names as `earlierNames` in `git-hooks/entries.json`, and the git-hook installer then finds what an install under one of those names left: copies, `<event>.d/` markers, lefthook jobs, config-hook copies and keys, and decline keys. `verify` reports them as `superseded` drift, a decline under the earlier name still counts as declined, and `plan` returns them as a `superseded` decision that `apply install-git-hooks` removes on the user's yes, carrying this clone's resolved decline or opt-in to this plugin's key in its local config. A decline line under the earlier name in a system or global config file is reported with the command to remove it, never edited, since other clones may rely on it.
+
+## [3.0.32] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [3.0.31] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [3.0.30] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [3.0.29] - 2026-11-12
+
+### Changed
+
+- The `merge_guard_ignored_checks` default is `github-actions:Merge,github-actions:merge`: the
+  pr-merge job's check is now `Merge`, and `merge` on a head tested before the rename.
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [3.0.28] - 2026-11-12
+
+### Changed
+
+- `block-unresolved-pr-merge` reads the gate's check run as `CI Status`, else `ci-status` on a head
+  tested before the rename, and treats the `ci-status` alias of a superseded `CI Status` in the
+  same Actions run as superseded with it.
+
+## [3.0.27] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.26] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [3.0.25] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The setup skill's pre-computed context keeps its fallback for a row showing the `disableSkillShellExecution` placeholder and adds a pointer record to the skills docs' "Inject dynamic context" section, where that placeholder text is documented.
+- Eval cases that graded the removed reconfiguration wording now grade the decisions: the native configure route, the option key and value, a pointer at the convention, no uninstall, and the fresh-session recheck.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [3.0.24] - 2026-11-11
+
+### Fixed
+
+- The `setup` skill's git-hook decisions reference no longer restates when husky sets `core.hooksPath`; the `husky-install` row keeps its action: tell the user to run the project's install.
+- The `setup` skill's git-hook decisions reference keeps its lefthook `use_stdin` and remote `source_dir` actions but drops the restated lefthook behavior and error string, pointing at lefthook's `use_stdin` and `remotes` docs instead. On lefthook 2.2.2 both pre-push jobs receive the pushed refs, with `parallel` off and on. The row still tells the user, on any other lefthook version, whatever `parallel` is set to, that `pre-push-content` may not receive the refs and could pass a push it never checked.
+- The lefthook remote test now checks that the second pre-push job (`pre-push-content`) also blocks from the refs on stdin, and the `lefthook-remote.yml` comment says so instead of tying stdin to the jobs running in turn.
+- `setup check` no longer downgrades a tool a git-hook entry needs (`jq` for `reference-verify`) to INFO while every guard is off and that entry is installed: the entries run at commit or push outside Claude Code and read no toggle.
+
+## [3.0.23] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.22] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.21] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.20] - 2026-11-11
+
+### Changed
+
+- The setup skill points at the permissions sections for what `Read` deny rules cover and how their patterns match, and the config-hook reference points at git's conditional includes for worktree matching and names all three entries that keep the local and shared scopes. No behavior change.
+
+## [3.0.19] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.18] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.17] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.16] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [3.0.15] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [3.0.14] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.13] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.12] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.11] - 2026-11-09
+
+### Fixed
+
+- The pre-push content check and the reference check no longer refuse a push when the working tree holds a file named like a pushed commit SHA: their `git rev-list` and `git diff` calls now separate revisions from paths with `--`.
+
+## [3.0.10] - 2026-11-09
+
+### Fixed
+
+- The descriptor-leak check in the root-delete guard's resolver test compares the descriptor set of a subshell it owns, so a descriptor another case still has open in the test shell no longer fails it, and a descriptor `rdt_bounded_to` leaves in (or takes from) its caller still does.
+
+## [3.0.9] - 2026-11-09
+
+### Fixed
+
+- `/guardrails:setup check` now reports a `shfmt` row and fails it when the shfmt the Bash guards
+  read commands through is missing or older than the floor in `prerequisites.json`, naming the
+  version found, the floor and the upgrade. An older shfmt can read some commands differently and
+  let them through.
+
+## [3.0.8] - 2026-11-09
+
+### Fixed
+
+- `cli-flag-verify` no longer reports az global arguments such as `--only-show-errors` as unknown flags. `az --help` lists none of them, so a flag missing from the resolved help is also looked up in `az version --help`, which carries az's Global Arguments.
+
+## [3.0.7] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [3.0.6] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.5] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.0.4] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the vendored git-hook check library and installer. They behave the same, but a git-hook copy you already installed shows as stale until setup refreshes it, because the copy's stamp covers the library's text.
+
+- Simplified the internals of the hook launcher; its behavior is unchanged.
+
+## [3.0.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- **Shared `hook-utils.sh` synced; no change to this plugin's hooks.** The builtin JSON field readers share one key-depth check, and three helpers drop redundant steps.
+
+## [3.0.2] - 2026-11-09
+
+### Changed
+
+- Shared `hook-utils.sh` synced where this plugin carries it (#14227): `HOOK_TELEMETRY_SINK=@harness-ops` sends this plugin's hook telemetry to the harness-ops reference sink, and any other value starting with `@` is reserved and skipped. No other change to this plugin.
+
+## [3.0.1] - 2026-11-08
+
+### Changed
+
+- Shared `check-retirements.sh` synced where this plugin carries it ([#14251](https://github.com/melodic-software/claude-code-plugins/issues/14251)): it accepts a `block` record kind, which cleans one YAML key and its indented value instead of the whole file. No other change to this plugin.
+
+## [3.0.0] - 2026-11-08
+
+### Changed
+
+- The setup action that writes the credential-file `Read()` deny rules is now `apply read-deny`, in line with the other setup writes that install nothing (`apply identity-domains`). `apply install-read-deny` is no longer an argument; run `apply read-deny` with the same scope, `user` and `remove` arguments.
+
+## [2.1.0] - 2026-11-07
+
+### Added
+
+- **block-unresolved-pr-merge**: a pull request that carries a hold label (`do-not-merge`, `pr-verify-failed` or `security: outside-actor`, matched without case) can no longer be merged, armed for auto-merge or enqueued through any merge path the guard covers. These are the labels the merge queue fails a group on, and the guard refuses as soon as it reads the pull request, so a later read that fails open cannot let the merge through. Sessions had queued pull requests already labeled `pr-verify-failed`, and each one failed its merge group.
+
 ## [2.0.3] - 2026-11-06
 
 ### Changed
@@ -969,7 +1967,7 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 ### Fixed
 
-- **`check-bash-file-changes` said nothing when it left a change unexamined.** It now reports each skip as `additionalContext` ("N changed files not examined: <reason>"), and adds it to the block reason when a finding blocks: files past the first 20 in path order or past the time budget, commits past the last 20 one command made, a `git status` that failed or listed more than 10000 paths (at the snapshot or the check), a new symbolic link, which is never followed, no snapshot recorded before the command, no bash to run the guards, and a `run_in_background` command, whose later writes are not checked. A run that skips nothing stays quiet ([#6709](https://github.com/melodic-software/claude-code-plugins/issues/6709)).
+- **`check-bash-file-changes` said nothing when it left a change unexamined.** It now reports each skip as `additionalContext` ("N changed files not examined: `<reason>`"), and adds it to the block reason when a finding blocks: files past the first 20 in path order or past the time budget, commits past the last 20 one command made, a `git status` that failed or listed more than 10000 paths (at the snapshot or the check), a new symbolic link, which is never followed, no snapshot recorded before the command, no bash to run the guards, and a `run_in_background` command, whose later writes are not checked. A run that skips nothing stays quiet ([#6709](https://github.com/melodic-software/claude-code-plugins/issues/6709)).
 
 ## [0.50.0] - 2026-10-10
 
@@ -1386,7 +2384,7 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 ### Changed
 
-- **PostToolUse verifiers reuse a deleted-path set, the tracked-file list, and the plugin index** ([#4390](https://github.com/melodic-software/claude-code-plugins/issues/4390)). `stale-path-verify` stores `git log HEAD --diff-filter=D` under the common git dir, keyed by the HEAD sha, and a later edit at that commit does not walk history. A shallow clone is still the `.git/shallow` file, not a second git process, and a failed walk is not cached. The tracked-file list is reused while the cache is strictly newer than the index. `skill-reference-verify` stores the one manifest jq under the git dir and skips it while every manifest is older than that file. A cold finding fire fell from 38 to 25 process creations and execs, the same fire at that HEAD fell to 19, and a cold no-finding markdown edit from 13 to 9: a fixed-string anchor is matched in-process, and the index is not listed until a candidate asks. Verdicts are unchanged. The verify rows stay synchronous: an async hook's `additionalContext` arrives on the next turn, `claude -p` kills a hook still running at teardown, and these findings are only useful beside the edit that produced them (hooks reference, re-fetched 2026-09-28; the same decision as typos-format #4677). Blocking guards stay synchronous. The k × S targets are not set here.
+- **PostToolUse verifiers reuse a deleted-path set, the tracked-file list, and the plugin index** ([#4390](https://github.com/melodic-software/claude-code-plugins/issues/4390)). `stale-path-verify` stores `git log HEAD --diff-filter=D` under the common git dir, keyed by the HEAD sha, and a later edit at that commit does not walk history. A shallow clone is still the `.git/shallow` file, not a second git process, and a failed walk is not cached. The tracked-file list is reused while the cache is strictly newer than the index. `skill-reference-verify` stores the one manifest jq under the git dir and skips it while every manifest is older than that file. A cold finding fire fell from 38 to 25 process creations and execs, the same fire at that HEAD fell to 19, and a cold no-finding markdown edit from 13 to 9: a fixed-string anchor is matched in-process, and the index is not listed until a candidate asks. Verdicts are unchanged. The verify rows stay synchronous: an async hook's `additionalContext` arrives on the next turn, `claude -p` kills a hook still running at teardown, and these findings are only useful beside the edit that produced them (hooks reference, re-fetched 2026-09-28; the same decision as spelling #4677). Blocking guards stay synchronous. The k × S targets are not set here.
 
 ## [0.41.0] - 2026-09-28
 
@@ -1441,7 +2439,7 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 ### Changed
 
 - **`block-root-delete-target` records why three launcher lines stay refused** ([#4681](https://github.com/melodic-software/claude-code-plugins/issues/4681)). No verdict moves; the guard header and a pinned test table now carry the decision. Measured on util-linux 2.39.3 and GNU coreutils 9.4, and read against util-linux master:
-  - `chrt -r rm -rf /`, `chrt -f rm -rf /` and `chrt rm -rf /`: chrt rejects a non-digit word after a realtime policy before exec ("invalid priority argument" through 2.41, "policy <name> requires a priority argument" from 2.42). They stay refused because the same line under `-o`, `-b`, `-i`, `-d` or `-e` runs `rm` from 2.42, where the priority is optional.
+  - `chrt -r rm -rf /`, `chrt -f rm -rf /` and `chrt rm -rf /`: chrt rejects a non-digit word after a realtime policy before exec ("invalid priority argument" through 2.41, "policy `<name>` requires a priority argument" from 2.42). They stay refused because the same line under `-o`, `-b`, `-i`, `-d` or `-e` runs `rm` from 2.42, where the priority is optional.
   - `runuser -u bob rm -rf /` without `--`: runuser's permuting getopt reads `-rf` as its own option and exits 1. It stays refused because under an inherited `POSIXLY_CORRECT` options end at `rm` and the delete runs.
   - `chroot <dir> rm -rf /`: chroot's `/` is host `<dir>`, so the delete empties `<dir>` and every host directory bind-mounted inside it (a bind-mounted host file was deleted in the measurement). GNU rm's default `--preserve-root` stops only the bare `/` spelling, not `/*` or `--no-preserve-root`.
 
@@ -1466,8 +2464,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
   launched command itself (`git status`, not `pwsh -Command 'git status'`) and, for a repo
   script, `Set-Location <dir>; & ./<script>.ps1`, so a retry is one correction rather than a
   loop. A README scope note records the working shape for a repo script under PowerShell:
-  in-session on the PowerShell tool, and `pwsh -NoProfile -NonInteractive -WorkingDirectory
-  <dir> -Command "& ./<script>.ps1; exit $LASTEXITCODE"` where only Bash is available, with
+  in-session on the PowerShell tool, and `pwsh -NoProfile -NonInteractive
+  -WorkingDirectory <dir> -Command "& ./<script>.ps1; exit $LASTEXITCODE"` where only Bash is available, with
   why `pwsh -File` from another directory fails its relative `Import-Module`, and the declared
   gap that the Bash lane does not parse inside a `-Command` string (#4261).
 
@@ -2415,7 +3413,7 @@ Not released as its own version; see 0.38.0.
   `.txt`, the matching `.md` row unchanged at 95.8 ms (N = 15, Linux CI host).
   `run-guards.test.sh` pins the predicate set to the union of the verifiers'
   own `case "$FILE"` gates in both directions. What each verifier checks is
-  unchanged. Closes #3751; the same issue's `typos-format` and `eol-normalizer`
+  unchanged. Closes #3751; the same issue's `spelling` and `eol-normalizer`
   rows take no predicate, for reasons recorded in this plugin's README budget
   entry.
 
@@ -5583,7 +6581,7 @@ not that.)
   session whose project directory is the user's home admitted everything under the OS temp root,
   including Claude Code's own per-session scratchpad, which lives there. Hooks that lint, rewrite, or
   autocorrect then ran on throwaway files that are not project content and carry no project config to
-  opt out with; the reported case was `typos-format` autocorrecting a shell variable in a scratch
+  opt out with; the reported case was `spelling` autocorrecting a shell variable in a scratch
   script and silently breaking it. The guard now rejects a file inside the OS temp tree when the
   project root is outside it. The exemption is deliberate and required: when the project root
   itself lives under temp, a `mktemp -d` fixture checkout, which is how this repository's own hook
@@ -5686,7 +6684,7 @@ not that.)
   from ~2100 ms to ~20 ms, 200 KB from ~6800 ms to ~85 ms.
   `read -N` is Bash 4.1+, and these hooks support Bash 3.2+ (macOS system bash), so the pre-4.1 path
   falls back to the delimiter read inside the same re-arming loop, the same guard and rationale as
-  `context-guard`'s `statusline-tee.sh`.
+  `context-usage`'s `statusline-tee.sh`.
   **The fail-closed posture is unchanged.** A stalled pipe still yields rc 2 (regression test in
   `lib/hook-utils.test.sh`), a payload containing a violation is still blocked, and a violation
   sitting at the very end of a 200 KB payload is now *caught* rather than swept up in a
@@ -6196,7 +7194,7 @@ self-overlapping anchor described above, red against the `grep -o` counter
   silently uninstalled a separate user-scope record while the effective project/local install kept
   loading, and the reinstall landed at a scope that does not load. Both commands now carry
   `-s <scope>`, sourced from what `claude plugin list` reports for this plugin, the same fix
-  already applied to `session-flow` and `rate-limit-guard` in #1393.
+  already applied to `session-flow` and `rate-limits` in #1393.
   The recipe also now requires the reinstall to re-supply **every** key whose value should
   stay non-default, not only the key being changed: uninstalling drops the stored
   `pluginConfigs` entry, so an omitted key silently falls back to its manifest default.

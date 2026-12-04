@@ -111,15 +111,12 @@ class TestParserLlmsTxt(Base):
         urls = out["urls"]
         self.assertEqual(urls, sorted(urls))
         self.assertEqual(out["url_count"], len(urls))
-        # relative resolved; trailing slash deduped; tracking param dropped,
-        # content param kept; anchors/mailto excluded
         self.assertIn("https://agent-plugins.org/spec", urls)
         self.assertEqual(urls.count("https://agent-plugins.org/spec"), 1)
         self.assertIn("https://agent-plugins.org/schema?version=v1", urls)
         self.assertIn("https://agent-plugins.org/governance", urls)
         self.assertIn("https://example.com/external", urls)
         self.assertNotIn("mailto:a@b.c", urls)
-        # inline-code URL: captured, but never with a trailing backtick
         self.assertIn("https://example.com/inline-code", urls)
         for u in urls:
             self.assertNotIn("utm_", u)
@@ -201,7 +198,6 @@ class TestParserSitemap(Base):
         self.assertIn(b"DOCTYPE", proc.stderr)
 
     def test_doctype_rejected_beyond_prefix_window(self):
-        # padding the prolog past any prefix window must not smuggle a DTD in
         padding = b"<!-- " + b"x" * 5000 + b" -->\n"
         snap = write(
             self.dir,
@@ -399,7 +395,7 @@ class TestLinkMapGate(LinkMapHarness):
 
     def test_unnormalized_seed_rejected(self):
         m = copy.deepcopy(self.linkmap)
-        m["seeds"] = ["https://agent-plugins.org/"]  # trailing slash
+        m["seeds"] = ["https://agent-plugins.org/"]
         path = self.write_map(m, "map-rawseed.json")
         proc = self.run_gate(path, [self.d_llms, self.d_xml], expect_code=2)
         self.assertIn(b"not in normalized form", proc.stderr)
@@ -440,15 +436,17 @@ class TestLinkMapGate(LinkMapHarness):
         self.assertIn(b"not_a_real_key", proc.stderr)
 
 
-# Synthetic listing in the documented shape of GitHub's recursive trees API
-# (a stand-in for cursor/plugins: no capture, placeholder SHAs throughout).
 TREE_FIXTURE = os.path.join(HERE, "fixtures", "github-tree-pstack.json")
 REF = "1" * 40
 PSTACK_GLOBS = [
-    "--include", "pstack/skills/**",
-    "--include", "pstack/agents/**",
-    "--include", "pstack/docs/**",
-    "--exclude", "**/.DS_Store",
+    "--include",
+    "pstack/skills/**",
+    "--include",
+    "pstack/agents/**",
+    "--include",
+    "pstack/docs/**",
+    "--exclude",
+    "**/.DS_Store",
 ]
 RAW = f"https://raw.githubusercontent.com/cursor/plugins/{REF}/"
 REPO_SEED = f"https://github.com/cursor/plugins/tree/{REF}"
@@ -457,8 +455,17 @@ REPO_SEED = f"https://github.com/cursor/plugins/tree/{REF}"
 class TestRepoTreeRung(Base):
     def run_tree(self, snapshot=TREE_FIXTURE, extra=(), expect_code=0, ref=REF):
         cmd = [
-            sys.executable, PARSER, snapshot, "--rung", "repo-tree",
-            "--owner", "cursor", "--repo", "plugins", "--ref", ref,
+            sys.executable,
+            PARSER,
+            snapshot,
+            "--rung",
+            "repo-tree",
+            "--owner",
+            "cursor",
+            "--repo",
+            "plugins",
+            "--ref",
+            ref,
         ] + list(extra)
         proc = subprocess.run(cmd, capture_output=True)
         if proc.returncode != expect_code:
@@ -553,7 +560,12 @@ class TestRepoTreeRung(Base):
             "seeds": ["https://agent-plugins.org"],
             "bounds": {"max_resources": 10},
             "rows": [
-                {"url": u, "rungs": ["repo-tree"], "classification": "ignore", "reason": "r"}
+                {
+                    "url": u,
+                    "rungs": ["repo-tree"],
+                    "classification": "ignore",
+                    "reason": "r",
+                }
                 for u in doc["urls"]
             ],
         }

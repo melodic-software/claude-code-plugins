@@ -22,9 +22,9 @@ This doc owns the phrasing of references **to native surfaces**. It does not own
   committed overlap store rendered into [`docs/native-surfaces.md`](../../native-surfaces.md).
   This doc governs the words once a verdict says a reference is warranted.
 - **The record behind any upstream specific a reference depends on.**
-  [`upstream-drift`](../upstream-drift/README.md) owns its shape (our decision, a pointer to the
-  exact upstream section, the as-of date, the recheck trigger) and the observability bar its
-  triggers must clear.
+  [`upstream-drift`](../upstream-drift/README.md) owns its shape (our decision and a pointer to
+  the exact upstream section; an as-of date and recheck trigger only on a stored value) and the
+  observability bar a trigger must clear.
 - **Instruction economy.** [`plugin-philosophy`](../../plugin-philosophy.md) owns the rule that
   every always-loaded description is a per-session tax. This doc keeps the phrase to one clause
   because of that rule; it does not restate it.
@@ -51,9 +51,6 @@ availability.
   gating, see [Commands](https://code.claude.com/docs/en/commands); for what a cloud session
   carries, see
   [What's available in cloud sessions](https://code.claude.com/docs/en/cloud-environments#what%E2%80%99s-available-in-cloud-sessions).
-- **As of**: 2026-10-01
-- **Recheck trigger**: a Claude Code release note or docs change adds, removes, or renames a gating
-  axis, or a `skillOverrides` state leaves the four-value set.
 
 The consequence is the rule: **a component never states that a native surface is present, absent,
 enabled, or unavailable.** It states what to do *if the surface resolves in the session*, and the
@@ -72,8 +69,7 @@ this skill for <ours>.
 
 Four required parts:
 
-1. **The gate**: `resolves in this session` (the retired spelling `resolves in your session` is
-   no longer accepted). This is the canonical, greppable token. It is a read-time condition on the model's own listing, not a claim
+1. **The gate**: `resolves in this session`. This is the canonical, greppable token. It is a read-time condition on the model's own listing, not a claim
    about the machine. `if installed`, `always available`, `Claude Code ships`, and `is built in`
    are all wrong here: the first is the cross-plugin gate, the rest are assertions.
 2. **The provenance class**: `bundled`, `built-in`, `plugin-backed built-in`, or
@@ -107,9 +103,6 @@ may be cut short, or its whole description dropped from the listing.
   [`skillListingMaxDescChars`](https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars)
   and
   [`skillListingBudgetFraction`](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction).
-- **As of**: 2026-10-01
-- **Recheck trigger**: a release or docs change moves the per-entry cap default, the budget
-  default, or the drop-order rule.
 
 Two obligations follow. Keep the phrase to one clause, since it spends shared budget every session
 for every consumer. And where a fleet's listing plausibly overflows, the overlap store records a
@@ -139,11 +132,11 @@ earns (below) has no reason to hold the section back.
 The section carries the conclusion: the surfaces by provenance class, the routing split, and the
 mutation gate. The records behind it live in a **reference file inside the same skill**, linked
 from the section with a same-plugin relative path, so the body stays short and the detail stays
-reachable. That file holds our decision in our words, a pointer to the exact upstream section, the
-as-of date and the recheck trigger, and no upstream text; a table form uses the header
-`| Decision | Pointer | As of | Recheck when |`. Existing `native-*` and `bundled-*` reference
-files keep the older four-part shape until
-[#5684](https://github.com/melodic-software/claude-code-plugins/issues/5684) converts them. Modeled on the `review` plugin's organic pattern (`/review:quality-gate`
+reachable. That file holds our decision in our words and a pointer to the exact upstream section,
+and no upstream text; a table form uses the header `| Decision | Pointer |`. A row that keeps a
+stored value (a measured figure, a recorded default) adds the as-of date and recheck trigger, in a
+table as `| Decision | Pointer | As of | Recheck when |`. Existing `native-*` and `bundled-*` reference
+files keep the older four-part shape. Modeled on the `review` plugin's organic pattern (`/review:quality-gate`
 and `/review:fanout` each carry one):
 
 ```markdown
@@ -179,8 +172,8 @@ Six properties the section keeps:
    phrase. Cross-plugin pointers are forbidden.
 5. **Presence-gated language throughout**: the body inherits the description's gate; it never
    promotes a surface to available because the body is longer.
-6. **Upstream specifics are pointed at, never restated**: each carries a pointer, an as-of date
-   and a recheck trigger, per [`upstream-drift`](../upstream-drift/README.md).
+6. **Upstream specifics are pointed at, never restated**: each carries a section-anchored
+   pointer, per [`upstream-drift`](../upstream-drift/README.md).
 
 ## Self-containment: shipped plugins never cite the registry
 
@@ -223,19 +216,22 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 | `/review:code-review`, `/review:security-review` | Description phrase + `## Boundary` section for the bundled `code-review` skill and the plugin-backed built-in `security-review` command (verdict `complementary`, CI lane versus session pass); pointer records in each skill's `reference/` file |
 | `/code-tidying:tidy`, `/code-tidying:batch-simplify` | `## Boundary` sections for the bundled `simplify` skill (verdict `complementary`, diff-anchored versus lane- and sweep-anchored); detail in each skill's reference or context file; no description phrase |
 | `/testing:run-e2e` | description phrase, `## Boundary` section and `## Native step` for the bundled `run` skill (verdict `complementary`, integration `wrap`; a look versus evidenced verification); detail in the skill's context file |
-| `/harness-ops:audit-performance`, `/harness-ops:audit-skill-visibility` | `## Boundary` sections for the bundled `doctor` skill (and `/skill-doctor` for the second), verdict `complementary`; the second also carries the description phrase for `/skill-doctor`; detail in each skill's `reference/` file |
+| `/harness-ops:audit-performance`, `/harness-ops:audit-skill-visibility` | `## Boundary` sections for the bundled `doctor` skill (and `/skill-doctor` for the second), verdict `complementary`; the second also carries the description phrase for `/skill-doctor`; detail in each skill's `reference/` file. `/harness-ops:audit-performance` also carries a `## Boundary` section with a suggest sentence for `/heapdump` (a high-memory case; share only the `-diagnostics.json`) |
+| `/harness-ops:changelog`, `/harness-ops:known-issues` | `## Boundary` sections with suggest sentences for `/release-notes` (end of `fetch`) and the bundled `debug` skill (Claude Code misbehaving in this session); `known-issues` also routes a newly found Claude Code defect to the built-in `SendFeedback` tool before `create` (integration `route`); verdict `complementary`, no description phrases |
 | `/visualization:visualize` | `## Boundary` section with a suggest sentence for the model-disabled bundled `design` skill (integration `suggest`, verdict `complementary`, user-run canvas versus a chosen form and medium); no description phrase for it; detail in the catalog spoke. The same section covers the built-in `ClaudeDesign` tool (integration `route`, verdict `complementary`, an existing claude.ai/design project versus this skill's own render), with a description phrase and detail in the skill's `context/` file |
-| `/prototype:explore-directions` | `## Boundary` section with a suggest sentence for the model-disabled bundled `design` skill (integration `suggest`, verdict `complementary`, user-run canvas versus throwaway mockup; no description phrase for it), a `## Boundary` section for the built-in `ClaudeDesign` tool (integration `route`, verdict `complementary`, an existing claude.ai/design project versus throwaway variants) with a description phrase, and a `## Boundary` section for the marketplace `playground` plugin; detail in the skill's `reference/` files |
+| `/visualization:present` | `## Boundary` section with a suggest sentence for the model-disabled bundled `slides` skill (integration `suggest`, verdict `complementary`, a brief published straight to a Slides Artifact versus an outline record and a gated deck); offered only after the skill's own publish gate passes a K0 or K1 deck; no description phrase |
+| `/prototype:explore-directions` | One `## Boundary` section covering three surfaces: the model-disabled bundled `design` skill with a suggest sentence (integration `suggest`, verdict `complementary`, user-run canvas versus throwaway mockup; no description phrase for it), the built-in `ClaudeDesign` tool (integration `route`, verdict `complementary`, an existing claude.ai/design project versus throwaway variants) with a description phrase, and the marketplace `playground` plugin; detail in the skill's `reference/boundaries.md` and its other `reference/` files |
 | `/source-control:commit`, `/source-control:pull-request`, `/source-control:babysit-prs` | `## Boundary` sections for the bundled `commit` and `pr` skills and `/commit-push-pr` (integration `route`, in both `commit` and `pull-request`), and `/autofix-pr` (`suggest`, in both `pull-request` and `babysit-prs`); verdict `complementary`, detail in each skill's `reference/` file; `commit` and `pull-request` carry one description phrase each for their `route` rows |
 | `/harness-config:draft-auto-mode-rules`, `/harness-config:audit-permission-state`, `/harness-config:audit-permission-grants`, `/harness-config:audit` | `## Boundary` sections for `/auto-mode-setup` (`suggest`), the bundled `fewer-permission-prompts` skill (`route`) with `/permissions` (`suggest`, in both permission audits), and the bundled `update-config` skill (`route`); verdict `complementary`; `audit-permission-state` and `audit` carry one description phrase each for their `route` rows |
 | `/bugs:write`, `/github:advise`, `/harness-memory:stateless` | `## Boundary` sections for `/bug`, `/install-github-app`, and `/memory` (integration `suggest`, verdict `complementary`); detail in each skill's `context/` or `reference/` file; no description phrase |
 | `/verification:confirm`, `/implementation:implement-dispatch`, `/debugging:debug` | `## Boundary` sections for the model-disabled bundled `verify`, `batch`, and `debug` skills (integration `suggest`, verdict `complementary`); no description phrase |
-| `/discovery:research` | `## Boundary` section for the bundled `deep-research` workflow (integration `suggest`, verdict `complementary`); no description phrase |
+| `/discovery:research` | `## Boundary` section for the bundled `deep-research` workflow (integration `route`, verdict `complementary`: one question for the person versus a graded artifact a later stage reads); detail in the skill's `reference/` file; no description phrase |
 | `/harness-ops:observability`, `/context-budget:audit` | `## Boundary` sections for the bundled `explain-usage` skill (integration `route`, verdict `complementary`); each carries a description phrase for its `route` row; `/context-budget:audit` also carries a `## Boundary` section for `/context` (integration `suggest`, no description phrase) |
 | `/session-flow:orient`, `/session-flow:continue-in-background`, `/session-flow:retro` | `## Boundary` sections for `/recap`, for `/subtask`, `/fork` and `/background`, and for `/insights` (integration `suggest`, verdict `complementary`); no description phrase |
 | `/planning:draft-goal-condition`, `/planning:plan` | `## Boundary` sections for `/goal` and `/plan` (integration `suggest`, verdict `complementary`); no description phrase |
 | `/instruction-placement:migrate` | `## Boundary` section for the plugin-backed built-in `cc-plugin-agents-md` plugin (integration `route`, verdict `complementary`, the loader of `AGENTS.md` versus the migration into it); detail in the skill's `reference/sources.md`; no description phrase |
 | `/discovery:read-docs` | Description phrase + `## Boundary` section for the bundled `claude-code-docs` skill (integration `route`, verdict `complementary`, a quick answer about a Claude Code feature versus a named page's own text); detail in the skill's `reference/` file |
+| `/docs-hygiene:write-for-agents` | Description phrase + `## Boundary` section for the built-in `init` command (integration `route`, verdict `complementary`, a starter CLAUDE.md versus writing and trimming agent markdown); records in the skill's `reference/native-init.md` |
 | `/discovery:explore`, `/planning:plan`, `/firecrawl:firecrawl` | `## Boundary` sections for the built-in `Explore` and `Plan` agents and the built-in `WebFetch` and `WebSearch` tools (integration `route`, verdict `complementary`); the `discovery:explorer` agent's `Explore` row is registry-only; detail in each skill's `reference/` or `context/` file; no description phrase |
 
 Applying **description phrases** fleet-wide is a reserved, separately gated sweep: one plugin per
@@ -310,17 +306,36 @@ In order, the section carries:
 A `suggest` row addresses the person, not the model. The sentence shape is:
 
 ```text
-If /<name> is available in your session (<basis>), run it for <job>.
+If /<name> is available in your session (<basis>) and native suggestions are on (<config pointer>), run it for <job>.
 ```
 
 `<basis>` names the surface's own gate and links a same-file upstream-drift record for it (our
-decision, a pointer to the section defining the gate, the as-of date, the recheck trigger). For
+decision and a pointer to the section defining the gate). For
 `/doctor` the basis names `DISABLE_DOCTOR_COMMAND` or a `skillOverrides` entry and not
 `disableBundledSkills`; for every other bundled skill it names `disableBundledSkills` as well. Place the sentence at the start of the run when the
 surface covers everything the skill does, and at the end when coverage is partial. A
 model-disabled bundled skill is suggested as `/<name>` exactly as a built-in command is. The
-wording is "reserved for the person to run", never "cannot be invoked" as an absolute. An
-unattended run records the sentence in output.
+wording is "reserved for the person to run", never "cannot be invoked" as an absolute.
+
+**Who sees it.** A plugin that carries a suggest sentence declares a `native_suggestions` setting,
+`on` (the default) or `off`, resolved per key through the
+[config cascade](../config-cascade/README.md): the plugin's `userConfig` option, then the team
+`<home>/<plugin>.yaml`, then the personal `<home>/<plugin>.local.yaml`, the later layer winning,
+with `<home>` and the file layers resolved as the plugin's config doc resolves its other keys (a
+plugin whose doc rules out a personal layer names none). An invalid value is named with its file,
+key and value and that layer is dropped: a valid higher layer still wins, otherwise `on`; a lower
+layer's value is never used
+([ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md), Decision 7).
+`<config pointer>` links where the plugin documents the key. The skill body carrying the
+sentence states that resolution with the literal token `${user_config.native_suggestions}`: Claude
+Code substitutes a plugin option's value into skill content only where that token appears
+([plugins reference](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)),
+so without it the model never sees the per-user value. `off` shows nothing, not even a note that a suggestion was skipped or why. A run
+called with `--unattended` neither suggests nor attempts a surface reserved for the person: it
+writes one line in its output instead, `Withheld suggestion (unattended): /<name>`, and never asks.
+The setting covers suggest sentences only: route phrases and Native steps are unaffected. The
+overlap self-check fails (exit 1) a skill that carries a suggest sentence without the token, and a
+plugin carrying one whose `plugin.json` declares no `native_suggestions` option.
 
 The suggest token `is available in your session (` differs from the route token `resolves in
 this session` by design: the route token is a condition the model observes in its listing, and
@@ -346,7 +361,7 @@ change; the doc's README-only original state reads as 1.0.
   `https://code.claude.com/docs/en/cloud-environments.md`: plan/platform gating and per-host
   roster differences.
 
-Upstream publishes no convention for deferring to its own surfaces (absence checked 2026-08-23
-against the pages listed above and `https://code.claude.com/docs/llms.txt`), which is why this
-repository owns one. Recheck trigger: a Claude Code docs page publishes guidance on how a plugin
+Upstream publishes no convention for deferring to its own surfaces (absence checked against the
+pages listed above and `https://code.claude.com/docs/llms.txt`), which is why this repository owns
+one. Recheck trigger: a Claude Code docs page publishes guidance on how a plugin
 should refer to native surfaces.

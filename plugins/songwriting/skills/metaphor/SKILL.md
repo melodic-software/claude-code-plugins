@@ -1,9 +1,11 @@
 ---
-description: "Generate and diagnose metaphor with Pat Pattison's methods, the three types (expressed identity, qualifying, verbal), the three expressed-identity forms, collision drills (noun×verb, noun×noun, adjective×noun), playing in keys (fundamental → diatonic family → collisions), the two metaphor-finder questions, participles, transitive vs intransitive, simile as focus control, and grounded-metaphor diagnosis. Use when: 'I need a metaphor for X', 'generate metaphor options', 'metaphor or simile here', 'this metaphor feels dead', 'my song has no metaphor', 'sustain this image across the song', 'collide these words', 'what else has these characteristics'. For sensory raw material use /songwriting:object-writing; for cliche repair use /songwriting:object-writing cliche."
+description: "Generate and diagnose metaphor with Pat Pattison's methods: three types (identity, qualifying, verbal), collision drills (noun/verb), playing in keys (diatonic), participles, simile, grounded diagnosis. Use when: 'I need a metaphor for X', 'collide these words', 'sustain this image across the song'. Not for sensory: /songwriting:object-writing."
 argument-hint: "[collide|recipe|keys|types|simile|diagnose] [args]"
 user-invocable: true
 disable-model-invocation: false
 ---
+
+# Metaphor
 
 **Arguments.** `[collide|recipe|keys|types|simile|diagnose] [args]`. e.g., /songwriting:metaphor collide rain, /songwriting:metaphor keys tide, /songwriting:metaphor simile Full actions in body
 
@@ -11,7 +13,7 @@ disable-model-invocation: false
 
 Before emitting any metaphor, simile, or collision, run **§7 Image filter** of
 [response-filter](../../context/pat-pattison/research/response-filter.md) (add **§2 Line-writing**
-when the metaphor arrives inside a finished line). NAME each box's pass / fail / skip-with-reason;
+when the metaphor arrives inside a finished line). Name each box's pass / fail / skip-with-reason;
 correct before emission. Cliché metaphor families are this skill's dominant failure mode and §7 is
 where they are caught.
 
@@ -70,7 +72,7 @@ No action → route on context (a subject named → `collide`; an existing metap
   to the second term and you must commit to it across the song; simile keeps focus on the first
   term, which makes it the right choice for a one-time comparison or a list of them.
 
-## Boundary. What this skill must NOT emit
+## Boundary. What this skill must not emit
 
 This skill produces figurative language and judgments about it. It does not write the finished
 lyric line the metaphor lives in.
@@ -94,9 +96,13 @@ Before loading any bundled `templates/<name>.md`, check
 `${CLAUDE_PROJECT_DIR}/songwriting/templates/pat-pattison/<name>.md` first: a project-level
 override wins over the bundled skill default, first match, per that file's "Template override".
 
-## Related skills
+## Next
 
-- Sensory raw material feeding the collisions → `/songwriting:object-writing`
-- Cliché taxonomy and redemption → `/songwriting:object-writing cliche`
-- Line generation once the metaphor is chosen → `/songwriting:co-write`
-- Whole-draft diagnosis, including "this song has no metaphor" → `/songwriting:diagnose`
+/songwriting:co-write
+
+## Related
+
+- Sensory raw material feeding collisions or cliche repair: /songwriting:object-writing.
+- Rhyme partner for metaphor key word: /songwriting:rhyme.
+- Structural placement of image: /songwriting:song-form.
+- Whole-draft diagnosis: /songwriting:revise diagnose.

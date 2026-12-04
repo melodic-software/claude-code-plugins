@@ -1,5 +1,5 @@
 ---
-description: "Inspect and turn off Claude Code's auto memory, the notes Claude writes itself per repo under ~/.claude/projects/PROJECT/memory/. Use when: 'make Claude stateless', 'stop Claude remembering', 'disable auto memory', 'turn off auto-memory', 'purge/clear/delete auto memory', 'wipe what Claude saved about this repo', 'does Claude have saved memories'. Actions: status (default, memory + settings across all scopes), disable (autoMemoryEnabled:false + CLAUDE_CODE_DISABLE_AUTO_MEMORY), purge (destructive delete, confirm-gated). Auto-memory only, not CLAUDE.md/rules (use /harness-memory:audit) and not transcripts/history."
+description: "Inspect, turn off, or purge Claude auto-memory (saved repo notes/memories): status (default, memory/settings scopes), disable (autoMemoryEnabled, CLAUDE_CODE_DISABLE_AUTO_MEMORY), purge (confirm-gated delete/wipe). Use when: 'make Claude stateless', 'stop Claude remembering', 'disable auto memory'. Not for CLAUDE.md/rules: /harness-memory:audit."
 argument-hint: "[status|disable|purge] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,6 +9,8 @@ metadata:
   summary: Inspect, disable, or purge Claude Code's per-repo auto memory
 ---
 
+# Stateless
+
 **Arguments.** `[status|disable|purge] [--unattended]`. Default: status
 
 ## Auto-memory snapshot
@@ -17,12 +19,9 @@ metadata:
 bash "${CLAUDE_PLUGIN_ROOT}/skills/stateless/scripts/scope-report.sh" || echo "(snapshot unavailable — run the scope-report script manually)"
 ```
 
-# Stateless
-
 Inspect and disable Claude Code **auto memory**, the store Claude writes for itself. Where it
 lives is read at
-[Storage location](https://code.claude.com/docs/en/memory#storage-location) (as of 2026-11-03;
-recheck when that section moves the store or changes what relocates it). Governs auto-memory
+[Storage location](https://code.claude.com/docs/en/memory#storage-location). Governs auto-memory
 only. Not in scope: CLAUDE.md / CLAUDE.local.md / `.claude/rules/` (use `/harness-memory:audit`), transcripts, history, or shell snapshots. For the
 official full per-project wipe, use `claude purge`.
 [reference/official-guidance.md](reference/official-guidance.md), "Out of scope for this skill",
@@ -56,10 +55,10 @@ governs the `/memory` offer under "Boundary". Match the rest against this table.
 | Argument | Action |
 |----------|--------|
 | *(none)* or `status` | Report the auto-memory posture: effective enabled/disabled state, where the store lives, what it holds. Read-only. |
-| `status all` | Machine-wide: the `status` report plus a table of EVERY per-project memory store (`scripts/enumerate-all-projects.sh`). Read-only. |
+| `status all` | Machine-wide: the `status` report plus a table of every per-project memory store (`scripts/enumerate-all-projects.sh`). Read-only. |
 | `disable` | Turn auto memory off durably (`autoMemoryEnabled: false` + `CLAUDE_CODE_DISABLE_AUTO_MEMORY`). Edits settings. Confirm scope first. |
 | `purge` | **Destructive.** Delete the auto-memory files. Reads `autoMemoryDirectory` at every scope first, shows a manifest, offers an opt-in pre-delete backup, and deletes only after explicit confirmation. |
-| `purge all` | **Destructive, machine-wide.** Same flow with every per-project store as the candidate set, one combined manifest, and ONE combined gate stating the total count and every directory. |
+| `purge all` | **Destructive, machine-wide.** Same flow with every per-project store as the candidate set, one combined manifest, and one combined gate stating the total count and every directory. |
 
 ## Precedence
 
@@ -68,7 +67,7 @@ reports auto memory off, and `0` reports it **on** even against `autoMemoryEnabl
 when the env var is unset does `autoMemoryEnabled` (by settings precedence) decide. `status` must
 report the env var as authoritative whenever it is set. `disable` sets the env var to `1` and
 `autoMemoryEnabled: false` together. The reference file's "Precedence: the env var overrides the
-setting (VERIFIED)" holds the pointer, as-of date and recheck trigger.
+setting (VERIFIED)" holds the pointer.
 
 ## Actions
 
@@ -88,38 +87,47 @@ carrying `CLAUDE_PLUGIN_ROOT`.
 
 - **Pointer**: for where each `${…}` reference resolves, see
   [Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves).
-- **As of**: 2026-10-07
-- **Recheck trigger**: that table adds supporting files to where a `${…}` reference resolves.
 
-## Boundary, the built-in `/memory` command
+## Boundary, the built-in `/memory` and `/pause-memory` commands
 
 "Turn off auto memory" and "what has Claude saved" can land on either.
 
 - **`/memory` (built-in command)**: the person's own interactive command. This skill never runs
   it.
   - **Pointer**: for what it opens and toggles, read
-    [View and edit with `/memory`](https://code.claude.com/docs/en/memory#view-and-edit-with-memory).
-  - **As of**: 2026-11-03
-  - **Recheck trigger**: that section adds or drops what the command edits or toggles.
+    [View and edit with `/memory`](https://code.claude.com/docs/en/memory#view-and-edit-with-/memory).
+- **`/pause-memory` (built-in command, hidden and gated)**: the person's own command; pauses auto
+  memory for the current session only. This skill never runs it.
 - **This skill (marketplace plugin).** Reports the effective auto-memory state across every
   settings scope and the env var that overrides them, disables it durably through both levers,
   and purges the store behind a manifest and a confirmation gate.
 
+**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offers below and write nothing in their place, not even a note that it was skipped or why.
+
 **Routing.** When the person wants a quick interactive toggle or a look at the saved entries,
 offer it to the person: If /memory is available in your session (gate basis: the records in
-[reference/native-memory.md](reference/native-memory.md)), you can run it instead of or alongside
+[reference/native-memory.md](reference/native-memory.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside
 this skill. Prefer this skill
 when precedence across scopes matters, when the env var is set, or for a durable disable or a
-purge. When the caller passes `--unattended`, the run records the offer in its
-output instead of asking; without that flag it asks.
+purge. When the person wants auto memory off for this session only, offer it to the person: If /pause-memory is available in your session (gate basis: it registers hidden and gated; records in [reference/native-pause-memory.md](reference/native-pause-memory.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a one-session pause instead of `disable`. When the caller passes `--unattended`, omit both offers, write `Withheld suggestion (unattended): /memory` and `Withheld suggestion (unattended): /pause-memory` in the output, and do not ask; without that flag it asks.
 
-**Mutation gate.** `/memory` writes whatever the person changes in its dialog; this skill never
-runs it on the person's behalf. A `/memory` toggle can be overridden by `CLAUDE_CODE_DISABLE_AUTO_MEMORY`,
+**Mutation gate.** `/memory` writes whatever the person changes in its dialog, and
+`/pause-memory` pauses this session's auto memory; this skill runs neither on the person's behalf. A `/memory` toggle can be overridden by `CLAUDE_CODE_DISABLE_AUTO_MEMORY`,
 which `status` reports.
 
 **Availability is never assumed.** This section states what to do when the person can run
-`/memory`, never that it is present in their host. The four-part records live in
-[reference/native-memory.md](reference/native-memory.md).
+`/memory` or `/pause-memory`, never that either is present in their host. The four-part records
+live in [reference/native-memory.md](reference/native-memory.md) and
+[reference/native-pause-memory.md](reference/native-pause-memory.md).
+
+## Next
+
+- Status shows auto memory on and the user wants it off: /harness-memory:stateless disable.
+- Auto memory is off and the instruction files still need checking: /harness-memory:audit.
+
+## Related
+
+- Audit CLAUDE.md, CLAUDE.local.md, or rules instead of auto-memory: /harness-memory:audit.
 
 ## Gotchas
 
@@ -136,17 +144,13 @@ which `status` reports.
 - **Windows managed policy**: we treat it as possibly held in the registry rather than a file,
   which `scope-report.sh` can't read. Report managed scope as unread, don't assume empty.
   [Settings scopes and precedence](reference/official-guidance.md#settings-scopes-and-precedence)
-  points at where each location is documented (as of 2026-10-11; recheck when that section is
-  renamed or moved, or drops its managed-settings location pointer).
+  points at where each location is documented.
 - **`disable` leaves this session's loaded memory in place.** What auto memory loaded at startup
   stays in the current context whether or not the setting reloads mid-session, so tell the user a
   new session is the first one that starts without it.
   - **Pointer**: for which settings edits reach a running session, see
     <https://code.claude.com/docs/en/settings#when-edits-take-effect>; for the toggle, see
     <https://code.claude.com/docs/en/settings-reference#automemoryenabled>.
-  - **As of**: 2026-10-01
-  - **Recheck trigger**: either section changes whether an `autoMemoryEnabled` or `env` edit
-    reaches a running session.
 - **Tracked `settings.json`**: a live edit to a dotfile-manager-tracked settings file must be
   backfilled to the source; never run an `apply` that could revert the edit.
 - **Desktop / claude.ai memory is server-side**. `purge` cannot delete it; give direction only.

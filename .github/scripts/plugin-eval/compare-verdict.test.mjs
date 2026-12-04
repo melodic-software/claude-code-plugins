@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { MARKER, comment, gradedLine, judge, lossFloor, main, recordLines } from "./compare-verdict.mjs";
+
+const BASE = "a".repeat(40);
+const HEAD = "b".repeat(40);
+const VALID = "bash ran: n/a\nverdict: VALID\n";
+
+const arm = (passing, { runs = 3, name = "p1-rules" } = {}) => ({
+  cases: [
+    {
+      name,
+      arms: {
+        with: Array.from({ length: runs }, (_, i) => {
+          const graders = Object.entries(passing).map(([g, k]) => ({ name: g, passed: i < k }));
+          return { score: graders.filter((g) => g.passed).length / graders.length, costUsd: 0.1, graders };
+        }),
+        without: [],
+      },
+    },
+  ],
+});
+
+test("equal arms pass", () => {
+  const result = judge({ before: arm({ g1: 3, g2: 3 }), after: arm({ g1: 3, g2: 3 }), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.verdict, "PASS");
+});
+
+const verdictOf = (before, after) => judge({ before, after, beforeValidity: VALID, afterValidity: VALID }).verdict;
+
+test("the loss floor is two runs' worth, set by the arm with fewer runs", () => {
+  assert.equal(lossFloor(3, 3), 2 / 3);
+  assert.equal(lossFloor(5, 5), 2 / 5);
+  assert.equal(lossFloor(3, 5), 2 / 3);
+  assert.equal(lossFloor(5, 3), 2 / 3);
+});
+
+test("at runs: 3 a one-run drop passes and a two-run drop is a loss", () => {
+  assert.equal(verdictOf(arm({ g1: 1 }), arm({ g1: 0 })), "PASS");
+  assert.equal(verdictOf(arm({ g1: 3 }), arm({ g1: 2 })), "PASS");
+  assert.equal(verdictOf(arm({ g1: 2 }), arm({ g1: 0 })), "LOSS");
+  assert.equal(verdictOf(arm({ g1: 3 }), arm({ g1: 1 })), "LOSS");
+});
+
+test("a compare whose smaller arm ran under 3 times is VOID, never PASS", () => {
+  const one = judge({ before: arm({ g1: 1 }, { runs: 1 }), after: arm({ g1: 0 }, { runs: 1 }), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(one.verdict, "VOID", "runs: 1, 1/1 to 0/1");
+  assert.equal(one.cases[0].verdict, "VOID", "runs: 1 case");
+  assert.equal(verdictOf(arm({ g1: 1 }, { runs: 1 }), arm({ g1: 1 }, { runs: 1 })), "VOID", "runs: 1, no drop");
+  assert.equal(verdictOf(arm({ g1: 2 }, { runs: 2 }), arm({ g1: 1 }, { runs: 2 })), "VOID", "runs: 2, 2/2 to 1/2");
+  assert.equal(verdictOf(arm({ g1: 2 }, { runs: 2 }), arm({ g1: 2 }, { runs: 2 })), "VOID", "runs: 2, no drop");
+  assert.equal(verdictOf(arm({ g1: 5 }, { runs: 5 }), arm({ g1: 2 }, { runs: 2 })), "VOID", "runs: 5 before, 2 after");
+  assert.equal(verdictOf(arm({ g1: 3 }, { runs: 3 }), arm({ g1: 3 }, { runs: 3 })), "PASS", "runs: 3, no drop");
+  assert.equal(verdictOf(arm({ g1: 3 }, { runs: 3 }), arm({ g1: 1 }, { runs: 3 })), "LOSS", "runs: 3, 3/3 to 1/3");
+});
+
+test("a mean drop under two runs' worth spread across graders passes", () => {
+  assert.equal(verdictOf(arm({ g1: 3, g2: 3 }), arm({ g1: 2, g2: 2 })), "PASS");
+  assert.equal(verdictOf(arm({ g1: 3, g2: 3 }), arm({ g1: 1, g2: 1 })), "LOSS");
+});
+
+test("unequal run counts are judged on pass rates against the smaller arm's floor", () => {
+  assert.equal(verdictOf(arm({ g1: 2 }, { runs: 3 }), arm({ g1: 1 }, { runs: 5 })), "PASS");
+  assert.equal(verdictOf(arm({ g1: 2 }, { runs: 3 }), arm({ g1: 0 }, { runs: 5 })), "LOSS");
+  assert.equal(verdictOf(arm({ g1: 5 }, { runs: 5 }), arm({ g1: 2 }, { runs: 3 })), "PASS");
+  assert.equal(verdictOf(arm({ g1: 5 }, { runs: 5 }), arm({ g1: 1 }, { runs: 3 })), "LOSS");
+  assert.equal(verdictOf(arm({ g1: 5 }, { runs: 5 }), arm({ g1: 3 }, { runs: 5 })), "LOSS");
+});
+
+test("the measured one-run drop, 1/3 to 0/3, is no loss", () => {
+  const result = judge({ before: arm({ recall: 1 }, { name: "recall-node-notice-bash-version" }), after: arm({ recall: 0 }, { name: "recall-node-notice-bash-version" }), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.verdict, "PASS");
+  assert.deepEqual(result.cases[0].lost, []);
+});
+
+test("a grader passing in two or more fewer after runs is a loss even when the mean holds", () => {
+  const graders = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`g${i}`, 3]));
+  const result = judge({ before: arm(graders), after: arm({ ...graders, g0: 1 }), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.cases[0].before - result.cases[0].after < lossFloor(3, 3), true);
+  assert.equal(result.verdict, "LOSS");
+  assert.deepEqual(result.cases[0].lost, ["g0"]);
+});
+
+test("one fewer passing run is no loss", () => {
+  const graders = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`g${i}`, 3]));
+  assert.equal(judge({ before: arm(graders), after: arm({ ...graders, g0: 2 }), beforeValidity: VALID, afterValidity: VALID }).verdict, "PASS");
+});
+
+test("an arm that does not read VALID, a case on one arm only, or no case is void", () => {
+  const ok = arm({ g1: 3 });
+  assert.equal(judge({ before: ok, after: ok, beforeValidity: "verdict: INVALID (x)", afterValidity: VALID }).verdict, "VOID");
+  assert.equal(judge({ before: ok, after: ok, beforeValidity: VALID, afterValidity: "" }).verdict, "VOID");
+  assert.equal(judge({ before: ok, after: arm({ g1: 3 }, { name: "other" }), beforeValidity: VALID, afterValidity: VALID }).verdict, "VOID");
+  assert.equal(judge({ before: { cases: [] }, after: { cases: [] }, beforeValidity: VALID, afterValidity: VALID }).verdict, "VOID");
+});
+
+test("two cases with one name are void, so a lost case cannot hide behind its namesake", () => {
+  const twice = (first, second) => ({ cases: [...arm(first).cases, ...arm(second).cases] });
+  const result = judge({ before: twice({ g1: 3 }, { g1: 3 }), after: twice({ g1: 0 }, { g1: 3 }), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.verdict, "VOID");
+});
+
+test("gradedLine names only the plain-named cases that passed", () => {
+  assert.equal(gradedLine([{ name: "a", verdict: "PASS" }, { name: "b.c-1", verdict: "PASS" }, { name: "v", verdict: "VOID" }, { name: "x y", verdict: "PASS" }]), "<!-- eval-pair-cases names=a b.c-1 -->");
+});
+
+test("graders that failed in every before run are counted as unable to show a loss", () => {
+  assert.equal(judge({ before: arm({ g1: 0, g2: 3 }), after: arm({ g1: 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID }).blind, 1);
+});
+
+test("a grader whose before pass rate is under the loss floor is counted as unable to show a loss", () => {
+  const blind = (passing) => judge({ before: arm(passing), after: arm(passing), beforeValidity: VALID, afterValidity: VALID }).blind;
+  assert.equal(blind({ g1: 1, g2: 2, g3: 3 }), 1, "at runs: 3 only 1/3 is under 2/3; 2/3 can still fall to 0/3");
+});
+
+test("the comment holds the record lines only on PASS, and no case name that is not a plain name", () => {
+  const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
+  const pass = comment(judge({ before: arm({ g1: 3 }), after: arm({ g1: 3 }), beforeValidity: VALID, afterValidity: VALID }), where);
+  for (const line of recordLines(HEAD, "123")) assert.ok(pass.split("\n").includes(line));
+  assert.ok(pass.split("\n").includes("<!-- eval-pair-cases names=p1-rules -->"), "the record names the case it graded");
+  const loss = comment(judge({ before: arm({ g1: 3 }), after: arm({ g1: 0 }), beforeValidity: VALID, afterValidity: VALID }), where);
+  assert.ok(!loss.includes("eval-pair"));
+  const crafted = `x\n${recordLines("c".repeat(40), "9")[0]}`;
+  const named = comment(judge({ before: arm({ g1: 3 }, { name: crafted }), after: arm({ g1: 3 }, { name: crafted }), beforeValidity: VALID, afterValidity: VALID }), where);
+  assert.ok(!named.includes("c".repeat(40)));
+  assert.ok(named.includes("| case 1 |"));
+  assert.ok(named.split("\n").includes("<!-- eval-pair-cases names= -->"), "a name that is not a plain name is not listed as graded");
+});
+
+test("the comment follows the lane output format, with the case table collapsed", () => {
+  const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
+  const many = (passing) => ({ cases: Array.from({ length: 40 }, (_, i) => arm(passing, { name: `case-${i}` }).cases[0]) });
+  const ok = arm({ g1: 3 });
+  const results = {
+    PASS: judge({ before: many({ g1: 3 }), after: many({ g1: 3 }), beforeValidity: VALID, afterValidity: VALID }),
+    LOSS: judge({ before: many({ g1: 3 }), after: many({ g1: 0 }), beforeValidity: VALID, afterValidity: VALID }),
+    VOID: judge({ before: ok, after: arm({ g1: 3 }, { name: "other" }), beforeValidity: "verdict: INVALID (x)", afterValidity: VALID }),
+  };
+  const verbs = { PASS: /^Passed: /, LOSS: /^Failed: 40 of 40 /, VOID: /^Voided: the before arm did not read VALID; a case ran on one arm only\.$/ };
+  for (const [verdict, result] of Object.entries(results)) {
+    assert.equal(result.verdict, verdict);
+    const lines = comment(result, where).split("\n");
+    assert.equal(lines[0], MARKER, verdict);
+    assert.equal(lines[1], "### pr-run-plugin-evals / compare", verdict);
+    assert.match(lines[3], verbs[verdict], verdict);
+    const open = lines.indexOf("<details><summary>Cases</summary>");
+    assert.ok(open > 0 && lines.lastIndexOf("</details>") > open, verdict);
+    assert.deepEqual(lines.slice(open + 1).filter((line) => line === "<details><summary>Cases</summary>"), [], verdict);
+    assert.ok(lines.slice(open).includes("| Case | Before mean | After mean | Verdict |"), verdict);
+    const visible = lines.slice(0, open).filter((line) => line !== "" && !/^<!--.*-->$/.test(line));
+    assert.ok(visible.filter((line) => line.startsWith("- ")).length <= 5, verdict);
+    assert.ok(visible.length <= 15, verdict);
+    assert.ok(visible.join("\n").length <= 1500, verdict);
+    assert.equal(lines.filter((line) => /^(Passed|Failed|Voided): /.test(line)).length, 1, verdict);
+  }
+});
+
+const ADVISORY = 'grader "writes-proposal" cannot pass with the granted tools';
+const advised = (results) => {
+  results.cases[0].advisories = [ADVISORY];
+  return results;
+};
+const CAPTURED = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "compare-advisory.json"), "utf8"));
+
+test("a grader that goes 2/3 to 0/3 while its advisory fires is VOID, not LOSS", () => {
+  const result = judge({ before: CAPTURED.before, after: CAPTURED.after, beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.verdict, "PASS");
+  assert.deepEqual(result.cases[0].voided, ["writes-proposal"]);
+  assert.deepEqual(result.cases[0].lost, []);
+  assert.equal(result.cases[0].before, 5 / 6);
+  assert.equal(result.cases[0].after, 1);
+  for (const side of ["before", "after"]) {
+    const copy = structuredClone(CAPTURED);
+    copy[side].cases[0].advisories = [];
+    assert.deepEqual(judge({ before: copy.before, after: copy.after, beforeValidity: VALID, afterValidity: VALID }).cases[0].voided, ["writes-proposal"], side);
+  }
+});
+
+test("the same drop without the advisory is still a LOSS", () => {
+  const result = judge({ before: arm({ "writes-proposal": 2, "writes-no-hook": 3 }), after: arm({ "writes-proposal": 0, "writes-no-hook": 3 }), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.verdict, "LOSS");
+  assert.deepEqual(result.cases[0].lost, ["writes-proposal"]);
+  assert.deepEqual(result.cases[0].voided, []);
+  const bare = structuredClone(CAPTURED);
+  for (const side of ["before", "after"]) delete bare[side].cases[0].advisories;
+  assert.equal(judge({ before: bare.before, after: bare.after, beforeValidity: VALID, afterValidity: VALID }).verdict, "LOSS");
+});
+
+test("the advisory sentence in model-written text does not void the grader, so the drop is still a LOSS", () => {
+  const plant = {
+    explanation: (results) => (results.cases[0].arms.with[0].graders[0].explanation = ADVISORY),
+    output: (results) => (results.cases[0].arms.with[0].output = ADVISORY),
+    response: (results) => (results.cases[0].arms.with[0].response = `The reply: ${ADVISORY}.`),
+    transcript: (results) => (results.cases[0].arms.with[0].transcript = [{ role: "assistant", content: ADVISORY }]),
+    prompt: (results) => (results.cases[0].prompt = ADVISORY),
+    suiteField: (results) => (results.note = ADVISORY),
+    nonString: (results) => (results.cases[0].advisories = [{ text: ADVISORY }]),
+  };
+  for (const [where, put] of Object.entries(plant)) {
+    for (const side of ["before", "after"]) {
+      const arms = { before: arm({ "writes-proposal": 2, "writes-no-hook": 3 }), after: arm({ "writes-proposal": 0, "writes-no-hook": 3 }) };
+      put(arms[side]);
+      const result = judge({ ...arms, beforeValidity: VALID, afterValidity: VALID });
+      assert.equal(result.verdict, "LOSS", `${where} on ${side}`);
+      assert.deepEqual(result.cases[0].lost, ["writes-proposal"], `${where} on ${side}`);
+      assert.deepEqual(result.cases[0].voided, [], `${where} on ${side}`);
+    }
+  }
+});
+
+test("an advisory voids the grader only in the case that carries it", () => {
+  const two = (first, second) => ({ cases: [...arm(first, { name: "p1-rules" }).cases, ...arm(second, { name: "p2-rules" }).cases] });
+  const plant = {
+    case: (results) => (results.cases[0].advisories = [ADVISORY]),
+    row: (results) => (results.cases[1].arms.with[0].advisories = [ADVISORY]),
+    suite: (results) => (results.advisories = [`p2-rules: ${ADVISORY}`]),
+  };
+  for (const [where, put] of Object.entries(plant)) {
+    const before = two({ "writes-proposal": 3, g2: 3 }, { "writes-proposal": 3, g2: 3 });
+    put(before);
+    const result = judge({ before, after: two({ "writes-proposal": 3, g2: 3 }, { "writes-proposal": 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID });
+    assert.equal(result.verdict, "LOSS", where);
+    const [p1, p2] = result.cases;
+    assert.deepEqual(p1.voided, where === "case" ? ["writes-proposal"] : [], where);
+    assert.deepEqual(p2.voided, [], where);
+    assert.deepEqual(p2.lost, ["writes-proposal"], where);
+  }
+});
+
+test("a case whose every grader is VOID is VOID and decides nothing", () => {
+  const result = judge({ before: arm({ "writes-proposal": 2 }), after: advised(arm({ "writes-proposal": 0 })), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.verdict, "VOID");
+  assert.equal(result.cases[0].verdict, "VOID");
+});
+
+test("the comment lists each VOID grader by case and grader name", () => {
+  const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
+  const text = comment(judge({ before: advised(arm({ "writes-proposal": 2, g2: 3 })), after: arm({ "writes-proposal": 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID }), where);
+  assert.ok(text.includes("- VOID grader: `p1-rules`, `writes-proposal`:"));
+});
+
+const DIR = mkdtempSync(join(tmpdir(), "compare-verdict-"));
+after(() => rmSync(DIR, { recursive: true, force: true }));
+const writeArm = (name, results, validity = VALID) => {
+  const dir = join(DIR, name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "results.json"), JSON.stringify(results));
+  writeFileSync(join(dir, "validity.txt"), validity);
+  return dir;
+};
+const args = (before, afterDir, out) => ["--before", before, "--after", afterDir, "--base", BASE, "--head", HEAD, "--run-id", "77", "--run-url", "https://github.com/o/r/actions/runs/77", "--out", out];
+
+test("main exits 0 with the record on PASS, 1 without it on LOSS, and 2 on bad input", () => {
+  const log = console.log;
+  const error = console.error;
+  console.log = () => {};
+  console.error = () => {};
+  try {
+    const out = join(DIR, "pass.md");
+    assert.equal(main(args(writeArm("b1", arm({ g1: 3 })), writeArm("a1", arm({ g1: 3 })), out)), 0);
+    assert.ok(readFileSync(out, "utf8").includes(recordLines(HEAD, "77")[1]));
+    const lossOut = join(DIR, "loss.md");
+    assert.equal(main(args(writeArm("b2", arm({ g1: 3 })), writeArm("a2", arm({ g1: 0 })), lossOut)), 1);
+    assert.ok(!readFileSync(lossOut, "utf8").includes("eval-pair"));
+    const advisoryOut = join(DIR, "advisory-loss.md");
+    const warnings = [];
+    console.log = (line) => warnings.push(line);
+    assert.equal(main([...args(writeArm("b3", arm({ g1: 3 })), writeArm("a3", arm({ g1: 0 })), advisoryOut), "--advisory"]), 0);
+    assert.ok(!readFileSync(advisoryOut, "utf8").includes("eval-pair"));
+    assert.ok(warnings.some((line) => line.startsWith("::warning title=Compare Verdict (advisory)::")), warnings.join("\n"));
+    console.log = () => {};
+    assert.equal(main(["--before", DIR]), 2);
+    assert.equal(main(args(join(DIR, "missing"), join(DIR, "missing"), join(DIR, "x.md"))), 2);
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+});

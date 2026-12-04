@@ -1,0 +1,31 @@
+{
+  "remote": {
+    "git_url": "https://github.com/melodic-software/claude-code-plugins",
+    "ref": "main",
+    "config": "plugins/javascript-format/git-hooks/lefthook-remote.yml",
+    "aggregate": "lefthook-remote.yml"
+  },
+  "earlierNames": ["biome-format"],
+  "earlierEntries": [{ "from": "biome-check", "to": ["format", "lint"] }],
+  "ecosystems": ["typescript", "javascript", "json"],
+  "entries": [
+    {
+      "name": "format",
+      "event": "pre-commit",
+      "script": "format.sh",
+      "tools": ["biome"],
+      "rewrites": true,
+      "resolved": true,
+      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
+    },
+    {
+      "name": "lint",
+      "event": "pre-commit",
+      "script": "lint.sh",
+      "tools": ["biome"],
+      "rewrites": false,
+      "resolved": true,
+      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
+    }
+  ]
+}

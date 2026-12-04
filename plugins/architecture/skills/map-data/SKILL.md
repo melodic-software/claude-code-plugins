@@ -1,5 +1,5 @@
 ---
-description: "Entity-relationship diagram from committed schema declarations, with no database connection: Prisma models win over a stated subset of Entity Framework fluent mappings, which win over SQL migrations read from a stated subset of statements, and a disagreement is reported. Use when 'map data', 'ERD', 'entity relationship', 'schema diagram', 'cardinality from mappings', or 'which tables relate'. Skip when the question is deployment topology, runtime state, or data volume."
+description: "Entity-relationship diagram from committed schema declarations (no database connection; Prisma models over Entity Framework fluent mappings over SQL migration statements, reports disagreements). Use for 'map data', 'ERD', 'entity relationship', schema diagram, cardinality, or which tables relate. Not for deployment, runtime state, or data volume."
 argument-hint: "[--scope module|all|<module>] [--include-columns] [--dialect mermaid|dbml] [--out <dir>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,10 +9,12 @@ metadata:
   summary: Draw an ERD from a committed schema, offline
 ---
 
+# Map data
+
 ## Repository context
 
-The current repository is both the CONSUMER, whose convention home declares where artifacts land,
-and the DEFAULT SUBJECT, whose tracked files declare the schema.
+The current repository is both the consumer, whose convention home declares where artifacts land,
+and the default subject, whose tracked files declare the schema.
 
 Collect with an **individual** Bash call, one command per call: the project root,
 `git rev-parse --show-toplevel`. Treat a failure (not a repository, git unavailable) as an unknown
@@ -24,8 +26,8 @@ Answer "what are the entities and how do they relate" from declarations in the t
 and every cardinality traces to a named file. The scripts collect and render. Do not draw a box the
 script did not emit, and do not invent a cardinality the script did not record.
 
-This is not a C4 diagram. The C4 set is system context, containers, components, and code, plus
-system landscape, dynamic, and deployment. An entity-relationship diagram is none of those.
+This is not a C4 diagram: an entity-relationship diagram is not one of the C4 views (the record
+is under Gotchas).
 
 ## Resolve home and dialect
 
@@ -33,13 +35,9 @@ Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. This skill writes into `
 It does not read `landscape_dialect` and adds no dialect key: the diagram dialect is
 `diagram_dialect.data` from the authoring-formats topic doc.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"` and
-follow the exit code; never parse the root instruction file yourself. Exit 0: read
-`<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, or 3: no declared home.
-
-Per key, in order: `--out <dir>` wins for this run alone, then a declared `architecture_dir`, then
-one question. `architecture_dir` has NO default. An undeclared and unconfirmed home, including
-every non-interactive run, STOPS and points at `/architecture:setup`. Do not invent a directory.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself.
 
 Resolve `diagram_dialect.data` by restating this ladder, then running the resolver rather than
 parsing the topic doc yourself. The ladder is a resolution order, not a task list:
@@ -163,10 +161,11 @@ End every run with this block, in this order:
 After the report, offer an interactive view of `data-model.json` in one sentence. The markdown and
 the record stay authoritative. Build it only with `${CLAUDE_PLUGIN_ROOT}/scripts/build-view.mjs data`,
 never hand-written; the shared medium resolver decides the destination, with this plugin's `medium`
-option `${user_config.medium}`, and its report line is printed. Procedure:
+option `${user_config.medium}`, or `""` when that reads empty or unsubstituted (never put a
+`${user_config.*}` string in a shell command), and its report line is printed. Procedure:
 [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Open a database connection, read production data, or compare live rows to the declaration.
 - Indexes, data volumes, query plans, lineage, or ETL.
@@ -185,33 +184,36 @@ option `${user_config.medium}`, and its report line is printed. Procedure:
 
 ## Next
 
-- The schema settles a decision worth keeping: `/architecture:record-decision`.
+- The schema settles a decision worth keeping: `/architecture:adr`.
 - The schema needs a data-model change decided: `/planning:design data`.
 - The question is which systems the repository sits among: `/architecture:map-landscape`.
 
 ## Gotchas
 
-- **The picture is not a C4 diagram.** C4's diagrams are system context, containers, components,
-  and code, plus system landscape, dynamic, and deployment. None of those is an
-  entity-relationship diagram, so this skill adds no C4 dialect key and reads
-  `diagram_dialect.data` (`mermaid` or `dbml`). Verified 2026-09-28 against <https://c4model.com/>.
-  Recheck when that page adds a diagram type whose subject is entities and their relationships.
-- **A Prisma one-to-many stores the foreign key on the many side.** The scalar named by
-  `@relation(fields:, references:)` is the foreign key. The list side does not store a column.
-  Required means both the relation field and the scalar omit `?`. Verified 2026-09-28 against
-  <https://www.prisma.io/docs/orm/prisma-schema/data-model/relations/one-to-many-relations>.
-  Recheck when that page stops using `fields` and `references` to name the foreign key.
-- **The EF reader is a stated subset of the documented fluent chain.** The one-to-many page shows
-  `HasMany`/`HasOne`, `WithOne`/`WithMany`, `HasForeignKey`, and `IsRequired`, including the lambda
-  form, and the foreign-key page says the nullability of the foreign-key property determines
-  whether a relationship is optional or required. A non-nullable navigation does not change that:
-  a probe with EF Core 10.0.0 and nullable reference types on gave an optional relationship for
-  `int? BlogId` with `Blog Blog = null!` and no `IsRequired`, and a required one for `int BlogId`.
-  Verified 2026-09-29 against
-  <https://learn.microsoft.com/en-us/ef/core/modeling/relationships/one-to-many> and
-  <https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys>.
-  Recheck when either page changes how nullability sets requiredness, or on an EF Core major
-  release. The script's stderr names the property or chain that stopped a refused read; the
+- **The picture is not a C4 diagram.** An entity-relationship diagram is not a C4 view, so this
+  skill adds no C4 dialect key and reads `diagram_dialect.data` (`mermaid` or `dbml`). Pointer:
+  when checking which views C4 defines, fetch
+  [C4 diagrams § Static structure diagrams](https://c4model.com/diagrams#static-structure-diagrams)
+  and [§ Supporting diagrams](https://c4model.com/diagrams#supporting-diagrams) live.
+- **A Prisma one-to-many is read from `@relation(fields:, references:)`.** The reader takes the
+  scalar that `fields` names as the foreign key, and reads the relation as required when neither
+  the relation field nor that scalar carries `?`. Pointer: when
+  checking where Prisma stores a one-to-many foreign key or what makes it required, fetch
+  [one-to-many relations § 1-n in the database](https://www.prisma.io/docs/orm/prisma-schema/data-model/relations/one-to-many-relations#1-n-in-the-database)
+  and
+  [§ Required vs optional relation fields](https://www.prisma.io/docs/orm/prisma-schema/data-model/relations/one-to-many-relations#required-vs-optional-relation-fields)
+  live.
+- **The EF reader is a stated subset of the fluent chain.** It reads `HasMany`/`HasOne`,
+  `WithOne`/`WithMany`, `HasForeignKey`, and `IsRequired`, including the lambda form. Without
+  `IsRequired` it takes requiredness from the foreign-key property's nullability alone, whatever
+  the navigation's: `int? BlogId` is optional and `int BlogId` required, even beside
+  `Blog Blog = null!`. That reading was observed in an EF Core 10.0.0 probe with nullable
+  reference types on; the probe is not recorded in this repository. Pointer: when checking how EF
+  sets requiredness, fetch
+  [foreign and principal keys § Non-nullable foreign key columns](https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys#non-nullable-foreign-key-columns)
+  and
+  [one-to-many § Required one-to-many](https://learn.microsoft.com/en-us/ef/core/modeling/relationships/one-to-many#required-one-to-many)
+  live. The script's stderr names the property or chain that stopped a refused read; the
   record's reason stays `ef-fluent-unreadable`. A declaration in the configuration file's own
   module is preferred over the rest of the repository. A chain outside the subset refuses the
   record only when EF is the winning tier. Beside a Prisma schema it is a `not-compared` row, so a
@@ -222,10 +224,9 @@ option `${user_config.medium}`, and its report line is printed. Procedure:
   produces a mismatch claim against the winning tier.
 - **Two modules can declare the same short name.** Nodes are keyed by module and name. The
   diagram names a node `module/Entity` whenever more than one module is in scope, quoted in
-  Mermaid (`"orders/User"`) because an unquoted name with a slash does not parse. Verified
-  2026-09-29 by parsing both forms with mermaid 12.0.0 and against
-  <https://mermaid.js.org/syntax/entityRelationshipDiagram.html> (entity names in double quotes).
-  Recheck when that page changes its rule for entity names.
+  Mermaid (`"orders/User"`). Pointer: when checking which entity names Mermaid needs quoted, fetch
+  [entity relationship diagrams § Entities and relationships](https://mermaid.js.org/syntax/entityRelationshipDiagram.html#entities-and-relationships)
+  live.
 - **A required relationship does not mean the principal has at least one dependent.** The diagram
   uses `||--o{` for a required foreign key. That matches both Prisma and EF: the many side may be
   empty. The same EF page states there is no standard way to require a minimum number of
@@ -238,11 +239,11 @@ option `${user_config.medium}`, and its report line is printed. Procedure:
   `UNIQUE`, `PRIMARY KEY`, `CREATE UNIQUE INDEX` or `ALTER TABLE ... ADD UNIQUE`, whose columns
   lie inside the foreign-key columns. A composite foreign key with no such set has no readable
   cardinality, so the record refuses with `unknown-cardinality` rather than drawing one-to-many.
-  Verified 2026-09-29 against <https://mermaid.js.org/syntax/entityRelationshipDiagram.html> (`|o`
-  and `o|` zero or one, `||` exactly one, `o{` zero or more) and
-  <https://www.prisma.io/docs/orm/prisma-schema/data-model/relations/one-to-one-relations> (a 1-1
-  relation needs a `UNIQUE` constraint on the foreign key). Recheck when either page changes its
-  markers or its uniqueness rule.
+  Pointer: when checking the cardinality markers or what makes a relation one-to-one, fetch
+  [entity relationship diagrams § Relationship syntax](https://mermaid.js.org/syntax/entityRelationshipDiagram.html#relationship-syntax)
+  and
+  [one-to-one relations § 1-1 in the database](https://www.prisma.io/docs/orm/prisma-schema/data-model/relations/one-to-one-relations#1-1-in-the-database)
+  live.
 - **DBML names the referenced column the declaration names.** Prisma `references: [..]` and SQL
   `REFERENCES t(col)` fill it, and EF `HasPrincipalKey("Col")` does. Where the declaration names
   none, the `Ref` becomes a `//` comment that says so, because DBML needs a column on both sides;

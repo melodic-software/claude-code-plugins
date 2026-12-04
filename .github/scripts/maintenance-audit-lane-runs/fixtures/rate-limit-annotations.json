@@ -1,0 +1,24 @@
+{
+  "143294265866": [
+    {"annotation_level":"notice","title":"api-stop","message":"core 1796198219 limit"},
+    {"annotation_level":"failure","title":"","message":"Process completed with exit code 1."},
+    {"annotation_level":"failure","title":"","message":"GET https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/46831317195 hit GitHub's core API rate limit (status 403): no call to it before 2026-12-02T07:56:59Z (x-ratelimit-reset); this step fails"}
+  ],
+  "143296450693": [
+    {"annotation_level":"notice","title":"api-stop","message":"core 1796198219 limit"},
+    {"annotation_level":"failure","title":"","message":"Process completed with exit code 1."},
+    {"annotation_level":"failure","title":"","message":"handoff evidence for intake-triage still missing after 6 reads: the jobs read failed: GitHub's core API rate limit holds until 2026-12-02T07:56:59Z"},
+    {"annotation_level":"failure","title":"","message":"'gh api -i repos/melodic-software/claude-code-plugins/actions/runs/46829629313/jobs?filter=latest&per_page=100' was not sent: GitHub's core API rate limit holds until 2026-12-02T07:56:59Z"},
+    {"annotation_level":"failure","title":"","message":"'gh api -i repos/melodic-software/claude-code-plugins/actions/runs/46829629313/jobs?filter=latest&per_page=100' hit GitHub's core API rate limit: no call to it before 2026-12-02T07:56:59Z (x-ratelimit-reset); the call returns 1"}
+  ],
+  "143297492579": [
+    {"annotation_level":"notice","title":"api-calls","message":"github-token=0 not-modified=0 graphql=0"},
+    {"annotation_level":"failure","title":"","message":"Process completed with exit code 1."},
+    {"annotation_level":"failure","title":"","message":"no call returned a verdict (a failed run, a refused output or a scan stop); nothing applied, and the triage sweep runs the issue again"}
+  ],
+  "143297767957": [
+    {"annotation_level":"notice","title":"api-calls","message":"github-token=2 not-modified=0 graphql=0"},
+    {"annotation_level":"failure","title":"","message":"leak-scan: no finished scan (HttpError); nothing is uploaded, and the job summary gets only the rule, the scanned file name or a fixed placeholder, and the line, never any of the match"},
+    {"annotation_level":"failure","title":"","message":"Unhandled error: HttpError: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID 0000:000000:0000000:0000000:00000000 and timestamp 2026-12-02 07:37:41 UTC. For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) - https://docs.github.com/en/rest/using-the-rest-api/getting-started-with-the-rest-api#rate-limiting"}
+  ]
+}

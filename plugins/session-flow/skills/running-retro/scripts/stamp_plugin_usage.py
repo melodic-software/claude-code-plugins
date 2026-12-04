@@ -20,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-_PARSER = Path(__file__).resolve().parents[2] / "retro" / "scripts" / "parse_transcript.py"
+_PARSER = Path(__file__).resolve().parents[3] / "scripts" / "parse_transcript.py"
 _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _PARSE_TIMEOUT_SECONDS = 300
 
@@ -29,12 +29,7 @@ def read_usage(session_id: str, session_data_dir: str) -> dict | None:
     """The parser's `plugin_usage` for one session, or None when it has none."""
     try:
         run = subprocess.run(
-            [
-                sys.executable,
-                str(_PARSER),
-                session_id,
-                session_data_dir,
-            ],
+            [sys.executable, str(_PARSER), session_id, session_data_dir],
             capture_output=True,
             encoding="utf-8",
             errors="replace",

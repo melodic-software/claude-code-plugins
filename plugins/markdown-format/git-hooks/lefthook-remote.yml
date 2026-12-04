@@ -1,0 +1,9 @@
+pre-commit:
+  jobs:
+    - name: markdown-format-remote-format
+      script: markdown-format-format.sh
+      runner: sh
+      args: "{staged_files}"
+      glob:
+        - "*.{md,mdc}"
+        - "**/*.{md,mdc}"

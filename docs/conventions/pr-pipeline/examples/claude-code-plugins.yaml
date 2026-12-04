@@ -4,15 +4,17 @@ version: 2
 activities:
   simplify:
     skill: code-tidying:batch-simplify
-    args: --unattended            # a lane run has nobody to answer an ask
-    effect: mutate-branch
+    args: --unattended
+    effect: read
+    applied-by:
+      patch: apply-patch
     gating: advisory
     reads-untrusted: false
     inputs: [base-sha, head-sha, changed-paths]
   fix-docs:
     skill: ai-slop:audit
     args: fix
-    effect: read                  # no write token: its change leaves as a patch
+    effect: read
     applied-by:
       patch: apply-patch
     gating: advisory
@@ -20,7 +22,7 @@ activities:
     inputs: [changed-paths]
     applies-when:
       paths: ["**/*.md"]
-  apply-patch:                    # pushes a producer's patch as one commit
+  apply-patch:
     script: .github/scripts/apply-patch/apply-patch.mjs
     prepare: apply-patch
     effect: mutate-branch
@@ -29,6 +31,7 @@ activities:
     inputs: [pr, head-sha]
   run-tests:
     skill: toolchain:check
+    args: --unattended
     effect: read
     gating: gate
     reads-untrusted: false
@@ -41,13 +44,13 @@ activities:
     inputs: [head-sha, changed-paths]
   claude:
     skill: review:code-review
-    effect: publish-artifact
+    effect: read
     gating: gate
     reads-untrusted: true
     inputs: [pr, base-sha, head-sha]
   review-security:
     skill: review:security-review
-    effect: publish-artifact
+    effect: read
     gating: gate
     reads-untrusted: true
     inputs: [pr, base-sha, head-sha]
@@ -60,7 +63,7 @@ activities:
     inputs: [pr, issue, head-sha]
   explain:
     skill: review:explain-change
-    effect: publish-artifact
+    effect: read
     gating: advisory
     reads-untrusted: true
     inputs: [pr, base-sha, head-sha]
@@ -72,29 +75,29 @@ activities:
     inputs: [pr, head-sha]
   resolve-conflicts:
     skill: source-control:pull-request
-    args: conflicts --ci --unattended  # no gates; escalates instead of asking
-    prepare: merge-base           # the runner merges the base tip before the skill
-    effect: read                  # no write token: the resolutions leave as a patch
+    args: conflicts --ci --unattended
+    prepare: merge-base
+    effect: read
     applied-by:
       patch: apply-conflict-patch
-    gating: advisory              # ci-status judges the merged tree
-    reads-untrusted: true         # reads PR head files
+    gating: advisory
+    reads-untrusted: true
     inputs: [pr, base-sha, head-sha]
     applies-when:
-      mergeable: [conflicting]    # a PR that is only behind stays with the merge queue
-      labels-absent: [do-not-merge] # the select job holds needs-human unless another lane escalated
+      mergeable: [conflicting]
+      labels-absent: [do-not-merge]
       draft: [false]
-  apply-conflict-patch:           # commits the merge, with the patch, as one merge commit
+  apply-conflict-patch:
     script: .github/scripts/apply-patch/apply-patch.mjs
     prepare: apply-patch
     effect: mutate-branch
     gating: advisory
-    reads-untrusted: true         # reads the patch the model wrote
+    reads-untrusted: true
     inputs: [pr, head-sha, base-sha]
     applies-when:
       labels-absent: [do-not-merge]
       draft: [false]
-  report-escalation:              # labels needs-human with a resume key
+  report-escalation:
     script: .github/scripts/pr-unblock/report-escalation.sh
     effect: publish-artifact
     gating: advisory
@@ -106,53 +109,37 @@ activities:
     gating: advisory
     reads-untrusted: false
     inputs: [pr, head-sha]
-  check-default-branch:
-    skill: toolchain:check
-    effect: read
-    gating: advisory
-    reads-untrusted: false
-    scope: tree
-    inputs: [head-sha]
-  sweep-comments:
-    skill: review:fanout
-    effect: mutate-tracker
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr]
 
 lanes:
   pr-refine:
     stage: refine
     slots:
       - activity: simplify
+      - activity: apply-patch
+        needs: [simplify]
   pr-run-checks:
     stage: verify
     slots:
       - activity: run-tests
       - activity: measure-coverage
         needs: [run-tests]
+      - activity: check-intent
   pr-review:
     stage: verify
     slots:
       - activity: claude
-  pr-review-security:
-    stage: verify
-    slots:
       - activity: review-security
-  pr-verify:
-    stage: verify
-    slots:
-      - activity: check-intent
   pr-explain:
     stage: verify
     slots:
       - activity: explain
+        enabled: false
   pr-require-checks:
     stage: verify
     slots:
       - activity: require-checks
   pr-unblock:
-    stage: unblock
+    stage: fix
     slots:
       - activity: resolve-conflicts
       - activity: apply-conflict-patch
@@ -162,28 +149,15 @@ lanes:
         needs: [fix-docs]
       - activity: report-escalation
         needs: [resolve-conflicts, apply-conflict-patch]
-      # Fixing CI and addressing review feedback join this lane as composites
-      # (a `children:` list of leaves) once their designs land.
   pr-merge:
     stage: merge
     slots:
       - activity: merge
-  post-merge-verify:
-    stage: post-merge
-    slots:
-      - activity: check-default-branch
-  post-merge-sweep-comments:
-    stage: post-merge
-    slots:
-      - activity: sweep-comments
-        enabled: false
 
 loop:
   review-rounds: 3
   no-progress: 3
 
-# Every skill activity takes default-profile unless a route names another
-# (README.md, Models).
 models:
   profiles:
     standard:
@@ -197,12 +171,7 @@ models:
     claude: review
 
 merge:
-  # off, merge or merge-reviewed (README.md, Merge authority).
   rung: merge
-  # The merge authority and, for local-babysit, the login the lane acts as
-  # (README.md, Merge authority). local-babysit requires agent-identity.
-  # authority: local-babysit
-  # agent-identity: example-lanes[bot]
   diff-check:
     denied-paths: [".github/**", ".claude/**", "docs/conventions/pr-pipeline.yaml"]
     max-changed-lines: 400

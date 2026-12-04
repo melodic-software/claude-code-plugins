@@ -45,24 +45,19 @@ function Get-ApprovalState {
     }
 
     $approvalsPath = Join-Path $StateDir 'approvals.json'
+    if (-not (Test-Path -LiteralPath $approvalsPath)) { return (New-DefaultApprovalState) }
 
-    if (Test-Path -LiteralPath $approvalsPath) {
-        try {
-            $raw = Read-SharedText -Path $approvalsPath
-            if ([string]::IsNullOrWhiteSpace($raw)) {
-                return (New-DefaultApprovalState)
-            }
-            $parsed = $raw | ConvertFrom-Json -ErrorAction Stop
-            [void](Assert-ApprovalState $parsed -Because $approvalsPath)
-            return $parsed
-        } catch {
-            Write-Warning "Get-ApprovalState: '$approvalsPath' invalid, using defaults. $($_.Exception.Message)"
-            Write-MachineHealthLog -LogPath $LogPath -Message "approvals_invalid $approvalsPath $($_.Exception.Message)"
-            return (New-DefaultApprovalState)
-        }
+    try {
+        $raw = Read-SharedText -Path $approvalsPath
+        if ([string]::IsNullOrWhiteSpace($raw)) { return (New-DefaultApprovalState) }
+        $parsed = $raw | ConvertFrom-Json -ErrorAction Stop
+        [void](Assert-ApprovalState $parsed -Because $approvalsPath)
+        return $parsed
+    } catch {
+        Write-Warning "Get-ApprovalState: '$approvalsPath' invalid, using defaults. $($_.Exception.Message)"
+        Write-MachineHealthLog -LogPath $LogPath -Message "approvals_invalid $approvalsPath $($_.Exception.Message)"
+        return (New-DefaultApprovalState)
     }
-
-    return (New-DefaultApprovalState)
 }
 
 function Test-ApprovalGranted {
@@ -79,8 +74,6 @@ function Test-ApprovalGranted {
 }
 
 function Get-ReviewedCheckId {
-    # Check ids under reviewed_checks with reviewed true: the custom checks the
-    # owner reviewed, which the custom-check clamp leaves at their own severity.
     [CmdletBinding()]
     [OutputType([string[]])]
     param([Parameter(Mandatory = $true)] [AllowNull()] $State)
@@ -94,8 +87,6 @@ function Get-ReviewedCheckId {
 }
 
 function Get-ServiceExclusion {
-    # Service names from check_overrides.services.service_exclusions; @() when any
-    # level of that path is absent, since StrictMode 3.0 throws on a missing property.
     [CmdletBinding()]
     [OutputType([string[]])]
     param([Parameter(Mandatory = $true)] [AllowNull()] $State)

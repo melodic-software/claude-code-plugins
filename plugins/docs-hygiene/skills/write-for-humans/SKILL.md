@@ -1,5 +1,5 @@
 ---
-description: "Write human-facing prose: READMEs, RFCs, design docs, release notes, changelog entries, tutorials, how-tos, reference, explanations, per the project style guide. Use when: 'write the README', 'draft an RFC', 'write the release notes', 'write a how-to for X', 'document this for users', 'write this up for humans', 'what kind of doc is this', 'is this the right kind of doc', 'make this doc readable', 'this doc reads like a machine wrote it'. Agent-loaded markdown: docs-hygiene:write-for-agents."
+description: "Write human-facing prose (README, RFC, design doc, release note, changelog, tutorial, how-to, reference, explanation) per style guide. Use when 'write the README', 'write a how-to for X', 'document this for users', asking what kind of doc to write, or fixing machine-written doc. Not for agent markdown: /docs-hygiene:write-for-agents. Load it before drafting any such doc, even a short one from pasted notes."
 argument-hint: "[<doc or section being written>]"
 user-invocable: true
 disable-model-invocation: false
@@ -10,7 +10,7 @@ metadata:
 
 # Write For Humans
 
-## Why this skill exists
+## Scope
 
 `docs-hygiene:write-for-agents` covers markdown an agent loads and excludes end-user READMEs,
 changelogs, and marketing prose, which "have a different reader and different rules." This skill
@@ -18,10 +18,13 @@ holds those rules: the same moment (while the doc is written), a different reade
 
 ## Resolve the standard before you apply one
 
-**The project's own style guide wins. Always.** Before writing, look for one: a `STYLE.md`, a
+The project's own style guide wins over anything in this skill it contradicts. Before writing, look for one: a `STYLE.md`, a
 documentation contributing guide, a house standard named in the contributor docs, or a linter
 config encoding prose rules. A declared standard is authoritative and everything below is a
 fallback you do not reach for. Say which one you resolved, in one line, before you write.
+The search is done when you have opened each of those places that exists in the repository,
+including every guide the contributor docs link to; pasted input with no file named still gets the
+search. The one line names the guide you resolved, or the places you searched and found none.
 
 The layers below are a **named default set**, not this plugin's house rules. Each settles one
 question about the draft, and a finished draft answers all four:
@@ -59,6 +62,15 @@ Two cases the third rule's test misses:
   fail the search test. Write what the thing is in plain words: "a limit that can only go down",
   "the goal", "the base", "add". A document may name a pattern, as long as the sentence where the
   name first appears says what it means.
+
+Check the fourth rule on the finished draft, term by term: find the first sentence that uses the
+term and put its gloss right after the term in that sentence ("ships every line to a collector,
+the server that receives your logs"), not in the sentence after it ("ships every line to a
+collector. The collector is the server…"). The opening summary line is where a term most often
+slips in first.
+Right after means nothing sits between the term and its gloss: "keeps a vault, a folder that
+`stash init` creates, for each project", not "keeps a vault for each project: a folder that
+`stash init` creates".
 
 ## Pick the mode first
 
@@ -104,7 +116,7 @@ another way or keep the earlier wording.
 
 The address, load, and ambiguity layers apply to every sentence at once, so they share one file:
 [`reference/sentence-rules.md`](reference/sentence-rules.md). Read it while drafting, not after.
-It holds the load rules in full: the hard 20-word cap on instruction sentences, simple verb forms,
+It holds the load rules in full: the 20-word target for instruction sentences, simple verb forms,
 and the paragraph limits.
 
 ## A worked example
@@ -136,14 +148,16 @@ The table follows the Before text from its first word to its last:
 
 ## After writing
 
-- **Run the project's prose linter.** When the repository configures one (a Vale, markdownlint, or
-  textlint config), run it on the files you wrote, fix what it reports in them, and report the
-  command and its result.
-- **Check for AI-writing tells.** Invoke `/ai-slop:audit` on the files you wrote via the Skill tool
-  when it is available in the session; it reports filler, stacked hedging, negative parallelism,
+- **Run the project's prose linter.** When the repository configures one, run it on the files you
+  wrote, fix what it reports in them, and report the command and its result.
+- **Check for AI-writing tells.** Invoke `/ai-slop:audit` (if enabled) on the files you wrote via the Skill tool in the session; it reports filler, stacked hedging, negative parallelism,
   and promotional tone by line. When it is not available, report that the AI-tell check did not
   run.
-- **Swapped out a figurative noun that ai-slop's catalog lacks?** With `/ai-slop:audit` among the
+- **No AI-tell check available?** Reread the draft yourself before replying, and rewrite each of
+  these as a plain statement: an opener that announces a point ("Here's the thing:"), an "isn't X,
+  it's Y" contrast, a run of two- or three-word fragment sentences, and a "from X to Y" range used
+  as a sweep. Notes and marketing copy carry these shapes: keep their facts, not their slogans.
+- **Swapped out a figurative noun that ai-slop's catalog lacks?** With `/ai-slop:audit` (if enabled) among the
   available skills, end the reply with a candidate line for `rule-abstract-metaphor-jargon` giving
   the noun, its sentence, and your literal replacement. Only a person who accepts the candidate
   changes the catalog. Without ai-slop, the replacement in the draft is enough.
@@ -160,24 +174,30 @@ The table follows the Before text from its first word to its last:
   set is a fallback, and the output states which one was applied.
 - **Does not audit existing prose.** Structure and derivability belong to the `docs-hygiene` audit
   siblings; AI-writing tells belong to `ai-slop:audit`. This skill fires at the writing moment only.
-  Reshaping existing prose so a scanning reader gets the point is `/writing:be-concise` when the
-  `writing` plugin is installed; without it, say the draft already exists and offer a re-read
+  Reshaping existing prose so a scanning reader gets the point is `/writing:be-concise` (if enabled); without it, say the draft already exists and offer a re-read
   against the standard you resolved, not a rewrite.
 - **Does not write agent-consumed markdown**. CLAUDE.md or AGENTS.md content, rules files, and
   agent-loaded reference docs are `docs-hygiene:write-for-agents`.
 - **Does not touch commit messages or PR bodies.** `source-control:commit`'s subject-convention
   ladder and the marketplace's PR-body-sections convention own their shape, and the markdown-prose
-  regime already excludes them. The wording inside a PR body is `/writing:be-concise` when the
-  `writing` plugin is installed; without it, keep the required shape and leave the wording to the
-  author. AI-writing tells in a commit message or PR body are `/ai-slop:audit commit` and
-  `/ai-slop:audit pr-body`.
+  regime already excludes them. The wording inside a PR body is `/writing:be-concise` (if enabled); without it, keep the required shape and leave the wording to the
+  author. AI-writing tells in a commit message or PR body are `/ai-slop:audit commit` (if enabled) and
+  `/ai-slop:audit pr-body` (if enabled).
 - **Does not cover product UI strings.** Button labels, empty states, and error toasts are product
   copy, not documentation; they follow your product's own copy guidelines. AI-writing tells in
-  them are `/ai-slop:audit copy <source files>`.
+  them are `/ai-slop:audit copy <source files>` (if enabled).
 - **Does not author skills**: a SKILL.md is `playbooks:skill-authoring` and `skill-quality:check`
   territory.
 - **Does not claim to be the standards it names.** Each layer is our selection from a published
   standard; see the source records below.
+
+## Related
+
+- Check finished prose for AI-writing tells: /ai-slop:audit.
+- Repeated prose across files: /docs-hygiene:extract-ssot.
+- Trim an over-long draft without rewriting: /docs-hygiene:compress.
+- Reshape existing prose for scanning readers: /writing:be-concise.
+- Writing agent-loaded markdown instead: /docs-hygiene:write-for-agents.
 
 ## Gotchas
 
@@ -195,6 +215,6 @@ The table follows the Before text from its first word to its last:
 ## Source records
 
 The four bundled layers are our selections from published standards, each with a record (our
-decision, a pointer, an as-of date, a recheck trigger) in
+decision and a pointer) in
 [`reference/sources.md`](reference/sources.md). Read it before citing a layer as the standard: the
 STE layer is a principles subset, and a document written to it is not thereby STE-conformant.

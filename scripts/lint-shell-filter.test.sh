@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Pins what the `lint_shell` filter group of .github/workflows/pr-require-checks.yml
-# matches: a change to any input of a `lint-shell` gate starts the lane, and a
-# change no gate reads does not. The detect-changes action matches each pattern
-# as a root-anchored gitignore rule, so `git check-ignore --no-index` against
-# the group, written as a .gitignore, answers the same question.
 # test-scope: .github/workflows/pr-require-checks.yml
 set -uo pipefail
 
@@ -31,7 +26,6 @@ mkdir -p "$repo"
 git_test_config "$repo" init -q
 cp "$TMP_ROOT/patterns" "$repo/.gitignore"
 
-# matches <path>: the group matches a change to <path>.
 matches() { git_test_config "$repo" check-ignore --no-index -q -- "$1"; }
 
 for p in \
@@ -45,6 +39,7 @@ for p in \
   plugins/alpha/skills/s/SKILL.md \
   scripts/check-shell-portability.sh \
   lib/x.sh \
+  .github/scripts/alpha/alpha.test.mjs \
   .github/workflows/pr-require-checks.yml; do
   if matches "$p"; then ok "starts lint-shell: $p"; else fail "should start lint-shell: $p"; fi
 done
@@ -54,8 +49,39 @@ for p in \
   README.md \
   .github/actionlint.yaml \
   src/App.cs \
+  .github/scripts/alpha/alpha.mjs \
   scripts/suite-seconds.txt; do
   if matches "$p"; then fail "should not start lint-shell: $p"; else ok "does not start lint-shell: $p"; fi
 done
+
+lint_shell_job="$(awk '
+  /^  lint-shell:$/ { on = 1; print; next }
+  on && /^  [A-Za-z0-9_-]+:$/ { exit }
+  on { print }
+' "$WORKFLOW")"
+# shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
+for want in \
+  'STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}' \
+  'uses: melodic-software/ci-workflows/.github/actions/download-standards@main' \
+  'standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || '\''main'\'' }}' \
+  'STANDARDS_DIR: ${{ steps.standards.outputs.path }}'; do
+  if [[ "$lint_shell_job" == *"$want"* ]]; then
+    ok "lint-shell carries: $want"
+  else
+    fail "lint-shell missing: $want"
+  fi
+done
+
+lint_full_step="$(awk '
+  /^      - name: Lint changed shell scripts over 2,000 lines with dataflow analysis$/ { on = 1; print; next }
+  on && /^      - name: / { exit }
+  on { print }
+' <<<"$lint_shell_job")"
+# shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
+if [[ "$lint_full_step" == *'STANDARDS_DIR: ${{ steps.standards.outputs.path }}'* ]]; then
+  ok "lint_full step env carries STANDARDS_DIR"
+else
+  fail "lint_full step env missing STANDARDS_DIR"
+fi
 
 test_harness::report

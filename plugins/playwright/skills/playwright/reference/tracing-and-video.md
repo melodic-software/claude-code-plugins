@@ -131,16 +131,12 @@ can see which element each action targets.
 - **Pointer**: when you need the exact flags or default values of `video-start`, `video-chapter` or
   `video-show-actions`, run `playwright-cli <command> --help` live; for what changed, fetch the
   [v0.1.21 release notes](https://github.com/microsoft/playwright-cli/releases/tag/v0.1.21).
-  **As of**: 2026-11-03. **Recheck trigger**: the frontmatter `upstream-version` moves.
+  **As of**: 2026-11-22, 0.1.25. **Recheck trigger**: the frontmatter `upstream-version` moves.
 
 ## Frame size (two levers, not one)
 
-**A bare `video-start <name>.webm` does not record at your viewport size.** Upstream's default is
-"the size of the recorded video will fit 800x800" (`playwright-cli video-start --help`), so the CLI's
-default 1280×720 viewport records as **800×450**. Playwright's own docs say the same thing and give
-the same fallback number ([recordVideo.size](https://playwright.dev/docs/api/class-browser#browser-new-context),
-[Videos](https://playwright.dev/docs/videos): *"You may need to set the viewport size to match your
-desired video size."*).
+**A bare `video-start <name>.webm` does not record at your viewport size.** It fits the frame to
+a default size (read it in the pointer above); the measured outcomes are below.
 
 Two independent levers control the result. A full-resolution recording needs **both**, matched:
 
@@ -157,9 +153,9 @@ PowerShell has no inline env prefix. Set `$env:PLAYWRIGHT_MCP_VIEWPORT_SIZE = '<
 line before the `open`, then clear it afterwards if later sessions should use the default.
 
 Measured outcomes. Claim: the sizes below are what each combination actually produces.
-Basis: ffprobe on the resulting `.webm` for each row. As of 2026-07-26, on
-`@playwright/cli` 0.1.14; on 0.1.23 (2026-11-03) only the first row was re-measured, again 800×450,
-and `video-start --help` still states the 800×800 fit default.
+Basis: ffprobe on the resulting `.webm` for each row, and a frame read from the padded row.
+As of 2026-11-22, every row re-measured on `@playwright/cli` 0.1.25 with the same results, in the
+headless-shell Chromium build.
 Recheck when the frontmatter `upstream-version` moves, or when a
 recording comes back at a size this table does not predict.
 
@@ -168,7 +164,7 @@ recording comes back at a size this table does not predict.
 | `open`, then bare `video-start` | 800×450, the default viewport fitted into an 800 box |
 | `open`, `resize <w> <h>`, then bare `video-start` | still 800×450. **`resize` does not change the video frame size** |
 | `PLAYWRIGHT_MCP_VIEWPORT_SIZE=1920x1200 open`, bare `video-start` | 800×500, a bigger viewport is still fitted into 800 |
-| `open`, `video-start --size "1920x1200"` | a 1920×1200 file, but the 1280×720 render sits in the top-left corner and the rest is padded grey |
+| `open`, `video-start --size "1920x1200"` | a 1920×1200 file, but the 1280×720 render sits in the top-left corner and the rest is padded gray |
 | both levers, matched | the size you asked for |
 
 `resize` is for exercising responsive layout; it is not a video lever. If a recording came back
@@ -182,7 +178,7 @@ config route as unverified until you have measured it yourself.
 
 ## Video hero scripts (via `run-code`)
 
-For polished recordings (demos, PR evidence), build a single `run-code` script with typing delays, overlays, and chapter cards. For the execution mechanism, see [running-code.md](running-code.md). Upstream ships a detailed pattern at `../vendor/references/video-recording.md` covering:
+For polished recordings (demos, PR evidence), build a single `run-code` script with typing delays, overlays, and chapter cards. For the execution mechanism, see [running-code.md](running-code.md). The script uses:
 
 - `page.screencast.showChapter(title, { description, duration })`: full-screen chapter card with blurred backdrop
 - `page.screencast.showOverlay(html, { duration })`: custom HTML callouts/labels/highlights

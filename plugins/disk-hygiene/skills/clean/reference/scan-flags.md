@@ -21,15 +21,18 @@ unwalked path, including a directory whose scan failed (`scan-error`, also liste
 
 `--root-children` is the only way to address an OS-managed volume root (for example `C:\` or `/`):
 it never walks that root recursively. The same flags also select immediate children of any other
-target, so after a depth-1 home audit the operator can re-inventory the approved directories
-without walking the rest of the home. Without `--root-child` names the engine returns
+target, so after a depth-1 home audit the operator can re-inventory the approved directories and
+loose files in one snapshot without walking the rest of the home. Without `--root-child` names the engine returns
 `root-children-selection-required` listing admitted immediate children. On every volume root, an
 OS-managed one or a non-OS one such as a Windows Dev Drive, the strict ladder applies: OS-owned
 (including `System Volume Information` and `$Recycle.Bin`), hidden, dot-prefixed, `$`-prefixed,
 system, reparse, mount, protected-shell-folder, and non-regular types are withheld, and regular
 files use the same admission ladder as directories. Only a target that is not a volume root, such
-as a home directory, gets the relaxed listing: only directories are admitted, and hidden and
-volume-OS-named directories stay selectable so approved home children can be named. With one or
+as a home directory, gets the relaxed listing: hidden and volume-OS-named children stay
+selectable so approved home children can be named. Every target admits regular files and
+directories through the same link, cloud-placeholder, virtual-disk, protected-name and mount checks,
+and withholds other types as `not-regular-file-or-directory`; a selected file then gets the same
+scan, preview and apply checks as a directory. With one or
 more explicit `--root-child <name>` flags, after the human clears the confirmation gate's
 root-children row, it audits only those admitted children into one snapshot. A general "clean
 everything" is not selection.
@@ -56,13 +59,16 @@ JSONL report that `preview` and `apply` refuse. The gates are unchanged:
 
 Every `KEEP` row needs a specific reason: who produced the entry and what still uses it. The
 validator always fails an empty reason. It fails a reason that is only a category phrase
-("tool-managed", "OS-owned", "managed by <tool>") unless the phrase names the tool ("managed by
-<tool>") and `evidence` shows that tool still references the entry.
+("tool-managed", "OS-owned", "managed by `<tool>`") unless the phrase names the tool ("managed by
+`<tool>`") and `evidence` shows that tool still references the entry.
 
 Rows stream to `<data-root>/inventory/inventory-<stamp>.jsonl` with no entry cap, beside a `.json`
 summary (`deep-inventory-report`; status `inventory-failed` and exit 5 when the validator rejects a
-row). The shared listing schema is defined in `scripts/deep_inventory.py`: one row per entry with
-the columns `name`, `ext`, `size`, `mtime`, `owner`, `producer`, `category`, `disposition`
+row). A run that passes validation keeps the newest three `.jsonl` reports, each with its `.json`,
+and deletes older pairs. A partial named with its writer's PID is removed when the walk stops, SIGTERM included, or
+on the next run once that PID is gone. The shared listing schema is defined in
+`scripts/deep_inventory.py`: one row per entry with the columns `name`, `ext`, `size`, `mtime`,
+`owner`, `producer`, `category`, `disposition`
 (`KEEP`, `CANDIDATE`, `UNKNOWN`), `reason`, and `evidence`. A directory's `size` is the sum of the
 files beneath it. Named categories: `superseded-version` (sibling entries, directories or files,
 under a parent that holds two or more dotted version names), `plugin-cache-version` (cache versions
@@ -71,7 +77,24 @@ no installed plugin references), `tmp-producer` (`/tmp` entries by producer pref
 and `not-walked` (an unreadable subtree, or a mount point including a bind mount, one `UNKNOWN`
 row). Every other entry is `unclassified`. Bind mounts come from `/proc/self/mountinfo`; when that
 cannot be read the summary carries the reason in `mount_state_error` (otherwise null) and only a
-mount on another device is skipped.
+mount on another device is skipped. Without `--deep`, each immediate child's size is summed under
+the same rules: a mount, unreadable entry or bounded store beneath it still gets its own row.
+
+A known-large store (a package cache, a tool's per-project data) is never listed entry by entry:
+each directory the effective policy's `inventory_bounded_stores` names is one row with a
+`coverage` field, its size summed under an entry budget (`STORE_ENTRY_BUDGET` per store and
+`BOUNDED_ENTRY_BUDGET` across all of them, in `scripts/deep_inventory.py`). A store a classifier
+recognizes keeps its category and disposition; any other is `bounded-store`, `UNKNOWN`.
+`coverage.size_is_lower_bound` is true when the budget ran out or part of the store could not be
+read (`incomplete_reason`). The summary lists these rows largest first in `bounded_rows` (capped,
+`bounded_rows_truncated`), counts them in `bounded_row_count` and `bounded_lower_bound_count`, and
+sets `fully_inventoried` false whenever a bounded or `not-walked` row exists or mount state was
+unreadable: report those as coverage gaps, never as clean or empty. The baseline policy lists
+well-known tool stores at their default home-relative locations; a policy layer appends more with
+`additional_inventory_bounded_stores` ([overlay schema](policy-overlay.schema.json)), passed to
+`inventory` with the same `--policy`, `--user-policy` and `--project-dir` flags `scan` takes. A
+glob is home-relative unless absolute, and `*` matches one path segment. A target that is a store
+or sits inside one is walked in full.
 
 `superseded-version` keeps the newest version (a release outranks its own prerelease), a version a
 running process executes, and a version a symlink points at, read from the symlinks beside the
@@ -124,7 +147,7 @@ and `gh search prs`, `--state open`) for the target's absolute path, and reads t
 handoff save-points in `<memory_dir>/handoffs/` for it. The skill-frontmatter belt does not apply
 inside a subagent ([SKILL.md](../SKILL.md#1-create-a-read-only-snapshot)). It returns
 `{path, reason}` pairs: `path` absolute, `reason` naming the reference ("referenced by PR #123",
-"referenced by handoff <file>"). The parent writes them as
+"referenced by handoff `<file>`"). The parent writes them as
 `{"references": [{"path": "...", "reason": "..."}]}` to `<run-dir>/in-flight-refs.json` and passes
 `--in-flight-refs`; any other field, or a relative path, fails the scan. When `gh` is unavailable or
 not authenticated, scan without the flag and say in the report that open issues and PRs were not
@@ -138,18 +161,10 @@ shown. `min_age_basis` picks the timestamp the window is measured from: `mtime` 
 new as its newest inventoried descendant; incomplete coverage (not-walked, depth-cut, scan error)
 counts as in-flight.
 
-`ctime` is the inode change time on POSIX. On Windows it is whatever Python's `st_ctime_ns` reports,
-which is creation time for now, so read a Windows `ctime` window as creation time and as a value that
-can change meaning when the interpreter does.
-
-**Claim:** on Windows `st_ctime` is creation time today, is deprecated, and CPython plans to change it
-to the metadata change time or to zero. **Basis:** the `os.stat` and `os.stat_result` entries of
-https://docs.python.org/3/library/os.html (Python 3.14.7), fetched with `curl` and read from the saved
-HTML: "On Windows, st_ctime is deprecated. Eventually, it will contain the last metadata change time,
-for consistency with other platforms, but for now still contains creation time." and "in the future
-st_ctime may be changed to return zero or the metadata change time, if available." **As of:**
-2026-09-30. **Recheck:** the `os.stat_result` entry stops saying `st_ctime` still contains creation
-time on Windows, or a CPython release note announces the change.
+`ctime` is whatever Python's `st_ctime_ns` reports, so read a `ctime` window, on Windows above all,
+as the running interpreter defines that field, and as a value that can change meaning when the
+interpreter does. What it holds on each platform, and any planned change: the
+[`os.stat_result` entry](https://docs.python.org/3/library/os.html#os.stat_result).
 
 ## Coverage and hint fields
 
@@ -167,6 +182,13 @@ A hint may set `entry_types` (`file`, `directory`, `link`, `other`) to match onl
 `*.tmp` and `*.lock` hints match files and links, so a directory such as `~/.codex/.tmp` is not
 hinted. The scan does not probe processes, so a `common-lock-file` hint stays at confidence `low`
 and whether the lock is stale is proven during investigation (step 2 of the skill).
+
+A hint may also set `requires`: facts the matched entry must show (`zero_bytes`, `absent_siblings`,
+`absent_children`, `unreferenced`; the [overlay schema](policy-overlay.schema.json) defines each).
+A requirement that fails, or cannot be read, drops the hint, and the entry records why in
+`unmet_hint_conditions`. Report that list beside a name that looks like a leftover and is not one,
+such as a non-empty `.npmrc`. Checking a requirement lists no directory. What each baseline
+home-root hint claims, and its source: [home-leftover-hints.md](home-leftover-hints.md).
 
 Every entry also carries `review_rank`, and `scan-complete` carries `ranked_entries`,
 `unranked_entries` and `entries_by_signal`, unchanged by `--quiet`. What each signal reads and why

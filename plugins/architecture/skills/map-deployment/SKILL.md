@@ -1,5 +1,5 @@
 ---
-description: "C4 deployment view of committed infrastructure: which containers sit on which declared nodes, per environment, and what differs between two environments. Use when 'map deployment', 'deployment diagram', 'what is different in production', 'IaC topology', or 'where does this container run'. Skip when the question is a live cloud inventory, cost, or runtime health."
+description: "C4 deployment view of committed infrastructure: which containers sit on which declared nodes, per environment, and what differs between two environments. Use for 'map deployment', 'deployment diagram', 'what is different in production', IaC topology, or where does this container run. Not for live cloud inventory, cost, or runtime health."
 argument-hint: "[environment] [--diff <env-a> <env-b>] [--dialect likec4|c4-plantuml] [--out <dir>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,10 +9,12 @@ metadata:
   summary: Chart IaC deployment topology per environment, with a diff
 ---
 
+# Map deployment
+
 ## Repository context
 
-The current repository is both the CONSUMER, whose convention home declares where artifacts land,
-and the DEFAULT SUBJECT, whose tracked IaC declares the topology.
+The current repository is both the consumer, whose convention home declares where artifacts land,
+and the default subject, whose tracked IaC declares the topology.
 
 Collect with an **individual** Bash call, one command per call: the project root,
 `git rev-parse --show-toplevel`. Treat a failure (not a repository, git unavailable) as an unknown
@@ -32,13 +34,9 @@ It does not read `landscape_dialect` and adds no dialect key: the diagram dialec
 `diagram_dialect.system` from the authoring-formats topic doc. `likec4` writes `deployment.md` with
 one fenced `likec4` block, `c4-plantuml` with one fenced `plantuml` block. Mermaid is not offered.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"` and
-follow the exit code; never parse the root instruction file yourself. Exit 0: read
-`<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, or 3: no declared home.
-
-Per key, in order: `--out <dir>` wins for this run alone, then a declared `architecture_dir`, then
-one question. `architecture_dir` has NO default. An undeclared and unconfirmed home, including
-every non-interactive run, STOPS and points at `/architecture:setup`. Do not invent a directory.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself.
 
 Resolve `diagram_dialect.system` by restating this ladder, then running the resolver rather than
 parsing the topic doc yourself. The ladder is a resolution order, not a task list:
@@ -50,9 +48,9 @@ parsing the topic doc yourself. The ladder is a resolution order, not a task lis
    file.
 3. The printed home is repo-relative: join it to the root, then pass
    `<root>/<home>/authoring-formats/README.md` to the resolver.
-4. Layer order is one layer deep: an explicit `--dialect` argument, then the team convention doc,
-   then the documented default. There is no personal override.
-5. `diagram_dialect.system` has NO default. Allowed values are `likec4` and `c4-plantuml`. When it
+4. Layer order is one layer deep: an explicit `--dialect` argument, then the team convention doc.
+   There is no personal override.
+5. `diagram_dialect.system` has no default. Allowed values are `likec4` and `c4-plantuml`. When it
    is unset, emit no C4 deployment view. The record is still written.
 6. Degrade soft, and say so. No pointer, no doc, no key, or an unrecognized value (mermaid
    included) each resolve to emitting nothing. The resolver names the cause on stderr. Do not
@@ -182,7 +180,7 @@ Shipped readers, every one that is present:
   diffed like any other container. A task definition one service runs keeps the plain container
   name. A `containers.json` name matches its `@<service>` placements.
 
-A Pulumi project of any other runtime (`nodejs`, `python`, `go`, `dotnet`, ...), Helm (a
+A Pulumi project of any other runtime (`nodejs`, `python`, `go`, `dotnet`, ...), Helm (a <!-- portability-ok: R6 kept-adapter runtime list - Pulumi runtime detection -->
 `Chart.yaml`, a Terraform `helm_release`, or a `kubernetes:helm.sh/` resource in a Pulumi YAML
 program), and Kustomize are recognized and named, never read. If any of them is present, the
 record is refused, including when a shipped reader also matches, because a diagram of only the
@@ -281,11 +279,12 @@ End every run with this block, in this order:
 After the report, offer an interactive view of `deployment.json` in one sentence. The markdown and
 the record stay authoritative. Build it only with
 `${CLAUDE_PLUGIN_ROOT}/scripts/build-view.mjs deployment`, never hand-written; the shared medium
-resolver decides the destination, with this plugin's `medium` option `${user_config.medium}`, and its
-report line is printed. Procedure:
+resolver decides the destination, with this plugin's `medium` option `${user_config.medium}`, or `""`
+when that reads empty or unsubstituted (never put a `${user_config.*}` string in a shell command), and
+its report line is printed. Procedure:
 [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Call a cloud API, use credentials, or compare live state to the declaration.
 - Run `terraform`, read Terraform state, or fetch a remote module.
@@ -300,40 +299,36 @@ report line is printed. Procedure:
 
 ## Next
 
-- The topology settles a decision worth keeping: `/architecture:record-decision`.
+- The topology settles a decision worth keeping: `/architecture:adr`.
 - The topology needs a deployment change decided: `/planning:design system`.
 - The question is which systems the repository sits among: `/architecture:map-landscape`.
 
+## Related
+
+- Deployables and stores before placement: /architecture:map-containers.
+
 ## Gotchas
 
-- **C4 scopes a deployment diagram to one environment.** Scope is one or more software systems within a
-  single deployment environment. Deployment nodes are where instances run, and they nest.
-  Infrastructure nodes such as networks and ingress are supporting elements. Basis:
-  <https://c4model.com/diagrams/deployment>. As of: 2026-09-29. Recheck when that page changes the
-  scope or the primary elements. This skill writes one fenced block with every environment inside
-  it as its own deployment environment; `--env` narrows the block to one. The diff is a table, not a picture.
-- **C4-PlantUML deployment syntax: read against the README, never run.** Claim: the block uses
-  `!include <C4/C4_Deployment>`, `Deployment_Node(alias, label, ?type, ?descr, ...)` with a `{ }`
-  body for nesting, `Container(alias, label, ?techn, ?descr, ...)`, and `Rel(from, to, label,
-  ...)`. Basis: <https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md>, which shows
-  the stdlib include only for `C4_Container` and says the released `C4_...` files ship in the
-  stdlib, so the `C4_Deployment` stdlib name is inferred. As of: 2026-09-29. Recheck when that
-  README changes those signatures or the include path, or when a host with Java can run PlantUML
-  over a rendered block. No PlantUML run has parsed this output. `Rel` is drawn from a
-  container to a network node its placement names, and from a Kubernetes Service or Ingress node to
-  a container in the record's `relationships`.
-- **LikeC4 deployment syntax: parsed by the CLI.** Claim: deployment node kinds are declared as
-  `deploymentNode <kind>` in `specification`, nodes nest in `deployment { ... }`, a model element
-  is placed with `instanceOf` inside its compute node, a relationship is written
-  `<env>.<node> -> <env>.<node>.<instance> '<label>'`, and `deployment view <name> { include
-  <env>.** }` draws one environment. Basis: <https://likec4.dev/dsl/deployment/model/>
-  (its Deployment relationships section),
-  <https://likec4.dev/dsl/deployment/views/>, plus `likec4@1.59.4 validate` exiting 0 on the
-  golden blocks in `${CLAUDE_PLUGIN_ROOT}/lib/likec4-golden/` (`deployment-compose.c4`,
-  `deployment-kubernetes.c4`, `deployment-ecs-shared.c4`), which `collect-deployment.test.sh` diffs
-  against. As of:
-  2026-09-29. Recheck when either page changes that syntax or a newer `likec4` release ships: set
-  `LIKEC4_VALIDATE=1` when running the test to re-run the CLI.
+- **C4 scopes a deployment diagram to one environment.** This skill writes one fenced block with
+  every environment inside it as its own deployment environment; `--env` narrows the block to
+  one. The diff is a table, not a picture. Pointer: when checking a deployment view's scope or
+  elements, fetch [C4 deployment diagram § Scope](https://c4model.com/diagrams/deployment#scope) and [§ Primary and supporting elements](https://c4model.com/diagrams/deployment#primary-and-supporting-elements)
+  live.
+- **C4-PlantUML deployment syntax: read against the README, never run.** The renderer writes the
+  macros. The `C4_Deployment` include name is our inference from the README's container
+  example. No PlantUML run has parsed this output. `Rel` is drawn from a container to a network
+  node its placement names, and from a Kubernetes Service or Ingress node to a container in the
+  record's `relationships`. Pointer: when checking the macros or the include the renderer
+  writes, fetch [C4-PlantUML README § Deployment diagram](https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md#deployment-diagram) and
+  [§ Including the C4-PlantUML library](https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md#including-the-c4-plantuml-library) live.
+- **LikeC4 deployment syntax: parsed by the CLI.** The record is a probe: `likec4@1.59.4
+  validate` exits 0 on the golden blocks in `${CLAUDE_PLUGIN_ROOT}/lib/likec4-golden/`
+  (`deployment-compose.c4`, `deployment-kubernetes.c4`, `deployment-ecs-shared.c4`), which
+  `collect-deployment.test.sh` diffs against. Pointer: when checking the syntax the collector
+  writes, fetch [LikeC4 deployment model § Deployment nodes](https://likec4.dev/dsl/deployment/model/#deployment-nodes),
+  [§ Deployed instances](https://likec4.dev/dsl/deployment/model/#deployed-instances), [§ Deployment relationships](https://likec4.dev/dsl/deployment/model/#deployment-relationships)
+  and [deployment views § View definition](https://likec4.dev/dsl/deployment/views/#view-definition) live. As of: 2026-11-10. Recheck trigger: any of those sections changes that syntax, or a
+  newer `likec4` release ships: set `LIKEC4_VALIDATE=1` when running the test to re-run the CLI.
 - **Labels cannot leave the block.** Quotes, backticks, backslashes, and line breaks are stripped
   from labels, `@` prints as `(at)`, and every identifier is prefixed and numbered, so a hostile
   name cannot close the fence, end the diagram, or collide with a keyword.
@@ -341,149 +336,8 @@ report line is printed. Procedure:
   is recorded on `default`; a service that names a network is recorded on that network.
 - **A required secret is not a topology fact.** The value is dropped. The diff can say the
   parameter differs. It cannot show the value.
-- **CloudFormation and Pulumi values are resolved, never evaluated.** A parameter or config value
-  resolves only through the sources listed above. Every other function (`Fn::If`, `Fn::FindInMap`,
-  `Fn::Join`, `GetAtt`, a pseudo parameter such as `AWS::Region`, `fn::join`, a Pulumi variable) is
-  recorded as `unresolved:<text>`. A resource `Condition`, `Mappings`, and `Fn::ForEach` are not
-  applied, so a conditional resource is drawn in every environment. Only the ECS types above are
-  mapped: an EKS cluster, a Lambda, or an `aws:eks` or `kubernetes:` Pulumi resource is not drawn,
-  and its type is listed under `## Unmapped resources`. A service whose task definition is not
-  declared in the same template is placed as one container whose image is
-  `unresolved:taskDefinition`. YAML parameter files and CloudFormation git-sync deployment files
-  are not read.
-- **CloudFormation and Pulumi secrets.** A parameter with `NoEcho: true`, any value holding a
-  `{{resolve:...}}` dynamic reference, every container `Secrets` entry, a Pulumi `config` key with
-  `secret: true`, a `secure:` stack value, a `fn::secret` wrapper, and a parameter or config key
-  whose name names a credential are redacted wherever they land, including in a name, image or
-  port. A secret that differs between two environments is reported as differing, and neither value
-  is printed.
-- **CloudFormation template shape.** Claim: the YAML short form `!Ref name` equals
-  `Ref: name`, and JSON writes `{ "Ref": "name" }`. Basis:
-  <https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-ref.html>.
-  Claim: `Fn::Sub`, `Fn::GetAtt`, and the other functions take the same `!Name` short form and
-  `Fn::Name` long form; `Ref` to a parameter returns its value. Basis: the same reference index,
-  <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference.html>.
-  Claim: `AWS::ECS::Service` takes `Cluster`, `DesiredCount`, `ServiceName`, and `TaskDefinition`.
-  Basis: <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service.html>.
-  As of: 2026-09-30. Recheck when any of those pages changes a form or property name.
-- **CloudFormation parameters and secrets.** Claim: `NoEcho: true` masks a parameter's value in
-  describe calls, and `Default` is the value used when none is given. Basis:
-  <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/parameters-section-structure.html>.
-  Claim: a dynamic reference is written `{{resolve:secretsmanager:...}}` (likewise `ssm` and
-  `ssm-secure`). Basis: <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references.html>
-  and its `secretsmanager` page. Claim: a parameter file is either the `ParameterKey`/`ParameterValue`
-  array or a template configuration file with a top-level `Parameters` object. Basis:
-  <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cfn-using-cli-parameters.html>. No
-  document names a per-environment file convention, so the pairing rules above are this skill's own.
-  As of: 2026-09-30. Recheck when those pages change the syntax or add a parameter file shape.
-- **Pulumi YAML program and stack shape.** Claim: `runtime` is a string (`runtime: nodejs`) or an
-  object (`name`, `options`), and a YAML program keeps `resources`, `variables`, and `outputs` in
-  `Pulumi.yaml`. Basis: <https://www.pulumi.com/docs/concepts/projects/project-file/>. Claim: `config`
-  items take `type`, `default`, and `secret`, a scalar is shorthand for `default`, `${...}` interpolates
-  with `pulumi.stack` and `pulumi.project`, and `fn::toJSON`, `fn::secret`, and `fn::join` exist. Basis:
-  <https://www.pulumi.com/docs/iac/languages-sdks/yaml/yaml-language-reference/>. Claim:
-  `Pulumi.<stack>.yaml` holds a `config` map keyed `[<namespace>:]<key>`, the project name is the default
-  namespace, and an encrypted value is `secure: <ciphertext>`. Basis:
-  <https://www.pulumi.com/docs/concepts/config/> and
-  <https://www.pulumi.com/docs/iac/concepts/secrets/>. Claim: `aws:ecs:Service` takes `cluster`,
-  `taskDefinition`, `desiredCount`, and `name`, and `aws:ecs:TaskDefinition` takes `containerDefinitions`
-  as `fn::toJSON` over a list of `name`, `image`, `portMappings` (`containerPort`). Basis:
-  <https://www.pulumi.com/registry/packages/aws/api-docs/ecs/service/> and
-  <https://www.pulumi.com/registry/packages/aws/api-docs/ecs/taskdefinition/>. As of: 2026-09-30.
-  Recheck when any of those pages changes a key, the `secure:` form, or the `runtime` forms.
-- **Bicep and ARM values are resolved, never evaluated.** A parameter resolves from a module
-  `params` argument, then the environment's parameters file, then its default, and `${name}` inside
-  a Bicep string the same way. An ARM value resolves only when it is exactly
-  `[parameters('<name>')]`; `[[` opens a literal. A parameter marked `@secure()`, typed
-  `securestring` or `secureobject`, given a Key Vault `reference`, or named for a credential is
-  redacted wherever it lands, as is a `secretRef` or `secureValue` env entry. Every var, function, and conditional is recorded
-  as `unresolved:<expression>`. A `for` or `copy` loop is placed once, an `if` or `condition` is
-  ignored, a `resourceId` with scope arguments matches nothing, and `Microsoft.App/jobs` is not
-  mapped. A child resource nested in its parent (a Bicep `resource` inside a body, an ARM
-  `resources` array inside a resource) is listed under its full type, such as
-  `Microsoft.Storage/storageAccounts/blobServices`. A `Microsoft.Web/sites/slots` nested in its site,
-  or naming it as its Bicep `parent`, whose fx version reads `DOCKER|` is the exception: it places
-  the container `<site>/<slot>`, its full resource name, on the site's `serverFarmId`, with its own
-  `appSettings`. Any other slot, including a top-level ARM one, is listed. A container app or container
-  group whose containers are an expression, an empty list, or absent places one container named for
-  the resource, its image `unresolved:<expression>` or `unresolved:containers`. Every other resource
-  type, and a site whose fx version does not read `DOCKER|` (listed as `Microsoft.Web/sites`), is
-  listed under `## Unmapped resources`.
-- **Bicep module and parameter file forms.** Claim: a local module path is relative (with or
-  without `./`) and may be a `.bicep` file or an ARM JSON template; `br:`, `br/<alias>:`, `ts:`,
-  and `ts/<alias>:` are registry and template-spec sources. A `.bicepparam` links its template with
-  `using '<path>'` or `using none`, and may `extends` another. Basis:
-  <https://learn.microsoft.com/azure/azure-resource-manager/bicep/modules>,
-  <https://learn.microsoft.com/azure/azure-resource-manager/bicep/parameter-files>. As of:
-  2026-09-29. Recheck when either page changes a path form or the `using` statement.
-- **ARM expressions are bracketed strings.** Claim: a string that starts with `[` and ends with `]`
-  is an expression, `[[` escapes a literal, and a parameters-file value is always literal. Basis:
-  <https://learn.microsoft.com/azure/azure-resource-manager/templates/template-expressions>. As of:
-  2026-09-29. Recheck when that page changes the escape rule.
-- **A nested child resource carries one type segment.** Claim: a child declared inside its parent
-  (a Bicep `resource` in the parent body, an ARM `resources` array in the parent) writes its type
-  as a single segment such as `slots`, and its full type is the parent's full type plus that
-  segment (`Microsoft.Web/sites/slots`). Basis:
-  <https://learn.microsoft.com/azure/azure-resource-manager/bicep/child-resource-name-type> and
-  <https://learn.microsoft.com/azure/azure-resource-manager/templates/child-resource-name-type>.
-  As of: 2026-09-30. Recheck when either page changes the single-segment rule or the nesting depth.
-- **A slot with its own image is placed on its site's plan.** A `DOCKER|` slot places as
-  `<site>/<slot>` on the site's App Service plan, naming it by its full resource name, whether it is
-  nested in the site or names it with a Bicep `parent`. **Pointer**: when deciding how a child's full
-  name is written, or where a slot runs, fetch
-  [Bicep child resource name and type](https://learn.microsoft.com/azure/azure-resource-manager/bicep/child-resource-name-type),
-  [ARM child resource name and type](https://learn.microsoft.com/azure/azure-resource-manager/templates/child-resource-name-type)
-  and [App Service plans](https://learn.microsoft.com/azure/app-service/overview-hosting-plans)
-  live. **As of**: 2026-10-04. **Recheck trigger**: a read of any of those pages diverges from the
-  placement above.
-- **Terraform values are resolved, never evaluated.** `var.X` resolves from a module call argument,
-  then the root's tfvars files, then the variable `default`, and `${var.X}` inside a string the
-  same way. A variable declared `sensitive = true`, or named for a credential, is redacted wherever
-  it lands. Everything else, such as locals, functions other than `jsonencode`, conditionals,
-  for-expressions, `file()`, and `templatefile()`, is recorded as `unresolved:<expression>`. `count`
-  and `for_each` are not expanded (the resource is placed once), a `dynamic` block is not read, and
-  an env list built by an expression records no parameters. A container app, Cloud Run service, or
-  Kubernetes workload whose containers are a `dynamic` block or an expression places one container
-  named for the resource, its image `unresolved:dynamic container` (`containers` for Cloud Run) or
-  `unresolved:container`; a `dynamic` block beside plain ones adds a second, `<name>.dynamic`. An
-  ECS task definition with no `container_definitions` places one container, its image
-  `unresolved:container_definitions`. A resource with an empty body (`resource "aws_s3_bucket" "b" {}`)
-  is placed or listed as unmapped like any other. A `.tf.json` block type or label written as an
-  array of objects (`"resource": [{...}]`) reads like the object form.
-- **Only `./` and `../` sources are local.** Claim: a local module source uses the `./` or `../`
-  prefix, and every other source is a registry, VCS, or remote address. Basis:
-  <https://developer.hashicorp.com/terraform/language/block/module>. As of: 2026-09-29. Recheck
-  when that page changes how a local path is written.
-- **Auto-loaded tfvars rank below the environment's file.** Claim: Terraform auto-loads
-  `terraform.tfvars`, `terraform.tfvars.json`, and `*.auto.tfvars(.json)`, which outrank
-  `terraform.tfvars`. A `-var-file` (the `<env>.tfvars` here) outranks them all, and a variable
-  `default` ranks lowest. Basis: <https://developer.hashicorp.com/terraform/language/values/variables>.
-  As of: 2026-09-29. Recheck when that page changes the precedence list.
-- **A `.tf.json` block may be an array of objects at any level.** Claim: each label level of a
-  block (a resource's type and name) and its body may be a JSON object or a JSON array of objects,
-  so `"resource": [{"aws_s3_bucket": {"b": {}}}]` declares the same resource as the object form.
-  Basis: <https://raw.githubusercontent.com/hashicorp/hcl/main/json/spec.md> (Blocks). As of:
-  2026-09-30. Recheck when that spec changes where an array may stand in for an object.
-- **One task definition, several services.** Each service that runs a shared task definition places
-  the task definition's containers on its own cluster with its own desired count, named
-  `<container>@<service>`. The `@` separates the two parts, and a label prints it as `(at)`, like
-  any other. **Pointer**: when deciding whether the cluster and the count belong to the service, or
-  whether `@` can appear in a container or service name, fetch
-  [task definitions](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definitions.html),
-  [services](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_services.html),
-  [`name`](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_ContainerDefinition.html#ECS-Type-ContainerDefinition-name)
-  and [`serviceName`](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_CreateService.html#ECS-CreateService-request-serviceName)
-  live. **As of**: 2026-10-04. **Recheck trigger**: a read of any of those sections diverges from
-  the `<container>@<service>` placement above.
-- **Helm reached through IaC is still Helm.** Claim: the Terraform Helm provider declares a release
-  as `resource "helm_release"`, and the Pulumi Kubernetes provider as the type
-  `kubernetes:helm.sh/v3:Release`. Basis:
-  <https://raw.githubusercontent.com/hashicorp/terraform-provider-helm/main/docs/resources/release.md>
-  and <https://www.pulumi.com/registry/packages/kubernetes/api-docs/helm/v3/release/>. As of:
-  2026-09-30. Recheck when either page renames the type. Either one declines Helm, which refuses the
-  whole record as `partial-read`, because the chart's workloads are not read. `kubernetes_manifest`
-  and the `kubernetes_*` types the Terraform reader does not map appear under `## Unmapped
-  resources`, since the Kubernetes tool itself is a shipped reader.
+- **IaC dialect rules.** When the record reads a CloudFormation, Pulumi, Bicep, ARM or Terraform file, read [reference/iac-dialect-gotchas.md](reference/iac-dialect-gotchas.md) first.
+
 - **`--live` is a refusal.** Committed files are not silently substituted for a live comparison.
 - **A reformatted record is refused.** Render exits 1 and writes nothing.
 - **Tracked files only.** `git ls-files` is the source list. A tracked symlink is skipped, so it

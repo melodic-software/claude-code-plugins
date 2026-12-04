@@ -1,0 +1,5 @@
+{
+  // reader: each corpus report.md is the chart command's expected output, compared byte for byte by the corpus tests:
+  // https://github.com/melodic-software/claude-code-plugins/tree/main/plugins/formal-verification/skills/chart/scripts/test
+  "ignores": ["**"]
+}

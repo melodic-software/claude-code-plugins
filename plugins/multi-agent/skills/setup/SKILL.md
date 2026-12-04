@@ -1,5 +1,5 @@
 ---
-description: "Check the multi-agent role map (model and effort per role and the layer behind each value) or write confirmed keys into the user, team or local multi-agent.yaml layer."
+description: "Inspect the multi-agent role map or write confirmed overrides to user, team, or local config layers."
 argument-hint: "[check|apply] [--layer user|team|local] [<key>=<value> ...] [session=<alias>]"
 user-invocable: true
 disable-model-invocation: true
@@ -7,23 +7,26 @@ allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/setup.sh:*)"]
 shell: bash
 ---
 
+# Setup
+
 ## Purpose
 
 `/multi-agent:route` resolves the role map through four layers: the bundled
-defaults, `~/.claude/multi-agent.yaml`, the team layer and
-`.claude/multi-agent.local.yaml`. This skill shows what those layers resolve to
+defaults, the user file the `role_map_file` option names, the team layer and
+`<home>/multi-agent.local.yaml`. This skill shows what those layers resolve to
 and writes one of them. All three consumer layers absent is a valid state: the
 bundled defaults apply. Keys, values, layer paths and the fan-out guard are
 defined in
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md).
 
 No argument means `check`. It installs nothing; the resolver needs only Bash,
-awk and git.
+awk and git. Pass `--user-file '${user_config.role_map_file}'` on every
+`setup.sh` call, exactly as written below.
 
 ## `check` (read-only)
 
 ```bash
-${CLAUDE_SKILL_DIR}/scripts/setup.sh check session=<alias>
+${CLAUDE_SKILL_DIR}/scripts/setup.sh check session=<alias> --user-file '${user_config.role_map_file}'
 ```
 
 Pass `session=<alias>` with the family in your own model ID (`opus`, `sonnet`,
@@ -37,12 +40,12 @@ Show:
 2. the `layers` rows (read, absent, skipped, or not applicable at a home or
    non-repository root) and every entry of `notes` as written; each note (a
    skipped layer, a rejected value, an ignored key) is a finding to report;
-3. the personal-override row: PASS when `.claude/multi-agent.local.yaml` is gitignored,
-   else WARN with the recommended line `.claude/**/*.local.*`. Recommend the
-   line; do not edit `.gitignore`;
+3. the personal-override row: PASS when `<home>/multi-agent.local.yaml` is
+   gitignored, else WARN with the recommended line `<home>/**/*.local.*`.
+   Recommend the line; do not edit `.gitignore`;
 4. each `WARN team:` row: a retired team file (the config block in
    `docs/conventions/multi-agent.md`, or `.claude/multi-agent.yaml`) that the
-   resolver no longer reads. Relay the row's next step as written.
+   resolver does not read. Relay the row's next step as written.
 
 It modifies nothing.
 
@@ -50,11 +53,13 @@ It modifies nothing.
 
 1. Run `check` and show the map. This is the before state.
 2. Settle the layer with the user, recommendation first:
-   - `local` (`.claude/multi-agent.local.yaml`): this checkout only, for this
+   - `local` (`<home>/multi-agent.local.yaml`): this checkout only, for this
      person. The default for a personal preference.
    - `team`: `docs/conventions/multi-agent.yaml` (under the convention home the
      repository binds). Shared with everyone who clones the repository.
-   - `user` (`~/.claude/multi-agent.yaml`): every repository on this machine.
+   - `user`: the file the `role_map_file` option names, for every repository
+     you work in. While the option is unset, `apply --layer user` stops: ask
+     the user to set it in `/config` to a file of their choosing, then rerun.
 
    `team` and `local` are refused at a home or non-repository root.
 3. Settle the keys. Ask only for what the user wants changed; each value comes
@@ -63,7 +68,7 @@ It modifies nothing.
 4. Preview, writing nothing:
 
    ```bash
-   ${CLAUDE_SKILL_DIR}/scripts/setup.sh apply --layer <layer> <key>=<value> ...
+   ${CLAUDE_SKILL_DIR}/scripts/setup.sh apply --layer <layer> --user-file '${user_config.role_map_file}' <key>=<value> ...
    ```
 
    It prints the target path and a diff. It exits 1 without writing when the
@@ -72,7 +77,7 @@ It modifies nothing.
 5. Show the diff and ask for an explicit yes. Write only on that yes:
 
    ```bash
-   ${CLAUDE_SKILL_DIR}/scripts/setup.sh apply --layer <layer> --write <key>=<value> ...
+   ${CLAUDE_SKILL_DIR}/scripts/setup.sh apply --layer <layer> --write --user-file '${user_config.role_map_file}' <key>=<value> ...
    ```
 
    It prints the path written and the keys it read back from the file.
@@ -96,14 +101,13 @@ recorded beside the key in
 parallel worker then runs on the session model, so a frontier session runs
 every agent of the stage on the frontier model (rates:
 [Pricing: model pricing](https://platform.claude.com/docs/en/about-claude/pricing#model-pricing); usage:
-[Manage costs: Track your costs](https://code.claude.com/docs/en/costs#track-your-costs);
-as of 2026-10-11, recheck when either page moves the section linked here).
+[Manage costs: Track your costs](https://code.claude.com/docs/en/costs#track-your-costs)).
 Before writing it, say this and ask the user to confirm that specific key,
 separately from the rest of the change. Recommend the narrowest layer that
-covers what they mean: `local` for one checkout, `user` for one machine, `team`
-only when the whole team has agreed.
+covers what they mean: `local` for one checkout, `user` for every repository
+you work in, `team` only when the whole team has agreed.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Edit `.gitignore`, `CLAUDE.md` or `AGENTS.md`.
 - Write a model ID. Only aliases are accepted, so the map stays portable across
@@ -127,7 +131,7 @@ Prints the map the next workflow reads from `args.roles`.
   reason. Fix or remove the file first; setup never overwrites content it could
   not read.
 - The first `team` write creates the YAML. A retired team file, which the
-  resolver no longer reads, seeds its keys and stays as it was; `check` names
+  resolver does not read, seeds its keys and stays as it was; `check` names
   it until it is deleted.
 - Team and local layers resolve against the repository root of the working
   directory. Inside a second worktree, run from that worktree.

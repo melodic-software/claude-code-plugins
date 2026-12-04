@@ -1,12 +1,12 @@
-name: Check trusted trigger
+name: Check Trusted Trigger
 description: >
   Gate a CI lane on its trigger: the PR must come from this repository, and
   the event actor, the PR author and the re-runner must be on the
-  trusted-actor list, matched by numeric user id. Handles pull_request, workflow_dispatch (with a
-  PR number) and workflow_run. A workflow_dispatch sent by
-  github-actions[bot] proceeds only through a checked dispatcher run. With
-  require-pr false it checks the actors only and reads no PR. Always exits 0
-  with proceed and reason; any read, parse or API failure emits
+  trusted-actor list, matched by numeric user id. Handles pull_request,
+  workflow_dispatch (with a PR number) and workflow_run. A workflow_dispatch
+  sent by github-actions[bot] proceeds only through a checked dispatcher run.
+  With require-pr false it checks the actors only and reads no PR. Always
+  exits 0 with proceed and reason; any read, parse or API failure emits
   proceed=false.
 
 inputs:
@@ -18,12 +18,15 @@ inputs:
     description: Path to the event payload file.
     required: false
     default: ${{ github.event_path }}
-  trusted-actors-path:
+  standards-path:
     description: >
-      Path to the trusted-actor list, read from the base-SHA checkout so a PR
-      cannot change the list it is judged by.
+      A melodic-software/standards checkout (download-standards' `path`
+      output), checked out before any head code ran. The trusted-actor list
+      is read from it only: unset, or without the list,
+      the action fails closed. The list is its
+      `components/trusted-actors/trusted-actors.json`.
     required: false
-    default: .base/.github/standards/trusted-actors/trusted-actors.json
+    default: ""
   pr-number:
     description: The PR number on workflow_dispatch; ignored for other events.
     required: false
@@ -35,7 +38,8 @@ inputs:
       workflow_dispatch and workflow_run, and on a dispatcher-sent run or a
       reconciler re-run reads the run records and artifacts and compares
       commits. A token that cannot read this run stops the lane with
-      untrusted-rerunner.
+      untrusted-rerunner. On workflow_dispatch it also reads the PR's branch
+      ref.
     required: false
     default: ${{ github.token }}
   denied-actor-ids:
@@ -149,6 +153,37 @@ inputs:
       event stopped.
     required: false
     default: ""
+  app-field-id:
+    description: >
+      With require-kind human on an issues event, the issue field the lanes
+      App (lanes-app-id) may set to app-field-option to start the lane
+      (field_added), with that App or a listed human as re-runner. Needs
+      app-field-option; either empty or not a positive integer keeps every
+      App field event stopped.
+    required: false
+    default: ""
+  app-field-option:
+    description: >
+      The single-select option id of app-field-id that starts the lane.
+    required: false
+    default: ""
+  bot-sender-ids:
+    description: >
+      With require-pr false, bot ids (comma- or space-separated positive
+      integers) whose sender, of type Bot, the actor check admits beside the
+      pool require-kind picks: the intake lane's github-actions[bot] and
+      lanes App. Such a sender is also its first attempt's triggering actor.
+      Re-runners are still held to that pool. Malformed stops the
+      run with list-unreadable.
+    required: false
+    default: ""
+  issue-author:
+    description: >
+      `true`, with require-pr false: an issues event starts the lane only
+      when its action is `opened` and its sender is the issue's author. Any
+      other issues event stops with untrusted-actor.
+    required: false
+    default: ""
   fault-reason:
     description: >
       `true` writes reason `read-fault` for a stop a read GitHub failed to
@@ -184,8 +219,14 @@ outputs:
     description: The PR head SHA; empty unless proceed is `true`.
     value: ${{ steps.check.outputs.head-sha }}
   base-sha:
-    description: The PR base SHA; empty unless proceed is `true`.
+    description: The PR base SHA, or for a layer of a native stack into the default branch the stack base's SHA; empty unless proceed is `true`.
     value: ${{ steps.check.outputs.base-sha }}
+  pr-base-sha:
+    description: >-
+      The PR's own base SHA, a diff base only and never a checkout: for a
+      layer of a native stack it is the unmerged layer below. Equals base-sha
+      for a PR into the default branch; empty unless proceed is `true`.
+    value: ${{ steps.check.outputs.pr-base-sha }}
 
 runs:
   using: composite
@@ -196,7 +237,7 @@ runs:
       env:
         EVENT_NAME: ${{ inputs.event-name }}
         EVENT_PATH: ${{ inputs.event-path }}
-        TRUSTED_ACTORS_PATH: ${{ inputs.trusted-actors-path }}
+        STANDARDS_DIR: ${{ inputs.standards-path }}
         PR_NUMBER: ${{ inputs.pr-number }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         DENIED_ACTOR_IDS: ${{ inputs.denied-actor-ids }}
@@ -214,7 +255,11 @@ runs:
         CI_STATUS_RERUN_WORKFLOW: ${{ inputs.ci-status-rerun-workflow }}
         REQUIRE_KIND: ${{ inputs.require-kind }}
         APP_LABEL: ${{ inputs.app-label }}
+        APP_FIELD_ID: ${{ inputs.app-field-id }}
+        APP_FIELD_OPTION: ${{ inputs.app-field-option }}
         REQUIRE_PR: ${{ inputs.require-pr }}
+        BOT_SENDER_IDS: ${{ inputs.bot-sender-ids }}
+        ISSUE_AUTHOR: ${{ inputs.issue-author }}
         FAULT_REASON: ${{ inputs.fault-reason }}
         REPOSITORY: ${{ github.repository }}
       run: node "$GITHUB_ACTION_PATH/check-trusted-trigger.mjs"

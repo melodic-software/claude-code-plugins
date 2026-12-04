@@ -4,7 +4,7 @@ The `source-control` skill bodies name operations (open a draft change request, 
 reply on a review thread). This file is how GitHub, the one forge the plugin supports today, does
 each with the `gh` CLI. Read it before a skill's first forge operation. Skill bodies stay
 forge-neutral and the provider detail lives here per
-[ADR 0060](../../../../../docs/adr/0060-abstract-provider-details-in-skills-behind-consumer-conventions-and-adapters.md).
+[the skills and agents review rules](../../../../../docs/review/skills-and-agents.md).
 
 This file indexes operations to commands; a skill's spoke is the authority on the full step around
 each. A spoke whose steps need more than a table row has a provider file of the same name under a
@@ -24,6 +24,55 @@ A pull request is GitHub's change request; this file uses its terms.
 | The current repository as `owner/repo` | `gh repo view --json nameWithOwner -q .nameWithOwner` |
 | The repository's default branch | `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`; in a sandboxed session, `gh api "repos/{owner}/{repo}" --jq '.default_branch'` |
 | Read a tracked file from a repository's default branch | `gh api repos/<owner>/<repo>/contents/<path>` (the `content` field is base64) |
+
+### Target repository
+
+A `gh` command given no repository does not simply use `origin`. It takes `-R` or `GH_REPO`
+first, then the remote `gh repo set-default` recorded, and without either, when it cannot
+prompt (an agent's shell, or any `$(...)` capture), the first remote in its own order by remote
+name, where `upstream` comes before `origin`. A stock `gh repo clone` of a fork records `upstream`
+as the default. So in a fork checkout a bare write can land on the upstream repository.
+
+Each phase that writes resolves the repository once, before its first write (ready and evidence
+before their first read too), with `bash "<skill-dir>/scripts/target-repo.sh" [--dir <checkout>]`
+(the pull-request skill's script), reports the `target repository:` line it prints, and targets
+that repository with every later read and write of the phase. Each write names it:
+`-R <owner>/<repo>` on `gh pr` and `gh issue`, `repos/<owner>/<repo>/...` on `gh api`, as
+[merge](pull-request/merge.md#merge-command) already does. A phase that runs shell blocks also
+exports `GH_REPO` with it, which every other `gh` call follows, the scripts the phase runs
+included, and which `{owner}/{repo}` placeholders expand from. `gh repo view` with no argument
+ignores `GH_REPO` (gh 2.103.3), so a script that needs the repository reads
+`gh api 'repos/{owner}/{repo}' --jq .full_name` instead. The script resolves in this order:
+
+1. `GH_REPO`, when set: the caller's explicit choice, or the repository an earlier block resolved.
+2. When the remotes name two or more github.com repositories, the fork among them: a remote's
+   repository the caller can push to (`.permissions.push`) whose parent (`.parent.full_name`,
+   both from `gh api repos/<owner>/<repo>`) is the recorded default or another remote's
+   repository, `origin` checked first. A fork checkout works on the fork, even when a stock fork
+   clone recorded upstream as gh's default; a contributor's fork added as a remote does not
+   capture a maintainer's writes. A failed read of a repository stops the script with exit 1.
+3. The recorded default.
+4. The one github.com repository the remotes name.
+5. With no github.com remote, gh's own resolution.
+
+It refuses when the remotes cannot decide: two or more github.com repositories, none a fork of
+another that the caller can push to, and no default recorded. It then prints the `gh repo set-default <owner>/<repo>` fix,
+and the refusal stops the phase: which repository is the target is the user's choice, not the
+script's. A pull request meant for upstream from a fork names its base repository explicitly
+([out-of-tree create](pull-request/create.md#open-the-pr-from-an-out-of-tree-orchestrator),
+triangular flow).
+
+A phase that writes (create, ready, merge) passes `--write`: the script then also refuses, with
+exit 1, a resolved repository GitHub reports you cannot push to (`.permissions.push` false), so
+a clone of someone else's public repository never receives your pull request or flip. Inside GitHub Actions (`GITHUB_ACTIONS=true`) the check is skipped, since a lane acts on the repository it checked out and its token may not hold push. An absent
+`permissions` field passes. Read-only callers (logs, annotations, polling) omit the flag.
+
+- **Pointer**: [`gh repo set-default`](https://cli.github.com/manual/gh_repo_set-default),
+  [`gh repo clone`](https://cli.github.com/manual/gh_repo_clone) and
+  [`gh help environment`](https://cli.github.com/manual/gh_help_environment) (`GH_REPO`).
+- **As of**: 2026-11-11, gh 2.103.3.
+- **Recheck trigger**: a gh release note that changes how commands pick the base repository or
+  what `gh repo set-default --view` prints.
 
 ## Resolve a pull request
 
@@ -49,26 +98,28 @@ entry and pass it to every later `gh` call in that phase.
 
 | Operation | GitHub command |
 |---|---|
-| Open a draft PR | `gh pr create --draft` (with `--head <branch>` on the PR-only entry), never `--reviewer` |
+| Open a draft PR | `gh pr create -R <owner>/<repo> --draft` (with `--head <branch>` on the PR-only entry), never `--reviewer` |
 | Check out the PR head | `gh pr checkout <N>`, or `gh pr checkout <N> --detach` when the branch is locked in another worktree. It is fork-safe: a fork's head branch is not fetchable from `origin` by name |
-| Merge the base into the head | `gh pr update-branch <N>` (pull-request `ready-for-review.md`) |
-| Flip a draft ready | `gh pr ready <N>`, run only inside `/source-control:pull-request ready`, never bare |
+| Merge the base into the head | `gh api --method PUT repos/<owner>/<repo>/pulls/<N>/update-branch -f expected_head_sha=<sha>`, pinned to the decision's head (pull-request `ready-for-review.md`) |
+| Flip a draft ready | `gh pr ready <N> -R <owner>/<repo>`, run only inside `/source-control:pull-request ready`, never bare |
 | Merge a PR | `gh pr merge <N> -R <owner>/<repo>` with the PR number and repository written literally, plus the flags the repository needs: `--squash`, `--auto` on a merge-queue or auto-merge base, `--admin` only where a code-owner review or merge queue blocks an otherwise ready merge and the consumer's policy allows it; `--match-head-commit <sha>` is optional for an immediate merge and required with `--auto`. A refused merge is reported, never handed to the user or retried in another shape ([pull-request/merge.md](pull-request/merge.md#merge-command); pull-request `merge.md` §4.2.1 owns when to merge without asking). A babysit lane merges only through its merge-gate wrapper (babysit-prs `safety.md`) |
-| Open a tracking issue | `gh issue create` |
+| Open a tracking issue | `gh issue create -R <owner>/<repo>` |
 
 ## Checks and CI logs
 
 | Operation | GitHub command |
 |---|---|
 | List the PR's checks | `gh pr checks <N>`; never `--watch`, which blocks the foreground |
-| CI logs, last resort | `gh run view --log-failed`, which truncates around 4 MB at the CLI display layer ([cli/cli#11059](https://github.com/cli/cli/issues/11059), [#10551](https://github.com/cli/cli/issues/10551), [#7771](https://github.com/cli/cli/issues/7771)); the `fetch-logs` action's annotation and archive paths return complete data |
+| CI logs, last resort | `gh run view --log-failed`, which truncates large logs at the CLI display layer ([cli/cli#11059](https://github.com/cli/cli/issues/11059), [#10551](https://github.com/cli/cli/issues/10551), [#7771](https://github.com/cli/cli/issues/7771)); the `fetch-logs` action's annotation and archive paths return complete data |
 
 A workflow that exchanges an OIDC token fails when the PR modifies that workflow file: the file
-must match the default branch for the exchange to succeed. Classify that failure as informational.
+must match the default branch for the exchange to succeed (the Claude GitHub App's exchange
+answers "Workflow validation failed", [anthropics/claude-code-action#443](https://github.com/anthropics/claude-code-action/issues/443)).
+Classify that failure as informational.
 
 ## Review surfaces
 
-GitHub splits PR feedback across three surfaces, each paginated at 30 items per page, oldest first.
+GitHub splits PR feedback across three paginated surfaces, oldest first.
 Pass `--paginate` and `per_page=100` on every read, or the newest item (usually your own reply) is
 missed.
 
@@ -85,7 +136,7 @@ conversation comments carry only `created_at`.
 |---|---|
 | React to a comment | `POST` to the comment's `/reactions` endpoint (`+1`, `-1`, `eyes`); verify with a `GET` on the same endpoint. Review bodies have no reactions endpoint |
 | Reply on an inline thread | `gh api repos/<owner>/<repo>/pulls/<N>/comments/<id>/replies -F body=@<body-file>` |
-| Reply on the conversation | `gh pr comment <N> --body-file <body-file>` |
+| Reply on the conversation | `gh pr comment <N> -R <owner>/<repo> --body-file <body-file>` |
 | Verify an inline reply | the inline surface filtered with `--jq '.[] \| select(.in_reply_to_id == <original-id>)'` |
 | Verify a conversation reply (D5, before any fix) | the conversation surface filtered with `--jq '.[] \| select(.user.login == "<posting-identity>") \| .body'` |
 | Verify a follow-up reply citing the fix | the conversation surface filtered with `--jq '.[] \| select((.body \| contains("<sha>")) and .user.login == "<posting-identity>") \| .body'`, never `.[-1]` |
@@ -105,14 +156,16 @@ text, and a quote, `$(…)` or backtick inside it can break out of an inline she
 
 ## Sandboxed sessions: GraphQL is unavailable
 
-A cloud session behind the GitHub proxy is served no GraphQL operation: every GraphQL request gets
-`HTTP 403`, whatever token is set. Pointer:
-[Configure cloud environments § GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy).
-As-of: 2026-10-11. Recheck trigger: that section changes its GraphQL entry, or a release note names
-the GitHub proxy. `gh pr view --json`, `gh repo view --json`, `gh pr create`, `gh pr ready`
-and `gh pr merge` all run over GraphQL. The 403 looks like an expired token or a missing scope but
-is neither: switch to the REST route the spoke names rather than re-authenticating. Probe
-read-only:
+In a cloud session behind the GitHub proxy, this plugin treats GraphQL as unavailable: when a
+GraphQL call is refused there, take the REST route the spoke names and leave the token as it is:
+the refusal comes from the proxy, not from the token or its scopes. `gh pr view --json`, `gh repo view --json`, `gh pr create`, `gh pr ready` and
+`gh pr merge` all run over GraphQL.
+
+- **Pointer**: when you need what the proxy refuses and how its refusal reads, fetch
+  [Configure cloud environments: GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy)
+  live.
+
+Probe read-only:
 
 ```bash
 gh api graphql -f query='query{viewer{login}}' --jq '.data.viewer.login'
@@ -130,9 +183,11 @@ restriction is handled in the pull-request skill's `create.md` §2.4.0 and the
 
 ## Draft stage
 
-A draft cannot merge until it is marked ready
-([changing the stage of a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/changing-the-stage-of-a-pull-request),
-read 2026-10-11; recheck when GitHub changes the draft-stage rules).
+Mark a draft ready before any merge attempt on it.
+
+- **Pointer**: when you need what the draft stage blocks, fetch
+  [Marking a pull request as ready for review](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/changing-the-stage-of-a-pull-request#marking-a-pull-request-as-ready-for-review)
+  live.
 
 ## API budget
 
@@ -143,24 +198,39 @@ follows this cadence:
 - **Which bucket.** GraphQL: `gh pr view`, `gh pr list`, `gh pr checks` (`--watch` re-queries every
   10 s), `gh pr create`, `edit`, `ready` and `merge`, `gh issue`, `gh api graphql`. REST: `gh run`,
   `gh api <path>`.
-- **Waiting.** One watcher per PR or run, in the background, polling at 60 s or longer:
-  `gh run watch <id> --exit-status -i 60` (the default is every 3 s), or REST reads of
-  `repos/<owner>/<repo>/pulls/<n>` and `commits/<sha>/check-runs`. Never loop `gh pr view` and
-  never run `gh pr checks --watch`. 60 s is a floor per watcher, not a budget: with several
-  watchers, poll every 2 s × watchers × requests per poll or slower, which keeps them near a third
-  of the hourly REST budget (ten pull-request monitors at about seven requests a poll: 140 s,
-  set as the monitor's `INTERVAL`).
-- **GraphQL-only fields** (`isInMergeQueue`, `statusCheckRollup`): read once, at the point you
-  decide.
+- **Waiting.** In the background, polling at 90 s or longer: `gh run watch <id> --exit-status -i 90`
+  for one run (the default is every 3 s), or REST reads of `repos/<owner>/<repo>/pulls/<n>` and
+  `commits/<sha>/check-runs`. A session waiting on several PRs of one repository runs one watch
+  over all of them, since the pull-request monitor's `monitor-poll.sh` takes several `--pr`
+  values. Never loop `gh pr view` and
+  never run `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
+  watchers, poll every 2 s × watchers × counted requests per poll or slower, which keeps them near
+  a third of the hourly REST budget. A `304 Not Modified` answer to a conditional request is not
+  counted, so the pull-request monitor's seven reads count only when their answer changed; its three
+  check reads are conditional only through `lib/gh-reads.sh` (outside CI, on bash 4 or later), so in
+  CI or on bash 3 they count on every poll, three or more each. Measured
+  on 2026-11-23: none on an idle poll, and two, three and four (an average of three) on polls while
+  CI ran; the worst case is seven, every read changed, plus one request per extra page, and a push
+  alone changes at least four (the PR, and the runs, check runs and status of the new head). Ten
+  monitors at the average fit the 90 s default (about 1,200 counted requests an hour); ten at the
+  worst case at once would count about 2,800 an hour, so pass a larger `--interval` when many
+  watched PRs are pushed together.
+- **GraphQL-only fields** (`isInMergeQueue`, `mergeQueueEntry`, `reviewThreads`, `statusCheckRollup`):
+  query with `gh api graphql` once at the point you decide (never `gh pr view --json isInMergeQueue`,
+  which `gh` rejects because `isInMergeQueue` is not a `gh pr view --json` field).
 - **Writes.** One at a time, at least 1 s apart, never in a retry loop. Secondary limits cap
   content-creating requests at 80 a minute and 500 an hour, and all requests at 100 concurrent.
 - **Rate-limit errors.** Stop at the first one; never retry in a loop or probe for recovery. Wait
   until `x-ratelimit-reset`, or `retry-after` when a secondary limit sends it, else at least one
   minute, then back off exponentially and give up after a few tries. `gh api rate_limit` does not
   show secondary limits and can count against them.
+- **Event subscriptions.** On `Subscription limit exceeded` from `gh event listen`, delete the
+  subscriptions of PRs confirmed `MERGED` or `CLOSED`, one literal command each
+  ([Delete the event subscriptions of a merged or closed PR](pull-request/merge.md#delete-the-event-subscriptions-of-a-merged-or-closed-pr)).
 
 Pointer: [best practices for using the REST API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api),
 [REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api),
 [GraphQL rate limits](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api).
-As-of: 2026-10-17. Recheck trigger: either rate-limits page changes a figure, or a `gh` release
-changes the `run watch` or `pr checks --watch` interval or adds retries.
+As-of: 2026-11-23. Recheck trigger: either rate-limits page changes a figure, the best-practices
+page changes what a 304 counts against, or a `gh` release changes the `run watch` or
+`pr checks --watch` interval or adds retries.

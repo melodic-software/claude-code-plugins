@@ -1,12 +1,15 @@
 ---
-description: "Audit the test suite for tests that cannot fail or check little. A deterministic script detects assertion-free bodies, self-identical or recomputed expectations, mock-only oracles, assertions that never run or sit only in a branch, weak or snapshot-only oracles, and constant or source-text change detectors across JS/TS, Python, C#, Bash, PowerShell and Go, reports with a coverage denominator, gates fail-closed via --check, and opt-in persists findings for the review fix pass. Use when: the user wants tests that cannot fail found (tautological, vacuous, or assertion-free tests, or tests that pass but prove nothing), a runner config that lets a retry pass a failing test (Playwright, pytest, Vitest, Jest) or an unguarded `test.only`, a CI gate on can't-fail tests, or findings persisted for the fix pass. Flags: `--check` (exit-code gate), `--strict` (also gate mock-only-oracle and runner configs), `--persist-findings`, `--judge [base]`. Read-only: findings propose repairs; nothing edits or deletes a test."
-argument-hint: "[--check] [--strict] [--persist-findings] [--file <path>] [--judge [<base>]]"
+# portability-ok: R6 kept-adapter operation - cant-fail-scan.sh
+description: "Read-only: find tests that cannot fail (assertion-free, tautological, vacuous, mock-only, dead asserts, snapshot-only, change detectors, retry-masking configs, test.only). JS/TS, Python, C#, Bash, PowerShell, Go. Use when: 'find tests that prove nothing', 'audit test quality', can't-fail CI gate (--check, --strict), or --persist-findings. Load it to judge any test, even a pasted one."
+argument-hint: "[--check] [--strict] [--persist-findings] [--file <path>] [--judge [<base>]] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
   workflow-stage: test
   summary: Detect tests that cannot fail. Report, gate, or persist
 ---
+
+# Audit
 
 ## Purpose
 
@@ -31,7 +34,7 @@ Boundaries, each an incumbent this skill does not duplicate:
   `bash-harness` findings are advisory (never gating `--check` without `--strict`).
 - The **repair queue** is out of scope: findings propose an assertion (repair, not pruning:
   deleting a useless test removes the false claim and the coverage together); applying repairs
-  belongs to the remediation lanes.
+  belongs to the remediation skills.
 
 ## Rules
 
@@ -45,14 +48,14 @@ states the fired condition in the run's own values.
 | `testing/audit/rule-mock-only-oracle` | a mock-constructing test whose every assertion is a mock-interaction assertion | IMPORTANT | omitted | no | yes |
 | `testing/audit/rule-flaky-passes-suite` | a runner set to retry a failing test with nothing that fails the run on a retry-earned pass, so a test passing on a retry leaves the run green: a Playwright config with retries and `failOnFlakyTests` absent or literal `false`; a pytest config with `--reruns`, `--force-reruns` or `reruns` and no `--fail-on-flaky` in `addopts`; a Vitest config with `retry` (or `retry.count`) under a `test` key; a Jest `jest.retryTimes(n)` call. A literal `0` never fires | IMPORTANT | omitted | no | yes |
 | `testing/audit/rule-only-not-forbidden` | a Playwright config with `forbidOnly` absent or literal `false`, so a committed `test.only` shrinks the suite to one test | IMPORTANT | omitted | no | yes |
-| `testing/audit/rule-inert-assertion` | an assertion that never evaluates: an unawaited async matcher, a Python tuple assert or mock attribute, a bare `.Should();`, a constant C# oracle (`Assert.True(true)`, `Assert.NotNull(typeof(T))`, or `Equal`, `NotEqual` or `Same` on two `typeof` operands, which can also be a constant fail), a bats `run` nothing checks | IMPORTANT | `high` | yes | yes |
-| `testing/audit/rule-constant-restatement` | a constant, or a literal the test bound, compared to a literal with no call before it | SUGGESTION | omitted | report-only in Release 1 | report-only in Release 1 |
-| `testing/audit/rule-source-text-read` | a tracked non-test source file read by a static path and searched as text | SUGGESTION | omitted | report-only in Release 1 | report-only in Release 1 |
-| `testing/audit/rule-conditional-assertion` | every assertion inside an `if`, a `catch` or a loop over a computed result, with no `else` and no length check; in C#, a bare `return;` before every assertion (one inside a `catch ... when (...)` guard is left alone) | IMPORTANT | omitted | yes | yes |
-| `testing/audit/rule-recomputed-derived` | an expected value rebuilt from the call's own arguments with an operator or aggregate (`reduce`, `sum(`, `a + b`); a property test (a marker such as `fc.assert(`, `@given(` or `Prop.ForAll` in its body or its decorator or attribute stack) and Playwright are exempt, while an example test in the same file is still judged | SUGGESTION | omitted | report-only in Release 1 | report-only in Release 1 |
-| `testing/audit/rule-snapshot-only` | every assertion is a snapshot call ("snapshot is the only oracle: review it as code"); an image comparison never counts | SUGGESTION | omitted | report-only in Release 1 | report-only in Release 1 |
-| `testing/audit/rule-weak-oracle` | every assertion is a weak matcher (`toBeDefined`, `is not None`, `Assert.NotNull`) or an over-broad exception check (`toThrow()`, `pytest.raises(Exception)`) | SUGGESTION | omitted | report-only in Release 1 | report-only in Release 1 |
-| `testing/audit/rule-throw-only-oracle` | every assertion checks only that a value the test built with `new` exists or has its own type (`Assert.NotNull(widget)`, `Assert.IsType<Widget>(widget)`), so only a throwing constructor fails the test; C# only | SUGGESTION | omitted | report-only in Release 1 | report-only in Release 1 |
+| `testing/audit/rule-inert-assertion` | an assertion that never evaluates: an unawaited async matcher, a Python tuple assert or mock attribute, a bare `.Should();`, a constant C# oracle (`Assert.True(true)`, `Assert.NotNull(typeof(T))`, or `Equal`, `NotEqual` or `Same` on two `typeof` operands, which can also be a constant fail), a bats `run` nothing checks | IMPORTANT | `high` | yes | yes <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh --> |
+| `testing/audit/rule-constant-restatement` | a constant, or a literal the test bound, compared to a literal with no call before it | SUGGESTION | omitted | report-only | report-only |
+| `testing/audit/rule-source-text-read` | a tracked non-test source file read by a static path and searched as text | SUGGESTION | omitted | report-only | report-only |
+| `testing/audit/rule-conditional-assertion` | every assertion inside an `if`, a `catch` or a loop over a computed result, with no `else` and no length check; in C#, a bare `return;` before every assertion (one inside a `catch ... when (...)` guard is left alone) | IMPORTANT | omitted | yes | yes <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh --> |
+| `testing/audit/rule-recomputed-derived` | an expected value rebuilt from the call's own arguments with an operator or aggregate (`reduce`, `sum(`, `a + b`); a property test (a marker such as `fc.assert(`, `@given(` or `Prop.ForAll` in its body or its decorator or attribute stack) and Playwright are exempt, while an example test in the same file is still judged | SUGGESTION | omitted | report-only | report-only |
+| `testing/audit/rule-snapshot-only` | every assertion is a snapshot call ("snapshot is the only oracle: review it as code"); an image comparison never counts | SUGGESTION | omitted | report-only | report-only |
+| `testing/audit/rule-weak-oracle` | every assertion is a weak matcher (`toBeDefined`, `is not None`, `Assert.NotNull`) or an over-broad exception check (`toThrow()`, `pytest.raises(Exception)`) | SUGGESTION | omitted | report-only | report-only |
+| `testing/audit/rule-throw-only-oracle` | every assertion checks only that a value the test built with `new` exists or has its own type (`Assert.NotNull(widget)`, `Assert.IsType<Widget>(widget)`), so only a throwing constructor fails the test; C# only | SUGGESTION | omitted | report-only | report-only <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh --> |
 
 - **`Tier` comes from each rule's row in the detector-findings severity crosswalk** (the contract
   cited under Persisting findings): IMPORTANT for rules whose test cannot fail on the path they
@@ -60,8 +63,7 @@ states the fired condition in the run's own values.
   snapshots, weak oracles, throw-only oracles). Each mapping's argument lives in the crosswalk row;
   the rule-keyed lookup forbids a per-finding tier choice.
 - **The six report-only rules print, count and persist, and never gate `--check`, `--strict`
-  included**, until a precision run shows them free of false positives, as one did for
-  `conditional-assertion` and `inert-assertion`. The coverage block and the
+  included**, until a precision run shows them free of false positives. The coverage block and the
   `--check` note count them apart.
 - **`mock-only-oracle` omits `Confidence` and is advisory by default.** The match is certain; its
   defect-hood is not. Deliberate interaction-style (London-school) tests are the known benign case.
@@ -81,46 +83,75 @@ states the fired condition in the run's own values.
 ## Running the detector
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh"            # report + denominator
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --check    # gate: exit 1 findings, 2 gap, 0 clean
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --findings # findings file on stdout
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --file <path> # one test file, any mode above
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh"                 # report + denominator
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --check         # gate: exit 1 findings, 2 gap, 0 clean
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --json          # structured JSON report (also combines with --check / --strict)
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --repo <dir>    # scan a target directory directly
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --findings      # findings file on stdout
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --file <path>   # one test file, any mode above
 ```
 
-Scan root: the current repo's git toplevel, or `$CANT_FAIL_SCAN_ROOT` to narrow or point it (a
-supported operator lever). A whole-tree scan runs the per-file engine on every core, or on
-`$CANT_FAIL_SCAN_JOBS` files at a time, with the serial run's output. Ecosystems, each defined by an
-adapter file in `adapters/`: JS/TS (`*.test.*`/`*.spec.*`: Jest, Vitest, node:test, Playwright),
-Python (`test_*.py`/`*_test.py`: pytest, unittest), C# (`*Test.cs`/`*Tests.cs`, Reqnroll
+Scan root: `--repo <dir>`, else `$CANT_FAIL_SCAN_ROOT`, else the current repo's git toplevel. A
+whole-tree scan classifies files in one pass and runs batched awk workers across available cores (or
+`$CANT_FAIL_SCAN_JOBS` workers), with the serial run's output. Ecosystems, each defined by an
+adapter file in `adapters/` ([format](reference/adapter-format.md)): JS/TS (`*.test.*`/`*.spec.*`: Jest, Vitest, node:test, Playwright),
+Python (`test_*.py`/`*_test.py`: pytest, unittest), C# (`*Test.cs`/`*Tests.cs`, Reqnroll <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
 `*StepDefinitions.cs` with each `[Then]` step judged as a test, `UnitTest*.cs`, and any other
 `*.cs` file holding a test attribute such as `[Fact]`: xUnit, NUnit, MSTest), Bash (`*.test.sh`
 harnesses, `*.bats`), PowerShell (`*.Tests.ps1`, Pester) and Go (`*_test.go`).
 
 Forward a `--file <path>` argument to the script's `--file` mode: it scans that one file, and its
 coverage block's `adapter:` line names the claiming adapter, or `adapter: none (...)` with the
-reason. `/mutation-testing:audit --exercised` reads that line to tell a test file from a source
+reason. `/mutation-testing:audit --exercised` (if enabled) reads that line to tell a test file from a source
 file.
 
 Present the script's findings and coverage block as reported. A run that examined 0 test files
 says so and is never presented as a clean bill.
 
+## Over several repositories
+
+With no target form, the scan covers the repository above. A target form
+(`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words) selects
+several repositories, which resolve, count, fan out and merge as
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target
+forms", "Resolving repositories", "Fan-out" and "Merging findings" say. What differs here:
+
+- **One scan per repository.** Each repository's subagent runs the detector with
+  `CANT_FAIL_SCAN_ROOT=<root>`, so the scan root, the adapters' walk and the `--findings` branch
+  all come from that repository. The detector reads the working tree, so a repository that is not
+  the session's own checkout is scanned only when, after the one `git -C <root> fetch origin`, its
+  checkout is clean (`git -C <root> status --porcelain` prints nothing) and `HEAD` is the commit
+  `origin/HEAD` names. Any other checkout, or a clone with no `origin/HEAD`, is reported skipped
+  with the reason.
+- **Merged report.** Each repository keeps its own coverage block, headed by its `owner/name`, and
+  a repository that examined 0 test files says so there. The merged findings keep the "Project
+  context" order across repositories, each row carrying its repository.
+- **Findings files stay per repository.** Under `--persist-findings`, each repository's findings
+  file goes to its own memory root (`<root>/.work/reviews/<branch-slug>/` unless that
+  repository's instructions declare another root), for that repository's checked-out branch.
+  A checkout with no current branch fails `--findings` there; report it as that repository's
+  failure.
+- **Single-repository modes.** `--check` gates the repository it runs in, since a CI gate runs in
+  its own repository; `--file` names one file; `--judge` judges this session's change against its
+  base. Each refuses a target form, naming the conflict.
+
 ## Project context
 
 Each finding ends with `[project: <path>; ci: <yes|no|unknown>; kind: <kind>]`, in the Finding cell of
 the `--findings` table (the table keeps its seven columns) and before `Action:` in the text modes
-(`--brief` shows it only for a C# finding). The scan reads files only; it never builds or runs a
+(`--brief` shows it only for a C# finding). The scan reads files only; it never builds or runs a <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
 project, and a value the evidence does not settle is `unknown`, never a guess.
 
-- **`project`** (C# only): the nearest `.csproj` above the test file. Other languages report `unknown`.
-- **`ci`**: `yes` when a `.github/workflows` `dotnet test` or `dotnet build` targets the project's
-  `.csproj`, a `.sln`/`.slnx` that lists it, or a directory holding one. `no` when workflows were read,
+- **`project`** (C# only): the nearest `.csproj` above the test file. Other languages report `unknown`. <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
+- **`ci`**: `yes` when a `.github/workflows` `dotnet test` or `dotnet build` targets the project's <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
+  `.csproj`, a `.sln`/`.slnx` that lists it, or a directory holding one. `no` when workflows were read, <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
   at least one such command was found and none targets it. `unknown` with no workflow, a workflow that
   does not parse (no `jobs:` key, a tab indent), a variable, `.slnf` or continued command target, a
   `working-directory`, a local action (`uses: ./`, other than a reusable workflow) or a step that
-  starts a script, or no `dotnet` command at all. A script step or local action in any workflow makes
+  starts a script, or no `dotnet` command at all. A script step or local action in any workflow makes <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
   untargeted projects report `ci: unknown`, because the scan does not scope steps to jobs.
 - **`kind`**: `unit`, `integration`, `functional`, `architecture`, `live` or `operational`. A
-  `project_kinds` entry (`<glob>=<kind>` against the repo-relative `.csproj` path, first match wins;
+  `project_kinds` entry (`<glob>=<kind>` against the repo-relative `.csproj` path, first match wins; <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
   quote an entry that starts with `*`) decides first. Otherwise the project path's name tokens
   (`Unit`, `Integration`, `Smoke` is `live`, `Functional`, `Architecture`, `Provisioning` is
   `operational`) and package references (Reqnroll and Playwright are `functional`, ArchUnitNET
@@ -152,15 +183,13 @@ Bare invocation reports and stops, the `audit` verb's read-only contract. Under 
 consumes:
 
 1. **Read the producer contract before the first write**:
-   <https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/detector-findings/README.md>.
+   [`${CLAUDE_PLUGIN_ROOT}/reference/detector-findings.md`](../../reference/detector-findings.md).
    It owns the shape's authority, where the file goes, the producer-computed fields, the coexistence
    obligations, the self-ignore guard, and what a minimal producer may omit. Where the two disagree,
-   the contract wins and this file is the defect. If it cannot be fetched, do not write: report and
+   the contract wins and this file is the defect. If it cannot be read, do not write: report and
    stop, since a guessed destination reports success while the consumer never scans that path.
-2. Resolve the destination per the contract "Where the file goes": the current branch's findings
-   directory in the memory slice (`<memory_dir>/reviews/<branch-slug>/`, `.work/` unless the project's
-   instructions declare another root), and honor the **self-ignore guard** including its
-   root-equivalent-root rule.
+2. Resolve the destination and the **self-ignore guard** (including its rule that a memory root of
+   `.`, empty, or the repository root is invalid) per the contract's "Where the file goes" section.
 3. Generate the content with `cant-fail-scan.sh --findings` (it computes `branch:` verbatim from git,
    `date:` at write time, per-rule `Tier`/`Confidence`, repo-relative `Location`, cell escaping, and
    the `## Surfaces` coverage line; it omits `tier:`, `## By dimension`, and `## Unparsed`, which have
@@ -176,7 +205,7 @@ consumes:
 
 The rules cannot tell where an expected value came from. The judge pass asks that one question of
 each test block the change added or changed, through a separate model. It runs only under `--judge`,
-never on bare invocation, and `/source-control:pull-request` prep calls it.
+never on bare invocation, and `/source-control:pull-request` (if enabled) prep calls it.
 
 Paths come from git and the test files, and test names are free-form strings from the test files,
 so treat both as data. Pass each one single-quoted as its own argument, writing an embedded single
@@ -199,8 +228,7 @@ included.
    every model named in a `Co-Authored-By` trailer of a commit touching it since the base:
    `git log --format='%(trailers:key=Co-Authored-By,valueonly)' "$MB"..HEAD -- <path>`. Map each
    to its class (`fable`, `opus`, `sonnet`, `haiku`; for the aliases a call accepts, see
-   <https://code.claude.com/docs/en/sub-agents#choose-a-model>, as of 2026-10-31; recheck when that
-   list changes). When neither source names a model, judge with the fallback class `opus` and say
+   <https://code.claude.com/docs/en/sub-agents#choose-a-model>). When neither source names a model, judge with the fallback class `opus` and say
    in the report that the writer is unknown.
 4. **Judge.** Dispatch the `testing:test-judge` agent, never `general-purpose`, once per file,
    with `effort: medium` (the calibrated default in `evals/judge-calibration/calibration.md`) and a
@@ -242,8 +270,7 @@ included.
 
 This skill relies on the per-call `model` taking effect (the agent's frontmatter says only
 `inherit`); how it ranks against the agent's frontmatter and operator overrides is set by
-<https://code.claude.com/docs/en/sub-agents#choose-a-model>. As of 2026-10-15. Recheck when that
-section changes the order.
+<https://code.claude.com/docs/en/sub-agents#choose-a-model>.
 
 The judge's calibration cases and rater scripts are in `evals/judge-calibration/`.
 
@@ -254,10 +281,12 @@ above it, or inside the body, the same recorded-decision shape as the repo gate'
 `discriminating-skip-ok`. In a Playwright config it is file-scoped: one `cant-fail-ok:` anywhere in
 the file suppresses every config finding. Exemptions are counted in the coverage block, never silent.
 
-Type tests never reach the scan: no adapter claims `*.test-d.ts` or `*.test-d.tsx`, since the
-type checker evaluates those files and nothing runs them (basis: vitest.dev/guide/testing-types and
-the tsd README at github.com/tsdjs/tsd; as-of 2026-10-10; recheck when either changes its default
-type-test file pattern or starts running those files).
+Type tests never reach the scan: no adapter claims `*.test-d.ts` or `*.test-d.tsx`. The scan
+judges assertions a runtime runner executes. A type test is evaluated by the type checker and run
+by no runner, so no adapter's file globs match it, and a body with no runtime assertion there is
+not a finding. When deciding whether a file pattern is a type test, fetch
+<https://vitest.dev/guide/testing-types#testing-types> and
+<https://github.com/tsdjs/tsd#overview> live.
 
 Agreement between rows of a table the test declares itself is a valid exemption reason. Such a
 test, for example one asserting that each shipping band ends at the weight where the next band
@@ -271,11 +300,11 @@ above, with `cant-fail-ok: relation across rows`.
   lanes' work (`/testing:write` for authoring, the review fix pass for applying). Audit stays
   repair, not pruning: `/testing:cleanup` rewrites, quarantines and, with the user's yes per item,
   deletes tests behind a mutation gate.
-- **Execute the suite**. `/toolchain:check` runs tests; `mutation-testing:audit` executes mutants.
+- **Execute the suite**. `/toolchain:check` (if enabled) runs tests; `mutation-testing:audit` executes mutants.
 - **Judge skips in bash `*.test.sh`**: the discriminating-skip repo gate owns that shape.
 - **Read runner config beyond Playwright's JS/TS config and three retry settings.** pytest's
   reruns, Vitest's `retry` and Jest's `retryTimes` are read for `rule-flaky-passes-suite`; Vitest's
-  `allowOnly`, the other runners' equivalents, and Playwright's C# and Python bindings, which
+  `allowOnly`, the other runners' equivalents, and Playwright's C# and Python bindings, which <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
   configure the runner in their own surfaces rather than in a config object read here, are out of
   scope.
 - **Write anything on bare invocation**. Persisting is only ever behind `--persist-findings`.
@@ -289,6 +318,11 @@ above, with `cant-fail-ok: relation across rows`.
 - Findings are persisted with `--persist-findings`: `/review:fanout fix`.
 - No findings and no other Test-stage check (coverage plan, end to end) still pending: `/review:quality-gate`.
 
+## Related
+
+- Dynamic mutation-testing complement: /mutation-testing:audit.
+- Expected-value and can't-fail taxonomy: /testing:test-value.
+
 ## Gotchas
 
 - **Interaction-style tests trip `mock-only-oracle` by design**, hence advisory in `--check` with no
@@ -299,7 +333,7 @@ above, with `cant-fail-ok: relation across rows`.
   tighten the token list to chase recall at precision's expense.
 - **`recomputed-expectation` v1 is the decidable core**: textually identical actual/expected on one
   line (chains spanning lines are not matched, and only the first `expect` per line is examined).
-  `x = f(a); assert x == f(a)` and C#'s generic `Assert.Equal<T>(a, a)` are the same defect and are
+  `x = f(a); assert x == f(a)` and C#'s generic `Assert.Equal<T>(a, a)` are the same defect and are <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
   not detected.
 - **The JS regex-literal masker triggers only after an operator or opening delimiter**, never after
   an identifier, so a regex directly after `return` is not masked: reading division as a regex would
@@ -319,18 +353,20 @@ above, with `cant-fail-ok: relation across rows`.
   overrides the project-level and top-level value, and `--fail-on-flaky-tests` and `--forbid-only`
   satisfy the intent from the command line (basis: Playwright's `program.ts` options and the
   test-retries page's `npx playwright test --retries=3` example; as-of v1.63.0, read 2026-09-11;
-  recheck on a release note naming a retries or forbid-only flag). A
-  `test.describe.configure` call sets `retries` "for a specific group of tests or a single file" from
-  inside a test file (basis: playwright.dev/docs/test-retries; as-of 2026-09-11; recheck when that
-  page drops or renames the form). An absent `retries` is a counted decline, never proof of none.
-- **`retries` fires on an expression while the two boolean guards pass on one.** `retries` defaults
-  to `0` and a literal `0` is honored wherever it is written, so only a provable zero puts the flaky
-  shape out of reach and `retries: process.env.CI ? 2 : 0` fires (basis: `config.ts`'s
-  `takeFirst` chain for retries and the TestConfig reference, "By default failing tests are not
-  retried"; as-of v1.63.0, read 2026-09-11; recheck when a release note changes the default or
-  `takeFirst` changes its skip test). `forbidOnly: !!process.env.CI` is the documented scaffold
-  idiom, so any non-`false` expression passes (basis: playwright.dev/docs/test-configuration
-  and the `create-playwright` scaffold; as-of 2026-09-11; recheck when either changes the idiom).
+  recheck on a release note naming a retries or forbid-only flag). Retries
+  set from inside a test file through `test.describe.configure` are not read either; when judging
+  where else retries can be set, fetch <https://playwright.dev/docs/test-retries#retries> live.
+  An absent `retries` is a counted decline, never proof of none.
+- **`retries` fires on an expression while the two boolean guards pass on one.** Only a provable
+  zero puts the flaky shape out of reach, so `retries: process.env.CI ? 2 : 0` fires (pointer for
+  the default: [TestConfig: retries](https://playwright.dev/docs/api/class-testconfig#test-config-retries),
+  as of 2026-11-10; for where a value is read, `config.ts`'s `takeFirst` chain, as-of v1.63.0, read
+  2026-09-11; recheck when a release note changes the default or `takeFirst` changes its skip
+  test). `forbidOnly: !!process.env.CI` and every other non-`false`
+  expression pass: the scan does not evaluate an expression, the usual one turns the guard on for
+  CI runs, which is what the rule asks for, and a local `.only` run is not a defect. When checking
+  the form Playwright's docs show, fetch
+  <https://playwright.dev/docs/api/class-testconfig#test-config-forbid-only> live.
 - **A mixed per-project `retries` is read imprecisely, the one place the rules over-fire.** `retries`
   is read at depth 1 and inside `projects[]` entries only, and a project's literal `0` turns retries
   off for that project, so a top-level `retries: 2` that every `projects[]` entry overrides with `0`
@@ -360,16 +396,17 @@ above, with `cant-fail-ok: relation across rows`.
   test, Vitest takes `--retry` and a per-test or per-suite `retry` option, and a Vitest config that
   merges a `vite.config` keeps that file's `retry` unread (basis: the pytest-rerunfailures README
   "Priority" section, <https://github.com/pytest-dev/pytest-rerunfailures>, and
-  <https://vitest.dev/config/retry>; as-of 2026-10-06; recheck when either adds a config form).
+  <https://vitest.dev/config/retry>).
   A `--lines` run, the edit hook's, reads none of them. An unflagged suite is not proof of no
   retries.
-- **Vitest and Jest findings have no guard to set.** Neither runner documents an option that fails
-  a run on a retry-earned pass, so any retry count above zero fires and the Action is the count
-  itself (basis: <https://vitest.dev/config/retry> and
-  <https://jestjs.io/docs/jest-object#jestretrytimesnumretries-options>; as-of 2026-10-06; recheck
-  when either documents such an option). pytest's `--fail-on-flaky` needs pytest-rerunfailures
-  15.0 or later (basis: its CHANGES.rst; as-of 2026-10-06; recheck on a release renaming it or
-  adding an ini form), and the detector does not read the installed version.
+- **The Vitest and Jest Action is the retry count itself.** The scan recognizes no option for
+  either runner that fails a run on a retry-earned pass, so a count above zero or an expression
+  fires and the Action is the count. When checking whether either runner now has one, fetch
+  <https://vitest.dev/config/retry#retry> and
+  <https://jestjs.io/docs/jest-object#jestretrytimesnumretries-options> live. pytest's
+  `--fail-on-flaky` needs a minimum pytest-rerunfailures release, and the detector does not read
+  the installed version. For the release that added the flag, see
+  <https://github.com/pytest-dev/pytest-rerunfailures/blob/master/CHANGES.rst#150-2024-11-20>.
 - **A property marker exempts only its own test.** `rule-recomputed-derived` skips a test whose
   body, or whose decorator or attribute stack, holds a marker from the adapter's
   `property_markers`; an example test beside it is still judged. A marker on an ordinary line

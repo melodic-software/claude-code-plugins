@@ -13,7 +13,9 @@
   "size": {
     "mode": "file-lines",
     "file_lines": 1000,
-    "function_lines_pct": 5
+    "function_lines_pct": 5,
+    "check": "report",
+    "copies_manifest": null
   },
   "duplication": {
     "min_tokens": 50,
@@ -36,7 +38,7 @@
   "suppressions": {
     "correctness_rules": []
   },
-  "lanes": {
+  "languages": {
     "typescript": { "enabled": true },
     "python": { "enabled": true },
     "bash": { "enabled": true },

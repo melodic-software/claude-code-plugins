@@ -40,13 +40,39 @@
       "description": "How long a suppression stays current before the audit reports it.",
       "additionalProperties": false,
       "properties": {
-        "max_days": { "type": "integer", "minimum": 1, "maximum": 999999, "description": "Days after its date that a suppression entry is reported for reconfirmation; it is reported, never removed. Default 90, per docs/adr/0080-set-check-precision-defaults-at-zero-false-positives-blocking-and-under-10-percent-advisory.md." }
+        "max_days": { "type": "integer", "minimum": 1, "maximum": 999999, "description": "Days after its date that a suppression entry is reported for reconfirmation; it is reported, never removed. Default 90." }
       }
     },
     "time_units": {
       "type": "boolean",
       "default": false,
       "description": "When true, /harness-config:audit-automation-gaps may state the size of an implementation plan in minutes, hours, days or weeks; when false it gives a relative size (Small, Medium, Large). A quoted \"true\" or \"false\" is a string, not a boolean, and is invalid."
+    },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
+    },
+    "rule_inventory": {
+      "type": "object",
+      "description": "Inputs to the rule-to-enforcer inventory that /harness-config:audit-automation-gaps prints.",
+      "additionalProperties": false,
+      "properties": {
+        "declared": {
+          "type": "array",
+          "description": "Rules held by a mechanism no file shows the inventory, such as a type that makes the mistake impossible or a shared helper a check names. Each item is one inventory row.",
+          "items": {
+            "type": "object",
+            "required": ["rule", "rung"],
+            "additionalProperties": false,
+            "properties": {
+              "rule": { "$ref": "#/$defs/text", "description": "The rule, in one line." },
+              "enforcer": { "$ref": "#/$defs/text", "description": "What holds it: a file, type, helper or check." },
+              "rung": { "type": "string", "pattern": "^[a-z][a-z-]*$", "description": "A rung id of the enforcement ladder the plugin carries; an id the ladder does not list is reported and skipped." }
+            }
+          }
+        }
+      }
     },
     "suppressions": {
       "type": "object",
@@ -56,8 +82,8 @@
     },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
-      "default": "standard",
-      "description": "How much independent checking this plugin's skills run: off, light (skip the verifier dispatch), standard (today's behavior) or strict (run the passes that are optional today). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
     },
     "verification_skills": {
       "type": "object",

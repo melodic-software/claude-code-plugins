@@ -3,6 +3,241 @@
 All notable changes to the `miro` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.69] - 2026-12-03
+
+### Changed
+
+- **chore(deps-dev): Bump the npm-minor-patch group in /plugins/miro/server with 4 updates** (#20597).
+  - `@biomejs/biome` 2.6.8→2.6.9
+  - `@types/node` 26.6.6→26.6.11
+  - `@vitest/coverage-v8` 5.1.1→5.1.2
+  - `vitest` 5.1.1→5.1.2
+
+## [0.6.68] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.6.67] - 2026-12-01
+
+### Changed
+
+- **Bump cross-spawn from 7.0.6 to 7.1.2 in /plugins/miro/server** (#20371).
+
+## [0.6.66] - 2026-11-29
+
+### Changed
+
+- Lint exclusions under this plugin carry a linked reason, or are removed where they suppress nothing.
+
+## [0.6.65] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.6.64] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.6.63] - 2026-11-28
+
+### Changed
+
+- Trimmed `/miro:setup` user-invoked frontmatter description (436 -> 137 chars) to a one-line summary without trigger phrasing.
+
+## [0.6.62] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.6.61] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.6.60] - 2026-11-24
+
+### Changed
+
+- **chore(deps-dev): Bump the npm-minor-patch group in /plugins/miro/server with 2 updates** (#18633).
+  - `@vitest/coverage-v8` 5.1.0→5.1.1
+  - `vitest` 5.1.0→5.1.1
+
+## [0.6.59] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.6.58] - 2026-11-19
+
+### Changed
+
+- **chore(deps-dev): Bump @biomejs/biome from 2.6.7 to 2.6.8 in /plugins/miro/server in the npm-minor-patch group** (#17338).
+  - `@biomejs/biome` 2.6.7→2.6.8
+
+## [0.6.57] - 2026-11-18
+
+### Changed
+
+- The README no longer gives the `/mcp`, `--debug` and debug-log steps for reading the server's startup error. It links the two Claude Code pages that cover them.
+
+## [0.6.56] - 2026-11-18
+
+### Changed
+
+- **chore(deps-dev): Bump @biomejs/biome from 2.6.6 to 2.6.7 in /plugins/miro/server in the npm-minor-patch group** (#17112).
+  - `@biomejs/biome` 2.6.6→2.6.7
+
+## [0.6.55] - 2026-11-18
+
+### Changed
+
+- The README's `event-storming` note says that `event-storming` 0.9.0 and later use the Miro backend only when chosen, through its `board_backend` option, a `--backend miro` argument or a Miro board URL.
+
+## [0.6.54] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.6.53] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.6.52] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.6.51] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [0.6.50] - 2026-11-15
+
+### Changed
+
+- `miro_bulk_create_sticky_notes` says a mid-batch failure returns an error without the IDs of
+  notes already placed, so check the board before retrying. `miro_attach_tag` states what it
+  returns and that it errors on an item type that takes no tags.
+- The setup skill names its one API gate: a request runs only when `verify-api` was passed, and
+  only the read-only call.
+
+## [0.6.49] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [0.6.48] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [0.6.47] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.2.3] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [0.6.46] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.6.45] - 2026-11-13
+
+### Changed
+
+- **Bump @hono/node-server from 2.1.5 to 2.1.8 in /plugins/miro/server** (#15764).
+
+## [0.6.44] - 2026-11-13
+
+### Changed
+
+- **Bump hono from 4.13.13 to 4.13.18 in /plugins/miro/server** (#15765).
+
+## [0.6.43] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.6.42] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.6.41] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.6.40] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.6.39] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [0.6.38] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.6.37] - 2026-11-11
+
+### Changed
+
+- `setup` points at the default-enablement section instead of restating what an install does, and drops the restated debug flags beside its existing pointer.
+
+No behavior change.
+
+## [0.6.36] - 2026-11-11
+
+### Changed
+
+- **build(deps-dev): Bump the npm-minor-patch group in /plugins/miro/server with 3 updates** (#15329).
+  - `@biomejs/biome` 2.6.4→2.6.6
+  - `@vitest/coverage-v8` 5.0.5→5.1.0
+  - `vitest` 5.0.5→5.1.0
+
+## [0.6.35] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.6.34] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
 ## [0.6.33] - 2026-11-04
 
 ### Changed
@@ -679,7 +914,7 @@ All notable changes to the `miro` plugin are documented here. Format follows
   rationale attached to it. `-y` skips only `uninstall`'s `--prune` confirmation; the recipe never
   passes `--prune`, so the flag changed nothing and the claimed CI hang could not occur. Completes
   the same correction 0.21.2/0.17.2/0.3.1 landed for `claude-ops`, `session-flow`, and
-  `rate-limit-guard`.
+  `rate-limits`.
 
 ## [0.2.2]
 

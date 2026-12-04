@@ -1,42 +1,11 @@
 #!/usr/bin/env bash
 # GENERATED from lib/docs-raw.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# Fresh raw read of one docs page through fetch-docs.sh and docs-cache.sh
-# beside this script, for an agent whose shell may run this command and
-# nothing else (the docs-fetcher agents, held to it by their plugin's
-# docs-fetcher-gate.mjs). It takes no path argument and writes only a temporary
-# directory it removes on exit.
-#
-#   docs-raw.sh <url> [<section-id>...]
-#
-# The page is fetched with --cache --max-age 0, so the server is asked every
-# time and cached bytes never stand in for a failed fetch. The profile follows
-# the host: code.claude.com is anthropic, platform.claude.com is platform, and
-# any other https host is generic. A #fragment is dropped before the fetch; the
-# caller picks sections from the map itself. The fetch runs with --public-only,
-# so a host, a redirect or a DNS answer that leads to a non-global address is
-# unread private-address. A generic page is cached in the temporary directory,
-# never the shared docs cache, so pages an untrusted URL names cannot push the
-# user's own entries out of it.
-#
-# Output: one header line, then the body.
-#   docs-raw: url=<url> state=unread reason=<reason>
-#   docs-raw: url=<url> state=read format=<f> validated=<iso> sha256=<page sha> kind=<k> bytes=<n> body_sha256=<sha>
-# With no ids, kind is page (the whole page, at or under the cache's
-# whole-page threshold) or map (its section map: id level start end bytes
-# sha256 heading_path). With ids, kind is sections: each section's heading,
-# body and child sections. kind too-large has no body: the ids asked for more
-# than MAX_BODY bytes, or the body would pass it. The body's CRLF line ends
-# become LF; bytes and body_sha256 are the byte count and hash of the body
-# without its trailing newlines, so a reader can tell a retyped body from the
-# printed one. Summaries and notes are never printed: this is a
-# verification read.
-#
-# Exit: 0 header printed (the page may be unread); 2 bad arguments, or the
-# lookup itself failed.
 set -uo pipefail
 
-MAX_BODY=65536
+# Under the 30000 characters of Bash output Claude Code reads back by default (BASH_MAX_OUTPUT_LENGTH):
+# https://code.claude.com/docs/en/env-vars
+MAX_BODY=28000
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 die() {
@@ -44,7 +13,12 @@ die() {
   exit 2
 }
 
-[[ $# -ge 1 ]] || die "usage: docs-raw.sh <url> [<section-id>...]"
+render=0
+if [[ "${1:-}" == --render ]]; then
+  render=1
+  shift
+fi
+[[ $# -ge 1 ]] || die "usage: docs-raw.sh [--render] <url> [<section-id>...]"
 url="${1%%#*}"
 shift
 [[ "$url" =~ ^https://([A-Za-z0-9.-]+)(:[0-9]{1,5})?([/?].*)?$ ]] || die "not an https URL: $url"
@@ -56,24 +30,33 @@ for id in "$@"; do
 done
 
 case "$host" in
-code.claude.com) profile=anthropic ;;
-platform.claude.com) profile=platform ;;
-*) profile=generic ;;
+  code.claude.com) profile=anthropic ;;
+  platform.claude.com) profile=platform ;;
+  *) profile=generic ;;
 esac
+
+extra=()
+if [[ $render -eq 1 ]]; then
+  registry="$HERE/../reference/benchmarks.json"
+  [[ -f "$registry" ]] || die "--render needs a benchmark registry beside this script"
+  expect="$(jq -r --arg u "$url" '[.rows[] | select((.link | sub("#.*$"; "")) == $u) | .expect] | first // empty' "$registry")" ||
+    die "cannot read the benchmark registry"
+  [[ -n "$expect" ]] || die "--render: not a registry row link: $url"
+  extra=(--render-fallback --expect "$expect")
+fi
 
 tmp="$(mktemp -d)" || die "cannot make a temporary directory"
 trap 'rm -rf "$tmp"' EXIT
 store=()
 [[ "$profile" != generic ]] || store=(--cache-dir "$tmp/cache")
 
-bash "$HERE/fetch-docs.sh" --cache --max-age 0 --public-only ${store[@]+"${store[@]}"} --profile "$profile" --out "$tmp/out" "$url" >/dev/null ||
+bash "$HERE/fetch-docs.sh" --cache --max-age 0 --public-only ${store[@]+"${store[@]}"} ${extra[@]+"${extra[@]}"} --profile "$profile" --out "$tmp/out" "$url" >/dev/null ||
   die "fetch-docs.sh failed"
-# Unit separators, not tabs: IFS whitespace would merge an empty field into the next.
 IFS=$'\x1f' read -r state reason key sha format validated bytes file < <(
   jq -r '.pages[0] | [.state, (.reason // "-"), (.cache_key // ""), (.sha256 // ""), (.format // ""),
     (.validated // ""), (.bytes // 0 | tostring), (.file // "")] | join("\u001f")' "$tmp/out/manifest.json"
 ) || die "cannot read the manifest"
-file="${file%$'\r'}" # a Windows jq ends its line with CRLF
+file="${file%$'\r'}"
 
 if [[ "$state" != read ]]; then
   printf 'docs-raw: url=%s state=unread reason=%s\n' "$url" "$reason"
@@ -83,7 +66,7 @@ fi
 cache=(bash "$HERE/docs-cache.sh" ${store[@]+"${store[@]}"} --escalate-percent 100 --escalate-bytes "$MAX_BODY")
 whole="$("${cache[@]}" config | sed -n 's/^whole_page_bytes=\([0-9]*\) .*/\1/p')"
 [[ "$whole" =~ ^[0-9]+$ ]] || die "cannot read whole_page_bytes from docs-cache.sh config"
-# The pinned entry when the cache stored one; the fetched file when it did not.
+[[ "$whole" -le "$MAX_BODY" ]] || whole="$MAX_BODY"
 if [[ -n "$key" ]]; then src=("$key-$sha"); else src=(--file "$file"); fi
 
 if [[ $# -gt 0 ]]; then
@@ -99,10 +82,8 @@ else
 fi
 
 body="${body//$'\r\n'/$'\n'}"
-# $(...) on Linux drops only the LFs at the very end, so a CRLF tail leaves a CR and
-# LFs before it; trim both so the header describes the body the workflow keeps.
 body="${body%$'\r'}"
-[[ "$body" =~ $'\n'+$ ]] && body="${body:0:${#body}-${#BASH_REMATCH}}" # one pass, not one copy per LF
+[[ "$body" =~ $'\n'+$ ]] && body="${body:0:${#body}-${#BASH_REMATCH}}"
 n="$(printf '%s' "$body" | wc -c | tr -d ' ')"
 [[ "$n" -gt "$MAX_BODY" ]] && kind=too-large
 if command -v sha256sum >/dev/null 2>&1; then hash=(sha256sum); else hash=(shasum -a 256); fi

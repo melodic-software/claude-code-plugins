@@ -16,6 +16,14 @@ Read when running the update action. The update model, preservation invariants, 
 | `/firecrawl:update --check` | Read-only drift report. Fetches upstream + npm metadata, compares against `upstream.md`. Prints CLI version delta, upstream SHA delta. **No mutations.** |
 | `/firecrawl:update` | Full update pipeline with two approval gates |
 
+`scripts/update.sh` exits under the shared drift-check contract:
+
+| Exit | Meaning |
+|---|---|
+| 0 | No drift, or `--apply` or `--record-upstream` completed |
+| 1 | Drift found in `--check` mode; nothing changed |
+| 2 | Unverifiable: curl, jq or npm missing, a network failure, or a usage error; or `--apply` refused or unconfirmed, because npm's global bin does not hold the `firecrawl` command or the command does not report npm latest after the install |
+
 ## Pipeline (full update)
 
 ```text
@@ -32,7 +40,8 @@ Read when running the update action. The update model, preservation invariants, 
                    firecrawl command, update.sh refuses: update that owner's pin instead
                    a declined Gate 1 skips step 5 and still reaches steps 6 and 7
 5. Execute npm     scripts/update.sh --apply: refuses behind another owner, otherwise runs
-                   npm install -g firecrawl-cli@latest, requires npm latest after it, and
+                   npm install -g firecrawl-cli@latest, requires npm latest after it,
+                   runs firecrawl update --disable-auto (no background self-update), and
                    records the CLI version and rollback target in upstream.md, keeping the
                    recorded upstream SHA
                    firecrawl --status           → verify post-install
@@ -41,7 +50,7 @@ Read when running the update action. The update model, preservation invariants, 
 6. [Gate 2]        integrate upstream SKILL.md changes into ours
                    — small delta: inline-edit preserving the Preservation rules
                    — non-trivial delta: drive the rewrite with the skill-creator helper named
-                     in ../SKILL.md, if installed (passing the Preservation rules), otherwise
+                     in ../SKILL.md, if enabled (passing the Preservation rules), otherwise
                      inline-edit
                    show proposed SKILL.md diff, prompt to apply
 7. Finalize        scripts/update.sh --record-upstream, only after Gate 2 is done or there

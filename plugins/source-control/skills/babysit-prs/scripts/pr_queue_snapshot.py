@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -52,26 +53,15 @@ def _csv(value: str | None) -> frozenset[str]:
 
 
 def build_config(args: argparse.Namespace) -> delta.ClassifyConfig:
-    owners = _csv(getattr(args, "owners", None))
-    # `self_logins` (the posting identities whose comments to suppress) is resolved
-    # by `resolve_self_logins` from the dedicated self flags, never from the
-    # `--author` discovery filter (#511). A hand-built Namespace that omits
-    # `resolved_self_logins` supplies no self set; `--author` is deliberately not
-    # consulted as a fallback, so no discovery author can leak in.
-    resolved_self_logins = getattr(args, "resolved_self_logins", None)
-    self_logins = (
-        frozenset(resolved_self_logins)
-        if resolved_self_logins is not None
-        else frozenset()
-    )
+    extra_bot_logins = _csv(getattr(args, "extra_bot_logins", None))
     return delta.ClassifyConfig(
-        allowed_owners=owners,
-        self_logins=self_logins,
+        allowed_owners=_csv(getattr(args, "owners", None)),
+        self_logins=frozenset(getattr(args, "resolved_self_logins", None) or ()),
         intended_write_identity=str(
             getattr(args, "intended_write_identity", None) or ""
         ),
         feedback=FeedbackConfig(
-            extra_bot_logins=_csv(getattr(args, "extra_bot_logins", None)),
+            extra_bot_logins=extra_bot_logins,
             approval_downgrade_logins=_csv(
                 getattr(args, "approval_downgrade_logins", None)
             ),
@@ -82,7 +72,7 @@ def build_config(args: argparse.Namespace) -> delta.ClassifyConfig:
             reviewer_logins=_csv(getattr(args, "review_bot_logins", None)),
             gate_context=str(getattr(args, "review_gate_context", None) or ""),
             ci_gateway_context=str(getattr(args, "ci_gateway_context", None) or ""),
-            extra_bot_logins=_csv(getattr(args, "extra_bot_logins", None)),
+            extra_bot_logins=extra_bot_logins,
         ),
         max_quiet_recheck_seconds=float(
             getattr(args, "max_quiet_recheck_seconds", None)
@@ -156,7 +146,6 @@ def resolve_self_logins(self_csv: str | None, extra_self_csv: str | None) -> lis
 def resolve_scope_repos(
     args: argparse.Namespace, owners: frozenset[str]
 ) -> tuple[str, ...]:
-    """Validate --repo against the watched-owner set and the queue lease."""
     repo_arg = getattr(args, "repo", None)
     if not repo_arg:
         return ()
@@ -176,14 +165,6 @@ def resolve_scope_repos(
 
 
 def substantive_errors(errors: list[str]) -> list[str]:
-    """Errors that mark the sweep incomplete -- everything but advisory ones.
-
-    An advisory head-ref alias failure leaves every per-PR classification and
-    the persisted state intact, so it neither forces the tight cadence nor
-    holds back full-sweep advancement; only substantive errors (per-PR
-    hydration or discovery failures) do. The single source of truth for the
-    advisory predicate is ``babysit_delta.is_head_ref_alias_error``.
-    """
     return [message for message in errors if not delta.is_head_ref_alias_error(message)]
 
 
@@ -194,16 +175,6 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
     previous_prs = json_object(state.get("prs"))
     mutation_ledger = json_object(state.get("mutation_ledger"))
 
-    # Resolve the self-identity set from the dedicated `--self`/`--extra-self`
-    # flags, independent of the `--author` discovery filter and of `--pr` vs
-    # `--queue` scope (#511). `self_logins` gates same-login classification
-    # (foreign-activity and attribution-drift) and self-comment suppression
-    # whether or not discovery runs; resolving it here (before the scope split)
-    # covers single-PR scope too and never inherits a discovery author. Autopilot
-    # widening drops `--author` but keeps `--extra-self`, so configured extra
-    # identities still hold. build_snapshot also runs from hand-built Namespaces
-    # (tests, callers) that may omit optional flags; default them rather than
-    # require them.
     authors = gh.resolve_authors(getattr(args, "author", None))
     args.resolved_self_logins = resolve_self_logins(
         getattr(args, "self_logins", None), getattr(args, "extra_self_logins", None)
@@ -227,21 +198,48 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
                 owners=_csv_list(args.owners), authors=authors, limit=args.limit
             )
 
-    prs: list[dict[str, Any]] = []
-    pr_error_keys: list[str] = []
+    fetched: list[
+        tuple[delta.ClassifyConfig, dict[str, Any], list[dict[str, Any]]] | Exception
+    ] = []
     for repo, number in targets:
-        key = f"{repo}#{number}"
         try:
-            # An unreadable repository config leaves the PR unclassified (never
-            # merge-ready) and is recorded like a hydration failure.
             pr_config = repo_classify_config(config, args, repo)
-            trigger_config = pr_config.review_trigger
             pr = gh.view_pr(repo, number)
             pr["comments"] = gh.fetch_issue_comments(repo, number)
             pr["_issue_comments_complete"] = True
             gh.rest_hydrate_reviews(pr, repo, number)
             inline_comments = gh.fetch_unresolved_review_comments(repo, number)
-            checks = checks_engine.classify_checks(pr.get("statusCheckRollup"))
+            fetched.append((pr_config, pr, inline_comments))
+        except Exception as exc:
+            fetched.append(exc)
+    batch: Iterator[dict[str, Any]] | None
+    try:
+        batch = iter(
+            checks_engine.classify_many(
+                [
+                    item[1].get("statusCheckRollup")
+                    for item in fetched
+                    if not isinstance(item, Exception)
+                ]
+            )
+        )
+    except Exception:
+        batch = None
+
+    prs: list[dict[str, Any]] = []
+    pr_error_keys: list[str] = []
+    for (repo, number), item in zip(targets, fetched, strict=True):
+        key = f"{repo}#{number}"
+        try:
+            if isinstance(item, Exception):
+                raise item
+            pr_config, pr, inline_comments = item
+            checks = (
+                next(batch)
+                if batch is not None
+                else checks_engine.classify_checks(pr.get("statusCheckRollup"))
+            )
+            trigger_config = pr_config.review_trigger
             gate_state = trigger.review_gate_state(checks, trigger_config)
             review_evidence: list[dict[str, str]] | None = None
             reaction_signals: list[dict[str, str]] | None = None
@@ -277,6 +275,7 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
                     review_evidence,
                     reaction_signals,
                     pr_config,
+                    checks=checks,
                 )
             )
         except Exception as exc:
@@ -284,39 +283,33 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
             pr_error_keys.append(key)
 
     if args.pr and prs:
+        pr = prs[0]
+        prev_unique = delta.prev_head_ref_unique(pr, previous_prs)
         try:
-            matches = gh.find_open_prs_for_head_ref(prs[0])
+            matches = gh.find_open_prs_for_head_ref(pr)
             delta.apply_head_ref_guard(
-                prs[0],
-                checked=prs[0]["key"] in matches,
+                pr,
+                checked=pr["key"] in matches,
                 matching_prs=matches,
-                prev_unique=delta.prev_head_ref_unique(prs[0], previous_prs),
+                prev_unique=prev_unique,
             )
         except Exception as exc:
-            errors.append(f"{prs[0]['key']} {delta.HEAD_REF_ALIAS_ERROR_MARKER} {exc}")
+            errors.append(f"{pr['key']} {delta.HEAD_REF_ALIAS_ERROR_MARKER} {exc}")
             delta.apply_head_ref_guard(
-                prs[0],
-                checked=False,
-                matching_prs=[],
-                prev_unique=delta.prev_head_ref_unique(prs[0], previous_prs),
+                pr, checked=False, matching_prs=[], prev_unique=prev_unique
             )
     else:
         delta.annotate_queue_head_refs(
             prs, complete=not errors, errors=errors, previous_prs=previous_prs
         )
 
-    # Persistent-error quarantine: a PR that has errored several consecutive
-    # cycles stops forcing the cadence to "active" (its errors stay visible)
-    # until its quarantine TTL lapses -- one broken PR must not pin the whole
-    # queue at the tightest cadence forever.
     pr_errors, quarantined = state_store.update_error_quarantine(
         state.get("pr_errors"), pr_error_keys, generated_at
     )
     cadence_blocking_errors = [
         message
-        for message in errors
+        for message in substantive_errors(errors)
         if message.split(":", 1)[0] not in quarantined
-        and not delta.is_head_ref_alias_error(message)
     ]
     cadence = (
         "active"
@@ -345,6 +338,16 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
             pr_errors=pr_errors,
         )
     return snapshot
+
+
+_FEEDBACK_LINES = (
+    ("feedback", "blocking", "blocking feedback"),
+    ("feedback", "material", "material feedback"),
+    ("feedback", "human_blocking", "blocking human feedback"),
+    ("new_feedback", "blocking", "new blocking feedback"),
+    ("new_feedback", "material", "new material feedback"),
+    ("new_feedback", "human", "new human feedback"),
+)
 
 
 def print_text(snapshot: dict[str, Any]) -> None:
@@ -389,8 +392,6 @@ def print_text(snapshot: dict[str, Any]) -> None:
             print("  material:")
             for finding in pr["material_findings"]:
                 print(f"  - {finding}")
-        # Check names are attacker text on a fork PR: the id leads each line and
-        # the name is JSON-escaped, so no name can forge a line or another id.
         for identity in pr["checks"]["failing_identities"]:
             print(
                 f"  failing check: rerun_id={identity['rerun_id']} "
@@ -398,18 +399,9 @@ def print_text(snapshot: dict[str, Any]) -> None:
             )
         for name in pr["checks"]["pending"]:
             print(f"  pending check: name={json.dumps(name)}")
-        for item in pr["feedback"]["blocking"]:
-            print(f"  blocking feedback: {item['author']} {item['preview']}")
-        for item in pr["feedback"]["material"]:
-            print(f"  material feedback: {item['author']} {item['preview']}")
-        for item in pr["feedback"]["human_blocking"]:
-            print(f"  blocking human feedback: {item['author']} {item['preview']}")
-        for item in pr["new_feedback"]["blocking"]:
-            print(f"  new blocking feedback: {item['author']} {item['preview']}")
-        for item in pr["new_feedback"]["material"]:
-            print(f"  new material feedback: {item['author']} {item['preview']}")
-        for item in pr["new_feedback"]["human"]:
-            print(f"  new human feedback: {item['author']} {item['preview']}")
+        for section, bucket, label in _FEEDBACK_LINES:
+            for item in pr[section][bucket]:
+                print(f"  {label}: {item['author']} {item['preview']}")
 
 
 def exit_code_for(snapshot: dict[str, Any]) -> int:

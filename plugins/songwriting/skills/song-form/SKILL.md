@@ -1,15 +1,17 @@
 ---
-description: "Song structure with Pat Pattison's methods: section identification, forms (AABA, verse/chorus, verse/refrain), the candy-bar rewrite, hook placement and hot spots, repetition and repainting (You-I-We, Past-Present-Future, hidden questions/commands), verse development, the box model, bridges, and Essential Guide to Lyric Form and Structure worked examples. Use when: 'is this verse/chorus or AABA', 'where should the title go', 'my chorus does not land', 'my second verse repeats the first', 'what goes in verse 2/3', 'write me a bridge', 'do I need a bridge'. For stability/scansion use /songwriting:meter-prosody."
+description: "Song structure (Pat Pattison): section ID, forms (AABA, verse/chorus, verse/refrain), hook/title placement, repetition/repainting, verse 2/3, box model, bridges (architecture only, no finished lines). Use when: 'do I need a bridge', 'where should the title go', 'my chorus does not land'. Not for scansion: /songwriting:meter-prosody."
 argument-hint: "[form|song-forms|hook|repetition|verse|box-model|bridge|section-building] [args]"
 user-invocable: true
 disable-model-invocation: false
 ---
 
+# Song form
+
 ## Mandatory pre-flight. Response Filter
 
 Before emitting a form recommendation, section rewrite, hook placement, or bridge, run
 **§6 Form filter** of [response-filter](../../context/pat-pattison/research/response-filter.md)
-(add **§5 Title + hook** for hook/title placement). NAME each box's pass / fail / skip-with-reason
+(add **§5 Title + hook** for hook/title placement). Name each box's pass / fail / skip-with-reason
 (aloud or in reasoning); correct before emission. Skips are valid; silent skips are not.
 
 ## Purpose
@@ -39,7 +41,7 @@ No action → route on context (a structural question → `form`; "write me a br
 
 ## Handlers
 
-- Name the form and what each section is DOING; recommend the smallest structural change that fixes
+- Name the form and what each section is doing; recommend the smallest structural change that fixes
   the problem, not a wholesale rewrite.
 - Repetition is repainting, not stagnation: a repeated chorus should mean something new from its
   surrounding context each time.
@@ -53,7 +55,7 @@ one. Before loading any bundled `templates/<name>.md`, check
 `${CLAUDE_PROJECT_DIR}/songwriting/templates/pat-pattison/<name>.md` first: a project-level
 override wins over the bundled default, first match, per that file's "Template override".
 
-## Boundary. What this skill must NOT emit
+## Boundary. What this skill must not emit
 
 This skill's domain is architecture: which sections exist, what each one is doing, how they
 contrast, balance, and repaint. **It does not write finished lyric lines**, and having diagnosed a
@@ -81,11 +83,14 @@ Two section-type rules bind before any line-level judgment here, both from
   judging its material: a chorus full of concrete inventory is verse material in the wrong box.
 - **A chorus is sung back.** Length and singability are structural properties, not polish.
 
-## Related skills
+## Next
 
-- Line generation and variations → `/songwriting:co-write`
-- Sensory raw material → `/songwriting:object-writing`
-- Metaphor systems across a form → `/songwriting:metaphor`
-- Stability and scansion of the sections → `/songwriting:meter-prosody`
-- Rhyme within sections → `/songwriting:rhyme`
-- Whole-draft diagnosis → `/songwriting:diagnose`
+/songwriting:co-write
+
+## Related
+
+- Sensory raw material for thin sections: /songwriting:object-writing.
+- Metaphor systems across a form: /songwriting:metaphor.
+- Stability and scansion of sections: /songwriting:meter-prosody.
+- Rhyme within sections: /songwriting:rhyme.
+- Whole-draft diagnosis: /songwriting:revise diagnose.

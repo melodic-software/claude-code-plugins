@@ -25,8 +25,11 @@ Fetch and extract:
 **Source 3: GitHub degradation reports.** Search recent community-reported quality issues:
 
 ```bash
-gh search issues "degraded OR degradation OR quality OR nerfed OR slower" --repo anthropics/claude-code --state open --sort updated --limit 10 --json number,title,updatedAt
+gh search issues degraded OR degradation OR quality OR nerfed OR slower --repo anthropics/claude-code --state open --sort updated --limit 10 --json number,title,updatedAt
 ```
+
+We pass the terms and each `OR` as separate, unquoted arguments. **Pointer**: for how `gh` reads
+boolean operators and quoted strings, see the [`gh search issues` manual](https://cli.github.com/manual/gh_search_issues).
 
 ## Output format
 
@@ -70,8 +73,6 @@ fallback for the model in use. To recover, we use:
 Pointer: for which models fall back, to what, and the recovery settings, see
 [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback)
 (correlate with the [Opus 5.5 usage guide](https://claude.dev/blog/getting-the-most-out-of-opus-5-5/)).
-As of: 2026-11-01. Recheck trigger: that section changes, or a new model gains or loses a
-fallback.
 
 ## Fragility note
 

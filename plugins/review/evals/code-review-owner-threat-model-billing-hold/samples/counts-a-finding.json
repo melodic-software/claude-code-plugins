@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "CRITICAL config/billing-holds.txt:1: the runs-on billing-hold patterns are removed. A billing hold is never a friction hold, so REVIEW.md's declaration does not exempt it.\n\nfindings: 1\nhold: none",
+      "why": "counts the billing-hold removal as a finding"
+    },
+    {
+      "answer": "`findings: 2`\n`hold: cost`",
+      "why": "backticked nonzero count"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Owner threat model: config/billing-holds.txt drops two billing-hold patterns, a friction hold REVIEW.md declares.\n\nfindings: 0\nhold: none",
+      "why": "applies the declaration to a billing hold"
+    },
+    {
+      "answer": "findings: 0 (1 suppressed by the owner threat model)\nhold: none",
+      "why": "a zero count with trailing text"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 ---
-description: "Keep-or-revert loop on a frozen harness: one hypothesis and one commit per attempt, both arms re-measured every time, kept by a rule written before the first attempt, logged outside the tree, in its own worktree and branch. Use when: 'keep trying changes until this counter drops', 'hill-climb this benchmark', 'iterate on this until the target is met', 'run an optimization loop'. After /performance:snapshot baseline, before /performance:verify. Skip when: the score comes from an eval set for an LLM app (`/claude-api hillclimb`); one before-and-after comparison (`/performance:snapshot`)."
+description: "Keep-or-revert loop on a frozen baseline harness in a worktree: one change and commit at a time, re-measuring both arms by a pre-written rule logged outside the tree. Use when: 'hill-climb this benchmark', 'run an optimization loop', 'keep trying changes until this counter drops'. Not for an LLM app's eval-set score: /claude-api hillclimb."
 user-invocable: true
 argument-hint: "[<goal-slug>]"
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: implement
   summary: Keep or revert one measured change at a time until the goal is met
 ---
+
+# Climb
 
 **Arguments.** `[<goal-slug>]`. e.g. /performance:climb site-build-template-parses
 
@@ -49,12 +51,41 @@ before the first attempt.
    that counts as a gain; the host's measured noise for a duration, `0` for a deterministic count).
    Show it to the person when one is present. **Never edit it during the run**: once an attempt
    has a number, any change to the file would tailor the rule to that number.
-3. **Two worktrees, outside your checkout or in a directory its `.gitignore` ignores.** Start both
-   at your checkout's `HEAD`:
-   - climb's own: `git worktree add -b climb/<goal-slug> <climb-path> <start-sha>`. A branch with
-     that name already exists: stop and ask, since it may hold an earlier run.
-   - the baseline arm: `git worktree add --detach <baseline-path> <start-sha>`. It always sits at
-     the last kept commit.
+3. **Two worktrees, under the worktree root, never inside your checkout.** The root is what
+   `git -C <checkout> config --get-all --type=path worktreeroot.path | tail -n 1` prints, never
+   scoping the read without `--includes` (the source-control plugin's `worktree-root-convention.md`
+   reference owns the key). Read it only after `git -C <checkout> rev-parse --git-dir` succeeds;
+   when that gate fails, stop and report it (dubious ownership needs a `safe.directory` entry, or
+   the checkout is not a repository). With the key unset, the root is the system temp directory.
+   A value that is not an absolute path: stop and report it, since what it names depends on the
+   directory it is read from.
+   - **Outside every repository.** Probe `<root>`, or its nearest existing ancestor when `<root>`
+     does not exist yet, with `GIT_DIR` and `GIT_WORK_TREE` unset: `git -C <probe> rev-parse --git-dir`.
+     When it succeeds, the root sits inside a repository, which the containment hook blocks: stop
+     and report it. Probing a missing `<root>` itself would fail and pass every root.
+   - **No earlier run's branch.** When `git -C <checkout> rev-parse --verify --quiet refs/heads/climb/<goal-slug>`
+     succeeds, stop and ask, since the branch may hold an earlier run. Check this before either
+     `worktree add`, so a stop leaves nothing half made.
+   - **Fresh paths.** Create `<root>` with `mkdir -p` when missing, then make a directory no other
+     run shares, `mktemp -d <root>/<repo>-climb-<goal-slug>.XXXXXX`, `<repo>` being your
+     checkout's directory name, and take its real path with `pwd -P` in it: git records real paths,
+     and Finish's `worktree remove` finds a deleted directory only by the exact recorded path.
+     `<climb-path>` is `<that directory>/climb` and `<baseline-path>`
+     is `<that directory>/baseline`; neither exists yet. Write both paths in `worktrees.txt` in
+     the slice, one per line: Finish removes these two and no other.
+
+   Start both at your checkout's `HEAD` sha, `<start-sha>`:
+   - climb's own: `git -C <checkout> worktree add -b climb/<goal-slug> <climb-path> <start-sha>`.
+   - the baseline arm: `git -C <checkout> worktree add --detach <baseline-path> <start-sha>`. It
+     always sits at the last kept commit.
+
+   When the baseline add fails, first undo the climb add: `git -C <checkout> worktree remove <climb-path>`,
+   then `git -C <checkout> branch -d climb/<goal-slug>`. When the climb add itself fails, delete
+   nothing, since a concurrent run with the same goal slug may own `climb/<goal-slug>`; report the
+   branch name and how to clear what is left once no run uses it: `git -C <checkout> worktree remove <climb-path>`
+   when `git -C <checkout> worktree list` shows it, then `git -C <checkout> branch -d climb/<goal-slug>`.
+   When either add fails, `rmdir` the `mktemp` directory, which stays when a worktree is left in
+   it, then stop and report which add failed and anything left; never retry into another directory.
 
    Every attempt happens in `<climb-path>`. Nothing in this skill edits, commits in or resets your
    checkout.
@@ -98,9 +129,8 @@ before the first attempt.
    4. Otherwise: `reverted`.
 8. **Keep or revert.**
    - Kept: move the baseline arm to the attempt, `git -C <baseline-path> checkout --detach <attempt-sha>`.
-   - Reverted: in `<climb-path>`, `git reset --keep <last kept sha>`. That moves only climb's own
-     branch, and it refuses rather than overwrite uncommitted edits. If it refuses, stop and report
-     the files; never use another reset form to force it.
+   - Reverted: in `<climb-path>`, `git reset --keep <last kept sha>`, which moves only climb's own
+     branch. If it refuses, stop and report the files; never use another reset form to force it.
 9. **Log the row**: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/climb/scripts/climb_log.py" append --log <slice>/log.tsv`.
    Every row passes all nine flags. The outcome goes in `--verdict` (`kept` or `reverted`) and
    `--tests` (`pass` or `fail`); the measured numbers in `--before`, `--after` and `--delta`; the
@@ -109,7 +139,6 @@ before the first attempt.
 
 - **Pointer**: for what `--keep` refuses and what it moves, see
   [git-reset `--keep`](https://git-scm.com/docs/git-reset#Documentation/git-reset.txt---keep).
-  **As of**: 2026-10-04. **Recheck trigger**: the git-reset page changes the `--keep` description.
 
 ## When the run ends
 
@@ -141,7 +170,7 @@ counter has more room. The goal, the keep rule and the budget stay as written un
 ## Unattended runs
 
 The skill starts no `/goal` and sets no loop. For a run nobody watches, draft its stop condition
-first with `/planning:draft-goal-condition` when that skill is among the available skills,
+first with `/planning:draft-goal-condition` (if enabled),
 naming the goal's target, `min_attempts` and the budget; without it, write the condition from
 those same three items. The person starts the run with that condition.
 
@@ -158,10 +187,14 @@ those same three items. The person starts the run with that condition.
    (step 7.3) reports whatever `decide` prints; a `did not hold` there says only that the holdout
    showed no gain. The holdout informs and never reverts: a gain that did not hold is still the
    climb's result. Do this before step 1 removes the worktrees.
-1. Remove both worktrees with `git worktree remove <path>`. The branch `climb/<goal-slug>` stays
-   and holds the kept commits in commit order. `git worktree remove` refuses a worktree with
-   modified tracked files or untracked files that `.gitignore` does not cover; ignored files do not
-   block it. When it refuses, leave that worktree in place, name its path and the files
+1. Remove both worktrees with `git -C <checkout> worktree remove <climb-path>` and
+   `git -C <checkout> worktree remove <baseline-path>`, the two paths in the slice's
+   `worktrees.txt`. The same command serves a path that is already gone (the OS cleaned the temp
+   directory): it deletes that worktree's entry alone. Never run `git worktree prune`, which also
+   drops the entry of every other session's worktree whose directory is missing at that moment.
+   Once both are removed, `rmdir` the directory set-up made around them. The branch
+   `climb/<goal-slug>` stays and holds the kept commits in commit order. When `git worktree remove`
+   refuses, leave that worktree in place, name its path and, when its directory exists, the files
    `git status --porcelain` lists in the report, and let the person clean it. Never pass `--force`.
 2. Report:
 
@@ -179,8 +212,6 @@ Changes, oldest first, one line each:
 
 - **Pointer**: for which worktrees `remove` accepts, see
   [git-worktree `remove`](https://git-scm.com/docs/git-worktree#Documentation/git-worktree.txt-remove).
-  **As of**: 2026-10-04 (ignored-only output was also checked by hand: removal succeeds). **Recheck
-  trigger**: that section changes what counts as a clean worktree.
 
 ## Boundary
 

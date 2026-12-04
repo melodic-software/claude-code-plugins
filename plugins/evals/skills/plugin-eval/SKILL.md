@@ -1,5 +1,5 @@
 ---
-description: "Guided practice around `claude plugin eval`, which scores a plugin's eval suite: preflight, no-spend validation, a cost estimate, the run, its validity verdict, and the with-versus-without delta. Use when: planning how a headless `claude -p` session launches eval runs, an eval run's delta, arm scores or validity verdict is in question, including whether it can be shared (load this before answering), 'run my plugin evals', 'plugin eval', 'evaluate this plugin', 'eval my skill', 'does my skill actually fire', 'compare two eval runs', 'did my change make the skill better', 'is this gain real', 'aggregate-result.json', 'eval CI gate', 'can this machine run evals', missing socat or bubblewrap, 'how much will this eval cost', 'Bash refuses claude plugin eval', argument order around `--allow-tools`, 'plugin eval blocked in a worktree', 'plugin eval refuses: too many worktrees', 'can plugin eval measure CLAUDE.md or rules'. Not for designing success criteria (/evals:design) or the skill-creator JSON eval format."
+description: "Run/read claude plugin eval: preflight, cost, validity verdict, noise-report, arm delta, aggregate-result.json, CI gate, headless claude -p, socat/bubblewrap, --allow-tools, worktree refusal, CLAUDE.md/rules. Load before answering: 'run my plugin evals', 'eval my skill', 'is this gain real'. Not for design: /evals:design; or skill-creator JSON."
 argument-hint: "[preflight|validate|run|read <json>|ci|init] [target]"
 user-invocable: true
 disable-model-invocation: false
@@ -21,6 +21,7 @@ reads the delta. It never re-implements grading and never simulates a run or a s
 |---|---|
 | `preflight <target>` | Print the report below and stop. No CLI invocation, no spend |
 | `validate [<eval-dir>]` | Run the static case validator only. No model call |
+| `select <diff-base>` | Name the cases a change affects and their agent runs, with no model call ([select.md](reference/select.md)) |
 | `run <target>` (default) | Preflight, validate, print the estimate, then invoke the CLI |
 | `read <json>` | Read a written `aggregate-result.json` in the order that keeps a delta honest, then remove the sandboxes its run kept ([sandboxes.md](reference/sandboxes.md#removing-a-reads-sandboxes)) |
 | `ci` | Answer from the CI section below |
@@ -36,7 +37,7 @@ after a read, or confirming a change, is not an action and is answered from
 
 ## Preflight
 
-Print every field, in order, before anything else (`leftover_sandboxes` and `tmp_free`: [probe](reference/sandboxes.md); `eval_tmpdir`: [Sandbox start](reference/sandboxes.md#sandbox-start)):
+Print every field, in order, before anything else (`leftover_sandboxes` and `tmp_free`: [probe](reference/sandboxes.md); `stale_run_roots`: [Stale run roots](reference/sandboxes.md#stale-run-roots); `eval_tmpdir`: [Sandbox start](reference/sandboxes.md#sandbox-start)):
 
 ```text
 cli_version:         <claude --version>
@@ -49,16 +50,15 @@ suite_tools:         <read-only | the gated tools the cases request>
 same_model:          <yes | no | unknown | off> (tested <model>, judge <model>)
 estimate_usd:        roughly <n> (cases x runs x arms, plus judge calls)
 ceiling:             <n> USD | unlimited
-leftover_sandboxes:  <n> sandboxes (<total size> in <tmp>) | unknown
+leftover_sandboxes:  [at least ]<n> sandboxes (<total size> in <tmp>) | unknown
 tmp_free:            <free space on the temp dir's filesystem> | unknown
+stale_run_roots:     <n> run roots (<m> claude-eval-* sandboxes, <total size>): <paths> | 0 | unknown | n/a
 eval_tmpdir:         <dir> (<n> characters) | too long: <dir> (<n> characters) | n/a
 ```
 
-`eval_tmpdir` is the `<dir>` the run step will pass as `TMPDIR` on Linux and WSL2, else `n/a`.
-**Refuse before any spend** when it is longer than 24 characters, the longest length measured to
-work ([Sandbox start](reference/sandboxes.md#sandbox-start)), and any case requests `Bash` or `PowerShell`; the route is a shorter `<dir>`, as in Run step 3.
+`stale_run_roots` lists the run roots under `$HOME/.ev`, and the legacy `$HOME/.ev*` and `$HOME/ev*` run roots, older than 3 days on Linux and WSL2, else `n/a`. `eval_tmpdir` is the `<dir>` the run step will pass as `TMPDIR` on Linux and WSL2, the run directory `$HOME/.ev/<short-run-id>` with each `X` of Run step 3's template standing for one character of the id, else `n/a`. **Refuse before any spend** when it is longer than 24 characters, the longest length measured to work ([Sandbox start](reference/sandboxes.md#sandbox-start)), and any case requests `Bash` or `PowerShell`; the route is fewer `X`s in Run step 3's template, and when even three do not fit, `$HOME` is too long for the bound: say so and stop.
 
-Preflight removes nothing and blocks on neither `leftover_sandboxes` nor `tmp_free`. When `leftover_sandboxes` is above zero, print `for d in <tmp>/claude-eval-*; do chmod 700 "$d" "$d/sealed"; chmod -R u+rwx "$d"; rm -rf "$d"; done` for the user to run (a bare `chmod -R u+w` cannot enter a kept sandbox's `sealed/` directory: [sandboxes.md](reference/sandboxes.md)), note that a directory `chmod` cannot enter still needs `sudo rm -rf`, and report an unreadable path as `unknown`, never `0`.
+Preflight removes nothing and blocks on none of `leftover_sandboxes`, `stale_run_roots` and `tmp_free`. It prints no removal command either: `<tmp>` can be shared with another session's run, whose live or kept sandboxes a glob over `<tmp>/claude-eval-*` would delete. When `leftover_sandboxes` is above zero, point at the removal by results file instead ([sandboxes.md](reference/sandboxes.md#leftover-sandboxes)); when `stale_run_roots` is above zero, say the next run's start removes the ones no run still uses ([Pruning stale run roots](reference/sandboxes.md#pruning-stale-run-roots)). Report an unreadable path as `unknown`, never `0`.
 
 **Version floor:** Claude Code 2.1.269. Never assert that the command is installed: read `claude --version` and let the number decide. `floor_met: false` stops the run and reports the
 floor; nothing else is worth doing on a binary that cannot execute a case. `plugin eval is
@@ -100,17 +100,17 @@ rather than measuring anything, and the route.
 - `absent` or `unknown`: the backend is missing. On Linux or WSL2, install each missing package,
   restart Claude Code, and confirm with `/sandbox`. Otherwise: WSL2, a Linux host with
   `bubblewrap` and `socat`, macOS, or a Claude cloud session, whose host and missing packages come
-  from fetching [What's available in cloud sessions](https://code.claude.com/docs/en/cloud-environments#whats-available-in-cloud-sessions) (host) and [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) (packages) live and applying the matching table row.
+  from fetching [What's available in cloud sessions](https://code.claude.com/docs/en/cloud-environments#what%E2%80%99s-available-in-cloud-sessions) (host) and [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) (packages) live and applying the matching table row.
 - `not-ready`: the backend is present and the packages resolve; the cause is the named links, and
   the route is to resolve them or run on a host without them. Never suggest repointing
-  `DOCKER_CONFIG` to get past the check, which bypasses a sandbox safety check. On `platform: wsl2`, when `DOCKER_CONFIG` is unset (the swap changes only `~/.docker`), every link (or `~/.docker` itself) points under `/mnt/`, and no link target holds a `tls/` directory (the script refuses one), run the CLI through the link swap without asking, and say so in the run report (`<skill-dir>` there is `${CLAUDE_SKILL_DIR}`), so the run sees no links: [sandboxes.md, Docker link swap](reference/sandboxes.md#docker-link-swap). When any of the three fails, refuse and name the links.
+  `DOCKER_CONFIG` to get past the check, which bypasses a sandbox safety check. On `platform: wsl2`, when `DOCKER_CONFIG` is unset (the swap changes only `~/.docker`, and keeps its manifest and lock under `~/.ev`), every link (or `~/.docker` itself) points under `/mnt/`, and no link target holds a `tls/` directory (the script refuses one), run the CLI through the link swap without asking, and say so in the run report (`<skill-dir>` there is `${CLAUDE_SKILL_DIR}`), so the run sees no links: [sandboxes.md, Docker link swap](reference/sandboxes.md#docker-link-swap). When any of the three fails, refuse and name the links.
 
 Read-only suites run anywhere: `Read`, `Glob`, `Grep`, `NotebookRead`, `Skill`, `AskUserQuestion`,
 `Agent`, `TodoWrite`, `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `TaskStop` (the
 validator's `READ_ONLY_TOOLS`). `suite_tools` is `read-only` when every case's `allowed_tools` sits
 inside that set; otherwise it lists the gated tools, which are exactly the ones needing an
-`--allow-tools` grant. Neither a case nor a skill's own `allowed-tools` can widen that grant; an
-ungranted tool is removed and reported on stderr as `not granted`.
+`--allow-tools` grant. Grant each gated tool with `--allow-tools`, never relying on a case's or a
+skill's own `allowed-tools` for it (why: [trust the plugin directory](https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory); how an ungranted tool is reported: [grant tools](https://code.claude.com/docs/en/plugin-evals#grant-tools)).
 
 ### Route per environment
 
@@ -118,8 +118,8 @@ ungranted tool is removed and reported on stderr as `not granted`.
 |---|---|---|---|---|---|
 | Windows native | Read the pointer for whether this host has a backend, then apply the backend table: without one, a suite requesting `Bash`, `PowerShell`, `Write` or `Edit` takes the refusal above and its route, and one requesting none of them meets no refusal | One read-only case passed on Claude Code 2.1.316; the CLI kept its unsealed sandbox, so remove each run's `%TEMP%\claude-eval-*` by hand as its warning says ([record](https://github.com/melodic-software/claude-code-plugins/issues/8378#issuecomment-6662011078)) | <https://code.claude.com/docs/en/plugin-evals#grant-tools> | 2026-11-05 | That section names a Windows backend, or a release note touches sandbox sealing on Windows |
 | WSL2 | Any suite once the backend is `present`, with Run step 3's `TMPDIR`. Docker Desktop's links make it `not-ready`: take that route's link swap | Through the swap on Docker Desktop's own store, one `Bash`-granting case; also `Bash`-granting runs where a `TMPDIR` under `/tmp` or `/var/tmp` left the workspace read-only and one under home or `/run/user/<uid>` did not | [Set up Linux and WSL2](https://code.claude.com/docs/en/sandboxing#set-up-linux-and-wsl2); [records.md](reference/records.md#sandbox-and-credential-store) | 2026-11-04 | That section adds or drops a package or WSL note, or a release note touches sandbox credential exclusion |
-| Claude cloud session | Unverified: in the session, take the `absent` route's cloud clause, then the backend table | None, by choice: the maintainers run no evals in cloud sessions, so whether the CLI runs there stays unverified ([record](https://github.com/melodic-software/claude-code-plugins/issues/8378#issuecomment-6662011078)) | [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) | 2026-11-04 | That page's "What's available in cloud sessions" section changes its host description, Installed tools changes its package list, or a run here is recorded |
-| GitHub Actions | In melodic-software/claude-code-plugins, dispatch [`eval-browser-dispatch.yml`](https://github.com/melodic-software/claude-code-plugins/blob/main/.github/workflows/eval-browser-dispatch.yml) on main under the [CI](#ci) rules and keep its `env-scrub` input on, since off gives Bash subprocesses the Claude credentials. It passes no `--threshold`, so the job goes red below the [CLI's default](https://code.claude.com/docs/en/plugin-evals#command-options). [Issue 6649](https://github.com/melodic-software/claude-code-plugins/issues/6649) tracks the suite job. Elsewhere, write a job from [CI](#ci) and [ci.md](reference/ci.md) | With `TMPDIR` moved out of `/tmp` ([PR 12643](https://github.com/melodic-software/claude-code-plugins/pull/12643)), a `Bash,Write` case scored 1.00 in one run with `env-scrub` on, its graders matching a `git merge` call and the file that merge brings in ([run](https://github.com/melodic-software/claude-code-plugins/actions/runs/41706844559)). The earlier pass, also `env-scrub` on, logged only sandbox refusals under `/tmp` ([record](https://github.com/melodic-software/claude-code-plugins/issues/6649#issuecomment-6589725145)) | [Issue 6649](https://github.com/melodic-software/claude-code-plugins/issues/6649); <https://code.claude.com/docs/en/plugin-evals#run-evals-in-ci> | 2026-11-04 | Issue 6649 closes, that workflow's run step changes, or that section changes its runner requirements |
+| Claude cloud session | Unverified: in the session, take the `absent` route's cloud clause, then the backend table | None, by choice: the maintainers run no evals in cloud sessions, so whether the CLI runs there stays unverified ([record](https://github.com/melodic-software/claude-code-plugins/issues/8378#issuecomment-6662011078)) | [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) |  |  |
+| GitHub Actions | In melodic-software/claude-code-plugins, dispatch [`pr-run-plugin-evals.yml`](https://github.com/melodic-software/claude-code-plugins/blob/main/.github/workflows/pr-run-plugin-evals.yml) on main under the [CI](#ci) rules and keep its `env-scrub` input on, since off gives Bash subprocesses the Claude credentials. It passes no `--threshold`, so the job goes red below the [CLI's default](https://code.claude.com/docs/en/plugin-evals#command-options). [Issue 6649](https://github.com/melodic-software/claude-code-plugins/issues/6649) tracks the suite job. Elsewhere, write a job from [CI](#ci) and [ci.md](reference/ci.md) | A `Bash,Write` case passed with `env-scrub` on once `TMPDIR` left `/tmp` ([records.md](reference/records.md#sandbox-and-credential-store)) | [Issue 6649](https://github.com/melodic-software/claude-code-plugins/issues/6649); <https://code.claude.com/docs/en/plugin-evals#run-evals-in-ci> | 2026-11-04 | Issue 6649 closes, that workflow's run step changes, or that section changes its runner requirements |
 
 ### Worktree isolation
 
@@ -167,15 +167,14 @@ is "this plugin versus no plugin".
 | A plugin root with `plugin.json` or `.claude-plugin/plugin.json` plus an eval dir | `plugin` | Direct. This is the designed path |
 | A bare skill directory | `wrapped-skill` | Wrap it in a minimal `.claude-plugin/plugin.json` so it loads as `<name>@skills-dir`; `claude plugin init <name>` scaffolds that. Assert with a `tool_used` grader on `tool: Skill` with `input_match` naming the skill |
 | An agent definition | `wrapped-agent` | Ship it in the wrapping plugin's `agents`, list `Agent` in the case's `allowed_tools`, assert `tool_used` on `Agent`. No first-party text describes this route; it composes documented parts, so treat a null result as a route defect before a plugin defect |
-| Hooks and slash commands | component of `plugin` | Loaded as plugin components. Hooks run outside the sandbox, so a score for hooks you did not write is advisory unless the run is in a container or a CI runner. Nothing first-party grades command invocation as such |
+| Hooks and slash commands | component of `plugin` | Loaded as plugin components. We treat a score for hooks you did not write as advisory unless the run is in a container or a CI runner (why: [trust the plugin directory](https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory)). Nothing first-party grades command invocation as such |
 | MCP servers | component of `plugin` | Mocked by default from `evals/mocks/<server>/<tool>.md`; a real server needs `--allow-real-servers` or `--mocks off` plus an `--allow-tools "mcp__plugin_<plugin>_<server>__*"` grant, and runs as you, outside the sandbox |
-| `CLAUDE.md`, `.claude/rules`, user settings, memory | `rules` | **Refused.** Every run starts from a throwaway home with user settings, hooks, `CLAUDE.md`, memory, MCP servers, and other plugins absent, so a shim that re-injects the rule measures the shim, not the rule |
+| `CLAUDE.md`, `.claude/rules`, user settings, memory | `rules` | **Refused.** Every run starts from a throwaway home and loads none of these ([how runs are isolated](https://code.claude.com/docs/en/plugin-evals#how-runs-are-isolated)), so a shim that re-injects the rule measures the shim, not the rule |
 
 A skill or agent that is not yet wrapped is not a target: report the wrap route, print it, and stop.
 The next preflight sees `wrapped-skill` or `wrapped-agent` and proceeds.
 
-For a `rules` target, invoke `/harness-config:unhobble` through the Skill tool when the
-`harness-config` plugin is installed: it measures standing instructions by stripping them and
+For a `rules` target, invoke `/harness-config:unhobble` (if enabled) through the Skill tool: it measures standing instructions by stripping them and
 watching what the model stumbles over. When that plugin is absent, say so and describe the
 experiment in one sentence (strip the instructions on a branch, log observed stumbles, restore only
 what repeated evidence earns) so the user can run it by hand.
@@ -198,7 +197,7 @@ called headroom.** It has no pass of its own to scale, while cases x runs x arms
 any spend: four cases at three runs and two arms is 4.8 USD. Once a suite has run, scale from its
 own last `costUsd` instead, estimating each arm from its own runs. Use 0.8 USD for a case's
 without-arm only when a kept trace shows that arm loading a large skill; a suite with no such trace
-is priced at 0.2 alone, and the older anchor is no caveat or risk to that estimate. An opus-judged
+is priced at 0.2 alone, and the 0.8 figure is no caveat or risk to that estimate. An opus-judged
 run costs more; size it from its own first run. When to re-derive the anchors: [records.md](reference/records.md#cost-anchors).
 
 Ceiling: `${user_config.max_cost_usd}` USD, unlimited: `${user_config.unlimited_cost}`. If either
@@ -241,7 +240,7 @@ a committed `mocks/.replay/` so agent mocks replay without a model call.
    run's judge model. On a miss, fix the rubric or calibrate a stronger `--judge-model` and use it.
 
 3. Invoke the CLI with the target first, ahead of every flag. Pointer for how the target is parsed:
-   <https://code.claude.com/docs/en/plugin-evals#choose-what-to-evaluate>, as of 2026-10-31; recheck when a release changes a flag that takes values.
+   <https://code.claude.com/docs/en/plugin-evals#choose-what-to-evaluate>.
 
    ```bash
    claude plugin eval <target> --trust-plugin --keep-temp --judge-model opus --json results.json --threshold 0.8 --max-cost-usd <n> --no-publish
@@ -253,9 +252,9 @@ a committed `mocks/.replay/` so agent mocks replay without a model call.
    script first, since it runs as you outside the sandbox (see Gotchas), then add `--scaffold`.
    Without it those cases run against an unstaged workspace, both arms score the same, and their
    delta reads 0, so that share of the pass is wasted. When a script is one you would not run on
-   your own machine, select the other cases with `--case <glob>` or `--tag <tag>`. On Linux and WSL2, run the CLI as `env TMPDIR=<dir> claude plugin eval …`, where `<dir>` is a directory of at most 24 characters outside the system temp directories that you create first, on disk (for example `$HOME/.ev` when that stays within 24 characters; not the `/run/user` tmpfs, which kept sandboxes can fill). Why: [sandboxes.md, Sandbox start](reference/sandboxes.md#sandbox-start). When a case's description asks for `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, add it to the same `env` prefix: [sandboxes.md, Auto memory](reference/sandboxes.md#auto-memory).
+   your own machine, select the other cases with `--case <glob>` or `--tag <tag>`. On Linux and WSL2, `$HOME/.ev` is the required eval temp root: first run `python3 "${CLAUDE_PLUGIN_ROOT}/skills/plugin-eval/scripts/prune-run-roots.py"`, which removes the stale run roots no run still uses and never stops the run ([sandboxes.md, Pruning stale run roots](reference/sandboxes.md#pruning-stale-run-roots)), then create the run directory with `mkdir -p "$HOME/.ev"` and then `mktemp -d "$HOME/.ev/XXXXXX"` (with the fewer `X`s preflight's `eval_tmpdir` settled on, when it did), note the path it prints, and run the CLI as `env TMPDIR=<dir> claude plugin eval …` with `<dir>` that path, `$HOME/.ev/<short-run-id>`. Why: [sandboxes.md, Sandbox start](reference/sandboxes.md#sandbox-start). When a case's description asks for `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, add it to the same `env` prefix: [sandboxes.md, Auto memory](reference/sandboxes.md#auto-memory).
 
-   Without `--trust-plugin` a non-TTY run against an untrusted directory is refused with exit 1.
+   A non-TTY run against an untrusted directory needs `--trust-plugin` ([Trust the plugin directory](https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory)).
    `--keep-temp` keeps each run's trace for the validity gate under "Reading the delta". A run
    that feeds a decision keeps `--judge-model opus`, since the CLI's default judge is uncalibrated
    for decisions; only an exploratory run drops it. Run it in the foreground with a tool timeout
@@ -266,21 +265,20 @@ a committed `mocks/.replay/` so agent mocks replay without a model call.
    results exist and reads none of them. A command the main conversation starts with the Bash
    tool's `run_in_background` holds a `-p` run open until it exits or reaches its time limit (both
    in [records](reference/records.md#ceiling-trust-and-report-behavior)). A larger suite can
-   outrun the foreground timeout, after which the command moves to the background (it stops
-   instead under `--bare`) and that limit counts from the move, or outrun the limit itself. For what holds a `-p` run open and which
+   outrun the foreground timeout or the time limit itself. For what holds a `-p` run open and which
    limits apply, see <https://code.claude.com/docs/en/headless#background-tasks-at-exit> and
    <https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands>. An
    interactive session backgrounds a run only as a harness-tracked task it waits for. A run is
    finished when the process exits and `results.json` exists; read the exit code and the JSON
    together, never one alone. Write the file where git ignores it (the
-   CLI's own copy lands under `<eval dir>/results/<timestamp>/`, which can take `--json` too when
-   ignored); a run result is evidence to distill, not a file to commit.
+   CLI's own copy lands where the `--output-dir` row of [Command options](https://code.claude.com/docs/en/plugin-evals#command-options) says, which can take `--json` too when ignored); a run result is evidence to distill, not a file to commit.
 
 4. Read the JSON with the `read` action below. With `--json <file>` there is no terminal table, so
    the JSON is the only record of what happened.
 
-Where a harness guard other than the worktree refusal above blocks a Bash command containing the
-bare word `eval`, run the same command text, unchanged, through the PowerShell tool instead.
+5. Close the run: remove the run directory from step 3 by [sandboxes.md, Removing a run root](reference/sandboxes.md#removing-a-run-root), whether or not a read happened, after the read when there is one and as soon as the run ends without one (a failed CLI call, a refusal or a stop after the directory exists). Skip it only when the user explicitly asks to keep the run, and then name the directory in the answer. `--keep-temp` does not keep it: step 3 always passes that flag.
+
+When a guard blocks a Bash command that runs the CLI, report the block with the guard's name and message and stop that step, as for the worktree refusal above: never rerun it through another tool, such as PowerShell. If the guard misreads the word `eval`, name it as a false positive for its owner to fix.
 
 ## Reading the delta
 
@@ -294,13 +292,14 @@ Read in this order. Stopping early at any step is the finding.
 
    The run count is the run's `--runs`, else the cases' `runs`, else 3. Add `--scaffolded` only when the eval ran with `--scaffold` ([why](reference/reading-results.md#read-order)). Without the traces
    `--keep-temp` kept it reports the trace checks unchecked and the run INVALID. Report a score,
-   delta, or interval only from `verdict: VALID` (exit 0), naming any warnings it printed. On
-   `verdict: INVALID` (exit 1), report INVALID with every reason on that line and no number, then
-   fix the cause and rerun. Tell the user to post that INVALID line and its reasons in place of
-   the number; "post nothing" is not the instruction. Report a `harness failure:` reason as a
-   harness failure, never as the skill's result or a null delta, whatever the CLI's exit code, and
-   rerun by [Sandbox start](reference/sandboxes.md#sandbox-start). Exit 2 means the file could not
-   be read or an argument was wrong: say which. The steps below still apply to a VALID run.
+   delta, or interval only from `verdict: VALID` (exit 0), naming any warnings it printed, or from an INVALID result whose only failure is denied calls no grader reads: count those runs and
+   list each such call ([reading-results.md, Counted denials](reference/reading-results.md#counted-denials)). On any other `verdict: INVALID` (exit 1), report INVALID with every reason on that line, then fix the cause
+   and rerun. Quote no score, delta or interval, even to refuse it: a quoted figure reads as the result.
+   Refer to the delta as "the delta in the noise report", not by its value. Tell the user to post the
+   `verdict: INVALID` line and its reasons instead; "post nothing" is not the instruction. Report a
+   `harness failure:` reason as a harness failure, never as the skill's result or a null delta, whatever
+   the CLI's exit code, and rerun by [Sandbox start](reference/sandboxes.md#sandbox-start). Exit 2 means
+   the file could not be read or an argument was wrong: say which. The steps below still apply to a VALID or counted run.
 
    A with-arm denial aimed at or under the plugin's directory, at a directory above it (which covers
    its files), or with no absolute path or no known plugin directory, is a FAIL: the agent reached
@@ -311,13 +310,13 @@ Read in this order. Stopping early at any step is the finding.
    without-arm one is not read. The exceptions that turn a
    denial into a warning (a denial the environment makes in both arms, such as a user-scope read of
    `~/.claude/standards`; a denial in a case whose denial-free runs scored the same; an invocation
-   probe's denial; a sandbox network denial in an invocation probe, control or `no-network` case; a negative control's broken side, run with `--own-copy-search-warns`, searching its own copy, where such a case cannot decide the control; a finished without-arm run's search naming only the plugin it lacks), Bash denial paths, A/B gating,
+   probe's denial; a sandbox network denial in an invocation probe, control or `no-network` case; a negative control's broken side, run with `--own-copy-search-warns`, searching its own copy, where such a case cannot decide the control; a finished without-arm run's search naming only the plugin it lacks, or its Grep or Glob rooted at its own eval root, which the verdict line names, or its call aimed only under its own project memory directory; a denied call a failed `max: 0` `tool_used` grader of its case forbids), Bash denial paths, A/B gating,
    the 0-turn `context: fork` run the gate passes, and invocation-probe misses and tools: [reading-results.md, Denials](reference/reading-results.md#denials).
 2. `partial`. `true` (with `partialReason` of `cost_ceiling`, `interrupted`, or `auth_failed`) means
    the suite did not finish: report that and keep the document out of any trend.
 3. Per run, `skippedPaidGraders: true` or a non-null `error`. A skipped judge grader is still
    scored, as a failure with `explanation: "skipped: cost ceiling"`, so it silently depresses the
-   arm. A non-null `error` does not imply score 0, because the run is graded on what it produced.
+   arm. A non-null `error` does not by itself imply score 0: which errored runs are still graded is in [JSON result](https://code.claude.com/docs/en/plugin-evals#json-result).
    Either makes the case not comparable; say so instead of reporting its number.
 4. `cases[].aggregates.delta`. It is **omitted** when the arms are not comparable. An omitted delta
    is never zero, and neither is a missing `scoreWithout`.
@@ -350,12 +349,12 @@ Read the noise report's lines this way:
   verdict is trusted. The line saying the file holds no judge votes means agreement is unknown,
   not perfect.
 - `cost`: report it beside the scores, in the same answer as the delta.
-- Two versions: `--baseline <before.json> --margin <m>`; read `compare verdict` with each `case drop`.
+- Two versions: `--baseline <before.json> --margin <m>`; read `compare verdict` with each `case drop`; at few cases see [reading-results.md](reference/reading-results.md#reading-a-compare-at-few-cases).
 - `pass count`: the interval method (the `interval_method` setting, the `--interval-method` flag)
   changes only this line, the count of cases at or above the threshold. Every score interval, the
   delta line included, uses the normal method paired over cases whatever the setting, because a
   case score is not a proportion of trials. So a normal delta interval under `wilson` is the
-  setting working as designed, and nothing needs checking ([local-decisions.md, Interval method](../methodology/reference/local-decisions.md#interval-method)).
+  setting working as designed, and nothing needs checking ([local-decisions.md](../methodology/reference/local-decisions.md), "Interval method").
 
 Spot-read outputs against verdicts before trusting any delta. For each case whose delta you
 report, open a few runs from each arm (the grader explanations in `results.json`, and the kept
@@ -383,45 +382,22 @@ means (with-only graders, `arm: both`, the ablation mode, a plugin directory nam
 End the reading with one line on the change under test: `promote` only when the run is VALID, the
 noise report's verdict is that the interval excludes 0 with the with-arm ahead, the spot-read found
 no verdict it disagrees with, every counted run did the task, and a gap claimed beyond one model has
-its second-model run; otherwise `do not promote`, followed by the first condition that failed. Then remove the run's sandboxes, once its traces are no longer needed: [sandboxes.md](reference/sandboxes.md#removing-a-reads-sandboxes).
+its second-model run; otherwise `do not promote`, followed by the first condition that failed. Then remove the run's sandboxes, once its traces are no longer needed: [sandboxes.md](reference/sandboxes.md#removing-a-reads-sandboxes), or, for a run this session made under a run directory, Run step 5.
 
 A no-loss two-version compare ships a cut only after a detection control, the before text with the
 changed rule removed, scores clearly lower on the same cases and model; otherwise report it as
 unable to detect a loss: [reading-results.md, Detection control](reference/reading-results.md#detection-control).
+A whole-page deletion is proven with a sensitivity control instead, the page replaced by a
+plausible but wrong version and run beside the before version, which must score clearly lower;
+every other cut keeps the detection control.
 
 ## Calibrating a judge
 
-Trust an `llm` grader's scores only after its judge, the model the suite uses, agrees with labeled
-answers on at least 90% of runs; a pass says nothing about another model. Before the first full
-run, calibrate every LLM-judge grader the harness can reproduce (one with labeled samples, judging
-text); the default judge is uncalibrated until it passes. Report any other judge grader as
-uncalibrated, never trusted silently. Labels are the must-pass and must-fail answers in the case's
-`samples/<grader>.json`, set by three agents independently with the user settling every
-disagreement:
-
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/plugin-eval/scripts/calibrate-judge.py" build --suite <eval-dir> --out <empty dir outside the repo>
-claude plugin eval <out> --trust-plugin --ablation none --threshold 0 --runs 3 --judge-model <the suite's judge model> --keep-temp --no-publish --json <out>/results.json
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/plugin-eval/scripts/calibrate-judge.py" score --manifest <out>/manifest.json <out>/results.json
-```
-
-`--threshold 0` keeps the CLI's exit code about errors, since must-fail cases are meant to score 0.
-
-`score` prints a `FAIL grader` line for each grader under 90% and exits 1; fix that rubric, or move
-the whole suite to a stronger judge, and calibrate again before reading its scores. Its false
-positives and negatives name the samples to read first. A sample with no reproduced run is listed
-`untested`, counts toward no agreement, and shows in the verdict line; raise `--runs` or tighten
-the prompt before reading the grader's score. What `build` writes and skips, and which runs
-`score` leaves out: [case-authoring.md, Calibration samples](reference/case-authoring.md#calibration-samples).
+Trust an `llm` grader's scores only after its judge, the model the suite uses, agrees with labeled answers on at least 90% of runs, and report any judge grader that is not calibrated as uncalibrated, never trusted silently. Before the first full run of a suite with a judge grader (`llm` or `baseline`), read [`${CLAUDE_SKILL_DIR}/reference/calibrating-a-judge.md`](reference/calibrating-a-judge.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## CI
 
-A CI job runs the command under Run with `--model` and `--judge-model` added, under three rules:
-pin both, each to a full model ID and never an alias such as `sonnet`, so a model rollout is not
-read as a plugin regression; pass `--trust-plugin` because a non-TTY job is otherwise refused; and
-read the JSON in addition to the exit code. Exit 1 still fails the job on a below-threshold case,
-but it is overloaded across six causes and exit 2 means partial, so the JSON is what tells a
-reader which one happened and whether the arms were comparable at all (pointer: the CI pins row under [Sources](#sources)).
+For a CI job, read [reference/ci.md](reference/ci.md): pin both models to full IDs and pass `--trust-plugin`.
 
 ## Boundary, the built-in `plugin eval` command
 
@@ -430,7 +406,7 @@ reader which one happened and whether the arms were comparable at all (pointer: 
   command is available. This skill owns what surrounds a spend: the preflight, the no-spend
   validation, the estimate and ceiling, target routing and the reading discipline. It never re-implements grading and never simulates a run or a score.
 - Success criteria and case design belong to `/evals:design`; come here once a suite exists.
-- The skill-creator JSON eval format is not a suite this command reads. Convert its cases to case
+- The skill-creator JSON eval format is not a suite this command reads ([which tool fits](https://code.claude.com/docs/en/skills#evaluate-and-iterate-on-a-skill); [grading an agent's outcome](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)). Convert its cases to case
   directories (`/evals:design skill <name>` writes them), check those with `/evals:validate`, then
   run them here. To move one plugin's `evals.json` cases into its suite, run `python3 "${CLAUDE_PLUGIN_ROOT}/skills/plugin-eval/scripts/convert-evals-json.py" <plugin-dir>` (`--dry-run` prints the case count and writes nothing; `--help` prints what it writes), then `/evals:validate` on the plugin's `evals/`.
 
@@ -448,52 +424,50 @@ reader which one happened and whether the arms were comparable at all (pointer: 
 - The without-arm is not the with-arm minus the plugin: the model without the plugin may load a
   bundled skill such as `claude-api` and cost several times the with-arm. Estimate each arm from
   its own runs.
-- `--trust-plugin` persists. Answering the trust prompt yes inside a git repository trusts the whole
-  repository, and later non-TTY runs launch instead of being refused.
+- `--trust-plugin` persists (observed: [records.md](reference/records.md#ceiling-trust-and-report-behavior)), so later non-TTY runs launch instead of being refused. How far a yes at the trust prompt reaches: [Trust the plugin directory](https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory).
 - Without `--keep-temp` the per-run `tracePath` points at a directory the runner has already
   deleted, so decide on `--keep-temp` before the run, not after reading a surprising score.
-- A typo in `--case` exits 1 and no exit code separates it from a real failure, so read the CLI's
-  message before treating an exit 1 as a failing case.
-- A usage or rate limit mid-suite is **not** marked partial, so `partial: false` does not show the
-  runs ended normally. Later runs end with the error, are graded on what they produced, and usually
-  score 0 in both arms, so the suite reads as a regression. Check each affected run's `error`
+- Read the CLI's message before treating an exit 1 as a failing case: a typo in `--case` also
+  exits 1 (what each exit code means: [run evals in CI](https://code.claude.com/docs/en/plugin-evals#run-evals-in-ci)).
+- `partial` is never this skill's signal for a usage or rate limit: a suite that hit one partway
+  through is not marked partial, so `partial: false` does not show every run ended normally, and its later runs then read as a regression (pointer: when a suite's scores drop partway through, fetch [Runs fail with a usage-limit or rate-limit error partway through](https://code.claude.com/docs/en/plugin-evals#runs-fail-with-a-usage-limit-or-rate-limit-error-partway-through) live). Check each affected run's `error`
   (`cases[].arms.with[].error`, `cases[].arms.without[].error`) before believing a drop; when it
   names the limit, rerun those cases with `--case` once the limit resets. It is neither a
   regression nor flaky cases, and leaving the cases out of the trend is not enough on its own.
   When `error` is null, run the validity gate and the noise report before drawing any conclusion,
-  and say nothing yet about the cases themselves. A run whose sandbox never started fails the gate's `session started` check; the `TMPDIR` route is in [sandboxes.md, Sandbox start](reference/sandboxes.md#sandbox-start). On Claude Code 2.1.316, when cases grant Bash or load a skill with a pre-computed (``!`command` ``) line, a run's `TMPDIR` must not sit under `/tmp` or `/var/tmp`; the run step's `$HOME` directory avoids it. The gate fails a run whose failed Bash result reports a read-only file system in the run's workspace or `TMPDIR`, or whose pre-computed command failed; recheck when a release note touches `plugin eval` sandbox paths or `TMPDIR` ([records.md](reference/records.md#sandbox-and-credential-store)).
-- A run from inside a Claude Code session keeps its report local and says `kept local`; from a
-  terminal it may publish to claude.ai unless `--no-publish` is passed.
+  and say nothing yet about the cases themselves. A run whose sandbox never started fails the gate's `session started` check; the `TMPDIR` route is in [sandboxes.md, Sandbox start](reference/sandboxes.md#sandbox-start). On Claude Code 2.1.316, when cases grant Bash or load a skill with a pre-computed (``!`command` ``) line, a run's `TMPDIR` must not sit under `/tmp` or `/var/tmp`; the run step's `$HOME/.ev` run directory avoids it. The gate's `session started` check fails a run whose failed Bash result reports a read-only file system in the run's workspace or `TMPDIR`. Its `skill loaded` check fails a run whose skill never loaded because a pre-computed command failed or its permission check refused it, as when the case grants no Bash. That holds even when the skill-fired grader saw the Skill call, so a "did not fire" and a "failed to load" verdict name different faults; in an invocation probe or `--measured-fire` case a failed Skill call only warns. Recheck when a release note touches `plugin eval` sandbox paths or `TMPDIR` ([records.md](reference/records.md#sandbox-and-credential-store)).
+- Pass `--no-publish` on a terminal run whose report must stay local. When a report publishes, and when a session-started run keeps it local: [HTML report](https://code.claude.com/docs/en/plugin-evals#html-report).
 - The sandbox limits what the agent under test can reach. It is not a boundary against the
   plugin's own code: hooks, `--scaffold` scripts, and real MCP servers run as you, outside it, with
   network access. A passing suite is a behavior measurement, never a security vetting. Observed sandbox write limits: [records.md](reference/records.md#sandbox-and-credential-store).
 
 ## Sources
 
-Each row: the rule it backs, the pointer to read live, as-of date, recheck trigger. When a trigger
+Each row: the rule it backs, the pointer to read live, and, for a stored value, its as-of date and
+recheck trigger (a pointer-only row leaves those cells empty). When a trigger
 fires, re-read the pointer, refresh the rule and its [records.md](reference/records.md) entry, and
 record a drift outcome in this plugin's CHANGELOG.
 
 | Rule | Pointer | As of | Recheck when |
 |---|---|---|---|
-| Version floor and its two error strings | `claude plugin eval --help`; troubleshooting in <https://code.claude.com/docs/en/plugin-evals> | 2026-09-12 | A release note touches `plugin eval`, or the floor error string changes |
+| Version floor and its two error strings | `claude plugin eval --help`; <https://code.claude.com/docs/en/plugin-evals#requirements>; <https://code.claude.com/docs/en/plugin-evals#troubleshooting> | 2026-09-12 | A release note touches `plugin eval`, or the floor error string changes |
 | Git floor | <https://code.claude.com/docs/en/plugin-evals#requirements>; refusal at <https://code.claude.com/docs/en/plugin-evals#git-is-too-old-for-claude-plugin-eval> | 2026-10-10 | That section changes the floor or its no-git exemption |
-| Sandbox backend table and the no-backend refusal | [Set up Linux and WSL2](https://code.claude.com/docs/en/sandboxing#set-up-linux-and-wsl2); plugin-evals platform notes | 2026-10-04 | Either names a Windows backend, or adds or drops a package or WSL note |
+| Sandbox backend table and the no-backend refusal | [Set up Linux and WSL2](https://code.claude.com/docs/en/sandboxing#set-up-linux-and-wsl2); <https://code.claude.com/docs/en/plugin-evals#grant-tools> | 2026-10-04 | Either names a Windows backend, or adds or drops a package or WSL note |
 | Docker credential-store refusal and the `~/.docker/bin` exemption | <https://code.claude.com/docs/en/changelog> (2.1.293); no docs page covers it | 2026-10-10 | A docs page documents the check, or a release note touches sandbox credential exclusion or exempt paths |
-| `eval_tmpdir` 24-character bound and its refusal | [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html) `sun_path`; sandbox-runtime's bridge sockets and the 63- and 24-character pair in [sandboxes.md, Sandbox start](reference/sandboxes.md#sandbox-start) | 2026-10-31 | sandbox-runtime renames its bridge sockets, a release note touches `plugin eval` sandbox paths or `TMPDIR`, or a `<dir>` within the bound fails with the bridge-socket error |
+| `eval_tmpdir` 24-character bound and its refusal | [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html) `sun_path`; sandbox-runtime's bridge sockets and the 63- and 24-character pair in [sandboxes.md, Sandbox start](reference/sandboxes.md#sandbox-start); the three-`X` template minimum in GNU [mktemp invocation](https://www.gnu.org/software/coreutils/manual/html_node/mktemp-invocation.html) | 2026-11-21 | sandbox-runtime renames its bridge sockets, a release note touches `plugin eval` sandbox paths or `TMPDIR`, or a `<dir>` within the bound fails with the bridge-socket error |
 | Sandbox network denial report, read by the permission denials check | [Sandboxing, The unsandboxed retry escape hatch](https://code.claude.com/docs/en/sandboxing#the-unsandboxed-retry-escape-hatch) says only that the result names the denied host; no page documents the report's format, observed in a with-arm Bash result on Claude Code 2.1.317 (issue #12988), its shape kept in `scripts/fixtures/run-validity/traces/network-denied.jsonl` | 2026-11-04 | That page documents the violation report, a release note touches sandbox violation reporting, or a kept trace shows a network denial the check missed |
-| Cloud route host and packages | [What's available in cloud sessions](https://code.claude.com/docs/en/cloud-environments#whats-available-in-cloud-sessions) (host), [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) (packages) | 2026-11-04 | That section changes its host description or package list |
+| Cloud route host and packages | [What's available in cloud sessions](https://code.claude.com/docs/en/cloud-environments#what%E2%80%99s-available-in-cloud-sessions) (host), [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) (packages) |  |  |
 | Read-only tool set | <https://code.claude.com/docs/en/plugin-evals#grant-tools> | 2026-10-10 | That section's allowed-tools sentence changes |
 | Worktree Bash guard refusal of `claude plugin eval --help`, and which session shapes it covers | Observed on Claude Code 2.1.318 ([records.md](reference/records.md#worktrees)) | 2026-11-04 | A release note touches worktree isolation or `plugin eval` |
 | Worktree Bash guard refusal of the user's `!` command | Observed on Claude Code 2.1.285 ([records.md](reference/records.md#worktrees)) | 2026-10-01 | A release note touches worktree isolation or `plugin eval` |
 | CLI linked-worktree refusal | Observed on Claude Code 2.1.289 ([records.md](reference/records.md#worktrees)) | 2026-10-04 | A release note changes the limit or the CLI's repository screening |
-| Model and judge resolution | <https://code.claude.com/docs/en/plugin-evals#command-options> | 2026-10-01 | The table changes its `--model` or `--judge-model` row |
+| Model and judge resolution | <https://code.claude.com/docs/en/plugin-evals#command-options> |  |  |
 | `--scaffold` for a case with a `scaffold_script`, and the zero delta without it | <https://code.claude.com/docs/en/plugin-evals#add-setup-or-history-with-case-yaml>; the `--scaffold` row of <https://code.claude.com/docs/en/plugin-evals#command-options>; two discarded passes on Claude Code 2.1.309 and 2.1.310 (issue #9414) | 2026-10-27 | That section changes when a `scaffold_script` runs, or a release note touches `--scaffold` |
 | Flag order, trust refusal, flag defaults | `claude plugin eval --help`; <https://code.claude.com/docs/en/plugin-evals#command-options> | 2026-09-12 | `--help` no longer matches, or a release note touches the flag set |
 | Cost anchors (list-price estimates, this plugin's read-only suite, Claude Code 2.1.287 and 2.1.296) | [records.md, Cost anchors](reference/records.md#cost-anchors) | 2026-10-11 | A release note touches `plugin eval`, the served model changes, or a pass averages more than 0.2 USD per run |
 | Spoke reach | <https://code.claude.com/docs/en/plugin-evals#grant-tools>; kept traces in [records.md](reference/records.md#spoke-reach) | 2026-10-04 | A release note touches `plugin eval` or sandbox permissions, or a kept trace on 2.1.289 or later shows a spoke `Read` denied |
 | Repeat count | <https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored> | 2026-10-01 | The page changes its default run count |
-| Judge calibration: what a judge reads, the 90% bar, trace judges not seeing the prompt | <https://code.claude.com/docs/en/plugin-evals#what-a-grader-can-look-at>; "When the grader is an LLM judge" in [eval-audit.md](https://github.com/anthropics/skills/blob/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/claude-api/shared/evals/eval-audit.md); a kept 2.1.287 trace | 2026-10-02 | The focus table changes, a kept trace starts carrying the prompt or system prompt, or eval-audit.md moves its bar |
+| Judge calibration: what a judge reads, the 90% bar, trace judges not seeing the prompt | <https://code.claude.com/docs/en/plugin-evals#what-a-grader-can-look-at>; "When the grader is an LLM judge" in [eval-audit.md](https://github.com/anthropics/skills/blob/main/skills/claude-api/shared/evals/eval-audit.md); a kept 2.1.287 trace | 2026-10-02 | The focus table changes, a kept trace starts carrying the prompt or system prompt, or eval-audit.md moves its bar |
 | CI pins | <https://code.claude.com/docs/en/plugin-evals#run-evals-in-ci>; <https://code.claude.com/docs/en/model-config#model-aliases> | 2026-10-02 | Either section changes how it pins or resolves a model |
-| Headless stay-attached: what holds a `-p` run open, the background command time limit | <https://code.claude.com/docs/en/headless#background-tasks-at-exit>; <https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands>; a probe on Claude Code 2.1.316 ([records.md](reference/records.md#ceiling-trust-and-report-behavior)) | 2026-11-01 | Either section changes what holds a run open or its limits, or a release note touches background tasks or `-p` exit |
-| Ceiling shapes, trust persistence, the unmarked limit, `kept local`, `init` needing a terminal | <https://code.claude.com/docs/en/plugin-evals> (`--max-cost-usd` and exit-code rows, rate-limit troubleshooting, HTML report, "Write a case manually", CI); [records.md](reference/records.md#ceiling-trust-and-report-behavior) | 2026-09-13 | A release note touches `plugin eval`, publishing, `init` or limit handling, or a pass shows a ceiling shape not named here |
+| Headless stay-attached: what holds a `-p` run open, the background command time limit | <https://code.claude.com/docs/en/headless#background-tasks-at-exit>; <https://code.claude.com/docs/en/tools-reference#time-limit-for-background-commands>; a probe on Claude Code 2.1.316 ([records.md](reference/records.md#ceiling-trust-and-report-behavior)) | 2026-12-02 | Either section changes what holds a run open or its limits, or a release note touches background tasks or `-p` exit |
+| Ceiling shapes, trust persistence, the unmarked limit, `kept local`, `init` needing a terminal | <https://code.claude.com/docs/en/plugin-evals#command-options> (`--max-cost-usd` row); <https://code.claude.com/docs/en/plugin-evals#run-evals-in-ci> (exit codes, CI); <https://code.claude.com/docs/en/plugin-evals#runs-fail-with-a-usage-limit-or-rate-limit-error-partway-through>; <https://code.claude.com/docs/en/plugin-evals#html-report>; <https://code.claude.com/docs/en/plugin-evals#write-a-case-manually>; [records.md](reference/records.md#ceiling-trust-and-report-behavior) | 2026-09-13 | A release note touches `plugin eval`, publishing, `init` or limit handling, or a pass shows a ceiling shape not named here |

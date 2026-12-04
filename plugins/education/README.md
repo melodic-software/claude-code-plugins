@@ -17,9 +17,9 @@ invoke `/education:quiz-me` to be quizzed on what was done.
 `teach` is the multi-session coach; `explain` and `illustrate` are its one-shot
 siblings; `quiz-me` verifies you absorbed a completed change.
 
-**Two one-shot lanes, split by medium.** `explain` is the adaptive prose lane: it
+**Two one-shot skills, split by medium.** `explain` is the adaptive prose skill: it
 starts plain and climbs to high-school then peer level on request. `illustrate` is
-the visual lane: a markdown record of small diagrams plus an interactive page
+the visual skill: a markdown record of small diagrams plus an interactive page
 view of it. Ask for a simpler wording and you want `explain`; ask for the picture
 version, or say "ELI5", and you want `illustrate`.
 
@@ -145,6 +145,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `explain_starting_rung` | string | `"plain"` | Where /education:explain starts on its ladder. plain (default): an everyday analogy with no jargon, then higher rungs on request. peer: a precise one-sentence definition and full detail, with the plain version offered. docs/conventions/education.yaml overrides this. |
 | `medium` | string | `"auto"` | Where illustrate's page and teach's topic lessons go. auto (default): each skill's shipped default; terminal: no page, teach writes lesson.md; file: a local file; artifact or hosted: illustrate publishes an Artifact, teach offers one. A team rendered-views file never publishes. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 | `quiz_policy` | string | `"on-request"` | When quiz-me offers a post-work comprehension quiz. off never offers; on-request (default) offers only when asked; always offers after each completed change; above-threshold offers when the change is large. Governs offer cadence only: a report is never generated without your confirmation. |
 | `report_library_dir` | directory | *(none)* | Where quiz-me stores generated reports and quizzes. Unset uses the plugin's own persistent data directory; set it to a corpus checkout to redirect the library root there. Artifacts never land in the consuming repo's tree. |
 | `workspace_root` | directory | *(none)* | Where /education:teach stores learning workspaces. Unset resolves a ladder: project declaration, this setting, a one-time ask, the Documents folder's Claude Learning home (topic mode only), then plugin data. A value inside the consuming repo is refused. |
@@ -170,9 +171,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

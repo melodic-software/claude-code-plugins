@@ -1,6 +1,6 @@
 ---
-description: "Read coverage artifacts a build already wrote (lcov, Cobertura, coverage.py JSON, a Go cover profile) and report line coverage per file and function, plus CRAP per function, for a change, a path, or the tree. Runs no tests, never gates. Use when: 'coverage of this change', 'coverage per function', 'CRAP score', 'which functions are complex and untested', 'read the lcov report', 'coverage.xml', 'how covered is this file'. Complexity alone: /code-metrics:audit complexity."
-argument-hint: "[--json] [--all] [--base <ref>] [--artifacts <path>]... [<path>...]"
+description: "Read coverage artifacts a build already wrote (lcov, Cobertura, coverage.py JSON, Go cover profile) to report line coverage and CRAP per file and function for a change, path, or tree; runs no tests, never gates. Use when 'coverage per function', 'CRAP score', 'read the lcov report'. Not for complexity alone: /code-metrics:audit."
+argument-hint: "[--json] [--all] [--base <ref>] [--artifacts <path>]... [<path>...] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/audit-coverage.sh:*)", "Bash(git branch --show-current:*)"]
@@ -9,6 +9,8 @@ metadata:
   workflow-stage: anytime
   summary: Coverage and CRAP read from build artifacts, no verdict
 ---
+
+# Audit coverage
 
 ## Pre-computed context
 
@@ -26,14 +28,17 @@ complexity from the `audit` skill's `audit-complexity.sh` script, run over the s
 
 | Format | Written by | What the join gets from it |
 |---|---|---|
-| lcov `.info` | most JavaScript and C/C++ toolchains, `coverage lcov` | line hits; function records from `FN`/`FNDA` (1.x) or `FNL`/`FNA` (2.2 and later), which is where a function end line can come from at all |
-| Cobertura XML | gcovr, coverlet, kcov (which is how a Bash lane gets an artifact) | line hits, `<sources>` prefixes, and `<method>` regions with their hit flag |
-| coverage.py JSON | `coverage json` | executed and missing lines, and the per-function regions it has carried since 7.6.0 |
+| lcov `.info` | most JavaScript and C/C++ toolchains, `coverage lcov` | line hits; function records in either lcov record shape, which is where a function end line can come from at all |
+| Cobertura XML | gcovr, coverlet, kcov (which is how a Bash language gets an artifact) | line hits, `<sources>` prefixes, and `<method>` regions with their hit flag |
+| coverage.py JSON | `coverage json` | executed and missing lines, and per-function regions |
 | Go cover profile | `go test -coverprofile` | statement counts over line ranges, which is not a line table: the profile never says which lines carry the statements, so a Go file reports the statement ratio `go tool cover -func` prints, labels it `cov_source: statement-ratio`, and reports `lines_executable` and `lines_hit` as null. The format names no functions either, so a Go function reports `coverage_pct` and `crap` as null, and its line counts as null unless a line-measuring artifact also covered the file |
 
-The SQLite data file coverage.py writes while measuring is never read: its schema is internal by
-its own documentation and free to change without a major version bump. Run `coverage json` or
-`coverage lcov` and point this skill at the result.
+The record shape and version behind each format are its row under "Coverage artifacts" in
+`${CLAUDE_PLUGIN_ROOT}/reference/collectors.md`, which carries each claim with its basis, date and
+recheck trigger.
+
+The SQLite data file coverage.py writes while measuring is never read; why is the coverage.py
+SQLite row of that file. Run `coverage json` or `coverage lcov` and point this skill at the result.
 
 ## Run it
 
@@ -41,8 +46,12 @@ its own documentation and free to change without a major version bump. Run `cove
 "${CLAUDE_SKILL_DIR}/scripts/audit-coverage.sh"                                  # the change, with the artifact auto-discovered
 "${CLAUDE_SKILL_DIR}/scripts/audit-coverage.sh" --artifacts build/lcov.info src/ # an explicit artifact and an explicit scope
 "${CLAUDE_SKILL_DIR}/scripts/audit-coverage.sh" --all --artifacts coverage.xml --artifacts cover.out
-"${CLAUDE_SKILL_DIR}/scripts/audit-coverage.sh" --json --all                     # the code-metrics/v2 document instead of markdown
+"${CLAUDE_SKILL_DIR}/scripts/audit-coverage.sh" --json --all                     # the code-metrics/v3 document instead of markdown
 ```
+
+Append `--user-file '${user_config.config_file}'` to every script call, exactly as written:
+it names the file holding your userConfig layer, and an empty or unsubstituted value means none
+(`${CLAUDE_PLUGIN_ROOT}/reference/config.md`).
 
 With no `--artifacts` and no `coverage.artifacts` in the config, the well-known names are looked
 for under the repository root, at most two directory levels deep and never inside `node_modules`,
@@ -50,37 +59,24 @@ for under the repository root, at most two directory levels deep and never insid
 `coverage.json`, `coverage.out`, `cover.out`. Each artifact's format is detected from its content,
 not its extension.
 
+A target form (`--repo <repo>` and the others) runs the script once per repository, as
+`${CLAUDE_PLUGIN_ROOT}/reference/several-repositories.md` says, and never passes the form to the
+script. Each repository reads its own artifacts under its own root: an `--artifacts` path must be
+relative and is read from each root, so name artifacts only when every repository writes them to
+that path.
+
 Present the markdown report as printed: the scope, the "Coverage of this run" table, the
 references with their provenance, then one row per file and per function. Keep the `--json`
-document when the numbers feed a comparison: pass it to `/verification:measure metrics` when the
-`verification` plugin is installed, treating `status: empty` on either side as INCONCLUSIVE;
+document when the numbers feed a comparison: pass it to `/verification:measure metrics` (if enabled), treating `status: empty` on either side as INCONCLUSIVE;
 otherwise keep the JSON beside your notes and compare by hand.
 
 ## Getting a first artifact
 
-A run that finds no artifact reports every lane `unavailable`, lists the paths it searched, and
-ends its markdown with a line pointing here, because the remedy is the project's to apply: this
-skill runs no test and installs nothing. One command per lane produces an artifact the next run
-can read. Each row restates a producer's documented default, verified against the page in its
-Basis column on 2026-09-12; the producer's page wins over the row. Recheck trigger: a release note
-or changelog entry of that producer naming the flag or the output path in its row, or a read-time
-fetch of the Basis page that no longer states what the row does; either re-derives the row from the
-page and refreshes the date.
-
-| Lane | Producer | Command shape | Writes | Basis |
-|---|---|---|---|---|
-| TypeScript/JavaScript | vitest | `npx vitest run --coverage --coverage.reporter=lcov` | lcov `.info` at `coverage/lcov.info`, auto-discovered | [Vitest coverage guide](https://vitest.dev/guide/coverage.html), `coverage.reporter` |
-| TypeScript/JavaScript | jest | `npx jest --coverage` | lcov `.info` at `coverage/lcov.info`, auto-discovered; the default `coverageReporters` list carries `lcov` | [Jest CLI](https://jestjs.io/docs/cli), `--coverage`; [Jest configuration](https://jestjs.io/docs/configuration), `coverageReporters` default `["clover", "json", "lcov", "text"]` |
-| TypeScript/JavaScript | c8 or nyc, over any test runner | `npx c8 --reporter=lcov <test command>` | lcov `.info` at `coverage/lcov.info`, auto-discovered | [c8 README](https://github.com/bcoe/c8#readme), `--reporter`, which takes any [Istanbul reporter](https://istanbul.js.org/docs/advanced/alternative-reporters/), `lcov` among them |
-| Python | coverage.py | `python -m coverage run -m pytest && python -m coverage json` | coverage.py JSON at `coverage.json`, auto-discovered; `coverage xml` writes `coverage.xml`, also auto-discovered; `coverage lcov` writes `coverage.lcov`, which needs `--artifacts` | coverage.py command pages [`run`](https://coverage.readthedocs.io/en/latest/commands/cmd_run.html), [`json`](https://coverage.readthedocs.io/en/latest/commands/cmd_json.html), [`xml`](https://coverage.readthedocs.io/en/latest/commands/cmd_xml.html), [`lcov`](https://coverage.readthedocs.io/en/latest/commands/cmd_lcov.html) |
-| Python | pytest-cov | `pytest --cov=<package> --cov-report=json` | coverage.py JSON at `coverage.json`, coverage.py's default name for the `json` report, auto-discovered; `--cov-report=json:<path>` moves it | [pytest-cov reporting](https://pytest-cov.readthedocs.io/en/latest/reporting.html), `--cov-report`; the default file name is coverage.py's, per its [`json`](https://coverage.readthedocs.io/en/latest/commands/cmd_json.html) page |
-| Bash | kcov | `kcov <outdir> bash <test script>` | Cobertura-compatible XML under `<outdir>`; pass the `cobertura.xml` it writes with `--artifacts` | [kcov README](https://github.com/SimonKagstrom/kcov#readme), "Kcov will also write cobertura-compatible XML output" |
-| Go | `go test` | `go test ./... -coverprofile=coverage.out` | Go cover profile at the path `-coverprofile` names; `coverage.out` and `cover.out` are auto-discovered; file rows carry the statement ratio, function rows need a line artifact too | [`go` command, testing flags](https://pkg.go.dev/cmd/go#hdr-Testing_flags), `-coverprofile` |
-| C# | coverlet, as the `dotnet test` collector | `dotnet test --collect:"XPlat Code Coverage"` | Cobertura XML at `TestResults/<run id>/coverage.cobertura.xml`; pass it with `--artifacts`. The C# complexity lane is deferred, so the lane reports file rows and no CRAP | [coverlet VSTest integration](https://github.com/coverlet-coverage/coverlet/blob/master/Documentation/VSTestIntegration.md), `--collect:"XPlat Code Coverage"` |
-
-Auto-discovered means the output lands on one of the well-known names the run looks for with no
-`--artifacts`; anything else is named explicitly or listed under `coverage.artifacts` in the
-configuration.
+A run that finds no artifact reports every language `unavailable`, lists the paths it searched, and
+ends its markdown with a line saying so, because the remedy is the project's to apply: this skill
+runs no test and installs nothing. The project's own test run writes the artifact, in one of the
+formats above. Pass its path with `--artifacts`, or list it under `coverage.artifacts`, when it
+does not land on one of the well-known names.
 
 ## Reading the numbers
 
@@ -110,7 +106,7 @@ configuration.
   line or because two of them fall inside the same range, the join is refused rather than guessed:
   the row reads `cov_source: ambiguous`; coverage, line counts, hit, and CRAP are null because
   those numbers would be a guess, while cyclomatic from the complexity row is kept because that
-  collector already measured it; it carries a `coverage-ambiguous` label, and the lane's run row
+  collector already measured it; it carries a `coverage-ambiguous` label, and the language's run row
   turns `partial` and names the functions it left unjoined. A missing coverage number an operator
   can see beats a wrong number they cannot.
 - `hit` is the artifact's function-hit flag. When it says the function was never entered,
@@ -124,20 +120,20 @@ configuration.
   already have, not a validated predictor of change risk, and no standard sets a threshold for it.
   `/code-metrics:principles` carries the provenance, the rename history, and the caveats; read it
   before you quote a CRAP number at anyone.
-- A lane whose resolved complexity collector reports no function end lines gets a `<lane>/crap`
-  row with `status: not-applicable` and that reason. Bash is that lane in this version: no
+- A language whose resolved complexity collector reports no function end lines gets a `<language>/crap`
+  row with `status: not-applicable` and that reason. Bash is that language: no
   maintained Bash collector reports an end line, so Bash CRAP is a stated gap, not a null.
-- A lane whose cyclomatic collector did not resolve, or ran and produced nothing parseable, gets a
-  `<lane>/crap` row with `status: unavailable` naming that collector and its reason, whatever the
-  lane's coverage row says. CRAP needs both numbers, and the missing one is the cause worth
+- A language whose cyclomatic collector did not resolve, or ran and produced nothing parseable, gets a
+  `<language>/crap` row with `status: unavailable` naming that collector and its reason, whatever the
+  language's coverage row says. CRAP needs both numbers, and the missing one is the cause worth
   reading; when the coverage row is not `ok` either, its reason follows the collector's on the
   same row, so a partial count or a no-artifact search never hides a collector failure and the
   collector never hides them. `Functions: 0` in the summary reads with that row.
-- A lane matched by fewer than all of its scope files carries `status: partial` and the reason
+- A language matched by fewer than all of its scope files carries `status: partial` and the reason
   `partial, N of M scope files present in the artifacts`, so a total miss never reads as "no
-  executable lines" and the document cannot settle as `complete` while a row says `N of M`. A lane
+  executable lines" and the document cannot settle as `complete` while a row says `N of M`. A language
   no artifact covers is `unavailable` with that count; when no artifact was found at all, the
-  reason lists every path searched. A lane that left a function unjoined is `partial` for that
+  reason lists every path searched. A language that left a function unjoined is `partial` for that
   reason too.
 - A row carrying that `N of M` count also says which files: its reason names the first five scope
   files no artifact mentions (`; missing: a, b, c, d, e, +N more in the JSON`) and the JSON row's
@@ -145,25 +141,25 @@ configuration.
   file an artifact never records from a source file the suites never reach; the paths can.
 - Whether the covered code is actually checked by its tests is a different question, and coverage
   alone cannot answer it: a line can execute under a test that asserts nothing.
-  `/mutation-testing:audit` owns that question when the `mutation-testing` plugin is installed;
+  `/mutation-testing:audit` (if enabled) owns that question;
   without it, say that the coverage number is an execution count and stop there.
 - Exit 0 whenever a report was produced, including an empty one; exit 2 for a usage error, which
   includes a named artifact or scope path that does not exist; exit 3 when a complexity collector
-  ran and produced nothing parseable. On exit 3 the collector's stderr is on the `<lane>/crap`
-  row, and the summary carries an `Exit 3:` line naming the lane and collector, so the markdown
+  ran and produced nothing parseable. On exit 3 the collector's stderr is on the `<language>/crap`
+  row, and the summary carries an `Exit 3:` line naming the language and collector, so the markdown
   alone says why the run has no function rows.
 
 ## Configuration
 
-Everything tunable resolves through the code-metrics layers (user-global, team
-`docs/conventions/code-metrics.yaml`, personal override; per-key override; keys in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`):
+Everything tunable resolves through the code-metrics layers (layers and keys in
+`${CLAUDE_PLUGIN_ROOT}/reference/config.md`):
 
-| Key | Default | Effect |
-|---|---|---|
-| `coverage.artifacts` | `[]` | Explicit artifact paths; empty means auto-discover. A listed path that does not exist is a usage error, so a stale entry is loud |
-| `coverage.path_prefix_strip` | `[]` | Prefixes removed from artifact paths before the join, for compiled-output layouts (`dist/`, `build/`) |
-| `coverage.reference` | `null` | No bar. A number counts rows below it as `over_reference` and nothing else |
-| `coverage.crap.reference` | `null` | No bar; no standard sets one for CRAP |
+| Key | Effect |
+|---|---|
+| `coverage.artifacts` | Explicit artifact paths; empty means auto-discover. A listed path that does not exist is a usage error, so a stale entry is loud |
+| `coverage.path_prefix_strip` | Prefixes removed from artifact paths before the join, for compiled-output layouts (`dist/`, `build/`) |
+| `coverage.reference` | A number counts rows below it as `over_reference` and nothing else; unset, there is no bar |
+| `coverage.crap.reference` | As `coverage.reference`, for CRAP; no standard sets one |
 
 `/code-metrics:setup` writes the team file and probes the collectors.
 
@@ -183,10 +179,14 @@ Everything tunable resolves through the code-metrics layers (user-global, team
 - Coverage looks healthy but the tests may assert nothing: `/mutation-testing:audit`.
 - A number is about to be quoted at someone: `/code-metrics:principles`.
 
+## Related
+
+- Complexity without coverage artifacts: /code-metrics:audit complexity.
+
 ## Gotchas
 
 - The complexity collector decides which functions can carry CRAP at all. With no collector
-  resolving for a lane, that lane has no function rows and its `<lane>/crap` row is `unavailable`
+  resolving for a language, that language has no function rows and its `<language>/crap` row is `unavailable`
   naming the collector's own reason. File-level coverage is unaffected: the scope the join keys on
   is the one the audits measure, not the files a complexity collector emitted rows for, so a file
   with no functions still reports its lines.
@@ -212,7 +212,7 @@ Everything tunable resolves through the code-metrics layers (user-global, team
 - A Go profile and a line artifact naming the same `.go` file do not average or overwrite each
   other: the profile's statement ratio is that file's exact native measure and wins the
   percentage, the row says `statement-ratio`, and the line counts stay null rather than reading as
-  the counts behind a number they did not produce. The lane's `collector` still names both formats
+  the counts behind a number they did not produce. The language's `collector` still names both formats
   read. Function rows are line-based, so a Go function does take its region from a line artifact
   when one covers it.
 - A Cobertura report with several `<source>` roots is read against all of them: a relative class

@@ -1,51 +1,13 @@
 #!/usr/bin/env bash
-# Gates shared by the PostToolBatch rewrite (hooks/markdown-format.sh) and the
-# pre-commit entry (git-hooks/markdown-check.sh), so both decide the same way
-# which files markdownlint-cli2 may touch and which binary runs. Sourced, never
-# run; the installer copies it beside the entry script.
-#
-#   md_config_state <file> <root>   set MD_STATE for the file: "none" when no
-#                                   markdownlint config governs it, "plain" when
-#                                   one does, "code" when a governing config can
-#                                   run repository code (MD_CODE_CONFIGS lists
-#                                   those configs)
-#   md_trust <root>                 after a "code" state, set MD_TRUST to
-#                                   approved, gate, nostore, unverifiable or
-#                                   unpinnable, and MD_TRUST_DIR to the approval
-#                                   directory for gate and approved
-#   md_local_bin <dir> <root>       print a repo-local node_modules/.bin shim
-#                                   whose physical target stays inside <root>
-#
-# A markdownlint config is the opt-in: markdownlint-cli2 ships a default rule
-# set, so a run without one would impose a style the repository never chose.
-# The candidates are the files markdownlint-cli2 discovers on its own (its README
-# "Configuration" section); a package.json property is honored only under an
-# explicit --config flag, so it is no opt-in.
-#
-# A config that can run code (.cjs or .mjs, or customRules, markdownItPlugins and
-# outputFormatters keys) runs only once the user approves its exact content
-# state. The key test is a plain-text over-approximation, so a double-quoted
-# string holding a backslash, or a YAML escape or tag able to spell a key
-# differently, counts as code too, and as unverifiable: text whose meaning the
-# scan cannot read gets no approval route.
-
-# md_classify <config>: 0 and the config added to MD_CODE_CONFIGS when it can
-# run code, with MD_TRUST_BLOCK set when no approval can cover it; 1 otherwise.
 md_classify() {
   local code=1
   case "$1" in
     *.cjs | *.mjs)
       code=0
-      # An executable cli2 config resolves these keys' entries itself, from any
-      # expression that yields a string, so the module scan cannot pin them.
-      case "${1##*/}" in
-        .markdownlint-cli2.*)
-          if grep -Eq 'customRules|markdownItPlugins|outputFormatters' "$1" 2>/dev/null; then
-            [[ -n "$MD_TRUST_BLOCK" ]] || MD_TRUST_BLOCK=unpinnable
-          fi
-          ;;
-        *) ;;
-      esac
+      if [[ "${1##*/}" == .markdownlint-cli2.* && -z "$MD_TRUST_BLOCK" ]] &&
+        grep -Eq 'customRules|markdownItPlugins|outputFormatters' "$1" 2>/dev/null; then
+        MD_TRUST_BLOCK=unpinnable
+      fi
       ;;
     *markdownlint-cli2.jsonc | *markdownlint-cli2.yaml)
       grep -Eq 'customRules|markdownItPlugins|outputFormatters' "$1" 2>/dev/null && code=0
@@ -53,15 +15,10 @@ md_classify() {
         code=0
         MD_TRUST_BLOCK=unverifiable
       fi
-      case "$1" in
-        *.yaml)
-          if grep -Eq '\\$|!![A-Za-z]' "$1" 2>/dev/null; then
-            code=0
-            MD_TRUST_BLOCK=unverifiable
-          fi
-          ;;
-        *) ;;
-      esac
+      if [[ "$1" == *.yaml ]] && grep -Eq '\\$|!![A-Za-z]' "$1" 2>/dev/null; then
+        code=0
+        MD_TRUST_BLOCK=unverifiable
+      fi
       ;;
     *) ;;
   esac
@@ -69,25 +26,24 @@ md_classify() {
   MD_CODE_CONFIGS+=("$1")
 }
 
-# The first config of each family wins in a directory, as markdownlint-cli2
-# resolves it, so a shadowed executable config does not count.
 md_scan_dir() {
-  local c
-  for c in .markdownlint-cli2.jsonc .markdownlint-cli2.yaml .markdownlint-cli2.cjs .markdownlint-cli2.mjs; do
-    if [[ -f "$1/$c" ]]; then
-      md_note_config "$1/$c"
-      break
-    fi
-  done
-  for c in .markdownlint.jsonc .markdownlint.json .markdownlint.yaml .markdownlint.yml .markdownlint.cjs .markdownlint.mjs; do
-    if [[ -f "$1/$c" ]]; then
-      md_note_config "$1/$c"
-      break
+  md_scan_family "$1" .markdownlint-cli2.jsonc .markdownlint-cli2.yaml .markdownlint-cli2.cjs .markdownlint-cli2.mjs
+  md_scan_family "$1" .markdownlint.jsonc .markdownlint.json .markdownlint.yaml .markdownlint.yml .markdownlint.cjs .markdownlint.mjs
+}
+
+md_scan_family() {
+  local dir="$1" c
+  shift
+  for c in "$@"; do
+    if [[ -f "$dir/$c" ]]; then
+      md_note_config "$dir/$c"
+      return 0
     fi
   done
 }
 
 md_note_config() {
+  [[ -n "$MD_NEAREST" ]] || MD_NEAREST="$1"
   if md_classify "$1"; then
     MD_STATE=code
   elif [[ "$MD_STATE" != code ]]; then
@@ -95,14 +51,11 @@ md_note_config() {
   fi
 }
 
-# Walks from the file's directory up to <root> inclusive; <root> is "." for a
-# repo-relative path or an absolute directory the file lies under. A directory
-# above the root is never read: a walk past the repository would adopt someone
-# else's config as this repository's opt-in.
 md_config_state() {
   local dir="${1%/*}" root="$2"
   [[ "$dir" == "$1" ]] && dir=.
   MD_STATE=none
+  MD_NEAREST=""
   MD_CODE_CONFIGS=()
   MD_TRUST_BLOCK=""
   if [[ "$root" != . ]]; then
@@ -124,8 +77,6 @@ md_config_state() {
   done
 }
 
-# md_abs <path>: the physical absolute path, its directory resolved through
-# symlinks; 1 when the directory does not resolve.
 md_abs() {
   local d="${1%/*}"
   [[ "$d" == "$1" ]] && d=.
@@ -134,15 +85,26 @@ md_abs() {
   printf '%s/%s' "${d%/}" "${1##*/}"
 }
 
-# md_unpinnable_js <file>: 0 when a JS source names code this text scan cannot
-# pin to a file. Path-building machinery anywhere (the path module, string
-# concatenation, a template, __dirname, process.*) refuses it, as does a loader
-# call left over once every plainly written require("x") or import("x") is
-# deleted: a loader the plain pattern did not consume takes an argument the scan
-# cannot read. A letter-capable escape in a string refuses it too, since Node
-# decodes it to another path, and so does a "#" specifier, which package.json
-# "imports" maps to a file the scan never sees. POSIX ERE only, no \b, so BSD grep reads it alike.
-# Deliberately over-approximating: the cost of a false refusal is a skipped run.
+md_abs_here() {
+  local d="${1%/*}" here="$PWD"
+  [[ "$d" == "$1" ]] && d=.
+  [[ -n "$d" ]] || d=/
+  CDPATH='' cd -P -- "$d" 2>/dev/null || return 1
+  MD_ABS="${PWD%/}/${1##*/}"
+  CDPATH='' cd -- "$here" 2>/dev/null && return 0
+  printf 'markdown-format: cannot return to %s\n' "$here" >&2
+  exit 1
+}
+
+md_needs_js_check() {
+  case "$1" in
+    *.cjs | *.mjs | *.js) return 0 ;;
+    *.json | *.node) return 1 ;;
+    *) ;;
+  esac
+  grep -Eq '(^|[^A-Za-z0-9_$])(require|import|eval|Function)[[:space:]]*\(|module[[:space:]]*\.[[:space:]]*exports|(^|[^A-Za-z0-9_$.])exports[[:space:]]*\.' "$1" 2>/dev/null
+}
+
 md_unpinnable_js() {
   grep -Eq \
     -e "(require[[:space:]]*\([[:space:]]*|from[[:space:]]*)[\"'](node:)?path[\"']" \
@@ -160,51 +122,50 @@ md_unpinnable_js() {
     < <(sed -E "s/(require|import)[[:space:]]*\([[:space:]]*(\"[^\"]*\"|'[^']*')/ /g" "$1" 2>/dev/null)
 }
 
-# md_collect_modules <physical root> <config>...: add to MD_MODULES every
-# repository file the configs could load, so the approval covers the code that
-# would run and not only the config naming it. Resolving the real module graph
-# would mean running Node, the thing being gated, so every string literal and
-# path-shaped bare token is tried as a path from the file's directory and from
-# the root, with Node's extension and directory-entry candidates, and each hit is
-# scanned the same way in turn (at most 64 files). 1, with MD_TRUST_BLOCK set to
-# unpinnable, for a JS source md_unpinnable_js refuses, a symlinked module, or a
-# module that resolves outside the root: no signature over repository content
-# covers those. A bare package name resolves to node_modules, which the user
-# installs separately, so it stays outside the signature.
 md_collect_modules() {
-  local root="$1" item dir str tag base cand res scanned=0
+  local root="$1" item dir str tag base cand res scanned=0 kind child seen_str bases manifest
   local seen_scan=$'\n' seen_mod=$'\n' queue=()
   shift
   for item in "$@"; do
-    # A symlinked config loads its requires from the link target's directory,
-    # which the scan below would not read.
     if [[ -L "$item" ]]; then
       MD_TRUST_BLOCK=unpinnable
       return 1
     fi
     res="$(md_abs "$item")" || return 1
+    case "$res" in
+      *.cjs | *.mjs | *.js) res="c$res" ;;
+      *) res="d$res" ;;
+    esac
+    case "$seen_scan" in *$'\n'"$res"$'\n'*) continue ;; *) ;; esac
+    seen_scan+="$res"$'\n'
     queue+=("$res")
   done
   while ((${#queue[@]} > 0)); do
     item="${queue[0]}"
     if ((${#queue[@]} > 1)); then queue=("${queue[@]:1}"); else queue=(); fi
-    case "$seen_scan" in *$'\n'"$item"$'\n'*) continue ;; *) ;; esac
-    seen_scan+="$item"$'\n'
+    kind="${item:0:1}"
+    item="${item:1}"
+    manifest=""
+    if [[ "$kind" == k ]]; then
+      kind=c
+      manifest=1
+    fi
     scanned=$((scanned + 1))
     if ((scanned > 64)); then
       MD_TRUST_BLOCK=unpinnable
       return 1
     fi
-    case "$item" in
-      *.cjs | *.mjs | *.js)
-        if md_unpinnable_js "$item"; then
-          MD_TRUST_BLOCK=unpinnable
-          return 1
-        fi
-        ;;
-      *) ;;
-    esac
+    if [[ "$kind" == c ]]; then
+      if [[ -z "${MD_LINK_ONLY:-}" ]] && md_needs_js_check "$item" && md_unpinnable_js "$item"; then
+        MD_TRUST_BLOCK=unpinnable
+        return 1
+      fi
+    elif [[ "$item" == */package.json ]] ||
+      grep -Eq 'customRules|markdownItPlugins|outputFormatters' "$item" 2>/dev/null; then
+      kind=c
+    fi
     dir="${item%/*}"
+    seen_str=$'\n'
     while IFS= read -r str; do
       tag="${str:0:1}"
       str="${str:1}"
@@ -215,15 +176,34 @@ md_collect_modules() {
         case "$str" in */* | *.*) ;; *) continue ;; esac
       fi
       [[ -n "$str" ]] || continue
-      for base in "$dir/$str" "$root/$str"; do
+      case "$seen_str" in *$'\n'"$str"$'\n'*) continue ;; *) ;; esac
+      seen_str+="$str"$'\n'
+      bases=("$dir/$str")
+      [[ "$dir" == "$root" ]] || bases+=("$root/$str")
+      for base in "${bases[@]}"; do
+        [[ -d "${base%/*}" ]] || continue
         for cand in "$base" "$base.cjs" "$base.mjs" "$base.js" "$base.json" "$base.node" \
           "$base/package.json" "$base/index.js" "$base/index.cjs" "$base/index.mjs"; do
+          child=c
+          if [[ "$kind" == d ]]; then
+            case "${cand##*/}" in
+              *.cjs | *.mjs | *.js | *.node) ;;
+              *.json | *.jsonc | *.yaml | *.yml | *.toml) child=d ;;
+              ?*.*) child=p ;;
+              *) child=d ;;
+            esac
+          fi
+          [[ "$cand" == "$base/package.json" ]] && child=k
           [[ -f "$cand" ]] || continue
           if [[ -L "$cand" ]]; then
             MD_TRUST_BLOCK=unpinnable
             return 1
           fi
-          res="$(md_abs "$cand")" || continue
+          if ! md_abs_here "$cand"; then
+            MD_TRUST_BLOCK=unpinnable
+            return 1
+          fi
+          res="$MD_ABS"
           case "$res" in
             "$root"/*) ;;
             *)
@@ -236,12 +216,28 @@ md_collect_modules() {
             *)
               seen_mod+="$res"$'\n'
               MD_MODULES+=("$res")
-              queue+=("$res")
               ;;
           esac
+          [[ "$child" == p ]] && continue
+          case "$seen_scan" in *$'\n'"$child$res"$'\n'*) continue ;; *) ;; esac
+          seen_scan+="$child$res"$'\n'
+          queue+=("$child$res")
+          if [[ -z "${MD_LINK_ONLY:-}" ]] && ((scanned + ${#queue[@]} > 64)); then
+            MD_TRUST_BLOCK=unpinnable
+            return 1
+          fi
         done
       done
     done < <(
+      if [[ -n "$manifest" && -n "${MD_LINK_ONLY:-}" ]] &&
+        ! grep -Eq '\\u|"exports"|"imports"|customRules|markdownItPlugins|outputFormatters' "$item" 2>/dev/null; then
+        main="$(tr -d '\r\n' <"$item" 2>/dev/null | grep -oE '"main"[[:space:]]*:[[:space:]]*"[^"]*"' |
+          sed -E 's/^"main"[[:space:]]*:[[:space:]]*/Q/')"
+        if [[ "$main" != *\\* ]]; then
+          [[ -z "$main" ]] || printf '%s\n' "$main"
+          exit 0
+        fi
+      fi
       grep -oE "\"[^\"]+\"|'[^']+'" "$item" 2>/dev/null | sed 's/^/Q/'
       grep -oE '[A-Za-z0-9_.@~/+-]+' "$item" 2>/dev/null | sed 's/^/P/'
     )
@@ -249,14 +245,6 @@ md_collect_modules() {
   return 0
 }
 
-# md_trust <root>: judge the code-capable configs the last md_config_state
-# found. The approval store is markdown-format/ under the repository's git
-# common directory, so the batch row, the Stop row and every commit read one
-# store; CLAUDE_PLUGIN_DATA is not used, since an agent's shell can carry
-# another plugin's value. The approval is a directory there named for a signature over the root, every config and every
-# module md_collect_modules reaches, so a change to any of them, a branch switch
-# included, revokes it. Only the user creates that directory: the pre-commit
-# entry never hands an agent the command. Verdicts are cached per config set.
 MD_TRUST_CACHE=$'\n'
 md_trust() {
   local root key hit base common sig f h
@@ -283,7 +271,7 @@ md_trust() {
   fi
   if [[ -z "$MD_TRUST" ]]; then
     base=""
-    if common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+    if common="$(rt_git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
       base="$common/markdown-format"
     fi
     if [[ "$base" == [A-Za-z]:[\\/]* ]] && command -v cygpath >/dev/null 2>&1; then
@@ -296,16 +284,16 @@ md_trust() {
       printf '%s\n' "$root"
       for f in "${MD_CODE_CONFIGS[@]}"; do
         f="$(md_abs "$f")" || exit 1
-        h="$(git hash-object --no-filters -- "$f")" || exit 1
+        h="$(rt_git hash-object --no-filters -- "$f")" || exit 1
         printf 'config\t%s\t%s\n' "$f" "$h"
       done
       if ((${#MD_MODULES[@]} > 0)); then
         for f in "${MD_MODULES[@]}"; do
-          h="$(git hash-object --no-filters -- "$f")" || exit 1
+          h="$(rt_git hash-object --no-filters -- "$f")" || exit 1
           printf 'module\t%s\t%s\n' "$f" "$h"
         done
       fi
-    )" && sig="$(git hash-object --no-filters --stdin <<<"$sig")" && [[ -n "$sig" ]]; then
+    )" && sig="$(rt_git hash-object --no-filters --stdin <<<"$sig")" && [[ -n "$sig" ]]; then
       MD_TRUST_DIR="${base%/}/trust-approvals/md-$sig"
       MD_TRUST=gate
       [[ -d "$MD_TRUST_DIR" ]] && MD_TRUST=approved
@@ -316,17 +304,12 @@ md_trust() {
   MD_TRUST_CACHE+="$key"$'\t'"$MD_TRUST"$'\t'"$MD_TRUST_DIR"$'\n'
 }
 
-# Walks from <dir> up to <root>, so a monorepo workspace install is found. A
-# shim is accepted only after its symlinks are followed and the physical target
-# lies in this repository's node_modules tree, which rejects a checked-in or
-# replaced .bin symlink that points out of the repository.
 md_local_bin() {
   local dir="$1" root cand target link tdir here parent depth
   root="$(cd -P -- "$2" 2>/dev/null && pwd -P)" || return 1
   while :; do
     cand="$dir/node_modules/.bin/markdownlint-cli2"
-    # A node_modules the repository commits is its code, not the user's install.
-    if [[ -f "$cand" && -x "$cand" && -z "$(git -C "$dir" ls-files -- ':(literal)node_modules' 2>/dev/null)" ]]; then
+    if [[ -f "$cand" && -x "$cand" && -z "$(rt_git -C "$dir" ls-files -- ':(literal)node_modules' 2>/dev/null)" ]]; then
       target="$cand"
       depth=0
       while [[ -L "$target" ]]; do

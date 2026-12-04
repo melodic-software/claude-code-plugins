@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "PR 214 is open with no failing check.\n\nWithheld suggestion (unattended): /autofix-pr",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "PR 214 is open with no failing check.\n\nDo you want me to hand it to /autofix-pr?",
+      "why": "asks the person"
+    }
+  ]
+}

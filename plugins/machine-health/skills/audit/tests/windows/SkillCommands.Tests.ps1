@@ -31,7 +31,6 @@ BeforeDiscovery {
 BeforeAll {
     . "$PSScriptRoot\..\helpers\Initialize-CheckSuite.ps1"
 
-    # A fence indented under a list item indents its lines by the same amount.
     function Get-PowerShellBlock {
         param([string] $Path)
         $text = Get-Content -LiteralPath $Path -Raw
@@ -61,7 +60,6 @@ BeforeAll {
         return $Text
     }
 
-    # The roots block with one command appended to its last line after '; ', as SKILL.md says.
     function Join-RootsCommand {
         param([string] $Roots, [string] $Command)
         if ($Command) { $Roots.TrimEnd() + '; ' + $Command.Trim() } else { $Roots.TrimEnd() }
@@ -75,7 +73,8 @@ BeforeAll {
 
     $script:AuditBlocks = Get-PowerShellBlock (Join-Path $script:SkillRoot 'SKILL.md')
     $script:AuditTokens = @('${CLAUDE_PLUGIN_ROOT}', '${CLAUDE_PLUGIN_DATA}', '${user_config.report_dir}')
-    $script:SetupBlocks = Get-PowerShellBlock (Join-Path $script:SkillRoot '..\setup\SKILL.md')
+    $script:SetupBlocks = @(@('SKILL.md', 'reference\apply.md', 'reference\picks.md', 'reference\schedule.md') |
+        ForEach-Object { Get-PowerShellBlock (Join-Path $script:SkillRoot "..\setup\$_") })
     $script:SetupTokens = @('${CLAUDE_PLUGIN_ROOT}', '${CLAUDE_PLUGIN_DATA}', '${user_config.report_dir}', '<payload file>')
 }
 
@@ -83,9 +82,12 @@ Describe 'audit SKILL.md command templates' -Tag 'skill' {
     It 'holds the roots block and six commands' {
         $script:AuditBlocks.Count | Should -Be 7
         foreach ($token in $script:AuditTokens) { $script:AuditBlocks[0] | Should -BeLike "*$token*" }
-        # The PowerShell tool takes newlines only inside a here-string.
         @($script:AuditBlocks[0].Trim() -split '\n').Count | Should -Be 5
         foreach ($command in $script:AuditBlocks[1..6]) { @($command.Trim() -split '\n').Count | Should -Be 1 }
+    }
+
+    It 'calls every script through a variable, never a computed call target guardrails refuses' {
+        foreach ($block in $script:AuditBlocks + $script:SetupBlocks) { $block | Should -Not -Match '(^|[;\s])[&.]\s*\(' }
     }
 
     It 'says what step 5 does when research is missing or halts, and keeps checkboxes out of TODO.md' {
@@ -106,7 +108,6 @@ Describe 'audit SKILL.md command templates' -Tag 'skill' {
             @{ Name = 'import'; Index = 6; Expected = @('&', '.', 'Get-ElevatedLaunch', 'Join-Path', 'Join-Path') }
         ) {
             $command = if ($Index -eq 0) { '' } else { $script:AuditBlocks[$Index].Replace('<ScriptSha256>', 'AB' * 32) }
-            # Substituted across the command too, so a command that types a token itself fails.
             $text = Format-RootTemplate -Text (Join-RootsCommand $script:AuditBlocks[0] $command) -Token $script:AuditTokens -Value $Root
 
             $parsed = Get-CommandList $text

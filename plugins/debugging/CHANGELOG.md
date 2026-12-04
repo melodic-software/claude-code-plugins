@@ -3,6 +3,389 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.5] - 2026-12-03
+
+### Changed
+
+- `/debugging:debug` no longer files tracker issues on its own. A sibling defect that needs another module, an architectural finding, or a prevention check with no owner plugin is now written in the post-mortem as a ready-to-file issue draft (a title and a body). It is filed only when the user says so or the caller's instructions allow filing. A run called with `--unattended` reports each draft and files nothing, whatever the caller allows.
+- The `check-shaped-prevention-without-owner-plugins` and `phase6-finds-sibling-and-proposes-signal` eval cases now accept a drafted issue in place of a filed one. The first also fails a run that files one unasked, including through a new `no-issue-filed` grader that rejects `gh issue create` and `glab issue create` calls.
+
+## [3.3.4] - 2026-12-03
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [3.3.3] - 2026-12-02
+
+### Changed
+
+- The shared rendered-view copy gains a `## Contents` block.
+
+## [3.3.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [3.3.1] - 2026-12-02
+
+### Fixed
+
+- `/debugging:debug` reads `native_suggestions` from `<home>/debugging.yaml` and `<home>/debugging.local.yaml`, the convention home `always_on_signal` uses, and skips both files where that key does; a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [3.3.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `debugging.yaml` key, turns off the line in `/debugging:debug` that offers `/debug` when the broken thing is Claude Code itself. A run called with `--unattended` writes `Withheld suggestion (unattended): /debug` instead of the offer.
+
+## [3.2.8] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [3.2.7] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [3.2.6] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [3.2.5] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [3.2.4] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.2.3] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.2.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [3.2.1] - 2026-11-28
+
+### Changed
+
+- Trimmed `/debugging:debug` frontmatter description (413 -> 348 chars) below the 350-char target while preserving all failure shapes, input surfaces, `diagnose` no-edit semantics, sibling routes, and probe recall (train FP improved 0.33 -> 0.17).
+
+## [3.2.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), chrome theme toggle, and branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the post-mortem HTML view.
+
+## [3.1.5] - 2026-11-28
+
+### Changed
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [3.1.4] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [3.1.3] - 2026-11-27
+
+### Changed
+
+- Trimmed `/debugging:debug` (1,020 -> 413 chars) and `/debugging:analyze-profile` (630 -> 346 chars) frontmatter descriptions while preserving trigger coverage, `diagnose` no-edit semantics, and sibling boundaries: `/debugging:debug` routes an existing failing test to `/testing:fix-failing` and only a captured profile, trace, or snapshot with no repro to `/debugging:analyze-profile`.
+
+## [3.1.2] - 2026-11-27
+
+### Fixed
+
+- Exclude validated `<style>` bodies without raw `<` from the HTML text escaping scan in shared `html-escape.mjs` and `view-builder.mjs` so quoted CSS font stacks, attribute selectors and child combinators pass validation.
+
+## [3.1.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [3.1.0] - 2026-11-26
+
+### Changed
+
+- Shared `view-builder.mjs` and `html-escape.mjs` synced: an interactive page's policy adds `img-src data:` and `font-src data:`, and both validator profiles admit a base64 `data:` URL in two places only, a PNG or JPEG as the `.rv-logo` rule's one `background-image`, and a WOFF2, WOFF, TTF or OTF font inside `@font-face`. Every other `url(`, scheme and URL-bearing attribute is still refused. Pages built today look the same; no other change to this plugin.
+
+## [3.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+## [2.3.7] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [2.3.6] - 2026-11-26
+
+### Changed
+
+- `/debugging:debug` states that a subagent reports an access request to its parent and points at the subagent docs' available-tools section, instead of stating that a subagent cannot ask the user.
+
+## [2.3.5] - 2026-11-26
+
+### Changed
+
+- **`/debugging:debug` drops the "unsure where this leaves the work" `## Next` bullet.** `/session-flow:workflow` stays the fallback when no bullet matches.
+
+## [2.3.4] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [2.3.3] - 2026-11-24
+
+### Fixed
+
+- The Related entry for an already-failing test points at `/testing:fix-failing`.
+
+## [2.3.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [2.3.1] - 2026-11-24
+
+### Changed
+
+- `/debugging:debug` and `/debugging:analyze-profile` gain a `## Related` section for links that
+  apply only in some runs. Debug's link for recording app-driving lessons moves from `## Next` to
+  `## Related`.
+
+## [2.3.0] - 2026-11-23
+
+### Changed
+
+- `debug` keeps the reproduction's drive `report.json` path and names it as the `--before` evidence in the fix hand-off.
+- `debug`'s surface pass reads a `conversations` data source, when one exists, for what users reported about the failure.
+- `debug`'s `## Next` names `/app-control:map refresh` for the report's lessons.
+
+## [2.2.5] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [2.2.4] - 2026-11-23
+
+### Changed
+
+- `/debugging:debug` no longer gather repository context that no step read.
+
+## [2.2.3] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [2.2.2] - 2026-11-21
+
+### Changed
+
+- The shared `reference/rendered-view.md` copy says `/architecture:improve deepening` now builds its report with `build-view.mjs deepening` instead of writing the HTML itself ([#17798](https://github.com/melodic-software/claude-code-plugins/issues/17798)).
+
+## [2.2.1] - 2026-11-18
+
+### Changed
+
+- `debug` gives its own reason for the user running the human-driven loop script, that only the person
+  can do each step and answer its questions, and no longer restates what the Bash tool lacks.
+
+## [2.2.0] - 2026-11-18
+
+### Removed
+
+- `/debugging:analyze-profile` no longer reads thread dumps or routes other capture formats to exporter tools: `reference/formats/thread-dump.md` and `reference/formats/other-formats.md` are gone, its format table lists only the Chrome trace, V8 CPU profile and heap snapshot its converter reads, and with no artifact in hand it names `--kind <trace|cpu|heap>` as the drive capture kinds.
+- `prerequisites.json` drops memray, jfr, dotnet-trace, dotnet-gcdump, go, perf and addr2line, which only the removed formats page used.
+- `/debugging:debug`'s loop table drops its running-example column, so it names no tool command or stack-specific example.
+
+## [2.1.3] - 2026-11-17
+
+### Changed
+
+- `/debugging:debug` lists its lessons about driving the app in every report, the stop with no
+  loop included, and its surface pass reads an environment's data sources only at their read level.
+
+## [2.1.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [2.1.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [2.1.0] - 2026-11-16
+
+### Added
+
+- `/debugging:debug diagnose` runs the loop and hypothesis phases only: it stops at the confirmed cause at file:line with the loop output, removes its instrumentation and changes no other code.
+- Phase 1 opens with a surface pass: `/app-control:drive ready` when the project has a control skill, otherwise the manifests and launch config, then the surfaces the app type has. It never assumes a port, and turns each source it cannot reach into a request for scoped access, never for a secret.
+- Phase 3 reads the domain glossary first and checks what each environment runs (deployments, the deployed ref, workflow runs for the deployed commit, recent tickets) as a lead to test, never as proof.
+- Stack specifics (the logger, banned output APIs, clock and network fakes, timing tools, where a framework logs or picks a port) come from the repository's own config, rules and instructions at run time, then `/discovery:research` when that plugin is enabled.
+- The post-mortem lists lessons about driving the app for `/app-control:map refresh` to place, and the always-on signal step points at `/implementation:implement` for observability-by-default design.
+
+### Removed
+
+- The per-ecosystem reference `skills/debug/reference/ecosystem-debugging.md`, and the tool names and doc links in the surface pass and the loop table: the skill carries no per-stack examples.
+
+## [2.0.4] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [2.0.3] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [2.0.2] - 2026-11-15
+
+### Changed
+
+- The debug checklist's Phase 5 matches the skill: a regression test only at a correct seam,
+  otherwise the gap is recorded as the finding.
+- The .NET reference points at the EF Core execution-plan, BenchmarkDotNet and FakeTimeProvider
+  docs instead of restating an API call; capital-letter emphasis is lower-cased.
+
+## [2.0.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [2.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [1.1.14] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.1.13] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.1.12] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.1.11] - 2026-11-11
+
+### Fixed
+
+- The `debug` skill no longer says the Bash tool returns a command's complete output into context. The rule
+  stands (the pipe is the bound, so it belongs in the command); the reason now points at the Output
+  limits section of the Claude Code tools reference for what a result returns inline.
+
+## [1.1.10] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.1.9] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.8] - 2026-11-11
+
+### Changed
+
+- The `debug` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [1.1.7] - 2026-11-11
+
+### Changed
+
+- The debug skill points at the live `/debug` commands row instead of restating what it enables, and analyze-profile points at the plugins reference for where `${CLAUDE_SKILL_DIR}` is substituted. No behavior change.
+
+## [1.1.6] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared HTML escape helper without changing its output.
+
+## [1.1.4] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [1.1.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [1.1.2] - 2026-11-07
+
+### Fixed
+
+- `/debugging:debug`'s post-mortem view passes `""` to the medium resolver when the `medium` option reads empty or unsubstituted, and never puts a `${user_config.*}` string in a shell command, which a non-interactive run refused ([#13955](https://github.com/melodic-software/claude-code-plugins/issues/13955)). The held `builds-post-mortem-view-on-request` eval case, which covers that build path, is restored.
+
 ## [1.1.1] - 2026-11-07
 
 ### Changed

@@ -10,7 +10,7 @@ The pr-unblock lane's `resolve-conflicts` activity merges the default branch int
 resolves the conflicts. The result must reach the PR branch as a real merge, so GitHub computes the
 PR against the new base, and it must pass the pipeline's commit rules: every lane commit after the
 gated head is verified, or the report job's `check-signed-commits` fails the activity
-([ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md),
+([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053,
 [ADR 0054](0054-keep-commit-signing-on-the-default-branch-rule-and-add-no-all-branch-rule.md)), and
 the PR branch moves only by fast-forward from the gated head. The lane's existing commit tool
 writes single-parent commits, and the App token never holds `workflows`.
@@ -30,12 +30,13 @@ The runner, not the model, makes the merge commit through the Git Data API
    that can write. The write runner branches on the resolved `prepare` output, never on the
    skill's name. Basis:
    [`pr-pipeline.schema.json:171-186`](../conventions/pr-pipeline/pr-pipeline.schema.json);
-   [`resolve.mjs:198-207`](../../.github/actions/resolve-config/resolve.mjs);
-   [`pr-run-activity-write.yml:359,434`](../../.github/workflows/pr-run-activity-write.yml).
+   [`resolve.mjs:203-215`](../../.github/actions/resolve-config/resolve.mjs);
+   `pr-run-activity-write.yml`, the steps that
+   test the `Resolve the config` step's `prepare` output.
 2. Before any model turn, the base's `prepare.sh` runs `git merge --no-commit --no-ff` of the
    trusted base ([ADR 0069](0069-trust-the-default-branch-tip-for-a-conflicting-pr.md)) into the
    gated head. A clean merge takes no model turn; the skill runs only on a conflicted one. Basis:
-   `pr-run-activity-write.yml:424-494,527`.
+   `pr-run-activity-write.yml`, step `Start the merge of the pinned base`; `prepare.sh:67`.
 3. After the skill, the base's `post.sh` checks the index and writes it as a tree. Basis:
    `pr-run-activity-write.yml:688-741`.
 4. A pinned `github-script` step uploads only the blobs neither parent holds, builds the tree,
@@ -75,7 +76,7 @@ The runner, not the model, makes the merge commit through the Git Data API
   App's missing `workflows` permission (probe run 38148710292, all three push methods). A
   conflicted or model-staged workflow path escalates instead.
 - The merge scripts need git 2.41 or later (`GIT_ATTR_SOURCE`) and fail closed below it. Basis:
-  [`prepare.sh:24,79`](../../.github/scripts/merge-base/prepare.sh).
+  [`prepare.sh:27-31`](../../.github/scripts/merge-base/prepare.sh).
 
 ## Addendum (2026-10-23): a script job commits the merge, and the model holds no write token
 

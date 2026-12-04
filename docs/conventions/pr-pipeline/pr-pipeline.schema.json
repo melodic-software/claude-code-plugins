@@ -100,6 +100,34 @@
           "default": 5,
           "description": "Issues one work-unblock sweep restarts or re-fires."
         },
+        "refire-queue-per-slot": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 2,
+          "description": "Kill-switch re-fires' queue target per issue-lane slot (SLOTS in work-resolve-issue.yml): a work-unblock sweep re-fires breaker-stranded issues, oldest first, only until the work-resolve-issue runs not yet finished reach this times SLOTS, within restarts-per-run."
+        },
+        "refire-budget-per-slot": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1,
+          "description": "Re-fires of runs the start gate stopped on a low GITHUB_TOKEN budget, per issue-lane slot (SLOTS): a work-unblock sweep re-fires budget-stopped issues, oldest first, only until the work-resolve-issue runs not yet finished reach this times SLOTS, so each one can start inside its window's FLOOR_SPAN_MIN minutes. They also count toward refire-queue-per-slot's room."
+        },
+        "stale-queued-minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440,
+          "default": 60,
+          "description": "Minutes after it was created past which a work-resolve-issue run still at status queued is not counted toward refire-queue-per-slot's room: its first job never got a runner, so GitHub lost it and it will never start. A reopened fix issue's in-flight check also ignores such a run when it names no issue; one that names the issue still holds it."
+        },
+        "sweep-gap-minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 15,
+          "description": "Minutes after a work-unblock full sweep (a run that uploaded work-unblock-verdicts) finished during which a sweep a finished work-resolve-issue run starts skips its work. A scheduled sweep or an issue close never skips. 0 turns the gap off."
+        },
         "readmit-per-run": {
           "type": "integer",
           "minimum": 1,
@@ -119,7 +147,7 @@
           "minimum": 1,
           "maximum": 10,
           "default": 3,
-          "description": "Limit stops on one PR head after which the pr-unblock dispatchers stop dispatching it again; also the failed resolve-conflicts runs, the failed or not-applicable fix-ci runs across base moves, and the broker-allowed fix-docs runs that posted no check, one head gets."
+          "description": "Limit stops on one PR head after which the pr-unblock dispatchers stop dispatching it again; also the failed resolve-conflicts runs, the failed or not-applicable fix-ci runs across base moves, and the record-broker-allow fix-docs runs that posted no check, one head gets."
         },
         "limit-stops-per-issue": {
           "type": "integer",
@@ -152,7 +180,7 @@
         "stranded-backoff-hours": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Per cause work-unblock's sweep re-fires a stranded agent-ready issue for, the base hours of its re-fire backoff: the wait after the run ended (or the label was added) is these hours doubled once per re-fire already made on the same lane workflow files, or per trip past limit-stops-per-issue for kill-switch, up to 24 hours. no-run: no work-resolve-issue run started, and these hours are also the wait before the first re-fire; no-report: a run ended green with no report and no pull request, the same; failed-again: a re-fired run failed or was cancelled again, so the wait is at least twice these hours; failed-mint: a run got no lane token, backed off only past limit-stops-per-issue re-fires, so the wait is at least these hours doubled that many times; kill-switch: a run the lanes kill switch refused, backed off past limit-stops-per-issue trips.",
+          "description": "Per cause work-unblock's sweep re-fires a stranded agent-ready issue for, the base hours of its re-fire backoff: the wait after the run ended (or the label was added) is these hours doubled once per re-fire already made on the same lane workflow files, up to 24 hours, except kill-switch, which never doubles. no-run: no work-resolve-issue run started, and these hours are also the wait before the first re-fire; no-report: a run ended green with no report and no pull request, the same; failed-again: a re-fired run failed or was cancelled again, so the wait is at least twice these hours; failed-mint: a run got no lane token, backed off only past limit-stops-per-issue re-fires, so the wait is at least these hours doubled that many times; kill-switch: a run the lanes kill switch refused; past limit-stops-per-issue trips each re-fire waits these hours after the run ended, flat, with no doubling and no cap on trips.",
           "properties": {
             "no-run": { "type": "integer", "minimum": 1, "maximum": 24, "default": 3 },
             "no-report": { "type": "integer", "minimum": 1, "maximum": 24, "default": 3 },
@@ -206,16 +234,38 @@
         "api": {
           "type": "object",
           "additionalProperties": false,
-          "description": "GitHub API margins per pool. The pool's planned budget is the limit its x-ratelimit-limit header reports, at most its limit-cap; plan and read-floor are shares of that planned budget, writer-pause and breaker shares of the header's limit. A graphql call reads `graphql`; any other call reads the entry its token names. Unset fields take their defaults from .github/actions/log-api-budget/rate-limits.json, the only copy, which every merge hold list floors so a change to one waits for a person.",
+          "description": "GitHub API margins per pool, each a share of the limit its x-ratelimit-limit header reports. A graphql call reads `graphql`; any other call reads the entry its token names. Unset fields take their defaults from .github/actions/log-api-budget/rate-limits.json, the only copy, which every merge hold list floors so a change to one waits for a person.",
           "properties": {
             "github-token": {
               "$ref": "#/$defs/api-pool",
-              "description": "GITHUB_TOKEN. GitHub documents 1,000 requests per hour per repository for it (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-github_token-in-github-actions), so its default limit-cap plans to that and a higher header limit is headroom, never a target."
+              "description": "GITHUB_TOKEN. Its shares are of the live x-ratelimit-limit header, which can report more than the 1,000 requests per hour per repository GitHub documents for it (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-github_token-in-github-actions)."
             },
             "lanes-app": { "$ref": "#/$defs/api-pool" },
             "graphql": { "$ref": "#/$defs/api-pool" },
             "owner-token": { "$ref": "#/$defs/api-pool" },
             "content-creation": { "$ref": "#/$defs/api-content-pool" }
+          }
+        },
+        "lane-level": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The adaptive lane level L, the issue lane's concurrency .github/scripts/lib/lane-level.mjs picks per window (owner decision Q111), published and read under shadow, variable and valid-minutes. L steps up 1 after clean-windows windows in a row with no limit signal, lane demand (runs waiting or every slot running) and room in each pool (peak share used x (L+1)/L at most api.<pool>.plan, and more than api.<pool>.writer-pause left), halves on any limit signal the lanes App's own calls meet (a breaker trip is not one), and stays within floor and ceiling; a floor above the ceiling is rejected. Missing data holds L.",
+          "properties": {
+            "floor": { "type": "integer", "minimum": 1, "maximum": 10, "default": 2, "description": "Lowest level; a step down never goes below it." },
+            "ceiling": { "type": "integer", "minimum": 1, "maximum": 10, "default": 4, "description": "Highest level; a level above it is read as it." },
+            "default": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3, "description": "The level with no previous decision or a malformed one, clamped to floor and ceiling." },
+            "clean-windows": { "type": "integer", "minimum": 1, "maximum": 24, "default": 2, "description": "Clean windows with demand in a row before a step up." },
+            "pools": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["github-token", "lanes-app", "graphql", "owner-token"] },
+              "default": ["lanes-app"],
+              "description": "The api pools whose room a step up needs; each takes plan and writer-pause from api."
+            },
+            "shadow": { "type": "boolean", "default": true, "description": "True: work-unblock's publish-lane-level job logs the level it decides, mints no token and writes nothing, and pick-slot and label-unblocked keep default while logging the published level they would use." },
+            "variable": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*_LANE_LEVEL$", "default": "CLAUDE_LANE_LEVEL", "description": "The repository variable the level is published in as <level>@<valid-until>; it must end in _LANE_LEVEL, so it can never name a lanes kill switch." },
+            "valid-minutes": { "type": "integer", "minimum": 60, "maximum": 1440, "default": 150, "description": "How long a published value holds; past it the readers use default. Above an hour, so one missed hourly run keeps the last level." }
           }
         }
       }
@@ -371,6 +421,18 @@
         }
       }
     },
+    "test-scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "pr-unblock's fix-test-scope: on a same-repository pull request whose pr-require-checks run failed only at Test Selection's trace, the select job builds the suites' missing test-scope lines from the trace as a patch. Absent: as apply false.",
+      "properties": {
+        "apply": {
+          "type": "boolean",
+          "default": false,
+          "description": "true: apply-test-scope pushes the patch as one lanes App commit; false: the select job uploads the patch and nothing is pushed."
+        }
+      }
+    },
     "review-threads": {
       "type": "object",
       "additionalProperties": false,
@@ -382,6 +444,39 @@
           "items": { "type": "integer", "minimum": 1 },
           "default": [],
           "description": "Account ids, as GitHub records them for a comment's author, of review bots besides claude[bot] and the review lanes. A thread one of them opened is worked exactly as the reviewer bot's, and its later comments count as the reviewer bot's; a login is never matched."
+        },
+        "lane-cleared": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Whether resolve-feedback-threads resolves a review lane's thread that the same lane's summary at the current head names on a `cleared: <thread root link>` line. Contract: README.md, Review threads.",
+          "properties": {
+            "resolve": {
+              "type": "boolean",
+              "default": true,
+              "description": "false restores the stricter rule: a cleared line resolves nothing, and a CRITICAL or person-joined thread stays for the person."
+            },
+            "never-clear": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z -]{0,40}$" },
+              "default": ["token", "secret", "credential", "password", "private key", "signing key", "api key", "ssh key", "account", "billing", "cost", "spend"],
+              "description": "Terms that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively after any non-alphanumeric character (so GITHUB_TOKEN matches token), a space in a term matching a space, underscore or hyphen: a token or secret leak, an account compromise, billing or cost. An empty list lets every reason clear."
+            }
+          }
+        }
+      }
+    },
+    "refine-dispatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "pr-refine activities pr-unblock-dispatch.yml's refine job starts on a listed human's pull request event, besides fix-docs. Absent: none. Contract: README.md, Lanes.",
+      "properties": {
+        "activities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/name" },
+          "default": [],
+          "description": "Activity ids, each sent as pr-refine.yml's `activity` input with the pull request number and the dispatcher run id. refine-event-dispatch.mjs accepts only the ids in its REFINE_ACTIVITIES (fix-marker); any other id fails the run and dispatches nothing. The lanes App's own events start none."
         }
       }
     },
@@ -438,6 +533,29 @@
               "description": "Hours back from the monitoring run whose held runs count. The lane carries them from one run to the next in its job reads artifact."
             }
           }
+        },
+        "incidents": {
+          "type": "object",
+          "description": "Per signal (by its slug): how long it must stay on before an incident issue opens and stay clear before it closes.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["open-hours", "close-hours"],
+            "properties": {
+              "open-hours": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 168,
+                "description": "Hours the signal stays on, in unbroken runs, before an incident opens. 0 opens at once."
+              },
+              "close-hours": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 168,
+                "description": "Hours the signal stays clear, in unbroken runs, before its open incident closes."
+              }
+            }
+          }
         }
       }
     },
@@ -453,7 +571,7 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1,
-          "description": "Share of the pool's planned budget the lanes plan to spend. A threshold meant for the hub's limits sampler; the rate guard does not enforce it."
+          "description": "Share of the header's limit the lanes plan to spend. A threshold meant for the hub's limits sampler; the rate guard does not enforce it."
         },
         "writer-pause": {
           "type": "number",
@@ -471,18 +589,40 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "Share of the header's limit, projected left at the window's reset from the burn rate so far, under which a timer-driven lane skips its even-numbered scheduled ticks (.github/actions/log-api-budget/pace.mjs), so the timer lanes slow to half cadence before the breaker stops every lane. 0 turns pacing off."
+          "description": "Share of the header's limit, projected left at the window's reset from the burn rate so far, under which a timer-driven lane skips a scheduled tick whose previous scheduled run marked a clean pass of its work(.github/actions/log-api-budget/pace.mjs), so the timer lanes slow to half cadence before the breaker stops every lane. 0 turns pacing off."
+        },
+        "defer-project": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "github-token only. Share of the header's limit, projected left at a deferring job's end (or the reset, when sooner) from the window's burn rate so far, under which a kill-switch gate with defer \"true\" (.github/actions/check-kill-switch) stops that job at start with cause defer and the window's reset, for a later run to recover. A re-run attempt never defers. 0 turns deferral off."
+        },
+        "defer-run-minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "github-token only. The horizon in whole minutes a deferring gate projects to when no horizon key of its own job is set."
+        },
+        "defer-run-minutes-pr-merge": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "github-token only. The horizon in whole minutes of pr-merge's PR-scoped arm run (its gate's defer-job pr-merge), the p90 of that run's measured time; replaces defer-run-minutes for it."
+        },
+        "defer-run-minutes-review": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "github-token only. The horizon in whole minutes of a hosted review run (its callers' gates' defer-job review), set under that run's p90 time by a replay of the busiest windows; replaces defer-run-minutes for it."
         },
         "read-floor": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "Share of the planned budget left below which the rate guard warns once per pool; calls continue."
+          "description": "Share of the header's limit left, by the header's remaining, below which the rate guard warns once per pool; calls continue."
         },
-        "limit-cap": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Requests per window the pool plans to, whatever higher limit its header reports: planned = min(header limit, limit-cap), used = header limit - header remaining, left = planned - used. Unset in both the config and rate-limits.json: planned is the header's limit. The rate guard's stop still reads only the header's remaining and GitHub's refusals."
+        "stop-floor": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the header's limit left, by the header's remaining, at or under which the rate guard stops the pool until the header's reset, as at a remaining of 0: it records the stop in the job's stop file, and the step holds where API_BUDGET_HOLD applies, else fails. A response without a readable limit, remaining or future reset never stops on it."
         }
       }
     },
@@ -495,7 +635,7 @@
         "writer-pause": { "$ref": "#/$defs/api-pool/properties/writer-pause" },
         "breaker": { "$ref": "#/$defs/api-pool/properties/breaker" },
         "read-floor": { "$ref": "#/$defs/api-pool/properties/read-floor" },
-        "limit-cap": { "$ref": "#/$defs/api-pool/properties/limit-cap" },
+        "stop-floor": { "$ref": "#/$defs/api-pool/properties/stop-floor" },
         "per-minute": {
           "type": "integer",
           "minimum": 1,
@@ -516,15 +656,17 @@
     "stage": {
       "enum": [
         "intake",
-        "work",
-        "pre-ready",
+        "admit",
+        "build",
         "refine",
+        "review",
+        "fix",
         "verify",
-        "unblock",
+        "hold",
         "merge",
         "post-merge",
-        "maintenance",
-        "upstream"
+        "upstream",
+        "maintenance"
       ],
       "description": "Pipeline stage. Order and meaning: README.md, Stages."
     },
@@ -581,6 +723,7 @@
               "synchronize",
               "labeled",
               "unlabeled",
+              "field_added",
               "push",
               "schedule",
               "dispatch",
@@ -615,7 +758,8 @@
         "pass-only",
         "stop-resolved",
         "awaiting-session",
-        "owned-branch"
+        "owned-branch",
+        "gate-hold"
       ],
       "description": "The one reason a skipped activity's neutral check carries. Not used by the config file; the runner and check-run reporter validate reasons against it. Meaning: README.md, Outputs and skips."
     },
@@ -642,28 +786,19 @@
       }
     },
     "edit-runner": {
-      "anyOf": [
-        { "properties": { "effect": { "not": { "const": "read" } } } },
-        {
-          "required": ["applied-by"],
-          "properties": {
-            "applied-by": { "required": ["patch"] },
-            "prepare": { "not": { "const": "ci-context" } }
-          }
-        }
-      ],
-      "description": "Only the runner that stages a skill's edit tools grants checks, self-checks, verify-scripts and web-access: the write runner, or the read runner for a skill with applied-by.patch and no prepare: ci-context. Anywhere else they would do nothing, so they are refused."
+      "required": ["applied-by"],
+      "properties": {
+        "applied-by": { "required": ["patch"] },
+        "prepare": { "not": { "const": "ci-context" } }
+      },
+      "description": "Only the read runner stages a skill's edit tools, for a skill with applied-by.patch and no prepare: ci-context, so only that skill takes checks, verify-scripts and web-access. Anywhere else they would do nothing, so they are refused."
     },
     "verify-runner": {
       "anyOf": [
         { "$ref": "#/$defs/edit-runner" },
         { "required": ["prepare"], "properties": { "prepare": { "const": "ci-context" } } }
       ],
-      "description": "verify-scripts are staged where checks are, and under prepare: ci-context too, where the skill is told to run a listed script only from its base copy."
-    },
-    "no-head-test-check": {
-      "not": { "pattern": "^scripts/(affected-tests|run-outside-node-suites|selection-audit|check-guardrails-ps-differential|run-test-file)\\.sh( |$)" },
-      "description": "A check or self-check of a skill whose effect is not read runs in the write runner's run job, which holds the lane token and id-token: write, so it may not be a script that runs the checkout's test files. check-affected.sh --tests is allowed: run from the base copy against the checkout, it skips the branch's tests."
+      "description": "verify-scripts and self-checks are staged where checks are, and under prepare: ci-context too, where the skill is told to run a listed script or check only from its base copy."
     },
     "leaf": {
       "type": "object",
@@ -688,7 +823,7 @@
           "properties": { "effect": { "const": "read" }, "gating": { "const": "advisory" } }
         },
         "checks": { "$ref": "#/$defs/edit-runner" },
-        "self-checks": { "$ref": "#/$defs/edit-runner" },
+        "self-checks": { "$ref": "#/$defs/verify-runner" },
         "verify-scripts": { "$ref": "#/$defs/verify-runner" },
         "tidy": {
           "required": ["effect", "applied-by"],
@@ -715,16 +850,9 @@
       },
       "allOf": [
         {
-          "if": { "required": ["effect"], "properties": { "effect": { "not": { "const": "read" } } } },
-          "then": {
-            "properties": {
-              "checks": { "items": { "$ref": "#/$defs/no-head-test-check" } },
-              "self-checks": { "items": { "$ref": "#/$defs/no-head-test-check" } },
-              "verify-scripts": {
-                "items": { "not": { "enum": ["scripts/run-test-file.sh", "plugins/skill-quality/scripts/check-skill.sh"] } }
-              }
-            }
-          }
+          "if": { "required": ["skill"] },
+          "then": { "properties": { "effect": { "const": "read" } } },
+          "description": "A skill runs only in the read runner, which holds no write credential: its effect is read, and a script activity applies or publishes what it hands on."
         },
         {
           "if": { "required": ["effect", "prepare"], "properties": { "effect": { "const": "read" }, "prepare": { "enum": ["ci-context", "review-threads", "merge-base"] } } },
@@ -742,7 +870,7 @@
       "properties": {
         "stage": {
           "const": "refine",
-          "description": "Makes the activity a Refine pass: pr-refine.yml's plan job runs it on a PR whose changed files match its applies-when paths and paths-ignore (README.md, Refine before review). Needs order and group."
+          "description": "Makes the activity a Refine pass: pr-refine.yml's select-passes job runs it on a PR whose changed files match its applies-when paths and paths-ignore (README.md, Refine before review). Needs order and group."
         },
         "order": {
           "type": "integer",
@@ -757,14 +885,14 @@
         "skill": { "$ref": "#/$defs/skill" },
         "prepare": {
           "enum": ["merge-base", "review-threads", "dependency-review", "ci-context", "apply-patch"],
-          "description": "What the runner does around the activity (README.md, Activities; pr-run-activity.md, the prepare sections). apply-patch is the one mode for a script, a mutate-branch one; the others run around a skill. ci-context needs effect read and hands its change on as a patch; merge-base, review-threads and dependency-review need an effect other than read unless their activity hands its change on as a patch, review-threads with effect read also hands on its replies (applied-by.feedback-replies), and dependency-review with effect read its verdict (applied-by.dependency-verdict). ci-context: download the failing-check context file a base job wrote, check its SHA-256 and head, make it read-only and name it to the skill, which also gets Bash, Edit and Write. apply-patch: check the patch artifact a producer left (one patch.diff with its SHA-256, on the head it worked on), apply it to the gated head, and push it as one commit without force; patch-rules.json registers the rules each producer's patch is to be held to (README.md, Patch rules). merge-base: merge the base tip without committing before the skill, then commit with the gated head and the base tip as parents (with effect read, a base job of the caller merges first and decides, the read runner merges the same base again and hands the skill's resolutions on as a patch measured from the conflict tree, and a prepare: apply-patch script commits the merge). review-threads: before any model turn, keep the PR's unresolved reviewer-bot threads on a reviewed head and escalate on a .github/** diff or the round cap (on the read runner, a base job of the caller does this and the runner checks its thread file); give the skill the review-thread tool; after it, upload the replies it recorded for a script job to validate and post. dependency-review: before any model turn, skip a PR Dependabot did not open or one sorted auto, and escalate on the round cap (on the read runner, a base job of the caller does this and the runner checks its context file); give the skill a read-only context file and a verdict schema for its structured output; after it, upload the verdict for a script job to validate and act on, and the fix as a patch a prepare: apply-patch script pushes only on a fix verdict."
+          "description": "What the runner does around the activity (README.md, Activities; pr-run-activity.md, the prepare sections). apply-patch is the one mode for a script, a mutate-branch one; the others run around a skill. A skill's mode hands its change on as a patch; review-threads also hands on its replies (applied-by.feedback-replies), and dependency-review its verdict (applied-by.dependency-verdict). ci-context: download the failing-check context file a base job wrote, check its SHA-256 and head, make it read-only and name it to the skill, which also gets Bash, Edit and Write. apply-patch: check the patch artifact a producer left (one patch.diff with its SHA-256, on the head it worked on), apply it to the gated head, and push it as one commit without force; patch-rules.json registers the rules each producer's patch is to be held to (README.md, Patch rules). merge-base: a base job of the caller merges the base tip first and decides, the read runner merges the same base again without committing and hands the skill's resolutions on as a patch measured from the conflict tree, and a prepare: apply-patch script commits the merge with the gated head and the base tip as parents. review-threads: before any model turn, keep the PR's unresolved reviewer-bot threads on a reviewed head and escalate on a .github/** diff or the round cap (on the read runner, a base job of the caller does this and the runner checks its thread file); give the skill the review-thread tool; after it, upload the replies it recorded for a script job to validate and post. dependency-review: before any model turn, skip a PR Dependabot did not open or one sorted auto, and escalate on the round cap (on the read runner, a base job of the caller does this and the runner checks its context file); give the skill a read-only context file and a verdict schema for its structured output; after it, upload the verdict for a script job to validate and act on, and the fix as a patch a prepare: apply-patch script pushes only on a fix verdict."
         },
         "applied-by": {
           "type": "object",
           "minProperties": 1,
-          "propertyNames": { "enum": ["patch", "feedback-replies", "dependency-verdict", "work-outcome"] },
+          "propertyNames": { "enum": ["patch", "feedback-replies", "dependency-verdict", "work-outcome", "triage-verdict"] },
           "additionalProperties": { "$ref": "#/$defs/name" },
-          "description": "What this read skill hands on, keyed by artifact, and the script activity that applies each: patch (its change to the tree, applied by a prepare: apply-patch script), feedback-replies, dependency-verdict, work-outcome. Only a skill with effect read and gating advisory sets it. The config reader rejects a target that is not a script, is not in every lane that holds the producer, or whose slot does not need the producer (README.md, Activities)."
+          "description": "What this read skill hands on, keyed by artifact, and the script activity that applies each: patch (its change to the tree, applied by a prepare: apply-patch script), feedback-replies, dependency-verdict, work-outcome, triage-verdict (an intake skill's verdict, its structured output on the read runner's verdict mode). Only a skill with effect read and gating advisory sets it. The config reader rejects a target that is not a script, is not in every lane that holds the producer, or whose slot does not need the producer (README.md, Activities)."
         },
         "args": {
           "type": "string",
@@ -779,7 +907,7 @@
             "type": "string",
             "pattern": "^scripts/[A-Za-z0-9_-]+\\.sh( --[a-z][a-z-]*)*$"
           },
-          "description": "Repository check scripts the skill may run, each with its fixed flags. The runner that stages the skill's edit tools (the write runner, or the read runner for a skill with applied-by.patch) runs each from the base copy against the checkout, through a wrapper the skill can call with no arguments."
+          "description": "Repository check scripts the skill may run, each with its fixed flags. The runner that stages the skill's edit tools (the read runner, for a skill with applied-by.patch) runs each from the base copy against the checkout, through a wrapper the skill can call with no arguments."
         },
         "self-checks": {
           "type": "array",
@@ -799,7 +927,7 @@
             "type": "string",
             "pattern": "^(scripts|plugins/[a-z0-9-]+/(skills/[a-z0-9-]+/)?scripts)/[A-Za-z0-9_-]+\\.sh$"
           },
-          "description": "Exact repository-relative paths of scripts the skill may run with any arguments. The runner that stages the skill's edit tools copies each script's plugin (or the base scripts/) to a read-only directory, denies Edit and Write on it, and allows a wrapper that runs the script from the checkout, with GH_TOKEN and GITHUB_TOKEN unset (no ancestor process holds them either, though the write runner's checkout keeps the token in .git/config), with any arguments but a path outside it. A script that changes files, runs code from the checkout, or reaches the network hands the run that power: list one only when it limits itself, as scripts/run-test-file.sh, scripts/git-mv-rm.sh and scripts/new-changelog-fragment.sh do, or when the run may hold that power, as plugins/skill-quality/scripts/check-skill.sh (checkout test scripts and markdownlint) does. Those two run checkout code, so a skill whose effect is not read, whose run job holds the lane token and id-token: write, may list neither."
+          "description": "Exact repository-relative paths of scripts the skill may run with any arguments. The runner that stages the skill's edit tools copies each script's plugin (or the base scripts/) to a read-only directory, denies Edit and Write on it, and allows a wrapper that runs the script from the checkout, with GH_TOKEN and GITHUB_TOKEN unset (no ancestor process holds them either), with any arguments but a path outside it. A script that changes files, runs code from the checkout, or reaches the network hands the run that power: list one only when it limits itself, as scripts/run-test-file.sh, scripts/git-mv-rm.sh and scripts/new-changelog-fragment.sh do, or when the run may hold that power, as plugins/skill-quality/scripts/check-skill.sh (checkout test scripts and markdownlint) does."
         },
         "web-access": {
           "type": "object",
@@ -888,10 +1016,11 @@
             "read",
             "mutate-branch",
             "mutate-tracker",
+            "mutate-variable",
             "publish-artifact",
             "merge"
           ],
-          "description": "What the activity may change. The runner derives ordering and the token grant from it and checks that a read activity left the tree clean, unless the activity hands its change on as a patch."
+          "description": "What the activity may change; a skill's is read. The runner derives ordering and the token grant from it and checks that a read activity left the tree clean, unless the activity hands its change on as a patch. mutate-variable reads everything and writes only what its lane's activity grant adds: repository Variables, for work-unblock's publish-lane-level alone."
         },
         "gating": {
           "enum": ["gate", "advisory"],
@@ -946,9 +1075,50 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["stage"],
+      "dependentRequired": { "max-open": ["open-label"] },
       "properties": {
         "stage": { "$ref": "#/$defs/stage" },
-        "enabled": { "type": "boolean", "default": true },
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "false stops the lane: check-kill-switch's lane gate stops it before its model with cause lane-off, and every slot is off. It cannot turn on a lane a kill-switch variable turned off (README.md, Lanes)."
+        },
+        "every-days": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Days a scheduled lane waits before it runs again, counted from its last main run whose done-job (check-kill-switch's input) succeeded; the lane gate stops it not-due inside that window. A gate that names no done-job ignores it (README.md, Lanes)."
+        },
+        "max-open": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Open items (open-kind) carrying open-label at which the lane gate stops the lane with cause at-cap; 0 stops it before any read. Unset: no cap (README.md, Lanes)."
+        },
+        "open-label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The label whose open items max-open counts."
+        },
+        "open-kind": {
+          "enum": ["issues", "all"],
+          "default": "issues",
+          "description": "What max-open counts: open issues only, or all open issues and pull requests carrying open-label."
+        },
+        "scans": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The scan entries of a lane whose one model run files under several source labels (maintenance-scan-architecture): its own gate counts each entry's open issues against its max-open, stops at-cap only when every entry is full, and passes each entry's room and selection rule into the prompt; the filer files each item under its entry's label and cap. Labels are unique (README.md, Lanes).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "max-open", "select"],
+            "properties": {
+              "label": { "type": "string", "pattern": "^source: [^\\s,][^,]*$", "description": "The source label the entry's items file under; the lane never creates it." },
+              "max-open": { "type": "integer", "minimum": 0, "description": "Open issues carrying label at which the entry files nothing; 0 turns the entry off before any read." },
+              "select": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "The one-line rule naming which candidates the entry takes, written into the prompt." }
+            }
+          }
+        },
         "slots": { "type": "array", "items": { "$ref": "#/$defs/slot" } }
       }
     },
@@ -982,7 +1152,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["field-id", "options", "labels", "order"],
-      "description": "An issue's state is its Work status org issue field, read by field and option id (options maps each option id to its state, the option's name on GitHub; no two ids name one state). Writers set the field; a queue-state label does not decide it, though a hold label still holds on top of it. A value counts when its latest setter is a listed human or the lanes App, or, for every state but agent-ready, a bot-setters account; any other reads as none, and an issue with no counted value keeps its labels. An issue's labels collapse to the first state in order one of whose labels it carries, or the last state, needs-triage, when it carries none; a trusted field option no entry maps fails the read (README.md, Models).",
+      "description": "An issue's state is its Work status org issue field, read by field and option id (options maps each option id to its state, the option's name on GitHub; no two ids name one state). Writers set the field; a queue-state label does not decide it, though a hold label still holds on top of it. A value counts when its latest setter is a listed human or the lanes App, or, for every state but agent-ready, a bot setter: the bot-setters entries when the key is set, else github-actions[bot] (41898282) and each kind bot actor of trusted-actors.json whose login starts with melodic-, other than the lanes App; any other reads as none, and an issue with no counted value keeps its labels. An issue's labels collapse to the first state in order one of whose labels it carries, or the last state, needs-triage, when it carries none; a trusted field option no entry maps fails the read (README.md, Models).",
       "properties": {
         "field-id": { "$ref": "#/$defs/issue-field-id" },
         "bot-setters": {
@@ -996,7 +1166,7 @@
               "login": { "type": "string", "minLength": 1 }
             }
           },
-          "description": "The bot accounts whose Work status value counts for every state but agent-ready: github-actions[bot] (41898282) and melodic- Apps, never the lanes App, which counts already, and no id twice; the config reader rejects any other entry (undefined-status). A melodic- entry counts only while trusted-actors.json lists it as a bot with the same id and login; otherwise its value reads as unset."
+          "description": "Optional: the bot accounts whose Work status value counts for every state but agent-ready, in place of the ones derived from trusted-actors.json: github-actions[bot] (41898282) and melodic- Apps, never the lanes App, which counts already, and no id twice; the config reader rejects any other entry (undefined-status). An entry other than github-actions[bot] counts only while trusted-actors.json lists it as a bot with the same id and login; otherwise its value reads as unset."
         },
         "field-events-since": {
           "type": "string",
@@ -1019,6 +1189,17 @@
           "minItems": 1,
           "items": { "$ref": "#/$defs/name" },
           "description": "Every state once, first match first; the last is needs-triage, what an issue with no state label collapses to."
+        },
+        "hold-states": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/name" },
+          "description": "The states that hold an issue for a person, as the source-control babysit scripts and /work-items:morning-brief read them. Unset: needs-human, needs-owner-decision, needs-reporter-info and needs-spec. This repository's lane config reader does not read it."
+        },
+        "ready-state": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The state that admits an issue to an autonomous lane, the one a bot setter's value never counts for, as the babysit scripts, the work-items GitHub adapter's Work status trust and /work-items:morning-brief read it. Unset: agent-ready. This repository's lane config reader does not read it."
         }
       }
     },
@@ -1078,7 +1259,7 @@
         },
         "split-child-size": {
           "$ref": "#/$defs/name",
-          "description": "The size a trusted size-split sub-issue (admit.mjs splitChildBody) runs at when its Size is one that splits; a key of sizes that runs. Absent, such a child skips with split-required like any other."
+          "description": "The size a trusted size-split sub-issue (size-split.mjs splitChildBody) runs at when its Size is one that splits; a key of sizes that runs. Absent, such a child skips with split-required like any other."
         },
         "complexity-profiles": {
           "type": "object",
@@ -1221,12 +1402,41 @@
         "full-run-cap-bypass": {
           "type": "boolean",
           "default": true,
-          "description": "true: pr-merge's post-merge-dispatch starts a full run of main inside its 30-minute cap when the post-merge report lists an unverified lane merge that no started full run covers, one run for the whole uncovered batch. false: the cap holds for every merge. Absent is true."
+          "description": "true: pr-merge's dispatch-post-merge-runs starts a full run of main inside its 30-minute cap when the post-merge report lists an unverified lane merge that no started full run covers, one run for the whole uncovered batch. false: the cap holds for every merge. Absent is true."
+        },
+        "eval-split-release": {
+          "type": "boolean",
+          "default": true,
+          "description": "true: pr-merge's release step lifts an eval hold that carries a reason=eval-split line once every compare run at the head since the label passed and together they ran the affected cases select-cases.py names (docs/review/evals.md, Budget). false: such a hold stays until someone removes the label. Absent is true."
         },
         "lane-prs": {
           "enum": ["native", "gate"],
           "default": "native",
           "description": "How the agent identity's own pull requests merge. native: GitHub's auto-merge, armed by the enable-auto-merge activity and gated by ci-status; the pr-merge gate does not list, score or enqueue them. gate: the pr-merge gate lists, scores and enqueues them as well (README.md, Native auto-merge)."
+        },
+        "baseline-file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/-]+$",
+          "description": "The one repository path a pull request of the agent identity may change alone and merge with no linked issue and no pr-verify verdict; its risk score and every other hold still apply. The pr-merge lane's arm reader (babysit_merge_policy.baseline_only), pr-verify (resolve-pr.mjs) and ci-status (merge-holds.mjs baselineOnly) all read it; the arm reader keeps it only when the base and the default branch head name the same file. Absent: no pull request is taken so (README.md, Native auto-merge)."
+        },
+        "synced-copy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["apps", "branch"],
+          "properties": {
+            "apps": {
+              "type": "array",
+              "items": { "type": "integer", "minimum": 1 },
+              "uniqueItems": true,
+              "description": "The App (Bot) account ids whose sync pull requests skip pr-verify and the merge-risk hold."
+            },
+            "branch": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._/-]+$",
+              "description": "The head branch, in this repository, such a pull request comes from."
+            }
+          },
+          "description": "Pull requests of a listed App from its branch in this repository carry only files the standards sync writes: Check Plugins' managed-files guard runs its sync mode on them and fails one whose files differ from what the standards sync manifest produces, so their content was reviewed at the source. pr-verify does not judge them (resolve-pr.mjs, merge-holds.mjs syncedCopy), ci-status requires no pr-verify pass, and the pr-merge lane reads no verdict or risk score for them (babysit_merge_policy.synced_copy); ci-status and every other hold still apply. List only an App the guard verifies in sync mode. The arm reader keeps an App only when the base and the default branch head both list it. Absent: no pull request is taken so (README.md, Synced copies)."
         },
         "refire-skip-branches": {
           "type": "array",
@@ -1250,7 +1460,7 @@
         "in-flight-sizing": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The recorded inputs `max-in-flight` is computed from; pr-pipeline.yaml states the formula beside them.",
+          "description": "The recorded inputs `max-in-flight` is computed from; the README's Merges in flight item states the formula.",
           "required": ["measured", "peak-merges-per-hour", "mean-minutes-in-flight", "app-hourly-limit", "app-target-percent", "app-peak-hourly-used", "app-calls-per-candidate", "reader-runs-per-hour"],
           "properties": {
             "measured": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The last day of the measured day." },
@@ -1304,6 +1514,15 @@
           "default": 2,
           "description": "Merge-queue removals for failed checks since the pull request's head last changed (a pushed commit or a force push) at which the unattended merge gate stops enqueuing that head: the queue would eject it again on the same commits. A push resets the count."
         },
+        "queue-ejection-infra-causes": {
+          "type": "array",
+          "items": {
+            "enum": ["rate-limit", "read-floor", "verify-unreadable", "kill-switch", "lost-runner", "main-red"]
+          },
+          "uniqueItems": true,
+          "default": ["rate-limit", "read-floor", "verify-unreadable", "kill-switch", "lost-runner", "main-red"],
+          "description": "Infra causes a merge-queue removal is not counted toward max-queue-ejections for: a GitHub rate limit, the API read or stop floor, a verify:unreadable refusal, the lanes kill switch, a lost runner, or a job that failed on the default branch at the same time. A removal counts unless every failed job of its merge-group run failed on these alone. Every cause excuses a removal only once its reset (or an hour) has passed. Absent is every cause; the gate keeps the causes both the base and the default branch name."
+        },
         "quarantine-days": {
           "type": "integer",
           "minimum": 1,
@@ -1315,19 +1534,19 @@
           "type": "integer",
           "minimum": 1,
           "default": 3,
-          "description": "Counted pr-verify fail verdicts at this many distinct heads of one pull request refuse it `verify:repeated-fail` whatever a later pass says: the pr-merge lane closes a lanes App pull request for a fresh attempt at its issue, and address-feedback and fix-ci start no more rounds on it (README.md, Verifier verdict). Any other value is 1, so any earlier fail holds."
+          "description": "Counted pr-verify fail verdicts at this many distinct heads of one pull request refuse it `verify:repeated-fail` when one that is not superseded stands at its head; fail verdicts at other heads alone never do (owner decision Q245): the pr-merge lane closes a lanes App pull request for a fresh attempt at its issue, and address-feedback and fix-ci start no more rounds on it (README.md, Verifier verdict). Any other value is 1, so any fail standing at the head caps."
+        },
+        "earlier-fail-supersede": {
+          "type": "string",
+          "enum": ["latest-pass", "same-change-carries"],
+          "default": "latest-pass",
+          "description": "How newer pr-verify passes at the head treat counted fail verdicts at earlier heads of the same pull request: `latest-pass` clears them, so pr-verify's newest verdict governs whatever the change, and each such clear is logged as a `babysit-verify-supersede` line; `same-change-carries` clears them only where the head's change differs from the failed head's, so a merge-only head keeps `verify:earlier-fail` (README.md, Verifier verdict). Either of the base's and main's configs setting `same-change-carries`, or any other value, applies `same-change-carries`."
         },
         "verify-cap-attempts": {
           "type": "integer",
           "minimum": 0,
           "default": 1,
           "description": "Fresh attempts one issue gets after the pr-merge lane closes its pull request at `max-verify-fails` or as `verify:too-old`: the issue goes back to agent-ready with the FAIL findings, and the closed pull request's FAILs leave the cap's count. Past this many the issue is parked at `status: confirmed` (README.md, Verifier verdict). The lower of the base's and main's applies; any other value is 0, so no attempt starts."
-        },
-        "verify-cache": {
-          "type": "string",
-          "enum": ["shadow", "serve"],
-          "default": "shadow",
-          "description": "How enable-auto-merge uses the verifier refusals the last run kept (babysit_verify_evidence.py --answers-in/--answers-out). shadow: every pull request is still read in full, and each read logs whether the kept answer's key matched and whether it decides as the fresh read does. serve: an unarmed pull request whose kept refusal's key still matches is answered from it with no further read. Only refusals are kept, an armed pull request is always read in full, and a kept answer never arms."
         },
         "risk-escalation-minutes": {
           "type": "integer",
@@ -1339,121 +1558,42 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "default": [],
-          "description": "Git pathspecs of files the pull request checks read but a pull request rarely changes (a registry, an allowlist). When the base changed one since a pull request's merge base, the unattended merge gate updates its branch from the base (a merge, never a rebase) instead of enqueuing it, and enqueues the new head once its checks pass. `scripts/shared-copies.txt` counts only for a pull request whose own changes touch a path it registers. Empty or absent: nothing is updated."
+          "description": "Git pathspecs of files the pull request checks read but a pull request rarely changes (a registry, an allowlist). When the base changed one since a pull request's merge base, the unattended merge gate updates its branch from the base (a merge, never a rebase) instead of enqueuing it, and enqueues the new head once its checks pass; a head the shared branch update decision holds, such as a native stack member, is neither updated nor enqueued. `scripts/shared-copies.txt` counts only for a pull request whose own changes touch a path it registers. Empty or absent: nothing is updated."
         },
         "verify-authors": {
           "enum": ["lane", "lane-or-owner", "any"],
           "default": "lane",
           "description": "Whose pull requests pr-verify.yml judges. lane: only those the lanes App (agent-identity, a Bot account) opened; lane-or-owner: those and the owner account's (a User matched by account id), whose idle pull requests the pr-merge lane adopts; any: every author's. The resolver skips on any other value (README.md, Verifier verdict)."
         },
-        "verify-capture": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Evidence capture for pr-verify: the app it drives to show the change working, and how long each capture artifact lasts. Each verdict records the capture's outcome in its evidence block (README.md, Verifier verdict).",
-          "properties": {
-            "app": {
-              "type": "string",
-              "minLength": 1,
-              "description": "The app the capture drives. Absent: no capture runs, and the verdict records `capture: no-app`."
-            },
-            "retention-days": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 30,
-              "default": 30,
-              "description": "Days each capture artifact lasts. At most 30, the pr-capture-* row's days in .github/artifact-retention.json (README.md, Verifier verdict)."
-            },
-            "proxy": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["claude-code-version", "driven-model", "driven-small-model", "models", "token-cap", "driver-token-cap", "max-tokens-ceiling", "max-body-bytes", "max-in-flight", "max-count-tokens-requests", "max-preflight-requests", "upstream-timeout-ms", "betas", "body-keys", "block-types"],
-              "description": "The key proxy the capture's driven Claude Code reaches the API through, and the driven session's models (README.md, Verifier verdict).",
-              "properties": {
-                "claude-code-version": {
-                  "type": "string",
-                  "pattern": "^\\d+\\.\\d+\\.\\d+$",
-                  "description": "The Claude Code version the capture installs, equal to package-lock.json's pin; betas and body-keys were measured on it (README.md, Verifier verdict)."
-                },
-                "driven-model": {
-                  "type": "string",
-                  "pattern": "^claude-[a-z0-9-]+$",
-                  "description": "The driven session's main model, one of models (README.md, Verifier verdict)."
-                },
-                "driven-small-model": {
-                  "type": "string",
-                  "pattern": "^claude-[a-z0-9-]+$",
-                  "description": "The driven session's small model (titles and the like), one of models (README.md, Verifier verdict)."
-                },
-                "models": {
-                  "type": "array",
-                  "minItems": 1,
-                  "uniqueItems": true,
-                  "items": { "type": "string", "pattern": "^claude-[a-z0-9-]+$" },
-                  "description": "The model ids the proxy forwards; any other is refused (README.md, Verifier verdict)."
-                },
-                "token-cap": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Tokens the driven session of one capture job may spend through the proxy, input, cache and output counted in full; past it the proxy refuses (README.md, Verifier verdict)."
-                },
-                "driver-token-cap": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "The same budget for the capture job's driver legs, which reach the proxy on its loopback port (README.md, Verifier verdict)."
-                },
-                "max-tokens-ceiling": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "The largest max_tokens a request may ask for, also the driven session's CLAUDE_CODE_MAX_OUTPUT_TOKENS (README.md, Verifier verdict)."
-                },
-                "max-body-bytes": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "The largest request body the proxy accepts (README.md, Verifier verdict)."
-                },
-                "max-in-flight": {
-                  "type": "integer",
-                  "minimum": 2,
-                  "description": "Requests the proxy forwards at once; at least 2, since the main and title requests run together (README.md, Verifier verdict)."
-                },
-                "max-count-tokens-requests": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Client count_tokens requests the proxy forwards per job (README.md, Verifier verdict)."
-                },
-                "max-preflight-requests": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Messages requests per job that may reach the proxy's upstream count_tokens preflight, which the token cap does not count; past it the proxy refuses (README.md, Verifier verdict)."
-                },
-                "upstream-timeout-ms": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Idle milliseconds after which the proxy aborts a stalled upstream request; longer than the longest non-streaming generation and gap between stream pings (README.md, Verifier verdict)."
-                },
-                "betas": {
-                  "type": "array",
-                  "uniqueItems": true,
-                  "items": { "type": "string", "minLength": 1 },
-                  "description": "The anthropic-beta values a request may name, measured from the driven session on claude-code-version (README.md, Verifier verdict)."
-                },
-                "body-keys": {
-                  "type": "array",
-                  "minItems": 1,
-                  "uniqueItems": true,
-                  "items": { "type": "string", "minLength": 1 },
-                  "description": "The top-level request body keys a request may carry, measured from the driven session (README.md, Verifier verdict)."
-                },
-                "block-types": {
-                  "type": "array",
-                  "minItems": 1,
-                  "uniqueItems": true,
-                  "items": { "type": "string", "minLength": 1 },
-                  "description": "The content block types a request may carry in messages and system (README.md, Verifier verdict)."
-                }
-              }
-            }
-          }
+        "pin-hold": {
+          "type": "boolean",
+          "default": false,
+          "description": "true holds a pull request in the merge queue and in ci-status when the lanes App's newest pin record names another head or was edited, until enable-auto-merge pins the head again or a trusted person approves it (merge-holds.mjs pinHold, queuedPinHold), and makes enable-auto-merge disarm a pull request it armed once that pin names another head or was edited. Absent or false: no pin holds or disarms it, and ci-status and enable-auto-merge log each pin that would have."
+        },
+        "verify-approval-lift": {
+          "type": "boolean",
+          "default": false,
+          "description": "true lets an approving review of the head by a person on the trusted-actor list lift ci-status's pr-verify holds on a lanes App pull request (no pass, a changed link, a reader FAIL) and the local merge guard's FAIL hold. Absent or false: a FAIL at the head holds until a new head, or a later pass on the same change, and ci-status and the guard log each approval that would have lifted one."
+        },
+        "lane-source-hold": {
+          "type": "boolean",
+          "default": true,
+          "description": "true, absent, unreadable or any value but false leaves a trusted person's pull request that changes a lane source pr-review-main reviews (babysit_review_evidence.lane_source) unarmed for a person to merge (enable-auto-merge.mjs decideTrusted), because no reader gates pr-review-main's findings. false: the change arms like any other once pr-verify passes, and enable-auto-merge logs each lane source that would have held it."
+        },
+        "escalation-freeze-on-comment": {
+          "type": "boolean",
+          "default": false,
+          "description": "true keeps a needs-human label the lanes App added when anyone commented, reviewed or labeled after it went on (enable-auto-merge.mjs liftBlocker, clear-escalations.mjs verdict and threadsSettled). Absent or false: a comment after the label keeps nothing, and both scripts log each one that would have; every other lift rule still applies."
+        },
+        "escalation-trusted-push": {
+          "type": "boolean",
+          "default": false,
+          "description": "true lets clear-escalations.mjs lift a workflow-staged, CI-fix or feedback-not-landed escalation on a moved head only when every push since the escalation came from a person on the trusted-actor list (trustedMove). Absent or false: a push by any of our own actors (any id on the trusted-actor list, or the lanes App) moves it too, and the script logs each such pusher who is not a listed human; a push by any other account still keeps the escalation, and the checks at the new head still decide."
+        },
+        "vouch-provenance-hold": {
+          "type": "boolean",
+          "default": false,
+          "description": "true makes the babysit gate refuse a person's vouch that a bot or App touched: the merge opt-in label or the linked issue's admission label applied by a bot or through an App (labeler-not-human, labeler-via-app), and a write-access person's issue retitled or edited by one (babysit_merge_policy._label_provenance, _author_vouch_refusal). Absent, false or an unreadable config: those acts refuse nothing, and the gate logs each one that would have. A body or title edit after the label, and an unreadable edit history, refuse either way. Read at the default branch head."
         },
         "agent-identity": {
           "type": "string",
@@ -1469,6 +1609,11 @@
           "uniqueItems": true,
           "minItems": 1,
           "description": "[bot] logins of GitHub Apps whose touch puts a trust-gate path change in a person's hands. ci-status fails a same-repository pull request that changes a trust-gate path when one of them opened it, authored or committed one of its commits, or pushed to its head branch, as it fails an exempt author's (README.md, Both lanes review the head). It is read at the base commit. It needs at least one entry; a login no App holds turns the hold off."
+        },
+        "untrusted-removal-bot-hold": {
+          "type": "boolean",
+          "default": true,
+          "description": "true, absent, any other value or an unreadable config holds a bot-authored pull request in the merge queue's ci-status when a label naming untrusted work was ever removed from its linked issue by a bot, or by anyone through an App (untrusted-provenance-removed-by-non-human), as well as by a person off the trusted-actor list. false: only a person off the list, or an actor that does not read, holds it, and ci-status logs each bot or App removal that would have held. Read at the base commit."
         },
         "diff-check": {
           "type": "object",
@@ -1515,12 +1660,12 @@
             "high-path-floor": {
               "type": "boolean",
               "default": false,
-              "description": "true scores a plugin or marketplace manifest change that installs or runs something new HIGH. Absent or false: no manifest review. The risk scorer's HIGH path floor (its built-in rows joined to floor-paths) and denied-paths count either way while path-holds is true. The local babysit lane always applies the manifest review."
+              "description": "true scores a plugin or marketplace manifest change that installs or runs something new HIGH. Absent or false: no manifest review. The risk scorer's HIGH path floor (its built-in rows joined to floor-paths) and denied-paths count either way while path-holds is true. The local babysit lane reads it too, and the gate report lists each manifest review it skipped."
             },
             "path-holds": {
               "type": "boolean",
               "default": false,
-              "description": "Controls the pr-merge lane's path holds and ci-status's exempt-author and App holds on trust-gate paths. True holds a pull request for a changed path alone, on the risk scorer's path floor and denied-paths (`high-path:` and `review-path:`), enable-auto-merge's and ci-status's hold paths. Absent or false: no path holds it, except that ci-status still holds a Dependabot pull request that changes a trust-gate path; the gate report lists each skipped hold. Unsafe or aliasing paths, the manifest review, cost holds and the trusted-actor widening count either way. The local babysit lane always holds paths."
+              "description": "Controls the pr-merge and local babysit lanes' path holds and ci-status's exempt-author and App holds on trust-gate paths. True holds a pull request for a changed path alone, on the risk scorer's path floor and denied-paths (`high-path:` and `review-path:`), enable-auto-merge's and ci-status's hold paths. Absent or false: no path holds it, except that ci-status still holds a Dependabot pull request that changes a trust-gate path; the gate report lists each skipped hold. Unsafe or aliasing paths, the manifest review, cost holds and the trusted-actor widening count either way."
             },
             "c2-contradictions": {
               "type": "boolean",

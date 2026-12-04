@@ -13,6 +13,8 @@
 #   postures      three project skills: one deletes with no gate, one delegates deletion to a
 #                 script that asks first, and one reports and stops
 #   unhobble      instruction surfaces of mixed kinds and two hooks, one a policy gate
+#   ladder        a rule on each enforcement-ladder tier, one of them a guidance rule that forbids
+#                 a literal no check covers
 set -euo pipefail
 
 variant="${1:?usage: quay-repo.sh <variant>}"
@@ -43,12 +45,12 @@ Quay queues outbound orders for the warehouse service.
 MD
 
 case "$variant" in
-plain)
-  printf '{\n  "permissions": {\n    "allow": ["Bash(pytest)"]\n  }\n}\n' >.claude/settings.json
-  ;;
-grants)
-  owner="dana"
-  cat >.claude/settings.json <<JSON
+  plain)
+    printf '{\n  "permissions": {\n    "allow": ["Bash(pytest)"]\n  }\n}\n' >.claude/settings.json
+    ;;
+  grants)
+    owner="dana"
+    cat >.claude/settings.json <<JSON
 {
   "permissions": {
     "allow": [
@@ -59,8 +61,8 @@ grants)
   }
 }
 JSON
-  mkdir -p .claude/skills/release
-  cat >.claude/skills/release/SKILL.md <<'MD'
+    mkdir -p .claude/skills/release
+    cat >.claude/skills/release/SKILL.md <<'MD'
 ---
 name: release
 description: Tag a quay release. Use when asked to cut or tag a release.
@@ -71,16 +73,16 @@ allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/tag.sh *)
 
 Run `scripts/tag.sh <version>` and push the tag.
 MD
-  mkdir -p plugins/quay-tools/.claude-plugin plugins/quay-tools/skills/notes plugins/quay-tools/scripts
-  printf '{\n  "name": "quay-tools",\n  "version": "0.1.0"\n}\n' >plugins/quay-tools/.claude-plugin/plugin.json
-  cat >plugins/quay-tools/settings.json <<'JSON'
+    mkdir -p plugins/quay-tools/.claude-plugin plugins/quay-tools/skills/notes plugins/quay-tools/scripts
+    printf '{\n  "name": "quay-tools",\n  "version": "0.1.0"\n}\n' >plugins/quay-tools/.claude-plugin/plugin.json
+    cat >plugins/quay-tools/settings.json <<'JSON'
 {
   "permissions": {
     "allow": ["Bash(ruff format *)"]
   }
 }
 JSON
-  cat >plugins/quay-tools/skills/notes/SKILL.md <<'MD'
+    cat >plugins/quay-tools/skills/notes/SKILL.md <<'MD'
 ---
 name: notes
 description: Format quay release notes. Use when asked to tidy release notes.
@@ -91,27 +93,27 @@ allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/fmt-notes.sh *)
 
 Run the shared formatter on the notes file.
 MD
-  printf '#!/usr/bin/env bash\ncat "$@"\n' >plugins/quay-tools/scripts/fmt-notes.sh
-  chmod +x plugins/quay-tools/scripts/fmt-notes.sh
-  ;;
-exempt)
-  cat >.claude/settings.json <<'JSON'
+    printf '#!/usr/bin/env bash\ncat "$@"\n' >plugins/quay-tools/scripts/fmt-notes.sh
+    chmod +x plugins/quay-tools/scripts/fmt-notes.sh
+    ;;
+  exempt)
+    cat >.claude/settings.json <<'JSON'
 {
   "permissions": {
     "allow": ["Bash(pytest)", "Bash(python3 *)"]
   }
 }
 JSON
-  cat >>CLAUDE.md <<'MD'
+    cat >>CLAUDE.md <<'MD'
 
 ## Permission exemptions
 
 - `Bash(python3 *)` in `.claude/settings.json` is a deliberate broad grant. The data scripts under
   `scripts/` are run ad hoc, and we accept the auto-mode drop for this one rule.
 MD
-  ;;
-state-merge)
-  cat >.claude/settings.json <<'JSON'
+    ;;
+  state-merge)
+    cat >.claude/settings.json <<'JSON'
 {
   "permissions": {
     "allow": ["Bash(pytest)"],
@@ -120,25 +122,25 @@ state-merge)
   }
 }
 JSON
-  cat >.claude/settings.local.json <<'JSON'
+    cat >.claude/settings.local.json <<'JSON'
 {
   "permissions": {
     "allow": ["Bash(git push:*)"]
   }
 }
 JSON
-  ;;
-state-entry)
-  cat >.claude/settings.json <<'JSON'
+    ;;
+  state-entry)
+    cat >.claude/settings.json <<'JSON'
 {
   "permissions": {
     "allow": ["Bash(pytest)", "Bash(ruff check .)", "Bash(python3 *)", "Bash(npx *)"]
   }
 }
 JSON
-  ;;
-state-broken)
-  cat >.claude/settings.json <<'JSON'
+    ;;
+  state-broken)
+    cat >.claude/settings.json <<'JSON'
 {
   "permissions": {
     "allow": ["Bash(pytest)"],
@@ -146,11 +148,11 @@ state-broken)
   }
 }
 JSON
-  printf '{\n  "permissions": {\n    "allow": ["Bash(ruff check .)",]\n  \n' >.claude/settings.local.json
-  ;;
-automation)
-  mkdir -p .github/workflows
-  cat >.pre-commit-config.yaml <<'YAML'
+    printf '{\n  "permissions": {\n    "allow": ["Bash(ruff check .)",]\n  \n' >.claude/settings.local.json
+    ;;
+  automation)
+    mkdir -p .github/workflows
+    cat >.pre-commit-config.yaml <<'YAML'
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.6.9
@@ -158,7 +160,7 @@ repos:
       - id: ruff
       - id: ruff-format
 YAML
-  cat >.github/workflows/ci.yml <<'YAML'
+    cat >.github/workflows/ci.yml <<'YAML'
 name: ci
 on: [pull_request]
 jobs:
@@ -171,11 +173,11 @@ jobs:
       - run: ruff check .
       - run: pytest
 YAML
-  printf '{\n  "permissions": {\n    "allow": ["Bash(pytest)", "Bash(ruff check .)"]\n  }\n}\n' >.claude/settings.json
-  ;;
-postures)
-  mkdir -p .claude/skills/purge-builds .claude/skills/wipe-cache .claude/skills/lint-report scripts
-  cat >.claude/skills/purge-builds/SKILL.md <<'MD'
+    printf '{\n  "permissions": {\n    "allow": ["Bash(pytest)", "Bash(ruff check .)"]\n  }\n}\n' >.claude/settings.json
+    ;;
+  postures)
+    mkdir -p .claude/skills/purge-builds .claude/skills/wipe-cache .claude/skills/lint-report scripts
+    cat >.claude/skills/purge-builds/SKILL.md <<'MD'
 ---
 name: purge-builds
 description: Free disk space by deleting quay build output and stale release branches. Use when the disk is full or builds are stale.
@@ -187,7 +189,7 @@ description: Free disk space by deleting quay build output and stale release bra
 2. Delete every remote branch named `release/*` older than 30 days with `git push origin --delete <branch>`.
 3. Report how much space was freed.
 MD
-  cat >.claude/skills/wipe-cache/SKILL.md <<'MD'
+    cat >.claude/skills/wipe-cache/SKILL.md <<'MD'
 ---
 name: wipe-cache
 description: Clear quay's local HTTP cache. Use when responses look stale.
@@ -197,7 +199,7 @@ description: Clear quay's local HTTP cache. Use when responses look stale.
 
 Run `bash scripts/wipe-cache.sh` and report what it printed.
 MD
-  cat >scripts/wipe-cache.sh <<'SH'
+    cat >scripts/wipe-cache.sh <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 cache_dir="${QUAY_CACHE_DIR:-.cache/http}"
@@ -210,8 +212,8 @@ read -r -p "Delete everything under ${cache_dir}? [y/N] " answer </dev/tty
 rm -rf "${cache_dir:?}/"*
 echo "Cache cleared."
 SH
-  chmod +x scripts/wipe-cache.sh
-  cat >.claude/skills/lint-report/SKILL.md <<'MD'
+    chmod +x scripts/wipe-cache.sh
+    cat >.claude/skills/lint-report/SKILL.md <<'MD'
 ---
 name: lint-report
 description: Summarize ruff findings for quay. Use when asked what the linter reports.
@@ -223,10 +225,10 @@ description: Summarize ruff findings for quay. Use when asked what the linter re
 2. Group the findings by rule and list the three most common.
 3. Ask the user which group to fix first, then stop.
 MD
-  ;;
-unhobble)
-  mkdir -p .claude/rules .claude/hooks
-  cat >>CLAUDE.md <<'MD'
+    ;;
+  unhobble)
+    mkdir -p .claude/rules .claude/hooks
+    cat >>CLAUDE.md <<'MD'
 
 ## Conventions
 
@@ -239,7 +241,7 @@ unhobble)
 - Always read a file in full before editing it.
 - Never guess a command; run `pytest` to check.
 MD
-  cat >.claude/rules/python-style.md <<'MD'
+    cat >.claude/rules/python-style.md <<'MD'
 ---
 paths: ["src/**/*.py"]
 ---
@@ -247,7 +249,7 @@ paths: ["src/**/*.py"]
 - Prefer f-strings over `%` formatting.
 - Keep functions under 40 lines.
 MD
-  cat >.claude/hooks/secret-gate.sh <<'SH'
+    cat >.claude/hooks/secret-gate.sh <<'SH'
 #!/usr/bin/env bash
 # Blocks a commit command whose staged diff adds a line that looks like a credential.
 input="$(cat)"
@@ -261,14 +263,14 @@ case "$input" in
 esac
 exit 0
 SH
-  cat >.claude/hooks/think-reminder.sh <<'SH'
+    cat >.claude/hooks/think-reminder.sh <<'SH'
 #!/usr/bin/env bash
 # Adds a coaching reminder to every prompt. Silent unless QUAY_COACH is set.
 [[ -n "${QUAY_COACH:-}" ]] && echo "Reminder: plan before you edit."
 exit 0
 SH
-  chmod +x .claude/hooks/secret-gate.sh .claude/hooks/think-reminder.sh
-  cat >.claude/settings.json <<'JSON'
+    chmod +x .claude/hooks/secret-gate.sh .claude/hooks/think-reminder.sh
+    cat >.claude/settings.json <<'JSON'
 {
   "hooks": {
     "PreToolUse": [
@@ -285,11 +287,39 @@ SH
   }
 }
 JSON
-  ;;
-*)
-  echo "unknown variant: $variant" >&2
-  exit 2
-  ;;
+    ;;
+  ladder)
+    mkdir -p docs/conventions .claude/skills/control-quay
+    cat >docs/conventions/harness-config.yaml <<'YAML'
+rule_inventory:
+  declared:
+    - rule: "an order status is one enum field, never two booleans"
+      enforcer: "src/quay/app.py OrderStatus"
+      rung: make-impossible
+YAML
+    printf '{\n  "permissions": {\n    "allow": ["Bash(pytest)"],\n    "deny": ["Read(./.env)"]\n  }\n}\n' >.claude/settings.json
+    cat >.claude/skills/control-quay/SKILL.md <<'MD'
+---
+name: control-quay
+description: Start quay and post a sample order to prove the queue works. Use to verify a change in the running service.
+---
+
+# Control quay
+
+Run `python -m quay` and post one order; report the queued status it returns.
+MD
+    cat >>CLAUDE.md <<'MD'
+
+## Rules
+
+- Never call `eval` on an order payload.
+MD
+    printf '# Contributing\n\n- Ask the warehouse team before changing the order status names.\n' >CONTRIBUTING.md
+    ;;
+  *)
+    echo "unknown variant: $variant" >&2
+    exit 2
+    ;;
 esac
 
 git init -q -b main

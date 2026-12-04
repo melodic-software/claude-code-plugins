@@ -34,8 +34,9 @@ repository names, absolute machine paths, or an undocumented consumer layout. `m
 `standards/engineering/shareable-artifact-design.md` owns the artifact-agnostic form of this
 doctrine: consumer-agnostic behavior, externalized consumer-varying configuration, consumer tiers,
 explicit adoption. This document specializes it for Claude Code plugins and adds only what is
-plugin-specific. [Hardcoded consumer specifics](#hardcoded-consumer-specifics) routes the
-machine-path and layout half to the audits that check it.
+plugin-specific. A consumer's languages, frameworks and tools vary per consumer too, so shipped
+skills carry no ecosystem-specific examples. [Hardcoded consumer specifics](#hardcoded-consumer-specifics)
+states that rule and routes the machine-path and layout half to the audits that check it.
 
 **Org-agnosticism** names the publisher half of that boundary, and it governs *tokens in shipped
 content*, not only runtime behavior: the publishing organization's name, its marketplace id, its own
@@ -59,17 +60,15 @@ A git config **vendor section that is not a publisher name** is the git-native p
 convention any `git config --get` consumer must be able to read. We name such a section so it
 collides with neither Git's own variables nor other popular tools', and document it. Pointer: for
 third-party tool variables, see
-[git-config(1) Variables](https://git-scm.com/docs/git-config#_variables). As of: 2026-09-08.
-Recheck trigger: that paragraph being rewritten. Git already owns `worktree.*`
-(`worktree.guessRemote`, `worktree.useRelativePaths`; Pointer:
-[git-worktree(1) Configuration](https://git-scm.com/docs/git-worktree#_configuration). As of:
-2026-09-08. Recheck trigger: git-config(1) adding a new `worktree.*` key), so a placement key
-cannot live there. Popular tools typically name the section after the *tool* (`ghq.root`,
+[git-config(1) Variables](https://git-scm.com/docs/git-config#_variables). Git already owns
+`worktree.*` (`worktree.guessRemote`, `worktree.useRelativePaths`; Pointer:
+[git-worktree(1) Configuration](https://git-scm.com/docs/git-worktree#_configuration)), so a
+placement key cannot live there. Popular tools typically name the section after the *tool* (`ghq.root`,
 `git-town.*`, `lfs.*`, `wt.basedir`, `delta.*`, `hub.protocol`); a publisher-named key (`melodic.*`)
 is still an org-agnosticism defect, and a plugin-named key (`source-control.*`) still couples
 consumers to this marketplace's plugin identity. The worktree-placement key is therefore a
 capability section that collides with neither Git nor those tools: `worktreeroot.path`
-([ADR 0031](adr/0031-name-the-worktree-root-git-config-key-as-a-capability-section.md)). This ruling is git
+([worktree-root convention](../plugins/source-control/reference/worktree-root-convention.md)). This ruling is git
 config vendor sections only; it does not bind publisher-prefixed environment variables
 (`MELODIC_*`), marketplace ids, or organization names in skill content.
 
@@ -87,8 +86,16 @@ site either reads it or is a documented narrowing/extension of it:
   that file's D4 zero-vendored-knowledge sweeps, not one of them. The validator fails if that
   test file is missing while the plugin exists, or if its regex drifts from the `github` class.
   An unknown class name in the token file is a hard error.
+- **repository path**: an extension outside the token file. An `<org>/<repo>` token or
+  `<org>.github.io/<repo>` URL in a tracked text file under `plugins/`, agent and schema content
+  included, fails unless its line is a `Pointer:`, `Basis:` or `As of` citation, it links into this
+  repository's own pages, it is the `marketplace add <org>/<own repo>` install command, or a counted
+  entry with a reason in `scripts/org-repo-tokens-allow.tsv` covers it
+  (`scripts/check-org-repo-tokens.sh`). Not scanned: each plugin's `CHANGELOG.md` and
+  `.claude-plugin/plugin.json`, `*.test.*` and `test_*.py` files, and anything under an `evals/`,
+  `tests/`, `test/` or `fixtures/` directory.
 
-Agent content, schema files, and a fleet-wide bare organization name are **not gated**. That is a
+Outside the repository-path class, agent content, schema files, and a fleet-wide bare organization name are **not gated**. That is a
 deliberate narrowing of enforcement to the classes above, so a green build does not mean these
 were checked.
 The independent `portability-lint` job stages a related publisher-token class in
@@ -107,25 +114,21 @@ Keep plugins horizontally decoupled:
   the fallback runs, the skill says once which plugin it would use and what that plugin would add,
   so the user can install or enable it. The first versioned dependency brings a release-tag step with it.
   - **Pointer**: when a plugin here gains its first versioned dependency, read
-    [release a plugin that others depend on](https://code.claude.com/docs/en/plugins/dependencies#release-a-plugin-that-others-depend-on)
+    [release a plugin that others depend on](https://code.claude.com/docs/en/plugins/dependencies#tag-plugin-releases-for-version-resolution)
     for who tags which repository, and
     [create a release tag](https://code.claude.com/docs/en/plugins/dependencies#create-a-release-tag)
     for the tag name and the command that makes it, live.
-  - **As of**: 2026-11-01
-  - **Recheck trigger**: either section changes who must create the tag, the tag format, or the
-    command that creates it.
-- Every plugin remains useful alone. If an optional collaborator is absent, use a documented fallback
+- Every plugin remains useful alone. If an optional collaborator is not enabled, use a documented fallback
   or report the missing optional capability clearly.
 - Every cross-plugin reference is therefore either declared (the `dependencies` array above, which
-  Claude Code installs automatically) or guarded behind an "if installed" check with the documented
+  Claude Code installs automatically) or guarded behind an "if enabled" check with the documented
   fallback. A bare unguarded cross-plugin reference is a defect.
 
 This follows Claude Code's own distinction between standalone configuration and plugins: this
 marketplace ships plugins because it distributes versioned capability to other people and projects.
 Pointer: for when to use a plugin rather than standalone configuration, see
-<https://code.claude.com/docs/en/plugins/overview#decide-whether-you-need-a-plugin>. As of:
-2026-08-10. Recheck trigger: that section moves or drops the distinction. Namespaced skill
-invocations are part of that isolation, not an implementation detail.
+<https://code.claude.com/docs/en/plugins/overview#decide-whether-you-need-a-plugin>. Namespaced
+skill invocations are part of that isolation, not an implementation detail.
 
 ### Hardcoded consumer specifics
 
@@ -133,19 +136,46 @@ The rule is the first paragraph of [Design boundary](#design-boundary): no runti
 machine's paths, one organization's repository names, or an undocumented consumer layout. A value
 that varies per environment, operator, or consumer belongs in the consumer's own config layers
 (`melodic-software/standards` `standards/engineering/shareable-artifact-design.md`,
-"Externalize what a consumer may decide"). This subsection is the doctrine owner; component-scoped
+"Externalize what a consumer may decide"). One consumer's setting never removes an option other
+consumers can turn on: the plugin keeps the option and its default, and the consumer's own settings
+hold their choice. This subsection is the doctrine owner; component-scoped
 audits cite it instead of restating the rule:
 
 - `plugin-quality:audit` recurring-concerns (per-component detection cues).
 - `coupling:reduce` remediation catalog (code and document altitude).
 - `harness-config:audit-permission-grants` (concrete home paths in permission grants only).
 
+**No ecosystem-specific examples.** A shipped skill body or reference file carries no example tied
+to one language, framework or tool: no code sample written for one stack, and no link to one tool's
+documentation. Such examples change with the stack they show, every change becomes our
+maintenance, and a sample reads as a choice the skill made for the consumer. A skill states its
+rule in ecosystem-agnostic terms and resolves the specifics at run time: from the consumer
+repository's and organization's own rules, conventions and agent instructions, which override or
+enrich the skill, and with `/discovery:research` for the current idiomatic form when the repository
+does not settle it. The order is the [ecosystem-resolution contract](contracts/ecosystem-resolution/README.md)
+and the skill standard's
+`/playbooks:skill-authoring`'s "Stack-specific tools" criterion;
+this rule restates neither. Detail that must persist between runs goes into the consumer's
+configuration first; only where configuration cannot express the difference does the skill
+generate a repository-specific skill in the consumer repository, as `/app-control:map` generates a
+control skill (the skill standard's "Config before a generated skill"). Three things stay:
+
+- a tool name the skill's own behavior depends on detecting, such as a manifest, lockfile or
+  config file it looks for;
+- the executed adapters, security and safety floors, declared-ecosystem surfaces, kept-adapter
+  operations and measured facts [ADR 0101](adr/0101-resolve-ecosystem-specifics-from-the-consumer-repository.md) keeps;
+- links to the platform a skill runs on or the provider behind its adapter, which
+  [skill bodies state current rules](../.claude/rules/skill-bodies-state-current-rules.md) requires.
+
+This narrows ADR 0101's source-citation exception: a link to one ecosystem's tool documentation is
+not a sanctioned citation in a skill body or reference file.
+
 ## Naming
 
 A skill name is an imperative verb phrase; the plugin namespace supplies the object
 (`/machine-health:audit`, `/source-control:commit`). Names compose into instruction sentences, such as
-"/discovery:explore the module, then /planning:interview me", and one grammar keeps every name in
-the marketplace predictable. This is a deliberate, documented deviation from the official authoring
+"/discovery:explore the module, then /planning:interview the cache", and one grammar keeps every
+name in the marketplace predictable. This is a deliberate, documented deviation from the official authoring
 guidance's gerund preference. We read that guidance as allowing action-oriented names and as
 asking above all for one consistent pattern within a skill collection, which is what this section
 supplies. Neither the guidance nor the Agent Skills specification requires one form, and Claude
@@ -158,6 +188,24 @@ name on 2026-09-10).
 - **As of**: 2026-09-10
 - **Recheck trigger**: the guidance's list of names to avoid changes, the specification's example
   names change, or `claude plugin validate` starts rejecting a form.
+
+Name a plugin and its units by this precedence, where an earlier rule wins on conflict:
+
+1. **Semantic accuracy, zero confusion.** The capability is unambiguous from the name; qualify an
+   overloaded generic term (a bare `audit` is ambiguous beside other plugins' audit skills).
+2. **Official docs and ecosystem precedent.** kebab-case, no spaces; the namespace is the plugin's
+   own `name` (not the marketplace name); mirror established Claude Code patterns.
+3. **Explicit naming.** A domain-noun plugin name; no noise suffix (`-plugin` / `-tool` /
+   `-helper`); no unit-type suffix (`-hook` / `-skill`) unless the suffix distinguishes the unit
+   from a sibling that would otherwise share its name; names track their semantic scope.
+
+The namespace (plugin `name`) is a noun, never a bare verb: a gerund for an activity domain
+(`planning`, `debugging`, `testing`), a plain noun for a subject domain (`source-control`,
+`architecture`, `work-items`). The noun must be true of every skill under it. A branded name
+signals a tool-scoped plugin and a plain domain noun a tool-agnostic one; no marketplace separates
+plugins by tool scope, so tool scope is never a structural split. Generic skill leaves (`help`,
+`list`, `update`) are safe under namespacing: the overloaded-term caution governs plugin identity,
+not a namespaced leaf.
 
 Verb meanings are fixed:
 
@@ -180,6 +228,20 @@ describes the person's workflow around the skill rather than what the skill does
 names no second step keeps the name: `in` before a place (`continue-in-background`), or `or`
 between alternatives the skill itself weighs (`reuse-or-replace`).
 
+`/name:name` doubling is a naming defect, not an idiom: one of the two names is failing at its job,
+the namespace not naming the domain or the skill not naming its action. Fix it by, in preference
+order: rename the skill to its real action verb; rename the plugin to its domain noun; decompose,
+when the single skill hides distinct discovery intents (the split rule in the migration playbook's
+[Organization](migration-playbook.md#organization-one-plugin-per-cohesive-concern) section). Two
+echoes are honest naming, not doubling, and are accepted: **root-echo**, where the domain's core
+action shares the domain's root word (`implementation:implement`, `code-tidying:tidy`,
+`work-items:work`), and **wrapper-echo**, the single-skill vendor-CLI wrapper exception below
+(`firecrawl:firecrawl`, `playwright:playwright`). A vendor-CLI plugin that decomposes into several
+skills names them after the vendor's own CLI verbs, which the consumer already knows:
+a playwright decomposition would name a `test` skill after `npx playwright test`, and a firecrawl decomposition would use
+`scrape` / `crawl` / `map` per `firecrawl-cli`. While it remains a single-skill router,
+wrapper-echo applies instead.
+
 Nouns are reserved for knowledge routers (`principles`, `methodology`) and lifecycle-object routers
 (`worktree`, `pull-request`). Five further documented exceptions: a single-skill vendor-CLI wrapper
 repeats its tool name (`firecrawl:firecrawl`); a knowledge router named by
@@ -187,11 +249,11 @@ its method's own literature term keeps that term when renaming would destroy rec
 vocabulary (`songwriting:object-writing`, `meter-prosody`, `song-form`, Pattison's terms); a
 playbook router named by its source keeps the source's own identifier, because provenance is the
 content's identity (`playbooks:boris`, `playbooks:fable-5`: one scheme, person or model alike);
-and an object-pronoun qualifier is kept when the skill's defining boundary IS that the object under
+and an object-pronoun qualifier is kept when the skill's defining boundary is that the object under
 test is the user themself (`education:quiz-me`: the `-me` distinguishes quizzing the human on
 completed work from teach's in-workspace content quizzing, where a bare `quiz` would under-specify
 the object the grammar normally delegates to the namespace); and an upstream utterance-interjection
-is kept when the skill is a port whose typed phrase IS the mechanism, the user's own words at the
+is kept when the skill is a port whose typed phrase is the mechanism, the user's own words at the
 moment of use, and the upstream name carries cross-repo muscle-memory parity
 (`discipline:wait-what`, the lost reader's literal interjection; an imperative paraphrase destroys
 the zero-translation recall the command depends on precisely when its user is, by definition, lost,
@@ -199,28 +261,41 @@ and orphans users arriving from the upstream repo). The recorded `bro` decline s
 for a second entry carrying nothing but `wait-what`'s argument, for a capability this marketplace
 already shipped three times over, which is the blanket sanction the closing rule forbids.
 Every exception is an entry on this list, decided per name. A name class is never
-blanket-sanctioned. A heavier execution tier of a skill is not a `-deep` sibling name either: it is
-a `deep` argument or a runtime choice of the base skill, per the skill-family rule in the
-[migration playbook](migration-playbook.md).
+blanket-sanctioned.
 
-A plugin skill declares no frontmatter `name`. We rely on the directory supplying the name, and
-the directory here is already the name the skill is documented and invoked by, so declaring it
-restates the path in the character set the Agent Skills specification allows. The one effect we
-would declare it for is the bare `/<name>` alias beside the namespaced command. Declare it only to
-take that alias deliberately, and only with the value the directory already carries.
+Sibling skills sharing a base concept put the base first (`design`, `design-handoff`, `implement`,
+`implement-dispatch`), so prefix typeahead, which groups by leaf name, and sorted listings group the
+family. A standalone skill keeps natural English order (`batch-simplify`, `quality-gate`). A
+structural variant earns a new sibling name; a depth or intensity variant takes an argument, never
+a sibling. **A heavier execution tier is a depth variant whenever the base skill can select it at
+runtime from its main-context entry,** even when the tier needs tools a dispatched context lacks
+(the `Workflow` tool): the base skill's main-context half chooses the tier before it dispatches,
+and a dispatched run of the base skill never selects it. So the tier is a `deep` argument or an
+automatic choice inside the base skill, never a `-deep` sibling, as in `/discovery:explore`,
+`/discovery:research`, `/discipline:do-your-research` and `/discipline:recheck-against-upstream`.
+Only a tier no entry point of the base skill can reach earns a sibling, and none does today.
 
-- **Pointer**: for the `name` field, see
-  <https://code.claude.com/docs/en/skills#frontmatter-reference>; for the bare alias, see
-  <https://code.claude.com/docs/en/skills#how-a-skill-gets-its-command-name>.
-- **As of**: 2026-08-10
-- **Recheck trigger**: `name` stops being optional, or a declared `name` stops adding a bare alias. A `name` that *differs* from its directory is out of bounds here even though the harness
-honors it: it would relocate the last command segment away from the directory that
-`scripts/check-skill-leaf-names.sh` derives every leaf from, desynchronizing the cross-plugin
-collision registry from the commands that actually resolve. That is why `skill-quality`'s check 1
-fails a divergent `name` and only warns on a redundant one.
-Never degrade a name to dodge a built-in command: plugin skills are namespaced and cannot collide
-with other levels. When a name matches a built-in, the bare token still belongs to the built-in; the
-namespaced form is the plugin skill's only command.
+A plugin skill declares no frontmatter `name`: its directory is already the name the skill is
+documented and invoked by. Declare `name` only to take the bare `/<name>` alias deliberately, and
+only with the value the directory already carries.
+
+- **Pointer**: when deciding whether to declare `name`, fetch
+  <https://code.claude.com/docs/en/skills#frontmatter-reference> and
+  <https://code.claude.com/docs/en/skills#how-a-skill-gets-its-command-name> live.
+
+A `name` that *differs* from its directory is out of bounds here, because
+`scripts/check-skill-leaf-names.sh` derives every leaf from the directory, and a divergent `name`
+would desynchronize the cross-plugin collision registry from the commands that actually resolve.
+That is why `skill-quality`'s check 1 fails a divergent `name` and only warns on a redundant one.
+Never degrade a name to dodge a built-in command or a skill at another level: we rely on the plugin
+namespace to keep a plugin skill's command distinct. The catalog's historical dodge names
+(`quality-gate`, `fanout`, `batch-simplify`) stand or evolve on their own merits, not out of
+collision fear. The one residual caution is model-side: avoid a skill leaf name *identical* to a
+bundled skill's (auto-invocation ambiguity when the model matches descriptions); similarity alone
+is fine.
+
+- **Pointer**: when a skill name matches a built-in or another level's skill, fetch
+  <https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name> live.
 
 Resolution settled, **display** follows from it. We rely on a plugin skill keeping its plugin
 prefix in autocomplete whether or not it declares `name`. A version-dependent display quirk for a
@@ -311,7 +386,7 @@ results, not omissions; the trigger, never the date, is what obliges re-deriving
 | [GitHub Enterprise Server](https://code.claude.com/docs/en/github-enterprise-server#plugin-marketplaces-on-ghes) | Decline | Does not fail gate 1 by subject: it is a real plugin-distribution surface, and the only page in this run that names one. It fails on need. Nothing in this repo documents a GHES-hosted mirror or fork of this marketplace, and no README anywhere ships a full-git-URL install path, the form GHES requires. Census of the 65 plugin READMEs: 54 carry the literal `/plugin marketplace add melodic-software/claude-code-plugins`; 9 carry no install block; `dometrain` points at another github.com marketplace; and `github`, being marketplace-agnostic, uses the placeholder `<marketplace-owner>/<marketplace-repo>`. All of those are the same `owner/repo` shorthand, which we treat as resolving to github.com, correct for this marketplace, and the one place the finding could bite: a consumer redistributing the `github` plugin from a GHES-hosted marketplace would follow that README and silently resolve to github.com instead of their own host. Otherwise the GHES-specific obligations land on a consumer running their own instance, not on this marketplace: full git URL, `extraKnownMarketplaces` pre-registration, `hostPattern` allowlisting. | This repo documents a GHES-hosted mirror or fork, or any README gains an install path that is not `owner/repo` shorthand, a full git URL being the form that means a non-github.com host is in play. Also fires if `plugins/github/README.md` starts naming a concrete GHES-hosted marketplace. | 2026-08-10 |
 | [Ultrareview](https://code.claude.com/docs/en/ultrareview#run-ultrareview-non-interactively), [pricing](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs) | Decline | Fails gate 1 for automated dispatch. Re-derived 2026-10-01 after the prior trigger fired (a non-interactive entry point now exists): each run is metered, and we read the page as treating the person who starts a run as the one consenting to its billing, so no skill may launch one on its own, and a person stays free to run it. Nor is `review:fanout` a custom rebuild of it that Native-first would retire: fanout normalizes many in-session finding producers into one ranked report, where this is one consented cloud run. | The page lets a run that Claude starts count as consent to its billing, or runs stop being metered. | 2026-10-01 |
 | [Chrome](https://code.claude.com/docs/en/chrome) | Decline | Fails gate 1: a consumer-installed browser integration the platform ships itself, so a plugin has nothing to declare here and must not rebuild automation the platform already ships. Recorded rather than dismissed because the page only *looked* cited: the repo's sole reference is a `docs/en/browser` URL that now returns 404, inside `plugins/playbooks/skills/boris/vendor/upstream-skill.md`, a verbatim upstream baseline kept for drift detection, which is why it is deliberately not hand-edited here. | A plugin proposes shipping browser automation, or `/playbooks:update` refreshes the boris baseline and the stale slug persists. | 2026-08-10 |
-| [Mods](https://code.claude.com/docs/en/plugins/mods/overview) | Adopt | A mod is a plugin whose hooks run as functions inside Claude Code. Adopted with no policy narrowing of what a mod may do in [ADR 0052](adr/0052-adopt-claude-code-mods.md), which supersedes the 2026-09-19 Defer of [ADR 0035](adr/0035-defer-claude-code-mods-with-five-go-criteria.md). Re-derived 2026-10-02 at Claude Code 2.1.288: the official docs now cover mods, with no early-access warning on any of the ten pages, and mods are on by default, so two of the three gate-2 reasons are gone. Two of ADR 0035's go criteria still fail as written and no longer gate: [#92533](https://github.com/anthropics/claude-code/issues/92533) is open, though its Bash half did not reproduce at 2.1.288 on Linux, and the instability line remains in `mods/README.md` and the 2.1.288 types header, rechecked on every pin bump. | Any pull request bumping the `@anthropic-ai/claude-code` pin, which runs the quick check in [go-no-go.md](upstream/claude-code-mods/go-no-go.md); a docs page under `plugins/mods/` adds an early-access or "without notice" warning; #92533 changes state. | 2026-10-03 |
+| [Mods](https://code.claude.com/docs/en/plugins/mods/overview) | Adopt | A mod is a plugin whose hooks run as functions inside Claude Code. Adopted with no policy narrowing of what a mod may do in [ADR 0052](adr/0052-adopt-claude-code-mods.md), which supersedes the 2026-09-19 Defer of [ADR 0035](adr/0035-defer-claude-code-mods-with-five-go-criteria.md). Re-derived 2026-10-02 at Claude Code 2.1.288: the official docs now cover mods, with no early-access warning on any of the ten pages, and mods are on by default, so two of the three gate-2 reasons are gone. One of ADR 0035's go criteria still fails as written and no longer gates: the instability line remains in `mods/README.md` and the 2.1.288 types header, rechecked on every pin bump. [#92533](https://github.com/anthropics/claude-code/issues/92533) was closed as completed on 2026-11-15 ("Fixed in Claude Code 2.1.288"), and the Windows reproduction (E2) no longer reproduces at 2.1.334, so criterion 3 holds ([go-no-go.md](upstream/claude-code-mods/go-no-go.md#criterion-3-run-2026-12-01-holds)). | Any pull request bumping the `@anthropic-ai/claude-code` pin, which runs the quick check in [go-no-go.md](upstream/claude-code-mods/go-no-go.md); a docs page under `plugins/mods/` adds an early-access or "without notice" warning; #92533 is reopened. | 2026-12-01 |
 | [Checkpointing: bash changes](https://code.claude.com/docs/en/checkpointing#bash-command-changes-not-tracked), [subagent edits](https://code.claude.com/docs/en/checkpointing#subagent-edits-not-restored) | Decline | Nothing to adopt, and the reason is the outcome: `/rewind` cannot be a mutating skill's undo story, because checkpoints do not cover bash-command changes or the edits of most subagents. The restored carve-out is narrow, covering only a `context: fork` skill running in the foreground, so a skill that mutates through a shell script or a background worker states a git-based rollback and never leans on `/rewind`. | The limitations section drops either the bash-command or the subagent exclusion. | 2026-08-10 |
 
 ## Component stances
@@ -325,20 +400,21 @@ results, not omissions; the trigger, never the date, is what obliges re-deriving
 
 | Component (pointer) | Stance | Rationale and constraints | As of |
 |---|---|---|---|
-| [Skills](https://code.claude.com/docs/en/skills) | Primary surface | The default unit of capability. Newer frontmatter is adopted case-by-case through the adoption gate: `paths`, `context: fork` (+ `agent`), `arguments`, skill-scoped `hooks` with `once`, and `model`, which we use only as a per-turn override, including for a forked subagent. Pointer for `model`: the [frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference). Recheck trigger: that row changes what `model` accepts, or auto mode stops keeping the session model. | 2026-09-29 |
+| [Skills](https://code.claude.com/docs/en/skills) | Primary surface | The default unit of capability. Newer frontmatter is adopted case-by-case through the adoption gate: `paths`, `context: fork` (+ `agent`), `arguments`, skill-scoped `hooks` with `once`, and `model`, which we use only as a per-turn override, including for a forked subagent. Pointer for `model`: the [frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference). | 2026-09-29 |
 | [`commands/`](https://code.claude.com/docs/en/plugins/components#commands) | Prohibited | Superseded by skills upstream; every new capability goes in `skills/`. Existing flat commands migrate to skill directories. | 2026-07-17 |
 | [Agents](https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents) | Adopt on need | Plugin agents do not support `hooks`, `mcpServers`, or `permissionMode` (security restriction). Design within that limit rather than working around it. | 2026-07-17 |
-| [Workflows](https://code.claude.com/docs/en/workflows#distribute-a-workflow-in-a-plugin) | Adopt on need | Native and not experimental: a script in `workflows/`, or wherever the `workflows` manifest field points (that field replaces the default scan), runs as a plugin-namespaced `/plugin:name` command. Availability, not maturity, is the constraint: plan gating and the user and organization off switches are upstream's, listed at [Turn workflows off](https://code.claude.com/docs/en/workflows#turn-workflows-off) (recheck when a switch or plan gate changes); so, as with `bin/`, never make a workflow the only path to a capability. Not "Wait": the [deferred workflow engines](adr/0020-defer-three-medley-surfaces-with-explicit-recheck-triggers.md) are a named candidate carrying a live trigger, so the gap is identified rather than hypothetical. One ships: review's `fanout-sweep`, which `/review:fanout run-everything` launches and which keeps a main-thread fallback. Scripts follow the [workflow authoring convention](#workflow-authoring-convention). | 2026-10-02 |
+| [Workflows](https://code.claude.com/docs/en/workflows#distribute-a-workflow-in-a-plugin) | Adopt on need | Native and not experimental: a script in `workflows/`, or wherever the `workflows` manifest field points (that field replaces the default scan), runs as a plugin-namespaced `/plugin:name` command. Availability, not maturity, is the constraint: plan gating and the user and organization off switches are upstream's, listed at [Turn workflows off](https://code.claude.com/docs/en/workflows#turn-workflows-off); so, as with `bin/`, never make a workflow the only path to a capability. Not "Wait": medley's workflow engines are a named candidate, migrated through `workflows/` once they survive a usage review, so the gap is identified rather than hypothetical. One ships: review's `fanout-sweep`, which `/review:fanout run-everything` launches and which keeps a main-thread fallback. Scripts follow the [workflow authoring convention](#workflow-authoring-convention). | 2026-10-02 |
 | [Hooks](https://code.claude.com/docs/en/hooks) | Adopt on need | A plugin hook config carries no `${user_config.*}` token: an unset defaulted token drops the whole hook entry, so `scripts/check-hook-userconfig-argv.sh` rejects it. Read the `CLAUDE_PLUGIN_OPTION_<KEY>` mirror instead ([hook-config-delivery](contracts/hook-config-delivery/)). On Windows, exec form launches an executable file (a `.exe`, for example) directly with the `args` array and no shell, so a shebang script or a `.cmd`/`.bat` shim is not a `command`, and neither is a bare `bash`, `sh`, `python`, or `python3` (a failed launch is non-blocking, so a guard then enforces nothing, unless its row sets `"onFailure": "block"`; see [hook budget](contracts/hook-budget/README.md#which-rows-set-onfailure-block)). Shell form with `"shell": "bash"` stays legal; every plugin hook row uses exec form, `"command": "node"` with the script path in `args`, except harness-ops' node-notice SessionStart row (shell form with no `shell` field, so it runs under bash, or under PowerShell on Windows without Git Bash; [prerequisites convention](contracts/prerequisites/README.md#hook-notices)) and the harness-ops hook-failure-audit Stop row (shell form with `"shell": "bash"`), because they must work when `node` is missing, and each `SessionStart` row that needs `node`, which runs `lib/node-or-skip.sh` in the node-notice row's shape so it exits 0 when `node` is missing ([prerequisites convention](contracts/prerequisites/README.md#hook-notices)). `node` must be on `PATH`, and we do not assume a Claude Code install brings it (pointers: [Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form), [Install with npm](https://code.claude.com/docs/en/setup#install-with-npm)). We treat a hook that cannot start as a guard that enforced nothing, with the transcript notice as the only signal (pointer: [Other exit codes](https://code.claude.com/docs/en/hooks#other-exit-codes)). `scripts/check-hook-exec-form.sh` rejects a bare name other than `node`. `scripts/check-exec-form-windows-probe.sh` rejects a script path used as `command`; its non-Windows skip does not authorize converting `.sh` rows. The record is [Windows exec-form probe](#windows-exec-form-probe). Mods, the in-process hook form, are adopted in [ADR 0052](adr/0052-adopt-claude-code-mods.md): a guard may move into a mod when the mod matches every behavior of the hook it replaces, and a settings hook stays where it must run with mods off. See the mods row under [Recorded gate runs](#recorded-gate-runs). Text a hook or mod sends Claude or the user follows [hook-observability](contracts/hook-observability/README.md#text-a-hook-adds-for-the-model-frequency-and-phrasing). | 2026-10-03 |
 | [MCP servers](https://code.claude.com/docs/en/mcp) | Adopt on need | Clears the plugin-acceptance security review for egress and trust delegation. Also the only component type that can cost a consumer their prompt cache: every other kind only appends to the request, while enabling or disabling a plugin that provides an MCP server forces a full re-read whenever the server's tools load into the prefix instead of being deferred by tool search (pointer: [actions that invalidate the cache](https://code.claude.com/docs/en/prompt-caching#actions-that-invalidate-the-cache)). | 2026-08-10 |
 | [LSP servers](https://code.claude.com/docs/en/plugins/components#lsp-servers) | Adopt on need | Consumer must have the language-server binary; declare the prerequisite per the failure-behavior rules. | 2026-07-17 |
 | [Output styles](https://code.claude.com/docs/en/plugins/components#themes-and-output-styles) | Adopt on need | No additional constraints. | 2026-07-17 |
-| [`bin/`](https://code.claude.com/docs/en/plugins/components#executables) | Decline | claude.ai organization plugin sync rejects a plugin with a top-level `bin/` (#5850), and `scripts/check-plugin-manifest-presence.sh` fails any plugin that adds one. Put executables under `scripts/` and invoke them via `${CLAUDE_PLUGIN_ROOT}/scripts/`. Bare-name invocation was never dependable either: `PATH` delivery is per-session and can silently fail ([anthropics/claude-code#68066](https://github.com/anthropics/claude-code/issues/68066)), and a `bash "…/x"` invocation does not match a `Bash(x:*)` allow rule. | 2026-07-17 |
-| [Plugin `settings.json`](https://code.claude.com/docs/en/plugins/components#default-settings) | `agent` prohibited by default | Supports only `agent` and `subagentStatusLine`. `agent` takes over the main thread, a consumer-hostile default for a marketplace plugin; any exception requires documented justification in the plugin README. | 2026-07-17 |
+| [`bin/`](https://code.claude.com/docs/en/plugins/components#executables) | Decline | claude.ai organization plugin sync rejects a plugin with a top-level `bin/` (#5850), and `scripts/check-plugin-manifest-presence.sh` fails any plugin that adds one. Put executables under `scripts/` and invoke them via `${CLAUDE_PLUGIN_ROOT}/scripts/`. Bare-name invocation was never dependable either: `PATH` delivery is per-session and can silently fail ([anthropics/claude-code#68066](https://github.com/anthropics/claude-code/issues/68066)), and a `bash "…/x"` invocation does not match a `Bash(x:*)` allow rule. One exception: `external-agents` ships its public command in `bin/`, the gate exempts it by name, and organization sync skips that plugin ([ADR 0118](adr/0118-ship-the-external-agents-command-in-bin-and-exempt-it-from-the-no-bin-gate.md)). | 2026-11-21 |
+| Plugin `settings.json` ([changelog 2.1.323](https://code.claude.com/docs/en/changelog#2-1-323)) | `agent` prohibited by default | `agent` takes over the main thread, a consumer-hostile default for a marketplace plugin; any exception requires documented justification in the plugin README. | 2026-11-17 |
 | [Monitors](https://code.claude.com/docs/en/plugins/components#monitors) | Wait | Experimental (`experimental.monitors`); interactive-CLI-only, unsandboxed at hook trust level, no `${user_config.*}` and no `CLAUDE_PLUGIN_OPTION_*` in monitor processes; keep running after mid-session disable. Re-verify before each audit. | 2026-07-17 |
 | [Themes](https://code.claude.com/docs/en/plugins/components#themes-and-output-styles) | Wait | Experimental (`experimental.themes`); schema may change between releases. Re-verify before each audit. | 2026-07-17 |
 | [Channels](https://code.claude.com/docs/en/plugins/components#channels) | Wait | No longer carries an official experimental label, but fails the adoption gate today: no fleet gap it fills. Re-verify before each audit. | 2026-07-17 |
-| [Dependencies](https://code.claude.com/docs/en/plugins/dependencies) | Adopt on need (hard requires only) | Hard requires only. Two plugins declare them, neither with a version constraint: `core` (a bundle) and `playgrounds` (a cross-marketplace dependency). | 2026-11-03 |
+| [Dependencies](https://code.claude.com/docs/en/plugins/dependencies) | Adopt on need (hard requires only) | Hard requires only. One plugin declares them, with no version constraint: `playgrounds` (a cross-marketplace dependency). | 2026-11-03 |
+| Optional dependencies, manifest `optionalDependencies` ([changelog 2.1.331](https://code.claude.com/docs/en/changelog#2-1-331)) | Adopt on need | A listed plugin installs with its lister but can be disabled or uninstalled on its own, so it is optional collaboration: every reference to it keeps the "if enabled" guard and its fallback ([Design boundary](#design-boundary)). Listing a collaborator only saves the user an install step. No plugin lists one. | 2026-11-23 |
 
 ### Windows exec-form probe
 
@@ -370,6 +446,20 @@ as defaults. This governs every plugin and every convention, not one class. Two 
    table assuming them. A convention a consumer could reasonably do differently belongs in lane 2, as
    a discovered-and-externalized extensibility point, never as a lane-1 default.
 
+**Consumer-tool port exception.** A consumer-tool port is a step where a skill runs, recommends or
+builds on one of the consumer's languages, frameworks, tools, libraries or commands. It takes no
+lane-1 default, however safe one looks: when the consumer's choice does not resolve, the skill
+reports it unresolved and skips the step. The named exceptions (executed adapters, security and
+safety floors, declared-ecosystem surfaces, kept-adapter operations, measured facts, source
+citations) are in
+[ADR 0101](adr/0101-resolve-ecosystem-specifics-from-the-consumer-repository.md); source citations
+exclude one ecosystem's tool documentation, per
+[Hardcoded consumer specifics](#hardcoded-consumer-specifics).
+
+Lane 2's discovery for a consumer-tool port is the
+[ecosystem-resolution contract](contracts/ecosystem-resolution/README.md): read the record, then
+what the repository states, then what its files imply, then ask when a person is present.
+
 A bare lane-1 hardcode in a skill declared agnostic is a defect, mechanically caught rather than
 asserted only in prose: a fixed default branch, forge, ecosystem, or tracker where the consuming
 repo could reasonably differ. A detection-first or presence-gated use is compliant. A capability
@@ -378,12 +468,12 @@ inherent scope at the coupling site, the same declared-narrower-boundary allowan
 cross-platform contract makes for OS platform, rather than shipping the assumption bare under a
 neutral name.
 
-Two reviewer-visible comment tokens carry that declaration, and they differ in REACH rather than in
+Two reviewer-visible comment tokens carry that declaration, and they differ in reach rather than in
 strength. `portability-ok: <reason>` records one site: the coupling on that line (or the line below
 a comment block carrying it) is excused and nothing else in the file is. `portability-scope:
 <reason>` declares the whole file inherently locked, the case a forge-locked capability under a
 forge-neutral name actually needs. Reach is the entire distinction, so the choice is a claim about
-what is true: a per-site annotation on a file that is genuinely scope-locked buries the boundary,
+what is true: a per-site annotation on a file that is genuinely scope-locked leaves the file's real scope undeclared,
 and a whole-file declaration used to silence one awkward line exempts every future coupling added to
 that file, including ones nobody reviewed. Neither is a frontmatter field; both are ordinary
 comments a reviewer reads in the diff. `scripts/check-skill-portability.sh` enforces this, with the
@@ -408,13 +498,29 @@ Choose one authoritative owner for each value:
 | Installed dependencies, cache, or generated machine state | `${CLAUDE_PLUGIN_DATA}`; exception: the upstream docs cache several plugins share lives in a user-scope directory ([ADR 0057](adr/0057-share-a-user-scope-docs-cache-across-plugins.md)) |
 | Bundled plugin code and assets | `${CLAUDE_PLUGIN_ROOT}` |
 
-`userConfig` is not repository configuration. Claude Code reads its stored `pluginConfigs` values only
-from user settings, `--settings`, and managed settings
-([`--settings`](https://code.claude.com/docs/en/settings#change-a-setting-for-one-session),
-[`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs), as of
-2026-10-07; recheck when the settings guide stops letting `--settings` set user-scope keys, or the
-`pluginConfigs` scope changes). It ignores project and local settings for this key. Claude Code owns the configuration prompt and storage; plugin skills must not hand-edit
-`pluginConfigs` or invent a marketplace-qualified plugin ID.
+`userConfig` is not repository configuration: a value a team shares through the repository belongs
+in a tracked file (the table above), never in `userConfig`. The configuration prompt and storage are
+Claude Code's; plugin skills never hand-edit `pluginConfigs` or invent a marketplace-qualified
+plugin ID.
+
+- **Pointer**: when deciding which settings scopes a stored option is read from, fetch
+  [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) and
+  [`--settings`](https://code.claude.com/docs/en/settings#change-a-setting-for-one-session) live.
+
+Every secret option is `sensitive: true` (the `sensitive` bullet below covers platforms without a
+supported keychain). Before a component field references `${user_config.KEY}`, confirm that the
+field substitutes it and that the option is not sensitive where the field excludes sensitive
+values. A hook that needs the value reads the hook-only `CLAUDE_PLUGIN_OPTION_<KEY>` mirror instead
+(below); no other field has an environment fallback. Our plugin hooks use no `${user_config.*}` token in any form (the Hooks row under
+[Component stances](#component-stances)).
+
+- **Pointer**: when choosing where an option's value is stored or which field may reference it,
+  fetch
+  [Where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored),
+  [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value),
+  and
+  [Fields that run through a shell](https://code.claude.com/docs/en/plugins/manifest-reference#fields-that-run-through-a-shell)
+  live.
 
 Use `userConfig` to its full native extent. Every personal or administrator scalar that flows
 through a custom channel, whether an environment-variable toggle, a gitignored personal file, or a
@@ -439,9 +545,10 @@ documented hand-edit, migrates to `userConfig` with the schema used honestly:
   silently no-ops for a plugin using static `userConfig`-substituted headers, and `/plugin`'s own
   detail view carries no reconfigure entry once a required value is already set. Targetless prose
   ("use `/plugin configure`") names the surface, not an install identity, and stays unqualified.
-  `/plugin configure` is undocumented on the official docs site as of this writing; do not assume it
-  will stay that way without re-verifying, but do not omit the guidance merely because upstream
-  hasn't written it down.
+  Keep this guidance whether or not the official docs site documents `/plugin configure`; to check
+  what upstream covers, fetch
+  [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+  live.
 
 Hook processes read the native `CLAUDE_PLUGIN_OPTION_<KEY>` mirror, a hook-only export: a Bash
 call made by a skill and monitor processes do not receive it. A non-hook consumer (a script,
@@ -457,7 +564,7 @@ consumer-project file on demonstrated need, never a custom env channel.
 A mod follows the same ownership. Its `register` receives the plugin's `userConfig` values as
 `options`, read from `pluginConfigs` in user settings or in managed settings for an organization.
 A project turns the plugin, and with it the mod, on or off through `enabledPlugins`.
-Structured machine tuning lives in a documented machine file, as context-guard's `zones.json` does.
+Structured machine tuning lives in a documented machine file, as context-usage's `zones.json` does.
 A mod is extended through those surfaces, never a private signal between scripts, and ships no
 compatibility shim for builds below its declared version floor (pointers:
 [reference: files](https://code.claude.com/docs/en/plugins/mods/reference#files),
@@ -476,7 +583,7 @@ Apply the same anchoring rule to bundled assets: one skill citing another skill'
 writes the full `${CLAUDE_PLUGIN_ROOT}/skills/<other-skill>/<path>` form, optionally paired with a
 relative markdown link target for browsing on GitHub, for example
 ``[`${CLAUDE_PLUGIN_ROOT}/skills/audit/context/suppression.md`](../audit/context/suppression.md)``.
-A bare `context/…`-style path is reserved for a skill's OWN supporting files; it resolves against
+A bare `context/…`-style path is reserved for a skill's own supporting files; it resolves against
 the citing skill's directory, so a cross-skill citation written that way points at a file that is
 not there.
 
@@ -489,9 +596,12 @@ plugin's skill by its `/plugin:skill` invocation instead, or promote the shared 
 convention doc both plugins can cite. A third-party skill's URL, such as a route row's external
 `pointer`, is a citation for a reader and stays allowed. The same limit applies to
 anything outside `plugins/`: `docs/**` and `.claude/rules/**` cite skills by slash invocation, never
-by path. An upstream record under `docs/upstream/` is exempt: it may cite our plugin files by path
-and line as provenance evidence for its mapping rows, because no agent loads it at runtime and it
-records the tree as of its audit (`scripts/check-line-citations.py` leaves it unchecked on purpose).
+by path. An upstream record under `docs/upstream/` is exempt: it may cite our plugin files as
+provenance evidence for its mapping rows, because no agent loads it at runtime, by a permalink
+pinned to a commit (`blob/<sha>/<path>#L<n>`, with `?plain=1` before the `#L` for a Markdown file),
+never a bare path and line. The pin records the tree as of its audit, and a
+re-audit moves it. The line-citation ratchet in `scripts/check-line-citations.py` covers these
+records, so a bare line number added to one fails.
 
 Heading anchors are never a citation target, in either direction. A heading is body structure, and
 renaming one is exactly the refactor a skill must stay free to make.
@@ -509,8 +619,9 @@ a consumer sets a value through; this rule settles where the plugin's own values
 - Docs cite the owner and do not restate the number. A copy generated from the owner is not a second
   owner.
 - Measurement records keep their numbers: a recorded result is data about one run, not a restatement.
-- A skill body never restates a volatile external specific. It states our decision and carries the
-  pointer, as-of date, and recheck trigger of the
+- A skill body never restates a volatile external specific. It states our decision and carries a
+  section-anchored pointer; an as-of date and recheck trigger go only on a copied or measured
+  upstream number or string, per the
   [upstream-drift convention](contracts/upstream-drift/README.md#required-parts).
 - A value read from two languages lives in a JSON file both read.
 
@@ -522,7 +633,7 @@ both `roto.js` and `measure.py`.
 A plugin requires a `setup` skill iff it has (a) a consumer-project configuration surface, (b) an
 external prerequisite such as a CLI, service, or credential, or (c) non-trivial `userConfig`. Apply the
 criteria through the modular, configurable, repo-, machine-, and user-agnostic lens; zero-config
-zero-prerequisite plugins are exempt, because setup is never blanket ceremony. For formatter and linter
+zero-prerequisite plugins are exempt, because a setup skill there would have nothing to verify and nothing to advise. For formatter and linter
 plugins the requirement is a thin check-centric setup; where one is not yet shipped, the fleet
 conformance audit tracks the gap.
 
@@ -555,17 +666,15 @@ config file or an external tool and whose manifest carries only a kill switch.
 declared option is trivial** by the test above *and* neither (a) nor (b) holds. Declaring
 `userConfig` at all is not the trigger, and neither is the option count. The blunter rule
 "declares `userConfig` ⇒ ships a setup skill" reads as a coverage gap wherever a plugin's whole
-manifest is one kill switch, and closing that "gap" ships the ceremony this section forbids. Applied
+manifest is one kill switch, and closing that "gap" adds a setup skill with nothing to verify, which this section forbids. Applied
 to a real case (#3111): `context-budget` and `repo-hygiene` each earn one on (b), for a `node`-launched
 hook and a `git`-dependent tier set whose absence the native prompt cannot see, while
 `visualization`, whose lone `medium` option is a self-contained scalar whose out-of-set values fall
-back to its default and which has no external prerequisite, correctly ships none. A setup skill was
-written for it and deliberately dropped rather than kept for symmetry.
+back to its default and which has no external prerequisite, correctly ships none.
 
 The uniform contract: the skill is named `setup`, sets `disable-model-invocation: true`, because
 setup has side effects a person should trigger by hand (Pointer:
-<https://code.claude.com/docs/en/best-practices#put-team-procedures-in-skills>. As of: 2026-10-30. Recheck trigger:
-that section stops tying the flag to manually triggered side effects), and offers `check` (read-only inspect and verify) and `apply` (idempotent configure) actions. This
+<https://code.claude.com/docs/en/best-practices#put-team-procedures-in-skills>), and offers `check` (read-only inspect and verify) and `apply` (idempotent configure) actions. This
 contract is exception class (ii) of the fleet's invocation-mode rubric
 ([`docs/contracts/invocation-mode/`](contracts/invocation-mode/README.md)), which owns the
 default and the other reasons a skill may set the flag. The
@@ -634,8 +743,8 @@ cannot express, never `/<plugin>:setup check`, which the flag hides from Claude.
 per-action invocation flag.
 Pointer: for `disable-model-invocation`, see
 <https://code.claude.com/docs/en/skills#frontmatter-reference> and
-<https://code.claude.com/docs/en/skills#control-who-invokes-a-skill>. As of: 2026-09-29. Recheck
-trigger: a Claude Code release adds a per-action invocation flag, or that field stops applying to
+<https://code.claude.com/docs/en/skills#control-who-invokes-a-skill>. Recheck trigger: a Claude
+Code release adds a per-action invocation flag, or that field stops applying to
 the whole skill.
 
 The verb set is deliberately closed at `check` and `apply`: no standalone `remove`, `reset`, or
@@ -694,16 +803,14 @@ is nothing it could conformingly write. Three kinds of surface qualify, in any c
   decision, and the agent runs the fix only on the operator's yes
   ([When a check fails](contracts/prerequisites/README.md#when-a-check-fails-offer-the-fix-run-it-on-a-yes)).
 
-Check-only is therefore a consequence of having nothing conforming to write, never a preference and
-never a shortcut. A plugin with even one writable owned artifact takes the narrow-write shape
+Check-only follows only from having nothing conforming to write. A plugin with even one writable owned artifact takes the narrow-write shape
 instead, with `apply` bounded to that artifact, while every unwritable surface is still handled the
 check-only way above. Which shape a plugin takes is settled by its surface, not by its author, and
 both are conforming when the surface is what selected them. Two plugins with the same unwritable
 settings can therefore differ legitimately: the one that also owns a documented machine-scope
 file must offer the narrow `apply`; the one that owns nothing writable must not invent one. A
 no-op `apply`, one that runs `check` and routes guidance but writes nothing, is that invented
-verb and is non-conforming: the guidance belongs in `check`'s output (ratified 2026-09 when the
-five remaining holdouts converged; the fleet now has zero no-op `apply` actions).
+verb and is non-conforming: the guidance belongs in `check`'s output.
 
 Bare `apply` converges to the configured state and never removes. Genuine teardown, converging to
 the *absence* of the plugin's own tracked project config, is the one thing `apply` will not do
@@ -725,8 +832,6 @@ and CI preparation, and a `SessionStart` hook comparing a bundled manifest again
 the flags that fire it, see <https://code.claude.com/docs/en/hooks#setup>; for the data-directory
 install idiom, see
 <https://code.claude.com/docs/en/plugins/components#install-dependencies-into-the-data-directory>.
-As of: 2026-08-10. Recheck trigger: either section moves, or the `Setup` event or the data-directory
-idiom is removed.
 
 These native idioms complement the `setup` skill; they do not compete with it, and native-first is
 honored either way. The skill is the interactive, discoverable consumer-configuration face
@@ -746,21 +851,24 @@ the fleet does not converge onto one spelling (#3574).
 Four sanctioned shapes, picked by what the write installs and where it lands. The name follows the
 write and stays locally informative; the shape does not follow the name.
 
-| Shape | When | Live subactions: command and scope |
-|---|---|---|
-| Consumer-repo dependency | the write adds one named tool to the consumer's own repo through the repo's package manager, so the manifest or lockfile records it | `install-ruff` (dev-dependency add through the repo's Python manager, for example `uv add --dev ruff`, into an environment the repo already has), `install-biome` (`@biomejs/biome` dev dependency: `pnpm add -D`, `yarn add -D`, `bun add -d` or `npm install --save-dev`), `install-lint` (`markdownlint-cli2` dev dependency, same managers) |
-| Machine-global CLI | the write installs the one CLI the plugin exists to drive, into the machine's global package prefix | `install-cli`: context7 `npm install -g ctx7@latest`, playwright `npm install -g @playwright/cli` |
-| Plugin-owned dependencies | the write provisions the plugin's own runtime: node dependencies under `${CLAUDE_PLUGIN_DATA}` plus a Playwright Chromium build, and touches nothing in the consumer's repo or the global npm prefix; where the browser and any OS packages land is stated per subaction | `install-deps` (knowledge: `setup-deps.mjs` for video-digest and course-digest, node dependencies plus Chromium, the browser in `${CLAUDE_PLUGIN_DATA}/ms-playwright` unless `PLAYWRIGHT_BROWSERS_PATH` is set), `install-build-deps` (ai-briefing: `npm ci` in a staged `runtime/build` under the data dir, then `npx playwright install --only-shell chromium`, which on Linux is `npx playwright install --with-deps --only-shell chromium`; the skill sets no `PLAYWRIGHT_BROWSERS_PATH`, so the browser goes to Playwright's default per-user cache, and `--with-deps` installs OS packages machine-wide), `install-model` (speech: `assets.py fetch` downloads the Kokoro model, tokenizer and English voices pinned in `kokoro-assets.json` into `${CLAUDE_PLUGIN_DATA}/models/`, each kept only when its sha256 matches) |
-| Hook file | the write copies the plugin's git-hook entry scripts into the clone's hooks directory (local) or a committed `.githooks/<plugin>/` (shared), through the check-placement convention's installer | `install-git-hooks` (typos-format, guardrails: `lib/git-hooks/install.mjs` copies each `git-hooks/entries.json` entry, its check lib and assets) |
+| Shape | When |
+|---|---|
+| Consumer-repo dependency | the write adds one named tool to the consumer's own repo through the repo's package manager, so the manifest or lockfile records it |
+| Machine-global CLI | the write installs the one CLI the plugin exists to drive, into the machine's global package prefix |
+| Plugin-owned dependencies | the write provisions the plugin's own runtime: node dependencies under `${CLAUDE_PLUGIN_DATA}` plus a Playwright Chromium build, and touches nothing in the consumer's repo or the global npm prefix; where the browser and any OS packages land is stated per subaction |
+| Hook file | the write copies the plugin's git-hook entry scripts into the clone's hooks directory (local) or a committed `.githooks/<plugin>/` (shared), through the check-placement convention's installer |
 
 A new install subaction fits one of those four by what it writes. It does not invent a fifth, and it
 does not rename a sibling to match. Names are not one grammar: `install-cli` and `install-lint` each
 install one named tool, while `install-deps` and `install-build-deps` name a class.
 
+A write that installs nothing, such as a config file or a settings rule, is not an install
+subaction and carries no `install-` prefix: guardrails `identity-domains` and `read-deny`.
+
 **Refusal template.** A setup whose hook only calls a tool on the consumer's files, and which has no
 install path recorded in the consumer's repo, declines to install. It uses this shape, not a
 plugin-specific rationale: print the consumer-run command; do not invent `apply install-<tool>` to
-paper over the gap; name every reason that applies; at least one always does.
+work around the gap; name every reason that applies; at least one always does.
 
 1. The hook resolves the tool on `PATH`, so the install it can use is machine-level (a global bin
    directory such as `$GOPATH/bin`, cargo, Homebrew, a pre-built binary); a dependency recorded
@@ -770,31 +878,20 @@ paper over the gap; name every reason that applies; at least one always does.
 The discriminator is the preamble, not the install command. A plugin that exists to drive a CLI
 (context7's `ctx7`, playwright's `@playwright/cli`) installs it machine-globally under the
 Machine-global CLI shape. A plugin whose hook only runs a tool over the consumer's files
-(go-format's `goimports`, typos-format's `typos`) refuses under the list above, though that tool is
+(go-format's `goimports`, spelling's `typos`) refuses under the list above, though that tool is
 also its subject. A machine-global or `@latest` install is not itself a reason to refuse.
 
-`go-format` (no `install-goimports`: the hook resolves `PATH` only, reason 1) and `typos-format` (no
+`go-format` (no `install-goimports`: the hook resolves `PATH` only, reason 1) and `spelling` (no
 `install-typos`: cargo, Homebrew, Conda, pacman or a pre-built binary, reasons 1 and 2) are the
 current refusals. They stay; they are not defects against a missing subaction.
 
 - **Decision:** install subactions fall into four shapes by what they install (consumer-repo
   dependency, machine-global CLI, plugin-owned dependencies, hook file); names are not converged;
   a refusal names the reasons that apply from the list and never excludes a sanctioned subaction.
-- **Pointer:** #3574. What each live subaction installs: `plugins/ruff-format/skills/setup/SKILL.md`
-  (`install-ruff`), `plugins/biome-format/skills/setup/SKILL.md` (`install-biome`),
-  `plugins/markdown-format/skills/setup/SKILL.md` (`install-lint`),
-  `plugins/context7/skills/setup/SKILL.md` and `plugins/playwright/skills/setup/SKILL.md`
-  (`install-cli`, the two `npm install -g` commands above),
-  `plugins/knowledge/skills/setup/SKILL.md` (`install-deps`),
-  `plugins/ai-briefing/skills/setup/SKILL.md` (`install-build-deps`: the Linux `--with-deps`
-  branch and the absence of `PLAYWRIGHT_BROWSERS_PATH`),
-  `plugins/speech/skills/setup/SKILL.md` (`install-model`),
-  `plugins/typos-format/skills/setup/SKILL.md` and `plugins/guardrails/skills/setup/SKILL.md`
-  (`install-git-hooks`, hook files). The
-  refusals: `plugins/go-format/skills/setup/SKILL.md` and
-  `plugins/typos-format/skills/setup/SKILL.md`. Tokens such as `install-hint` and
+- **Pointer:** #3574. What each live subaction installs, and where, is stated in the setup skill
+  that declares it: each `/<plugin>:setup` skill naming an `install-*` subaction. The
+  refusals: `/go-format:setup` and `/spelling:setup`. Tokens such as `install-hint` and
   `install-browser` are not setup subactions.
-- **As of:** 2026-10-02.
 - **Recheck trigger:** a setup skill adds an install subaction that fits none of the four shapes, a live
   subaction changes what or where it installs, or a maintainer converges the fleet onto one
   spelling.
@@ -841,20 +938,22 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Shared concern | Owner |
 |---|---|
 | Lifecycle artifact protocol | [`docs/plugin-artifact-protocol.md`](plugin-artifact-protocol.md) |
-| Shared hook utility library | `lib/hook-utils.sh`, generated by `scripts/sync-shared-copies.sh` |
+| Shared hook utility modules | `lib/hook-*.sh`, generated by `scripts/sync-shared-copies.sh` |
 | Cross-plugin shared-source clusters | `scripts/cross-plugin-source-registry.txt` |
 | Config cascade: consumer-config layering, precedence, personal override naming, and expression form | [`docs/contracts/config-cascade/`](contracts/config-cascade/README.md) |
 | Setup lifecycle: the shared `plugin-conventions` block in the root `AGENTS.md`, its evidence gate, and the `check`/`apply` verbs | [`docs/contracts/setup-lifecycle/`](contracts/setup-lifecycle/README.md) |
 | Worktree placement root (`worktreeroot.path` git config vendor section) | [`plugins/source-control/reference/worktree-root-convention.md`](../plugins/source-control/reference/worktree-root-convention.md) |
 | Plugin reconfiguration: native `/plugin configure` and headless `--config` routes, plus the verified-version record | [`docs/contracts/plugin-reconfiguration/`](contracts/plugin-reconfiguration/README.md) |
-| Commit-convention enforcement seam | [`docs/contracts/commit-convention/`](contracts/commit-convention/README.md) |
+| Commit-convention enforcement boundary | [`docs/contracts/commit-convention/`](contracts/commit-convention/README.md) |
 | PR-body required-sections convention | [`docs/contracts/pr-body-convention/`](contracts/pr-body-convention/README.md) |
 | Ecosystem command resolution | [`docs/contracts/ecosystem-commands/`](contracts/ecosystem-commands/README.md) |
+| Ecosystem resolution: how a skill finds the consumer's language, framework, tool and library choices, run kinds, the record table and carriers | [`docs/contracts/ecosystem-resolution/`](contracts/ecosystem-resolution/README.md); carrier plugins hold generated copies of its generic text |
 | Hook telemetry | [`docs/contracts/hook-telemetry/`](contracts/hook-telemetry/README.md) |
 | Hook observability (status/failure surfaces) | [`docs/contracts/hook-observability/`](contracts/hook-observability/README.md) |
 | Hook precision (false-positive discipline) | [`docs/contracts/hook-precision/`](contracts/hook-precision/README.md) |
 | Hook input rewriting (deny-or-ask, never a silent `updatedInput`) | [`docs/contracts/hook-input-rewriting/`](contracts/hook-input-rewriting/README.md) |
 | Hook config delivery (userConfig→hook channel matrix) | [`docs/contracts/hook-config-delivery/`](contracts/hook-config-delivery/README.md) |
+| Hook enablement: an on/off setting for every hook | [`docs/contracts/hook-enablement/`](contracts/hook-enablement/README.md) |
 | Permission-rule hygiene | [`docs/contracts/permission-rule-hygiene/`](contracts/permission-rule-hygiene/README.md) |
 | Plugin-data report keying, retention, and overwrite | [`docs/contracts/plugin-data-report-keying/`](contracts/plugin-data-report-keying/README.md) |
 | On-demand dependencies (pinned lockfile, `npm ci` into the plugin data directory, no vendored bundles) | [`docs/contracts/on-demand-dependencies/`](contracts/on-demand-dependencies/README.md) |
@@ -862,6 +961,7 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Repository standards index | [`docs/contracts/standards/`](contracts/standards/README.md) |
 | Enforcement ladder: the rung order, each reader's selection rule, and where boundary rules live | [`docs/contracts/enforcement-ladder/`](contracts/enforcement-ladder/README.md), with generated plugin copies |
 | PR scope budget for agent-authored improvement PRs | [`docs/contracts/pr-scope-budget/`](contracts/pr-scope-budget/README.md) |
+| Target scope: one target by default, several repositories on request, per-repository writes | [`docs/contracts/target-scope/`](contracts/target-scope/README.md), with generated plugin copies |
 | Type discipline: the type rules design, implementation and review apply | [`docs/contracts/type-discipline/`](contracts/type-discipline/README.md), with generated plugin copies |
 | Skill layout contract and evals schema | `skill-quality` plugin (contract gate + bundled schema) |
 | Review severity vocabulary | `review` plugin (`context/severity.md`) |
@@ -882,21 +982,24 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Finding suppression (deliberately-kept audit findings) | [`docs/contracts/finding-suppression/`](contracts/finding-suppression/README.md) |
 | Liveness assertion (false-green / healthy-while-dead surfaces) | [`docs/contracts/liveness-assertion/`](contracts/liveness-assertion/README.md) |
 | Detector findings (non-fanout producers reaching the apply relay) | [`docs/contracts/detector-findings/`](contracts/detector-findings/README.md) |
+| Candidate handoff: read-only `--repo`/`--json`/`--unattended` flags, the `candidate-handoff/v1` stdout envelope, Stage 1 purity, adoption by direct emission or lossless mapping | [`docs/contracts/candidate-handoff/`](contracts/candidate-handoff/README.md) |
 | Fresh-eyes declaration pattern contract | `/skill-quality:check`, which owns and enforces the declaration spec |
-| Upstream-drift verification stamps and recheck triggers | [`docs/contracts/upstream-drift/`](contracts/upstream-drift/README.md) |
+| Upstream-drift pointers, stored values and recheck triggers | [`docs/contracts/upstream-drift/`](contracts/upstream-drift/README.md) |
 | Windows path emission across the Git Bash → native boundary | [`docs/contracts/windows-path-emit/`](contracts/windows-path-emit/README.md) |
 | Pre-PR step order (where outcome verification sits) | [`docs/contracts/pre-pr-ordering/`](contracts/pre-pr-ordering/README.md) |
 | Mod authoring: pointers at the upstream mods pages, mod versus settings hook, packaging, version floor, facts upstream does not state | [`docs/contracts/mod-authoring/`](contracts/mod-authoring/README.md) |
 | Always-on hook cost ceiling | [`docs/contracts/hook-budget/`](contracts/hook-budget/README.md) |
 | Tracker reference form inside a code comment | [`docs/contracts/tracker-reference-form/`](contracts/tracker-reference-form/README.md) |
 | Untrusted-content framing contract | [`docs/contracts/untrusted-content/`](contracts/untrusted-content/README.md) |
+| Running reviewed code: the two consent forms, the unattended test, the downstream-probe exclusion, evidence labels and the refute-gate prompt | [`docs/contracts/run-reviewed-code/`](contracts/run-reviewed-code/README.md), with generated copies in the bugs and review plugins |
 | Record bundle: a markdown record with its diagrams and media, views kept outside | [`docs/contracts/record-bundle/`](contracts/record-bundle/README.md) |
-| Reply affordance on decision-collecting artifacts | [`docs/finding-your-unknowns.md`](finding-your-unknowns.md#reply-affordance-convention) |
-| Export button on interactive HTML artifacts | [`docs/finding-your-unknowns.md`](finding-your-unknowns.md#export-button-rule) |
+| Reply affordance on decision-collecting artifacts | [`docs/contracts/rendered-views/README.md`](contracts/rendered-views/README.md#reply-affordance-rule) |
+| Export button on interactive HTML artifacts | [`docs/contracts/rendered-views/README.md`](contracts/rendered-views/README.md#export-button-rule) |
 | Retired-convention detection and cleanup (manifest + shared helper) | [`docs/contracts/retired-conventions/`](contracts/retired-conventions/README.md) |
 | Recommendation basis: grounding bar, `Basis:` label, and old → new → why re-statement | [`docs/contracts/recommendation-basis/`](contracts/recommendation-basis/README.md) |
 | Authoring formats: acceptance-criteria format and diagram dialect by artifact kind, read by `/planning:interview`, `/planning:prd`, and `/planning:design` | [`docs/contracts/authoring-formats/`](contracts/authoring-formats/README.md) |
-| Async round presentation: the latest message restates every open item in full after dispatched work returns | [`docs/contracts/async-round-presentation/`](contracts/async-round-presentation/README.md) |
+| Async round presentation: a waiting round is never re-sent; a returned result re-sends only the item it changed | [`docs/contracts/async-round-presentation/`](contracts/async-round-presentation/README.md) |
+| UI feedback on non-final UIs: the sandboxing host page, frame helper, note and controls schemas, and notes bridge app in `lib/ui-feedback/` | [`docs/contracts/ui-feedback/`](contracts/ui-feedback/README.md) |
 
 ## Cross-platform contract
 
@@ -913,14 +1016,13 @@ Optional platform integrations must degrade visibly and preserve the portable co
 
 [Feature availability](https://code.claude.com/docs/en/feature-availability) is this contract's
 canonical input: fetch it when a platform, provider, or plan question decides something, and restate
-none of it here (as of 2026-08-10; trigger in [recorded gate runs](#recorded-gate-runs)). A capability the
-platform itself does not ship on a supported OS is the platform's gap, never the "narrower, inherent
+none of it here. A capability the platform itself does not ship on a supported OS is the platform's gap, never the "narrower, inherent
 platform boundary" a plugin may declare. The plugin still owes a portable path.
 
 That input carries two axes, model provider and subscription plan. The *host surface* a consumer
 runs in, whether CLI, Desktop, an IDE extension, web, or mobile, is a third, read separately from
 [Platforms and integrations](https://code.claude.com/docs/en/platforms) and the per-host pages it
-indexes, cited and never restated (as of 2026-08-10; trigger in [recorded gate runs](#recorded-gate-runs)).
+indexes, cited and never restated.
 It is a distinct axis because a host can withhold the plugin system itself rather than one
 capability, and where no plugin loads there is no portable path for one to owe. Host-surface absence
 is therefore neither a plugin defect nor a boundary a plugin may declare: the OS rule above governs
@@ -948,17 +1050,15 @@ per concern, cross-platform operation, and stress-testing before presentation.
 
 Run a test install (`claude plugin install` or `claude plugin marketplace add` with
 `--scope local`) from a throwaway folder outside any git repository, never from a linked worktree.
-Local scope writes `.claude/settings.local.json`, and in a worktree Claude Code keeps that file at
-the main checkout's root, so the install enables the plugin for every session there and outlives the
-worktree. Outside a git repository the file stays in the folder you ran from.
+Our install-and-test run saw a
+local-scope install made from a worktree enable the plugin for every session in the main checkout
+and outlive the worktree.
 
-- **Pointer:** [Where Claude Code keeps the local file in a git repository](https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository);
-  [`--scope` names the settings file written](https://code.claude.com/docs/en/plugins/cli-reference#claude-plugin-commands).
-  Observed for `plugin install --scope local` on Claude Code 2.1.289, WSL2, during the
-  install-and-test run in melodic-software/claude-code-plugins#6318, reported in #6375.
-- **As of:** 2026-10-04.
-- **Recheck trigger:** that settings section stops placing a worktree's local file at the main
-  checkout, or a release note changes where `--scope local` writes.
+- **Pointer:** the probe is the install-and-test run in
+  melodic-software/claude-code-plugins#6318 (Claude Code 2.1.289, WSL2), reported in #6375. When
+  choosing where to run a local-scope install, fetch
+  [Where Claude Code keeps the local file in a git repository](https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository)
+  and [`--scope`](https://code.claude.com/docs/en/plugins/cli-reference#claude-plugin-commands) live.
 
 ## Instruction economy
 
@@ -970,11 +1070,9 @@ always-loaded listing at all is the invocation-mode choice, owned by the rubric 
 line only if removing it would cause a mistake, and we delete or convert to a hook any instruction
 the model already follows unaided. Pointer: for pruning standing instructions, see
 <https://code.claude.com/docs/en/best-practices#keep-claude-md-short> and
-<https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing>. As of: 2026-10-30.
-Recheck trigger: either section moves or stops recommending pruning. Anthropic reports applying
+<https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing>. Anthropic reports applying
 the same doctrine to Claude Code's own system prompt for the Claude 5 generation; no docs page
-covers that as of 2026-08-08
-(correlate with <https://claude.com/blog/the-new-rules-of-context-engineering-for-claude-5-generation-models>).
+covers that (correlate with <https://claude.com/blog/the-new-rules-of-context-engineering-for-claude-5-generation-models>).
 Context load is not the only budget. The human maintainer's cognitive load
 is its sibling constraint, and the write-time doctrine budgeting both lives in
 `docs-hygiene:write-for-agents`. Four rules follow:
@@ -982,8 +1080,8 @@ is its sibling constraint, and the write-time doctrine budgeting both lives in
 - **Evidence-gated additions.** A new standing instruction requires observed, repeated stumble
   evidence against the current model, the same failure seen more than once, never anticipation
   of a failure a past model had. Name the evidence where the instruction is added (PR body or an
-  adjacent comment). Anticipatory instructions encode an earlier model's weaknesses as a cap on
-  what the next model does.
+  adjacent comment). Anticipatory instructions keep guarding against an earlier model's weaknesses
+  and limit what the next model does.
 - **Generation-triggered ablation.** Instructions are disposable per model generation. At each
   Claude model release, re-audit standing instruction surfaces against the new model
   (`harness-config:audit-instructions` for the static text-vs-doctrine pass, on any release;
@@ -1002,10 +1100,9 @@ is its sibling constraint, and the write-time doctrine budgeting both lives in
 
 ### Classifying a hook
 
-This is the standing rubric for the classification the durable-tier rule requires. It was first
-applied across this marketplace's 44 wired hook entries in the 2026-08 audit (issue #2021), and it
-is the pass any consumer repo can run over its own hook surface at each generation-triggered
-ablation. Score every wired hook entry on two independent axes:
+This is the standing rubric for the classification the durable-tier rule requires, and the pass
+any consumer repo can run over its own hook surface at each generation-triggered ablation. Score
+every wired hook entry on two independent axes:
 
 - **Mechanism**: what the hook does structurally, either deny-gate (blocks a tool call), context-injection
   (adds text to the model's context), deterministic-transform (edits an artifact, model not in the
@@ -1040,32 +1137,27 @@ to give the model a way to verify its own work, and to skip step-by-step procedu
 encoded practice: the `verification`, `planning` (goal conditions), `tdd`, and `testing` plugins are
 its implementation, and need no new mechanism on its account.
 
-Two further axes are settled elsewhere, and neither is implied by the rubric above:
+Two further axes, neither implied by the rubric above:
 
-| Question about a hook | Where it is decided |
+| Question about a hook | Answer |
 |---|---|
-| Does it fire by default? | [ADR 0003](adr/0003-verification-guards-earn-default-on-by-measured-precision.md): a default-on guard earns its place by measured precision, and loses it to observed false positives with no true positive |
-| Does it belong in this plugin, or its own? | [ADR 0028](adr/0028-classify-a-plugin-s-hooks-by-packaging-before-proposing-a-split.md): Class A (the hooks ARE the plugin) and Class B (the hook IS the feature mechanism) never split; only Class C (hooks adjunct to a skill surface) is a candidate, and a candidate still argues its own case |
+| Does it fire by default? | A default-on guard earns its place by measured precision, and loses it to observed false positives with no true positive; after it ships, [hook precision](contracts/hook-precision/README.md) turns each false positive into a test |
+| Does it belong in this plugin, or its own? | Class A (the hooks are the plugin: removing them leaves a shell) and Class B (the hook is the feature mechanism: a split severs the feature from its implementation) never split; only Class C (hooks adjunct to a skill surface) is a candidate, and a candidate still argues its own case against a second plugin to install and keep in step. The per-hook `<name>_enabled` switches already let a consumer keep a Class C plugin's skills without its hooks |
 
 ## Fresh-eyes checkpoints
 
 A context that produced work is structurally the weakest place to judge that work, because the reasoning
-that made a mistake plausible is still active and a self-check inherits the bias. A fresh-context (non-fork)
-subagent, generic or named, removes it: it starts in its own fresh context window, blind to the
-reasoning under review. A fork does not, because it inherits the parent session's full conversation history and
-carries the same bias forward. Upstream recommends fresh-context review as well as describing
-the mechanism, and this section is the authoring-time form of that guidance, applied where an
-invoker cannot be relied on to remember it.
+that made a mistake plausible is still active and a self-check inherits the bias. The judge must
+not see the reasoning under review, so it runs in a fresh-context (non-fork) subagent, generic or
+named, never a fork. This section is the authoring-time form of upstream's fresh-context review
+guidance, applied where an invoker cannot be relied on to remember it.
 
-- **Pointer**: for what a fork inherits, see
-  <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>; for
-  fresh-context review, see
+- **Pointer**: when deciding whether a dispatch shape sees the parent conversation, fetch
+  <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents> live; for
+  fresh-context review, fetch
   <https://code.claude.com/docs/en/best-practices#review-against-your-spec>,
   <https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run>, and
-  <https://code.claude.com/docs/en/best-practices#run-sessions-in-parallel>.
-- **As of**: 2026-10-30
-- **Recheck trigger**: a fork stops inheriting the parent conversation, or those sections stop
-  recommending a fresh-context reviewer.
+  <https://code.claude.com/docs/en/best-practices#run-sessions-in-parallel> live.
 
 The rule: **a skill step whose output judges work produced in the same context delegates that judgment
 to a fresh-context (non-fork) subagent**, generic or named; what the rule requires is the fresh
@@ -1082,13 +1174,13 @@ Three bias classes name the trigger:
 The delegation target has an independence ladder: a same-vendor fresh context removes the session's
 reasoning but can still share the model's blind spots; a different-vendor advisor removes both. Where
 the verdict is high-stakes and correlated blind spots are the risk, a checkpoint site prefers a
-cross-vendor advisor **when one is installed and set up**, for example the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per its own docs, with the fresh-context same-vendor subagent as the
+cross-vendor advisor **when one is enabled and set up**, for example the `external-agents` plugin's Codex skill, when its documented surface can take this artifact, invoked per its own docs, with the fresh-context same-vendor subagent as the
 stated fallback, never a route to a command that may not resolve. That reference is optional
 collaboration, so it carries the presence-gate-plus-fallback shape
 ([seam phrasing](contracts/seam-phrasing/README.md)) at each site that instructs it; an advisor
 plugin external to this marketplace is never a manifest dependency. Invocation mechanics such as
 synchronous waiting, diff-base selection, and which artifacts a surface can judge are the advisor
-plugin's own documentation's concern: a checkpoint site names the capability and the fallback,
+plugin's own documentation's concern. A checkpoint site names the capability and the fallback,
 never the advisor's command flags, which drift against the surface their owner evolves.
 
 What does not need it: deterministic gates (a script's pass/fail cannot be biased by context, so prefer
@@ -1114,12 +1206,9 @@ this rule instead of restating it.
    verified and merged.
 2. **Tests under TDD stay with the implementer.** The agent writing the code may also write its
    tests, red then green, in the same context. Giving tests to one session and code to another is a
-   choice a consumer can make, not a default this marketplace imposes; upstream describes it as one
-   option among several multi-session patterns.
-   - **Pointer**: <https://code.claude.com/docs/en/best-practices#run-sessions-in-parallel>.
-   - **As of**: 2026-10-30.
-   - **Recheck trigger**: that section drops the separate test-writer option or recommends it as
-     the default.
+   choice a consumer can make, not a default this marketplace imposes.
+   - **Pointer**: when a consumer weighs splitting tests from code across sessions, fetch
+     <https://code.claude.com/docs/en/best-practices#run-sessions-in-parallel> live.
 3. **Mechanical phases keep their carve-out.** In `/implementation:implement-dispatch`, a mechanical,
    behavior-preserving phase is verified by the orchestrator from the diff and the build and test
    signal by default. Those phases still get a non-author verdict: the PR's verify stage, the
@@ -1127,14 +1216,12 @@ this rule instead of restating it.
    who wants a verifier on every phase sets `verify_mechanical_phases` to `true`, which turns the
    carve-out off.
    - **Pointer**: `/implementation:implement-dispatch`, its `verify_mechanical_phases` setting.
-   - **As of**: 2026-10-04.
    - **Recheck trigger**: that setting is renamed or removed, or the carve-out stops naming the PR's
      verify stage as its verdict.
 4. **The testing plugin's judge pass is the precedent.** `/testing:audit --judge` hands the tests a
    change created or changed to a fresh-context subagent on another model class, so the session
    that wrote a test never grades it.
    - **Pointer**: the judge pass section of `/testing:audit`.
-   - **As of**: 2026-10-15.
    - **Recheck trigger**: the pass is renamed or removed, or the judge stops running in a context
      separate from the session that wrote the tests.
 5. **Deterministic gates stay exempt**, within the narrow scope stated above: a script's pass or fail
@@ -1148,20 +1235,19 @@ judgment and its target, never re-derives these rules.
 ### Dispatch ladder
 
 The default worker is a **generic fresh-context subagent carrying rich inline instructions**: the
-task, the artifact, the criteria, and the output shape all travel in the dispatch prompt. A non-fork
-subagent starts without the parent conversation (Pointer:
-<https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>. As of:
-2026-08-10. Recheck trigger: a non-fork subagent starts receiving the parent conversation), which
-is exactly the independence the checkpoint buys. A skill may prefer an installed **named agent** on the next rung,
+task, the artifact, the criteria, and the output shape all travel in the dispatch prompt, because
+the worker is a non-fork subagent, chosen for the independence a
+[fresh-eyes checkpoint](#fresh-eyes-checkpoints) needs (Pointer: when choosing between a fork and a fresh
+subagent, fetch <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>
+live). A skill may prefer an enabled **named agent** on the next rung,
 but only when the named-agent bar below is met, and the site always states the generic fallback
 (presence-gate-plus-fallback, [seam phrasing](contracts/seam-phrasing/README.md)). The top rung, for
 high-stakes verdicts where correlated model blind spots are the risk, is a **cross-vendor advisor**
-when one is installed, on the same presence-gate shape with the same generic fallback.
+when one is enabled, on the same presence-gate shape with the same generic fallback.
 
 Those rungs are one choice among the platform's parallelism surfaces;
 [run agents in parallel](https://code.claude.com/docs/en/agents#choose-an-approach) is the
-canonical upstream comparison of all of them (as of 2026-08-10; trigger in
-[recorded gate runs](#recorded-gate-runs)). Why the fleet takes the subagent rung today rather than agent
+canonical upstream comparison of all of them. Why the fleet takes the subagent rung today rather than agent
 teams or cross-session messaging is recorded once in the [gate runs](#recorded-gate-runs). Re-derive
 from that table's triggers instead of re-arguing it at a checkpoint site.
 
@@ -1173,24 +1259,22 @@ A dispatch prompt at any rung:
   access to the reasoning that produced it;
 - hands over the **artifact, not the story**, meaning the diff, file, or plan itself, never the authoring
   session's rationale, which would re-import the bias being removed;
-- **degrades when absent**: a preferred named agent or advisor that is not installed routes to the
+- **degrades when absent**: a preferred named agent or advisor that is not enabled routes to the
   generic fresh-context subagent, never to a command that may not resolve; and
 - **bounds what counts as a finding**: correctness and the stated requirements, everything else
   optional. An unbounded adversarial prompt returns many low-value findings at full cost, and chasing
   every reported gap over-engineers the work. Pointer:
-  <https://code.claude.com/docs/en/best-practices#review-against-your-spec>. As of:
-  2026-10-30. Recheck trigger: that section stops recommending a bounded review.
+  <https://code.claude.com/docs/en/best-practices#review-against-your-spec>.
 
 ### Named-agent bar
 
 A named agent is earned, not default: **the same worker with the same instructions dispatches from
-multiple sites (or repeats via description-triggered direct invocation) AND a model pin, an effort
+multiple sites (or repeats via description-triggered direct invocation) and a model pin, an effort
 pin, or an enforced tool restriction is required.** Otherwise the generic subagent with inline instructions
 is the simpler, equally independent form. On tool cages: an allowlist that includes Bash bars
 Edit/Write and recursive spawning but is **not read-only**, because Bash can write. State what the cage
 actually enforces, never "read-only" (Pointer: for plugin agent frontmatter, see
-<https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents>. As of:
-2026-08-10. Recheck trigger: plugin agents stop supporting `tools`).
+<https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents>).
 
 **Exception: `planning:plan-reviewer`.**
 
@@ -1203,17 +1287,16 @@ actually enforces, never "read-only" (Pointer: for plugin agent frontmatter, see
   nothing to presence-gate. Effort: it pins `effort: medium`, not the `high` that a
   consequential-verdict lane pins, because its pin bounds cost; the brevity line and `maxTurns`
   bound it further. Model: it pins `model: opus`; under the fleet's pinned default session, `opus`
-  is the tier the plan was written at, so it meets the [Model tiers](#model-tiers) rule that a
+  is the tier the plan was written at, so it meets the [Capability tiers](#capability-tiers) rule that a
   judgment verdict is never on a weaker model than the work it checks.
 - **Pointer:** the frontmatter of `plugins/planning/agents/plan-reviewer.md` (`model: opus`,
-  `effort: medium`, `maxTurns: 25`) and `plugins/planning/skills/plan/SKILL.md` Step 3;
+  `effort: medium`, `maxTurns: 25`) and `/planning:plan` Step 3 (its create route);
   [#4256](https://github.com/melodic-software/claude-code-plugins/issues/4256), which measured a
   nested plan review at 31.6 minutes and 277k tokens at session effort; the closing comment on
   [#4849](https://github.com/melodic-software/claude-code-plugins/pull/4849), which kept
   `opus`; when weighing a per-call level against the pin, fetch
   [subagents: choose an effort level](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level)
   live.
-- **As of:** 2026-10-10.
 - **Recheck trigger:** a second dispatch site or direct use appears (the exception then ends), the
   Step 3 dispatch starts passing `effort`, that section changes how a per-call `effort` ranks against
   the `effort` field or which spawns honor it, or the agent's `model` or `effort` changes.
@@ -1223,29 +1306,29 @@ actually enforces, never "read-only" (Pointer: for plugin agent frontmatter, see
 - **Decision:** this agent has one dispatch site, the Trust section of the `/planning:interview`
   shared lane, and its description says not to invoke it directly, so the multiple-sites clause is
   unmet; the enforced tool restriction carries it. An upload is a file no one has reviewed, and the
-  `Read`-only cage is what contains a plant the reader obeys: it cannot write, run commands, fetch,
-  or spawn agents. Inline instructions can only ask a generic subagent not to use a tool, so only
-  a definition's `tools` list enforces the cage. The site passes no `model` or `effort`, so the pins hold,
+  `Read`-only tools list limits what a planted instruction can do if the reader obeys it: the agent
+  cannot write, run commands, fetch, or spawn agents. Inline instructions can only ask a generic
+  subagent not to use a tool, so only a definition's `tools` list enforces the restriction. The site passes no `model` or `effort`, so the pins hold,
   and names no generic fallback: the plugin ships the agent, so there is nothing to presence-gate.
   Model: `opus` keeps the reader at least as strong as the text trying to steer it. Effort:
   `medium` bounds one file's read, and `maxTurns` bounds it further.
 - **Pointer:** the frontmatter of `plugins/planning/agents/upload-reader.md` (`tools: "Read"`,
   `model: opus`, `effort: medium`, `maxTurns: 6`) and the Trust section of
-  `plugins/planning/skills/interview/context/lane-shared.md`; for how a `tools` list withholds
+  `/planning:interview` (its shared lane); for how a `tools` list withholds
   tools, fetch
   [create custom subagents: available tools](https://code.claude.com/docs/en/sub-agents#available-tools)
   live.
-- **As of:** 2026-10-17.
 - **Recheck trigger:** a second dispatch site or direct use appears (the exception then ends), the
   shared-lane dispatch starts passing `model` or `effort`, that section changes how a `tools` list
   withholds tools, or the agent's `tools`, `model` or `effort` changes.
 
-### Model tiers
+### Capability tiers
 
 Four rules decide a lane's model, applied in this order:
 
-1. **Tune effort on the current model before adding a second model.** A lane that falls short moves
-   its effort level first; a second model enters only when effort cannot close the gap.
+1. **Self-check, then effort, then a second model.** A lane that falls short first gets a check of
+   its own output (a test, build or script), then a higher effort; a second model enters last,
+   starting at a lower effort than the first model reached.
 2. **Use one model at lower effort unless the work is bulk and independent.** A dependent chain, or
    work that fits one context, stays on the coordinating model. Only a fan-out of independent items
    delegates to a cheaper worker model.
@@ -1256,15 +1339,15 @@ Four rules decide a lane's model, applied in this order:
 
 - **Pointer:** for rule 1, see
   [optimizing for cost and intelligence: compare models on cost per task](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#compare-models-on-cost-per-task)
-  and [tune effort](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#tune-effort);
+  and [tune effort](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#tune-effort),
+  with the self-check step first from
+  [which Claude model should you build with: latency against accuracy](https://claude.dev/blog/which-claude-model-should-you-build-with#latency-against-accuracy);
   for rule 2,
   [orchestrator strategy: delegate bulk work](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#orchestrator-strategy-delegate-bulk-work);
   for rule 3, the advisor capability rule in
   [advisor tool: model compatibility](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool#model-compatibility);
   for rule 4,
   [re-run failures at higher effort](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#re-run-failures-at-higher-effort).
-- **As of:** 2026-10-10.
-- **Recheck trigger:** next model release, or any cited section changes.
 - **Judgment:** the advisor rule constrains an API advisor and executor pairing; applying it to a
   subagent verdict and the work it checks is our reading, not a source statement. What counts as an
   objective failure signal under rule 4 (a build, a test run, a schema or exit-code check) is also
@@ -1274,40 +1357,30 @@ An implementation phase the plan routes `sonnet` as well-scoped drops one tier, 
 `implementation:scoped-implementer` at `medium` effort, the [effort floor](#effort-floor); unrouted
 or complex phases stay on `implementation:implementer` at the strong tier.
 
-Every agent definition in this repository pins `model`, so the heavy default is explicit. An agent that omits it
-falls through the harness's resolution order and, on a machine with no consumer default, runs on
-the main conversation's model. Consumers hold one global fallback knob, `CLAUDE_CODE_SUBAGENT_MODEL`,
-set through the settings `env` map. We rely on it ranking below both the per-invocation `model`
-parameter and frontmatter, so it decides only for a subagent neither binds: a structural
-frontmatter binding holds against it, and the knob is a default for unbound subagents rather than
-an override.
+Every agent definition in this repository pins `model`, so the heavy default is explicit. Where an
+agent that omits it lands is in [multi-agent's keys](../plugins/multi-agent/reference/config.md#keys).
+Consumers hold one global subagent model knob, `CLAUDE_CODE_SUBAGENT_MODEL`, set through the
+settings `env` map. The frontmatter pin is our structural binding, and no tier in this repository is
+left to that knob.
 
-- **Pointer:** for the resolution order and the values frontmatter `model` accepts, see
-  [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model); for the
-  `env` key, see [settings reference: `env`](https://code.claude.com/docs/en/settings-reference#env).
-- **As of:** 2026-10-01.
-- **Recheck trigger:** a release note touches subagent model selection, or the variable stops
-  ranking below frontmatter.
+- **Pointer:** when a design depends on where the knob ranks against frontmatter and a
+  per-invocation `model`, fetch
+  [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model) live; for
+  the `env` key, fetch [settings reference: `env`](https://code.claude.com/docs/en/settings-reference#env) live.
 
-**Decline `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.** We do not set it, and a consumer who sets it gives
-up the tier ladder above, because it puts one model on every subagent regardless of its pin or a
-per-spawn `model`.
+**Decline `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.** We do not set it, and we treat a consumer who sets
+it as having opted out of the tier ladder above.
 
-- **Pointer:** for the force switch, see
+- **Pointer:** when a consumer asks whether the tier ladder holds with the force switch set, fetch
   [subagents: run every subagent on one model](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model)
-  and its row on [environment variables](https://code.claude.com/docs/en/env-vars#variables).
-- **As of:** 2026-10-01.
-- **Recheck trigger:** the switch stops overriding definition and per-spawn `model` values, or the
-  subagents page stops describing it.
+  and its row on [environment variables](https://code.claude.com/docs/en/env-vars#variables) live.
 
 Plugin `userConfig` is no per-plugin model surface. We read its options as typed options with no
 model semantics, so doctrine travels by authoring-time conformance in each skill, not runtime
-configuration. A mod's `agent.spawn` hook can replace a subagent's model at spawn time; no plugin
-in this repository ships one for routing (Pointer:
+configuration. No plugin in this repository ships a mod `agent.spawn` hook for model routing
+(Pointer: when weighing spawn-time model routing, fetch
 [plugin manifest reference: user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)
-and [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model).
-As of: 2026-11-01. Recheck trigger: a `userConfig` option can select the model a plugin's subagent
-runs on, or that section adds or drops a spawn-time model override).
+and [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model) live).
 
 The tier table names Claude Code aliases, never model versions, so a release that moves an alias
 needs no edit here. Which model each alias resolves to is read live from the model page, and it
@@ -1322,9 +1395,8 @@ For generic agents in a multi-agent run, the per-role defaults built on these ro
 | Mechanical work an objective failure signal backs | `sonnet` |
 | Bulk mechanical sweeps | `sonnet` |
 
-No row names `haiku`, and no role routes to it until it passes this repository's routing eval, and the
-[routing rubric](../plugins/multi-agent/reference/routing-rubric.md) owns that rule and the effort
-a Haiku role runs at. The release evidence behind it is recorded in
+No row names `haiku`: the [routing rubric](../plugins/multi-agent/reference/routing-rubric.md) owns
+when a role may route to it and the effort it then runs at. The release evidence behind it is recorded in
 [docs/upstream/haiku-5-5-launch.md](upstream/haiku-5-5-launch.md).
 
 - **Pointer:** for what each alias resolves to on each provider, see
@@ -1332,17 +1404,14 @@ a Haiku role runs at. The release evidence behind it is recorded in
   where the `sonnet` row's model fits against `opus`, see the
   [models overview: compare models](https://platform.claude.com/docs/en/about-claude/models/overview#latest-models-comparison)
   and [model config: available models](https://code.claude.com/docs/en/model-config#available-models)
-  (correlate with <https://claude.dev/blog/building-with-claude-sonnet-5-5>;
-  recheck when those docs pages cover what the post adds).
-- **As of:** 2026-10-10.
+  (correlate with <https://claude.dev/blog/building-with-claude-sonnet-5-5>).
 - **Recheck trigger:** any new model on Claude Code's model page.
 
 Row 1 is relative to the checked work by construction: a verdict on work done at the top tier runs
 at that tier, since there is no rung above it. The cost ordering behind the rows is
 upstream-owned and is not restated here (Pointer:
-[pricing: model pricing](https://platform.claude.com/docs/en/about-claude/pricing#model-pricing).
-As of: 2026-10-10. Recheck
-trigger: any new model on Claude Code's model page). No row binds a model that is not generally
+[pricing: model pricing](https://platform.claude.com/docs/en/about-claude/pricing#model-pricing)).
+No row binds a model that is not generally
 available to the fleet.
 
 **Override points.** The rows are repository defaults; a personal routing preference belongs in the
@@ -1370,9 +1439,6 @@ from the live roster, never from this file.
   [thinking: interleaved thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#interleaved-thinking);
   for how Claude Code records the capability for a pinned model, see
   [model config: customize pinned model display and capabilities](https://code.claude.com/docs/en/model-config#customize-pinned-model-display-and-capabilities).
-- **As of:** 2026-10-10.
-- **Recheck trigger:** any new model on Claude Code's model page, or that section's per-model
-  statement changes.
 
 The dispatch consequence, phrased as capability rather than family name so it survives an alias
 moving under it: **require interleaving only where extended reasoning between tool results decides
@@ -1389,36 +1455,27 @@ The **dispatch-site** tier enforcement is structural at two binding sites:
 `plugins/implementation/agents/phase-verifier.md` (both bind the loop-lane convention's strong-tier
 current alias; raise the pair together, and note frontmatter binds a floor, since the per-phase
 raise above it stays a per-invocation override at the dispatch site). That pair is the binding, not the
-recheck list: the trigger above re-audits **every** agent-frontmatter `model` value in this
-repository, which `git grep -n '^model:' -- 'plugins/*/agents/*.md'` enumerates rather than any
-list restated here. Outside the pair, `plugins/implementation/agents/scoped-implementer.md` binds
+recheck list: the tier table's recheck trigger re-audits **every** agent-frontmatter `model` value
+in this repository, which `git grep -n '^model:' -- 'plugins/*/agents/*.md'` enumerates rather
+than any list restated here. Outside the pair, `plugins/implementation/agents/scoped-implementer.md` binds
 the fast tier at `medium` effort, the [effort floor](#effort-floor), and runs only plan-routed
 well-scoped phases, dispatched with an explicit per-invocation `model`.
 
-A consumer can lose that floor. An enterprise `availableModels` allowlist reaches frontmatter
-pins too, and Claude Code handles a blocked pin differently for a subagent than for a skill or
-command. Our conclusion, with the per-surface rules left at the pointer: a subagent lane's tier is
-not self-enforcing, because a blocked pin can land below the session (an `opus` pin under an
-allowlist that permits only an older Opus) or on the inherited session model (a blocked cheap pin,
-which is then not cheap), with no error either way. A skill or command lane with a blocked pin stays
-on the session model, never below it, unless it runs in a subagent, which makes it a subagent lane.
-A design whose correctness needs a tier therefore needs a
-mechanism that is not a frontmatter pin.
+A consumer can lose that floor under an enterprise `availableModels` allowlist. We treat no lane's tier as self-enforcing under an allowlist, so a design whose correctness
+needs a tier needs a mechanism that is not a frontmatter pin.
 
-- **Pointer:** for how a blocked override is handled on each surface, see
+- **Pointer:** when a consumer runs under an allowlist and a lane's tier matters, fetch
   [model config: restrict model selection](https://code.claude.com/docs/en/model-config#restrict-model-selection)
-  and [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model).
-- **As of:** 2026-11-04.
-- **Recheck trigger:** either page's blocked-override behavior for a subagent, skill, or command
-  changes.
+  and [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model) live
+  for how a blocked pin resolves on each surface.
 
 ### Effort tiers
 
 Effort routes per lane the way model does: a skill or agent pins `effort` in its frontmatter where
-its work needs a level other than the session's, knowing the `CLAUDE_CODE_EFFORT_LEVEL` environment
-variable and an effort cap still win over the pin. The ladder itself, meaning level names, which
-models support effort, each model's default, and what happens to a level a model lacks, is
-upstream-owned: resolve it from the model page at decision time, never from this document.
+its work needs a level other than the session's. The ladder itself (level names, which models
+support effort, each model's default, and what happens to a level a model lacks) and how a pin ranks
+against the session, the `CLAUDE_CODE_EFFORT_LEVEL` environment variable and an effort cap are
+upstream-owned: resolve them from the model page at decision time, never from this document.
 
 - **Pointer:** for the levels each model supports and its default, see
   [model config: adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level);
@@ -1426,17 +1483,13 @@ upstream-owned: resolve it from the model page at decision time, never from this
   [model config: set the effort level](https://code.claude.com/docs/en/model-config#set-the-effort-level);
   for the field itself, see
   [skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference).
-- **As of:** 2026-10-10.
-- **Recheck trigger:** any new model on Claude Code's model page, or the effort section changes how
-  a frontmatter pin ranks.
 
-We treat a lane pin as a posture, never a switch. Thinking is adaptive, so a lane pinned `low` still
-thinks where the model judges it worth the cost, and a turn with no thinking is not a pin
-misfiring. Authoring conformance follows: pin the lane, then let allocation vary per request
-instead of writing prose that tries to force it uniform (Pointer: for how the model decides when to
-think, see
-[steering thinking: how Claude decides when to think](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#how-claude-decides-when-to-think).
-As of: 2026-08-03. Recheck trigger: that page stops describing thinking as decided per request).
+We treat a lane pin as guidance, not a forced amount: a turn whose thinking differs from what the
+pin suggests is not a pin misfiring. Authoring conformance follows: pin the lane, then let
+allocation vary per request instead of writing prose that tries to force it uniform (Pointer: when a
+lane's thinking looks off its pin, fetch
+[steering thinking: how Claude decides when to think](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#how-claude-decides-when-to-think)
+live).
 
 Lane rules (recheck trigger: any new model on Claude Code's model page, or a model change on any
 pinned lane, because each model maps level names to its own depth, so one name does not mean the
@@ -1445,27 +1498,24 @@ same depth on two models):
 - **Consequential-output lanes with a frontmatter surface pin `high`**: verdicts, and research
   that feeds decisions, wherever the lane is a named agent or a skill doing that work in its own
   context. The pin exists so the lane does not silently degrade inside a session tuned down for
-  cost (the environment variable still wins, per above). The pin is not relative: on a model
-  whose own default sits above `high`, it caps the lane below that model's default, and the recheck
-  trigger above exists exactly for this. The reach is the mechanism's, not the rule's: a generic
-  Agent-tool dispatch carries a level only when its call passes one, which a call site can forget,
-  and the docs scope the parameter to non-fork spawns, so we treat a fork as running at the session
-  level with the session baseline as its floor (Pointer: when a dispatch needs its own level, fetch
-  [subagents: choose an effort level](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level) live.
-  As of: 2026-10-10. Recheck trigger: that section changes what the per-call `effort` overrides or
-  which spawns honor it), and promoting such a lane to a named agent is how it gains the pin (a
+  cost (the pointer above covers how a pin ranks against the environment variable). The pin is not
+  relative: on a model whose own default sits above `high`, it caps the lane below that model's
+  default, and the recheck trigger above exists exactly for this. The reach is the mechanism's, not
+  the rule's: a generic Agent-tool dispatch gets the lane's level only when its call passes one,
+  which a call site can forget, and we treat a fork as running at the session level with the session
+  baseline as its floor (Pointer: when a dispatch needs its own level, fetch
+  [subagents: choose an effort level](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level)
+  live), and promoting such a lane to a named agent is how it gains the pin (a
   required effort pin satisfies the named-agent bar's pin clause). The named agents that pin `medium`
   instead, and why, are listed under [pinned agents](#effort-tiers). An orchestrator skill
-  whose consequential work executes in generic dispatches reaches them through its own pin: a
-  skill-level pin governs the orchestrating conversation and, by our probe, the subagents it
-  dispatches (the skill-pin record under [override levers](#effort-tiers)); no docs page covers
-  that reach, so the cache caveat below still applies.
+  whose consequential work executes in generic dispatches does not rely on its own pin to reach
+  them (the skill-pin record below), so each generic dispatch call must pass the level, and the cache
+  caveat below still applies.
 - **Read-only bulk mechanical sweeps may pin `low`.** We allow it where speed and cost matter more
   than depth, subagent sweeps included, and never for a lane that changes code, verifies a
   change, or does work likely to hit edge cases (the [effort floor](#effort-floor)). Never on the
-  `haiku` alias: no lane routes there until it passes the eval the
-  [routing rubric](../plugins/multi-agent/reference/routing-rubric.md) names, and a Haiku role then
-  runs at `high`. The two ladders also do not compose on that alias. Haiku 5.5 takes an effort
+  `haiku` alias: the [routing rubric](../plugins/multi-agent/reference/routing-rubric.md) owns
+  whether a lane may route there and at what level. The two ladders also do not compose on that alias. Haiku 5.5 takes an effort
   level on the Anthropic API, while `haiku` still resolves to Haiku 4.5, which takes none, on
   Amazon Bedrock, Google Cloud's Agent Platform (Vertex AI), Microsoft Foundry and Claude Platform
   on AWS, so one pin does not mean one level across our operators (Pointer: when a lane weighs a
@@ -1474,7 +1524,7 @@ same depth on two models):
   [model config: adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level) live;
   for what a lower level trades away, see
   [effort: how effort works](https://platform.claude.com/docs/en/build-with-claude/effort#how-effort-works).
-  As of: 2026-10-10. Recheck trigger: Haiku 4.5 retires, or a provider maps `haiku` to Haiku 5.5).
+  As of: 2026-11-09. Recheck trigger: Haiku 4.5 retires, or a provider maps `haiku` to Haiku 5.5).
 - **Every other named agent pins the level its work's task row gives it**, never below `medium`
   for code-changing or verifying work (the [effort floor](#effort-floor); the per-pin rows under
   pinned agents name each row). Only a skill with no consequential output omits the pin and
@@ -1483,26 +1533,24 @@ same depth on two models):
   - **Pointer:** for which level fits which kind of work, see
     [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
     the two posts under the source conflict below are correlate notes only.
-  - **As of:** 2026-10-01.
-  - **Recheck trigger:** that section stops matching levels to kinds of work, or starts naming one
-    level for every task.
   - **Source conflict:** the older effort post,
     <https://claude.com/blog/claude-model-and-effort-level-in-claude-code> (correlate only), and
     model config's choose-an-effort-level section, joined by the newer effort post,
     <https://claude.dev/blog/spending-your-effort/> (correlate only), disagree on whether effort is
-    a general preference or a per-task choice. As of: 2026-10-01. Recheck trigger: either post or
-    that section is revised on that point.
-- **No lane pins `max` without eval evidence.** We treat it as the costliest level, whose gain a
-  lane must measure before using it. A pin above `high` (e.g. `xhigh`) is a deliberate per-lane
-  choice grounded in the target model's own recommended levels, never a reflex. We watch for
-  miscalibration in both directions: set too high, a lane keeps spending after the evidence runs
-  out; set too low, it stops early and skips checks, and its answer looks finished on partial
-  information (Pointer: for each level's trade-off, see
-  [effort: effort levels](https://platform.claude.com/docs/en/build-with-claude/effort#effort-levels);
-  for miscalibration, see
-  [cut spend without losing quality](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#cut-spend-without-losing-quality).
-  As of: 2026-09-09. Recheck trigger: either section changes what it says a level above `high`
-  buys).
+    a general preference or a per-task choice.
+- **No lane pins `max` or `xhigh` without eval evidence.** We treat `max` as the costliest level
+  and `xhigh` as the next, and a lane measures the gain from either before pinning it. The effort
+  page's levels for the current models no longer stand in for that measure: they ask for a gain
+  measured on your own evals before stepping above `high`, or for an effort sweep on them (read
+  2026-11-21). The `code-xhigh` profile in
+  [`pr-pipeline.yaml`](conventions/pr-pipeline.yaml) predates this rule and holds until its effort
+  evidence is measured. We check a pinned
+  lane's runs for a level set too high or too low (Pointer: when choosing or reviewing a lane's
+  level, fetch
+  [effort: effort levels](https://platform.claude.com/docs/en/build-with-claude/effort#effort-levels)
+  and
+  [cut spend without losing quality](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence#cut-spend-without-losing-quality)
+  live).
 - **Sweep model and effort together before raising either.** A lane outgrowing its level tests the
   newer model at lower effort before pinning the old one higher, on its own evals. Cross-model
   economics and the flat-curve reading live in the fable-5 pack's prompt-caching reference
@@ -1511,9 +1559,8 @@ same depth on two models):
 - **Effort is the first lever in either direction; steering prose is the second.** We set the
   level to fit the lane's work and add prose only where that level still falls short (Pointer:
   for why, see
-  [steering thinking: effort levels](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#effort-levels).
-  As of: 2026-08-03. Recheck trigger: that section stops ranking effort ahead of prompt
-  steering). Both directions: shallow output from a pinned-`low` lane raises the lane's
+  [steering thinking: effort levels](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#effort-levels)).
+  Both directions: shallow output from a pinned-`low` lane raises the lane's
   effort instead of adding prompt text, and a lane thinking more than the work needs lowers the
   pin before any prose telling the model to think less. A lane that must hold its level for latency
   is the one case that reaches for steering prose first, and it keeps that prose only after
@@ -1531,33 +1578,23 @@ same depth on two models):
   default changes nothing, so a pin that only documents the default costs nothing.
   - **Pointer:** for Claude Code's handling, see the section above; for the API side, see
     [steering thinking: prompt caching](https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost#prompt-caching).
-  - **As of:** 2026-10-01.
-  - **Recheck trigger:** either section changes what an effort change does to the cache, or which
-    models, providers or versions keep the cache across one.
 
 **Pinned agents.** Every named agent in this repository that sets its own `model` pins its effort, so
-a session tuned down for cost does not silently cheapen a worker. The twelve `model: inherit` agents
-pin neither: `discovery` `docs-fetcher` and `sweep-worker`; `docs-hygiene` `compare-labeler`;
-`multi-agent` `docs-fetcher`, `drift-checker` and `drift-reader`; `review` `lane-verifier` and
-`stage-normalizer`; `testing` `green-fixer`, `green-runner`, `green-verifier` and `test-judge`. Each
-leaves the model to its dispatcher (a workflow's role map, a CI lane, or a per-call value), and so
-leaves the level to that dispatch or the session. Each other agent pins the level that model config's task rows give its
-kind of work, and never below `medium` for work that changes code or verifies a change (the
-[effort floor](#effort-floor)). Twelve pin `effort: high`: `implementation` `phase-verifier`;
-`discovery` `researcher`, `intent-tracer`, and `research-verifier`; `review` `code-reviewer`,
-`architecture-guardian`, `security-reviewer`, `ci-log-auditor`, `doc-drift-detector`, and
-`brief-reviewer`; `plugin-quality` `auditor`; `user-experience` `evaluator`. Eight pin
-`effort: medium`: `planning` `plan-reviewer` by its [recorded exception](#named-agent-bar);
-`planning` `upload-reader`, because it reads and summarizes one file it is handed;
-`implementation` `implementer`, because a phase brief is scoped feature work and its verifier runs
-at `high`; `implementation` `scoped-implementer`, because a plan routes only well-scoped work to
-it; `songwriting` `object-writer`, because creative generation is not verification; and `review`
-`ecosystem-specialist`, `discovery` `explorer` and `performance` `go-faster-sweeper`, because their
-work is clearly scoped tool use, running a repository's declared commands, reading and indexing a
-scope, and checking named areas of the development process. No pin goes below `medium`, because in this repository's judgment a low-effort executor stops
-detecting that it is stuck (the upstream pointers are under the [effort floor](#effort-floor)). A frontmatter pin is what holds a named agent's lane for any dispatch that
-passes no `effort` of its own, which is every dispatch of a pinned named agent this repository
-writes unless the user overrides the level for a run; a passed value would override the pin (see "Where per-task effort is set" below).
+a session tuned down for cost does not silently cheapen a worker. The `model: inherit` agents pin
+neither: `app-control` `source-reader`; `discovery` `docs-fetcher` and `sweep-worker`;
+`docs-hygiene` `compare-labeler`; `knowledge` `digest-worker`; `multi-agent` `docs-fetcher`,
+`drift-checker` and `drift-reader`; `review` `finding-prover`, `lane-verifier` and
+`stage-normalizer`; `testing`
+`green-fixer`, `green-runner`, `green-verifier` and `test-judge`. Each leaves the model to its
+dispatcher (a workflow's role map, a CI lane, or a per-call value), and so leaves the level to that
+dispatch or the session. Every other agent pins the level its lane rule above gives it. In
+`plugins/implementation`, `phase-verifier` pins `high`; `implementer` pins `medium`, because a phase
+brief is scoped feature work and its verifier runs at `high`; and `scoped-implementer` pins
+`medium`, because a plan routes only well-scoped work to it. The per-pin rows below give every other
+pin and its reason. No pin goes below `medium`, because in this repository's judgment a low-effort
+executor stops detecting that it is stuck (the upstream pointers are under the
+[effort floor](#effort-floor)). A pin holds for every dispatch that passes no `effort` of its own
+(see "Where per-task effort is set" below).
 
 - **Pointer:** the agent definitions themselves, listed by
   `git grep -n '^effort:' -- 'plugins/*/agents/*.md'`, and `git grep -L` for the agents with no
@@ -1569,7 +1606,6 @@ writes unless the user overrides the level for a run; a passed value would overr
   [model config: set the effort level](https://code.claude.com/docs/en/model-config#set-the-effort-level)
   and the `effort` field in
   [subagents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields).
-- **As of:** 2026-10-17.
 - **Recheck trigger:** any new model on Claude Code's model page, or a pinned agent's `model`
   changes, since a level name means a different depth on each model; the task rows change; a
   checker pinned `medium` misses a defect a `high` pin caught; or a maintainer changes or drops a
@@ -1580,8 +1616,7 @@ writes unless the user overrides the level for a run; a passed value would overr
   level, which the [effort floor](#effort-floor) rules out for a code-changing lane. We pin the
   implementer `medium` and its verifier `high`, the rows we read model config as giving each. Model
   config is the source we follow, because a docs section outranks a blog post under the
-  [upstream-drift convention](contracts/upstream-drift/README.md#required-parts). As of:
-  2026-10-10. Recheck trigger: next model release, or either page is revised on that point.
+  [upstream-drift convention](contracts/upstream-drift/README.md#required-parts).
 
 **Per-pin rows.** Each pinned agent outside `plugins/implementation` follows one row of model
 config's effort-level table, read for the model its `model` alias resolves to. Review, verification
@@ -1589,6 +1624,7 @@ and verdict lanes follow the `high` row; well-specified mechanical work follows 
 
 | Agent | Model | Pin | Row | Why that row |
 |---|---|---|---|---|
+| `code-tidying` `comment-reviewer` | `sonnet` | `medium` | `medium` | Makes comment-only edits in one scope it is handed, each proven to leave code unchanged |
 | `discovery` `explorer` | `sonnet` | `medium` | `medium` | Reads and indexes a scope it is handed |
 | `discovery` `intent-tracer` | `opus` | `high` | `high` | Reconstructed rationale feeds decisions |
 | `discovery` `research-verifier` | `opus` | `high` | `high` | Verdict on a research artifact |
@@ -1613,7 +1649,6 @@ and verdict lanes follow the `high` row; well-specified mechanical work follows 
   [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases); for
   each model's default level, see
   [model config: adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level).
-- **As of:** 2026-10-02.
 - **Recheck trigger:** a row named in the table changes, the default effort of the model an agent's
   alias resolves to changes, or an agent's `model` or `effort` changes.
 
@@ -1622,7 +1657,8 @@ and verdict lanes follow the `high` row; well-specified mechanical work follows 
 `effort` included. A Workflow script's `agent()` call passes `opts.effort`, and `opts.model`, for
 that call alone, and an Agent-tool call that spawns a non-fork subagent passes its own `effort` for
 that dispatch alone, replacing the pin. A `maxEffortLevel` setting or an organization effort cap
-also limits every pin.
+also limits every pin; how the caps combine is in
+[multi-agent: hard cap](../plugins/multi-agent/reference/config.md#hard-cap).
 
 - **Pointer:** for the variable, see
   [environment variables](https://code.claude.com/docs/en/env-vars#variables); for how a pin ranks
@@ -1664,11 +1700,8 @@ Agent-tool spawn of an unpinned agent where the skill has resolved one.
   [subagents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields);
   when an Agent-tool call needs its own level, fetch
   [subagents: choose an effort level](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level) live.
-  No docs page covers per-call effort for a Workflow `agent()` call as of 2026-10-10; our Workflow
-  probe above is the record.
-- **As of:** 2026-10-10.
-- **Recheck trigger:** a docs page starts covering it, or any section above changes how the flag,
-  the field, or the per-call `effort` ranks, or which spawns honor the per-call `effort`.
+  No docs page covers per-call effort for a Workflow `agent()` call; our Workflow probe above is
+  the record.
 
 **A skill's pin holds for the current turn and a forked subagent.** We treat a skill's frontmatter
 `effort` pin as applying to the rest of the current turn and, with `context: fork`, to the forked
@@ -1698,28 +1731,17 @@ reach an agent's `effort` field. We record this as a gap against
   [plugins reference: user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration);
   for the agent field, see
   [subagents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields).
-- **As of:** 2026-10-01.
-- **Recheck trigger:** Claude Code adds a per-agent effort setting, or a docs page or a probe shows
-  a `userConfig` value reaching a subagent's `effort`.
 
 **Thinking mode and effort level are separate settings.** We keep the `thinking` mode and
 the `effort` level apart: `adaptive` is a thinking mode, never an `effort` value, and a frontmatter
-`effort` field is where that mix-up is reachable, because the two share vocabulary. A pin also
-promises less than a spend ceiling. We treat effort as guidance and the request's `max_tokens` as
-the hard ceiling, and that ceiling binds one response, not input, cache reads, or the further
-requests an agentic lane makes. No documented skill or subagent frontmatter field reaches it:
-`maxTurns` bounds agentic turns, not tokens, and has no skill counterpart. So a lane wanting to
-spend less lowers `effort` knowing it is guidance, and a hard cap is imposed by whoever builds the
-request.
+`effort` field is where that mix-up is reachable, because the two share vocabulary. A pin is not a
+spend ceiling: we treat effort as guidance, so a lane lowers `effort` to spend less, and a hard cap
+is imposed by whoever builds the request, never by a lane's frontmatter.
 
-- **Pointer:** for how thinking and effort relate, see
-  [thinking and effort](https://platform.claude.com/docs/en/build-with-claude/thinking#thinking-and-effort);
-  for the frontmatter fields, see
+- **Pointer:** when a lane needs a hard spend cap, fetch
+  [thinking and effort](https://platform.claude.com/docs/en/build-with-claude/thinking#thinking-and-effort),
   [subagent frontmatter](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields)
-  and [skill frontmatter](https://code.claude.com/docs/en/skills#frontmatter-reference).
-- **As of:** 2026-08-03.
-- **Recheck trigger:** the accepted `effort` value set changes on the model-config or effort page,
-  or either frontmatter field list gains a token cap.
+  and [skill frontmatter](https://code.claude.com/docs/en/skills#frontmatter-reference) live.
 
 Checking the value set mechanically stays deferred, because a lint rule's source of truth is the harness's
 own accepted-value list, which this section deliberately does not restate.
@@ -1729,20 +1751,15 @@ session effort. A plugin may advise a session level for a phase of work, but it 
 session level or saved level (Pointer: for how a level is set and saved, see
 [model config: set the effort level](https://code.claude.com/docs/en/model-config#set-the-effort-level);
 for the ultracode setting, see
-[model config: adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level).
-As of: 2026-10-10. Recheck trigger: any new model on Claude Code's model page, or a new way to set
-or save a level).
+[model config: adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level)).
 
-One exception, scoped to frontmatter: a skill or agent may pin `effort`, because the pin holds only
-while that skill or agent is active and never changes the user's session or saved level.
+One exception, scoped to frontmatter: a skill or agent may pin `effort`, because we treat a
+frontmatter pin as the lane's own level, not a change to the user's session or saved level.
 
-- **Pointer:** for the skill field, see
-  [skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference);
-  for the agent field, see
-  [subagents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields).
-- **As of:** 2026-10-02.
-- **Recheck trigger:** either field starts persisting a level past the active skill or agent, or
-  stops overriding the session level.
+- **Pointer:** when a pin's reach matters, fetch
+  [skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference) and
+  [subagents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields)
+  live.
 
 ### Effort floor
 
@@ -1759,32 +1776,26 @@ and the release.
   [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
   for what each alias resolves to per provider, see
   [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases).
-- **As of:** 2026-10-10.
-- **Recheck trigger:** any new model on Claude Code's model page, or the effort section changes
-  which models support effort.
 
 ### Workflow authoring convention
 
 A Workflow script this repository ships follows these rules;
 `plugins/review/workflows/fanout-sweep.js` is the reference.
 
-- **Aliases only.** A script names a model by alias, never by model id, for the reason the
-  [tier table](#model-tiers) gives.
-- **Roles arrive through `args.roles`.** The launching skill runs
-  `/multi-agent:route all session=<alias>` and passes the printed `roles` object unchanged. A stage
-  that runs one agent reads a role's `single` variant; a stage that runs several reads its `fanout`
-  variant. The keys are in `plugins/multi-agent/reference/config.md`.
-- **Built-in fallbacks.** A script runs without `args.roles`: it carries a fallback for each role it
-  reads and logs that the fallbacks applied, so the multi-agent plugin stays optional.
-- **`inherit` means omit `opts.model`.** Effort is always explicit on a generic `agent()` call, as
-  [Effort tiers](#effort-tiers) sets out.
+- **Routing through the multi-agent plugin.** Aliases only, roles through `args.roles` with a
+  `single` variant for a one-agent stage and a `fanout` variant otherwise, built-in fallbacks when
+  `args.roles` is absent, `inherit` meaning omit `opts.model`, and an explicit `effort` on every
+  generic `agent()` call are owned by
+  [multi-agent: how a workflow uses it](../plugins/multi-agent/README.md#how-a-workflow-uses-it) and
+  the [keys](../plugins/multi-agent/reference/config.md#keys); read them before writing a script's
+  routing. A script that runs on its fallbacks logs that they applied.
 - **Named agents keep their pins.** A call by `agentType` passes neither `model` nor `effort`, and
   the role map does not govern it. The exception is a named agent whose definition inherits the
   model and pins no effort, used only to narrow a stage's tools: the call passes the role's variant
   as a generic call would.
-- **Fan-out frontier guard.** A stage that runs more than one agent never runs them on a frontier
-  model, so a Fable root never fans out into Fable agents. When the session model is unknown, the
-  fan-out names `opus`. A single synthesis or judge agent may inherit.
+- **Fan-out frontier guard.** A stage that runs more than one agent never runs on a frontier model;
+  the rule, its default and its opt-out are owned by
+  [multi-agent: the fan-out guard](../plugins/multi-agent/reference/config.md#the-fan-out-guard).
 - **Wave caps plus one retry.** A fan-out runs in waves of `args.maxConcurrent`, with a small
   default, and retries a thrown dispatch once. A `null` result is final and is reported by name.
 - **Unattended runs stay small,** because upstream decides which runs pause at a usage limit
@@ -1798,9 +1809,6 @@ A Workflow script this repository ships follows these rules;
   [workflows: behavior and limits](https://code.claude.com/docs/en/workflows#behavior-and-limits);
   for how a script's model ranks, see
   [workflows: cost](https://code.claude.com/docs/en/workflows#cost).
-- **As of:** 2026-10-02.
-- **Recheck trigger:** the usage-limit pause covers headless or background runs, or the workflows
-  page changes how a script-named model ranks.
 
 ### Declared patterns
 
@@ -1816,12 +1824,10 @@ cannot assume a plugin layout.
 
 ## Authoritative references
 
-The complete categorized index of plugin-relevant official pages is
-[`docs/official-docs.md`](official-docs.md); `https://code.claude.com/docs/llms.txt` is the
-authoritative self-updating master list. Each list below names the pages this document rests on
-and the topics we read each one for. Recheck trigger for both lists: a page moves, or stops
-covering a topic named beside it. The first list is as of 2026-08-10 (the
-`melodic-software/standards` entries are not Claude Code pages and carry no date):
+`https://code.claude.com/docs/llms.txt` is the authoritative self-updating list of official
+pages, and [`docs/official-docs.md`](official-docs.md) holds this repository's rules for citing
+them. Each list below names the pages this document rests on and the topics we read each one
+for:
 
 - [Create plugins](https://code.claude.com/docs/en/plugins/create): plugin structure incl. `bin/` and
   plugin `settings.json`, namespaces, testing, and migration.
@@ -1842,8 +1848,6 @@ covering a topic named beside it. The first list is as of 2026-08-10 (the
 - `melodic-software/standards` engineering philosophy and cross-platform review criteria: repository
   design and verification policy.
 
-As of 2026-07-17:
-
 - [Plugin dependencies](https://code.claude.com/docs/en/plugins/dependencies): the `dependencies`
   array, automatic installation, and version constraints.
 - [Skills](https://code.claude.com/docs/en/skills): command-name derivation and the plugin skill
@@ -1852,6 +1856,3 @@ As of 2026-07-17:
   naming-convention guidance this document deviates from deliberately.
 - [Agent Skills specification](https://agentskills.io/specification): `name` field constraints and
   directory matching.
-
-Recheck when the dependencies page changes how constraints resolve, the skills page changes the
-plugin skill namespace, or the specification changes the `name` constraints.

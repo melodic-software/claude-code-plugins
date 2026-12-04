@@ -1,8 +1,3 @@
-// Expected values come from the rotation rule in pr-merge.yml: the gate loop
-// starts after the last candidate the previous loop reached and wraps round to
-// the lowest PR number, and only a scheduled or hand-started pr-merge.yml run
-// on main sets that position (a pull_request_target run runs the PR base
-// branch's copy). The cursor is found from the workflow's own run list.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +10,7 @@ import { fakeGhArchive, fakeGhDownload } from "./gh-download.fixture.mjs";
 import { forgetMainTip, main as headRefs } from "./head-ref-map.mjs";
 import { main as laneRecords } from "./lane-records.mjs";
 import { mainCall } from "./on-main.fixture.mjs";
-import { ghDownload, ghDownloadArtifact, main, newestTrustedArtifact, newestTrustedRun, rotate, sharedReads } from "./rotation.mjs";
+import { ghDownload, ghDownloadArtifact, main, newestTrustedArtifact, newestTrustedRun, rotate, sharedReads, trustedRun } from "./rotation.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
@@ -40,7 +35,6 @@ test("with no cursor the loop starts at the lowest number", () => {
 });
 
 test("budgeted runs reach every candidate across runs", () => {
-  // Each run reaches two candidates; the cursor is the last one reached.
   const all = prs(1, 2, 3, 4, 5);
   const seen = new Set();
   let last;
@@ -53,8 +47,6 @@ test("budgeted runs reach every candidate across runs", () => {
 });
 
 let n = 0;
-// `pages` is the workflow's run listing, newest first, page by page; `cursors`
-// maps a run id to the cursor its artifact holds.
 async function run({ pages = [[]], cursors = {}, fail } = {}) {
   n += 1;
   const candidates = join(dir, `candidates-${n}.json`);
@@ -95,14 +87,11 @@ test("main reads the newest trusted run's cursor and rewrites the candidates in 
     pages: [[wf(999, "schedule"), wf(8, "schedule"), wf(7, "workflow_dispatch"), wf(6, "schedule")]],
     cursors: { 7: '{"last": 20}', 6: '{"last": 10}' },
   });
-  // This run (999) is skipped; run 8 has no cursor (a superseded run).
   assert.deepEqual(result.downloads, [7]);
   assert.deepEqual(result.order, [30, 10, 20]);
 });
 
 test("the newest run is the highest id, whatever order created_at lists them in", async () => {
-  // Run 7 was created an hour before run 8 but stamped an hour ahead, so the
-  // API lists it first (2026-11-01 08:00-09:00Z).
   const result = await run({
     pages: [[wf(999, "schedule"), wf(7, "schedule"), wf(8, "schedule")]],
     cursors: { 7: '{"last": 20}', 8: '{"last": 10}' },
@@ -121,12 +110,10 @@ test("a pull_request_target run's cursor is never read", async () => {
   assert.deepEqual(result.order, [10, 20, 30]);
 });
 
-// pr-merge.yml's run-name marks a PR-scoped dispatch, which reads one pull
-// request: no sweep reads its files, and it costs no artifact listing.
 test("a PR-scoped dispatch's files are never read, and a hand-started sweep's are", async () => {
   const scoped = (id, title) => ({ ...wf(id, "workflow_dispatch"), display_title: title });
   const result = await run({
-    pages: [[scoped(9, "pr-merge: arm #42"), scoped(8, "pr-merge: arm #not a number"), scoped(7, "pr-merge"), wf(6, "schedule")]],
+    pages: [[scoped(9, "PR Merge: arm #42"), scoped(8, "PR Merge: arm #not a number"), scoped(7, "PR Merge"), wf(6, "schedule")]],
     cursors: { 9: '{"last": 30}', 8: '{"last": 30}', 7: '{"last": 20}', 6: '{"last": 10}' },
   });
   assert.deepEqual(result.downloads, [7]);
@@ -134,17 +121,20 @@ test("a PR-scoped dispatch's files are never read, and a hand-started sweep's ar
   assert.deepEqual(result.order, [30, 10, 20]);
 });
 
+test("a PR-scoped dispatch under the run-name prefix is not a sweep, and the workflow's own name is", () => {
+  const dispatch = (title) => ({ ...wf(1, "workflow_dispatch"), display_title: title });
+  assert.equal(trustedRun(dispatch("PR Merge: arm #42")), false);
+  assert.equal(trustedRun(dispatch("PR Merge")), true, "a sweep's default title");
+});
+
 test("the lookup pages through main's runs, then stops at its bounds", async () => {
-  // A full first page of push runs, then the trusted run on page two.
   const found = await run({ pages: [filler(1000, 100), [wf(9, "schedule")]], cursors: { 9: '{"last": 10}' } });
   assert.deepEqual(found.downloads, [9]);
   assert.deepEqual(found.order, [20, 30, 10]);
-  // Ten trusted runs without a cursor end the search before an eleventh is asked.
   const runs = Array.from({ length: 11 }, (_, i) => wf(110 - i, "schedule"));
   const bounded = await run({ pages: [runs], cursors: { 100: '{"last": 10}' } });
   assert.equal(bounded.calls.filter((path) => path.includes("/artifacts")).length, 10);
   assert.deepEqual(bounded.downloads, []);
-  // Never more than two pages.
   const paged = await run({ pages: [filler(1000, 100), filler(2000, 100), [wf(9, "schedule")]], cursors: { 9: '{"last": 10}' } });
   assert.equal(paged.calls.filter((path) => path.includes("/workflows/")).length, 2);
   assert.deepEqual(paged.order, [10, 20, 30]);
@@ -154,11 +144,9 @@ test("a candidate the last run deferred at its read limit is gated first, and al
   const deferred = await run({ pages: [[wf(7, "schedule")]], cursors: { 7: '{"last": 30, "deferred": 20}' } });
   assert.deepEqual(deferred.order, [20, 30, 10]);
   assert.deepEqual(deferred.deferred, [20]);
-  // With none deferred, no candidate is marked.
   const plain = await run({ pages: [[wf(7, "schedule")]], cursors: { 7: '{"last": 10}' } });
   assert.deepEqual(plain.order, [20, 30, 10]);
   assert.deepEqual(plain.deferred, []);
-  // A deferred PR no longer listed leaves none marked, starting above it.
   const gone = await run({ pages: [[wf(7, "schedule")]], cursors: { 7: '{"last": 30, "deferred": 15}' } });
   assert.deepEqual(gone.order, [20, 30, 10]);
   assert.deepEqual(gone.deferred, []);
@@ -177,12 +165,6 @@ test("an unreadable cursor leaves the listing order with a warning", async () =>
   }
 });
 
-// One job's three readers, as the merge job runs them, against main's runs
-// newest first: this run (999), a run that skipped its gate and kept nothing
-// but its summary (8), and the run that kept all three files (7). Counted by
-// hand, each reader alone lists the runs, asks runs 8 and 7 for artifacts and,
-// for the map and the records, compares run 7's head with main: 3 + 4 + 4 = 11
-// calls. Shared, those are read once: 4.
 const RECORDS = JSON.stringify({ version: 1, repo: REPO, records: {} });
 const MAP = JSON.stringify({ version: 1, repo: REPO, head_refs: { 5: "feat/x" } });
 async function job({ shared, total } = {}) {
@@ -239,11 +221,8 @@ async function job({ shared, total } = {}) {
 test("a job's readers share one run listing, each run's artifact list and each compare", async () => {
   const alone = await job();
   const shared = await job({ shared: true });
-  // The tag named main and main's tip are read once per process
-  // (head-ref-map.mjs onMain), here once for both readers.
   assert.equal(alone.calls.length, 13);
   assert.equal(shared.calls.length, 6);
-  // Every reader still finds its own file, so the answers are the same.
   for (const result of [alone, shared]) {
     assert.deepEqual(result.order, [20, 30, 10]);
     assert.equal(result.map, MAP);
@@ -270,9 +249,6 @@ test("a write through the shared reads is sent every time, never answered from t
   assert.deepEqual(sent, [`POST ${url}`, `POST ${url}`]);
 });
 
-// The routes are api-budget.bash's templating of the two API URLs gh logs
-// (log-api-budget.test.mjs's verdict download records the same two); the
-// download host is off GitHub's API, so it is no request.
 test("ghDownload counts each API request gh run download sends in the job's api-calls notice", () => {
   const run = tempDir("rotation-download-");
   try {
@@ -325,9 +301,6 @@ test("a graphql or search stop does not refuse gh run download, which spends cor
   }
 });
 
-// A one-entry zip with the entry stored uncompressed, laid out as PKWARE's
-// APPNOTE.TXT section 4.3 gives a local header, its data, the central
-// directory header and the end of central directory record.
 function storedZip(name, text) {
   const data = Buffer.from(text);
   const file = Buffer.from(name);
@@ -371,9 +344,76 @@ test("ghDownloadArtifact fetches an artifact by id with one counted API request 
     const lib = fileURLToPath(new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url));
     const calls = execFileSync("bash", ["-c", '. "$0"; api_budget_emit_calls github-token', lib], { encoding: "utf8", env });
     assert.match(calls, /github-token=1 /, "the download host is off GitHub's API, so only the archive request counts");
-    assert.throws(() => ghDownloadArtifact({ repo: "o/r", token: "t", dir: run, name: "x", file: "other.json", env })(10), /Command failed/, "a file the archive lacks fails");
+    assert.throws(
+      () => ghDownloadArtifact({ repo: "o/r", token: "t", dir: run, name: "x", file: "other.json", env })(10),
+      (error) => error.code === "ENOENT" && error.syscall === "open",
+      "a file the archive lacks fails as a missing file would",
+    );
   } finally {
     rmSync(run, { recursive: true, force: true });
+  }
+});
+
+test("ghDownloadArtifact reads an archive member larger than execFileSync's 1 MiB default maxBuffer", () => {
+  const run = tempDir("rotation-large-archive-");
+  try {
+    const text = `{"blob":"${"abcdefgh".repeat(256 * 1024)}"}`;
+    assert.ok(text.length > 2 * 1024 * 1024, "the member is over 2 MiB, twice Node's 1 MiB default");
+    const archive = join(run, "fixture.zip");
+    writeFileSync(archive, storedZip("cache.json", text));
+    const bin = fakeGhArchive(run, archive);
+    const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: run, TMPDIR: run, API_BUDGET_TOKEN: "github-token" };
+    const download = ghDownloadArtifact({ repo: "o/r", token: "t", dir: run, name: "pr-merge-run-cache", file: "cache.json", env });
+    assert.equal(download(11) === text, true, "the large member round-trips byte for byte");
+    assert.equal(download(11) === text, true, "a second read of the same artifact extracts again without error");
+  } finally {
+    rmSync(run, { recursive: true, force: true });
+  }
+});
+
+test("ghDownload fetches by the id the shared artifact listing names, and lists again only without one", () => {
+  const run = tempDir("rotation-shared-download-");
+  try {
+    const archive = join(run, "fixture.zip");
+    writeFileSync(archive, storedZip("cursor.json", '{"last":7}'));
+    const bin = fakeGhArchive(run, archive);
+    const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: run, TMPDIR: run, API_BUDGET_TOKEN: "github-token" };
+    const shared = join(run, "reads.json");
+    const listing = (artifacts) => ({ total_count: artifacts.length, artifacts });
+    writeFileSync(
+      shared,
+      JSON.stringify({
+        "/repos/o/r/actions/runs/41/artifacts?per_page=100": listing([
+          { id: 8, name: "pr-merge-gate-cursor", expired: false },
+          { id: 9, name: "pr-merge-gate-cursor", expired: false },
+          { id: 12, name: "pr-merge-gate-cursor", expired: true },
+          { id: 13, name: "other", expired: false },
+        ]),
+      }),
+    );
+    const download = ghDownload({ repo: "o/r", token: "t", dir: run, env, shared });
+    assert.equal(download(41), '{"last":7}');
+    assert.deepEqual(readFileSync(join(run, "gh-calls"), "utf8").split("\n").filter(Boolean), ["api -i repos/o/r/actions/artifacts/9/zip"]);
+    assert.throws(() => download(41, "eam-skip.json"), (error) => error.code === "ENOENT" && error.syscall === "open");
+  } finally {
+    rmSync(run, { recursive: true, force: true });
+  }
+  for (const [why, saved] of [
+    ["no listing for the run", {}],
+    ["only an expired one", { "/repos/o/r/actions/runs/41/artifacts?per_page=100": { total_count: 1, artifacts: [{ id: 9, name: "pr-merge-gate-cursor", expired: true }] } }],
+    ["a listing short of its count", { "/repos/o/r/actions/runs/41/artifacts?per_page=100": { total_count: 101, artifacts: [{ id: 9, name: "pr-merge-gate-cursor", expired: false }] } }],
+  ]) {
+    const dir = tempDir("rotation-shared-download-");
+    try {
+      const bin = fakeGhDownload(dir, "cursor.json", '{"last":7}');
+      const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_TOKEN: "github-token" };
+      const shared = join(dir, "reads.json");
+      writeFileSync(shared, JSON.stringify(saved));
+      assert.equal(ghDownload({ repo: "o/r", token: "t", dir, env, shared })(41), '{"last":7}', why);
+      assert.match(readFileSync(join(dir, "gh-calls"), "utf8"), /^run download 41 /, why);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 });
 

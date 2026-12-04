@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/architecture/schemas/architecture.schema.json",
+  "title": "Architecture team config",
+  "description": "Schema for <home>/architecture.yaml and <home>/architecture.local.yaml: the decision-record keys /architecture:adr reads through the four layers of docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md, the layout object /architecture:improve-layout and the improve object /architecture:improve read through the same layers, and the verification level /architecture:improve reads from the team file only. The map-* keys stay in the topic doc <home>/architecture/README.md (plugins/architecture/reference/config.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "adr_template": {
+      "description": "Repo-relative path to the Markdown template /architecture:adr recommends when the repository has no ADR convention. A repository's own convention always wins. Default: the bundled skills/adr/templates/adr.md.",
+      "type": "string",
+      "minLength": 1
+    },
+    "adr_extra_triggers": {
+      "description": "Decisions the team treats as one-way doors in the ADR admission test (for example 'touches personal data'). A real alternative must still have been weighed, and the reason must still be invisible in the code.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "adr_retirement": {
+      "description": "How /architecture:adr retires a record a new decision reverses, after the person's yes. delete: remove the file; its number is never reused. supersede: set its status to superseded by the new record. archive: move it to the ADR folder's archive folder.",
+      "enum": ["delete", "supersede", "archive"],
+      "default": "delete"
+    },
+    "layout": {
+      "description": "Settings for /architecture:improve-layout, the skill that checks whether files that change together live together. The commit and coupling filters default to code-maat's command-line defaults; the cluster size and pattern cutoffs are this plugin's judgment. Measures: plugins/architecture/skills/improve-layout/reference/co-change.md. A skill argument changes one key for one run.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_commits": { "type": "integer", "minimum": 1, "default": 500, "description": "How many of the newest non-merge commits the lens reads." },
+        "min_revs": { "type": "integer", "minimum": 1, "default": 5, "description": "A file needs at least this many surviving commits to be paired." },
+        "min_shared_revs": { "type": "integer", "minimum": 1, "default": 5, "description": "A pair needs at least this many commits that change both files." },
+        "min_coupling": { "type": "integer", "minimum": 0, "maximum": 100, "default": 30, "description": "Lowest coupling degree, in percent, a pair may have." },
+        "max_coupling": { "type": "integer", "minimum": 0, "maximum": 100, "default": 100, "description": "Highest coupling degree, in percent, a pair may have." },
+        "max_changeset_size": { "type": "integer", "minimum": 1, "default": 30, "description": "A commit that changes more files than this is left out." },
+        "exclude_authors": { "type": "array", "items": { "type": "string", "minLength": 1 }, "default": ["[bot]"], "description": "A commit whose author name contains any of these strings is left out." },
+        "folder_depth": { "type": "integer", "minimum": 0, "default": 0, "description": "0: a file's folder is its parent folder. N: a file's folder is its first N path segments, grouping deeper folders into one." },
+        "min_cluster_size": { "type": "integer", "minimum": 2, "default": 4, "description": "A cluster of files joined by passing pairs needs at least this many files to become a candidate." },
+        "encapsulated_min_focus": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.8, "description": "A cluster in one folder with at least this focus is well-encapsulated; below it, well-confined." },
+        "crosscutting_min_spread": { "type": "integer", "minimum": 2, "default": 4, "description": "A cluster touching at least this many folders, with focus at most crosscutting_max_focus, is crosscutting." },
+        "crosscutting_max_focus": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.3, "description": "Highest focus a crosscutting cluster may have." }
+      }
+    },
+    "improve": {
+      "description": "Settings for /architecture:improve. A value the invocation prompt names wins for that run. Keys: plugins/architecture/reference/config.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unattended_min_badge": { "enum": ["Speculative", "Worth exploring", "Strong"], "default": "Speculative", "description": "The weakest badge an unattended deepening run writes to its candidate file. Speculative writes every band." },
+        "history_commits": { "type": "integer", "minimum": 1, "default": 100, "description": "How many of the newest commits a scan with no stated direction reads to find the paths that change most." },
+        "exclude_authors": { "type": "array", "items": { "type": "string", "minLength": 1 }, "default": ["[bot]"], "description": "A commit whose author name contains any of these strings is left out of that history read." }
+      }
+    },
+    "verification": {
+      "enum": ["off", "light", "standard", "strict"],
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the team file's committed copy on the default branch only, so a branch cannot lower it and architecture.local.yaml cannot set it. Levels: docs/contracts/verification-level/README.md."
+    },
+    "verification_skills": {
+      "type": "object",
+      "additionalProperties": { "enum": ["off", "light", "standard", "strict"] },
+      "description": "Per-skill verification level, keyed by skill name (for example improve); an entry beats this file's verification value."
+    }
+  }
+}

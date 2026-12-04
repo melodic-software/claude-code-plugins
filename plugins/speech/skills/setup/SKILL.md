@@ -1,15 +1,18 @@
 ---
-description: "Set up the speech plugin's text-to-speech prerequisites: check reports Python, espeak-ng, the hook-installed Python packages and the Kokoro model files; apply install-model downloads the pinned Kokoro-82M model, tokenizer and English voices (about 340 MB) into the plugin data directory, or the model_dir option's folder. Use when: 'set up speech', 'set up text to speech', 'download the kokoro model', 'is narrate ready', or /speech:narrate stopped with exit 2. Never installs espeak-ng."
+description: "Check speech TTS prerequisites (Python, espeak-ng, packages, Kokoro) or run apply install-model to fetch Kokoro-82M assets; never installs espeak-ng."
 argument-hint: "[check|apply] [install-model]"
 user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
-The plugin owns no consumer-project configuration. Its two `userConfig` options are set through
-`/plugin configure`, never by this skill: `model_dir` moves the Kokoro model folder, and
-`elevenlabs_model` picks the elevenlabs backend's default model. Its prerequisites have three
+The plugin owns no consumer-project configuration. Its `userConfig` options are set through
+`/plugin configure`, never by this skill: `model_dir` moves the Kokoro model folder,
+`elevenlabs_model` picks the elevenlabs backend's default model, and `openai_model`,
+`openai_voice` and `openai_instructions` set the openai backend's model, voice and tone. Its prerequisites have three
 owners:
 
 | Prerequisite | Who installs it |
@@ -27,16 +30,19 @@ Non-interactive: never prompt. Run the action, report what it printed, stop.
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" \
-  --model-dir '${user_config.model_dir}'
+  --model-dir '${user_config.model_dir}' --openai-model '${user_config.openai_model}'
 ```
 
 Where `python3` is not on PATH, run this and the `assets.py` command below with `python`; the
 SessionStart hook accepts either. Keep `--model-dir` exactly as shown, in single quotes; the
 scripts handle an unset `model_dir` option ([reference/plugin-options.md](../../reference/plugin-options.md)).
 
-It prints one `PASS` or `FAIL` row per prerequisite, then a summary, and exits 1 when any row
-fails. Report the rows as printed. A `FAIL` row carries its remedy: install hints for a tool, the
-repair command for the Python packages, or `apply install-model` for the model.
+It prints one row per prerequisite, then a summary, and exits 1 when any row fails. Report the rows
+as printed. A `FAIL` row carries its remedy: install hints for a tool, the repair command for the
+Python packages, or `apply install-model` for the model. When `OPENAI_API_KEY` is set, it also asks
+OpenAI (`GET api.openai.com/v1/models/<openai_model>`) whether the configured model is still served:
+`FAIL` when it is gone or past its shutdown date, `WARN` naming the date while a shutdown is
+scheduled or when OpenAI could not be reached, and `INFO` without a key, sending nothing.
 
 ## `apply install-model`
 
@@ -61,11 +67,13 @@ the install hints `check` printed. For the packages, report the repair command `
 
 ## Next
 
-/speech:narrate <script file>
+/speech:narrate `<script file>`
 
 ## Gotchas
 
 - The model files come from huggingface.co (Kokoro-82M, Apache-2.0). A network that blocks it fails
   `apply install-model` with the URL in the error.
+- With `OPENAI_API_KEY` set, `check` contacts api.openai.com. A network that blocks it gives a
+  `WARN … not checked` row for `openai-model`, not a failure.
 - A new pin in `kokoro-assets.json` downloads into a new folder beside the old one. Remove the old
   folder by hand if disk space matters; `check` prints the folder in use.

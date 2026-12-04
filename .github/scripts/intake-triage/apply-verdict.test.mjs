@@ -1,26 +1,33 @@
+// test-scope: .github/actions/resolve-config/package.json plugins/work-items/skills/triage/schemas/ci-verdict.schema.json
 import assert from "node:assert/strict";
 import { OUTSIDE_ACTOR_LABEL } from "../pr-merge/merge-holds.mjs";
 import { STATUS_CONFIG, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
-import { statusReader } from "../../actions/resolve-config/read-status.mjs";
+import { statusLabels, statusReader } from "../../actions/resolve-config/read-status.mjs";
+import { admissionSettled, holdOff, judgedLine, OWN_ACTOR_HOLDS, triageBriefed } from "./admit.mjs";
+import { holdReasonMarker } from "../lib/stop-reason.mjs";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { GitHubError } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
+import { GitHubError } from "../lib/github-client.mjs";
 import { parseReason } from "../lib/stop-reason.mjs";
 import {
   checkActors,
+  checkRun,
   closing,
   earlierFlags,
   finish,
   flagsAfterDecision,
   FORBIDDEN_EDGE,
   isFault,
+  LANES_APP_LOGIN,
   MARKER,
   missedAnnotation,
   NEEDS_DECISION,
+  NEEDS_PROTOTYPE,
+  ownVerdict,
   parseVerdict,
   planWrites,
   raisedAt,
@@ -34,9 +41,6 @@ import {
 const TRUSTED = fileURLToPath(new URL("../work-unblock/fixtures/trusted-actors.json", import.meta.url));
 const HUMAN = 153232337;
 const LANES_APP = 337595936;
-// The labels a repository may still hold from before work classes retired.
-const CLASSES = ["work-class: scoped", "work-class: structural", "work-class: mechanical", "work-class: untrusted-provenance"];
-// The reusable's wording around a proposed class.
 const OLD_BASIS = "Basis: automated intake triage; a maintainer confirms or changes it.";
 const OLD_FOOTER = "<sub>Automated triage. A maintainer reviews it.</sub>";
 const OUTSIDER = 4242;
@@ -47,7 +51,6 @@ const logins = new Map([
   ["claude[bot]", 209825114],
 ]);
 
-// The live models.issue-dimensions leaf's fields.
 const DIMS = {
   fields: {
     size: {
@@ -67,7 +70,84 @@ const DIMS = {
 
 const laneBody = ({ cls = "work-class: scoped", lines = ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: none"] } = {}) =>
   [`${MARKER}\nProposed work class: ${cls}\n${OLD_BASIS}`, ["Priority medium: a docs fix.", ...lines].join("\n"), OLD_FOOTER].join("\n\n");
+const UNTRUSTED_BODY = laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: untrusted"] });
 const ESCALATED_BODY = `${MARKER}\nProposed work class: none\n\nThanks for the report. Automated triage handed this issue to a maintainer.\n\n${OLD_FOOTER}`;
+
+describe("parseVerdict with a typed verdict", () => {
+  const typed = (fields = {}) => JSON.stringify({ size: "Large", complexity: "High", uncertainty: "Unknown", flags: [], blocked_by: [7, 7, 9], ...fields });
+
+  test("the typed fields decide the dimensions and blockers over the comment's lines", () => {
+    const verdict = parseVerdict(laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: none", "Blocked by: #12"] }), DIMS, typed());
+    assert.deepEqual(verdict.dimensions, { size: "large", complexity: "high", uncertainty: "unknown" });
+    assert.deepEqual(verdict.flags, []);
+    assert.deepEqual(verdict.blockedBy, [7, 9]);
+    assert.deepEqual(verdict.problems, []);
+  });
+
+  test("usable typed fields stand in for lines the comment lacks", () => {
+    const verdict = parseVerdict(laneBody({ lines: [] }), DIMS, typed());
+    assert.deepEqual(verdict.dimensions, { size: "large", complexity: "high", uncertainty: "unknown" });
+    assert.deepEqual(verdict.problems, []);
+  });
+
+  test("a flag either source names counts, so neither lifts a hold", () => {
+    const lines = ["Size: Small", "Complexity: Low", "Uncertainty: Known"];
+    assert.deepEqual(parseVerdict(laneBody({ lines: [...lines, "Flags: security"] }), DIMS, typed({ flags: ["intent"] })).flags.sort(), ["intent", "security"]);
+    assert.deepEqual(parseVerdict(laneBody({ lines: [...lines, "Flags: cost"] }), DIMS, typed()).flags, ["cost"]);
+    const fromTyped = parseVerdict(laneBody({ lines: [...lines, "Flags: none"] }), DIMS, typed({ flags: ["untrusted"] }));
+    assert.equal(fromTyped.untrusted, true);
+    assert.deepEqual(fromTyped.flags, []);
+    assert.deepEqual(fromTyped.blockedBy, []);
+    assert.equal(parseVerdict(laneBody({ lines: [...lines, "Flags: untrusted"] }), DIMS, typed()).untrusted, true);
+  });
+
+  test("a repeated or unreadable Flags line holds beside usable typed fields", () => {
+    const lines = ["Size: Small", "Complexity: Low", "Uncertainty: Known"];
+    const plan = (verdict) => planWrites(verdict, { labels: [], fields: {}, dimensionsConfig: DIMS, appId: LANES_APP, humans: new Set() });
+    for (const flagLines of [["Flags: none", "Flags: security"], ["Flags: security", "Flags: security"], ["Flags: security, urgent"], ["Flags: none, none"]]) {
+      const body = laneBody({ lines: [...lines, ...flagLines] });
+      const verdict = parseVerdict(body, DIMS, typed({ size: "Small", complexity: "Low", uncertainty: "Known", blocked_by: [] }));
+      assert.equal(verdict.flags, null, flagLines.join());
+      assert.deepEqual(verdict.problems, parseVerdict(body, DIMS).problems, flagLines.join());
+      assert.equal(plan(verdict).ready, false, flagLines.join());
+    }
+  });
+
+  test("an escalated comment writes no field from typed fields", () => {
+    const verdict = parseVerdict(ESCALATED_BODY, DIMS, typed());
+    assert.equal(verdict.dimensions, null);
+    assert.deepEqual(planWrites(verdict, { labels: [], fields: {}, dimensionsConfig: DIMS, appId: LANES_APP, humans: new Set() }).fieldWrites, []);
+  });
+
+  test("a Cost line in the comment still holds beside typed fields", () => {
+    const lines = ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: none"];
+    assert.equal(parseVerdict(laneBody({ lines: [...lines, "Cost: a paid plan; no owner decision"] }), DIMS, typed()).cost, true);
+    assert.deepEqual(parseVerdict(laneBody({ lines: [...lines, "**Cost**: a paid plan"] }), DIMS, typed()).problems.length, 1);
+  });
+
+  test("an escalated comment names no blocker from typed fields", () => {
+    const verdict = parseVerdict(ESCALATED_BODY, DIMS, typed());
+    assert.equal(verdict.escalated, true);
+    assert.deepEqual(verdict.blockedBy, []);
+  });
+
+  test("unusable typed fields leave the comment's lines to decide", () => {
+    const lines = laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: intent", "Blocked by: #12"] });
+    const fromLines = parseVerdict(lines, DIMS);
+    for (const text of ["", "{not json", "null", "[]", typed({ size: "Huge" }), typed({ size: 3 }), typed({ flags: ["urgent"] }), typed({ flags: ["cost", "cost"] }), typed({ flags: "none" }), typed({ blocked_by: ["#12"] }), typed({ blocked_by: [0] }), typed({ blocked_by: undefined })]) {
+      assert.deepEqual(parseVerdict(lines, DIMS, text), fromLines, text);
+    }
+  });
+
+  test("the triage skill's verdict schema offers exactly the flags and typed fields the verdict reads", () => {
+    const schema = JSON.parse(readFileSync(new URL("../../../plugins/work-items/skills/triage/schemas/ci-verdict.schema.json", import.meta.url), "utf8"));
+    for (const key of ["size", "complexity", "uncertainty"]) {
+      for (const value of Object.values(DIMS.fields[key].options)) assert.match(value, new RegExp(schema.properties[key].pattern, "u"), `${key} ${value}`);
+    }
+    assert.deepEqual(schema.properties.flags.items.enum, ["intent", "security", "cost", "untrusted"]);
+    for (const key of ["size", "complexity", "uncertainty", "flags", "blocked_by"]) assert.ok(schema.required.includes(key), key);
+  });
+});
 
 describe("parseVerdict", () => {
   test("reads the three dimensions and no flags, and carries no work class", () => {
@@ -150,20 +230,27 @@ describe("parseVerdict", () => {
     assert.match(verdict.problems.join(), /more than one `Size:`/);
   });
 
-  for (const [name, line] of [
-    ["a lowercase option", "Size: small"],
-    ["an option the config does not map", "Size: Huge"],
-  ]) {
-    test(`${name} writes no fields`, () => {
-      const verdict = parseVerdict(
-        laneBody({
-          lines: [line, "Complexity: Low", "Uncertainty: Known", "Flags: none"],
-        }),
-        DIMS,
-      );
-      assert.equal(verdict.dimensions, null);
-    });
-  }
+  test("an option the config does not map writes no fields", () => {
+    const verdict = parseVerdict(
+      laneBody({
+        lines: ["Size: Huge", "Complexity: Low", "Uncertainty: Known", "Flags: none"],
+      }),
+      DIMS,
+    );
+    assert.equal(verdict.dimensions, null);
+    assert.match(verdict.problems.join(), /`Size: Huge` is not one of small, medium, large/);
+  });
+
+  test("reads an option name in any case", () => {
+    const verdict = parseVerdict(
+      laneBody({
+        lines: ["Size: small", "Complexity: HIGH", "Uncertainty: Knowable", "Flags: none"],
+      }),
+      DIMS,
+    );
+    assert.deepEqual(verdict.dimensions, { size: "small", complexity: "high", uncertainty: "knowable" });
+    assert.deepEqual(verdict.problems, []);
+  });
 
   for (const flags of ["Flags: intent, intent", "Flags: urgent", "Flags: none, cost"]) {
     test(`${flags} is unreadable`, () => {
@@ -179,13 +266,6 @@ describe("parseVerdict", () => {
     });
   }
 
-  test("reads the legacy untrusted proposal only from the second line, and a missing class line is no problem", () => {
-    const body = `${MARKER}\nThanks.\nProposed work class: work-class: untrusted-provenance\nSize: Small`;
-    const verdict = parseVerdict(body, DIMS);
-    assert.equal(verdict.untrusted, false);
-    assert.doesNotMatch(verdict.problems.join(), /class/);
-  });
-
   test("an escalated run reads as escalated", () => {
     const verdict = parseVerdict(ESCALATED_BODY, DIMS);
     assert.equal(verdict.escalated, true);
@@ -193,7 +273,7 @@ describe("parseVerdict", () => {
 });
 
 describe("planWrites", () => {
-  const plan = (body, { labels = [], fields = {}, holdSetters = {}, earlierFlags = [], triageLabels = [] } = {}) =>
+  const plan = (body, { labels = [], fields = {}, holdSetters = {}, earlierFlags = [], triageLabels = [], workflowHolds = [] } = {}) =>
     planWrites(parseVerdict(body, DIMS), {
       labels,
       fields,
@@ -203,6 +283,7 @@ describe("planWrites", () => {
       holdSetters,
       earlierFlags,
       triageLabels,
+      workflowHolds,
     });
 
   test("a clean verdict adds status: ready, never its proposed class, and writes the three fields", () => {
@@ -213,14 +294,13 @@ describe("planWrites", () => {
     assert.deepEqual(
       result.fieldWrites.map(({ fieldId, optionId, name }) => [fieldId, optionId, name]),
       [
-        [15462270, 27053568, "Small"],
-        [48625720, 85127651, "Low"],
-        [48625721, 85127654, "Known"],
+        [15462270, 27053568, "small"],
+        [48625720, 85127651, "low"],
+        [48625721, 85127654, "known"],
       ],
     );
   });
 
-  // Admission criteria 1 (intent), 5 (very-high security) and 6 (cost) rest on these.
   for (const flag of ["intent", "security", "cost"]) {
     test(`a ${flag} flag sends it to needs-decision but still writes the fields`, () => {
       const result = plan(
@@ -236,13 +316,11 @@ describe("planWrites", () => {
 
   test("an escalated run adds only needs-decision and takes status: ready off", () => {
     const result = plan(ESCALATED_BODY, { labels: [READY, "needs-human"] });
-    assert.deepEqual(result.add, [NEEDS_DECISION]);
+    assert.deepEqual(result.add, ["needs-owner-decision"]);
     assert.deepEqual(result.remove, [READY]);
     assert.deepEqual(result.fieldWrites, []);
   });
 
-  // The field-first names drop a queue label the Work status field hides, so
-  // the issue's own labels decide which stale status labels come off.
   test("a held verdict removes stale status: ready and status: confirmed labels the field hides", () => {
     const verdict = parseVerdict(ESCALATED_BODY, DIMS);
     const shown = ["needs-human", "needs-triage"];
@@ -252,7 +330,7 @@ describe("planWrites", () => {
     assert.deepEqual(planWrites(verdict, { ...base, labels: shown }).remove, ["needs-triage"], "without its own labels only the shown floor label goes");
   });
 
-  for (const hold of ["needs-human", "status: needs-info", NEEDS_DECISION]) {
+  for (const hold of ["needs-human", "needs-reporter-info", "needs-owner-decision", NEEDS_DECISION]) {
     test(`${hold} on the issue keeps it from ready`, () => {
       const result = plan(laneBody(), { labels: [hold] });
       assert.equal(result.ready, false);
@@ -268,14 +346,12 @@ describe("planWrites", () => {
         assert.deepEqual(result.remove, [hold]);
       });
 
-      // Owner decision on #9799's review: a flagged hold is not lifted by a later clean verdict.
       test(`${hold} the lanes App set after an earlier flagged verdict stays on a clean verdict`, () => {
         const result = plan(laneBody(), { labels: [hold], holdSetters: { [hold]: LANES_APP }, earlierFlags: ["security"] });
         assert.equal(result.ready, false);
         assert.deepEqual(result.remove, []);
         assert.ok(!result.add.includes(READY));
         assert.ok(result.reasons.includes(`held by ${hold}`), result.reasons.join("; "));
-        // Carried forward, so the next clean verdict still reads the flag.
         assert.ok(result.reasons.includes("flagged: security (an earlier verdict)"), result.reasons.join("; "));
       });
     }
@@ -295,9 +371,7 @@ describe("planWrites", () => {
     }
   }
 
-  // Owner decision on #9799's review, fail-closed: with no readable earlier
-  // verdict, the earlier run may have flagged, so the hold stays and says so.
-  for (const hold of ["status: needs-info", NEEDS_DECISION]) {
+  for (const hold of ["needs-reporter-info", NEEDS_DECISION]) {
     test(`${hold} the lanes App set with no readable earlier verdict stays on a clean verdict`, () => {
       const result = plan(laneBody(), { labels: [hold], holdSetters: { [hold]: LANES_APP }, earlierFlags: null });
       assert.equal(result.ready, false);
@@ -314,10 +388,6 @@ describe("planWrites", () => {
     assert.deepEqual(result.reasons, []);
   });
 
-  // Owner decision on #9799's review: a clean verdict never lifts needs-human,
-  // whoever set it, except a same-run, no-flag needs-human on an otherwise
-  // ready plan (the owner's standing direction: a capability limit routes to
-  // host-run, never to a person).
   test("needs-human the lanes App set stays on a clean verdict", () => {
     const result = plan(laneBody(), { labels: ["needs-human"], holdSetters: { "needs-human": LANES_APP } });
     assert.equal(result.ready, false);
@@ -326,9 +396,15 @@ describe("planWrites", () => {
     assert.ok(result.reasons.includes("held by needs-human"), result.reasons.join("; "));
   });
 
-  // Run 41064812826 (#9953): the triage run applied needs-human for a host-run
-  // step. A capability limit is admission's to route (host-run), never a
-  // person's: needs-human this run's triage applied holds only beside a flag.
+  test("needs-human that stands only for workflow reasons is released like an App hold, unless an earlier flag carries", () => {
+    const released = plan(laneBody(), { labels: ["needs-human"], holdSetters: { "needs-human": LANES_APP }, workflowHolds: ["needs-human"] });
+    assert.equal(released.ready, true);
+    assert.deepEqual(released.remove, ["needs-human"]);
+    const carried = plan(laneBody(), { labels: ["needs-human"], holdSetters: { "needs-human": LANES_APP }, workflowHolds: ["needs-human"], earlierFlags: ["security"] });
+    assert.equal(carried.ready, false);
+    assert.ok(!carried.remove.includes("needs-human"));
+  });
+
   test("needs-human this run's triage applied with no flag is refused and the verdict reaches ready", () => {
     const result = plan(laneBody(), { labels: ["needs-human"], holdSetters: { "needs-human": ACTIONS_BOT }, triageLabels: ["needs-human"] });
     assert.equal(result.ready, true);
@@ -338,8 +414,6 @@ describe("planWrites", () => {
     assert.deepEqual(result.reasons, []);
   });
 
-  // An earlier verdict's flag still needs a person: refusing the only hold
-  // would drop it, so the hold stays and the flag is carried.
   for (const flag of ["intent", "security"]) {
     test(`needs-human this run's triage applied after an earlier ${flag} flag stays and carries the flag`, () => {
       const result = plan(laneBody(), { labels: ["needs-human"], holdSetters: { "needs-human": ACTIONS_BOT }, triageLabels: ["needs-human"], earlierFlags: [flag] });
@@ -370,17 +444,15 @@ describe("planWrites", () => {
     });
   }
 
-  // Only an otherwise ready plan reaches admission, which routes the capability
-  // limit; a plan held for another reason keeps needs-human and says so.
   test("needs-human this run's triage applied with no flag holds when another hold keeps the plan from ready", () => {
-    const result = plan(laneBody(), { labels: ["needs-human", "status: needs-info"], triageLabels: ["needs-human"] });
+    const result = plan(laneBody(), { labels: ["needs-human", "needs-reporter-info"], triageLabels: ["needs-human"] });
     assert.equal(result.ready, false);
     assert.deepEqual(result.remove, []);
     assert.deepEqual(result.refused, []);
     assert.ok(result.reasons.includes("held by needs-human"), result.reasons.join("; "));
   });
 
-  for (const label of ["security: outside-actor", "work-class: untrusted-provenance", "provenance: untrusted"]) {
+  for (const label of ["security: outside-actor", "provenance: untrusted"]) {
     test(`needs-human this run's triage applied with no flag holds beside ${label}`, () => {
       const result = plan(laneBody(), { labels: ["needs-human", label], triageLabels: ["needs-human"] });
       assert.equal(result.ready, false);
@@ -403,9 +475,6 @@ describe("planWrites", () => {
     });
   }
 
-  // A kept trust control (loop-lane "When work stops for the owner"): text
-  // addressed to the triage run escalates, and the needs-human this run's
-  // triage applied for it stays, though the escalated verdict carries no flag.
   test("needs-human on an escalated run holds even when this run's triage applied it", () => {
     const result = plan(ESCALATED_BODY, { labels: ["needs-human"], holdSetters: { "needs-human": ACTIONS_BOT }, triageLabels: ["needs-human"] });
     assert.equal(result.ready, false);
@@ -415,8 +484,6 @@ describe("planWrites", () => {
     assert.ok(result.reasons.includes("held by needs-human"), result.reasons.join("; "));
   });
 
-  // The same hold when the escalated verdict also reads Flags: none with every
-  // dimension: only the escalation guard keeps this needs-human from being refused.
   test("needs-human on an escalated run with Flags: none and readable dimensions is not refused", () => {
     const body = `${MARKER}\nProposed work class: none\n\nThanks for the report. Automated triage handed this issue to a maintainer.\n\nSize: Small\nComplexity: Low\nUncertainty: Known\nFlags: none\n\n${OLD_FOOTER}`;
     const verdict = parseVerdict(body, DIMS);
@@ -428,10 +495,7 @@ describe("planWrites", () => {
     assert.ok(!result.remove.includes("needs-human"), result.remove.join(", "));
   });
 
-  // Run 41064812826 (#9953) also applied status: needs-decision with no flag.
-  // Owner's standing direction §2: only a flag (intent, security, cost) stops
-  // for a person, so this run's flagless needs-decision gives way like needs-human.
-  test("status: needs-decision this run's triage applied with no flag is refused on an otherwise ready plan", () => {
+  test("needs-owner-decision this run's triage applied with no flag is refused on an otherwise ready plan", () => {
     const result = plan(laneBody(), { labels: [NEEDS_DECISION], triageLabels: [NEEDS_DECISION] });
     assert.equal(result.ready, true);
     assert.deepEqual(result.add, [READY]);
@@ -439,7 +503,7 @@ describe("planWrites", () => {
     assert.deepEqual(result.refused, [NEEDS_DECISION]);
   });
 
-  test("needs-human and status: needs-decision this run's triage applied with no flag are both refused", () => {
+  test("needs-human and needs-owner-decision this run's triage applied with no flag are both refused", () => {
     const result = plan(laneBody(), { labels: ["needs-human", NEEDS_DECISION], triageLabels: ["needs-human", NEEDS_DECISION] });
     assert.equal(result.ready, true);
     assert.deepEqual(result.refused, ["needs-human", NEEDS_DECISION]);
@@ -450,10 +514,10 @@ describe("planWrites", () => {
     ["beside an intent flag", { body: laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: intent"] }) }],
     ["with an unreadable Flags line", { body: laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known"] }) }],
     ["beside security: outside-actor", { labels: ["security: outside-actor"] }],
-    ["beside work-class: untrusted-provenance", { labels: ["work-class: untrusted-provenance"] }],
-    ["beside status: needs-info", { labels: ["status: needs-info"] }],
+    ["beside provenance: untrusted", { labels: ["provenance: untrusted"] }],
+    ["beside needs-reporter-info", { labels: ["needs-reporter-info"] }],
   ]) {
-    test(`status: needs-decision this run's triage applied holds ${name}`, () => {
+    test(`needs-owner-decision this run's triage applied holds ${name}`, () => {
       const result = plan(options.body ?? laneBody(), { labels: [NEEDS_DECISION, ...(options.labels ?? [])], triageLabels: [NEEDS_DECISION] });
       assert.equal(result.ready, false);
       assert.deepEqual(result.refused, []);
@@ -461,8 +525,6 @@ describe("planWrites", () => {
     });
   }
 
-  // The COST rule pairs a Cost line with the cost flag; a Cost line beside
-  // `Flags: none` still names a charge an owner decides.
   test("a needs-human this run's triage applied stays when the comment carries a Cost line, even with Flags: none", () => {
     const body = laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: none", "Cost: a paid plan upgrade; no owner decision"] });
     const result = plan(body, { labels: ["needs-human"], triageLabels: ["needs-human"] });
@@ -471,8 +533,6 @@ describe("planWrites", () => {
     assert.ok(!result.remove.includes("needs-human"));
   });
 
-  // The COST rule writes a charge a person's recorded decision covers as
-  // `Cost decided: `, which needs no owner.
   test("a Cost decided line beside Flags: none still refuses a needs-human this run's triage applied", () => {
     const body = laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: none", "Cost decided: a paid plan upgrade; the owner's recorded decision"] });
     const result = plan(body, { labels: ["needs-human"], triageLabels: ["needs-human"] });
@@ -487,9 +547,6 @@ describe("planWrites", () => {
     assert.equal(result.ready, false);
   });
 
-  // The strict Cost parse: a canonical `Cost: ` line holds, a no-charge or
-  // `Cost decided: ` one or quoted issue text refuses, and any other cost label
-  // is a problem that holds unless it reads no charge.
   const COST_CASES = [
     ["Cost: x", "hold"],
     ["**Cost:** x", "hold"],
@@ -541,8 +598,6 @@ describe("planWrites", () => {
     });
   }
 
-  // On a verdict with no triage hold, a non-canonical cost line that names a
-  // charge still stops it; a no-charge one or a `Cost-` compound does not.
   for (const [line, ready] of [
     ["Costs: none", true],
     ["Cost (est.): none", true],
@@ -560,7 +615,6 @@ describe("planWrites", () => {
     });
   }
 
-  // Only a person lifts the outside-actor flag: a clean verdict neither removes it nor reaches ready.
   test("security: outside-actor the lanes App set stays on a clean verdict and holds", () => {
     const label = "security: outside-actor";
     const result = plan(laneBody(), { labels: [label], holdSetters: { [label]: LANES_APP } });
@@ -589,8 +643,6 @@ describe("planWrites", () => {
     assert.deepEqual(result.reasons, ["flagged: intent"]);
   });
 
-  // Work classes are retired: a proposed class is never applied, and an old
-  // class label on the issue is neither read nor taken off.
   for (const cls of ["none", "work-class: scoped", "work-class: structural", "work-class: anything-goes"]) {
     test(`a verdict proposing ${cls} adds no class label and reaches ready`, () => {
       const result = plan(laneBody({ cls }));
@@ -617,8 +669,8 @@ describe("planWrites", () => {
     });
   }
 
-  test("work-class: untrusted-provenance is never taken off and holds the issue, even when the lanes App added it", () => {
-    const hold = "work-class: untrusted-provenance";
+  test("provenance: untrusted is never taken off and holds the issue, even when the lanes App added it", () => {
+    const hold = "provenance: untrusted";
     const result = plan(laneBody(), {
       labels: [hold],
       holdSetters: { [hold]: LANES_APP },
@@ -629,7 +681,7 @@ describe("planWrites", () => {
     assert.deepEqual(result.add, [NEEDS_DECISION]);
   });
 
-  for (const hold of ["work-class: untrusted-provenance", "provenance: untrusted"]) {
+  for (const hold of ["provenance: untrusted"]) {
     test(`${hold} on the issue holds it whatever class the verdict proposes`, () => {
       const result = plan(laneBody(), { labels: [hold] });
       assert.equal(result.ready, false);
@@ -638,27 +690,8 @@ describe("planWrites", () => {
     });
   }
 
-  test("a verdict proposing the legacy work-class: untrusted-provenance writes provenance: untrusted and holds the issue", () => {
-    const verdict = parseVerdict(laneBody({ cls: "work-class: untrusted-provenance" }), DIMS);
-    assert.equal(verdict.untrusted, true);
-    const result = planWrites(verdict, { labels: [], fields: {}, dimensionsConfig: DIMS, appId: LANES_APP, humans });
-    assert.equal(result.ready, false);
-    assert.equal(result.reason, "security");
-    assert.ok(result.reasons.includes("provenance: untrusted work needs a person"), result.reasons.join("; "));
-    assert.deepEqual(result.add, ["provenance: untrusted", NEEDS_DECISION]);
-  });
-
-  test("an escalated run's legacy untrusted proposal is not read, and the escalation holds it", () => {
-    const verdict = parseVerdict(ESCALATED_BODY.replace("Proposed work class: none", "Proposed work class: work-class: untrusted-provenance"), DIMS);
-    assert.equal(verdict.escalated, true);
-    assert.equal(verdict.untrusted, false);
-    const result = planWrites(verdict, { labels: [], fields: {}, dimensionsConfig: DIMS, appId: LANES_APP, humans });
-    assert.equal(result.ready, false);
-    assert.equal(result.reason, "security");
-  });
-
   test("an untrusted-provenance verdict adds provenance: untrusted beside an old class label", () => {
-    const result = plan(laneBody({ cls: "work-class: untrusted-provenance" }), {
+    const result = plan(UNTRUSTED_BODY, {
       labels: ["work-class: mechanical"],
       holdSetters: { "work-class: mechanical": HUMAN },
     });
@@ -716,7 +749,7 @@ describe("planWrites", () => {
   });
 
   test("an untrusted verdict does not add provenance: untrusted again when the issue carries it", () => {
-    const result = plan(laneBody({ cls: "work-class: untrusted-provenance" }), { labels: ["provenance: untrusted"] });
+    const result = plan(UNTRUSTED_BODY, { labels: ["provenance: untrusted"] });
     assert.equal(result.ready, false);
     assert.deepEqual(result.add, [NEEDS_DECISION]);
   });
@@ -890,8 +923,56 @@ describe("checkActors", () => {
   }
 });
 
-// A fake GitHub: the issue, its comments and field values, recording every call.
-function fakeGitHub({ issue = {}, comments, fieldRows = [], answerRows, events = [], blockers = {} } = {}) {
+describe("checkRun", () => {
+  const env = {
+    EVENT_NAME: "workflow_dispatch",
+    ACTOR_ID: "41898282",
+    TRIGGERING_ACTOR: "github-actions[bot]",
+    RUN_ATTEMPT: "1",
+    GITHUB_REPOSITORY: "o/r",
+    ISSUE_NUMBER: "7",
+  };
+  const answering = (answer) => {
+    const calls = [];
+    const github = async (method, apiPath) => {
+      calls.push(`${method} ${apiPath}`);
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer;
+    };
+    return { calls, github };
+  };
+  const byHuman = { user: { id: HUMAN } };
+  const cases = [
+    ["the issue is open", { state: "open", ...byHuman }, true],
+    ["the issue closed while triage ran", { state: "closed", ...byHuman }, false],
+    ["the number is a pull request", { state: "open", pull_request: {}, ...byHuman }, false],
+    ["the author is github-actions[bot]", { state: "open", user: { id: ACTIONS_BOT } }, false],
+    ["the author is an outsider", { state: "open", user: { id: OUTSIDER } }, false],
+    ["the issue names no author", { state: "open" }, false],
+    ["the read fails, so the write step's own read decides", new GitHubError(502, "GET"), true],
+  ];
+  for (const [name, answer, expected] of cases) {
+    test(`${expected ? "proceeds" : "stops"} when ${name}`, async () => {
+      const { calls, github } = answering(answer);
+      assert.equal(await checkRun({ env, humans, logins, github, log: () => {} }), expected);
+      assert.deepEqual(calls, ["GET /repos/o/r/issues/7"]);
+    });
+  }
+  test("proceeds when the lanes App filed the issue", async () => {
+    const { github } = answering({ state: "open", user: { id: 77 } });
+    const withApp = new Map([...logins, [LANES_APP_LOGIN, 77]]);
+    assert.equal(await checkRun({ env, humans, logins: withApp, github, log: () => {} }), true);
+  });
+  test("stops on the actors without reading the issue", async () => {
+    const { calls, github } = answering({ state: "open" });
+    assert.equal(await checkRun({ env: { ...env, EVENT_NAME: "issues" }, humans, logins, github, log: () => {} }), false);
+    assert.deepEqual(calls, []);
+  });
+});
+
+function fakeGitHub({ issue = {}, comments, fieldRows = [], answerRows, events = [], blockers = {}, refuse = () => false, refuseStatus = 422 } = {}) {
   const calls = [];
   const github = async (method, path, body, headers, options) => {
     calls.push({ method, path, body, ...(options ? { options } : {}) });
@@ -905,7 +986,6 @@ function fakeGitHub({ issue = {}, comments, fieldRows = [], answerRows, events =
       }
       return blockers[other[1]];
     }
-    // Work classes are retired, so no run reads the repository's labels.
     if (method === "GET" && path.startsWith("/repos/o/r/labels")) {
       throw new Error(`the repository's labels were read (${path})`);
     }
@@ -928,6 +1008,9 @@ function fakeGitHub({ issue = {}, comments, fieldRows = [], answerRows, events =
       return fieldRows;
     }
     if (method === "POST" && path === "/repos/o/r/issues/7/issue-field-values") {
+      if (body.issue_field_values.some(({ value }) => refuse(value))) {
+        throw new GitHubError(refuseStatus, path);
+      }
       return (
         answerRows ??
         body.issue_field_values.map(({ field_id, value }) => {
@@ -945,19 +1028,16 @@ function fakeGitHub({ issue = {}, comments, fieldRows = [], answerRows, events =
     if (method === "DELETE") {
       throw new GitHubError(404, "DELETE");
     }
-    // select-trusted-text's last-editor read: every comment unedited.
     if (method === "POST" && path === "/graphql") {
       return { data: { nodes: (body?.variables?.ids ?? []).map((id) => ({ id, lastEditedAt: null })) } };
     }
     return null;
   };
-  // write-status.mjs statusWriter's `set`, recorded among the calls in order.
   const setStatus = async (number, state, options) => {
     calls.push({ method: "STATUS", path: `#${number}`, body: state, fields: options?.fields });
   };
   return { github, calls, setStatus };
 }
-// The Work status writes among `calls`.
 const states = (calls) => calls.filter(({ method }) => method === "STATUS").map(({ body }) => body);
 const laneComment = (body = laneBody(), overrides = {}) => ({
   id: 99,
@@ -974,7 +1054,8 @@ const ENV = {
   TRUSTED_ACTORS_PATH: TRUSTED,
 };
 const noSetters = async () => ({});
-const go = (fake, env = ENV) =>
+const STRICT = Object.fromEntries(Object.keys(OWN_ACTOR_HOLDS).map((key) => [key, true]));
+const go = (fake, env = ENV, { holds, log = () => {} } = {}) =>
   run({
     env,
     github: fake.github,
@@ -982,10 +1063,10 @@ const go = (fake, env = ENV) =>
     fieldSetters: noSetters,
     setStatus: fake.setStatus,
     statusConfig: STATUS_CONFIG,
-    log: () => {},
+    ...(holds && { holds }),
+    log,
   });
 const writes = (calls) => calls.filter((call) => call.method !== "GET");
-// The lanes App's earlier verdict comment, listing no flag.
 const unflagged = (text = "The latest triage verdict holds nothing: admission did not finish, so the issue's status is not settled.") => ({
   id: 51,
   body: `${VERDICT_MARKER}\n${text}`,
@@ -1004,12 +1085,34 @@ describe("run", () => {
       ["POST /repos/o/r/issues/7/issue-field-values", "STATUS #7"],
     );
     assert.deepEqual(done[0].body.issue_field_values, [
-      { field_id: 15462270, value: "Small" },
-      { field_id: 48625720, value: "Low" },
-      { field_id: 48625721, value: "Known" },
+      { field_id: 15462270, value: "small" },
+      { field_id: 48625720, value: "low" },
+      { field_id: 48625721, value: "known" },
     ]);
     assert.equal(done[1].body, "ready", "the Work status field takes the place of the status: ready label");
     assert.ok(!fake.calls.some(({ path }) => path.startsWith("/repos/o/r/labels")), "no repository label read");
+  });
+
+  for (const status of [400, 422]) {
+    test(`field names GitHub refuses with ${status} are sent once more Title-cased`, async () => {
+      const lowercase = (value) => value === value.toLowerCase();
+      const fake = fakeGitHub({ comments: [laneComment()], refuse: lowercase, refuseStatus: status });
+      assert.equal((await go(fake)).outcome, "ready");
+      const posts = fake.calls.filter(({ method, path }) => method === "POST" && path.endsWith("/issue-field-values"));
+      assert.deepEqual(
+        posts.map(({ body }) => body.issue_field_values.map(({ value }) => value)),
+        [
+          ["small", "low", "known"],
+          ["Small", "Low", "Known"],
+        ],
+      );
+    });
+  }
+
+  test("a field write refused for another reason is not sent again", async () => {
+    const fake = fakeGitHub({ comments: [laneComment()], refuse: () => true, refuseStatus: 403 });
+    await assert.rejects(go(fake), /status 403/);
+    assert.equal(fake.calls.filter(({ method, path }) => method === "POST" && path.endsWith("/issue-field-values")).length, 1);
   });
 
   test("a ready write a person's late hold answers held stops the run: no late label removal, no admission comment, no admission", async () => {
@@ -1029,6 +1132,7 @@ describe("run", () => {
     assert.deepEqual(admitted, [], "admission never runs");
     assert.deepEqual(result.admission, { outcome: "held", reasons: ["a person's Work status needs-human holds it"], status: "needs-human" });
     assert.deepEqual(logged, ["apply-verdict: #7 left as is (a person's Work status needs-human holds it); no admission"]);
+    assert.equal(result.summary, "### intake-triage / apply-verdict\n\nHeld: #7 left as is: a person's Work status needs-human holds it, so no admission ran.");
     assert.deepEqual(
       writes(fake.calls).map(({ method, path }) => `${method} ${path}`),
       ["POST /repos/o/r/issues/7/issue-field-values"],
@@ -1054,14 +1158,13 @@ describe("run", () => {
     assert.equal(writes(fake.calls)[1].body, "needs-owner-decision");
   });
 
-  // A manual dispatch skips intake-reenter, so a parked issue reaches a held
-  // verdict still at status: confirmed; the status goes after the hold lands.
-  test("a held verdict replaces a parked status: confirmed, the hold first", async () => {
+  test("a held verdict replaces a parked status: confirmed with the field alone", async () => {
     const fake = fakeGitHub({ issue: { labels: [{ name: "status: confirmed" }] }, comments: [laneComment(ESCALATED_BODY)] });
     assert.equal((await go(fake)).outcome, "needs-decision");
     assert.deepEqual(
       writes(fake.calls).map(({ method, path, body }) => `${method} ${path}${method === "STATUS" ? ` ${body}` : ""}`),
-      ["POST /repos/o/r/issues/7/comments", "STATUS #7 needs-owner-decision", "DELETE /repos/o/r/issues/7/labels/status%3A%20confirmed"],
+      ["POST /repos/o/r/issues/7/comments", "STATUS #7 needs-owner-decision"],
+      "the Work status write stands in for taking status: confirmed off",
     );
   });
 
@@ -1129,8 +1232,6 @@ describe("run", () => {
   });
 
   test("keeps an old class the lanes App added and replaces its own earlier field values given real-shaped ids", async () => {
-    // GraphQL answers databaseId as a number, here passed as a string to
-    // prove the type does not matter.
     const fake = fakeGitHub({
       issue: { labels: [{ name: "work-class: mechanical" }] },
       comments: [laneComment()],
@@ -1166,7 +1267,7 @@ describe("run", () => {
     const post = done.find(({ path }) => path.endsWith("/issue-field-values"));
     assert.deepEqual(post.body.issue_field_values[0], {
       field_id: 15462270,
-      value: "Small",
+      value: "small",
     });
   });
 
@@ -1187,21 +1288,20 @@ describe("run", () => {
         },
       ],
     });
-    // The kept class does not hold the issue.
     assert.equal((await go(fake)).outcome, "ready");
     assert.ok(!writes(fake.calls).some(({ method }) => method === "DELETE"));
   });
 
-  test("status: ready is taken off when the verdict no longer holds", async () => {
+  test("a verdict that no longer holds moves the Work status off ready and leaves status: ready unwritten", async () => {
     const fake = fakeGitHub({
       issue: { labels: [{ name: READY }] },
       comments: [laneComment(ESCALATED_BODY)],
     });
     await go(fake);
-    assert.ok(
-      writes(fake.calls).some(
-        ({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(READY)}`,
-      ),
+    assert.deepEqual(
+      writes(fake.calls).filter(({ method }) => method === "STATUS" || method === "DELETE").map(({ method, path, body }) => `${method} ${method === "STATUS" ? body : path}`),
+      ["STATUS needs-owner-decision"],
+      "the field write alone moves the issue off ready",
     );
   });
 
@@ -1229,8 +1329,6 @@ describe("run", () => {
       post.body.issue_field_values.map(({ field_id }) => field_id),
       [48625720, 48625721],
     );
-    // Setting a field to an option leaves the same state when sent twice, so
-    // a 5xx on it is resent once (run 41814429466 failed on one 500).
     assert.deepEqual(post.options, { resendOnce: true });
   });
 
@@ -1281,6 +1379,35 @@ describe("run", () => {
     });
     assert.equal(held.outcome, "needs-decision");
     assert.equal(seen.length, 1);
+  });
+
+  test("admission gets the Work status the run wrote or found in place, and none when the write answered nothing", async () => {
+    for (const [answer, wrote] of [
+      [{ outcome: "written", state: "ready", option: 86380003 }, "ready"],
+      [{ outcome: "unchanged", state: "ready" }, "ready"],
+      [undefined, undefined],
+    ]) {
+      const fake = fakeGitHub({ comments: [laneComment()] });
+      const seen = [];
+      await run({
+        env: ENV,
+        github: fake.github,
+        dimensionsConfig: DIMS,
+        fieldSetters: noSetters,
+        setStatus: async (...args) => {
+          await fake.setStatus(...args);
+          return answer;
+        },
+        statusConfig: STATUS_CONFIG,
+        admitIssue: async (verdict, options) => {
+          seen.push(options);
+          return { outcome: "admitted", reasons: [] };
+        },
+        log: () => {},
+      });
+      assert.deepEqual(states(fake.calls), ["ready"], JSON.stringify(answer));
+      assert.deepEqual(seen, [{ wrote }], JSON.stringify(answer));
+    }
   });
 
   test("an escalated or flagged verdict hands the issue to the split note; a ready one does not", async () => {
@@ -1336,7 +1463,6 @@ describe("run", () => {
     });
     assert.equal(result.outcome, "ready");
     assert.equal(seen.length, 1);
-    // Admission refuses a body edited after the lane comment it read.
     assert.equal(seen[0].writtenAt, laneComment().updated_at);
   });
 
@@ -1410,7 +1536,7 @@ describe("run", () => {
     assert.equal(isFault(stop), true);
   });
 
-  test("a hold writes the held output refine-select reads; a failure writes none", () => {
+  test("a hold writes the held output elaborate-select reads; a failure writes none", () => {
     const dir = tempDir("apply-verdict-held-");
     try {
       const output = path.join(dir, "output");
@@ -1435,9 +1561,7 @@ describe("run", () => {
     });
     assert.equal((await go(fake)).outcome, "ready");
     assert.ok(
-      writes(fake.calls).some(
-        ({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(NEEDS_DECISION)}`,
-      ),
+      states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)),
     );
   });
 
@@ -1494,9 +1618,6 @@ describe("run", () => {
     assert.match(posted.body.body, /`needs-human` came off: this run's triage applied it with no intent, security or cost flag/);
   });
 
-  // The refused needs-human comes off before a ready verdict's comment posts,
-  // so a failed post leaves the removal with no comment: the run fails red
-  // (the entry point exits 1 on reasonsError) and the summary keeps the record.
   test("a failed reasons comment after a refused needs-human came off fails the run and keeps the record in the summary", async () => {
     const fake = fakeGitHub({
       issue: { labels: [{ name: "needs-human" }] },
@@ -1538,8 +1659,6 @@ describe("run", () => {
     assert.deepEqual(states(fake.calls), ["needs-human"], "the late hold keeps needs-human, which the field reads");
   });
 
-  // security-outside-actor/flag.mjs adds needs-human as github-actions[bot] on
-  // GITHUB_TOKEN, so its label can land inside this run's window.
   test("the outside-actor flag's needs-human, landing after this run started, keeps the hold", async () => {
     const at = "2026-10-22T12:04:00Z";
     const fake = fakeGitHub({
@@ -1554,7 +1673,7 @@ describe("run", () => {
     assert.ok(!writes(fake.calls).some(({ method }) => method === "DELETE"));
   });
 
-  test("#9953's shape: needs-human and status: needs-decision this run's triage applied with no flag both come off before admission", async () => {
+  test("#9953's shape: needs-human and needs-owner-decision this run's triage applied with no flag both come off before admission", async () => {
     const at = "2026-10-22T12:04:00Z";
     const fake = fakeGitHub({
       issue: { labels: [{ name: "needs-human" }, { name: NEEDS_DECISION }] },
@@ -1577,7 +1696,7 @@ describe("run", () => {
       log: () => {},
     });
     assert.equal(result.outcome, "ready");
-    assert.match(result.summary, /- Refused: `needs-human`, `status: needs-decision` came off/);
+    assert.match(result.summary, /- Refused: `needs-human`, `needs-owner-decision` came off/);
   });
 
   test("a needs-human a person set before this run started keeps the hold when the bot labels it again after", async () => {
@@ -1593,7 +1712,6 @@ describe("run", () => {
     assert.ok(!writes(fake.calls).some(({ method }) => method === "DELETE"));
   });
 
-  // Only github-actions[bot] adds after STARTED_AT count as this run's triage.
   test("a needs-human a person takes off and puts back after the bot applied it in this run keeps the hold", async () => {
     const fake = fakeGitHub({
       issue: { labels: [{ name: "needs-human" }] },
@@ -1621,8 +1739,6 @@ describe("run", () => {
     assert.ok(!writes(fake.calls).some(({ method }) => method === "DELETE"));
   });
 
-  // The lanes App writes the triage run's labels into the Work status field,
-  // so on a re-run its field event after `since` is the triage's own add.
   test("a needs-human the lanes App wrote into the field after this run started counts as the triage run's", async () => {
     const fake = fakeGitHub({
       issue: { labels: [{ name: "needs-human" }] },
@@ -1638,7 +1754,6 @@ describe("run", () => {
     assert.deepEqual(states(fake.calls), ["ready"]);
   });
 
-  // A removal whose time cannot be read lifts nothing that held before.
   test("a person's needs-human before this run, removed at an unreadable time, keeps the hold when the bot adds it again", async () => {
     const fake = fakeGitHub({
       issue: { labels: [{ name: "needs-human" }] },
@@ -1660,7 +1775,7 @@ describe("run", () => {
       events: [{ event: "labeled", label: { name: "needs-human" }, actor: { id: ACTIONS_BOT }, created_at: ENV.STARTED_AT }],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === "/repos/o/r/issues/7/labels/needs-human"));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("events replay by time and id, not API order", async () => {
@@ -1674,7 +1789,7 @@ describe("run", () => {
       ],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === "/repos/o/r/issues/7/labels/needs-human"));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("a needs-human taken off before this run started and applied by its triage is refused", async () => {
@@ -1688,12 +1803,10 @@ describe("run", () => {
       ],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === "/repos/o/r/issues/7/labels/needs-human"));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
-  // flag.mjs can add the outside-actor label and needs-human after the first
-  // read; admission never reads outside-actor, so needs-human must stay.
-  for (const late of ["security: outside-actor", "work-class: untrusted-provenance", "provenance: untrusted"]) {
+  for (const late of ["security: outside-actor", "provenance: untrusted"]) {
     test(`${late} landing after the first read keeps a refused needs-human`, async () => {
       const fake = fakeGitHub({
         issue: { labels: [{ name: "needs-human" }] },
@@ -1764,7 +1877,7 @@ describe("run", () => {
       events: [{ event: "labeled", label: { name: NEEDS_DECISION }, actor: { id: LANES_APP } }],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(NEEDS_DECISION)}`));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("a flagged look-alike verdict comment from anyone but the lanes App does not keep the hold", async () => {
@@ -1780,14 +1893,12 @@ describe("run", () => {
     assert.equal((await go(fake)).outcome, "ready");
   });
 
-  // Issues the App held before verdict comments existed have none to read.
   test("a needs-decision the lanes App set with no verdict comment stays on two clean verdicts in a row", async () => {
     const first = fakeGitHub({ issue: { labels: [{ name: NEEDS_DECISION }] }, comments: [laneComment()], events: APP_HOLD });
     assert.equal((await go(first)).outcome, "needs-decision");
     assert.ok(!writes(first.calls).some(({ method }) => method === "DELETE"));
     const posted = writes(first.calls).find(({ method, path }) => method === "POST" && path === "/repos/o/r/issues/7/comments");
     assert.ok(posted?.body.body.includes(`- ${UNRECORDED}`), posted?.body.body);
-    // The second run reads the comment the first posted, which must not read as unflagged.
     const second = fakeGitHub({
       issue: { labels: [{ name: NEEDS_DECISION }] },
       comments: [laneComment(), { id: 52, body: posted.body.body, user: { id: LANES_APP, type: "Bot" } }],
@@ -1797,11 +1908,9 @@ describe("run", () => {
     assert.ok(!writes(second.calls).some(({ method }) => method === "DELETE"));
   });
 
-  // The record goes before the hold: a hold never lands without the comment
-  // that says whether it was flagged.
   for (const [name, comments, failing] of [
     ["no earlier verdict comment and a failed post", [], "POST /repos/o/r/issues/7/comments"],
-    ["an earlier unflagged verdict comment and a failed edit", [unflagged("The triage verdict left this issue at `status: needs-decision`:\n\n- no `Size:` line")], "PATCH /repos/o/r/issues/comments/51"],
+    ["an earlier unflagged verdict comment and a failed edit", [unflagged("The triage verdict left this issue at `needs-owner-decision`:\n\n- no `Size:` line")], "PATCH /repos/o/r/issues/comments/51"],
   ]) {
     test(`a flagged verdict with ${name} writes no label, reports the failure, and fails the run`, async () => {
       const fake = fakeGitHub({ comments: [laneComment(laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: security"] })), ...comments] });
@@ -1821,12 +1930,11 @@ describe("run", () => {
     });
   }
 
-  // Taking status: ready off adds no hold, so it needs no record and never waits on one.
   for (const [name, comments, failing] of [
     ["a failed post", [], "POST /repos/o/r/issues/7/comments"],
     ["a failed edit", [unflagged()], "PATCH /repos/o/r/issues/comments/51"],
   ]) {
-    test(`a flagged re-triage of an issue at status: ready with ${name} still takes status: ready off and adds no hold`, async () => {
+    test(`a flagged re-triage of an issue at status: ready with ${name} still moves the Work status off ready and writes no label`, async () => {
       const fake = fakeGitHub({
         issue: { labels: [{ name: READY }] },
         comments: [laneComment(laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: security"] })), ...comments],
@@ -1840,13 +1948,10 @@ describe("run", () => {
       };
       const result = await run({ env: ENV, github, dimensionsConfig: DIMS, fieldSetters: noSetters, setStatus: fake.setStatus, statusConfig: STATUS_CONFIG, log: () => {} });
       assert.ok(result.reasonsError, "the run fails");
-      assert.deepEqual(states(fake.calls), ["needs-triage"], "status: ready comes off and no hold is written");
+      assert.deepEqual(states(fake.calls), ["needs-triage"], "the Work status leaves ready and no hold is written");
       const labelWrites = writes(fake.calls).filter(({ path }) => path.startsWith("/repos/o/r/issues/7/labels"));
-      assert.deepEqual(
-        labelWrites.map(({ method, path }) => `${method} ${path}`),
-        [`DELETE /repos/o/r/issues/7/labels/${encodeURIComponent(READY)}`],
-      );
-      assert.match(result.summary, /removed: status: ready/);
+      assert.deepEqual(labelWrites, [], "no status label is taken off or added");
+      assert.match(result.summary, /- Labels: none written, since the reasons comment was not written/);
     });
   }
 
@@ -1882,9 +1987,67 @@ describe("run", () => {
     assert.deepEqual(earlierFlags([{ ...posted.body, id: 53, user: { id: LANES_APP } }], LANES_APP), []);
   });
 
-  // Admission's own comment already says why it parked the issue at
-  // status: confirmed, which is no hold, so a verdict comment saying only
-  // that adds nothing a reader or a later run reads.
+  // https://github.com/melodic-software/architecture/pull/167
+  describe("the judged-text stamp", () => {
+    const TEXT = { title: "Fix line 3", body: "## Done when\n\n- [ ] Line 3 says nineteen." };
+    const APP_FILED = { outcome: "refused", reasons: ["the lanes App filed it"], status: NEEDS_DECISION };
+    const posted = async (admission, spec = { ...TEXT, lastEditedAt: null }) => {
+      const fake = fakeGitHub({ comments: [laneComment()] });
+      const github = (method, path, body, ...rest) =>
+        method === "POST" && path === "/graphql" && body?.variables?.number === 7
+          ? spec === null
+            ? Promise.reject(new Error("the read failed"))
+            : Promise.resolve({ data: { repository: { issue: { ...spec, author: null, editor: null, comments: { totalCount: 0, nodes: [] } } } } })
+          : fake.github(method, path, body, ...rest);
+      await run({ env: ENV, github, dimensionsConfig: DIMS, fieldSetters: noSetters, admitIssue: async () => admission, log: () => {} });
+      return writes(fake.calls).find(({ method, path }) => method === "POST" && path === "/repos/o/r/issues/7/comments")?.body.body;
+    };
+    const asNode = (body) => ({ body, author: { __typename: "Bot", databaseId: LANES_APP }, lastEditedAt: null, editor: null });
+
+    test("a verdict admission refused ends with the judged text's hashes, which brief that text and no other", async () => {
+      const body = await posted(APP_FILED);
+      assert.equal(body.split("\n").at(-1), judgedLine(TEXT), body);
+      assert.match(body, /^<!-- intake-triage verdict -->\n### intake-triage \/ apply-verdict\nCleared: the triage verdict holds nothing, and admission moved the issue to `needs-owner-decision`/);
+      assert.equal(triageBriefed([asNode(body)], LANES_APP, TEXT), true);
+      assert.equal(triageBriefed([asNode(body)], LANES_APP, { ...TEXT, body: `${TEXT.body}\n- [ ] More.` }), false);
+    });
+
+    test("triageBriefed still reads the verdict shape on existing issues, and no mix of the two shapes", () => {
+      const stamp = judgedLine(TEXT);
+      const old = "The latest triage verdict holds nothing: admission moved the issue to `needs-owner-decision`; its comment says why.";
+      const headed = "Cleared: the triage verdict holds nothing, and admission moved the issue to `needs-owner-decision`; its comment says why.";
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, old, stamp].join("\n"))], LANES_APP, TEXT), true);
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, "### intake-triage / apply-verdict", headed, stamp].join("\n"))], LANES_APP, TEXT), true);
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, "### intake-triage / apply-verdict", old, stamp].join("\n"))], LANES_APP, TEXT), false);
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, headed, stamp].join("\n"))], LANES_APP, TEXT), false);
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, "### intake-triage / apply-verdict"].join("\n"))], LANES_APP, TEXT), false);
+    });
+
+    test("a body edited at the verdict's time is stamped, and one edited after it is not", async () => {
+      assert.equal((await posted(APP_FILED, { ...TEXT, lastEditedAt: "2026-10-22T12:05:00Z" })).split("\n").at(-1), judgedLine(TEXT));
+      const later = await posted(APP_FILED, { ...TEXT, lastEditedAt: "2026-10-22T12:06:00Z" });
+      assert.ok(later.startsWith(`${VERDICT_MARKER}\n`), later);
+      assert.ok(!later.includes("intake-triage judged"), later);
+    });
+
+    test("a failed read still posts the verdict, with no stamp", async () => {
+      const body = await posted(APP_FILED, null);
+      assert.ok(body.startsWith(`${VERDICT_MARKER}\n`), body);
+      assert.ok(!body.includes("intake-triage judged"), body);
+    });
+
+    test("a verdict a person's hold or an unfinished admission left is not stamped", async () => {
+      for (const admission of [
+        { outcome: "held", reasons: ["a person's Work status needs-human holds it"], status: "needs-human" },
+        { outcome: "error", reasons: ["admission failed"] },
+      ]) {
+        const body = await posted(admission);
+        assert.ok(body?.startsWith(`${VERDICT_MARKER}\n`), body);
+        assert.ok(!body.includes("intake-triage judged"), body);
+      }
+    });
+  });
+
   test("a mechanical admission refusal to status: confirmed posts no verdict comment beside admission's", async () => {
     const fake = fakeGitHub({ comments: [laneComment()] });
     const result = await run({
@@ -1897,11 +2060,11 @@ describe("run", () => {
     });
     const posted = writes(fake.calls).filter(({ method, path }) => method === "POST" && path === "/repos/o/r/issues/7/comments");
     assert.deepEqual(posted, []);
-    assert.match(result.summary, /- Status: status: confirmed/);
+    assert.match(result.summary, /^Cleared: #7, and admission moved it to `status: confirmed`\.$/m);
   });
 
   test("a mechanical admission refusal to status: confirmed still settles an earlier verdict comment, naming the label admission wrote", async () => {
-    const fake = fakeGitHub({ comments: [laneComment(), unflagged("The triage verdict left this issue at `status: needs-decision`:\n\n- flagged: intent")] });
+    const fake = fakeGitHub({ comments: [laneComment(), unflagged("The triage verdict left this issue at `needs-owner-decision`:\n\n- flagged: intent")] });
     await run({
       env: ENV,
       github: fake.github,
@@ -1915,20 +2078,19 @@ describe("run", () => {
     assert.ok(!edited.body.body.includes("needs-decision"), edited.body.body);
   });
 
-  test("takes needs-triage off after the verdict's Work status", async () => {
+  test("a ready verdict over needs-triage writes the Work status ready and takes no label off", async () => {
     const fake = fakeGitHub({ issue: { labels: [{ name: "needs-triage" }] }, comments: [laneComment()] });
     assert.equal((await go(fake)).outcome, "ready");
     const done = writes(fake.calls).map(({ method, path, body }) => `${method} ${path}${method === "STATUS" ? ` ${body}` : ""}`);
-    assert.deepEqual(done.slice(-2), ["STATUS #7 ready", "DELETE /repos/o/r/issues/7/labels/needs-triage"], done.join("\n"));
+    assert.equal(done.at(-1), "STATUS #7 ready", done.join("\n"));
+    assert.ok(!done.some((line) => line.startsWith("DELETE /repos/o/r/issues/7/labels/")), done.join("\n"));
   });
 
-  // The triage run's own hold labels (the reusable's) stay on the issue and
-  // reach the field as their state, the strongest first (models.issue-status order).
   for (const [labels, state] of [
     [["needs-human"], "needs-human"],
-    [["status: needs-info"], "needs-reporter-info"],
-    [["needs-human", "status: needs-info"], "needs-human"],
-    [["status: needs-decision"], "needs-owner-decision"],
+    [["needs-reporter-info"], "needs-reporter-info"],
+    [["needs-human", "needs-reporter-info"], "needs-human"],
+    [["needs-owner-decision"], "needs-owner-decision"],
   ]) {
     test(`a held verdict writes the triage run's ${labels.join(" and ")} as ${state}, keeping the labels`, async () => {
       const fake = fakeGitHub({ issue: { labels: labels.map((name) => ({ name })) }, comments: [laneComment(ESCALATED_BODY)] });
@@ -1939,12 +2101,8 @@ describe("run", () => {
     });
   }
 
-  // The issue carries no hold label and no label event: its field holds
-  // needs-owner-decision, which a person set.
   test("a hold that exists only on the Work status field blocks a ready verdict", async () => {
     const fake = fakeGitHub({ comments: [laneComment()] });
-    // A real time on the field event, an hour before this run started, so
-    // labelSetters replays it in order as an earlier person's hold.
     const node = { __typename: "IssueFieldAddedEvent", createdAt: "2026-10-22T11:00:00Z", value: "needs-owner-decision", actor: { __typename: "User", login: "kyle-sexton", databaseId: HUMAN }, issueField: { fullDatabaseId: String(STATUS_CONFIG["field-id"]) } };
     const github = withFields(fake.github, { 7: { state: "needs-owner-decision", setter: HUMAN, nodes: [node] } });
     const trustedActors = { version: 1, actors: [{ id: HUMAN, login: "kyle-sexton", kind: "human" }] };
@@ -1952,14 +2110,69 @@ describe("run", () => {
     const fields = async () => ({ [String(STATUS_CONFIG["field-id"])]: HUMAN });
     const result = await run({ env: ENV, github, dimensionsConfig: DIMS, fieldSetters: fields, setStatus: fake.setStatus, statusConfig: STATUS_CONFIG, statusOf, log: () => {} });
     assert.equal(result.outcome, "needs-decision");
-    assert.ok(result.plan.reasons.includes(`held by ${NEEDS_DECISION}`), JSON.stringify(result.plan.reasons));
+    assert.ok(result.plan.reasons.includes(`held by needs-owner-decision`), JSON.stringify(result.plan.reasons));
     const [written] = fake.calls.filter(({ method }) => method === "STATUS");
     assert.equal(written.body, "needs-owner-decision");
     assert.ok(written.fields[String(STATUS_CONFIG["field-id"])], "the person's value is handed over, so the writer skips it");
   });
 
-  // A Work status read that fails could hide a person's hold, so the App's
-  // own hold is not lifted and nothing is written.
+  test("a Work status github-actions[bot] set is handed over, and one a bot the trusted list does not derive set is not", async () => {
+    const field = String(STATUS_CONFIG["field-id"]);
+    for (const [setter, handed] of [[41898282, true], [288071998, false], [209825114, false]]) {
+      const fake = fakeGitHub({ comments: [laneComment(ESCALATED_BODY)] });
+      const github = withFields(fake.github, { 7: { state: "confirmed", setter } });
+      const fields = async () => ({ [field]: setter });
+      await run({ env: ENV, github, dimensionsConfig: DIMS, fieldSetters: fields, setStatus: fake.setStatus, statusConfig: STATUS_CONFIG, log: () => {} });
+      const [written] = fake.calls.filter(({ method }) => method === "STATUS");
+      assert.equal(Boolean(written.fields[field]), handed, String(setter));
+    }
+  });
+
+  test("an explicit bot-setters list hands over a listed non-melodic bot's Work status, and not a derived-only melodic- bot's", async () => {
+    const field = String(STATUS_CONFIG["field-id"]);
+    const dir = tempDir("apply-verdict-setters-");
+    const listPath = path.join(dir, "trusted-actors.json");
+    const list = JSON.parse(readFileSync(TRUSTED, "utf8"));
+    list.actors.push({ id: 4242, login: "melodic-derived[bot]", kind: "bot" });
+    writeFileSync(listPath, JSON.stringify(list));
+    const config = { ...STATUS_CONFIG, "bot-setters": [{ id: 209825114, login: "claude[bot]" }] };
+    for (const [setter, handed] of [[209825114, true], [4242, false], [41898282, false]]) {
+      const fake = fakeGitHub({ comments: [laneComment(ESCALATED_BODY)] });
+      const github = withFields(fake.github, { 7: { state: "confirmed", setter } });
+      const fields = async () => ({ [field]: setter });
+      await run({ env: { ...ENV, TRUSTED_ACTORS_PATH: listPath }, github, dimensionsConfig: DIMS, fieldSetters: fields, setStatus: fake.setStatus, statusConfig: config, log: () => {} });
+      const [written] = fake.calls.filter(({ method }) => method === "STATUS");
+      assert.equal(Boolean(written.fields[field]), handed, String(setter));
+    }
+  });
+
+  const labelOnly = (fields) => {
+    const fake = fakeGitHub({ issue: { labels: [{ name: "agent-ready" }] }, comments: [laneComment()] });
+    const github = withFields(fake.github, fields);
+    const trustedActors = { version: 1, actors: [{ id: HUMAN, login: "kyle-sexton", kind: "human" }] };
+    const statusOf = statusReader({ github, repository: "o/r", config: STATUS_CONFIG, trustedActors, log: () => {} });
+    return { fake, run: () => run({ env: ENV, github, dimensionsConfig: DIMS, fieldSetters: noSetters, setStatus: fake.setStatus, statusConfig: STATUS_CONFIG, statusOf, log: () => {} }) };
+  };
+
+  test("a ready verdict on an issue with only the agent-ready label and an unset Work status writes ready", async () => {
+    const { fake, run: apply } = labelOnly({});
+    assert.equal((await apply()).outcome, "ready");
+    assert.deepEqual(states(fake.calls), ["ready"]);
+    assert.ok(!writes(fake.calls).some(({ method, path }) => method === "DELETE" && path.endsWith("/labels/agent-ready")), "the label is left as it is");
+  });
+
+  test("a ready verdict on an issue whose Work status already holds agent-ready writes no status", async () => {
+    const { fake, run: apply } = labelOnly({ 7: { state: "agent-ready", setter: HUMAN } });
+    assert.equal((await apply()).outcome, "ready");
+    assert.deepEqual(states(fake.calls), []);
+  });
+
+  test("once ready is written, admission does not read the leftover agent-ready label as already agent-ready", () => {
+    const anyone = () => true;
+    assert.equal(admissionSettled(["agent-ready"], [], anyone, null), "already agent-ready");
+    assert.equal(admissionSettled(statusLabels("ready", ["agent-ready"], STATUS_CONFIG), [], anyone, "ready"), null);
+  });
+
   test("a failed Work status read lifts no App hold and writes nothing", async () => {
     const fake = fakeGitHub({ issue: { labels: [{ name: NEEDS_DECISION }] }, comments: [laneComment()] });
     const github = withFields(fake.github, { 7: new Error("HTTP 502") });
@@ -2027,7 +2240,7 @@ describe("run", () => {
       const patch = writes(fake.calls).find(({ path }) => path === "/repos/o/r/issues/comments/51");
       assert.ok(patch, `${outcome}: the earlier comment is edited`);
       assert.ok(!patch.body.body.includes(READY), `${outcome}: ${patch.body.body}`);
-      assert.ok(!result.summary.includes(`- Status: ${READY}`), `${outcome}: ${result.summary}`);
+      assert.ok(!result.summary.includes(READY), `${outcome}: ${result.summary}`);
     }
   });
 
@@ -2071,7 +2284,6 @@ describe("run", () => {
       14: { id: 9014, number: 14, state: "closed", repository_url: REPO },
     };
     const edgePosts = (calls) => calls.filter(({ method, path }) => method === "POST" && path.endsWith("/dependencies/blocked_by")).map(({ body }) => body.issue_id);
-    // #8994's shape: the model's verdict names none, the body names one.
     const body = "## Problem\n\n#13 is related.\n\nBlocked by: #12\n\n## Depends on\n- #14\n\n<!-- work-items:born-triaged -->\n";
 
     test("get an edge before admission when the verdict's line names none", async () => {
@@ -2118,7 +2330,7 @@ describe("run", () => {
     test("get no edge on an untrusted-provenance verdict", async () => {
       const fake = fakeGitHub({
         issue: { body },
-        comments: [laneComment(laneBody({ cls: "work-class: untrusted-provenance" }))],
+        comments: [laneComment(UNTRUSTED_BODY)],
         blockers,
       });
       await go(fake);
@@ -2162,6 +2374,8 @@ describe("run", () => {
         github,
         dimensionsConfig: DIMS,
         fieldSetters: noSetters,
+        setStatus: fake.setStatus,
+        statusConfig: STATUS_CONFIG,
         admitIssue: async () => {
           admitted = true;
           return { outcome: "admitted", reasons: [] };
@@ -2173,15 +2387,16 @@ describe("run", () => {
       const added = fake.calls.filter(({ method, path }) => method === "POST" && path.endsWith("/labels")).flatMap(({ body }) => body.labels);
       assert.ok(!added.some((name) => name.startsWith("work-class:")), added.join(", "));
       assert.ok(!added.includes(READY), added.join(", "));
-      assert.ok(fake.calls.some(({ method, path }) => method === "DELETE" && path.endsWith(`/labels/${encodeURIComponent(READY)}`)));
+      assert.ok(!states(fake.calls).includes("ready"), `the Work status is not set to ready: ${states(fake.calls).join(", ")}`);
+      assert.ok(!fake.calls.some(({ method, path }) => method === "DELETE" && path.endsWith(`/labels/${encodeURIComponent(READY)}`)), "status: ready is not taken off as a label");
       assert.ok(result.summary.includes(`- Blocked by: #12 not written (GitHub answered ${status})`), result.summary);
-      assert.match(result.summary, /- Status: none: admission waits for intake to run again, since a blocked-by edge is missing/);
+      assert.match(result.summary, /^Cleared: #7, but admission waits for intake to run again, since a blocked-by edge is missing\.$/m);
       const said = fake.calls.find(({ method, path }) => (method === "POST" && path.endsWith("/comments")) || (method === "PATCH" && path.endsWith("/comments/51")));
       assert.ok(said?.body.body.startsWith(`${VERDICT_MARKER}\n`), said?.body.body);
       assert.ok(!said.body.body.includes(`is at \`${READY}\``), said.body.body);
       assert.match(said.body.body, /blocked-by edge is missing/);
       if (status === 403) {
-        assert.ok(said.body.body.endsWith(`starts. GitHub answered 403 for an edge, and ${FORBIDDEN_EDGE}.`), said.body.body);
+        assert.ok(said.body.body.endsWith(`starts.\n\nGitHub answered 403 for an edge, and ${FORBIDDEN_EDGE}.`), said.body.body);
       } else {
         assert.ok(said.body.body.endsWith("which the hourly triage sweep starts."), said.body.body);
         assert.ok(!said.body.body.includes("Issues repository permission"), said.body.body);
@@ -2244,9 +2459,6 @@ describe("run", () => {
     });
   }
 
-  // A verdict that is not ready: with every edge missed, work-unblock sees none
-  // of the blockers; with an edge written and its rollback failed, it sees
-  // that partial set, so the warning keeps the partial-set clause.
   test("a not-ready verdict's warning says work-unblock sees no blocker only when no edge stayed written", () => {
     assert.deepEqual(missedAnnotation([{ number: 13, status: 502 }], [], false), {
       fail: false,
@@ -2308,76 +2520,18 @@ describe("run", () => {
   });
 });
 
-// The prompt's paragraphs as flowing text, keyed by their capitalized lead.
-const PROMPT = readFileSync(new URL("../../workflows/intake-triage.yml", import.meta.url), "utf8")
-  .split("\n")
-  .map((line) => line.trim())
-  .join(" ");
-
-// Owner's standing direction §2: a choice of implementation means is never a person stop.
-describe("the triage prompt", () => {
-  test("an intent question is an open outcome, done-when or unpicked primary design, never a choice of implementation means", () => {
-    assert.doesNotMatch(PROMPT, /lists options and picks none/);
-    assert.doesNotMatch(PROMPT, /intent when the intended outcome is not exact or needs the owner's decision/);
-    assert.doesNotMatch(PROMPT, /A choice among means the issue lists, or of how to do the work, is not an intent question/);
-    assert.match(PROMPT, /Flags: intent when the intended outcome or done-when is not exact, or the issue lists primary-design alternatives and picks none/);
-    assert.match(
-      PROMPT,
-      /A choice among implementation means that leaves the primary design \(architecture, cross-module contracts, data ownership, public interfaces\) unchanged is not an intent question: the issue lane decides it on evidence/,
-    );
-    assert.match(
-      PROMPT,
-      /A primary-design choice the issue lists and leaves unpicked \(two architectures, a new shared store or an existing one\) is an intent question: set `Flags: intent`, apply `status: needs-decision`, and ask it as a numbered question with a `RECOMMENDED:` answer/,
-    );
-  });
-
-  test("every status: needs-decision the prompt asks for comes with a flag, and a flagless one is said to come off", () => {
-    assert.match(PROMPT, /c\. When one or more stay open, set `Flags: intent`, apply `status: needs-decision`/);
-    assert.match(PROMPT, /A `status: needs-decision` or `needs-human` label you apply holds only beside a flag on the Flags line/);
-  });
-
-  test("a charge a recorded decision covers goes on a Cost decided line, never a Cost line", () => {
-    assert.match(PROMPT, /already covers that charge; then name it on one `Cost decided: <what bills; the decision that covers it>` line instead, never a `Cost: ` line/);
-  });
-
-  // Work classes are retired. Run 41807993284: a model told of classes with
-  // no meanings grepped outside the checkout, dontAsk denied it, and the clean
-  // triage deferred, so the line also says not to search.
-  test("the Work class line asks for none, names no class, and keeps untrusted provenance off it", () => {
-    const line = /- Work class: (.*?) - Size:/.exec(PROMPT)?.[1] ?? "";
-    assert.match(line, /^always none\./);
-    assert.match(line, /never search for their meanings/);
-    assert.match(line, /mark it with the untrusted flag \(Flags below\), never on the class line/);
-    for (const name of [...CLASSES, "work-class: read-only"]) {
-      assert.ok(!line.includes(`\`${name}\``), `the rubric offers ${name}`);
-    }
-    assert.doesNotMatch(PROMPT, /work-class-labels\.md/);
-  });
-
-  test("the prompt marks untrusted provenance on the Flags line, which the parser reads as untrusted", () => {
-    assert.match(PROMPT, /Flags: none\|intent\|security\|cost\|untrusted/);
+describe("verdict lines the triage rules name", () => {
+  test("an untrusted value on the Flags line reads as untrusted", () => {
     const verdict = parseVerdict(laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: untrusted"] }), DIMS);
     assert.equal(verdict.untrusted, true);
   });
 
-  // #13197: the issue lane's blocked-by-issue stop names its blocker for
-  // triage to record as an edge, never in reverse of an existing one.
-  test("a blocker the issue lane names on a blocked-by-issue stop goes on the Blocked by line", () => {
-    assert.match(PROMPT, /latest stop comment on the\s+issue is `blocked-by-issue` and names an open issue, list that issue there, unless the\s+named issue is itself blocked by this one/);
-    // The name is the issue lane's own stop code, routed to intake, so a
-    // rename there fails here instead of leaving the rubric silently stale.
+  test("a blocked-by-issue stop routes the issue back to intake", () => {
     const routes = JSON.parse(readFileSync(new URL("../work-resolve-issue/stop-routes.json", import.meta.url), "utf8"));
     assert.equal(routes["blocked-by-issue"]?.route, "intake");
   });
-
-  test("a Cost line is written exactly in its form, and work with no charge gets none", () => {
-    assert.match(PROMPT, /Write a Cost line exactly as `Cost: <what bills, where; the owner decision it lacks>` or `Cost decided: <what bills; the decision that covers it>`/);
-    assert.match(PROMPT, /Work with no charge gets no Cost line/);
-  });
 });
 
-// g-holds-governance-1 (a): a held verdict names one owner reason, the
-// strongest of its causes, as the stop-reason marker and line.
 describe("held verdict reason codes", () => {
   const plan = (body, options = {}) =>
     planWrites(parseVerdict(body, DIMS), { labels: [], fields: {}, dimensionsConfig: DIMS, appId: LANES_APP, humans, earlierFlags: [], ...options });
@@ -2390,7 +2544,7 @@ describe("held verdict reason codes", () => {
       ["a cost flag", flags("cost"), {}, "cost"],
       ["a Cost line beside no flag", flags("none", ["Cost: a new paid plan; no owner decision"]), { labels: ["needs-human"] }, "cost"],
       ["an escalated run", ESCALATED_BODY, {}, "security"],
-      ["untrusted provenance", laneBody({ cls: "work-class: untrusted-provenance" }), {}, "security"],
+      ["untrusted provenance", UNTRUSTED_BODY, {}, "security"],
       ["an unreadable Flags line", flags("maybe"), {}, "intent"],
       ["an outside-actor hold", laneBody(), { labels: [OUTSIDE_ACTOR_LABEL] }, "security"],
       ["a carried security flag", laneBody(), { labels: [NEEDS_DECISION], earlierFlags: ["security"] }, "security"],
@@ -2418,11 +2572,91 @@ describe("held verdict reason codes", () => {
     assert.equal(raisedAt(body), "2026-10-22T12:05:00Z", "this run's intent flag records its raise time");
     assert.deepEqual(earlierFlags([{ body, user: { id: LANES_APP } }], LANES_APP), ["security", "intent"]);
   });
+
+  test("the held comment and summary open with the heading and a verdict line, and fold reasons past five into details that earlierFlags still reads", async () => {
+    const fake = fakeGitHub({
+      issue: { labels: [{ name: NEEDS_DECISION }] },
+      comments: [laneComment(laneBody({ lines: [] }))],
+      events: [{ event: "labeled", label: { name: NEEDS_DECISION }, actor: { id: HUMAN } }],
+    });
+    const result = await go(fake);
+    assert.equal(result.outcome, "needs-decision");
+    assert.equal(result.plan.reasons.length, 6, result.plan.reasons.join("; "));
+    const body = writes(fake.calls).find(({ method, path }) => method === "POST" && path.endsWith("/comments")).body.body;
+    const lines = body.split("\n");
+    assert.deepEqual(lines.slice(0, 3), [VERDICT_MARKER, "### intake-triage / apply-verdict", `Held: the triage verdict left this issue at \`${NEEDS_DECISION}\`.`]);
+    const open = lines.indexOf("<details><summary>Every other reason</summary>");
+    assert.ok(open > 0, body);
+    assert.equal(lines.slice(0, open).filter((line) => line.startsWith("- ")).length, 5, body);
+    assert.ok(lines.slice(open).includes(`- ${UNRECORDED}`), body);
+    assert.equal(earlierFlags([{ body, user: { id: LANES_APP } }], LANES_APP), null, "the unrecorded line in details still reads as unrecorded");
+    assert.deepEqual(result.summary.split("\n").slice(0, 3), ["### intake-triage / apply-verdict", "", `Held: #7 is at \`${NEEDS_DECISION}\` (reason: intent).`]);
+    assert.ok(result.summary.split("\n").filter((line) => line.startsWith("- ")).length <= 5, result.summary);
+  });
+
+  test("ownVerdict, earlierFlags and raisedAt read the verdict comment on existing issues and in the lane output shape", () => {
+    const raised = "<!-- intake-triage intent-raised-at 2026-10-22T12:00:00Z -->";
+    const old = [VERDICT_MARKER, `The triage verdict left this issue at \`${NEEDS_DECISION}\`:`, "", "- flagged: security", "- flagged: intent (an earlier verdict)", "", raised].join("\n");
+    const headed = [
+      VERDICT_MARKER,
+      "### intake-triage / apply-verdict",
+      `Held: the triage verdict left this issue at \`${NEEDS_DECISION}\`.`,
+      "",
+      ...["- no `Size:` line", "- no `Complexity:` line", "- no `Uncertainty:` line", "- no `Flags:` line", "- held by needs-owner-decision"],
+      "",
+      "<details><summary>Every other reason</summary>",
+      "",
+      "- flagged: security",
+      "- flagged: intent (an earlier verdict)",
+      "",
+      "</details>",
+      "",
+      raised,
+    ].join("\n");
+    for (const body of [old, headed]) {
+      const comments = [{ id: 51, body, user: { id: LANES_APP } }];
+      assert.equal(ownVerdict(comments, LANES_APP)?.id, 51, body);
+      assert.deepEqual(earlierFlags(comments, LANES_APP), ["security", "intent"], body);
+      assert.equal(raisedAt(body), "2026-10-22T12:00:00Z", body);
+    }
+  });
 });
 
-// g-holds-governance-1 (b): a listed human's recorded decision, newer than the
-// lanes App's verdict comment, answers its carried intent flag; a security or
-// cost flag still holds (owner Q4).
+describe("needs-human reason markers", () => {
+  const ADDED = "2026-10-22T10:00:00Z";
+  const marked = (reason, user = { id: LANES_APP, type: "Bot" }) => ({ id: 71, body: `${holdReasonMarker("work-loop", reason)}\nHeld.`, user, created_at: ADDED, updated_at: ADDED });
+  const heldBy = (comments, actor = LANES_APP) =>
+    fakeGitHub({ issue: { labels: [{ name: "needs-human" }] }, comments: [laneComment(), unflagged(), ...comments], events: [{ event: "labeled", label: { name: "needs-human" }, actor: { id: actor }, created_at: ADDED }] });
+  const RELEASED = `apply-verdict: #7: ${holdOff("needs-human-workflow", "needs-human stands only for workflow reasons, so this verdict releases it")}`;
+
+  test("with needs-human-workflow off, a needs-human the lanes App set and marked workflow is released on a clean verdict, and the release is logged", async () => {
+    const lines = [];
+    const fake = heldBy([marked("workflow")]);
+    assert.equal((await go(fake, ENV, { log: (line) => lines.push(line) })).outcome, "ready");
+    assert.ok(lines.includes(RELEASED), lines.join("\n"));
+  });
+
+  test("github-actions[bot]'s add or marker never counts, since its comments can relay model text", async () => {
+    assert.notEqual((await go(heldBy([marked("workflow")], ACTIONS_BOT))).outcome, "ready", "its add");
+    assert.notEqual((await go(heldBy([marked("workflow", { id: ACTIONS_BOT, type: "Bot" })], ACTIONS_BOT))).outcome, "ready", "its add and marker");
+    const relayed = { ...marked("workflow"), body: `<!-- claude-lane intake-triage -->\nclean\n${holdReasonMarker("work-loop", "workflow")}` };
+    assert.notEqual((await go(heldBy([relayed]))).outcome, "ready", "a marker below the first line");
+  });
+
+  test("a security, cost, intent or design marker, no marker, or a person's add keeps needs-human", async () => {
+    for (const reason of ["security", "cost", "intent", "design"]) {
+      assert.notEqual((await go(heldBy([marked("workflow"), marked(reason)]))).outcome, "ready", reason);
+    }
+    assert.notEqual((await go(heldBy([]))).outcome, "ready", "unmarked");
+    assert.notEqual((await go(heldBy([marked("workflow")], HUMAN))).outcome, "ready", "a person's add");
+    assert.notEqual((await go(heldBy([marked("workflow", { id: OUTSIDER, type: "User" })]))).outcome, "ready", "a marker an outsider wrote");
+  });
+
+  test("with needs-human-workflow on, a workflow-marked needs-human holds as before", async () => {
+    assert.notEqual((await go(heldBy([marked("workflow")]), ENV, { holds: STRICT })).outcome, "ready");
+  });
+});
+
 describe("re-entry after a recorded decision", () => {
   const VERDICT_AT = "2026-10-22T10:00:00Z";
   const appVerdict = (lines) => ({
@@ -2458,14 +2692,12 @@ describe("re-entry after a recorded decision", () => {
     assert.deepEqual(flagsAfterDecision(["intent"], undefined, kept(decision()), humans), ["intent"], "no App verdict comment to answer");
   });
 
-  // An identical body is never re-written, so updated_at can predate a raise
-  // made after the decision; the recorded raise time decides instead.
   test("an intent flag raised again after a decision still holds a later clean verdict", async () => {
     const reraised = appVerdict(`- flagged: intent\n${raisedLine(["intent"], "2026-10-22T12:00:00Z", undefined)[0]}`);
     assert.equal(raisedAt(reraised.body), "2026-10-22T12:00:00Z");
     assert.deepEqual(flagsAfterDecision(["intent"], reraised, kept(decision()), humans), ["intent"], "the 11:00 decision predates the 12:00 raise");
     assert.deepEqual(flagsAfterDecision(["intent"], reraised, kept(decision("2026-10-22T13:00:00Z")), humans), [], "a decision after the raise answers it");
-    assert.equal((await go(held([reraised, decision()]))).outcome, "needs-decision");
+    assert.equal((await go(held([reraised, decision()]), ENV, { holds: STRICT })).outcome, "needs-decision");
   });
 
   test("raisedLine records this run's time when its verdict flags intent, else carries the earlier line", () => {
@@ -2479,7 +2711,7 @@ describe("re-entry after a recorded decision", () => {
   test("a carried intent flag a newer decision answers does not re-hold a clean verdict", async () => {
     const fake = held([appVerdict("- flagged: intent"), decision()]);
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(NEEDS_DECISION)}`));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("an unrecorded earlier flag still holds after a decision, since it may have been security", async () => {
@@ -2494,13 +2726,26 @@ describe("re-entry after a recorded decision", () => {
       }
       return fake.github(method, path, ...rest);
     };
-    const result = await run({ env: ENV, github, dimensionsConfig: DIMS, fieldSetters: noSetters, log: () => {} });
+    const result = await run({ env: ENV, github, dimensionsConfig: DIMS, fieldSetters: noSetters, holds: STRICT, log: () => {} });
     assert.equal(result.outcome, "needs-decision");
   });
 
   test("with no newer decision the carried intent flag still holds", async () => {
     const fake = held([appVerdict("- flagged: intent"), decision("2026-10-22T09:00:00Z")]);
-    assert.equal((await go(fake)).outcome, "needs-decision");
+    assert.equal((await go(fake, ENV, { holds: STRICT })).outcome, "needs-decision");
+  });
+
+  test("with earlier-intent-carry off, a clean verdict is not held by an earlier intent flag, and the skip is logged; security and cost still carry", async () => {
+    const lines = [];
+    const fake = held([appVerdict("- flagged: intent"), decision("2026-10-22T09:00:00Z")]);
+    assert.equal((await go(fake, ENV, { log: (line) => lines.push(line) })).outcome, "ready");
+    assert.ok(lines.includes(`apply-verdict: #7: ${holdOff("earlier-intent-carry", "an earlier verdict's intent flag is not carried; this verdict judges intent")}`), lines.join("\n"));
+    for (const flag of ["security", "cost"]) {
+      const result = await go(held([appVerdict(`- flagged: ${flag}\n- flagged: intent (an earlier verdict)`)]));
+      assert.equal(result.outcome, "needs-decision", flag);
+      assert.equal(result.plan.reason, flag);
+    }
+    assert.equal((await go(held([appVerdict(`- ${UNRECORDED}`)]))).outcome, "needs-decision", "an unrecorded flag may have been security");
   });
 
   test("owner Q4: a carried security flag still holds after a decision, as security", async () => {
@@ -2526,5 +2771,111 @@ describe("re-entry after a recorded decision", () => {
     const result = await go(held([appVerdict("- flagged: cost"), decision()]));
     assert.equal(result.outcome, "needs-decision");
     assert.equal(result.plan.reason, "cost");
+  });
+});
+
+describe("a needs-prototype verdict", () => {
+  const PROTOTYPE_STATUS = Object.values(STATUS_CONFIG.options).includes(NEEDS_PROTOTYPE)
+    ? STATUS_CONFIG
+    : {
+        ...STATUS_CONFIG,
+        options: { ...STATUS_CONFIG.options, 1: NEEDS_PROTOTYPE },
+        labels: { ...STATUS_CONFIG.labels, [NEEDS_PROTOTYPE]: [NEEDS_PROTOTYPE] },
+        order: [NEEDS_PROTOTYPE, ...STATUS_CONFIG.order],
+      };
+  const typed = (fields = {}) => JSON.stringify({ size: "small", complexity: "low", uncertainty: "known", flags: [], blocked_by: [], needs_prototype: true, ...fields });
+  const plan = (text, labels = []) => planWrites(parseVerdict(laneBody(), DIMS, text), { labels, fields: {}, dimensionsConfig: DIMS, appId: LANES_APP, humans });
+
+  test("a clean verdict asking for a prototype sets needs-prototype in place of status: ready", () => {
+    const result = plan(typed(), [READY]);
+    assert.equal(result.prototype, true);
+    assert.deepEqual(result.add, [NEEDS_PROTOTYPE]);
+    assert.deepEqual(result.remove, [READY]);
+  });
+
+  test("a flag still holds the issue for a person before any prototype", () => {
+    const result = plan(typed({ flags: ["intent"] }));
+    assert.equal(result.prototype, false);
+    assert.deepEqual(result.add, [NEEDS_DECISION]);
+  });
+
+  test("a later clean verdict without a prototype takes needs-prototype off, so the issue reaches status: ready", () => {
+    const result = plan(typed({ needs_prototype: false }), [NEEDS_PROTOTYPE]);
+    assert.deepEqual(result.add, [READY]);
+    assert.deepEqual(result.remove, [NEEDS_PROTOTYPE]);
+  });
+
+  test("a missing blocked-by edge writes no needs-prototype status, so the triage sweep runs intake again", async () => {
+    const fake = fakeGitHub({
+      comments: [laneComment()],
+      blockers: { 12: { id: 9012, number: 12, state: "open", repository_url: "https://api.github.com/repos/o/r" } },
+    });
+    const github = async (method, path, body) => {
+      if (method === "POST" && path.endsWith("/dependencies/blocked_by")) {
+        throw new GitHubError(502, "POST");
+      }
+      return fake.github(method, path, body);
+    };
+    const result = await run({
+      env: { ...ENV, VERDICT: typed({ blocked_by: [12] }) },
+      github,
+      dimensionsConfig: DIMS,
+      fieldSetters: noSetters,
+      setStatus: fake.setStatus,
+      statusConfig: PROTOTYPE_STATUS,
+      log: () => {},
+    });
+    assert.deepEqual(result.missed, [{ number: 12, status: 502 }]);
+    assert.ok(!states(fake.calls).includes(NEEDS_PROTOTYPE), states(fake.calls).join(", "));
+    assert.match(result.summary, /^Cleared: #7, but admission waits for intake to run again, since a blocked-by edge is missing\.$/m);
+  });
+
+  test("a verdict that leaves needs_prototype out reaches status: ready as before", () => {
+    const result = plan(typed({ needs_prototype: undefined }));
+    assert.equal(result.prototype, false);
+    assert.deepEqual(result.add, [READY]);
+  });
+
+  test("run writes the needs-prototype Work status, says so in a verdict comment, and admits nothing", async () => {
+    const fake = fakeGitHub({ comments: [laneComment()] });
+    const admitted = [];
+    const result = await run({
+      env: { ...ENV, VERDICT: typed() },
+      github: fake.github,
+      dimensionsConfig: DIMS,
+      fieldSetters: noSetters,
+      setStatus: fake.setStatus,
+      statusConfig: PROTOTYPE_STATUS,
+      admitIssue: async (verdict) => admitted.push(verdict),
+      log: () => {},
+    });
+    assert.equal(result.outcome, NEEDS_PROTOTYPE);
+    assert.deepEqual(states(fake.calls), [NEEDS_PROTOTYPE]);
+    assert.deepEqual(admitted, [], "a prototype comes before admission to the issue lane");
+    const posted = fake.calls.find(({ method, path }) => method === "POST" && path === "/repos/o/r/issues/7/comments");
+    assert.ok(posted?.body.body.startsWith(`${VERDICT_MARKER}\n`), "the verdict comment carries the verdict marker");
+    assert.ok(posted.body.body.includes(`\`${NEEDS_PROTOTYPE}\``), posted.body.body);
+    assert.ok(!fake.calls.some(({ method, path }) => method === "POST" && path.endsWith("/labels")), "the status is a field option, never a label");
+  });
+
+  test("while models.issue-status maps no needs-prototype option, the verdict applies as ready", async () => {
+    const unmapped = {
+      ...STATUS_CONFIG,
+      options: Object.fromEntries(Object.entries(STATUS_CONFIG.options).filter(([, state]) => state !== NEEDS_PROTOTYPE)),
+    };
+    const fake = fakeGitHub({ comments: [laneComment()] });
+    const lines = [];
+    const result = await run({
+      env: { ...ENV, VERDICT: typed() },
+      github: fake.github,
+      dimensionsConfig: DIMS,
+      fieldSetters: noSetters,
+      setStatus: fake.setStatus,
+      statusConfig: unmapped,
+      log: (line) => lines.push(line),
+    });
+    assert.equal(result.outcome, "ready");
+    assert.deepEqual(states(fake.calls), ["ready"]);
+    assert.ok(lines.some((line) => line.includes("maps no needs-prototype option")), "the run says why it did not ask for a prototype");
   });
 });

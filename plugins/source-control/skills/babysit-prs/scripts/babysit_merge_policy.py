@@ -53,6 +53,7 @@ from typing import Any
 from urllib.parse import quote
 
 import babysit_dependabot as dependabot
+import babysit_merge_settings as merge_settings
 import babysit_repo_config as repo_config
 import babysit_run_cache as run_cache
 import babysit_tracker_binding as tracker_binding
@@ -72,9 +73,11 @@ from babysit_gh import (
     is_owner_repo_pair,
     pull_request_commits_once,
     record_pull_request_total,
+    single_attempt,
 )
-from babysit_risk import (
+from diff_risk import (
     FLOOR_ROW_CLASSES,
+    MEDIA_SUFFIXES,
     ChangedFile,
     Floor,
     FloorRowError,
@@ -97,86 +100,98 @@ from babysit_util import (
 
 AUTHORITY_UNCONFIGURED = "authority-unconfigured"
 DEFAULT_BRANCH_UNREADABLE = "default-branch-unreadable"
-# `resolve()` reads only the config: it names the identity, never permits.
 NOT_ASSESSED = "not-assessed"
 
 CONFIG_PATH = "docs/conventions/pr-pipeline.yaml"
 FLOOR_PATHS_KEY = "merge.diff-check.floor-paths"
 LOOP_MERGE_KEY = "babysit_loop_merge"
-# The largest `merge.max-in-flight` the gate takes, as the schema's maximum:
-# over twice the 11 the sizing formula gives for the day recorded in
-# `merge.in-flight-sizing` (judgment). Above it the value reads as unset.
 MAX_IN_FLIGHT_CEILING = 24
 PARSER = Path(__file__).resolve().parents[3] / "lib" / "parse-concern-value.sh"
 
 RUNG_RANK = {"off": 0, "C2": 2, "C3": 3}
-# Each `merge.rung` name and the code it stands for. The codes stay accepted
-# as aliases and are the form the gate compares and reports.
 RUNG_NAMES = {"merge": "C2", "merge-reviewed": "C3"}
-# `babysit_loop_merge` values as a rung.
 LOOP_MERGE_RUNG = {
     "human-only": "off",
     "c2-mechanical": "C2",
     "c3-autonomous": "C3",
     "full-autonomy": "C3",
 }
-# The trust hold: a pull request whose linked issue carries this label, or
-# had it removed by a non-human, waits for a human merge. The hold also
-# reads the label's legacy work-class name through `_untrusted`, which
-# matches any label holding "untrusted". No other class label is read.
 UNTRUSTED_PROVENANCE_LABEL = "provenance: untrusted"
 
 OPT_IN_LABEL = "merge: agent-allowed"
-# The PR author's own hold, written in the body ("Do not merge this draft", or
-# a line starting "Hold:"): the label is not the only way a PR says it must not
-# merge. The hyphenated form is the label's name and is not matched, so a body
-# that merely names the label does not block. A "Hold:" line may follow any
-# whitespace, NBSP included, and a bare CR counts as a line break. A "Hold:"
-# line holds the merge only: the pull-request ready flip ignores it.
-BODY_MERGE_HOLD_RE = re.compile(
-    r"\bdo(?:n['’]?t| not)\s+merge\b|(?:^|\r)[^\S\r\n]*hold:", re.I | re.M
-)
-# The label form of the same hold: blocks in every tier, whether or not the
-# autopilot merge tier is engaged. `--block-labels` only adds to it.
-# `pr-verify-failed` is pr-verify's FAIL on a person's pull request, which
-# ci-status enforces only in the merge queue: held here, it is never queued.
-# `security: outside-actor` is security-outside-actor.yml's flag on an item
-# someone outside the organization wrote on, which only a person removes.
+# BEGIN merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/merge-hold-labels.json
 MERGE_HOLD_LABELS = (
     "do-not-merge",
     "pr-verify-failed",
     "security: outside-actor",
 )
-# An `adoption.idle-hours` value outside 1 to `MAX_ADOPTION_IDLE_HOURS`, or
-# none, adopts nothing.
+# END merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
+
+
+def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
+    """`MERGE_HOLD_LABELS` joined to the tracker binding's
+    `config.merge_hold_labels` (`extra`), as merge-holds.mjs
+    `mergeHoldLabels` joins them: the binding adds labels, never removes one;
+    blank and non-string entries drop, and so does a built-in label in any
+    case."""
+    known = {label.casefold() for label in MERGE_HOLD_LABELS}
+    listed = (x.strip() for x in extra if isinstance(x, str) and x.strip())
+    return (*MERGE_HOLD_LABELS, *(x for x in listed if x.casefold() not in known))
+
+
+HOLD_SWITCHES = {
+    "merge.diff-check.high-path-floor": False,
+    "merge.diff-check.path-holds": False,
+    "merge.pin-hold": False,
+    "merge.vouch-provenance-hold": False,
+}
+_YAML_BOOLEANS = {
+    "true": True,
+    "True": True,
+    "TRUE": True,
+    "false": False,
+    "False": False,
+    "FALSE": False,
+}
+
+
+def hold_switch(key: str, value: str | None) -> bool:
+    """merge-holds.mjs `switchOn` over its `HOLD_SWITCHES` row: on only when
+    `value` reads true, off only when it reads false, else
+    `HOLD_SWITCHES[key]`. hold-switches.test.mjs holds both tables equal."""
+    return _YAML_BOOLEANS.get(value or "", HOLD_SWITCHES[key])
+
+
 MAX_ADOPTION_IDLE_HOURS = 720
-# Whose pull requests the pr-merge lane adopts: every account on this list,
-# by id (`trusted_actor_ids`).
 TRUSTED_ACTORS_PATH = ".github/standards/trusted-actors/trusted-actors.json"
+STANDARDS_REPO_KEY = "standards_repository"
+STANDARDS_TRUSTED_ACTORS = "components/trusted-actors/trusted-actors.json"
+STANDARDS_SOURCE_KEY = "trusted_actors_source"
+STANDARDS_SOURCES = ("repository", "standards")
 RUNG_CAP_VARIABLE = "CLAUDE_LANES_MERGE_RUNG_CAP"
 ORG_SWITCH = "CLAUDE_LANES_DISABLED"
 REPO_SWITCH = "CLAUDE_LANES_REPO_DISABLED"
-DEMOTION_MARKER = "<!-- babysit-merge-demotion"
+DEMOTION_KIND = "babysit-merge-demotion"
+FAILURE_KIND = "post-merge-failure"
+RECORD_SIGNALS = ("schedule", "dispatch", "canary", "revert", "read-back")
+_RECORD_LINE = re.compile(
+    rf"<!-- ({DEMOTION_KIND}|{FAILURE_KIND}) sha=([0-9a-f]{{40}}) "
+    rf"signal=({'|'.join(RECORD_SIGNALS)}) -->"
+)
+DEMOTION_MARKER = f"<!-- {DEMOTION_KIND}"
 DEMOTION_FILER = "github-actions[bot]"
 LEASE_MARKER = "<!-- work-item-lease v1 "
 
-# `merge.agent-identity` must be a dedicated GitHub App's bot login; the shared
-# GitHub bots are never one (pr-pipeline.schema.json `$defs.merge`).
 IDENTITY_RE = re.compile(r"^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$")
 SHARED_BOTS = frozenset({"github-actions", "dependabot"})
 USER_LOGIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$")
 AUTOMATION_LOGINS = frozenset({"github-actions"})
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-# C0 and C1 controls and the Unicode line and paragraph separators.
 _SEPARATOR = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 WRITE_PERMISSIONS = frozenset({"admin", "write"})
 BLOCKER_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
-# The merged-PR read for the in-flight rule: pages of 100, at most 30 pages (about five weeks of merges here).
-# A history it cannot read to its end (or to the merged-since floor) is not clear.
 MERGED_PAGE_SIZE = 100
 MERGED_PAGE_LIMIT = 30
-# The demotion candidates read per filer: at most 10 pages of 100 issues. A
-# filer whose issues run past it holds the rung off.
 ISSUES_PAGE_LIMIT = 10
 
 
@@ -267,10 +282,6 @@ def resolve(repo: str, number: int | None = None) -> UnattendedPolicy:
     )
 
 
-# --- Bash, for the shared YAML reader -----------------------------------------
-# A port of `lib/exec-bash.mjs`'s `resolveBash`: on Windows a bare `bash` can be
-# the WSL relay, which never runs the reader the way Git Bash does.
-
 _SHELL_NAMES = frozenset({"bash.exe", "sh.exe", "bash", "sh"})
 
 
@@ -338,10 +349,16 @@ def resolve_bash(
     return next((c for c in candidates if _accept_bash(c, windows, exists)), None)
 
 
-# The shared reader's answers by document, keys, reader script, command
-# runner and environment, of which it is a pure function: `read_config_at`
-# reads the same few config texts at hundreds of commits per gate run, and
-# one reader process per key made that most of a candidate's time.
+def _shared_bash(tool: str) -> str:
+    """This host's `resolve_bash`; raises `PolicyReadError` naming the shared
+    YAML `tool` when there is none."""
+    platform = "win32" if os.name == "nt" else sys.platform
+    bash = resolve_bash(os.environ, platform, os.path.isfile)
+    if bash is None:
+        raise PolicyReadError(f"no usable bash found to run the shared YAML {tool}")
+    return bash
+
+
 _CONCERN_ANSWERS: dict[Any, dict[str, list[str]] | None] = {}
 
 
@@ -355,8 +372,11 @@ def _concern_values(
 
     None when the reader rejects the document (`--strict` exit 3). Any other
     failure raises. With the default runner an answer is read once per
-    process (`_CONCERN_ANSWERS`); a rejection or failure is read again, so a
-    one-off reader failure never sticks.
+    process (`_CONCERN_ANSWERS`, keyed by document, keys, reader script,
+    runner and environment, of which it is a pure function), since
+    `read_config_at` reads the same few texts at hundreds of commits per gate
+    run; a rejection or failure is read again, so a one-off reader failure
+    never sticks.
     """
     if run is not None:
         return _read_concern_values(text, keys, run)
@@ -376,40 +396,70 @@ def _concern_values(
     return {k: list(v) for k, v in found.items()}
 
 
+_PARSE_AS_READER = (
+    'text="$(<"$1")"; LC_ALL=C awk -v STRICT=1 -f "$0" <<<"$text" || exit 3'
+)
+
+
+def _reader_lines(values: list[bytes]) -> list[str]:
+    """The lines a text-mode `run` reads from the shared reader printing
+    `values`, one per line: UTF-8, with `\\r\\n` and `\\r` read as `\\n`. Split
+    at `\\n` alone, so U+0085 or U+2028 stays in a value for `_SEPARATOR`
+    to refuse."""
+    printed = b"".join(value + b"\n" for value in values).decode("utf-8")
+    return printed.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+
+
 def _read_concern_values(
     text: str, keys: list[tuple[str, bool]], run: Callable[..., Any]
 ) -> dict[str, list[str]] | None:
-    """`_concern_values`, read through the shared reader every time."""
-    platform = "win32" if os.name == "nt" else sys.platform
-    bash = resolve_bash(os.environ, platform, os.path.isfile)
-    if bash is None:
-        raise PolicyReadError("no usable bash found to run the shared YAML reader")
-    values: dict[str, list[str]] = {}
+    """`_concern_values`, read through the shared parser every time: one parse
+    of the document, each key's values then selected from its records as
+    `parse-concern-value.sh --strict [--list]` selects them.
+
+    `_PARSE_AS_READER` gives the parser the script's own input, the document
+    read by `$(<file)` through a here-string, so trailing newlines and NUL
+    bytes reach yaml-subset.awk as they do there; any awk failure exits 3."""
+    bash = _shared_bash("reader")
+    if not keys:
+        return {}
     with tempfile.TemporaryDirectory() as tmp:
         document = Path(tmp) / "concern.yaml"
         document.write_text(text, encoding="utf-8")
-        for key, as_list in keys:
-            argv = [bash, str(PARSER), "--strict", *(["--list"] if as_list else [])]
-            try:
-                proc = run(
-                    [*argv, str(document), key],
-                    allowed_executables=(bash,),
-                    check=False,
-                )
-            except (RuntimeError, ValueError, OSError) as exc:
-                raise PolicyReadError(f"the shared YAML reader failed: {exc}") from exc
-            if proc.returncode == 3:
-                return None
-            if proc.returncode != 0:
-                raise PolicyReadError(
-                    f"the shared YAML reader exited {proc.returncode}: {proc.stderr.strip()}"
-                )
-            # One value per "\n": splitlines() would also cut a value at U+0085
-            # or U+2028, and a value carrying any such character is refused.
-            found = [line for line in proc.stdout.split("\n") if line]
-            if any(_SEPARATOR.search(line) for line in found):
-                return None
-            values[key] = found
+        awk = str(PARSER.with_name("yaml-subset.awk"))
+        try:
+            proc = run(
+                [bash, "-c", _PARSE_AS_READER, awk, str(document)],
+                allowed_executables=(bash,),
+                check=False,
+                binary=True,
+            )
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise PolicyReadError(f"the shared YAML reader failed: {exc}") from exc
+    if proc.returncode == 3:
+        return None
+    if proc.returncode != 0:
+        raise PolicyReadError(
+            f"the shared YAML reader exited {proc.returncode}: {proc.stderr.strip()}"
+        )
+    records = [line.partition(b"\t") for line in proc.stdout.split(b"\n")]
+    values: dict[str, list[str]] = {}
+    for key, as_list in keys:
+        name = key.encode()
+        if as_list:
+            item = re.compile(re.escape(name + b".") + rb"[0-9]+")
+            raw = [value for found, _, value in records if item.fullmatch(found)]
+        else:
+            raw = next(([value] for found, _, value in records if found == name), [])
+        kept = [stripped for value in raw if (stripped := value.removesuffix(b"/"))]
+        try:
+            lines = _reader_lines(kept)
+        except ValueError as exc:
+            raise PolicyReadError(f"the shared YAML reader failed: {exc}") from exc
+        found = [line for line in lines if line]
+        if any(_SEPARATOR.search(line) for line in found):
+            return None
+        values[key] = found
     return values
 
 
@@ -422,15 +472,9 @@ def floor_paths_in(text: str) -> FloorRows:
     prints scalar items alone. Raises `FloorRowError` on a row the floor
     cannot use, and `PolicyReadError` when the parser cannot run or rejects
     the document."""
-    if text in _FLOOR_ROWS:
-        return _FLOOR_ROWS[text]
-    records = {
-        key[len(FLOOR_PATHS_KEY) + 1 :]: value
-        for key, value in yaml_records(text).items()
-        if key == FLOOR_PATHS_KEY or key.startswith(f"{FLOOR_PATHS_KEY}.")
-    }
-    _FLOOR_ROWS[text] = rows = floor_rows(records)
-    return rows
+    if text not in _FLOOR_ROWS:
+        _FLOOR_ROWS[text] = floor_rows(_records_below(text, FLOOR_PATHS_KEY))
+    return _FLOOR_ROWS[text]
 
 
 _ISSUE_STATUS: dict[str, IssueStatusConfig | None] = {}
@@ -445,14 +489,10 @@ def _issue_status_config(text: str) -> IssueStatusConfig | None:
         return None
     if text not in _ISSUE_STATUS:
         try:
-            rows = {
-                key[len(ISSUE_STATUS_KEY) + 1 :]: value
-                for key, value in yaml_records(text).items()
-                if key == ISSUE_STATUS_KEY or key.startswith(f"{ISSUE_STATUS_KEY}.")
-            }
+            rows = _records_below(text, ISSUE_STATUS_KEY)
             _ISSUE_STATUS[text] = _issue_status_rows(rows) if rows else None
         except PolicyReadError as exc:
-            _ISSUE_STATUS[text] = IssueStatusConfig(0, (), (), (), (), str(exc))
+            _ISSUE_STATUS[text] = IssueStatusConfig(0, (), (), (), str(exc))
     return _ISSUE_STATUS[text]
 
 
@@ -484,8 +524,12 @@ def _issue_status_rows(rows: Mapping[str, str]) -> IssueStatusConfig:
             raise ValueError("options must map option ids to states")
         if len(set(states)) != len(states):
             raise ValueError("options map two option ids to one state")
-        setters = listed("bot-setters.", ("id", "login"))
-        if not all(ident(s["id"]) for s in setters):
+        setters = (
+            listed("bot-setters.", ("id", "login"))
+            if any(k == "bot-setters" or k.startswith("bot-setters.") for k in rows)
+            else None
+        )
+        if setters is not None and not all(ident(s["id"]) for s in setters):
             raise ValueError("a bot-setters id is not an id")
         if {k.rsplit(".", 1)[0] for k in items("labels.")} - set(states):
             raise ValueError("labels names a state no option maps")
@@ -498,14 +542,30 @@ def _issue_status_rows(rows: Mapping[str, str]) -> IssueStatusConfig:
         order = tuple(row[""] for row in listed("order."))
         if sorted(order) != sorted(states):
             raise ValueError("order must list every mapped state once")
+        if "hold-states" in rows:
+            raise ValueError("hold-states is not a list of states")
+        holds = tuple(row[""] for row in listed("hold-states."))
+        if set(holds) - set(states):
+            raise ValueError("hold-states names a state no option maps")
+        if any(k.startswith("ready-state.") for k in rows):
+            raise ValueError("ready-state is not a state")
+        ready = rows.get("ready-state") or ""
+        if ready and ready not in states:
+            raise ValueError("ready-state names a state no option maps")
+        holds = holds or HOLD_STATES
+        ready = ready or READY_STATE
     except ValueError as exc:
-        return IssueStatusConfig(0, (), (), (), (), f"{ISSUE_STATUS_KEY}: {exc}")
+        return IssueStatusConfig(0, (), (), (), f"{ISSUE_STATUS_KEY}: {exc}")
     return IssueStatusConfig(
         int(field_id),
         options,
-        tuple((int(s["id"]), s["login"]) for s in setters),
         labels,
         order,
+        hold_states=holds,
+        ready_state=ready,
+        bot_setters=None
+        if setters is None
+        else tuple((int(s["id"]), s["login"]) for s in setters),
     )
 
 
@@ -513,10 +573,7 @@ def yaml_records(text: str) -> dict[str, str]:
     """A YAML document's `lib/yaml-subset.awk` records: each scalar's dotted
     key to its value. Raises `PolicyReadError` when the parser cannot run or
     rejects the document."""
-    platform = "win32" if os.name == "nt" else sys.platform
-    bash = resolve_bash(os.environ, platform, os.path.isfile)
-    if bash is None:
-        raise PolicyReadError("no usable bash found to run the shared YAML parser")
+    bash = _shared_bash("parser")
     with tempfile.TemporaryDirectory() as tmp:
         document = Path(tmp) / "concern.yaml"
         try:
@@ -533,6 +590,16 @@ def yaml_records(text: str) -> dict[str, str]:
         raise PolicyReadError(f"the shared YAML parser exited {proc.returncode}")
     pairs = (line.partition("\t") for line in proc.stdout.split("\n") if line)
     return {key: value for key, _, value in pairs}
+
+
+def _records_below(text: str, key: str) -> dict[str, str]:
+    """The `yaml_records` of `text` at `key` and below it, each keyed by what
+    follows `key.`."""
+    return {
+        k[len(key) + 1 :]: value
+        for k, value in yaml_records(text).items()
+        if k == key or k.startswith(f"{key}.")
+    }
 
 
 def _merge_names(text: str, key: str) -> bool:
@@ -558,9 +625,6 @@ def _merge_names(text: str, key: str) -> bool:
             if indent == child and found[3] == key:
                 return True
     return False
-
-
-# --- The gh seam ----------------------------------------------------------------
 
 
 def _split_repo(repo: str) -> tuple[str, str]:
@@ -739,6 +803,11 @@ def _time(value: Any) -> datetime:
     return parsed
 
 
+def _stamp(moment: datetime) -> str:
+    """`moment` to the second in UTC, as a `created=` qualifier names it."""
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _has_next_page(info: dict[str, Any], label: str) -> bool:
     """`pageInfo.hasNextPage`, which must be a boolean: only False ends a read."""
     more = info.get("hasNextPage")
@@ -754,29 +823,24 @@ def _rest_actor(actor: Any) -> dict[str, Any] | None:
     return {"__typename": actor.get("type"), "login": actor.get("login")}
 
 
-# --- Config at the base SHA and the default branch head -----------------------------------------------------
-
-# The default `merge.risk-escalation-minutes`: longer than a review lane's
-# run, so a review still running at the head (scored MED, evidence unbound)
-# finishes before its refusal is labeled (judgment).
 RISK_ESCALATION_MINUTES = 60
-# `merge.quarantine-days` when absent or not a whole number from 1 to
-# `MAX_QUARANTINE_DAYS`.
 QUARANTINE_DAYS = 7
 MAX_QUARANTINE_DAYS = 30
-# `red-main.confirm-wait-minutes` when absent or not a whole number from 0 to
-# `MAX_CONFIRM_WAIT_MINUTES`, as `RED_MAIN_DEFAULTS` in
-# .github/scripts/post-merge-demotion-alert/red-main.mjs resolves it.
 CONFIRM_WAIT_MINUTES = 55
 MAX_CONFIRM_WAIT_MINUTES = 60
-# The default `merge.max-verify-fails`: three heads' FAILs is a pull request
-# the verifier keeps refusing, not one noisy verdict (owner decision
-# 2026-10-21).
 MAX_VERIFY_FAILS = 3
-# The default `merge.verify-cap-attempts`, the schema's default: one fresh
-# attempt per issue after the pr-merge lane closes its pull request at the
-# FAIL cap (owner decision 2026-10-29).
 VERIFY_CAP_ATTEMPTS = 1
+LATEST_PASS = "latest-pass"
+SAME_CHANGE_CARRIES = "same-change-carries"
+EARLIER_FAIL_SUPERSEDE_MODES = (LATEST_PASS, SAME_CHANGE_CARRIES)
+QUEUE_EJECTION_INFRA_CAUSES = (
+    "rate-limit",
+    "read-floor",
+    "verify-unreadable",
+    "kill-switch",
+    "lost-runner",
+    "main-red",
+)
 
 
 @dataclass(frozen=True)
@@ -799,161 +863,84 @@ class PipelineConfig:
     loop_merge: str | None
     error: str | None = None
     notes: tuple[str, ...] = ()
-    # `merge.report-only`: the gate reports and writes nothing. Absent is
-    # false; any value but true or false is true.
     report_only: bool = False
-    # `merge.require-verifier-verdict`: the pr-merge lane refuses a pull
-    # request without a passing pr-verify verdict at its head
-    # (`babysit_verify_evidence`). Absent is false; any value but true or
-    # false is true.
     require_verifier_verdict: bool = False
-    # `merge.dependabot.mode`, the pr-merge lane's Dependabot class: `off`
-    # (absent, or any other value) refuses every Dependabot pull request,
-    # `report` reports it and writes nothing, and `enforce` merges it
-    # whatever `merge.report-only` says.
     dependabot_mode: str = "off"
-    # `merge.dependabot.majors`: `hold` (absent, or any other value) refuses a
-    # Dependabot pull request with a major update, or one whose version cannot
-    # be read, whatever the review verdict says, so a human merges it;
-    # `review` lets the verdict merge it.
     dependabot_majors: str = "hold"
-    # The pr-merge lane's risk switches under `merge.diff-check` (owner
-    # decision Q624): absent, the HIGH path floor is off and there is no file
-    # cap (`max_changed_lines` None: no line cap); a value other than true or
-    # false turns a switch on. The local babysit lane ignores them.
     high_path_floor: bool = False
-    # `merge.diff-check.floor-paths`, the repository's rows joined to the
-    # built-in floor (`floor`). A row that does not parse turns the rung off.
     floor_paths: FloorRows = ()
-    # `merge.diff-check.path-holds`: absent or false, no changed path holds
-    # a pull request for its path alone (owner decision Q15); true restores
-    # the path floor, the configured denied paths and `review-path:`.
     path_holds: bool = False
+    pin_hold: bool = False
+    vouch_provenance_hold: bool = False
     max_changed_files: int | None = None
-    # `merge.max-in-flight`: lane merges in flight at once (`in_flight`).
-    # Absent, or anything but a whole number of at least 1, is 1. The gate
-    # reads it at the default branch head alone (`_run_max_in_flight`).
     max_in_flight: int = 1
-    # `merge.max-queue-ejections`: failed-check merge-queue removals since
-    # the head last changed at which the gate stops enqueuing that head.
-    # Absent, or anything but a whole number from 1 to
-    # `MAX_QUEUE_EJECTIONS_LIMIT`, is 2.
     max_queue_ejections: int = 2
-    # `merge.risk-escalation-minutes`: how long a reasons comment must have
-    # stood unchanged at the head before the gate adds the human-gated label
-    # for a reason only a person clears (`babysit_risk.person_reasons`); 0 is
-    # no minimum. Absent, or anything but a whole number, is
-    # `RISK_ESCALATION_MINUTES`.
+    queue_ejection_infra_causes: tuple[str, ...] = QUEUE_EJECTION_INFRA_CAUSES
     risk_escalation_minutes: int = RISK_ESCALATION_MINUTES
-    # `merge.max-verify-fails`: counted pr-verify FAILs at distinct heads of
-    # one pull request at which it holds, never to merge unattended, whatever
-    # a later pass says (`babysit_verify_evidence`). Absent is `MAX_VERIFY_FAILS`; anything
-    # but a whole number of at least 1 is 1, so any earlier FAIL holds.
     max_verify_fails: int = MAX_VERIFY_FAILS
-    # `merge.verify-cap-attempts`: fresh attempts one issue gets after the
-    # pr-merge lane closes its pull request at the FAIL cap or as too old
-    # (`babysit_verify_evidence.capped_close`); past them it parks the issue.
-    # Absent is `VERIFY_CAP_ATTEMPTS`; anything but a whole number is 0, so
-    # a bad value starts no attempt.
     verify_cap_attempts: int = VERIFY_CAP_ATTEMPTS
-    # `merge.check-inputs`: git pathspecs of what the pull request checks
-    # read. When the base changed one since a pull request's merge base, the
-    # pr-merge lane updates its branch from the base instead of enqueuing it
-    # (`babysit_check_inputs`). Absent or empty, nothing is updated.
+    earlier_fail_supersede: str = LATEST_PASS
     check_inputs: tuple[str, ...] = ()
-    # The default branch head's `merge.check-inputs` not in `check_inputs`,
-    # set by `stricter_config` and read on its own.
     head_check_inputs: tuple[str, ...] = ()
-    # `adoption.idle-hours`: how long a person's pull request's update and
-    # head commit must be idle before the pr-merge lane adopts it
-    # (`adoption_refusal`). Absent, or anything but a whole number from 1 to
-    # `MAX_ADOPTION_IDLE_HOURS`, is None, which adopts nothing.
-    # `stricter_config` takes the default branch head's.
     adoption_idle_hours: int | None = None
-    # `adoption.spec-from-body-apps`: the App ids whose pull request bodies a
-    # script writes, so an adopted one closing no issue here is judged
-    # against its title and body, as a person's is. Any other App needs a
-    # closing issue. An entry that is not an id empties it. Main's.
     spec_from_body_apps: tuple[int, ...] = ()
-    # `adoption.self-merging-apps`: the App ids that enqueue and merge their
-    # own pull requests, so the pr-merge lane writes no reasons comment or
-    # risk escalation on one; its score still holds the lane's own merge. An
-    # entry that is not an id empties it. Main's.
     self_merging_apps: tuple[int, ...] = ()
-    # `merge.quarantine-days`: days a quarantined suite's failures on the
-    # default branch stop demoting (`babysit_postmerge`). Absent, or anything
-    # but a whole number from 1 to `MAX_QUARANTINE_DAYS`, is `QUARANTINE_DAYS`.
     quarantine_days: int = QUARANTINE_DAYS
-    # `red-main.confirm-wait-minutes`: minutes post-merge-demotion-alert.yml
-    # waits for the re-run of a red full run pr-merge dispatched
-    # (`babysit_postmerge`). Absent, or anything but a whole number from 0 to
-    # `MAX_CONFIRM_WAIT_MINUTES`, is `CONFIRM_WAIT_MINUTES`.
     confirm_wait_minutes: int = CONFIRM_WAIT_MINUTES
-    # `merge.lane-prs`: `native` (absent from a readable pipeline file, as
-    # resolve-config resolves it) or `gate`; None for no file, a parse error
-    # or any other value (`babysit_postmerge.native_auto_merge`).
     lane_prs: str | None = None
-    # `activities.resolve-issue.applies-when.labels-absent` (`ISSUE_HOLDS_KEY`):
-    # the labels a person decides an issue on, which also hold a lane pull
-    # request whose linked issue carries one (`issue_hold_labels`). Absent or
-    # empty, the tracker's human-gated role label holds instead.
-    # `stricter_config` takes both sides'.
     issue_holds: tuple[str, ...] = ()
-    # `models.issue-status`: the Work status issue field a linked issue is
-    # also held on (`issue_status`). None when the file sets none, which
-    # reads labels alone. `stricter_config` takes main's when set.
     issue_status: IssueStatusConfig | None = None
+    baseline_file: str | None = None
+    synced_copy_apps: tuple[int, ...] = ()
+    synced_copy_branch: str | None = None
 
 
-@dataclass(frozen=True)
-class IssueStatusConfig:
-    """`models.issue-status` (`ISSUE_STATUS_KEY`): the field id, each option
-    id with its state, the `bot-setters` (id, login) pairs, each state's
-    labels, and the collapse order. `error` names a malformed block, which
-    `issue_status` refuses to read."""
-
-    field_id: int
-    options: tuple[tuple[str, str], ...]
-    bot_setters: tuple[tuple[int, str], ...]
-    labels: tuple[tuple[str, tuple[str, ...]], ...]
-    order: tuple[str, ...]
-    error: str | None = None
-
-
-ISSUE_STATUS_KEY = "models.issue-status"
-# The Work status states that hold an issue for a person (read-status.mjs
-# HOLD_STATES).
 HOLD_STATES = (
     "needs-human",
     "needs-owner-decision",
     "needs-reporter-info",
     "needs-spec",
 )
-# The one state a `bot-setters` account's value never counts for.
-PERSON_ONLY_STATE = "agent-ready"
-# The job token's bot, a bot setter the trusted-actor list does not list.
+READY_STATE = "agent-ready"
+
+
+@dataclass(frozen=True)
+class IssueStatusConfig:
+    """`models.issue-status` (`ISSUE_STATUS_KEY`): the field id, each option
+    id with its state, each state's labels, and the collapse order. `error` names a malformed block, which
+    `issue_status` refuses to read. `hold_states` and `ready_state` are the
+    block's `hold-states` and `ready-state`, else `HOLD_STATES` and
+    `READY_STATE`. `bot_setters` is the block's `bot-setters` (id, login)
+    pairs, None when it has none."""
+
+    field_id: int
+    options: tuple[tuple[str, str], ...]
+    labels: tuple[tuple[str, tuple[str, ...]], ...]
+    order: tuple[str, ...]
+    error: str | None = None
+    hold_states: tuple[str, ...] = HOLD_STATES
+    ready_state: str = READY_STATE
+    bot_setters: tuple[tuple[int, str], ...] | None = None
+
+
+ISSUE_STATUS_KEY = "models.issue-status"
 ACTIONS_BOT = (41898282, "github-actions[bot]")
-# The one App whose field values count for every state.
-LANES_APP_LOGIN = "melodic-automation-lanes[bot]"
+STATUS_LANES_APP = "melodic-automation-lanes[bot]"
+# The one App whose field values count for every state, read only from the
+# operator's settings: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md
+LANES_APP_LOGIN = merge_settings.load().issue_status_app_login
 
 
 LANE_PRS_MODES = ("native", "gate")
-# The one list of labels that keep an issue for a person: resolve-issue
-# starts nothing on such an issue, and the pr-merge lane merges no pull
-# request linked to one.
 ISSUE_HOLDS_KEY = "activities.resolve-issue.applies-when.labels-absent"
 
 
-# The most `merge.max-queue-ejections` may be, and the timeline items the
-# enqueue reads back. A full read with no head change in it may have missed
-# older removals, so it counts as unreadable and refuses.
 MAX_QUEUE_EJECTIONS_LIMIT = 20
 
 LOCAL_BABYSIT = "local-babysit"
 PR_MERGE = "pr-merge"
 DEPENDABOT_MODES = ("off", "report", "enforce")
 DEPENDABOT_MAJORS = ("hold", "review")
-# The refusal for a major update under `merge.dependabot.majors: hold`.
 MAJOR_HELD = "dependabot-major-held"
 
 
@@ -967,9 +954,14 @@ def enabled_authority(config: PipelineConfig) -> str | None:
     return None
 
 
-def _file_at(owner: str, name: str, path: str, sha: str) -> str | None:
-    """The file's text at `sha`, or None when absent from a readable tree."""
+def _file_at(
+    owner: str, name: str, path: str, sha: str, *, probe: bool = True
+) -> str | None:
+    """The file's text at `sha`, or None when absent from a readable tree;
+    with `probe` False, None on any 404."""
     status, payload = _get(f"repos/{owner}/{name}/contents/{path}?ref={sha}")
+    if status == 404 and not probe:
+        return None
     if status == 404:
         root, _ = _get(f"repos/{owner}/{name}/contents?ref={sha}")
         if root == 200:
@@ -1080,6 +1072,8 @@ def read_config_at(
             ("merge.diff-check.max-changed-files", False),
             ("merge.diff-check.high-path-floor", False),
             ("merge.diff-check.path-holds", False),
+            ("merge.pin-hold", False),
+            ("merge.vouch-provenance-hold", False),
             ("merge.diff-check.c2-contradictions", False),
             ("merge.diff-check.denied-paths", True),
             ("merge.report-only", False),
@@ -1088,9 +1082,11 @@ def read_config_at(
             ("merge.dependabot.majors", False),
             ("merge.max-in-flight", False),
             ("merge.max-queue-ejections", False),
+            ("merge.queue-ejection-infra-causes", True),
             ("merge.risk-escalation-minutes", False),
             ("merge.max-verify-fails", False),
             ("merge.verify-cap-attempts", False),
+            ("merge.earlier-fail-supersede", False),
             ("merge.check-inputs", True),
             ("adoption.idle-hours", False),
             ("adoption.spec-from-body-apps", True),
@@ -1098,6 +1094,9 @@ def read_config_at(
             ("merge.quarantine-days", False),
             ("red-main.confirm-wait-minutes", False),
             ("merge.lane-prs", False),
+            ("merge.baseline-file", False),
+            ("merge.synced-copy.apps", True),
+            ("merge.synced-copy.branch", False),
             (ISSUE_HOLDS_KEY, True),
         ],
     )
@@ -1137,61 +1136,89 @@ def read_config_at(
             notes.append(f"{key} {value!r} is not true or false")
         return value not in (None, "false")
 
-    high_path_floor = switch("merge.diff-check.high-path-floor")
-    path_holds = switch("merge.diff-check.path-holds")
+    def hold(key: str) -> bool:
+        value = scalar(key)
+        if value is not None and value not in _YAML_BOOLEANS:
+            notes.append(f"{key} {value!r} is not true or false")
+        return hold_switch(key, value)
+
+    high_path_floor = hold("merge.diff-check.high-path-floor")
+    path_holds = hold("merge.diff-check.path-holds")
+    pin_hold = hold("merge.pin-hold")
+    vouch_provenance_hold = hold("merge.vouch-provenance-hold")
     if scalar("merge.diff-check.c2-contradictions") not in (None, "false"):
         notes.append(
             "merge.diff-check.c2-contradictions is retired and has no effect:"
             " no work class is read"
         )
 
-    report_only = scalar("merge.report-only")
-    if report_only not in (None, "true", "false"):
-        notes.append(f"merge.report-only {report_only!r} is not true or false")
-    verdict = scalar("merge.require-verifier-verdict")
-    if verdict not in (None, "true", "false"):
-        notes.append(f"merge.require-verifier-verdict {verdict!r} is not true or false")
-    dependabot_mode = scalar("merge.dependabot.mode") or "off"
-    if dependabot_mode not in DEPENDABOT_MODES:
+    def choice(key: str, allowed: tuple[str, ...], problem: str) -> str:
+        """`key`'s value when `allowed` holds it, else `allowed[0]`, with a
+        note when the value was set."""
+        value = scalar(key) or allowed[0]
+        if value not in allowed:
+            notes.append(f"{key} {value!r} {problem}")
+            return allowed[0]
+        return value
+
+    def bounded(
+        key: str, pattern: str, ceiling: int | None, problem: str
+    ) -> str | None:
+        """`key`'s value, or None with a note when it does not fullmatch
+        `pattern` or exceeds `ceiling`."""
+        value = scalar(key)
+        if value is None or (
+            re.fullmatch(pattern, value) and (ceiling is None or int(value) <= ceiling)
+        ):
+            return value
+        notes.append(f"{key} {value!r} {problem}")
+        return None
+
+    def app_ids(key: str, consequence: str) -> tuple[int, ...]:
+        """`key`'s App ids, or none with a note when an entry is not an id."""
+        ids = values[key]
+        if all(re.fullmatch(r"[1-9][0-9]*", i) for i in ids):
+            return tuple(int(i) for i in ids)
         notes.append(
-            f"merge.dependabot.mode {dependabot_mode!r} is not off, report or enforce"
+            f"{key} {ids!r} holds an entry that is not an account id; {consequence}"
         )
-        dependabot_mode = "off"
-    dependabot_majors = scalar("merge.dependabot.majors") or "hold"
-    if dependabot_majors not in DEPENDABOT_MAJORS:
-        notes.append(
-            f"merge.dependabot.majors {dependabot_majors!r} is not hold or review"
-        )
-        dependabot_majors = "hold"
-    in_flight_cap = scalar("merge.max-in-flight")
-    if in_flight_cap is not None and not (
-        re.fullmatch(r"[1-9][0-9]*", in_flight_cap)
-        and int(in_flight_cap) <= MAX_IN_FLIGHT_CEILING
-    ):
-        notes.append(
-            f"merge.max-in-flight {in_flight_cap!r} is not a count from 1 to "
-            f"{MAX_IN_FLIGHT_CEILING}"
-        )
-        in_flight_cap = None
-    ejections = scalar("merge.max-queue-ejections")
-    if ejections is not None and not (
-        re.fullmatch(r"[1-9][0-9]?", ejections)
-        and int(ejections) <= MAX_QUEUE_EJECTIONS_LIMIT
-    ):
-        notes.append(
-            f"merge.max-queue-ejections {ejections!r} is not a count from 1 to "
-            f"{MAX_QUEUE_EJECTIONS_LIMIT}"
-        )
-        ejections = None
-    escalation_minutes = scalar("merge.risk-escalation-minutes")
-    if escalation_minutes is not None and not re.fullmatch(
-        r"0|[1-9][0-9]*", escalation_minutes
-    ):
-        notes.append(
-            f"merge.risk-escalation-minutes {escalation_minutes!r} is not a whole "
-            "number of minutes"
-        )
-        escalation_minutes = None
+        return ()
+
+    report_only = switch("merge.report-only")
+    verdict = switch("merge.require-verifier-verdict")
+    dependabot_mode = choice(
+        "merge.dependabot.mode", DEPENDABOT_MODES, "is not off, report or enforce"
+    )
+    dependabot_majors = choice(
+        "merge.dependabot.majors", DEPENDABOT_MAJORS, "is not hold or review"
+    )
+    in_flight_cap = bounded(
+        "merge.max-in-flight",
+        r"[1-9][0-9]*",
+        MAX_IN_FLIGHT_CEILING,
+        f"is not a count from 1 to {MAX_IN_FLIGHT_CEILING}",
+    )
+    ejections = bounded(
+        "merge.max-queue-ejections",
+        r"[1-9][0-9]?",
+        MAX_QUEUE_EJECTIONS_LIMIT,
+        f"is not a count from 1 to {MAX_QUEUE_EJECTIONS_LIMIT}",
+    )
+    infra_causes = QUEUE_EJECTION_INFRA_CAUSES
+    if _merge_names(text, "queue-ejection-infra-causes"):
+        named = values["merge.queue-ejection-infra-causes"]
+        infra_causes = tuple(c for c in named if c in QUEUE_EJECTION_INFRA_CAUSES)
+        if unknown := [c for c in named if c not in QUEUE_EJECTION_INFRA_CAUSES]:
+            notes.append(
+                f"merge.queue-ejection-infra-causes {unknown!r} is not among "
+                f"{list(QUEUE_EJECTION_INFRA_CAUSES)!r}; those ejections count"
+            )
+    escalation_minutes = bounded(
+        "merge.risk-escalation-minutes",
+        r"0|[1-9][0-9]*",
+        None,
+        "is not a whole number of minutes",
+    )
     verify_fails = scalar("merge.max-verify-fails")
     if verify_fails is None and _merge_names(text, "max-verify-fails"):
         verify_fails = ""
@@ -1208,52 +1235,44 @@ def read_config_at(
             f"merge.verify-cap-attempts {cap_attempts!r} is not a whole number"
         )
         cap_attempts = "0"
-    idle_text = scalar("adoption.idle-hours")
-    idle_hours: int | None = None
-    if idle_text is not None:
-        idle_hours = (
-            int(idle_text) if re.fullmatch(r"[1-9][0-9]{0,2}", idle_text) else None
-        )
-        if idle_hours is None or idle_hours > MAX_ADOPTION_IDLE_HOURS:
-            notes.append(
-                f"adoption.idle-hours {idle_text!r} is not a whole number from 1 "
-                f"to {MAX_ADOPTION_IDLE_HOURS}; nothing is adopted"
-            )
-            idle_hours = None
-    body_apps = tuple(values["adoption.spec-from-body-apps"])
-    if not all(re.fullmatch(r"[1-9][0-9]*", i) for i in body_apps):
+    supersede = scalar("merge.earlier-fail-supersede")
+    if supersede is None:
+        named = _merge_names(text, "earlier-fail-supersede")
+        supersede = "" if named else LATEST_PASS
+    if supersede not in EARLIER_FAIL_SUPERSEDE_MODES:
         notes.append(
-            f"adoption.spec-from-body-apps {list(body_apps)!r} holds an entry that "
-            "is not an account id; every App needs a closing issue"
+            f"merge.earlier-fail-supersede {supersede!r} is not "
+            f"{LATEST_PASS} or {SAME_CHANGE_CARRIES}; an earlier FAIL carries"
         )
-        body_apps = ()
-    self_merging = tuple(values["adoption.self-merging-apps"])
-    if not all(re.fullmatch(r"[1-9][0-9]*", i) for i in self_merging):
-        notes.append(
-            f"adoption.self-merging-apps {list(self_merging)!r} holds an entry "
-            "that is not an account id; every App gets its reasons comment"
-        )
-        self_merging = ()
-    quarantine_days = scalar("merge.quarantine-days")
-    if quarantine_days is not None and not (
-        re.fullmatch(r"[1-9][0-9]?", quarantine_days)
-        and int(quarantine_days) <= MAX_QUARANTINE_DAYS
-    ):
-        notes.append(
-            f"merge.quarantine-days {quarantine_days!r} is not a count from 1 to "
-            f"{MAX_QUARANTINE_DAYS}"
-        )
-        quarantine_days = None
-    confirm_wait = scalar("red-main.confirm-wait-minutes")
-    if confirm_wait is not None and not (
-        re.fullmatch(r"0|[1-9][0-9]?", confirm_wait)
-        and int(confirm_wait) <= MAX_CONFIRM_WAIT_MINUTES
-    ):
-        notes.append(
-            f"red-main.confirm-wait-minutes {confirm_wait!r} is not a whole number "
-            f"from 0 to {MAX_CONFIRM_WAIT_MINUTES}"
-        )
-        confirm_wait = None
+        supersede = SAME_CHANGE_CARRIES
+    idle_hours = bounded(
+        "adoption.idle-hours",
+        r"[1-9][0-9]{0,2}",
+        MAX_ADOPTION_IDLE_HOURS,
+        f"is not a whole number from 1 to {MAX_ADOPTION_IDLE_HOURS}; "
+        "nothing is adopted",
+    )
+    body_apps = app_ids(
+        "adoption.spec-from-body-apps", "every App needs a closing issue"
+    )
+    self_merging = app_ids(
+        "adoption.self-merging-apps", "every App gets its reasons comment"
+    )
+    synced_apps = app_ids(
+        "merge.synced-copy.apps", "no App's pull request skips pr-verify"
+    )
+    quarantine_days = bounded(
+        "merge.quarantine-days",
+        r"[1-9][0-9]?",
+        MAX_QUARANTINE_DAYS,
+        f"is not a count from 1 to {MAX_QUARANTINE_DAYS}",
+    )
+    confirm_wait = bounded(
+        "red-main.confirm-wait-minutes",
+        r"0|[1-9][0-9]?",
+        MAX_CONFIRM_WAIT_MINUTES,
+        f"is not a whole number from 0 to {MAX_CONFIRM_WAIT_MINUTES}",
+    )
     lane_prs: str | None = scalar("merge.lane-prs") or "native"
     if lane_prs not in LANE_PRS_MODES:
         notes.append(f"merge.lane-prs {lane_prs!r} is not native or gate")
@@ -1270,16 +1289,19 @@ def read_config_at(
         denied_paths=tuple(values["merge.diff-check.denied-paths"]),
         loop_merge=loop_merge,
         notes=tuple(notes),
-        report_only=report_only not in (None, "false"),
-        require_verifier_verdict=verdict not in (None, "false"),
+        report_only=report_only,
+        require_verifier_verdict=verdict,
         dependabot_mode=dependabot_mode,
         dependabot_majors=dependabot_majors,
         high_path_floor=high_path_floor,
         floor_paths=floor_paths,
         path_holds=path_holds,
+        pin_hold=pin_hold,
+        vouch_provenance_hold=vouch_provenance_hold,
         max_changed_files=int(files) if files else None,
         max_in_flight=int(in_flight_cap) if in_flight_cap else 1,
         max_queue_ejections=int(ejections) if ejections else 2,
+        queue_ejection_infra_causes=infra_causes,
         risk_escalation_minutes=int(escalation_minutes)
         if escalation_minutes is not None
         else RISK_ESCALATION_MINUTES,
@@ -1287,10 +1309,11 @@ def read_config_at(
         verify_cap_attempts=int(cap_attempts)
         if cap_attempts is not None
         else VERIFY_CAP_ATTEMPTS,
+        earlier_fail_supersede=supersede,
         check_inputs=tuple(values["merge.check-inputs"]),
-        adoption_idle_hours=idle_hours,
-        spec_from_body_apps=tuple(int(i) for i in body_apps),
-        self_merging_apps=tuple(int(i) for i in self_merging),
+        adoption_idle_hours=int(idle_hours) if idle_hours else None,
+        spec_from_body_apps=body_apps,
+        self_merging_apps=self_merging,
         quarantine_days=int(quarantine_days) if quarantine_days else QUARANTINE_DAYS,
         confirm_wait_minutes=int(confirm_wait)
         if confirm_wait is not None
@@ -1298,13 +1321,13 @@ def read_config_at(
         lane_prs=lane_prs,
         issue_holds=tuple(values[ISSUE_HOLDS_KEY]),
         issue_status=issue_status,
+        baseline_file=scalar("merge.baseline-file") or None,
+        synced_copy_apps=synced_apps,
+        synced_copy_branch=scalar("merge.synced-copy.branch") or None,
     )
 
 
-# An authority value that enables neither lane (`enabled_authority`): the
-# combined config's when base and main enable different ones.
 AUTHORITY_CONFLICT = "base-and-default-branch-differ"
-# The gate's refusal for it: a stop, so the identity's queued entries leave.
 AUTHORITY_DIFFERS = "authority-differs"
 
 
@@ -1317,12 +1340,25 @@ def _union(a: tuple[Any, ...], b: tuple[Any, ...]) -> tuple[Any, ...]:
     return a + tuple(x for x in b if x not in a)
 
 
+BASE_KEPT_FIELDS: dict[str, str] = {
+    "base_sha": "names the commit the base config was read at",
+    "agent_identity": "a mismatch raises or switches `authority` off instead",
+    "error": "a default branch head parse error raises before this merge",
+    "check_inputs": "main's additions go to `head_check_inputs` instead",
+    "risk_escalation_minutes": "timing only, so it tightens nothing",
+    "quarantine_days": "post-merge reads it per commit through `read_config_at`",
+    "confirm_wait_minutes": "read from the head's config or `read_config_at`",
+    "lane_prs": "post-merge reads it per commit through `read_config_at`",
+}
+
+
 def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfig:
     """The stricter of the config at the pull request's base and at the
     default branch head, per setting. GitHub never moves a base SHA as the
     default branch advances, so a tightening on main reaches open pull
     requests here, and a pull request still cannot drop its base's
-    declaration. The timing-only `risk_escalation_minutes` keeps the base's.
+    declaration. Each field in `BASE_KEPT_FIELDS` keeps the base's value
+    for the reason listed there; every other field is combined here.
     An identity set on one side only switches the lane off, as a different
     authority does; raises `StopReadError` when both are set and differ."""
     identities = {(c.agent_identity or "").strip().casefold() for c in (base, main)}
@@ -1359,31 +1395,43 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         high_path_floor=base.high_path_floor or main.high_path_floor,
         floor_paths=_union(base.floor_paths, main.floor_paths),
         path_holds=base.path_holds or main.path_holds,
+        pin_hold=base.pin_hold or main.pin_hold,
+        vouch_provenance_hold=base.vouch_provenance_hold or main.vouch_provenance_hold,
         max_changed_files=_cap(base.max_changed_files, main.max_changed_files),
         max_queue_ejections=min(base.max_queue_ejections, main.max_queue_ejections),
+        queue_ejection_infra_causes=tuple(
+            c
+            for c in base.queue_ejection_infra_causes
+            if c in main.queue_ejection_infra_causes
+        ),
         max_verify_fails=min(base.max_verify_fails, main.max_verify_fails),
         verify_cap_attempts=min(base.verify_cap_attempts, main.verify_cap_attempts),
-        # Main's own list, read in a `git diff` of its own, so an exclude or a
-        # bad entry on either side cannot cancel the other's paths.
+        earlier_fail_supersede=SAME_CHANGE_CARRIES
+        if SAME_CHANGE_CARRIES
+        in (base.earlier_fail_supersede, main.earlier_fail_supersede)
+        else LATEST_PASS,
         head_check_inputs=tuple(
             p for p in main.check_inputs if p not in base.check_inputs
         ),
-        # The gate reads it at the head (`_run_max_in_flight`); this is only
-        # the fallback when that read fails, which never exceeds main's.
         max_in_flight=min(base.max_in_flight, main.max_in_flight),
-        # Read at main (owner decision Q22).
         adoption_idle_hours=main.adoption_idle_hours,
         spec_from_body_apps=main.spec_from_body_apps,
         self_merging_apps=main.self_merging_apps,
         issue_holds=_union(base.issue_holds, main.issue_holds),
         issue_status=main.issue_status or base.issue_status,
+        baseline_file=base.baseline_file
+        if base.baseline_file == main.baseline_file
+        else None,
+        synced_copy_apps=tuple(
+            a for a in base.synced_copy_apps if a in main.synced_copy_apps
+        ),
+        synced_copy_branch=base.synced_copy_branch
+        if base.synced_copy_branch == main.synced_copy_branch
+        else None,
     )
 
 
 DEFAULT_BRANCH_CONFIG_SECTION = "default-branch-config"
-# Repositories whose default branch head config this process took from the
-# run cache, with the head it was read at; `unattended_enqueue` reads the
-# head again before an enqueue.
 SHARED_HEAD_CONFIGS: dict[str, str] = {}
 
 
@@ -1420,7 +1468,7 @@ def _cached_config(value: Any) -> PipelineConfig | None:
             and c.rung in RUNG_RANK
             and all(
                 v is None or isinstance(v, str)
-                for v in (c.authority, c.agent_identity, c.loop_merge)
+                for v in (c.authority, c.agent_identity, c.loop_merge, c.baseline_file)
             )
             and all(
                 v is None or count(v, 0)
@@ -1434,8 +1482,10 @@ def _cached_config(value: Any) -> PipelineConfig | None:
                     c.check_inputs,
                     c.head_check_inputs,
                     c.issue_holds,
+                    c.queue_ejection_infra_causes,
                 )
             )
+            and set(c.queue_ejection_infra_causes) <= set(QUEUE_EJECTION_INFRA_CAUSES)
             and all(
                 len(row) == 3
                 and isinstance(row[0], str)
@@ -1450,6 +1500,8 @@ def _cached_config(value: Any) -> PipelineConfig | None:
                     c.require_verifier_verdict,
                     c.high_path_floor,
                     c.path_holds,
+                    c.pin_hold,
+                    c.vouch_provenance_hold,
                 )
             )
             and c.dependabot_mode in DEPENDABOT_MODES
@@ -1459,6 +1511,7 @@ def _cached_config(value: Any) -> PipelineConfig | None:
             and count(c.risk_escalation_minutes, 0)
             and count(c.max_verify_fails, 1)
             and count(c.verify_cap_attempts, 0)
+            and c.earlier_fail_supersede in EARLIER_FAIL_SUPERSEDE_MODES
             and (
                 c.adoption_idle_hours is None
                 or count(c.adoption_idle_hours, 1)
@@ -1498,19 +1551,26 @@ def _cached_issue_status(value: Any) -> IssueStatusConfig | None:
         return isinstance(v, list) and bool(v) and all(text(x) for x in v)
 
     order = value.get("order")
+    holds = value.get("hold_states")
     status = IssueStatusConfig(
         value.get("field_id"),
         pairs(value.get("options"), str, text),
-        pairs(value.get("bot_setters"), int, text),
         pairs(value.get("labels"), str, texts),
         tuple(order) if texts(order) else (),
         value.get("error"),
+        tuple(holds) if texts(holds) else (),
+        value.get("ready_state"),
+        None
+        if value.get("bot_setters") is None
+        else pairs(value.get("bot_setters"), int, text),
     )
     if (
         type(status.field_id) is not int
         or status.field_id < 1
         or status.error is not None
         or not status.order
+        or not status.hold_states
+        or not text(status.ready_state)
         or set(value) != {f.name for f in fields(IssueStatusConfig)}
     ):
         raise ValueError("not a saved issue status")
@@ -1559,6 +1619,40 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
     return config
 
 
+def pin_holds(repo: str) -> bool:
+    """`merge.pin-hold` at the default branch head, the one reader every pin
+    read-back follows (`babysit_postmerge.check`, `read_demotion`, the
+    promotion-evidence publisher's `pinHoldOf`): `hold_switch`, so only true
+    holds on a lane pin, and an unreadable config is off."""
+    try:
+        return _default_branch_config(repo).pin_hold
+    except (PolicyReadError, StopReadError):
+        return HOLD_SWITCHES["merge.pin-hold"]
+
+
+def vouch_provenance_holds(repo: str) -> bool:
+    """`merge.vouch-provenance-hold` at the default branch head, read as
+    `pin_holds` reads its key: only true makes a bot's or App's label, retitle
+    or edit undo a person's vouch (`_label_provenance`,
+    `_author_vouch_refusal`), and an unreadable config is off."""
+    try:
+        return _default_branch_config(repo).vouch_provenance_hold
+    except (PolicyReadError, StopReadError):
+        return HOLD_SWITCHES["merge.vouch-provenance-hold"]
+
+
+def _vouch_bot_hold(owner: str, name: str, number: int, reason: str) -> bool:
+    """Whether `reason`, a bot's or App's act on `number`, holds: only with
+    `merge.vouch-provenance-hold` on; off, the skipped hold is logged."""
+    if vouch_provenance_holds(f"{owner}/{name}"):
+        return True
+    print(
+        f"::notice::#{number} {reason}: merge.vouch-provenance-hold is off, so it holds nothing",
+        file=sys.stderr,
+    )
+    return False
+
+
 def with_default_branch(
     repo: str, base: PipelineConfig, branch: str | None = None
 ) -> PipelineConfig:
@@ -1568,6 +1662,8 @@ def with_default_branch(
     when it cannot be parsed or the agent identities differ."""
     main = _default_branch_config(repo, branch)
     return base if main.base_sha == base.base_sha else stricter_config(base, main)
+
+
 def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
     """`merge.agent-identity` when the pull request's base commit and the
     default branch head both declare the same one, with where it was read.
@@ -1592,11 +1688,6 @@ def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
         f"merge.agent-identity in {CONFIG_PATH} at the base {base_sha} and the "
         f"default branch head {main.base_sha}"
     )
-
-
-
-
-# --- Effective rung ---------------------------------------------------------------
 
 
 def rung_code(value: str | None) -> str | None:
@@ -1630,9 +1721,6 @@ def effective_rung(
         inputs, rungCap=cap or "none", demotion="active" if demoted else "none"
     )
     return EffectiveRung(rung, report, limited_by if rung == "off" else None)
-
-
-# --- Repository variables ---------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -1742,8 +1830,6 @@ def rung_cap(repo: str, *, authority: str, lane_value: str | None = None) -> Run
     return RungCap("off", "cap-invalid")
 
 
-# --- Human ----------------------------------------------------------------------------
-
 Permission = Callable[[str], str | None]
 
 
@@ -1812,8 +1898,6 @@ def is_human(
         return False
 
 
-# --- Demotion record ------------------------------------------------------------------
-
 ISSUES_BY_AUTHOR = (
     "query PolicyIssuesByAuthor($o:String!,$r:String!,$a:String!,$c:String){"
     "repository(owner:$o,name:$r){issues(first:100,after:$c,filterBy:{createdBy:$a}){"
@@ -1829,23 +1913,34 @@ DEMOTION_RECORD = (
     "query PolicyDemotionRecord($o:String!,$r:String!,$n:Int!){"
     f"repository(owner:$o,name:$r){{issue(number:$n){{{DEMOTION_FIELDS}}}}}}}"
 )
-# `read_demotion`: records per query, as `babysit_postmerge.read_pins` batches pins.
 DEMOTION_BATCH = 20
-# A record of a red full run on main, the one kind a later green clears
-# (`_recovered_at`). Canary, revert and read-back records lift on their own
-# evidence (`_lift`).
-RED_MAIN_RECORD = re.compile(
-    r"<!-- babysit-merge-demotion sha=([0-9a-f]{40}) signal=(?:schedule|dispatch) -->"
-)
-# The holds a red-main record's later green, or a revert or read-back
-# record's lift, clears: how it was closed, never what its edit history or a
-# failed read says.
+
+
+def record_marker(kind: str, sha: str, signal: str) -> str:
+    return f"<!-- {kind} sha={sha} signal={signal} -->"
+
+
+def parse_record_marker(line: str) -> tuple[str, str, str] | None:
+    """A record line's kind, SHA and signal; None for any other line."""
+    match = _RECORD_LINE.fullmatch(line)
+    return None if match is None else (match[1], match[2], match[3])
+
+
+def red_main_record(line: str) -> str | None:
+    """The SHA of a record of a red full run on main, the one kind a later
+    green clears (`_recovered_at`). Canary, revert and read-back records lift
+    on their own evidence (`_lift`)."""
+    record = parse_record_marker(line)
+    if (
+        record is None
+        or record[0] != DEMOTION_KIND
+        or record[2] not in ("schedule", "dispatch")
+    ):
+        return None
+    return record[1]
+
+
 RECOVERABLE_HOLDS = ("open", "closed-by-non-human", "closed-by-reference")
-# Green full runs on main of one event created in one span after a record, a
-# page at a time: each span is read whole, so its earliest run stays put as
-# newer runs arrive, and other events never take its slots. Spans are read
-# oldest first and stop at the first that clears the record, so a record
-# that cleared long ago reads one span however many runs came since.
 GREEN_RUNS = (
     "repos/{}/{}/actions/workflows/pr-require-checks.yml/runs"
     "?branch=main&event={}&status=success&created={}&per_page=100&page={}"
@@ -1853,36 +1948,44 @@ GREEN_RUNS = (
 GREEN_EVENTS = ("schedule", "workflow_dispatch")
 GREEN_PAGES = 5
 GREEN_SPAN = timedelta(days=7)
-# Spans read before giving up (holding the record), about a year.
 GREEN_SPANS = 53
-# A canary, revert or read-back record, which `_lift` lifts. A canary record
-# may be a post-merge-failure one, which holds nothing but is closed the same
-# way (babysit_lift.py close).
-LIFTABLE_RECORD = re.compile(
-    r"<!-- (babysit-merge-demotion|post-merge-failure) sha=([0-9a-f]{40}) "
-    r"signal=(canary|revert|read-back) -->"
+GREEN_GRID = datetime(2026, 1, 5, 10, tzinfo=UTC)
+GREEN_CELL_PAGES = 2 * GREEN_PAGES
+RECOVERIES_ENV = "BABYSIT_DEMOTION_RECOVERIES"
+RECOVERIES_WRITE_ENV = "BABYSIT_DEMOTION_RECOVERIES_WRITE_ENABLED"
+RECOVERIES_VERSION = 1
+LISTED_MARGIN = timedelta(minutes=1)
+_RECOVERY_KEY = re.compile(
+    r"[1-9][0-9]{0,15}\|[0-9TZ:-]{20}\|(?:OPEN|CLOSED)\|(?:[0-9TZ:-]{20})?\|[0-9a-f]{40}"
 )
-# The content a canary or revert record's lift checks on main: per path, the
-# hash and count of each line the merge deleted (`lift_block`), on one line of
-# the record's body, or of an unedited comment by a filer on a canary record
-# filed without it. `{"paths": {}}` records that the merge deleted nothing.
+
+
+def liftable_record(line: str) -> tuple[str, str] | None:
+    """The SHA and signal of a canary, revert or read-back record, which
+    `_lift` lifts. A canary record may be a post-merge-failure one, which
+    holds nothing but is closed the same way (babysit_lift.py close)."""
+    record = parse_record_marker(line)
+    if record is None or record[2] not in ("canary", "revert", "read-back"):
+        return None
+    return record[1], record[2]
+
+
 LIFT_BLOCK = re.compile(r"^<!-- lift-content v1 (\{.*\}) -->$")
 LIFT_HASH = re.compile(r"^[0-9a-f]{12}$")
-# The longest block a record carries; a larger deletion is recorded as none.
 LIFT_BLOCK_LIMIT = 40000
-# Green canary push runs at one commit on main.
 CANARY_RUNS = (
     "repos/{}/{}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
     "?head_sha={}&event=push&status=success&per_page=100"
 )
-# The pull request a read-back record names, as `babysit_postmerge._issue_body`
-# writes it.
 RECORD_PULL = re.compile(r"^- Pull request: (?:https://\S+/pull/|#)([1-9][0-9]*)$")
-PIN_LINE = re.compile(r"^<!-- babysit-merge-pin sha=([0-9a-f]{40}) -->$")
-# A pull request's merge and the agent identity's pin read-back over its first
-# 100 comments; a longer thread proves no read-back.
+RECORD_CULPRIT = re.compile(r"`([0-9a-f]{40})`")
+ACK_PATH = "scripts/silent-revert-acknowledged.txt"
+ACK_ROW = re.compile(r"[ \t]*([0-9a-f]{40})(?:[ \t]|$)")
+PIN_LINE = re.compile(
+    r"^<!-- babysit-merge-pin sha=([0-9a-f]{40})(?: rung=(C2|C3))? -->$"
+)
 LIFT_PULL = (
-    "number merged mergedAt baseRefName headRefOid mergeCommit{oid} "
+    "number merged mergedAt baseRefName stack{baseRefName} headRefOid mergeCommit{oid} "
     "repository{nameWithOwner} comments(first:100){pageInfo{hasNextPage} "
     "nodes{author{__typename login} body createdAt lastEditedAt}}"
 )
@@ -1916,12 +2019,6 @@ class Demotion:
     active: bool
     reason: str | None
     records: tuple[int, ...]
-    # The newest record's creation, which restarts the promotion evidence
-    # window, and the newest clear among cleared records (a human close, or
-    # main's recovery from a red-main record), which restarts the post-merge
-    # floor. The creation is read only while no record holds; while one does,
-    # the clear is the newest before it, so a new record does not reopen the
-    # floor and a later clear does not skip the merges it cites.
     newest_created: datetime | None = None
     cleared_at: datetime | None = None
 
@@ -2007,9 +2104,6 @@ def _edits_refusal(issue: dict[str, Any], human: Callable[[Any], bool]) -> str |
         return "edit-history-incomplete"
     if any(edit.get("deletedAt") or edit.get("diff") is None for edit in nodes):
         return "edit-history-deleted"
-    # GitHub lists the original body as the author's edit at creation time,
-    # newest edit first. Only the earliest revision can be that original, and
-    # only when both its editor and the issue author are named.
     author = json_object(issue.get("author"))
     earliest = json_object(nodes[-1]) if nodes else {}
     editor = json_object(earliest.get("editor"))
@@ -2031,28 +2125,59 @@ def _edits_refusal(issue: dict[str, Any], human: Callable[[Any], bool]) -> str |
 
 class _GreenMain:
     """`_recovered_at`'s reads, shared by the records of one `read_demotion`:
-    each record time's listing, one read of main's tip, and each compare once."""
+    each `GREEN_GRID` cell's listing, one read of main's tip, and each compare
+    once. Nothing outlives the instance, so every `read_demotion` reads fresh."""
 
     def __init__(self, owner: str, name: str) -> None:
         self.owner, self.name = owner, name
         self.runs: dict[str, list[dict[str, Any]]] = {}
+        self.cells: dict[tuple[str, int], tuple[datetime, list[dict[str, Any]]]] = {}
         self.tip: str | None = None
         self.compares: dict[tuple[str, str], str | None] = {}
+        self.local: Any = None
+        self.carried: dict[str, str] = {}
+        self.proven: dict[str, str] = {}
+        self.first_listed: datetime | None = None
+        self.pin_hold: bool | Callable[[], bool] = partial(pin_holds, f"{owner}/{name}")
+
+    def holds_pins(self) -> bool:
+        """`merge.pin-hold` for the read-back records, read once when a
+        callable stands in for it."""
+        if callable(self.pin_hold):
+            self.pin_hold = self.pin_hold()
+        return self.pin_hold
 
     def _read(self, endpoint: str) -> Any:
-        status, answer = _get(endpoint)
+        """One retry for no answer (a timeout included) or a 5xx, each read a
+        single attempt so babysit_gh's retry does not multiply it; 403 and 429
+        belong to babysit_gh's rate guard and are never retried."""
+        with single_attempt():
+            status, answer = _get(endpoint)
+            if status is None or status >= 500:
+                status, answer = _get(endpoint)
         if status != 200:
             raise PolicyReadError(f"{endpoint}: {status}")
         return answer
 
-    def _window(self, since: str, until: str) -> list[dict[str, Any]]:
-        """Every green schedule and workflow_dispatch full run on main
-        created from `since` to `until`; more than `GREEN_PAGES` pages of
-        either raises, so the earliest is never a guess."""
-        found: list[dict[str, Any]] = []
-        created = quote(f"{since}..{until}", safe=":")
-        for event in GREEN_EVENTS:
-            for page in range(1, GREEN_PAGES + 1):
+    def _cell(self, event: str, cell: int, low: datetime) -> list[dict[str, Any]]:
+        """Every green `event` full run on main created in `GREEN_GRID` cell
+        `cell` from `low` (or the cell's start, when later) to its end, both
+        ends included as `created=a..b` includes them. A cell is listed again
+        only when `low` is earlier than its listing started, so the runs
+        before the earliest record in it are never paged. More than
+        `GREEN_CELL_PAGES` pages raises, so the earliest is never a guess:
+        the days after a record's span are in its cell too, and a cell that
+        cannot be read whole holds the record where its span would not have.
+        Main listed 582 green dispatch runs in the week from
+        2026-10-19T10:00:00Z."""
+        start = GREEN_GRID + cell * GREEN_SPAN
+        begin = max(start, low.replace(microsecond=0))
+        listed = self.cells.get((event, cell))
+        if listed is None or listed[0] > begin:
+            self.first_listed = self.first_listed or datetime.now(UTC) - LISTED_MARGIN
+            created = quote(f"{_stamp(begin)}..{_stamp(start + GREEN_SPAN)}", safe=":")
+            found: list[dict[str, Any]] = []
+            for page in range(1, GREEN_CELL_PAGES + 1):
                 answer = self._read(
                     GREEN_RUNS.format(self.owner, self.name, event, created, page)
                 )
@@ -2062,8 +2187,40 @@ class _GreenMain:
                     break
             else:
                 raise PolicyReadError(
+                    f"{event} green runs: more than {GREEN_CELL_PAGES} pages"
+                    f" in the week from {_stamp(start)}"
+                )
+            self.cells[event, cell] = (begin, found)
+        return self.cells[event, cell][1]
+
+    def _window(self, since: str, until: str) -> list[dict[str, Any]]:
+        """Every green schedule and workflow_dispatch full run on main
+        created from `since` to `until`, cut from the cells that cover them.
+        A run on the line between two cells is listed by both and kept once.
+        `GREEN_PAGES` full pages of either event in the window raises, as
+        listing the window itself would. The new ways to raise are a cell
+        past `GREEN_CELL_PAGES` and a listed run with no readable
+        `created_at`."""
+        low, high = _time(since), _time(until)
+        first = (low - GREEN_GRID) // GREEN_SPAN
+        last = max(first, -((GREEN_GRID - high) // GREEN_SPAN) - 1)
+        found: list[dict[str, Any]] = []
+        for event in GREEN_EVENTS:
+            runs = [
+                run
+                for cell in range(first, last + 1)
+                for run in self._cell(event, cell, low)
+                if low <= _time(run.get("created_at")) <= high
+                and (
+                    cell == first
+                    or _time(run.get("created_at")) > GREEN_GRID + cell * GREEN_SPAN
+                )
+            ]
+            if len(runs) >= GREEN_PAGES * 100:
+                raise PolicyReadError(
                     f"{event} green runs: more than {GREEN_PAGES} pages"
                 )
+            found += runs
         return found
 
     def listed(self, since: datetime, now: datetime) -> Iterator[dict[str, Any]]:
@@ -2077,13 +2234,12 @@ class _GreenMain:
             start = since + span * GREEN_SPAN
             if start > now:
                 return
-            yield from self._span(start, start + GREEN_SPAN)
+            yield from self._span(start, min(start + GREEN_SPAN, now))
         raise PolicyReadError(f"green runs: more than {GREEN_SPANS} spans")
 
     def _span(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         """`listed`'s runs created from `start` to `end`, read once."""
-        stamp = start.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        until = end.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        stamp, until = _stamp(start), _stamp(end)
         if stamp not in self.runs:
             repo = f"{self.owner}/{self.name}"
             self.runs[stamp] = sorted(
@@ -2110,14 +2266,62 @@ class _GreenMain:
             )
         return self.runs[stamp]
 
-    def ahead(self, base: str, head: str) -> bool:
-        """Whether `head` has `base` in its history and is a later commit."""
-        if (base, head) not in self.compares:
-            answer = self._read(
-                f"repos/{self.owner}/{self.name}/compare/{base}...{head}"
+    def settled(self, start: datetime, end: datetime) -> bool:
+        """Whether every full run on main created from `start` to `end` has
+        completed, none since the first green listing this read used, so no
+        earlier run can still turn green or did after that listing; any doubt
+        is False."""
+        if self.first_listed is None:
+            return False
+        created = quote(f"{_stamp(start)}..{_stamp(end)}", safe=":")
+        try:
+            answer = json_object(
+                self._read(
+                    f"repos/{self.owner}/{self.name}/actions/workflows/"
+                    f"pr-require-checks.yml/runs?branch=main&created={created}&per_page=100"
+                )
             )
-            self.compares[base, head] = json_object(answer).get("status")
+        except PolicyReadError:
+            return False
+        runs = [json_object(run) for run in json_array(answer.get("workflow_runs"))]
+        try:
+            return answer.get("total_count") == len(runs) and all(
+                run.get("status") == "completed"
+                and _time(run.get("updated_at")) < self.first_listed
+                for run in runs
+            )
+        except PolicyReadError:
+            return False
+
+    def ahead(self, base: str, head: str) -> bool:
+        """Whether `head` has `base` in its history and is a later commit:
+        from a local full-history clone when one can decide two different
+        commits (`_local_ancestor`), else the compare API's `ahead`."""
+        if (base, head) not in self.compares:
+            local = None if base == head else self._local_ancestor(base, head)
+            if local is not None:
+                self.compares[base, head] = "ahead" if local else "not-ancestor"
+            else:
+                answer = self._read(
+                    f"repos/{self.owner}/{self.name}/compare/{base}...{head}"
+                )
+                self.compares[base, head] = json_object(answer).get("status")
         return self.compares[base, head] == "ahead"
+
+    def _local_ancestor(self, ancestor: str, sha: str) -> bool | None:
+        """`babysit_postmerge._Context._local_contains` on main, with its
+        shallow, graft, replace-ref and lazy-fetch guards, or None when no
+        clone can decide."""
+        if self.local is None:
+            try:
+                import babysit_postmerge as postmerge
+            except ImportError:
+                self.local = False
+            else:
+                self.local = postmerge._Context(
+                    self.owner, self.name, "", branch="main"
+                )
+        return self.local._local_contains(ancestor, sha) if self.local else None
 
     def on_main(self, sha: str) -> bool:
         """Whether `sha` is on main's history, read by heads/main: a ref named
@@ -2126,7 +2330,10 @@ class _GreenMain:
         return sha == tip or self.ahead(sha, tip)
 
     def main_tip(self) -> str:
-        """main's tip, read once by heads/main."""
+        """main's tip, the step's (`passed_main_tip`) or read once by
+        heads/main."""
+        if self.tip is None:
+            self.tip = passed_main_tip(self.owner, self.name)
         if self.tip is None:
             answer = self._read(f"repos/{self.owner}/{self.name}/git/ref/heads/main")
             tip = str(json_object(json_object(answer).get("object")).get("sha") or "")
@@ -2149,23 +2356,101 @@ def _recovered_at(
     non-human edited (the SHA comes from its body), or no such run; a failed
     read raises."""
     first = str(issue.get("body") or "").lstrip().split("\n", 1)[0].rstrip()
-    marker = RED_MAIN_RECORD.fullmatch(first)
-    if marker is None or _edits_refusal(issue, human):
+    sha = red_main_record(first)
+    if sha is None or _edits_refusal(issue, human):
         return None
     created = _time(issue.get("createdAt"))
+    key = _recovery_key(issue, created, sha)
+    if key in green.carried:
+        green.proven[key] = green.carried[key]
+        return _time(green.carried[key])
     for run in green.listed(created, now):
         if _time(run.get("created_at")) <= created:
             continue
         head = str(run["head_sha"])
-        if green.ahead(marker[1], head) and green.on_main(head):
-            return _time(run.get("created_at"))
+        if green.ahead(sha, head) and green.on_main(head):
+            recovered = _time(run.get("created_at"))
+            if key and _writes_recoveries() and green.settled(created, recovered):
+                green.proven[key] = _stamp(recovered)
+            return recovered
     return None
 
 
-def _read_back_holds(pull: dict[str, Any], identity: str | None) -> bool:
+def _recovery_key(issue: dict[str, Any], created: datetime, sha: str) -> str:
+    """The record's recovery key: number, creation, state, newest close (empty
+    when none) and SHA, so a reopened or re-closed record misses the cache."""
+    closes = json_array(json_object(issue.get("timelineItems")).get("nodes"))
+    closed = json_object(closes[-1]).get("createdAt") if closes else None
+    key = "|".join(
+        [
+            str(issue.get("number")),
+            _stamp(created),
+            str(issue.get("state")),
+            _stamp(_time(closed)) if closed else "",
+            sha,
+        ]
+    )
+    return key if _RECOVERY_KEY.fullmatch(key) else ""
+
+
+def _carried_recoveries(repo: str) -> dict[str, str]:
+    """The recoveries in RECOVERIES_ENV's file for `repo`; any unusable file,
+    or entry, is none."""
+    path = os.environ.get(RECOVERIES_ENV)
+    if not path or not Path(path).is_file():
+        return {}
+    try:
+        data = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
+        if data.get("version") != RECOVERIES_VERSION or data.get("repo") != repo:
+            raise ValueError("another version or repository")
+        return {
+            key: stamp
+            for key, stamp in json_object(data.get("recoveries")).items()
+            if _RECOVERY_KEY.fullmatch(key)
+            and isinstance(stamp, str)
+            and _time(stamp) > _time(key.split("|")[1])
+        }
+    except (OSError, ValueError, PolicyReadError) as exc:
+        text = re.sub(r"[\r\n%]", " ", f"{type(exc).__name__}: {exc}")
+        print(f"demotion recoveries not used: {text[:300]}", file=sys.stderr)
+        return {}
+
+
+def _writes_recoveries() -> bool:
+    """Whether RECOVERIES_WRITE_ENV is `true`, compared without case."""
+    return os.environ.get(RECOVERIES_WRITE_ENV, "").strip().lower() == "true"
+
+
+def _save_recoveries(repo: str, proven: Mapping[str, str]) -> None:
+    """Write `proven` to RECOVERIES_ENV's file when `_writes_recoveries`.
+    Best effort: a failure is logged, and the file is left as it was."""
+    path = os.environ.get(RECOVERIES_ENV)
+    if not path or not _writes_recoveries():
+        return
+    payload = {
+        "version": RECOVERIES_VERSION,
+        "repo": repo,
+        "recoveries": dict(sorted(proven.items())),
+    }
+    try:
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staged = target.with_name(f"{target.name}.tmp")
+        staged.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+        os.replace(staged, target)
+    except OSError as exc:
+        print(f"demotion recoveries not written: {type(exc).__name__}", file=sys.stderr)
+
+
+def _read_back_holds(
+    pull: dict[str, Any], identity: str | None, pin_hold: bool = True
+) -> bool:
     """Whether a merged pull request's read-back holds: the agent identity's
     newest pin comment, among its first 100 comments, is unedited, was
-    posted no later than the merge, and names the head that merged."""
+    posted no later than the merge, and names the head that merged. With
+    `pin_hold` false (`merge.pin-hold` off) any merged pull request reads back."""
+    if not pin_hold:
+        return bool(pull.get("merged"))
     comments = json_object(pull.get("comments"))
     if (
         not identity
@@ -2173,17 +2458,19 @@ def _read_back_holds(pull: dict[str, Any], identity: str | None) -> bool:
     ):
         return False
     pins = [
-        c
+        (c, pinned)
         for c in map(json_object, json_array(comments.get("nodes")))
-        # The judge's author test (`babysit_postmerge._identity_marks`): a
-        # User who owns the bare slug is never the App.
         if actor_key(c.get("author")) == str(identity).strip().casefold()
-        and PIN_LINE.match(str(c.get("body") or "").split("\n", 1)[0].rstrip())
+        and (
+            pinned := PIN_LINE.match(
+                str(c.get("body") or "").split("\n", 1)[0].rstrip()
+            )
+        )
     ]
     if not pins or not pull.get("merged"):
         return False
-    pin = pins[-1]
-    sha = PIN_LINE.match(str(pin.get("body")).split("\n", 1)[0].rstrip())[1]
+    pin, pinned = pins[-1]
+    sha = pinned[1]
     return (
         not pin.get("lastEditedAt")
         and _time(pin.get("createdAt")) <= _time(pull.get("mergedAt"))
@@ -2279,10 +2566,41 @@ def _canary_green_at(owner: str, name: str, sha: str) -> bool:
         and run.get("event") == "push"
         and run.get("head_sha") == sha
         and run.get("head_branch") == "main"
-        and str(json_object(run.get("head_repository")).get("full_name") or "").casefold()
+        and str(
+            json_object(run.get("head_repository")).get("full_name") or ""
+        ).casefold()
         == f"{owner}/{name}".casefold()
-        for run in map(json_object, json_array(json_object(answer).get("workflow_runs")))
+        for run in map(
+            json_object, json_array(json_object(answer).get("workflow_runs"))
+        )
     )
+
+
+def _acknowledged(owner: str, name: str, ref: str) -> set[str]:
+    """The commits `ACK_PATH` at `ref` clears as `scripts/check-silent-revert.sh`'s
+    `ack_reason` reads it: each row's first field, a full SHA. A file absent
+    at `ref` clears none; a failed read raises."""
+    text = _raw_at(owner, name, ACK_PATH, ref) or ""
+    return {m[1] for line in text.split("\n") if (m := ACK_ROW.match(line))}
+
+
+def _acknowledged_since(
+    green: _GreenMain, culprits: set[str], created: datetime
+) -> str | None:
+    """main's tip when its `ACK_PATH` clears every culprit and main's newest
+    commit before `created` cleared none, so each row reached main at or
+    after the record; else None. A failed read raises."""
+    owner, name, tip = green.owner, green.name, green.main_tip()
+    if not culprits <= _acknowledged(owner, name, tip):
+        return None
+    until = _stamp(created - timedelta(seconds=1))
+    commits = json_array(
+        green._read(f"repos/{owner}/{name}/commits?sha={tip}&until={until}&per_page=1")
+    )
+    before = str(json_object(commits[0]).get("sha") or "") if commits else ""
+    if not SHA_RE.fullmatch(before):
+        raise PolicyReadError(f"main before {until} names no commit")
+    return None if culprits & _acknowledged(owner, name, before) else tip
 
 
 def _filer_bodies(comments: dict[str, Any], identity: str | None) -> list[str]:
@@ -2300,9 +2618,6 @@ def _filer_bodies(comments: dict[str, Any], identity: str | None) -> list[str]:
     ]
 
 
-# The commit `babysit_lift.py close` found the content back at, on the first
-# line of its close comment, so a later edit on main does not re-demote a
-# record the lane closed: a commit's tree never changes.
 LIFT_EVIDENCE = re.compile(r"^<!-- lift-evidence sha=([0-9a-f]{40}) -->$")
 
 
@@ -2333,9 +2648,11 @@ def _lift(
     in its path's file at main's tip (`_content_present`), or at the commit a
     filer's unedited `lift-evidence` comment names when that commit is on
     main at or after the record's SHA, so a later edit does not re-demote a
-    record the lane closed; a read-back record,
-    once the pull request its body names, merged at the record's SHA, reads
-    back (`_read_back_holds`). The record's creation is the clear time.
+    record the lane closed; a canary record whose body's pull request line
+    names culprit commits, once main's `ACK_PATH` clears each in a row that
+    reached main at or after the record (`_acknowledged_since`); a read-back
+    record, once the pull request its body names, merged at the record's SHA,
+    reads back (`_read_back_holds`). The record's creation is the clear time.
     (2) A pull request that references the record merges into main after it
     was filed, in this repository, at a merge commit on main's history, the
     reference made no later than the merge by a person with write access or
@@ -2349,14 +2666,25 @@ def _lift(
 
     None for any other record, one a non-human edited (its SHA, pull request
     and block come from its body), a canary record with no lift block in its
-    body or a filer's unedited comment, or no such evidence; a failed read, or
-    more than 100 references, raises."""
+    body or a filer's unedited comment and no acknowledged culprit, or no such
+    evidence; a failed read, or more than 100 references, raises."""
     body = str(issue.get("body") or "").lstrip()
-    marker = LIFTABLE_RECORD.fullmatch(body.split("\n", 1)[0].rstrip())
+    marker = liftable_record(body.split("\n", 1)[0].rstrip())
     if marker is None or _edits_refusal(issue, human):
         return None
-    sha, signal = marker[2], marker[3]
+    sha, signal = marker
     owner, name = green.owner, green.name
+    created = _time(issue.get("createdAt"))
+    culprits = {
+        c
+        for line in body.split("\n")
+        if line.startswith("- Pull request: ")
+        for c in RECORD_CULPRIT.findall(line)
+    }
+    if signal == "canary" and culprits:
+        tip = _acknowledged_since(green, culprits, created)
+        if tip:
+            return Lift(created, f"{ACK_PATH} acknowledges its culprit at {tip}")
     number = None
     if signal == "read-back":
         number = next(
@@ -2377,7 +2705,6 @@ def _lift(
             p=number,
         ).get("repository")
     )
-    created = _time(issue.get("createdAt"))
     record = json_object(data.get("issue"))
     notes = _filer_bodies(json_object(record.get("comments")), identity)
     block = None
@@ -2387,19 +2714,17 @@ def _lift(
             block = next(
                 (p for n in notes if (p := read_lift_block(n)) is not None), None
             )
-        if block is None and signal == "canary":
-            return None
+            if block is None:
+                return None
     own = json_object(data.get("pullRequest"))
     if (
         number is not None
         and own.get("number") == number
         and json_object(own.get("mergeCommit")).get("oid") == sha
-        and _read_back_holds(own, identity)
+        and _read_back_holds(own, identity, green.holds_pins())
     ):
         return Lift(created, f"pull request #{number} reads back")
     if block:
-        # The commit a lane's close found the content at, when it is on main
-        # at or after the record's SHA; else main's tip.
         pinned = next(
             (
                 m[1]
@@ -2409,7 +2734,11 @@ def _lift(
             None,
         )
         ref = green.main_tip()
-        if pinned and green.on_main(pinned) and (pinned == sha or green.ahead(sha, pinned)):
+        if (
+            pinned
+            and green.on_main(pinned)
+            and (pinned == sha or green.ahead(sha, pinned))
+        ):
             ref = pinned
         if _content_present(owner, name, block, ref, sha):
             return Lift(created, f"the deleted content is on main at {ref}", ref)
@@ -2423,20 +2752,29 @@ def _lift(
         if (
             pull.get("__typename") != "PullRequest"
             or not pull.get("merged")
-            or pull.get("baseRefName") != "main"
-            or str(json_object(pull.get("repository")).get("nameWithOwner") or "").casefold()
+            or "main"
+            not in (
+                pull.get("baseRefName"),
+                json_object(pull.get("stack")).get("baseRefName"),
+            )
+            or str(
+                json_object(pull.get("repository")).get("nameWithOwner") or ""
+            ).casefold()
             != f"{owner}/{name}".casefold()
             or not SHA_RE.fullmatch(oid)
             or _time(pull.get("mergedAt")) <= created
-            # Made before the merge by a write-access person or the agent
-            # identity: anyone can mention the record in a comment on a
-            # pull request, merged or not, and that makes a reference too.
             or _time(node.get("referencedAt")) > _time(pull.get("mergedAt"))
             or not (
                 human(node.get("actor"))
-                or (identity and actor_key(node.get("actor")) == identity.strip().casefold())
+                or (
+                    identity
+                    and actor_key(node.get("actor")) == identity.strip().casefold()
+                )
             )
-            or (signal == "read-back" and not _read_back_holds(pull, identity))
+            or (
+                signal == "read-back"
+                and not _read_back_holds(pull, identity, green.holds_pins())
+            )
         ):
             continue
         merges.append((_time(pull.get("mergedAt")), oid, pull.get("number")))
@@ -2491,24 +2829,22 @@ def read_demotion(
     """
     owner, name = _split_repo(repo)
     filers = [DEMOTION_FILER, *([agent_identity.strip()] if agent_identity else [])]
-    permission = permission or permission_reader(repo)
-    human = lambda actor: is_human(  # noqa: E731
-        actor,
+    human = partial(
+        is_human,
         repo=repo,
         agent_identity=agent_identity,
         self_logins=self_logins,
-        permission=permission,
+        permission=permission or permission_reader(repo),
     )
     records: list[int] = []
     created: list[datetime] = []
     cleared: list[datetime] = []
-    # The first holding record, as found; later records are read for their
-    # clears alone.
     held: Demotion | None = None
     held_since: datetime | None = None
     green = _GreenMain(owner, name)
-    # One clock for every record's green-run spans (`_GreenMain.listed`).
+    green.carried = _carried_recoveries(repo)
     clock = now or datetime.now(UTC)
+    complete = False
     try:
         candidates = sorted(
             {n for f in filers for n in _candidate_issues(owner, name, f)}
@@ -2528,16 +2864,13 @@ def read_demotion(
                 issue = json_object(json_object(data.get("repository")).get("issue"))
             if not issue:
                 raise PolicyReadError(f"issue #{number} returned nothing")
-            revisions = [
-                json_object(e).get("diff")
-                for e in json_array(
-                    json_object(issue.get("userContentEdits")).get("nodes")
-                )
-            ]
-            texts = [issue.get("body"), *revisions]
             edits = json_object(issue.get("userContentEdits"))
-            # A truncated history may hide the marker in an older revision.
-            truncated = edits.get("totalCount") != len(json_array(edits.get("nodes")))
+            revisions = json_array(edits.get("nodes"))
+            texts = [
+                issue.get("body"),
+                *(json_object(e).get("diff") for e in revisions),
+            ]
+            truncated = edits.get("totalCount") != len(revisions)
             if not truncated and not any(
                 t is None or DEMOTION_MARKER in str(t) for t in texts
             ):
@@ -2550,8 +2883,11 @@ def read_demotion(
                     recovered = _recovered_at(issue, human, green, clock)
                     if recovered is None:
                         recovered = _lifted_at(issue, human, green, agent_identity)
-                except PolicyReadError:
-                    recovered = None
+                except PolicyReadError as exc:
+                    print(
+                        f"::warning::demotion #{number}: recovery read failed: {exc}",
+                        file=sys.stderr,
+                    )
             if hold and recovered is None:
                 if held is None:
                     held = Demotion(True, f"#{number} {hold}", tuple(records))
@@ -2563,16 +2899,18 @@ def read_demotion(
                 continue
             closes = json_array(json_object(issue.get("timelineItems")).get("nodes"))
             cleared.append(_time(json_object(closes[-1]).get("createdAt")))
+        complete = True
     except PolicyReadError as exc:
         return held or Demotion(True, f"demotion-unreadable: {exc}", tuple(records))
     except Exception:
-        # Past the hold, any failure keeps it, as the early return did.
         if held:
             return held
         raise
+    finally:
+        _save_recoveries(
+            repo, green.proven if complete else {**green.carried, **green.proven}
+        )
     if held:
-        # The floor in force when the hold began: a later clear would skip
-        # the merges the holding record cites.
         earlier = (t for t in cleared if held_since is not None and t < held_since)
         return replace(held, cleared_at=max(earlier, default=None))
     return Demotion(
@@ -2582,9 +2920,6 @@ def read_demotion(
         max(created, default=None),
         max(cleared, default=None),
     )
-
-
-# --- Identity -----------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -2659,8 +2994,6 @@ def credential_refusal(identity: str) -> str | None:
     return None if active == 1 else "identity-not-active"
 
 
-# --- Eligibility --------------------------------------------------------------------------
-
 ELIGIBILITY = (
     "query PolicyEligibility($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){"
     "pullRequest(number:$n){number body createdAt lastEditedAt isCrossRepository baseRefName "
@@ -2675,18 +3008,10 @@ ELIGIBILITY = (
 class Eligibility:
     eligible: bool
     reason: str | None
-    # Reported as `workClass` only; nothing decides on it.
     work_class: str | None = None
     issue: int | None = None
-    # A Dependabot pull request's tier, in the pr-merge lane only.
     dependabot: dependabot.Classification | None = None
-    # Why the pr-merge lane adopted a pull request it did not open
-    # (`adoption_refusal`), else None.
     adoption: str | None = None
-    # An adopted pull request whose author is a person or an App in
-    # `adoption.spec-from-body-apps`: its title and body may be its intent,
-    # and its own lines skip the denied paths and manifest review (`own_paths`).
-    # Any other App's own lines skip them only under `MODEL_APP_OWN`.
     body_is_intent: bool = False
 
 
@@ -2709,10 +3034,11 @@ def _label_provenance(
     human: Callable[[Any], bool],
     timelines: dict[int, list[dict[str, Any]]],
 ) -> str | None:
-    """Why `label` on `number` is not trusted: its latest `labeled` event must
-    come from a human acting in person (no `performed_via_github_app`: an
-    agent driving a human's token through an App is not the human), and the
-    body must not be edited after it."""
+    """Why `label` on `number` is not trusted: the body must not be edited
+    after its latest `labeled` event, and with `merge.vouch-provenance-hold`
+    on (`_vouch_bot_hold`) that event must come from a human acting in person
+    (no `performed_via_github_app`: an agent driving a human's token through
+    an App is not the human)."""
     events = [
         e
         for e in _timeline(owner, name, number, timelines)
@@ -2722,10 +3048,19 @@ def _label_provenance(
     if not events:
         return "no-labeled-event"
     latest = max(events, key=lambda e: _time(e.get("created_at")))
-    if not human(_rest_actor(latest.get("actor"))):
-        return "labeler-not-human"
-    if latest.get("performed_via_github_app") is not None:
-        return "labeler-via-app"
+    actor = _rest_actor(latest.get("actor"))
+    labeler = (
+        "labeler-not-human"
+        if not human(actor)
+        else "labeler-via-app"
+        if latest.get("performed_via_github_app") is not None
+        else None
+    )
+    if labeler and (
+        not (actor and actor.get("login"))
+        or _vouch_bot_hold(owner, name, number, labeler)
+    ):
+        return labeler
     if edited_at and _time(edited_at) > _time(latest.get("created_at")):
         return "body-edited-after-label"
     return None
@@ -2811,17 +3146,32 @@ def issue_hold_refusal(
     issue: dict[str, Any],
     holds: Collection[str],
     status: Callable[[int], str | None] | None = None,
+    hold_states: Collection[str] | None = None,
+    mapped: Collection[str] = (),
 ) -> str | None:
     """Why a hold refuses the lane's linked `issue` (a node read with its
     `labels`), or None: no hold label resolved (`issue_hold_labels`), labels
     that cannot be read whole, or a label in `holds`, matched
     case-insensitively and named; then, when `status` reads the issue's Work
-    status (`issue_status_reader`), a state in `HOLD_STATES`, named, or a
-    read that raises `PolicyReadError`. A person clears it by removing the
-    label or setting the field; an edit to the issue is the verifier's
+    status (`issue_status_reader`), a state in `hold_states` (by default the
+    reader's config's, else `HOLD_STATES`), named, or a read that raises
+    `PolicyReadError`. With a Work status reader, a hold label `models.issue-status`
+    maps holds nothing: the field alone holds; `mapped` names those labels when
+    `status` is a plain reader. A person clears a hold by removing
+    the label or setting the field; an edit to the issue is the verifier's
     (`verify:spec-changed`)."""
+    if hold_states is None:
+        hold_states = (
+            status.config.hold_states
+            if isinstance(status, IssueStatusReader)
+            else HOLD_STATES
+        )
     if not holds:
         return "closing-issue-holds-unresolved"
+    if isinstance(status, IssueStatusReader):
+        mapped = [n for _, group in status.config.labels for n in group]
+    folded = {n.casefold() for n in mapped}
+    holds = [h for h in holds if h.casefold() not in folded]
     labels = _label_names(issue)
     if labels is None:
         return "issue-labels-unreadable"
@@ -2833,11 +3183,9 @@ def issue_hold_refusal(
         state = status(issue["number"])
     except PolicyReadError:
         return "closing-issue-status-unreadable"
-    return f"closing-issue-held:{state}" if state in HOLD_STATES else None
+    return f"closing-issue-held:{state}" if state in hold_states else None
 
 
-# The field values one read takes: a full page may hold more, so it fails the
-# read rather than miss the Work status value.
 FIELD_VALUE_PAGE = 25
 ISSUE_STATUS_QUERY = (
     "query PolicyIssueStatus($o:String!,$r:String!,$n:Int!){"
@@ -2847,16 +3195,37 @@ ISSUE_STATUS_QUERY = (
     "name field{...field}}}} "
     "timelineItems(last:100,itemTypes:[ISSUE_FIELD_ADDED_EVENT,"
     "ISSUE_FIELD_CHANGED_EVENT,ISSUE_FIELD_REMOVED_EVENT]){nodes{__typename "
-    "... on IssueFieldAddedEvent{value actor{...who} issueField{...field}} "
-    "... on IssueFieldChangedEvent{newValue actor{...who} issueField{...field}} "
+    "... on IssueFieldAddedEvent{createdAt value actor{...who} issueField{...field}} "
+    "... on IssueFieldChangedEvent{createdAt newValue actor{...who} issueField{...field}} "
     "... on IssueFieldRemovedEvent{actor{...who} issueField{...field}}}}}}} "
     "fragment who on Actor{__typename login ... on User{databaseId} "
     "... on Bot{databaseId}} "
     "fragment field on IssueFields{... on IssueFieldSingleSelect{fullDatabaseId}}"
 )
-# The field events one read sees: a full window holding no Work status event
-# may have pushed the setter out.
 FIELD_EVENT_WINDOW = 100
+
+
+def status_bot_setters(
+    actors: Iterable[tuple[int, Any, Any]],
+    explicit: tuple[tuple[int, str], ...] | None = None,
+) -> tuple[tuple[int, str], ...]:
+    """The Work status bot setters as (id, login). With `explicit` (the
+    block's `bot-setters`), each entry that is `ACTIONS_BOT` or that `actors`
+    (`trusted_listing`) lists as a bot with the same id and login; without
+    it, github-actions[bot], then each `kind` bot of `actors` whose login
+    starts with `melodic-`, other than `STATUS_LANES_APP`, in list order."""
+    actors = tuple(actors)
+    if explicit is not None:
+        bots = {(i, login) for i, login, kind in actors if kind == "bot"}
+        return tuple(e for e in explicit if e == ACTIONS_BOT or e in bots)
+    return (ACTIONS_BOT,) + tuple(
+        (i, login)
+        for i, login, kind in actors
+        if kind == "bot"
+        and isinstance(login, str)
+        and login.startswith("melodic-")
+        and login != STATUS_LANES_APP
+    )
 
 
 def issue_status(
@@ -2865,9 +3234,8 @@ def issue_status(
     """The state the newest counted Work status event on issue `number` left
     (`config`), or None when that event removed the value or no event counts.
     An event counts when a listed human or the lanes App on the trusted list
-    at `ref` wrote it, or a `bot-setters` account wrote any state but
-    `PERSON_ONLY_STATE`, github-actions[bot] always and any other only while
-    the list holds it as a bot with the same id and login. Unlike
+    at `ref` wrote it, or a `status_bot_setters` account (`config.bot_setters`
+    or that list's) wrote any state but `config.ready_state`. Unlike
     issue-status.mjs issueStatus, which reads the newest event's setter, an
     uncounted later change or removal leaves a counted state standing.
     Raises `PolicyReadError` on a malformed `config`, a failed or malformed
@@ -2902,20 +3270,11 @@ def issue_status(
     ]
     actors = trusted_listing(repo, ref) if ours_newest_first else ()
     people = {
-        i for i, login, kind in actors if kind == "human" or login == LANES_APP_LOGIN
-    }
-    listed_bots = {
-        (i, login)
+        i
         for i, login, kind in actors
-        if kind == "bot" and isinstance(login, str)
+        if kind == "human" or (LANES_APP_LOGIN and login == LANES_APP_LOGIN)
     }
-    bots = {
-        entry[0]
-        for entry in config.bot_setters
-        if entry == ACTIONS_BOT or entry in listed_bots
-    }
-    # An uncounted event neither sets nor clears a counted state: the newest
-    # counted one decides, whatever came after it.
+    bots = {i for i, _ in status_bot_setters(actors, config.bot_setters)}
     for event in ours_newest_first:
         setter = json_object(event.get("actor")).get("databaseId")
         kind = event.get("__typename")
@@ -2925,7 +3284,7 @@ def issue_status(
             else event.get("newValue" if kind == "IssueFieldChangedEvent" else "value")
         )
         if type(setter) is not int or not (
-            setter in people or setter in bots and state != PERSON_ONLY_STATE
+            setter in people or setter in bots and state != config.ready_state
         ):
             continue
         if state is not None and state not in config.order:
@@ -2940,35 +3299,21 @@ def issue_status(
     return None
 
 
-# The Work status that stays with its label until its readers move to the field.
-AGENT_READY_STATE = "agent-ready"
-
-
 def status_label_names(
     state: str | None, names: list[str], config: IssueStatusConfig | None
 ) -> list[str]:
     """`names` (an issue's labels) as its Work status `state` decides them
-    (read-status.mjs statusLabels). With no state, `names` unchanged. With
-    one: every queue-state label (a state neither held nor agent-ready) is
-    dropped, hold labels and agent-ready are kept, and the state's first label
-    is added unless present or the state is agent-ready."""
-    if state is None or config is None:
+    (read-status.mjs statusLabels). With no config, `names` unchanged. With
+    one: every label the config maps, hold labels and the ready state's
+    included, is dropped, and a state adds its first label."""
+    if config is None:
         return names
-    labels = dict(config.labels)
-    queue = {
-        n.casefold()
-        for s, group in labels.items()
-        if s != AGENT_READY_STATE and s not in HOLD_STATES
-        for n in group
-    }
-    kept = [n for n in names if n.casefold() not in queue]
-    label = next(iter(labels.get(state, ())), None)
-    if state == AGENT_READY_STATE or label is None:
-        return kept
-    return kept if any(n.casefold() == label.casefold() for n in kept) else [*kept, label]
+    mapped = {n.casefold() for _, group in config.labels for n in group}
+    kept = [n for n in names if n.casefold() not in mapped]
+    label = next(iter(dict(config.labels).get(state, ())), None) if state else None
+    return kept if label is None else [*kept, label]
 
 
-# The REST version that documents issue-field-values.
 FIELD_API_VERSION = "2026-03-10"
 
 
@@ -2990,21 +3335,87 @@ def issue_status_write(repo: str, issue: int, field_id: int, state: str) -> list
     ]
 
 
+def issue_status_clear(repo: str, issue: int, field_id: int) -> list[str]:
+    """The gh arguments that clear issue `issue`'s Work status field
+    `field_id` (write-status.mjs restart), so the next set sends the
+    field_added that starts a run."""
+    return [
+        "api",
+        "-X",
+        "DELETE",
+        f"repos/{repo}/issues/{issue}/issue-field-values/{field_id}",
+        "-H",
+        f"X-GitHub-Api-Version: {FIELD_API_VERSION}",
+    ]
+
+
+def issue_status_set_since(
+    repo: str,
+    number: int,
+    config: IssueStatusConfig,
+    login: str,
+    state: str,
+    since: datetime,
+) -> bool:
+    """Whether `login` set issue `number`'s Work status field to `state` at
+    or after `since` (one-second resolution), read from the Work status
+    query's field events. Raises `PolicyReadError` on a failed or malformed
+    read, or a full event window with no such set, which may have pushed it
+    out."""
+    owner, name = _split_repo(repo)
+    data = _graphql(
+        ISSUE_STATUS_QUERY, f"#{number} Work status", o=owner, r=name, n=number
+    )
+    events = json_object(
+        json_object(json_object(data.get("repository")).get("issue")).get(
+            "timelineItems"
+        )
+    ).get("nodes")
+    if not is_json_array(events):
+        raise PolicyReadError(f"#{number} Work status: the answer holds no list")
+    for event in map(json_object, events):
+        kind = event.get("__typename")
+        if (
+            kind in ("IssueFieldAddedEvent", "IssueFieldChangedEvent")
+            and json_object(event.get("issueField")).get("fullDatabaseId")
+            == str(config.field_id)
+            and event.get("newValue" if kind == "IssueFieldChangedEvent" else "value")
+            == state
+            and _login_key(json_object(event.get("actor")).get("login"))
+            == _login_key(login)
+            and _time(event.get("createdAt")) >= since
+        ):
+            return True
+    if len(events) >= FIELD_EVENT_WINDOW:
+        raise PolicyReadError(
+            f"#{number} Work status: no {state} set in its newest {FIELD_EVENT_WINDOW} field events"
+        )
+    return False
+
+
+@dataclass(frozen=True)
+class IssueStatusReader:
+    """`issue_status` on `repo` under `config`, called with an issue number:
+    the trusted list read at the default branch head (`branch` when already
+    read). `issue_hold_refusal` reads the hold states from `config`."""
+
+    repo: str
+    config: IssueStatusConfig
+    branch: str | None = None
+
+    def __call__(self, number: int) -> str | None:
+        head = _default_branch_config(self.repo, self.branch).base_sha
+        return issue_status(self.repo, head, number, self.config)
+
+
 def issue_status_reader(
     repo: str, status: IssueStatusConfig | None, branch: str | None = None
-) -> Callable[[int], str | None] | None:
+) -> IssueStatusReader | None:
     """`issue_status` for `issue_hold_refusal` under `status` (a config's
     `issue_status`), the trusted list read at the default branch head
     (`branch` when already read); None when `status` is None, which reads no
     field."""
-    if status is None:
-        return None
-
-    def read(number: int) -> str | None:
-        head = _default_branch_config(repo, branch).base_sha
-        return issue_status(repo, head, number, status)
-
-    return read
+    return None if status is None else IssueStatusReader(repo, status, branch)
 
 
 def _claimed_before(
@@ -3048,6 +3459,47 @@ def _lane_authored(pr: dict[str, Any], agent_identity: str | None) -> bool:
     )
 
 
+def baseline_only(
+    pr: Mapping[str, Any],
+    agent_identity: str | None,
+    baseline_file: str | None,
+    paths: Sequence[str] | None,
+) -> bool:
+    """Whether the REST pull request `pr` is `agent_identity`'s Bot and
+    `paths`, every changed path with renamed-from paths, read whole, is
+    exactly `baseline_file` (`merge.baseline-file`; merge-holds.mjs
+    baselineOnly, which test_merge_holds_sync.py keeps equal). An unset file
+    takes no pull request."""
+    user = json_object(pr.get("user"))
+    return bool(
+        agent_identity
+        and baseline_file
+        and user.get("type") == "Bot"
+        and _login_key(user.get("login")) == _login_key(agent_identity)
+        and paths is not None
+        and list(paths) == [baseline_file]
+    )
+
+
+def synced_copy(pr: Mapping[str, Any], apps: Sequence[int], branch: str | None) -> bool:
+    """Whether the REST pull request `pr` is `merge.synced-copy`'s: a Bot the
+    `apps` list names, from its `branch` in this repository, which the
+    managed-files guard holds to the standards sync manifest (merge-holds.mjs
+    syncedCopy, which test_merge_holds_sync.py keeps equal)."""
+    user = json_object(pr.get("user"))
+    head = json_object(pr.get("head"))
+    head_repo = json_object(head.get("repo")).get("full_name")
+    base_repo = json_object(json_object(pr.get("base")).get("repo")).get("full_name")
+    return bool(
+        user.get("type") == "Bot"
+        and user.get("id") in apps
+        and branch
+        and head.get("ref") == branch
+        and isinstance(head_repo, str)
+        and head_repo == base_repo
+    )
+
+
 def _opt_in_refusal(
     owner: str,
     name: str,
@@ -3058,8 +3510,9 @@ def _opt_in_refusal(
     timelines: dict[int, list[dict[str, Any]]],
 ) -> str | None:
     """Why a pull request the identity did not author lacks a standing opt-in:
-    the label is absent, or its latest application is not a human's in
-    person with no body edit after it. None for a lane-authored one."""
+    the label is absent, or (`_label_provenance`) its latest application is
+    not a human's in person or has a body edit after it. None for a
+    lane-authored one."""
     if _lane_authored(pr, agent_identity):
         return None
     labels = _label_names(pr)
@@ -3102,7 +3555,8 @@ def _vouch_refusal(
     timelines: dict[int, list[dict[str, Any]]],
     label: Callable[[], str],
 ) -> str | None:
-    """Why no human vouched for the linked issue, or None: a human with write
+    """Why no human vouched for the linked issue, or None (the non-human
+    clauses hold only with `merge.vouch-provenance-hold` on): a human with write
     access wrote it, no non-human edited its body since (`_edits_refusal`
     over the `DEMOTION_RECORD` read) and none retitled it (`renamed`
     timeline events by a non-human or through an App), or a human applied
@@ -3132,17 +3586,25 @@ def _author_vouch_refusal(
 ) -> str | None:
     """Why a write-access human's issue no longer carries their vouch, or
     None: a non-human, or anyone through an App, retitled it or edited its
-    body."""
+    body. Only another write-access person, our bot or our App can retitle or
+    edit it, so this holds only with `merge.vouch-provenance-hold` on
+    (`_vouch_bot_hold`)."""
     number = issue["number"]
-    if any(
-        e.get("event") == "renamed"
+    renames = [
+        _rest_actor(e.get("actor"))
+        for e in _timeline(owner, name, number, timelines)
+        if e.get("event") == "renamed"
         and (
             not human(_rest_actor(e.get("actor")))
             or e.get("performed_via_github_app") is not None
         )
-        for e in _timeline(owner, name, number, timelines)
+    ]
+    refusal = "issue-not-vouched:title-edited-by-non-human"
+    if renames and (
+        not all(actor and actor.get("login") for actor in renames)
+        or _vouch_bot_hold(owner, name, number, refusal)
     ):
-        return "issue-not-vouched:title-edited-by-non-human"
+        return refusal
     if not issue.get("lastEditedAt"):
         return None
     data = _graphql(DEMOTION_RECORD, f"issue #{number}", o=owner, r=name, n=number)
@@ -3152,9 +3614,20 @@ def _author_vouch_refusal(
     edited = _edits_refusal(record, human)
     if not edited:
         return None
-    return "issue-not-vouched:" + (
+    refusal = "issue-not-vouched:" + (
         "body-edited-by-non-human" if edited == "edited-by-non-human" else edited
     )
+    editors = (
+        json_object(json_object(edit).get("editor"))
+        for edit in json_array(json_object(record.get("userContentEdits")).get("nodes"))
+    )
+    if (
+        edited == "edited-by-non-human"
+        and all(editor.get("login") for editor in editors)
+        and not _vouch_bot_hold(owner, name, number, refusal)
+    ):
+        return None
+    return refusal
 
 
 def _label_vouch_refusal(
@@ -3209,13 +3682,12 @@ def recheck_opt_in(
     enqueue: a removal (or a removal and a non-human re-add) after the
     eligibility read refuses. None when it stands or is not needed."""
     owner, name = _split_repo(repo)
-    permission = permission or permission_reader(repo)
-    human = lambda actor: is_human(  # noqa: E731
-        actor,
+    human = partial(
+        is_human,
         repo=repo,
         agent_identity=agent_identity,
         self_logins=self_logins,
-        permission=permission,
+        permission=permission or permission_reader(repo),
     )
     try:
         data = _graphql(ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
@@ -3251,13 +3723,12 @@ def eligibility(
     pull request's base branch).
     """
     owner, name = _split_repo(repo)
-    permission = permission or permission_reader(repo)
-    human = lambda actor: is_human(  # noqa: E731
-        actor,
+    human = partial(
+        is_human,
         repo=repo,
         agent_identity=agent_identity,
         self_logins=self_logins,
-        permission=permission,
+        permission=permission or permission_reader(repo),
     )
     try:
         data = _graphql(ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
@@ -3314,9 +3785,6 @@ def no_issue_here(refusal: str | None) -> bool:
     ) or str(refusal).startswith(REFS_SEVERAL)
 
 
-# A `Refs: #<n>` line names the issue a pull request delivers part of
-# without closing it (owner decision 2026-10-23). `resolve-pr.mjs`
-# `refsIssue` holds the same rule; test_verify_rules_sync.py keeps them equal.
 REFS_LINE = re.compile(r"[Rr][Ee][Ff][Ss]:")
 REFS_PLAIN = re.compile(r"Refs:[ \t]*#([1-9][0-9]{0,8})[ \t]*")
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
@@ -3417,19 +3885,31 @@ def _closing_issue(pr: dict[str, Any], repo: str) -> tuple[dict[str, Any], str |
     return issue, None
 
 
-# --- Cost decision ------------------------------------------------------------------------
-
-# A comment link in a pull request body, and the first line that makes a
-# comment a decision (as select-trusted-text.mjs `DECISION` reads it).
 COST_DECISION_LINK = re.compile(
     r"https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)/(?:issues|pull)/"
     r"([0-9]+)#issuecomment-([0-9]+)"
 )
-# A cost decision's first line: the decision marker, then `Cost:`, so a
-# decision recorded for something else clears no cost hold.
 DECISION_LINE = re.compile(r"^\*\*Decision recorded\.\*\*[ \t]+Cost:")
-# An HTML comment in the body, or an unclosed one to the end: a link inside
-# one is hidden from a reader, so it cites nothing.
+DECISION_ROW = merge_settings.decision_row_pattern(
+    merge_settings.load().owner_decisions_record
+)
+DECISION_QUOTE = re.compile(
+    r"(?<![A-Za-z0-9_])verbatim:[ \t]*\"[^\"\n]*[^\" \t\r\n][^\"\n]*\""
+)
+
+
+def decision_gaps(body: Any) -> list[str]:
+    """What cost decision comment `body` lacks, outside HTML comments: `row`
+    (when DECISION_ROW is configured) and `quote`, in that order; empty when
+    every required element is present."""
+    text = HTML_COMMENT.sub("", str(body or ""))
+    checks: list[tuple[str, re.Pattern[str]]] = []
+    if DECISION_ROW is not None:
+        checks.append(("row", DECISION_ROW))
+    checks.append(("quote", DECISION_QUOTE))
+    return [gap for gap, pattern in checks if not pattern.search(text)]
+
+
 HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 COMMENT_EDITED = "query PolicyCommentEdited($id:ID!){node(id:$id){... on IssueComment{lastEditedAt}}}"
 
@@ -3443,9 +3923,7 @@ def names_pull(text: Any, number: Any) -> bool:
     if not isinstance(number, int) or isinstance(number, bool):
         return False
     return (
-        re.search(
-            rf"(?:^|[^A-Za-z0-9_#&/.-])#{number}(?:[^0-9]|$)", str(text or "")
-        )
+        re.search(rf"(?:^|[^A-Za-z0-9_#&/.-])#{number}(?:[^0-9]|$)", str(text or ""))
         is not None
     )
 
@@ -3455,22 +3933,42 @@ def _after(value: Any, opened: datetime | None) -> bool:
     return made is not None and opened is not None and made > opened
 
 
-# The review lanes whose status job records a `claude-lane-hold` notice, as
-# (workflow file, status job name) (merge-holds.mjs `REVIEW_LANES`, and
-# ci-status's cost-hold step). The notice's head and criteria, and the base
-# branch name a compare takes, as the hold step reads it.
 REVIEW_LANES = (
-    ("pr-review-hosted.yml", "pr-review / claude-review-status"),
-    ("pr-review-security-hosted.yml", "pr-review-security / security-review"),
+    (
+        "pr-review-hosted.yml",
+        (
+            "PR Review / review-status",
+            "pr-review / review-status",
+            "PR Review / claude-review-status",
+            "pr-review / claude-review-status",
+            "PR Review / Status",
+            "pr-review / Status",
+            "PR Review / Claude",
+            "pr-review / Claude",
+            "PR Review / Publish Review",
+            "pr-review / Publish Review",
+        ),
+    ),
+    (
+        "pr-review-security-hosted.yml",
+        (
+            "PR Review Security / review-status",
+            "pr-review-security / review-status",
+            "PR Review Security / security-review",
+            "pr-review-security / security-review",
+            "PR Review Security / Status",
+            "pr-review-security / Status",
+            "PR Review Security / Claude",
+            "pr-review-security / Claude",
+            "PR Review Security / Publish Review",
+            "pr-review-security / Publish Review",
+        ),
+    ),
 )
 HOLD_NOTICE = re.compile(
     r"claude-lane-hold lane=[a-z-]+ sha=([0-9a-f]{40}) criteria=([a-z,-]+) label="
 )
 BASE_BRANCH = re.compile(r"(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,255}")
-# The token the lane-run, job, annotation and vetting reads take when set:
-# pr-merge.yml passes the job's GITHUB_TOKEN (actions: read, checks: read),
-# while the lanes App token it runs gh with holds neither
-# (babysit_verify_evidence.py `TOKEN_ENV`).
 ACTIONS_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"
 _NEVER = datetime.min.replace(tzinfo=UTC)
 
@@ -3488,6 +3986,41 @@ def lane_change(compare: Any) -> str | None:
         return "too many files"
     lanes = {f".github/workflows/{file}" for file, _ in REVIEW_LANES}
     if any(json_object(f).get("filename") in lanes for f in files):
+        return "a review-lane workflow"
+    return None
+
+
+# https://docs.github.com/en/rest/repos/contents#get-repository-content
+_DIRECTORY_CAP = 1000
+
+
+def _workflow_shas(owner: str, name: str, ref: str, env: Any) -> dict[str, str] | None:
+    status, entries = _get(
+        f"repos/{owner}/{name}/contents/.github/workflows?ref={ref}", env
+    )
+    if status != 200 or not is_json_array(entries) or len(entries) >= _DIRECTORY_CAP:
+        return None
+    return {
+        str(json_object(e).get("name")): str(json_object(e).get("sha")) for e in entries
+    }
+
+
+def _lane_change_in(
+    owner: str, name: str, compare: Any, head: str, env: Any
+) -> str | None:
+    """`lane_change` for a compare of any size (merge-holds.mjs `laneChangeIn`)."""
+    why = lane_change(compare)
+    if why != "too many files":
+        return why
+    base = str(
+        json_object(json_object(compare).get("merge_base_commit")).get("sha") or ""
+    )
+    if not SHA_RE.fullmatch(base) or not SHA_RE.fullmatch(head):
+        return why
+    ends = [_workflow_shas(owner, name, ref, env) for ref in (base, head)]
+    if ends[0] is None or ends[1] is None:
+        return why
+    if any(ends[0].get(file) != ends[1].get(file) for file, _ in REVIEW_LANES):
         return "a review-lane workflow"
     return None
 
@@ -3549,7 +4082,7 @@ def unran_head(activity: Any, ran: Any, decided: str, at: Any) -> str | None:
     moves: list[tuple[str, datetime]] = []
     for move in activity:
         after = str(json_object(move).get("after") or "")
-        if re.fullmatch(r"[0-9a-f]{40}", after) and after != "0" * 40:
+        if SHA_RE.fullmatch(after) and after != "0" * 40:
             made = parse_timestamp(json_object(move).get("timestamp"))
             if made is None:
                 return "the branch's push history is unreadable"
@@ -3588,14 +4121,18 @@ def _noticed_head(owner: str, name: str, branch: Any, base: str, at: Any) -> str
     (`unran_head`). A run on a head that fails the vet decides nothing, and a
     read that fails raises."""
     cutoff = parse_timestamp(at)
-    if cutoff is None or not isinstance(branch, str) or not BASE_BRANCH.fullmatch(branch):
+    if (
+        cutoff is None
+        or not isinstance(branch, str)
+        or not BASE_BRANCH.fullmatch(branch)
+    ):
         return None
     token = os.environ.get(ACTIONS_TOKEN_ENV)
     env = {"GH_TOKEN": token} if token else None
     notices: list[tuple[str, Any]] = []
     vetted: set[str] = set()
     ran: list[list[str]] = []
-    for file, check in REVIEW_LANES:
+    for file, checks in REVIEW_LANES:
         heads: list[str] = []
         ran.append(heads)
         runs = _paginated(
@@ -3611,14 +4148,16 @@ def _noticed_head(owner: str, name: str, branch: Any, base: str, at: Any) -> str
             if head_repo != f"{owner}/{name}" or started is None or started >= cutoff:
                 continue
             head = str(run.get("head_sha") or "")
-            if not re.fullmatch(r"[0-9a-f]{40}", head):
+            if not SHA_RE.fullmatch(head):
                 return None
             heads.append(head)
             if head not in vetted:
-                status, compare = _get(f"repos/{owner}/{name}/compare/{base}...{head}", env)
+                status, compare = _get(
+                    f"repos/{owner}/{name}/compare/{base}...{head}", env
+                )
                 if status != 200:
                     raise PolicyReadError(f"the changes of {head} are unreadable")
-                if lane_change(compare) is not None:
+                if _lane_change_in(owner, name, compare, head, env) is not None:
                     return None
                 vetted.add(head)
             jobs = _paginated(
@@ -3629,7 +4168,7 @@ def _noticed_head(owner: str, name: str, branch: Any, base: str, at: Any) -> str
             )
             for job in jobs:
                 done = parse_timestamp(job.get("completed_at"))
-                if job.get("name") != check or done is None or done >= cutoff:
+                if job.get("name") not in checks or done is None or done >= cutoff:
                     continue
                 notices += cost_notices(
                     _paginated(
@@ -3681,30 +4220,178 @@ def branch_activity(pages: Any) -> list[Any] | None:
     return [move for page in pages for move in page]
 
 
-def same_net_change(decided: Any, current: Any) -> bool:
+def same_net_change(decided: Any, current: Any, diffs: Any = None) -> bool:
     """Whether two compare answers (base...head) show the same net change of
     the pull request: the same filenames, each with the same status,
     previous_filename and patch. A list of 300 files or more (the compare
     API's cap), a file with no patch, a filename listed twice, or an answer
     with no file list is not the same (merge-holds.mjs `sameNetChange`). The
     compare API reports no file mode, so a change that only flips a file's
-    mode reads as the same: a known residual a merge can carry."""
+    mode reads as the same: a known residual a merge can carry. `diffs`, the
+    two compares' diff texts read when either listing caps (`needs_diff`),
+    decide in their place, file modes included, at any file count."""
 
-    def net(compare: Any) -> dict[str, tuple[Any, Any, str]] | None:
-        files = json_object(compare).get("files")
-        if not is_json_array(files) or len(files) >= 300:
+    def net(files: Any, capped: bool) -> dict[str, tuple[Any, ...]] | None:
+        if not is_json_array(files) or (capped and len(files) >= COMPARE_FILES):
             return None
-        by_name: dict[str, tuple[Any, Any, str]] = {}
+        by_name: dict[str, tuple[Any, ...]] = {}
         for f in files:
             f = json_object(f)
             name, patch = f.get("filename"), f.get("patch")
-            if not isinstance(name, str) or not isinstance(patch, str) or name in by_name:
+            if (
+                not isinstance(name, str)
+                or not isinstance(patch, str)
+                or name in by_name
+            ):
                 return None
-            by_name[name] = (f.get("status"), f.get("previous_filename"), patch)
+            by_name[name] = (
+                f.get("status"),
+                f.get("previous_filename"),
+                patch,
+                f.get("modes"),
+            )
         return by_name
 
-    then, now = net(decided), net(current)
+    if is_json_array(diffs) and len(diffs) == 2:
+        parsed = [diff_files(text) for text in diffs]
+        if not diff_covers(decided, parsed[0]) or not diff_covers(current, parsed[1]):
+            return False
+        then, now = (net(files, False) for files in parsed)
+    else:
+        then = net(json_object(decided).get("files"), True)
+        now = net(json_object(current).get("files"), True)
     return then is not None and now is not None and then == now
+
+
+def diff_covers(compare: Any, files: Any) -> bool:
+    """Whether diff files `files` name at least as many files as the compare
+    answer lists, and every listed file with its previous_filename
+    (merge-holds.mjs `diffCovers`)."""
+    listed = json_object(compare).get("files")
+    if (
+        not is_json_array(files)
+        or not is_json_array(listed)
+        or len(files) < len(listed)
+    ):
+        return False
+    by_name = {f.get("filename"): f for f in files}
+    return all(
+        (name := json_object(f).get("filename")) in by_name
+        and json_object(f).get("previous_filename")
+        == by_name[name].get("previous_filename")
+        for f in listed
+    )
+
+
+# https://docs.github.com/en/rest/commits/commits#compare-two-commits
+COMPARE_FILES = 300
+
+
+def needs_diff(compare: Any) -> bool:
+    """Whether a compare answer's file list stops short of what
+    `same_net_change` needs: at the 300-file cap, or with a file the listing
+    gives no patch (merge-holds.mjs `needsDiff`)."""
+    files = json_object(compare).get("files")
+    return is_json_array(files) and (
+        len(files) >= COMPARE_FILES
+        or any(not isinstance(json_object(f).get("patch"), str) for f in files)
+    )
+
+
+_DIFF_HEADER = re.compile(
+    r"(old mode|new mode|new file mode|deleted file mode|rename from|rename to"
+    r"|copy from|copy to|similarity index|dissimilarity index|index|---|\+\+\+"
+    r"|Binary files|GIT binary patch)(?: (.*))?"
+)
+
+
+def diff_files(text: Any) -> list[dict[str, Any]] | None:
+    """The files of a unified diff as the compare API's
+    application/vnd.github.diff media type answers it, in the shape of the
+    compare's file list: {filename, status, previous_filename, patch, modes}
+    per `diff --git` section, `patch` its hunks (empty for a rename or mode
+    change alone, absent for a binary file, whose change the text does not
+    show) and `modes` its mode lines, which the listing does not report. None for
+    anything else: text before the first section, a header line it does not
+    know, a quoted path (git quotes unusual names), or a section it cannot
+    name (merge-holds.mjs `diffFiles`)."""
+    if not isinstance(text, str):
+        return None
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    sections: list[list[str]] = []
+    for line in lines:
+        if line.startswith("diff --git "):
+            sections.append([line[len("diff --git ") :]])
+        elif sections:
+            sections[-1].append(line)
+        else:
+            return None
+    files: list[dict[str, Any]] = []
+    for names, *rest in sections:
+        file: dict[str, Any] = {"status": "modified", "modes": []}
+        sides: dict[str, str] = {}
+        binary = False
+        at = 0
+        while at < len(rest) and not rest[at].startswith("@@"):
+            line = rest[at]
+            at += 1
+            found = _DIFF_HEADER.fullmatch(line)
+            if found is None:
+                return None
+            key, value = found[1], found[2]
+            if key.endswith("mode"):
+                file["modes"].append(line)
+            if key == "new file mode":
+                file["status"] = "added"
+            if key == "deleted file mode":
+                file["status"] = "removed"
+            if key.startswith(("rename ", "copy ")):
+                if not value or value.startswith('"'):
+                    return None
+                file["status"] = "renamed" if key.startswith("rename") else "copied"
+                sides["from" if key.endswith("from") else "to"] = value
+            if key in ("---", "+++"):
+                path = value.removesuffix("\t") if value and " " in value else value
+                prefix = "a/" if key == "---" else "b/"
+                if path != "/dev/null" and not (path or "").startswith(prefix):
+                    return None
+                if path and path != "/dev/null":
+                    sides["old" if key == "---" else "new"] = path[2:]
+            if key in ("Binary files", "GIT binary patch"):
+                binary = True
+                break
+        half = (len(names) - 5) // 2
+        same = names[2 : 2 + half]
+        symmetric = (
+            same if names == f"a/{same} b/{same}" and not same.startswith('"') else None
+        )
+        filename = next(
+            (
+                n
+                for n in (
+                    sides.get("to"),
+                    sides.get("new"),
+                    sides.get("old"),
+                    symmetric,
+                )
+                if n is not None
+            ),
+            None,
+        )
+        if filename is None:
+            return None
+        file["filename"] = filename
+        if "from" in sides:
+            file["previous_filename"] = sides["from"]
+        hunks = [] if binary else rest[at:]
+        if not binary:
+            file["patch"] = "\n".join(hunks)
+        if not hunks and file["status"] == "modified" and file["modes"]:
+            file["status"] = "changed"
+        files.append(file)
+    return files
 
 
 def _listed_commits(compare: Any) -> list[Any] | None:
@@ -3743,11 +4430,7 @@ def merged_parents(then: Any, now: Any) -> list[str]:
     found: list[str] = []
     for commit in _new_commits(then, now) or ():
         for sha in (_parent_shas(commit) or [])[1:]:
-            if (
-                isinstance(sha, str)
-                and re.fullmatch(r"[0-9a-f]{40}", sha)
-                and sha not in found
-            ):
+            if isinstance(sha, str) and SHA_RE.fullmatch(sha) and sha not in found:
                 found.append(sha)
     return found
 
@@ -3777,7 +4460,12 @@ def base_merges_only(
 
 
 def base_merge_carry(
-    then: Any, now: Any, start: str, in_base: Collection[str] = frozenset()
+    then: Any,
+    now: Any,
+    start: str,
+    in_base: Collection[str] = frozenset(),
+    diffs: Any = None,
+    changed: Any = None,
 ) -> bool:
     """The one base-merge carry (merge-holds.mjs `baseMergeCarry`): whether
     what was decided at head `start` covers the head `now` was read at, from
@@ -3785,24 +4473,35 @@ def base_merge_carry(
     base's tip commit and the merged parents the base holds (`in_base`, from
     `base_parents`): every commit since is a merge of the base
     (`base_merges_only`) and the net change is the same over every file
-    (`same_net_change`), so a merge that writes any change of its own
-    carries nothing."""
-    return base_merges_only(then, now, start, in_base) and same_net_change(then, now)
+    (`same_net_change`, with `diffs` when a listing caps), so a merge that
+    writes any change of its own carries nothing."""
+    head = diff_files(diffs[1]) if is_json_array(diffs) and len(diffs) == 2 else None
+    whole = diffs is None or (
+        head is not None and type(changed) is int and len(head) == changed
+    )
+    return (
+        whole
+        and base_merges_only(then, now, start, in_base)
+        and same_net_change(then, now, diffs)
+    )
 
 
-def exact_base_carry(merges: Any, based: Any, trees: Any = None) -> bool:
+def exact_base_carry(
+    merges: Any, based: Any, trees: Any = None, diffs: Any = None
+) -> bool:
     """Whether the merges brought exactly the base's changes (the owner's
     decision of 2026-10-28, part b; merge-holds.mjs `exactBaseCarry`):
     `merges` is the compare H...H', what the merges brought into the approved
     head, and `based` the compare M...M' between the merge bases of H and of
     H' with the base's tip. H' must be ahead of H and M' of (or at) M, each
     commit list read whole, and the two file lists the same file for file
-    (`same_net_change`). A file the merges changed beyond the base, or a base
-    change they dropped, carries nothing. This assumes GitHub omits no file
-    from a compare's list of fewer than 300 files; nothing here reads a
-    second listing to check that. The compare API reports no file mode, so
-    `trees` ([H' tree, M' tree], recursive git/trees answers) decide it
-    (`_same_modes`)."""
+    (`same_net_change`, on the two ranges' `diffs` when a listing caps, the
+    files of the merges' diff then checked for modes). A file the merges
+    changed beyond the base, or a base change they dropped, carries nothing.
+    This assumes GitHub omits no file from a compare's list of fewer than 300
+    files; nothing here reads a second listing to check that. The compare API
+    reports no file mode, so `trees` ([H' tree, M' tree], recursive git/trees
+    answers) decide it (`_same_modes`)."""
 
     def forward(compare: Any, statuses: tuple[str, ...]) -> bool:
         compare = json_object(compare)
@@ -3817,8 +4516,10 @@ def exact_base_carry(merges: Any, based: Any, trees: Any = None) -> bool:
     return (
         forward(merges, ("ahead",))
         and forward(based, ("ahead", "identical"))
-        and same_net_change(merges, based)
-        and _same_modes(merges, trees)
+        and same_net_change(merges, based, diffs)
+        and _same_modes(
+            merges if diffs is None else {"files": diff_files(diffs[0])}, trees
+        )
     )
 
 
@@ -3837,18 +4538,27 @@ def _same_modes(merges: Any, trees: Any) -> bool:
         for entry in entries:
             entry = json_object(entry)
             path, mode = entry.get("path"), entry.get("mode")
-            if isinstance(path, str) and isinstance(mode, str) and entry.get("type") != "tree":
+            if (
+                isinstance(path, str)
+                and isinstance(mode, str)
+                and entry.get("type") != "tree"
+            ):
                 found[path] = mode
         return found
 
-    if not is_json_array(trees) or len(trees) != 2:
+    files = json_object(merges).get("files")
+    if not is_json_array(trees) or len(trees) != 2 or not is_json_array(files):
         return False
     head, base = modes(trees[0]), modes(trees[1])
     if head is None or base is None:
         return False
-    for f in json_object(merges).get("files") or ():
+    for f in files:
         f = json_object(f)
-        name, status, previous = f.get("filename"), f.get("status"), f.get("previous_filename")
+        name, status, previous = (
+            f.get("filename"),
+            f.get("status"),
+            f.get("previous_filename"),
+        )
         gone = ([name] if status == "removed" else []) + (
             [previous] if isinstance(previous, str) else []
         )
@@ -3860,16 +4570,7 @@ def _same_modes(merges: Any, trees: Any) -> bool:
     return True
 
 
-def _skill_scripts(skill: str) -> str:
-    """The glob over a skill's `scripts/` directory, the skill named as
-    `plugin:skill`."""
-    plugin, name = skill.split(":")
-    return f"plugins/{plugin}/skills/{name}/scripts/**"
-
-
-# The code a hold-path file loads that is no hold path itself (merge-holds.mjs
-# CARRY_REFUSES, the same list): a push that touches one stops an approval
-# carrying (`ungated_since`); test_merge_holds_sync.py derives that closure.
+# BEGIN carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/carry-refuses.json
 CARRY_REFUSES: tuple[str, ...] = (
     ".github/workflows/**",
     ".github/actions/**",
@@ -3878,44 +4579,68 @@ CARRY_REFUSES: tuple[str, ...] = (
     "docs/conventions/pr-pipeline/**",
     "scripts/**",
     "lib/**",
-    _skill_scripts("source-control:babysit-prs"),
+    "plugins/source-control/skills/babysit-prs/scripts/**",
     "plugins/performance/scripts/**",
-    _skill_scripts("harness-ops:inventory"),
-    _skill_scripts("ai-briefing:generate"),
-    _skill_scripts("harness-config:audit-permission-state"),
-    _skill_scripts("knowledge:course-digest"),
-    _skill_scripts("knowledge:video-digest"),
+    "plugins/harness-ops/skills/inventory/scripts/**",
+    "plugins/ai-briefing/skills/generate/scripts/**",
+    "plugins/harness-config/skills/audit-permission-state/scripts/**",
+    "plugins/knowledge/skills/course-digest/scripts/**",
+    "plugins/knowledge/skills/video-digest/scripts/**",
     "plugins/skill-quality/scripts/**",
     "plugins/source-control/scripts/**",
-    _skill_scripts("testing:check-visual-parity"),
+    "plugins/testing/skills/check-visual-parity/scripts/**",
+    "plugins/testing/skills/run-e2e/scripts/**",
+    "plugins/testing/scripts/**",
     ".github/recurring-schedule.json",
-    _skill_scripts("evals:validate"),
-    _skill_scripts("evals:plugin-eval"),
+    "docs/upstream/**",
+    "plugins/evals/skills/validate/scripts/**",
+    "plugins/evals/skills/plugin-eval/scripts/**",
     "plugins/testing/evals/browser-probe/**",
     "plugins/work-items/scripts/**",
     "plugins/work-items/tools/work-item-tracker/**",
-    _skill_scripts("harness-ops:changelog"),
+    "plugins/harness-ops/skills/changelog/scripts/**",
+    "plugins/instruction-placement/scripts/**",
+    "plugins/app-control/scripts/**",
+    "plugins/formal-verification/scripts/**",
+    "plugins/formal-verification/lib/**",
+    "plugins/formal-verification/defaults.json",
+    "plugins/formal-verification/schemas/**",
+    "plugins/code-metrics/scripts/**",
+    "plugins/code-metrics/skills/audit/scripts/**",
+    "plugins/work-items/skills/triage/scripts/**",
+    "plugins/work-items/skills/triage/schemas/**",
+    "plugins/guardrails/git-hooks/reference-verify.sh",
+    "plugins/bash-format/git-hooks/lint-full.sh",
+    "plugins/code-tidying/git-hooks/comment-lint-ci.sh",
 )
+# END carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
 
 def ungated_since(
-    merges: Any, hold_paths: Sequence[str] | None, *, floor: Floor
+    merges: Any,
+    hold_paths: Sequence[str] | None,
+    *,
+    floor: Floor,
+    diff: Any = None,
 ) -> bool:
     """Whether the compare start...H' `merges` touches no hold path and no
     file a hold path loads, old paths of renames included (merge-holds.mjs
     `ungatedSince`): `hold_paths`, the effective `floor` and CARRY_REFUSES.
-    H' ahead with nothing behind, its commit list read whole
-    and fewer than the compare API's 300 files listed, each named."""
+    H' ahead with nothing behind, its commit list read whole, each file
+    named; a listing at the compare API's 300 files is judged on the files of
+    its `diff`, which must name every file the listing does."""
     compare = json_object(merges)
-    files = compare.get("files")
+    listed = compare.get("files")
     if (
         hold_paths is None
         or compare.get("status") != "ahead"
         or compare.get("behind_by") != 0
         or _listed_commits(compare) is None
-        or not is_json_array(files)
-        or len(files) >= 300
+        or not is_json_array(listed)
     ):
+        return False
+    files = diff_files(diff) if len(listed) >= COMPARE_FILES else listed
+    if files is not listed and not diff_covers(compare, files):
         return False
     paths: list[str] = []
     for f in files:
@@ -3942,17 +4667,20 @@ def approval_carry(
     hold_paths: Sequence[str] | None = None,
     *,
     floor: Floor,
+    diffs: Any = None,
+    merge_diffs: Any = None,
 ) -> bool:
     """Whether an approval of `start` carries to the head `now` was read at
     (merge-holds.mjs `approvalCarry`), by either of two paths: every commit
     since is a merge of the base (`base_merges_only`), and the net change is
-    the same (`same_net_change`) or the merges brought exactly the base's
-    changes (`exact_base_carry` over `merges`, `based` and `trees`, None when
-    not read); or, the owner's decision Q10 of 2026-10-28, `merges` (the
-    compare start...H') touches no hold path (`ungated_since`; None
-    `hold_paths` skips this path). An approval GitHub dismissed as stale
-    (`auto_dismissed`) passes its `dismissal` commit, which must be one of
-    the commits pushed since `start`."""
+    the same (`same_net_change`, with `diffs` when a listing caps) or the
+    merges brought exactly the base's changes (`exact_base_carry` over
+    `merges`, `based` and `trees`, None when not read); or, the owner's
+    decision Q10 of 2026-10-28, `merges` (the compare start...H') touches no
+    hold path (`ungated_since`; None `hold_paths` skips this path). An
+    approval GitHub dismissed as stale (`auto_dismissed`) passes its
+    `dismissal` commit, which must be one of the commits pushed since
+    `start`."""
 
     def pushed(commits: Any) -> bool:
         return dismissal is None or any(
@@ -3962,11 +4690,19 @@ def approval_carry(
     merged = (
         base_merges_only(then, now, start, in_base)
         and pushed(_new_commits(then, now))
-        and (same_net_change(then, now) or exact_base_carry(merges, based, trees))
+        and (
+            same_net_change(then, now, diffs)
+            or exact_base_carry(merges, based, trees, merge_diffs)
+        )
     )
     return merged or (
         hold_paths is not None
-        and ungated_since(merges, hold_paths, floor=floor)
+        and ungated_since(
+            merges,
+            hold_paths,
+            floor=floor,
+            diff=merge_diffs[0] if merge_diffs else None,
+        )
         and pushed(_listed_commits(json_object(merges)))
     )
 
@@ -4011,7 +4747,7 @@ def auto_dismissed(events: Any) -> dict[str, str]:
             and d["dismissal_message"] is None
             and json_object(event.get("actor")).get("type") == "Bot"
             and isinstance(commit, str)
-            and re.fullmatch(r"[0-9a-f]{40}", commit) is not None
+            and SHA_RE.fullmatch(commit) is not None
         )
         if stale and key not in found:
             found[key] = commit
@@ -4022,7 +4758,9 @@ def auto_dismissed(events: Any) -> dict[str, str]:
     return found
 
 
-def base_parents(compare: Callable[[str], Any], tip: str, then: Any, now: Any) -> set[str]:
+def base_parents(
+    compare: Callable[[str], Any], tip: str, then: Any, now: Any
+) -> set[str]:
     """The merged parents (`merged_parents`) the base holds, through
     `compare` (a GET of compare/<range> that raises PolicyReadError when
     unreadable) against `tip`, the base branch's tip commit (`base_tip`):
@@ -4031,24 +4769,89 @@ def base_parents(compare: Callable[[str], Any], tip: str, then: Any, now: Any) -
     return {
         sha
         for sha in merged_parents(then, now)
-        if json_object(compare(f"{sha}...{tip}")).get("status") in ("ahead", "identical")
+        if json_object(compare(f"{sha}...{tip}")).get("status")
+        in ("ahead", "identical")
     }
+
+
+def listed_tip(owner: str, name: str, base: str) -> str | None:
+    """`base`'s tip from one unauthenticated `git ls-remote` of github.com,
+    which spends no REST quota, by pr-require-checks.yml's ls-remote rule:
+    the SHA only when the listing succeeded, names refs/heads/<base> once as
+    40 hex and holds no tag named `base`. None otherwise, and when GH_HOST
+    names another host."""
+    if os.environ.get("GH_HOST", "github.com").casefold() != "github.com":
+        return None
+    if not is_owner_repo_pair(owner, name):
+        return None
+    head, tag = f"refs/heads/{base}", f"refs/tags/{base}"
+    try:
+        proc = run_command(
+            ["git", "-c", "credential.helper=", "ls-remote"]
+            + [f"https://github.com/{owner}/{name}", head, tag],
+            allowed_executables=("git",),
+            timeout_seconds=gh_timeout_seconds(),
+            check=False,
+            cwd=tempfile.gettempdir(),
+            env_overrides={"GIT_TERMINAL_PROMPT": "0"},
+        )
+    except (RuntimeError, ValueError, OSError):
+        return None
+    if proc.returncode != 0:
+        return None
+    rows = [line.split("\t") for line in proc.stdout.splitlines()]
+    if any(row[-1] in (tag, f"{tag}^{{}}") for row in rows):
+        return None
+    shas = [row[0] for row in rows if len(row) == 2 and row[1] == head]
+    return shas[0] if len(shas) == 1 and SHA_RE.fullmatch(shas[0]) else None
 
 
 def base_tip(owner: str, name: str, base: str) -> str:
     """The tip commit of the base branch `base`, read once by its full ref so
     no tag or other ref of the same name stands in for it; PolicyReadError
     when it does not read as a commit SHA (merge-holds.mjs `baseTip`)."""
-    status, answer = _get(f"repos/{owner}/{name}/git/ref/heads/{base}")
-    sha = json_object(json_object(answer).get("object")).get("sha")
-    if status != 200 or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise PolicyReadError(f"the base branch {base} did not resolve")
+    sha = listed_tip(owner, name, base)
+    if sha is None:
+        status, answer = _get(f"repos/{owner}/{name}/git/ref/heads/{base}")
+        sha = json_object(json_object(answer).get("object")).get("sha")
+        if status != 200 or not isinstance(sha, str) or not SHA_RE.fullmatch(sha):
+            raise PolicyReadError(f"the base branch {base} did not resolve")
     if _BASE_TIPS is not None:
         _BASE_TIPS[f"{owner}/{name}@{base}"] = sha
     return sha
 
 
-# Each branch tip `base_tip` read inside `base_tips_remembered`; None outside.
+MAIN_TIP_ENV = "MAIN_TIP_SHA"
+
+
+def passed_main_tip(owner: str, name: str) -> str | None:
+    """main's tip as a pr-merge.yml step resolved it with `git ls-remote`
+    (`MAIN_TIP_ENV`), for that run's own repository only, else None."""
+    sha = os.environ.get(MAIN_TIP_ENV, "")
+    own = (
+        os.environ.get("GITHUB_REPOSITORY", "").casefold()
+        == f"{owner}/{name}".casefold()
+    )
+    return sha if own and SHA_RE.fullmatch(sha) else None
+
+
+def carry_base_tip(owner: str, name: str, base: str) -> str:
+    """`base_tip` for an approval or decision carry, whose older tip only
+    refuses more: main's is the step's (`passed_main_tip`) when it has one.
+    Inside `base_tips_remembered` a tip already read answers first, and the
+    passed tip is remembered, so one judgment sees one tip."""
+    key = f"{owner}/{name}@{base}"
+    known = (_BASE_TIPS or {}).get(key)
+    if known:
+        return known
+    passed = base == "main" and passed_main_tip(owner, name)
+    if not passed:
+        return base_tip(owner, name, base)
+    if _BASE_TIPS is not None:
+        _BASE_TIPS[key] = passed
+    return passed
+
+
 _BASE_TIPS: dict[str, str] | None = None
 
 
@@ -4068,6 +4871,61 @@ def remembered_base_tip(owner: str, name: str, base: str) -> str:
     """`base`'s tip as read inside `base_tips_remembered`, else `base_tip`."""
     known = (_BASE_TIPS or {}).get(f"{owner}/{name}@{base}")
     return known or base_tip(owner, name, base)
+
+
+def _compare(owner: str, name: str, spec: str) -> Any:
+    """The compare of `spec` (`<base>...<head>`); PolicyReadError when it does
+    not read."""
+    status, answer = _get(f"repos/{owner}/{name}/compare/{spec}")
+    if status != 200:
+        raise PolicyReadError(f"compare {spec} is unreadable")
+    return answer
+
+
+def _whole_commits(owner: str, name: str, spec: str, compare: Any) -> Any:
+    """The unpaged `compare` of `spec`, or, when its commit list stops short of
+    total_commits (it lists at most 250), the compare with every commit read in
+    pages of 100, ending at a short page; PolicyReadError when a page does not
+    read (merge-holds.mjs `wholeCommits`)."""
+    answer = json_object(compare)
+    listed, total = answer.get("commits"), answer.get("total_commits")
+    if not is_json_array(listed) or type(total) is not int or len(listed) >= total:
+        return compare
+    whole = json_object(_compare(owner, name, f"{spec}?per_page=100&page=1"))
+    commits = list(json_array(whole.get("commits")))
+    page = 2
+    while len(commits) < total and len(commits) == (page - 1) * 100:
+        more = json_object(_compare(owner, name, f"{spec}?per_page=100&page={page}"))
+        commits.extend(json_array(more.get("commits")))
+        page += 1
+    return whole | {"commits": commits}
+
+
+def _cap_diffs(
+    owner: str, name: str, specs: Sequence[str], compares: Sequence[Any]
+) -> list[str] | None:
+    """The diff texts of the two compares `specs` (`<base>...<head>`) whose
+    answers are `compares`, through the application/vnd.github.diff media
+    type, which holds every file's patch at any file count
+    (docs.github.com/en/rest/commits/commits#compare-two-commits), when
+    either listing caps (`needs_diff`), else None; PolicyReadError when one
+    does not read (merge-holds.mjs `capDiffs`)."""
+    if not any(needs_diff(c) for c in compares):
+        return None
+    texts: list[str] = []
+    for spec in specs:
+        endpoint = f"repos/{owner}/{name}/compare/{spec}"
+        try:
+            proc = gh_capture(
+                ["api", endpoint, "-H", "Accept: application/vnd.github.diff"],
+                binary=True,
+            )
+            if proc.returncode != 0:
+                raise PolicyReadError(f"the diff of {spec} is unreadable")
+            texts.append(proc.stdout.decode("utf-8"))
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise PolicyReadError(f"the diff of {spec}: {exc}") from exc
+    return texts
 
 
 def lifts_of(
@@ -4104,7 +4962,7 @@ def lifts_of(
         restored = (
             dismissed.get(key) if row.get("state") == "DISMISSED" and key else None
         )
-        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        if not isinstance(sha, str) or not SHA_RE.fullmatch(sha):
             continue
         if row.get("state") == "APPROVED" or restored is not None:
             login = str(json_object(row.get("user")).get("login") or "")
@@ -4144,11 +5002,11 @@ def carried_lifters(
 
     def compare(spec: str) -> Any:
         if spec not in compares:
-            status, answer = _get(f"repos/{owner}/{name}/compare/{spec}")
-            if status != 200:
-                raise PolicyReadError(f"compare {spec} is unreadable")
-            compares[spec] = answer
+            compares[spec] = _compare(owner, name, spec)
         return compares[spec]
+
+    def whole(spec: str) -> Any:
+        return _whole_commits(owner, name, spec, compare(spec))
 
     def tree(commit: str) -> Any:
         status, answer = _get(f"repos/{owner}/{name}/git/trees/{commit}?recursive=1")
@@ -4158,8 +5016,8 @@ def carried_lifters(
 
     dismissed: dict[str, str] = {}
     if any(
-        json_object(json_object(r).get("user")).get("type") == "User"
-        and json_object(json_object(r).get("user")).get("id") in humans
+        (user := json_object(json_object(r).get("user"))).get("type") == "User"
+        and user.get("id") in humans
         and json_object(r).get("state") == "DISMISSED"
         for r in reviews
     ):
@@ -4175,8 +5033,6 @@ def carried_lifters(
     lifts = lifts_of(reviews, humans, dismissed)
     lifters: set[str] = set()
     try:
-        # The head judged must still be the head, as merge-holds.mjs
-        # liftersOf re-reads it; its file count bounds the compare's.
         status, now_pr = _get(f"repos/{owner}/{name}/pulls/{pr.get('number')}")
         now_head = json_object(json_object(now_pr).get("head"))
         if (
@@ -4186,10 +5042,8 @@ def carried_lifters(
         ):
             return []
         changed = json_object(now_pr).get("changed_files")
-        # A carry runs only into the repository's default branch: another
-        # base may be non-linear, with criss-cross merge bases.
         carrying = any(s != sha for _, s, _ in lifts) and _default_branch(repo) == base
-        tip = base_tip(owner, name, base) if carrying else ""
+        tip = carry_base_tip(owner, name, base) if carrying else ""
         for login, lifted, dismissal in lifts:
             if lifted == sha:
                 if dismissal is None:
@@ -4197,38 +5051,63 @@ def carried_lifters(
                 continue
             if not carrying:
                 continue
-            then, now = compare(f"{tip}...{lifted}"), compare(f"{tip}...{sha}")
+            then, now = whole(f"{tip}...{lifted}"), whole(f"{tip}...{sha}")
+            diffs = _cap_diffs(
+                owner, name, [f"{tip}...{lifted}", f"{tip}...{sha}"], [then, now]
+            )
             files = json_object(now).get("files")
-            if not is_json_array(files) or type(changed) is not int or len(files) != changed:
+            listed = diff_files(diffs[1]) if diffs else files
+            if (
+                not is_json_array(files)
+                or not is_json_array(listed)
+                or type(changed) is not int
+                or len(listed) != changed
+            ):
                 continue
             in_base = base_parents(compare, tip, then, now)
-            merges = based = trees = None
+            merges = based = trees = merge_diffs = None
             start, end = (
                 json_object(json_object(c).get("merge_base_commit")).get("sha")
                 for c in (then, now)
             )
             if (
                 base_merges_only(then, now, lifted, in_base)
-                and not same_net_change(then, now)
+                and not same_net_change(then, now, diffs)
                 and all(
-                    isinstance(x, str) and re.fullmatch(r"[0-9a-f]{40}", x)
-                    for x in (start, end)
+                    isinstance(x, str) and SHA_RE.fullmatch(x) for x in (start, end)
                 )
             ):
-                merges, based = compare(f"{lifted}...{sha}"), compare(f"{start}...{end}")
+                ranges = [f"{lifted}...{sha}", f"{start}...{end}"]
+                merges, based = whole(ranges[0]), whole(ranges[1])
+                merge_diffs = _cap_diffs(owner, name, ranges, [merges, based])
                 trees = [tree(sha), tree(end)]
             if approval_carry(
-                then, now, lifted, in_base, merges, based, dismissal, trees, floor=floor
+                then,
+                now,
+                lifted,
+                in_base,
+                merges,
+                based,
+                dismissal,
+                trees,
+                floor=floor,
+                diffs=diffs,
+                merge_diffs=merge_diffs,
             ):
                 lifters.add(login)
                 continue
-            # Q10's path reads start...H' when the base-merge path did not; a
-            # read that fails carries nothing by it.
             if hold_paths is not None and merges is None:
                 try:
-                    merges = compare(f"{lifted}...{sha}")
+                    merges = whole(f"{lifted}...{sha}")
                 except PolicyReadError:
                     merges = None
+            if hold_paths is not None and merge_diffs is None and merges is not None:
+                try:
+                    merge_diffs = _cap_diffs(
+                        owner, name, [f"{lifted}...{sha}"], [merges]
+                    )
+                except PolicyReadError:
+                    merge_diffs = None
             if hold_paths is not None and approval_carry(
                 then,
                 now,
@@ -4240,6 +5119,8 @@ def carried_lifters(
                 trees,
                 hold_paths,
                 floor=floor,
+                diffs=diffs,
+                merge_diffs=merge_diffs,
             ):
                 lifters.add(login)
     except PolicyReadError:
@@ -4263,7 +5144,7 @@ def _carries(repo: str, pr: Mapping[str, Any], comment: Mapping[str, Any]) -> bo
         return False
     owner, name = _split_repo(repo)
     try:
-        tip = base_tip(owner, name, base)
+        tip = carry_base_tip(owner, name, base)
         decided = _noticed_head(owner, name, branch, tip, comment.get("created_at"))
     except PolicyReadError:
         return False
@@ -4271,19 +5152,20 @@ def _carries(repo: str, pr: Mapping[str, Any], comment: Mapping[str, Any]) -> bo
         return False
     if decided == sha:
         return True
+    compare = partial(_compare, owner, name)
 
-    def compare(spec: str) -> Any:
-        status, answer = _get(f"repos/{owner}/{name}/compare/{spec}")
-        if status != 200:
-            raise PolicyReadError(f"compare {spec} is unreadable")
-        return answer
+    def whole(spec: str) -> Any:
+        return _whole_commits(owner, name, spec, compare(spec))
 
     try:
-        then, now = compare(f"{tip}...{decided}"), compare(f"{tip}...{sha}")
+        then, now = whole(f"{tip}...{decided}"), whole(f"{tip}...{sha}")
+        diffs = _cap_diffs(
+            owner, name, [f"{tip}...{decided}", f"{tip}...{sha}"], [then, now]
+        )
         in_base = base_parents(compare, tip, then, now)
     except PolicyReadError:
         return False
-    return base_merge_carry(then, now, decided, in_base)
+    return base_merge_carry(then, now, decided, in_base, diffs, pr.get("changed_files"))
 
 
 def cost_decision(
@@ -4306,7 +5188,9 @@ def cost_decision(
     for another change does not cover a pull request that links the issue
     later (an author can forge commit dates, not these). Of those, the
     decision is the newest on the pull request, else the newest on the issue,
-    as the review lanes' hold step picks it; it covers the head it decided and
+    as the review lanes' hold step picks it. That decision must also carry a
+    row link and a verbatim owner quote (`decision_gaps`), else it clears
+    nothing, which makes a cleared hold auditable, not provable. It covers the head it decided and
     a later head only when every change since is a base merge (`_carries`,
     owner decisions Q17 c and Q18 d on #9436). A link inside an HTML comment,
     and a comment by a `self_logins` account, count for nothing. A read that
@@ -4364,29 +5248,32 @@ def cost_decision(
                 mine,
                 key=lambda d: parse_timestamp(d[2].get("created_at")) or _NEVER,
             )
+            if decision_gaps(comment.get("body")):
+                return None
             return link if _carries(repo, pr, comment) else None
     return None
+
+
+def _is_fork(pr: Mapping[str, Any], owner: str) -> bool:
+    """Whether the GraphQL pull request's head is outside `owner`'s
+    repository, or does not read as inside it."""
+    head_owner = json_object(pr.get("headRepositoryOwner")).get("login")
+    return (
+        pr.get("isCrossRepository") is not False
+        or str(head_owner).casefold() != owner.casefold()
+    )
 
 
 def _foreign_refusal(pr: dict[str, Any], owner: str) -> str | None:
     """`fork` for a head outside this repository, `dependency-manager` for a
     dependency manager's pull request, else None."""
-    head_owner = json_object(pr.get("headRepositoryOwner")).get("login")
-    if (
-        pr.get("isCrossRepository") is not False
-        or str(head_owner).casefold() != owner.casefold()
-    ):
+    if _is_fork(pr, owner):
         return "fork"
     if is_dependency_author(str(json_object(pr.get("author")).get("login") or "")):
         return "dependency-manager"
     return None
 
 
-# --- Eligibility in the pr-merge lane -----------------------------------------------------
-
-
-# The class every lane pull request reports, as Dependabot's does: report
-# data only, read from no label and deciding nothing.
 LANE_CLASS = "C2"
 
 
@@ -4456,15 +5343,14 @@ def path_lifters(
 
 
 AUTHOR_NOT_OWNER = "author-not-owner"
-# `trusted_actors` by (repo, ref), read once a run.
 _TRUSTED_IDS: dict[tuple[str, ...], tuple[tuple[int, ...], tuple[int, ...]]] = {}
 
 
 def trusted_actors(
     repo: str, ref: str, exclude: Collection[str] = ()
 ) -> tuple[tuple[int, ...], tuple[int, ...]]:
-    """Every account id on `TRUSTED_ACTORS_PATH` at `ref`, people and Apps
-    alike (whose pull requests the lane adopts), but those whose login
+    """Every account id on the trusted list `trusted_listing` reads for `ref`,
+    people and Apps alike (whose pull requests the lane adopts), but those whose login
     (`_login_key`) is in `exclude`, and the ids of kind `human` (the people;
     a GitHub User may be a model's account). A list that cannot be read or
     does not match its schema is empty, which adopts nothing."""
@@ -4480,15 +5366,176 @@ def trusted_actors(
     return _TRUSTED_IDS[key]
 
 
+_READS_STANDARDS: dict[tuple[str, str, str, str], str | None] = {}
+_STANDARDS_SHA: dict[str, str] = {}
+_STANDARDS_TEXT: dict[tuple[str, str], str | None] = {}
+
+
+def opts_in_to_standards(text: str | None) -> str | None:
+    """The `standards_repository` a team YAML names when it sets
+    `trusted_actors_source: standards`, else None: where the trusted list is
+    read. Raises `PolicyReadError` when the shared reader rejects it, the
+    source is not one of `STANDARDS_SOURCES`, or an opted-in YAML names no
+    owner/repo pair, so nothing is read from either source."""
+    source, repo = _standards_keys(text)
+    return _standards_repo(repo) if source == "standards" else None
+
+
+def names_standards(text: str | None) -> str | None:
+    """The `standards_repository` a team YAML names, whatever its
+    `trusted_actors_source`, else None: where the Dependabot policy is read.
+    Raises `PolicyReadError` as `opts_in_to_standards` does, and when the
+    repository it names is not an owner/repo pair."""
+    source, repo = _standards_keys(text)
+    return _standards_repo(repo) if repo or source == "standards" else None
+
+
+def _standards_keys(text: str | None) -> tuple[str | None, str]:
+    """A team YAML's `trusted_actors_source` and `standards_repository`
+    (None and "" when absent). Raises `PolicyReadError` when the shared
+    reader rejects it, either is not a scalar, or the source is not one of
+    `STANDARDS_SOURCES`."""
+    if text is None:
+        return None, ""
+    keys = (STANDARDS_SOURCE_KEY, STANDARDS_REPO_KEY)
+    values = _concern_values(text, [(k, False) for k in keys])
+    if values is None:
+        raise PolicyReadError(
+            f"{repo_config.YAML_CONFIG_PATH}: the shared YAML reader rejects it"
+        )
+    for key in keys:
+        if not values[key] and (
+            repo_config._yaml_writes(text, key)
+            or (key in text and _records_below(text, key))
+        ):
+            raise PolicyReadError(
+                f"{repo_config.YAML_CONFIG_PATH}: {key} is not a scalar value"
+            )
+    found = values[STANDARDS_SOURCE_KEY]
+    if found and found[0] not in STANDARDS_SOURCES:
+        raise PolicyReadError(
+            f"{repo_config.YAML_CONFIG_PATH}: {STANDARDS_SOURCE_KEY} "
+            f"{found[0]!r} is not one of {STANDARDS_SOURCES}"
+        )
+    return (found[0] if found else None), (values[STANDARDS_REPO_KEY] or [""])[0]
+
+
+def _standards_repo(repo: str) -> str:
+    """`repo` when it is an owner/repo pair; raises `PolicyReadError`."""
+    try:
+        _split_repo(repo)
+    except PolicyReadError as exc:
+        raise PolicyReadError(
+            f"{repo_config.YAML_CONFIG_PATH}: {STANDARDS_REPO_KEY}: {exc}"
+        ) from exc
+    return repo
+
+
+def team_yaml_at(owner: str, name: str, ref: str) -> str | None:
+    """The team YAML at `ref`, from a checkout holding `ref` or the contents
+    API; None on a 404, since a YAML hidden from the token hides the copy it
+    would leave in place too."""
+    text = checkout_file_at(repo_config.YAML_CONFIG_PATH, ref)
+    if text is not None:
+        return text
+    return _file_at(owner, name, repo_config.YAML_CONFIG_PATH, ref, probe=False)
+
+
+def reads_standards(
+    owner: str,
+    name: str,
+    ref: str,
+    choose: Callable[[str | None], str | None] = opts_in_to_standards,
+) -> str | None:
+    """The standards repository `choose` (`opts_in_to_standards` or
+    `names_standards`) finds in the repository's team YAML at `ref`, read
+    once a process per ref and chooser."""
+    key = (owner, name, ref, choose.__name__)
+    if key not in _READS_STANDARDS:
+        _READS_STANDARDS[key] = choose(team_yaml_at(owner, name, ref))
+    return _READS_STANDARDS[key]
+
+
+def standards_sha(repo: str) -> str:
+    """The standards repository `repo`'s main branch tip (`base_tip`, by its
+    full ref) at its first read in this process, so every file a process
+    reads from it comes from one commit."""
+    if repo not in _STANDARDS_SHA:
+        try:
+            _STANDARDS_SHA[repo] = base_tip(*_split_repo(repo), "main")
+        except PolicyReadError as exc:
+            raise PolicyReadError(f"{repo}: {exc}") from exc
+    return _STANDARDS_SHA[repo]
+
+
+def standards_file(repo: str, path: str) -> str | None:
+    """`path` in the standards repository `repo` at `standards_sha`, or None
+    when absent; each path read once a process, from the job's standards
+    checkout (`STANDARDS_CHECKOUT_ENV`) when its HEAD is that commit, else
+    through the contents API."""
+    key = (repo, path)
+    if key not in _STANDARDS_TEXT:
+        owner, name = _split_repo(repo)
+        sha = standards_sha(repo)
+        text = checkout_file_at(path, sha, STANDARDS_CHECKOUT_ENV)
+        _STANDARDS_TEXT[key] = (
+            text if text is not None else _file_at(owner, name, path, sha)
+        )
+    return _STANDARDS_TEXT[key]
+
+
+def standards_list_changed_at(repo: str) -> str | None:
+    """The committer time of the newest commit touching the trusted list in
+    the standards repository `repo` at `standards_sha`, or None when none
+    does (resolve-pr.mjs `listChangedAt`). Raises `PolicyReadError` on a
+    failed or malformed read."""
+    owner, name = _split_repo(repo)
+    sha = standards_sha(repo)
+    status, payload = _get(
+        f"repos/{owner}/{name}/commits?path={STANDARDS_TRUSTED_ACTORS}&sha={sha}&per_page=1"
+    )
+    if status != 200 or not isinstance(payload, list):
+        raise PolicyReadError(
+            f"the {repo} commits touching the trusted list could not be read"
+        )
+    if not payload:
+        return None
+    at = json_object(
+        json_object(json_object(payload[0]).get("commit")).get("committer")
+    ).get("date")
+    if not isinstance(at, str) or not at:
+        raise PolicyReadError(
+            f"the newest {repo} commit touching the trusted list has no time"
+        )
+    return at
+
+
+def synced_file(
+    owner: str,
+    name: str,
+    copy: str,
+    component: str,
+    ref: str,
+    choose: Callable[[str | None], str | None] = opts_in_to_standards,
+) -> str | None:
+    """A standards-synced file: `component` in the standards repository
+    `choose` finds at `ref` (`reads_standards`), else its copy at `ref`."""
+    standards = reads_standards(owner, name, ref, choose)
+    if standards:
+        return standards_file(standards, component)
+    return _file_at(owner, name, copy, ref)
+
+
 def trusted_listing(repo: str, ref: str) -> tuple[tuple[int, Any, Any], ...]:
-    """Each actor on `TRUSTED_ACTORS_PATH` at `ref` as (id, login, kind).
-    Raises `PolicyReadError` when the list is absent, unreadable or does not
-    match its schema (version 1, every id a positive whole number)."""
+    """Each actor on the trusted list (`synced_file`) at `ref` as (id, login,
+    kind). Raises `PolicyReadError` when the list is absent, unreadable or
+    does not match its schema (version 1, every id a positive whole number)."""
     owner, name = _split_repo(repo)
     try:
-        listing = json_object(
-            json.loads(_file_at(owner, name, TRUSTED_ACTORS_PATH, ref) or "{}")
+        text = synced_file(
+            owner, name, TRUSTED_ACTORS_PATH, STANDARDS_TRUSTED_ACTORS, ref
         )
+        listing = json_object(json.loads(text or "{}"))
     except ValueError as exc:
         raise PolicyReadError(f"{TRUSTED_ACTORS_PATH} at {ref}: {exc}") from exc
     actors = [json_object(a) for a in json_array(listing.get("actors"))]
@@ -4499,11 +5546,6 @@ def trusted_listing(repo: str, ref: str) -> tuple[tuple[int, Any, Any], ...]:
     return tuple((a["id"], a.get("login"), a.get("kind")) for a in actors)
 
 
-# The timeline events that are their actor's own act on a pull request: a
-# comment, a review, an inline review thread, a label or a title edit, a review
-# request, a ready for review, a reopen or a force push. A `mentioned` event's
-# actor is the account another's text mentioned, and `subscribed` only signs up
-# for notifications, so neither is read.
 ACTIVITY_EVENTS = frozenset(
     {
         "commented",
@@ -4520,22 +5562,15 @@ ACTIVITY_EVENTS = frozenset(
 )
 
 
-def _untrusted_hold(event: Mapping[str, Any], act: Mapping[str, Any], who: Any) -> bool:
+def _untrusted_hold(event: Mapping[str, Any], act: Mapping[str, Any]) -> bool:
     """An act by an account off the trusted-actor list that still holds the
-    pull request: a changes-requested review, or a `User`'s comment or review
-    whose text carries a `BODY_MERGE_HOLD_RE` phrase ("do not merge", a "Hold:"
-    line). Only an OWNER, MEMBER or COLLABORATOR (`author_association`) holds,
-    as for `human_veto_logins`: on a public repository anyone else's act would
-    keep any pull request from going idle. A bot's text is not read, since
-    review lanes and the lanes App quote the phrase."""
-    if str(act.get("author_association") or "").upper() not in BLOCKER_ASSOCIATIONS:
-        return False
-    if event.get("event") == "reviewed" and (
-        str(act.get("state") or "").lower() == "changes_requested"
-    ):
-        return True
-    return json_object(who).get("type") == "User" and bool(
-        BODY_MERGE_HOLD_RE.search(str(act.get("body") or ""))
+    pull request: a changes-requested review. Only an OWNER, MEMBER or
+    COLLABORATOR (`author_association`) holds: on a public repository anyone
+    else's review would keep any pull request from going idle."""
+    return (
+        str(act.get("author_association") or "").upper() in BLOCKER_ASSOCIATIONS
+        and event.get("event") == "reviewed"
+        and str(act.get("state") or "").lower() == "changes_requested"
     )
 
 
@@ -4550,12 +5585,10 @@ def trusted_activity(
     (`actor`, else `user`; an inline thread's each comment by its own `user`)
     is in `actor_ids`, at its newest `created_at`, `updated_at` or
     `submitted_at`. Commits and pushes are read apart (`_head_committed`,
-    `_head_last_seen`); a body edit, which names no editor here, is not read,
-    and a body hold refuses on its own.
+    `_head_last_seen`); a body edit, which names no editor here, is not read.
     Any other account's activity moves nothing, so it cannot keep the pull
     request from going idle, but for a repository member's or collaborator's
     hold (`_untrusted_hold`, owner decision Q30): its changes-requested review
-    or a person's comment or review carrying a `BODY_MERGE_HOLD_RE` phrase
     counts like a trusted account's. The lane's
     own pin and reasons comments do not count when `actor_ids` leaves the
     lane's identity out, as `trusted_actors(exclude=...)` does. An event whose
@@ -4575,7 +5608,7 @@ def trusted_activity(
             uid = json_object(who).get("id")
             if type(uid) is not int:
                 raise PolicyReadError(f"{event.get('event')} event actor unreadable")
-            if uid not in actor_ids and not _untrusted_hold(event, act, who):
+            if uid not in actor_ids and not _untrusted_hold(event, act):
                 continue
             times = [
                 act.get(k)
@@ -4599,6 +5632,7 @@ def adoption_refusal(
     now: datetime,
     queued_at_head: Callable[[], bool] = lambda: False,
     toggled_at_head: Callable[[], bool] = lambda: False,
+    hold_labels: Sequence[str] | None = MERGE_HOLD_LABELS,
 ) -> str | None:
     """Why the pr-merge lane does not adopt this REST pull request, or None
     when it does (owner decisions Q22 and 2026-10-22): not a draft; opened by
@@ -4608,8 +5642,8 @@ def adoption_refusal(
     raw `updated_at`, which any commenter moves: #9136), and its head
     commit's committer date, `head_committed()`,
     read last, both at least `idle_hours` old, an unreadable one not idle;
-    and no hold: a `MERGE_HOLD_LABELS` label, the resolved `human_gated` role
-    label, or a body hold (`BODY_MERGE_HOLD_RE`). Fresh activity is excused
+    and no hold: one of `hold_labels` (`merge_hold_labels`; None when the
+    tracker binding did not read) or the resolved `human_gated` role label. Fresh activity is excused
     while `queued_at_head()` (`lane_queued_at_head`) or `toggled_at_head()`
     (`lane_toggled_at_head`), read only then and in that order: the lane's
     own enqueue, with nobody else speaking after its pin, and its whole-review
@@ -4625,17 +5659,17 @@ def adoption_refusal(
         return "idle-hours-invalid"
     if not human_gated:
         return "human-gated-label-unresolved"
+    if hold_labels is None:
+        return "merge-hold-labels-unresolved"
     labels = {
         str(json_object(label).get("name") or "").casefold()
         for label in json_array(pr.get("labels"))
     }
     held = next(
-        (h for h in (*MERGE_HOLD_LABELS, human_gated) if h.casefold() in labels), None
+        (h for h in (*hold_labels, human_gated) if h.casefold() in labels), None
     )
     if held:
         return f"hold-label:{held}"
-    if BODY_MERGE_HOLD_RE.search(str(pr.get("body") or "")):
-        return "hold-body"
 
     def idle(read: Callable[[], Any]) -> bool:
         try:
@@ -4726,9 +5760,7 @@ def lane_toggled_at_head(
         return False
 
 
-# The adoption a person's ejected enqueue grants (`requeued_by_person`).
 REQUEUE_ADOPTION = "requeue-after-ejection"
-# The idle refusals a person's ejected enqueue may stand in for.
 FRESH_REFUSALS = ("updated-fresh", "head-fresh")
 
 
@@ -4772,7 +5804,7 @@ def requeued_by_person(
     if requeued is not False and not (requeued is True and queued_at_head()):
         return False
     try:
-        _time(item.get("removedAt"))  # a removal with no readable time refuses
+        _time(item.get("removedAt"))
         enqueued = _time(enqueue.get("createdAt"))
         return _time(head_last_seen()) <= enqueued and quiet_since(enqueued)
     except PolicyReadError:
@@ -4823,6 +5855,19 @@ def _discussion(owner: str, name: str, number: int) -> list[dict[str, Any]]:
     ]
 
 
+def _people_discussion(
+    owner: str, name: str, number: int, identity: str
+) -> Iterator[dict[str, Any]]:
+    """Each `_discussion` item a person wrote: not the agent identity, an
+    automation account or a bot."""
+    skip = {_login_key(identity), *AUTOMATION_LOGINS}
+    for item in _discussion(owner, name, number):
+        author = _rest_actor(item.get("user"))
+        login = str((author or {}).get("login") or "")
+        if actor_kind({"author": author}) == "human" and _login_key(login) not in skip:
+            yield item
+
+
 def _quiet_since(
     owner: str, name: str, number: int, identity: str, since: datetime
 ) -> bool:
@@ -4831,12 +5876,7 @@ def _quiet_since(
     submitted. The agent identity, automation accounts and bots do not count;
     a person's item with no readable time does. An unreadable discussion
     raises."""
-    skip = {_login_key(identity), *AUTOMATION_LOGINS}
-    for item in _discussion(owner, name, number):
-        author = _rest_actor(item.get("user"))
-        login = str((author or {}).get("login") or "")
-        if actor_kind({"author": author}) != "human" or _login_key(login) in skip:
-            continue
+    for item in _people_discussion(owner, name, number, identity):
         stamps = [item.get(k) for k in ("created_at", "updated_at", "submitted_at")]
         stamps = [s for s in stamps if s]
         if not stamps or any(_time(s) >= since for s in stamps):
@@ -4860,6 +5900,7 @@ def lane_eligibility(
     now: datetime | None = None,
     queued_at_head: Callable[[], bool] = lambda: False,
     adoption_human_ids: Collection[int] = (),
+    hold_labels: Sequence[str] | None = MERGE_HOLD_LABELS,
     ejected_enqueue: Callable[[], Any] = lambda: None,
     toggled_at_head: Callable[[], bool] = lambda: False,
     issue_holds: Collection[str] = (),
@@ -4868,7 +5909,7 @@ def lane_eligibility(
     """Whether the pr-merge lane may consider a pull request: not a fork or a
     dependency manager's, opened by the agent identity or adopted
     (`adoption_refusal`, with `adoption_idle_hours`, `adoption_owner_ids`,
-    the resolved `human_gated` label, `queued_at_head` and
+    the resolved `human_gated` label, `hold_labels`, `queued_at_head` and
     `toggled_at_head`; None or empty
     adopts nothing; a refusal only for not being idle is excused by
     `requeued_by_person` over `ejected_enqueue()` and `adoption_human_ids`),
@@ -4882,8 +5923,8 @@ def lane_eligibility(
     and carry none of `issue_holds` nor a held `issue_status`
     (`issue_hold_refusal`; empty `issue_holds` refuses).
     `pr` is the REST record, whose `changed_files` the file listing must
-    reach. Holds on the pull request (a hold label, a `Hold:` line) are the
-    gate's, and adoption's too."""
+    reach. A hold on the pull request (the hold label) is the gate's, and
+    adoption's too."""
     owner, name = _split_repo(repo)
     issue_number = None
     adoption = None
@@ -4896,15 +5937,11 @@ def lane_eligibility(
         foreign = _foreign_refusal(node, owner)
         if foreign:
             return Eligibility(False, foreign)
-        # Anyone could name an issue in `Closes #N`; only a pull request the
-        # lane opened, or one it adopted, counts.
         if not _lane_authored(node, agent_identity):
             committed = lambda: _head_committed(owner, name, pr)  # noqa: E731
             not_adopted = adoption_refusal(
                 pr,
                 committed,
-                # A pushed commit's dates are its pusher's: the push counts
-                # when GitHub saw it arrive.
                 activity=lambda: max(
                     trusted_activity(
                         pr, _timeline(owner, name, number, {}), adoption_owner_ids
@@ -4918,6 +5955,7 @@ def lane_eligibility(
                 now=now or datetime.now(UTC),
                 queued_at_head=queued_at_head,
                 toggled_at_head=toggled_at_head,
+                hold_labels=hold_labels,
             )
             if not_adopted == AUTHOR_NOT_OWNER:
                 return Eligibility(False, "not-lane-authored")
@@ -4938,26 +5976,15 @@ def lane_eligibility(
         issue, refusal = _linked_issue(node, repo)
         if refusal is None:
             issue_number = issue["number"]
-            permission = permission or permission_reader(repo)
-            refusal = trust_refusal(
-                owner,
-                name,
-                issue,
-                lambda actor: is_human(
-                    actor,
-                    repo=repo,
-                    agent_identity=agent_identity,
-                    self_logins=self_logins,
-                    permission=permission,
-                ),
-                {},
-            ) or issue_hold_refusal(issue, issue_holds, issue_status)
-        # An adopted pull request closing no issue here is its own intent,
-        # the verifier judging its title and body (owner decision 2026-10-22),
-        # when a person or a script wrote them (`spec_from_body_ids`: the
-        # trusted list's kind human ids and adoption.spec-from-body-apps); a
-        # model-written body would be the spec the same run grades itself
-        # against, whatever the account's GitHub type.
+            human = partial(
+                is_human,
+                repo=repo,
+                agent_identity=agent_identity,
+                self_logins=self_logins,
+                permission=permission or permission_reader(repo),
+            )
+            refusal = trust_refusal(owner, name, issue, human, {})
+            refusal = refusal or issue_hold_refusal(issue, issue_holds, issue_status)
         body_is_intent = json_object(pr.get("user")).get("id") in spec_from_body_ids
         if refusal is None or adoption and body_is_intent and no_issue_here(refusal):
             refusal = _base_refusal(owner, name, node, shared=True)
@@ -4977,12 +6004,20 @@ def lane_eligibility(
     )
 
 
-# A commit's file list stops at this many entries, so a full one may hide more.
+# A commit's file list stops at this many entries, so a full one may hide more: https://docs.github.com/en/rest/commits/commits#get-a-commit
 COMMIT_FILES_LIMIT = 300
-CI_STATUS_CHECK = "ci-status"
-# GitHub Actions, the app the ruleset requires `ci-status` from; another app's
-# run of that name, with any start time it chooses, never decides the gate.
+GATE_CHECK = "CI Status"
+GATE_ALIAS = "ci-status"
+GATE_NAMES = frozenset({GATE_CHECK, GATE_ALIAS})
 ACTIONS_APP_ID = 15368
+
+
+def gate_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The gate's own jobs or check runs in a listing: CI Status's, else
+    `ci-status`'s. Never the alias's beside CI Status's: its steps and output
+    are not the gate's, and a re-run of it alone replays its old `needs`."""
+    gate = [e for e in entries if e.get("name") == GATE_CHECK]
+    return gate or [e for e in entries if e.get("name") == GATE_ALIAS]
 
 
 def is_dependabot_pull_request(pr: Mapping[str, Any]) -> bool:
@@ -5042,6 +6077,7 @@ def _dependabot_content(
     commits: list[dict[str, Any]],
     files: Callable[[str], list[str] | None],
     main_sha: str,
+    lane_identity: str | None = None,
 ) -> tuple[str | None, str | None, list[str] | None]:
     """(content reason, refusal, changed paths). The content reason,
     `dependabot-content:<x>`, names a diff that is not only covered manifests,
@@ -5049,22 +6085,32 @@ def _dependabot_content(
     `.github/dependabot.yml` names at both the base and the default branch
     head, `_dependabot_config`); it sends the pull request to tier
     `review`. A commit that is not Dependabot's (a lanes App fix) must pass
-    the fix rule (`_fix_commit_refusal`), and its paths then count as checked;
+    the fix rule or, as the lanes App (`lane_identity`), be the CDN pins sync
+    (`_fix_commit_refusal`), and its paths then count as checked;
     else `dependabot-fix-content:<why>` is the refusal, as is a commit whose file list cannot be read whole. The changed
     paths (either side of a rename) are None when the files listing was not
     read whole. Raises `PolicyReadError` on a read failure."""
     base_sha = str(json_object(pr.get("base")).get("sha") or "")
+    head_ref = json_object(pr.get("head")).get("ref")
     config = _dependabot_config(owner, name, base_sha, main_sha)
     extra: set[str] = set()
+    read: list[frozenset[str] | None] = []
+
+    def cdn() -> frozenset[str] | None:
+        if not read:
+            read.append(_cdn_paths(owner, name, base_sha))
+        return read[0]
+
     for item in commits:
         if dependabot.is_dependabot_commit(item):
             continue
         sha = str(item.get("sha") or "")
         touched = files(sha)
         if touched is None:
-            # Unreadable (or past the listing cap) is not "touches nothing".
             return None, f"unreadable: commit files {sha[:12]}", None
-        refusal = _fix_commit_refusal(owner, name, sha, config)
+        refusal = _fix_commit_refusal(
+            owner, name, sha, config, lane_identity, cdn, head_ref
+        )
         if refusal:
             return None, f"dependabot-fix-content:{refusal}", None
         extra.update(touched)
@@ -5118,10 +6164,15 @@ def _fix_commit_refusal(
     name: str,
     sha: str,
     config: list[tuple[str, str]] | None,
+    lane_identity: str | None = None,
+    cdn: Callable[[], frozenset[str] | None] | None = None,
+    head_ref: str | None = None,
 ) -> str | None:
     """Why a lanes App commit is not a fix the lane may merge with
-    (`babysit_dependabot.fix_refusal` against its one parent), or None. The commit's files, modes and both sides' text are read here; a
-    read that fails is a refusal."""
+    (`babysit_dependabot.fix_refusal` against its one parent) nor the CDN
+    pins sync (`babysit_dependabot.cdn_sync_refusal` against the base
+    registry `cdn()` reads, on the pull request's `head_ref`), or None. The commit's files, modes and both
+    sides' text are read here; a read that fails is a refusal."""
     status, payload = _get(f"repos/{owner}/{name}/commits/{sha}")
     detail = json_object(payload)
     listing = detail.get("files")
@@ -5136,63 +6187,100 @@ def _fix_commit_refusal(
     parent = str(json_object(parents[0]).get("sha") or "") if parents else ""
     if len(parents) != 1 or not SHA_RE.fullmatch(parent):
         return f"commit-parents:{sha[:12]}"
-    trees: dict[str, list[Any]] = {}
+    trees: dict[tuple[str, str], list[Any]] = {}
 
-    def entry(path: str) -> Any:
+    def entry_at(ref: str, path: str) -> Any:
         folder = posixpath.dirname(path)
-        if folder not in trees:
+        if (ref, folder) not in trees:
             data = _graphql(
-                FIX_TREE, f"{sha[:12]} tree", o=owner, r=name, e=f"{sha}:{folder}"
+                FIX_TREE, f"{ref[:12]} tree", o=owner, r=name, e=f"{ref}:{folder}"
             )
             tree = json_object(json_object(data.get("repository")).get("object"))
-            trees[folder] = json_array(tree.get("entries"))
+            trees[ref, folder] = json_array(tree.get("entries"))
         base = posixpath.basename(path)
         return next(
-            (e for e in trees[folder] if json_object(e).get("name") == base), None
+            (e for e in trees[ref, folder] if json_object(e).get("name") == base),
+            None,
         )
 
     def text(side: str, path: str) -> str | None:
         return _raw_at(owner, name, path, parent if side == "before" else sha)
 
     try:
-        return dependabot.fix_refusal(listing, config, entry, text)
+        fix = dependabot.fix_refusal(
+            listing, config, lambda path: entry_at(sha, path), text
+        )
     except PolicyReadError as exc:
-        return f"fix-unreadable:{str(exc)[:120]}"
+        fix = f"fix-unreadable:{str(exc)[:120]}"
+    if fix is None or cdn is None:
+        return fix
+    try:
+        sync = dependabot.cdn_sync_refusal(
+            detail,
+            lane_identity,
+            cdn,
+            lambda side, path: entry_at(parent if side == "before" else sha, path),
+            head_ref,
+        )
+    except PolicyReadError as exc:
+        sync = f"cdn-sync-unreadable:{str(exc)[:120]}"
+    return f"{fix};{sync}" if sync else None
+
+
+def _cdn_paths(owner: str, name: str, base_sha: str) -> frozenset[str] | None:
+    """The base pins.json's paths (`babysit_dependabot.cdn_sync_paths`), or
+    None when it is absent, invalid or does not read."""
+    try:
+        text = _file_at(owner, name, dependabot.CDN_RECORD, base_sha)
+    except PolicyReadError:
+        return None
+    return dependabot.cdn_sync_paths(text)
 
 
 def _dependabot_policy(owner: str, name: str, sha: str) -> Any:
-    """The standards Dependabot policy at `sha` as parsed JSON, or None when it
-    is absent or not JSON (`review_only` then reports it unreadable). Raises
+    """The Dependabot policy in the standards repository the team YAML at
+    `sha` names (`names_standards`), as parsed JSON, or None when the YAML
+    names none, or the policy is absent or not JSON (`review_only` then
+    reports it unreadable); the repository's own copy is never read. Raises
     `PolicyReadError` on a read failure."""
-    text = _file_at(owner, name, dependabot.POLICY_PATH, sha)
+    standards = reads_standards(owner, name, sha, names_standards)
+    text = standards_file(standards, dependabot.STANDARDS_POLICY) if standards else None
     try:
         return json.loads(text) if text is not None else None
     except ValueError:
         return None
 
 
+def _dependabot_policies(
+    owner: str, name: str, pr: Mapping[str, Any], main_sha: str
+) -> tuple[Any, ...]:
+    """The policy at the base and the one at the default branch head
+    (`main_sha`), base first, each commit read once. Raises
+    `PolicyReadError` on a read failure."""
+    base_sha = str(json_object(pr.get("base")).get("sha") or "")
+    return tuple(
+        _dependabot_policy(owner, name, sha)
+        for sha in dict.fromkeys((base_sha, main_sha))
+    )
+
+
 def _review_only(
-    owner: str,
-    name: str,
+    repo: str,
     pr: Mapping[str, Any],
     updates: Sequence[dependabot.Update],
     paths: list[str] | None,
-    main_sha: str,
+    policies: Sequence[Any],
 ) -> tuple[str, ...]:
-    """`review_only`'s reasons under the policy at the base and under the one
-    at the default branch head (`main_sha`), base first, each once: an entry
-    either side lists sends the pull request to review, and either side
-    unreadable reports it. Raises `PolicyReadError` on a read failure."""
-    repo = f"{owner}/{name}"
+    """`review_only`'s reasons under each of `policies`
+    (`_dependabot_policies`), in order, each once: an entry either side lists
+    sends the pull request to review, and either side unreadable reports
+    it."""
     head_ref = str(json_object(pr.get("head")).get("ref") or "")
-    base_sha = str(json_object(pr.get("base")).get("sha") or "")
     return tuple(
         dict.fromkeys(
             reason
-            for sha in dict.fromkeys((base_sha, main_sha))
-            for reason in dependabot.review_only(
-                _dependabot_policy(owner, name, sha), repo, head_ref, updates, paths
-            )
+            for policy in policies
+            for reason in dependabot.review_only(policy, repo, head_ref, updates, paths)
         )
     )
 
@@ -5229,9 +6317,11 @@ def _commit_files(owner: str, name: str) -> Callable[[str], list[str] | None]:
             return None
         status, payload = _get(f"repos/{owner}/{name}/commits/{sha}")
         listing = json_object(payload).get("files")
-        if status != 200 or not is_json_array(listing):
-            return None
-        if len(listing) >= COMMIT_FILES_LIMIT:
+        if (
+            status != 200
+            or not is_json_array(listing)
+            or len(listing) >= COMMIT_FILES_LIMIT
+        ):
             return None
         return [str(json_object(f).get("filename") or "") for f in listing]
 
@@ -5239,17 +6329,27 @@ def _commit_files(owner: str, name: str) -> Callable[[str], list[str] | None]:
 
 
 def _ci_status(owner: str, name: str, head: str) -> str:
-    """`success`, `pending`, or the conclusion of a finished `ci-status` run on
+    """`success`, `pending`, or the conclusion of a finished gate run on
     `head` that did not succeed; `unreadable` when the runs cannot be read.
+    The gate's runs are CI Status's, else `ci-status`'s on a head tested
+    before the rename.
     `filter=latest` keeps the latest run of each check suite, so a re-triggered
     workflow leaves an older run beside a newer one: the runs that started last
     decide, and any failure among them decides, as it does among all runs when
     one has no readable start time. Only GitHub Actions' runs are read."""
-    status, payload = _get(
-        f"repos/{owner}/{name}/commits/{head}/check-runs"
-        f"?check_name={CI_STATUS_CHECK}&app_id={ACTIONS_APP_ID}&filter=latest&per_page=100"
-    )
-    runs = [json_object(r) for r in json_array(json_object(payload).get("check_runs"))]
+
+    def read(check: str) -> tuple[int, list[dict[str, Any]]]:
+        status, payload = _get(
+            f"repos/{owner}/{name}/commits/{head}/check-runs"
+            f"?check_name={quote(check)}&app_id={ACTIONS_APP_ID}&filter=latest&per_page=100"
+        )
+        return status, [
+            json_object(r) for r in json_array(json_object(payload).get("check_runs"))
+        ]
+
+    status, runs = read(GATE_CHECK)
+    if status == 200 and not runs:
+        status, runs = read(GATE_ALIAS)
     if status != 200 or not SHA_RE.fullmatch(head):
         return "unreadable"
     try:
@@ -5281,13 +6381,14 @@ def dependabot_eligibility(
     or tier `review` with the lanes App's `verdict=merge` round marker at the
     current head (`merge_verdict`) and, under `hold_majors`
     (`merge.dependabot.majors: hold`), no major or unreadable update, where a diff beyond the manifests, lock
-    files and `uses:` repins Dependabot manages also makes the tier `review`;
+    files and `uses:` repins Dependabot manages, or a lanes App commit, also
+    makes the tier `review`;
     every commit Dependabot's (plus, after a review, the lanes App's
     `[dependabot skip]` fixes) and every push Dependabot's (or that commit's
     pusher's), never demoted, always refused; a green `ci-status` on
     the head; and no human blocking comment. A running `ci-status` waits. The
     rung and its cap still bind it. No closing issue and no denied-path rule: `ci-status` is the gate. The
-    hold labels and a body hold are the gate's, as for every pull
+    hold labels are the gate's, as for every pull
     request. `.github/dependabot.yml` and the Dependabot policy bind at the
     base and at the default branch head `main_sha` (`_dependabot_main_sha`
     of `branch` when None), each by the rule that only tightens."""
@@ -5299,11 +6400,7 @@ def dependabot_eligibility(
         node = json_object(json_object(data.get("repository")).get("pullRequest"))
         if not node:
             return Eligibility(False, "pull-request-unreadable")
-        head_owner = json_object(node.get("headRepositoryOwner")).get("login")
-        if (
-            node.get("isCrossRepository") is not False
-            or str(head_owner).casefold() != owner.casefold()
-        ):
+        if _is_fork(node, owner):
             return Eligibility(False, "fork")
         author = json_object(node.get("author"))
         if author.get("__typename") != "Bot" or not dependabot.is_dependabot(
@@ -5336,24 +6433,27 @@ def dependabot_eligibility(
             ci,
             commits,
         )
-        # A diff that is not only what Dependabot manages goes to review, not
-        # to a person: the AI review judges it like any risky bump.
         files = _commit_files(owner, name)
-        # Commits no review could admit refuse before any content is read.
         refusal = dependabot.commits_refusal(commits, agent_identity)
         if refusal:
             return Eligibility(False, refusal, "C2", dependabot=tier)
         content, refusal, paths = _dependabot_content(
-            owner, name, number, pr, commits, files, main_sha
+            owner, name, number, pr, commits, files, main_sha, agent_identity
         )
         if refusal:
             return Eligibility(False, refusal, "C2", dependabot=tier)
-        # A dependency the standards policy lists as review-only goes to review
-        # whatever its version change; an unreadable policy sends every one.
-        listed = _review_only(owner, name, pr, tier.updates, paths, main_sha)
-        added = tuple(r for r in (content, *listed) if r)
-        # A release whose registry provenance changed goes to review; only a
-        # pull request still tier `auto` spends the registry reads.
+        policies = _dependabot_policies(owner, name, pr, main_sha)
+        tier = dependabot.classify(
+            str(pr.get("title") or ""),
+            str(pr.get("body") or ""),
+            str(json_object(pr.get("head")).get("ref") or ""),
+            ci,
+            commits,
+            own=tuple(dependabot.own_globs(p) for p in policies),
+        )
+        listed = _review_only(repo, pr, tier.updates, paths, policies)
+        lane_fix = dependabot.commits_refusal(commits)
+        added = tuple(r for r in (lane_fix, content, *listed) if r)
         if not added and tier.tier == dependabot.AUTO:
             added = dependabot.provenance_reasons(
                 tier.updates, tier.ecosystem, _registry_json
@@ -5362,13 +6462,7 @@ def dependabot_eligibility(
             tier = replace(
                 tier, tier=dependabot.REVIEW, reasons=(*tier.reasons, *added)
             )
-        # A tier `review` pull request merges only on the review activity's
-        # `verdict=merge` at this head, and may then carry its fix commits.
         lane_commits = None
-        # Fail closed: an update whose version cannot be read (a SHA pin), or
-        # no readable update at all, is held like a major, marked
-        # `(unreadable)`; so is every update when the title and the commit
-        # metadata disagree, marked `(disagree)`.
         disagree = "sources-disagree" in tier.reasons
         majors = [
             u.name
@@ -5398,7 +6492,6 @@ def dependabot_eligibility(
                 )
             tier = replace(tier, approved=run)
             lane_commits = agent_identity
-        # Provenance is never demoted: a push or commit not Dependabot's refuses.
         refusal = dependabot.commits_refusal(
             commits, lane_commits
         ) or _dependabot_pushes(owner, name, number, pr, commits, lane_commits)
@@ -5451,8 +6544,6 @@ def recheck_lane_issue(
     except PolicyReadError as exc:
         return f"unreadable: {exc}"
 
-
-# --- In flight -------------------------------------------------------------------------------
 
 MERGE_QUEUE = (
     "query PolicyMergeQueue($o:String!,$r:String!,$b:String!){repository(owner:$o,name:$r){"
@@ -5533,9 +6624,6 @@ class AutoMerge:
     head_ref_oid: str | None
     merged_at: str | None
     url: str | None = None
-    # The agent identity landed it: the gate's enqueue pinned its head, its
-    # native auto-merge (`babysit_postmerge.native_auto_merge`) did not. Any
-    # other actor has no pin and verifies on the dispatch and canary runs alone.
     by_identity: bool = False
     queued: bool = True
 
@@ -5636,13 +6724,12 @@ def in_flight(
         return InFlight(False, "merged-since-unset")
     if merged_since.utcoffset() is None:
         return InFlight(False, "merged-since-not-timezone-aware")
-    permission = permission or permission_reader(repo)
-    human = lambda actor: is_human(  # noqa: E731
-        actor,
+    human = partial(
+        is_human,
         repo=repo,
         agent_identity=agent_identity,
         self_logins=self_logins,
-        permission=permission,
+        permission=permission or permission_reader(repo),
     )
     queued: frozenset[int] | None = None
     count = unverified = 0
@@ -5685,11 +6772,9 @@ def in_flight(
     return InFlight(True, None, queued, unverified, count)
 
 
-# --- Holds on a queued entry -------------------------------------------------------------------
-
 ENTRY_HOLD_QUERY = (
     "query PolicyEntryHold($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){"
-    "pullRequest(number:$n){number body labels(first:100){totalCount nodes{name}} "
+    "pullRequest(number:$n){number labels(first:100){totalCount nodes{name}} "
     "timelineItems(itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT],last:1){nodes{"
     "... on AddedToMergeQueueEvent{createdAt}}}}}}"
 )
@@ -5701,20 +6786,9 @@ def _member_discussion(
     """Each human's comment, review or inline comment on the pull request. Only
     an owner, member or collaborator counts: on a public repository anyone can
     comment, and a stranger's text must not dequeue the identity's entry."""
-    for item in _discussion(owner, name, number):
-        author = _rest_actor(item.get("user"))
-        login = str((author or {}).get("login") or "")
-        if actor_kind({"author": author}) != "human" or _login_key(login) in {
-            _login_key(identity),
-            *AUTOMATION_LOGINS,
-        }:
-            continue
-        if (
-            str(item.get("author_association") or "").upper()
-            not in BLOCKER_ASSOCIATIONS
-        ):
-            continue
-        yield item
+    for item in _people_discussion(owner, name, number, identity):
+        if str(item.get("author_association") or "").upper() in BLOCKER_ASSOCIATIONS:
+            yield item
 
 
 def _discussion_login(item: dict[str, Any]) -> str:
@@ -5724,32 +6798,13 @@ def _discussion_login(item: dict[str, Any]) -> str:
 def _human_blockers(owner: str, name: str, number: int, identity: str) -> list[str]:
     """Logins of members whose item on the pull request reads as blocking, by
     the autopilot tier's predicates."""
-    from babysit_merge import HUMAN_MERGE_VETO_RE  # noqa: PLC0415 - import cycle
-
     return sorted(
         {
             _discussion_login(item)
             for item in _member_discussion(owner, name, number, identity)
             if has_blocking_text(body := str(item.get("body") or ""))
             or has_blocking_severity(body)
-            or HUMAN_MERGE_VETO_RE.search(body)
         }
-    )
-
-
-def _member_vetoes(owner: str, name: str, number: int, identity: str) -> list[str]:
-    """Logins of members whose newest item with text says "do not merge", the
-    rule enable-auto-merge.mjs arms on and `babysit_merge.human_veto_logins`
-    gates on."""
-    from babysit_merge import vetoing_logins  # noqa: PLC0415 - import cycle
-
-    return vetoing_logins(
-        (
-            _discussion_login(item),
-            str(item.get("submitted_at") or item.get("created_at") or ""),
-            str(item.get("body") or ""),
-        )
-        for item in _member_discussion(owner, name, number, identity)
     )
 
 
@@ -5762,8 +6817,9 @@ def _opt_in_hold(
 ) -> str | None:
     """Why the opt-in label no longer stands as it did at enqueue: it was on
     the pull request then and is gone now, or it changed since and its latest
-    application is not a human's in person (`_label_provenance`), so a
-    non-human cannot restore an opt-in a human revoked."""
+    application is not a human's in person (`_label_provenance`, with
+    `merge.vouch-provenance-hold` on), so a non-human cannot restore an
+    opt-in a human revoked."""
     labels = _label_names(pr)
     if labels is None:
         raise PolicyReadError(f"#{pr.get('number')}: labels unreadable")
@@ -5786,8 +6842,6 @@ def _opt_in_hold(
         present = event.get("event") == "labeled"
     if OPT_IN_LABEL not in labels:
         return "opt-in-label-removed" if present else None
-    # The label read and the timeline read are not atomic: a removal the
-    # timeline already shows wins over the label snapshot.
     if events and events[-1].get("event") == "unlabeled":
         return "opt-in-label-removed"
     if not any(_time(e.get("created_at")) > at for e in events):
@@ -5808,29 +6862,29 @@ def entry_hold(
     queued: bool = True,
     authority: str | None = None,
 ) -> str | None:
-    """Why a queued entry of the agent identity must leave the queue (D3): the
-    `do-not-merge` or human-gated label, a body hold, a human blocking comment, or the opt-in
+    """Why a queued entry of the agent identity must leave the queue (D3): a
+    merge-hold label (`hold_labels`) or the human-gated label, a human
+    blocking comment, or the opt-in
     label removed since the enqueue or put back by a non-human. An unreadable
     entry is a hold. Not `queued` (a pull request never enqueued, as the
     gate's capped close reads it), no queue event is needed and the opt-in
     label is not compared; a failed read still holds. The pr-merge lane's
-    `authority` counts only a member veto: a wider read than the one its arm
-    path takes would dequeue what the next run arms again."""
+    `authority` reads no comment: its arm path holds on labels alone, and a
+    wider read would dequeue what the next run arms again."""
     from babysit_merge import (  # noqa: PLC0415
-        BODY_MERGE_HOLD_RE,
+        hold_labels,
         human_gated_label,
         merge_hold_label,
     )
     from babysit_postmerge import PostMergeReadError  # noqa: PLC0415
 
     owner, name = _split_repo(repo)
-    permission = permission or permission_reader(repo)
-    human = lambda actor: is_human(  # noqa: E731
-        actor,
+    human = partial(
+        is_human,
         repo=repo,
         agent_identity=identity,
         self_logins=self_logins,
-        permission=permission,
+        permission=permission or permission_reader(repo),
     )
     try:
         data = _graphql(ENTRY_HOLD_QUERY, f"#{number}", o=owner, r=name, n=number)
@@ -5839,38 +6893,27 @@ def entry_hold(
         events = json_array(json_object(pr.get("timelineItems")).get("nodes"))
         if labels is None or (queued and not events):
             return "unreadable"
-        # Only unattended runs judge queued entries.
-        if held_by := merge_hold_label(labels, human_gated=human_gated_label(repo)):
+        if held_by := merge_hold_label(
+            labels, human_gated=human_gated_label(repo), holds=hold_labels(repo)
+        ):
             return held_by
-        if BODY_MERGE_HOLD_RE.search(str(pr.get("body") or "")):
-            return "body-hold"
-        read = _member_vetoes if authority == PR_MERGE else _human_blockers
-        blockers = read(owner, name, number, identity)
-        if blockers:
+        if authority != PR_MERGE and (
+            blockers := _human_blockers(owner, name, number, identity)
+        ):
             return f"human-blocking-comment:{','.join(blockers)}"
         if not queued:
             return None
-        opt_in = _opt_in_hold(
+        return _opt_in_hold(
             owner, name, pr, json_object(events[-1]).get("createdAt"), human
         )
-        if opt_in:
-            return opt_in
     except (PolicyReadError, PostMergeReadError) as exc:
         return f"unreadable: {exc}"
-    return None
-
-
-# --- Composition ------------------------------------------------------------------------------
 
 
 DEFAULT_BRANCH_SECTION = "default-branch"
-# Repositories whose default branch this process took from the run cache;
-# `unattended_enqueue` reads it again before an enqueue.
 SHARED_DEFAULT_BRANCHES: set[str] = set()
 
 
-# The workflow event's `repository.default_branch`, taken for the run's own
-# repository (`GITHUB_REPOSITORY`) instead of a read.
 DEFAULT_BRANCH_ENV = "BABYSIT_DEFAULT_BRANCH"
 
 
@@ -5916,7 +6959,9 @@ def _default_branch_head(repo: str, branch: str | None = None) -> tuple[str, str
     try:
         return branch, base_tip(owner, name, branch)
     except PolicyReadError:
-        raise PolicyReadError(f"{repo}: the head of {branch} could not be read") from None
+        raise PolicyReadError(
+            f"{repo}: the head of {branch} could not be read"
+        ) from None
 
 
 MAX_IN_FLIGHT_SECTION = "max-in-flight"
@@ -5944,24 +6989,22 @@ def _run_max_in_flight(
     if type(cached) is int and cached >= 1:
         return cached, "default-branch"
     owner, name = _split_repo(repo)
-    if head is None:
-        try:
+    try:
+        if head is None:
             head = base_tip(owner, name, branch)
-        except PolicyReadError:
-            return base.max_in_flight, "base"
-    if head == base.base_sha:
-        config = base
-    else:
-        try:
-            config = read_config_at(
+        config = (
+            base
+            if head == base.base_sha
+            else read_config_at(
                 repo,
                 head,
                 lambda path, sha: (
                     _file_at(owner, name, path, sha) if path == CONFIG_PATH else None
                 ),
             )
-        except PolicyReadError:
-            return base.max_in_flight, "base"
+        )
+    except PolicyReadError:
+        return base.max_in_flight, "base"
     if config.error:
         return base.max_in_flight, "base"
     if shared:
@@ -6019,12 +7062,8 @@ def cached_pull_request(
     return pr
 
 
-# --- The post-merge floor -----------------------------------------------------------------------
-
-# The pipeline file's commits the contents-API fallback reads for the enabling
-# commit: one page. A run of enabled commits longer than that has no readable
-# start, which refuses. The local git history has no such limit.
 CONFIG_HISTORY_LIMIT = 100
+CONFIG_HISTORY_PAGES = 50
 
 
 def _history_checkouts() -> list[Path]:
@@ -6034,10 +7073,6 @@ def _history_checkouts() -> list[Path]:
     return [Path(__file__).resolve().parent, Path.cwd()]
 
 
-# How a history read sees a clone's real commits, beside the
-# `--no-replace-objects` each caller passes: a graft file is ignored, and a
-# missing object fails the read rather than being lazily fetched. A graft or
-# replace ref would cut or rewrite the history a clone reports.
 HISTORY_GIT_ENV = {"GIT_GRAFT_FILE": os.devnull, "GIT_NO_LAZY_FETCH": "1"}
 
 
@@ -6056,7 +7091,8 @@ def _git(root: Path, *args: str) -> str | None:
 
 
 def _git_file_at(root: Path, path: str, sha: str) -> str | None:
-    """The file's text at `sha` in the clone at `root`, or None when absent
+    """The file's text at `sha` in the clone at `root`, its bytes decoded as
+    `_file_at` decodes them with no newline translation, or None when absent
     from a readable tree."""
     entry = _git(root, "ls-tree", "-z", sha, "--", path)
     if entry is None:
@@ -6068,47 +7104,78 @@ def _git_file_at(root: Path, path: str, sha: str) -> str | None:
         raise _SymlinkAt(f"{path} at {sha} is a symlink")
     if kind != "blob":
         raise PolicyReadError(f"{path} at {sha} is not a file")
-    text = _git(root, "cat-file", "blob", f"{sha}:{path}")
-    if text is None:
-        raise PolicyReadError(f"{path} at {sha} is unreadable")
-    return text
+    try:
+        proc = run_command(
+            ["git", "--no-replace-objects", "-C", str(root)]
+            + ["cat-file", "blob", f"{sha}:{path}"],
+            allowed_executables=("git",),
+            check=False,
+            env_overrides=HISTORY_GIT_ENV,
+            binary=True,
+        )
+        if proc.returncode != 0:
+            raise ValueError(f"git cat-file exited {proc.returncode}")
+        return proc.stdout.decode("utf-8")
+    except (RuntimeError, ValueError, OSError) as exc:
+        raise PolicyReadError(f"{path} at {sha} is unreadable") from exc
 
 
 def _full_history_root(checkout: Path) -> Path | None:
     """The top of the clone holding `checkout` when it has its whole history
     (not shallow or partial), else None."""
-    # Pathspecs resolve against the working directory, so run at the top.
     top = _git(checkout, "rev-parse", "--show-toplevel")
     if not top or not top.strip():
         return None
     root = Path(top.strip())
     if _git(root, "rev-parse", "--is-shallow-repository") != "false\n":
         return None
-    # A partial clone lacks older blobs, which the read never fetches.
     promisor = r"^(extensions\.partialclone|remote\..*\.promisor)$"
     if _git(root, "config", "--get-regexp", promisor) is not None:
         return None
     return root
 
 
-# A checkout whose HEAD is a base commit, shallow or sparse, that config reads
-# at exactly that commit take files from (ci-status's base-config checkout).
 CONFIG_CHECKOUT_ENV = "BABYSIT_CONFIG_CHECKOUT"
+STANDARDS_CHECKOUT_ENV = "STANDARDS_DIR"
 
 
-def _config_checkout(sha: str) -> Path | None:
-    """The top of `CONFIG_CHECKOUT_ENV`'s checkout when its HEAD is `sha`,
-    else None. A file it cannot answer (a symlink, a blob a sparse partial
-    checkout lacks, which is never fetched) is read through the API."""
-    raw = os.environ.get(CONFIG_CHECKOUT_ENV, "").strip()
-    if not raw or not Path(raw).is_dir():
+def _config_checkout(sha: str, env: str = CONFIG_CHECKOUT_ENV) -> Path | None:
+    """The top of the first `CONFIG_CHECKOUT_ENV` checkout (`os.pathsep`-
+    separated, shallow or sparse: ci-status's base-config and .base) whose
+    HEAD is `sha`, else None. A file it cannot answer (a symlink, a blob a
+    sparse partial checkout lacks, which is never fetched) is read through the
+    API."""
+    for raw in os.environ.get(env, "").split(os.pathsep):
+        raw = raw.strip()
+        if not raw or not Path(raw).is_dir():
+            continue
+        root = Path(raw).resolve()
+        top = _git(root, "rev-parse", "--show-toplevel")
+        head = _git(root, "rev-parse", "--verify", "HEAD^{commit}")
+        if top and Path(top.strip()).resolve() == root and head and head.strip() == sha:
+            return root
+    return None
+
+
+def checkout_file_at(path: str, sha: str, env: str = CONFIG_CHECKOUT_ENV) -> str | None:
+    """The file's text at `sha` from an `env` checkout whose HEAD is `sha`
+    (`_config_checkout`), or None when no checkout holds it, so the caller
+    reads it through the API."""
+    root = _config_checkout(sha, env) if SHA_RE.fullmatch(sha or "") else None
+    if root is None:
         return None
-    root = Path(raw).resolve()
-    top = _git(root, "rev-parse", "--show-toplevel")
-    head = _git(root, "rev-parse", "--verify", "HEAD^{commit}")
-    if not top or Path(top.strip()).resolve() != root or not head or head.strip() != sha:
+    try:
+        return _git_file_at(root, path, sha)
+    except PolicyReadError:
         return None
-    return root
+
+
+def checkout_lacks(path: str, sha: str) -> bool:
+    """Whether a `CONFIG_CHECKOUT_ENV` checkout whose HEAD is `sha` shows
+    `path` absent from that commit's tree, which a shallow sparse partial
+    clone still holds whole; False when no checkout can tell."""
+    root = _config_checkout(sha) if SHA_RE.fullmatch(sha or "") else None
+    return root is not None and _git(root, "ls-tree", "-z", sha, "--", path) == ""
 
 
 def _clones_holding(sha: str) -> Iterator[Path]:
@@ -6144,6 +7211,32 @@ def _local_history(base_sha: str) -> tuple[Path, list[tuple[str, str]]] | None:
     return None
 
 
+def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
+    """The pipeline file's commits from `base_sha`, newest first, as (SHA,
+    committer date), from the commits API a page at a time, so a caller that
+    stops early reads no further page. A short page ends the history. Raises
+    `PolicyReadError` on a page that cannot be read, and on a full
+    `CONFIG_HISTORY_PAGES`-th page, whose history goes on unread."""
+    owner, name = _split_repo(repo)
+    for page in range(1, CONFIG_HISTORY_PAGES + 1):
+        status, payload = _get(
+            f"repos/{owner}/{name}/commits?sha={base_sha}"
+            f"&path={quote(CONFIG_PATH, safe='')}"
+            f"&per_page={CONFIG_HISTORY_LIMIT}&page={page}"
+        )
+        if status != 200 or not is_json_array(payload):
+            raise PolicyReadError(f"{CONFIG_PATH} history could not be read")
+        for commit in map(json_object, payload):
+            committer = json_object(json_object(commit.get("commit")).get("committer"))
+            yield str(commit.get("sha")), str(committer.get("date"))
+        if len(payload) < CONFIG_HISTORY_LIMIT:
+            return
+    raise PolicyReadError(
+        f"more than {CONFIG_HISTORY_PAGES * CONFIG_HISTORY_LIMIT} enabled "
+        f"{CONFIG_PATH} commits"
+    )
+
+
 def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> datetime:
     """When the unattended path's current enabled run began: the committer
     date of the oldest commit in the unbroken run of pipeline-file commits,
@@ -6154,12 +7247,12 @@ def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> dat
     branch through the merge queue, whose squash commits GitHub dates.
 
     The history and each config come from a local clone holding `base_sha`
-    (`_local_history`), else from the commits and contents APIs.
-    Raises `PolicyReadError` when no start can be read."""
+    (`_local_history`), else from the commits and contents APIs
+    (`_api_history`). Raises `PolicyReadError` when no start can be read."""
+    commits: Iterable[tuple[str, str]]
     local = _local_history(base_sha)
     if local is not None:
         root, commits = local
-        complete = True
 
         def read(sha: str) -> PipelineConfig:
             return read_config_at(
@@ -6167,44 +7260,23 @@ def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> dat
             )
 
     else:
-        owner, name = _split_repo(repo)
-        status, payload = _get(
-            f"repos/{owner}/{name}/commits?sha={base_sha}"
-            f"&path={quote(CONFIG_PATH, safe='')}&per_page={CONFIG_HISTORY_LIMIT}"
-        )
-        if status != 200 or not is_json_array(payload):
-            raise PolicyReadError(f"{CONFIG_PATH} history could not be read")
-        commits = [
-            (
-                str(commit.get("sha")),
-                str(
-                    json_object(json_object(commit.get("commit")).get("committer")).get(
-                        "date"
-                    )
-                ),
-            )
-            for commit in map(json_object, payload)
-        ]
-        complete = len(commits) < CONFIG_HISTORY_LIMIT
+        commits = _api_history(repo, base_sha)
 
         def read(sha: str) -> PipelineConfig:
             return read_config_at(repo, sha)
 
-    if not commits:
-        raise PolicyReadError(f"{CONFIG_PATH} history could not be read")
+    seen = False
     start: str | None = None
     for sha, date in commits:
+        seen = True
         config = read(sha)
         enabled = None if config.error else enabled_authority(config)
         authority = authority or enabled
         if enabled is None or enabled != authority:
             break
         start = date
-    else:
-        if not complete:
-            raise PolicyReadError(
-                f"more than {CONFIG_HISTORY_LIMIT} enabled {CONFIG_PATH} commits"
-            )
+    if not seen:
+        raise PolicyReadError(f"{CONFIG_PATH} history could not be read")
     if start is None:
         raise PolicyReadError(f"{CONFIG_PATH} at {base_sha} does not enable the path")
     return _time(start.replace("Z", "+00:00")).astimezone(UTC)
@@ -6225,11 +7297,8 @@ def merged_since_floor(
     return floor
 
 
-# --- Changed files with git modes -------------------------------------------------------------
-
-
 def pulumi_dirs_at(repo: str, pr: Mapping[str, Any]) -> tuple[str, ...] | None:
-    """`babysit_risk.RiskInput.pulumi_dirs`: each directory holding a
+    """`diff_risk.RiskInput.pulumi_dirs`: each directory holding a
     Pulumi project file (`Pulumi.yaml`, `Pulumi.yml` or `Pulumi.json`) at
     the base ("" for the root); None when the base tree cannot be listed
     whole."""
@@ -6248,10 +7317,9 @@ def pulumi_dirs_at(repo: str, pr: Mapping[str, Any]) -> tuple[str, ...] | None:
         return None
     return tuple(
         sorted(
-            path.rpartition("/")[0]
-            for path in modes
-            if path.rpartition("/")[2].casefold()
-            in ("pulumi.yaml", "pulumi.yml", "pulumi.json")
+            folder
+            for folder, _, file in (path.rpartition("/") for path in modes)
+            if file.casefold() in ("pulumi.yaml", "pulumi.yml", "pulumi.json")
         )
     )
 
@@ -6265,9 +7333,9 @@ def _tree_entries(
     for root in _clones_holding(sha):
         listing = _git(root, "ls-tree", "-r", "-t", "-z", "--full-tree", sha)
         if listing is not None:
-            # Each entry is `<mode> <type> <id>\t<path>`.
+            # Each entry is `<mode> <type> <id>\t<path>`: https://git-scm.com/docs/git-ls-tree#_output_format
             return {
-                path: (meta.split(" ")[0], meta.split(" ")[-1])
+                path: (meta.partition(" ")[0], meta.rpartition(" ")[2])
                 for meta, _, path in (
                     entry.partition("\t") for entry in listing.split("\0") if entry
                 )
@@ -6337,9 +7405,55 @@ def _changed_files(
                 previous_mode=previous_mode,
                 blob=blob,
                 previous_blob=previous_blob,
+                diff_read="patch" not in entry
+                and isinstance(path, str)
+                and not path.casefold().endswith(MEDIA_SUFFIXES)
+                and _diff_read(base_sha, str(head), path),
             )
         )
     return tuple(files), complete
+
+
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
+def _diff_read(base_sha: str, head: str, path: str) -> bool:
+    """Whether a local clone holding both commits counts `path`'s changed
+    lines as text in `git diff <base_sha>...<head>`, the diff both review
+    lanes read with `--text`, so a review read a change the files API sent
+    no patch for. Git's binary call (`-` counts), no changed line, or a diff
+    no clone can read is False, which holds the file for a person. The
+    attributes come from the empty tree, not the checkout, and no user
+    attributes file is read, so a checked-out `.gitattributes` cannot make a
+    binary file count as text."""
+    if not (SHA_RE.fullmatch(base_sha) and SHA_RE.fullmatch(head)):
+        return False
+    for root in _clones_holding(head):
+        numstat = _git(
+            root,
+            f"--attr-source={EMPTY_TREE}",
+            "-c",
+            f"core.attributesFile={os.devnull}",
+            "diff",
+            "--numstat",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            f"{base_sha}...{head}",
+            "--",
+            f":(literal){path}",
+        )
+        if numstat is None:
+            continue
+        rows = [line.split("\t", 2) for line in numstat.splitlines() if line]
+        return bool(rows) and all(
+            len(row) == 3
+            and row[0].isdigit()
+            and row[1].isdigit()
+            and int(row[0]) + int(row[1]) > 0
+            for row in rows
+        )
+    return False
 
 
 # The most files GitHub's pull request files listing returns
@@ -6351,7 +7465,9 @@ def files_capped(pr: Mapping[str, Any]) -> bool:
     """Whether the REST pull request record changes more files than the
     listing returns (`FILES_API_CAP`), so no read ever lists them all."""
     count = pr.get("changed_files")
-    return isinstance(count, int) and not isinstance(count, bool) and count > FILES_API_CAP
+    return (
+        isinstance(count, int) and not isinstance(count, bool) and count > FILES_API_CAP
+    )
 
 
 def changed_files(
@@ -6370,7 +7486,6 @@ def changed_files(
     )
 
 
-# GitHub's web-flow account, which commits what an App writes through the API.
 WEB_FLOW_ID = 19864447
 
 
@@ -6430,8 +7545,6 @@ def foreign_paths(
     return frozenset(paths.intersection(changed))
 
 
-# A model-driven App's own lines skip the denied paths and the manifest review
-# only here (owner decision Q14 (c), #9107), still less the floor (`own_paths`).
 MODEL_APP_OWN = ("plugins/*/scripts/**",)
 
 
@@ -6478,9 +7591,12 @@ def author_reviewed_paths(
     get none, so a lane changing its own powers still waits for a person."""
     user = json_object(pr.get("user"))
     uid = user.get("id")
-    if not verified or user.get("type") != "User" or type(uid) is not int:
-        return frozenset()
-    if uid not in humans:
+    if (
+        not verified
+        or user.get("type") != "User"
+        or type(uid) is not int
+        or uid not in humans
+    ):
         return frozenset()
     gate = [p for p in changed if any(glob_match(g, p) for g in floor.author_review)]
     others = foreign_paths(repo, pr, changed) if gate else frozenset()
@@ -6489,15 +7605,12 @@ def author_reviewed_paths(
     return frozenset(p for p in gate if p not in others)
 
 
-# Manifest and workflow text by (owner, name, path, sha): a SHA pins the text, so a
-# run reads each side of each file once.
 _TEXT_AT: dict[tuple[str, str, str, str], str | None] = {}
 
 
 def _text_at(owner: str, name: str, path: str, sha: str) -> str | None:
     key = (owner, name, path, sha)
     if key not in _TEXT_AT:
-        # Quoted, so a `?` or `#` in a changed path cannot pick another ref.
         _TEXT_AT[key] = _file_at(owner, name, quote(path, safe="/"), sha)
     return _TEXT_AT[key]
 
@@ -6540,26 +7653,17 @@ def with_contents(
             read.append(replace(changed, contents=(before, after)))
         except Exception as exc:  # noqa: BLE001 - any failure reads as unreadable (HIGH)
             reason = f"{type(exc).__name__}: {exc}"
-            # repr escapes a newline in the author-controlled path, so the line
-            # cannot start a workflow command.
             print(f"contents of {changed.path!r}: {reason!r}", file=sys.stderr)
             read.append(replace(changed, contents_error=reason))
     return tuple(read)
 
 
-# --- Promotion evidence -----------------------------------------------------------------------
-
-# The four babysit-loop options the resolver reads from the operator's managed
-# and user settings (operator-options.mjs), each naming a surface or the checker.
 PROMOTION_OPTIONS = (
     "promotion_evidence_binding",
     "promotion_evidence_root",
     "promotion_evidence_source",
     "promotion_evidence_checker",
 )
-# Optional options whose values are not local paths: the credential roots name
-# the probe host and the age bound is a number of hours, so only the settings
-# file each came from is checked.
 PROMOTION_SETTINGS_ONLY_OPTIONS = (
     "promotion_evidence_credential_roots",
     "promotion_evidence_max_age_hours",
@@ -6571,9 +7675,6 @@ PROMOTION_RESOLVER = (
     / "resolve-promotion-evidence.mjs"
 )
 PROMOTABLE_CELLS = ("C2-auto-merge", "C3-auto-merge", "C3-ai-review-blocking")
-# The cells a merge rung needs effective-promoted (promotion-evidence-resolution.md
-# "Promotable cells and rung mapping"); `off` has none and never merges. No
-# work class is read.
 RUNG_CELLS = {
     "C2": ("C2-auto-merge",),
     "C3": PROMOTABLE_CELLS,
@@ -6633,7 +7734,7 @@ def _window_start(at: datetime) -> str:
     at = at.astimezone(UTC)
     if at.microsecond:
         at = at.replace(microsecond=0) + timedelta(seconds=1)
-    return at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return _stamp(at)
 
 
 @dataclass(frozen=True)
@@ -6709,10 +7810,10 @@ def read_promotion(
     if refusal:
         return Promotion(None, refusal)
     cells = {
-        cell: json_object(state).get("effective")
+        cell: str(json_object(state).get("effective"))
         for cell, state in json_object(result.get("cells")).items()
     }
-    return Promotion({c: str(v) for c, v in cells.items()}, None)
+    return Promotion(cells, None)
 
 
 @dataclass(frozen=True)
@@ -6734,17 +7835,8 @@ class PostMergeGate:
         return max(floor, self.floor) if self.floor else floor
 
 
-# How old a shared post-merge answer may be: the pr-merge job's timeout.
 SHARED_MAX_AGE = timedelta(minutes=30)
-# How old a shared answer still waiting on a lane merge's verifying run may
-# be on age alone: that run may have reached a conclusion since. Past it,
-# `assess` keeps the answer up to `SHARED_MAX_AGE` only on evidence that
-# nothing it was read from moved (`_moved`, with the caller's
-# `runs_unchanged`), else reads it again.
 SHARED_UNVERIFIED_MAX_AGE = run_cache.MAX_AGE
-# Refusals that bind the answer to another candidate, not to an older state,
-# or leave the binding unknown: a recompute under one is not written over
-# the run's answer.
 SHARED_BINDING_REFUSALS = frozenset(
     {
         "identity-differs",
@@ -6754,9 +7846,6 @@ SHARED_BINDING_REFUSALS = frozenset(
         "config-unreadable",
     }
 )
-# Clock skew alone: a runner clock may run ahead of GitHub's, so `since`
-# starts this much earlier. `computed_at` is stamped before the reads it
-# covers, so no read time needs covering.
 SINCE_CLOCK_MARGIN = timedelta(seconds=60)
 
 
@@ -6776,8 +7865,6 @@ class SharedPostMerge:
     demotion: Demotion
     floor: datetime
     gate: PostMergeGate
-    # The policy floor (`merged_since_floor`) `floor` was anchored from, which
-    # `shared_refusal` compares; None when `floor` is the policy floor.
     policy_floor: datetime | None = None
 
 
@@ -6820,11 +7907,7 @@ def _demotion_changed(
     marker stripped within the second its issue was opened escapes until the
     next fresh `read_demotion`; no code here edits a record's body. A full
     page or an unreadable one counts as changed."""
-    since = (
-        (shared.computed_at - SINCE_CLOCK_MARGIN)
-        .astimezone(UTC)
-        .strftime("%Y-%m-%dT%H:%M:%SZ")
-    )
+    since = _stamp(shared.computed_at - SINCE_CLOCK_MARGIN)
     status, issues = _get(
         f"repos/{owner}/{name}/issues?state=all&since={since}&per_page=100"
     )
@@ -6862,8 +7945,6 @@ def _shared_age_refusal(shared: SharedPostMerge, age: timedelta) -> str | None:
             return "excuse-expired"
     except PolicyReadError:
         return "excuse-expired"
-    # A refusing answer refuses whatever was verified since, so only a
-    # passing one with a merge still unverified is read again.
     if (
         age > SHARED_UNVERIFIED_MAX_AGE
         and shared.gate.refusal is None
@@ -6928,13 +8009,9 @@ def shared_refusal(
     if refusal:
         return refusal
     try:
-        # The same newest config commit is the same floor; any other base
-        # walks its own config history to the floor it would read.
-        if newest_config_commit(
-            repo, base_sha
-        ) != shared.config_sha and (shared.policy_floor or shared.floor) != merged_since_floor(
-            repo, base_sha, shared.demotion, authority
-        ):
+        if newest_config_commit(repo, base_sha) != shared.config_sha and (
+            shared.policy_floor or shared.floor
+        ) != merged_since_floor(repo, base_sha, shared.demotion, authority):
             return "floor-differs"
     except PolicyReadError:
         return "config-unreadable"
@@ -6955,8 +8032,6 @@ def shared_refusal(
             if merges is None:
                 return "merged-history-truncated"
             for pr in merges:
-                # Treating no actor as human counts a superset of the check's
-                # merges, so no merge it would judge is missed.
                 merge = derive_auto_merge(
                     pr,
                     lambda actor: False,
@@ -6967,8 +8042,6 @@ def shared_refusal(
                     return f"new-merge:#{merge.number}"
         except PolicyReadError:
             return "merged-unreadable"
-    # A hold with no clear leaves the floor at the enabling commit, which no
-    # record change moves; a hold that carries a clear does not.
     if (
         not shared.demotion.active or shared.demotion.cleared_at is not None
     ) and _demotion_changed(owner, name, shared, identity):
@@ -6997,6 +8070,7 @@ def assess(
     human_gated: str | None = None,
     stop_when_closed: bool = False,
     runs_unchanged: Callable[[SharedPostMerge, str], bool] | None = None,
+    hold_labels: Sequence[str] | None = MERGE_HOLD_LABELS,
 ) -> UnattendedPolicy:
     """The policy readers for one pull request, in the wiring order.
 
@@ -7018,7 +8092,11 @@ def assess(
     (`with_default_branch`; `merge.max-in-flight` the head's alone,
     `_run_max_in_flight`) and its authority, and the post-merge check: any
     refusal there stops the reads and leaves the path not `enabled`, so no
-    later read can lead to a write. Then the rung (demotion and cap), the
+    later read can lead to a write. Then the rung (demotion and cap): an
+    effective rung of off refuses there (`rung-off:<input>`), as `lane_room`
+    does, with no in-flight, promotion or eligibility read (so no review
+    evidence is scored), except for a Dependabot pull request in the lane,
+    whose class the gate still reads for its dependency hold. Otherwise the
     in-flight rule, the promotion evidence for the rung (`RUNG_CELLS`; no
     work class is read) and the pull request's eligibility: each refuses a
     merge, and all are reported, but
@@ -7038,6 +8116,7 @@ def assess(
     bound to another candidate (`SHARED_BINDING_REFUSALS`); it must not raise.
     `human_gated`, the tracker's resolved human-gated role label, holds an
     adopted pull request in the lane (`adoption_refusal`); None adopts none.
+    `hold_labels` (`merge_hold_labels`) hold it too; None adopts none.
     `promotion(window_start)` reads the promotion evidence with the newest
     demotion record's creation as the window restart; without it nothing is
     promoted. With `stop_when_closed`, a pull request the REST record reads
@@ -7055,9 +8134,6 @@ def assess(
     config = read_config_at(repo, base_sha)
     fallback = None
     if config.error == "config-parse-error":
-        # A base older than the reader's grammar answers to the default branch
-        # head's config alone, never the pull request head's; a head config
-        # that cannot be read or parsed raises, as the base's did.
         config = _default_branch_config(repo)
         fallback = (
             f"{CONFIG_PATH} at {base_sha}: config-parse-error; "
@@ -7065,12 +8141,9 @@ def assess(
         )
     if config.error:
         raise PolicyReadError(f"{CONFIG_PATH} at {base_sha}: {config.error}")
-    # The commit whose config history sets the post-merge floor: the base, or
-    # the default branch head the config fell back to.
     history_sha = config.base_sha
     identity = config.agent_identity
     lane = authority == PR_MERGE
-    # A Dependabot pull request in the lane answers to its own switch.
     dependabot_pr = lane and is_dependabot_pull_request(pr)
     report_only = (
         config.dependabot_mode != "enforce" if dependabot_pr else config.report_only
@@ -7089,9 +8162,6 @@ def assess(
     )
     if enabled_authority(config) != authority:
         return stopped
-    # The acting login and the credential chokepoint depend on the
-    # credentials alone: a gate process of the same run with the same ones
-    # reuses a login read and a pass (`run_cache.credentials`).
     held = run_cache.credentials()
     if acting_login is None:
         acting_login = run_cache.get("acting-login", held, None)
@@ -7116,29 +8186,19 @@ def assess(
     details["credentials"] = credentials or "identity-only"
     if credentials:
         return replace(stopped, reason=f"credentials:{credentials}")
-    # From here the session holds only the identity: a refusal below may still
-    # dequeue the identity's own entries (`inputs["identity"]`).
     inputs["identity"] = resolved.login
     inputs["lane_kill_switch"] = lane_kill_switch
     kill = kill_switch(repo, authority=authority, lane_value=lane_kill_switch)
     details["killSwitch"] = {"proceed": kill.proceed, "reason": kill.reason}
     if not kill.proceed:
         return replace(stopped, reason=f"kill-switch:{kill.reason}")
-    # The post-merge check, its dispatch and the scheduled full run judge the
-    # default branch only, so a merge into any other base would go unjudged.
-    # An unreadable default branch is a stop (the identity's entries leave).
     try:
         default = _default_branch(repo, shared=True)
     except PolicyReadError:
         return replace(stopped, reason=DEFAULT_BRANCH_UNREADABLE)
     if base_ref != default:
-        # Not a stop (other bases keep their entries), but this pull request's
-        # own entry, queued on that base, leaves.
         inputs["own_refusal"] = f"base-not-default:{base_ref}"
         return replace(stopped, reason=inputs["own_refusal"])
-    # The base's config, tightened by the default branch head's: from here
-    # every setting is the stricter of the two.
-    # A head config that cannot be parsed, or names another identity, stops.
     try:
         config = inputs["config"] = with_default_branch(repo, config, default)
     except StopReadError as exc:
@@ -7161,11 +8221,7 @@ def assess(
     }
     inputs.update(permission=permission, self_logins=self_logins)
     if stop_when_closed and pr.get("state") == "closed" and pr.get("merged") is True:
-        # The queue sweep still runs on what is read so far: this may be the
-        # run's last candidate. A merge is final; a closed one can reopen.
         return replace(stopped, reason=not_open_refusal("MERGED"))
-    # The run's shared answer stands in for the demotion, floor and post-merge
-    # reads when it is bound to this run; otherwise they are read here.
     reuse = None
     if shared is not None:
         unusable = shared_refusal(
@@ -7188,8 +8244,6 @@ def assess(
         reuse = None if unusable else shared
         if unusable in SHARED_BINDING_REFUSALS:
             share = None
-    # Bound before the reads it covers: a merge after this head read moves
-    # the head, and a record changed after `computed_at` is re-read.
     computed_at = datetime.now(UTC)
     owner, name = _split_repo(repo)
     head = None
@@ -7197,30 +8251,27 @@ def assess(
         try:
             head = base_tip(owner, name, default)
         except PolicyReadError:
-            head = None
+            pass
     demotion = reuse.demotion if reuse else read_demotion(repo, **readers)
     details["demotion"] = {
         "active": demotion.active,
         "reason": demotion.reason,
         "records": list(demotion.records),
     }
+    policy_floor: datetime | None = None
     if reuse:
-        floor = reuse.floor
+        floor, gate = reuse.floor, reuse.gate
     else:
         try:
-            floor = merged_since_floor(repo, history_sha, demotion, authority)
+            policy_floor = merged_since_floor(repo, history_sha, demotion, authority)
         except PolicyReadError as exc:
             return replace(stopped, reason=f"post-merge:floor-unreadable: {exc}")
-    gate = (
-        reuse.gate
-        if reuse
-        else post_merge(floor, resolved.login)
-        if post_merge is not None
-        else PostMergeGate("unchecked", {}, None)
-    )
-    policy_floor = None if reuse else floor
-    if not reuse:
-        floor = gate.floor_from(floor)
+        gate = (
+            post_merge(policy_floor, resolved.login)
+            if post_merge is not None
+            else PostMergeGate("unchecked", {}, None)
+        )
+        floor = gate.floor_from(policy_floor)
     details["mergedSince"] = floor.isoformat()
     details["postMerge"] = dict(gate.report)
     if (
@@ -7258,8 +8309,21 @@ def assess(
         cap=cap.value,
         demoted=demotion.active,
     )
-    # Read at the default branch head alone; the post-enqueue room check
-    # reads it again, uncached.
+    details.update(
+        rung=rung.rung,
+        rungInputs=dict(rung.inputs),
+        rungCap={"value": cap.value, "reason": cap.reason},
+    )
+    if rung.rung == "off" and not dependabot_pr:
+        inputs["rung"] = rung.rung
+        return UnattendedPolicy(
+            f"rung-off:{rung.limited_by}",
+            identity,
+            details,
+            enabled=True,
+            promoted=lane,
+            inputs=inputs,
+        )
     flight_cap, cap_source = _run_max_in_flight(
         repo, default, head if isinstance(head, str) else None, config
     )
@@ -7273,9 +8337,6 @@ def assess(
         max_in_flight=flight_cap,
     )
     details.update(
-        rung=rung.rung,
-        rungInputs=dict(rung.inputs),
-        rungCap={"value": cap.value, "reason": cap.reason},
         inFlight={
             "clear": flight.clear,
             "reason": flight.reason,
@@ -7284,12 +8345,6 @@ def assess(
         },
     )
     inputs.update(rung=rung.rung, flight=flight, flight_cap=flight_cap)
-    # Past an on rung, the in-flight refusal outranks every read below. With
-    # no queue entry of its own, nothing below writes for this pull request
-    # either (its risk comment and verifier escalation wait for a run below
-    # the merge.max-in-flight cap), so it skips them. A Dependabot pull request
-    # is read in full: its update tier decides the gate's dependency-manager
-    # hold.
     if (
         rung.rung != "off"
         and not flight.clear
@@ -7327,23 +8382,18 @@ def assess(
         }
     elif lane:
         promo = Promotion(None, "not-read-in-pr-merge-lane")
-        # The trusted list at the default branch head, as its config is read
-        # (owner decision Q22): a stacked pull request's base is its author's.
         trusted: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
         if config.adoption_idle_hours is not None:
             try:
                 head = _default_branch_config(repo, default).base_sha
-                # Never adopted: the lanes App (its own path) and Dependabot
-                # (its tier and review-dependency), by login on the list.
                 skip = {_login_key(inputs["identity"]), "dependabot"}
                 trusted = trusted_actors(repo, head, exclude=skip)
             except (PolicyReadError, StopReadError):
                 pass
-        # Its people, for the gate-path lift (`author_reviewed_paths`).
         inputs["trusted_humans"] = trusted[1]
-        # Read again right before the enqueue (`recheck_lane_issue`).
         inputs["issue_holds"] = issue_hold_labels(config, human_gated)
         inputs["issue_status"] = issue_status_reader(repo, config.issue_status, default)
+        pr_head = str(json_object(pr.get("head")).get("sha") or "")
         eligible = lane_eligibility(
             repo,
             number,
@@ -7353,12 +8403,9 @@ def assess(
             adoption_owner_ids=trusted[0],
             spec_from_body_ids=(*trusted[1], *config.spec_from_body_apps),
             human_gated=human_gated,
+            hold_labels=hold_labels,
             queued_at_head=lambda: lane_queued_at_head(
-                repo,
-                number,
-                base_ref,
-                inputs["identity"],
-                str(json_object(pr.get("head")).get("sha") or ""),
+                repo, number, base_ref, inputs["identity"], pr_head
             ),
             adoption_human_ids=trusted[1],
             ejected_enqueue=lambda: ejected_enqueue(repo, number),
@@ -7366,7 +8413,7 @@ def assess(
                 repo,
                 number,
                 inputs["identity"],
-                str(json_object(pr.get("head")).get("sha") or ""),
+                pr_head,
                 str(pr.get("node_id") or ""),
             ),
             issue_holds=inputs["issue_holds"],
@@ -7395,11 +8442,7 @@ def assess(
         },
     )
     inputs["eligibility"] = eligible
-    # What refuses this pull request itself, whatever else does: its own
-    # queued entry leaves the queue on it.
     own = (
-        # No class is read in the lane, so the verifier verdict is its merge
-        # criterion: a lane that does not require one would merge on none.
         (
             lane
             and not dependabot_pr
@@ -7408,9 +8451,6 @@ def assess(
             "verifier-verdict-not-required",
         ),
         (not eligible.eligible, f"ineligible:{eligible.reason}"),
-        # The rung's promotion cells (owner decision Q21 option b): keyed by
-        # the rung, never by the pull request's work class. Here, so an entry
-        # queued while promoted leaves the queue once it lapses.
         (not promoted, f"promotion-unqualified:{rung.rung}"),
     )
     inputs["own_refusal"] = next((text for refused, text in own if refused), None)
@@ -7427,9 +8467,6 @@ def assess(
     return UnattendedPolicy(
         reason, identity, details, enabled=True, promoted=promoted, inputs=inputs
     )
-
-
-# --- Room for a native lane merge -------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -7494,14 +8531,24 @@ def _moved(
         return "demotion-changed"
     if not runs_unchanged(shared, default):
         return "runs-moved"
-    if probed and shared.demotion != read_demotion(
-        repo,
-        agent_identity=identity,
-        self_logins=shared.self_logins,
-        permission=permission_reader(repo),
+    if probed and shared.demotion != _read_demotion_as(
+        repo, identity, shared.self_logins
     ):
         return "demotion-changed"
     return None
+
+
+def _read_demotion_as(
+    repo: str, identity: str, self_logins: Collection[str]
+) -> Demotion:
+    """`read_demotion` for `identity` with `self_logins` and a fresh
+    `permission_reader`."""
+    return read_demotion(
+        repo,
+        agent_identity=identity,
+        self_logins=self_logins,
+        permission=permission_reader(repo),
+    )
 
 
 def _kept_unverified(
@@ -7540,12 +8587,7 @@ def _recompute_shared(
     computed_at = now or datetime.now(UTC)
     _, head = _default_branch_head(repo, default)
     config_sha = newest_config_commit(repo, head)
-    demotion = read_demotion(
-        repo,
-        agent_identity=identity,
-        self_logins=self_logins,
-        permission=permission_reader(repo),
-    )
+    demotion = _read_demotion_as(repo, identity, self_logins)
     policy_floor = merged_since_floor(repo, head, demotion, PR_MERGE)
     gate = post_merge(policy_floor, identity)
     if gate.report.get("readable") is not True:
@@ -7564,30 +8606,19 @@ def _recompute_shared(
     )
 
 
-# The check's code: what decides a post-merge report, so a report kept from
-# another commit's code stands only while these read the same.
 CHECK_CODE_PATHS = (
     "plugins/source-control/skills/babysit-prs/scripts",
     "docs/conventions/pr-pipeline.yaml",
     "plugins/source-control/lib/yaml-subset.awk",
     "plugins/source-control/lib/parse-concern-value.sh",
 )
-# Inside those paths but deciding no report: a change here keeps it.
 CHECK_CODE_EXCLUDES = ("plugins/source-control/skills/babysit-prs/scripts/tests",)
-# YAML files among them compared by `_yaml_meaning`, so an edit to their
-# comments, blank lines or trailing whitespace alone keeps the report.
 CHECK_CODE_YAML = (CONFIG_PATH,)
 CHECK_CODE_ROOT = Path(__file__).resolve().parents[5]
 # A block scalar indicator (`key: |`, `- >-`), under which a `#` line is
-# content, not a comment.
+# content, not a comment: https://yaml.org/spec/1.2.2/#3233-comments
 _BLOCK_SCALAR = re.compile(r"(^|[\s:-])[|>][-+0-9]*\s*(#.*)?$")
-# A control or line-separator character the config parser
-# (plugins/source-control/lib/yaml-subset.awk) reads as neither a line break
-# nor a blank, though Python's `splitlines` or `strip` would.
 _FOREIGN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f  ]")
-# A line that starts a node: a sequence item, a complex key, a flow
-# collection, or a `key:` mapping entry. Any other line continues the
-# scalar before it, where a blank or `#` line is folded content.
 _STARTS_NODE = re.compile(r"[ \t]*([-?[{]|[^#]*?:([ \t]|$))")
 
 
@@ -7711,7 +8742,7 @@ def settle_shared(
     is read again with `post_merge` (`_recompute_shared`), or with none
     refuses. Without `code_unchanged` (`check_code_unchanged`), `shared` came
     from other check code: `code-changed`, never reused or kept. One rule for
-    the lane room and the merge job's reuse of post-merge-dispatch's report.
+    the lane room and the merge job's reuse of dispatch-post-merge-runs's report.
 
     `outcome`, when given, is filled with how it settled: `answer` is
     `reused`, `kept`, `recomputed` or `refused`, `reason` the
@@ -7739,30 +8770,17 @@ def settle_shared(
         note["answer"] = "reused"
         return shared, None
     note["reason"] = unusable
-    # An unverified-stale answer is kept when nothing it was read from moved,
-    # a demotion-changed one when the demotion reads the same (an issue the
-    # lane opened that triage edited, most runs); the unverified keep takes
-    # that same demotion read when the probe trips.
+    current = False
     try:
-        if not keep:
-            current = False
-        elif unusable == "demotion-changed":
-            current = shared.demotion == read_demotion(
-                repo,
-                agent_identity=identity,
-                self_logins=frozenset(),
-                permission=permission_reader(repo),
-            )
-        elif unusable == "unverified-stale" and runs_unchanged is not None:
+        if keep and unusable == "demotion-changed":
+            current = shared.demotion == _read_demotion_as(repo, identity, frozenset())
+        elif keep and unusable == "unverified-stale" and runs_unchanged is not None:
             note["moved"] = _moved(
                 repo, default, identity, shared, runs_unchanged, reread_demotion=True
             )
             current = note["moved"] is None
-        else:
-            current = False
     except (RuntimeError, ValueError, OSError):
         note["moved"] = "unreadable" if unusable == "unverified-stale" else None
-        current = False
     if current:
         note["answer"] = "kept"
         return shared, None
@@ -7838,7 +8856,6 @@ def lane_room(
         code_unchanged=code_unchanged,
         now=now,
         runs_unchanged=runs_unchanged,
-        # With no check to read it again, the room keeps nothing either.
         keep=post_merge is not None,
         post_merge=post_merge,
         outcome=note,
@@ -7880,5 +8897,4 @@ def lane_room(
     )
 
 
-# The `in_flight` reasons that are a count reaching the cap, not a read failure.
 FLIGHT_COUNTED = ("identity-entry-queued:", "unverified-auto-merge:")

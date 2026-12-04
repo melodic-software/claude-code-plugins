@@ -9,18 +9,23 @@ import contextlib
 import io
 import json
 import math
+import ntpath
 import os
+import random
 import re
+import shutil
 import subprocess
 import sys
 import time
 import zipfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, cast, overload
 from urllib.parse import quote, unquote, urlparse
 
+import babysit_lane_binding as lane_binding
 import babysit_run_cache as run_cache
 from babysit_util import (
     DEFAULT_COMMAND_TIMEOUT_SECONDS,
@@ -29,6 +34,7 @@ from babysit_util import (
     is_json_object,
     json_array,
     json_object,
+    read_seconds_left,
     run_command,
 )
 
@@ -57,9 +63,6 @@ VIEW_FIELD_NAMES: tuple[str, ...] = (
     "url",
 )
 VIEW_FIELDS = ",".join(VIEW_FIELD_NAMES)
-# `mergeStateStatus` values under which `view_pr` compares the head against the
-# live base: BLOCKED can mask BEHIND, and CLEAN/HAS_HOOKS do not imply an
-# up-to-date head on a base that does not require one.
 BASE_COMPARE_MERGE_STATES = frozenset({"BLOCKED", "CLEAN", "HAS_HOOKS"})
 SEARCH_FIELDS = "number,repository,url,title,updatedAt,isDraft"
 RECONCILE_FIELDS = "number,url,title,updatedAt,isDraft"
@@ -89,10 +92,6 @@ _GH_API_VALUE_FLAGS = frozenset(
     | {"--hostname", "--cache"}
 )
 _GH_API_BODY_FLAGS = frozenset({"-f", "--raw-field", "-F", "--field", "--input"})
-# The REST route words the babysit scripts call. Any other segment is logged
-# as `{}`, so a value that happens to look like a word (a branch, an owner, a
-# label) never reaches the log; a new route word reads as `{}` until it is
-# added here.
 _ROUTE_WORDS = frozenset(
     {"actions", "activity", "annotations", "app", "artifacts", "attempts"}
     | {"branches", "check-runs", "collaborators", "comments", "commits"}
@@ -103,11 +102,7 @@ _ROUTE_WORDS = frozenset(
     | {"stacks", "status", "timeline", "trees", "update-branch", "user"}
     | {"users", "variables", "workflows", "zip"}
 )
-# Everything after one of these is a single value that may hold slashes (a
-# branch, a file path), so the rest of the route is one `{}`.
 _REST_IS_VALUE_WORDS = frozenset({"contents", "heads"})
-# The segment after one of these is always a value (an owner, a branch, a
-# commit-ish, a range), even when it spells a route word.
 _VALUE_AFTER_WORDS = frozenset({"orgs", "users", "branches", "commits", "compare"})
 _gh_call_counts: dict[str, int] = {}
 
@@ -220,8 +215,6 @@ def _run_gh(
     return proc
 
 
-# A `Link` header's next page (GitHub's REST pagination), and the API origin
-# gh adds back to the path it is given.
 _LINK_NEXT = re.compile(r'<([^<>\s]+)>;\s*rel="next"')
 _API_ORIGIN = re.compile(r"^https://[^/]+/(api/v3/)?")
 
@@ -278,6 +271,73 @@ def _run_pages(
         endpoint = _API_ORIGIN.sub("", following[1])
 
 
+READ_ATTEMPTS = 3
+READ_RETRY_ALLOWANCE = 10
+RETRY_BASE_SECONDS = 4.0
+RETRY_CAP_SECONDS = 8.0
+_GRAPHQL_WRITE = re.compile(r"\b(?:mutation|subscription)\b")
+_single_attempt: ContextVar[bool] = ContextVar("single_attempt", default=False)
+_read_retries_sent = 0
+
+
+@contextlib.contextmanager
+def single_attempt() -> Iterator[None]:
+    """Reads inside send one attempt each, for a caller that reads again
+    itself, so the two retries never multiply."""
+    token = _single_attempt.set(True)
+    try:
+        yield
+    finally:
+        _single_attempt.reset(token)
+
+
+def _retry_sleep(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def _retry_clock() -> float:
+    return time.monotonic()
+
+
+def _retryable_read(args: list[str]) -> bool:
+    """Whether a call only reads, proven from its arguments. `_is_write` calls
+    a GraphQL document it cannot see a read, so here one sent from a file or
+    `--input`, or naming a mutation anywhere, is not."""
+    if not args or args[0] in _LOCAL_SUBCOMMANDS or _is_write(args):
+        return False
+    if _call_pool(args) != "graphql":
+        return True
+    documents = [a.partition("=")[2] for a in args if a.startswith("query=")]
+    return (
+        bool(documents)
+        and not any(a.partition("=")[0] == "--input" for a in args)
+        and not any(d.startswith("@") or _GRAPHQL_WRITE.search(d) for d in documents)
+    )
+
+
+def _transient_status(
+    args: list[str],
+    proc: subprocess.CompletedProcess[Any],
+    status: int | None,
+    headers: Mapping[str, str],
+    *,
+    binary: bool,
+) -> int | None:
+    """The 5xx that lets this failed read be sent again, or None. Only an answer
+    whose header block was read and holds no Retry-After qualifies, and only
+    while the process has retries left of `READ_RETRY_ALLOWANCE`."""
+    if (
+        proc.returncode == 0
+        or _single_attempt.get()
+        or _read_retries_sent >= READ_RETRY_ALLOWANCE
+        or not (not binary and _includes_headers(args))
+        or "retry-after" in headers
+        or not _retryable_read(args)
+    ):
+        return None
+    return status if status is not None and 500 <= status <= 599 else None
+
+
 def _send(
     args: list[str],
     *,
@@ -285,45 +345,113 @@ def _send(
     env_overrides: Mapping[str, str] | None,
     binary: bool,
 ) -> tuple[subprocess.CompletedProcess[Any], dict[str, str]]:
-    """One guarded gh invocation and its response headers (empty unless the
-    call ran with -i)."""
+    """`_send_once`, sent again while a read answers a transient 5xx, under the
+    outage posture's element 1 (docs/conventions/pr-pipeline/README.md): at most
+    `READ_ATTEMPTS`, each wait a full-jitter share of a capped doubling. The
+    attempts share the one timeout a call gets, and a retry that would not fit
+    in it or in the read phase (`read_deadline`) is not sent: the last answer
+    stands, as a single failed read does. An answer with no header block is
+    never sent again, since a Retry-After on it cannot be seen, and neither is
+    one whose headers hold a Retry-After: `_guard_response` stops the process on
+    a value in seconds, and any other form returns as the failed read."""
+    global _read_retries_sent
+    left = _default_timeout_seconds if timeout_seconds is None else timeout_seconds
+    deadline = _retry_clock() + left
+    for attempt in range(1, READ_ATTEMPTS):
+        began = _retry_clock()
+        proc, headers, status = _send_once(
+            args, timeout_seconds=left, env_overrides=env_overrides, binary=binary
+        )
+        status = _transient_status(args, proc, status, headers, binary=binary)
+        if status is None:
+            return proc, headers
+        wait = random.uniform(
+            0, min(RETRY_CAP_SECONDS, RETRY_BASE_SECONDS * 2 ** (attempt - 1))
+        )
+        now = _retry_clock()
+        if min(deadline - now, read_seconds_left()) - wait < now - began:
+            return proc, headers
+        print(
+            f"babysit-gh retry: {gh_call_kind(args, env_overrides)} answered HTTP "
+            f"{status} on attempt {attempt} of {READ_ATTEMPTS}; "
+            f"sending again in {wait:.1f}s",
+            file=sys.stderr,
+            flush=True,
+        )
+        _retry_sleep(wait)
+        left = deadline - _retry_clock()
+        if min(left, read_seconds_left()) <= 0:
+            return proc, headers
+        _read_retries_sent += 1
+    proc, headers, _ = _send_once(
+        args, timeout_seconds=left, env_overrides=env_overrides, binary=binary
+    )
+    return proc, headers
+
+
+def _send_once(
+    args: list[str],
+    *,
+    timeout_seconds: float | None,
+    env_overrides: Mapping[str, str] | None,
+    binary: bool,
+) -> tuple[subprocess.CompletedProcess[Any], dict[str, str], int | None]:
     guarded = bool(args) and args[0] not in _LOCAL_SUBCOMMANDS
     pool = _call_pool(args)
     limits_pool = _limits_pool(args, env_overrides)
     if guarded:
         _refuse_if_exhausted(pool, limits_pool)
-    if guarded and _is_write(args) and writes_paused(limits_pool):
+    write = guarded and _is_write(args)
+    if write and writes_paused(limits_pool):
         raise WritesPaused(
             f"{' '.join(['gh', *args[:2]])} not sent: the {limits_pool} pool "
             "is below its writer-pause share"
         )
     if (
         guarded
-        and not _is_write(args)
+        and not write
         and os.environ.get(READ_FLOOR_STOP_ENV) == "1"
         and low_headroom(limits_pool)
     ):
+        _floored[limits_pool] = _headroom_reset.get(limits_pool)
         raise ReadsFloored(
             f"{' '.join(['gh', *args[:2]])} not sent: the {limits_pool} pool "
-            "is below its read-floor share"
+            f"{READ_FLOOR_REFUSAL}"
         )
     kind = gh_call_kind(args, env_overrides)
     _gh_call_counts[kind] = _gh_call_counts.get(kind, 0) + 1
     include = not binary and _includes_headers(args)
     token = _api_budget_token(env_overrides)
     traced = guarded and not include and token is not None
+    seam = _seam_argv() if guarded else None
+    env = dict(env_overrides or {})
+    if traced:
+        env["GH_DEBUG"] = "1"
+    if seam:
+        env["GHX_TAG"] = os.environ.get("GHX_TAG") or "babysit"
+        if os.environ.get("GHX_BIN"):
+            env["GHX_BIN"] = _seam_path(_ghx_bin())
+    argv = [
+        *(seam or [_ghx_bin()]),
+        *(["api", "-i", *args[1:]] if include else args),
+    ]
     proc = run_command(
-        ["gh", "api", "-i", *args[1:]] if include else ["gh", *args],
-        allowed_executables=("gh",),
+        argv,
+        allowed_executables=(argv[0],),
         timeout_seconds=(
             timeout_seconds if timeout_seconds is not None else _default_timeout_seconds
         ),
         check=False,
-        env_overrides={**(env_overrides or {}), "GH_DEBUG": "1"}
-        if traced
-        else env_overrides,
+        env_overrides=env or env_overrides,
         binary=binary,
     )
+    if seam and proc.returncode == SEAM_COOL_DOWN_EXIT:
+        until = re.search(r"until epoch (\d{1,12})", proc.stderr or "")
+        raise _trip(
+            pool or ALL_POOLS,
+            int(until.group(1)) if until else None,
+            (proc.stderr or "gh-reads cool-down").strip().splitlines()[0],
+        )
     status, headers = None, {}
     if include:
         status, headers, proc.stdout = _split_headers(proc.stdout)
@@ -333,47 +461,60 @@ def _send(
         proc.stderr = _api_budget_trace(token, proc.stderr)
     if guarded:
         _guard_response(limits_pool, args, proc, status, headers, binary=binary)
-    return proc, headers
+    return proc, headers, status
 
 
-# The rate-limit guard. GitHub: "Continuing to make requests while you are rate
-# limited may result in the banning of your integration." Once a response
-# shows a pool exhausted, this process sends nothing more to that pool until
-# its reset: every later call raises `RateLimitExhausted` before it runs, and
-# the process exits red naming the reset, with no retry and no wait. The
-# signals are the documented ones below; the shares of each pool's limit
-# (`writer-pause`, `read-floor`) are `limits.api` in pr-pipeline.yaml, unset
-# fields filled from .github/actions/log-api-budget/rate-limits.json (with
-# github-token's `limit-cap`), and an unreadable block or defaults file
-# refuses every call. With no pr-pipeline.yaml at all (an installed plugin, a
-# consumer repo) there are no margins, and the signals alone still latch. `evaluate_rate_response` is the shared decision table's
-# port: .github/actions/log-api-budget/rate-guard.vectors.json tests it here
-# and in the JavaScript client. In a job (RUNNER_TEMP set), each stop also goes
-# in the job's stop file that rate-guard.mjs and api-budget.bash share, and a
-# stop recorded there holds in this process too, so one stop holds for every
-# step and every process of the job; the same vectors file's `stop_files`
-# pins its reading. A stop the file cannot take is reported, naming the pool,
-# and the in-process trip still holds. A stop file that is missing holds no
-# stop; one that exists but cannot be read holds every pool until MAX_RESET,
-# with an `::error` naming it (the vectors file's `stop_file_errors`).
-#   Pointer: <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
-#   and <https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api>
-#   As-of: 2026-10-24.
-#   Recheck trigger: either page changes the headers, statuses or messages
-#   that signal a primary or secondary limit.
+SEAM_COOL_DOWN_EXIT = 75
+_WINDOWS = os.name == "nt"
+
+
+def _seam_argv() -> list[str] | None:
+    """`[bash, gh-reads.sh]` for every agent-side call, by lib/gh.sh's rule;
+    None in CI, where RUNNER_TEMP's stop file is the contract."""
+    if os.environ.get("RUNNER_TEMP") or _SEAM is None or not _SEAM.is_file():
+        return None
+    bash = _seam_bash()
+    return None if bash is None else [bash, _seam_path(str(_SEAM))]
+
+
+def _ghx_bin(cwd: str | None = None) -> str:
+    """GHX_BIN against the starting directory. POSIX follows lib/gh.sh: a relative
+    path gets the directory in front, unnormalized; a rooted one stays as given.
+    Windows resolves it as Windows does (drive-less, drive-relative and UNC forms),
+    and keeps a Git Bash `/c/...` value as given, as lib/gh-run.mjs does."""
+    name = os.environ.get("GHX_BIN") or "gh"
+    cwd = cwd or os.getcwd()
+    if not _WINDOWS:
+        return f"{cwd}/{name}" if "/" in name and not name.startswith("/") else name
+    if not re.search(r"[\\/]", name) or name.startswith("/"):
+        return name
+    return ntpath.abspath(ntpath.join(cwd, name))
+
+
+def _seam_path(path: str) -> str:
+    """A path for Git Bash, which splits only at `/`: forward slashes on Windows."""
+    return path.replace("\\", "/") if _WINDOWS else path
+
+
+def _seam_bash() -> str | None:
+    """Git Bash on Windows, found beside git, never System32's WSL bash."""
+    if not _WINDOWS:
+        return shutil.which("bash")
+    git = shutil.which("git")
+    if git is None:
+        return None
+    bash = Path(git).parents[1] / "bin" / "bash.exe"
+    return str(bash) if bash.is_file() else None
+
+
 RATE_LIMIT_STATUSES = frozenset({403, 429})
 RATE_LIMIT_MESSAGE = re.compile(r"rate limit|abuse detection", re.IGNORECASE)
 SECONDARY_MESSAGE = re.compile(r"secondary rate limit|abuse detection", re.IGNORECASE)
 GRAPHQL_RATE_LIMITED = "RATE_LIMITED"
-# No header gives a reset still ahead: a secondary limit waits the pages'
-# minute, as does a header time already past; any other stop waits the hour.
 FALLBACK_RESET_SECONDS = 60
 PRIMARY_FALLBACK_SECONDS = 3600
-# Stop-file readers take at most 12 digits, so a later stop is written at the
-# largest they read, as rate-guard.mjs MAX_RESET clamps it.
 MAX_RESET = 999_999_999_999
 RESOURCE_RE = re.compile(r"^[a-z_]+$")
-# The pool a URL spends when the response names none; else `core`.
 URL_POOLS = (
     (re.compile(r"(^|/)graphql(\?|$)"), "graphql"),
     (re.compile(r"(^|/)search/code([/?]|$)"), "code_search"),
@@ -381,13 +522,10 @@ URL_POOLS = (
 )
 _INT_HEADER = re.compile(r"\d{1,12}")
 ALL_POOLS = "*"
-# The pools a non-`api` subcommand (`gh pr view`, `gh repo list`) may spend:
-# gh picks GraphQL or REST per command.
 _SUBCOMMAND_POOLS = ("core", "graphql")
-# The repository root, five levels up; None in a copy too shallow for one,
-# which then has no config and no margins.
 _PARENTS = Path(__file__).resolve().parents
 _REPO_ROOT = _PARENTS[5] if len(_PARENTS) > 5 else None
+_SEAM = _PARENTS[3] / "lib" / "gh-reads.sh" if len(_PARENTS) > 3 else None
 _CONVENTIONS = None if _REPO_ROOT is None else _REPO_ROOT / "docs" / "conventions"
 LIMITS_CONFIG = None if _CONVENTIONS is None else _CONVENTIONS / "pr-pipeline.yaml"
 LIMITS_DEFAULTS = (
@@ -396,31 +534,33 @@ LIMITS_DEFAULTS = (
     else _REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-limits.json"
 )
 LIMITS_FIELDS = ("writer-pause", "read-floor")
-# The shares with no repo config: no margin, so only a signal stops a call.
 NO_MARGINS = dict.fromkeys(LIMITS_FIELDS, 0.0)
 TOKEN_POOLS = frozenset({"github-token", "lanes-app", "owner-token"})
-# The YAML reader's runner, bound at import: a test that fakes `gh` through
-# `run_command` still reads the real limits.
 _reader_run = run_command
-# Subcommands that send no request at all.
 _LOCAL_SUBCOMMANDS = frozenset({"--version", "version", "help", "config"})
-# Subcommand verbs that only read; any other subcommand verb writes.
 _READ_VERBS = frozenset({"checks", "diff", "download", "list", "status", "view"})
 
 
 class RateLimitExhausted(BaseException):
     """A GitHub rate-limit pool is exhausted: nothing is sent to it before
     `reset`. A BaseException, like `DeadlineReached`, so no `except Exception`
-    handler on the way up turns it into a verdict."""
+    handler on the way up turns it into a verdict. `server_status` is the 5xx
+    of a `server_error_hold`: the same hold, reported as a server error."""
 
-    def __init__(self, pool: str, reset: float | None, reason: str) -> None:
+    def __init__(
+        self,
+        pool: str,
+        reset: float | None,
+        reason: str,
+        server_status: int | None = None,
+    ) -> None:
         super().__init__(pool, reset, reason)
         self.pool = pool
         self.reset = reset
         self.reason = reason
+        self.server_status = server_status
 
     def error_line(self) -> str:
-        pool = "every" if self.pool == ALL_POOLS else f"the {self.pool}"
         try:
             reset = (
                 "unknown"
@@ -430,10 +570,16 @@ class RateLimitExhausted(BaseException):
                 )
             )
         except (OverflowError, OSError, ValueError):
-            # MAX_RESET is past the year 9999 datetime can show.
             reset = f"epoch second {int(self.reset)}"
+        if self.server_status is not None:
+            return (
+                "::error title=GitHub server error::"
+                f"GitHub answered HTTP {self.server_status} with a Retry-After; "
+                f"no GitHub call is sent before {reset}"
+            )
         return (
-            f"::error title=GitHub rate limit::{pool} pool is exhausted "
+            "::error title=GitHub rate limit::"
+            f"{_pool_label(self.pool)} pool is exhausted "
             f"({self.reason}); no GitHub call is sent before {reset}"
         )
 
@@ -446,10 +592,8 @@ class WritesPaused(RuntimeError):
     RuntimeError, so each write path reports it as a write that did not land."""
 
 
-# Set to 1, a read is not sent once its pool is below its `read-floor` share
-# (`low_headroom`), so a process that no estimate bounds, such as ci-status's
-# verdict reader, never spends the floor. Unset, only report-only reads skip.
 READ_FLOOR_STOP_ENV = "BABYSIT_READ_FLOOR_STOP"
+READ_FLOOR_REFUSAL = "is below its read-floor share"
 
 
 class ReadsFloored(RuntimeError):
@@ -458,35 +602,110 @@ class ReadsFloored(RuntimeError):
     read that failed and the caller fails closed."""
 
 
+READ_FLOOR_WAIT_ENV = "BABYSIT_READ_FLOOR_WAIT_SECONDS"
+
+
+def read_floor_wait_seconds() -> int:
+    """`READ_FLOOR_WAIT_ENV` as whole seconds; 0 when unset or not one."""
+    value = os.environ.get(READ_FLOOR_WAIT_ENV, "")
+    return int(value) if re.fullmatch(r"[0-9]{1,5}", value) else 0
+
+
+def read_floor_refusals() -> dict[str, int | None]:
+    """Each pool a read was refused for below its read floor, with the reset
+    its last reading named (None when it named none)."""
+    return dict(_floored)
+
+
+def forget_read_floor(pools: Iterable[str]) -> None:
+    """Drop the readings and refusals of `pools`, once their reset has passed:
+    the next read goes out and reads the pool again."""
+    for pool in pools:
+        _headroom.pop(pool, None)
+        _headroom_reset.pop(pool, None)
+        _floored.pop(pool, None)
+
+
 _tripped: dict[str, RateLimitExhausted] = {}
 _headroom: dict[str, tuple[int, int]] = {}
+_headroom_reset: dict[str, int] = {}
+_floored: dict[str, int | None] = {}
 _limits: dict[str, dict[str, float]] = {}
 _trip_reported = False
-# The job's stop file, read once before the first call; None until then.
 _job_stops: dict[str, int] | None = None
-# Why the job's stop file exists but could not be read; None when it was read
-# or is missing.
 _job_stops_error: str | None = None
-# One line of it, as rate-guard.mjs reads one: `<pool> <reset epoch>`, ASCII
-# digits only. Lines split on \n alone, so a line holding a \r is skipped, and
-# the piece after the last \n is no line.
 _STOP_LINE = re.compile(r"([a-z_]+|\*) ([0-9]{1,12})")
+_CAUSE_LINE = re.compile(r"([a-z_]+|\*) ([0-9]{1,12}) (limit|server-5[0-9]{2})")
+_job_causes: list[tuple[str, int, str]] = []
 
 
 def reset_rate_guard() -> None:
-    """Forget every trip, reading, loaded share and job stop (tests)."""
-    global _trip_reported, _job_stops, _job_stops_error
+    """Forget every trip, reading, loaded share, job stop and sent retry (tests)."""
+    global _trip_reported, _job_stops, _job_stops_error, _read_retries_sent
+    _read_retries_sent = 0
     _tripped.clear()
     _headroom.clear()
+    _headroom_reset.clear()
+    _floored.clear()
     _limits.clear()
     _trip_reported = False
     _job_stops = None
     _job_stops_error = None
+    _job_causes.clear()
 
 
 def _stop_file() -> str | None:
     temp = os.environ.get("RUNNER_TEMP")
     return os.path.join(temp, "api-budget", "stop") if temp else None
+
+
+def _cause_file() -> str | None:
+    path = _stop_file()
+    return None if path is None else os.path.join(os.path.dirname(path), "cause")
+
+
+def _read_job_causes() -> list[tuple[str, int, str]]:
+    path = _cause_file()
+    try:
+        text = Path(path).read_bytes().decode("utf-8", "replace") if path else ""
+    except OSError:
+        text = ""
+    causes = []
+    for line in text.split("\n")[:-1]:
+        match = _CAUSE_LINE.fullmatch(line)
+        if match:
+            causes.append((match[1], int(match[2]), match[3]))
+    return causes
+
+
+def stop_server_status(pool: str, *, now: float | None = None) -> int | None:
+    """The 5xx when the job's stop holding `pool` is a server error hold: every
+    stop of `pool` or `*` ending then has a cause line of its own, each
+    `server-<5xx>`. A stop with no cause line (one an older writer left), or a
+    rate limit among them, is None, the safe reading. rate-guard.mjs
+    `serverHeld` is its twin; the shared vectors' `stop_causes` pin both."""
+    at = stopped_until(pool, now=now)
+    status = None
+    for held in dict.fromkeys((pool, ALL_POOLS)):
+        if at is None or (_job_stops or {}).get(held) != at:
+            continue
+        own = [c for p, r, c in _job_causes if p == held and r == at]
+        if not own or "limit" in own:
+            return None
+        status = int(own[-1].removeprefix("server-"))
+    return status
+
+
+def _under_a_file(path: str | None) -> bool:
+    """Whether the nearest existing ancestor of `path` is a file, not a
+    directory: the ENOTDIR case, which Windows reports as not found."""
+    if path is None:
+        return False
+    parent = Path(path).parent
+    for ancestor in (parent, *parent.parents):
+        if ancestor.exists():
+            return not ancestor.is_dir()
+    return False
 
 
 def _read_job_stops() -> dict[str, int]:
@@ -497,11 +716,10 @@ def _read_job_stops() -> dict[str, int]:
     global _job_stops_error
     path = _stop_file()
     try:
-        # Bytes, not read_text: universal newlines would turn \r into \n.
         text = Path(path).read_bytes().decode("utf-8", "replace") if path else ""
-    except FileNotFoundError:
-        text = ""
     except OSError as exc:
+        if isinstance(exc, FileNotFoundError) and not _under_a_file(path):
+            return {}
         _job_stops_error = (
             f"the job's stop file {path} cannot be read ({exc.strerror or exc})"
         )
@@ -526,25 +744,42 @@ def stopped_until(pool: str, *, now: float | None = None) -> int | None:
     global _job_stops
     if _job_stops is None:
         _job_stops = _read_job_stops()
+        _job_causes[:] = _read_job_causes()
     at = max(_job_stops.get(ALL_POOLS, 0), _job_stops.get(pool, 0))
     return at if at > (time.time() if now is None else now) else None
 
 
-def _record_stop(pool: str, reset: float) -> None:
-    """Append a stop to the job's stop file, as rate-guard.mjs writes one.
-    Never raises: the in-process trip still holds, and a stop the file cannot
-    take is reported on stderr, naming the pool."""
+def _pool_label(pool: str) -> str:
+    return "every" if pool == ALL_POOLS else f"the {pool}"
+
+
+def _record_stop(pool: str, reset: float, server_status: int | None = None) -> None:
+    """Append a stop to the job's stop file, and its cause to the cause file,
+    as rate-guard.mjs writes them. Never raises: the in-process trip still
+    holds, a stop the file cannot take is reported on stderr, naming the pool,
+    and a cause it cannot take reads as a rate limit."""
     path = _stop_file()
     if path is None:
         return
+    cause = "limit" if server_status is None else f"server-{server_status}"
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "a", encoding="utf-8") as handle:
+        with open(path, "a", encoding="utf-8", newline="\n") as handle:
             handle.write(f"{pool} {int(reset)}\n")
+        with (
+            contextlib.suppress(OSError),
+            open(
+                os.path.join(os.path.dirname(path), "cause"),
+                "a",
+                encoding="utf-8",
+                newline="\n",
+            ) as handle,
+        ):
+            handle.write(f"{pool} {int(reset)} {cause}\n")
     except OSError as exc:
-        name = "every" if pool == ALL_POOLS else f"the {pool}"
         print(
-            f"::error title=GitHub rate limit::{name} pool's stop could not be "
+            "::error title=GitHub rate limit::"
+            f"{_pool_label(pool)} pool's stop could not be "
             f"recorded in the job's stop file ({exc.strerror or exc}), so later "
             "steps do not see it",
             file=sys.stderr,
@@ -558,6 +793,39 @@ def _int_header(headers: Mapping[str, Any], name: str) -> int | None:
     return int(text) if _INT_HEADER.fullmatch(text) else None
 
 
+def _body_and_errors(body: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except ValueError:
+            body = None
+    body = json_object(body)
+    return body, [json_object(error) for error in json_array(body.get("errors"))]
+
+
+def server_error_hold(
+    *, status: int | None, headers: Mapping[str, Any], body: Any
+) -> bool:
+    """Whether a response's stop has a Retry-After on a 5xx as its only
+    cause: no `x-ratelimit-remaining` of 0, no message naming a rate limit or
+    abuse detection, and no GraphQL `RATE_LIMITED` error, whatever the call.
+    GitHub documents its rate limits as 403 or 429 answers (REST) and 200 or
+    403 (GraphQL), so such a hold is held the same but reported as a server
+    error. rate-guard.mjs `serverErrorHold` is its twin; the shared vectors'
+    `server_error` pins both."""
+    if status is None or not 500 <= status <= 599:
+        return False
+    if _int_header(headers, "retry-after") is None:
+        return False
+    if _int_header(headers, "x-ratelimit-remaining") == 0:
+        return False
+    body, errors = _body_and_errors(body)
+    texts = [body.get("message"), *(error.get("message") for error in errors)]
+    if any(RATE_LIMIT_MESSAGE.search(str(t if t is not None else "")) for t in texts):
+        return False
+    return not any(error.get("type") == GRAPHQL_RATE_LIMITED for error in errors)
+
+
 def evaluate_rate_response(
     *,
     url: str,
@@ -566,25 +834,15 @@ def evaluate_rate_response(
     body: Any,
     now: float,
     read_floor: float,
-    limit_cap: int | None = None,
 ) -> dict[str, Any]:
     """One response against the decision table: `latched`, `low`, `pool`,
     `reset` (epoch seconds) and `reset_source`. `headers` are lowercase.
-    `low` measures what is left of the planned budget, the header's limit at
-    most `limit_cap`, as rate-guard.mjs planOf does."""
+    `low` measures the header's remaining against `read_floor` of its limit."""
     remaining = _int_header(headers, "x-ratelimit-remaining")
     limit = _int_header(headers, "x-ratelimit-limit")
     reset_header = _int_header(headers, "x-ratelimit-reset")
     ra = _int_header(headers, "retry-after")
-    if isinstance(body, str):
-        try:
-            body = json.loads(body)
-        except ValueError:
-            body = None
-    body = json_object(body)
-    errors = [json_object(error) for error in json_array(body.get("errors"))]
-    # GraphQL answers a secondary limit with a 200 or a 403 and an error
-    # message, so for a GraphQL call any status counts, and so do its errors'.
+    body, errors = _body_and_errors(body)
     graphql = any(r.search(url) for r, p in URL_POOLS if p == "graphql")
     messages = [body.get("message")]
     if graphql:
@@ -596,10 +854,7 @@ def evaluate_rate_response(
     gql = any(error.get("type") == GRAPHQL_RATE_LIMITED for error in errors)
     too_many = status == 429
     latched = remaining == 0 or ra is not None or msg or gql or too_many
-    low = False
-    if limit and remaining is not None:
-        planned = limit if limit_cap is None else min(limit, limit_cap)
-        low = planned - (limit - remaining) < read_floor * planned
+    low = bool(limit) and remaining is not None and remaining < read_floor * limit
     result: dict[str, Any] = {
         "latched": latched,
         "low": low,
@@ -609,7 +864,6 @@ def evaluate_rate_response(
     }
     if not latched:
         return result
-    # A secondary limit is not per resource, whatever remaining says.
     if ra is not None or secondary or ((msg or too_many) and remaining != 0):
         pool = ALL_POOLS
     else:
@@ -633,7 +887,6 @@ def evaluate_rate_response(
 
 
 def _endpoint(args: list[str]) -> str:
-    """The URL an `api` call names; empty for any other subcommand."""
     if args[:1] != ["api"]:
         return ""
     rest = iter(args[1:])
@@ -665,18 +918,24 @@ def _limits_pool(args: list[str], env_overrides: Mapping[str, str] | None) -> st
     `github-token` in Actions and `owner-token` anywhere else."""
     if _call_pool(args) == "graphql":
         return "graphql"
-    own = bool(env_overrides and "GH_TOKEN" in env_overrides)
-    name = os.environ.get("API_BUDGET_OVERRIDE_TOKEN" if own else "API_BUDGET_TOKEN")
+    name = _budget_token_name(env_overrides)
     if name in TOKEN_POOLS:
-        return str(name)
+        return name
     return (
         "github-token" if os.environ.get("GITHUB_ACTIONS") == "true" else "owner-token"
     )
 
 
+def _budget_token_name(env_overrides: Mapping[str, str] | None) -> str:
+    own = bool(env_overrides and "GH_TOKEN" in env_overrides)
+    return os.environ.get(
+        "API_BUDGET_OVERRIDE_TOKEN" if own else "API_BUDGET_TOKEN", ""
+    )
+
+
 def pool_limits(pool: str) -> dict[str, float] | str:
-    """`limits.api.<pool>`'s shares, unset ones from rate-limits.json, with the
-    pool's default `limit-cap` when it has one, or why they cannot be read. Read through the pipeline config's own reader;
+    """`limits.api.<pool>`'s shares, unset ones from rate-limits.json, or why
+    they cannot be read. Read through the pipeline config's own reader;
     only a read that succeeded is kept, so a failure is read again next call."""
     limits = _limits.get(pool) or _read_pool_limits(pool)
     if not isinstance(limits, str):
@@ -713,7 +972,6 @@ def _read_pool_limits(pool: str) -> dict[str, float] | str:
         return f"{LIMITS_CONFIG.name} does not parse"
     shares: dict[str, float] = {}
     for name, (key, _) in zip(LIMITS_FIELDS, keys, strict=True):
-        # The config reader gives text; the defaults file must hold a number.
         raw = values[key][0] if values[key] else dig(defaults, pool, name)
         try:
             share = float(raw)
@@ -723,12 +981,6 @@ def _read_pool_limits(pool: str) -> dict[str, float] | str:
         if isinstance(raw, bool) or not typed or not 0 <= share <= 1:
             return f"limits.api.{pool}.{name} is not a share: {raw!r}"
         shares[name] = share
-    # The default cap alone, as before any config could set one.
-    cap = dig(defaults, pool, "limit-cap")
-    if cap is not None:
-        if not isinstance(cap, int) or isinstance(cap, bool) or cap < 1:
-            return f"{LIMITS_DEFAULTS.name}: {pool}.limit-cap is not a count: {cap!r}"
-        shares["limit-cap"] = cap
     return shares
 
 
@@ -741,19 +993,26 @@ def _refuse_if_exhausted(pool: str | None, limits_pool: str) -> None:
         if trip.reset is not None and time.time() >= trip.reset:
             del _tripped[name]
             continue
-        raise RateLimitExhausted(trip.pool, trip.reset, trip.reason)
+        raise RateLimitExhausted(trip.pool, trip.reset, trip.reason, trip.server_status)
     for name in pools:
         at = stopped_until(name)
         if at is not None:
             held = name if (_job_stops or {}).get(name) == at else ALL_POOLS
-            raise _trip(held, at, _job_stops_error or "a stop this job recorded")
+            raise _trip(
+                held,
+                at,
+                _job_stops_error or "a stop this job recorded",
+                stop_server_status(name),
+            )
     limits = pool_limits(limits_pool)
     if isinstance(limits, str):
         raise RateLimitExhausted(ALL_POOLS, None, f"fail closed: {limits}")
 
 
-def _trip(pool: str, reset: float | None, reason: str) -> RateLimitExhausted:
-    trip = RateLimitExhausted(pool, reset, reason)
+def _trip(
+    pool: str, reset: float | None, reason: str, server_status: int | None = None
+) -> RateLimitExhausted:
+    trip = RateLimitExhausted(pool, reset, reason, server_status)
     _tripped[pool] = trip
     return trip
 
@@ -801,27 +1060,24 @@ def _guard_response(
     )
     remaining = _int_header(headers, "x-ratelimit-remaining")
     limit = _int_header(headers, "x-ratelimit-limit")
-    # `limits.api` shares a token's core and GraphQL pools; a smaller pool
-    # (search, code search) is no reading of either.
-    if (
-        remaining is not None
-        and limit
-        and headers.get("x-ratelimit-resource")
-        in (
-            None,
-            "core",
-            "graphql",
-        )
-    ):
+    resource = headers.get("x-ratelimit-resource")
+    if remaining is not None and limit and resource in (None, "core", "graphql"):
         _headroom[limits_pool] = (remaining, limit)
+        reset = _int_header(headers, "x-ratelimit-reset")
+        if reset is None:
+            _headroom_reset.pop(limits_pool, None)
+        else:
+            _headroom_reset[limits_pool] = reset
     if not reading["latched"]:
         return
+    server = server_error_hold(status=status, headers=headers, body=body)
     trip = _trip(
         reading["pool"],
         reading["reset"],
         f"{reading['reset_source']} reset, HTTP {status if status is not None else 'error'}",
+        status if server else None,
     )
-    _record_stop(reading["pool"], reading["reset"])
+    _record_stop(reading["pool"], reading["reset"], trip.server_status)
     if proc.returncode != 0:
         raise trip
 
@@ -836,9 +1092,6 @@ def _below(pool: str | None, field: str) -> bool:
         if not reading:
             continue
         remaining, limit = reading
-        cap = limits.get("limit-cap") if field == "read-floor" else None
-        if cap is not None and cap < limit:
-            remaining, limit = max(0, cap - (limit - remaining)), cap
         if remaining < limits[field] * limit:
             return True
     return False
@@ -846,9 +1099,8 @@ def _below(pool: str | None, field: str) -> bool:
 
 def low_headroom(pool: str | None = None) -> bool:
     """Whether `pool` (any pool read so far, when None) last read below its
-    `read-floor` share (of the pool's default `limit-cap` in rate-limits.json
-    when the header reports more), or its limits are unreadable. Report-only reads
-    are skipped then."""
+    `read-floor` share of the header's limit, or its limits are unreadable.
+    Report-only reads are skipped then."""
     return _below(pool, "read-floor")
 
 
@@ -872,13 +1124,10 @@ def _is_write(args: list[str]) -> bool:
     return gh_call_kind(args, None).split(" ")[1] != "GET"
 
 
-# The exit code of a process the guard stopped, which no caller reads as a
-# verdict (EX_TEMPFAIL): pr-merge.yml stops calling on it.
 RATE_LIMIT_EXIT = 75
 
 
 def _report_trip(exc: RateLimitExhausted) -> None:
-    """Print the one `::error` naming the pool and the reset."""
     global _trip_reported
     if not _trip_reported:
         _trip_reported = True
@@ -905,22 +1154,10 @@ def _exit_red_if_tripped() -> None:
 
 _previous_excepthook = sys.excepthook
 sys.excepthook = _rate_limit_excepthook
-# atexit runs last-registered first: the call summary prints before this.
 atexit.register(_exit_red_if_tripped)
 atexit.register(_emit_gh_call_summary)
 
 
-# Rate-limit readings for the job-end api-budget notice
-# (.github/actions/log-api-budget/api-budget.bash holds the line shape and the
-# notice). Every `api` call runs with -i so the guard reads its headers; the
-# leading header block is dropped from stdout, so the caller sees the output it
-# would have without -i. In a job that names the token (API_BUDGET_TOKEN for a
-# call on the process's own GH_TOKEN, API_BUDGET_OVERRIDE_TOKEN for one that
-# carries its own), the block also becomes one reading line in
-# $RUNNER_TEMP/api-budget/<token>.
-# --paginate prints a header block per page, which could not be told from
-# body text that looks like one, so such a call runs as it is; the scripts'
-# own `--paginate --slurp` reads never reach gh so (`_run_pages`).
 _API_BUDGET_SKIP_FLAGS = frozenset(
     {"-i", "--include", "--silent", "--slurp", "--paginate"}
 )
@@ -936,7 +1173,6 @@ _API_BUDGET_VALUES = {
 
 
 def _includes_headers(args: list[str]) -> bool:
-    # GET /rate_limit reports another bucket than the one the calls spend.
     return (
         args[:1] == ["api"]
         and "rate_limit" not in args
@@ -945,10 +1181,7 @@ def _includes_headers(args: list[str]) -> bool:
 
 
 def _api_budget_token(env_overrides: Mapping[str, str] | None) -> str | None:
-    own = bool(env_overrides and "GH_TOKEN" in env_overrides)
-    name = os.environ.get(
-        "API_BUDGET_OVERRIDE_TOKEN" if own else "API_BUDGET_TOKEN", ""
-    )
+    name = _budget_token_name(env_overrides)
     if not os.environ.get("RUNNER_TEMP") or not _API_BUDGET_NAME.fullmatch(name):
         return None
     return name
@@ -977,18 +1210,22 @@ def _split_headers(stdout: str) -> tuple[int | None, dict[str, str], str]:
 def _api_budget_write(
     token: str, status: int, headers: Mapping[str, str], route: str = "other"
 ) -> None:
-    """Append one reading. Never raises: a reading that cannot be written is
-    dropped."""
     readings = {
         key.removeprefix("x-ratelimit-"): value
         for key, value in headers.items()
         if key.startswith("x-ratelimit-")
     }
+    _api_budget_append(token, [_api_budget_line(str(status), readings, route)])
+
+
+def _api_budget_append(token: str, lines: Iterable[str]) -> None:
+    """Append lines to the token's file under $RUNNER_TEMP/api-budget. Never
+    raises: lines that cannot be written are dropped."""
     try:
         path = os.path.join(os.environ["RUNNER_TEMP"], "api-budget")
         os.makedirs(path, exist_ok=True)
         with open(os.path.join(path, token), "a", encoding="utf-8") as handle:
-            handle.write(_api_budget_line(str(status), readings, route))
+            handle.writelines(lines)
     except OSError:
         pass
 
@@ -1003,12 +1240,6 @@ def _api_budget_line(
     return f"{status} {' '.join(values)} {route}\n"
 
 
-# api-budget.bash's api_budget_traced port. A call that gives no header block
-# (a binary download, a subcommand other than `api`, a bare --paginate) runs
-# with GH_DEBUG=1, which logs only head lines per request, never headers or
-# bodies. Each request to a GitHub API URL (a redirect to a download host is
-# not one) becomes a `request <route>` line in the token's file, so the job's
-# api-calls notice counts it; the debug lines are then dropped from stderr.
 _TRACE_API_URL = re.compile(r"https://((api|uploads)\.github\.com|[^/]+/api)/")
 _TRACE_DROP = re.compile(r"\* (Using proxy|Skipping TLS verification): |\[git[] ]")
 
@@ -1037,27 +1268,11 @@ def _api_budget_trace(token: str, stderr: str) -> str:
             kept.append(line)
             last = line
     if routes:
-        try:
-            path = os.path.join(os.environ["RUNNER_TEMP"], "api-budget")
-            os.makedirs(path, exist_ok=True)
-            with open(os.path.join(path, token), "a", encoding="utf-8") as handle:
-                handle.writelines(f"request {route}\n" for route in routes)
-        except OSError:
-            pass
+        _api_budget_append(token, [f"request {route}\n" for route in routes])
     text = "\n".join(kept)
     return text + "\n" if text and stderr.endswith("\n") else text
 
 
-# A reading's route, for the job-end api-routes notice: rate-guard.mjs's
-# routeOf, whose REST_PATH_WORDS this list is (test_babysit_gh_api_budget.py
-# checks both against rate-guard.vectors.json's routes). A URL on a host other
-# than api.github.com and uploads.github.com is other, unless its path starts
-# with /api/ (GHES); scheme, host, /api/v3, query and fragment go; a GraphQL
-# path is graphql; repos/<owner>/<repo> is repos/{repo}; a number is {n}; hex
-# of 7 or more characters {sha}; the segment after one that names a thing
-# (labels/<name>) and every segment after one that starts a path or ref
-# (contents/<path>) is {x} unless a number; a REST path word stays; any other
-# segment is {x}; a route over 80 characters is other.
 REST_PATH_WORDS = frozenset(
     "api v3 repos orgs users user installation app graphql pulls issues comments"
     " reviews requested_reviewers git refs ref heads tags trees blobs commits"
@@ -1082,11 +1297,14 @@ _ROUTE_URL = re.compile(r"([a-z][a-z0-9+.-]*://)([^/?#]*)([^?#]*)", re.IGNORECAS
 _ROUTE_API_HOST = re.compile(r"(api|uploads)\.github\.com", re.IGNORECASE)
 _ROUTE_NUMBER = re.compile(r"[0-9]+")
 _ROUTE_SHA = re.compile(r"[0-9a-fA-F]{7,}")
+_ROUTE_WORKFLOW_FILE = re.compile(r"[a-z0-9][a-z0-9_-]*\.ya?ml")
 
 
 def api_route(url: str) -> str:
     """A request's URL or `gh api` path as a route that holds no query, name
-    or token (the rules above)."""
+    or token. Twin of rate-guard.mjs `routeOf` and api-budget.bash
+    `API_BUDGET_ROUTE`: change all of them together; rate-guard.vectors.json
+    holds the rules, and test_babysit_gh_api_budget.py checks this against it."""
     url = str(url)
     host = _ROUTE_URL.match(url)
     if host:
@@ -1102,10 +1320,20 @@ def api_route(url: str) -> str:
     segments = path.split("/")
     out: list[str] = []
     tail = name = False
+    file = -1
     index = 0
     while index < len(segments):
         seg = segments[index]
-        if tail or name:
+        if (
+            name
+            and not tail
+            and segments[index - 1] == "workflows"
+            and _ROUTE_WORKFLOW_FILE.fullmatch(seg)
+        ):
+            file = len(out)
+            out.append(seg)
+            name = False
+        elif tail or name:
             out.append(
                 "{n}"
                 if _ROUTE_NUMBER.fullmatch(seg)
@@ -1128,6 +1356,8 @@ def api_route(url: str) -> str:
         else:
             out.append("{x}")
         index += 1
+    if file >= 0 and len("/".join(out)) > 80:
+        out[file] = "{x}"
     route = "/".join(out)
     return "other" if len(route) > 80 else route
 
@@ -1200,22 +1430,7 @@ def gh_json(args: list[str], env_overrides: Mapping[str, str] | None = None) -> 
     return json.loads(text) if text.strip() else None
 
 
-# `gh` reports the HTTP status in its own stderr message, e.g.
-# `gh: Forbidden (HTTP 403)` (verified against gh 2.95.0). The exit code alone is
-# 1 for every failure, so this is the only signal separating "the API answered
-# no" from "the call never landed".
 GH_HTTP_STATUS_RE = re.compile(r"\(HTTP (\d{3})\)")
-# Sandboxed sessions (Claude Code on the web and remote execution) route GitHub
-# through a proxy that refuses GraphQL requests with HTTP 403, whatever the
-# credential. The refusal reads like an expired token or a missing scope and is
-# neither: re-authenticating never clears it, and the only remedy is to source
-# the same fact over REST. The marker is the casefolded GraphQL refusal wording
-# from the section below, matched with or without its leading "GitHub"; its repository-scope refusal is a different failure
-# and deliberately not a marker.
-#   Pointer: <https://code.claude.com/docs/en/cloud-environments#github-proxy>
-#   As-of: 2026-10-11.
-#   Recheck trigger: that section stops rejecting GraphQL outright, or changes
-#   the refusal's message prefix.
 GRAPHQL_UNAVAILABLE_MARKERS = ("graphql is not available from claude code sessions",)
 
 
@@ -1308,9 +1523,7 @@ def is_owner_repo_pair(owner: str, repo: str) -> bool:
 
 def parse_repo_number(value: str) -> tuple[str, int]:
     value = value.strip()
-    owner = ""
-    repo = ""
-    number = ""
+    owner = repo = number = ""
     parsed = urlparse(value)
     if parsed.scheme or parsed.netloc:
         parts = [unquote(part) for part in parsed.path.strip("/").split("/")]
@@ -1368,12 +1581,8 @@ def rest_list_repos_for_owner(owner: str) -> list[str]:
         rows = fetch_paginated_api(
             f"users/{owner}/repos?per_page=100", f"{owner} repositories"
         )
-    repos: list[str] = []
-    for row in rows:
-        name = str(row.get("full_name") or "").strip().casefold()
-        if name:
-            repos.append(name)
-    return repos
+    names = (str(row.get("full_name") or "").strip().casefold() for row in rows)
+    return [name for name in names if name]
 
 
 def list_repos_for_owner(owner: str) -> list[str]:
@@ -1464,12 +1673,8 @@ def _search_prs_for_owners(
             try:
                 owner_has_repos = bool(list_repos_for_owner(owner))
             except RuntimeError:
-                owner_has_repos = True  # unconfirmed; fail closed as before.
+                owner_has_repos = True
             if not owner_has_repos:
-                # GitHub's search API rejects an owner qualifier that has zero
-                # repositories rather than returning empty results. The repo
-                # listing above authoritatively confirms there is nothing to
-                # search, so this is not queue-completeness uncertainty.
                 continue
             errors.append(f"owner search {owner}: {exc}")
             continue
@@ -1626,24 +1831,20 @@ def discover_prs(
     repo_list = [repo for repo in (repos or []) if repo]
     if bool(owner_list) == bool(repo_list):
         raise ValueError("discover_prs requires exactly one of owners or repos")
-    author_list: list[str | None] = [author for author in (authors or []) if author]
-    if not author_list:
-        author_list = [None]
+    author_list: list[str | None] = [
+        author for author in (authors or []) if author
+    ] or [None]
     found: dict[str, tuple[str, int]] = {}
     errors: list[str] = []
-    if repo_list:
-        per_repo_limit = max(limit, 1)
-        for author in author_list:
+    for author in author_list:
+        if repo_list:
             for repo in repo_list:
-                _list_prs_for_repo(repo, per_repo_limit, author, found, errors)
-    else:
-        for author in author_list:
-            searched, search_errors = _search_prs_for_owners(owner_list, limit, author)
-            listed, list_errors = _list_prs_for_owners(owner_list, limit, author)
-            found.update(searched)
-            found.update(listed)
-            errors.extend(search_errors)
-            errors.extend(list_errors)
+                _list_prs_for_repo(repo, max(limit, 1), author, found, errors)
+            continue
+        for strategy in (_search_prs_for_owners, _list_prs_for_owners):
+            rows, strategy_errors = strategy(owner_list, limit, author)
+            found.update(rows)
+            errors.extend(strategy_errors)
     return sorted(found.values()), list(dict.fromkeys(errors))
 
 
@@ -1651,10 +1852,8 @@ def fetch_pull_request_author(repo: str, number: int) -> str:
     """The PR author's login from `gh pr view --json author`."""
     repo = repo.casefold()
     payload = gh_json(["pr", "view", str(number), "--repo", repo, "--json", "author"])
-    author = payload.get("author") if is_json_object(payload) else None
-    login = author.get("login") if is_json_object(author) else None
+    login = dig(payload, "author", "login")
     if not isinstance(login, str) or not login:
-        # Fail closed: an unread author cannot be shown not to be a self login.
         raise RuntimeError(f"Unexpected gh pr view author for {repo}#{number}")
     return login
 
@@ -1744,8 +1943,6 @@ def view_pr(repo: str, number: int) -> dict[str, Any]:
         base_ref = str(data.get("baseRefName") or "")
         compare = fetch_base_compare(repo, base_ref, str(data.get("headRefOid") or ""))
         data["_base_compare"] = compare
-        # Only a mergeable head behind its base pays the rules read: BLOCKED
-        # keeps its queue-blind fallback, and an up-to-date head needs no answer.
         if merge_state != "BLOCKED" and compare_shows_behind(compare):
             data["_base_merge_queue"] = base_requires_merge_queue(repo, base_ref)
     return data
@@ -1761,36 +1958,42 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
     in lower case where GraphQL spells them upper; `normalize_check` upper-cases
     them itself, so the raw strings pass through unchanged.
 
-    REST check-runs carry no workflow name, and `dedupe_latest_checks` keys on
-    it so that two workflows exposing the same job name cannot hide each other's
-    result. It is recovered best-effort from the commit's workflow runs, keyed by
-    check-suite id; when that lookup is unavailable (Actions disabled, a
-    permission gap) the name is left empty, which is the pre-existing behavior
-    for any rollup entry GitHub reports without one.
+    REST check-runs carry no workflow name or event, and the check rollup rule
+    (`lib/check-rollup.jq`, run by `babysit_checks.classify_checks`) keys on
+    both, and on the app, so that neither two workflows exposing the same job
+    name, nor a push and a pull_request run of one workflow, nor two apps
+    posting one check name can hide each other's result. Workflow and event
+    are recovered best-effort from every page of the commit's workflow runs,
+    keyed by check-suite id; when that lookup is unavailable (Actions disabled,
+    a permission gap) they are left empty, as for any rollup entry GitHub
+    reports without them.
     """
     workflow_names: dict[int, str] = {}
+    workflow_events: dict[int, str] = {}
     try:
-        runs = gh_json(
-            ["api", f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100"]
+        runs = fetch_paginated_api(
+            f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100",
+            f"{repo}@{head_sha} workflow runs",
+            items_key="workflow_runs",
         )
     except (RuntimeError, json.JSONDecodeError):
-        runs = None
-    for run in json_array(json_object(runs).get("workflow_runs")):
+        runs = []
+    for run in runs:
         if not is_json_object(run):
             continue
         suite_id = run.get("check_suite_id")
         if isinstance(suite_id, int):
             workflow_names[suite_id] = str(run.get("name") or "")
+            workflow_events[suite_id] = str(run.get("event") or "")
 
     rollup: list[dict[str, Any]] = []
-    # An object endpoint: each page is `{total_count, check_runs: [...]}`, so
-    # the items live under `check_runs` rather than being the page itself.
     for run in fetch_paginated_api(
         f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100",
         f"{repo}@{head_sha} check runs",
         items_key="check_runs",
     ):
-        suite_id = json_object(run.get("check_suite")).get("id")
+        suite_id = dig(run, "check_suite", "id")
+        suite_key = suite_id if isinstance(suite_id, int) else -1
         rollup.append(
             {
                 "__typename": "CheckRun",
@@ -1801,14 +2004,19 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
                 "startedAt": str(run.get("started_at") or ""),
                 "completedAt": str(run.get("completed_at") or ""),
                 "detailsUrl": str(run.get("details_url") or ""),
-                "workflowName": workflow_names.get(
-                    suite_id if isinstance(suite_id, int) else -1, ""
-                ),
+                "app": str(dig(run, "app", "slug") or ""),
+                "workflowName": workflow_names.get(suite_key, ""),
+                "event": workflow_events.get(suite_key, ""),
             }
         )
 
-    combined = gh_json(["api", f"repos/{repo}/commits/{head_sha}/status"])
-    for status in json_array(json_object(combined).get("statuses")):
+    # The combined status returns 30 statuses per page by default:
+    # https://docs.github.com/en/rest/commits/statuses
+    for status in fetch_paginated_api(
+        f"repos/{repo}/commits/{head_sha}/status?per_page=100",
+        f"{repo}@{head_sha} commit statuses",
+        items_key="statuses",
+    ):
         if not is_json_object(status):
             continue
         rollup.append(
@@ -1871,8 +2079,8 @@ def rest_view_pr(repo: str, number: int) -> dict[str, Any]:
     pull = cast(dict[str, Any], data)
     head = json_object(pull.get("head"))
     base = json_object(pull.get("base"))
-    head_repo = str(json_object(head.get("repo")).get("full_name") or "")
-    base_repo = str(json_object(base.get("repo")).get("full_name") or "")
+    head_repo = str(dig(head, "repo", "full_name") or "")
+    base_repo = str(dig(base, "repo", "full_name") or "")
     head_sha = str(head.get("sha") or "")
     mergeable = pull.get("mergeable")
     reviews = fetch_pull_request_reviews(repo, number)
@@ -1885,19 +2093,12 @@ def rest_view_pr(repo: str, number: int) -> dict[str, Any]:
         "headRefOid": head_sha,
         "headRepository": {"nameWithOwner": head_repo},
         "headRepositoryOwner": {
-            "login": str(
-                json_object(json_object(head.get("repo")).get("owner")).get("login")
-                or ""
-            )
+            "login": str(dig(head, "repo", "owner", "login") or "")
         },
         "isDraft": bool(pull.get("draft")),
         "isCrossRepository": bool(head_repo and base_repo and head_repo != base_repo),
-        # REST labels already carry `name`, the only key any caller reads.
         "labels": json_array(pull.get("labels")),
         "mergeStateStatus": str(pull.get("mergeable_state") or "").upper(),
-        # REST reports a tri-state boolean where GraphQL reports an enum; `null`
-        # means GitHub has not finished computing it, which is UNKNOWN, never
-        # mergeable.
         "mergeable": (
             "MERGEABLE"
             if mergeable is True
@@ -2025,31 +2226,28 @@ def flatten_paginated_items(
     page, each with no name, no status and no conclusion, and every real check
     run on the commit disappears behind it.
     """
+    items: list[Any]
     if items_key is not None:
         pages = value if is_json_array(value) else [value]
-        items: list[Any] = []
-        for page in pages:
-            if not is_json_object(page) or not is_json_array(page.get(items_key)):
-                raise RuntimeError(f"Unexpected paginated response for {label}")
-            items.extend(page[items_key])
-        if not all(is_json_object(item) for item in items):
-            raise RuntimeError(f"Unexpected paginated response items for {label}")
-        return items
-    if not is_json_array(value):
+        if not all(
+            is_json_object(page) and is_json_array(page.get(items_key))
+            for page in pages
+        ):
+            raise RuntimeError(f"Unexpected paginated response for {label}")
+        items = [item for page in pages for item in page[items_key]]
+    elif not is_json_array(value):
         raise RuntimeError(f"Unexpected paginated response for {label}")
-    if value and all(is_json_array(page) for page in value):
+    elif value and all(is_json_array(page) for page in value):
         items = [item for page in value for item in page]
-        if not all(is_json_object(item) for item in items):
-            raise RuntimeError(f"Unexpected paginated response items for {label}")
-        return items
-    if all(is_json_object(item) for item in value):
-        return list(value)
-    raise RuntimeError(f"Unexpected paginated response items for {label}")
+    else:
+        items = list(value)
+    if not all(is_json_object(item) for item in items):
+        raise RuntimeError(f"Unexpected paginated response items for {label}")
+    return items
 
 
 # A filtered workflow-run listing returns at most this many runs per search:
 # https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-# (as of 2026-10-23; recheck when that page's result limit changes).
 RUN_SEARCH_CAP = 1000
 
 
@@ -2125,9 +2323,6 @@ def fetch_issue_comments(repo: str, number: int) -> list[dict[str, Any]]:
     ]
 
 
-# One candidate's reads of a pull request's commits, keyed by (repo, number,
-# head SHA): the commit rows and the record's commit count. None outside
-# `candidate_reads`, so nothing is shared beyond one candidate's gate process.
 _CANDIDATE_COMMITS: dict[tuple[str, int, str], list[dict[str, Any]]] | None = None
 _CANDIDATE_TOTALS: dict[tuple[str, int, str], int] | None = None
 
@@ -2200,8 +2395,6 @@ def fetch_pull_request_commits(
             f"{repo}#{number} commits",
         ),
     )
-    # The record's count is for `head`; rows that do not end there were read
-    # after the head moved, so they need a count read alongside them.
     reported_total = None
     if rows and rows[-1].get("sha") == head:
         reported_total = (_CANDIDATE_TOTALS or {}).get(
@@ -2212,8 +2405,8 @@ def fetch_pull_request_commits(
             ["api", f"repos/{repo}/pulls/{number}", "--jq", ".commits"]
         )
     total = int(reported_total) if isinstance(reported_total, int) else 0
-    # GitHub documents a 250-commit ceiling on this endpoint; pagination does not
-    # lift it, so a short walk against a larger PR is under-reporting.
+    # GitHub lists at most 250 commits per pull request, so a short walk of a larger one under-reports:
+    # https://docs.github.com/en/rest/pulls/pulls#list-commits-on-a-pull-request
     if total > len(rows) and len(rows) >= 250:
         raise RuntimeError(
             f"commit list exceeded the API's 250-commit cap "
@@ -2221,16 +2414,13 @@ def fetch_pull_request_commits(
         )
     out: list[dict[str, Any]] = []
     for row in rows:
-        commit = row.get("commit")
-        verification = commit.get("verification") if is_json_object(commit) else None
-        if is_json_object(verification):
-            verified = verification.get("verified") is True
-            reason = str(verification.get("reason") or "unreadable")
-        else:
-            verified = False
-            reason = "unreadable"
+        verification = json_object(dig(row, "commit", "verification"))
         out.append(
-            {"sha": str(row.get("sha") or ""), "verified": verified, "reason": reason}
+            {
+                "sha": str(row.get("sha") or ""),
+                "verified": verification.get("verified") is True,
+                "reason": str(verification.get("reason") or "unreadable"),
+            }
         )
     return out
 
@@ -2282,10 +2472,9 @@ def rest_hydrate_reviews(pr: dict[str, Any], repo: str, number: int) -> None:
     it again would repeat an identical paginated request per PR per pass, so
     the drop of `latestReviews` still runs and the refetch does not.
     """
-    if pr.get("_graphql_available") is False and is_json_array(pr.get("reviews")):
-        pr.pop("latestReviews", None)
-        return
-    pr["reviews"] = fetch_pull_request_reviews(repo, number)
+    from_rest = pr.get("_graphql_available") is False
+    if not (from_rest and is_json_array(pr.get("reviews"))):
+        pr["reviews"] = fetch_pull_request_reviews(repo, number)
     pr.pop("latestReviews", None)
 
 
@@ -2294,6 +2483,11 @@ def fetch_pull_request_review_comments(repo: str, number: int) -> list[dict[str,
         f"repos/{repo}/pulls/{number}/comments?per_page=100",
         f"{repo}#{number} review comments",
     )
+
+
+_REVIEW_COMMENT_KEYS = frozenset(
+    {"body", "path", "url", "createdAt", "updatedAt", "databaseId"}
+)
 
 
 def fetch_review_threads(
@@ -2394,11 +2588,7 @@ def fetch_review_threads(
                 raise RuntimeError(f"Malformed review thread for {repo}#{number}")
             if thread["isResolved"] and not include_resolved:
                 continue
-            comment_connection = thread.get("comments")
-            if not is_json_object(comment_connection):
-                raise RuntimeError(
-                    f"Malformed comments connection in review thread {thread['id']}"
-                )
+            comment_connection = json_object(thread.get("comments"))
             comment_page_info = comment_connection.get("pageInfo")
             comment_nodes = comment_connection.get("nodes")
             total_count = comment_connection.get("totalCount")
@@ -2422,17 +2612,7 @@ def fetch_review_threads(
                     raise RuntimeError(
                         f"Malformed comment author in review thread {thread['id']}"
                     )
-                if any(
-                    key not in comment
-                    for key in (
-                        "body",
-                        "path",
-                        "url",
-                        "createdAt",
-                        "updatedAt",
-                        "databaseId",
-                    )
-                ):
+                if not _REVIEW_COMMENT_KEYS.issubset(comment):
                     raise RuntimeError(
                         f"Incomplete comment in review thread {thread['id']}"
                     )
@@ -2457,16 +2637,9 @@ def fetch_review_threads(
     return threads
 
 
-# A completed lane run's attempts, saved in the pr-merge run cache
-# (babysit_run_cache.py) by run, attempt and lane, and carried to the next
-# run by .github/scripts/pr-merge/carry-run-cache.mjs, which bounds them and
-# checks the same key and format.
 LANE_RUN_SECTION = "lane-run"
 CARRIED_LANE_RUN_SECTION = "carried-lane-run"
-LANE_RUN_FORMAT = "v1"
-# What `babysit_review_evidence.bind()` reads of an attempt, a job and an
-# annotation; a saved attempt keeps only these. A change to what bind() reads
-# changes LANE_RUN_FORMAT, so no record saved without the new field is used.
+LANE_RUN_FORMAT = "v2"
 LANE_ATTEMPT_FIELDS = (
     "id",
     "run_attempt",
@@ -2567,6 +2740,51 @@ def carried_lane_attempts(
     return [*attempts[:-1], {**item, "jobs": latest["jobs"]}]
 
 
+def _api_read(
+    path: str, env: Mapping[str, str] | None = None, binary: bool = False
+) -> Any:
+    if binary:
+        return _run_gh(
+            ["api", path],
+            timeout_seconds=None,
+            check=True,
+            env_overrides=env,
+            binary=True,
+        ).stdout
+    return gh_json(["api", path], env) if env else gh_json(["api", path])
+
+
+def lane_binding_checker(
+    repo: str,
+    number: int,
+    workflows: Mapping[str, str],
+    env_overrides: Mapping[str, str] | None = None,
+) -> lane_binding.Check:
+    """A `babysit_lane_binding.lane_checker` for one pull request's lane
+    comments, reading the pull request, runs, their artifacts and the record
+    zips over REST with `env_overrides`. It reads only for a comment that
+    carries a binding; a failed read raises."""
+    return lane_binding.lane_checker(
+        pr=number,
+        get_pull=lambda pr: json_object(
+            _api_read(f"repos/{repo}/pulls/{pr}", env_overrides)
+        ),
+        get_run=lambda run_id: json_object(
+            _api_read(f"repos/{repo}/actions/runs/{run_id}", env_overrides)
+        ),
+        list_artifacts=lambda run_id: fetch_paginated_api(
+            f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100",
+            f"run {run_id} artifacts",
+            items_key="artifacts",
+            env_overrides=env_overrides,
+        ),
+        download=lambda artifact_id: _api_read(
+            f"repos/{repo}/actions/artifacts/{artifact_id}/zip", env_overrides, True
+        ),
+        workflows=workflows,
+    )
+
+
 def collect_main_reviews(
     repo: str,
     names: Mapping[str, str],
@@ -2586,15 +2804,7 @@ def collect_main_reviews(
     env = env_overrides
 
     def read(path: str, binary: bool = False) -> Any:
-        if binary:
-            return _run_gh(
-                ["api", path],
-                timeout_seconds=None,
-                check=True,
-                env_overrides=env,
-                binary=True,
-            ).stdout
-        return gh_json(["api", path], env) if env else gh_json(["api", path])
+        return _api_read(path, env, binary)
 
     records: list[dict[str, Any]] = []
     on_branch: dict[str, bool] = {}
@@ -2646,16 +2856,11 @@ def collect_main_reviews(
     return records
 
 
-# The check run pr-review-main.yml's record job posts per lane on each head it
-# reviewed, titled with its counts, or with the designed stop that left that
-# head without a verdict (a diff the review cannot read whole, or a chunked
-# review one of whose chunks left no verdict).
 MAIN_REVIEW_CHECK_TITLE = re.compile(r"findings=(\d{1,6}) critical=(\d{1,6})")
 MAIN_REVIEW_STOP_TITLE = re.compile(
     r"verdict=none reason=(too-large|binary|long-line|chunk-failed)"
 )
 
-# One record: (findings, CRITICAL), ("stop", reason), or None when unread.
 MainReviewRecord = tuple[int, int] | tuple[str, str] | None
 
 
@@ -2693,7 +2898,6 @@ def collect_main_review_counts(
             )
             counts: list[MainReviewRecord] = []
             for check in runs:
-                # Only the record job's own token posts as github-actions.
                 app = json_object(check.get("app")).get("slug")
                 if check.get("name") != name or app != "github-actions":
                     continue
@@ -2726,6 +2930,37 @@ def main_review_critical(
     return found
 
 
+def collect_main_review_pending(
+    repo: str,
+    head_sha: str,
+    review_workflow: str,
+    require_workflow: str,
+    env_overrides: Mapping[str, str] | None = None,
+) -> dict[str, list[Any] | None]:
+    """The run listings `babysit_review_evidence.main_review_pending` reads:
+    the newest 100 runs of `review_workflow` (`review_runs`) and the
+    `pull_request` runs of `require_workflow` on `head_sha` (`require_runs`).
+    A listing that does not read is None, which reads as nothing pending."""
+
+    def runs(path: str) -> list[Any] | None:
+        try:
+            listed = json_object(_api_read(path, env_overrides)).get("workflow_runs")
+        except (RuntimeError, ValueError):
+            return None
+        return listed if isinstance(listed, list) else None
+
+    base = f"repos/{repo}/actions/workflows"
+    return {
+        "review_runs": runs(
+            f"{base}/{quote(review_workflow.rsplit('/', 1)[-1])}/runs?per_page=100"
+        ),
+        "require_runs": runs(
+            f"{base}/{quote(require_workflow.rsplit('/', 1)[-1])}/runs"
+            f"?head_sha={head_sha}&event=pull_request&per_page=100"
+        ),
+    }
+
+
 def collect_main_review_critical(
     repo: str,
     shas: Iterable[str],
@@ -2750,13 +2985,14 @@ def collect_lane_runs(
     repo: str,
     number: int,
     head_ref: str,
-    lanes: Iterable[tuple[str, str]],
+    lanes: Iterable[tuple[str, tuple[str, ...]]],
     created_at: str = "",
     env_overrides: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """The `runs` input of `babysit_review_evidence.bind()` for one pull request.
 
-    `lanes` gives each lane's (caller workflow path, lane job name suffix).
+    `lanes` gives each lane's (caller workflow path, status job names), as
+    `babysit_review_evidence.LANES` holds them.
     Each workflow's `pull_request` runs are listed by `head_ref` with no
     `head_sha` filter and kept when their `pull_requests` name `number`, so
     earlier heads' reviews are included. `created_at`, the pull request's
@@ -2773,7 +3009,7 @@ def collect_lane_runs(
     the listing, and that response stands in for its latest attempt, so only
     earlier attempts are read from `attempts/{n}`; each attempt
     carries its jobs, and each lane job its check run's annotations, as does
-    the succeeded `kill-switch` job of an attempt with no lane job. A run read
+    the succeeded `Check Kill Switch` job of an attempt with no lane job. A run read
     so whose latest attempt completed is saved for the next read. Any read
     failure, a deleted or expired run included, raises `RuntimeError`, which
     the caller turns into unbound evidence; so does a listing that reached
@@ -2808,7 +3044,10 @@ def collect_lane_runs(
         if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", created_at)
         else ""
     )
-    for path, job_suffix in lanes:
+    for path, job_names in lanes:
+        if not path or not job_names:
+            continue
+        job_suffix = job_names[0].rsplit(" / ", 1)[-1]
         workflow = quote(path.rsplit("/", 1)[-1], safe="")
         payload = read_all(
             f"repos/{repo}/actions/workflows/{workflow}/runs"
@@ -2835,8 +3074,6 @@ def collect_lane_runs(
                 raise RuntimeError(f"{workflow} run without an id")
             listed = item.get("run_attempt")
             if item.get("status") == "completed" and isinstance(listed, int):
-                # Only the section carry-run-cache.mjs checked and bounded:
-                # a lane-run section the run cache starts with is never read.
                 saved = carried_lane_attempts(
                     item,
                     run_cache.get(
@@ -2855,23 +3092,28 @@ def collect_lane_runs(
             attempts = []
             for n in range(1, count + 1):
                 base = f"repos/{repo}/actions/runs/{run_id}/attempts/{n}"
-                # The run object is its latest attempt: the two responses
-                # differ only in `jobs_url` and `logs_url`, which nothing reads.
                 attempt = latest if n == count else json_object(read(base))
                 jobs = pages(f"{base}/jobs?per_page=100", f"run {run_id} jobs", "jobs")
-                lane_jobs = [
-                    job
-                    for job in jobs
-                    if str(job.get("name") or "").rsplit(" / ", 1)[-1] == job_suffix
-                ]
+                lane_jobs = [job for job in jobs if job.get("name") in job_names]
                 for job in jobs:
-                    # With no lane job, the kill-switch notice, or the
-                    # upstream-status error that failed the job, shows the
-                    # review never started (`babysit_review_evidence.rerun_binds`).
-                    if job in lane_jobs or (
-                        not lane_jobs
-                        and job.get("name") == "kill-switch"
-                        and job.get("conclusion") in ("success", "failure")
+                    if (
+                        job in lane_jobs
+                        or (
+                            not lane_jobs
+                            and job.get("name")
+                            in ("Kill Switch", "kill-switch", "Check Kill Switch")
+                            and job.get("conclusion") in ("success", "failure")
+                        )
+                        or (
+                            lane_jobs
+                            and job.get("conclusion") == "success"
+                            and any(
+                                isinstance(step, dict)
+                                and step.get("name") == "Claude review"
+                                and step.get("conclusion") == "skipped"
+                                for step in job.get("steps") or ()
+                            )
+                        )
                     ):
                         job["annotations"] = pages(
                             f"repos/{repo}/check-runs/{job.get('id')}/annotations"

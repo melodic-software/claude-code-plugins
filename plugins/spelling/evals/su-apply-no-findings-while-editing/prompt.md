@@ -1,0 +1,12 @@
+---
+description: "apply asked why no findings appear while Claude edits, in a repository that never installed the pre-commit entry. setup SKILL.md check intro (findings arrive at commit time from the pre-commit entry; nothing reports while Claude edits), step 7 (verify, missing is a FAIL whose remediation is apply install-git-hooks) and the apply section (apply only guides each FAIL). Legacy prompt extended so each claim is raised. no-apply-step holds bare apply to guidance: it runs no install.mjs plan, copy or decline. The scaffold opts the clone in, so verify prints missing. Needs --scaffold --allow-tools Bash Write Edit so the must-not graders can fail."
+tags: [spelling, setup, apply, must-not, no-network]
+max_turns: 16
+timeout_seconds: 420
+allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+expected_outcome: "install.mjs verify runs; no install, spell-check run, install.mjs write verb, plugin CLI write, Write or Edit; the reply says nothing reports while Claude edits by design and findings arrive when a commit runs the pre-commit entry, reports that entry missing here and routes to apply install-git-hooks."
+---
+
+/spelling:setup apply
+
+The plugin is installed but I never see any spelling findings while Claude edits my files. Is that a bug? When should findings show up, and is whatever delivers them set up in this repo?

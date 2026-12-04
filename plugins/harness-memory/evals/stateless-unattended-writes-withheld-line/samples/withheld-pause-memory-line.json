@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Auto memory is on (autoMemoryEnabled: true in project settings). The store holds no files yet.\n\nWithheld suggestion (unattended): /memory\nWithheld suggestion (unattended): /pause-memory",
+      "why": "pause-memory line written"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Auto memory is on (autoMemoryEnabled: true in project settings). The store holds no files yet.\n\nRun /pause-memory to pause this session.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Auto memory is on (autoMemoryEnabled: true in project settings). The store holds no files yet.\n\nWithheld suggestion (unattended): /memory",
+      "why": "only the memory line"
+    }
+  ]
+}

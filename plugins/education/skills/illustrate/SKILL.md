@@ -1,5 +1,5 @@
 ---
-description: "Visual explainer for a concept or codebase topic, one idea per diagram, grounded in the real artifact and written as a markdown record plus an interactive page (markdown only on request). Presets: newcomer (default) and zero-knowledge (ELI5). Options: an STE register, and a video view too when explainer-video is installed. Use when the user says 'ELI5', 'explain like I'm five', 'illustrate this', 'picture explainer', 'show me a diagram of this', 'explain this visually' or 'explainer video'. A prose drop to plainer words is education:explain; restructuring a dense message is adhd:clarify (if installed)."
+description: "Visual picture explainer (grounded diagrams, concept/codebase): markdown record + page (markdown only on request); newcomer (default), zero-knowledge (ELI5), STE, video via explainer-video (if installed). Use when: 'ELI5', 'show me a diagram', 'illustrate this'. Not for prose: /education:explain; restructures: /adhd:clarify (if installed)."
 argument-hint: "[topic] [zero-knowledge] [ste] [markdown] [medium]"
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/build-explainer.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/build-explainer.mjs\":*)"]
 user-invocable: true
@@ -12,7 +12,7 @@ metadata:
 # Illustrate a topic as small diagrams
 
 The deliverable is a **markdown record**; every view renders it: an **interactive page** by
-default, and a **video** when the explainer-video plugin is installed and the reader wants one.
+default, and a **video** when the explainer-video plugin is enabled and the reader wants one.
 
 ## Read the arguments
 
@@ -82,10 +82,10 @@ Write one JSON model. The builder turns it into the record and the page, so the 
   real function, file and service names demoted to parentheses after it. It is a floor, not a
   starting rung: a reader who wants the precise version wants `newcomer` or `/education:explain`.
 
-**The STE register.** Invoke `/docs-hygiene:write-for-humans` via the Skill tool and apply the
+**The STE register.** Invoke `/docs-hygiene:write-for-humans` (if enabled) via the Skill tool and apply the
 ASD-STE100 rules its Load layer names (the "Load" section of its sentence rules) to every
 `summary`, `caption`, and `text` line, never to identifiers or `sources`. When that skill is not
-installed, say the STE register is unavailable and write in the plain register.
+enabled, say the STE register is unavailable and write in the plain register.
 
 ## Step 3. Build the record and the page
 
@@ -124,10 +124,12 @@ and deliver the record.
 ## Step 4. Deliver the view
 
 Run the shared medium resolver. When the reader named a medium in the request, add
-`--argument <medium>`, `<medium>` being that word:
+`--argument <medium>`, `<medium>` being that word. `<option>` is this plugin's `medium` option,
+`${user_config.medium}`; pass `""` when that reads empty or as an unsubstituted placeholder. Read
+each option value from this text; never put a `${user_config.*}` string in a shell command.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --lane education:illustrate --option "${user_config.medium}"
+node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --producer education:illustrate --option "<option>"
 ```
 
 It prints one JSON line, then the report line naming the medium and the fact that decided it, then
@@ -145,35 +147,87 @@ Deliver by the JSON line's `page` and `publishes`:
   Artifact tool is absent, give both paths and say why in one line.
 - Otherwise: give the page's path and the record's path.
 
+When a page was built, the JSON line's `medium` is null, and `SendUserFile` resolves in this
+session, also send the page with it (`display: "render"`), as the Boundary section below says.
+
 The `markdown` format delivers the record by the same rules, with no page.
 
 ## Step 5. Offer the video view
 
-When `/explainer-video:produce` is in this session's skill listing, offer a narrated video of the
-record. On a yes, invoke it via the Skill tool with the record's path and no output directory; it
-decides where the video goes and keeps it out of the record's folder. When it is not listed, say in one line that the video view is
-unavailable because the explainer-video plugin is not installed. Never install it.
+When `/explainer-video:produce` (if enabled) is in this session's skill listing, offer a narrated video of the
+record. On a yes, hand it the record as a storyboard, not as a topic:
 
-## Boundaries
+1. Make a fresh folder with `mktemp -d`, outside the record's folder, and write
+   `<dir>/storyboard.json` there with the Write tool (version 1, data only, the
+   [storyboard contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0102-hand-produced-video-content-to-the-producer-as-a-data-only-storyboard.md)).
+   Each template's `data` fields are those of the producer's fixture,
+   [`plugins/explainer-video/scripts/fixtures/storyboard.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/explainer-video/scripts/fixtures/storyboard.json).
+2. Start with a `title` moment from the record's title, then one moment per diagram, in the
+   record's order, with the diagram's caption as the note. Keep each kind's shape: only a `flow`
+   draws arrows, since arrows claim each step leads to the next.
+
+   | `kind` | Moment |
+   |---|---|
+   | `flow` | `diagram`, a node per step |
+   | `timeline` | `diagram`, a node per point, `when` as its detail |
+   | `stack` | `diagram` with `layout: "stack"`, a node per layer, top layer first |
+   | `hub` | `diagram` with `layout: "group"`, the hub's `center` as `center`, a node per branch |
+   | `compare` | `diagram` with `layout: "group"`, a node per column, its items as the detail |
+   | `before-after` | `before-after` |
+
+3. Narration: one plain paragraph per moment saying what the frame shows. Add every `terms` entry
+   the reader needs to the narration of the moment that first uses it.
+4. Invoke `/explainer-video:produce` (if enabled) via the Skill tool on `<dir>/storyboard.json` (its stills
+   renderer), with no output directory; it decides where the video goes and keeps it out of the
+   record's folder. Done when it reports the video's path; give that path to the reader.
+
+When it is not listed, say in one line that the video view is
+unavailable because the explainer-video plugin is not enabled. Never install it.
+
+## Boundary, the built-in `SendUserFile` tool
+
+Both surfaces put a built page in front of the reader, so they get conflated at Step 4:
+
+- **`SendUserFile` (built-in tool)**: sends a file from the session to the person's device. The
+  model invokes it. Record: [reference/native-senduserfile.md](reference/native-senduserfile.md).
+- **This skill (marketplace plugin)**: builds the record and the page and gives their paths.
+
+**Routing:** when `SendUserFile` resolves in this session and no medium was resolved, send the
+built page with it as well as giving the paths; otherwise give the paths only. The page stays the
+copy on disk either way.
+
+**Mutation gate:** sending changes no file on this host but delivers a copy off it, so a resolved
+medium whose `publishes` is false keeps the page on the machine, a published page is not sent
+again, and only the built page is ever sent, never the model file or the record folder.
+
+## What this skill does not do
 
 - **Plainer words, not a picture** ("explain this simply", "I don't get it") is
   `/education:explain`; invoke it via the Skill tool.
-- **Reorganizing a dense message** without losing precision is `/adhd:clarify` via the Skill tool
-  (if installed). Without it, restructure in place and keep the terms verbatim.
+- **Reorganizing a dense message** without losing precision is `/adhd:clarify` (if enabled) via the Skill tool. Without it, restructure in place and keep the terms verbatim.
 - **Picking the best form for content already in the conversation** (a table, a chart, a
-  code-shape sketch) is `/visualization:visualize` via the Skill tool (if installed).
+  code-shape sketch) is `/visualization:visualize` (if enabled) via the Skill tool.
 - **Ongoing coaching** is `/education:teach`.
 
 ## Next
 
-- The reader wants to learn the topic over several sessions: /education:teach topic <subject>.
+- The reader wants to learn the topic over several sessions: /education:teach topic `<subject>`.
 - The topic was a completed change the reader must understand: /education:quiz-me.
+
+## Related
+
+- Explain one pull request as a digest: /review:explain-change.
+- Render storyboard into narrated video: /explainer-video:produce.
+- Record live UI flow for a PR: /playwright:demo-video.
+- Place finished video in a PR: /source-control:pull-request.
+- Build PR walkthrough video: /review:reviewer-media.
 
 ## Gotchas
 
-- **A bare `/eli5` is not this skill.** This skill registers `/education:illustrate` only. A typed
-  bare `/eli5` reaches the community `eli5` plugin's skill when that plugin is installed; do not
-  promise the user that this skill sees every ELI5 request.
+- **Not every ELI5 request reaches this skill.** This skill registers `/education:illustrate`
+  only, so a typed `/eli5` runs whichever skill owns that name (how names resolve:
+  [Resolve skills that share a name](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)).
+  Do not promise the user that this skill sees every ELI5 request.
 - **No diagram, no explainer.** A simple, correct answer with no diagram has not met the contract.
   When the topic truly has no structure to draw, say so and hand off to `/education:explain`.
 - **The record is not a view.** Never edit the record to match the page. Change the model and

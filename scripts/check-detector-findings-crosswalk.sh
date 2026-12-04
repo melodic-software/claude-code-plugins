@@ -1,32 +1,8 @@
 #!/usr/bin/env bash
-# Check the detector-findings severity crosswalk is argued rather than asserted.
-#
-#   scripts/check-detector-findings-crosswalk.sh          discover: print every
-#                                                          crosswalk row's rule
-#                                                          id and disposition
-#   scripts/check-detector-findings-crosswalk.sh --check  fail on a row whose
-#                                                          test cell is empty, a
-#                                                          rule id that is not
-#                                                          fully qualified, a
-#                                                          malformed row, or a
-#                                                          restated findings
-#                                                          table
-#
-# The contract it enforces (docs/contracts/detector-findings/README.md, "The
-# severity crosswalk"): severity.md decides a tier by TEST, so a threshold-to-tier
-# mapping with no argument in it is nominal closure. An empty test cell is the
-# machine-checkable half of that bar -- whether the argument is SOUND stays
-# judgment, and the admission test is what carries it.
-#
-# The table is located by its exact header rather than by a row-prefix pattern,
-# so a stray table elsewhere in the document can neither satisfy the check nor
-# be dragged into it.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# The contract moved from docs/conventions/, which keeps a stub; the old path is
-# read only when the new one is absent.
 default_doc=docs/contracts/detector-findings/README.md
 [[ -f "$default_doc" ]] || default_doc=docs/conventions/detector-findings/README.md
 doc="${CROSSWALK_DOC:-$default_doc}"
@@ -34,11 +10,11 @@ header='| Rule id | What fires it | The test the disposition is argued from | Ti
 
 mode="${1:-discover}"
 case "$mode" in
-discover | --check) ;;
-*)
-  echo "usage: $(basename "$0") [--check]" >&2
-  exit 2
-  ;;
+  discover | --check) ;;
+  *)
+    echo "usage: $(basename "$0") [--check]" >&2
+    exit 2
+    ;;
 esac
 
 if [[ ! -f "$doc" ]]; then
@@ -47,8 +23,6 @@ if [[ ! -f "$doc" ]]; then
 fi
 
 awk -v want_header="$header" -v mode="$mode" -v doc="$doc" '
-BEGIN { in_table = 0; seen_header = 0; rows = 0; errors = 0 }
-
 # The findings-file table belongs to
 # plugins/review/reference/findings-file-shape.md. Restating it here is the
 # pointer-not-copy failure this convention is most likely to commit, because
@@ -115,10 +89,8 @@ in_table {
   if (trimmed[4] == "") {
     printf "UNARGUED: %s:%d rule %s states a disposition with an EMPTY test cell.\n", doc, NR, trimmed[2] > "/dev/stderr"
     errors++
-  }
-
-  # An em dash alone passes a non-empty check while arguing nothing.
-  if (trimmed[4] != "" && trimmed[4] !~ /[A-Za-z]/) {
+  } else if (trimmed[4] !~ /[A-Za-z]/) {
+    # An em dash alone passes a non-empty check while arguing nothing.
     printf "UNARGUED: %s:%d rule %s has a test cell with no prose in it.\n", doc, NR, trimmed[2] > "/dev/stderr"
     errors++
   }

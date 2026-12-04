@@ -3,10 +3,10 @@
 set -euo pipefail
 
 mkdir -p design docs src
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "ledgerly", "private": true, "dependencies": { "react": "^19.0.0" } }
 JSON
-cat > design/tokens.json <<'JSON'
+cat >design/tokens.json <<'JSON'
 {
   "color": {
     "brand": { "pine": "#0B6E4F" },
@@ -19,7 +19,7 @@ cat > design/tokens.json <<'JSON'
   "font": { "body": "Inter, sans-serif", "size": { "body": "15px", "heading": "20px" } }
 }
 JSON
-cat > docs/design-system.md <<'MD'
+cat >docs/design-system.md <<'MD'
 # Ledgerly design system
 
 - Colors, spacing, radius and type come only from `design/tokens.json`. No other values.

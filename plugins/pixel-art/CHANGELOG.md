@@ -3,6 +3,171 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.38] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.7.37] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.7.36] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.7.35] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.7.34] - 2026-11-28
+
+### Changed
+
+- Trimmed all six `pixel-art` skill frontmatter descriptions (`animate` 417 -> 324, `scene` 413 -> 350, `sprite` 409 -> 322, `tileset` 417 -> 315, `ui` 384 -> 335, `vfx` 406 -> 319 chars; total 2,446 -> 1,965 chars) while preserving engine layouts, probe recall, and sibling/non-pixel routing boundaries.
+
+## [0.7.33] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.7.32] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.7.31] - 2026-11-23
+
+### Changed
+
+- `scene` gains a `## Related` section per the accepted skill-link table.
+
+## [0.7.30] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.7.29] - 2026-11-21
+
+### Fixed
+
+- The `pico-8` palette names colors 5 and 6 `dark-gray` and `light-gray`, the spelling the PICO-8 manual uses.
+
+## [0.7.28] - 2026-11-18
+
+### Changed
+
+- `/pixel-art:animate` records the GIF first-frame behavior as a probe observation with a pointer to the tools reference's Read section, in place of an unscoped "no docs page covers this" note. `/pixel-art:scene` drops its restated Playwright `file:` detail and keeps the localhost-review reason.
+
+## [0.7.27] - 2026-11-18
+
+### Changed
+
+- `reference/backends.md` no longer restates Aseprite's license terms. It says the plugin never installs or redistributes Aseprite, and points to the FAQ's Licensing & Commercial section for license, source-build and commercial-use questions.
+
+## [0.7.26] - 2026-11-17
+
+### Fixed
+
+- `capture.py` loads the scene again, at most twice, when the browser lands on its error page while loading, and names the last probe result when the scene never appears.
+
+## [0.7.25] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.7.24] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.7.23] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.7.22] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.7.21] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.7.20] - 2026-11-15
+
+### Changed
+
+- The animate, scene and vfx skills say to judge motion from the preview sheet, not the GIF, and
+  drop a restated claim about one browser tool's `file:` URL handling.
+
+## [0.7.19] - 2026-11-14
+
+### Changed
+
+- Shared `media_encode.py` synced where this plugin carries it; no other change to this plugin.
+
+## [0.7.18] - 2026-11-14
+
+### Changed
+
+- `capture.py` muxes a scene's audio into `scene.webm` through the shared media library's `pixel-art-webm` encode profile; the video is still copied as recorded and the looped audio encoded as Opus, so the output is unchanged.
+
+## [0.7.17] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.7.16] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.7.15] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.7.14] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.7.13] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.7.12] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
 ## [0.7.11] - 2026-11-02
 
 ### Changed

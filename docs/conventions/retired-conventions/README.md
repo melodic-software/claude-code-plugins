@@ -7,7 +7,7 @@ headings so links from installed plugin versions still reach each section.
 
 Moved to [this section](../../contracts/retired-conventions/README.md#boundary-this-contract-owns-the-mechanism-never-the-decision-to-retire).
 
-## The manifest: plugins/<plugin>/retirements.yaml
+## The manifest: `plugins/<plugin>/retirements.yaml`
 
 Moved to [this section](../../contracts/retired-conventions/README.md#the-manifest-pluginspluginretirementsyaml).
 

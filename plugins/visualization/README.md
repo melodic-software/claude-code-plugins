@@ -81,6 +81,22 @@ rendered diagram. These facts and their sources are documented in the catalog.
   equally; render when one form dominates), `always` (offer the ranked menu on any
   bare code paste), or `never` (render the recommended form without asking). A
   `/config` picker offers these three values.
+- **`hosted_canvas`** (`userConfig`, string, default `allow`; also the `hosted_canvas` key of a
+  repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
+  `docs/conventions/visualization.local.yaml`). Whether diagram content may go to a canvas server
+  reached over the network: `allow` or `deny`. `deny` from any layer wins.
+- **`diagram_target`** (`userConfig`, string, default `auto`; also the `diagram_target` key of a
+  repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
+  `docs/conventions/visualization.local.yaml`). Where a diagram is drawn: `auto` (pick by where the session runs),
+  `terminal`, `local-page`, `excalidraw`, `tldraw` or `excalidraw-file`. A later layer wins: the
+  personal override, then the team file, then `userConfig`.
+- **`native_suggestions`** (`userConfig`, string, default `on`; also the `native_suggestions` key of a
+  repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
+  `docs/conventions/visualization.local.yaml`). Whether skills suggest a Claude Code command only
+  you can run, such as `/slides` or `/design`: `on` or `off`. A later layer wins: the personal
+  override, then the team file, then `userConfig`; an invalid value is named and that layer is
+  dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
+  `Withheld suggestion (unattended): /<name>` instead. A `/config` picker offers these two values.
 
 Configure with `/plugin configure visualization@<marketplace>`, or headless with
 `claude plugin install visualization@<marketplace> -s <scope> --config
@@ -100,6 +116,49 @@ behaves as `artifact`. An unrecognized value is reported and treated as `auto`.
 **`thin_context_prompt`.** `auto` renders without asking when one form dominates. A value outside
 the three the picker offers is reported and treated as `auto`.
 
+**`hosted_canvas`.** A canvas server is an MCP server whose tools draw diagrams in an interactive
+view. The skill uses one only on a surface that renders it, never in the Claude Code terminal, and
+never for a diagram that will be committed, which stays Mermaid, and only where the resolved
+`medium` would deliver a page. With `deny`, or a `medium` that keeps delivery on the machine, it
+uses a canvas server only when you say in the session that the server runs locally. The plugin ships no canvas server; the optional official ones (Excalidraw, tldraw) install
+at user level from their repositories, listed in the visualize skill's catalog.
+
+`hosted_canvas` only steers `/visualization:visualize`; other skills and tools can still call the
+server. To block a canvas server for every tool, add a Claude Code permission deny rule on its
+tools, such as `mcp__tldraw__*`, using the server's configured name (a server a plugin provides
+takes the `mcp__plugin_<plugin>_<server>__*` form). The
+[MCP rule form](https://code.claude.com/docs/en/permissions#mcp) matches every tool of that
+server, and a tool denied at any settings level cannot be allowed at another
+([Settings precedence](https://code.claude.com/docs/en/permissions#settings-precedence)).
+
+**`diagram_target`.** Applies only when the form is a diagram. An explicit medium argument still
+wins, and so does a person's own resolved `medium` setting; the skill names that override in one
+line. `terminal` draws an inline Mermaid or ASCII fence, `local-page` a local HTML file, and
+`excalidraw` or `tldraw` that canvas server, under the `hosted_canvas` rules above. A diagram that
+will be committed inside a document stays Mermaid source whatever the target. When the chosen target is unavailable
+(no such server connected, a surface that does not render it, or `hosted_canvas` forbids it), the
+skill uses `auto` and says so in one line. Unlike `hosted_canvas`, the team file is read from the
+working tree only: the key is a preference, not a floor. An unrecognized value is reported and
+that layer is dropped.
+
+`excalidraw-file` writes the diagram as an Excalidraw file, `docs/diagrams/<name>.excalidraw` at
+the repository root, which you open and edit in an Excalidraw editor such as the VS Code extension
+the catalog names. It needs no canvas server and works in the Claude Code terminal; nothing leaves
+the machine, so `hosted_canvas` does not apply. It covers flows, flowcharts, state diagrams and
+swim lanes, drawn as one labeled frame per lane. The skill checks the file's structure before
+writing it, asks before replacing a file that already exists, never stages or commits it, and
+reports its absolute path. Your resolved `medium` does not override it; a medium named as the
+argument, a form you name, or a calling skill that needs the diagram inline in its own document
+does. Outside a repository it falls back to `auto`.
+
+**Collaborative canvas mode.** Ask for it, or accept the offer `/planning:design`,
+`/planning:interview` or `/planning:wayfind` makes on a structural question, and you and the agent
+draw and revise one live Excalidraw or tldraw canvas over several turns. It uses a canvas server
+you connected, under the same surface and `hosted_canvas` rules as the `excalidraw` and `tldraw`
+targets, so it does not run in the Claude Code terminal. When you call the canvas done, the agent
+writes the final text diagram; that text is the record, and the canvas is not saved in the
+repository.
+
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
 ### Options reference
@@ -110,7 +169,11 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `medium` | string | `"auto"` | Preferred delivery medium. auto (default) defers to the shared medium resolver, then decides by content and available surfaces; terminal always renders inline; file renders richer forms as a local HTML file, never published; artifact or hosted prefers a published Artifact, else a file. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 | `thin_context_prompt` | string | `"auto"` | What the skill does when code is pasted with little context and no form named. auto (default) asks one ranked question only when two or more code-shape forms fit about equally; always offers the ranked menu on any bare code paste; never renders the recommended form without asking. |
+| `hosted_canvas` | string | `"allow"` | Whether diagram content may go to a canvas server reached over the network (a remote MCP server). allow (default) permits it where the surface renders a canvas; deny keeps diagrams local or on a local server. deny from any layer wins. |
+| `diagram_target` | string | `"auto"` | Where a diagram is drawn. auto (default) picks by surface; terminal: inline Mermaid or ASCII; local-page: a local HTML file; excalidraw or tldraw: that connected canvas server; excalidraw-file: a docs/diagrams/ file, never committed. An unavailable target, or one hosted_canvas forbids, uses auto. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /slides. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in visualization.yaml beats this option. |
 
 ### How to set these
 
@@ -133,9 +196,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

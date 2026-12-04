@@ -3,6 +3,342 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.3.5] - 2026-12-03
+
+### Changed
+
+- The shared publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [2.3.4] - 2026-12-03
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [2.3.3] - 2026-12-02
+
+### Fixed
+
+- `/visualization:visualize` names its canvas, diagram-target and rich-page spokes by their full skill-folder path, so they are read from the skill's own `context/` folder instead of a `context/` folder under the plugin root, which does not exist.
+
+## [2.3.2] - 2026-12-02
+
+### Changed
+
+- `/visualization:visualize` routes a diagram the person asks to have in FigJam to `/figma:figma-generate-diagram` (if enabled), unless `hosted_canvas` is `deny` or the resolved medium keeps delivery on the machine, and, when the `SendUserFile` tool resolves in the session, also sends a local HTML page to the person unless the resolved medium keeps delivery on the machine.
+
+## [2.3.1] - 2026-12-02
+
+### Fixed
+
+- `/visualization:present`, `/visualization:visualize` and the README: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [2.3.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `visualization.yaml` key, turns off the lines in `/visualization:present` and `/visualization:visualize` that suggest running `/slides` or `/design`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion.
+
+## [2.2.1] - 2026-12-02
+
+### Fixed
+
+- `/visualization:present` leaves the internal gate-basis aside out of the `/slides` report line, and its `slides` verification record now cites a string search of the Claude Code 2.1.333 binary, which still registers `slides` as model-invocation-disabled.
+
+## [2.2.0] - 2026-12-02
+
+### Added
+
+- `/visualization:present` has a `## Boundary` section for the bundled `slides` skill. Once step 4's gate has passed a K0 or K1 deck for publishing, it creates the deck as before and adds one report line saying the person can run `/slides` with the outline as its brief when it is available, and that `/slides` runs none of this skill's publish checks; it does not wait for an answer. It never runs `/slides`. Two eval cases cover the stop rule: no offer before the gate has run, and none for a K2 outline.
+
+## [2.1.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.1.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [2.1.0] - 2026-11-28
+
+### Added
+
+- Shared `reference/html-tokens.css` token layer, `lib/html-branding.mjs` page branding helper, and `branding` `userConfig` option so rendered pages apply consumer palette, type, and logo overrides in `.rv-bar` while keeping the theme toggle, comment box, and accessibility floor unchanged (#19172).
+
+## [2.0.3] - 2026-11-28
+
+### Changed
+
+- Trim `visualization` skill frontmatter descriptions (`present` 498 -> 302, `visualize` 969 -> 385; total 1,467 -> 687 chars). The `visualize` description keeps the full `ClaudeDesign` routing clause: the built-in tool only when the person names, links, or asks for work in an existing claude.ai/design project; otherwise this skill renders its own output.
+
+## [2.0.2] - 2026-11-28
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [2.0.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [2.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+## [1.5.2] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.5.1] - 2026-11-26
+
+### Changed
+
+- Shared `html-chrome.html` synced: its palette, type stacks and per-scheme roles are now kept equal to the marketplace's shared token layer, it gains an `--accent` role set to the existing clay value, and its header no longer rules out a team or user theme override. Pages look the same; no other change to this plugin.
+
+## [1.5.0] - 2026-11-25
+
+### Added
+
+- `/visualization:visualize` has a collaborative canvas mode: you and the agent draw and revise one live Excalidraw or tldraw canvas over several turns, and the agent writes the final text diagram as the record. The canvas is a working surface, so the mode also runs for a diagram that a calling skill commits. The canvas is not saved in the repository.
+
+## [1.4.6] - 2026-11-24
+
+### Fixed
+
+- `visualize` copies the resolver's report line and notices word for word, and resolves `diagram_target` for a diagram on every surface, the terminal included.
+
+## [1.4.5] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [1.4.4] - 2026-11-24
+
+### Changed
+
+- `/visualization:present` and `/visualization:visualize` gain a `## Related` section for links
+  that apply only in some runs.
+
+## [1.4.3] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [1.4.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [1.4.1] - 2026-11-21
+
+### Changed
+
+- **`visualize` routes a transcript chart to the built-in charts mod where it loads.** The
+  skill's Boundary section names `cc-plugin-easel`: when its chart tool resolves in the session,
+  a chart of quantities in the transcript goes to it, and the skill keeps every other form and
+  medium. The mod's requirements and switches are recorded in `context/easel-mod.md`.
+  ([#17830](https://github.com/melodic-software/claude-code-plugins/issues/17830))
+
+## [1.4.0] - 2026-11-21
+
+### Added
+
+- The `visualize` skill's `excalidraw-file` target starts a diagram from a bundled shape palette,
+  `templates/shape-palette.excalidraw`. The palette holds a lane frame, a step, a decision, a start
+  or end, an arrow, a divider line and a note. The skill copies the elements it needs into the new
+  diagram, then runs the existing check and write steps.
+
+## [1.3.3] - 2026-11-20
+
+### Changed
+
+- `present` states treating speaker notes as published as its own rule and refers to step 4's
+  sharing pointer, instead of restating who can read a deck.
+
+## [1.3.2] - 2026-11-19
+
+### Removed
+
+- The `visualize` skill's code-shape sketches no longer carry the React `tsx` component-tree
+  example or the TypeScript `ts` examples for types and signatures and for the whole block. The
+  sections keep their guidance; shipped skills carry no examples tied to one language or framework.
+
+## [1.3.1] - 2026-11-18
+
+### Changed
+
+- The `visualize` decision matrix no longer restates the interactive-mode page on terminal
+  Markdown or the open issues on public sharing, and reads the Artifact tool's rules live from the
+  tool's own description. Each entry now gives the skill's own rule and a pointer to read live.
+
+## [1.3.0] - 2026-11-18
+
+### Added
+
+- `diagram_target` gains `excalidraw-file`: `/visualization:visualize` writes a flow, flowchart, state diagram or swim lane (one labeled frame per lane) as `docs/diagrams/<name>.excalidraw` at the repository root, to open and edit in an Excalidraw editor. It needs no canvas server and no network, works in the Claude Code terminal, asks before replacing an existing file, never stages or commits the file, and reports its absolute path. A resolved `medium` does not override it; a medium argument, a form the person names, or a calling skill that needs the diagram inline does. Outside a repository it falls back to `auto`.
+- `lib/diagram-file-check.mjs` checks a drafted `.excalidraw` file's structure before it is written: the file marker, a numeric version, elements of the drawn types with ids, positions and sizes, references that resolve, and no link, image or embed.
+
+## [1.2.13] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [1.2.12] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [1.2.11] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [1.2.10] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [1.2.9] - 2026-11-16
+
+### Changed
+
+- The shared chrome reference's network panel says a rendered view may load a pinned library from a
+  public CDN when the page still shows its content without it; an Artifact view loads nothing.
+
+## [1.2.8] - 2026-11-15
+
+### Changed
+
+- Shared `publish-gate.mjs` synced where this plugin carries it: a comment now names the fold-corpus test that guards its backslash fold; the gate's behavior does not change.
+
+## [1.2.7] - 2026-11-15
+
+### Changed
+
+- The decision matrix says recheck trigger, the glossary's term, in place of revisit trigger.
+
+## [1.2.6] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.2.5] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.2.4] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.2.3] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.2.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.2.1] - 2026-11-11
+
+### Changed
+
+- The visualize skill points at the live tools reference, artifacts and skills sections for shell state between calls, the design canvas, and same-name skill resolution, and at its own catalog for why an Artifact needs only the parse. The catalog drops the restated mermaid runtime version in favor of its probe record and gives the terminal-rendering entry a full pointer record. No behavior change.
+
+## [1.2.0] - 2026-11-11
+
+### Added
+
+- `diagram_target` setting for `/visualization:visualize`: `auto` (default, pick by surface), `terminal`, `local-page`, `excalidraw` or `tldraw`. It is read from the `userConfig` option, the team file `docs/conventions/visualization.yaml` and the personal override `docs/conventions/visualization.local.yaml`, a later layer winning, and applies only when the form is a diagram. A target that is unavailable (no such server connected, a surface that does not render it, or `hosted_canvas` forbids it) falls back to `auto` with a one-line notice. New eval case `viz-diagram-target-fallback`.
+- README: `hosted_canvas` steers only this skill; a Claude Code permission deny rule on the server's tools, such as `mcp__tldraw__*`, blocks the server for every tool.
+
+## [1.1.0] - 2026-11-10
+
+### Added
+
+- pick the diagram target by surface, and add the `hosted_canvas` setting
+
+  `/visualization:visualize` draws locally in the Claude Code terminal
+  (a Mermaid or ASCII fence, or a local page) even when a canvas server
+  such as Excalidraw or tldraw is connected, and may draw on a connected
+  canvas only on a surface that renders MCP Apps. A diagram that will be
+  committed stays Mermaid. The new `hosted_canvas` setting (`allow`, the
+  default, or `deny`) reads from `userConfig`,
+  `docs/conventions/visualization.yaml` and the personal override;
+  `deny` from any layer keeps diagram content off canvas servers reached
+  over the network, and a local server stays allowed. The team file is
+  also read from the fetched default branch, so a branch cannot drop its
+  `deny`; when that read cannot run, the team layer counts as `deny`.
+  The plugin ships
+  no canvas server; the catalog points at the official Excalidraw and
+  tldraw servers as optional user-level installs.
+
+## [1.0.20] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.19] - 2026-11-09
+
+### Changed
+
+- Simplified the shared Mermaid gate without changing its output.
+
+## [1.0.18] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [1.0.17] - 2026-11-09
+
+### Changed
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [1.0.16] - 2026-11-07
+
+### Fixed
+
+- `/visualization:present`'s `check-deck.mjs` command takes `--option "<option>"` in place of the `${user_config.medium}` token, and the skill passes `""` when the `medium` option reads empty or unsubstituted, as `/visualization:visualize` already did ([#13955](https://github.com/melodic-software/claude-code-plugins/issues/13955)).
+
 ## [1.0.15] - 2026-11-07
 
 ### Changed

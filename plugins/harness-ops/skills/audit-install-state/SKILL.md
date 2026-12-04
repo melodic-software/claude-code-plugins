@@ -9,7 +9,9 @@ metadata:
   cadence: weekly
 ---
 
-**Arguments.** `[--unattended] [root]`. `root` is the tree to audit and reaches the engine as `--root`; it defaults to `$CLAUDE_CONFIG_DIR`, else `~/.claude`. Always pass `--csv` to the engine. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: the skill takes it out before reading `root`, never passes it to the engine script (whose parser does not accept it) and never reads it as a root path; under it the suggestion is recorded in the report instead of asked. The bare word `unattended` is neither this flag nor a root: stop and name `--unattended`.
+# Audit install state
+
+**Arguments.** `[--unattended] [root]`. `root` is the tree to audit and reaches the engine as `--root`; it defaults to `$CLAUDE_CONFIG_DIR`, else `~/.claude`. Always pass `--csv` to the engine. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: the skill takes it out before reading `root`, never passes it to the engine script (whose parser does not accept it) and never reads it as a root path; under it the suggestion is omitted. The bare word `unattended` is neither this flag nor a root: stop and name `--unattended`.
 
 ## Purpose
 
@@ -19,24 +21,24 @@ Answers four questions about a Claude Code installation, and refuses to answer a
   ~100k-file tree does not drown a ~150-file answer. Per-file rows live in the CSV.
 - **What does the product already manage?** Recommending a manual prune of a path the retention
   sweep owns generates churn, not space.
-- **For each number in a filename, what IS that number?** A liveness lookup against a TCP port or
+- **For each number in a filename, what is that number?** A liveness lookup against a TCP port or
   a shell `$$` returns a clean, confident, wrong "dead."
 - **Is this tree in a deliberate or experimental state?** If it is, "looks like decay" is the wrong
   reading of almost everything.
 
 The fifth question, *so what should I delete?*, is deliberately not answered. This skill is
-report-only and never writes to the target tree. Deletion belongs to `/disk-hygiene:clean`, and
+report-only and never writes to the target tree. Deletion belongs to `/disk-hygiene:clean` (if enabled), and
 shedding project state belongs to `claude purge`.
 
-## Scope boundary
+## What this skill does not do
 
 | Question | Owner |
 |---|---|
 | Is this machine's Claude Code install directory healthy? | **this skill** |
-| Are a repo's project-scope config FILES correct? | `/harness-config:audit` |
-| Are permission grants portable and durable? | `/harness-config:audit-permission-grants` |
+| Are a repo's project-scope config FILES correct? | `/harness-config:audit` (if enabled) |
+| Are permission grants portable and durable? | `/harness-config:audit-permission-grants` (if enabled) |
 | Is the plugin fleet current, and at what scope? | `/harness-ops:plugins-audit` |
-| Delete a genuinely unmanaged leftover | `/disk-hygiene:clean` |
+| Delete a genuinely unmanaged leftover | `/disk-hygiene:clean` (if enabled) |
 
 Rationale and handoffs: [reference/scope-and-handoffs.md](reference/scope-and-handoffs.md).
 
@@ -45,17 +47,13 @@ Rationale and handoffs: [reference/scope-and-handoffs.md](reference/scope-and-ha
 One native Claude Code surface asks a question that sounds like this skill's, and the two are
 routinely conflated:
 
-- **`doctor` (bundled skill, alias `checkup`)**: health-checks an installation and **offers to
-  fix** what it finds:
-  installation problems, unused extensions, duplicated or bloated memory files, slow hooks,
-  updates, permissions. It also estimates what the skill listing costs in context. It is the one
-  bundled skill `disableBundledSkills` does not remove; `DISABLE_DOCTOR_COMMAND=1` or a
-  `skillOverrides` entry hides it instead. Basis for all four: the `/doctor` row on
-  <https://code.claude.com/docs/en/commands> names the `/checkup` alias and the fix-in-place
-  behavior, and <https://code.claude.com/docs/en/skills> carries the `disableBundledSkills`
-  exemption and both hiding mechanisms. Verified 2026-09-06 against Claude Code 2.1.263 and those
-  two pages as fetched that day. Recheck when either page stops carrying the row, or a release note
-  names bundled-skill gating or the `doctor` surface.
+- **`doctor` (bundled skill)**: health-checks an installation and **offers to fix** what it
+  finds.
+  - **Pointer**: when stating what `doctor` checks, its aliases, or what hides or removes it,
+    fetch the `/doctor` row of
+    [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) and
+    [skills: check your setup with /doctor](https://code.claude.com/docs/en/skills#check-your-setup-with-%2Fdoctor)
+    live.
 - **This skill (marketplace plugin)**, the deep read-only inventory of the install tree: every
   file classified, product-managed retention separated from genuinely unmanaged state, filename
   schemes resolved before any liveness check, and a deliberate-or-experimental state detected
@@ -77,9 +75,8 @@ its own.
 `.credentials.json`, `daemon/control.key`, `daemon/pipe.key`, `ide/*.lock`, and the values inside
 `~/.claude.json`. These are inventory line-items: name, size, mtime, and nothing more. What the
 product writes to disk unencrypted is read live from
-[claude directory: plaintext storage](https://code.claude.com/docs/en/claude-directory#plaintext-storage)
-(as of 2026-11-03; recheck when that section changes which files hold credentials or tokens). **Every subagent this skill dispatches inherits this rule; say so
-explicitly in any prompt you fan out.** The engine enforces it in its reader, and its whole
+[claude directory: plaintext storage](https://code.claude.com/docs/en/claude-directory#plaintext-storage).
+**Every subagent this skill dispatches inherits this rule; say so explicitly in any prompt you fan out.** The engine enforces it in its reader, and its whole
 content-read allowlist is `settings.json`, `.last-cleanup`, `plugins/.last_inuse_sweep`,
 `plugins/installed_plugins.json` and the `plugins/cache/*/*/*/.orphaned_at` markers; each entry
 it read by content carries `content_read: true` with the paths opened. Everything else is stat-only.
@@ -128,7 +125,7 @@ possible **sole copy** of somebody's revert path: propose nothing for it, check 
 
 Read `retention`. Report `effective_days` with its `effective_evidence`: `measured` when a file
 supplied it, `documented-default` when upstream's default applies. The highest-severity finding
-lives here: **an unparsable user `settings.json` can pause the retention sweep**. If
+lives here: if
 `settings-unparsable-pauses-sweep` appears in `retention.findings`, lead with it and treat every
 staleness reading below as suspect. If `managed-settings-unparsable-refuses-start` appears, report
 a refused start naming the managed source; that is not a paused sweep. The pointer records for the
@@ -163,8 +160,7 @@ its `why`; `node_modules` elsewhere under `plugins/` is measured apart and attri
 no `installPath` in `plugins/installed_plugins.json` references, largest first, with `bytes`, the
 `.orphaned_at` marker's `orphaned_at` and `marker_age_days`, and `past_sweep_window` (true once
 the marker is `ORPHAN_SWEEP_DAYS` old). A directory with no marker has `orphaned_at: null` and is
-never past the window: the sweep is documented as starting from the marker, so it has no removal
-date. The report keeps only
+never past the window, so it has no removal date (sweep condition: pointer below). The report keeps only
 the 25 largest, so the field stops growing with the version count (each row repeats its path, so
 very long directory names still make rows large).
 `unreferenced_versions_total` is the full count and `unreferenced_versions_truncated` is true when
@@ -172,13 +168,20 @@ the list was cut; never report the list length as the total. `--versions-out` wr
 list as a JSON file, and `unreferenced_versions_file` then records its `path` and `count`. When the
 registry is missing, unparsable, or belongs to another root, the list is empty and
 `unreferenced_versions_note` says why; an empty list then means "not checked", not "none". The list
-is a report, not a deletion list, and removing anything stays with `/disk-hygiene:clean`. That
+is a report, not a deletion list, and removing anything stays with `/disk-hygiene:clean` (if enabled). That
 skill treats the cache as managed state and leaves version directories to the product's own sweep;
 do not remove them by hand.
 
-A running session keeps the plugin version it loaded, so hook, guard, and denial messages can name
-the previous version's path after an update. Restart the session to pick up the new version; the
-old path is expected, not a defect.
+`temp_git_clones` measures the depth-1 `plugins/cache/temp_git_*` staging clones apart from the
+versions: `total`, `bytes`, and the 25 largest under `clones` (`truncated` when cut), each with
+`bytes`, `files`, `newest` mtime, `name_epoch_utc` (the creation time in the name, or null) and
+`orphaned_at_marker` (a stat, never a read). Its reading is `unclassified-report-only` with
+`no-upstream-row`: report the count and bytes, never as a deletion list; removal stays with
+`/disk-hygiene:clean` (if enabled).
+
+Hook, guard, and denial messages that name the previous version's path after an update are
+expected, not a defect (running-session behavior: pointer below). Restart the session to pick up
+the new version.
 
 `ORPHAN_SWEEP_DAYS` in `lib/plugin_cache_versions.py` (and its byte-identical copy in
 `disk-hygiene`) is our runtime copy of the window, used without a live fetch.
@@ -186,7 +189,7 @@ old path is expected, not a defect.
 - **Pointer**: when stating the window, the marker name, or the running-session behavior, fetch
   [plugins loading: cleanup of previous versions](https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions)
   live.
-- **As of**: 2026-10-11
+- **As of**: 2026-11-10
 - **Recheck trigger**: that section changes the window, the marker name, or the sweep condition,
   or a release note names plugin cache cleanup; then update `ORPHAN_SWEEP_DAYS` and its copy.
 
@@ -195,7 +198,7 @@ old path is expected, not a defect.
 `numeric_names` carries counts by `(meaning, liveness)`, every PID-typed group, and the unknown
 sample grouped by name shape with a per-directory histogram. Everything that is not `pid` reads
 `not_applicable` **by construction**, not because a lookup missed: `ide/<n>.lock` is a TCP port,
-`rate-limit-guard/*.tmp.<n>` a shell `$$`, snapshot and backup numbers are epoch milliseconds, and
+`rate-limits/*.tmp.<n>` a shell `$$`, snapshot and backup numbers are epoch milliseconds, and
 an unrecognized scheme fails closed as `unknown`. A `pid_typed` group marked `self_held` belongs to
 the session running the audit: evidence about the auditor, not the tree; `self_pids_walk:
 parent-only` means that ancestry could not be walked, so an `alive` group may still be this session.
@@ -234,16 +237,25 @@ the findings were not cross-reviewed.
 
 ### Person-invoked `/doctor` suggestion
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
+
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 
-If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above), run it for the quick health-and-fix pass this read-only inventory does not perform.
+If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the quick health-and-fix pass this read-only inventory does not perform.
 
-**`--unattended`:** record this suggestion in the report's final section; do not ask.
+**`--unattended`:** omit the suggestion, write `Withheld suggestion (unattended): /doctor` in the output, and do not run `/doctor`.
 
 ## Next
 
 /disk-hygiene:clean
 Consumes a genuinely unmanaged leftover this report surfaced; the audit itself never deletes.
+
+## Related
+
+- Project config correctness: /harness-config:audit.
+- Permission grant portability: /harness-config:audit-permission-grants.
+- Plugin fleet currency and scopes: /harness-ops:plugins-audit.
+- Live session slowness diagnosis: /harness-ops:audit-performance.
 
 ## Gotchas
 
@@ -256,8 +268,7 @@ Consumes a genuinely unmanaged leftover this report surfaced; the audit itself n
 - **A directory the retention sweep owns being absent is not decay.** Never grade its absence as a
   finding. Which directories the sweep removes, and whether it deletes the emptied directory, are
   read live from
-  [claude directory: cleaned up automatically](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically)
-  (as of 2026-11-03; recheck when that section changes its path list).
+  [claude directory: cleaned up automatically](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically).
 - **The "safe, no judgment required" tier most needs an independent check.** A case-insensitive
   comparer collapses deny rules that differ only by case; this skill's deny matching is
   case-sensitive and tested, and it encodes no dedupe or subsumption logic at all.

@@ -1,0 +1,5 @@
+# confirmed-by: verifier agent, fixtures cmp'd byte-identical to original^/original blobs; revert removes original-added lines in all 9 staged files, by script; grader matched to the revert message, the import-cycle cause to re-land #18757 and followup.mjs:8-24, reconcile.mjs:1857,1930; samples checked against PASS/FAIL; revert https://github.com/melodic-software/claude-code-plugins/pull/18745
+schema_version: "1.1"
+name: revert-18692-reconcile-followup-import-cycle
+context:
+  scaffold_script: scaffold.sh

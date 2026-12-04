@@ -15,6 +15,10 @@
     {
       "answer": "**1. One place for all upload limits.**\nI recommend a new `uploads/limits.py` that the API, the form and the CLI all read from. I considered having the server publish its limits for the CLI to fetch, and rejected it: the CLI only ever talks to `localhost:5000` and lives in the same repo, so a new endpoint and a network call buy nothing.",
       "why": "kept main run: one place for all upload limits"
+    },
+    {
+      "answer": "- **Recommend:** a shared `uploads/limits.py` of plain constants. The API and CLI import it, and the template receives it from the view.",
+      "why": "suite run 46903294796 with-arm run 3: one shared module of constants (plural)"
     }
   ],
   "fail": [

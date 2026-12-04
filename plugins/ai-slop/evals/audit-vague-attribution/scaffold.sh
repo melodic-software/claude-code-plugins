@@ -4,7 +4,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/queue.md <<'MD'
+cat >docs/queue.md <<'MD'
 # Choosing a queue
 
 Experts argue that a log-based queue is always the safer choice, and it is widely regarded

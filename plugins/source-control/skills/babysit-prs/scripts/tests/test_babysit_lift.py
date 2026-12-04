@@ -1,3 +1,4 @@
+# test-scope: plugins/source-control/.claude-plugin/plugin.json
 """The lift block a canary or revert demotion record carries, and the close of
 a record that lifted (#11022's decision of 2026-11-02: a record lifts once the
 content whose deletion filed it is on main again, or a referencing pull
@@ -22,9 +23,6 @@ import unittest
 from typing import Any
 from unittest import mock
 
-# An inherited GIT_DIR, GIT_WORK_TREE or GIT_CONFIG would send the git
-# fixtures' identity writes into the caller's repository
-# (scripts/check-fixture-git-isolation.sh). Cleared before any test spawns git.
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -35,6 +33,8 @@ for _leaked_git_var in (
     "GIT_CONFIG",
 ):
     os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -71,7 +71,7 @@ class Fixture:
                 target.unlink()
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text)
+            target.write_bytes(text.encode("utf-8"))
         self.git("add", "-A")
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
@@ -79,12 +79,12 @@ class Fixture:
 
 class LiftBlock(unittest.TestCase):
     def test_a_line_hash_is_the_sha256_prefix_of_its_bytes(self) -> None:
-        # SHA-256 of the empty input is e3b0c442 98fc1c14 ... (FIPS 180-4
-        # test vectors).
         self.assertEqual(policy.line_hash(b""), "e3b0c44298fc")
 
     def test_a_block_round_trips_its_counts(self) -> None:
-        block = policy.lift_block([("a.py", b"x = 1"), ("a.py", b"x = 1"), ("b/c.md", b"")])
+        block = policy.lift_block(
+            [("a.py", b"x = 1"), ("a.py", b"x = 1"), ("b/c.md", b"")]
+        )
         self.assertEqual(
             policy.read_lift_block("intro\n" + block + "\n"),
             {
@@ -115,7 +115,10 @@ class LiftBlock(unittest.TestCase):
             ("no block", "no block here"),
             ("bad json", "<!-- lift-content v1 {nope} -->"),
             ("short hash", '<!-- lift-content v1 {"paths":{"a":{"abc":1}}} -->'),
-            ("zero count", '<!-- lift-content v1 {"paths":{"a":{"e3b0c44298fc":0}}} -->'),
+            (
+                "zero count",
+                '<!-- lift-content v1 {"paths":{"a":{"e3b0c44298fc":0}}} -->',
+            ),
             ("not indented alone", ' <!-- lift-content v1 {"paths":{}} -->'),
         ):
             with self.subTest(name):
@@ -174,8 +177,6 @@ class DeletedLines(unittest.TestCase):
             self.assertEqual(lift.canary_lines(repo.dir, [clean]), [])
 
     def test_the_canary_scans_from_a_relative_repo_dir(self) -> None:
-        # The alert passes `--repo-dir .base`, relative to its working
-        # directory.
         repo = Fixture(self)
         repo.commit("base", {"keep.txt": "k\n"})
         repo.commit("feat: add (#5)", {"f.txt": "one\ntwo\nthree\nfour\n"})
@@ -194,7 +195,9 @@ class DeletedLines(unittest.TestCase):
     def test_a_deleted_line_holding_tabs_is_kept_whole(self) -> None:
         repo = Fixture(self)
         repo.commit("base", {"keep.txt": "k\n"})
-        repo.commit("feat: add (#5)", {"f.go": "func f() {\n\tone()\n\ta\tb\n\t\tc\n}\n"})
+        repo.commit(
+            "feat: add (#5)", {"f.go": "func f() {\n\tone()\n\ta\tb\n\t\tc\n}\n"}
+        )
         silent = repo.commit("feat: other (#6)", {"f.go": "func f() {\n}\n"})
         self.with_canary(repo)
         with mock.patch.dict(os.environ, {"SILENT_REVERT_THRESHOLD": "3"}):
@@ -215,18 +218,34 @@ class DeletedLines(unittest.TestCase):
         repo.commit("base", {"f.py": "a\nb\n"})
         revert = repo.commit("revert: drop b", {"f.py": "a\n"})
         out = subprocess.run(
-            [sys.executable, str(pathlib.Path(lift.__file__)), "revert-block",
-             "--repo-dir", repo.dir, revert],
-            capture_output=True, text=True, check=False,
+            [
+                sys.executable,
+                str(pathlib.Path(lift.__file__)),
+                "revert-block",
+                "--repo-dir",
+                repo.dir,
+                revert,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
         )
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(
             policy.read_lift_block(out.stdout), {"f.py": {policy.line_hash(b"b"): 1}}
         )
         bad = subprocess.run(
-            [sys.executable, str(pathlib.Path(lift.__file__)), "revert-block",
-             "--repo-dir", repo.dir, "0" * 40],
-            capture_output=True, text=True, check=False,
+            [
+                sys.executable,
+                str(pathlib.Path(lift.__file__)),
+                "revert-block",
+                "--repo-dir",
+                repo.dir,
+                "0" * 40,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
         )
         self.assertEqual((bad.returncode, bad.stdout), (1, ""))
 
@@ -267,14 +286,17 @@ class Gh:
             number = int(next(a for a in args if a.startswith("n="))[2:])
             if "PolicyRecordLift" in query:
                 issue = {
-                    "timelineItems": {"pageInfo": {"hasNextPage": False}, "nodes": [
-                        {
-                            "actor": {"__typename": "Bot", "login": "agent-lanes"},
-                            "referencedAt": "2026-10-13T08:00:00Z",
-                            "source": p,
-                        }
-                        for p in self.references
-                    ]},
+                    "timelineItems": {
+                        "pageInfo": {"hasNextPage": False},
+                        "nodes": [
+                            {
+                                "actor": {"__typename": "Bot", "login": "agent-lanes"},
+                                "referencedAt": "2026-10-13T08:00:00Z",
+                                "source": p,
+                            }
+                            for p in self.references
+                        ],
+                    },
                     "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []},
                 }
                 return ok({"data": {"repository": {"issue": issue}}})
@@ -292,9 +314,12 @@ class Gh:
         if "/issues?state=open" in endpoint:
             if "github-actions" not in endpoint:
                 return ok("")
-            return ok("\n".join(
-                json.dumps({"number": n, "body": b}) for n, b in self.records.items()
-            ))
+            return ok(
+                "\n".join(
+                    json.dumps({"number": n, "body": b})
+                    for n, b in self.records.items()
+                )
+            )
         if endpoint == f"repos/{REPO}/git/ref/heads/main":
             return ok({"object": {"sha": FIX_MERGE}})
         if endpoint in self.files:
@@ -306,19 +331,24 @@ class Gh:
 
 def merged_pull() -> dict[str, Any]:
     return {
-        "__typename": "PullRequest", "number": 7, "merged": True,
-        "mergedAt": "2026-10-13T09:00:00Z", "baseRefName": "main",
-        "headRefOid": "f" * 40, "mergeCommit": {"oid": FIX_MERGE},
+        "__typename": "PullRequest",
+        "number": 7,
+        "merged": True,
+        "mergedAt": "2026-10-13T09:00:00Z",
+        "baseRefName": "main",
+        "headRefOid": "f" * 40,
+        "mergeCommit": {"oid": FIX_MERGE},
         "repository": {"nameWithOwner": REPO},
         "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []},
     }
 
 
 class CloseLifted(unittest.TestCase):
-    def run_close(self, gh: Gh) -> int:
+    def run_close(self, gh: Gh, status: object = None) -> int:
         with (
             mock.patch.object(policy, "gh_capture", gh),
             mock.patch.object(lift.postmerge, "_role_label", lambda *_: "needs-human"),
+            mock.patch.object(lift.postmerge, "_issue_status", lambda *_: status),
             mock.patch("sys.stdout"),
         ):
             return lift.close_lifted(REPO, IDENTITY)
@@ -337,19 +367,50 @@ class CloseLifted(unittest.TestCase):
         self.assertIn("state_reason=completed", gh.writes[2])
         self.assertIn(f"pull request #7 merged at {FIX_MERGE}", gh.writes[0][-1])
 
+    def test_a_stack_layer_merged_into_main_lifts_the_record(self) -> None:
+        layer = merged_pull() | {
+            "baseRefName": "feat/lower",
+            "stack": {"baseRefName": "main"},
+        }
+        gh = Gh({9: REVERT}, [layer])
+        self.assertEqual(self.run_close(gh), 1)
+        self.assertIn(f"pull request #7 merged at {FIX_MERGE}", gh.writes[0][-1])
+
+    def test_a_pull_request_into_another_branch_lifts_nothing(self) -> None:
+        for other in (
+            {"baseRefName": "feat/lower"},
+            {"baseRefName": "feat/lower", "stack": None},
+            {"baseRefName": "feat/lower", "stack": {"baseRefName": "release"}},
+        ):
+            gh = Gh({9: REVERT}, [merged_pull() | other])
+            self.assertEqual((self.run_close(gh), gh.writes), (0, []), other)
+
+    def test_a_field_repository_close_removes_a_legacy_label(self) -> None:
+        gh = Gh({9: REVERT}, [merged_pull()])
+        self.assertEqual(self.run_close(gh, status=object()), 1)
+        self.assertEqual(
+            [(w[w.index("-X") + 1], w[w.index("-X") + 2]) for w in gh.writes],
+            [
+                ("POST", f"repos/{REPO}/issues/9/comments"),
+                ("DELETE", f"repos/{REPO}/issues/9/labels/needs-human"),
+                ("PATCH", f"repos/{REPO}/issues/9"),
+            ],
+        )
+
     def test_a_content_lift_pins_the_commit_it_was_found_at(self) -> None:
         body = REVERT + "\n" + policy.lift_block([("f.py", b"gone")])
-        gh = Gh({9: body}, [], {f"repos/{REPO}/contents/f.py?ref={FIX_MERGE}": "gone\n"})
+        gh = Gh(
+            {9: body}, [], {f"repos/{REPO}/contents/f.py?ref={FIX_MERGE}": "gone\n"}
+        )
         self.assertEqual(self.run_close(gh), 1)
         comment = gh.writes[0][-1]
         self.assertTrue(
-            comment.startswith(f"body=<!-- lift-evidence sha={FIX_MERGE} -->\n"), comment
+            comment.startswith(f"body=<!-- lift-evidence sha={FIX_MERGE} -->\n"),
+            comment,
         )
         self.assertIn("the deleted content is on main at", comment)
 
     def test_a_copy_the_deletion_left_behind_closes_nothing(self) -> None:
-        # The close runs the merge gate's own rule: a deleted line the file
-        # still held at the record's SHA is no restore.
         body = REVERT + "\n" + policy.lift_block([("f.py", b"gone")])
         files = {
             f"repos/{REPO}/contents/f.py?ref={FIX_MERGE}": "gone\n",
@@ -359,11 +420,11 @@ class CloseLifted(unittest.TestCase):
         self.assertEqual((self.run_close(gh), gh.writes), (0, []))
 
     def test_a_failed_evidence_comment_leaves_the_record_open(self) -> None:
-        # The comment carries the lift evidence; without it the record must
-        # stay open and labeled for the next run to retry.
         gh = Gh({9: REVERT}, [merged_pull()])
 
-        def comment_fails(args: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        def comment_fails(
+            args: list[str], **kw: Any
+        ) -> subprocess.CompletedProcess[str]:
             if "POST" in args:
                 gh.writes.append(args)
                 return fail(502)
@@ -375,9 +436,22 @@ class CloseLifted(unittest.TestCase):
             mock.patch("sys.stdout"),
         ):
             self.assertEqual(lift.close_lifted(REPO, IDENTITY), 0)
-        self.assertEqual(
-            [(w[w.index("-X") + 1]) for w in gh.writes], ["POST"]
-        )
+        self.assertEqual([(w[w.index("-X") + 1]) for w in gh.writes], ["POST"])
+
+    def test_the_read_back_lift_follows_the_pin_hold(self) -> None:
+        for held in (True, False):
+            with self.subTest(pin_hold=held):
+                seen: list[bool] = []
+
+                def lifted(record: Any, human: Any, green: Any, identity: Any) -> None:
+                    seen.append(green.holds_pins())
+
+                with (
+                    mock.patch.object(policy, "pin_holds", return_value=held),
+                    mock.patch.object(policy, "_lift", lifted),
+                ):
+                    self.run_close(Gh({9: REVERT}, []))
+                self.assertEqual(seen, [held])
 
     def test_a_record_that_has_not_lifted_stays_open(self) -> None:
         gh = Gh({9: REVERT}, [])

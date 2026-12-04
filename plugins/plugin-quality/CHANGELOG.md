@@ -5,6 +5,368 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.16] - 2026-12-03
+
+### Changed
+
+- The audit skill gains a Boundary section that names the built-in `/status` command: a broken file `/status` shows is a lead, and the audit is where the component gets evidence and a fix. The skill never runs `/status`; the decision and its pointers live in `reference/native-status.md`.
+
+## [1.0.15] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [1.0.14] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [1.0.13] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [1.0.12] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [1.0.11] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.0.10] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [1.0.9] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.0.8] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [1.0.7] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [1.0.6] - 2026-11-28
+
+### Changed
+
+- Trim skill frontmatter descriptions across `audit` (905 -> 347 chars) and `setup` (693 -> 144 chars), reducing changed description length from 1,598 to 491 characters (-1,107 chars; plugin total 1,801 -> 694 chars with `report` unchanged at 203 chars).
+
+## [1.0.5] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [1.0.4] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [1.0.3] - 2026-11-26
+
+### Changed
+
+- The `plugin-quality:auditor` agent points at the tools reference's WebFetch section for how WebFetch reads a page, instead of describing its truncation ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [1.0.2] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.0.1] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [1.0.0] - 2026-11-25
+
+### Removed
+
+- The `/plugin-quality:audit arm` entry. The session-flow observer runs by itself when session-flow's `observer_enabled` is on, so `arm` now launches nothing and says so.
+
+## [0.22.8] - 2026-11-25
+
+### Changed
+
+- The issue house style also reads `issue-tracker.md` from the org layer, the standards repository `standards_repository` names, when the repository has none of its own.
+
+## [0.22.7] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.22.6] - 2026-11-24
+
+### Changed
+
+- `/plugin-quality:audit` now carries a `## Related` section that lists the skills to reach for in
+  nearby situations, one condition per line. The instruction to walk the recurring-concerns
+  checklist before finalizing findings moves into the skill's reference index row for that file,
+  which keeps the skill within its line cap.
+
+## [0.22.5] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [0.22.4] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [0.22.3] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [0.22.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.22.1] - 2026-11-20
+
+### Changed
+
+- `audit` session mode gives its own reason for discovering targets by skill invocations only: the
+  ledger's `plugin_usage` counts skills and attributes no hook run to a plugin. It no longer
+  restates the claim about how a transcript records hook commands.
+
+## [0.22.0] - 2026-11-19
+
+### Added
+
+- `standards_repo` in `<home>/plugin-quality.yaml` (`owner/repo`) names the shared standards repository the auditor checks a component against when a local checkout of it exists. Unset, no standards repository resolves; the auditor no longer looks for one organization's standards checkout.
+
+## [0.21.10] - 2026-11-19
+
+### Changed
+
+- The audit's config checklist and evidence-packet reference no longer restate how monitor output reaches Claude, how the plugin data-dir id is formed, or what the sub-agents "Available tools" section covers; each keeps its pointer.
+
+## [0.21.9] - 2026-11-18
+
+### Fixed
+
+- The config audit's silent no-op key check points at the 2.1.323 changelog entry and an
+  archived capture of the manifest reference, in place of the removed "Default settings" section,
+  and flags every key but `agent` as a no-op and `agent` itself as deprecated, since 2.1.323
+  removed `subagentStatusLine` and deprecated a plugin's `agent`.
+
+## [0.21.8] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.21.7] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.21.6] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.21.5] - 2026-11-16
+
+### Changed
+
+- The seam-phrasing probe cites the contract's availability-condition sentence, still grades a convention worded as an installed-ness condition, and accepts an enabled-wording gate.
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.21.4] - 2026-11-15
+
+### Changed
+
+- Audit and setup skill text, config reference and the packet-prune script comments read in plain case instead of capital-letter emphasis.
+- The README lists Write among the audit agent's tools (for the evidence packet only), and the config reference states the inbox schema match with an as-of date and recheck trigger.
+
+## [0.21.3] - 2026-11-15
+
+### Changed
+
+- The two session-flow eval stubs carry the `running-retro` description without 'checkpoint this session', matching the shipped skill.
+
+## [0.21.2] - 2026-11-15
+
+### Changed
+
+- The audit skill says capability tier, the glossary's term, in place of model tier.
+
+## [0.21.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.21.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** `/plugin-quality:audit`'s adversarial re-examination seam now reads the `verification` level (`lib/read-verification.sh`, new team file `<home>/plugin-quality.yaml`, schema `schemas/plugin-quality.schema.json`). `standard` keeps its `high`-effort gate and `strict` runs it at every effort. At the default `light`, and at `off`, it runs at no effort, and the emitted item says `verification: skipped (<level>)` and labels each finding `unverified`. Set `verification: standard` to restore the seam.
+
+## [0.20.10] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.7.19], [0.7.17] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [0.20.9] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.20.8] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.1.0], [0.3.0], [0.7.11], [0.7.19], [0.7.21], [0.13.6], [0.13.8], [0.13.9], [0.14.7], [0.18.10] now name the context-usage plugin by its current name.
+- References to the context-window plugin use its new name, context-usage: the `/context-usage` commands, the `mcp__context-usage__status` tool and the `~/.claude/context-usage/` directory.
+- The vendored zone resolver reads `~/.claude/context-usage/`, falling back to the directory the plugin used before its rename while a session started before the update still writes there; it reads `zones.json` from `~/.claude/context-usage/`, else from the directory the plugin used before its rename.
+- The audit's compaction override also honors a session's marker in the directory the context plugin used before its rename.
+
+## [0.20.7] - 2026-11-12
+
+### Changed
+
+- Corrected in place: the released entries [0.15.1] now name the spell-check plugin `spelling`, its current name.
+
+## [0.20.6] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.20.5] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.20.4] - 2026-11-12
+
+### Changed
+
+- The audit skill's session-mode reference reads role labels only from the `tracker` mapping of `docs/conventions/work-items.yaml`, matching the work-items seam, which no longer reads a repo-root `.work-item-tracker.json`.
+
+## [0.20.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.20.2] - 2026-11-11
+
+### Changed
+
+- The report skill keeps its rule that `preload_token` is the only evidence a preloaded skill reached the agent, and points at the subagents page's "Preload skills into subagents" section for what happens to a `skills:` entry that does not load instead of restating it. Its Agent-result basis link now names the "Subagent output scanning" section. No behavior change.
+
+## [0.20.1] - 2026-11-11
+
+### Changed
+
+- The audit's evidence-packet note on `markdown-format` now describes the hook as it runs today: a once-per-batch row that picks up the Markdown paths a batch edited, scoped and failing closed as before. No behavior change.
+
+## [0.20.0] - 2026-11-10
+
+### Changed
+
+- The context-zone rows of the audit's dispatch table and the setup check use the renamed zones:
+  `light`, `moderate` and `heavy` (formerly `smart`, `acceptable` and `dumb`). The bundled resolver
+  prints the new words and reads old `zones.json` key names for one release.
+
+## [0.19.7] - 2026-11-09
+
+### Changed
+
+- The `auditor` model and effort pin record is rechecked against the Claude Fable 5.2 release; no pin changes.
+
+## [0.19.6] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.19.5] - 2026-11-09
+
+### Changed
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [0.19.4] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified `context-zone.sh` and `docs-cache.sh`: the zone combination is now a max over band ranks, and the docs cache shares one routine for warning on a bad summary or note file. Outputs, exit codes and messages are unchanged.
+
+## [0.19.3] - 2026-11-09
+
+### Changed
+
+- The audit's default owner-decision label is `needs-owner-decision` alone.
+
+## [0.19.2] - 2026-11-08
+
+### Changed
+
+- Shared `check-retirements.sh` synced where this plugin carries it ([#14251](https://github.com/melodic-software/claude-code-plugins/issues/14251)): it accepts a `block` record kind, which cleans one YAML key and its indented value instead of the whole file. No other change to this plugin.
+
+## [0.19.1] - 2026-11-08
+
+### Changed
+
+- The audit's default owner-decision label is `needs-owner-decision` or `status: needs-decision`, whichever the repository declares.
+
+## [0.19.0] - 2026-11-08
+
+### Changed
+
+- `/plugin-quality:audit` reads the repository's house style before drafting a work item for a tracker and applies it.
+
+## [0.18.19] - 2026-11-08
+
+### Changed
+
+- The audit's research gate takes its two labels from the target repository's tracker binding, `config.role_labels` in `work-items.yaml`. A suggested change that cleared research files under the `autonomous-eligible` role (default: `agent-ready`), and any other under the `owner-decision` role (default: `status: needs-decision`).
+
 ## [0.18.18] - 2026-11-05
 
 ### Fixed
@@ -75,7 +437,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- The context gate's copy of `scripts/context-zone.sh` now follows a lowered auto-compact window. When context-guard's snapshot carries `bands.auto_compact_window`, the resolver scales its percentage edges by that window over `context_window_size`, so the gate reads the same zone context-guard publishes (#12854).
+- The context gate's copy of `scripts/context-zone.sh` now follows a lowered auto-compact window. When context-usage's snapshot carries `bands.auto_compact_window`, the resolver scales its percentage edges by that window over `context_window_size`, so the gate reads the same zone context-usage publishes (#12854).
 
 ## [0.18.9] - 2026-11-03
 
@@ -240,7 +602,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Shared `prerequisites.mjs` synced: the SessionStart probe now also reports a drifted git-hook entry for a plugin that ships `git-hooks/entries.json`. This plugin ships none, so its behavior is unchanged.
-- The evidence-packet reference and `packet-seal.sh` no longer cite `typos-format` as a formatter that rewrites packet files in session; `markdown-format` remains the example, since typos-format now reports at commit time.
+- The evidence-packet reference and `packet-seal.sh` no longer cite `spelling` as a formatter that rewrites packet files in session; `markdown-format` remains the example, since spelling now reports at commit time.
 
 ## [0.15.0] - 2026-10-14
 
@@ -286,7 +648,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **The bundled zone resolver's 1M-window token band reads `dumb` past 500000 tokens, not 250000 ([#6644](https://github.com/melodic-software/claude-code-plugins/issues/6644)),** synced from context-guard's reader contract.
+- **The bundled zone resolver's 1M-window token band reads `dumb` past 500000 tokens, not 250000 ([#6644](https://github.com/melodic-software/claude-code-plugins/issues/6644)),** synced from context-usage's reader contract.
 
 ## [0.14.6] - 2026-10-08
 
@@ -357,20 +719,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **The `auditor` reads docs through the shared docs lookup ([#6484](https://github.com/melodic-software/claude-code-plugins/issues/6484)).** Step 3's rung-1 route is now `scripts/fetch-docs.sh --cache` in place of a hand-written `curl` and `llms.txt` check. The auditor reads the manifest: only `state: read` grounds a claim, an `unread` page with reason `not-in-index` sends it to the successor slug, any other unread reason falls back to rung-2 `WebFetch`, and `stale: true` bytes are stated and never ground an absence. Citations name the channel as "rung-1 `fetch-docs.sh` read (cached, validated <time>)" in both the agent and the audit skill. The tool-honesty note says the script also writes the page into the shared user-scope docs cache, its own store; step 3 says the auditor writes no summaries or notes there.
+- **The `auditor` reads docs through the shared docs lookup ([#6484](https://github.com/melodic-software/claude-code-plugins/issues/6484)).** Step 3's rung-1 route is now `scripts/fetch-docs.sh --cache` in place of a hand-written `curl` and `llms.txt` check. The auditor reads the manifest: only `state: read` grounds a claim, an `unread` page with reason `not-in-index` sends it to the successor slug, any other unread reason falls back to rung-2 `WebFetch`, and `stale: true` bytes are stated and never ground an absence. Citations name the channel as "rung-1 `fetch-docs.sh` read (cached, validated `<time>`)" in both the agent and the audit skill. The tool-honesty note says the script also writes the page into the shared user-scope docs cache, its own store; step 3 says the auditor writes no summaries or notes there.
 - **Prerequisites:** `python3` is declared optional for pages served only as HTML, and the `curl` and `jq` entries describe the fetcher's fallback ([#6484](https://github.com/melodic-software/claude-code-plugins/issues/6484)).
 
 ## [0.13.9] - 2026-10-04
 
 ### Fixed
 
-- **Resolver test copy synced from context-guard: its shared-fixture cases no longer depend on how fast they run ([#6214](https://github.com/melodic-software/claude-code-plugins/issues/6214)).** No change to the resolver.
+- **Resolver test copy synced from context-usage: its shared-fixture cases no longer depend on how fast they run ([#6214](https://github.com/melodic-software/claude-code-plugins/issues/6214)).** No change to the resolver.
 
 ## [0.13.8] - 2026-10-04
 
 ### Changed
 
-- **Shared `context-zone.sh` resolver synced to context-guard's tighter token bands.** Shipped defaults are now 100000/150000 on a 200000 window and 128000/250000 on a 1000000 window; the resolver tests and the zones inline-drift check follow.
+- **Shared `context-zone.sh` resolver synced to context-usage's tighter token bands.** Shipped defaults are now 100000/150000 on a 200000 window and 128000/250000 on a 1000000 window; the resolver tests and the zones inline-drift check follow.
 
 ## [0.13.7] - 2026-10-04
 
@@ -385,12 +747,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Shared `context-zone.sh` resolver synced.** A `zones.json` that sets no percentage edges and
   holds only known keys (`token_bands`, `actions`, `approach_margin`, `thresholds`) now keeps the
   shipped percentage bands silently instead of printing the malformed notice; an unknown key still
-  warns. Its comments now name context-guard's mod, not the retired statusline tee, as the
+  warns. Its comments now name context-usage's mod, not the retired statusline tee, as the
   snapshot writer. Its resolver test now runs the shared fixture cases too.
-- **`/plugin-quality:setup` and the audit evidence packet name context-guard's mod as the snapshot
+- **`/plugin-quality:setup` and the audit evidence packet name context-usage's mod as the snapshot
   writer.** Setup no longer reads `statusLine` from every settings scope to tell a structural
-  `unknown` from a broken one; it follows the context-guard reader contract: no
-  `mcp__context-guard__status` tool is structural, and the tool present with no fresh snapshot
+  `unknown` from a broken one; it follows the context-usage reader contract: no
+  `mcp__context-usage__status` tool is structural, and the tool present with no fresh snapshot
   after a tool call is a real defect. Statusline wiring is never the remediation.
 
 ## [0.13.5] - 2026-10-03
@@ -698,7 +1060,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The citation and zones drift suites and the packet prune and seal contract suites source one scripts/test-helpers.sh with a lane initializer per assertion shape instead of four inline copies; context-zone.test.sh stays the registered twin of its context-guard canonical. Output and exit codes are byte-identical.
+- The citation and zones drift suites and the packet prune and seal contract suites source one scripts/test-helpers.sh with a lane initializer per assertion shape instead of four inline copies; context-zone.test.sh stays the registered twin of its context-usage canonical. Output and exit codes are byte-identical.
 
 ## [0.7.20]
 
@@ -710,7 +1072,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The context-guard statusline, compose-wiring, and context-zone test suites route repeated invocations through their existing run helpers, and the registered rate-limit-guard and plugin-quality twins of the two canonical suites carry the same change.
+- The context-usage statusline, compose-wiring, and context-zone test suites route repeated invocations through their existing run helpers, and the registered rate-limits and plugin-quality twins of the two canonical suites carry the same change.
 
 ## [0.7.18]
 
@@ -722,7 +1084,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- compose-statusline-wiring.sh reuses its shim-prefix recognizer when peeling a prefix and returns its syntax and shell tests directly; the compose, context-zone and statusline test suites read fixture files without a cat fork and share the mv shim builder; rate-limit-guard's statusline-tee.sh resolves the tee enablement verdict once instead of in three branches. Synced copies refreshed. No behavior change.
+- compose-statusline-wiring.sh reuses its shim-prefix recognizer when peeling a prefix and returns its syntax and shell tests directly; the compose, context-zone and statusline test suites read fixture files without a cat fork and share the mv shim builder; rate-limits's statusline-tee.sh resolves the tee enablement verdict once instead of in three branches. Synced copies refreshed. No behavior change.
 
 ## [0.7.16]
 
@@ -763,7 +1125,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The audit context-gate and the setup context-guard probe now run `scripts/context-zone.sh`, a byte-identical synced copy of the context-guard zone resolver, instead of resolving the zone by hand from inlined band tables, a staleness window, a token-shape version floor and a combination rule; the copy and its `context-zone.test.sh` are registered in `scripts/cross-plugin-source-registry.txt` and held byte-identical by the new `scripts/sync-context-zone.sh --check` (prompt-audit follow-up F19).
+- The audit context-gate and the setup context-usage probe now run `scripts/context-zone.sh`, a byte-identical synced copy of the context-usage zone resolver, instead of resolving the zone by hand from inlined band tables, a staleness window, a token-shape version floor and a combination rule; the copy and its `context-zone.test.sh` are registered in `scripts/cross-plugin-source-registry.txt` and held byte-identical by the new `scripts/sync-context-zone.sh --check` (prompt-audit follow-up F19).
 - `scripts/zones-inline-drift.test.sh` now asserts the ten floor phrases against the synced resolver and the evidence-degraded marker path against the audit skill body, closing the resolver-versus-contract gap that byte-identity alone does not cover (prompt-audit follow-up F19).
 - audit, auditor: dated records for the two live doc-page titles and the fork and cloud-scoping claims, and a recheck trigger for the six dated stamps that lacked one (prompt-audit follow-up F6)
 
@@ -1206,7 +1568,7 @@ in review, so this work ships as `0.6.4` and that entry is kept below unchanged.
 
 ### Changed
 
-- **Context-gate migrated to the context-guard reader contract's v2 band shape (#1475).** The
+- **Context-gate migrated to the context-usage reader contract's v2 band shape (#1475).** The
   gate now understands the token shape: `zones.json` validity is evaluated per shape (percentage
   keys as before; optional `token_bands` with per-window-class rows, where absent is valid
   zero-config), the inlined fallback floor carries both the percentage bands (50/75) and the
@@ -1216,8 +1578,8 @@ in review, so this work ships as `0.6.4` and that entry is kept below unchanged.
   only one is computable, it stands alone; when neither is, the zone is unknown. This removes the
   documented split-brain hazard where a token-shape `zones.json` would have been rejected
   wholesale in favor of the stale inlined 50/75 table. The compaction override now also
-  recognizes context-guard's new evidence-degraded marker
-  (`~/.claude/context-guard/context/<session_id>.compacted`). The inlined token shape also carries
+  recognizes context-usage's new evidence-degraded marker
+  (`~/.claude/context-usage/context/<session_id>.compacted`). The inlined token shape also carries
   the contract's version floor: it is computable only when the snapshot's `cli_version` is present,
   purely numeric dotted, and >= 2.1.132, because before that release the token fields were
   cumulative session totals and a cumulative value below the window size is indistinguishable from
@@ -1229,7 +1591,7 @@ in review, so this work ships as `0.6.4` and that entry is kept below unchanged.
   "Inline-floor ownership" rule has always named but nothing implemented: asserts every
   inlined floor phrase the gate depends on (staleness window, snapshot/zones/marker paths, both band
   shapes, the token-shape version floor, the combination-rule sentence) appears in BOTH this skill
-  and the context-guard reader contract after normalization. Runs in the repo's plugin-gate CI job via the shared
+  and the context-usage reader contract after normalization. Runs in the repo's plugin-gate CI job via the shared
   `*.test.sh` discovery; SKIPs cleanly in an installed plugin cache where the sibling contract
   file is unreachable.
 
@@ -1362,7 +1724,7 @@ in review, so this work ships as `0.6.4` and that entry is kept below unchanged.
   <plugin>[:<component>]`): evidence capture into a compaction-proof packet, map+ground in the
   fresh `auditor` subagent with per-topic fresh-docs verification, blindspot + candidates,
   interactive contract lock, presence-gated review seams, sink emit behind the draft+confirm
-  egress gate (acting `gh` account surfaced). Context-gate over context-guard snapshots with a
+  egress gate (acting `gh` account surfaced). Context-gate over context-usage snapshots with a
   per-zone decision table; conservative on unknown. Evals incl. conservative-dispatch and
   prompt-injection anti-pattern cases.
 - `agents/auditor.md`: fresh-context audit specialist (steps 2–3) with an honest Bash grant and
@@ -1372,5 +1734,5 @@ in review, so this work ships as `0.6.4` and that entry is kept below unchanged.
 - `reference/config.md`: `.claude/plugin-quality.md` cascade surface (per-key override), sink
   resolution ladder, markdown item schema (byte-compatible with the cross-terminal handoff inbox
   contract), work-items seam boundary.
-- `skills/setup`: `check` (gh + acting account, context-guard seam → dispatch mode, config
+- `skills/setup`: `check` (gh + acting account, context-usage seam → dispatch mode, config
   provenance) / `apply` (tracked config only), with evals.

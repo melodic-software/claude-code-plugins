@@ -22,9 +22,11 @@
       "kind": "cli",
       "need": "required",
       "for": [
+        "hook:monitor-poll-background-gate.sh",
         "hook:pr-body-linkage-gate.sh",
         "hook:pr-linkage-mcp-gate.sh",
-        "hook:worktree-add-claim-gate.sh",
+        "hook:session-end-release-claims.sh",
+        "hook:worktree-add-claim.sh",
         "hook:worktree-add-containment-gate.sh",
         "hook:worktree-create-gate.sh",
         "hook:worktree-remove-gate.sh"
@@ -65,21 +67,32 @@
       "check": "/harness-ops:prerequisites"
     },
     {
-      "id": "xcrun",
-      "kind": "cli",
+      "id": "python3",
+      "kind": "runtime",
       "need": "optional",
       "for": [
-        "skill:worktree"
+        "skill:pull-request"
       ],
       "detect": {
         "any": [
-          "xcrun"
-        ]
+          "python3",
+          "python"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "Python ([0-9.]+)",
+          "min": "3.11"
+        },
+        "reject_store_alias": true
       },
-      "degrade": "macOS only. Without xcrun, /source-control:worktree cleanup skips the Xcode build-output and unavailable-simulator report; worktree removal is unaffected.",
+      "degrade": "Without Python 3.11+, /source-control:pull-request media cannot place reviewer media and stops, a push does not mark a reviewer-media section out of date, and the readiness thread gate holds as unproven; the rest of the skill runs.",
       "install": {
-        "docs": "https://developer.apple.com/xcode/resources/",
-        "xcode-select": "xcode-select --install"
+        "docs": "https://www.python.org/downloads/",
+        "brew": "python",
+        "winget": "Python.Python.3.13",
+        "apt": "python3"
       },
       "check": "/harness-ops:prerequisites"
     },
@@ -96,7 +109,7 @@
           "npm"
         ]
       },
-      "degrade": "Without npm, worktree creation still succeeds but skips npm ci for a package-lock.json and warns; run npm ci in the new worktree yourself.",
+      "degrade": "Without npm, worktree creation still succeeds but its provisioning step installs no lockfile an ecosystem record declares, and warns; run npm ci --ignore-scripts in that lockfile's directory yourself.",
       "install": {
         "docs": "https://docs.npmjs.com/downloading-and-installing-node-js-and-npm"
       }
@@ -107,7 +120,7 @@
       "need": "required",
       "for": [
         "hook:pr-body-linkage-gate.sh",
-        "hook:worktree-add-claim-gate.sh",
+        "hook:worktree-add-claim.sh",
         "hook:worktree-add-containment-gate.sh"
       ],
       "detect": {
@@ -122,7 +135,7 @@
           "min": "3.14.1"
         }
       },
-      "degrade": "With shfmt missing, pr-body-linkage-gate.sh and worktree-add-containment-gate.sh deny the commands they read, and worktree-add-claim-gate.sh, which runs after the command, leaves it unclaimed; a shfmt older than v3.14.1 may read commands differently.",
+      "degrade": "With shfmt missing, pr-body-linkage-gate.sh and worktree-add-containment-gate.sh deny the commands they read, and worktree-add-claim.sh, which runs after the command, leaves it unclaimed; a shfmt older than v3.14.1 may read commands differently.",
       "install": {
         "docs": "https://github.com/mvdan/sh#shfmt"
       }

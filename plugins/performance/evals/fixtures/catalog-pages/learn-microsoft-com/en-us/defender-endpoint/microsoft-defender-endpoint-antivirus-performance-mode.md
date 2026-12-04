@@ -1,0 +1,3 @@
+# Fixture page for https://learn.microsoft.com/en-us/defender-endpoint/microsoft-defender-endpoint-antivirus-performance-mode
+
+- flag-only: a trusted Dev Drive, where Defender runs performance mode ("open now, scan later"), for repositories, package caches and build output, with developer tools left on C: (Dev Drive page: https://learn.microsoft.com/en-us/windows/dev-drive/); it needs Windows 11, real-time protection on and Defender as primary antivirus; creating one needs local administrator rights and reformatting a volume destroys its contents; the performance-mode page says deferring the scan is faster but gives less protection

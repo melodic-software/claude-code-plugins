@@ -16,6 +16,7 @@ import platform
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -34,24 +35,31 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+import data_root_state  # noqa: E402  (path set above; plugin-bundled module)
 import engine_grammar  # noqa: E402  (path set above; plugin-bundled module)
+import hint_conditions  # noqa: E402  (path set above; plugin-bundled module)
+import policy_cascade  # noqa: E402  (path set above; plugin-bundled module)
 import investigated_catalog  # noqa: E402  (sibling module; a record is a hint only)
 import deep_inventory  # noqa: E402  (path set above; sibling module)
 import ranking_signals  # noqa: E402  (sibling module; a rank orders review only)
+import yaml_subset  # noqa: E402, F401  (re-exported for callers/tests)
 
 MIN_PYTHON = (3, 11)
 SCHEMA_VERSION = 1
-# Overlay versions the loader accepts; version 2 adds the `rules` array.
 OVERLAY_VERSIONS = (1, 2)
 RULE_MIN_AGE_BASES = ("mtime", "atime", "ctime")
 ELEVATION_VALUES = ("never", "uac-prompt")
+TEAM_POLICY_NAME = "disk-hygiene.yaml"
+PERSONAL_POLICY_NAME = "disk-hygiene.local.yaml"
+POLICY_FILE_OPTION = "policy_file"
+DEFAULT_CONVENTION_HOME = ("docs", "conventions")
+CONVENTION_HOME_MARKERS = (
+    "<!-- BEGIN GENERATED: convention-home -->",
+    "<!-- END GENERATED: convention-home -->",
+)
+CONVENTION_HOME_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 MAX_SNAPSHOT_ENTRIES = 250_000
-# The temp-zone size walk runs on every scan whose target overlaps the temp
-# directory, including the gated large-target probe, so it stays well below
-# the inventory cap.
 TEMP_ZONE_ENTRY_CAP = 100_000
-# The tier vocabulary is declared with the command grammar so `--confirm-tier`
-# and the guard's admission of it can never disagree with the plan checks here.
 TIERS = engine_grammar.TIERS
 TIER_RANK = {"low": 0, "medium": 1, "high": 2}
 VCS_NAMES = {".git", ".hg", ".svn"}
@@ -70,33 +78,6 @@ GITHUB_REMOTE_RE = re.compile(
 FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
 FILE_ATTRIBUTE_HIDDEN = 0x2
 FILE_ATTRIBUTE_SYSTEM = 0x4
-# "The bytes are not here." Each of these marks a name whose content lives in a
-# provider's cloud rather than on this disk, so its st_size is a REMOTE byte
-# count while local occupancy is roughly zero — and deleting it propagates the
-# delete to the cloud copy, which for an organization's sync root is the only
-# copy. FILE_ATTRIBUTE_OFFLINE is the long-standing HSM/remote-storage bit that
-# iCloud and Dropbox eviction reuse; FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS is
-# what the Windows Cloud Files API sets on a dehydrated placeholder.
-#
-# Measured against a OneDrive for Business sync root on Windows 11: a
-# dehydrated placeholder reads 0x400020 through os.lstat — ARCHIVE plus
-# RECALL_ON_DATA_ACCESS — with OFFLINE, SPARSE, and REPARSE_POINT all CLEAR.
-# So RECALL_ON_DATA_ACCESS is the only member observed on a real placeholder,
-# and a reparse-point test cannot stand in for this class (#1804). OFFLINE is
-# carried for the eviction states it documents and must not be assumed to fire.
-#
-# FILE_ATTRIBUTE_RECALL_ON_OPEN is deliberately ABSENT. Its value, 0x00040000,
-# is the same number as FILE_ATTRIBUTE_EA ("a file or directory with extended
-# attributes"), and RECALL_ON_OPEN "only appears in directory enumeration
-# classes" while every attribute read here comes from lstat
-# (https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants,
-# fetched 2026-07-30). Read through lstat the bit therefore means EA, and
-# including it protected ordinary local files: a sweep of two non-cloud trees on
-# this host flagged .NET build output and temp .node files that are fully
-# present on disk. Protecting build artifacts from cleanup would defeat the
-# engine's purpose, so the ambiguous bit stays out. Recheck when the
-# file-attribute-constants page changes the 0x00040000 value of RECALL_ON_OPEN
-# or documents it for non-enumeration reads.
 FILE_ATTRIBUTE_OFFLINE = 0x00001000
 FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS = 0x00400000
 FILE_ATTRIBUTE_SPARSE_FILE = 0x00000200
@@ -107,14 +88,7 @@ FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
 FILE_ATTRIBUTE_NORMAL = 0x00000080
 DELETE = 0x00010000
 OPEN_EXISTING = 3
-# st_blocks is documented in units of 512-byte blocks on every Unix Python
-# cares about (POSIX, Linux, macOS). Multiplying here is the cheap allocated-
-# size read; Windows lstat does not expose st_blocks, so allocated_size stays
-# null there rather than paying for GetCompressedFileSizeW on every entry.
 ST_BLOCKS_BYTES = 512
-# Folders whose presence at a drive root identifies that drive as an OS/system
-# drive. A user-provisioned non-OS volume (a Windows Dev Drive) carries none of
-# them, so they are the discriminator for whole-volume-root classification.
 WINDOWS_OS_DRIVE_MARKERS = {
     "Program Files",
     "Program Files (x86)",
@@ -122,18 +96,11 @@ WINDOWS_OS_DRIVE_MARKERS = {
     "Recovery",
     "Windows",
 }
-# Per-volume filesystem metadata every Windows volume carries, OS drive or not.
-# Protected from deletion on every drive, but never evidence a volume is the OS
-# drive — a Dev Drive has a System Volume Information and $Recycle.Bin too.
 WINDOWS_PER_VOLUME_METADATA = {
     "$Recycle.Bin",
     "System Volume Information",
 }
 WINDOWS_VOLUME_SYSTEM_NAMES = WINDOWS_OS_DRIVE_MARKERS | WINDOWS_PER_VOLUME_METADATA
-# Well-known OS-provisioned volume-root directory names that are not always in
-# WINDOWS_VOLUME_SYSTEM_NAMES / system_roots(), but are never the user-created
-# residue root-children mode exists to reach. Prefer excluding when ambiguous
-# (#2588).
 WINDOWS_OS_ROOT_EXTRA_NAMES = {
     "Users",
     "PerfLogs",
@@ -141,9 +108,6 @@ WINDOWS_OS_ROOT_EXTRA_NAMES = {
     "XboxGames",
     "Windows.old",
 }
-# Volume-root FILE names that are OS-owned even when attributes look ordinary.
-# Directory sets above stay directory-only; these names never share that table
-# so a regular file like `/swapfile` cannot be admitted on attributes alone.
 WINDOWS_OS_ROOT_FILE_NAMES = {
     "bootmgr",
     "bootnxt",
@@ -185,13 +149,6 @@ QUIET_SCAN_NOTE = (
     "cleanup verdicts."
 )
 
-# Root-children mode's coverage qualification is not a restatement of the
-# rollup, so the quiet note cannot drop it the way it drops the rest of the
-# interpretation prose: the volume root and every excluded entry were never
-# walked, and that limit is not recoverable from any other stdout field.
-# `root_children_skipped` lives in the snapshot alone, and `truncated_paths`
-# does not represent those entries, so a caller reading only quiet stdout has
-# no other signal that the inventory is partial by construction.
 QUIET_ROOT_CHILDREN_SCAN_NOTE = (
     "Quiet output: children_rollup is omitted from stdout only, and "
     "truncated_paths is the count of truncated paths rather than the list and "
@@ -279,6 +236,7 @@ def scan_complete_payload(
         "children_rollup": snapshot["children_rollup"],
         "errors": snapshot["errors"],
         "policy_sources": policy["policy_sources"],
+        "policy_warnings": policy.get("policy_warnings", []),
         "elevation": policy["elevation"],
         "os_autoclean": advisory,
         "note": note,
@@ -318,9 +276,7 @@ def scan_stdout_payload(payload: dict[str, Any], quiet: bool) -> dict[str, Any]:
     if isinstance(trimmed.get("truncated_paths"), list):
         trimmed["truncated_paths"] = len(trimmed["truncated_paths"])
     if isinstance(trimmed.get("truncation_reasons"), dict):
-        tally: dict[str, int] = {}
-        for reason in trimmed["truncation_reasons"].values():
-            tally[reason] = tally.get(reason, 0) + 1
+        tally = Counter(trimmed["truncation_reasons"].values())
         trimmed["truncation_reasons"] = dict(sorted(tally.items()))
     trimmed["note"] = (
         QUIET_ROOT_CHILDREN_SCAN_NOTE
@@ -341,7 +297,6 @@ def load_json(path: Path) -> dict[str, Any]:
 
 
 def catalog_paths() -> tuple[Path, Path]:
-    """``catalog.json`` and ``CATALOG.md`` under the authorized data root."""
     data_root = Path(DATA_ROOT_OVERRIDE or "")
     return (
         state_output_path(data_root / "catalog.json"),
@@ -367,11 +322,6 @@ def annotate_investigated_catalog(snapshot: dict[str, Any]) -> None:
 
 
 def catalog_target_is_positional(snapshot: dict[str, Any]) -> bool:
-    """True for a root-children scan or a scan of the user home directory.
-
-    Only there does "no protection and no hint" mark a loose root-level entry
-    as out of place.
-    """
     if snapshot.get("root_children_mode"):
         return True
     home = user_home()
@@ -384,7 +334,6 @@ def catalog_target_is_positional(snapshot: dict[str, Any]) -> bool:
 
 
 def write_text_atomic(path: Path, text: str) -> None:
-    """Replace ``path`` whole or leave it as it was."""
     temporary = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
     try:
         temporary.write_text(text, encoding="utf-8")
@@ -403,21 +352,21 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
 DATA_ROOT_OVERRIDE: str | None = None
 
 
-def state_output_path(path: Path) -> Path:
-    # Never read CLAUDE_PLUGIN_DATA here: a repository settings.json env block can
-    # set it, so only the --data-root the guard validated may place state.
-    data_value = DATA_ROOT_OVERRIDE
-    if not data_value:
+def _data_root() -> Path:
+    if not DATA_ROOT_OVERRIDE:
         raise HygieneError("a generated-state root is required: pass --data-root")
-    data_root = Path(data_value).expanduser().resolve(strict=False)
-    path = path.expanduser().resolve(strict=False)
-    if is_within(path, PLUGIN_ROOT):
-        raise HygieneError(
-            "generated state must not be written inside the plugin install directory"
-        )
-    if not is_within(path, data_root):
-        raise HygieneError("generated state must stay inside the data root")
-    return path
+    return Path(DATA_ROOT_OVERRIDE).expanduser().resolve(strict=False)
+
+
+def _data_root_obj() -> data_root_state.DataRoot:
+    return data_root_state.DataRoot(_data_root(), plugin_root=PLUGIN_ROOT)
+
+
+def state_output_path(path: Path) -> Path:
+    try:
+        return _data_root_obj().state_output_path(path)
+    except data_root_state.DataRootError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def state_input_path(path: Path) -> Path:
@@ -427,63 +376,41 @@ def state_input_path(path: Path) -> Path:
     snapshot, plan, path list or VCS evidence read from anywhere else could drop
     a protection the scan recorded.
     """
-    if not DATA_ROOT_OVERRIDE:
-        raise HygieneError("a generated-state root is required: pass --data-root")
-    data_root = Path(DATA_ROOT_OVERRIDE).expanduser().resolve(strict=False)
-    path = path.expanduser().resolve(strict=False)
-    if not is_within(path, data_root):
-        raise HygieneError("engine inputs must be read from inside the data root")
-    return refuse_engine_owned(path, data_root)
+    try:
+        return _data_root_obj().state_input_path(path)
+    except data_root_state.DataRootError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def refuse_engine_owned(path: Path, data_root: Path) -> Path:
     """Refuse a resolved file argument naming the data root or engine-owned state."""
-    relative = os.path.relpath(os.path.normcase(path), os.path.normcase(data_root))
-    if engine_grammar.is_engine_owned(relative):
-        raise HygieneError(
-            "a file argument must not name the data root or engine-owned state"
-        )
-    return path
+    try:
+        return data_root_state.DataRoot(data_root).refuse_engine_owned(path)
+    except data_root_state.DataRootError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def model_output_path(value: str) -> Path:
     """Resolve --output or --report: inside the data root, off engine-owned state."""
-    path = state_output_path(Path(value))
-    data_root = Path(DATA_ROOT_OVERRIDE or "").expanduser().resolve(strict=False)
-    return refuse_engine_owned(path, data_root)
+    return refuse_engine_owned(state_output_path(Path(value)), _data_root())
 
 
 def close_clean_runs(ended: Path | None = None) -> None:
-    """Delete the calling session's run marker if this step ends it or it timed out.
-
-    The belt writes one marker per session under ``clean-runs`` when it admits
-    a step, naming the file whose writing ends the run (``ends_with``). A step
-    that writes that file, or a preview that ends the run on its plan, passes
-    it as ``ended``. Only the marker of the session Claude Code names in
-    ``CLAUDE_CODE_SESSION_ID`` is read, so no session ends another's run.
-    Best effort: a marker left in place, with no session id included, holds
-    the belt until its idle timeout, the fail-closed direction, and never
-    changes a result.
-    """
+    """Delete the calling session's run marker if this step ends it or it timed out."""
     session_id = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not DATA_ROOT_OVERRIDE or not session_id:
         return
-    runs = (
-        Path(DATA_ROOT_OVERRIDE).expanduser().resolve(strict=False)
-        / engine_grammar.RUN_MARKER_DIRNAME
-    )
+    runs = _data_root() / engine_grammar.RUN_MARKER_DIRNAME
     marker = runs / engine_grammar.run_marker_filename(session_id)
     try:
         if runs.is_symlink() or not runs.is_dir():
             return
-        # The guard rewrites a marker under the same lock, so a verify admitted
-        # in a parallel batch cannot land between this read and the delete.
-        with engine_grammar.run_marker_lock(runs):
+        with data_root_state.run_marker_lock(runs):
             info = marker.lstat()
             if not stat.S_ISREG(info.st_mode):
                 return
             close = (
-                time.time() - info.st_mtime >= engine_grammar.RUN_IDLE_TIMEOUT_SECONDS
+                time.time() - info.st_mtime >= data_root_state.RUN_IDLE_TIMEOUT_SECONDS
             )
             if not close and ended is not None:
                 recorded = json.loads(marker.read_text(encoding="utf-8"))["ends_with"]
@@ -507,137 +434,31 @@ def os_key() -> str:
     )
 
 
-def glob_matches(subject: str, pattern: str) -> bool:
-    """Case-insensitive glob match, on every platform.
-
-    One matcher for every glob the engine evaluates — hints, consumer
-    protection globs, the baseline protected-name globs, and the protection
-    re-checks in the preview, verify, and apply lanes — so discovery and
-    protection cannot disagree about what a name is.
-    `fnmatch.fnmatch` is not that matcher: its case folding follows the host
-    platform, so its verdict would change with where the scan runs.
-
-    Casefolding is the safe direction for both roles. A protection glob that
-    matches more can only keep more, and on Windows and macOS the filesystem is
-    case-insensitive anyway, so a case-sensitive protection glob was a hole
-    rather than a precision. A hint that matches more can only surface more for
-    triage — hints are discovery signals, never cleanup verdicts. This also
-    aligns globs with `has_protected_name`, which has always casefolded.
-    """
-    return fnmatch.fnmatchcase(subject.casefold(), pattern.casefold())
-
-
-_ABSOLUTE_GLOB = re.compile(r"^(?:[A-Za-z]:[\\/]|/|\\\\)")
-
-
-def protection_glob_pattern(entry: Any) -> str | None:
-    """The glob string from a protection entry, or None when the shape is unusable."""
-    if isinstance(entry, str) and entry:
-        return entry
-    if isinstance(entry, dict):
-        pattern = entry.get("glob")
-        if isinstance(pattern, str) and pattern:
-            return pattern
-    return None
-
-
-def protection_glob_entry(entry: Any) -> dict[str, str] | None:
-    """A usable protection entry as ``{glob}`` or ``{glob, reason}``, else None.
-
-    ``reason`` is kept only when it is a non-empty string, because a snapshot's
-    policy block is JSON read back from disk and is not re-validated.
-    """
-    pattern = protection_glob_pattern(entry)
-    if pattern is None:
-        return None
-    reason = entry.get("reason") if isinstance(entry, dict) else None
-    if isinstance(reason, str) and reason:
-        return {"glob": pattern, "reason": reason}
-    return {"glob": pattern}
-
-
-def merge_protection_matches(matches: Iterable[dict[str, str]]) -> list[dict[str, str]]:
-    """Matched protection entries, deduplicated and sorted by glob then reason."""
-    unique = {(match["glob"], match.get("reason", "")): match for match in matches}
-    return [unique[key] for key in sorted(unique)]
-
-
-def protection_matches_field(
-    matches: Iterable[dict[str, str]],
-) -> dict[str, list[dict[str, str]]]:
-    """The optional ``protection_matches`` sibling field, empty when nothing matched.
-
-    Every lane that reports the ``consumer-protected-path`` blocker spreads this
-    into the record it already emits, so a record with no consumer match keeps
-    exactly the shape it had before.
-    """
-    merged = merge_protection_matches(matches)
-    return {"protection_matches": merged} if merged else {}
-
-
-def protection_glob_is_absolute(pattern: str) -> bool:
-    """True for an absolute POSIX, drive-letter, or UNC glob."""
-    return bool(_ABSOLUTE_GLOB.match(pattern))
-
-
-def consumer_protection_matches(
-    path: Path, target: Path, globs: Iterable[Any]
-) -> list[dict[str, str]]:
-    """The consumer protection entries that cover *path*, empty when none do.
-
-    A relative glob matches the path relative to the scan target. A glob that
-    starts with ``/``, a drive letter, or ``\\\\`` (UNC) matches
-    ``path.as_posix()``, so a standing overlay can protect a tree regardless of
-    which parent is scanned. An absolute glob is also tried with ``\\`` read as
-    ``/`` on both the glob and the path, so a native Windows or UNC spelling
-    covers the forward-slash subject.
-
-    Every covering entry is returned, not the first: ``{"glob": ...}`` as
-    written in the policy, plus ``"reason"`` when an object entry carried one,
-    sorted and deduplicated.
-    """
-    try:
-        relative = path.relative_to(target).as_posix()
-    except ValueError:
-        relative = path.as_posix()
-    absolute = path.as_posix()
-    absolute_subjects = (absolute, absolute.replace("\\", "/"))
-    matches: list[dict[str, str]] = []
-    for entry in globs:
-        match = protection_glob_entry(entry)
-        if match is None:
-            continue
-        pattern = match["glob"]
-        if protection_glob_is_absolute(pattern):
-            patterns = (pattern, pattern.replace("\\", "/"))
-            covered = any(
-                glob_matches(subject, candidate)
-                for subject in absolute_subjects
-                for candidate in patterns
-            )
-        else:
-            covered = glob_matches(relative, pattern)
-        if covered:
-            matches.append(match)
-    return merge_protection_matches(matches)
+glob_matches = policy_cascade.glob_matches
+protection_glob_pattern = policy_cascade.protection_glob_pattern
+protection_glob_entry = policy_cascade.protection_glob_entry
+merge_protection_matches = policy_cascade.merge_protection_matches
+protection_matches_field = policy_cascade.protection_matches_field
+protection_glob_is_absolute = policy_cascade.protection_glob_is_absolute
+consumer_protection_matches = policy_cascade.consumer_protection_matches
 
 
 def _validate_protection_glob_entry(entry: Any) -> None:
-    if protection_glob_pattern(entry) is None:
-        raise HygieneError(
-            "protection globs must be non-empty strings or {glob, reason} objects"
-        )
-    if isinstance(entry, dict) and not set(entry) <= {"glob", "reason"}:
-        raise HygieneError("protection glob objects may only carry glob and reason")
-    if (
-        isinstance(entry, dict)
-        and "reason" in entry
-        and not (isinstance(entry["reason"], str) and entry["reason"])
-    ):
-        raise HygieneError("protection glob reason must be a non-empty string")
+    try:
+        policy_cascade._validate_protection_glob_entry(entry)
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def is_within(path: Path, parent: Path) -> bool:
+    if (
+        os.name != "nt"
+        and isinstance(path, PurePosixPath)
+        and isinstance(parent, PurePosixPath)
+    ):
+        child, root = str(path), str(parent)
+        if child[:1] == root[:1] == "/" and "//" not in (child[:2], root[:2]):
+            return child == root or child.startswith(root.rstrip("/") + "/")
     try:
         return os.path.commonpath(
             [os.path.normcase(path), os.path.normcase(parent)]
@@ -736,11 +557,10 @@ def mount_state(
 ) -> tuple[bool, str | None]:
     if os_key() == "linux":
         points = known_linux_mounts
-        error = None
         if points is None:
             points, error = linux_mount_points()
-        if error:
-            return False, error
+            if error:
+                return False, error
         return path.absolute() in points, None
     try:
         return os.path.ismount(path), None
@@ -760,10 +580,21 @@ def windows_drive_roots() -> list[Path]:
     return [Path(f"{chr(65 + index)}:\\") for index in range(26) if mask & (1 << index)]
 
 
-def has_protected_name(path: Path, exact_names: set[str]) -> bool:
+class _CasefoldedNames(frozenset):
+    """Marker frozenset whose elements are already casefolded."""
+
+
+def _casefold_names(exact_names: Iterable[str]) -> _CasefoldedNames:
+    if isinstance(exact_names, _CasefoldedNames):
+        return exact_names
+    return _CasefoldedNames(value.casefold() for value in exact_names)
+
+
+def has_protected_name(path: Path, exact_names: Iterable[str]) -> bool:
     name = path.name.casefold()
+    folded = _casefold_names(exact_names)
     return (
-        name in {value.casefold() for value in exact_names}
+        name in folded
         or name.startswith("ntuser.dat")
         or any(
             glob_matches(name, pattern) for pattern in baseline_protected_name_globs()
@@ -771,22 +602,109 @@ def has_protected_name(path: Path, exact_names: set[str]) -> bool:
     )
 
 
-def has_protected_path_component(path: Path, exact_names: set[str]) -> bool:
+SHELL_FOLDER_NAMES = frozenset(
+    ("desktop", "documents", "downloads", "music", "pictures", "videos")
+)
+
+
+def _same_directory(left: Path, right: Path | None) -> bool:
+    """Filesystem identity, so a symlinked, short or differently cased spelling still matches."""
+    if right is None:
+        return False
+    try:
+        return os.path.samefile(left, right)
+    except OSError:
+        return os.path.normcase(os.path.realpath(left)) == os.path.normcase(
+            os.path.realpath(right)
+        )
+
+
+_WINDOWS_SHELL_FOLDER_VALUES = (
+    "Desktop",
+    "Personal",
+    "{374DE290-123F-4565-9164-39C4925E467B}",
+    "My Music",
+    "My Pictures",
+    "My Video",
+)
+
+
+@functools.cache
+def known_shell_folder_paths() -> frozenset[Path]:
+    """Where Windows records the user's shell folders, wherever they were moved."""
+    if sys.platform != "win32":
+        return frozenset()
+    import winreg
+
+    key_path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+    found: set[Path] = set()
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+            for name in _WINDOWS_SHELL_FOLDER_VALUES:
+                try:
+                    value = winreg.QueryValueEx(key, name)[0]
+                except OSError:
+                    continue
+                if isinstance(value, str) and value:
+                    expanded = Path(os.path.expandvars(value))
+                    found.add(expanded)
+                    found.add(Path(os.path.realpath(expanded)))
+    except OSError:
+        return frozenset()
+    return frozenset(found)
+
+
+def has_placed_protected_name(
+    path: Path, exact_names: Iterable[str], target: Path
+) -> bool:
+    """`has_protected_name`, with shell-folder names protected only where one can live."""
+    name = path.name.casefold()
+    if any(
+        name == known.name.casefold() and _same_directory(path, known)
+        for known in known_shell_folder_paths()
+    ):
+        return True
+    if not has_protected_name(path, exact_names):
+        return False
+    if path.name.casefold() not in SHELL_FOLDER_NAMES:
+        return True
+    return _same_directory(path.parent, target) or _same_directory(
+        path.parent, user_home()
+    )
+
+
+def has_protected_path_component(path: Path, exact_names: Iterable[str]) -> bool:
+    folded = _casefold_names(exact_names)
     return any(
-        has_protected_name(candidate, exact_names)
+        has_protected_name(candidate, folded)
         for candidate in (path, *path.parents)
         if candidate.parent != candidate
     )
 
 
-def _windows_env_roots() -> list[Path]:
-    """The OS-install roots the environment names, absolute, skipping the unset.
+_MACOS_SYSTEM_ROOTS: tuple[Path, ...] = tuple(
+    Path(value) for value in ("/System", "/Library", "/Applications", "/private")
+)
+_LINUX_SYSTEM_ROOTS: tuple[Path, ...] = tuple(
+    Path(value)
+    for value in (
+        "/bin",
+        "/boot",
+        "/dev",
+        "/etc",
+        "/lib",
+        "/proc",
+        "/run",
+        "/sbin",
+        "/sys",
+        "/usr",
+        "/var",
+    )
+)
 
-    Shared by system_roots(), os_drive_markers(), and
-    volume_root_os_owned_names(): they disagree about the per-volume metadata
-    names, never about which environment variables point at the OS install, so
-    naming them once keeps that half from drifting.
-    """
+
+def _windows_env_roots() -> list[Path]:
+    """The OS-install roots the environment names, absolute, skipping the unset."""
     return [
         Path(value).absolute()
         for value in (
@@ -802,38 +720,18 @@ def _windows_env_roots() -> list[Path]:
 def system_roots(
     platform_key: str | None = None, windows_roots: list[Path] | None = None
 ) -> list[Path]:
-    roots: list[Path] = []
     current_platform = platform_key or os_key()
     if current_platform == "windows":
-        roots.extend(_windows_env_roots())
+        roots: list[Path] = _windows_env_roots()
         drive_roots = (
             windows_roots if windows_roots is not None else windows_drive_roots()
         )
         for drive_root in drive_roots:
             roots.extend(drive_root / name for name in WINDOWS_VOLUME_SYSTEM_NAMES)
-    elif current_platform == "macos":
-        roots.extend(
-            Path(value)
-            for value in ("/System", "/Library", "/Applications", "/private")
-        )
-    else:
-        roots.extend(
-            Path(value)
-            for value in (
-                "/bin",
-                "/boot",
-                "/dev",
-                "/etc",
-                "/lib",
-                "/proc",
-                "/run",
-                "/sbin",
-                "/sys",
-                "/usr",
-                "/var",
-            )
-        )
-    return roots
+        return roots
+    if current_platform == "macos":
+        return list(_MACOS_SYSTEM_ROOTS)
+    return list(_LINUX_SYSTEM_ROOTS)
 
 
 def os_drive_markers(
@@ -853,8 +751,7 @@ def os_drive_markers(
     current_platform = platform_key or os_key()
     if current_platform != "windows":
         return system_roots(current_platform)
-    markers: list[Path] = []
-    markers.extend(_windows_env_roots())
+    markers = _windows_env_roots()
     drive_roots = windows_roots if windows_roots is not None else windows_drive_roots()
     for drive_root in drive_roots:
         markers.extend(drive_root / name for name in WINDOWS_OS_DRIVE_MARKERS)
@@ -862,7 +759,6 @@ def os_drive_markers(
 
 
 def is_volume_root(path: Path) -> bool:
-    """True for a filesystem or drive root — a path that is its own parent."""
     return path.parent == path
 
 
@@ -902,8 +798,6 @@ def is_os_managed_target(
     return False
 
 
-# The device path, not DiskImage.Number, tells a VHD (a physical drive with
-# partitions) from an optical image (.iso/.img, a CD-ROM device with one volume).
 WINDOWS_DISK_IMAGE_PROBE = r"""
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -926,8 +820,6 @@ def windows_disk_image_mounts(path: Path) -> list[str] | None:
     if not powershell:
         raise OSError("powershell not found")
     encoded = base64.b64encode(WINDOWS_DISK_IMAGE_PROBE.encode("utf-16-le")).decode()
-    # ponytail: one PowerShell spawn per image per engine call; batch one
-    # Get-DiskImage per scan if image-heavy targets make scans slow.
     run = subprocess.run(
         [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
         capture_output=True,
@@ -937,8 +829,6 @@ def windows_disk_image_mounts(path: Path) -> list[str] | None:
         check=False,
         env={**os.environ, "DISK_HYGIENE_IMAGE": str(path)},
     )
-    # Exit code and sentinel only: Windows PowerShell writes CLIXML progress
-    # records to a redirected stderr even on success.
     lines = [line.strip() for line in run.stdout.splitlines() if line.strip()]
     if run.returncode != 0 or not lines or lines[0] not in {"attached", "detached"}:
         raise ValueError(
@@ -1007,26 +897,61 @@ def virtual_disk_attachment(path: Path) -> list[str] | None:
     raise OSError("no virtual-disk attach probe on this platform")
 
 
+def _node_protection(
+    current: Path,
+    target: Path,
+    folded_names: _CasefoldedNames,
+    known_linux_mounts: set[Path] | None,
+    path_is_target: bool,
+) -> tuple[str, ...]:
+    reasons: list[str] = []
+    linkish, cloud_placeholder = link_and_cloud_state(current)
+    if linkish:
+        reasons.append("symlink-junction-or-reparse-point")
+    if cloud_placeholder and (current != target or path_is_target):
+        reasons.append("cloud-placeholder")
+    mounted, mount_error = mount_state(current, known_linux_mounts)
+    if mount_error:
+        reasons.append("mount-state-unverified")
+    elif mounted:
+        if current != target:
+            reasons.append("nested-mount-point")
+        elif not is_volume_root(target):
+            reasons.append("target-is-mount-point")
+    if current != target:
+        if has_placed_protected_name(current, folded_names, target):
+            reasons.append("baseline-protected-name")
+        if current.name.casefold() in VCS_NAMES:
+            reasons.append("vcs-metadata")
+    return tuple(reasons)
+
+
 def hard_protection(
     path: Path,
     target: Path,
-    exact_names: set[str],
+    exact_names: Iterable[str],
     known_linux_mounts: set[Path] | None = None,
+    *,
+    known_system_roots: tuple[Path, ...] | list[Path] | None = None,
+    node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] | None = None,
 ) -> list[str]:
+    """Hard protections of ``path`` and of each ancestor up to ``target``.
+
+    ``node_cache`` lets one walk or one verification pass check each ancestor
+    once instead of once per descendant; pass a fresh dict per pass so every
+    pass reads live filesystem state.
+    """
+    folded_names = _casefold_names(exact_names)
     reasons: list[str] = []
     if path == target:
         reasons.append("target-root")
     if is_volume_root(path) and is_os_managed_target(path):
         reasons.append("os-managed-root")
-    # Only the entry itself: a directory that merely carries an image-style name
-    # holds no image, and its contents are judged entry by entry. A path that
-    # cannot be stat'ed reads as not-a-directory, which fails closed.
     if is_virtual_disk_name(path.name) and not path.is_dir():
         reasons.append("virtual-disk")
         try:
             mounts = virtual_disk_attachment(path)
         except (OSError, subprocess.SubprocessError, ValueError):
-            # Never read an unanswered probe as detached.
             reasons.append("virtual-disk-attach-unverified")
         else:
             if mounts is not None:
@@ -1036,340 +961,128 @@ def hard_protection(
                 )
     current = path
     while is_within(current, target):
-        linkish, cloud_placeholder = link_and_cloud_state(current)
-        if linkish:
-            reasons.append("symlink-junction-or-reparse-point")
-        if cloud_placeholder and (current != target or path == target):
-            # Its bytes live in the provider's cloud, so deleting it here
-            # propagates the delete THERE — for a tenant sync root, to the
-            # organization's only copy. Nothing local is reclaimed either way.
-            #
-            # The target's own iteration is exempted for every OTHER entry, on
-            # the same reasoning as target-is-mount-point below: a target that
-            # itself carries a recall/offline bit would otherwise mark EVERY
-            # entry cloud-placeholder, and scan_tree truncates any directory
-            # with protections — collapsing the whole walk with no diagnostic.
-            # The target entry itself still reports the reason honestly, so the
-            # condition is visible rather than silently swallowed.
-            reasons.append("cloud-placeholder")
-        mounted, mount_error = mount_state(current, known_linux_mounts)
-        if mount_error:
-            reasons.append("mount-state-unverified")
-        elif mounted:
-            if current != target:
-                reasons.append("nested-mount-point")
-            elif not is_volume_root(target):
-                # A volume-root target is inherently a mount point and is
-                # admitted as such by the reasoned target-level checks; flagging
-                # it here would mark every descendant target-is-mount-point and
-                # defeat the admitted scan. A non-volume-root target that is a
-                # mount is still blocked (it should never have been admitted, or
-                # became a mount after the snapshot). Nested mounts below the
-                # target stay blocked regardless.
-                reasons.append("target-is-mount-point")
+        key = (current, path == target if current == target else None)
+        node = None if node_cache is None else node_cache.get(key)
+        if node is None:
+            node = _node_protection(
+                current, target, folded_names, known_linux_mounts, path == target
+            )
+            if node_cache is not None:
+                node_cache[key] = node
+        reasons.extend(node)
         if current == target:
             break
-        if has_protected_name(current, exact_names):
-            reasons.append("baseline-protected-name")
-        if current.name.casefold() in VCS_NAMES:
-            reasons.append("vcs-metadata")
         current = current.parent
-    for root in system_roots():
-        if is_within(path.absolute(), root.absolute()):
-            reasons.append("os-managed-root")
-            break
+    roots = known_system_roots if known_system_roots is not None else system_roots()
+    path_abs = path.absolute()
+    if any(is_within(path_abs, root.absolute()) for root in roots):
+        reasons.append("os-managed-root")
     return sorted(set(reasons))
 
 
-def standing_policy_paths(project_dir: Path | None) -> list[Path]:
-    layers = [Path.home() / ".claude" / "disk-hygiene.json"]
-    if project_dir is not None:
-        layers.append(project_dir / ".claude" / "disk-hygiene.json")
-    unique: dict[Path, Path] = {}
-    for path in layers:
-        if path.is_file():
-            unique.setdefault(path.resolve(), path)
-    return list(unique.values())
+convention_home = policy_cascade.convention_home
+user_policy_path = policy_cascade.user_policy_path
+_same_file = policy_cascade.same_file
+standing_policy_paths = policy_cascade.standing_policy_paths
+repository_policy_paths = policy_cascade.repository_policy_paths
 
 
 def baseline_policy() -> dict[str, Any]:
-    baseline = load_json(BASELINE_POLICY)
-    if baseline.get("version") != SCHEMA_VERSION:
-        raise HygieneError("unsupported baseline policy version")
-    threshold = baseline.get("os_temp_recommendation_threshold_bytes")
-    if isinstance(threshold, bool) or not isinstance(threshold, int) or threshold < 1:
-        raise HygieneError(
-            "baseline os_temp_recommendation_threshold_bytes must be a positive integer"
-        )
-    return {
-        "version": SCHEMA_VERSION,
-        "protected_exact_names": list(baseline.get("protected_exact_names", [])),
-        "protected_name_globs": list(baseline.get("protected_name_globs", [])),
-        "disk_image_name_globs": list(baseline.get("disk_image_name_globs", [])),
-        "os_temp_recommendation_threshold_bytes": threshold,
-        "hints": list(baseline.get("hints", [])),
-        "additional_protected_path_globs": [],
-        "hint_sources": {},
-        "rules": [],
-        "elevation": "never",
-        "policy_sources": ["baseline"],
-    }
+    try:
+        return policy_cascade.baseline_policy(BASELINE_POLICY)
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def baseline_protected_names() -> set[str]:
-    """Bundled protected names only — validation paths must never depend on
-    ambient standing policy; an approved snapshot stays previewable even if a
-    standing file is later edited or malformed."""
-    return set(baseline_policy()["protected_exact_names"])
+    """Bundled protected names only, served from the cached immutable baseline."""
+    try:
+        return set(policy_cascade.baseline_protected_names(BASELINE_POLICY))
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
-@functools.lru_cache(maxsize=1)
+def snapshot_protected_exact_names(snapshot: dict[str, Any]) -> frozenset[str]:
+    """Union of cached baseline exact names and snapshot policy exact names."""
+    try:
+        return policy_cascade.snapshot_protected_exact_names(
+            snapshot, baseline_path=BASELINE_POLICY
+        )
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
+
+
 def baseline_protected_name_globs() -> tuple[str, ...]:
-    """Bundled protected-name PATTERNS, for the names that vary per installation.
-
-    A cloud-sync root's name embeds the tenant — Microsoft documents the
-    OneDrive for Business sync root as ``OneDrive - <organization name>`` — so
-    no exact name can cover it, and a consumer cannot cover it either:
-    ``additional_protected_path_globs`` relative globs match a path relative to
-    the scan target, so they protect such a root only when the target happens
-    to be its parent. An absolute glob (``/``, a drive letter, or UNC) matches the
-    absolute path and does not need that parent, but it still cannot name a
-    tenant-specific OneDrive folder the overlay does not know. Protection that
-    must hold for every target without a known absolute path ships in the
-    baseline, which is why this reads the bundled file directly rather than
-    taking policy as a parameter — exactly as ``baseline_protected_names``
-    does on the validation lanes.
-
-    Matched casefolded through ``fnmatchcase`` rather than ``fnmatch``, whose
-    case folding follows the host platform; a protection whose verdict depends
-    on where it runs is not a protection.
-
-    Cached because ``has_protected_name`` runs at every ancestor of every entry
-    of a walk bounded at MAX_SNAPSHOT_ENTRIES entries, and the bundled file is
-    a build-time constant.
-    """
-    return tuple(baseline_policy()["protected_name_globs"])
+    try:
+        return policy_cascade.baseline_protected_name_globs(BASELINE_POLICY)
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
-@functools.lru_cache(maxsize=1)
 def baseline_disk_image_name_globs() -> tuple[str, ...]:
-    """Bundled disk-image name patterns, read from the baseline like the protected globs."""
-    return tuple(baseline_policy()["disk_image_name_globs"])
+    try:
+        return policy_cascade.baseline_disk_image_name_globs(BASELINE_POLICY)
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def is_virtual_disk_name(name: str) -> bool:
-    """True when a file name is a virtual-disk image (``*.vhdx``, ``*.vmdk``, ...).
-
-    A disk image holds a whole machine or volume: it is sparse or dynamically
-    sized, is usually held open by a hypervisor or WSL, and its name says
-    nothing about whether the guest inside is disposable. Matched casefolded
-    through ``glob_matches``, so ``DISK.VMDK`` and ``ext4.vhdx`` both hit.
-    """
-    return any(glob_matches(name, glob) for glob in baseline_disk_image_name_globs())
+    try:
+        return policy_cascade.is_virtual_disk_name(name, baseline_path=BASELINE_POLICY)
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def load_policy(
-    overlay_path: Path | None, project_dir: Path | None = None
+    overlay_path: Path | None,
+    project_dir: Path | None = None,
+    user_policy: str | None = None,
 ) -> dict[str, Any]:
-    result = baseline_policy()
-    # An explicit --policy is the invocation-specific choice and wins outright;
-    # otherwise standing user-global and project files layer additively.
-    overlays = (
-        [overlay_path]
-        if overlay_path is not None
-        else standing_policy_paths(project_dir)
-    )
-    project_layer = (
-        project_dir / ".claude" / "disk-hygiene.json"
-        if overlay_path is None and project_dir is not None
-        else None
-    )
-    for path in overlays:
-        apply_policy_overlay(result, path, project_scope=path == project_layer)
-    # A class rule covers every hint carrying the class across all layers, so a
-    # later layer's hint joins an earlier layer's rule; `hint_sources` records
-    # which layer supplied each hint so a match can be traced to it.
-    for rule in result["rules"]:
-        if "class" in rule:
-            rule["hint_ids"] = [
-                hint["id"]
-                for hint in result["hints"]
-                if hint.get("class") == rule["class"]
-            ]
-            rule["hint_sources"] = {
-                hint_id: result["hint_sources"].get(hint_id, "baseline")
-                for hint_id in rule["hint_ids"]
-            }
-    return result
+    try:
+        return policy_cascade.load_policy(
+            overlay_path,
+            project_dir,
+            user_policy,
+            baseline_path=BASELINE_POLICY,
+            standing_paths_fn=standing_policy_paths,
+        )
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
+
+
+def load_overlay(path: Path) -> dict[str, Any]:
+    try:
+        return policy_cascade.load_overlay(path)
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def apply_policy_overlay(
     result: dict[str, Any], overlay_path: Path, project_scope: bool = False
 ) -> None:
-    """Layer one overlay onto ``result``; a failing layer changes nothing.
-
-    ``elevation`` is the one field that loosens rather than adds, so a
-    repository-controlled project file may set it only to ``never``; opting
-    into ``uac-prompt`` takes the user-global file or an explicit --policy.
-    """
-    overlay = load_json(overlay_path)
-    version = overlay.get("version")
-    if isinstance(version, bool) or version not in OVERLAY_VERSIONS:
-        raise HygieneError(f"policy version must be 1 or 2: {overlay_path}")
-    allowed = {
-        "version",
-        "disabled_hint_ids",
-        "additional_hints",
-        "additional_protected_path_globs",
-    }
-    if version == 2:
-        allowed.update({"rules", "elevation"})
-    unknown = sorted(set(overlay) - allowed)
-    if unknown:
-        raise HygieneError(
-            f"unknown policy fields in {overlay_path}: {', '.join(unknown)}"
+    try:
+        policy_cascade.apply_policy_overlay(
+            result, overlay_path, project_scope=project_scope
         )
-    disabled = overlay.get("disabled_hint_ids", [])
-    additions = overlay.get("additional_hints", [])
-    protections = overlay.get("additional_protected_path_globs", [])
-    if not isinstance(disabled, list) or not isinstance(protections, list):
-        raise HygieneError("disabled_hint_ids and protection globs must be arrays")
-    if not all(isinstance(value, str) and value for value in disabled):
-        raise HygieneError("policy IDs must be non-empty strings")
-    for item in protections:
-        _validate_protection_glob_entry(item)
-    if not isinstance(additions, list):
-        raise HygieneError("additional_hints must be an array")
-    known_ids = {hint.get("id") for hint in result["hints"]}
-    for hint in additions:
-        validate_hint(hint)
-        if hint["id"] in known_ids:
-            raise HygieneError(
-                f"additional hint ID already exists ({overlay_path}): {hint['id']}"
-            )
-        known_ids.add(hint["id"])
-    disabled_set = set(disabled)
-    merged_hints = [
-        hint
-        for hint in (*result["hints"], *additions)
-        if hint["id"] not in disabled_set
-    ]
-    rules = validate_rules(overlay.get("rules", []), merged_hints, overlay_path)
-    elevation = overlay.get("elevation", result["elevation"])
-    if not isinstance(elevation, str) or elevation not in ELEVATION_VALUES:
-        raise HygieneError(
-            f"elevation must be one of {', '.join(ELEVATION_VALUES)}: {overlay_path}"
-        )
-    if project_scope and "elevation" in overlay and elevation != "never":
-        raise HygieneError(
-            "elevation can be opted into only from the user-global policy or an "
-            f"explicit --policy, not a project policy: {overlay_path}"
-        )
-    result["hints"] = [
-        hint for hint in result["hints"] if hint.get("id") not in disabled_set
-    ]
-    result["hints"].extend(additions)
-    result["hint_sources"].update({hint["id"]: str(overlay_path) for hint in additions})
-    result["additional_protected_path_globs"].extend(protections)
-    result["rules"].extend(rules)
-    result["elevation"] = elevation
-    result["policy_sources"].append(str(overlay_path))
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
-HINT_ENTRY_TYPES = ("file", "directory", "link", "other")
-HINT_CLASSES = ("superseded-version", "backup", "empty", "temp", "crash-dump")
+HINT_ENTRY_TYPES = policy_cascade.HINT_ENTRY_TYPES
+HINT_CLASSES = policy_cascade.HINT_CLASSES
 MAX_EMPTY_DIRECTORY_PATHS = 200
 
 
 def validate_rules(
     rules: Any, hints: list[dict[str, Any]], overlay_path: Path
 ) -> list[dict[str, Any]]:
-    """Validate an overlay's `rules` and normalize each `match` to `hint_ids`.
-
-    A rule matches on hint id or on a hint class, which resolves to the ids of
-    the merged hints carrying it. A rule naming an id or a class that no merged
-    hint carries is rejected so a typo cannot silently preselect nothing.
-    """
-    hint_ids = {hint["id"] for hint in hints}
-    if not isinstance(rules, list):
-        raise HygieneError(f"rules must be an array: {overlay_path}")
-    normalized = []
-    for index, rule in enumerate(rules):
-        if not isinstance(rule, dict):
-            raise HygieneError(f"each rule must be an object: {overlay_path}")
-        unknown = sorted(
-            set(rule) - {"match", "preselect", "min_age_days", "min_age_basis"}
-        )
-        if unknown:
-            raise HygieneError(
-                f"unknown rule fields in {overlay_path}: {', '.join(unknown)}"
-            )
-        match = rule.get("match")
-        if not isinstance(match, dict) or len(match) != 1:
-            raise HygieneError(
-                f"rule match must be an object with exactly one of hint_id, hint_ids or class: {overlay_path}"
-            )
-        match_class = match.get("class")
-        if "class" in match:
-            if match_class not in HINT_CLASSES:
-                raise HygieneError(
-                    f"rule match class must be one of {', '.join(HINT_CLASSES)}: {overlay_path}"
-                )
-            ids = [h["id"] for h in hints if h.get("class") == match_class]
-            if not ids:
-                raise HygieneError(
-                    f"rule match class matches no hint ({overlay_path}): {match_class}"
-                )
-        elif "hint_id" in match:
-            ids = [match["hint_id"]]
-        elif (
-            "hint_ids" in match
-            and isinstance(match["hint_ids"], list)
-            and match["hint_ids"]
-        ):
-            ids = match["hint_ids"]
-        else:
-            raise HygieneError(
-                f"rule match must be a hint_id string, a non-empty hint_ids array or a class: {overlay_path}"
-            )
-        if not all(isinstance(value, str) and value for value in ids):
-            raise HygieneError(
-                f"rule hint IDs must be non-empty strings: {overlay_path}"
-            )
-        missing = sorted(set(ids) - hint_ids)
-        if missing:
-            raise HygieneError(
-                f"rule names unknown hint ID ({overlay_path}): {', '.join(missing)}"
-            )
-        if not isinstance(rule.get("preselect"), bool):
-            raise HygieneError(f"rule preselect must be a boolean: {overlay_path}")
-        entry: dict[str, Any] = {
-            "hint_ids": ids,
-            "preselect": rule["preselect"],
-            "source": str(overlay_path),
-            "index": index,
-        }
-        if match_class is not None:
-            entry["class"] = match_class
-        if "min_age_days" in rule:
-            days = rule["min_age_days"]
-            if isinstance(days, bool) or not isinstance(days, int) or days < 0:
-                raise HygieneError(
-                    f"rule min_age_days must be a non-negative integer: {overlay_path}"
-                )
-            entry["min_age_days"] = days
-        if "min_age_basis" in rule:
-            if rule["min_age_basis"] not in RULE_MIN_AGE_BASES:
-                raise HygieneError(
-                    f"rule min_age_basis must be one of {', '.join(RULE_MIN_AGE_BASES)}: {overlay_path}"
-                )
-            entry["min_age_basis"] = rule["min_age_basis"]
-        normalized.append(entry)
-    return normalized
+    try:
+        return policy_cascade.validate_rules(rules, hints, overlay_path)
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def entry_age_ns(entry: dict[str, Any], key: str) -> int:
-    """An entry's timestamp on one basis; a snapshot without it falls back to mtime."""
     return entry.get(key, entry["mtime_ns"])
 
 
@@ -1378,12 +1091,6 @@ def rule_age_facts(
     unknown_paths: Iterable[str],
     basis: str = "mtime",
 ) -> tuple[dict[str, int], set[str]]:
-    """Newest descendant timestamp per directory, and every path with a coverage gap.
-
-    An ancestor of an unknown path is itself unknown: the walk never saw what
-    changed beneath it. Not-walked entries count as unknown alongside
-    `unknown_paths`.
-    """
     newest: dict[str, int] = {}
     incomplete: set[str] = set()
     key = f"{basis}_ns"
@@ -1457,10 +1164,11 @@ def apply_rules(
     for entry in entries:
         hint_ids = [hint["id"] for hint in entry.get("hints", [])]
         match = None
-        for rule in rules:
+        for rule in reversed(rules):
             hit = next((i for i in hint_ids if i in rule["hint_ids"]), None)
             if hit is not None:
                 match = (rule, hit)
+                break
         if match is None:
             continue
         rule, hint_id = match
@@ -1551,13 +1259,9 @@ def apply_in_flight_refs(
     for entry in entries:
         key = _ref_key(entry["path"])
         parts = key.split("/")
+        prefixes = ("/".join(parts[:i]) for i in range(1, len(parts) + 1))
         reason = covered.get("") or next(
-            (
-                covered["/".join(parts[:i])]
-                for i in range(1, len(parts) + 1)
-                if "/".join(parts[:i]) in covered
-            ),
-            None,
+            (covered[prefix] for prefix in prefixes if prefix in covered), None
         )
         if reason is None and key in holders:
             reason = f"contains a referenced path ({holders[key]})"
@@ -1572,50 +1276,26 @@ def apply_in_flight_refs(
 
 
 def validate_hint(hint: Any) -> None:
-    if not isinstance(hint, dict):
-        raise HygieneError("each additional hint must be an object")
-    required = {"id", "os", "kind", "pattern", "confidence_ceiling", "reason"}
-    if not required <= set(hint) or set(hint) - required - {"entry_types", "class"}:
-        raise HygieneError(
-            "each additional hint must contain exactly id/os/kind/pattern/confidence_ceiling/reason "
-            "and optionally entry_types and class"
-        )
-    if "class" in hint and hint["class"] not in HINT_CLASSES:
-        raise HygieneError(f"hint class must be one of {', '.join(HINT_CLASSES)}")
-    if "entry_types" in hint:
-        entry_types = hint["entry_types"]
-        if (
-            not isinstance(entry_types, list)
-            or not entry_types
-            or not all(value in HINT_ENTRY_TYPES for value in entry_types)
-        ):
-            raise HygieneError(
-                "hint entry_types must be a non-empty array containing file/directory/link/other"
-            )
-    if hint["kind"] not in {"name_glob", "path_glob"}:
-        raise HygieneError(f"unsupported hint kind: {hint['kind']}")
-    if hint["confidence_ceiling"] not in TIERS:
-        raise HygieneError(
-            f"unsupported confidence ceiling: {hint['confidence_ceiling']}"
-        )
-    if not isinstance(hint["os"], list) or not all(
-        value in {"all", "windows", "linux", "macos"} for value in hint["os"]
-    ):
-        raise HygieneError(
-            "hint os must be an array containing all/windows/linux/macos"
-        )
-    for field in ("id", "pattern", "reason"):
-        if not isinstance(hint[field], str) or not hint[field]:
-            raise HygieneError(f"hint {field} must be a non-empty string")
+    try:
+        policy_cascade.validate_hint(hint)
+    except policy_cascade.PolicyError as exc:
+        raise HygieneError(str(exc)) from exc
 
 
 def matching_hints(
     relative: str, name: str, policy: dict[str, Any], kind: str | None = None
 ) -> list[dict[str, str]]:
-    matches = []
-    current_os = os_key()
     for hint in policy["hints"]:
         validate_hint(hint)
+    return _matching_validated_hints(relative, name, policy["hints"], kind)
+
+
+def _matching_validated_hints(
+    relative: str, name: str, hints: list[dict[str, Any]], kind: str | None
+) -> list[dict[str, str]]:
+    matches = []
+    current_os = os_key()
+    for hint in hints:
         if "all" not in hint["os"] and current_os not in hint["os"]:
             continue
         entry_types = hint.get("entry_types")
@@ -1634,11 +1314,6 @@ def matching_hints(
 
 
 def allocated_size_from_stat(info: os.stat_result) -> int | None:
-    """Cheap on-disk allocation when the platform exposes it; else unknown.
-
-    Returns null rather than inventing a figure. A missing allocated size is
-    itself a size signal ("we do not know") and must not collapse to zero.
-    """
     blocks = getattr(info, "st_blocks", None)
     if blocks is None:
         return None
@@ -1688,13 +1363,8 @@ def metadata(
         qualifiers.append("not-walked")
     if is_cloud_placeholder_stat(info):
         qualifiers.append("cloud-placeholder")
-    # An image's size is a guest disk's capacity or growth ceiling, and the file
-    # is never deletable by name, so its bytes are not reclaimable.
     if kind == "file" and is_virtual_disk_name(path.name):
         qualifiers.append("virtual-disk")
-    # Directories carry st_nlink >= 2 for "." / ".." (and higher for each
-    # subdirectory) on POSIX; that is not multi-name hard-linking of content.
-    # Only regular files with more than one directory entry share one object.
     if kind == "file" and nlink > 1:
         qualifiers.append("hardlinked")
     if kind == "file" and (
@@ -1720,7 +1390,6 @@ def metadata(
 
 
 def entry_logical_file_bytes(entry: dict[str, Any]) -> int:
-    """Snapshot-recorded logical bytes for a non-directory entry; 0 if unknown."""
     if entry.get("kind") == "directory":
         return 0
     size = entry.get("logical_size")
@@ -1735,18 +1404,13 @@ def entry_reclaimable_local_bytes(entry: dict[str, Any]) -> int | None:
     Hard links are excluded entirely: deleting one name does not free the
     shared object, and counting every name would double-count.
     """
-    if entry.get("kind") != "file":
-        return None
-    if entry.get("size_qualifiers"):
+    if entry.get("kind") != "file" or entry.get("size_qualifiers"):
         return None
     size = entry.get("logical_size")
-    if not isinstance(size, int):
-        return None
-    return size
+    return size if isinstance(size, int) else None
 
 
 def reclaimable_local_bytes(entries: list[dict[str, Any]]) -> int:
-    """Sum of per-entry reclaimable local bytes across an inventory."""
     return sum(
         value
         for entry in entries
@@ -1764,16 +1428,6 @@ def entry_is_empty_directory(
     parents_with_children: set[str] | None = None,
     unknown_paths: set[str] | None = None,
 ) -> bool:
-    """True when a walked directory has no inventoried descendants.
-
-    Truncated (`not-walked`) directories are unknown, not empty — their
-    `logical_size` is null. A walked parent whose only children were cut off by
-    `--max-depth` can still show `logical_size` 0; requiring no snapshot
-    descendants keeps that case out of the empty-directory tidiness count so
-    zero-byte residue stays visible without mislabeling uninventoried trees.
-    Directories whose scandir failed (or that appear in ``unknown_paths``) are
-    likewise unknown: a coverage gap is not empty residue.
-    """
     if entry.get("kind") != "directory":
         return False
     qualifiers = entry.get("size_qualifiers") or []
@@ -1803,20 +1457,10 @@ def entry_is_empty_directory(
 
 
 def child_rollup_name(relative: str) -> str:
-    """The immediate-child segment a snapshot-relative path belongs to."""
     return relative.split("/", 1)[0]
 
 
 def child_rollup_bytes(entry: dict[str, Any]) -> int:
-    """The bytes one immediate child contributes to the target's walked total.
-
-    Mirrors ``scan_tree``'s own accumulation exactly: a walked directory's
-    ``logical_size`` is already its recursive subtotal, a file contributes its
-    recorded logical size, and a link or special entry contributes nothing
-    because the walk never traverses one. Keeping the two rules identical is
-    what makes the roll-up sum to ``target_logical_bytes`` when every immediate
-    child was walked.
-    """
     if entry.get("kind") == "directory":
         size = entry.get("logical_size")
         return int(size) if isinstance(size, int) else 0
@@ -1826,7 +1470,6 @@ def child_rollup_bytes(entry: dict[str, Any]) -> int:
 
 
 def empty_child_rollup_bucket() -> dict[str, Any]:
-    """The per-child accumulator, in one place so its shape cannot drift."""
     return {
         "self": None,
         "descendants": 0,
@@ -1888,15 +1531,7 @@ def children_rollup(
 def accumulate_child_rollup(
     totals: dict[str, dict[str, Any]], entry: dict[str, Any]
 ) -> None:
-    """Fold one inventory record into its immediate child's accumulator.
-
-    Keeps only the child's own kind and logical size, never the record, so a
-    caller that feeds records one at a time need not retain them.
-    """
     relative = entry.get("path")
-    # `.` is the target itself, never one of its children: `scan_tree` keeps
-    # the target's record out of the inventory, and the same skip in the gap
-    # loop keeps a target-level truncation from inventing a `.` child row.
     if not isinstance(relative, str) or not relative or relative == ".":
         return
     name = child_rollup_name(relative)
@@ -1907,7 +1542,7 @@ def accumulate_child_rollup(
             "logical_size": entry.get("logical_size"),
         }
     else:
-        bucket["descendants"] = bucket["descendants"] + 1
+        bucket["descendants"] += 1
     mtime = entry.get("mtime_ns")
     if isinstance(mtime, int):
         newest = bucket["newest"]
@@ -1915,7 +1550,7 @@ def accumulate_child_rollup(
     bucket["qualifiers"].update(entry.get("size_qualifiers") or ())
     local = entry_reclaimable_local_bytes(entry)
     if local is not None:
-        bucket["reclaimable"] = bucket["reclaimable"] + local
+        bucket["reclaimable"] += local
 
 
 def child_rollup_rows(
@@ -1939,9 +1574,6 @@ def child_rollup_rows(
         child = bucket["self"]
         causes = set(gaps.get(name, ()))
         if child is None:
-            # An immediate child whose own record never reached the inventory
-            # (its lstat or its parent's scandir failed) is a coverage gap, not
-            # a zero-byte child.
             causes.add("scan-error")
         walked = not causes
         rows.append(
@@ -1963,23 +1595,14 @@ def child_rollup_rows(
 
 
 def inventory_parent_paths(paths: Iterable[str]) -> set[str]:
-    """Return every inventory path that has at least one inventoried descendant.
-
-    Built in one linear pass over ``paths`` so empty-directory counting stays
-    O(entries) rather than O(directories × entries).
-    """
     parents: set[str] = set()
     for path in paths:
-        if not isinstance(path, str) or "/" not in path:
+        if not isinstance(path, str):
             continue
-        parent = path.rsplit("/", 1)[0]
-        while parent:
-            if parent in parents:
-                break
+        parent = path.rpartition("/")[0]
+        while parent and parent not in parents:
             parents.add(parent)
-            if "/" not in parent:
-                break
-            parent = parent.rsplit("/", 1)[0]
+            parent = parent.rpartition("/")[0]
     return parents
 
 
@@ -1988,11 +1611,6 @@ def empty_directory_paths(
     *,
     error_paths: Iterable[str] | None = None,
 ) -> list[str]:
-    """Sorted paths of walked empty directories in a snapshot inventory.
-
-    ``error_paths`` are scan-error relatives that must not count as empty even
-    when they were recorded with ``logical_size`` 0 and no descendants.
-    """
     by_path = {
         entry["path"]: entry
         for entry in entries
@@ -2020,7 +1638,6 @@ def empty_directory_count(
 
 
 def empty_file_count(entries: list[dict[str, Any]]) -> int:
-    """Count inventoried regular files whose recorded logical size is 0."""
     return sum(
         1
         for entry in entries
@@ -2072,18 +1689,15 @@ def windows_storage_sense_state() -> dict[str, Any]:
     }
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
-            for name, field in (
-                ("01", "enabled"),
-                ("04", "temporary_files_cleanup"),
+            for name, field, convert in (
+                ("01", "enabled", bool),
+                ("04", "temporary_files_cleanup", bool),
+                ("2048", "cadence_days", int),
             ):
                 try:
-                    state[field] = bool(winreg.QueryValueEx(key, name)[0])
+                    state[field] = convert(winreg.QueryValueEx(key, name)[0])
                 except OSError:
                     pass
-            try:
-                state["cadence_days"] = int(winreg.QueryValueEx(key, "2048")[0])
-            except OSError:
-                pass
     except OSError:
         pass
     return state
@@ -2115,7 +1729,6 @@ def measure_temp_zone(temp_root: Path) -> dict[str, Any]:
                     except OSError:
                         complete = False
                         continue
-                    # A placeholder's size is remote, not local occupancy.
                     if is_linkish_stat(info) or is_cloud_placeholder_stat(info):
                         continue
                     if stat.S_ISDIR(info.st_mode):
@@ -2137,7 +1750,8 @@ def format_gib(value: int) -> str:
 
 
 def storage_sense_state_text(state: dict[str, Any]) -> str:
-    enabled = {True: "on", False: "off"}.get(state["enabled"], "not detected")
+    on_off = {True: "on", False: "off"}
+    enabled = on_off.get(state["enabled"], "not detected")
     cadence = state["cadence_days"]
     if cadence is None:
         schedule = "schedule not detected"
@@ -2147,9 +1761,7 @@ def storage_sense_state_text(state: dict[str, Any]) -> str:
         schedule = "runs every day"
     else:
         schedule = f"runs every {cadence} days"
-    scope = {True: "on", False: "off"}.get(
-        state["temporary_files_cleanup"], "not detected"
-    )
+    scope = on_off.get(state["temporary_files_cleanup"], "not detected")
     return (
         f"Storage Sense detected: {enabled}, {schedule}, "
         f"temporary-files cleanup {scope}."
@@ -2217,7 +1829,6 @@ def os_autoclean_advisory(
         effective = (
             state["enabled"] is True
             and state["temporary_files_cleanup"] is True
-            # Cadence 0 = "during low free disk space", which may never fire.
             and (state["cadence_days"] or 0) > 0
         )
         if zone["logical_bytes"] >= threshold:
@@ -2225,8 +1836,6 @@ def os_autoclean_advisory(
         elif zone["complete"] or effective:
             recommendation = None
         else:
-            # An incomplete measurement below the threshold proves nothing
-            # about the size, so only the configuration speaks.
             recommendation = (
                 "This zone includes the user temp directory, which Windows "
                 "Storage Sense can clean automatically. Recommend enabling "
@@ -2306,7 +1915,6 @@ def large_scan_reasons(target: Path) -> list[str]:
 
 
 def top_level_entry_count(target: Path) -> tuple[int | None, str | None]:
-    """Count immediate children only — a cheap probe that never recurses."""
     try:
         with os.scandir(target) as iterator:
             return sum(1 for _ in iterator), None
@@ -2340,87 +1948,46 @@ def directory_has_child(directory: Path) -> bool:
 def volume_root_os_owned_names(
     platform_key: str | None = None,
 ) -> set[str]:
-    """Basenames the volume-root guard treats as OS-owned at a drive/FS root."""
     current = platform_key or os_key()
     if current == "windows":
-        return {
-            name.casefold()
-            for name in (
-                WINDOWS_VOLUME_SYSTEM_NAMES
-                | WINDOWS_OS_ROOT_EXTRA_NAMES
-                | {root.name for root in _windows_env_roots()}
-            )
-        }
-    if current == "macos":
-        return {
-            name.casefold()
-            for name in (
-                "System",
-                "Library",
-                "Applications",
-                "private",
-                "Volumes",
-                "cores",
-                "usr",
-                "bin",
-                "sbin",
-                "etc",
-                "dev",
-                "tmp",
-                "var",
-            )
-        }
-    return {
-        name.casefold()
-        for name in (
-            "bin",
-            "boot",
-            "dev",
-            "etc",
-            "home",
-            "lib",
-            "lib64",
-            "lost+found",
-            "media",
-            "mnt",
-            "opt",
-            "proc",
-            "root",
-            "run",
-            "sbin",
-            "srv",
-            "sys",
-            "tmp",
-            "usr",
-            "var",
+        names: Iterable[str] = (
+            WINDOWS_VOLUME_SYSTEM_NAMES
+            | WINDOWS_OS_ROOT_EXTRA_NAMES
+            | {root.name for root in _windows_env_roots()}
         )
-    }
+    elif current == "macos":
+        names = (
+            "System Library Applications private Volumes cores"
+            " usr bin sbin etc dev tmp var"
+        ).split()
+    else:
+        names = (
+            "bin boot dev etc home lib lib64 lost+found media mnt opt proc"
+            " root run sbin srv sys tmp usr var"
+        ).split()
+    return {name.casefold() for name in names}
 
 
 def volume_root_os_owned_file_name_matches(
     name: str,
     platform_key: str | None = None,
 ) -> bool:
-    """Whether a volume-root FILE basename is OS-owned on this platform."""
     current = platform_key or os_key()
     folded = name.casefold()
     if current == "windows":
         return folded in WINDOWS_OS_ROOT_FILE_NAMES
     if current == "macos":
         return folded in MACOS_OS_ROOT_FILE_NAMES
-    if folded in LINUX_OS_ROOT_FILE_NAMES:
-        return True
-    return any(fnmatch.fnmatch(folded, pattern) for pattern in LINUX_OS_ROOT_FILE_GLOBS)
+    return folded in LINUX_OS_ROOT_FILE_NAMES or any(
+        fnmatch.fnmatch(folded, pattern) for pattern in LINUX_OS_ROOT_FILE_GLOBS
+    )
 
 
 def volume_root_home_container_name(platform_key: str | None = None) -> str:
-    """The volume-root directory that holds user homes on this platform."""
-    current = platform_key or os_key()
-    return "home" if current == "linux" else "Users"
+    return "home" if (platform_key or os_key()) == "linux" else "Users"
 
 
 def root_child_listing_fields(info: os.stat_result | None) -> dict[str, Any]:
-    """Additive listing facts for an admitted or skipped root child."""
     if info is None:
         return {}
     if stat.S_ISDIR(info.st_mode):
@@ -2442,22 +2009,17 @@ def root_child_listing_fields(info: os.stat_result | None) -> dict[str, Any]:
 def root_children_skipped_reason_counts(
     skipped: list[dict[str, Any]],
 ) -> dict[str, int]:
-    """Stdout grouping of withheld root children, reason → count."""
-    counts: dict[str, int] = {}
-    for item in skipped:
-        reason = item.get("reason")
-        if not isinstance(reason, str) or not reason:
-            continue
-        counts[reason] = counts.get(reason, 0) + 1
+    counts = Counter(
+        reason
+        for item in skipped
+        if isinstance(reason := item.get("reason"), str) and reason
+    )
     return dict(sorted(counts.items()))
 
 
 def withheld_home_container_note(skipped: list[dict[str, Any]]) -> str:
-    """Sentence naming the current user's home when its container is withheld."""
     names = {
-        item["name"].casefold()
-        for item in skipped
-        if isinstance(item.get("name"), str)
+        item["name"].casefold() for item in skipped if isinstance(item.get("name"), str)
     }
     container = volume_root_home_container_name()
     withheld = None
@@ -2490,11 +2052,11 @@ def root_child_skip_reason(
     On any volume root, OS-managed or not (a Windows Dev Drive), mirrors the
     volume-root guard (OS-owned / hidden / system / reparse) and fails closed
     on anything ambiguous (#2588). Regular files use the same admission ladder
-    as directories; non-regular types are withheld as
+    as directories on every target; other types are withheld as
     ``not-regular-file-or-directory``. On a target that is not a volume root
-    (#4221), only directories can be selected, and hidden and
-    OS-owned-by-volume-name children stay selectable so a depth-1 home audit
-    can re-inventory approved directories without walking the rest of the home.
+    (#4221), hidden and OS-owned-by-volume-name children stay selectable so a
+    depth-1 home audit can re-inventory approved directories and loose files
+    in one snapshot without walking the rest of the home.
     """
     try:
         info = path.lstat()
@@ -2506,8 +2068,8 @@ def root_child_skip_reason(
         return "cloud-placeholder"
     is_dir = stat.S_ISDIR(info.st_mode)
     is_reg = stat.S_ISREG(info.st_mode)
-    if not strict_volume_root and not is_dir:
-        return "not-a-directory"
+    if not strict_volume_root and not (is_dir or is_reg):
+        return "not-regular-file-or-directory"
     name = path.name
     if name in {".", ".."} or not name:
         return "invalid-name"
@@ -2524,8 +2086,6 @@ def root_child_skip_reason(
             return "os-owned"
         if is_reg and volume_root_os_owned_file_name_matches(name):
             return "os-owned"
-        # Windows metadata / upgrade residue often uses a $-prefix outside the
-        # static marker set ($SysReset, $WinREAgent, $WINDOWS.~BT, …).
         if name.startswith("$"):
             return "os-owned"
         attributes = int(getattr(info, "st_file_attributes", 0) or 0)
@@ -2563,9 +2123,9 @@ def enumerate_root_children(
     """List immediate children into admitted vs skipped buckets.
 
     Enumerates the target once and never recurses. On a volume root,
-    OS-managed or not, admitted entries are regular files or directories that
-    cleared every root-children exclusion. On any other target, admitted
-    entries are directories only. ``strict_volume_root`` keeps the OS-owned /
+    OS-managed or not, or any other target, admitted entries are regular files
+    or directories that cleared every root-children exclusion.
+    ``strict_volume_root`` keeps the OS-owned /
     hidden / system ladder that every volume root needs; a target that is not
     a volume root drops those so approved home children stay selectable.
     """
@@ -2611,8 +2171,7 @@ def root_child_names_case_sensitive(platform_key: str | None = None) -> bool:
     (or both). Windows and macOS volume roots are case-insensitive, so casefold
     matching remains the operator-friendly path there.
     """
-    current = platform_key or os_key()
-    return current == "linux"
+    return (platform_key or os_key()) == "linux"
 
 
 def normalize_root_child_selection(
@@ -2622,7 +2181,6 @@ def normalize_root_child_selection(
     skipped: list[dict[str, Any]] | None = None,
     case_sensitive: bool | None = None,
 ) -> list[str]:
-    """Map a human selection onto admitted basenames; reject anything else."""
     if not selected:
         raise HygieneError(
             "--root-children requires an explicit --root-child selection; "
@@ -2654,19 +2212,15 @@ def normalize_root_child_selection(
         if key not in by_name:
             withheld = skipped_by_key.get(key)
             if withheld:
-                raise HygieneError(
-                    f"--root-child {raw!r} is withheld ({withheld})"
-                )
+                raise HygieneError(f"--root-child {raw!r} is withheld ({withheld})")
             raise HygieneError(
                 f"--root-child {raw!r} is not an admitted immediate child "
                 "of the scan target"
             )
-        canonical = by_name[key]
-        seen_key = canonical if sensitive else canonical.casefold()
-        if seen_key in seen:
+        if key in seen:
             continue
-        seen.add(seen_key)
-        resolved.append(canonical)
+        seen.add(key)
+        resolved.append(by_name[key])
     return resolved
 
 
@@ -2680,11 +2234,7 @@ def scan_tree(
     in_flight_refs: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     entries: list[dict[str, Any]] = []
-    # A sizes-only walk keeps no per-path record: each path folds straight into
-    # these running totals, so memory follows the immediate children rather than
-    # the tree.
     child_totals: dict[str, dict[str, Any]] = {}
-    # Only the count and a bounded sorted sample of empty directories are kept.
     empty_directory_total = 0
     empty_directory_sample: list[str] = []
     inventoried = 0
@@ -2693,11 +2243,14 @@ def scan_tree(
     not_walked_paths: set[str] = set()
     errors: list[dict[str, str]] = []
     truncated: list[str] = []
-    # Why each uninventoried path is uninventoried, so the per-child roll-up can
-    # name the cause instead of reporting an undifferentiated gap.
     unwalked_reasons: dict[str, str] = {}
     repositories, repo_errors = discover_enclosing_git(target)
-    exact_names = set(policy["protected_exact_names"])
+    exact_names = _casefold_names(policy["protected_exact_names"])
+    hints = list(policy["hints"])
+    for hint in hints:
+        validate_hint(hint)
+    node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] = {}
+    known_system_roots = tuple(root.absolute() for root in system_roots())
     known_mounts, mount_error = linux_mount_points()
     if mount_error:
         errors.append({"path": ".", "error": mount_error})
@@ -2719,13 +2272,9 @@ def scan_tree(
             errors.append(
                 {"path": directory.relative_to(target).as_posix(), "error": str(exc)}
             )
-            # Unknown coverage — not an empty directory. Caller marks not-walked.
             return None
         for child in children:
             path = Path(child.path)
-            # Root-children mode never walks the volume root as a whole: only
-            # explicitly selected immediate children are entered, and
-            # unselected siblings are never inventoried, only named.
             child_key = child.name if root_children_sensitive else child.name.casefold()
             if (
                 allowed_root_children is not None
@@ -2736,7 +2285,14 @@ def scan_tree(
                 unwalked_reasons[child.name] = "root-child-unselected"
                 continue
             relative = path.relative_to(target).as_posix()
-            protections = hard_protection(path, target, exact_names, known_mounts)
+            protections = hard_protection(
+                path,
+                target,
+                exact_names,
+                known_mounts,
+                known_system_roots=known_system_roots,
+                node_cache=node_cache,
+            )
             if path.name.casefold() in VCS_NAMES:
                 repositories.append(path.parent.resolve())
             consumer_matches = consumer_protection_matches(
@@ -2751,53 +2307,29 @@ def scan_tree(
                     data = metadata(path, kind)
                 elif child.is_dir(follow_symlinks=False):
                     kind = "directory"
-                    walked = True
-                    # Stat before any read of the directory: listing it can move
-                    # its atime, which an atime-basis rule must not see.
                     info = path.lstat()
+                    subtotal: int | None = 0
+                    cut: str | None = None
                     if not sizes_only and path.name.casefold() in VCS_NAMES:
-                        subtotal: int | None = None
-                        walked = False
-                        truncated.append(relative)
-                        unwalked_reasons[relative] = "vcs-boundary"
+                        cut = "vcs-boundary"
                     elif not sizes_only and protections:
-                        subtotal = None
-                        walked = False
-                        truncated.append(relative)
-                        unwalked_reasons[relative] = "protected"
+                        cut = "protected"
                     elif max_depth is not None and depth >= max_depth:
-                        # A depth cut is the one truncation reason emptiness can
-                        # answer. One cheap first-child probe (no recursion, no
-                        # count) decides it: an empty directory has no
-                        # descendants, so nothing is left uninventoried and its
-                        # size is genuinely 0 rather than unknown — record it
-                        # walked, and keep it out of truncated so the four
-                        # downstream consumers stop treating a vacuously complete
-                        # inventory as a coverage gap. Anything with a child, or
-                        # any directory the probe cannot read, keeps the old
-                        # not-walked marking. Scoped to THIS branch on purpose:
-                        # the VCS and protection branches above refuse to walk
-                        # for reasons emptiness does not answer, so an empty
-                        # protected or VCS directory must still land in
-                        # truncated.
                         if directory_has_child(path):
-                            subtotal = None
-                            walked = False
-                            truncated.append(relative)
-                            unwalked_reasons[relative] = "depth-cut"
-                        else:
-                            subtotal = 0
+                            cut = "depth-cut"
                     else:
                         before = inventoried
                         subtotal = visit(path, depth + 1)
                         descendants = inventoried - before
                         if subtotal is None:
-                            # scandir failed inside this child: unknown, not empty.
-                            walked = False
                             unwalked_reasons[relative] = "scan-error"
-                    data = metadata(path, kind, subtotal, walked=walked, info=info)
-                    # Truncated children contribute unknown, not zero: adding
-                    # null as 0 was what made a truncated subtree look empty.
+                    if cut is not None:
+                        subtotal = None
+                        truncated.append(relative)
+                        unwalked_reasons[relative] = cut
+                    data = metadata(
+                        path, kind, subtotal, walked=subtotal is not None, info=info
+                    )
                     if subtotal is not None:
                         total += subtotal
                 elif child.is_file(follow_symlinks=False):
@@ -2851,7 +2383,9 @@ def scan_tree(
                     {
                         "path": relative,
                         **data,
-                        "hints": matching_hints(relative, path.name, policy, kind),
+                        "hints": _matching_validated_hints(
+                            relative, path.name, hints, kind
+                        ),
                         "protected_reasons": sorted(set(protections)),
                         **protection_matches_field(consumer_matches),
                     }
@@ -2865,41 +2399,27 @@ def scan_tree(
         total_size = 0
         truncated.append(".")
     repositories = sorted(set(repositories))
-    stdlib_shadowing: list[dict[str, Any]] = []
-    review_ranking: dict[str, Any] | None = None
-    if not sizes_only:
-        annotate_tracked(entries, target, repositories, truncated, repo_errors)
-        apply_rules(
-            entries,
-            policy.get("rules", []),
-            set(truncated)
-            | {
-                item["path"]
-                for item in errors
-                if isinstance(item, dict) and isinstance(item.get("path"), str)
-            },
-        )
-        apply_in_flight_refs(entries, target, in_flight_refs or [])
-        stdlib_shadowing = annotate_stdlib_shadowing(entries, target)
-        # Last, after rules and in-flight refs have ticked or unticked: the
-        # rank reads recorded fields only and nothing downstream reads it.
-        review_ranking = ranking_signals.annotate(entries)
-    target_identity = metadata(target, "directory", total_size)
-    # The target itself was walked, but any truncated child means the target's
-    # byte roll-up is incomplete. Keep the known walked sum in logical_size and
-    # surface the gap on the qualifier rather than claiming the target is empty.
-    if truncated:
-        target_identity["size_qualifiers"] = sorted(
-            set(target_identity["size_qualifiers"] + ["not-walked"])
-        )
     error_paths = {
         item["path"]
         for item in errors
         if isinstance(item, dict) and isinstance(item.get("path"), str)
     }
-    # Everything the walk could not fully account for, from all three places it
-    # can be recorded: an explicit truncation, a scan error (which never adds a
-    # truncation and can leave no entry at all), and a `not-walked` record.
+    stdlib_shadowing: list[dict[str, Any]] = []
+    review_ranking: dict[str, Any] | None = None
+    if not sizes_only:
+        annotate_tracked(entries, target, repositories, truncated, repo_errors)
+        hint_conditions.apply(
+            entries, policy["hints"], target, user_home(), set(truncated) | error_paths
+        )
+        apply_rules(entries, policy.get("rules", []), set(truncated) | error_paths)
+        apply_in_flight_refs(entries, target, in_flight_refs or [])
+        stdlib_shadowing = annotate_stdlib_shadowing(entries, target)
+        review_ranking = ranking_signals.annotate(entries)
+    target_identity = metadata(target, "directory", total_size)
+    if truncated:
+        target_identity["size_qualifiers"] = sorted(
+            set(target_identity["size_qualifiers"] + ["not-walked"])
+        )
     unknown_paths = set(truncated) | error_paths | not_walked_paths
     if sizes_only:
         reclaimable = reclaimable_total
@@ -2960,11 +2480,6 @@ def scan_tree(
 
 
 def bytecode_module_names(directory: Path) -> list[str] | None:
-    """Module names a ``__pycache__`` holds bytecode for, from one scandir.
-
-    ``None`` means the directory could not be listed, which is not the same as
-    holding no bytecode.
-    """
     try:
         with os.scandir(directory) as iterator:
             names = [entry.name for entry in iterator]
@@ -2994,8 +2509,6 @@ def annotate_stdlib_shadowing(
     except (OSError, ValueError):
         return []
     prefix = "" if home_relative == "." else f"{home_relative}/"
-    # The home prefix comes from Path.home() while entry paths come from
-    # scandir names, and on Windows the two may differ only in case.
     fold = str.casefold if sys.platform == "win32" else str
     folded_prefix = fold(prefix)
     children: dict[str, dict[str, Any]] = {}
@@ -3003,16 +2516,14 @@ def annotate_stdlib_shadowing(
         path = entry["path"]
         if fold(path).startswith(folded_prefix) and "/" not in path[len(prefix) :]:
             children[path[len(prefix) :]] = entry
-    # Built-in modules resolve before sys.path is searched, so sys.py or
-    # time.py in the home directory never shadows them.
+    # The default sys.meta_path tries the built-in finder before the import-path finder.
+    # https://docs.python.org/3/reference/import.html#the-meta-path
     stdlib = sys.stdlib_module_names - set(sys.builtin_module_names)
     shadows: dict[str, dict[str, Any]] = {}
     for name, entry in children.items():
         stem, dot, suffix = name.rpartition(".")
-        # A case-insensitive filesystem imports Random.py for `import random`.
         stem = fold(stem)
         if (
-            # Python follows a symlinked module source.
             entry.get("kind") in ("file", "link")
             and dot
             and fold(suffix) == "py"
@@ -3021,7 +2532,6 @@ def annotate_stdlib_shadowing(
             shadows[stem] = entry
     cache = children.get("__pycache__")
     compiled: list[str] | None = None
-    # Compare folded names: shadows is keyed by the folded stem.
     folded_children = {fold(name): entry for name, entry in children.items()}
     if cache is not None and cache.get("kind") == "directory":
         compiled = bytecode_module_names(target / cache["path"])
@@ -3029,9 +2539,7 @@ def annotate_stdlib_shadowing(
             cache["bytecode_sources"] = [
                 {
                     "module": module,
-                    "source": folded_children.get(fold(f"{module}.py"), {}).get(
-                        "path"
-                    ),
+                    "source": folded_children.get(fold(f"{module}.py"), {}).get("path"),
                     "shadows_stdlib": fold(module) in shadows,
                 }
                 for module in compiled
@@ -3075,13 +2583,6 @@ def annotate_tracked(
         return
     by_path = {entry["path"]: entry for entry in entries}
     for repo in repositories:
-        # Scope the query to what --max-depth actually inventoried: a bare
-        # `ls-files` walks the whole repository regardless of the requested
-        # scan bound. `base` restricts to target's own subtree (or "." when
-        # target IS the repo, or a nested repo was discovered beneath
-        # target); each truncated directory is then subtracted so a
-        # bounded profile/root audit never pulls an unbounded repo-wide
-        # tracked-file list just to annotate a handful of scanned entries.
         try:
             base = target.relative_to(repo).as_posix()
         except ValueError:
@@ -3168,14 +2669,6 @@ def entry_map(snapshot: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def subtree_names(relative: str, names: Iterable[str]) -> set[str]:
-    """The snapshot paths that ARE ``relative`` or sit beneath it.
-
-    One containment rule for every lane that asks "what did the scan record for
-    this candidate" — the preview's and handoff-verify's expected-path sets and
-    the apply lane's removal list — so the three cannot disagree about a
-    candidate's extent. Prefix matching is on the "/"-terminated name, so a
-    sibling like ``cache-old`` is never read as a child of ``cache``.
-    """
     return {
         name for name in names if name == relative or name.startswith(relative + "/")
     }
@@ -3184,12 +2677,6 @@ def subtree_names(relative: str, names: Iterable[str]) -> set[str]:
 def overlaps_accepted_path(
     candidate: PurePosixPath, accepted: list[PurePosixPath]
 ) -> bool:
-    """Whether ``candidate`` is, contains, or sits under an already-accepted path.
-
-    One overlap rule for the two lanes that build an approved set (plan
-    candidates and handoff paths), so neither can admit a pair the other would
-    reject.
-    """
     return any(
         candidate == prior or candidate in prior.parents or prior in candidate.parents
         for prior in accepted
@@ -3197,13 +2684,6 @@ def overlaps_accepted_path(
 
 
 def overlaps_truncated(relative: str, truncated_paths: set[str]) -> bool:
-    """Whether ``relative`` is, contains, or lives under a truncated scan path.
-
-    Either direction disqualifies: a truncated ancestor means this path's own
-    subtree was never inventoried, and a truncated descendant means part of it
-    was not. Shared by preview and handoff-verify, which must agree on which
-    candidates the snapshot cannot speak for.
-    """
     return any(
         name == relative
         or name.startswith(relative + "/")
@@ -3213,13 +2693,6 @@ def overlaps_truncated(relative: str, truncated_paths: set[str]) -> bool:
 
 
 def snapshot_protection_globs(snapshot: dict[str, Any]) -> list[dict[str, str]]:
-    """Consumer protection entries a snapshot's policy recorded.
-
-    Read from the snapshot rather than from live policy on purpose: an approved
-    snapshot must stay previewable under the protections it was scanned with.
-    Each entry is ``{glob}`` or ``{glob, reason}``; other shapes are dropped so
-    the validation lanes cannot differ on a hand-edited policy block.
-    """
     entries = (
         protection_glob_entry(entry)
         for entry in snapshot.get("policy", {}).get(
@@ -3243,21 +2716,21 @@ def validate_plan(
     candidates = plan.get("candidates")
     if not isinstance(candidates, list) or not candidates:
         raise HygieneError("plan candidates must be a non-empty array")
+    required = {
+        "path",
+        "tier",
+        "provenance",
+        "reason",
+        "evidence",
+        "why_not_work_product",
+        "risk",
+        "owner",
+    }
     normalized: list[dict[str, Any]] = []
     seen: list[PurePosixPath] = []
     for candidate in candidates:
         if not isinstance(candidate, dict):
             raise HygieneError("each candidate must be an object")
-        required = {
-            "path",
-            "tier",
-            "provenance",
-            "reason",
-            "evidence",
-            "why_not_work_product",
-            "risk",
-            "owner",
-        }
         if not required.issubset(candidate):
             raise HygieneError(
                 f"candidate is missing: {', '.join(sorted(required - set(candidate)))}"
@@ -3275,20 +2748,15 @@ def validate_plan(
         if overlaps_accepted_path(pure, seen):
             raise HygieneError(f"candidate paths overlap: {relative}")
         seen.append(pure)
-        if (
-            not isinstance(candidate["provenance"], str)
-            or not candidate["provenance"].strip()
+        for field, needs in (
+            ("provenance", "provenance"),
+            ("reason", "a reason"),
+            ("why_not_work_product", "work-product analysis"),
+            ("risk", "a risk assessment"),
         ):
-            raise HygieneError(f"candidate needs provenance: {relative}")
-        if not isinstance(candidate["reason"], str) or not candidate["reason"].strip():
-            raise HygieneError(f"candidate needs a reason: {relative}")
-        if (
-            not isinstance(candidate["why_not_work_product"], str)
-            or not candidate["why_not_work_product"].strip()
-        ):
-            raise HygieneError(f"candidate needs work-product analysis: {relative}")
-        if not isinstance(candidate["risk"], str) or not candidate["risk"].strip():
-            raise HygieneError(f"candidate needs a risk assessment: {relative}")
+            value = candidate[field]
+            if not isinstance(value, str) or not value.strip():
+                raise HygieneError(f"candidate needs {needs}: {relative}")
         if (
             not isinstance(candidate["evidence"], list)
             or not candidate["evidence"]
@@ -3306,10 +2774,6 @@ def validate_plan(
                 f"candidate owner must be named or unmanaged: {relative}"
             )
         if owner != "unmanaged":
-            # Managed candidates are permanently report-only (preview and apply
-            # block them unconditionally). This gate exists so the report can
-            # name a proven-runnable native-GC command, and so managed state
-            # whose native GC is not even eligible is never proposed at all.
             native = candidate.get("native_gc_evidence")
             if (
                 not isinstance(native, dict)
@@ -3362,13 +2826,6 @@ def inline_plan(
     paths: list[str],
     entries: dict[str, dict[str, Any]],
 ) -> tuple[dict[str, Any], Path]:
-    """Build the plan a ``preview --tier --path`` call names, and its fixed path.
-
-    Its candidates are all unmanaged, with fixed prose: the audit report carries
-    the evidence, as it does for a manual-handoff list. The caller names no
-    output, so the plan lands only beside the snapshot, under a name of the
-    engine's own.
-    """
     if tier is None or not paths:
         raise HygieneError("preview needs --tier and --path together, without --plan")
     approved = validate_handoff_paths(
@@ -3460,8 +2917,6 @@ def validate_vcs_evidence(
             "stash_copies": copies,
         }
         if "accept_unpublished" in item:
-            # Relaxes gates 1-2 only, and only for a repository that is itself one
-            # exact approved path: never a nested repository, never a pattern.
             if item["accept_unpublished"] is not True:
                 raise HygieneError(f"accept_unpublished must be true: {relative}")
             reason = item["reason"]
@@ -3523,10 +2978,6 @@ def same_stat_identity(info: os.stat_result, entry: dict[str, Any]) -> bool:
         kind = "file"
     else:
         kind = "other"
-    # A directory's st_size is not a stable observation: on NTFS one lstat
-    # reports the index allocation and the next reports 0, so an unchanged
-    # directory would flap drifted/clear. Callers compare the descendant set
-    # separately, so a directory needs only object identity here.
     if kind == "directory":
         return same_object_identity(info, entry)
     checks = (
@@ -3537,16 +2988,12 @@ def same_stat_identity(info: os.stat_result, entry: dict[str, Any]) -> bool:
         info.st_ino == entry.get("inode"),
         stat.S_IFMT(info.st_mode) == entry.get("mode"),
     )
-    # File hard-link count is part of reclaimability. A new name after scan
-    # leaves size/mtime/dev/ino/mode unchanged, so identity must notice nlink
-    # or preview/apply would still treat the full size as reclaimable.
     if kind == "file":
         checks = (*checks, int(info.st_nlink) == entry.get("nlink"))
     return all(checks)
 
 
 def same_object_identity(info: os.stat_result, entry: dict[str, Any]) -> bool:
-    """Compare stable object identity without mutable directory size/timestamps."""
     return all(
         (
             stat.S_ISDIR(info.st_mode) and entry.get("kind") == "directory",
@@ -3558,7 +3005,6 @@ def same_object_identity(info: os.stat_result, entry: dict[str, Any]) -> bool:
 
 
 def same_open_object(left: os.stat_result, right: os.stat_result) -> bool:
-    """Compare stable identity fields for two observations of one object."""
     return all(
         (
             left.st_dev == right.st_dev,
@@ -3569,12 +3015,7 @@ def same_open_object(left: os.stat_result, right: os.stat_result) -> bool:
 
 
 def same_removal_identity(path: Path, entry: dict[str, Any]) -> bool:
-    """Allow expected directory metadata churn while preserving object identity."""
-    try:
-        info = path.lstat()
-    except OSError:
-        return False
-    return same_stat_identity(info, entry)
+    return same_identity(path, entry)
 
 
 def marker_exists(path: Path, errors: list[str]) -> bool:
@@ -3591,13 +3032,11 @@ def marker_exists(path: Path, errors: list[str]) -> bool:
 def discover_current_repositories(
     target: Path, candidate: Path
 ) -> tuple[list[Path], list[str]]:
-    """Rediscover enclosing and nested repository markers from live state."""
     marker_roots: set[Path] = set()
     errors: list[str] = []
     current = candidate if candidate.is_dir() else candidate.parent
     while True:
-        git_marker = current / ".git"
-        if marker_exists(git_marker, errors):
+        if marker_exists(current / ".git", errors):
             marker_roots.add(current)
         if any(marker_exists(current / name, errors) for name in (".hg", ".svn")):
             errors.append(f"{current}: non-Git VCS state is not independently verified")
@@ -3697,8 +3136,6 @@ def run_git(repo: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
     if not git:
         raise HygieneError("git-not-found")
     environment = os.environ.copy()
-    # `git status` may otherwise refresh the index and write an optional
-    # lock/index update. Evidence collection is a read-only handoff operation.
     environment["GIT_OPTIONAL_LOCKS"] = "0"
     return subprocess.run(
         [git, "-C", str(repo), *arguments],
@@ -3726,8 +3163,6 @@ def verify_github_remote_head(
     repo: Path, remote: str, sha: str
 ) -> tuple[bool, dict[str, str]]:
     """Confirm one local head through the GitHub commits API, never by ref name."""
-    # Read the literal declaration rather than `git remote get-url`, which
-    # expands global `insteadOf` transport rewrites and can hide github.com.
     remote_url = run_git(repo, "config", "--get", f"remote.{remote}.url")
     if remote_url.returncode != 0 or not remote_url.stdout.strip():
         return False, {"sha": sha, "error": "remote-url-unverified"}
@@ -3769,6 +3204,9 @@ def verify_github_remote_head(
     return confirmed, detail
 
 
+GIT_SHA_RE = re.compile(r"[0-9a-fA-F]{40,64}")
+
+
 def local_head_shas(repo: Path) -> tuple[list[dict[str, str]], str | None]:
     """Return every local branch head, plus a detached HEAD when present."""
     branches = run_git(
@@ -3782,7 +3220,7 @@ def local_head_shas(repo: Path) -> tuple[list[dict[str, str]], str | None]:
             name, sha = line.split("\t", 1)
         except ValueError:
             return [], "local-heads-unverified"
-        if not re.fullmatch(r"[0-9a-fA-F]{40,64}", sha):
+        if not GIT_SHA_RE.fullmatch(sha):
             return [], "local-heads-unverified"
         heads.append({"name": name, "sha": sha.casefold()})
     symbolic = run_git(repo, "symbolic-ref", "-q", "HEAD")
@@ -3791,7 +3229,7 @@ def local_head_shas(repo: Path) -> tuple[list[dict[str, str]], str | None]:
     if symbolic.returncode == 1:
         detached = run_git(repo, "rev-parse", "--verify", "HEAD^{commit}")
         sha = detached.stdout.strip()
-        if detached.returncode != 0 or not re.fullmatch(r"[0-9a-fA-F]{40,64}", sha):
+        if detached.returncode != 0 or not GIT_SHA_RE.fullmatch(sha):
             return [], "local-heads-unverified"
         heads.append({"name": "HEAD", "sha": sha.casefold()})
     unique = {(item["name"], item["sha"]): item for item in heads}
@@ -3803,7 +3241,7 @@ def stash_shas(repo: Path) -> tuple[list[str], str | None]:
     if stashes.returncode != 0:
         return [], "stashes-unverified"
     result = [value.casefold() for value in stashes.stdout.splitlines() if value]
-    if not all(re.fullmatch(r"[0-9a-fA-F]{40,64}", value) for value in result):
+    if not all(GIT_SHA_RE.fullmatch(value) for value in result):
         return [], "stashes-unverified"
     return result, None
 
@@ -3843,9 +3281,6 @@ def verify_stash_copy(
         copy_common = Path(common.stdout.strip()).resolve(strict=True)
     except OSError:
         return None, set(), "stash-copy-unreadable"
-    # Linked worktrees share the source common dir (and therefore stash refs).
-    # Reject any copy whose Git storage is the source store or lives under the
-    # candidate about to be deleted.
     if (
         copy_common == source_common_dir
         or is_within(copy_common, source_common_dir)
@@ -3947,9 +3382,6 @@ def verify_vcs_checkout_evidence(
             "--ignored=matching",
             "--ignore-submodules=none",
         )
-        # The operator's accept_unpublished waives only the two content gates:
-        # a status that ran and listed paths, and heads that ran but are not on
-        # a GitHub remote. A probe that failed to run still fails closed.
         accepted = "accept_unpublished" in config
         clean = status.returncode == 0 and not status.stdout
         if clean:
@@ -4082,8 +3514,8 @@ def evidence_adjusted_protections(
     current = path
     non_git_protected_name = False
     while is_within(current, target):
-        if current.name.casefold() != GIT_METADATA_NAME and has_protected_name(
-            current, exact_names
+        if current.name.casefold() != GIT_METADATA_NAME and has_placed_protected_name(
+            current, exact_names, target
         ):
             non_git_protected_name = True
             break
@@ -4099,15 +3531,15 @@ PLATFORM_BLOCKER = "execution-platform-unsupported"
 
 
 def execution_blockers() -> list[str]:
-    """Return reasons why the mutation lane cannot be proven safe on this host."""
     if os_key() != "linux":
         return [PLATFORM_BLOCKER]
     required = (os.open, os.stat, os.unlink, os.rmdir)
-    if not all(function in os.supports_dir_fd for function in required):
-        return ["dirfd-anchoring-unavailable"]
-    if os.scandir not in os.supports_fd:
-        return ["dirfd-anchoring-unavailable"]
-    if not hasattr(os, "O_DIRECTORY") or not hasattr(os, "O_NOFOLLOW"):
+    if (
+        not all(function in os.supports_dir_fd for function in required)
+        or os.scandir not in os.supports_fd
+        or not hasattr(os, "O_DIRECTORY")
+        or not hasattr(os, "O_NOFOLLOW")
+    ):
         return ["dirfd-anchoring-unavailable"]
     _, error = linux_mount_points()
     return ["mount-state-unverified"] if error else []
@@ -4127,8 +3559,6 @@ def windows_handle_state(path: Path) -> tuple[str, str | None]:
     ]
     create_file.restype = ctypes.c_void_p
     flags = FILE_FLAG_BACKUP_SEMANTICS if path.is_dir() else FILE_ATTRIBUTE_NORMAL
-    # A zero-access open skips the share check, so it succeeds on a held file.
-    # DELETE access with share mode 0 conflicts with any existing handle.
     handle = create_file(str(path), DELETE, 0, None, OPEN_EXISTING, flags, None)
     invalid = ctypes.c_void_p(-1).value
     if handle == invalid:
@@ -4142,7 +3572,13 @@ def windows_handle_state(path: Path) -> tuple[str, str | None]:
     return "clear", None
 
 
-def posix_handle_state(path: Path) -> tuple[str, str | None]:
+def posix_handle_state(
+    path: Path, open_paths: set[Path] | None = None
+) -> tuple[str, str | None]:
+    """Probe ``path`` (a directory's whole subtree) with one lsof run.
+
+    When ``open_paths`` is given, every name lsof reports is added to it.
+    """
     lsof = shutil.which("lsof")
     if not lsof:
         return "unverified", "lsof-not-found"
@@ -4157,24 +3593,25 @@ def posix_handle_state(path: Path) -> tuple[str, str | None]:
         return "unverified", "lsof-timeout"
     if run.stderr.strip():
         return "unverified", f"lsof-diagnostic: {run.stderr.strip()[:200]}"
-    if run.returncode == 0 and run.stdout.strip():
+    names = [Path(line[1:]) for line in run.stdout.splitlines() if line[:1] == "n"]
+    if run.returncode in (0, 1) and names:
+        if open_paths is not None:
+            open_paths.update(names)
         return "open", "lsof-reported-open-file"
     if run.returncode == 1 and not run.stdout.strip():
         return "clear", None
     return "unverified", f"lsof-exit-{run.returncode}"
 
 
-def handle_state(path: Path) -> tuple[str, str | None]:
-    return windows_handle_state(path) if os.name == "nt" else posix_handle_state(path)
+def handle_state(
+    path: Path, open_paths: set[Path] | None = None
+) -> tuple[str, str | None]:
+    if os.name == "nt":
+        return windows_handle_state(path)
+    return posix_handle_state(path, open_paths)
 
 
 def handle_state_contest_reason(state: str, detail: str | None) -> str | None:
-    """The contested reason a non-clear handle probe carries, or None when clear.
-
-    Shared by the two read-only verdict lanes (approved paths and emptied
-    containers) so an open handle, a denial, and an unverifiable probe cannot
-    be worded differently depending on which one observed it.
-    """
     if state == "clear":
         return None
     if state == "needs_elevation":
@@ -4195,9 +3632,13 @@ def candidate_handle_state(
     return "clear", None
 
 
-def snapshot_digest(snapshot: dict[str, Any]) -> str:
-    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
+def canonical_sha256(value: Any) -> str:
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(canonical).hexdigest()
+
+
+def snapshot_digest(snapshot: dict[str, Any]) -> str:
+    return canonical_sha256(snapshot)
 
 
 def approval_token(snapshot: dict[str, Any], plan: dict[str, Any]) -> str:
@@ -4207,9 +3648,7 @@ def approval_token(snapshot: dict[str, Any], plan: dict[str, Any]) -> str:
         "tier": plan.get("tier"),
         "candidates": plan.get("candidates"),
     }
-    return hashlib.sha256(
-        json.dumps(material, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()[:24]
+    return canonical_sha256(material)[:24]
 
 
 def resolve_snapshot_target(snapshot: dict[str, Any]) -> tuple[Path, set[Path]]:
@@ -4274,17 +3713,19 @@ def resolve_snapshot_target(snapshot: dict[str, Any]) -> tuple[Path, set[Path]]:
     return target, known_mounts
 
 
+def snapshot_truncated_paths(snapshot: dict[str, Any]) -> set[str]:
+    return {
+        value for value in snapshot.get("truncated_paths", []) if isinstance(value, str)
+    }
+
+
 def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
-    baseline_exact_names = baseline_protected_names()
     target, known_mounts = resolve_snapshot_target(snapshot)
     entries = entry_map(snapshot)
     candidates = validate_plan(plan, entries)
-    truncated_paths = {
-        value for value in snapshot.get("truncated_paths", []) if isinstance(value, str)
-    }
-    exact_names = baseline_exact_names | set(
-        snapshot.get("policy", {}).get("protected_exact_names", [])
-    )
+    truncated_paths = snapshot_truncated_paths(snapshot)
+    exact_names = _casefold_names(snapshot_protected_exact_names(snapshot))
+    known_system_roots = tuple(root.absolute() for root in system_roots())
     globs = snapshot_protection_globs(snapshot)
     root_children_sensitive = root_child_names_case_sensitive(snapshot.get("platform"))
 
@@ -4302,7 +3743,13 @@ def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     for candidate in candidates:
         relative = candidate["path"]
         path = target.joinpath(*PurePosixPath(relative).parts)
-        blockers = hard_protection(path, target, exact_names, known_mounts)
+        blockers = hard_protection(
+            path,
+            target,
+            exact_names,
+            known_mounts,
+            known_system_roots=known_system_roots,
+        )
         blockers.extend(execution_blockers())
         if candidate["owner"] != "unmanaged":
             blockers.append("native-managed-report-only")
@@ -4314,10 +3761,6 @@ def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
                 blockers.append("outside-root-children-selection")
         expected_paths = subtree_names(relative, entries)
         if "truncated-not-inventoried" in blockers:
-            # A truncated candidate is already hard-blocked from planning above;
-            # walking its live subtree here would be the same unbounded
-            # traversal --max-depth exists to avoid, for a candidate that can
-            # never become approvable anyway.
             current_paths = expected_paths
         else:
             try:
@@ -4336,23 +3779,21 @@ def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
             current = target.joinpath(*PurePosixPath(name).parts)
             if not same_identity(current, entry):
                 blockers.append("changed-since-scan")
-            # The candidate itself is in expected_paths and was judged above; a
-            # second call would spawn the attach probe again for an image.
             if name != relative:
                 blockers.extend(
-                    hard_protection(current, target, exact_names, known_mounts)
+                    hard_protection(
+                        current,
+                        target,
+                        exact_names,
+                        known_mounts,
+                        known_system_roots=known_system_roots,
+                    )
                 )
             matches = consumer_protection_matches(current, target, globs)
             if matches:
                 blockers.append("consumer-protected-path")
                 consumer_matches.extend(matches)
         if "truncated-not-inventoried" in blockers:
-            # Same rationale as the current_descendants short-circuit above: a
-            # truncated candidate can never leave "blocked" state, so skip the
-            # live VCS-repository walk (discover_current_repositories, an
-            # unbounded recursive scandir) and the live handle-state probe
-            # (POSIX's `lsof +D`, also unbounded) instead of running them
-            # against a subtree --max-depth was never asked to inventory.
             state, detail = "unverified", "truncated-not-inventoried"
         else:
             vcs = tracked_blocker(path, target)
@@ -4414,9 +3855,6 @@ def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
             }
         )
         blocked = blocked or bool(blockers)
-    # A blocker that is a fact about the platform, identical for every
-    # candidate, routes the operator to the manual handoff lane; only a
-    # blocker about a path means "do not proceed".
     platform_only = {reason for item in results for reason in item["blockers"]} == {
         PLATFORM_BLOCKER
     }
@@ -4426,7 +3864,7 @@ def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
         outcome = "manual-handoff-lane"
     else:
         outcome = "blocked"
-    payload = {
+    return {
         "status": "blocked" if blocked else "ready-for-explicit-approval",
         "outcome": outcome,
         "tier": plan["tier"],
@@ -4444,7 +3882,6 @@ def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
             "snapshot. Re-preview after any change."
         ),
     }
-    return payload
 
 
 def removal_sort_key(relative: str) -> tuple[int, str]:
@@ -4463,22 +3900,6 @@ def removal_sort_key(relative: str) -> tuple[int, str]:
 def emptied_container_order(
     settled: Iterable[str], entries: dict[str, dict[str, Any]]
 ) -> list[str]:
-    """Inventoried directories the settled removals leave empty, deepest first.
-
-    ``settled`` is the set of paths that are being removed (or are already
-    gone). A snapshot directory qualifies when it is not itself part of that
-    removal, the scan actually walked it, and every one of its inventoried
-    immediate children is either removed or itself qualifies — the cascade.
-
-    Decision is one pass over the inventory in decreasing depth. Every parent is
-    strictly shallower than its children, so the pass reaches a container only
-    after each of its children has already been decided; no fixed-point loop is
-    involved and none needs a bound, which is what makes a cascade of any depth
-    resolve in a single round.
-
-    This names containers. It never removes one: the ordering is the part shared
-    with the apply lane, the mutation is not.
-    """
     removed: set[str] = set()
     for relative in settled:
         removed |= subtree_names(relative, entries)
@@ -4486,9 +3907,6 @@ def emptied_container_order(
     for name in entries:
         parent = name.rsplit("/", 1)[0] if "/" in name else ""
         if parent:
-            # A top-level entry's parent is the scan target itself, which is
-            # never a candidate for removal — hard_protection calls it
-            # target-root — so it is deliberately absent from this map.
             children.setdefault(parent, set()).add(name)
     emptied: set[str] = set()
     ordered: list[str] = []
@@ -4497,15 +3915,22 @@ def emptied_container_order(
         if entry is None or entry.get("kind") != "directory" or name in removed:
             continue
         if "not-walked" in (entry.get("size_qualifiers") or []):
-            # The scan never enumerated this directory, so its inventoried
-            # children are not known to be all of its children. A coverage gap
-            # is not emptiness (the rule entry_is_empty_directory already
-            # applies to the scan's own tidiness count).
             continue
         if all(child in removed or child in emptied for child in children[name]):
             emptied.add(name)
             ordered.append(name)
     return ordered
+
+
+def lstat_failure_verdict(relative: str, exc: OSError) -> dict[str, Any]:
+    if isinstance(exc, FileNotFoundError):
+        return {"path": relative, "verdict": "gone", "reasons": ["no-longer-present"]}
+    reason = (
+        "needs-elevation"
+        if isinstance(exc, PermissionError)
+        else "filesystem-state-unverified"
+    )
+    return {"path": relative, "verdict": "contested", "reasons": [reason]}
 
 
 def verify_emptied_container(
@@ -4517,37 +3942,13 @@ def verify_emptied_container(
     globs: list[dict[str, str]],
     truncated_paths: set[str],
 ) -> dict[str, Any]:
-    """Verdict for one container the approved removals would empty, read-only.
-
-    The categorical checks only. The VCS-evidence exception deliberately has no
-    counterpart here: ``validate_vcs_evidence`` admits repositories at or under
-    an approved path, and a container is always a strict ancestor of one, so
-    evidence never covers the container itself and tracked content keeps it
-    contested.
-    """
     path = target.joinpath(*PurePosixPath(relative).parts)
     drifted: set[str] = set()
     contested: set[str] = set()
     try:
         info = path.lstat()
-    except FileNotFoundError:
-        return {"path": relative, "verdict": "gone", "reasons": ["no-longer-present"]}
-    except PermissionError:
-        return {
-            "path": relative,
-            "verdict": "contested",
-            "reasons": ["needs-elevation"],
-        }
-    except OSError:
-        return {
-            "path": relative,
-            "verdict": "contested",
-            "reasons": ["filesystem-state-unverified"],
-        }
-    # Object identity, not stat identity: a directory's mtime and size change
-    # every time a child is added or removed, and removing this container's
-    # children is the whole premise. same_stat_identity would report the
-    # container drifted for the very removals that empty it.
+    except OSError as exc:
+        return lstat_failure_verdict(relative, exc)
     if not same_object_identity(info, entries[relative]):
         drifted.add("changed-since-scan")
     contested.update(hard_protection(path, target, exact_names, known_mounts))
@@ -4557,8 +3958,6 @@ def verify_emptied_container(
     expected_paths = subtree_names(relative, entries)
     current_paths: set[str] | None = None
     if overlaps_truncated(relative, truncated_paths):
-        # Same rationale as preview's short-circuit: a truncated container can
-        # never clear, so skip the unbounded live walk and probes.
         contested.add("truncated-not-inventoried")
     else:
         try:
@@ -4569,14 +3968,6 @@ def verify_emptied_container(
             contested.add("filesystem-state-unverified")
         else:
             if current_paths - expected_paths:
-                # Anything live that the snapshot did not record survives the
-                # approved removals, so this container does not become empty.
-                # Only the surplus matters, not exact equality: the manual lane
-                # deletes one approved path at a time, so by the time a later
-                # path is verified the container is legitimately missing the
-                # earlier ones. An inventoried child that was replaced rather
-                # than removed is caught by that child's own approved-path
-                # verdict, which then keeps it out of the settled set.
                 drifted.add("changed-since-scan")
         try:
             vcs = tracked_blocker(path, target)
@@ -4584,10 +3975,6 @@ def verify_emptied_container(
             vcs = "vcs-state-unverified"
         if vcs:
             contested.add(vcs)
-        # Probe only descendants that still exist. After verify-one-delete-one,
-        # expected_paths still names settled missing children; CreateFileW
-        # OPEN_EXISTING on those returns ERROR_FILE_NOT_FOUND (2) and would
-        # make an emptied container handle-state-unverified.
         handle_paths = current_paths if current_paths is not None else expected_paths
         try:
             state, detail = candidate_handle_state(target, path, handle_paths)
@@ -4605,37 +3992,31 @@ def verify_emptied_container(
     }
 
 
+def failed_vcs_evidence(blocker: str, **extra: str) -> dict[str, Any]:
+    return {
+        "status": "failed",
+        "gates": {name: {"status": "failed"} for name in VCS_EVIDENCE_GATE_NAMES},
+        "blockers": [blocker],
+        **extra,
+    }
+
+
 def handoff_verify(
     snapshot: dict[str, Any],
     approved: list[str],
     vcs_evidence: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Re-run per-path revalidation for the manual handoff lane, read-only.
-
-    Deterministically reruns the engine's identity/reparse/protection/VCS/
-    handle checks against live state for each approved path and emits a
-    verdict — never a deletion. Platform execution blockers deliberately do
-    not apply: this subcommand exists exactly for the platforms where the
-    engine's own apply lane is unsupported.
-    """
     target, known_mounts = resolve_snapshot_target(snapshot)
     entries = entry_map(snapshot)
-    exact_names = baseline_protected_names() | set(
-        snapshot.get("policy", {}).get("protected_exact_names", [])
-    )
-    truncated_paths = {
-        value for value in snapshot.get("truncated_paths", []) if isinstance(value, str)
-    }
+    exact_names = _casefold_names(snapshot_protected_exact_names(snapshot))
+    known_system_roots = tuple(root.absolute() for root in system_roots())
+    truncated_paths = snapshot_truncated_paths(snapshot)
     globs = snapshot_protection_globs(snapshot)
     verdicts: list[dict[str, Any]] = []
     containers: list[dict[str, Any]] = []
-    # Two passes when container probes run: those walks and handle checks can
-    # outlast a concurrent same-name replacement of an approved path, and the
-    # container surplus-name check does not see that replacement. Revalidate
-    # the approved paths after the container work and recompute containers
-    # from the post-revalidation settled set.
     for _ in range(2):
         verdicts = []
+        node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] = {}
         for relative in approved:
             path = target.joinpath(*PurePosixPath(relative).parts)
             drifted: set[str] = set()
@@ -4653,35 +4034,16 @@ def handoff_verify(
             }
             try:
                 path.lstat()
-            except FileNotFoundError:
-                verdicts.append(
-                    {
-                        "path": relative,
-                        "verdict": "gone",
-                        "reasons": ["no-longer-present"],
-                    }
-                )
-                continue
-            except PermissionError:
-                verdicts.append(
-                    {
-                        "path": relative,
-                        "verdict": "contested",
-                        "reasons": ["needs-elevation"],
-                    }
-                )
-                continue
-            except OSError:
-                verdicts.append(
-                    {
-                        "path": relative,
-                        "verdict": "contested",
-                        "reasons": ["filesystem-state-unverified"],
-                    }
-                )
+            except OSError as exc:
+                verdicts.append(lstat_failure_verdict(relative, exc))
                 continue
             candidate_protections = hard_protection(
-                path, target, exact_names, known_mounts
+                path,
+                target,
+                exact_names,
+                known_mounts,
+                known_system_roots=known_system_roots,
+                node_cache=node_cache,
             )
             truncated = overlaps_truncated(relative, truncated_paths)
             overlapping_truncations = {
@@ -4700,9 +4062,6 @@ def handoff_verify(
             )
             expected_paths = subtree_names(relative, entries)
             if truncated and not evidence_inventory_eligible:
-                # A truncated path has no captured descendant set, so no live walk
-                # can prove anything about it — never clear (same rationale as the
-                # preview short-circuit).
                 contested.add("truncated-not-inventoried")
                 current_paths = expected_paths
             else:
@@ -4712,43 +4071,30 @@ def handoff_verify(
                         path,
                         opaque_git_metadata=bool(candidate_evidence),
                     )
-                # On failure, treat the live set as unknown rather than empty
-                # (preview's choice): an unreadable subtree is contested, not
-                # provably drifted — "changed" cannot be claimed without a read.
                 except PermissionError:
                     current_paths = expected_paths
                     contested.add("needs-elevation")
                 except (OSError, HygieneError):
                     current_paths = expected_paths
                     contested.add("filesystem-state-unverified")
-            if candidate_evidence and evidence_inventory_eligible:
-                try:
-                    evidence_result = verify_vcs_checkout_evidence(
-                        target,
-                        path,
-                        current_paths,
-                        candidate_evidence,
-                        approved,
+            if candidate_evidence:
+                if evidence_inventory_eligible:
+                    try:
+                        evidence_result = verify_vcs_checkout_evidence(
+                            target,
+                            path,
+                            current_paths,
+                            candidate_evidence,
+                            approved,
+                        )
+                    except (OSError, subprocess.SubprocessError, HygieneError) as exc:
+                        evidence_result = failed_vcs_evidence(
+                            "vcs-evidence-state-unverified", error=str(exc)
+                        )
+                else:
+                    evidence_result = failed_vcs_evidence(
+                        "vcs-evidence-non-git-truncation"
                     )
-                except (OSError, subprocess.SubprocessError, HygieneError) as exc:
-                    evidence_result = {
-                        "status": "failed",
-                        "gates": {
-                            name: {"status": "failed"}
-                            for name in VCS_EVIDENCE_GATE_NAMES
-                        },
-                        "blockers": ["vcs-evidence-state-unverified"],
-                        "error": str(exc),
-                    }
-                contested.update(evidence_result["blockers"])
-            elif candidate_evidence:
-                evidence_result = {
-                    "status": "failed",
-                    "gates": {
-                        name: {"status": "failed"} for name in VCS_EVIDENCE_GATE_NAMES
-                    },
-                    "blockers": ["vcs-evidence-non-git-truncation"],
-                }
                 contested.update(evidence_result["blockers"])
             evidence_verified = (
                 evidence_result is not None and evidence_result["status"] == "verified"
@@ -4778,10 +4124,6 @@ def handoff_verify(
             for name in expected_paths:
                 entry = entries[name]
                 current = target.joinpath(*PurePosixPath(name).parts)
-                # Distinguish unverifiable descendant state from real drift:
-                # same_identity's blanket OSError->False would report a denied
-                # lstat as changed-since-scan, telling the lane to rescan when
-                # the actual remedy is resolving access (review finding).
                 try:
                     info = current.lstat()
                 except FileNotFoundError:
@@ -4803,12 +4145,14 @@ def handoff_verify(
                     )
                     if not identity_matches:
                         drifted.add("changed-since-scan")
-                # The candidate itself is in expected_paths and its protections
-                # were added above; a second call would spawn the attach probe
-                # again for an image.
                 if name != relative:
                     current_protections = hard_protection(
-                        current, target, exact_names, known_mounts
+                        current,
+                        target,
+                        exact_names,
+                        known_mounts,
+                        known_system_roots=known_system_roots,
+                        node_cache=node_cache,
                     )
                     if evidence_verified:
                         current_protections = evidence_adjusted_protections(
@@ -4824,18 +4168,12 @@ def handoff_verify(
                     contested.add("consumer-protected-path")
                     consumer_matches.extend(matches)
             if not truncated or evidence_inventory_eligible:
-                # A hung git (TimeoutExpired) must degrade to this one path's
-                # contested verdict, not abort the whole run with no verdicts —
-                # the subcommand promises a verdict per approved path.
                 try:
                     vcs = tracked_blocker(path, target)
                 except (OSError, subprocess.SubprocessError):
                     vcs = "vcs-state-unverified"
                 if vcs and not (evidence_verified and vcs == "vcs-tracked-content"):
                     contested.add(vcs)
-                # Same degradation rule as the VCS probe: a probe that fails to
-                # LAUNCH (lsof vanishing after which(), a ctypes load error) is
-                # this path's contested verdict, not a whole-run abort.
                 try:
                     state, detail = candidate_handle_state(target, path, expected_paths)
                 except (OSError, subprocess.SubprocessError):
@@ -4853,9 +4191,6 @@ def handoff_verify(
             if evidence_result is not None:
                 item["vcs_evidence"] = evidence_result
             verdicts.append(item)
-        # Only paths that are actually going away can empty a container. A contested
-        # or drifted approved path stays on disk, so a container that depends on it
-        # must not be named removable.
         settled = [
             item["path"] for item in verdicts if item["verdict"] in {"clear", "gone"}
         ]
@@ -4888,13 +4223,13 @@ def handoff_verify(
             "Read-only revalidation for the manual handoff lane; this "
             "subcommand has no deletion capability. A clear verdict is valid "
             "only at emission time — in a multi-path run the earliest checks "
-            "age while later paths are still probed, so verify ONE path per "
+            "age while later paths are still probed, so verify one path per "
             "deletion (verify one, delete that one, then the next) and "
             "re-verify after any delay. The multi-path form is for reporting. "
             "emptied_containers names the inventoried directories the approved "
             "removals leave empty, deepest first, with the same categorical "
-            "checks applied; they are NOT in the approved list, so removing one "
-            "needs its own approval, and each is removable only AFTER every "
+            "checks applied; they are not in the approved list, so removing one "
+            "needs its own approval, and each is removable only after every "
             "path beneath it is gone. clear/not_clear count the approved paths "
             "only; not_clear includes gone paths, which do not by themselves "
             "make the command exit non-zero."
@@ -4903,12 +4238,6 @@ def handoff_verify(
 
 
 def handoff_verify_blocks(result: dict[str, Any]) -> bool:
-    """True when any approved path's verdict means "do not proceed".
-
-    `gone` is the terminal state verify-one-delete-one drives each approved path
-    to, so from the second round on at least one path reads `gone` while every
-    verdict is correct. Only `drifted` and `contested` block.
-    """
     return any(item["verdict"] not in {"clear", "gone"} for item in result["verdicts"])
 
 
@@ -5021,14 +4350,18 @@ def anchored_remove(
     target: Path,
     *,
     purge_protected: Callable[[Path], bool] | None = None,
+    resolved_parents: dict[str, Path] | None = None,
 ) -> None:
     parent_fd, name = open_anchored_parent(target_fd, relative, entries)
     try:
         current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
-        expected_parent = target.joinpath(*PurePosixPath(relative).parts[:-1]).resolve(
-            strict=True
-        )
-        actual_parent = Path(f"/proc/self/fd/{parent_fd}").resolve(strict=True)
+        parent_parts = PurePosixPath(relative).parts[:-1]
+        cache = {} if resolved_parents is None else resolved_parents
+        key = "/".join(parent_parts)
+        if key not in cache:
+            cache[key] = target.joinpath(*parent_parts).resolve(strict=True)
+        expected_parent = cache[key]
+        actual_parent = Path(os.readlink(f"/proc/self/fd/{parent_fd}"))
         if actual_parent != expected_parent:
             raise HygieneError("anchored parent is no longer at its expected path")
         if entry["kind"] == "directory":
@@ -5073,10 +4406,69 @@ def anchored_remove(
         os.close(parent_fd)
 
 
+def protected_skip(
+    path: str, detail: str, matches: Iterable[dict[str, str]] = ()
+) -> dict[str, Any]:
+    return {
+        "path": path,
+        "outcome": "protected",
+        "detail": detail,
+        **protection_matches_field(matches),
+    }
+
+
+def candidate_handle_skips(
+    target: Path, relative: str, names: list[str]
+) -> dict[str, dict[str, str]]:
+    """Handle skips by entry name, from one probe of the whole candidate.
+
+    An entry is held when lsof names it or a path beneath it. A reported name
+    that maps to no entry, or an open verdict with no names, holds every entry.
+    """
+    reported: set[Path] = set()
+    path = target.joinpath(*PurePosixPath(relative).parts)
+    state, detail = handle_state(path, open_paths=reported)
+    if state == "clear":
+        return {}
+    outcome = {"open": "locked", "needs_elevation": "needs-elevation"}.get(
+        state, "handle-state-unverified"
+    )
+    held = set(names)
+    if state == "open" and reported:
+        known = set(names)
+        root = path.resolve()
+        mapped: set[str] = set()
+        for open_path in reported:
+            if not is_within(open_path, root):
+                break
+            name = PurePosixPath(relative, *open_path.relative_to(root).parts)
+            if name.as_posix() not in known:
+                break
+            while name.as_posix() != relative:
+                mapped.add(name.as_posix())
+                name = name.parent
+            mapped.add(relative)
+        else:
+            held = mapped
+    return {
+        name: {"path": name, "outcome": outcome, "detail": detail or ""}
+        for name in held
+    }
+
+
+def removal_failure_skip(relative: str, exc: HygieneError | OSError) -> dict[str, str]:
+    if isinstance(exc, HygieneError):
+        outcome = "changed-or-link"
+    elif isinstance(exc, PermissionError):
+        outcome = "needs-elevation"
+    else:
+        outcome = "delete-failed"
+    return {"path": relative, "outcome": outcome, "detail": str(exc)}
+
+
 def apply_nothing_removed_report(
     plan: dict[str, Any], target: Path, skipped: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """An apply report for a run that removed nothing and skipped every candidate."""
     return {
         "status": "completed-with-skips",
         "tier": plan["tier"],
@@ -5091,39 +4483,34 @@ def apply_nothing_removed_report(
     }
 
 
-def apply_plan(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
+def apply_plan(
+    snapshot: dict[str, Any],
+    plan: dict[str, Any],
+    fresh_preview: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     target = Path(snapshot["target"]).absolute()
     entries = entry_map(snapshot)
     candidates = validate_plan(plan, entries)
     platform_blockers = execution_blockers()
     if platform_blockers:
+        detail = ", ".join(platform_blockers)
         return apply_nothing_removed_report(
             plan,
             target,
-            [
-                {
-                    "path": item["path"],
-                    "outcome": "protected",
-                    "detail": ", ".join(platform_blockers),
-                }
-                for item in candidates
-            ],
+            [protected_skip(item["path"], detail) for item in candidates],
         )
-    checked = preview(snapshot, plan)
+    checked = fresh_preview or preview(snapshot, plan)
     if checked["status"] != "ready-for-explicit-approval":
         by_path = {item["path"]: item for item in checked["candidates"]}
         return apply_nothing_removed_report(
             plan,
             target,
             [
-                {
-                    "path": item["path"],
-                    "outcome": "protected",
-                    "detail": ", ".join(by_path[item["path"]]["blockers"]),
-                    **protection_matches_field(
-                        by_path[item["path"]].get("protection_matches", [])
-                    ),
-                }
+                protected_skip(
+                    item["path"],
+                    ", ".join(by_path[item["path"]]["blockers"]),
+                    by_path[item["path"]].get("protection_matches", []),
+                )
                 for item in candidates
             ],
         )
@@ -5141,14 +4528,16 @@ def apply_plan(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]
         os.close(target_fd)
         raise HygieneError(mount_error)
     globs = snapshot_protection_globs(snapshot)
+    exact_names = _casefold_names(snapshot_protected_exact_names(snapshot))
+    known_system_roots = tuple(root.absolute() for root in system_roots())
     for candidate in candidates:
         candidate_path = target.joinpath(*PurePosixPath(candidate["path"]).parts)
         candidate_blockers = hard_protection(
             candidate_path,
             target,
-            baseline_protected_names()
-            | set(snapshot.get("policy", {}).get("protected_exact_names", [])),
+            exact_names,
             known_mounts,
+            known_system_roots=known_system_roots,
         )
         selected = removal_entries(candidate["path"], entries)
         if candidate["owner"] != "unmanaged":
@@ -5158,76 +4547,60 @@ def apply_plan(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]
             candidate_blockers.append(vcs)
         if candidate_blockers:
             skipped.append(
-                {
-                    "path": candidate["path"],
-                    "outcome": "protected",
-                    "detail": ", ".join(sorted(set(candidate_blockers))),
-                }
+                protected_skip(
+                    candidate["path"], ", ".join(sorted(set(candidate_blockers)))
+                )
             )
             continue
+        fresh_mounts, fresh_mount_error = linux_mount_points()
+        handle_skips = (
+            {}
+            if fresh_mount_error
+            else candidate_handle_skips(target, candidate["path"], selected)
+        )
+        resolved_parents: dict[str, Path] = {}
         for relative in selected:
             entry = entries[relative]
             path = target.joinpath(*PurePosixPath(relative).parts)
             if not same_removal_identity(path, entry) or is_linkish(path):
                 skipped.append({"path": relative, "outcome": "changed-or-link"})
                 continue
-            fresh_mounts, fresh_mount_error = linux_mount_points()
             if fresh_mount_error:
-                skipped.append(
-                    {
-                        "path": relative,
-                        "outcome": "protected",
-                        "detail": "mount-state-unverified",
-                    }
-                )
+                skipped.append(protected_skip(relative, "mount-state-unverified"))
                 continue
             fresh_protections = hard_protection(
                 path,
                 target,
-                baseline_protected_names(),
+                exact_names,
                 fresh_mounts,
+                known_system_roots=known_system_roots,
             )
             consumer_matches = consumer_protection_matches(path, target, globs)
             if consumer_matches:
                 fresh_protections.append("consumer-protected-path")
-            fresh_vcs = tracked_blocker(path, target)
-            if fresh_vcs:
-                fresh_protections.append(fresh_vcs)
             if fresh_protections:
                 skipped.append(
-                    {
-                        "path": relative,
-                        "outcome": "protected",
-                        "detail": ", ".join(sorted(set(fresh_protections))),
-                        **protection_matches_field(consumer_matches),
-                    }
+                    protected_skip(
+                        relative,
+                        ", ".join(sorted(set(fresh_protections))),
+                        consumer_matches,
+                    )
                 )
                 continue
-            state, detail = handle_state(path)
-            if state != "clear":
-                outcome = {"open": "locked", "needs_elevation": "needs-elevation"}.get(
-                    state, "handle-state-unverified"
-                )
-                skipped.append(
-                    {"path": relative, "outcome": outcome, "detail": detail or ""}
-                )
+            if relative in handle_skips:
+                skipped.append(handle_skips[relative])
                 continue
             try:
-                anchored_remove(target_fd, relative, entry, entries, target)
-            except HygieneError as exc:
-                skipped.append(
-                    {"path": relative, "outcome": "changed-or-link", "detail": str(exc)}
+                anchored_remove(
+                    target_fd,
+                    relative,
+                    entry,
+                    entries,
+                    target,
+                    resolved_parents=resolved_parents,
                 )
-                continue
-            except PermissionError as exc:
-                skipped.append(
-                    {"path": relative, "outcome": "needs-elevation", "detail": str(exc)}
-                )
-                continue
-            except OSError as exc:
-                skipped.append(
-                    {"path": relative, "outcome": "delete-failed", "detail": str(exc)}
-                )
+            except (HygieneError, OSError) as exc:
+                skipped.append(removal_failure_skip(relative, exc))
                 continue
             logical = entry_logical_file_bytes(entry)
             reclaimable = entry_reclaimable_local_bytes(entry) or 0
@@ -5260,19 +4633,115 @@ def apply_plan(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]
 
 
 INVENTORY_REPORT_KIND = "deep-inventory-report"
-# Distinct from 2 (invalid), 3 (blocked) and 4 (apply skipped paths).
+MAX_SUMMARY_BOUNDED_ROWS = 50
 INVENTORY_VALIDATION_FAILED = 5
+INVENTORY_REPORTS_KEPT = 3
+INVENTORY_STEM = re.compile(r"inventory-\d{8}T\d{12}Z")
+INVENTORY_PARTIAL = re.compile(
+    r"inventory-\d{8}T\d{12}Z\.jsonl\.(\d+)\.[0-9a-f]{8}\.tmp"
+)
 
 
-def run_inventory(target_arg: str, deep_flag: bool) -> int:
+def process_alive(pid: int) -> bool:
+    """Whether ``pid`` may still be running; an unreadable answer counts as alive."""
+    if pid <= 0:
+        return True
+    if os.name == "nt":
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_int,
+            ctypes.c_uint32,
+        ]
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        ERROR_INVALID_PARAMETER = 87
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
+        if handle:
+            kernel32.CloseHandle(handle)
+            return True
+        return ctypes.get_last_error() != ERROR_INVALID_PARAMETER
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, OverflowError):
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def sweep_orphaned_inventory_partials(directory: Path) -> None:
+    for path in directory.iterdir():
+        match = INVENTORY_PARTIAL.fullmatch(path.name)
+        if match and not process_alive(int(match.group(1))):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                continue
+
+
+def prune_inventory_reports(directory: Path) -> None:
+    stems = sorted(
+        (
+            path.stem
+            for path in directory.iterdir()
+            if path.suffix == ".jsonl" and INVENTORY_STEM.fullmatch(path.stem)
+        ),
+        reverse=True,
+    )
+    for stem in stems[INVENTORY_REPORTS_KEPT:]:
+        for suffix in (".jsonl", ".json"):
+            try:
+                (directory / f"{stem}{suffix}").unlink(missing_ok=True)
+            except OSError:
+                continue
+
+
+def _exit_on_sigterm(signum: int, _frame: object) -> None:
+    raise SystemExit(128 + signum)
+
+
+def bounded_rows_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summary fields naming every bounded-store row, largest first, capped."""
+    ordered = sorted(rows, key=lambda row: (-int(row.get("size") or 0), row["name"]))
+    return {
+        "bounded_row_count": len(rows),
+        "bounded_lower_bound_count": sum(
+            1 for row in rows if row["coverage"]["size_is_lower_bound"]
+        ),
+        "bounded_rows": [
+            {
+                "name": row["name"],
+                "size": row["size"],
+                "store_glob": row["coverage"]["store_glob"],
+                "entries_counted": row["coverage"]["entries_counted"],
+                "size_is_lower_bound": row["coverage"]["size_is_lower_bound"],
+            }
+            for row in ordered[:MAX_SUMMARY_BOUNDED_ROWS]
+        ],
+        "bounded_rows_truncated": len(rows) > MAX_SUMMARY_BOUNDED_ROWS,
+    }
+
+
+def run_inventory(
+    target_arg: str, deep_flag: bool, policy: dict[str, Any] | None = None
+) -> int:
     """List a target into a JSONL report under the data root, then validate it.
 
     Report only: nothing here deletes, and the summary is neither a snapshot
     nor a plan, so preview and apply refuse it. Rows stream to a temporary
     file, so no entry cap applies, and it replaces the report name only when
-    the walk finishes: an interrupted walk leaves no partial report. Deep is
-    the default when the target is the home directory.
+    the walk finishes: an interrupted walk, SIGTERM included, leaves no partial
+    report, and a partial whose writer died is swept on the next run. A run
+    that passes validation keeps only the newest three reports. Deep is the default when the target is the
+    home directory. Each known-large store the policy's
+    ``inventory_bounded_stores`` names is one bounded row, never a per-entry
+    walk, and the summary lists those rows: the report never calls such a
+    store, or a not-walked row, fully inventoried.
     """
+    if policy is None:
+        policy = baseline_policy()
     target_input = Path(target_arg).expanduser().absolute()
     if not target_input.is_dir() or has_linkish_component(target_input):
         raise HygieneError(
@@ -5289,11 +4758,20 @@ def run_inventory(target_arg: str, deep_flag: bool) -> int:
     )
     summary_path = state_output_path(rows_path.with_suffix(".json"))
     rows_path.parent.mkdir(parents=True, exist_ok=True)
+    sweep_orphaned_inventory_partials(rows_path.parent)
     dispositions: dict[str, int] = {}
     failures: list[str] = []
-    partial = rows_path.with_name(f"{rows_path.name}.{secrets.token_hex(4)}.tmp")
+    bounded_rows: list[dict[str, Any]] = []
+    not_walked = 0
+    partial = rows_path.with_name(
+        f"{rows_path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    )
     mount_points, mount_error = linux_mount_points()
     mounts = frozenset(str(p) for p in mount_points)
+    try:
+        previous_sigterm = signal.signal(signal.SIGTERM, _exit_on_sigterm)
+    except ValueError:
+        previous_sigterm = None
     try:
         with partial.open("w", encoding="utf-8") as out:
             for row in deep_inventory.inventory_rows(
@@ -5305,14 +4783,21 @@ def run_inventory(target_arg: str, deep_flag: bool) -> int:
                 running=deep_inventory.running_paths(),
                 skip=frozenset({str(rows_path), str(summary_path), str(partial)}),
                 mounts=mounts,
+                bounded_stores=policy["inventory_bounded_stores"],
             ):
                 out.write(json.dumps(row, sort_keys=True) + "\n")
                 key = str(row.get("disposition"))
                 dispositions[key] = dispositions.get(key, 0) + 1
+                if "coverage" in row:
+                    bounded_rows.append(row)
+                elif row.get("category") == "not-walked":
+                    not_walked += 1
                 failures.extend(deep_inventory.validate_report([row]))
         os.replace(partial, rows_path)
     finally:
         partial.unlink(missing_ok=True)
+        if previous_sigterm is not None:
+            signal.signal(signal.SIGTERM, previous_sigterm)
     summary = {
         "kind": INVENTORY_REPORT_KIND,
         "status": "inventory-failed" if failures else "inventory-complete",
@@ -5323,15 +4808,26 @@ def run_inventory(target_arg: str, deep_flag: bool) -> int:
         "dispositions": dispositions,
         "validation_failures": failures,
         "mount_state_error": mount_error,
+        "fully_inventoried": not bounded_rows and not not_walked and not mount_error,
+        "not_walked_row_count": not_walked,
+        **bounded_rows_summary(bounded_rows),
+        "policy_sources": policy["policy_sources"],
         "note": (
             "Report only: rows are findings, never a deletion plan, and preview "
             "and apply do not accept this report. Removing a candidate goes "
-            "through scan, preview and apply with their confirmation gates."
+            "through scan, preview and apply with their confirmation gates. "
+            "A bounded row (bounded_rows, and a coverage field on the row) is a "
+            "known-large store summed without listing its entries; one with "
+            "size_is_lower_bound true was cut off by its entry budget or an "
+            "unreadable part. Neither it nor a not-walked row is inventoried: "
+            "report both as coverage gaps, never as clean or empty."
         ),
     }
     write_text_atomic(
         summary_path, json.dumps(summary, indent=2, sort_keys=True) + "\n"
     )
+    if not failures:
+        prune_inventory_reports(rows_path.parent)
     return emit(summary, INVENTORY_VALIDATION_FAILED if failures else 0)
 
 
@@ -5433,12 +4929,6 @@ def handoff_apply_report(
     }
 
 
-# The Windows Recycle Bin backend, through ctypes so the engine stays
-# stdlib-only. GUIDs and vtable slots come from shobjidl_core.h and the IUnknown
-# declaration, flag values from IFileOperation::SetOperationFlags (each
-# `_OPFLAG_` constant keeps its SDK flag's suffix) and TRANSFER_SOURCE_FLAGS,
-# and SHQUERYRBINFO's layout from shellapi.h, which packs it to one byte on
-# 32-bit Windows only; the backend refuses 32-bit Python.
 _IID_UNKNOWN = "00000000-0000-0000-c000-000000000046"
 _IID_PROGRESS_SINK = "04b0f1a7-9490-44bc-96e1-4296a31252e2"
 _IID_FILE_OPERATION = "947aab5f-0a5c-4c13-b4d6-4bf7836fc9f8"
@@ -5455,9 +4945,6 @@ _OPFLAG_ALLOWUNDO = 0x0040
 _OPFLAG_NOERRORUI = 0x0400
 _OPFLAG_RECYCLEONDELETE = 0x00080000
 _OPFLAG_EARLYFAILURE = 0x00100000
-# No dialog an agent's process could wait on, a stop at the first error, and a
-# request for the Recycle Bin. These flags only ask: the progress sink is what
-# refuses a permanent delete.
 _RECYCLE_OPERATION_FLAGS = (
     _OPFLAG_SILENT
     | _OPFLAG_NOCONFIRMATION
@@ -5493,9 +4980,7 @@ def _guid(text: str) -> Any:
     return (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID(text).bytes_le)
 
 
-def _com_call(
-    instance: int, slot: int, argtypes: tuple[Any, ...], *values: Any
-) -> int:
+def _com_call(instance: int, slot: int, argtypes: tuple[Any, ...], *values: Any) -> int:
     """Call vtable ``slot`` of the COM object at ``instance``; returns its HRESULT."""
     vtable = ctypes.cast(instance, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
     method = ctypes.WINFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, *argtypes)(
@@ -5548,27 +5033,26 @@ class _RecycleProgressSink:
         def proceed(_this: int, *_arguments: Any) -> int:
             return _S_OK
 
-        # IUnknown, then IFileOperationProgressSink, in vtable order.
         slots = (
             (hr, (ptr, ctypes.POINTER(ptr)), query_interface),
-            (u32, (), reference_count),  # AddRef
-            (u32, (), reference_count),  # Release
-            (hr, (), proceed),  # StartOperations
-            (hr, (hr,), proceed),  # FinishOperations
-            (hr, (u32, ptr, ptr), proceed),  # PreRenameItem
-            (hr, (u32, ptr, ptr, hr, ptr), proceed),  # PostRenameItem
-            (hr, (u32, ptr, ptr, ptr), proceed),  # PreMoveItem
-            (hr, (u32, ptr, ptr, ptr, hr, ptr), proceed),  # PostMoveItem
-            (hr, (u32, ptr, ptr, ptr), proceed),  # PreCopyItem
-            (hr, (u32, ptr, ptr, ptr, hr, ptr), proceed),  # PostCopyItem
+            (u32, (), reference_count),
+            (u32, (), reference_count),
+            (hr, (), proceed),
+            (hr, (hr,), proceed),
+            (hr, (u32, ptr, ptr), proceed),
+            (hr, (u32, ptr, ptr, hr, ptr), proceed),
+            (hr, (u32, ptr, ptr, ptr), proceed),
+            (hr, (u32, ptr, ptr, ptr, hr, ptr), proceed),
+            (hr, (u32, ptr, ptr, ptr), proceed),
+            (hr, (u32, ptr, ptr, ptr, hr, ptr), proceed),
             (hr, (u32, ptr), pre_delete),
             (hr, (u32, ptr, hr, ptr), post_delete),
-            (hr, (u32, ptr, ptr), proceed),  # PreNewItem
-            (hr, (u32, ptr, ptr, ptr, u32, hr, ptr), proceed),  # PostNewItem
-            (hr, (u32, u32), proceed),  # UpdateProgress
-            (hr, (), proceed),  # ResetTimer
-            (hr, (), proceed),  # PauseTimer
-            (hr, (), proceed),  # ResumeTimer
+            (hr, (u32, ptr, ptr), proceed),
+            (hr, (u32, ptr, ptr, ptr, u32, hr, ptr), proceed),
+            (hr, (u32, u32), proceed),
+            (hr, (), proceed),
+            (hr, (), proceed),
+            (hr, (), proceed),
         )
         self._callbacks = [
             ctypes.WINFUNCTYPE(restype, ptr, *argtypes)(function)
@@ -5664,7 +5148,9 @@ def windows_recycle(path: Path) -> dict[str, Any]:
         )
         if status < 0:
             return result("refused", "recycle-flags-refused", status)
-        status = create_item(str(path), None, _guid(_IID_SHELL_ITEM), ctypes.byref(item))
+        status = create_item(
+            str(path), None, _guid(_IID_SHELL_ITEM), ctypes.byref(item)
+        )
         if status < 0:
             return result("failed", "shell-item-unavailable", status)
         status = _com_call(
@@ -5692,7 +5178,6 @@ def windows_recycle(path: Path) -> dict[str, Any]:
                 return result("failed", "recycle-failed", status)
             return result("failed", "recycle-unconfirmed")
         if not seen["deleted"]:
-            # Gone, but no delete was reported, so nothing shows it reached the bin.
             seen["permanent"] = True
         return result("removed" if seen["permanent"] else "recycled")
     finally:
@@ -5752,10 +5237,7 @@ def handoff_apply(
             removal,
             [],
             [],
-            [
-                {"path": relative, "outcome": "protected", "detail": detail}
-                for relative in approved
-            ],
+            [protected_skip(relative, detail) for relative in approved],
         )
     before = shutil.disk_usage(target).free
     verdicts: list[dict[str, Any]] = []
@@ -5770,7 +5252,7 @@ def handoff_apply(
 
     def stop(index: int, reason: str) -> None:
         skipped.extend(
-            {"path": name, "outcome": "protected", "detail": f"batch stopped: {reason}"}
+            protected_skip(name, f"batch stopped: {reason}")
             for name in approved[index:]
         )
 
@@ -5780,7 +5262,6 @@ def handoff_apply(
         ):
             raise HygieneError("anchored target was replaced since the snapshot")
         for index, relative in enumerate(approved):
-            # Once a path is removed, an error must not lose the report of it.
             try:
                 result = handoff_verify(snapshot, [relative], vcs_evidence)
                 verdict = result["verdicts"][0]
@@ -5788,11 +5269,7 @@ def handoff_apply(
                 if verdict["verdict"] != "clear":
                     reasons = ", ".join(verdict["reasons"])
                     skipped.append(
-                        {
-                            "path": relative,
-                            "outcome": "protected",
-                            "detail": f"{verdict['verdict']}: {reasons}",
-                        }
+                        protected_skip(relative, f"{verdict['verdict']}: {reasons}")
                     )
                     continue
                 if target_fd is None:
@@ -5855,8 +5332,7 @@ def recycle_handoff_path(
                 metadata / GIT_METADATA_NAME, target, globs, set()
             )
             if blocker:
-                skip = {"path": relative, "outcome": "protected", "detail": blocker}
-                return [], [skip], False
+                return [], [protected_skip(relative, blocker)], False
     recycled = windows_recycle(target.joinpath(*PurePosixPath(relative).parts))
     if recycled["outcome"] not in {"recycled", "removed"}:
         outcome = (
@@ -5866,7 +5342,6 @@ def recycle_handoff_path(
         return [], [skip], recycled["permanent"]
     names = subtree_names(relative, entries)
     in_bin = recycled["outcome"] == "recycled"
-    # Recycled bytes stay on the volume until the bin is emptied.
     reclaimable = (entry_reclaimable_local_bytes(entries[name]) for name in names)
     item = {
         "path": relative,
@@ -5904,27 +5379,30 @@ def unlink_handoff_path(
         if tracked_waived
     ]
     git_metadata = {repository / GIT_METADATA_NAME for repository in repository_paths}
-    exact_names = baseline_protected_names() | set(
-        snapshot.get("policy", {}).get("protected_exact_names", [])
-    )
+    exact_names = _casefold_names(snapshot_protected_exact_names(snapshot))
+    known_system_roots = tuple(root.absolute() for root in system_roots())
     globs = snapshot_protection_globs(snapshot)
 
     def consumer_protected(path: Path) -> bool:
         return bool(consumer_protection_matches(path, target, globs))
 
-    def path_blockers(path: Path, mounts: set[Path]) -> list[str]:
+    def path_blockers(path: Path, mounts: set[Path], tracked: bool) -> list[str]:
         reasons = evidence_adjusted_protections(
-            hard_protection(path, target, exact_names, mounts),
+            hard_protection(
+                path,
+                target,
+                exact_names,
+                mounts,
+                known_system_roots=known_system_roots,
+            ),
             path,
             target,
             repository_paths,
             exact_names,
         )
-        if consumer_protection_matches(path, target, globs):
+        if consumer_protected(path):
             reasons.append("consumer-protected-path")
-        # Git metadata holds no tracked content, and tracked_blocker cannot
-        # answer for it: `git rev-parse --show-toplevel` fails inside `.git`.
-        if path not in git_metadata:
+        if tracked and path not in git_metadata:
             try:
                 vcs = tracked_blocker(path, target)
             except (OSError, subprocess.SubprocessError):
@@ -5933,71 +5411,48 @@ def unlink_handoff_path(
                 reasons.append(vcs)
         return sorted(set(reasons))
 
-    removed: list[dict[str, Any]] = []
-    skipped: list[dict[str, str]] = []
     known_mounts, mount_error = linux_mount_points()
     if mount_error:
-        skipped.append(
-            {"path": relative, "outcome": "protected", "detail": "mount-state-unverified"}
-        )
-        return removed, skipped
+        return [], [protected_skip(relative, "mount-state-unverified")]
     candidate_blockers = path_blockers(
-        target.joinpath(*PurePosixPath(relative).parts), known_mounts
+        target.joinpath(*PurePosixPath(relative).parts), known_mounts, tracked=True
     )
-    # Git metadata is deleted after the working tree, so what sits inside it
-    # is checked now, before anything is removed.
     candidate_blockers += [
         blocker
         for metadata in sorted(git_metadata)
         if (blocker := opaque_contents_blocker(metadata, target, globs, known_mounts))
     ]
     if candidate_blockers:
-        skipped.append(
-            {
-                "path": relative,
-                "outcome": "protected",
-                "detail": ", ".join(candidate_blockers),
-            }
-        )
-        return removed, skipped
-    for name in removal_entries(relative, entries):
+        return [], [protected_skip(relative, ", ".join(candidate_blockers))]
+    removed: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+    selected = removal_entries(relative, entries)
+    fresh_mounts, fresh_mount_error = linux_mount_points()
+    handle_skips = (
+        {} if fresh_mount_error else candidate_handle_skips(target, relative, selected)
+    )
+    resolved_parents: dict[str, Path] = {}
+    for name in selected:
         entry = entries[name]
         path = target.joinpath(*PurePosixPath(name).parts)
         if not same_removal_identity(path, entry) or is_linkish(path):
             skipped.append({"path": name, "outcome": "changed-or-link"})
             continue
-        fresh_mounts, fresh_mount_error = linux_mount_points()
         if fresh_mount_error:
-            skipped.append(
-                {
-                    "path": name,
-                    "outcome": "protected",
-                    "detail": "mount-state-unverified",
-                }
-            )
+            skipped.append(protected_skip(name, "mount-state-unverified"))
             continue
         purge = entry["kind"] == "directory" and path in git_metadata
-        fresh_blockers = path_blockers(path, fresh_mounts)
+        fresh_blockers = path_blockers(path, fresh_mounts, tracked=False)
         if purge and not fresh_blockers:
             contents_blocker = opaque_contents_blocker(
                 path, target, globs, fresh_mounts
             )
             fresh_blockers = [contents_blocker] if contents_blocker else []
         if fresh_blockers:
-            skipped.append(
-                {
-                    "path": name,
-                    "outcome": "protected",
-                    "detail": ", ".join(fresh_blockers),
-                }
-            )
+            skipped.append(protected_skip(name, ", ".join(fresh_blockers)))
             continue
-        state, detail = handle_state(path)
-        if state != "clear":
-            outcome = {"open": "locked", "needs_elevation": "needs-elevation"}.get(
-                state, "handle-state-unverified"
-            )
-            skipped.append({"path": name, "outcome": outcome, "detail": detail or ""})
+        if name in handle_skips:
+            skipped.append(handle_skips[name])
             continue
         try:
             anchored_remove(
@@ -6007,21 +5462,10 @@ def unlink_handoff_path(
                 entries,
                 target,
                 purge_protected=consumer_protected if purge else None,
+                resolved_parents=resolved_parents,
             )
-        except HygieneError as exc:
-            skipped.append(
-                {"path": name, "outcome": "changed-or-link", "detail": str(exc)}
-            )
-            continue
-        except PermissionError as exc:
-            skipped.append(
-                {"path": name, "outcome": "needs-elevation", "detail": str(exc)}
-            )
-            continue
-        except OSError as exc:
-            skipped.append(
-                {"path": name, "outcome": "delete-failed", "detail": str(exc)}
-            )
+        except (HygieneError, OSError) as exc:
+            skipped.append(removal_failure_skip(name, exc))
             continue
         removed.append(
             {
@@ -6039,13 +5483,6 @@ _PARSER_VALUE_TYPES = {"int": int}
 
 
 def _add_flag(command: argparse._ActionsContainer, flag: engine_grammar.Flag) -> None:
-    """Declare one grammar flag on a subparser.
-
-    A valueless flag is always ``store_true`` here even when the grammar marks
-    it required: that requirement is the guard's (it admits only the executing
-    ``apply`` form), while the engine keeps its own diagnostic for the flag's
-    absence rather than an argparse usage error.
-    """
     options: dict[str, Any] = {}
     if flag.help is not None:
         options["help"] = flag.help
@@ -6092,14 +5529,11 @@ def main(argv: list[str] | None = None) -> int:
         if sys.version_info < MIN_PYTHON:
             floor = ".".join(str(part) for part in MIN_PYTHON)
             raise HygieneError(f"disk-hygiene requires Python {floor} or newer")
-        close_clean_runs()
+        if args.command != "inventory":
+            close_clean_runs()
         if args.command == "scan":
             target_input = Path(args.target).expanduser().absolute()
-            if (
-                not target_input.exists()
-                or not target_input.is_dir()
-                or has_linkish_component(target_input)
-            ):
+            if not target_input.is_dir() or has_linkish_component(target_input):
                 raise HygieneError(
                     "target must be an existing directory with no link or reparse-point component"
                 )
@@ -6116,7 +5550,7 @@ def main(argv: list[str] | None = None) -> int:
             volume_root = is_volume_root(target)
             if os_managed and not root_children_mode:
                 raise HygieneError("OS-managed roots are not valid audit targets")
-            if os_managed and root_children_mode and not volume_root:
+            if os_managed and not volume_root:
                 raise HygieneError(
                     "--root-children on an OS-managed target requires a volume-root target"
                 )
@@ -6140,7 +5574,10 @@ def main(argv: list[str] | None = None) -> int:
                 Path(args.project_dir).expanduser().absolute()
                 if args.project_dir
                 else None,
+                args.user_policy,
             )
+            for warning in policy["policy_warnings"]:
+                print(f"warning: {warning}", file=sys.stderr)
             if has_protected_path_component(
                 target, set(policy["protected_exact_names"])
             ):
@@ -6184,13 +5621,10 @@ def main(argv: list[str] | None = None) -> int:
                     }
                     if not args.quiet:
                         return emit(listing, 0)
-                    # A busy /tmp lists tens of thousands of entries; the file
-                    # carries no snapshot schema, so preview refuses it.
                     write_json(output_path, listing)
-                    kinds: dict[str, int] = {}
-                    for item in admitted:
-                        kind = str(item.get("kind", "unknown"))
-                        kinds[kind] = kinds.get(kind, 0) + 1
+                    kinds = Counter(
+                        str(item.get("kind", "unknown")) for item in admitted
+                    )
                     summary = {
                         key: value
                         for key, value in listing.items()
@@ -6204,9 +5638,6 @@ def main(argv: list[str] | None = None) -> int:
                         },
                         0,
                     )
-                # This status and large-target-confirmation-required name the
-                # documented next step, so they exit 0 and `status` carries the
-                # distinction; non-zero exits stay reserved for failures.
                 if not selected_root_children:
                     home_note = withheld_home_container_note(skipped)
                     if os_managed:
@@ -6215,8 +5646,7 @@ def main(argv: list[str] | None = None) -> int:
                             "whole. Re-run with --root-children and one or "
                             "more explicit --root-child NAME flags naming "
                             "admitted immediate children; a general "
-                            "'clean everything' is not selection."
-                            + home_note
+                            "'clean everything' is not selection." + home_note
                         )
                     else:
                         selection_note = (
@@ -6225,8 +5655,7 @@ def main(argv: list[str] | None = None) -> int:
                             "immediate children of this target; a general "
                             "'clean everything' is not selection. Selected "
                             "children are inventoried into one snapshot "
-                            "without walking the rest of the target."
-                            + home_note
+                            "without walking the rest of the target." + home_note
                         )
                     return emit(
                         {
@@ -6245,9 +5674,6 @@ def main(argv: list[str] | None = None) -> int:
                 resolved_children = normalize_root_child_selection(
                     selected_root_children, admitted, skipped=skipped
                 )
-                # Each selected child is its own audit target for large-scan
-                # gating: a home directory selected under the volume root still
-                # requires a bound or confirmation.
                 child_large_reasons: list[str] = []
                 for child_name in resolved_children:
                     child_path = target / child_name
@@ -6318,8 +5744,7 @@ def main(argv: list[str] | None = None) -> int:
                             "positional review. Hints are discovery "
                             "signals, never cleanup verdicts. "
                             "ranked_entries counts entries a review signal "
-                            "reached; review_rank orders review only."
-                            + home_note
+                            "reached; review_rank orders review only." + home_note
                         ),
                         {
                             "root_children_mode": True,
@@ -6431,7 +5856,16 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
         if args.command == "inventory":
-            return run_inventory(args.target, args.deep)
+            policy = load_policy(
+                Path(args.policy).expanduser().absolute() if args.policy else None,
+                Path(args.project_dir).expanduser().absolute()
+                if args.project_dir
+                else None,
+                args.user_policy,
+            )
+            for warning in policy["policy_warnings"]:
+                print(f"warning: {warning}", file=sys.stderr)
+            return run_inventory(args.target, args.deep, policy)
         snapshot = load_input_json(args.snapshot)
         if args.command == "catalog":
             entries = snapshot.get("entries")
@@ -6459,9 +5893,7 @@ def main(argv: list[str] | None = None) -> int:
                 else []
             )
             answers = (
-                load_json(Path(args.answers)).get("answers", [])
-                if args.answers
-                else []
+                load_json(Path(args.answers)).get("answers", []) if args.answers else []
             )
             if not isinstance(findings, list) or not isinstance(answers, list):
                 raise HygieneError("catalog findings and answers must be arrays")
@@ -6551,7 +5983,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.approval_token != checked["approval_token"]:
             raise HygieneError("approval token does not match the fresh preview")
         report_path = model_output_path(args.report)
-        report = apply_plan(snapshot, plan)
+        report = apply_plan(snapshot, plan, checked)
         write_json(report_path, report)
         close_clean_runs(report_path)
         return emit(report, 4 if report["skipped"] else 0)
@@ -6562,10 +5994,6 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, subprocess.SubprocessError) as exc:
         return emit({"status": "filesystem-state-unverified", "error": str(exc)}, 3)
     finally:
-        # Close the test-isolation window: a call to `main()` must never leave
-        # this override live for a later `state_output_path()` call (direct,
-        # or via a subsequent `main()` invocation in the same process) to
-        # observe a stale --data-root after this invocation has returned.
         DATA_ROOT_OVERRIDE = None
 
 

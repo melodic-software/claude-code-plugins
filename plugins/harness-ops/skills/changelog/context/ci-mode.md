@@ -24,7 +24,7 @@ keep `A..B`.
 | 1 Explore, 2 Research | as written | Unchanged. An uncited research claim leaves its row unverified |
 | 3 Scope gate | the user picks rows | The rule below picks; nothing is asked |
 | 4 Hand off | stage skills, user confirms filing | Branch rows run through the stage skills with `--unattended`; every other row is a handoff, filed by the workflow, not here |
-| 5 Native drift | files work items | Its would-be work items are handoffs of kind `native-drift` under their existing dedupe keys; behavior probes are listed in `probes` and never run live. The previous-run summary is never advanced, so a retry derives the same handoffs and the keys dedupe them |
+| 5 Native drift | files work items | Its would-be work items are handoffs of kind `native-drift`, each with a plan `key` in the grammar under The plan whose lens is `native-drift` and whose last segment is the item's drift identity `<kind>/<surface>/<component>` with every character outside `[A-Za-z0-9_./-]` (such as `:` and `@`) replaced by `-`, so each drift item keeps its own key; for example the drift key `native-drift:recheck:code-review:review:code-reviewer@agent` gives `changelog:2.1.319..2.1.319:native-drift:recheck/code-review/review-code-reviewer-agent`. The full drift key stays the `Drift key: <key>` line in its body; behavior probes are listed in `probes` and never run live. `diff` runs with `--ci`: when `drift.json` sets `ci_skip` (no native build, or no baseline), its reason goes to `notes` and no `inventory-broken` or `inventory-degraded` handoff is made for it ([native-drift.md](native-drift.md), "Run"). The previous-run summary is never advanced, so a retry derives the same handoffs and the keys dedupe them |
 
 ## Order and checkpoints
 
@@ -68,7 +68,7 @@ Every other row is a handoff, with `kind` naming why:
 | `security` | Fails condition 5 |
 | `unverified` | Fails condition 2 or 3 |
 | `docs-lag` | A changelog-versus-docs pair, for `/harness-ops:known-issues` |
-| `stage-missing` | The planning, implementation or verification plugin is not installed |
+| `stage-missing` | The planning, implementation or verification plugin is not enabled |
 | `not-applied` | Its branch failed: the plan was unapproved or verification failed |
 | `docs-conformance`, `native-drift` | As in the phase table |
 
@@ -97,7 +97,11 @@ with two lines, `ci-plan: <path>` and `status: <status>`. A `no-range` stop has 
 it writes no plan and ends with `ci-plan: none` and `status: stopped`.
 
 Branch names and handoff keys derive from the range, lens and owner surface only, so a rerun of the
-same release reproduces them and the workflow can skip what already exists. `marker.advance` is
+same release reproduces them and the workflow can skip what already exists. Every handoff `key`,
+native-drift included, matches `^changelog:[0-9.]+\.\.[0-9.]+:[a-z-]+:[A-Za-z0-9_./-]{1,200}$`, and
+both sides of `..` are the release being applied, for example
+`changelog:2.1.319..2.1.319:adopt:plugins/source-control/skills/pull-request/SKILL.md`.
+The workflow stops the release on any other key. `marker.advance` is
 always false: the marker moves in the ledger pull request once every row is in a final state
 ([decisions.md](decisions.md)), so the next run seeing the same release is expected.
 
@@ -145,10 +149,13 @@ always false: the marker moves in the ledger pull request once every row is in a
 `status` is `stopped` (no rows were derived; `stop_reason` is `cap-exceeded` or
 `range-not-computed`; the scan job alone sets `hold-path`) or `planned` (rows were derived; `branches` and `handoffs` may each be empty).
 Handoff bodies carry item ids and the required sentence, never changelog text, matching the ledger
-rule in [decisions.md](decisions.md). The workflow groups a release's handoffs into one issue, a
-checklist item per handoff. A `cap-exceeded` or `hold-path` plan is the same on every run for its release, so the
-workflow files its issue even with no handoffs, opens the issue with a line naming the
-`stop_reason`, and marks the release done once that issue holds every handoff key; a filing that
-fails leaves the release for the next run. A `range-not-computed` plan can pass on a later run (the
+rule in [decisions.md](decisions.md); the workflow drops any other line (a native-drift body also keeps its `>` quote, `Drift key:` and `Filed by` lines). The workflow files one issue per handoff, opening with the
+key marker, its lens and its `kind` and `reason`, labeled `source: upstream-apply-changelog`; a
+handoff whose key or `Drift key:` line an open lanes App issue already holds is not filed again. A
+`nomination` (replace) row is filed with a `Hold:` line, since a native-overlap verdict is never
+lane work; a `docs-lag` row is named in the run summary and not filed. A `cap-exceeded` or
+`hold-path` plan is the same on every run for its release, so the workflow also files one stop
+notice naming the `stop_reason`, with no handoff and no label, and marks the release done once the
+notice and every handoff are filed; a filing that fails leaves the release for the next run. A `range-not-computed` plan can pass on a later run (the
 changelog fetch failed, or the page lags the tag), so the workflow files nothing and leaves the
 release for the next run. PR bodies follow the consuming repository's pull request template.

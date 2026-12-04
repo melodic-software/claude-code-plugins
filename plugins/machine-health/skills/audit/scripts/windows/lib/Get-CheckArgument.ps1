@@ -11,8 +11,9 @@ dispatcher must inject:
 
  - battery: a -ReportPath so powercfg /batteryreport writes somewhere the
    wear/capacity analysis can read it (without a path the check skips capacity).
- - winget-upgrades: a -LogPath so the KEV cache fetch appends its egress line
-   to the run log the orchestrator reads into urls_called.
+ - any check that declares -LogPath: the run log, so its outbound requests
+   (the winget KEV cache fetch, the browser-extensions store lookup) append their
+   egress lines where the orchestrator reads them into urls_called.
  - any check that declares -MutedKeys: a string[] of the owner's muted
    FindingKeys for that check, since checks never read mutes.json.
  - any check that declares -SampleSeconds: the run's sampling window, offered
@@ -48,12 +49,9 @@ function Get-CheckArgument {
         [int] $SampleSeconds
     )
 
-    $candidates = @{ MutedKeys = [string[]]@($MutedKeys | Where-Object { $null -ne $_ }) }
+    $candidates = @{ MutedKeys = [string[]]@($MutedKeys | Where-Object { $null -ne $_ }); LogPath = $RunLog }
     if ($PSBoundParameters.ContainsKey('SampleSeconds')) { $candidates['SampleSeconds'] = $SampleSeconds }
-    switch ($CheckId) {
-        'battery' { $candidates['ReportPath'] = $BatteryReportPath }
-        'winget-upgrades' { $candidates['LogPath'] = $RunLog }
-    }
+    if ($CheckId -eq 'battery') { $candidates['ReportPath'] = $BatteryReportPath }
 
     try {
         $declared = (Get-Command -Name $ScriptPath -CommandType ExternalScript -ErrorAction Stop).Parameters.Keys

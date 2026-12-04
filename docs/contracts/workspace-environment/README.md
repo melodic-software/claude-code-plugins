@@ -86,7 +86,9 @@ working tree:
 2. `git fetch origin '<branch>'`.
 3. Resolve one commit SHA, once:
    `git rev-parse --verify --end-of-options 'refs/remotes/origin/<branch>^{commit}'`.
-4. `git show '<sha>:docs/conventions/workspace-environment.md'`, and name that same SHA when
+4. Check existence with `git ls-tree --name-only '<sha>' -- docs/conventions/workspace-environment.md`
+   (exits 0 with empty output when absent), and only when that path is printed run
+   `git show '<sha>:docs/conventions/workspace-environment.md'`, naming that same SHA when
    reporting the commands run.
 
 Never read through `FETCH_HEAD`: any other fetch in the repository (an editor's background fetch,
@@ -139,7 +141,7 @@ starting with a letter or digit).
 ## No entry
 
 With no `docs/conventions/workspace-environment.md` on the default branch, or no "Workspace
-environment" section in it, every skill keeps its behavior from before this contract:
+environment" section in it, every skill runs without the verbs:
 `/testing:run-e2e` starts the app through the project's documented start command and assumes the
 address that command documents. It also says once in its report that parallel workspaces may
 collide on ports, containers and databases.
@@ -216,20 +218,17 @@ why the [untrusted-input rule](#untrusted-input-worktrees) applies to cloud host
 
 ## Vendor facts this contract depends on
 
-- **SessionStart hooks and `CLAUDE_CODE_REMOTE` in cloud.** Pointer: "Setup scripts vs. SessionStart
-  hooks", "Install dependencies with a SessionStart hook" and "Environment caching" on
-  [Cloud environments](https://code.claude.com/docs/en/cloud-environments). As of: 2026-10-04.
-  Recheck trigger: the variable's name or value changes, SessionStart stops running on resume, or
-  the cache starts keeping running processes.
-- **Hook permissions and `WorktreeCreate` failure.** Pointer: "Security considerations" and the
-  `WorktreeCreate` event on [Hooks](https://code.claude.com/docs/en/hooks). As of: 2026-10-03.
-  Recheck trigger: hooks gain a permission check for repository-declared commands.
+- **SessionStart hooks and `CLAUDE_CODE_REMOTE` in cloud.** Pointer:
+  [Setup scripts vs. SessionStart hooks](https://code.claude.com/docs/en/cloud-environments#setup-scripts-vs-sessionstart-hooks),
+  [Install dependencies with a SessionStart hook](https://code.claude.com/docs/en/cloud-environments#install-dependencies-with-a-sessionstart-hook)
+  and [Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching).
+- **Hook permissions and `WorktreeCreate` failure.** Pointer:
+  [Security considerations](https://code.claude.com/docs/en/hooks#security-considerations) and
+  [WorktreeCreate](https://code.claude.com/docs/en/hooks#worktreecreate).
 - **Compose project names and ports.** Pointer:
-  [Specify a project name](https://docs.docker.com/compose/how-tos/project-name/), `ports` on
-  [Services](https://docs.docker.com/reference/compose-file/services/), and
-  [`docker compose port`](https://docs.docker.com/reference/cli/docker/compose/port/). As of:
-  2026-10-04. Recheck trigger: the project-name character rule or `COMPOSE_PROJECT_NAME`'s
-  precedence changes, or a container-only `ports` entry stops getting an engine-assigned host port.
+  [Specify a project name](https://docs.docker.com/compose/how-tos/project-name/),
+  [`ports`](https://docs.docker.com/reference/compose-file/workload-spec/#ports), and
+  [`docker compose port`](https://docs.docker.com/reference/cli/docker/compose/port/).
 
 ## Versioning
 

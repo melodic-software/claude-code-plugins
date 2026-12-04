@@ -30,14 +30,15 @@ A self-hosted, forge-shaped provider with no lease support:
     "release": false, "reclaim": false, "link-blocks": true, "add-sub-item": false,
     "list-items": true, "list-sub-items": false, "label-provenance": false,
     "set-fields": false, "get-field-options": false, "get-statuses": false, "change-link": true,
-    "add-recurrence": false, "capabilities": true
+    "add-recurrence": false, "put-artifact": false, "list-artifacts": false, "get-artifact": false,
+    "link-relates": false, "unlink-relates": false, "list-relates": false, "capabilities": true
   },
   "features": {
-    "cross_repo_edges": false, "sub_items": false, "leases": false, "labels": true
+    "cross_repo_edges": true, "sub_items": false, "leases": false, "labels": true
   },
   "limits": {
     "sub_items_per_parent": 0, "sub_item_depth": 0,
-    "dependencies_per_type": 50, "list_items_max": 1000
+    "dependencies_per_type": null, "list_items_max": 1000
   },
   "change_link": { "branch_pattern": "^[a-z]+/(routine-issue-)?([0-9]+)-" },
   "deferrals": [
@@ -77,7 +78,7 @@ different contract revision, and guessing produces a manifest that lies.
 
 `create-item`, `get-item`, `claim`, `renew-lease`, `release`, `reclaim`, `link-blocks`,
 `add-sub-item`, `list-items`, `list-sub-items`, `label-provenance`, `set-fields`, `get-field-options`, `get-statuses`, `change-link`,
-`add-recurrence`, `capabilities`.
+`add-recurrence`, `put-artifact`, `list-artifacts`, `get-artifact`, `link-relates`, `unlink-relates`, `list-relates`, `capabilities`.
 
 `add-recurrence` records a signal's source link and a note on an item, and writes nothing when
 the item already records that link (`CONTRACT.md` "Verbs"). Declare it `false` unless the
@@ -161,8 +162,7 @@ The manifest is a promise the core routes on, so these are refusals, not warning
 - `verbs["list-items"]` and `limits.list_items_max` must agree.
 - `link-blocks: true` needs a non-zero `dependencies_per_type`.
 
-One note, not a refusal: `list-items: false` is coherent, since the `jira` seed is
-consume-only, but `list-frontier` can then never succeed, so no work-selection flow will
+One note, not a refusal: `list-items: false` is coherent for a consume-only provider, but `list-frontier` can then never succeed, so no work-selection flow will
 find anything. The generator says so on stderr.
 
 ## What the spec does *not* control

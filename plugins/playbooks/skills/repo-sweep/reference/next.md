@@ -17,13 +17,12 @@ never combined with `&&` or other commands in one call. The record for these sha
    `git merge --ff-only 'origin/<branch>'`. A step committed on another machine is only reconciled
    when its commit is local.
 2. Run `S/state.sh`. If it printed `mergeable CONFLICTING` (any exit code), stop before the exit
-   code handling below and before any step. GitHub runs no `pull_request` workflows on a
-   conflicting PR, so pushed step commits get no CI. Ask the user to merge the base branch into
-   the sweep branch and push, then rerun `next`. `UNKNOWN` never stops. Basis: the `pull_request`
-   section of
-   <https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows>
-   says workflows do not run on pull_request activity while the pull request has a merge conflict.
-   As of: 2026-09-29. Recheck: that section changes. Otherwise act on its exit code:
+   code handling below and before any step: step commits must not land on a conflicting sweep PR.
+   Ask the user to merge the base branch into the sweep branch and push, then
+   rerun `next`. `UNKNOWN` never stops. **Pointer**: when deciding whether a conflicting PR runs
+   CI, fetch
+   [`pull_request`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)
+   live. Otherwise act on its exit code:
    - 10: no sweep PR. Point to `/playbooks:repo-sweep plan`. Stop.
    - 11: the sweep PR is merged or closed. Refuse to continue and point to `plan`. Stop.
    - 12: the tree is dirty and no step is in progress. Show `git status --short`, ask the user
@@ -53,9 +52,6 @@ never combined with `&&` or other commands in one call. The record for these sha
    - **Pointer**: when the update notice's wording is in doubt, fetch
      [When auto-update runs](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)
      live.
-   - **As of**: 2026-10-11
-   - **Recheck trigger**: that section changes the notice's text or when a running session
-     applies an update.
 2. Read the entry: its row from `S/catalog.sh C`, `S/catalog.sh --override <id> C`, and
    `S/catalog.sh --notes <id> C`. Resolve arguments in angle brackets for this
    repository; ask the user when more than one reading is plausible.
@@ -105,7 +101,7 @@ never combined with `&&` or other commands in one call. The record for these sha
    `Deferred: Q<N> ...`, `Blocked: Q<N> ...`) verbatim into the step commit's `Scope decisions:`
    section. A `Blocked:` line, or a `Deferred:` line tagged USER-RESERVED, means ask the user
    that question before step 5, then record the user's answer beside that line in the section.
-   When the planning plugin is not installed, ask the questions as one short numbered list
+   When the planning plugin is not enabled, ask the questions as one short numbered list
    in chat and record each question and answer for the commit.
 5. Apply the agreed fixes, through the skill's own fix path when it has one.
 
@@ -157,13 +153,11 @@ never combined with `&&` or other commands in one call. The record for these sha
    anything in the step went wrong, then `/clear` and `/playbooks:repo-sweep next`.
 
 A step that cannot finish in this session: leave `[~]` and route the next step with
-`/session-flow:workflow` (if installed), handing it the `[~]` step and the PR checklist; without
+`/session-flow:workflow` (if enabled), handing it the `[~]` step and the PR checklist; without
 session-flow, follow the pointer below.
 
-- **Pointer**: when a step cannot finish in this session and session-flow is not installed, fetch
-  <https://code.claude.com/docs/en/context-window#when-your-context-fills-up> live. **As of**:
-  2026-10-13. **Recheck trigger**: the section changes how it splits work between compaction and a
-  fresh session, or moves.
+- **Pointer**: when a step cannot finish in this session and session-flow is not enabled, fetch
+  <https://code.claude.com/docs/en/context-window#when-your-context-fills-up> live.
 
 ## 5. After the last step
 
@@ -173,16 +167,18 @@ not, restore the block from the previous body.
 
 ## Dotfiles
 
-The chezmoi source sweep runs in a worktree under `~/.local/share/chezmoi-worktrees/`. After each
-step commit:
+Sweep a dotfiles source, a repository whose files a dotfile manager renders to targets on this
+machine, in a worktree of that source. After each step commit:
 
-1. Apply every changed or added target: `chezmoi --source <worktree> apply <target>` per target
-   (`chezmoi --source <worktree> target-path <source-file>` maps a source file to its target).
+1. Apply every changed or added target, one at a time, with the manager's apply command pointed
+   at the worktree as its source, not at its default source checkout, which would render the
+   unswept files. List the source files with
+   `git diff --name-only --no-renames --diff-filter=AM <base>`; the manager's source-to-target
+   mapping names the target of each.
 2. Deleted source files leave their rendered file behind: list them with `git diff --name-status
-   --diff-filter=D <base>`, map each to its target, and remove it after the user approves.
+   --no-renames --diff-filter=D <base>`, map each to its target, and remove it after the user
+   approves.
 3. For settings and hook targets under `~/.claude`, the step report says whether each change
    reaches the running session or waits for a restart.
    - **Pointer**: when deciding which applied settings or hook edits need a restart, fetch
      <https://code.claude.com/docs/en/settings#when-edits-take-effect> live.
-   - **As of**: 2026-10-11
-   - **Recheck trigger**: that section changes which keys reload into a running session.

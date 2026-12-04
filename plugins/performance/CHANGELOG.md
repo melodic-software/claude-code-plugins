@@ -3,6 +3,360 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.15] - 2026-12-03
+
+### Fixed
+
+- `/performance:climb` places its two worktrees under the root the `worktreeroot.path` git key names, or under the system temp directory when the key is unset, and never inside your checkout. It no longer offers a directory your `.gitignore` ignores, which the source-control plugin's `worktree-add-containment-gate.sh` hook blocks. Each run gets its own directory under that root, so two runs never share a path, and the run stops before creating anything when the root sits inside a repository, even a root not created yet. When the baseline worktree add fails, the run removes the climb worktree and branch it already made. When the climb add fails, it deletes nothing, since a concurrent run may own `climb/<goal-slug>`, and reports the branch with the commands to remove it. Its clean-up removes only its own two worktrees and no longer runs `git worktree prune`.
+
+## [0.17.14] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [0.17.13] - 2026-12-01
+
+### Changed
+
+- Shared `transcript_reader.py` synced where this plugin carries it ([#20346](https://github.com/melodic-software/claude-code-plugins/pull/20346)); no other change to this plugin.
+
+## [0.17.12] - 2026-12-01
+
+### Changed
+
+- Corrected the rule count that introduces the numbered list in the `ratio.py` module docstring.
+
+## [0.17.11] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.17.10] - 2026-11-29
+
+### Fixed
+
+- `/performance:go-faster` fetches a catalog row's pointer through the new
+  `scripts/fetch-catalog-pointer.sh`, which runs `scripts/fetch-docs.sh` with the same flags. In a
+  plugin-eval run it maps `EVAL_FETCH_DOCS_FIXTURE_DIR` and `EVAL_DOCS_CACHE_DIR` to
+  `FETCH_DOCS_FIXTURE_DIR` and `DOCS_CACHE_DIR`, so the seven go-faster cases that reach the network
+  read every catalog pointer from a shared fixture instead of being denied the fetch. Outside an
+  eval run it changes nothing.
+
+## [0.17.9] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.17.8] - 2026-11-28
+
+### Fixed
+
+- go-faster's `ci-cd`, `gates` and `tests` areas now time the workflows that cost the most, not whichever finished last. `findings.py ci-timing` lists up to 1000 completed runs created in the last 24 hours in one `gh run list`, ranks every workflow by its summed run minutes (`cost_ranking`), and fetches jobs for the 10 newest successful runs of the five costliest (`--window-hours`, `--now`, `--runs`, `--top`, `--job-runs`). It reports the window it covered and whether the list hit its cap, each timed workflow's `run_minutes`, and its three slowest jobs or matrix legs with their headroom against the job-level `timeout-minutes` the checkout's workflow file declares.
+
+## [0.17.7] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [0.17.6] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.17.5] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.17.4] - 2026-11-28
+
+### Changed
+
+- Added exact section anchors to the three GitHub Actions docs links in `/performance:protect`.
+
+## [0.17.3] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across all seven `performance` skills (`climb` 592 -> 341 chars, `go-faster` 475 -> 344 chars, `goal` 432 -> 339 chars, `protect` 373 -> 323 chars, `snapshot` 482 -> 344 chars, `target` 491 -> 327 chars, `verify` 445 -> 336 chars; total 3290 -> 2354 chars, -936 chars) while preserving all workflow phases, human-gated/read-only safety postures, and sibling exclusions.
+
+## [0.17.2] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.17.1] - 2026-11-27
+
+### Fixed
+
+- `/performance:go-faster` no longer skips its sweeper when the prompt names the speedup it wants in adopt-now; a named speedup is adopted only when the sweeper's report lists it. A requested speedup or change to how the session works that the report does not list is declined, while ordinary task work is not: lower effort, a smaller model or shallower verification as `flag-only`, skipping or removing a check by routing it to `/overengineering:audit`, and any other speedup as not in this report, for the next run to measure.
+
+## [0.17.0] - 2026-11-27
+
+### Added
+
+- A `transcript_sources_file` option names a JSON file of transcript sources: Claude Code configuration directories on this host and on hosts reached over ssh. Unset, only this host's configuration directory is read.
+- `/performance:go-faster` reports (`findings.py render` and `finish`) pass through a publish redactor over the `--sources-file` sources: host names become stable `<host-N>` placeholders, and usernames, IP addresses, emails, home paths and secrets typed ones. The plugin now vendors the gitleaks rules (`vendor/gitleaks/`) the redactor reads. A new `redact_identifiers` option, passed as `--redact-identifiers`, adds comma-separated names and paths to replace with `<identifier>`. A sources file that is missing or unusable, or secret rules that do not load, stop the output with exit 2 and nothing published.
+
+### Changed
+
+- `/performance:go-faster` finds the session's transcript in every local source of the `transcript_sources_file`, quotes the resolver's warning about that file (not found, or refused) at the top of its reply, and its sweeper's `findings.py finish` receives the `transcript_sources_file` and `redact_identifiers` options for the publish redactor.
+- `lib/publish.py` also runs as a command that redacts its input.
+- A `transcript_sources_file` path, and a local source's `config_dir` in it, starting with `~` are read from the home directory; a missing sources file prints its warning once per run.
+- The shared redactor copy (`redact.py`) can leave report field names its caller lists unredacted; this plugin lists none, so its redaction is unchanged.
+
+### Fixed
+
+- Redacting a secret at the end of a line no longer joins the next line onto the redacted one.
+- A secret whose gitleaks rule marks only part of it, such as a base64 JWT, a Teams webhook URL or a Kubernetes Secret's later data values, is redacted whole; only line breaks and a trailing quote, space or semicolon are kept.
+
+## [0.16.12] - 2026-11-27
+
+### Changed
+
+- The shared transcript reader drops its record-type label comments.
+
+## [0.16.11] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.16.10] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.16.9] - 2026-11-24
+
+### Fixed
+
+- `verify` dispatches its verifier with the Agent tool, and reports no independent verifier only when that tool is unavailable or denied.
+
+## [0.16.8] - 2026-11-24
+
+### Changed
+
+- References to the failing-test skill name `/testing:fix-failing`.
+
+## [0.16.7] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.16.6] - 2026-11-24
+
+### Changed
+
+- `/performance:snapshot` and `/performance:target` gain a `## Related` section for links that
+  apply only in some runs.
+
+## [0.16.5] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [0.16.4] - 2026-11-23
+
+### Changed
+
+- `/performance:target` names the pre-PR check (run once per head before a pull request opens) as a lane between the push hook and CI, moves a slow check from a hook to the pre-PR check or CI, and names the git-hooks installer's read-only `inspect` inventory as a source of hook timings.
+
+## [0.16.3] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [0.16.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.16.1] - 2026-11-20
+
+### Fixed
+
+- go-faster's sandbox auto-allow remedy names `sandbox.autoAllowBashIfSandboxed` and points at its settings reference section for the default and where managed settings set it, since Claude Code 2.1.325 changed that default (#16035).
+
+## [0.16.0] - 2026-11-18
+
+### Changed
+
+- `/performance:protect` section 5 no longer picks a guardrail mechanism for a fragile optimization
+  from its own list. It names what each of the three fragility cases must keep true and hands the
+  choice of mechanism to `/corrections:codify` when that skill is available, or proposes the
+  strongest mechanism that can decide the rule and says the proposal is unproven. It proposes the
+  same way when codify stops with no proposal below its recurrence threshold. The ceiling and
+  its hand-off to `/toolchain:ratchet` are unchanged, and the Output's "Guardrails proposed" line
+  names the hand-off or the fallback proposal.
+
+## [0.15.6] - 2026-11-18
+
+### Removed
+
+- `/performance:target` no longer points at the Cachegrind manual or names one tool as the source of its counter rule; the rule keeps its reason, and spawns, syscalls and queries stay labeled as this plugin's own generalization.
+
+## [0.15.5] - 2026-11-18
+
+### Changed
+
+- The examples in `/performance:target`, `/performance:goal` and `/performance:snapshot` that named Python now describe a wrapper, a program or an interpreter path in stack-neutral terms.
+
+### Removed
+
+- The instruction-count recipe no longer picks a tool for you: it takes its simulator, and which event is the instruction count, from the repository's own conventions or `/discovery:research`, and reports the recipe unresolved and skips it when neither settles one. The two tool verification records behind it are gone, as is the Cachegrind manual pointer in the README.
+- The layout-shift and speculative-loading pointers in the techniques catalog now point at the source post's sections only, not at one platform's documentation.
+
+## [0.15.4] - 2026-11-17
+
+### Changed
+
+- The snapshot, target and verify skills now state each rule as our own and point at the upstream section instead of restating it: the variance refusal is a house rule with one pointer per tool, the interleaving advice and benchstat's comparison test sit behind section links, the counter-over-duration rule keeps its reason without quoting Valgrind, and the install-record rule names the probe behind its project-path match ([#16856](https://github.com/melodic-software/claude-code-plugins/issues/16856)).
+
+## [0.15.3] - 2026-11-17
+
+### Changed
+
+- Three passages no longer restate upstream behavior ([#16825](https://github.com/melodic-software/claude-code-plugins/issues/16825)). The README's warmup bullet states the no-steady-state claim as this plugin's rule, with its reason. The stepped-frames technique has the rig record the `HeadlessExperimental` domain's status as `browser_protocol.json` gives it, instead of asserting that status. `/performance:climb` drops its note that removing a worktree holding only ignored files was checked by hand, since its finish step 1 already handles both a removal and a refusal.
+
+## [0.15.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.15.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared transcript reader copy in `lib/transcript_reader.py` also reads a gzipped (or plain) JSON array of stream-json messages, a sealed CI lane leg. A session transcript reads as before.
+
+## [0.15.0] - 2026-11-16
+
+### Added
+
+- `target` ranks slow checks (git hooks, local check scripts, CI jobs): one candidate per check and lane, a p50 and p90 baseline per lane, the moves to rank (scope to the change, move to a later lane, run in parallel with every job's failure reported, the tool's cache or incremental mode, a tool swap), a dependency-collision check on any upgrade or swap, stack specifics resolved at run time, and growing check counts routed to `/toolchain:ratchet`. A new eval case, `ta-check-lanes-per-stage`, covers it.
+- `goal` records `50,90` as the percentile list for a check-lane goal.
+
+## [0.14.25] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.14.24] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.14.23] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.14.22] - 2026-11-15
+
+### Changed
+
+- The `discriminate.py` and `spawn-census.sh` refusal messages and the harness README state the
+  rule and its reason without the story of an earlier run.
+- The verify skill requires one verifier and says when a second is worth dispatching. Skill and
+  catalog facts about pyperf, Criterion, benchstat, JMH, `gh run view` and plugin auto-update
+  point at their upstream pages.
+
+## [0.14.21] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.14.20] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.14.19] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.14.18] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.14.17] - 2026-11-11
+
+### Changed
+
+- `climb` no longer restates what `git reset --keep` and `git worktree remove` refuse, leaving it
+  to its pointers, and the `go-faster` git and GitHub REST pointers now link their exact sections.
+  No behavior change.
+
+## [0.14.16] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.14.15] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.14.14] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.14.13] - 2026-11-10
+
+### Changed
+
+- Shared `transcript_reader.py` synced where this plugin carries it: the reader's code is simplified, and what it returns for every transcript is unchanged.
+
+## [0.14.12] - 2026-11-09
+
+### Changed
+
+- `/performance:go-faster`'s model-effort-mismatch catalog row is rechecked against the Claude Fable 5.2 release; its remedy is unchanged.
+
+## [0.14.11] - 2026-11-09
+
+### Changed
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [0.14.10] - 2026-11-09
+
+### Changed
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
 ## [0.14.9] - 2026-11-04
 
 ### Fixed

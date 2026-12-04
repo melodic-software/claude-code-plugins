@@ -3,6 +3,467 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.6] - 2026-12-04
+
+### Changed
+
+- Drop "in this version" from the skill bodies that state Bash has no CRAP and that no `check` gate exists, since the phrase compares against a version the reader never sees.
+
+## [3.2.5] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+## [3.2.4] - 2026-12-02
+
+### Changed
+
+- The several-repositories reference stops counting the plugin's skills.
+- `/code-metrics:audit-duplication`, `/code-metrics:audit-coverage`, `/code-metrics:setup`, the type-debt action and the principles measures reference name each key and cite `reference/config.md` for its default instead of restating it; the CI check that pinned the restated defaults is retired.
+
+## [3.2.3] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [3.2.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.2.1] - 2026-11-29
+
+### Fixed
+
+- `audit-size.sh` given paths that all lie in one git repository other than the working directory's measures that repository, as `--repo` would: the report is anchored at its root and reads its configuration. Before, it anchored at the working directory's repository and read that repository's references. The change scope and `--check` from outside the tree being measured still need `--repo`, and the usage text now says so.
+
+## [3.2.0] - 2026-11-28
+
+### Changed
+
+- `audit-suppressions`: a directive with no reason on its own line now takes the comment lines directly above it as its reason. This covers comment directives, C# `#pragma warning disable` and C# and Java suppression attributes. For example, `# jq filters are literal text.` on the line above `# shellcheck disable=SC2016` now justifies it, and so does `// The raw list comes from a legacy API.` above `@SuppressWarnings("unchecked")`. A blank line, a code line, another directive or a shebang between the two still leaves the directive unjustified. A C# or Java documentation comment (`///`, or a `/** ... */` block) is never a reason, so a documented member's undocumented suppression stays unjustified. In other languages a documentation comment above a directive is read like any other comment.
+- `audit-suppressions`: whole-tree scans run faster. The scanner skips files that contain none of their kind's directive literals, reads only a binary probe of files whose name gives no kind, and splits large scans across worker processes. Record order and content stay the same.
+
+## [3.1.0] - 2026-11-28
+
+### Added
+
+- Add `--repo <dir>` to `dispatch.sh` and all five `code-metrics` audit entry scripts so scans can be anchored cleanly from outside the target repository.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+### Fixed
+
+- Batch exclude-glob evaluation in `pathglob.py --exclude-from`, add a `--git-tracked` fast path in `scope-filter.py`, and replace the pure-Bash loops in `detect-languages.sh` and `dispatch.sh` (`rebase_onto_cwd`) to cut scope/dispatch overhead.
+- Invoke `lizard` with `-t <workers>` and sort rows deterministically in `lizard.py`.
+- Handle `Source file found twice under different module names` in `mypy-report.py` so conflicting files are held out as `partial` instead of failing the whole `--all` run with `status: empty`.
+- Short-circuit `audit-coverage.sh` when zero coverage artifacts exist, skipping `audit-complexity.sh` and coalescing well-known artifact discovery into one `find` call.
+
+## [3.0.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [3.0.1] - 2026-11-28
+
+### Changed
+
+- Backfilled invocation probe file (`probes/audit.json`) and trimmed skill frontmatter descriptions (`audit`: 847 -> 339 chars, `audit-coverage`: 474 -> 330 chars, `audit-duplication`: 434 -> 302 chars, `audit-suppressions`: 898 -> 419 chars, `principles`: 415 -> 307 chars, `setup`: 944 -> 147 chars; total 4,012 -> 1,844 chars, saving 2,168 chars) while preserving all modes, directive families, `Not for` sibling exclusions, report-only/no-gate posture, and zero probe TR or FP regressions across all 4 probed skills.
+
+## [3.0.0] - 2026-11-28
+
+### Removed
+
+- **Dropped legacy `~/.claude/code-metrics.yaml` and `.claude/code-metrics.local.yaml` dual-reads and `setup apply --copy-old`.** `resolve-config.py`, `setup-check.sh`, and `setup-apply.py` now read only the canonical config-cascade layers (`config_file` `userConfig` option via `--user-file`, `docs/conventions/code-metrics.yaml`, and `docs/conventions/code-metrics.local.yaml`).
+
+## [2.0.5] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [2.0.4] - 2026-11-27
+
+### Changed
+
+- `setup apply` walks the key reference `reference/config.md` for each key's default and provenance; the config template keeps only the defaults.
+
+## [2.0.3] - 2026-11-26
+
+### Fixed
+
+- `audit` keeps the coverage table a table in its reply, and `size` offers the ratchet only when
+  the user asks how to stop growth.
+
+## [2.0.2] - 2026-11-26
+
+### Fixed
+
+- `audit` names what a shortened reply keeps word for word: the coverage table, each reference's
+  provenance line with its section number, and that a measure with no reference has no standard.
+
+## [2.0.1] - 2026-11-26
+
+### Fixed
+
+- `audit` and `audit-suppressions` present the printed report whole, with notes after it, so the
+  coverage table and each reference's provenance reach the user; a frozen suppression count names
+  the command that printed it; a long file that rarely changes gets no recommendation.
+
+## [2.0.0] - 2026-11-26
+
+### Changed
+
+- **Code-metrics groups files by language, not by lane.** "Lane" now means only a worker that
+  serves one pipeline stage. The `docs/conventions/code-metrics.yaml` key is `languages` (rename a
+  `lanes:` key to `languages:`, with no alias), report rows carry `language`, the duplication
+  summary is `by_language`, the type-debt total row is labeled `language-total`, `unavailable`
+  lists `language/measure`, and `scripts/detect-lanes.sh` is `scripts/detect-languages.sh`. The
+  dispatcher's `--disable-lane` and `--lane-globs` are `--disable-language` and
+  `--language-globs`.
+- **Breaking: reports use `code-metrics/v3`.** The renamed fields mint a new schema identifier, so a
+  report or baseline written under `code-metrics/v2` is not compared with a new one; re-take it.
+
+## [1.8.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.8.0] - 2026-11-24
+
+### Added
+
+- `/code-metrics:audit size --check` measures a generated copy at its canonical: the row carries
+  the canonical's path and never fails on its own count, while the canonical keeps the rule. A
+  file counts as such a copy only when a `scope.registries` cluster line
+  (`<canonical> -> <member>...`) names it as a member and the new `size.copies_manifest` file
+  lists the `<canonical> <copy>` pair. The key defaults to `null`, which exempts nothing.
+
+## [1.7.4] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [1.7.3] - 2026-11-24
+
+### Changed
+
+- `/code-metrics:audit-coverage` and `/code-metrics:audit-duplication` gain a `## Related`
+  section for links that apply only in some runs.
+
+## [1.7.2] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [1.7.1] - 2026-11-22
+
+### Changed
+
+- `reference/config.md` says a lane record absent from `docs/conventions/ecosystems/` is read from the legacy `.claude/ecosystems/`, and links the ecosystem-commands contract's "Legacy location" section.
+
+## [1.7.0] - 2026-11-22
+
+### Changed
+
+- Lane records resolve from `docs/conventions/ecosystems/<lane>.yaml` (and `<lane>.local.yaml`), falling back to the legacy `.claude/ecosystems/` file of a name absent there; with both present the new file wins and one warning names both. `/code-metrics:setup check` reports records at either location and warns on a legacy file the new home shadows.
+
+## [1.6.0] - 2026-11-22
+
+### Added
+
+- **A `config_file` userConfig option** names a YAML file holding your own settings for every repository, the `userConfig` layer under the team file and the personal override. The skills pass it to their scripts as `--user-file`.
+- **`/code-metrics:setup apply --copy-old`** copies each old file's keys into its new location after a `--preview` and a yes, leaving the old files in place: the old user-global keys into the `config_file` option's file (while the option is unset it copies none and says to set it), the old personal keys into `docs/conventions/code-metrics.local.yaml`, warning when git does not ignore that file. `/code-metrics:setup check` names each old file and its new location.
+
+### Changed
+
+- **The personal override moves to `docs/conventions/code-metrics.local.yaml`** ([#18001](https://github.com/melodic-software/claude-code-plugins/issues/18001)), beside the team file, per the config-cascade layers. Recommended `.gitignore` line: `docs/conventions/**/*.local.*`.
+- **Dual-read window for the old paths.** `~/.claude/code-metrics.yaml` is still read as the `userConfig` layer while the `config_file` option's file is absent, and `.claude/code-metrics.local.yaml` as the personal layer while the new file is absent. Each run prints one warning per old file naming its new location; with both files of a layer present the new one wins and the warning names both. A later release stops reading the old paths.
+
+## [1.5.3] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [1.5.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [1.5.1] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's adopters are now listed one file per
+  adopting plugin in the repository's `docs/contracts/target-scope/adopters/`, and a new copy's
+  `scripts/shared-copies.txt` line goes at its alphabetical place, so two adopter pull requests no
+  longer edit the same lines. The target forms and every other section are unchanged.
+
+## [1.5.0] - 2026-11-19
+
+### Added
+
+- **Several repositories in one run.** `/code-metrics:audit`, `audit-coverage`,
+  `audit-duplication` and `audit-suppressions` take the target-scope forms (`--repo`,
+  `--repos-from`, `--owner`, `--fleet`, `--skip`) and run once per repository from that
+  repository's root, with one report section and one JSON document per repository. A repository
+  other than the session's own is measured only when its checkout is clean at `origin/HEAD`, and
+  then over its whole tree unless paths are named. Kept reports and `--findings` files stay with
+  each repository. With no target form, nothing changes. The plugin now ships the target-scope
+  contract as `reference/target-scope.md` and its own differences in
+  `reference/several-repositories.md`.
+
+## [1.4.1] - 2026-11-19
+
+### Fixed
+
+- `audit-size.sh --help` lists `--check`, says what each `size.check` rule fails, and gives the
+  exit codes under `--check`. The help text now lives in the script as a string rather than its
+  header comment.
+
+## [1.4.0] - 2026-11-18
+
+### Added
+
+- **`/code-metrics:audit size --check` and the `size.check` key.** An opt-in check mode for a
+  pre-commit hook or CI step the repository wires itself. `size.check` defaults to `report`, which
+  fails nothing; `crossing` fails a changed file whose non-blank lines went from below
+  `size.file_lines` at the base to at or above it; `crossing-or-growth` also fails a file already
+  over the reference that grew. Exit 1 when a file fails, 2 when the check cannot decide. The
+  failure text says to split the file along a real responsibility boundary, never to delete code
+  or squash lines, and otherwise to raise the reference or exclude the file with a reason.
+
+## [1.3.7] - 2026-11-18
+
+### Changed
+
+- `principles` now states its own rule for `shellmetrics` figures, comparing them only between
+  runs on one machine, and points at the shellmetrics README instead of restating it.
+
+## [1.3.6] - 2026-11-18
+
+### Changed
+
+- `audit-suppressions`: the skill body's correctness-rules section names no example rule ids and no longer shows a YAML block that sets them; the key, its empty default and where to set it are unchanged ([#16773](https://github.com/melodic-software/claude-code-plugins/issues/16773)).
+- `audit-coverage`: "Getting a first artifact" drops the per-lane producer command table and says the project's own test run writes the artifact. The no-artifact line the report ends with now points at the plugin README's table only ([#16773](https://github.com/melodic-software/claude-code-plugins/issues/16773)).
+- `principles`: the thresholds table no longer names vendor rule defaults (ESLint, ReSharper, CA1502, NDepend, SonarSource S3776), and the literature notes no longer name single-language implementations (radon, gocognit, PMD). Each claim keeps its source ([#16773](https://github.com/melodic-software/claude-code-plugins/issues/16773)).
+
+## [1.3.5] - 2026-11-18
+
+### Changed
+
+- `audit-duplication` and the `principles` references no longer restate upstream tool figures:
+  the jscpd exit and default-floor clauses, the SonarSource `S3776` default, and the vendor
+  cyclomatic defaults with their read date are gone. Every rule they backed still stands.
+
+## [1.3.4] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [1.3.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [1.3.2] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [1.3.1] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [1.3.0] - 2026-11-15
+
+### Added
+
+- **`/code-metrics:audit size --file-lines <n>`.** Replaces the `size.file_lines` reference for
+  one run and writes no layer; the report names the option as the layer that supplied the number.
+- **`/code-metrics:audit size --commits-since <date>`.** Adds, for each file at or above the
+  reference, the commits since that date that touched it, authors containing `[bot]` left out,
+  most-changed first: a table in the markdown report and a `file_commits` object in the JSON. It
+  ranks and sets no cutoff.
+- **`/code-metrics:audit size`, which reference.** With no code-metrics layer setting
+  `size.file_lines`, the action looks for a file-length limit the repository's own linter or
+  analyzer configuration already sets and counts against it. The plugin ships no list of tools or
+  rule names.
+- **`/code-metrics:audit size`, acting on a long file.** One reference and no second stage. A file
+  over the reference is acted on only when it also changes often, by filing a tracker item, never
+  by a refactor inside an unrelated change; `/toolchain:ratchet` is offered to stop growth.
+
+### Changed
+
+- The `scc` collector row is verified against `scc` 4.1.0 as well as 3.7.0, and the install hint
+  names the v4 module.
+
+## [1.2.4] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [1.2.3] - 2026-11-15
+
+### Fixed
+
+- `/code-metrics:setup check` reported every parsed ecosystem file
+  (`.claude/ecosystems/<lane>.yaml`) as honored for lane detection, but the resolver ignores a
+  file whose lane no layer lists under `lanes`. Such a file is now a WARN row that names the
+  missing `lanes.<lane>` entry. A file for a listed lane keeps its PASS row. A file whose name
+  is not a lowercase kebab-case lane id is a WARN row asking for a rename.
+
+## [1.2.2] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [1.2.1] - 2026-11-15
+
+### Changed
+
+- The report schema and audit skill state the schema-identifier and producer-id rules as they are,
+  without migration history, and the thresholds reference dates the vendor rule defaults with a
+  recheck instruction.
+
+## [1.2.0] - 2026-11-15
+
+### Added
+
+- A consumer can add a lane the plugin does not ship. List its id under `lanes` in the code-metrics
+  configuration and give it a `.claude/ecosystems/<id>.yaml` record with `globs`. Each measure on
+  that lane reads `unavailable` with the reason `no shipped collector for the <id> lane`. Its files
+  still get a `file_lines` count through the `other` lane's collectors. A record whose id is not
+  listed creates no lane, so lint-only records such as `markdown` or `yaml` change nothing. The
+  schema accepts any lowercase kebab-case lane id, and the resolver drops any other id with a
+  warning.
+
+## [1.1.0] - 2026-11-14
+
+### Added
+
+- `/code-metrics:audit-suppressions` names each text file in scope whose language the scanner has
+  no kind for: a `Not read` line in the report, an `unread` list in the JSON document, and a
+  `Not examined` count in a `--findings` file. A binary file stays quiet.
+- The scanner takes `--unread-to <file>` to write those paths; its stdout, `--count` included, is
+  unchanged.
+
+## [1.0.17] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.0.16] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [1.0.15] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [1.0.14] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.0.13] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.0.12] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.11] - 2026-11-11
+
+### Changed
+
+- `audit-coverage` and the `principles` reference files cite the "Coverage artifacts" rows of
+  `reference/collectors.md` for lcov and coverage.py versions instead of restating them, and
+  `principles` points at the shellmetrics README for shell-dependent values.
+- `principles` now says the plugin has the `audit` skill and its `audit-*` siblings, names
+  `audit-suppressions --findings` as the one findings file, and describes the mypy figure as a
+  ratio over expressions. The c8 link in `audit-suppressions` points at the README section that
+  exists. No behavior change.
+
+## [1.0.10] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.9] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [1.0.8] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.7] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.6] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.5] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.4] - 2026-11-10
+
+### Changed
+
+- Shared `suppression-scan.py` synced where this plugin carries it: the scanner's code is simplified, and its output, exit codes and flags are unchanged.
+
+## [1.0.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
 ## [1.0.2] - 2026-11-04
 
 ### Changed

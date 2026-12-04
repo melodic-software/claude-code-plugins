@@ -20,9 +20,7 @@ const row = (over = {}) => ({
   ...over,
 });
 
-// A GitHub stand-in: open issues the list endpoint pages through 100 at a
-// time, the labels that exist, and a POST that adds the filed issue to the list.
-function fakeApi({ issues = [], labels = ["recurring", "cadence: monthly", "cadence: quarterly"], failPost = false } = {}) {
+function fakeApi({ issues = [], labels = ["recurring"], failPost = false, dropType = false } = {}) {
   const state = { issues: [...issues], posts: [], next: 900 };
   const call = async (method, path, body) => {
     const list = /^\/repos\/o\/r\/issues\?labels=recurring&state=open&per_page=100&page=(\d+)$/.exec(path);
@@ -37,20 +35,21 @@ function fakeApi({ issues = [], labels = ["recurring", "cadence: monthly", "cade
       state.next += 1;
       state.posts.push(body);
       state.issues.push({ number: state.next, body: body.body, labels: body.labels });
-      return { number: state.next };
+      return { number: state.next, ...(dropType ? {} : { type: { name: body.type } }) };
     }
     throw new Error(`unexpected ${method} ${path}`);
   };
   return { call, state };
 }
 
-test("a due row with no open issue is filed with the convention's title, the row's context and the marker", async () => {
+test("a due row with no open issue is filed with the row's title, a type, the row's context and the marker", async () => {
   const api = fakeApi();
   const results = await fileDue({ schedule: { items: [row()] }, today: TODAY, call: api.call, repo: REPO, wait: noWait });
   assert.deepEqual(results, [{ id: "ci-pins", next_due: "2026-11-01", due: true, outcome: "filed", issue: 901 }]);
   assert.deepEqual(api.state.posts, [
     {
-      title: "chore: review CI pins",
+      title: "Review CI pins",
+      type: "Task",
       body: [
         "## Context",
         "",
@@ -60,15 +59,15 @@ test("a due row with no open issue is filed with the convention's title, the row
         "",
         "<!-- recurring-schedule id=ci-pins -->",
       ].join("\n"),
-      labels: ["recurring", "cadence: monthly"],
+      labels: ["recurring"],
     },
   ]);
 });
 
-test("a row with an area takes it as the title scope, and next_due equal to today is due", async () => {
+test("a row's area adds no title prefix, and next_due equal to today is due", async () => {
   const api = fakeApi();
   await fileDue({ schedule: { items: [row({ area: ["work-items", "ci"], next_due: TODAY })] }, today: TODAY, call: api.call, repo: REPO, wait: noWait });
-  assert.equal(api.state.posts[0].title, "chore(work-items): review CI pins");
+  assert.equal(api.state.posts[0].title, "Review CI pins");
 });
 
 test("a precondition prompt that needs no confirmation is in the body", async () => {
@@ -95,7 +94,7 @@ test("a held row beside a fileable row files only the fileable one", async () =>
   const held = row({ id: "ablation", precondition: { id: "p", prompt: "x", requires_operator_confirmation: true } });
   const results = await fileDue({ schedule: { items: [held, row()] }, today: TODAY, call: api.call, repo: REPO, wait: noWait });
   assert.deepEqual(results.map((r) => [r.id, r.outcome]), [["ablation", "held"], ["ci-pins", "filed"]]);
-  assert.deepEqual(api.state.posts.map((p) => p.title), ["chore: review CI pins"]);
+  assert.deepEqual(api.state.posts.map((p) => p.title), ["Review CI pins"]);
 });
 
 test("an open recurring issue whose body marker names the row covers it, and nothing is filed", async () => {
@@ -160,11 +159,11 @@ test("a second run on the same day files nothing", async () => {
   assert.equal(api.state.posts.length, 2);
 });
 
-test("a cadence label the repository lacks is left off, and a missing recurring label fails the row", async () => {
+test("a filing applies only the recurring label, and a missing one fails the row", async () => {
   const noCadence = fakeApi({ labels: ["recurring"] });
   await fileDue({ schedule: { items: [row()] }, today: TODAY, call: noCadence.call, repo: REPO, wait: noWait });
   assert.deepEqual(noCadence.state.posts[0].labels, ["recurring"]);
-  const noRecurring = fakeApi({ labels: ["cadence: monthly"] });
+  const noRecurring = fakeApi({ labels: [] });
   const [result] = await fileDue({ schedule: { items: [row()] }, today: TODAY, call: noRecurring.call, repo: REPO, wait: noWait });
   assert.deepEqual([result.outcome, result.reason], ["failed", "label recurring does not exist"]);
   assert.deepEqual(noRecurring.state.posts, []);
@@ -244,5 +243,27 @@ test("main exits 0 and counts a filed row when every write succeeds", async () =
     const summary = readFileSync(join(dir, "summary.md"), "utf8");
     assert.match(summary, /\| 1 \| 1 \| 1 \| 0 \| 0 \| 0 \| 0 \|/);
     assert.match(summary, /- filed #901 for `ci-pins`/);
+  });
+});
+
+test("main without an injected call spends CALL_BUDGET through the shared client and reports the calls used", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    requests.push(`${init.method} ${url}`);
+    return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+  });
+  await withSchedule([row()], async (dir) => {
+    const lines = [];
+    const code = await main({
+      argv: [join(dir, "schedule.json")],
+      env: { TODAY, REPOSITORY: REPO, GITHUB_TOKEN: "t", GITHUB_API_URL: "https://api.test", CALL_BUDGET: "1" },
+      log: (line) => lines.push(line),
+      wait: noWait,
+    });
+    assert.equal(code, 1);
+    assert.deepEqual(requests, ["GET https://api.test/repos/o/r/issues?labels=recurring&state=open&per_page=100&page=1"]);
+    const failed = JSON.parse(lines[0].slice("file-due ".length));
+    assert.deepEqual([failed.id, failed.outcome, failed.reason], ["ci-pins", "failed", "call budget of 1 spent"]);
+    assert.match(lines.at(-2), /, failed 1, calls 1$/);
   });
 });

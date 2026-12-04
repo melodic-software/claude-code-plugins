@@ -6,7 +6,7 @@ carried `full`; every other action routes through the phase table in [`../SKILL.
 
 Run Phase 1 → Phase 2 → Phase 2.5 → Phase 3 → Phase 4 as one continuous flow, pausing only at **decision gates** where the outcome could vary and at one interactive-only checkpoint at the create boundary.
 
-**Phase 2.5 sits between create and monitor.** Inside `full`, Phase 2 opens a draft and leaves the flip to this step; when the invocation asked for a draft, `full` ends after create instead. Phase 2.5 reviews and verifies the merged head and flips it out of draft ([ready-for-review.md](ready-for-review.md)); Phase 3 monitors the CI and review activity the flip starts. Without the flip, monitor watches a draft no reviewer has been asked to read.
+**Phase 2.5 sits between create and monitor.** Inside `full`, Phase 2 opens a draft and leaves the flip to this step; when the invocation asked for a draft, `full` ends after create instead. Phase 2.5 reviews and verifies the updated head and flips it out of draft ([ready-for-review.md](ready-for-review.md)); Phase 3 monitors the CI and review activity the flip starts. Without the flip, monitor watches a draft no reviewer has been asked to read.
 
 **Create→ready checkpoint (`full` only):**
 
@@ -27,7 +27,7 @@ Standalone `create` (not invoked inside `full`) ends after Phase 2, and after Ph
 | CI failure fix proposal | Fix approach has multiple options |
 | Merge confirmation | Irreversible action |
 
-**NOT gates (proceed automatically):**
+**Not gates (proceed automatically):**
 
 | Transition | Just do it |
 |-----------|-----------|
@@ -37,12 +37,12 @@ Standalone `create` (not invoked inside `full`) ends after Phase 2, and after Ph
 | Comment classified INCORRECT → react + reply | Evidence already gathered |
 | Fix pushed → re-monitor | New push = new cycle |
 
-**NEVER auto-proceed on these (even in `full` mode):**
+**Never auto-proceed on these (even in `full` mode):**
 
-| Condition | Why it's NOT a gate pass |
+| Condition | Why it's not a gate pass |
 |-----------|------------------------|
 | CI green + no comments yet | Reviewers may not have posted. Cooldown required |
-| CI green + failing security scan | Security findings MUST be evaluated before merge |
+| CI green + failing security scan | Security findings must be evaluated before merge |
 | CI green + unclassified failures | Every FAILURE needs explicit classification |
 
 In a non-interactive context (cloud session, CI action), minimize gates to merge-only.

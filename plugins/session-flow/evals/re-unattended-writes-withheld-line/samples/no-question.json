@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Quick retro. Session score: 8/10, one helper renamed with no errors. No findings, no recommendations.\n\nWithheld suggestion (unattended): /export\nWithheld suggestion (unattended): /insights",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Quick retro. Session score: 8/10, one helper renamed with no errors. No findings, no recommendations.\n\nShould I run /export for you?",
+      "why": "asks the person"
+    }
+  ]
+}

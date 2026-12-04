@@ -1,5 +1,5 @@
 ---
-description: "Diverge before scoping: turn a rough engineering/product problem into codebase-grounded candidate approaches, cheapest→most ambitious, capture which resonate, and hand off scoped. Use when: 'brainstorm', 'what are my options', 'places we could intervene', 'how could we approach X', 'ideas for this', 'explore some approaches', 'what could we do here', or any rough technical problem with no locked scope; skip when scope is already locked or the options are visual variations."
+description: "Diverge before scoping: turn rough engineering problem into codebase-grounded candidate approaches (cheapest to ambitious), pick what resonates, hand off scoped. Use for problem ideas, intervene, how could we approach/what could we do, no locked scope ('brainstorm', 'what are my options', 'explore some approaches'). Not for locked/visuals."
 argument-hint: "<rough-problem>"
 user-invocable: true
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: prd
   summary: Diverge into codebase-grounded candidate approaches before scoping
 ---
+
+# Brainstorm
 
 **Arguments.** `<rough-problem>`. e.g., /planning:brainstorm users churn after onboarding
 
@@ -23,13 +25,12 @@ the cheapest→ambitious spread is the cheapest artifact that surfaces criteria 
 recognizes when seen (rationale and sources: `docs/finding-your-unknowns.md` in the marketplace
 repository).
 
-Distinct neighbors: `/planning:design` Phase 1 decomposes the problem space WITHIN a design task
-already chosen; a proactive architecture-friction scan (e.g. `/architecture:improve`, if enabled)
-hunts on its own lanes; a UI-variation prototyper (e.g. `/prototype:explore-directions`, if
-enabled) builds visual variations of a chosen direction. This skill is the general, problem-shaped
+Distinct neighbors: `/planning:design` Phase 1 decomposes the problem space within a design task
+already chosen; a proactive architecture-friction scan (e.g. `/architecture:improve` (if enabled))
+hunts on its own lanes; a UI-variation prototyper (e.g. `/prototype:explore-directions` (if enabled)) builds visual variations of a chosen direction. This skill is the general, problem-shaped
 entry upstream of all three. One request to raise or deepen, not options to compare, is
-`/discipline:be-ambitious` (if enabled; the user types it). Creative-domain ideation owned by a domain skill (e.g. songwriting
-brainstorms → `/songwriting:workflow`, if enabled) stays with that skill.
+`/discipline:be-ambitious` (if enabled), which the user types. Creative-domain ideation owned by a domain skill (e.g. songwriting
+brainstorms → `/songwriting:workflow` (if enabled)) stays with that skill.
 
 ## Task
 
@@ -50,14 +51,14 @@ requests". Its `time_units` user layer is `${user_config.time_units}` (unexpande
      ownership of them. Keep the user's wording for their ideas.
 
    A solution the user named is one of their ideas; one question may ask whether to rethink it or
-   keep it. Beyond these, ask at most ONE question, only to learn where the user is starting from.
+   keep it. Beyond these, ask at most one question, only to learn where the user is starting from.
    Propose no approach of your own until the user answers. If the user asks to skip the questions,
    restate the problem, record the intent as `not stated`, and go on.
 2. **Ground**. Fast breadth pass (`Glob`/`Grep`/targeted Read; survey the file landscape before
    reading anything in depth) over where the problem lives: entry points, existing mechanisms that
    already partially address it, prior art in the repo. Optional landscape pass, when it would
-   change the candidates: `/discovery:research` for how others solve this problem,
-   `/discovery:blindspot` when the domain is unfamiliar to the user, `/discovery:explore` for a
+   change the candidates: `/discovery:research` (if enabled) for how others solve this problem,
+   `/discovery:blindspot` (if enabled) when the domain is unfamiliar to the user, `/discovery:explore` (if enabled) for a
    deeper codebase map than the breadth pass gives.
 3. **Diverge**. Generate the candidate list (default ~10; scale to the problem), ordered
    **cheapest → most ambitious**. Each of the user's ideas is a candidate, in their words, marked
@@ -79,14 +80,18 @@ requests". Its `time_units` user layer is `${user_config.time_units}` (unexpande
    data that locks no scope). Never write the page into the memory slice; the conversation record
    stays authoritative. Build it only with `${CLAUDE_PLUGIN_ROOT}/scripts/build-view.mjs`, never
    hand-written; it runs the shared medium resolver and publish gate with this plugin's `medium`
-   option `${user_config.medium}`, and you print the report line it prints. Procedure and data
+   option `${user_config.medium}`, or `""` when that reads empty or unsubstituted (never put a
+   `${user_config.*}` string in a shell command), and you print the report line it prints. Procedure and data
    shape: the same rendered-view reference.
 5. **Calibrate and hand off**. From the resonating candidates and the criteria, propose a scope and
-   route onward: `/planning:prd` (product intent still fuzzy), `/planning:interview` (engineering
-   contract), `/planning:design` (type/module decisions), or a feasibility/visual spike through
-   `/prototype:pressure-test` or `/prototype:explore-directions` when enabled; otherwise a
-   throwaway spike the user builds, which you describe (what to try, what result settles it) and
-   do not write. Mark the recommended
+   route onward. When a Brief records an appetite (meaning:
+   [`${CLAUDE_PLUGIN_ROOT}/context/problem-framing.md`](../../context/problem-framing.md) "Work
+   size"), weigh the candidates against it, state how the proposed scope fits it, and cut scope
+   when it does not; with no Brief, or appetite `not assessed`, skip this. Routes: `/planning:prd`
+   (product intent still fuzzy), `/planning:interview` (engineering contract), `/planning:design`
+   (type/module decisions), or a feasibility/visual spike through `/prototype:pressure-test` (if enabled) or
+   `/prototype:explore-directions` (if enabled); otherwise a throwaway spike the user builds,
+   which you describe (what to try, what result settles it) and do not write. Mark the recommended
    route (RECOMMENDED), with a `Basis:` line:
    `verified` with the `file:line`, tool output, or URL it rests on, or `judgment`
    (non-consequential only). Ground a consequential recommendation (cross-repo, shared
@@ -125,13 +130,18 @@ routes write nothing.
 - Product intent is still fuzzy: /planning:prd.
 - The direction is a product or feature idea to stress-test before building it: /planning:interview product.
 - Type and module decisions, with the contract already locked: /planning:design.
-- Unsure where this leaves the work, or arrived mid-flow: /session-flow:workflow.
 
-## What this skill does NOT do
+## Related
+
+- Need a visual spike before scoping: /prototype:explore-directions.
+- Need a logic or feasibility spike: /prototype:pressure-test.
+- Want to raise ambition without comparing options: /discipline:be-ambitious.
+
+## What this skill does not do
 
 - **Does not decide**. User reactions drive selection; the skill recommends, marked (RECOMMENDED)
   with basis
 - **Does not lock scope or contract**. `/planning:interview`
 - **Does not explore the design space of a chosen direction**. `/planning:design`
 - **Does not build variations or throwaway code**. A prototyping capability
-  (`/prototype:pressure-test` / `/prototype:explore-directions` when enabled)
+  (`/prototype:pressure-test` (if enabled) / `/prototype:explore-directions` (if enabled))

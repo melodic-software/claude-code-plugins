@@ -1,0 +1,26 @@
+{
+  "schema_version": "candidate-handoff/v1",
+  "producer": { "plugin": "example-audit", "skill": "hotspots" },
+  "repo": "/work/example",
+  "status": "partial",
+  "elapsed_ms": 1275,
+  "candidates": [
+    {
+      "id": "churn:src/billing/invoice",
+      "dimension": "churn",
+      "summary": "src/billing/invoice changes in most fix commits",
+      "locations": [{ "path": "src/billing/invoice" }],
+      "evidence": "touched by 14 of the last 40 fix commits",
+      "rung": 2,
+      "confidence": "medium-high",
+      "human_gated": true
+    }
+  ],
+  "gaps": [
+    {
+      "code": "history-shallow",
+      "surface": "git history",
+      "detail": "the clone is shallow at depth 50, so churn covers only the last 50 commits"
+    }
+  ]
+}

@@ -7,174 +7,111 @@ them.
 
 ## Resolve PR identity
 
+`<checkout>` is the checkout of the PR's repository the session works on, as
+[ready-for-review 2.5.3](../../../../skills/pull-request/reference/ready-for-review.md), "2.5.3 Review and verify the updated head"
+defines it (absolute, or `.` when the shell sits in it), so neither the repository nor the branch
+depends on the shell's directory:
+
 ```bash
-PR_NUMBER=$(gh pr view --json number -q '.number' | tr -d '\r')
-OWNER=$(gh repo view --json owner -q .owner.login)
-REPO=$(gh repo view --json name -q .name)
+OWNER_REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>") || exit 1
+OWNER=${OWNER_REPO%%/*} REPO=${OWNER_REPO#*/}
+PR_NUMBER=$(gh pr view "$(git -C "<checkout>" branch --show-current)" -R "$OWNER_REPO" --json number -q '.number' | tr -d '\r')
+[ -n "$PR_NUMBER" ] || exit 1
 ```
 
-With multiple PRs open against this checkout, name the branch:
-`gh pr view "$(git branch --show-current)" --json number -q '.number'`.
+On a triangular flow (the branch pushed to a fork, the PR opened on its upstream base), the base
+repository takes `target-repo.sh`'s place, named explicitly, since the script resolves the
+checkout to the fork, and the head is namespaced `<fork-owner>:<branch>`, as in
+[create's triangular flow](create.md#open-the-pr-from-an-out-of-tree-orchestrator):
+
+```bash
+FORK=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>") || exit 1
+OWNER_REPO="<base-owner>/<repo>"   # the PR's target, not the push destination
+OWNER=${OWNER_REPO%%/*} REPO=${OWNER_REPO#*/}
+PR_NUMBER=$(gh pr view "${FORK%%/*}:$(git -C "<checkout>" branch --show-current)" -R "$OWNER_REPO" --json number -q '.number' | tr -d '\r')
+[ -n "$PR_NUMBER" ] || exit 1
+```
+
+The commands below write that repository as `<owner>/<repo>`: put the resolved value in its place.
 
 ## Read PR state
 
 ```bash
-gh pr view <pr_number> --json state -q '.state'
+gh pr view <pr_number> -R <owner>/<repo> --json state -q '.state'
 ```
 
 ## Poll checks over REST
 
-The Monitor watch's poll script, passed inline in the `command` parameter. `<scripts-dir>` is the
-placeholder the pull-request skill resolves. `BASELINE_FILE` stays empty on the first arming; a
-re-arm sets it to the snapshot file this same script wrote in a snapshot run (`SNAPSHOT_FILE`
-set: one state check and checks read, the `cur_checks` lines written under a marker line, then
-exit 0, or exit 1 with nothing written when the read failed). A baseline file without that
-marker line is refused with `BASELINE-UNREADABLE`, so only this script's serializer produces a
-baseline.
+The Monitor watch's `command` is the bundled poll script, run by path; no script body goes inline:
 
 ```bash
-PR_NUMBER=<N>
-INTERVAL=60  # raise with several watchers (../README.md#api-budget)
-OWNER=$(gh repo view --json owner -q .owner.login)
-REPO=$(gh repo view --json name -q .name)
-BASELINE_FILE=  # re-arm only: the file a snapshot run of this script wrote
-SNAPSHOT_FILE=  # snapshot run only: write the checks here and exit
-SNAPSHOT_MARK='# monitor-poll checks snapshot'
-prev_checks=""
-baselined=0  # set by a snapshot BASELINE_FILE or the first successful check read
-if [ -n "$BASELINE_FILE" ] && [ "$(head -n 1 "$BASELINE_FILE" 2>/dev/null | tr -d '\r')" = "$SNAPSHOT_MARK" ]; then
-  prev_checks=$(tail -n +2 "$BASELINE_FILE" | tr -d '\r' | grep -v '^$' | sort || true)
-  baselined=1
-elif [ -n "$BASELINE_FILE" ]; then
-  echo "BASELINE-UNREADABLE $BASELINE_FILE — missing or not a snapshot this script wrote; first checks poll only records; run a full scan"
-fi
-last_comment_ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-prev_threads=""
-poll=0
-err=$(mktemp)  # stderr of every later gh call, checked for a rate limit each poll
-trap 'rm -f "$err"' EXIT  # every exit removes it
-trap 'exit 143' INT TERM HUP  # a signal then ends the script through the EXIT trap, in bash and zsh alike
-
-while true; do
-  # Terminal state check — exit watch if PR closed/merged. REST, like the
-  # CI read below (§3.1 "Polling CI from more than one worker"). A rate
-  # limit stops the watch: polling on would probe for recovery
-  # (../README.md#api-budget).
-  if out=$(gh api "repos/$OWNER/$REPO/pulls/$PR_NUMBER" \
-    --jq '"\(if .merged then "MERGED" elif .state == "closed" then "CLOSED" else "OPEN" end) \(.head.sha)"' 2>&1); then
-    read -r state head_sha <<<"$(printf '%s' "$out" | tr -d '\r')"
-  elif grep -qiE 'rate limit|HTTP 429' <<<"$out"; then
-    echo "RATE-LIMITED — watch stopped: $out"
-    exit 2
-  fi
-  if [ "$state" = "MERGED" ] || [ "$state" = "CLOSED" ]; then
-    echo "PR #$PR_NUMBER $state — watch complete"
-    exit 0
-  fi
-
-  # CI changes: one "name: bucket" line per check, the same rows and
-  # buckets `gh pr checks` reports, read over REST. Check runs are
-  # deduplicated as gh does (latest start per name/workflow/event);
-  # commit statuses are always read, since check-runs omit them.
-  b='def b: ascii_upcase | if . == "SUCCESS" then "pass" elif . == "SKIPPED" or . == "NEUTRAL" then "skipping" elif . == "CANCELLED" then "cancel" elif . == "ERROR" or . == "FAILURE" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" then "fail" else "pending" end;'
-  # A failed read of any call below leaves the baseline alone and emits
-  # nothing: an empty list from a failed read would otherwise be stored as
-  # the baseline, and the next good poll would emit every finished check.
-  checks_ok=1
-  [ -n "${head_sha:-}" ] || checks_ok=0
-  if [ "$checks_ok" -eq 1 ]; then
-    if wf_raw=$(gh api --paginate "repos/$OWNER/$REPO/actions/runs?head_sha=$head_sha&per_page=100" \
-      --jq '.workflow_runs[] | {(.check_suite_id | tostring): "\(.name)/\(.event)"}' 2>>"$err"); then
-      wf=$(printf '%s\n' "$wf_raw" | jq -s -c 'add // {}') || checks_ok=0
-    else checks_ok=0; fi
-  fi
-  if [ "$checks_ok" -eq 1 ]; then
-    runs_raw=$(gh api --paginate "repos/$OWNER/$REPO/commits/$head_sha/check-runs?per_page=100" 2>>"$err") || checks_ok=0
-    stat_raw=$(gh api --paginate "repos/$OWNER/$REPO/commits/$head_sha/status?per_page=100" \
-      --jq "$b"' .statuses[] | "\(.context): \(.state | b)"' 2>>"$err") || checks_ok=0
-  fi
-  if [ "$checks_ok" -eq 1 ]; then
-    run_rows=$(printf '%s\n' "$runs_raw" | jq -s -r --argjson wf "$wf" "$b"' [.[].check_runs[] | {k: "\(.name)/\($wf[.check_suite.id | tostring] // "")", name, t: (.started_at // ""), s: (if .status == "completed" then .conclusion else .status end)}] | group_by(.k) | map(max_by(.t))[] | "\(.name): \(.s | b)"') || checks_ok=0
-    cur_checks=$({ printf '%s\n' "$run_rows"; printf '%s\n' "$stat_raw"; } \
-      | tr -d '\r' | grep -v -e '^$' -e ': pending$' | sort || true)
-  fi
-  if [ -n "$SNAPSHOT_FILE" ]; then
-    if [ "$checks_ok" -ne 1 ]; then
-      echo "SNAPSHOT-FAILED — checks read failed; no snapshot written"
-      exit 1
-    fi
-    printf '%s\n%s\n' "$SNAPSHOT_MARK" "$cur_checks" >"$SNAPSHOT_FILE.tmp" &&
-      mv "$SNAPSHOT_FILE.tmp" "$SNAPSHOT_FILE"
-    exit $?
-  fi
-  if [ "$checks_ok" -eq 1 ]; then
-    # Bucket values mirror gh pr checks: pass|fail|pending|skipping|cancel.
-    # With no baseline, the first poll whose check read succeeds only records
-    # the checks. A re-arm starts from the full iteration's snapshot instead,
-    # so a check that finished since that read is emitted and the rest are not
-    # re-emitted.
-    if [ "$baselined" -eq 1 ] && [ "$cur_checks" != "$prev_checks" ]; then
-      comm -13 <(echo "$prev_checks") <(echo "$cur_checks") | \
-        grep --line-buffered -E ': (pass|fail|skipping|cancel)$' \
-        || true
-    fi
-    prev_checks="$cur_checks"
-    baselined=1
-  fi
-
-  # New comments — ALL THREE review surfaces (issue-level, inline
-  # review comments, review bodies). Watching only issues/comments
-  # misses inline findings posted with no CI state change.
-  # Advance the watermark ONLY when every fetch succeeded — a transient
-  # gh failure would otherwise skip past comments that arrived during
-  # the failed poll window and never emit them.
-  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  fetch_ok=1
-  if out=$(gh api --paginate "repos/$OWNER/$REPO/issues/$PR_NUMBER/comments?since=$last_comment_ts&per_page=100" \
-    --jq '.[] | "COMMENT \(.user.login): \(.body[:80])"' 2>>"$err"); then
-    printf '%s\n' "$out" | tr -d '\r' | grep --line-buffered . || true
-  else fetch_ok=0; fi
-  if out=$(gh api --paginate "repos/$OWNER/$REPO/pulls/$PR_NUMBER/comments?since=$last_comment_ts&per_page=100" \
-    --jq '.[] | "INLINE-COMMENT \(.user.login): \(.body[:80])"' 2>>"$err"); then
-    printf '%s\n' "$out" | tr -d '\r' | grep --line-buffered . || true
-  else fetch_ok=0; fi
-  # Reviews API has no `since` param — filter client-side on submitted_at.
-  # Client-side filtering makes pagination required: an unpaginated read
-  # returns the 30 OLDEST reviews, so on a PR past that count the new ones
-  # this poll exists to catch are exactly the ones never fetched.
-  if out=$(gh api --paginate "repos/$OWNER/$REPO/pulls/$PR_NUMBER/reviews?per_page=100" \
-    --jq ".[] | select(.submitted_at > \"$last_comment_ts\") | \"REVIEW \(.user.login) [\(.state)]: \(.body[:80])\"" 2>>"$err"); then
-    printf '%s\n' "$out" | tr -d '\r' | grep --line-buffered . || true
-  else fetch_ok=0; fi
-  [ "$fetch_ok" -eq 1 ] && last_comment_ts="$now"
-
-  # Review threads: resolving one moves no check and posts no comment, so
-  # the reads above never see it. The Gate 7 read (readiness.md) costs a
-  # GraphQL call, so it runs every 4th poll (about 4 minutes) and emits
-  # when the unresolved count, or THREADS_UNPROVEN, changes.
-  if [ $((poll % 4)) -eq 0 ]; then
-    cur_threads=$(bash "<scripts-dir>/source-control-review-threads" "$OWNER/$REPO#$PR_NUMBER" 2>>"$err" \
-      | awk 'NR == 1 && /^THREADS_(OK|BLOCKED) unresolved=/ { sub(/.*unresolved=/, ""); sub(/[^0-9].*/, ""); print }')
-    cur_threads=${cur_threads:-THREADS_UNPROVEN}
-    if [ "$cur_threads" != "$prev_threads" ]; then
-      [ "$poll" -gt 0 ] && echo "REVIEW-THREADS unresolved=$cur_threads"
-      prev_threads="$cur_threads"
-    fi
-  fi
-  if grep -qiE 'rate limit|HTTP 429' "$err"; then
-    echo "RATE-LIMITED — watch stopped: $(grep -iE -m1 'rate limit|HTTP 429' "$err")"
-    exit 2
-  fi
-  : >"$err"
-  poll=$((poll + 1))
-
-  sleep "$INTERVAL"
-done
+bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --cache-dir "<plugin-data>/state/monitor-poll"
 ```
 
-Its state check and CI block (the `head_sha` read through `cur_checks`) also run standalone, with
-`OWNER`, `REPO`, `PR_NUMBER`, and `err` set, as the REST read of a PR's checks; `cur_checks` is valid only when `checks_ok` is 1. The bucket mapping and the
-latest-per-name/workflow/event dedupe follow gh's `pkg/cmd/pr/checks/aggregate.go`.
+The script resolves `OWNER` and `REPO` from `--checkout` as
+[Resolve PR identity](#resolve-pr-identity) does, and exits 1 when `target-repo.sh` refuses. On a
+triangular flow, add `--repo <base-owner>/<repo>`, the PR's base repository named explicitly, which
+wins over `--checkout`. The script's own reads are conditional requests: each page goes out with
+the ETag of its last answer, a `304 Not Modified` replays the cached body, and GitHub does not
+count an authorized 304 against the primary rate limit
+([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)).
+The three check reads go through
+[`lib/gh-reads-checks.sh`](../../../../lib/gh-reads-checks.sh) `commit-checks`, and are
+conditional, one cache entry per page, only when the `lib/gh.sh` seam runs `lib/gh-reads.sh`
+(every call outside CI, on bash 4 or later); otherwise each poll reads them in full. When every
+read is conditional, a poll where nothing changed costs nothing. The comment reads keep `since` at the watch's
+start, because a changed query string gets a new ETag. With `--cache-dir`, the script's own reads
+(the PR, comments, reviews and verdicts) write each ETag and the body it replays together, by a
+rename, to one file per repository, PR and endpoint, and `since`
+stays at the first watch's start, so a restarted watch, `--snapshot` or `--verdict` run sends
+conditional requests from its first poll. An entry that fails its checksum is read in full. A PR's
+files are deleted once the watch sees it merged or closed, and any file older than 7 days at start. When watching (neither `--snapshot` nor `--verdict`,
+and unless `--no-events` or `MONITOR_POLL_EVENTS=0` is set), the script attaches one background
+`gh event listen` stream before the initial poll, wakes immediately on PR events (coalescing bursts
+into one conditional poll pass and running the review-thread read immediately on a submitted review),
+and runs a safety poll every `--safety-interval` seconds (default 600, clamped up to `--interval`
+when larger) for conversation-tab comments and commit statuses. The stream passes the event types
+`GH_PR_EVENT_TYPES` in [`lib/gh.sh`](../../../../lib/gh.sh) defines, the one set for every
+`gh event listen` on a pull request: `gh` reuses a subscription only for the same resource and
+event types (`gh event listen --help`), so a second set opens a second subscription on the PR and
+counts against the account's subscription limit. `SOURCE_CONTROL_PR_EVENT_TYPES` replaces the set. When `gh event` is absent, returns
+an error, fails to attach, or exits mid-watch, the script falls back silently to `--interval`
+(default 90) polling; raise `--interval <seconds>` only when the
+[API budget](../README.md#api-budget) arithmetic says so. `--once` exits 0 after the first poll that emits
+a line, for a background Bash run where the Monitor tool is unavailable. The first arming passes no `--baseline`; a re-arm
+passes `--baseline <file>`, the file this same script wrote in a snapshot run (`--snapshot <file>`:
+one state check and checks read, the `cur_checks` lines and any `PR-VERIFY <verdict> <head-sha>`
+lines written under a marker line, then exit 0, or exit 1 with nothing written when the checks read
+failed). The pr-verify verdict reads use the artifacts endpoint's `name` filter, one exact name per
+call ([List artifacts for a repository](https://docs.github.com/en/rest/actions/artifacts#list-artifacts-for-a-repository)),
+because a paged listing can miss a verdict past its page size. A baseline file without that marker line is
+refused with `BASELINE-UNREADABLE`, so only this script's serializer produces a baseline. A usage
+error exits 3.
+
+To watch several PRs of one repository in one watch, repeat `--pr` or pass a comma-separated list
+(`--pr 12,15`). One loop reads every open PR once per poll at the one `--interval`; the ETag cache
+is keyed by URL, so each PR's reads stay conditional on their own last answer. Every line then
+opens with its PR number, as in `PR #12 b: pass`; a PR that merges or closes prints
+`PR #<n> <state> — watch complete` and drops out, and the script exits 0 once every PR has. With
+more than one PR it attaches no `gh event listen` stream, since an Event Streams subscription
+covers one pull request
+([Using GitHub Event Streams](https://docs.github.com/integrations/how-tos/using-github-event-streams)),
+and polls on `--interval`. `--snapshot <file>` and `--baseline <file>` then name one file per PR,
+`<file>.<n>`; the snapshot run writes each PR's file and exits 1 when any PR's checks read
+failed. `--verdict` prints each PR's verdict lines, and `--once` also ends on a PR's
+`watch complete` line. A single `--pr` prints no prefix,
+attaches the event stream, and uses the file names as given.
+
+Keep the script free of `rm`: an auto-mode session's safety check denied the inline `command`
+while it ran `rm` on a stderr temp file (issue #16201). The reads' stderr collects in `errs`. The
+same check later refused the inline script with no `rm` in it (issue #16353), so the watch runs it
+from the file. The REST read of a PR's checks lives in `lib/gh-reads-checks.sh`, which the
+script runs. For a one-off read, run the
+script once with `--snapshot <file>` and read the lines after the file's marker line: one
+`name: bucket` line per finished check, none for a pending one. The buckets and which result
+stands for each check come from the shared rule,
+[`lib/check-rollup.jq`](../../../../lib/check-rollup.jq): runs are keyed by name, workflow, event
+and app, and the last-created run (highest id) wins; for each status context the latest-created status wins.
 
 ## Why polling uses REST
 
@@ -196,14 +133,14 @@ note says `pr checks` or `pr view` moved off GraphQL or changes the `pr checks` 
 ## List other open PRs
 
 ```bash
-gh pr list --state open --json number,title,headRefName,statusCheckRollup \
+gh pr list -R <owner>/<repo> --state open --json number,title,headRefName,statusCheckRollup \
   --jq '.[] | "\(.number) \(.headRefName) \(.title)"'
 ```
 
 ## Read mergeability
 
 ```bash
-gh pr view <N> --json mergeable,mergeStateStatus
+gh pr view <N> -R <owner>/<repo> --json mergeable,mergeStateStatus
 ```
 
 ## Wait on a pending check
@@ -242,18 +179,22 @@ interval, or when either runners endpoint changes its permission requirement.
 
 ## Fetch failed logs
 
-`gh run view --log-failed` is the LAST resort: it truncates at the CLI display layer (~4MB cap,
-cli/cli #11059, #10551, #7771, #7642), while the bundled scripts' REST path returns complete logs.
+`gh run view --log-failed` is the last resort: it truncates at the CLI display layer
+(cli/cli #11059, #10551, #7771, #7642), while the bundled scripts' REST path returns complete logs.
+`fetch-annotations.sh` and `fetch-failed-logs.sh` take `--dir "<checkout>"` and resolve the
+repository with `target-repo.sh`, as [Resolve PR identity](#resolve-pr-identity) does. On a
+triangular flow, name the PR's base repository in `GH_REPO`, or in `FETCH_ANNOT_REPO` and
+`FETCH_LOGS_REPO`, which win over `--dir`, since the script resolves the checkout to the fork.
 The last-resort eyeball:
 
 ```bash
-gh run view <run-id> --log-failed 2>&1 | grep '##\[error\]'
+gh run view <run-id> -R <owner>/<repo> --log-failed 2>&1 | grep '##\[error\]'
 ```
 
 ## Reply on an inline thread
 
 ```bash
-gh api repos/{owner}/{repo}/pulls/<pr_number>/comments/{comment_id}/replies -f body='...'
+gh api repos/<owner>/<repo>/pulls/<pr_number>/comments/{comment_id}/replies -f body='...'
 ```
 
 Writing the body to a file first is safer; see the
@@ -267,5 +208,7 @@ gh api "repos/<owner>/<repo>/commits/<head-sha>/check-runs"
 
 ## Why the comment script
 
-`gh pr view --json comments,reviews` MISSES inline review comments, so the bundled
-`fetch-all-pr-comments.sh` reads all three surfaces instead.
+`gh pr view --json comments,reviews` misses inline review comments, so the bundled
+`fetch-all-pr-comments.sh` reads all three surfaces instead. Like the log scripts, it takes
+`--dir "<checkout>"`; on a triangular flow, name the PR's base repository in `GH_REPO`, or in
+`FETCH_COMMENTS_OWNER` and `FETCH_COMMENTS_REPO`, which win over `--dir`.

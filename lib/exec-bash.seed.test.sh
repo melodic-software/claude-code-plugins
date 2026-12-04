@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Owns lib/exec-bash.seed.test.mjs for the plugin test lane.
-# scripts/run-outside-node-suites.sh treats a sibling .test.sh as the runner.
+# test-scope: lib/hook-bash-parse.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 exec node exec-bash.seed.test.mjs

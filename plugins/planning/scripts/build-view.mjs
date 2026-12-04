@@ -1,34 +1,77 @@
 #!/usr/bin/env node
-// Build a planning view (a kind the planning lane registers in lib/view-registry.mjs) from its
-// record through render(laneId, kind, record) in the shared view builder. The record is a file
-// (--record) or stdin: a PLAN.md for plan and design (design reads its `## Design` section), JSON
-// for brainstorm.
-// A page goes to one deterministic path under the OS temp directory, never beside the record.
-//
-//   node build-view.mjs <kind> [--record <file>]
-//     builds the page and prints its path
-//   node build-view.mjs <kind> --option <medium option> [--argument <medium>] [--visibility <V>] [--record <file>]
-//     resolves the medium (lib/view-settings.mjs), runs the publish gate (lib/publish-gate.mjs) over a
-//     publishing medium, builds the page unless the medium builds none, and hands it to the medium's
-//     registry entry. Prints one JSON line, the delivery plus `page` when a page was built, then the
-//     report line and one line per notice. <V> is the repository's visibility
-//     (PUBLIC|PRIVATE|INTERNAL|UNKNOWN|NONE); left out, the shipped default never publishes.
-//   node build-view.mjs <kind> --connect http://127.0.0.1:<port> --out <data_dir>/page.html [--record <file>]
-//     the Claude-interactive page that view-bridge (../view-bridge/) serves; <data_dir> must be
-//     a private view-bridge data dir outside any working tree, or the build is refused (exit 2)
-//
-// Exit 0 built or delivered, 1 the record or the page fails its checks, 2 usage or environment.
-
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyBranding } from "../lib/html-branding.mjs";
+import { escapeHtml } from "../lib/html-escape.mjs";
+import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
 import { publishGate } from "../lib/publish-gate.mjs";
-import { render, ViewBuildError } from "../lib/view-builder.mjs";
-import { laneOf, MEDIUMS, mediumOf, NO_PAGE, NO_PREFERENCE, reportLines } from "../lib/view-registry.mjs";
-import { findRoot, gateExplicit, resolveMedium } from "../lib/view-settings.mjs";
+import { buildView, VIEW_KINDS, ViewBuildError } from "../lib/view-builder.mjs";
+import { producerOf, MEDIUMS, mediumOf, NO_PAGE, NO_PREFERENCE, reportLines } from "../lib/view-registry.mjs";
+import { brandingReportLines, findRoot, gateExplicit, resolveBranding, resolveMedium } from "../lib/view-settings.mjs";
 
-export const LANE = "planning";
+export const PRODUCER = "planning";
+const PLUGIN_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
+const TOKENS_PATH = fileURLToPath(new URL("../reference/html-tokens.css", import.meta.url));
+
+const readBrandingOption = (flagValue, env = process.env) => {
+  if (typeof flagValue === "string" && flagValue !== "" && !/^\$\{user_config\./.test(flagValue)) {
+    return flagValue;
+  }
+  if (env.CLAUDE_PLUGIN_OPTION_BRANDING) {
+    return env.CLAUDE_PLUGIN_OPTION_BRANDING;
+  }
+  try {
+    const install = resolveInstall(PLUGIN_ROOT);
+    const userSettings = install.userSettings ?? (env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, "settings.json") : null);
+    return readOperatorOptions({ ...install, userSettings }, managedSettingsFiles(), ["branding"]).branding?.value ?? null;
+  } catch (err) {
+    if (err instanceof OptionsError) {
+      console.error(`notice: branding userConfig: ${err.message}`);
+      return null;
+    }
+    throw err;
+  }
+};
+
+const breakSlots = (text, sep) => {
+  let out = text;
+  while (out.includes("{{")) out = out.replaceAll("{{", `{${sep}{`);
+  return out;
+};
+
+function applyTemplateBranding(template, { tokensCss, branding }) {
+  const logo = branding?.logo;
+  if (!logo || (!logo.label?.includes("{{") && !logo.svg?.includes("{{"))) {
+    return applyBranding(template, { tokensCss, branding });
+  }
+  const safeLabel = logo.label ? breakSlots(logo.label, " ") : logo.label;
+  const safeSvg = logo.svg ? breakSlots(logo.svg, " ") : logo.svg;
+  let branded = applyBranding(template, {
+    tokensCss,
+    branding: { ...branding, logo: { ...logo, label: safeLabel, svg: safeSvg } },
+  });
+  if (logo.label?.includes("{{")) {
+    const from = `<span class="rv-brand-label">${escapeHtml(safeLabel)}</span>`;
+    const to = `<span class="rv-brand-label">${breakSlots(escapeHtml(logo.label), "<span></span>")}</span>`;
+    branded = branded.replace(from, () => to);
+  }
+  return branded;
+}
+
+function renderBranded(kind, record, { connect = null, branding = null } = {}) {
+  const entry = Object.hasOwn(VIEW_KINDS, kind) ? VIEW_KINDS[kind] : undefined;
+  if (!entry) throw new Error(`view-builder: no view kind ${JSON.stringify(kind)}`);
+  const template = readFileSync(join(PLUGIN_ROOT, entry.template), "utf8");
+  const tokensCss = readFileSync(TOKENS_PATH, "utf8");
+  return buildView({
+    profile: entry.tier === "static" ? "report" : "interactive",
+    template: applyTemplateBranding(template, { tokensCss, branding }),
+    data: entry.parse(record),
+    connect,
+  });
+}
 
 const insideWorkingTree = (dir) => {
   for (let at = dir; ; at = dirname(at)) {
@@ -37,7 +80,6 @@ const insideWorkingTree = (dir) => {
   }
 };
 
-/** Why out cannot take a connected page for origin, or null: it must be page.html in a private view-bridge data dir. */
 const bridgeOutProblem = (out, origin) => {
   const dir = dirname(resolve(out));
   if (basename(out) !== "page.html") return `${out} must be named page.html`;
@@ -85,7 +127,7 @@ export function writePrivate(page, kind) {
  *   mediums replaces the medium registry; write stores the page and returns its path
  * @returns {{delivery: object, report: string[]}} delivery: the medium entry's deliver result, plus `page` when a page was built
  */
-export function deliverView({ kind, record, resolution, visibility = "UNKNOWN", mediums = MEDIUMS, write = writePrivate, context = {} }) {
+export function deliverView({ kind, record, resolution, branding = null, visibility = "UNKNOWN", mediums = MEDIUMS, write = writePrivate, context = {} }) {
   const entryOf = (id) => (Object.hasOwn(mediums, id) ? mediums[id] : undefined);
   let entry = entryOf(resolution.medium);
   if (!entry) throw new Error(`build-view: no medium entry for ${JSON.stringify(resolution.medium)}`);
@@ -99,16 +141,19 @@ export function deliverView({ kind, record, resolution, visibility = "UNKNOWN", 
       shown = { ...resolution, medium: gate.medium, decidedBy: `publish gate: ${gate.reason}`, notices };
     }
   }
-  const path = entry.id === NO_PAGE ? null : write(render(LANE, kind, record), kind);
+  const path = entry.id === NO_PAGE ? null : write(renderBranded(kind, record, { branding }), kind);
   const delivery = entry.deliver({ kind, path }, context);
-  return { delivery: path ? { ...delivery, page: path } : delivery, report: reportLines(shown) };
+  const brandingNotices = branding?.notices?.length
+    ? brandingReportLines(branding).filter((line) => line.startsWith("notice:"))
+    : [];
+  return { delivery: path ? { ...delivery, page: path } : delivery, report: [...reportLines(shown), ...brandingNotices] };
 }
 
 const USAGE =
-  "usage: build-view.mjs <kind> [--record <file>]\n" +
-  "       build-view.mjs <kind> --option <medium option> [--argument <medium>] [--visibility <V>] [--record <file>]\n" +
-  "       build-view.mjs <kind> --connect <session-bridge origin> --out <data_dir>/page.html [--record <file>]\n";
-const FLAGS = ["--record", "--option", "--argument", "--visibility", "--connect", "--out"];
+  "usage: build-view.mjs <kind> [--record <file>] [--branding-option <json>] [--team-ref <ref>]\n" +
+  "       build-view.mjs <kind> --option <medium option> [--argument <medium>] [--visibility <V>] [--record <file>] [--branding-option <json>] [--team-ref <ref>]\n" +
+  "       build-view.mjs <kind> --connect <session-bridge origin> --out <data_dir>/page.html [--record <file>] [--branding-option <json>] [--team-ref <ref>]\n";
+const FLAGS = ["--record", "--option", "--argument", "--visibility", "--connect", "--out", "--branding-option", "--team-ref"];
 
 function main(argv, env = process.env) {
   const [kind, ...rest] = argv;
@@ -117,12 +162,12 @@ function main(argv, env = process.env) {
   const has = (key) => key in flags;
   const flagsOk =
     Object.keys(flags).every((key) => FLAGS.includes(key)) &&
-    Object.entries(flags).every(([key, value]) => typeof value === "string" && (value !== "" || key === "--option")) &&
+    Object.entries(flags).every(([key, value]) => typeof value === "string" && (value !== "" || key === "--option" || key === "--branding-option")) &&
     has("--connect") === has("--out") &&
     !(has("--option") && has("--connect")) &&
     (has("--option") || !(has("--argument") || has("--visibility"))) &&
     (!has("--argument") || flags["--argument"] === NO_PREFERENCE || Boolean(mediumOf(flags["--argument"])));
-  if (!laneOf(LANE).kinds.includes(kind) || !flagsOk) {
+  if (!producerOf(PRODUCER).kinds.includes(kind) || !flagsOk) {
     process.stderr.write(USAGE);
     return 2;
   }
@@ -135,30 +180,39 @@ function main(argv, env = process.env) {
   }
   try {
     const record = readFileSync(flags["--record"] ?? 0, "utf8");
+    const root = findRoot();
+    const branding = resolveBranding({
+      userConfig: readBrandingOption(flags["--branding-option"], env),
+      projectRoot: root,
+      teamRef: flags["--team-ref"] ?? null,
+    });
     if (has("--option")) {
       const argument = flags["--argument"] === NO_PREFERENCE ? null : (flags["--argument"] ?? null);
-      const interactive = !(Boolean(env.CI) && env.CI !== "false");
+      const interactive = !env.CI || env.CI === "false";
       const resolution = resolveMedium(
-        { lane: LANE, argument, userConfig: flags["--option"], projectRoot: findRoot() },
+        { producer: PRODUCER, argument, userConfig: flags["--option"], projectRoot: root },
         { dataDir: env.CLAUDE_PLUGIN_DATA || null, interactive },
       );
       const visibility = (flags["--visibility"] ?? "UNKNOWN").toUpperCase();
-      const { delivery, report } = deliverView({ kind, record, resolution, visibility, context: { interactive } });
+      const { delivery, report } = deliverView({ kind, record, resolution, branding, visibility, context: { interactive } });
       process.stdout.write(`${JSON.stringify(delivery)}\n${report.join("\n")}\n`);
       return 0;
     }
-    const page = render(LANE, kind, record, { connect: flags["--connect"] ?? null });
-    if (!has("--out")) {
+    const page = renderBranded(kind, record, { connect: flags["--connect"] ?? null, branding });
+    if (branding.notices.length) {
+      for (const line of brandingReportLines(branding)) {
+        if (line.startsWith("notice:")) console.error(line);
+      }
+    }
+    const out = flags["--out"];
+    if (!out) {
       console.log(writePrivate(page, kind));
       return 0;
     }
-    // Replace a planted link or file rather than write through it.
-    if (existsSync(flags["--out"]) && lstatSync(flags["--out"]).isDirectory()) {
-      throw new Error(`build-view: refused: ${flags["--out"]} is a directory`);
-    }
-    rmSync(flags["--out"], { force: true });
-    writeFileSync(flags["--out"], page, { flag: "wx", mode: 0o600 });
-    console.log(flags["--out"]);
+    if (existsSync(out) && lstatSync(out).isDirectory()) throw new Error(`build-view: refused: ${out} is a directory`);
+    rmSync(out, { force: true });
+    writeFileSync(out, page, { flag: "wx", mode: 0o600 });
+    console.log(out);
     return 0;
   } catch (err) {
     console.error(err instanceof SyntaxError ? `build-view: the ${kind} record is not JSON` : err.message);

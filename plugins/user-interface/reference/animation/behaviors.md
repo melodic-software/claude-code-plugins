@@ -9,48 +9,59 @@ library first (`../component-libraries.md`).
 
 All values assume the defaults from `catalog.md`: `ease-out` to enter or leave and `in` for a
 permanent exit (`catalog.md`, "Easing"), exits within `exit_factor` of their entrance,
-transform/opacity only, and a `prefers-reduced-motion` path for everything. Adapt the syntax
-to the project's stack (CSS, Tailwind, Motion): keep the values. A block labeled with a stack (Motion
-for React, Tailwind) applies only when the project's files show that stack; otherwise keep the
-behavior and look up the stack's own form. A rule that ends in **Audit:** gives the severity
-`/user-interface:audit` uses for a finding against it.
+transform/opacity only, and a `prefers-reduced-motion` path for everything. Write each spec in the
+project's own stack, filling each `{{key}}` placeholder as [`../values.md`](../values.md) says. The
+CSS illustrations show the behavior; in another stack keep the behavior and look up the stack's own
+form. A rule that ends in **Audit:** gives the severity `/user-interface:audit` uses for a finding
+against it.
 
-Contents: `press`, `popover`, `tooltip`, `modal`, `drawer`, `toast`, `accordion`, `group-entrance`,
-`section-entrance`, `exit`, `icon-swap`, `first-paint`, `group-exit`, `view-swap`, `looping`,
-`hold-to-confirm`, `tab-indicator`, `scroll-reveal`, `drag-to-dismiss`, `crossfade-mask`.
+## Contents
+
+- [Button press: `press`](#button-press-press)
+- [Dropdown, popover, menu, select: `popover`](#dropdown-popover-menu-select-popover)
+- [Tooltip: `tooltip`](#tooltip-tooltip)
+- [Modal and dialog: `modal`](#modal-and-dialog-modal)
+- [Drawer and sheet: `drawer`](#drawer-and-sheet-drawer)
+- [Toast: `toast`](#toast-toast)
+- [Accordion and collapse: `accordion`](#accordion-and-collapse-accordion)
+- [Group entrance: `group-entrance`](#group-entrance-group-entrance)
+- [Section entrance, split then stagger: `section-entrance`](#section-entrance-split-then-stagger-section-entrance)
+- [Exit: `exit`](#exit-exit)
+- [Contextual icon swap: `icon-swap`](#contextual-icon-swap-icon-swap)
+- [First paint: `first-paint`](#first-paint-first-paint)
+- [Group exit: `group-exit`](#group-exit-group-exit)
+- [View swap in one container: `view-swap`](#view-swap-in-one-container-view-swap)
+- [Looping animation: `looping`](#looping-animation-looping)
+- [Hold to confirm: `hold-to-confirm`](#hold-to-confirm-hold-to-confirm)
+- [Tab indicator: `tab-indicator`](#tab-indicator-tab-indicator)
+- [Scroll reveal: `scroll-reveal`](#scroll-reveal-scroll-reveal)
+- [Drag to dismiss: `drag-to-dismiss`](#drag-to-dismiss-drag-to-dismiss)
+- [Crossfade mask: `crossfade-mask`](#crossfade-mask-crossfade-mask)
 
 ## Button press: `press`
 
-- Any pressable element scales down slightly on press (0.95 to 0.98) and back on release.
+- Any pressable element scales down slightly on press (`animation.scale.press`) and back on release.
 - Role `press`, curve `out`. Feedback starts on press-down, never on release.
 - Children scale with it, which is what reads as physical.
 - No hover gate: a press is real on touch.
-- `scale(0.96)` on `:active`, animated with a ~150ms ease-out CSS transition so a release mid-press
-  glides back instead of snapping. Going under `0.95` starts to look cartoonish. The CSS is the
-  press recipe in `/user-interface:write-css`.
+- `animation.scale.press` on `:active`, animated over `animation.duration_ms.press` with an ease-out
+  CSS transition so a release mid-press glides back instead of snapping. Below
+  `animation.scale.press_min` it starts to look cartoonish. The CSS is the press recipe in
+  `/user-interface:write-css`; values are written as [`../values.md`](../values.md) says.
 - Not every button needs it: dense or high-frequency UI can skip it. Bake an opt-out into your
   Button component, e.g. a `still` prop.
 - What may be skipped is the scale, not the pressed state: a button that skips it still shows
   `:active` some other way, such as a color shift, and a button with no `:active` state at all is
   the `forms` concern's finding.
 
-Illustration (React with Tailwind):
-
-```tsx
-function Button({ still = false, className, ...rest }) {
-  const classes = cn(
-    "transition-[scale] duration-150 ease-out",
-    !still && "active:not-disabled:scale-[0.96]",
-    className,
-  );
-  return <button className={classes} {...rest} />;
-}
-```
+**Audit: Suggestion.** A press scale below `animation.scale.press_min`. The project's value stands;
+the finding names the key and its resolved value.
 
 ## Dropdown, popover, menu, select: `popover`
 
-- Opens from opacity zero and a scale near 0.95 to full; closes the reverse way.
-- Fade + scale from `0.95`, 150-200ms ease-out, **origin-aware**: scale from the trigger, not the
+- Opens from opacity zero and a scale near `animation.scale.enter` to full; closes the reverse way.
+- Fade + scale from `animation.scale.enter` over `animation.duration_ms.medium`, ease-out,
+  **origin-aware**: scale from the trigger, not the
   center.
 - Origin at the trigger, so the panel looks like it came out of what was clicked. A dropdown that
   grows from its own center looks detached from the button that opened it. Anchored surfaces scale
@@ -59,7 +70,8 @@ function Button({ still = false, className, ...rest }) {
 - Many headless component libraries expose the trigger position as a CSS variable for this; look
   it up for the project's library. The CSS is the popover recipe in `/user-interface:write-css`.
 - Role `medium` (`small` for a small popover), curve `out`.
-- A small directional nudge (`translateY(-4px)` → `0` when opening downward) adds polish.
+- A small directional nudge (in from `animation.travel_px.small` above when opening downward) adds
+  polish.
   Keyboard navigation *inside* the menu gets no animation: highlight moves instantly.
 
 Worked example, one share menu and two prompts. "the share menu feels janky, make it smoother"
@@ -76,12 +88,13 @@ component library exposes the trigger side; mirror it for right-to-left.
 
 ## Tooltip: `tooltip`
 
-- The popover behavior, faster: role `small`, a scale closer to 1 (about 0.97). Fast and subtle:
-  fade + `scale(0.97)`, ~125ms ease-out, origin-aware.
+- The popover behavior, faster: role `small`, a scale closer to full (`animation.scale.enter_small`).
+  Fast and subtle: fade + scale from `animation.scale.enter_small` over `animation.duration_ms.small`,
+  ease-out, origin-aware.
 - The critical detail is the **instant-group behavior**: the first tooltip gets a hover delay and
   animation; while one is open, sibling tooltips appear instantly with no delay and no animation.
-- A tooltip delay (~200ms) stops tooltips firing on incidental mouse travel. Track a shared "warm"
-  flag; clear it ~300ms after the last tooltip closes.
+- A tooltip delay (`animation.delay_ms.tooltip`) stops tooltips firing on incidental mouse travel.
+  Track a shared "warm" flag; clear it `animation.delay_ms.group_warm` after the last tooltip closes.
 - Most primitives have this built in, through a provider mounted once around the tooltips; the
   finding is a provider that's missing or mounted per tooltip instead of once. How the project's
   library names it (a skip-delay setting, an instant state or attribute) is a lookup.
@@ -98,32 +111,33 @@ missing or mounted per tooltip instead of once.
 
 ## Modal and dialog: `modal`
 
-- Opens from opacity zero and a scale near 0.96; stays centered (no trigger origin).
-- Enter: fade + slight scale-up from `0.95`-`0.97`, 200-250ms ease-out. Exit: the same fade and scale,
+- Opens from opacity zero and a scale near `animation.scale.enter`; stays centered (no trigger origin).
+- Enter: fade + slight scale-up from `animation.scale.enter`, within `animation.duration_ms.large`,
+  ease-out. Exit: the same fade and scale,
   faster (at most `exit_factor` of the entrance), on `in` as a permanent exit. Overlay fades with **identical duration and easing**:
   they move as one unit.
 - Role `large` at most, curve `out`, though most modals feel right well short of the limit.
   Closing a modal is a permanent exit, so it accelerates away on `in` (`catalog.md`, "Easing").
 - The backdrop fades on the same timing, so both read as one surface. The CSS is the dialog recipe
   in `/user-interface:write-css`.
-- Avoid: sliding modals in from off-screen, scaling from 0, bounce on a dialog (it's an
-  interruption, not a toy).
+- Avoid: sliding modals in from off-screen, scaling from 0, bounce on a dialog (a dialog is
+  already an interruption, and bounce makes it more intrusive).
 
 ## Drawer and sheet: `drawer`
 
-- Slides in from its edge by its own full size (a percent translate), and leaves through the same
-  edge. Slides from its edge with a translate transition (interruptible: users close drawers
-  mid-open). 250-300ms ease-out enter, faster exit. Backdrop fades with the same timing.
+- Slides in from its edge by its own full size (a percent translate) with a translate transition,
+  which stays interruptible because users close drawers mid-open, and leaves through the same
+  edge, faster. The backdrop fades with the same timing.
 - Role `large`, curve `drawer`, on the way in and on the way out: a drawer leaves but stays nearby.
 - Dragging it turns it into a gesture: `drag-to-dismiss` and `gestures.md`. If the drawer is
   draggable (mobile sheet), use a spring so release velocity carries into the animation.
 
-Illustration (CSS; the curve is the `drawer` default):
+Illustration (CSS):
 
 ```css
 .drawer {
   transform: translateX(100%);
-  transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform {{animation.duration_ms.large}}ms cubic-bezier({{animation.easing.drawer}});
 }
 .drawer[data-open] { transform: translateX(0); }
 ```
@@ -131,8 +145,9 @@ Illustration (CSS; the curve is the `drawer` default):
 ## Toast: `toast`
 
 - Enters from its edge by its own size with a fade, and leaves the way it came. Enters with
-  translate + fade from its screen edge (bottom edge → `translateY(16px)` → `0`), 200-250ms
-  ease-out. Exit: fade + small translate toward the edge, faster. A dismissed toast is a permanent
+  translate + fade from its screen edge (at the bottom edge, up from `animation.travel_px.large`
+  below), within `animation.duration_ms.large`, ease-out. Exit: fade + small translate toward the
+  edge, faster. A dismissed toast is a permanent
   exit, so it leaves on `in`.
 - Motion that retargets from the current value, never a restarting keyframe, because toasts arrive
   in bursts.
@@ -160,29 +175,14 @@ Illustration (CSS; the curve is the `drawer` default):
 ## Section entrance, split then stagger: `section-entrance`
 
 For page/section entrances, never move one monolithic wrapper. Carve the content into meaningful
-pieces (heading, supporting copy, call to action) and offset each by roughly 100ms. The softest
-layered enter pairs a fade with a short upward travel (`translateY(8px)` → 0) while a light
-`blur(2px)` melts away. Hero headlines can go finer-grained: per-word offsets of ~80ms.
+pieces (heading, supporting copy, call to action) and offset each by `animation.stagger_ms.section`.
+The softest layered enter pairs a fade with a short upward travel (`animation.travel_px.medium`)
+while a light blur of `animation.blur_px.soften` melts away. Hero headlines can go finer-grained:
+per-word offsets of `animation.stagger_ms.word`.
 
 This offset is for a few large pieces of one section; a list's items take the shorter stagger
 interval in `catalog.md`. On a marketing page, an entrance that replays on every visit is the
 `marketing-pages` concern.
-
-Illustration (Motion for React):
-
-```tsx
-const list = { show: { transition: { staggerChildren: 0.09 } } };
-const piece = {
-  hide: { opacity: 0, filter: "blur(2px)", y: 8 },
-  show: { opacity: 1, filter: "blur(0px)", y: 0 },
-};
-
-<motion.section variants={list} initial="hide" animate="show">
-  {sections.map((s) => (
-    <motion.div key={s.id} variants={piece}>{s.content}</motion.div>
-  ))}
-</motion.section>
-```
 
 Illustration (CSS; set `--n` per child, 0, 1, 2 and so on, in the markup):
 
@@ -192,7 +192,7 @@ Illustration (CSS; set `--n` per child, 0, 1, 2 and so on, in the markup):
   translate: 0 8px;
   filter: blur(2px);
   animation: rise-in 350ms ease-out forwards;
-  animation-delay: calc(var(--n, 0) * 90ms);
+  animation-delay: calc(var(--n, 0) * {{animation.stagger_ms.section}}ms);
 }
 @keyframes rise-in {
   to { opacity: 1; translate: 0 0; filter: none; }
@@ -201,57 +201,41 @@ Illustration (CSS; set `--n` per child, 0, 1, 2 and so on, in the markup):
 
 ## Exit: `exit`
 
-An exit deserves less emphasis than an enter: by the time something leaves, attention has already
-moved elsewhere.
+An exit deserves less emphasis than an enter, because by the time something leaves, attention has
+already moved elsewhere.
 
-- Nudge a fixed few pixels (`translateY(-8px)` or so), never the element's own height. The
+- Nudge a fixed few pixels (`animation.travel_px.medium` or so), never the element's own height. The
   direction follows the path it entered by, so the sign depends on the edge (`catalog.md`,
   "Physicality").
 - A hint of direction tells the eye where the thing went; a pure fade loses that.
-- Run it shorter: ~150ms out against ~250-300ms in, at most `exit_factor` of the entrance.
+- Run it shorter: at most `animation.duration_ms.exit_factor` of its own entrance, whose role is at
+  most `animation.duration_ms.large`.
 - A permanent exit accelerates away on `in`; a toggled one leaves on the curve it entered with
   (`catalog.md`, "Easing").
 - Don't cut straight to `display: none`: instant disappearance severs spatial context.
 
-Reserve a full off-screen slide (`x: "-100%"`) for moments where the destination itself is the
+Reserve a full off-screen slide (`translateX(-100%)`) for moments where the destination itself is the
 information: a swiped-away list card, a closing drawer.
-
-Illustration (Motion for React; a permanent exit, the curve is the `in` default):
-
-```tsx
-<motion.div exit={{ opacity: 0, y: -8, filter: "blur(2px)",
-  transition: { duration: 0.14, ease: [0.3, 0, 1, 1] } }} />
-```
 
 ## Contextual icon swap: `icon-swap`
 
 Icons that change with state (play → pause, like → liked, copy → check) deserve a real cross-fade,
-not a visibility toggle. The recipe: shrink deep, fade, add a whisper of blur, and drive it with a
+not a visibility toggle. The recipe is a deep scale-down, a fade, a slight blur, and a
 bounce-free spring.
 
-- `scale`: `0.3` → `1`: a deep scale-down reads as a swap; a timid one (0.8, 0.9) reads as a glitch
+- `scale`: from `animation.scale.swap_start` to full size: a deep scale-down reads as a swap; a
+  timid one (0.8, 0.9) reads as a glitch
 - `opacity`: fades `0` → `1` alongside the scale
-- `filter`: `blur(3px)` sharpening to `blur(0px)`
-- spring: `{ type: "spring", duration: 0.35, bounce: 0 }`: keep bounce at zero, icons aren't toys
+- `filter`: a blur of `animation.blur_px.soften` sharpening to none
+- spring: duration `animation.spring.duration_s.small`, bounce `animation.spring.bounce.default`:
+  icons aren't toys
 
-Illustration (Motion for React):
-
-```tsx
-<AnimatePresence mode="popLayout" initial={false}>
-  <motion.span key={copied ? "check" : "copy"}
-    initial={{ scale: 0.3, opacity: 0, filter: "blur(3px)" }}
-    animate={{ scale: 1, opacity: 1, filter: "blur(0px)" }}
-    exit={{ scale: 0.3, opacity: 0, filter: "blur(3px)" }}
-    transition={{ type: "spring", duration: 0.35, bounce: 0 }}>
-    {copied ? <CheckIcon /> : <CopyIcon />}
-  </motion.span>
-</AnimatePresence>
-```
-
-Without Motion: render **both icons at once**, layering one absolutely over the other, and swap
-classes to cross-fade: nothing ever unmounts, so the reverse direction animates just as well. A firm
-ease-out such as `cubic-bezier(0.25, 0.1, 0, 1)` over ~300ms stands in for the spring. The icon left
-in normal flow determines the component's size.
+With an animation library that unmounts the leaving icon, its presence mechanism plays the exit;
+look up how the project's library does it. Without one: render **both icons at once**, layering one
+absolutely over the other, and swap classes to cross-fade: nothing ever unmounts, so the reverse
+direction animates just as well. A firm ease-out such as `animation.easing.spring_stand_in` over
+`animation.spring.duration_s.small` stands in for the spring. The icon left in normal flow
+determines the component's size.
 
 Good candidates: actions revealed on hover, state toggles, icons inside contextual toolbars, loading
 → success indicators. Poor candidates: permanent navigation icons, purely decorative marks, anything
@@ -261,26 +245,21 @@ always on screen, text labels.
 
 If a component is showing its resting state when the page first paints, it must not play an
 entrance: reserve enter animations for state changes the user causes afterward (`catalog.md`, "Page
-load"). In Motion, `initial={false}` on `AnimatePresence` handles this for icon swaps, toggles,
-tabs, and segmented controls.
+load"). An animation library usually has a setting that skips the entrance on first render; look it
+up for the project's library, and use it for icon swaps, toggles, tabs, and segmented controls.
 
-Exception: components whose whole point is a first-run entrance (staggered hero, loading state) rely
-on their `initial` prop: there, `initial={false}` would wipe out the whole entrance. After applying
-it, hard-refresh the page and confirm nothing that should animate went static.
+Exception: components whose whole point is a first-run entrance (staggered hero, loading state)
+keep it, because skipping it removes the point of the component. After applying the setting,
+hard-refresh the page and confirm nothing that should animate went static.
 
 ## Group exit: `group-exit`
 
 When an exiting element sits in a group (list items, toasts, tags), let siblings slide into place
-while the exit plays, instead of waiting for it. In Motion for React that is `mode="popLayout"` on
-`AnimatePresence`. Without a library, pin the leaving element at its current offset with absolute
-positioning inside a positioned parent before its exit starts, so it no longer holds its slot; the
-siblings then reflow or animate into the gap (`catalog.md`, "Choreography").
-
-- **Pointer**: Motion, "AnimatePresence", props `initial` and `mode` (`popLayout`),
-  <https://motion.dev/docs/react-animate-presence#initial>,
-  <https://motion.dev/docs/react-animate-presence#poplayout>.
-- **As of**: 2026-10-29.
-- **Recheck trigger**: Motion renames `initial={false}` or `popLayout`, or changes what either does.
+while the exit plays, instead of waiting for it. An animation library may do this through a mode of
+its presence mechanism; look it up for the project's library. Without one, pin the leaving element
+at its current offset with absolute positioning inside a positioned parent before its exit starts,
+so it no longer holds its slot; the siblings then reflow or animate into the gap (`catalog.md`,
+"Choreography").
 
 ## View swap in one container: `view-swap`
 
@@ -295,7 +274,7 @@ same container (`catalog.md`, "Choreography").
   resize with a full-length fade reads as a flicker.
 - Direction follows the step: forward and back slide opposite ways. A leaving view reads its
   direction when its exit starts, so the newest direction has to reach it; how a stack passes it is
-  a run-time lookup (in Motion for React, the `custom` prop).
+  a run-time lookup.
 - Small containers or near-identical views take a crossfade with a few pixels of shift instead of a
   full slide.
 - Two dense views in a container resizing on both axes sequence instead: the old view
@@ -303,13 +282,6 @@ same container (`catalog.md`, "Choreography").
   fade out on its own path.
 - Each view carries a stable, unique key, which is how the stack detects a departure; when an
   exit never plays, check the key before anything else.
-
-- **Pointer**: Motion, "AnimatePresence", props `mode` and `custom`,
-  <https://motion.dev/docs/react-animate-presence#mode>,
-  <https://motion.dev/docs/react-animate-presence#custom>.
-- **As of**: 2026-11-07.
-- **Recheck trigger**: Motion renames `mode` or `custom`, or changes how an exiting child reads
-  `custom`.
 
 ## Looping animation: `looping`
 
@@ -342,19 +314,19 @@ the `web-performance` concern.
 ## Drag to dismiss: `drag-to-dismiss`
 
 - The element follows the pointer 1:1 from where it was grabbed.
-- It dismisses when dragged past a distance threshold or released fast enough, so a flick is
-  enough: faster than `animation.gesture.velocity_threshold` (px/ms) for a small element such as a
+- It dismisses when dragged past `animation.gesture.distance_threshold` (a fraction of its travel,
+  0 to 1) or released fast enough, so a flick is enough: faster than `animation.gesture.velocity_threshold` (px/ms) for a small element such as a
   toast; a drawer or sheet needs a higher threshold (`gestures.md`, "Drag details"). For
-  drag-to-dismiss, trigger dismissal when velocity (`swipeAmount / timeTaken`) exceeds ~0.11, not
-  only on distance thresholds. The threshold to compare against is the resolved
-  `animation.gesture.velocity_threshold`, not the literal.
-- Otherwise it springs back with the release velocity.
+  drag-to-dismiss, compare velocity (`swipeAmount / timeTaken`) with
+  `animation.gesture.velocity_threshold`, not only distance.
+- Otherwise it springs back fast with the release velocity; a slow return feels out of sync
+  with the user's gesture.
 - Pointer capture, multi-touch protection, resistance past the edge: `gestures.md`.
 
 ## Crossfade mask: `crossfade-mask`
 
 - When two states visibly overlap during a crossfade and tuning easing and duration does not fix
   it, add a small blur and a slight opacity dip during the transition so the eye reads one change.
-  Add a subtle `blur(2px)` during the transition to bridge the states (keep well under 20px). The
-  limit to keep under is the resolved `animation.blur_max_px`, 20px by default.
+  Add a subtle blur of `animation.blur_px.soften` during the transition to bridge the states, kept
+  well under `animation.blur_max_px`.
 - Keep the blur small; its cost grows with radius and area (`performance.md`).

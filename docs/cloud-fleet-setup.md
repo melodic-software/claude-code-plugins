@@ -80,7 +80,7 @@ Pinned toolchains found:
 
 ## Bootstrap adoption (2026-08-16)
 
-Adoption is no longer a per-repo decision surface: as of 2026-08-16, every non-archived
+Adoption is no longer decided per repo: as of 2026-08-16, every non-archived
 melodic-software repository (`gh repo list melodic-software --no-archived --limit 100 --json name`;
 the `--limit` matters, since `gh repo list` returns only 30 by default) carried
 `.claude/cloud-bootstrap.sh`, registered it as a `startup|resume` SessionStart hook, and declared
@@ -100,15 +100,14 @@ and fans out as sync PRs) and which own their copy `locally-owned`; read the man
 than a copy of it. Repo-specific steps go in a never-synced `.claude/cloud-bootstrap.local.sh`,
 never in an edit to a materialized script.
 
-Out of scope: the three archived repos, and `kyle-sexton/prereq-cancelled-verify` +
-`kyle-sexton/autonomy-demo-scratch` (a session can attach repos from only one owner; audit those
-from a session started on a `kyle-sexton` repo if they ever matter).
+Out of scope: the three archived repos, and personal `kyle-sexton/*` repositories (a session can
+attach repos from only one owner; audit those from a session started on a `kyle-sexton` repo if
+they ever matter).
 
 ## Step 1: the shared environment (claude.ai UI, one time)
 
 > **Rollout:** the paste kit for this step lives in
-> [prompts/cloud-bootstrap-rollout.md](../prompts/cloud-bootstrap-rollout.md), and it supersedes
-> any older advice to stand up a separate named Melodic environment. One environment per
+> [prompts/cloud-bootstrap-rollout.md](../prompts/cloud-bootstrap-rollout.md). One environment per
 > account, the **Default** one, edited in place. The committed bootstrap has one name
 > (`.claude/cloud-bootstrap.sh`) and two callers: the environment's cache build pre-launch, and
 > the SessionStart hook per session. The standards `cloud-environment` component invokes only
@@ -123,9 +122,8 @@ so this step is manual. Edit **Default** in place. The paste-once rollout settle
 than a separate named environment (see
 [One environment per account?](../prompts/cloud-bootstrap-rollout.md#one-environment-per-account)):
 
-- **Network access**: **Full**, by operator decision 2026-08-22, superseding this doc's earlier
-  Custom allowlist (`dot.net`, `aka.ms`, `builds.dotnet.microsoft.com`,
-  `download.visualstudio.microsoft.com`). The access level is an exfiltration control, but the
+- **Network access**: **Full**, by operator decision 2026-08-22. The access level is an
+  exfiltration control, but the
   default allowlist already opens publish-capable package registries
   ([Default allowed domains](https://code.claude.com/docs/en/cloud-environments#default-allowed-domains)),
   several paths bypass the level at every setting
@@ -135,9 +133,10 @@ than a separate named environment (see
   an edit reaches running sessions). **Full** removes that failure class outright, the .NET case
   included: the 2026-08-14 verification run
   ([#2654](https://github.com/melodic-software/claude-code-plugins/issues/2654), Blocker 1)
-  reproduced the .NET installer's redirect chain being `403`-blocked under *Trusted*, and that
+  reproduced the .NET installer's redirect chain being `403`-blocked under *Trusted* even with
+  NuGet and dotnet.microsoft.com reachable, and that
   blocker is moot under Full: no host list to keep current, and no narrower level left to choose
-  between. The host list above is superseded history, not a recipe. The one exception that still
+  between. The one exception that still
   needs a recipe: an account handling sensitive material drops back to **Custom**, and only a
   complete Custom is safe. That means **Also include default list of common package managers**
   checked, plus `dot.net`, `aka.ms`, `builds.dotnet.microsoft.com`, and
@@ -197,8 +196,8 @@ as OAuth claude.ai connectors at [claude.ai/customize/connectors](https://claude
 host passes them into every cloud session on the account. Add one only on a vendor plan with a
 set cost and no automatic overage or automatic top-up, so more usage happens only when the
 account owner buys it by hand. Context7, Ref and Firecrawl are confirmed; Perplexity waits
-until the owner confirms its plan. The endpoints, the vendors' plan pages, and how Miro and
-Dometrain behave in cloud sessions are in
+until the owner confirms its plan. The endpoints, the vendors' plan pages, and how Miro
+behaves in cloud sessions are in
 [cloud-sessions.md](cloud-sessions.md#documentation-and-search-connectors). No repository
 adds an MCP route for them: no `.mcp.json`, no `claude mcp add` in the bootstrap.
 
@@ -268,6 +267,11 @@ and a `locally-owned` repo, this one included, owns its whole file instead, so i
 `cloud-bootstrap.local.sh` and needs none.
 
 ## Step 3: routines
+
+The owner keeps cloud sessions, routines included, off for work and state, because accounts
+rotate and a routine belongs to one claude.ai account
+([How this repository is set up](cloud-sessions.md#how-this-repository-is-set-up)). No lane runs
+the starters below; they stay here for when that decision changes.
 
 Prereqs and constraints, then starters. Routines run as autonomous cloud sessions that belong
 to the account; how they run, their usage and run limits, and which triggers each surface can
@@ -347,33 +351,18 @@ session on this repo in the new environment and ask Claude to verify:
 
 ## Findings
 
-- **Resolved: this repo's bootstrap was unwired; it is now registered.** The doc's original
-  finding (committed `settings.json` carried neither the SessionStart hook nor `enabledPlugins`)
-  was confirmed live by the 2026-08-14 verification run (#2654 check 2/4: empty
-  `node_modules/.bin`, zero plugins). #2631 enabled the catalog; #2655 registered the SessionStart hook
-  on a `startup|resume` matcher, and #2657 closed the last hook blocker (the
-  `--require-hashes` pin list lacked cp311 wheels for the cloud VM's Python 3.11, so the hook
-  failed deterministically; verified against PyPI's published digests, a coverage gap rather
-  than tampering). A 2026-08-15 session then confirmed the wiring end to end, with the hook
-  running at startup and installing all 65 plugins, and established the follow-on limit now recorded in
-  `docs/cloud-sessions.md` §"Plugins in sessions on this repo": hook-time installs land on disk
-  but are never loaded by the session that ran them (the registry is read before the hook), so
-  plugins go live at turn one only when the cache build runs the bootstrap pre-launch, which the
-  standards `cloud-environment` component does. Remaining #2654 actions are environment-side,
-  not repo-side: set the environment's network access to **Full**
-  ([Step 1](#step-1-the-shared-environment-claudeai-ui-one-time)), which moots Blocker 1 rather
-  than working around it, and rebuild the interrupted cache, then re-run the
-  [checklist](#verification-checklist).
+- **This repo's bootstrap is registered** as a `startup|resume` SessionStart hook. Hook-time
+  installs land on disk but are never loaded by the session that ran them (the registry is read
+  before the hook), so plugins go live at turn one only when the cache build runs the bootstrap
+  pre-launch, which the standards `cloud-environment` component does (`docs/cloud-sessions.md`
+  §"Plugins in sessions on this repo"). An environment still short of that needs its network
+  access set to **Full** ([Step 1](#step-1-the-shared-environment-claudeai-ui-one-time)) and an
+  interrupted cache rebuilt, then the [checklist](#verification-checklist) re-run.
 - **`dotfiles` cannot deliver user config to the cloud.** By platform design nothing from
   `~/.claude` reaches cloud sessions; the repo remains editable in the cloud, but any behavior it
   installs locally must be re-homed (repo `.claude/`, plugins, or the environment) to exist
   there.
 - **Windows-shaped work stays local.** `provisioning` runbooks and `dotfiles` Windows content
   can be authored and linted in cloud sessions (Ubuntu VMs) but never executed.
-- **Known residual: Claude Code cloud sessions can still ship Ubuntu-archive `gh` 2.45
-  (#3169).** Checklist step 1 already expects 2.98.0 or newer from the `standards`
-  pinned-tarball. This repository will not rebuild that image. Operator workaround:
-  current stamp first, then force-rebuild if stale; if the stamp is current and `gh`
-  is still 2.45, treat it as a `standards` install failure and keep the seam's
-  per-verb floor (lease verbs work; native-hierarchy verbs do not). Recorded in
+- **Ubuntu-archive `gh` 2.45 (#3169)** is closed not planned; its status and reopen condition are in
   [cloud-sessions.md](cloud-sessions.md#known-gap-ubuntu-archive-gh-245-vs-the-seams-294-floor-3169).

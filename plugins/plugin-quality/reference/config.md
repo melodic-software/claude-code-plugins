@@ -2,8 +2,8 @@
 
 The `audit` skill's team configuration surface: a natural-language **topic doc at the consumer's
 convention home**, bound by the pointer line the consuming marketplace's config-cascade expression
-doctrine defines. This plugin is that doctrine's pilot migration (ADR 0018 in the consuming
-marketplace). Zero config is a fully working state (conservative dispatch, inference-or-ask sink).
+doctrine (ADR 0018 in the consuming marketplace) defines. Zero config is a fully working state
+(conservative dispatch, inference-or-ask sink).
 
 ## Where the config lives
 
@@ -29,6 +29,8 @@ layer and **no personal override channel**; the old layers are retired, each wit
 | team (tracked) | `.claude/plugin-quality.md` | record `plugin-quality-r001` (migrate). While present it is read as **authority** and every migrated skill WARNs on every run (the sanctioned dual-read window); setup `apply` carries its values into the topic doc and cleans it, operator-gated. |
 | personal override | `.claude/plugin-quality.local.md` | record `plugin-quality-r002` (delete). Never read; setup `check` WARNs while it exists rather than silently ignoring it. |
 | user-global | `~/.claude/plugin-quality.md` | machine scope, outside the retirement manifest by contract. Never read; setup `check` WARNs in prose when it exists. |
+
+This plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](config-locations.md) says.
 
 ## Resolution order
 
@@ -61,8 +63,25 @@ repo_map:
 |---|---|---|
 | `sink` | `gh-issues` (default) \| `markdown-dir` \| `local-fallback` | Where step 6 emits the work item. |
 | `markdown_dir` | absolute path (may use `~`) | `markdown-dir` sink target directory. The emitted item uses the markdown-item schema below. |
-| `zone_behavior` | `default` \| `always-conservative` | `always-conservative` forces the unknown/dumb row regardless of a fresh smart snapshot (for operators who never want inline handling). It can only tighten, never loosen: zones and criteria route *dispatch*, and no value here can skip the fresh-subagent steps or the emit confirm gate. |
+| `zone_behavior` | `default` \| `always-conservative` | `always-conservative` forces the unknown/heavy row regardless of a fresh light snapshot (for operators who never want inline handling). It can only tighten, never loosen: zones and criteria route *dispatch*, and no value here can skip the fresh-subagent steps or the emit confirm gate. |
 | `repo_map` | mapping `plugin-name: owner/repo` | Overrides sink-ladder rung 2's registration inference for named plugins (e.g. a plugin whose marketplace registration points at a monorepo mirror). |
+
+## Keys in plugin-quality.yaml
+
+Two keys live outside the topic doc, in `<home>/plugin-quality.yaml`, checked against
+[`schemas/plugin-quality.schema.json`](../schemas/plugin-quality.schema.json).
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `standards_repo` | `owner/repo` | unset | The shared standards repository the auditor checks a component against, when a local checkout of it holds a relevant `components/*/policy.json` or convention doc. Unset, the Standards alignment section states that no standards repository resolved. |
+
+### Verification level
+
+`lib/read-verification.sh` reads it from the default branch only.
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/plugin-quality:audit` runs its adversarial re-examination step. `standard` keeps the `high`-effort gate; `strict` runs it at every effort; `light` and `off` skip it at every effort and label the findings `unverified`. A skill entry beats the plugin value ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). |
 
 ## Sink resolution ladder (step 6 of the audit)
 
@@ -77,12 +96,12 @@ First hit wins:
    the evidence packet and report its path.
 
 Every externally-visible emit, whatever rung resolved the target, passes the unconditional
-draft+confirm egress gate (full draft + destination + ACTING identity), owned by the audit
+draft+confirm egress gate (full draft + destination + acting identity), owned by the audit
 skill. This file documents the ladder; the gate lives in the skill.
 
-When the `work-items` plugin is installed, the audit offers its seam (`create-item` via the
-tracker CLI) as the emit vehicle for rungs 1–3, never by hand-writing files into another
-plugin's storage format (see reconciliation below). The seam emit sits behind the SAME confirm
+When the `work-items` plugin is enabled, the audit offers its tracker CLI (`create-item`) as
+the emit vehicle for rungs 1–3, never by hand-writing files into another
+plugin's storage format (see reconciliation below). An emit through that CLI sits behind the same confirm
 surface as `gh issue create`: the tracker performs provider writes, and invoking the audit is
 not itself authorization to create an external item.
 
@@ -117,16 +136,15 @@ count is emitted as **unverified**), **Suggested remediations** (cheapest first)
 protocol for consumers of such a directory: set `status: claimed` + `claimed_by` +
 `claimed_at`; a claim older than `lease_ttl_hours` may be reclaimed.
 
-### Compat reconciliation (recorded 2026-07-24)
+### Reconciliation with adjacent shapes
 
-Two adjacent shapes were diffed against this schema before it was fixed:
-
-- **Cross-terminal handoff inbox contract** (the schema above IS that contract, captured from a
-  live inbox README 2026-07-24): key set, state vocabulary, id grammar, and filename rule match
-  byte-for-byte, so an operator pointing `markdown_dir` at such an inbox emits compatible items.
-- **`work-items` local-markdown adapter storage**: DIVERGES by design and is NOT a write target.
-  It has a different id grammar (`local-markdown:<owner>/<repo>#<n>` vs timestamp-slug), a different state
-  key and vocabulary (`state: open` vs `status: unclaimed…`), JSON-valued frontmatter, and
-  adapter-owned numbering. The delta is irreconcilable in one file, so the rule is: emit INTO
-  `work-items` only through its own seam CLI (rung offer above), never by writing its files by
-  hand. The markdown-dir sink and the adapter never share a directory.
+- **Cross-terminal handoff inbox contract**: the schema above is that contract. Its key set, state
+  vocabulary, id grammar, and filename rule match the inbox's byte-for-byte, so an operator
+  pointing `markdown_dir` at such an inbox emits compatible items. As of 2026-07-24, from a live
+  inbox README; recheck when that README changes any of those four.
+- **`work-items` local-markdown adapter storage**: a different shape by design, and not a write
+  target. It has a different id grammar (`local-markdown:<owner>/<repo>#<n>` vs timestamp-slug), a
+  different state key and vocabulary (`state: open` vs `status: unclaimed…`), JSON-valued
+  frontmatter, and adapter-owned numbering, which one file cannot reconcile. Emit into
+  `work-items` only through its own CLI (rung offer above), never by writing its files by hand.
+  The markdown-dir sink and the adapter never share a directory.

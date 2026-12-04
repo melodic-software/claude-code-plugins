@@ -1,30 +1,12 @@
-/**
- * The path half of a video-digest slice re-layout: find the references in a
- * markdown file, rewrite them for the file's new location, and link-check a
- * staged layout. The copy plan, staging and CLI live in `relayout-slice.js`.
- *
- * Markdown is parsed with mdast-util-from-markdown; the links, images,
- * definitions and path-like code spans it finds are edited in place by source
- * offset, so nothing else in the file changes. A reference resolves first
- * against the naming file's own directory, then against the slice root
- * (`SLICE/<path>` names the root explicitly). One landing on a copied path is
- * rewritten relative to the file's new location; one landing on a slice file
- * or directory the layout does not keep becomes plain text naming it as not
- * retained; anything else (URLs, other repositories' paths) is left alone.
- */
-
 import fs from "node:fs";
 import path from "node:path";
 
 import { fromMarkdown } from "mdast-util-from-markdown";
 
 export const MARKDOWN_FILE = /\.(?:md|markdown)$/i;
-/** Link paths naming another repository's files: a directory (trailing `/`) matches below it, a file exactly. */
 const ALLOWED_MISSES = Object.freeze(["plugins/", "docs/", "templates/", ".claude/", "AGENTS.md"]);
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-/** Placeholder or glob syntax (`<slice>/x`, `${ROOT}`, `{tmp}`, `*.md`), never a real path. */
 const PLACEHOLDER = /[<>{}*$]/;
-/** `:12`, `:12-20`, `:12,15` and `:12:5` endings on a backticked path. */
 const LINE_SUFFIX = /(?::\d+(?:[-,]\d+)*)+$/;
 const NOT_RETAINED = "not retained in this copy";
 
@@ -211,7 +193,6 @@ export function rewriteReferences(text, sourceFile, targetFile, map) {
   /** @type {string[]} */
   const missing = [];
   for (const ref of markdownReferences(text)) {
-    // The first reading that names something wins, a missing file only when no other does.
     /** @type {Lookup|null} */
     let found = null;
     let reading = /** @type {[string, string]} */ (["", ""]);
@@ -222,10 +203,9 @@ export function rewriteReferences(text, sourceFile, targetFile, map) {
     }
     if (!found) continue;
     if ("missing" in found) {
-      // A link is checked in the staged layout anyway; a code span may not look like a path there.
       if (ref.kind === "code") missing.push(ref.value);
     } else if ("target" in found) {
-      if (ref.from === null) continue; // written with escapes: left for the link check
+      if (ref.from === null) continue;
       let rel = path.posix.relative(path.posix.dirname(targetFile), found.target) || ".";
       if (reading[0].endsWith("/")) rel += "/";
       if (ref.kind === "link" && (ref.value.includes("%") || /[\s()<>]/.test(rel))) {
@@ -235,7 +215,6 @@ export function rewriteReferences(text, sourceFile, targetFile, map) {
     } else {
       const named = `${found.retired}${reading[0].endsWith("/") ? "/" : ""}`;
       if (ref.labelStart !== null && ref.labelEnd !== null) {
-        // Keep the link text in place, so edits inside it (a rewritten image) still apply.
         edits.push({ from: ref.nodeStart, to: ref.labelStart, text: "", part: true });
         edits.push({ from: ref.labelEnd, to: ref.nodeEnd, text: ` (${named}, ${found.note})` });
         retiredLabels.push([ref.labelStart, ref.labelEnd]);
@@ -249,9 +228,6 @@ export function rewriteReferences(text, sourceFile, targetFile, map) {
       edits.push({ from: ref.nodeStart, to: ref.nodeEnd, text: plain, retire: true });
     }
   }
-  // A retired link already names what it pointed at, so a retirement inside its
-  // text (a code span naming the same file) is dropped; an overlapping edit
-  // after one kept is dropped too.
   const inRetiredLabel = (/** @type {{ from: number, to: number }} */ edit) =>
     retiredLabels.some(([start, end]) => start <= edit.from && edit.to <= end);
   /** @type {typeof edits} */
@@ -261,7 +237,6 @@ export function rewriteReferences(text, sourceFile, targetFile, map) {
     const last = kept.at(-1);
     if (!last || edit.from >= last.to) kept.push(edit);
   }
-  // Back to front, so earlier offsets stay valid.
   let out = text;
   for (const edit of kept.reverse()) {
     out = out.slice(0, edit.from) + edit.text + out.slice(edit.to);

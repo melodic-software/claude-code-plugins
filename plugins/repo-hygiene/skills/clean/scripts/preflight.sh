@@ -1,20 +1,4 @@
 #!/usr/bin/env bash
-# Tier-0 pre-flight facts for the clean caches/build/all tiers (detection only).
-#
-# Output contract:
-#   RUNTIME_PROCS: <lines | empty>
-#   RECENT_BUILD: <paths | empty>
-#   IDE_OPEN: <lines | empty>
-#   RUNTIME_PROCS_UNATTRIBUTED: <count | n/a (unscoped)>
-#
-# RUNTIME_PROCS (Linux/WSL, pgrep + /proc) lists only processes whose cwd or command line
-# is at or under a scanned ROOT, as `<pid> <cmd> [repo: <ROOT>]`, at most 5. Matches
-# elsewhere on the machine are counted in RUNTIME_PROCS_UNATTRIBUTED (an unreadable cwd
-# counts there too). With no /proc (tasklist), RUNTIME_PROCS and IDE_OPEN are
-# machine-wide, marked `(unscoped)`.
-#
-# Consumer (SKILL §1.5) owns verdict: confirmation gate vs autonomous abort.
-# Exit: always 0.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -44,15 +28,13 @@ EOF
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-*) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *) ;;
 esac
 
-# RECENT_BUILD scans the given roots (clean-batch passes its target repos), else
-# the invoking repository.
 if (($# > 0)); then
   ROOTS=("$@")
 else
@@ -67,7 +49,6 @@ for r in "${ROOTS[@]}"; do
   abs="$(cd "$r" 2>/dev/null && pwd -P)" && RESOLVED_ROOTS+=("${abs%/}")
 done
 
-# Longest ROOT that $1 (a cwd or command line) is at or under; empty when none.
 owner_root() {
   local text="$1" best="" r esc
   for r in "${RESOLVED_ROOTS[@]}"; do

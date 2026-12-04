@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for block-root-delete-target-resolve.sh: rdt_bounded_to gives
-# what `$(command)` gives and bounds the command's whole life, and the guard
-# refuses when a resolver outlives the time left.
-#
-# The too-slow cases set SECONDS in the guard's environment. Bash imports it, and
-# RDT_DEADLINE_ABS bounds the hook by absolute SECONDS, so a start at 44 leaves
-# 6 s and the test needs no switch in the guard.
 # shellcheck disable=SC2016
 
 set -uo pipefail
@@ -27,9 +20,6 @@ no() {
   echo "FAIL - $1: $2"
 }
 
-# alive <pid>: the process still runs. A killed process answers `kill -0` until
-# its reaper collects it, often for a moment after its parent died too, so a gone
-# pid or a zombie (state Z) is not running; wait up to 2 s for one of the two.
 alive() {
   local s i
   for ((i = 0; i < 20; i++)); do
@@ -42,7 +32,6 @@ alive() {
   done
 }
 
-# shim <name> <body>: an executable named <name> in the test's shim directory.
 SHIMS="$TEST_TMPDIR/shims"
 mkdir -p "$SHIMS"
 shim() {
@@ -50,7 +39,6 @@ shim() {
   chmod +x "$SHIMS/$1"
 }
 
-# same_as_subst <label> <body>: the helper's value and status equal `$(...)`'s.
 same_as_subst() {
   local want want_rc=0 got got_rc=0
   shim emit "$2"
@@ -74,7 +62,6 @@ same_as_subst 'a nonzero exit keeps its status' 'printf "a\n"; exit 3'
 same_as_subst 'stderr is dropped' 'echo err >&2; echo out'
 same_as_subst 'a NUL is dropped' 'printf "a\0b\n"'
 
-# `$(...)` keeps a CR on Linux and strips it on Git Bash; the helper always strips.
 shim crlf 'printf "a\r\nb\r\n"'
 rdt_bounded_to got 10 "$SHIMS/crlf"
 if [[ "$got" == $'a\nb' ]]; then ok 'carriage returns removed'; else no 'carriage returns removed' "[$got]"; fi
@@ -84,7 +71,6 @@ rc=0
 rdt_bounded_to got 10 "$SHIMS/no-such-command" || rc=$?
 if ((rc == 127)); then ok 'a missing command answers 127'; else no 'a missing command answers 127' "rc=$rc"; fi
 
-# Expiry: 124, and the process is gone.
 shim slow 'echo $$ >"$1"; exec sleep 60'
 rc=0
 start=$SECONDS
@@ -98,7 +84,6 @@ else
   ok 'expiry kills the command'
 fi
 
-# A command that closes stdout and keeps running is still bounded.
 shim closes 'echo hi; exec >&-; echo $$ >"$1"; exec sleep 60'
 rc=0
 start=$SECONDS
@@ -115,8 +100,6 @@ else
   ok 'a closed stdout command is killed'
 fi
 
-# A child the command starts without exec is killed too, and does not hold the
-# bound open past its time.
 shim wraps 'sleep 60 & echo $! >"$1"; wait'
 rc=0
 start=$SECONDS
@@ -133,7 +116,6 @@ else
   ok 'a child started without exec is killed'
 fi
 
-# RDT_BOUND_UNSET reaches the command and not the caller.
 shim showenv 'printf "%s" "${RDT_T_VAR-unset}"'
 export RDT_T_VAR=set
 RDT_BOUND_UNSET=(RDT_T_VAR)
@@ -146,26 +128,24 @@ else
 fi
 unset RDT_T_VAR
 
-# Many calls leak no descriptor.
-fds_before=$(compgen -G "/proc/$$/fd/*" | wc -l)
-for ((i = 0; i < 20; i++)); do rdt_bounded_to got 10 "$SHIMS/showenv"; done
-fds_after=$(compgen -G "/proc/$$/fd/*" | wc -l)
-if ((fds_after <= fds_before)); then ok 'no descriptor leaks'; else no 'no descriptor leaks' "$fds_before -> $fds_after"; fi
+leak=$(
+  before=(/proc/$BASHPID/fd/*)
+  for ((i = 0; i < 20; i++)); do rdt_bounded_to got 10 "$SHIMS/showenv"; done
+  after=(/proc/$BASHPID/fd/*)
+  if [[ "${before[*]}" == "${after[*]}" ]]; then echo same; else echo "${#before[@]} -> ${#after[@]} descriptors"; fi
+)
+if [[ "$leak" == same ]]; then ok 'no descriptor leaks'; else no 'no descriptor leaks' "$leak"; fi
 
-# --- The guard refuses when a resolver outlives the time left --------------
 unset CLAUDE_CODE_SESSION_ATTENDED GUARDRAILS_SESSION_UNWATCHED GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 GUARD="$HOOK_DIR/block-root-delete-target.sh"
 REPO="$TEST_TMPDIR/repo"
 mkdir -p "$REPO"
 git -C "$REPO" init -q
 REPO_TOP=$(git -C "$REPO" rev-parse --show-toplevel)
 REPO_TOP="${REPO_TOP//$'\r'/}"
-# The `~` keeps the operand off the in-shell resolver on Windows, so realpath
-# runs on every host.
 PAYLOAD=$(MSYS_NO_PATHCONV=1 jq -n --arg d "$REPO_TOP" '{tool_name:"Bash",tool_input:{command:"rm -rf ./x~1/build"},cwd:$d}')
 
-# judge <path prefix>: the guard's status and output for PAYLOAD, in rc and out,
-# starting 40 s into the hook's 50 s, so 10 s are left.
 judge() {
   rc=0
   start=$SECONDS
@@ -176,7 +156,6 @@ judge() {
 judge ""
 if ((rc == 0)); then ok 'control: the same delete is allowed with no slow process'; else no 'control: the same delete is allowed with no slow process' "rc=$rc: $out"; fi
 
-# too_slow <tool>: a <tool> that sleeps past the time left is refused and killed.
 too_slow() {
   local bin=$SHIMS-$1 pidfile="$TEST_TMPDIR/$1.pid"
   mkdir -p "$bin"
@@ -199,12 +178,6 @@ too_slow() {
 too_slow git
 too_slow realpath
 
-# --- On Git Bash, the in-shell resolvers give the processes' answers ---------
-# Each path goes through realpath -m and the guard's cygpath rule (nearest
-# existing ancestor, a symlink leaf by its parent), and through rdt_phys_to and
-# rdt_win_to. A helper may decline (status 1); an answer must match: the
-# physical one exactly, the Windows one in the spelling the guard compares
-# (rdt_canon_to: slashes squeezed, no trailing slash, lower case).
 skips=0
 case "${OSTYPE:-}" in
   msys* | cygwin*) on_windows=1 ;;
@@ -284,9 +257,6 @@ else
     done
   done
   unset CDPATH
-  # Declines this suite pins: each answer would differ from the processes', or
-  # the path is on a drive that is not local. A host whose `ln -s` copies
-  # instead of linking (Git Bash without native symlinks) has no link to decline.
   free=""
   for l in Q R S T U V W X Y Z; do [[ -e "$l:/" ]] || {
     free="$l"
@@ -310,8 +280,8 @@ else
     if rdt_win_to got "$p"; then no "win declines: $p" "answered [$got]"; else ok "win declines: $p"; fi
   done
   # The temp roots without their drive spellings resolve to the same set.
-  # shellcheck source=hook-utils.sh
-  source "$HOOK_DIR/hook-utils.sh"
+  # shellcheck source=hook-path.sh
+  source "$HOOK_DIR/hook-path.sh"
   hook::_temp_root_candidates
   full=("${_HOOK_TEMP_CANDS[@]}")
   hook::_temp_root_candidates --no-drive

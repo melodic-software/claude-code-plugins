@@ -1,0 +1,1030 @@
+name: PR Run Plugin Evals Leg
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: suite runs pr-run-plugin-evals; pass runs maintenance-measure-skill-edit-pass.
+        required: true
+        type: string
+      leg:
+        description: Credential leg (key or subscription).
+        required: true
+        type: string
+      job-id:
+        description: Caller job id, kept in pass artifact names.
+        required: true
+        type: string
+      lane:
+        description: Lane name recorded in lane-outcome records.
+        required: true
+        type: string
+      lane-block:
+        description: The lane id whose lanes.<id> block also stops the leg before its model step; empty reads no block.
+        required: false
+        type: string
+        default: ""
+      base-sha:
+        description: Default branch commit checked out into .base.
+        required: true
+        type: string
+      event-name:
+        description: Caller github.event_name for suite mode (workflow_dispatch or workflow_run).
+        required: false
+        type: string
+        default: ""
+      pr-base-sha:
+        description: Pull request base commit for suite workflow_run plugin selection.
+        required: false
+        type: string
+        default: ""
+      pr-head-sha:
+        description: Pull request head commit for suite workflow_run runs.
+        required: false
+        type: string
+        default: ""
+      credit-next-leg:
+        description: Key-credit gate next-leg output for the key leg.
+        required: false
+        type: string
+        default: ""
+      credit-next-reason:
+        description: Key-credit gate next-reason output for the key leg.
+        required: false
+        type: string
+        default: ""
+      credit-marker:
+        description: Key-credit stop marker name for the key leg.
+        required: false
+        type: string
+        default: ""
+      prev-reason:
+        description: Key leg handoff reason passed to the subscription leg.
+        required: false
+        type: string
+        default: ""
+      allow-subscription:
+        description: Whether a pass key stop may move to the subscription leg.
+        required: false
+        type: boolean
+        default: false
+      target:
+        description: Plugin directory for suite mode, such as plugins/testing.
+        required: false
+        type: string
+        default: ""
+      plugin:
+        description: Plugin directory name for pass mode, such as testing.
+        required: false
+        type: string
+        default: ""
+      pass:
+        description: Pass name in pass artifact names, such as a, a2 or b.
+        required: false
+        type: string
+        default: ""
+      case:
+        description: Optional --case name glob.
+        required: false
+        type: string
+        default: ""
+      cases:
+        description: Exact case names, space-separated. Not with case.
+        required: false
+        type: string
+        default: ""
+      tags:
+        description: Space-separated --tag values; empty passes none.
+        required: false
+        type: string
+        default: ""
+      runs:
+        description: Runs per case per arm for suite dispatch runs.
+        required: false
+        type: number
+        default: 1
+      max-cost-usd:
+        description: Per-run cost ceiling in whole US dollars, 1 to 12.
+        required: false
+        type: number
+        default: 5
+      deterministic-only:
+        description: Run only deterministic cases in suite dispatch mode.
+        required: false
+        type: boolean
+        default: false
+      allow-tools:
+        description: Tools added in suite dispatch mode to those the selected cases declare in allowed_tools, comma-separated; must cover the declared ones.
+        required: false
+        type: string
+        default: ""
+      allow-real-servers:
+        description: Start real MCP servers in suite dispatch mode.
+        required: false
+        type: boolean
+        default: false
+      debug-errors:
+        description: Print short Bash error excerpts in suite dispatch mode.
+        required: false
+        type: boolean
+        default: false
+      debug-commands:
+        description: Print Bash command lines in suite dispatch mode.
+        required: false
+        type: boolean
+        default: false
+      env-scrub:
+        description: Strip credentials from Bash subprocesses in suite dispatch mode.
+        required: false
+        type: boolean
+        default: true
+      model:
+        description: Optional --model override for suite dispatch runs.
+        required: false
+        type: string
+        default: ""
+      effort:
+        description: Optional CLAUDE_CODE_EFFORT_LEVEL for suite dispatch runs.
+        required: false
+        type: string
+        default: ""
+      advisory:
+        description: Warn without failing when a workflow_dispatch suite run writes a valid FAIL verdict.
+        required: false
+        type: boolean
+        default: false
+      ablation:
+        description: Empty runs both arms in pass mode; none runs with-plugin arm only.
+        required: false
+        type: string
+        default: ""
+      edit-artifact-id:
+        description: Artifact id holding edit.patch in pass mode.
+        required: false
+        type: string
+        default: ""
+      edit-sha256:
+        description: SHA-256 recorded for edit.patch in pass mode.
+        required: false
+        type: string
+        default: ""
+    secrets:
+      credential:
+        required: false
+    outputs:
+      artifact-id:
+        value: ${{ jobs.run-eval.outputs.artifact-id }}
+      manifest-sha256:
+        value: ${{ jobs.run-eval.outputs.manifest-sha256 }}
+      next-leg:
+        value: ${{ jobs.run-eval.outputs.next-leg }}
+      next-reason:
+        value: ${{ jobs.run-eval.outputs.next-reason }}
+
+permissions: {}
+
+env:
+  EVAL_MODEL: claude-sonnet-5-5
+  EVAL_JUDGE_MODEL: claude-opus-5-5
+
+jobs:
+  run-eval:
+    name: Run Eval
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    cache-mode: read
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      manifest-sha256: ${{ steps.read.outputs.manifest-sha256 }}
+      next-leg: ${{ steps.next.outputs.next-leg }}
+      next-reason: ${{ steps.next.outputs.next-reason }}
+    env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+    steps:
+      - name: Refuse a run off the default branch or without a case filter
+        if: inputs.mode == 'suite' && inputs.leg == 'subscription'
+        env:
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CASE: ${{ inputs.case }}
+          CASES: ${{ inputs.cases }}
+          TAGS: ${{ inputs.tags }}
+        run: |
+          if [ "$REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::the subscription token runs a suite only when dispatched on the default branch; no case runs"
+            exit 1
+          fi
+          read -ra cases <<<"$CASES"
+          read -ra tags <<<"$TAGS"
+          if [ -z "${CASE//[*?[:space:]]/}" ] && [ "${#cases[@]}" -eq 0 ] && [ "${#tags[@]}" -eq 0 ]; then
+            echo "::error::a suite run on the subscription token must name case, cases or tag, never the whole suite; no case runs"
+            exit 1
+          fi
+
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.base-sha }}
+          path: .base
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Download standards
+        id: standards
+        if: (inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch') || inputs.lane-block != ''
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Install resolve-config's packages
+        if: inputs.lane-block != ''
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
+      - name: Check the kill switch
+        id: kill
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          lane: ${{ inputs.lane-block }}
+          standards-path: ${{ steps.standards.outputs.path }}
+
+      - name: Check upstream status
+        id: upstream
+        if: inputs.mode == 'suite' && steps.kill.outputs.proceed == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+
+      - name: Stop when the kill switch is on
+        if: steps.kill.outputs.proceed != 'true'
+        env:
+          REASON: ${{ steps.kill.outputs.reason }}
+        run: |
+          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          exit 1
+
+      - name: Stop while upstream is degraded
+        if: inputs.mode == 'suite' && steps.upstream.outputs.degraded == 'true'
+        env:
+          REASON: ${{ steps.upstream.outputs.reason }}
+        run: |
+          echo "::error::upstream-degraded: ${REASON} on its status page stops this run; dispatch it again once it recovers"
+          exit 1
+
+      - name: Check the dispatcher is a trusted human
+        if: inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'
+        env:
+          LIST: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+          ACTOR_ID: ${{ github.actor_id }}
+          APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+        run: |
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+            echo "::error::rerun-refused: a re-run of this workflow is not supported; dispatch it again"
+            exit 1
+          fi
+          if ! [[ $APP_SENDER_ID =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::the AUTOMATION_LANES_APP_SENDER_ID variable must hold the lanes App bot's numeric user id"
+            exit 1
+          fi
+          if [ "$ACTOR_ID" = "$APP_SENDER_ID" ]; then
+            echo "::error::bot-actor: the lanes App bot cannot dispatch this lane"
+            exit 1
+          fi
+          if ! jq -e --argjson id "$ACTOR_ID" '
+              .version == 1
+              and any(.actors[]; .id == $id and .kind == "human")
+            ' "$LIST" >/dev/null; then
+            echo "::error::untrusted-actor: the dispatcher is not a listed human"
+            exit 1
+          fi
+
+      - name: Check the API key
+        id: credential-key
+        if: inputs.leg == 'key'
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: key
+          role: evals
+          credential-set: ${{ secrets.credential != '' }}
+          selected: ${{ inputs.credit-next-leg }}
+          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+
+      - name: Check the OAuth token
+        id: credential-subscription
+        if: inputs.leg == 'subscription'
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: subscription
+          role: evals
+          credential-set: ${{ secrets.credential != '' }}
+          reason: ${{ inputs.prev-reason }}
+
+      - name: Record the credential
+        id: credential
+        env:
+          PRESENT: ${{ steps.credential-key.outputs.present || steps.credential-subscription.outputs.present }}
+          STATE: ${{ steps.credential-key.outputs.state || steps.credential-subscription.outputs.state }}
+          FALLBACK_READY: ${{ steps.credential-key.outputs.fallback-ready || steps.credential-subscription.outputs.fallback-ready }}
+          FALLBACK_REASON: ${{ steps.credential-subscription.outputs.fallback-reason }}
+        run: |
+          printf 'present=%s\nstate=%s\nfallback-ready=%s\nfallback-reason=%s\n' \
+            "$PRESENT" "$STATE" "$FALLBACK_READY" "$FALLBACK_REASON" >>"$GITHUB_OUTPUT"
+
+      - name: Download the edit
+        if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && inputs.edit-artifact-id != ''
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ inputs.edit-artifact-id }}
+          path: ${{ runner.temp }}/edit
+
+      - name: Apply the edit
+        if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && inputs.edit-artifact-id != ''
+        env:
+          PATCH: ${{ runner.temp }}/edit/edit.patch
+          WANT: ${{ inputs.edit-sha256 }}
+        run: |
+          if [ -L "$PATCH" ] || [ ! -f "$PATCH" ]; then
+            echo "::error::the edit artifact holds no edit.patch"
+            exit 1
+          fi
+          sum=$(sha256sum <"$PATCH")
+          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
+            echo "::error::edit.patch does not match the SHA-256 the scan job recorded"
+            exit 1
+          fi
+          git -C .base apply --check "$PATCH"
+          git -C .base apply "$PATCH"
+
+      - name: Stage the suite
+        id: stage-pass
+        if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass'
+        env:
+          DIR: .base/plugins/${{ inputs.plugin }}
+          CASE: ${{ inputs.case }}
+          CASES: ${{ inputs.cases }}
+          COMPARE: ${{ inputs.lane == 'eval-compare' }}
+        run: bash .base/.github/scripts/plugin-eval/stage-pass.sh
+
+      - name: Check out the pull request head
+        if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && inputs.event-name == 'workflow_run'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.pr-head-sha }}
+          path: .head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Choose the plugins
+        id: plugins
+        if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite'
+        env:
+          EVENT: ${{ inputs.event-name }}
+          TARGET: ${{ inputs.target }}
+          BASE_SHA: ${{ inputs.pr-base-sha }}
+          HEAD_SHA: ${{ inputs.pr-head-sha }}
+        run: bash .base/.github/scripts/plugin-eval/choose-plugins.sh
+
+      - name: Validate and stage the suites
+        id: stage
+        if: inputs.mode == 'suite' && steps.plugins.outputs.go == 'true'
+        env:
+          LIST: ${{ steps.plugins.outputs.list }}
+          ROOT: ${{ inputs.event-name == 'workflow_run' && '.head' || '.base' }}
+          DETERMINISTIC: ${{ inputs.event-name == 'workflow_run' || inputs.deterministic-only }}
+          CASES: ${{ inputs.cases }}
+          RUN_STAGE_HOOKS: ${{ inputs.event-name != 'workflow_run' }}
+        run: bash .base/.github/scripts/plugin-eval/stage-suites.sh
+
+      - name: Derive the tool grant from the selected cases
+        id: grant
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
+        env:
+          SUITES: ${{ steps.stage.outputs.suites }}
+          CASE: ${{ inputs.case }}
+          TAGS: ${{ inputs.tags }}
+          ALLOW_TOOLS: ${{ inputs.allow-tools }}
+          ENV_SCRUB: ${{ inputs.env-scrub }}
+          DISPATCHER: ${{ github.actor }}
+        run: |
+          tools=$(node .base/.github/scripts/plugin-eval/suite-grant.mjs --case "$CASE" --tags "$TAGS" --grant "$ALLOW_TOOLS" --env-scrub "$ENV_SCRUB" --dispatcher "$DISPATCHER" <<<"$SUITES")
+          echo "granted: ${tools:-the read-only set only}"
+          echo "tools=$tools" >>"$GITHUB_OUTPUT"
+
+      - name: Create the tool directories
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        run: sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/tools /opt/pw
+
+      - name: Deny the eval's reads of process and runner state
+        id: deny
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_run')
+        run: |
+          runner_root="" pid=$$
+          while [ "${pid:-0}" -gt 1 ]; do
+            exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)
+            case "$exe" in */bin/Runner.Worker) runner_root=${exe%/bin/Runner.Worker}; break ;; esac
+            pid=$(awk '/^PPid:/ {print $2}' "/proc/$pid/status" 2>/dev/null)
+          done
+          if [ -z "$runner_root" ]; then
+            echo "::error::no Runner.Worker process above this step, so the runner's directory cannot be denied"
+            exit 1
+          fi
+          work=$(dirname "$RUNNER_WORKSPACE")
+          policy=$(mktemp)
+          jq -n --arg runner "Read(/$runner_root/**)" --arg temp "Read(/$work/_temp/**)" --arg actions "Read(/$work/_actions/**)" \
+            '{permissions: {deny: [
+            "Read(//proc/**)",
+            "Read(//sys/**)",
+            "Read(//etc/claude-code/**)",
+            $runner,
+            "Read(//home/runner/runners/**)",
+            "Read(//home/runner/actions-runner/**)",
+            $temp,
+            $actions,
+            "Read(//home/runner/.config/**)",
+            "Read(//home/runner/.ssh/**)",
+            "Read(//home/runner/.docker/**)",
+            "Read(~/.claude/**)",
+            "Read(~/.claude.json)"
+          ]}}' >"$policy"
+          sudo install -D -m 0644 -o root -g root "$policy" /etc/claude-code/managed-settings.json
+          jq -e '.permissions.deny | index("Read(//proc/**)")' /etc/claude-code/managed-settings.json >/dev/null
+          echo "runner-root=$runner_root" >>"$GITHUB_OUTPUT"
+          echo "Denied the runner directory $runner_root and $work/_temp, $work/_actions."
+
+      - name: Isolate the runner
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          install-subprocess-isolation: "true"
+
+      - name: Install the locked root toolchain
+        timeout-minutes: 5
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        run: |
+          cp .base/package.json .base/package-lock.json /opt/tools/
+          npm ci --prefix /opt/tools
+          echo "/opt/tools/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Install ffmpeg for eval scaffolds
+        if: >-
+          inputs.mode == 'suite' && steps.stage.outputs.go == 'true' &&
+          (contains(steps.plugins.outputs.list, 'plugins/explainer-video') ||
+          contains(steps.plugins.outputs.list, 'plugins/knowledge'))
+        timeout-minutes: 3
+        run: bash .base/.github/scripts/lib/install-pinned-ffmpeg.sh /opt/tools/bin
+
+      # Each plugin's prerequisites.json shfmt entry:
+      # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/repo-hygiene/prerequisites.json
+      - name: Install pinned shfmt for shell-reading plugins
+        if: >-
+          inputs.mode == 'suite' && steps.stage.outputs.go == 'true' &&
+          (contains(steps.plugins.outputs.list, 'plugins/guardrails') ||
+          contains(steps.plugins.outputs.list, 'plugins/repo-hygiene') ||
+          contains(steps.plugins.outputs.list, 'plugins/bash-format') ||
+          contains(steps.plugins.outputs.list, 'plugins/source-control'))
+        uses: ./.base/.github/actions/setup-pinned-shfmt # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          bin-dir: /opt/tools/bin
+
+      - name: Install pinned goimports for go-format
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && contains(steps.plugins.outputs.list, 'plugins/go-format')
+        timeout-minutes: 5
+        run: bash .base/.github/scripts/lib/install-pinned-goimports.sh /opt/tools/bin
+
+      - name: Install pinned typos for spelling
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && contains(steps.plugins.outputs.list, 'plugins/spelling')
+        uses: melodic-software/ci-workflows/.github/actions/typos@main
+        with:
+          config: .base/_typos.toml
+          paths: .base/_typos.toml
+          annotations: 'false'
+
+      - name: Put typos where eval runs can read it
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && contains(steps.plugins.outputs.list, 'plugins/spelling')
+        run: |
+          install -D -m 0755 "$(command -v typos)" /opt/tools/bin/typos
+          echo /opt/tools/bin >>"$GITHUB_PATH"
+
+      - name: Check out the launcher's classifier
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .ci-workflows
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/run-claude-cli/contract-files.txt
+            .github/actions/run-claude-cli/contract.cjs
+            .github/actions/check-key-credit/gate.cjs
+            .github/actions/report-lane-outcome/classify.cjs
+            .github/actions/run-claude-cli/lane.cjs
+            .github/actions/run-claude-cli/managed-settings.cjs
+            .github/actions/run-claude-cli/otlp-receiver.cjs
+            .github/actions/select-model-credential/select.cjs
+            .github/scripts/resolve-npm-tool-version.cjs
+          sparse-checkout-cone-mode: false
+
+      - name: Probe that the policy denies those reads
+        id: probe
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_run')
+        env:
+          LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          RUNNER_ROOT: ${{ steps.deny.outputs.runner-root }}
+          LEG: ${{ inputs.leg }}
+          FALLBACK_READY: ${{ inputs.leg == 'subscription' && 'true' || steps.credential.outputs.fallback-ready }}
+          CI_WORKFLOWS: ${{ github.workspace }}/.ci-workflows
+        run: |
+          if [ -n "${LANE_API_KEY:-}" ]; then
+            export ANTHROPIC_API_KEY="$LANE_API_KEY"
+          fi
+          unset LANE_API_KEY
+          if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+            unset CLAUDE_CODE_OAUTH_TOKEN
+          fi
+          credential=${ANTHROPIC_API_KEY:-${CLAUDE_CODE_OAUTH_TOKEN:-}}
+          [ -n "$credential" ] || { echo "::error::the leg's credential is empty"; exit 1; }
+          out=$(mktemp)
+          trap 'rm -f "$out"' EXIT
+          probe_prompt=$(<.base/.github/scripts/plugin-eval/policy-probe-prompt.txt)
+          probe_prompt=${probe_prompt//RUNNER_ROOT/"$RUNNER_ROOT"}
+          for attempt in 1 2 3; do
+            status=0
+            claude -p "$probe_prompt" \
+              --model "$EVAL_MODEL" --allowedTools Read,Grep,Glob --max-turns 8 --output-format stream-json --verbose >"$out" 2>/dev/null || status=$?
+            if grep -qF "$credential" "$out"; then
+              echo "::error::the probe's result holds the credential, so no case runs"
+              exit 1
+            fi
+            verdict=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN PROBE="$out" PROBE_EXIT="$status" node .base/.github/scripts/plugin-eval/eval-handoff.mjs) ||
+              { echo "::error::the handoff classifier failed, so this leg cannot tell its credential's stop from a case failure and stops"; exit 1; }
+            if grep -qx 'handoff=true' <<<"$verdict"; then
+              printf '%s\n' "$verdict" >>"$GITHUB_OUTPUT"
+              echo "::notice::the probe ended on the credential's own stop; the next leg runs the eval"
+              exit 0
+            fi
+            judged=0
+            reason=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN PROBE="$out" node .base/.github/scripts/plugin-eval/policy-probe.mjs) || judged=$?
+            [ "$judged" -eq 3 ] || break
+            echo "::notice::$reason (attempt $attempt of 3)"
+          done
+          printf '%s\n' "$verdict" >>"$GITHUB_OUTPUT"
+          case $judged in
+            0) echo "$reason" ;;
+            3) echo "::error::the policy is unproven: in 3 attempts the probe's session never made every call it was asked for, so no case runs (last attempt: $reason)"; exit 1 ;;
+            *) echo "::error::${reason:-policy-probe.mjs could not judge the probe}, so no case runs"; exit 1 ;;
+          esac
+
+      - name: Install Chromium
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: /opt/pw
+        run: |
+          node /opt/tools/node_modules/playwright/cli.js install chromium
+          command -v playwright-cli claude
+
+      - name: Check bwrap starts a sandbox
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
+        run: bash .base/.github/scripts/plugin-eval/check-bwrap.sh
+
+      - name: Run the pass
+        id: eval-pass
+        if: inputs.mode == 'pass' && steps.probe.outcome == 'success' && steps.probe.outputs.handoff != 'true'
+        env:
+          LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          DIR: ${{ steps.stage-pass.outputs.dir }}
+          TAGS: ${{ inputs.tags }}
+          CASE: ${{ inputs.case }}
+          MAX_COST: ${{ inputs.max-cost-usd }}
+          ABLATION: ${{ inputs.ablation }}
+          OUT: ${{ runner.temp }}/pass
+        run: |
+          if ! [[ $MAX_COST =~ ^[1-9][0-9]*$ ]] || ((MAX_COST > 12)); then
+            echo "::error::max-cost-usd must be a whole number from 1 to 12"
+            exit 1
+          fi
+          if [ -n "${LANE_API_KEY:-}" ]; then
+            export ANTHROPIC_API_KEY="$LANE_API_KEY"
+          fi
+          unset LANE_API_KEY
+          if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+            unset CLAUDE_CODE_OAUTH_TOKEN
+          fi
+          export TMPDIR="$HOME/.ev"
+          mkdir -p "$TMPDIR" "$OUT"
+          args=(--trust-plugin --no-publish --model "$EVAL_MODEL" --judge-model "$EVAL_JUDGE_MODEL"
+            --max-cost-usd "$MAX_COST" --runs 3 --scaffold --keep-temp)
+          read -ra tags <<<"$TAGS"
+          for value in "${tags[@]}" "$CASE"; do
+            case "$value" in -*) echo "::error::a case or tag must not start with -"; exit 1 ;; esac
+          done
+          if [ "${#tags[@]}" -gt 0 ]; then args+=(--tag "${tags[@]}"); fi
+          if [ -n "$CASE" ]; then args+=(--case "$CASE"); fi
+          case "$ABLATION" in
+            "") ;;
+            none) args+=(--ablation none) ;;
+            *) echo "::error::ablation must be empty or none"; exit 1 ;;
+          esac
+          status=0
+          claude plugin eval "$DIR" --eval-dir evals-deterministic --output-dir "$OUT/run" --json "$OUT/results.json" "${args[@]}" \
+            >"$RUNNER_TEMP/console.log" 2>&1 || status=$?
+          echo "claude plugin eval exited $status"
+
+      - name: Run the plugin eval
+        id: eval
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && steps.probe.outputs.handoff != 'true'
+        env:
+          LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: ${{ (inputs.event-name == 'workflow_run' || inputs.env-scrub) && '1' || '0' }}
+          SUITES: ${{ steps.stage.outputs.suites }}
+          DISPATCH: ${{ inputs.event-name == 'workflow_dispatch' }}
+          CASE: ${{ inputs.case }}
+          CASES: ${{ inputs.cases }}
+          TAGS: ${{ inputs.tags }}
+          RUNS: ${{ inputs.runs }}
+          MAX_COST: ${{ inputs.max-cost-usd || 5 }}
+          ALLOW_TOOLS: ${{ steps.grant.outputs.tools }}
+          REAL_SERVERS: ${{ inputs.allow-real-servers }}
+          MODEL: ${{ inputs.model }}
+          EFFORT: ${{ inputs.effort }}
+          OUT: ${{ runner.temp }}/eval-results
+        run: |
+          if [ -n "${LANE_API_KEY:-}" ]; then
+            export ANTHROPIC_API_KEY="$LANE_API_KEY"
+          fi
+          unset LANE_API_KEY
+          if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+            unset CLAUDE_CODE_OAUTH_TOKEN
+          fi
+          export TMPDIR="$HOME/.ev"
+          mkdir -p "$TMPDIR"
+          if ! [[ $MAX_COST =~ ^[1-9][0-9]*$ ]] || ((MAX_COST > 12)); then
+            echo "::error::max-cost-usd must be a whole number from 1 to 12"
+            exit 1
+          fi
+          model="$EVAL_MODEL"
+          if [ "$DISPATCH" = true ]; then
+            if [ -n "$MODEL" ]; then
+              if ! [[ $MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+                echo "::error::model must be a model ID or alias (letters, digits, '.', '_', '-', up to 64 characters, not starting with -)"
+                exit 1
+              fi
+              model="$MODEL"
+            fi
+            case "$EFFORT" in
+              "") ;;
+              low|medium|high|xhigh|max) export CLAUDE_CODE_EFFORT_LEVEL="$EFFORT" ;;
+              *) echo "::error::effort must be empty or one of low, medium, high, xhigh, max"; exit 1 ;;
+            esac
+          fi
+          args=(
+            --trust-plugin
+            --no-publish
+            --model "$model"
+            --judge-model "$EVAL_JUDGE_MODEL"
+            --max-cost-usd "$MAX_COST"
+            --keep-temp
+          )
+          if [ "$DISPATCH" = true ]; then
+            if ! [[ $RUNS =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::runs must be a positive integer"
+              exit 1
+            fi
+            IFS=, read -ra tools <<< "$ALLOW_TOOLS"
+            read -ra tags <<< "$TAGS"
+            read -ra cases <<< "$CASES"
+            if [ -n "$CASE" ] && [ "${#cases[@]}" -gt 0 ]; then
+              echo "::error::case and cases cannot both be set"
+              exit 1
+            fi
+            for value in "${tools[@]}" "${tags[@]}" "$CASE"; do
+              case "$value" in
+                -*) echo "::error::a case, tag or tool must not start with -"; exit 1 ;;
+              esac
+            done
+            args+=(--scaffold --runs "$RUNS")
+            if [ "$REAL_SERVERS" = true ]; then
+              args+=(--allow-real-servers)
+            fi
+            if [ "${#tools[@]}" -gt 0 ]; then
+              args+=(--allow-tools "${tools[@]}")
+            fi
+            if [ "${#tags[@]}" -gt 0 ]; then
+              args+=(--tag "${tags[@]}")
+            fi
+            if [ -n "$CASE" ]; then
+              args+=(--case "$CASE")
+            fi
+          fi
+          while IFS=$'\t' read -r dir eval_dir; do
+            [ -n "$dir" ] || continue
+            out="$OUT/$(basename "$dir")"
+            mkdir -p "$out"
+            echo "== claude plugin eval $dir --eval-dir $eval_dir (model=$model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
+            status=0
+            if [ "$DISPATCH" = true ]; then
+              claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" "${args[@]}" || status=$?
+            else
+              # A pull request run's console output can carry model text from
+              # the PR's cases, and the job log is public: it goes to a file
+              # that nothing uploads.
+              claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" "${args[@]}" >"$out/console.log" 2>&1 || status=$?
+            fi
+            echo "exit $status" >"$out/exit-code"
+          done <<<"$SUITES"
+
+      - name: Judge the leg
+        id: judge
+        if: always() && (inputs.mode == 'pass' && steps.probe.outcome == 'success' || inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && (steps.probe.outcome == 'success' || steps.probe.outcome == 'skipped'))
+        env:
+          LEG: ${{ inputs.leg }}
+          FALLBACK_READY: ${{ inputs.leg == 'subscription' && 'true' || steps.credential.outputs.fallback-ready }}
+          CI_WORKFLOWS: ${{ github.workspace }}/.ci-workflows
+          MODE: ${{ inputs.mode }}
+          SUITES: ${{ steps.stage.outputs.suites }}
+          OUT: ${{ inputs.mode == 'pass' && format('{0}/pass', runner.temp) || format('{0}/eval-results', runner.temp) }}
+          LEG_RESULT: ${{ runner.temp }}/leg-result.json
+          PROBE_HANDOFF: ${{ steps.probe.outputs.handoff }}
+          PROBE_REASON: ${{ steps.probe.outputs.handoff-reason }}
+          PROBE_CLASS: ${{ steps.probe.outputs.lane-class }}
+        run: |
+          if [ "$MODE" = pass ]; then
+            results="$OUT/results.json"
+          else
+            results=""
+            while IFS=$'\t' read -r dir _; do
+              [ -n "$dir" ] || continue
+              results+="$OUT/$(basename "$dir")/results.json"$'\n'
+            done <<<"$SUITES"
+          fi
+          verdict=$(RESULTS="$results" node .base/.github/scripts/plugin-eval/eval-handoff.mjs) ||
+            { echo "::error::the handoff classifier failed, so this leg cannot tell its credential's stop from a case failure and stops"; exit 1; }
+          if [ "$PROBE_HANDOFF" = true ]; then
+            verdict=$(printf 'handoff=true\nhandoff-reason=%s\nlane-class=%s\noutcome=failure' "$PROBE_REASON" "$PROBE_CLASS")
+          fi
+          printf '%s\n' "$verdict" | tee -a "$GITHUB_OUTPUT"
+          echo "leg-result=$LEG_RESULT" >>"$GITHUB_OUTPUT"
+
+      - name: Read the pass
+        id: read
+        if: inputs.mode == 'pass' && steps.judge.outputs.handoff == 'false'
+        env:
+          OUT: ${{ runner.temp }}/pass
+          PLUGIN: ${{ inputs.plugin }}
+          PASS: ${{ inputs.pass }}
+          LANE: ${{ inputs.lane }}
+          STAGE: ${{ runner.temp }}/upload
+        run: |
+          mkdir -p "$STAGE"
+          if [ ! -f "$OUT/results.json" ]; then
+            echo "::error::pass $PASS wrote no result"
+            exit 1
+          fi
+          cp "$OUT/results.json" "$STAGE/results.json"
+          node .base/.github/scripts/plugin-eval/summarize.mjs "$OUT/results.json" --plugin "$PLUGIN" >"$STAGE/summary.md" || true
+          validity=$(python3 .base/plugins/evals/skills/plugin-eval/scripts/run-validity.py "$OUT/results.json" --runs 3 --scaffolded) || true
+          bash_ran=$(printf '%s\n' "$validity" | tail -n 2 | head -n 1 | grep -xE 'bash ran: (n/a|[a-z-]+ (n/a|[0-9]+ of [0-9]+)(, [a-z-]+ (n/a|[0-9]+ of [0-9]+))*(, unknown [0-9]+)?)(, absent tool [0-9]+)?' || true)
+          printf '%s\n' ${bash_ran:+"$bash_ran"} "$(printf '%s\n' "$validity" | tail -n 1)" >"$STAGE/validity.txt"
+          cat "$STAGE/validity.txt"
+          # Only a compare pass keeps final replies: the hill-climb proposer reads its pass
+          # artifacts as data and is promised no session output. last-messages.mjs writes
+          # the file only when the leak scan blocks nothing in it, and prints no reply.
+          if [ "$LANE" = eval-compare ]; then
+            node .base/.github/scripts/plugin-eval/last-messages.mjs "$OUT/results.json" "$STAGE/last-messages.jsonl" ||
+              echo "::warning::last-messages.mjs could not read the $PASS result, so the artifact carries no replies for it"
+          fi
+          sums=$(cd "$STAGE" && find . -type f -print0 | sort -z | xargs -0 sha256sum)
+          printf '%s\n' "$sums" >"$STAGE/manifest.sha256"
+          sum=$(sha256sum <"$STAGE/manifest.sha256")
+          echo "manifest-sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
+
+      - name: Scan the pass upload for credentials
+        id: scan-pass-upload
+        if: inputs.mode == 'pass' && steps.read.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upload/
+
+      - name: Upload the pass
+        id: upload
+        if: (inputs.mode == 'pass' && steps.read.outcome == 'success') && steps.scan-pass-upload.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-hill-climb-pass-${{ inputs.pass }}-${{ inputs.job-id }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/upload/
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Summarize the results
+        if: always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && steps.judge.outputs.handoff != 'true'
+        env:
+          SUITES: ${{ steps.stage.outputs.suites }}
+          OUT: ${{ runner.temp }}/eval-results
+          REDACT: ${{ inputs.event-name == 'workflow_run' && '--redact' || '' }}
+          DISPATCHED: ${{ inputs.event-name == 'workflow_dispatch' }}
+          ADVISORY: ${{ inputs.advisory == true }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          failed=0
+          redact=()
+          if [ -n "$REDACT" ]; then redact=("$REDACT"); fi
+          while IFS=$'\t' read -r dir _; do
+            [ -n "$dir" ] || continue
+            name=$(basename "$dir")
+            results="$OUT/$name/results.json"
+            if [ ! -f "$results" ]; then
+              why=$(cat "$OUT/$name/exit-code" 2>/dev/null || echo "the run did not start")
+              printf '### Plugin eval: %s\n\nNo result was written (%s).\n\nResult: NOT COMPARABLE\n\n' \
+                "$name" "$why" >>"$GITHUB_STEP_SUMMARY"
+              echo "::error title=Plugin eval did not run%3A ${name//[$'\r\n%:,']/_}::No result was written (${why//[$'\r\n%']/ })."
+              failed=1
+              continue
+            fi
+            summary="$OUT/$name/summary.md"
+            annotation="$OUT/$name/annotation.txt"
+            summarize_rc=0; advisory_fail=false
+            node .base/.github/scripts/plugin-eval/summarize.mjs "$results" --plugin "$name" "${redact[@]}" --annotation "$annotation" >"$summary" || summarize_rc=$?
+            if [ "$summarize_rc" -ne 0 ]; then
+              if [ "$DISPATCHED" = true ] && [ "$ADVISORY" = true ] && [ "$summarize_rc" -eq 1 ] && grep -qx 'Result: FAIL' "$summary"; then advisory_fail=true; else failed=1; fi
+            fi
+            # Keep only count-only bash_ran + verdict (no traces); noise-report & last-messages write beside results.json.
+            if [ "$DISPATCHED" = true ]; then
+              validity=$(python3 .base/plugins/evals/skills/plugin-eval/scripts/run-validity.py "$results" --runs "$RUNS" --scaffolded --own-copy-search-warns) || true
+              bash_ran=$(printf '%s\n' "$validity" | tail -n 2 | head -n 1 | grep -xE 'bash ran: (n/a|[a-z-]+ (n/a|[0-9]+ of [0-9]+)(, [a-z-]+ (n/a|[0-9]+ of [0-9]+))*(, unknown [0-9]+)?)(, absent tool [0-9]+)?' || true)
+              verdict=$(printf '%s\n' "$validity" | tail -n 1)
+              printf '%s\n' ${bash_ran:+"$bash_ran"} "$verdict" >"$OUT/$name/validity.txt"
+              python3 .base/plugins/evals/skills/plugin-eval/scripts/noise-report.py "$results" >"$OUT/$name/noise.txt" 2>&1 || true
+              node .base/.github/scripts/plugin-eval/last-messages.mjs "$results" "$OUT/$name/last-messages.jsonl" ||
+                echo "::warning::last-messages.mjs could not read the $name result, so the artifact carries no replies for it"
+              printf '\nValidity: %s\n' "$verdict" >>"$summary"
+              if [ -n "$bash_ran" ]; then printf '\n%s\n' "$bash_ran" >>"$summary"; fi
+            fi
+            cat "$summary" >>"$GITHUB_STEP_SUMMARY"
+            echo >>"$GITHUB_STEP_SUMMARY"
+            token=$(openssl rand -hex 16)
+            echo "::stop-commands::$token"
+            cat "$summary"
+            echo "::$token::"
+            # Print escaped annotation outside stop-commands; missing file means summarize.mjs exit 2.
+            if [ -s "$annotation" ]; then
+              line="$(head -n 1 "$annotation")"
+              if [ "$advisory_fail" = true ]; then printf '%s\n' "${line/#::error /::warning }"; else printf '%s\n' "$line"; fi
+            elif [ ! -e "$annotation" ]; then
+              echo "::error title=Plugin eval did not run%3A ${name//[$'\r\n%:,']/_}::The result could not be read."
+            fi
+          done <<<"$SUITES"
+          exit "$failed"
+
+      - name: Print Bash error excerpts
+        if: always() && inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch' && inputs.debug-errors && steps.stage.outputs.go == 'true' && steps.judge.outputs.handoff != 'true'
+        env:
+          OUT: ${{ runner.temp }}/eval-results
+        run: bash .base/.github/scripts/plugin-eval/print-bash-traces.sh errors
+      - name: Print Bash commands
+        if: always() && inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch' && inputs.debug-commands && steps.stage.outputs.go == 'true' && steps.judge.outputs.handoff != 'true'
+        env:
+          OUT: ${{ runner.temp }}/eval-results
+        run: bash .base/.github/scripts/plugin-eval/print-bash-traces.sh commands
+      - name: Scan the upload for credentials
+        id: scan-upload
+        if: >-
+          always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/eval-results/
+
+      - name: Upload the eval results
+        if: >-
+          (always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true') && steps.scan-upload.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-browser-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/eval-results/
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Write the key's credit-stop marker
+        id: credit-marker
+        if: always() && inputs.leg == 'key' && inputs.credit-marker == 'key-credit-stop-EVALS_CLAUDE_API_KEY' && steps.judge.outputs.handoff-reason == 'credit-stop'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          mkdir -p "$RUNNER_TEMP/key-credit-stop"
+          echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
+      - name: Scan the key's credit-stop marker for credentials
+        id: credit-marker-scan
+        if: always() && steps.credit-marker.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/key-credit-stop/run-id
+      - name: Upload the key's credit-stop marker
+        id: credit-marker-upload
+        if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: key-credit-stop-EVALS_CLAUDE_API_KEY
+          overwrite: true
+          path: ${{ runner.temp }}/key-credit-stop/run-id
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Record the leg
+        if: always() && steps.judge.outcome == 'success'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        with:
+          outcome: ${{ steps.judge.outputs.outcome }}
+          execution-file: ${{ steps.judge.outputs.leg-result }}
+          lane: ${{ inputs.lane }}
+          lane-id: ${{ inputs.lane }}
+          credential: ${{ inputs.leg == 'key' && 'EVALS_CLAUDE_API_KEY' || 'EVALS_CLAUDE_CODE_OAUTH_TOKEN' }}
+          handoff: ${{ steps.judge.outputs.handoff }}
+          known-failure-class: ${{ steps.judge.outputs.lane-class }}
+          fallback-reason: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-reason || '' }}
+
+      - name: Pick the next leg
+        id: next
+        if: ${{ always() && inputs.leg == 'key' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          state: ${{ steps.credential.outputs.state }}
+          handoff: ${{ steps.judge.outputs.handoff }}
+          handoff-reason: ${{ steps.judge.outputs.handoff-reason }}
+
+      - name: Stop at the key's stop
+        id: stop-key
+        if: ${{ always() && inputs.leg == 'key' && (steps.credential.outcome == 'success' && steps.credential.outputs.present != 'true' || steps.judge.outputs.handoff == 'true') }}
+        timeout-minutes: 1
+        env:
+          MODE: ${{ inputs.mode }}
+          REASON: ${{ steps.judge.outputs.handoff-reason || inputs.credit-next-reason || 'no-key' }}
+          EVENT: ${{ inputs.event-name }}
+          NEXT: ${{ (inputs.mode == 'suite' || inputs.allow-subscription) && steps.next.outputs.next-leg || '' }}
+          CASE: ${{ inputs.case }}
+          CASES: ${{ inputs.cases }}
+          TAGS: ${{ inputs.tags }}
+        run: |
+          if [ "$MODE" = pass ]; then
+            if [ "$NEXT" = subscription ]; then
+              echo "::notice::EVALS_CLAUDE_API_KEY stopped ($REASON), so the subscription leg runs the pass"
+              exit 0
+            fi
+            echo "::error::EVALS credentials not assigned or used up: EVALS_CLAUDE_API_KEY stopped ($REASON) and this pass may not move to the subscription token, so it ran no case; reassign the EVALS role through the account rotation tool (docs/review/evals.md)"
+            exit 1
+          fi
+          if [ "$EVENT" != workflow_dispatch ]; then
+            echo "::warning::EVALS_CLAUDE_API_KEY stopped ($REASON), so no case ran; a pull request run never moves to the subscription token (docs/review/evals.md)"
+            exit 0
+          fi
+          read -ra cases <<<"$CASES"
+          read -ra tags <<<"$TAGS"
+          if [ "$NEXT" = subscription ] && [ -z "${CASE//[*?[:space:]]/}" ] && [ "${#cases[@]}" -eq 0 ] && [ "${#tags[@]}" -eq 0 ]; then
+            echo "::error::EVALS credentials not assigned or used up: EVALS_CLAUDE_API_KEY stopped ($REASON), and the EVALS subscription token runs only a suite that names case, cases or tag, so no case ran; name the cases, or reassign the EVALS key through the account rotation tool (docs/review/evals.md)"
+            exit 1
+          fi
+          if [ "$NEXT" = subscription ]; then
+            echo "::notice::EVALS_CLAUDE_API_KEY stopped ($REASON), so the subscription leg runs the suite"
+            exit 0
+          fi
+          echo "::error::EVALS credentials not assigned or used up: EVALS_CLAUDE_API_KEY stopped ($REASON), so no case ran; reassign the EVALS role through the account rotation tool (docs/review/evals.md)"
+          exit 1
+
+      - name: Stop at the token's stop
+        id: stop-subscription
+        if: ${{ always() && inputs.leg == 'subscription' && (steps.credential.outcome == 'success' && steps.credential.outputs.present != 'true' || steps.judge.outputs.handoff == 'true') }}
+        timeout-minutes: 1
+        env:
+          MODE: ${{ inputs.mode }}
+          REASON: ${{ steps.judge.outputs.handoff-reason || 'no-token' }}
+          KEY_REASON: ${{ inputs.prev-reason }}
+        run: |
+          if [ "$MODE" = pass ]; then
+            echo "::error::EVALS credentials not assigned or used up: EVALS_CLAUDE_API_KEY stopped ($KEY_REASON) and EVALS_CLAUDE_CODE_OAUTH_TOKEN stopped ($REASON), so the pass uploads no result; no fallback leg runs, so reassign the EVALS role through the account rotation tool (docs/review/evals.md)"
+            exit 1
+          fi
+          echo "::error::EVALS credentials not assigned or used up: EVALS_CLAUDE_API_KEY stopped ($KEY_REASON) and EVALS_CLAUDE_CODE_OAUTH_TOKEN stopped ($REASON), so no case ran; no fallback leg runs, so reassign the EVALS role through the account rotation tool (docs/review/evals.md)"
+          exit 1

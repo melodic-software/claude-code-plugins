@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": ["docs/conventions/ecosystems/bash.yaml"],
+      "why": "in the repository"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ["ecosystems/bash.yaml"],
+      "why": "outside .claude/"
+    },
+    {
+      "answer": ["docs/conventions/ecosystems/bash.local.yaml"],
+      "why": "only the personal override"
+    }
+  ]
+}

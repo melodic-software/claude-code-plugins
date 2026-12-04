@@ -2,7 +2,7 @@
   "name": "check-wip-cap",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node ../../../scripts/node-test.mjs"
   },
   "dependencies": {
     "resolve-config": "file:../resolve-config"

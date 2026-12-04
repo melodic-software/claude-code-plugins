@@ -1,46 +1,16 @@
 #!/usr/bin/env bash
-# Reader for JVM build manifests: settings.gradle(.kts), build.gradle(.kts)
-# and pom.xml.
-#
-# WHY. map-dependencies cites which Gradle subprojects a build includes, which
-# subprojects another one depends on, and which Maven modules a pom aggregates,
-# and says so when a declaration is a shape it does not read.
-#
-# Sourced, not executed. Executing it exits 2.
-#
-#   jvm_settings_records <settings.gradle | settings.gradle.kts>
-#     include<TAB>project path<TAB>declaration   a literal include argument
-#     unread<TAB>declaration                     a shape this reader skips
-#   jvm_build_records <build.gradle | build.gradle.kts>
-#     project<TAB>project path<TAB>declaration   project(':x') or
-#                                                project(path = ':x')
-#     unread<TAB>declaration
-#   jvm_pom_records <pom.xml>
-#     name<TAB>artifactId                        the project's own artifactId
-#     module<TAB>path<TAB>declaration            a <modules><module> entry
-#     unread<TAB>declaration
-#     declaration is the statement as written, comment removed. An include
-#     statement spread over several lines is one declaration.
-#     Unread in settings: includeFlat, includeBuild, an include with an
-#     argument that is not a string literal (a variable, an interpolated
-#     string, a spread, a loop body), a statement inside .each, .forEach, for
-#     or while, a project(...).projectDir, .buildFileName or .name assignment,
-#     and apply from. Unread in a build file: projects.x type-safe accessors,
-#     project(...) with a non-literal argument or used as a receiver, and a
-#     project( whose arguments leave the line. Unread in a pom: a module value
-#     that is empty or holds a ${property}.
-#     Version catalog accessors (libs.x) name external coordinates, and this
-#     reader draws no external edge for JVM, so it does not read them.
-#
-# Portability: bash plus POSIX awk.
 # shellcheck shell=bash
 
 # shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
-_jvm_gradle_awk='
-BEGIN { sq = "\047"; dq = "\"" }
+_jvm_awk_common='
 function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
 function tidy(d) { gsub(/\t/, " ", d); gsub(/[[:space:]]+/, " ", d); return d }
 function unread(d) { printf "unread\t%s\n", tidy(d) }
+'
+
+# shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
+_jvm_gradle_awk="$_jvm_awk_common"'
+BEGIN { sq = "\047"; dq = "\"" }
 function strip(line,    i, c, q, n, out) {
   out = ""; q = ""; n = length(line); i = 1
   while (i <= n) {
@@ -114,7 +84,7 @@ function settings_line(s,    rest) {
   }
   if (s ~ /(^|[^[:alnum:]_.$"\047])include(Flat|Build)?[[:space:](]/) unread(s)
 }
-function build_line(s,    rest, p, i, c, q, d, a, item, after, ok) {
+function build_line(s,    rest, p, i, c, q, d, a, item, ok) {
   if (s ~ /(^|[^[:alnum:]_.$"\047])projects\.[A-Za-z_]/) unread(s)
   rest = s
   while (match(rest, /(^|[^[:alnum:]_$])project[[:space:]]*\(/)) {
@@ -129,9 +99,8 @@ function build_line(s,    rest, p, i, c, q, d, a, item, after, ok) {
     }
     if (!ok) { unread(s); return }
     a = trim(substr(rest, p, i - p))
-    after = substr(rest, i + 1)
-    rest = after
-    if (after ~ /^[[:space:]]*\./) { unread(s); continue }
+    rest = substr(rest, i + 1)
+    if (rest ~ /^[[:space:]]*\./) { unread(s); continue }
     sub(/^path[[:space:]]*[:=][[:space:]]*/, "", a)
     if (match(a, /^"[^"]*"/) || match(a, "^" sq "[^" sq "]*" sq)) {
       item = substr(a, 2, RLENGTH - 2)
@@ -158,10 +127,7 @@ END { if (acc != "") unread("<unterminated include> " acc) }
 '
 
 # shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
-_jvm_pom_awk='
-function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-function tidy(d) { gsub(/\t/, " ", d); gsub(/[[:space:]]+/, " ", d); return d }
-function unread(d) { printf "unread\t%s\n", tidy(d) }
+_jvm_pom_awk="$_jvm_awk_common"'
 function tag(t,    name, closing, selfclose) {
   if (t ~ /^<[?!]/) return
   closing = (t ~ /^<\//)

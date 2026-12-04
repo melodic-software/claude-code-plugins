@@ -3,6 +3,428 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.3] - 2026-12-03
+
+### Changed
+
+- `scoped-implementer` agent: the model-binding paragraph no longer ends with the sentence that dated the effort pin to a 2026-10-01 ruling. The pin (`effort: medium`) and its reason are unchanged.
+
+## [1.1.2] - 2026-12-03
+
+### Changed
+
+- `/implementation:implement` creates a missing feature branch the way the consuming project's instructions say (its worktree tool, a script, or `git checkout -b`), with `git checkout -b <branch>` as the fallback when they name no route.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [1.1.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+- `/implementation:implement` names its phase-boundary and phase-review spokes by their full skill-folder path, so they are read from the skill's own `context/` folder instead of a `context/` folder under the plugin root, which does not exist.
+
+## [1.1.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and an `implementation.yaml` key, turns off the line in `/implementation:implement-dispatch` that offers `/batch`. A run called with `--unattended` writes `Withheld suggestion (unattended): /batch` instead of the offer.
+
+## [1.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** `/implementation:implement` Step 5 no longer runs the rubber-duck `advisor` checkpoint for HIGH or CRITICAL changes. A repository that set `verification: standard` or `strict`, or `verification_skills.implement`, in `docs/conventions/implementation.yaml` to keep that checkpoint now gets no checkpoint from that setting; the fresh-context phase verifier and the pre-PR review are the independent checks. The `verification` level now governs only the phase-boundary verifier in this skill, and the `implement-light-skips-advisor-checkpoint` eval case is removed with the rule it tested.
+
+## [0.48.16] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [0.48.15] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.48.14] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.48.13] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.48.12] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.48.11] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [0.48.10] - 2026-11-28
+
+### Changed
+
+- Trimmed `/implementation:implement` (494 -> 345 chars) and `/implementation:implement-dispatch` (508 -> 347 chars; total 1002 -> 692 chars, -310 chars) frontmatter descriptions while preserving TDD/validation workflows, `replace` modes, direct-evidence worker verification, main-side build/test gating, and sibling boundaries.
+
+## [0.48.9] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.48.8] - 2026-11-26
+
+### Changed
+
+- `/implementation:implement` and `/implementation:implement-dispatch` point at the GitHub Actions docs for the `pull_request` activity types and for concurrency cancellation, and anchor the git-worktree link, instead of stating that behavior ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.48.7] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.48.6] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.48.5] - 2026-11-25
+
+### Changed
+
+- The ecosystem-resolution copy (1.1.2) reads the standards index over the org layer's index when the repository names a `standards_repository`.
+
+## [0.48.4] - 2026-11-24
+
+### Changed
+
+- The agent contract sync test reads each reference frontmatter key once per check.
+
+## [0.48.3] - 2026-11-24
+
+### Changed
+
+- References to the failing-test skill name `/testing:fix-failing`.
+
+## [0.48.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.48.1] - 2026-11-23
+
+### Changed
+
+- `implement` and `implement-dispatch` now list their context-dependent links under `## Related`, matching the committed skill-link table.
+
+## [0.48.0] - 2026-11-23
+
+### Changed
+
+- `implement`'s `## Next` names `/testing:write` for survivors the advisory mutation run persisted.
+
+## [0.47.3] - 2026-11-23
+
+### Changed
+
+- `/implementation:implement` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [0.47.2] - 2026-11-22
+
+### Changed
+
+- The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [0.47.1] - 2026-11-22
+
+### Changed
+
+- **Ecosystem-specific examples cut.** `/implementation:implement`, `/implementation:implement-dispatch` and the `phase-verifier` agent no longer name one stack's tools, files or commands as examples: the suppression comments, the layered .NET app, the C# and .NET scaffolding skills, `tsc` and `mypy`, the Jest and Verify scrubbing tools, the Scientist, Jest, Verify and Istio pointers, the pytest, Jest and Vitest setup files, `python -c` and `node -e`, the pytest, Vitest and Jest holdout commands and their CLI pointers, `assertEqual` and `assertIn`, and `make -C` and `npm --prefix`. Each rule now reads in generic terms, and replace mode's normalization step drops the evidence grade that rested on the removed tool pointers. Before writing holdout tests, the orchestrator finds the test runner from the repository by the ecosystem-resolution steps and takes the runner's flags from that runner's own documentation. When either is missing, it leaves holdout tests off for the phase and reports them unresolved ([#16762](https://github.com/melodic-software/claude-code-plugins/issues/16762)).
+
+## [0.47.0] - 2026-11-18
+
+### Added
+
+- fence the implement and orchestrate paste regions in the Desktop app
+
+## [0.46.0] - 2026-11-18
+
+### Added
+
+- `/implementation:implement`'s advisory mutation step suggests `/mutation-testing:seed-faults`,
+  when that plugin is enabled, for checking the new tests against realistic hand-written bugs; the
+  step does not run it.
+
+## [0.45.2] - 2026-11-17
+
+### Changed
+
+- `/implementation:implement-dispatch` carries the `language idioms:` line on the dispatched path. Each worker brief gets a `Language idioms:` line that has the worker resolve the idioms by `/implementation:implement`'s type-decision rule and return each `language idioms:` line it printed, and the final report repeats every returned line. The `type-decision-no-idioms-declared-proceeds-on-neutral-rules` case is now also a `claude plugin eval` case, `implement-type-decision-no-idioms-declared-proceeds-on-neutral-rules`, whose regex grader matches the line in any case.
+
+## [0.45.1] - 2026-11-17
+
+### Changed
+
+- Carries version 1.1.0 of the ecosystem resolution steps (`reference/ecosystem-resolution.md`): `/toolchain:setup apply <ecosystem>` is the one writer of an ecosystem record's `fix-cmd` and `lint-cmd`, and a format or lint plugin's setup drafts them for it.
+
+- `/implementation:implement` treats `language idioms: none declared for <language>` as a required output line when no idioms file resolves for a language. It prints the line at the first type decision in that language and repeats it in the final report, so a run that found no idioms file reads differently from one that never looked. The `type-decision-no-idioms-declared-proceeds-on-neutral-rules` eval case now runs on a fixture repository, `evals/fixtures/max-batch-repo/`, so its prompt no longer says that no idioms file exists. An expectation that maps to a regex grader checks the final reply for the line.
+
+## [0.45.0] - 2026-11-16
+
+### Added
+
+- **Observability by default.** `/implementation:implement` reads the new
+  `reference/observability.md` before writing or changing code that runs at runtime: structured
+  logs with message templates and scopes or child loggers, compile-time or allocation-free logging
+  on hot paths, telemetry configured from the environment (the `OTEL_EXPORTER_OTLP_ENDPOINT`
+  family) instead of literals, cross-cutting logging and timing in middleware, decorators or
+  pipeline behaviors with in-method logs where the method decides something, log levels raised
+  only through untracked local config, and caught errors recorded with the exception and the
+  operation's fields. The rules name no stack: the reference first resolves the project's own
+  logging library, configuration layer and conventions from the repository, and researches the
+  current idiomatic form with `/discovery:research` when the repository does not settle it. The
+  dispatched path reads it too: `/implementation:implement-dispatch` briefs carry an
+  `Observability:` line, and the `implementer` and `scoped-implementer` agents read the reference
+  before writing runtime code.
+- **Advisory mutation run at completion.** When the `mutation-testing` plugin is enabled, Step 5
+  runs `/mutation-testing:audit --persist-findings` on the committed change's diff once the
+  affected tests are green, reports the score, survivors and findings path (or the audit's refusal)
+  and continues to the review hand-off whatever the score. A run whose tracked source could not be
+  restored stops before review. Without the plugin, the item stays in the report as not run and says once what the plugin would add.
+
+## [0.44.4] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+### Fixed
+
+- `/implementation:implement-dispatch`'s test-first brief line cites `/implementation:implement` Step 2, where the test-first cadence lives, instead of Step 3.
+
+## [0.44.3] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.44.2] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.44.1] - 2026-11-15
+
+### Changed
+
+- The implement and implement-dispatch instructions use plain emphasis instead of capital letters, and stale facts in them are corrected.
+- The README says handoff notes go under `<memory_dir>/handoffs/`.
+
+## [0.44.0] - 2026-11-15
+
+### Added
+
+- `/implementation:implement-dispatch` briefs carry a `Review criteria:` line: the review-criteria
+  files the phase's paths match, from the plan's "Standards grounding" table, else the repository's
+  index, so a worker reads them before its first edit.
+
+## [0.43.5] - 2026-11-15
+
+### Changed
+
+- `implement-dispatch`'s frontier dispatch bullet points at the loop-lane convention's capability
+  tiers for the scope of security-surface work; the routing is unchanged.
+
+## [0.43.4] - 2026-11-15
+
+### Changed
+
+- The `implementer` and `scoped-implementer` agents, `/implementation:implement-dispatch` and its
+  frontier-routing eval prompt say "security-surface work" where they called it a work class; the
+  routing is unchanged.
+
+## [0.43.3] - 2026-11-15
+
+### Changed
+
+- `/implementation:implement` says "a green commit to return to" where it said "save point",
+  which the glossary keeps for the session-flow handoff.
+
+## [0.43.2] - 2026-11-15
+
+### Changed
+
+- `implement-dispatch` and the `phase-verifier` agent point at the plugin philosophy's "Capability tiers" section by its new name.
+
+## [0.43.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.43.0] - 2026-11-14
+
+### Added
+
+- `/implementation:implement` now applies the consuming repository's own idioms for the language a
+  block is written in when it makes a type decision. It finds the idioms file through the plugin's
+  new copy of the ecosystem-resolution steps (`reference/ecosystem-resolution.md`), where the
+  record is the standards index row whose Applies-when clues match the block's files, and names
+  the file wherever a decision follows it. When the repository declares none, the run reports
+  `language idioms: none declared for <language>` and applies the type rules alone. The plugin
+  ships no idioms file and reads no language page another plugin ships.
+
+## [0.42.0] - 2026-11-14
+
+### Changed
+
+- `/implementation:implement` reads the repository's review-criteria index before the first edit,
+  as the standards contract's "Review-criteria index" paragraph directs, loading only the rows the
+  paths it will edit touch.
+
+## [0.41.0] - 2026-11-13
+
+### Changed
+
+- `/implementation:implement` Step 5's rubber-duck advisor checkpoint now follows the `verification` level: under the default `light` (and `off`) it calls no advisor and the handoff summary says `verification: skipped (<level>)`; `strict` calls it for every change. Set `verification: standard` in `docs/conventions/implementation.yaml` on the default branch to keep it.
+
+### Removed
+
+- `/implementation:implement` Step 5 no longer runs a self-review of the diff, and without the `verification` plugin it no longer self-verifies the outcome against intent: the run states that outcome verification did not run.
+
+## [0.40.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.39.1] - 2026-11-13
+
+### Added
+
+- The copy of the shared type rules (`reference/type-discipline.md`) gains a row: two values that
+  share a primitive type and must never be swapped each get their own distinct nominal type,
+  produced only by their parse.
+
+## [0.39.0] - 2026-11-13
+
+### Added
+
+- `implement-dispatch`: every worker brief carries a `Test-first:` line (brief item 18): one failing test per behavior, seen to fail, then the smallest correct code, one test at a time; a project's own testing cadence replaces it, and a phase with no testable logic says `Test-first: none (<reason>)`. Competing-attempt briefs carry it too.
+
+## [0.38.9] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.21.2] now name the context-usage plugin by its current name.
+- References to the context-window plugin use its new name, context-usage: the `/context-usage` commands, the `mcp__context-usage__status` tool and the `~/.claude/context-usage/` directory.
+
+## [0.38.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.38.7] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.38.6] - 2026-11-11
+
+### Fixed
+
+- The `implement` skill no longer says the Bash tool returns a command's complete output into context. The rule
+  stands (the pipe is the bound, so it belongs in the command); the reason now points at the Output
+  limits section of the Claude Code tools reference for what a result returns inline.
+
+## [0.38.5] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.38.4] - 2026-11-11
+
+### Changed
+
+- `implement-dispatch`'s item-list mode says a caller may open a dependent item as a stacked PR on its blocker's branch, pointing at the source-control plugin's `reference/stacked-prs.md` for when to stack; the skill itself never cuts a worker from another worker's branch.
+
+## [0.38.3] - 2026-11-11
+
+### Changed
+
+- The report skill keeps its rule that `preload_token` is the only evidence a preloaded skill reached the agent, and points at the subagents page's "Preload skills into subagents" section for what happens to a `skills:` entry that does not load instead of restating it. Its Agent-result basis link now names the "Subagent output scanning" section. No behavior change.
+
+## [0.38.2] - 2026-11-11
+
+### Changed
+
+- The `implement` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+- `implement-dispatch` no longer restates which settings hide `/batch`, what it needs to run, or where `CLAUDE_CODE_SUBAGENT_MODEL` ranks; it points at the live docs sections and its existing records instead. No behavior change.
+
+## [0.38.1] - 2026-11-10
+
+### Changed
+
+- `scoped-implementer` states that a clear spec alone does not put a phase on `sonnet`: a migration or a performance optimization stays on `opus` or above. Its model-split pointer moves to choosing-a-model.
+- `implement-dispatch` treats a `best` session as frontier only where the running Claude Code resolves `best` to Fable.
+
+## [0.38.0] - 2026-11-09
+
+### Changed
+
+- `/implementation:implement-dispatch` copies the Brief Goal's `Finish line:` line into a worker brief beside the Intent, Vision and tiebreak lines.
+
+## [0.37.5] - 2026-11-09
+
+### Changed
+
+- The `implementer` and `phase-verifier` model and effort pin records are rechecked against the Claude Fable 5.2 release; no pin changes.
+
+## [0.37.4] - 2026-11-09
+
+### Fixed
+
+- `implement-dispatch` no longer says each `/batch` unit ends in its own PR
+
+  The skill's `/batch` boundary and the `native-batch.md` reference now point at the `/batch` row for how a unit ends, since the row says a unit opens a PR or reports what happened.
+
+## [0.37.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.37.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
 ## [0.37.1] - 2026-11-06
 
 ### Fixed
@@ -493,8 +915,8 @@ All notable changes to the `implementation` plugin are documented here. Format f
 
 ### Changed
 
-- **`/implementation:implement-dispatch` names a context-guard line, not a hook, as a heavy-window
-  signal.** context-guard now reports the zone through its mod's lines.
+- **`/implementation:implement-dispatch` names a context-usage line, not a hook, as a heavy-window
+  signal.** context-usage now reports the zone through its mod's lines.
 
 ## [0.21.1] - 2026-10-02
 

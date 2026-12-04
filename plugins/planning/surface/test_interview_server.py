@@ -1,12 +1,6 @@
+# test-scope: plugins/planning/lib/resolve-convention-home.sh plugins/planning/shared/schema/*.schema.json
 # test-scope: plugins/planning/surface/tests/fixtures/*.json
-# test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/.claude-plugin/plugin.json
-"""Tests for the interview surface server and its lifecycle commands.
-
-Every class starts its own server through `round.py ensure-running --port 0` in a
-temporary data dir and stops it through `round.py stop`, so no fixed port is used.
-`TestApi` walks the prototype API checks in order; the other classes cover the
-lifecycle and security acceptance criteria (AC2 to AC7).
-"""
+# test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/.claude-plugin/plugin.json plugins/planning/lib/branding_helper.py plugins/planning/lib/view-settings.mjs
 
 from __future__ import annotations
 
@@ -33,6 +27,8 @@ if str(HERE) not in sys.path:
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 ROUND = HERE / "round.py"
@@ -40,7 +36,6 @@ FIXTURES = HERE / "tests" / "fixtures"
 TIMEOUT = 10
 
 FAST_QUIET, FAST_BURST = 3.0, 12.0
-# a wake lands after one fast quiet window, plus slack
 WAKE_SECONDS = FAST_QUIET + 1.0
 
 
@@ -56,7 +51,6 @@ def run_round(d, *args, timeout=30, env=None):
 
 
 def ensure_running(d, *extra, env=None):
-    """Run ensure-running with captured pipes; the timeout turns an inherited-pipe hang into a failure."""
     return subprocess.run(
         [
             sys.executable,
@@ -80,7 +74,6 @@ def session(d):
 
 
 def request(port, method, path, body=None, headers=None, timeout=TIMEOUT):
-    """One HTTP request; returns (status, text, headers). A dict body is sent as JSON."""
     data = json.dumps(body).encode("utf-8") if isinstance(body, dict) else body
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
@@ -102,7 +95,7 @@ class ServerCase(unittest.TestCase):
 
     fixtures = False
     env = None
-    fast_settle = True  # a short settle window in the data dir; the defaults outlast TIMEOUT
+    fast_settle = True
 
     @classmethod
     def prepare(cls):
@@ -186,7 +179,8 @@ class TestBuild(ServerCase):
         st = self.state()
         s = session(self.dir)
         self.assertEqual(
-            (s["pluginVersion"], s["sourceHash"]), (st["pluginVersion"], st["sourceHash"])
+            (s["pluginVersion"], s["sourceHash"]),
+            (st["pluginVersion"], st["sourceHash"]),
         )
         code, page, _ = self.get("/")
         self.assertEqual(code, 200)
@@ -451,7 +445,7 @@ class TestApi(ServerCase):
                     "questions": [
                         {"id": "N3", "short": "x", "title": "x"},
                         {"id": "N4", "short": "y", "title": "y", "dependsOn": ["NOPE"]},
-                    ]
+                    ],
                 }
             ),
             encoding="utf-8",
@@ -547,7 +541,6 @@ class TestEnsureRunning(ServerCase):
         p = ensure_running(self.dir, "--open", "--user-settings", str(settings))
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         deadline = time.monotonic() + 5
-        # write_text creates the file before it writes the URL, so wait for the text.
         opened = ""
         while not opened and time.monotonic() < deadline:
             opened = out.read_text(encoding="utf-8") if out.exists() else ""
@@ -703,7 +696,6 @@ FINISH_Q = {
 
 
 def round_sh_python():
-    """The interpreter round.sh picks: python3, then python, from PATH."""
     return shutil.which("python3") or shutil.which("python") or sys.executable
 
 
@@ -969,9 +961,6 @@ class TestVisualFile(ServerCase):
             "TOKEN=transient\n", encoding="utf-8"
         )
         (d / "images" / ".hidden.png").write_bytes(cls.BYTES)
-        # Each would be served without the lexical guard: a same-drive drive-relative path joins
-        # inside the data dir on Windows (x.png), a colon name is a plain file elsewhere, and on
-        # NTFS ok.png:hid is an alternate data stream of ok.png.
         (d / "x.png").write_bytes(cls.BYTES)
         if os.name != "nt":
             (d / "C:x.png").write_bytes(cls.BYTES)
@@ -1092,7 +1081,6 @@ class TestVisualFile(ServerCase):
         self.assertEqual(self.fetch("dot")[0], 404)
 
     def test_hard_link_to_the_session_file_is_404(self):
-        # The link's name and resolved path both pass the runtime-path check; its link count does not.
         link = self.dir / "images" / "link.png"
         try:
             os.link(self.dir / ".interview-session.env", link)
@@ -1350,7 +1338,6 @@ class TestReplay(WaitCase):
         seed_questions(cls.dir, question("A"))
 
     def test_bounded_replay_chain(self):
-        # A blocking delivery carries no replay mark.
         r, posted = self.wait_during(
             "after=handled&replayed=0&timeout=20",
             lambda: self.post({"id": "A", "kind": "accept"}),
@@ -1362,21 +1349,18 @@ class TestReplay(WaitCase):
         self.assertEqual(seqs(body["events"]), [first])
         self.assertNotIn("replayed", body)
 
-        # AC8: a re-arm without a handle re-delivers at once.
         code, body, took = self.wait("after=handled&replayed=0&timeout=20")
         self.assertEqual(code, 200)
         self.assertLess(took, WAKE_SECONDS)
         self.assertEqual(seqs(body["events"]), [first])
         self.assertEqual(body.get("replayed"), first)
 
-        # A second re-arm without a new event blocks until its timeout.
         code, body, took = self.wait(f"after=handled&replayed={first}&timeout=3")
         self.assertEqual(code, 200)
         self.assertGreaterEqual(took, 2.5)
         self.assertTrue(body["timedOut"])
         self.assertEqual(body["events"], [])
 
-        # A new post returns the old unhandled event and the new one.
         r, posted = self.wait_during(
             f"after=handled&replayed={first}&timeout=20",
             lambda: self.post({"kind": "note", "text": "Second event."}),
@@ -1387,14 +1371,12 @@ class TestReplay(WaitCase):
         self.assertEqual(seqs(body["events"]), [first, second])
         self.assertNotIn("replayed", body)
 
-        # Nothing unhandled blocks.
         rc, out = self.rp("handle", "--seq", str(first), str(second))
         self.assertEqual(rc, 0, out)
         code, body, took = self.wait("after=handled&replayed=0&timeout=2")
         self.assertTrue(body["timedOut"])
         self.assertGreaterEqual(took, 1.5)
 
-        # A replayed value past the log counts as zero.
         _, posted = self.post({"kind": "note", "text": "Third event."})
         code, body, took = self.wait("after=handled&replayed=9999&timeout=5")
         self.assertLess(took, WAKE_SECONDS)
@@ -1531,8 +1513,6 @@ class TestEventStreamWaiter(WaitCase):
                 target=read, args=(conn.getresponse(),), daemon=True
             ).start()
             self.assertTrue(ready.wait(TIMEOUT), "no first state frame")
-            # The first wait claims the lease; once it ends the listener stays "listening" for
-            # LISTEN_GRACE (10 s) and the lease stays held, so neither moves for the next wait.
             code, body, _ = self.wait("after=handled&timeout=1&watcher=w1")
             self.assertEqual(code, 200, body)
             self.assertTrue(
@@ -1541,7 +1521,6 @@ class TestEventStreamWaiter(WaitCase):
             )
             seen = len(frames)
             box = {}
-            # The waiter outlasts until()'s 3 s window, so its frame is seen while it is still in.
             th = threading.Thread(
                 target=lambda: box.update(
                     r=self.wait("after=handled&timeout=8&watcher=w1")
@@ -1843,15 +1822,24 @@ class TestConfirmReading(WaitCase):
         before = self.state()["responses"]["responses"]["A"]
         read = {"id": "A", "kind": "confirm-reading", "answerSeq": seq}
         rc, out = self.rp_ops(
-            {"op": "reply", "id": "A", "seq": seq, "text": "Understood as: feature flag."}
+            {
+                "op": "reply",
+                "id": "A",
+                "seq": seq,
+                "text": "Understood as: feature flag.",
+            }
         )
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.post({"id": "A", "kind": "confirm-reading"})[0], 400)
         rc, out = self.rp_ops(
-            {"op": "reply", "id": "A", "seq": seq, "text": "Understood as: fee chart flag."}
+            {
+                "op": "reply",
+                "id": "A",
+                "seq": seq,
+                "text": "Understood as: fee chart flag.",
+            }
         )
         self.assertEqual(rc, 0, out)
-        # The tab drew the first read-back; Claude replaced it before the click.
         code, data = self.post({**read, "readRev": 1})
         self.assertEqual((code, data.get("readRev")), (409, 2), data)
         code, data = self.post({**read, "answerSeq": seq - 1, "readRev": 2})
@@ -1959,7 +1947,9 @@ class TestQuestionState(WaitCase):
         self.assertFalse(rev["A"])
 
     def test_8_archived(self):
-        rc, out = self.rp_ops({"op": "archive", "ids": ["D"], "why": "Off the chosen path."})
+        rc, out = self.rp_ops(
+            {"op": "archive", "ids": ["D"], "why": "Off the chosen path."}
+        )
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.states()["D"], "archived")
 
@@ -1977,8 +1967,10 @@ class TestTerminalStale(WaitCase):
     def test_terminal_dependent_goes_stale_when_its_prerequisite_changes(self):
         code, data = self.post({"id": "A", "kind": "accept"})
         self.assertEqual(code, 200, data)
-        time.sleep(1.1)  # timestamps have one-second resolution
-        rc, out = self.rp_ops({"op": "record-terminal", "id": "B", "decision": "accept"})
+        time.sleep(1.1)
+        rc, out = self.rp_ops(
+            {"op": "record-terminal", "id": "B", "decision": "accept"}
+        )
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.states(), {"A": "open", "B": "open"})
         time.sleep(1.1)
@@ -2004,7 +1996,9 @@ class TestAnswered(WaitCase):
         self.assertEqual(self.answered()["A"], (False, "open"))
 
     def test_2_terminal_decision_is_answered_and_state_stays_open(self):
-        rc, out = self.rp_ops({"op": "record-terminal", "id": "A", "decision": "accept"})
+        rc, out = self.rp_ops(
+            {"op": "record-terminal", "id": "A", "decision": "accept"}
+        )
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.answered()["A"], (True, "open"))
 
@@ -2029,13 +2023,22 @@ class TestQuestionShapeFlags(WaitCase):
     def prepare(cls):
         seed_questions(
             cls.dir,
-            question("A", recommendation="Ship it now.", alternatives=[{"key": "a", "text": "ship it now"}, {"key": "b", "text": "Later"}]),
+            question(
+                "A",
+                recommendation="Ship it now.",
+                alternatives=[
+                    {"key": "a", "text": "ship it now"},
+                    {"key": "b", "text": "Later"},
+                ],
+            ),
             question("B", recommendation="Withheld: the load test would settle it."),
             question("C"),
         )
 
     def test_a_restating_alternative_is_flagged(self):
-        self.assertEqual([a.get("restates") for a in self.q("A")["alternatives"]], [True, None])
+        self.assertEqual(
+            [a.get("restates") for a in self.q("A")["alternatives"]], [True, None]
+        )
 
     def test_a_withheld_question_is_flagged(self):
         self.assertIs(self.q("B").get("withheld"), True)
@@ -2058,7 +2061,9 @@ class TestSupersedeChain(WaitCase):
         seed_questions(
             cls.dir,
             question("Q5", round=2, stage="interview", supersededBy="Q35"),
-            question("Q35", round=4, stage="interview", supersedes="Q5", supersededBy="Q61"),
+            question(
+                "Q35", round=4, stage="interview", supersedes="Q5", supersededBy="Q61"
+            ),
             question("Q61", round=5, stage="interview", supersedes="Q35"),
             question("L1", round=1, supersedes="L2"),
             question("L2", round=1, supersedes="L1"),
@@ -2074,7 +2079,8 @@ class TestSupersedeChain(WaitCase):
             ],
         )
         self.assertEqual(
-            self.q("Q35")["supersedesChain"], [{"id": "Q5", "round": 2, "stage": "interview"}]
+            self.q("Q35")["supersedesChain"],
+            [{"id": "Q5", "round": 2, "stage": "interview"}],
         )
         self.assertNotIn("supersedesChain", self.q("Q5"))
 
@@ -2147,7 +2153,9 @@ class TestConfirm(WaitCase):
             for q in self.state()["questions"]["questions"]
             if q["id"] == "A"
         )
-        rc, out = self.rp_ops({"op": "revise", "id": "A", "commits": ["Fifth"], "force": True})
+        rc, out = self.rp_ops(
+            {"op": "revise", "id": "A", "commits": ["Fifth"], "force": True}
+        )
         self.assertEqual(rc, 0, out)
         before = len(self.state()["responses"]["events"])
         code, data = self.post(
@@ -2296,7 +2304,6 @@ class TestConfirmUnderstanding(WaitCase):
         self.assertEqual(code, 400, data)
 
     def test_5_a_repeated_confirm_of_the_same_rev_returns_the_existing_seq(self):
-        # test_2 flagged rev 2 after test_1 confirmed it, so the next Confirm is new.
         body = {"kind": "confirm-understanding", "alt": "confirm", "contentRev": 2}
         before = self.state()["responses"]
         self.assertEqual(before["events"][-1]["alt"], "off")
@@ -2388,7 +2395,6 @@ class TestAcceptAudit(WaitCase):
         self.assertEqual(responses["C"]["seq"], 3)
 
     def test_3_a_stale_or_ineligible_question_is_skipped_and_left_alone(self):
-        # Claude revised C after the user opened it.
         path = self.dir / "questions.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         next(q for q in doc["questions"] if q["id"] == "C")["contentRev"] = 5
@@ -2441,7 +2447,6 @@ class TestAcceptAudit(WaitCase):
         undo = self.events()[-1]["seq"]
         code, data = self.post({"kind": "undo", "id": "A", "undoSeq": undo})
         self.assertEqual(code, 200, data)
-        # The audit's own accept of A is live again, as it was before the plain accept.
         self.assertEqual(self.state()["responses"]["responses"]["A"]["seq"], 2)
 
     def test_7_the_log_rebuilds_and_validates(self):
@@ -2589,8 +2594,10 @@ class TestRecChangeMarksUpstream(OpsCase):
         )
 
     def test_5_a_session_terminal_record_clears_it_like_any_stale_question(self):
-        time.sleep(1.1)  # a terminal decision is placed by its one-second timestamp
-        rc, out = self.rp_ops({"op": "record-terminal", "id": "B", "decision": "accept"})
+        time.sleep(1.1)
+        rc, out = self.rp_ops(
+            {"op": "record-terminal", "id": "B", "decision": "accept"}
+        )
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.marks()["B"], ("open", None))
 
@@ -2624,7 +2631,9 @@ class TestTerminalAnswerRightAfterARecChange(OpsCase):
         )
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.states()["B"], "stale")
-        rc, out = self.rp_ops({"op": "record-terminal", "id": "B", "decision": "accept"})
+        rc, out = self.rp_ops(
+            {"op": "record-terminal", "id": "B", "decision": "accept"}
+        )
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.states()["B"], "open")
 
@@ -2660,7 +2669,9 @@ class TestRepointAndRevisedDependencies(OpsCase):
 
     def test_2_a_revised_dependency_list_changes_what_goes_stale(self):
         self.decide("C")
-        rc, out = self.rp_ops({"op": "revise", "id": "C", "dependsOn": [], "force": True})
+        rc, out = self.rp_ops(
+            {"op": "revise", "id": "C", "dependsOn": [], "force": True}
+        )
         self.assertEqual(rc, 0, out)
         self.decide("N", "alt", alt="a")
         self.assertEqual(self.states()["C"], "open")
@@ -2694,7 +2705,7 @@ class TestUserHoldClearsOnTheNextAnswer(OpsCase):
         return out.read_text(encoding="utf-8")
 
     def test_1_an_accept_after_the_hold_ends_it_and_an_undo_restores_it(self):
-        self.decide("A")  # before the hold: set aside by it
+        self.decide("A")
         self.hold("A")
         self.assertTrue(self.held("A"))
         self.assertIn("awaiting user", self.rp("status")[1])
@@ -2986,7 +2997,7 @@ class TestFrontierLockHard(OpsCase):
         self.assertNotIn("outOfOrder", event)
 
     def test_4_accept_audit_leaves_out_a_question_whose_prerequisite_is_held(self):
-        self.decide("Q26")  # answered anyway while its research hold stands
+        self.decide("Q26")
         items = [{"id": "Q101", "contentRev": 0}]
         code, data = self.post({"kind": "accept-audit", "alt": "1", "items": items})
         skipped = [{"id": "Q101", "reason": "ineligible"}]
@@ -3033,7 +3044,12 @@ class TestChangedAnswerMarksEveryDirectDependent(OpsCase):
         states = self.states()
         self.assertEqual(
             {k: states[k] for k in "BCFG"},
-            {"B": "stale", "C": "upstream-changed", "F": "stale", "G": "upstream-pending"},
+            {
+                "B": "stale",
+                "C": "upstream-changed",
+                "F": "stale",
+                "G": "upstream-pending",
+            },
         )
         self.assertEqual(self.changed_by(), {"C": ["A"]})
 
@@ -3062,7 +3078,7 @@ class TestChangedAnswerMarksEveryDirectDependent(OpsCase):
         self.assertEqual(self.changed_by(), {"C": ["A"], "D": ["B"]})
 
     def test_5_a_repeated_value_marks_nothing(self):
-        self.decide("F")  # stale, answered again as before
+        self.decide("F")
         self.decide("A", "alt", alt="a")
         states = self.states()
         self.assertEqual(
@@ -3087,7 +3103,10 @@ class TestChangedAnswerMarksEveryDirectDependent(OpsCase):
         line = self.q("C")["history"][-1]
         self.assertEqual(
             (line["kind"], line["text"]),
-            ("reconfirm", "Reconfirmed after A changed: It does not turn on A's answer."),
+            (
+                "reconfirm",
+                "Reconfirmed after A changed: It does not turn on A's answer.",
+            ),
         )
         self.assertEqual(line["reviewSeq"], self.state()["responses"]["seq"])
         self.decide("C")
@@ -3113,7 +3132,9 @@ class TestChangedAnswerMarksEveryDirectDependent(OpsCase):
         self.assertEqual(code, 200, data)
         self.assertEqual(self.states()["H"], "open")
         doc = json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
-        self.assertFalse(any("changedBy" in q or "state" in q for q in doc["questions"]))
+        self.assertFalse(
+            any("changedBy" in q or "state" in q for q in doc["questions"])
+        )
 
 
 class TestUpstreamChangedUnderLockOff(OpsCase):
@@ -3125,7 +3146,11 @@ class TestUpstreamChangedUnderLockOff(OpsCase):
         seed_questions(cls.dir, question("A"), question("B", dependsOn=["A"]))
         (cls.dir / "settings.json").write_text(
             json.dumps(
-                {"settleQuiet": FAST_QUIET, "settleBurst": FAST_BURST, "frontierLock": "off"}
+                {
+                    "settleQuiet": FAST_QUIET,
+                    "settleBurst": FAST_BURST,
+                    "frontierLock": "off",
+                }
             ),
             encoding="utf-8",
         )
@@ -3145,7 +3170,7 @@ class TestUpstreamChangedUnderLockOff(OpsCase):
             }
         )
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.states()["B"], "open")  # a recommendation change marks no undecided question
+        self.assertEqual(self.states()["B"], "open")
         self.decide("A")
         self.assertEqual(self.states()["B"], "upstream-changed")
 
@@ -3162,7 +3187,9 @@ class TestOlderReviseLinesGoByTime(OpsCase):
     @classmethod
     def prepare(cls):
         def old(at):
-            return [{"at": at, "by": "claude", "kind": "revise", "text": "Revised title."}]
+            return [
+                {"at": at, "by": "claude", "kind": "revise", "text": "Revised title."}
+            ]
 
         seed_questions(
             cls.dir,
@@ -3174,7 +3201,9 @@ class TestOlderReviseLinesGoByTime(OpsCase):
     def test_a_line_before_the_change_leaves_the_mark_and_one_after_clears_it(self):
         self.decide("A")
         self.decide("A", "alt", alt="a")
-        self.assertEqual((self.states()["B"], self.states()["C"]), ("upstream-changed", "open"))
+        self.assertEqual(
+            (self.states()["B"], self.states()["C"]), ("upstream-changed", "open")
+        )
 
 
 class TestConfirmUnderstandingNeedsARestatement(WaitCase):
@@ -3222,7 +3251,6 @@ def settings_env(**extra):
 
 
 def git_repo(path):
-    """A real git work tree at path, so the convention-home resolver classifies it as a repository."""
     path.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q", str(path)], check=True, timeout=TIMEOUT)
     (path / "docs" / "conventions").mkdir(parents=True, exist_ok=True)
@@ -3303,7 +3331,7 @@ class TestSettingsLayers(ServerCase):
         self.assertEqual(s["displayName"], {"value": "You", "layer": "default"})
         self.assertNotIn("unknownKey", s)
         theme = self.state()["theme"]
-        self.assertEqual(theme["light"], {"--bg": "#333333", "--fg": "#222222"})
+        self.assertEqual(theme, {})
 
     def test_3_personal_layer_beats_team_and_may_name_the_person(self):
         write_planning(
@@ -3340,16 +3368,10 @@ class TestSettingsLayers(ServerCase):
         self.assertEqual(s["undoSeconds"], {"value": 45, "layer": "session"})
         self.assertEqual(s["waitTimeout"], {"value": 40, "layer": "user"})
 
-    def test_6_user_theme_tokens_beat_personal_beat_team_per_token(self):
+    def test_6_retired_theme_tokens_and_theme_json_are_ignored_with_notice(self):
         write_planning(
             self.repo,
-            "interview_page:\n"
-            "  themeTokens:\n"
-            "    light:\n"
-            '      "--bg": "#111111"\n'
-            '      "--fg": "#222222"\n'
-            '      "--repo": "#666666"\n'
-            '      "--mine": "#777777"\n',
+            'interview_page:\n  themeTokens:\n    light:\n      "--bg": "#111111"\n',
         )
         write_planning(
             self.repo,
@@ -3361,7 +3383,7 @@ class TestSettingsLayers(ServerCase):
             json.dumps(
                 {
                     "themeTokens": {
-                        "light": {"--bg": "#999999", "--fg": "#444444"},
+                        "light": {"--bg": "#999999"},
                         "dark": {"--fg": "#555555"},
                     }
                 }
@@ -3370,13 +3392,12 @@ class TestSettingsLayers(ServerCase):
         )
         p = ensure_running(self.dir, "--user-settings", str(user), env=self.env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertNotIn("themeTokens ignored", p.stderr)
-        theme = self.state()["theme"]
-        self.assertEqual(
-            theme["light"],
-            {"--bg": "#333333", "--fg": "#444444", "--repo": "#666666", "--mine": "#888888"},
-        )
-        self.assertEqual(theme["dark"], {"--fg": "#555555"})
+        self.assertIn("themeTokens is retired and no longer read", p.stderr)
+        self.assertIn("docs/conventions/rendered-views.yaml", p.stderr)
+        self.assertEqual(self.state()["theme"], {})
+        p2 = ensure_running(self.dir, "--user-settings", str(user), env=self.env)
+        self.assertEqual(p2.returncode, 0, p2.stdout + p2.stderr)
+        self.assertNotIn("themeTokens is retired", p2.stderr)
 
 
 class TestSettingsResolver(unittest.TestCase):
@@ -3431,7 +3452,9 @@ class TestSettingsResolver(unittest.TestCase):
     def test_an_oversized_integer_or_deep_nesting_is_noted_and_dropped(self):
         for text in (
             "interview_page:\n  port: " + "1" * 5000 + "\n",
-            "".join(f"{' ' * (2 * i)}k{i}:\n" for i in range(400)) + " " * 800 + "v: 1\n",
+            "".join(f"{' ' * (2 * i)}k{i}:\n" for i in range(400))
+            + " " * 800
+            + "v: 1\n",
         ):
             with self.subTest(text=text[:30]):
                 repo = git_repo(self.tmp / f"r{len(text)}")
@@ -3444,7 +3467,9 @@ class TestSettingsResolver(unittest.TestCase):
     def test_a_default_home_reached_through_a_symlink_is_not_read(self):
         outside = self.tmp / "outside" / "conventions"
         outside.mkdir(parents=True)
-        (outside / "planning.yaml").write_text("interview_page:\n  undoSeconds: 20\n", encoding="utf-8")
+        (outside / "planning.yaml").write_text(
+            "interview_page:\n  undoSeconds: 20\n", encoding="utf-8"
+        )
         repo = self.tmp / "r"
         repo.mkdir()
         subprocess.run(["git", "init", "-q", str(repo)], check=True, timeout=TIMEOUT)
@@ -3470,7 +3495,9 @@ class TestSettingsResolver(unittest.TestCase):
             encoding="utf-8",
         )
         write_planning(repo, "interview_page:\n  undoSeconds: 9\n")
-        write_planning(repo, "interview_page:\n  undoSeconds: 11\n", home="Documentation")
+        write_planning(
+            repo, "interview_page:\n  undoSeconds: 11\n", home="Documentation"
+        )
         first, _ = self.resolved(repo)
         self.assertEqual(first["undoSeconds"], {"value": 11, "layer": "team"})
 
@@ -3653,7 +3680,7 @@ class TestUndoKeepsReopenNote(WaitCase):
 
 
 class TestThemeMerge(ServerCase):
-    """A theme.json mode value that is not an object is read as {}."""
+    """Retired theme.json is ignored and yields an empty theme payload."""
 
     @classmethod
     def prepare(cls):
@@ -3661,12 +3688,142 @@ class TestThemeMerge(ServerCase):
             json.dumps({"light": "x", "dark": {"--bg": "#000000"}}), encoding="utf-8"
         )
 
-    def test_non_object_mode_is_ignored(self):
+    def test_retired_theme_json_is_ignored(self):
         code, raw, _ = self.get("/api/state")
         self.assertEqual(code, 200, raw)
         theme = json.loads(raw)["theme"]
-        self.assertIsInstance(theme.get("light", {}), dict)
-        self.assertEqual(theme["dark"], {"--bg": "#000000"})
+        self.assertEqual(theme, {})
+
+
+class TestBrandingInjection(ServerCase):
+    """GET / injects shared branding CSS and logo slot from docs/conventions/rendered-views.yaml."""
+
+    env = settings_env()
+    WOFF2_STUB = b"wOF2" + b"B" * 16
+
+    @classmethod
+    def prepare(cls):
+        cls.repo = git_repo(cls.tmp / "repo")
+        cls.dir = cls.repo / ".work" / "topic" / "interview-surface"
+        cls.dir.mkdir(parents=True)
+        conv = cls.repo / "docs" / "conventions"
+        conv.mkdir(parents=True, exist_ok=True)
+        assets = cls.repo / "assets"
+        assets.mkdir(parents=True, exist_ok=True)
+        (assets / "brand.woff2").write_bytes(cls.WOFF2_STUB)
+        (conv / "rendered-views.yaml").write_text(
+            "branding:\n"
+            "  palette:\n"
+            "    light:\n"
+            '      accent: "#1A4D2E"\n'
+            "  type:\n"
+            "    serif: \"'Brand Serif', Georgia, serif\"\n"
+            "    fonts:\n"
+            "      - family: Brand Serif\n"
+            "        file: assets/brand.woff2\n"
+            "        weight: '600'\n"
+            "  logo:\n"
+            "    label: Acme Studio\n",
+            encoding="utf-8",
+        )
+
+    def test_index_contains_branding_css_and_slot(self):
+        import interview_server as srv
+
+        code, html, headers = self.get("/")
+        self.assertEqual(code, 200)
+        self.assertIn("--accent: #1A4D2E;", html)
+        self.assertIn("url('/branding-font/0.woff2') format('woff2')", html)
+        self.assertNotIn("data:font/", html)
+        self.assertIn('class="rv-brand"', html)
+        self.assertIn("Acme Studio", html)
+        self.assertRegex(
+            html,
+            r'<div class="rv-bar">.*?class="rv-brand".*?Acme Studio.*?class="rv-theme".*?data-rv-theme="system"',
+        )
+        self.assertIn('data-rv-theme="light"', html)
+        self.assertIn('data-rv-theme="dark"', html)
+        self.assertIn('class="rv-comment"', html)
+        self.assertIn('data-rv-note="comment"', html)
+        self.assertEqual(headers.get("Content-Security-Policy"), srv.PAGE_CSP)
+        self.assertNotIn("font-src", headers.get("Content-Security-Policy", ""))
+        self.assertNotIn("%%BRANDING_CSS%%", html)
+        self.assertNotIn("%%BRANDING_LOGO%%", html)
+
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request("GET", "/branding-font/0.woff2")
+            resp = conn.getresponse()
+            body = resp.read()
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.getheader("Content-Type"), "font/woff2")
+            self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(body, self.WOFF2_STUB)
+        finally:
+            conn.close()
+
+    def test_hub_caches_branding_at_startup_without_spawning_per_request(self):
+        import interview_server as srv
+
+        cached = {
+            "css": ":root { --accent: #1A4D2E; }",
+            "slot_html": '<div class="rv-brand"></div>',
+            "fonts": {},
+            "notices": [],
+        }
+        with unittest.mock.patch.object(
+            srv._BRANDING_MOD, "resolve_branding", return_value=cached
+        ) as resolve_mock:
+            hub = srv.Hub(0, self.dir)
+            self.assertEqual(hub.branding()["css"], cached["css"])
+            self.assertEqual(hub.branding()["slot_html"], cached["slot_html"])
+            self.assertEqual(resolve_mock.call_count, 1)
+
+
+class TestBrandingContrastFloor(ServerCase):
+    """A below-floor palette override is omitted from served CSS and reports a contrast notice."""
+
+    env = settings_env()
+
+    @classmethod
+    def prepare(cls):
+        cls.repo = git_repo(cls.tmp / "repo")
+        cls.dir = cls.repo / ".work" / "topic" / "interview-surface"
+        cls.dir.mkdir(parents=True)
+        conv = cls.repo / "docs" / "conventions"
+        conv.mkdir(parents=True, exist_ok=True)
+        (conv / "rendered-views.yaml").write_text(
+            "branding:\n"
+            "  palette:\n"
+            "    light:\n"
+            '      bg: "#FFFFFF"\n'
+            '      fg: "#CCCCCC"\n'
+            '      accent: "#1A4D2E"\n',
+            encoding="utf-8",
+        )
+
+    def test_below_floor_palette_is_omitted_and_reports_notice(self):
+        import interview_server as srv
+
+        code, html, _ = self.get("/")
+        self.assertEqual(code, 200)
+        self.assertIn("--accent: #1A4D2E;", html)
+        self.assertNotIn("#CCCCCC", html.upper())
+        self.assertIn('data-rv-theme="system"', html)
+        self.assertIn('class="rv-comment"', html)
+
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            hub = srv.Hub(0, self.dir)
+            resolved = hub.branding()
+        notices = [
+            n.get("text", "") if isinstance(n, dict) else str(n)
+            for n in resolved.get("notices") or ()
+        ]
+        self.assertTrue(any("fg" in t and "4.5" in t for t in notices), notices)
+        self.assertIn("branding:", buf.getvalue())
+        self.assertIn("4.5", buf.getvalue())
+        self.assertIn("fg", buf.getvalue())
 
 
 @unittest.skipUnless(os.name == "posix", "file modes are advisory on Windows")
@@ -3696,8 +3853,6 @@ class TestEnsureRunningSettings(unittest.TestCase):
         self.dir = self.tmp / "data"
         self.dir.mkdir()
         self.addCleanup(run_round, self.dir, "stop")
-        # BROWSER points webbrowser at a program that records the URL and exits 0, so the
-        # default-browser fall-through is observable and never opens a real browser.
         self.fallback = self.tmp / "fallback.txt"
         self.env = settings_env(
             CLAUDE_PROJECT_DIR=str(self.repo), BROWSER=str(self.fallback_program())
@@ -3801,18 +3956,31 @@ class TestEnsureRunningSettings(unittest.TestCase):
         want = {
             "port": "interview_page.port in docs/conventions/planning.yaml",
             "undoSeconds": "interview_page.undoSeconds in docs/conventions/planning.yaml",
-            "themeTokens": "interview_page.themeTokens in docs/conventions/planning.yaml",
+            "themeTokens": "branding in docs/conventions/rendered-views.yaml",
             "displayName": "interview_page.displayName in docs/conventions/planning.local.yaml",
             "browserCommand": "a --user-settings file",
             "surface": "the planning plugin's surface option",
             "bogus": "not a setting",
         }
         for key, where in want.items():
-            self.assertRegex(notice, rf"(?m)^settings:\s+{key}\b.*{re.escape(where)}", key)
+            self.assertRegex(
+                notice, rf"(?m)^settings:\s+{key}\b.*{re.escape(where)}", key
+            )
         self.assertNotIn("firefox", notice)
-        state = json.loads(request(port, "GET", "/api/state", headers={"X-Interview-Token": session(self.dir)["token"]})[1])
-        self.assertEqual(state["settings"]["undoSeconds"], {"value": 5, "layer": "default"})
-        self.assertEqual(state["settings"]["displayName"], {"value": "You", "layer": "default"})
+        state = json.loads(
+            request(
+                port,
+                "GET",
+                "/api/state",
+                headers={"X-Interview-Token": session(self.dir)["token"]},
+            )[1]
+        )
+        self.assertEqual(
+            state["settings"]["undoSeconds"], {"value": 5, "layer": "default"}
+        )
+        self.assertEqual(
+            state["settings"]["displayName"], {"value": "You", "layer": "default"}
+        )
 
     def test_the_retired_notice_shows_once_while_the_file_is_unchanged(self):
         self.legacy({"undoSeconds": 20})
@@ -3831,7 +3999,6 @@ class TestEnsureRunningSettings(unittest.TestCase):
         self.assertNotIn("token", stderr)
 
     def fallback_opened(self):
-        # webbrowser waits for the program, so the URL is written before ensure-running returns.
         return (
             self.fallback.read_text(encoding="utf-8").strip()
             if self.fallback.exists()
@@ -3889,7 +4056,13 @@ class TestLease(WaitCase):
     @classmethod
     def prepare(cls):
         (cls.dir / "settings.json").write_text(
-            json.dumps({"leaseTimeout": 5, "settleQuiet": FAST_QUIET, "settleBurst": FAST_BURST}),
+            json.dumps(
+                {
+                    "leaseTimeout": 5,
+                    "settleQuiet": FAST_QUIET,
+                    "settleBurst": FAST_BURST,
+                }
+            ),
             encoding="utf-8",
         )
 
@@ -3944,9 +4117,7 @@ class TestLease(WaitCase):
             conn.request("GET", "/events")
             resp = conn.getresponse()
             leases = []
-            end = (
-                time.monotonic() + 8
-            )  # before the listener state itself goes idle (LISTEN_GRACE, 10 s)
+            end = time.monotonic() + 8
             while time.monotonic() < end:
                 line = resp.fp.readline()
                 self.assertTrue(line, "the stream closed")
@@ -3961,7 +4132,6 @@ class TestLease(WaitCase):
 
     def test_3_expired_lease_is_reclaimed(self):
         time.sleep(5.5)
-        # Expired with no watcher having claimed since: no holder anywhere it is shown.
         self.assertIsNone(self.lease())
         rc, out = self.rp("lease")
         self.assertEqual((rc, out), (0, "no lease"))
@@ -4149,7 +4319,12 @@ class TestProposal(OpsCase):
 
     def test_1_a_proposed_question_takes_no_decision(self):
         self.apply_ops(
-            {"op": "propose", "id": "P1", "short": "Pause", "title": "Pause on failure?"},
+            {
+                "op": "propose",
+                "id": "P1",
+                "short": "Pause",
+                "title": "Pause on failure?",
+            },
             {"op": "propose", "id": "P2", "short": "Pager", "title": "Page on-call?"},
             {"op": "propose", "id": "P3", "short": "Scope", "title": "One region?"},
         )
@@ -4164,7 +4339,6 @@ class TestProposal(OpsCase):
         code, data = self.post({"id": "P1", "kind": "proposal", "alt": "accept"})
         self.assertEqual(code, 200, data)
         self.assertEqual(self.states()["P1"], "open")
-        # Claude has written no recommendation yet, so there is nothing to accept.
         code, data = self.post({"id": "P1", "kind": "accept"})
         self.assertEqual(code, 400, data)
         code, data = self.post({"id": "P1", "kind": "proposal", "alt": "decline"})
@@ -4181,7 +4355,9 @@ class TestProposal(OpsCase):
 
     def test_4_an_edit_needs_its_wording(self):
         for text in (" ", "Every region?\nOr one?"):
-            code, data = self.post({"id": "P3", "kind": "proposal", "alt": "edit", "text": text})
+            code, data = self.post(
+                {"id": "P3", "kind": "proposal", "alt": "edit", "text": text}
+            )
             self.assertEqual(code, 400, data)
         self.assertEqual(self.states()["P3"], "proposed")
         code, data = self.post(

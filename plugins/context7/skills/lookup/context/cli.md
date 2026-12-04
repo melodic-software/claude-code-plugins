@@ -2,9 +2,11 @@
 
 Install, configure, command reference, flags, env vars, and Windows-specific gotchas.
 
-> Verified 2026-11-03 against `ctx7` 0.9.0 (live `--help` output); first verified 2026-07-18
-> against 0.5.5 and [Context7's CLI docs](https://context7.com/docs/clients/cli).
-> The CLI moves fast. Re-check against a current install before acting on a row.
+> Verified 2026-11-27 against `ctx7` 0.13.1 source (`packages/cli/src/index.ts` and
+> `packages/cli/src/commands/docs.ts` at `upstash/context7@17839096`) and
+> [Context7's CLI docs](https://context7.com/docs/clients/cli) (live `--help` checked on installed
+> 0.12.2). **Recheck trigger**: `ctx7` ships a new minor release or the `update` action reports CLI
+> or upstream skill drift.
 
 ## Install
 
@@ -25,7 +27,7 @@ export CONTEXT7_API_KEY="<your-key>"
 
 Set it wherever your project manages local environment variables (shell profile, a gitignored local settings file, or your secret manager). Never commit the key.
 
-**Prefer the env var over `ctx7 login`.** `login` triggers browser OAuth and writes a token to `~/.ctx7/`. The env-var approach is simpler, cross-machine-portable, and doesn't pollute the user profile. If `login` was run anyway, it's harmless but redundant. Delete `~/.ctx7/` to revert.
+**Prefer the env var over `ctx7 login`.** How `login` authenticates and where it keeps its token is [Context7 CLI § Authentication](https://context7.com/docs/clients/cli#authentication). The env-var approach is simpler, cross-machine-portable, and doesn't pollute the user profile. If `login` was run anyway, it's harmless but redundant. Delete `~/.ctx7/` to revert.
 
 ## Commands
 
@@ -34,17 +36,17 @@ Set it wherever your project manages local environment variables (shell profile,
 | `ctx7 library <name> [query]` | Resolve library name to a Context7 library ID (the query argument is optional, but pass one: it drives ranking) |
 | `ctx7 docs <libraryId> <query>` | Fetch documentation for a resolved library |
 | `ctx7 search <query>` | An option, not the default (record below) |
-| `ctx7 setup [flags]` | Configure Context7 for an IDE (this plugin does NOT use it, see below) |
-| `ctx7 login` / `logout` / `whoami` | OAuth flow (this plugin does NOT use it, since the env var is enough) |
-| `ctx7 remove` / `uninstall` | Remove a `setup`-installed agent configuration (this plugin does NOT use it) |
+| `ctx7 code <libraryId> [pattern]` | Search and read a library's source code (optional; check `ctx7 code --help` when needed) |
+| `ctx7 get-upgrade-guide <libraryId> <fromVersion> [toVersion]` | Upgrade guide between two versions of a library (optional; check `ctx7 get-upgrade-guide --help` when needed) |
+| `ctx7 setup [flags]` | Configure Context7 for an IDE (this plugin does not use it, see below) |
+| `ctx7 login` / `logout` / `whoami` | OAuth flow (this plugin does not use it, since the env var is enough) |
+| `ctx7 remove` / `uninstall` | Remove a `setup`-installed agent configuration (this plugin does not use it) |
 | `ctx7 upgrade` | Self-upgrade the CLI |
 
 **This plugin does not use `ctx7 skills` or `ctx7 generate`,** and no behavior here depends on them.
 
 - **Pointer**: for whether the CLI has either, run `ctx7 --help` and `ctx7 skills` on the installed
   CLI and fetch [upstash/context7#3425](https://github.com/upstash/context7/pull/3425) live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: `ctx7 --help` lists `skills` or `generate`.
 
 **Lookups default to `ctx7 library`, then `ctx7 docs`; `ctx7 search` is an option.** The
 selection, ambiguity-probe and version-specific-ID steps in [lookup.md](lookup.md) are built on
@@ -56,9 +58,6 @@ the two steps.
   its calls count, run `ctx7 --help` and `ctx7 search --help` on the installed CLI, and read
   [Search API or Context API?](https://context7.com/docs/search-api#search-api-or-context-api) and
   [Search API: Pricing](https://context7.com/docs/search-api#pricing) live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: `ctx7 search --help` adds or drops a flag, the Context7 MCP server gains a
-  one-step search tool, or either docs section changes.
 
 ## Flags
 
@@ -66,7 +65,7 @@ the two steps.
 
 | Flag | Default | Purpose |
 |---|---|---|
-| `--base-url <url>` | `https://context7.com` | Point at a custom Context7 backend (API paths are appended) |
+| `--base-url <url>` | `$CONTEXT7_BASE_URL` or `https://context7.com` | Point at a custom Context7 deployment URL ([Context7 CLI § On-premise deployments](https://context7.com/docs/clients/cli#on-premise-deployments)) |
 | `-v, --version` | | Print version |
 | `-h, --help` | | Help for the current command |
 
@@ -76,8 +75,9 @@ the two steps.
 |---|---|
 | `--json` | Structured JSON output (vs. formatted text). Useful for scripts / `jq` extraction |
 | `--language <name>` | `docs` only: passed with the user's language when the installed CLI lists it; the probe and its pointer record are in [lookup.md](lookup.md#step-2-query-documentation) |
+| `--tag <version>` | `docs` only: passed with the project's or question's library version when the installed CLI lists it; the probe and its pointer record are in [lookup.md](lookup.md#versions) |
 
-**No `--tokens`, `--limit`, `--format`, or `--verbose` flag exists.** Default content depth is server-controlled. For more content per call, prefer MCP (`mcp__context7__query-docs`); the measured ratio is in [mcp.md](mcp.md).
+**When the MCP server is configured, prefer it for conversational lookups** (`mcp__context7__query-docs`; why: [mcp.md](mcp.md)). Which flags `docs` takes is [Context7 CLI § Query Library Documentation](https://context7.com/docs/clients/cli#query-library-documentation).
 
 ### Setup / install flags (why this plugin doesn't use them)
 
@@ -92,33 +92,30 @@ the two steps.
 | Variable | Purpose |
 |---|---|
 | `CONTEXT7_API_KEY` | Higher rate limits + priority |
+| `CONTEXT7_BASE_URL` | Custom Context7 deployment root URL ([Context7 CLI § On-premise deployments](https://context7.com/docs/clients/cli#on-premise-deployments)) |
 | `CTX7_TELEMETRY_DISABLED` | Set to `1` to disable the CLI's anonymous usage telemetry |
 
-The CLI sends anonymous usage telemetry **by default** (see the Telemetry section of Context7's CLI docs at context7.com/docs/clients/cli). In privacy-sensitive environments, disable it per invocation (`CTX7_TELEMETRY_DISABLED=1 ctx7 docs ...`) or permanently by exporting the variable in your shell profile.
+Whether and what the CLI sends as telemetry is [Context7 CLI § Telemetry](https://context7.com/docs/clients/cli#telemetry). In privacy-sensitive environments, disable it per invocation (`CTX7_TELEMETRY_DISABLED=1 ctx7 docs ...`) or permanently by exporting the variable in your shell profile.
 
-## Windows Git Bash gotcha (REQUIRED for `docs`)
+## Windows Git Bash gotcha (required for `docs`)
 
 On Windows with Git Bash / MSYS2, any CLI argument starting with `/` is rewritten to a Windows path. When you run:
 
 ```bash
-ctx7 docs /facebook/react "useEffect cleanup"
+ctx7 docs /reactjs/react.dev "useEffect cleanup"
 ```
 
-Git Bash converts `/facebook/react` → `C:/Program Files/Git/facebook/react` before the CLI sees it. The CLI correctly rejects the malformed ID:
-
-```text
-✖ Invalid library ID: "C:/Program Files/Git/facebook/react"
-```
+Git Bash converts `/reactjs/react.dev` → `C:/Program Files/Git/reactjs/react.dev` before the CLI sees it, and the CLI rejects the rewritten path as an invalid library ID.
 
 **Always prefix `ctx7 docs` calls with `MSYS_NO_PATHCONV=1`:**
 
 ```bash
-MSYS_NO_PATHCONV=1 ctx7 docs /facebook/react "useEffect cleanup"
+MSYS_NO_PATHCONV=1 ctx7 docs /reactjs/react.dev "useEffect cleanup"
 ```
 
 - Prefix disables MSYS path conversion for that one invocation
 - No-op on macOS/Linux, so it is safe to always include
-- Double-slash workaround (`//facebook/react`) does **not** work. ctx7 rejects it as malformed
+- Double-slash workaround (`//reactjs/react.dev`) does **not** work. ctx7 rejects it as malformed
 - `ctx7 library` is unaffected (its first argument doesn't start with `/`)
 - `ctx7 search --library /org/project` passes an argument starting with `/` too, so prefix it the
   same way; this follows from the same rewrite and has not been tested on Windows
@@ -131,10 +128,10 @@ Output goes to stdout in formatted text (with ANSI color codes) or JSON with `--
 
 ```bash
 # Filter docs for a specific keyword
-MSYS_NO_PATHCONV=1 ctx7 docs /facebook/react "hooks" | grep -A3 -i useEffect
+MSYS_NO_PATHCONV=1 ctx7 docs /reactjs/react.dev "hooks" | grep -A3 -i useEffect
 
 # Strip ANSI for clean grep output
-MSYS_NO_PATHCONV=1 ctx7 docs /facebook/react "hooks" | sed 's/\x1b\[[0-9;]*m//g' | grep useEffect
+MSYS_NO_PATHCONV=1 ctx7 docs /reactjs/react.dev "hooks" | sed 's/\x1b\[[0-9;]*m//g' | grep useEffect
 
 # Dump to disk (keeps context clean; echo the path in the same call — the docs
 # output is redirected, so the path is the only thing the next Read can go on)
@@ -155,4 +152,4 @@ ctx7 library "Entity Framework Core" "tracking" --json | jq 'sort_by(-.benchmark
 - No MCP server configured, or restricted networks where `mcp.context7.com` is blocked
 - Structured extraction with `--json`
 
-When not to: conversational lookups where the model picks the tool. MCP is more discoverable and returns more content. See [mcp.md](mcp.md) for that side.
+When not to: conversational lookups where the model picks the tool. MCP is more discoverable. See [mcp.md](mcp.md) for that side.

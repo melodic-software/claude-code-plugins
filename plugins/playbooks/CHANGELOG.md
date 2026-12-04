@@ -4,6 +4,483 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.14] - 2026-12-03
+
+### Changed
+
+- repo-sweep no longer states one owner's repository order: the order across repositories is the operator's, `plan` no longer announces one, and the dotfiles steps name no specific dotfile manager (#20529).
+- repo-sweep's dotfiles apply step now says to point the manager at the sweep worktree and how to list the changed sources, and its deleted-file listing turns off rename detection, so a renamed source's old target is listed for removal. The catalog no longer drops `~/.claude` and auto-memory findings: it lists them in the step report, and a sweep of the dotfiles source that renders a finding's target file applies the finding to that source file: only the step's own finding types, each edit re-derived against the source's content, a finding that does not map onto it listed instead, and a finding the source already has at repo scope skipped. Listed findings count toward `report-only` (#20529).
+- skill-authoring's setup advice now names an inline numbered-list fallback for skills that ask through AskUserQuestion, since a bare deny rule removes the tool and `dontAsk` mode denies it (#20529).
+
+## [0.37.13] - 2026-12-03
+
+### Changed
+
+- The Boris auto-compact window tip (tip 64 in `reference/autonomy.md` and its row in `SKILL.md`) now points at the default auto-compact thresholds before suggesting `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: since Claude Code 2.1.334 the default window on current 1M models may already be the one the tip sets, and the variable overrides `/autocompact` while set (#20411, #20412).
+
+## [0.37.12] - 2026-12-02
+
+### Fixed
+
+- The skill-authoring vendor folder's markdownlint config turns MD033 off by name, so a full-repository lint no longer flags the verbatim upstream copy.
+
+## [0.37.11] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.37.10] - 2026-12-02
+
+### Changed
+
+- `/playbooks:repo-sweep plan` also sends its selection page to the person's device with the `SendUserFile` tool when that tool resolves in the session, as well as giving the page's path.
+
+## [0.37.9] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.37.8] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+- Lint and editorconfig exclusions under this plugin carry a linked reason, and too-broad ones are narrowed to the files that need them.
+
+## [0.37.7] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.37.6] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.37.5] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [0.37.4] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.37.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.37.2] - 2026-11-28
+
+### Changed
+
+- Updated `skill-authoring` description length guidance in `reference/skill-criteria.md` to reflect the lowered `350`-character default `description_warn` threshold.
+
+## [0.37.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [0.37.0] - 2026-11-28
+
+### Added
+
+- Register `reference/html-tokens.css` and `lib/view-settings.mjs` (with `view-registry.mjs`, `config-cascade.mjs`, `yaml-subset.mjs`, and `state-key.sh`), add the `branding` `userConfig` option, and migrate `/playbooks:repo-sweep` (`reference/repo-sweep-plan-page.html` and `render.sh`) to the shared token layer, chrome toggle/comment box, logo slot, and resolved `branding` overrides.
+
+## [0.36.24] - 2026-11-28
+
+### Changed
+
+- Backfilled 20-query invocation probes for `playbooks:{boris,fable-5,repo-sweep,skill-authoring}` and trimmed frontmatter descriptions across all five `playbooks` skills (`boris` 519 -> 349 chars, `fable-5` 984 -> 343 chars, `repo-sweep` 559 -> 320 chars, `skill-authoring` 606 -> 347 chars, `update` 315 -> 148 chars; total 2983 -> 1507 chars, -1476 chars) while preserving all modes, `claude-api` overlap routing, model-adaptation coverage, and maintainer-only `update` posture.
+
+## [0.36.23] - 2026-11-28
+
+### Changed
+
+- Removed unregistered metadata keys (`author`, `source`, `compiled-by`) with no consumer from `/playbooks:boris` frontmatter.
+
+## [0.36.22] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.36.21] - 2026-11-26
+
+### Changed
+
+- `/playbooks:boris` points the fork-session, auto-compact-window and agent-view tips at the CLI reference and model configuration sections that own those flags and values, and `/playbooks:skill-authoring` states its one-call-per-skill rule as our own rule rather than as Skill tool behavior ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.36.20] - 2026-11-26
+
+### Changed
+
+- The repo-sweep hygiene catalog names coupling's route-step findings by that word.
+
+## [0.36.19] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.36.18] - 2026-11-26
+
+### Changed
+
+- **The repo-sweep hygiene catalog's tidy step names focus areas.** Its `args` and notes follow
+  `/code-tidying:tidy`'s rename: one focus area per call, read from `.claude/tidy-areas/*.md` and
+  the bundled focus areas.
+
+## [0.36.17] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.36.16] - 2026-11-25
+
+### Changed
+
+- The issue house style also reads `issue-tracker.md` from the org layer, the standards repository `standards_repository` names, when the repository has none of its own.
+
+## [0.36.15] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.36.14] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [0.36.13] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [0.36.12] - 2026-11-22
+
+### Changed
+
+- The repo-sweep hygiene catalog's glossary step sends removals and merges to `/domain-driven-design:ubiquitous-language prune` after a yes, and renames to `/docs-hygiene:rename-references`.
+
+## [0.36.11] - 2026-11-22
+
+### Changed
+
+- References to the architecture plugin's decision-record skill name `/architecture:adr`.
+
+## [0.36.10] - 2026-11-22
+
+### Changed
+
+- Listed the repo-sweep done-line outcomes in history.sh in the same order as state.sh and tick.sh.
+
+## [0.36.9] - 2026-11-22
+
+### Changed
+
+- **The repo-sweep hygiene catalog names instruction-placement's new suppression file.** The `instruction-placement` step's notes and claim now say realign writes a decline to `<home>/instruction-placement.yaml` (default home `docs/conventions`) instead of `.claude/instruction-placement.md`, following that plugin's move to the config-cascade layers ([#18012](https://github.com/melodic-software/claude-code-plugins/issues/18012)).
+
+## [0.36.8] - 2026-11-21
+
+### Added
+
+- `fable-5`: the recovery chapter adds a wrong-output taxonomy for output that is wrong when no tool call failed. A fact never loaded gets loaded, one loaded but ignored gets fresh context, and one that is stale or a wrong tool result is re-fetched before anything is cleared. The skill body's recovery rules and chapter routing table point at it.
+
+## [0.36.7] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.36.6] - 2026-11-20
+
+### Changed
+
+- The Haiku 5.5 and Sonnet 5.5 model-adaptation chapters say no code in this repository sends API requests, now that the pr-verify key proxy is gone ([#17281](https://github.com/melodic-software/claude-code-plugins/issues/17281)).
+
+## [0.36.5] - 2026-11-20
+
+### Changed
+
+- The boris and skill-authoring playbooks no longer carry examples written for one stack: the formatter hook, cloud setup script and `/batch` migration code examples are gone from the boris tips, the renderer tip no longer names its library, and the skill-authoring deletion-test paragraph and product-verification row no longer name CSS, React, `ReactDOM`, playwright or tmux.
+
+### Removed
+
+- The optional `yarn` prerequisite, which only the removed setup-script example used.
+
+## [0.36.4] - 2026-11-19
+
+### Changed
+
+- `repo-sweep` files catalog and procedure issues, and checks override issues, against the repository this plugin ships from, read from the `repository` field its manifest now carries, instead of a hardcoded repository; without that field it asks.
+
+## [0.36.3] - 2026-11-17
+
+### Changed
+
+- The boris, skill-authoring, fable-5 and repo-sweep skills and the Opus 4.8 and Sonnet 5 model-adaptation chapters no longer restate upstream behavior next to the pointer that owns it: the workflow failure modes, the dynamic-versus-static argument, patterns and use cases, how `/goal` checks its condition and shows spend, when `PostToolBatch` fires, which terminals take Shift+Enter, the adoption thread's guardrails, what `/effort` sets, the Fable prompting guidance, the Managed Agents automation's checks and what `keep:"all"` keeps now resolve at their pointers. Where a procedure relies on the behavior, the passage is now this repository's own rule with its reason: granting every injected command, cruft is not length, comparing effort across models, counting thinking from the last history reset, and the repo-sweep scripts' `jq -b`.
+
+## [0.36.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.36.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.36.0] - 2026-11-16
+
+### Added
+
+- skill-authoring's criteria add two rules: a reference file works without the skill's steps, so another skill or a person can load it through the skill's invocation and act on it without running the sequence; and a shipped skill generates a repository-specific skill only where repository configuration cannot express the difference, reading config when it can.
+
+## [0.35.3] - 2026-11-16
+
+### Fixed
+
+- skill-authoring's structured-output rule now says each style example pair shows the input it came from beside the output, labeled apart, and that a `Bad:`/`Good:` contrast of two outputs is not such a pair.
+
+## [0.35.2] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.35.1] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.35.0] - 2026-11-15
+
+### Added
+
+- **`/playbooks:skill-authoring`, skill criteria, Body.** A rule for a skill that needs a behavior
+  another skill owns: call that skill by name and write only your own steps around the call; its
+  instructions, checklist and defaults stay out of the body, because a copy goes on being
+  followed after the owner changes.
+
+## [0.34.6] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.34.5] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.34.4] - 2026-11-15
+
+### Changed
+
+- Playbook chapters (fable-5, boris, skill-authoring, repo-sweep, model adaptation) read in plain case instead of capital-letter emphasis, and stale facts now match the repository, including which code sends API requests.
+- The boris update steps say to add a changelog fragment rather than bump the plugin version.
+
+## [0.34.3] - 2026-11-14
+
+### Changed
+
+- `/playbooks:fable-5`: the smallest change named in the outcome restatement is the smallest one
+  that removes the cause. A patch that hides the symptom is not a candidate, however small.
+
+## [0.34.2] - 2026-11-14
+
+### Fixed
+
+- `skill-authoring` loads in sessions that grant no Bash. Its prose example of the inline injection syntax no longer puts `!` right after whitespace, where the loader read it as a command to run.
+
+## [0.34.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.34.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** `/playbooks:fable-5` now resolves the `verification` level at arm time (`lib/read-verification.sh --file docs/conventions/playbooks.yaml`). The fresh-context verifier gate (orchestration chapter, "Fresh-context verification") runs at `standard` and `strict`, and `strict` drops its mechanical-batch exemption. At the default `light`, and at `off`, no verifier is dispatched, the self-review floor still runs, and the completion claim carries `verification: skipped (<level>)`. Set `verification: standard` in `docs/conventions/playbooks.yaml` to restore the verifier.
+
+## [0.33.9] - 2026-11-13
+
+### Changed
+
+- `/playbooks:fable-5`: the outcome restatement, in the problem-framing chapter and the core-doctrine line in `SKILL.md`, also names the smallest change expected to reach done. When the diff touches a file or behavior that clause did not name, the restatement is re-derived before work continues. The paraphrase test now covers only the outcome and because-clause.
+
+## [0.33.8] - 2026-11-13
+
+### Changed
+
+- `/playbooks:skill-authoring`: the skill criteria and the plugin-rewrite order of work prove a whole-page deletion with a sensitivity control, the page replaced by a plausible but wrong version and run beside the before version. Every other cut keeps the negative control.
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.33.7] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [0.33.6] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.33.5] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.33.4] - 2026-11-11
+
+### Changed
+
+- Skill criteria and the model-adaptation contributor conventions follow upstream-drift 5.0.0: a
+  pointer record is a section-anchored pointer with no as-of date or recheck trigger; only a
+  stored value, such as one of our own measurements, keeps both. Existing stamps are unchanged.
+- Skill criteria's History and provenance exemption matches `/skill-quality:check` check 29: a
+  bare `#N` is exempt when its block also cites the same N upstream, and a stored-value record
+  with an as-of date and recheck trigger stays exempt.
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.33.3] - 2026-11-11
+
+### Changed
+
+- The Sonnet 5.5 model-adaptation chapter's fast mode pointer is re-checked against the fast mode page after Claude Code 2.1.321 added fast mode on Fable 5.2; the pointer still holds and carries the new as-of date.
+
+## [0.33.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.33.1] - 2026-11-11
+
+### Changed
+
+- The `boris` references' auto mode links use the section id the permission-modes page renders
+  now. No behavior change.
+
+## [0.33.0] - 2026-11-10
+
+### Added
+
+- `repo-sweep` hygiene catalog: a read-only `adr-audit` step runs `/architecture:record-decision audit` where the repository has an ADR folder. Retirements go through `/architecture:record-decision` in their own change, after a yes.
+
+## [0.32.0] - 2026-11-10
+
+### Added
+
+- `repo-sweep` hygiene catalog: a read-only `glossary` step runs `/domain-driven-design:ubiquitous-language audit` where the repository has a ubiquitous-language glossary. Its fixes go through `curate` and `/docs-hygiene:rename-references` in their own change.
+
+## [0.31.2] - 2026-11-10
+
+### Fixed
+
+- Links to Claude Code's docs that pointed at moved section anchors now resolve: the permissions page's wrapper list, the permission-modes auto-mode section, and Code Review's setup and review-request sections.
+
+## [0.31.1] - 2026-11-10
+
+### Changed
+
+- `/playbooks:skill-authoring`: restated Claude Code behavior in `SKILL.md`, `skill-criteria.md`, `precompute-context.md` and `verification-loops-in-skills.md` is replaced by pointers to the live docs sections, each with an as-of date and a recheck trigger. No instruction, gate or command changes.
+- `/playbooks:skill-authoring`: Composing Skills now says a plugin can declare the plugins it needs in its manifest, in place of the claim that no dependency management exists; the Sources entry for the vendored playbook points at `/playbooks:update --check` instead of a stale hash.
+- `/playbooks:repo-sweep`: the conflicting-PR stop in `next` points at the GitHub `pull_request` section by anchor.
+- `/playbooks:boris`: the `--bare` row names the 10x figure as Boris's and points at the bare-mode docs section; Section 77's docs line becomes a pointer record.
+
+## [0.31.0] - 2026-11-10
+
+### Changed
+
+- `/playbooks:fable-5`: the doctrine is now authored by Claude Fable 5.2, which read every chapter and kept, revised or added each rule. Meta-rule 3 has every model with a chapter read it, the author included: `fable-5-2.md` now holds only the decisions scoped to Fable 5.2 (effort, the consent gate's reach, code ownership, delegation, reading a caution that states no scope, earlier answers, writing limits in prompts).
+- Three rules that hold for every reader moved from `fable-5-2.md` into the chapters: "No progress theater" sorts a routine error from a deliberate block and binds at every effort level; "Externalize conclusions when they stabilize" has a caution you write to a durable note state its scope and reason; "Density, formatting and quotation" says the one-clause house form carries no sentence or word cap.
+- Chapter pointers moved to the Fable 5.2 guide where it has a section (effort sweep, finishing the task, progress updates, reports, refusal categories); the rest name the Fable 5.1 guide as their source, re-read 2026-11-09.
+- The Opus 5.5, Sonnet 5.5, Haiku 5.5, Opus 5, Sonnet 5 and Opus 4.8 chapters are re-baselined to the Fable 5.2 author.
+
+## [0.30.2] - 2026-11-10
+
+### Changed
+
+- The `boris` playbook's model row now notes that Fable 5 has been superseded and points at the Work with Fable section for which model the `fable` alias selects.
+
+## [0.30.1] - 2026-11-10
+
+### Changed
+
+- The Haiku 5.5 adaptation chapter states the owner's rule that no role routes to Haiku, matching the multi-agent routing rubric.
+
+## [0.30.0] - 2026-11-09
+
+### Added
+
+- `fable-5-2.md`, the Claude Fable 5.2 adaptation chapter: what the playbook does differently on Fable 5.2 for effort, finishing work, the consent gate's reach, code ownership, progress updates, delegation, cautions in durable notes, earlier answers and writing form, each with a pointer to the Fable 5.2 prompting guide.
+
+### Changed
+
+- `/playbooks:fable-5` routes Claude Fable 5.2 to its own adaptation chapter, `fable-5-2.md`, and a later Fable version with no chapter of its own reads `fable-5-2.md` method-only as the nearest prior Fable chapter. Claude Fable 5.1 still reads no chapter, as the doctrine's author. The skill's description lists Fable 5.2 among the current models.
+- Model-choice, effort and pricing pointers in `/playbooks:boris` and its reference files, and the thinking and request-assembly records in the `fable-5` calibration chapter and the prompt-caching reference, are re-read against the Fable 5.2 release and re-dated.
+
+### Removed
+
+- The explicit Claude Fable 5 clause in the `fable-5` routing rule and its eval case. Claude Fable 5 still reads no adaptation chapter, now under the general rule for a version with no chapter of its own or an earlier one in its family.
+
+## [0.29.4] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.29.3] - 2026-11-09
+
+### Changed
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [0.29.2] - 2026-11-09
+
+### Changed
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
+## [0.29.1] - 2026-11-09
+
+### Changed
+
+- The `repo-sweep` skill describes `ready` as updating the branch from its base, since it now takes its method from a shared decision.
+
+## [0.29.0] - 2026-11-08
+
+### Changed
+
+- `/playbooks:repo-sweep review` reads the repository's house style before drafting the issues it files and applies it.
+
 ## [0.28.11] - 2026-11-06
 
 ### Changed
@@ -2392,7 +2869,7 @@ This release changed no plugin content. Its entries repeat 0.13.19 and 0.13.21, 
   public. The shape is precedented in-repo by `plugins/autonomy/reference/` and
   `plugins/architecture/reference/`, and mints no new skill, so the shared skill-listing budget is
   unaffected. Recorded as
-  [ADR-0007](../../docs/adr/0007-host-per-model-doctrine-outside-skill-private-surfaces.md),
+  ADR-0007,
   superseding ADR-0006 **on the per-version doctrine's address and nothing else**. ADR-0006's decision (model-scoped
   by default, fleet-wide only through the promotion gate, routing by version and never by family) is
   preserved verbatim. ADR-0007 cures **one of ADR-0006's three** live private-surface cites; the two

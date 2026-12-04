@@ -24,18 +24,16 @@ Run `S/state.sh` and act on its exit code:
 - 10 or 11: no open sweep. Continue.
 - Anything else: show the error and stop.
 
-State the repo order rule once: alphabetical from `.github`, the chezmoi dotfiles source last.
-
 ## 2. Recommend
 
-1. `S/history.sh C > W/recs.tsv`. A stderr warning that `gh` failed means history came from
-   trailers only; say so.
+1. Run `S/history.sh C` and write its stdout to `W/recs.tsv` with the Write tool, not a shell
+   redirect. A stderr warning that `gh` failed means history came from trailers only; say so.
 2. For every entry, judge its `applies-when` (column 7 of `S/catalog.sh C`) against this
    repository with cheap evidence: `git ls-files`, file globs, `ls`. When it does not hold, set
    that row's recommendation in `W/recs.tsv` to `not-applicable` and the reason to the evidence
    (for example `no tracked *.test.* files`). Keep reasons to one line with no tabs.
-3. For every entry with an `issue`, run `gh issue view <n> -R melodic-software/claude-code-plugins
-   --json state -q .state`. `CLOSED` means the skill no longer needs its override: add
+3. For every entry with an `issue`, run `gh issue view <n> -R <plugin-repo>
+   --json state -q .state` (`<plugin-repo>`: SKILL.md, Scripts). `CLOSED` means the skill no longer needs its override: add
    `override removable: #<n> closed` to the reason and list it at the end of the report.
 4. Resolve arguments in angle brackets (`<human-facing markdown files>`, `<eval suite paths>`,
    `<instruction roots>`, `<lane>` as one lane, a comma list, or `all` expanded to lane names) to
@@ -47,14 +45,20 @@ State the repo order rule once: alphabetical from `.github`, the chezmoi dotfile
 1. Print a table in chat with every catalog id in catalog order: id, recommendation, reason,
    default checked (`checked` column, false for `not-applicable`). Every id appears, so a
    headless run still shows the full plan.
-2. `S/render.sh --page C W/recs.tsv > W/plan-page.html`. Give the absolute path and open it
-   (`wslview`, `xdg-open`, or `open`, whichever exists; otherwise the user opens it). The page
-   lets the user tick, untick, and drag entries, then copy one `repo-sweep-selection:` line.
+2. Run `S/render.sh --page C W/recs.tsv` and write its stdout to `W/plan-page.html` with the Write
+   tool, not a shell redirect. Give the absolute path and open it
+   (`wslview`, `xdg-open`, or `open`, whichever exists; otherwise the user opens it). When the
+   `SendUserFile` tool resolves in this session, also send the page with it, as SKILL.md's
+   Boundary section says. The page
+   lets the user tick, untick, and drag entries, add an optional comment, and copy the
+   `repo-sweep-selection:` line (followed by an optional `comment:` line).
 3. Fallback when the page cannot be opened: print the output of `S/render.sh --checklist C
    "repo-sweep-selection: <default checked ids, comma-separated>" W/recs.tsv` and ask the user to
    edit it in chat; convert their edited list back to a selection line.
-4. Wait for the selection line. Validate it with `S/render.sh --checklist C "<line>"
-   W/recs.tsv > W/checklist.md`; exit 1 names the bad id.
+4. Wait for the selection line (and any `comment:` line, which carries user feedback to address
+   before creating the sweep). Validate the selection with `S/render.sh --checklist C "<line>"
+   W/recs.tsv` (it reads the first `repo-sweep-selection:` line), then write its stdout to
+   `W/checklist.md` with the Write tool, not a shell redirect; exit 1 names the bad id.
 
 ## 4. Create the sweep (after user approval)
 
@@ -64,7 +68,7 @@ open the draft PR. Then:
 1. Branch: `chore/repo-sweep-hygiene-<yyyymmdd>`. When that name exists locally or on origin
    (`git ls-remote --heads origin '<name>'`), append `-2`, `-3`, and so on.
 2. Worktree: invoke `/source-control:worktree` via the Skill tool to create a worktree for that
-   exact branch off the up-to-date default branch. If the `source-control` plugin is not installed or
+   exact branch off the up-to-date default branch. If the `source-control` plugin is not enabled or
    the skill cannot take an exact branch name, run
    `git fetch origin`, then `git worktree add -b '<branch>' '<path>' 'origin/<default-branch>'`
    at the path it would have used, and say once that the `source-control` plugin would create and claim it. All later commands run in that worktree.

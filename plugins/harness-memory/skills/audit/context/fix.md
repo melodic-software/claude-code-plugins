@@ -1,7 +1,7 @@
 # Fix Workflow
 
 Apply fixes for audit findings. Requires a prior audit, and reads findings from **the path SKILL.md
-resolves in "Report location"**, `audit/<state-key>/last-audit.md` under the plugin data directory.
+resolves in "Derive the report location before writing or reading"**, `audit/<state-key>/last-audit.md` under the plugin data directory.
 Derive the key there; do not restate a path here.
 
 `<skill-dir>` in the commands below is the parent of this file's `context/` directory. SKILL.md
@@ -73,7 +73,7 @@ For flagged codebase-description content, in preference order:
    across distant folders can mask low cohesion; consider restructuring so the things that
    change together live together, and keep a pointer only for what remains genuinely distant.
    (Write-side doctrine for authoring the pointer itself: `docs-hygiene:write-for-agents`, if
-   that plugin is installed.)
+   that plugin is enabled.)
 
 ### C6 (Consistency) fixes
 
@@ -94,7 +94,7 @@ The finding exists because a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.m
 path, the repository root's included, is read *instead of* the `AGENTS.md`. Removing that
 `CLAUDE.md` is the other way to make the `AGENTS.md` load, and it is not this fix: it is a
 repository-wide move with its own conditions, owned by `/instruction-placement:migrate`, if that
-plugin is installed. Where it is not, say that removing the root `CLAUDE.md` is a repository-wide
+plugin is enabled. Where it is not, say that removing the root `CLAUDE.md` is a repository-wide
 change outside this fix and leave the decision to the operator. Either way, propose the shim here.
 
 ### Synced files: never edit here
@@ -112,6 +112,23 @@ For stale references:
 1. Check if referenced file was renamed (use `git log --diff-filter=R`)
 2. If renamed: update the reference
 3. If deleted: remove the reference or note it's planned
+
+### C8 (Enforcement Hierarchy) fixes
+
+For each WARN that an instruction could move up the hierarchy (C8 item 2):
+
+1. When `/corrections:codify` is among the available skills, hand it the choice of mechanism; it
+   picks the strongest rung of the enforcement ladder that can decide the rule and proves the
+   check. Hand it the file with `/corrections:codify rules <the file>`, which decides every rule
+   in that file, and propose no mechanism yourself. For one rule, offer the user
+   `/corrections:codify "<the rule>"` to type: codify's recurrence count lets a rule with no
+   history through only on a person's invocation.
+2. Otherwise, propose the strongest mechanism that can decide the rule: a change that makes the
+   mistake impossible first, then a check that blocks it, then a test, and an instruction only
+   when nothing a machine runs can decide it. Say that `/corrections:codify` was not available, so
+   the proposal is unproven.
+3. Keep the prose until the check exists, then delete it in the change that adds the check
+   (C8 item 4), unless C8 item 5 holds it.
 
 ### M2 (Stale Memory) fixes
 

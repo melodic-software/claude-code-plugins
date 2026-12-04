@@ -17,11 +17,22 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent.parent
-BUNDLED = ["skills/setup/SKILL.md", "skills/setup/reference/conventions-file.md", "skills/setup/scripts/pointer-line.sh",
-           "skills/build-cli/SKILL.md", "skills/build-cli/reference/cli-contract.md", "skills/audit-tools/SKILL.md",
-           "context/recommendation-basis.md", "lib/resolve-convention-home.sh", "README.md", "CHANGELOG.md",
-           ".claude-plugin/plugin.json"]
-PAT = re.compile(r"(?:developer-experience/)((?:skills|context|lib)/[\w./-]+|README\.md|CHANGELOG\.md|\.claude-plugin/plugin\.json)")
+BUNDLED = [
+    "skills/setup/SKILL.md",
+    "skills/setup/reference/conventions-file.md",
+    "skills/setup/scripts/pointer-line.sh",
+    "skills/build-cli/SKILL.md",
+    "skills/build-cli/reference/cli-contract.md",
+    "skills/audit-tools/SKILL.md",
+    "context/recommendation-basis.md",
+    "lib/resolve-convention-home.sh",
+    "README.md",
+    "CHANGELOG.md",
+    ".claude-plugin/plugin.json",
+]
+PAT = re.compile(
+    r"(?:developer-experience/)((?:skills|context|lib)/[\w./-]+|README\.md|CHANGELOG\.md|\.claude-plugin/plugin\.json)"
+)
 
 
 def touches(run_dir):
@@ -36,14 +47,21 @@ def touches(run_dir):
                 events.append(json.loads(line))
             except ValueError:
                 continue
-        # A call the permission check denied read nothing; it is not a touch.
-        denied = {d.get("tool_use_id") for e in events if e.get("type") == "result"
-                  for d in e.get("permission_denials") or []}
+        denied = {
+            d.get("tool_use_id")
+            for e in events
+            if e.get("type") == "result"
+            for d in e.get("permission_denials") or []
+        }
         for e in events:
             if e.get("type") != "assistant":
                 continue
             for b in e.get("message", {}).get("content", []) or []:
-                if not isinstance(b, dict) or b.get("type") != "tool_use" or b.get("id") in denied:
+                if (
+                    not isinstance(b, dict)
+                    or b.get("type") != "tool_use"
+                    or b.get("id") in denied
+                ):
                     continue
                 inp = b.get("input", {}) or {}
                 if b.get("name") == "Read":
@@ -70,19 +88,30 @@ def main(argv):
     for run_dir in sorted((EVALS / root).glob(f"*/A2/{model}/run-*")):
         seq = touches(run_dir)
         sc = run_dir.parent.parent.parent.name
-        slash = "setup (slash)" if sc.startswith("T") else ("build-cli (slash)" if sc == "N1" else "(none)")
-        skills = sorted({s.split(":")[-1] for _, k, s in seq if k == "Skill"}) or [slash]
+        slash = (
+            "setup (slash)"
+            if sc.startswith("T")
+            else ("build-cli (slash)" if sc == "N1" else "(none)")
+        )
+        skills = sorted({s.split(":")[-1] for _, k, s in seq if k == "Skill"}) or [
+            slash
+        ]
         files = [f for _, k, f in seq if k != "Skill"]
         order = list(dict.fromkeys(files))
         reps = {f: c for f, c in Counter(files).items() if c > 1}
-        print(f"{run_dir.parent.parent.parent.name} {run_dir.name} skills={','.join(skills)} "
-              f"order={order} repeated={reps}")
+        print(
+            f"{run_dir.parent.parent.parent.name} {run_dir.name} skills={','.join(skills)} "
+            f"order={order} repeated={reps}"
+        )
         for s in skills:
             runs_per_skill[s] += 1
             per_skill[s].update(set(files))
     print("\nRuns touching each bundled file, per skill invoked:")
     for s, n in sorted(runs_per_skill.items()):
-        print(f"- {s} ({n} runs): " + ", ".join(f"{f} {per_skill[s][f]}" for f in BUNDLED if per_skill[s][f]))
+        print(
+            f"- {s} ({n} runs): "
+            + ", ".join(f"{f} {per_skill[s][f]}" for f in BUNDLED if per_skill[s][f])
+        )
         never = [f for f in BUNDLED if not per_skill[s][f]]
         print(f"  never: {', '.join(never)}")
     return 0

@@ -1,5 +1,3 @@
-// Runs workflows/fix-until-green.js against stubbed workflow hooks (agent,
-// parallel, pipeline, phase, log, args) and asserts what it dispatches.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -11,7 +9,6 @@ const source = readFileSync(join(here, '..', 'workflows', 'fix-until-green.js'),
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
 const body = source.replace(/^export const meta\b/m, 'const meta')
 
-// Banned by the bundled /workflow-authoring skill's determinism rules; the test enforces the same list.
 for (const banned of ['Date.now(', 'Math.random(', 'new Date()']) {
   test(`script does not call ${banned}`, () => assert.ok(!source.includes(banned)))
 }
@@ -25,8 +22,6 @@ const allowed = prompt => JSON.parse(prompt.match(/<data name="allowed-files">\n
 const data = (prompt, name) => { const m = prompt.match(new RegExp('<data name="' + name + '">\\n([\\s\\S]*?)\\n</data>')); return m ? JSON.parse(m[1]) : undefined }
 const requested = prompt => { const m = prompt.match(/<data name="requested-files">\n([\s\S]*?)\n<\/data>/); return m ? JSON.parse(m[1]) : [] }
 
-// runs[i] answers run:i; the last entry repeats. Fixers fix the first allowed
-// file, checks find no weakening, and the final verifier agrees it is green.
 function makeReply(runs, over = {}) {
   return (prompt, o) => {
     const label = o.label || ''
@@ -164,6 +159,22 @@ test('no progress: two consecutive rounds without a lower failure count stop the
   assert.equal(result.green, false)
   assert.equal(result.remaining.length, 2)
   assert.equal(by(calls, 'run:').length, 3)
+  assert.deepEqual(result.stalledRootCauses, ['off by one'])
+})
+
+test('a no-progress stop reports the root causes of the two stalled rounds only', async () => {
+  const runs = [red(fail('a.test.js', 3)), red(fail('a.test.js', 2)), red(fail('a.test.js', 2)), red(fail('a.test.js', 2))]
+  const cause = c => () => ({ status: 'fixed', rootCause: c, filesChanged: ['a.test.js'] })
+  const over = { 'fix:1:1': cause('stale cache'), 'fix:2:1': cause('timezone offset'), 'fix:3:1': cause('timezone parsing') }
+  const { result } = await run({ command: 'npm test', maxRounds: 5 }, makeReply(runs, over))
+  assert.equal(result.stoppedBecause, 'no-progress')
+  assert.deepEqual(result.stalledRootCauses, ['timezone offset', 'timezone parsing'])
+})
+
+test('a stop other than no-progress reports no stalled root causes', async () => {
+  const { result } = await run({ command: 'npm test', maxRounds: 1 }, makeReply([red(fail('a.test.js', 2))]))
+  assert.equal(result.stoppedBecause, 'max-rounds')
+  assert.deepEqual(result.stalledRootCauses, [])
 })
 
 test('one round of progress resets the no-progress count', async () => {
@@ -236,6 +247,7 @@ test('every fixer returning null still gets the check, and the no-progress stop 
   const { result, calls } = await run({ command: 'npm test' }, makeReply([stuck], { 'fix:1:1': null, 'fix:2:1': null }))
   assert.equal(by(calls, 'check:').length, 2)
   assert.equal(result.stoppedBecause, 'no-progress')
+  assert.deepEqual(result.stalledRootCauses, [])
 })
 
 test('a null fixer before a green re-run still gets the final verifier', async () => {
@@ -546,7 +558,6 @@ test('command and failure text reach prompts inside a fence they cannot close', 
   for (const c of calls) assert.equal((c.prompt.match(/<\/data>/g) || []).length, (c.prompt.match(/<data name=/g) || []).length)
 })
 
-// One test file and one source file in one group, so both are allowed edits.
 const TEST_AND_SRC = [red(fail('a.test.js', 1, ['src/a.js'])), GREEN]
 const sawBoth = { passed: true, weakened: [], head: SHA, changedFiles: ['a.test.js', 'src/a.js'] }
 

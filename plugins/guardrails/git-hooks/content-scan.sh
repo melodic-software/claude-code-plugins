@@ -1,66 +1,44 @@
 # shellcheck shell=bash disable=SC2154 # here, CHECKS_TMP and CHECKS_MODE come from the entry and check-lib.sh
-# The content scan the pre-commit-content and pre-push-content entries share:
-# secrets and machine-specific paths in the lines a change adds, with the
-# pattern libraries and path exemptions of the secret-pattern-detection and
-# hardcoded-path-check guards. An entry sources this file after check-lib.sh,
-# before checks_init, with $here naming the entry's directory, and installs it
-# beside the entry as an asset.
-#
-#   content_scan_init      after checks_init: the scan's scratch and the
-#                          repository path the path patterns match
-#   content_scan <out>     judge the files the change lists (checks_diff, or
-#                          checks_files under --worktree) on the lines
-#                          $CHECKS_TMP/ranges holds (checks_changed_lines), and
-#                          write the findings to <out>, by path and line
-#   content_report <out> <what>
-#                          print the findings and the fix, naming <what> to
-#                          remove them from, and exit: 1 on a finding or a
-#                          text tool that failed mid-scan, else 0
-#
-# Each file is judged the way a Write or Edit of it would be: a new file on its
-# whole content, a changed file on the lines the change adds, read from the
-# change's blobs (the work tree with --worktree). Every listed path is judged,
-# a force-added gitignored one included; --worktree leaves out untracked
-# gitignored files. Skipped: symbolic links, submodules and files over 1 MiB.
-# A file holding a NUL byte (whatever a `-diff` attribute says) is judged
-# whole for secrets only. The two guards' path exemptions apply (tests/fixtures
-# for secrets only), and the repository's list (EXEMPT_LIST) exempts path
-# findings only. The message says how to fix the content; the scan never
-# suggests skipping it.
 
-# The pattern libraries: beside an installed copy (entry assets), or in the
-# plugin's lib/ when run from the plugin itself.
 secret_lib="$here/secret-patterns.sh"
 [[ -f "$secret_lib" ]] || secret_lib="$here/../lib/secret-detection/secret-patterns.sh"
+hook_json="$here/hook-json.sh"
+[[ -f "$hook_json" ]] || hook_json="$here/../hooks/hook-json.sh"
+hook_stdin="$here/hook-stdin.sh"
+[[ -f "$hook_stdin" ]] || hook_stdin="$here/../hooks/hook-stdin.sh"
+hook_git="$here/hook-git.sh"
+[[ -f "$hook_git" ]] || hook_git="$here/../hooks/hook-git.sh"
+hook_path="$here/hook-path.sh"
+[[ -f "$hook_path" ]] || hook_path="$here/../hooks/hook-path.sh"
 path_lib="$here/hardcoded-path-patterns.sh"
 [[ -f "$path_lib" ]] || path_lib="$here/../lib/path-detection/hardcoded-path-patterns.sh"
+# shellcheck source=../hooks/hook-json.sh
+. "$hook_json" || return 1
+# shellcheck source=../hooks/hook-stdin.sh
+. "$hook_stdin" || return 1
+# shellcheck source=../hooks/hook-git.sh
+. "$hook_git" || return 1
+# shellcheck source=../hooks/hook-path.sh
+. "$hook_path" || return 1
 # shellcheck source=../lib/secret-detection/secret-patterns.sh
 . "$secret_lib" || return 1
 # shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
 . "$path_lib" || return 1
 
 MAX_BYTES=1048576
-# Where scan_tool records a failure: nowhere until content_scan_init, since
-# checks_init runs wrapped tools before CHECKS_TMP exists.
+BINARY_WINDOW=8000
 scan_error=/dev/null
-# A merge's parents past the first, which each entry sets: a file whose blob
-# one of them holds brings nothing the merge itself adds.
 other_parents=()
+scan_ids=()
 
-# The scan's text tools, here and in check-lib.sh and the pattern libraries,
-# run in pipelines and command substitutions whose status nothing reads, so a
-# crashed run would leave text unscanned and the change passing. These wrappers
-# record any failure, and content_report then exits 1. Not failures: 141, a
-# reader such as head closing the pipe once it has what it needs, and grep's 1,
-# no match.
 scan_tool() {
   local tool=$1 rc
   shift
   command "$tool" "$@"
   rc=$?
   case "$tool:$rc" in
-  *:0 | *:141 | grep:1) ;;
-  *) printf 'guardrails: %s exited %s during the content scan\n' "$tool" "$rc" >>"$scan_error" ;;
+    *:0 | *:141 | grep:1) ;;
+    *) printf 'guardrails: %s exited %s during the content scan\n' "$tool" "$rc" >>"$scan_error" ;;
   esac
   return "$rc"
 }
@@ -70,50 +48,38 @@ sed() { scan_tool sed "$@"; }
 sort() { scan_tool sort "$@"; }
 cut() { scan_tool cut "$@"; }
 
-# The repository's own exemptions: EXEMPT_LIST on the default branch
-# (origin/HEAD), never the index or the work tree, so a change cannot exempt
-# its own lines; read by content_scan_init. One row per path, path<TAB>reason,
-# `#` starting a comment: a file, or a directory prefix ending in `/`. No ref
-# or no file exempts nothing. It exempts path findings only: secrets are still
-# scanned.
 EXEMPT_LIST=docs/conventions/guardrails-content-exempt.tsv
 repo_exempt=()
 
-# Path findings skip the repository's list and the built-in path set; secret
-# findings skip only the built-in set and test fixtures.
 path_exempt() {
   local e
   for e in ${repo_exempt[@]+"${repo_exempt[@]}"}; do
     case "$e" in
-    */) [[ "$1" == "$e"* ]] && return 0 ;;
-    *) [[ "$1" == "$e" ]] && return 0 ;;
+      */) [[ "$1" == "$e"* ]] && return 0 ;;
+      *) [[ "$1" == "$e" ]] && return 0 ;;
     esac
   done
   builtin_exempt "$1"
 }
 
-# The built-in exemptions, as hardcoded-path-check.sh has them.
 builtin_exempt() {
   case "$1" in
-  *.claude/hooks/* | *.lefthook/*) return 0 ;;
-  *settings.local.json | *CLAUDE.local.md) return 0 ;;
-  */.venv/* | .venv/* | */node_modules/* | node_modules/*) return 0 ;;
-  *.env.example | *.env.sample | *.env.template) return 0 ;;
-  *.claude/skills/*/context/* | *.claude/skills/*/completed/*) return 0 ;;
-  */lib/secret-detection/* | */lib/path-detection/*) return 0 ;;
-  # The same libraries as the entries' shared-scope assets.
-  .githooks/guardrails/secret-patterns.sh | .githooks/guardrails/hardcoded-path-patterns.sh | \
-    .githooks/guardrails/machine-path-patterns.sh) return 0 ;;
-  *) return 1 ;;
+    *.claude/hooks/* | *.lefthook/*) return 0 ;;
+    *settings.local.json | *CLAUDE.local.md) return 0 ;;
+    */.venv/* | .venv/* | */node_modules/* | node_modules/*) return 0 ;;
+    *.env.example | *.env.sample | *.env.template) return 0 ;;
+    *.claude/skills/*/context/* | *.claude/skills/*/completed/*) return 0 ;;
+    */lib/secret-detection/* | */lib/path-detection/*) return 0 ;;
+    .githooks/guardrails/secret-patterns.sh | .githooks/guardrails/hardcoded-path-patterns.sh | \
+      .githooks/guardrails/machine-path-patterns.sh) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
-# Secret exemptions, as secret-pattern-detection.sh has them: the built-in
-# path set plus test fixtures.
 secret_exempt() {
   case "$1" in
-  *tests/fixtures/* | *tests/testdata/* | *Tests/fixtures/* | *Tests/testdata/*) return 0 ;;
-  *) builtin_exempt "$1" ;;
+    *tests/fixtures/* | *tests/testdata/* | *Tests/fixtures/* | *Tests/testdata/*) return 0 ;;
+    *) builtin_exempt "$1" ;;
   esac
 }
 
@@ -126,62 +92,160 @@ content_scan_init() {
     row="${row%%$'\t'*}"
     [[ -n "$row" && "$row" != '#'* ]] && repo_exempt+=("$row")
   done < <(git show "refs/remotes/origin/HEAD:$EXEMPT_LIST" 2>/dev/null)
-  # The repository path itself is a finding, unless the checkout sits at,
-  # above or below the home directory, where every home path would match it.
   scan_root="$PWD"
   local home="${HOME:-${USERPROFILE:-}}"
   home="${home%/}"
-  if [[ -n "$home" ]]; then
-    case "$PWD/" in
-    "$home/" | "$home"/*) scan_root="" ;;
-    *) ;;
-    esac
-    case "$home/" in
-    "$PWD"/*) scan_root="" ;;
-    *) ;;
-    esac
+  if [[ -n "$home" ]] && [[ "$PWD/" == "$home"/* || "$home/" == "$PWD"/* ]]; then
+    scan_root=""
   fi
 }
 
-# src_has_nul <file>: checks_has_nul's test, on content already read out.
-src_has_nul() {
-  local LC_ALL=C chunk
-  IFS= read -r -d '' -n 8000 chunk <"$1" && ((${#chunk} < 8000))
+load_blobs() {
+  b_packed=() b_spaced=() b_bin=()
+  if ! hook::read_supports_nchars; then
+    load_blobs_one_by_one
+  elif [[ "$CHECKS_MODE" == worktree ]]; then
+    load_worktree_blobs
+  else
+    load_staged_blobs
+  fi
 }
 
-# ascii_text <text>: 0 when every byte is ASCII. A case pattern, as in
-# hpp::prefilter, since Git Bash's regex decodes UTF-8 even under C.
-ascii_text() {
-  local LC_ALL=C non_ascii=$'[!\x01-\x7f]'
-  [[ $1 != *$non_ascii* ]]
+load_blobs_one_by_one() {
+  local i
+  for ((i = 0; i < ${#paths[@]}; i++)); do
+    if [[ "$CHECKS_MODE" == worktree ]]; then
+      load_blob_from "$i" cat -- "${paths[i]}"
+    else
+      load_blob_from "$i" git cat-file blob "${keeps[i]}"
+    fi
+  done
 }
 
-# added_only <path>: the file with every line the change does not add blanked,
-# so line numbers hold and only added text is scanned.
+load_blob_from() {
+  local LC_ALL=C i=$1 pos
+  shift
+  b_packed[i]=$("$@" 2>/dev/null | tr -d '\0' && printf x) && [[ "${b_packed[i]}" == *x ]] || scan_failed "${paths[i]}"
+  b_packed[i]=${b_packed[i]%x}
+  b_spaced[i]=${b_packed[i]} b_bin[i]=0
+  ((${#b_packed[i]} == psizes[i])) && return 0
+  b_spaced[i]=$("$@" 2>/dev/null | tr '\0' ' ' && printf x) && [[ "${b_spaced[i]}" == *x ]] || scan_failed "${paths[i]}"
+  b_spaced[i]=${b_spaced[i]%x}
+  read -r pos _ < <(cmp -l -- <("$@" 2>/dev/null) <("$@" 2>/dev/null | tr '\0' ' ') 2>/dev/null)
+  [[ "$pos" =~ ^[0-9]+$ ]] || scan_failed "${paths[i]}"
+  ((pos > BINARY_WINDOW)) || b_bin[i]=1
+}
+
+load_worktree_blobs() {
+  local LC_ALL=C i hdr
+  for ((i = 0; i < ${#paths[@]}; i++)); do
+    IFS= read -r -N "$((MAX_BYTES + 1))" "b_packed[i]" <"${paths[i]}" || [[ -r "${paths[i]}" ]] || scan_failed "${paths[i]}"
+    b_spaced[i]="${b_packed[i]}" b_bin[i]=0
+    ((${#b_packed[i]} == psizes[i])) && continue
+    IFS= read -r -N "$((MAX_BYTES + 1))" "b_spaced[i]" < <(tr '\0' ' ' <"${paths[i]}")
+    IFS= read -r -d '' -n "$BINARY_WINDOW" hdr <"${paths[i]}" && ((${#hdr} < BINARY_WINDOW)) && b_bin[i]=1
+  done
+}
+
+load_staged_blobs() {
+  local raw="$CHECKS_TMP/blobs"
+  local -a starts=()
+  ((${#keeps[@]})) || return 0
+  printf '%s\n' "${keeps[@]}" >"$raw.ids" || scan_failed "${paths[0]}"
+  blob_stream | tr -cd '\0' >"$raw.nulbytes"
+  ((PIPESTATUS[0] == 0 && PIPESTATUS[1] == 0)) || scan_failed "${paths[0]}"
+  if [[ ! -s "$raw.nulbytes" ]]; then
+    read_spaced_blobs 5< <(blob_stream)
+    return 0
+  fi
+  read_spaced_blobs 5< <(blob_stream | tr '\0' ' ')
+  read_packed_blobs
+}
+
+read_spaced_blobs() {
+  local LC_ALL=C i hdr lf pos=1
+  for ((i = 0; i < ${#keeps[@]}; i++)); do
+    IFS= read -r hdr <&5 && [[ "$hdr" =~ ^[0-9]+$ ]] && IFS= read -r -N "$hdr" "b_spaced[i]" <&5 &&
+      IFS= read -r -N 1 lf <&5 && [[ "$lf" == $'\n' && ${#b_spaced[i]} == "$hdr" ]] || scan_failed "${paths[i]}"
+    pos=$((pos + ${#hdr} + 1))
+    starts[i]="$pos $hdr"
+    pos=$((pos + hdr + 1))
+    b_packed[i]="${b_spaced[i]}" b_bin[i]=0
+  done
+}
+
+read_packed_blobs() {
+  local LC_ALL=C i hdr lf n pos
+  local -a counts=() firsts=()
+  cmp -l -- <(blob_stream) <(blob_stream | tr '\0' ' ') >"$raw.nuls" 2>/dev/null
+  (($? < 2)) || scan_failed "${paths[0]}"
+  printf '%s\n' "${starts[@]}" >"$raw.layout" || scan_failed "${paths[0]}"
+  awk -v layout="$raw.layout" '
+    BEGIN { while ((got = (getline l < layout)) > 0) { split(l, r, " "); m++; s[m] = r[1] + 0; e[m] = r[1] + r[2] - 1; first[m] = -1 } if (got < 0) exit 2; j = 1 }
+    { o = $1 + 0; while (j <= m && o > e[j]) j++; if (j > m || o < s[j]) exit 3; c[j]++; if (first[j] < 0) first[j] = o - s[j] }
+    END { for (k = 1; k <= m; k++) print c[k] + 0, first[k] }' "$raw.nuls" >"$raw.counts" || scan_failed "${paths[0]}"
+  i=0
+  while read -r n pos; do
+    counts[i]=$n firsts[i]=$pos
+    i=$((i + 1))
+  done <"$raw.counts"
+  ((i == ${#keeps[@]})) || scan_failed "${paths[0]}"
+  for ((i = 0; i < ${#keeps[@]}; i++)); do
+    IFS= read -r hdr <&5 && n=$((hdr - counts[i])) && IFS= read -r -N "$n" "b_packed[i]" <&5 &&
+      IFS= read -r -N 1 lf <&5 && [[ "$lf" == $'\n' && ${#b_packed[i]} == "$n" ]] || scan_failed "${paths[i]}"
+    ((firsts[i] < 0 || firsts[i] >= BINARY_WINDOW)) || b_bin[i]=1
+  done 5< <(blob_stream | tr -d '\0')
+}
+
+blob_stream() {
+  git cat-file --batch='%(objectsize)' <"$CHECKS_TMP/blobs.ids" 2>/dev/null
+}
+
+read_file() {
+  local LC_ALL=C
+  if hook::read_supports_nchars; then
+    IFS= read -r -N "$((MAX_BYTES + 2))" "$1" <"$2"
+  else
+    IFS= read -r -d '' "$1" <"$2"
+  fi
+}
+
+byte_count() {
+  local LC_ALL=C
+  blob_len=${#b_packed[$1]}
+}
+
 added_only() {
-  awk -v want="$1" -v ranges="$CHECKS_TMP/ranges" '
-    BEGIN { while ((getline l < ranges) > 0) { split(l, r, "\t"); if (r[1] == want) { n++; s[n] = r[2] + 0; e[n] = r[3] + 0 } } }
-    { keep = 0; for (i = 1; i <= n; i++) if (NR >= s[i] && NR <= e[i]) { keep = 1; break } print (keep ? $0 : "") }'
+  LC_ALL=C awk -v ranges="$CHECKS_TMP/ranges" -v dir="$CHECKS_TMP/scan" '
+    BEGIN { while ((got = (getline l < ranges)) > 0) { split(l, r, "\t"); k = ++n[r[1]]; s[r[1], k] = r[2] + 0; e[r[1], k] = r[3] + 0 } if (got < 0) exit 2 }
+    left == "" {
+      split($0, h, "\t"); want = h[2]; left = h[3] + 1; m = n[want] + 0; nr = 0
+      if (dst != "") close(dst)
+      dst = dir "/" h[1]; printf "" > dst; next
+    }
+    left == 1 { if ($0 != "") exit 3; left = ""; next }
+    {
+      left -= length($0) + 1
+      if (left < 0) exit 3
+      nr++; keep = 0
+      for (i = 1; i <= m; i++) if (nr >= s[want, i] && nr <= e[want, i]) { keep = 1; break }
+      print (keep ? $0 : "") > dst
+      if (left == 0) left = ""
+    }
+    END { if (left != "") exit 3 }' "$1"
 }
 
-# scan_failed <path>: a file this check could not read out or write down
-# blocks the change, since the scan would otherwise skip it.
 scan_failed() {
   printf 'guardrails: %s: could not be scanned (is %s full?); free space there, then %s again.\n' \
     "$1" "$CHECKS_TMP" "$(checks_git_verb)" >&2
   exit 1
 }
 
-# Each finding is written behind "<file index><TAB><0 secret, 1 path><TAB>",
-# and untag puts a sink back in file order, secrets first, as the final sort -u
-# keeps the first of findings that share a path and line.
 tab=$'\t'
 untag() {
   sort -s -t "$tab" -k1,1n -k2,2n "$1" | cut -f3-
 }
 
-# secret_findings <path> <file index>: secrets::scan_text output on stdin, as
-# findings.
 secret_findings() {
   sed -n 's/^\(.*\) (line \([0-9,]*\))$/\2 \1/p' |
     while read -r nums label; do
@@ -191,79 +255,84 @@ secret_findings() {
     done
 }
 
-# hpp_judge <i>: hpp::scan_text on one file, its findings to the file's sink.
 hpp_judge() {
   hpp::scan_text "${texts[$1]}" "$scan_root" "$PWD/${names[$1]}" |
-    awk -v f="${names[$1]}" -v tag="${order[$1]}" '
+    HPP_FILE="${shown[$1]}" awk -v tag="${order[$1]}" '
       /^[^ \t].*:$/ && !/^[0-9]+:/ { label = substr($0, 1, length($0) - 1); next }
-      match($0, /^[0-9]+:/) { printf "%s\t1\t%s:%s: machine-specific path (%s)\n", tag, f, substr($0, 1, RLENGTH - 1), label }' >>"${sinks[$1]}"
+      match($0, /^[0-9]+:/) { printf "%s\t1\t%s:%s: machine-specific path (%s)\n", tag, ENVIRON["HPP_FILE"], substr($0, 1, RLENGTH - 1), label }' >>"${sinks[$1]}"
 }
 
-# hpp_sweep <from> <to>: judge the files pool[from..to). Their texts joined
-# scan clean only when each one does: every check is per line, and a joined
-# scan names no file, so no OS context turns a check off. A group that does
-# not scan clean is halved down to single files, each judged on its own. The
-# pool holds ASCII text only, so no grep reads an encoding error in one file
-# as binary and stays quiet about a match in another. A group over
-# JOIN_MAX bytes is split unprobed: the scan hands awk its matched line
-# numbers in one argument, and a joined text past that size could outgrow the
-# argument limit (32 KiB on Windows), fail the awk and scan clean.
-JOIN_MAX=32768
-hpp_sweep() {
-  local from=$1 to=$2 i t joined="" mid
-  if ((to - from == 1)); then
-    hpp_judge "${pool[from]}"
-    return
-  fi
-  for ((i = from; i < to && ${#joined} <= JOIN_MAX; i++)); do
-    t="${texts[pool[i]]}"
-    joined+="$t"
-    [[ "${t: -1}" == $'\n' ]] || joined+=$'\n'
+retyped_ranges() {
+  local f p all="$CHECKS_TMP/retyped"
+  : >"$all" || scan_failed .
+  for f in "$@"; do
+    [[ "$f" == *[\"\\[:cntrl:]]* ]] || printf '%s\t1\t2147483647\n' "$f" >>"$all" || scan_failed "$f"
   done
-  if ((${#joined} <= JOIN_MAX)); then
-    hpp::scan_text "$joined" "$scan_root" >/dev/null && return
-  fi
-  mid=$(((from + to) / 2))
-  hpp_sweep "$from" "$mid"
-  hpp_sweep "$mid" "$to"
+  for p in ${other_parents[@]+"${other_parents[@]}"}; do
+    : >"$all.other"
+    checks_added_ranges "$all.other" ACMRT "$p"
+    checks_intersect_ranges "$all.other" "$all" >"$all.both" ||
+      checks_tool_failed awk "$?" 'listing the lines the merge adds'
+    mv "$all.both" "$all"
+  done
+  cat "$all" >>"$CHECKS_TMP/ranges" || scan_failed .
+  cat "$all" >>"$CHECKS_TMP/path-ranges" || scan_failed .
 }
 
 content_scan() {
-  local result=$1 i f s src sink text packed meta rest p
-  # The files to judge: paths[i] names one and, outside --worktree, keeps[i]
-  # is its object id in the change. The modes and object ids come from one raw
-  # diff, which lists the files checks_files does, and the sizes from one
-  # batch query, so each file costs one git process, the one that reads it out.
+  local result=$1 i f s sink text meta rest p
   paths=()
+  labels=()
   keeps=()
-  rm -rf "$CHECKS_TMP/scan"
-  mkdir "$CHECKS_TMP/scan" || scan_failed .
+  psizes=()
+  rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp"
+  mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp" || scan_failed .
   if [[ "$CHECKS_MODE" == worktree ]]; then
     while IFS= read -r -d '' f; do
       [[ -f "$f" && ! -L "$f" ]] || continue
-      (($(wc -c <"$f" | tr -d ' ') <= MAX_BYTES)) || continue
+      s="$(wc -c <"$f" | tr -d ' ')"
+      ((s <= MAX_BYTES)) || continue
       paths+=("$f")
-    done < <(checks_files)
+      labels+=("$f")
+      psizes+=("$s")
+    done < <(checks_files --include-exact-renames)
   else
-    local -a staged=() blobs=() sizes=()
-    # ":<mode> <mode> <id> <id> <status>", then the path; a rename or copy
-    # names its source first.
-    while IFS= read -r -d '' meta && IFS= read -r -d '' f; do
+    local -a staged=() blobs=() sizes=() retyped=() tagged=()
+    local tag="" k=0
+    while IFS= read -r -d '' meta; do
+      case "$meta" in
+        :* | $'\n':*) meta="${meta#$'\n'}" ;;
+        '' | $'\n') continue ;;
+        *)
+          while ((k < ${#scan_ids[@]})) && [[ "${scan_ids[k]}" != "$meta" ]]; do k=$((k + 1)); done
+          ((k < ${#scan_ids[@]})) || checks_tool_failed git 1 'matching a listed commit to the pushed commits'
+          printf -v tag '%06d/' "$((k + 1))"
+          continue
+          ;;
+      esac
+      IFS= read -r -d '' f || break
       case "${meta##* }" in
-      R* | C*) IFS= read -r -d '' f || break ;;
-      *) ;;
+        R* | C*) IFS= read -r -d '' f || break ;;
+        *) ;;
       esac
       rest="${meta#* }"
       case "${rest%% *}" in
-      100644 | 100755) ;;
-      *) continue ;;
+        100644 | 100755) ;;
+        *) continue ;;
       esac
+      [[ "${meta##* }" == T ]] && retyped+=("$f")
       rest="${rest#* }"
       rest="${rest#* }"
-      from_other_parent "$f" "${rest%% *}" && continue
       staged+=("$f")
       blobs+=("${rest%% *}")
-    done < <(checks_diff --raw --no-abbrev -z --diff-filter=ACMR)
+      tagged+=("$tag$f")
+    done < <(scan_raw)
+    if [[ "$CHECKS_MODE" == pre-commit ]] && ((${#retyped[@]})); then
+      retyped_ranges "${retyped[@]}"
+    fi
+    for p in ${other_parents[@]+"${other_parents[@]}"}; do
+      drop_unchanged "$p"
+    done
     if ((${#blobs[@]})); then
       while read -r s; do
         sizes+=("$s")
@@ -274,125 +343,242 @@ content_scan() {
       [[ "$s" =~ ^[0-9]+$ ]] || s=0
       ((s <= MAX_BYTES)) || continue
       paths+=("${staged[i]}")
+      labels+=("${tagged[i]}")
       keeps+=("${blobs[i]}")
+      psizes+=("$s")
     done
   fi
 
-  # names[i], texts[i], sinks[i] and order[i]: each file the scans read, its
-  # text, where its findings go and its index in paths; $CHECKS_TMP/scan/<i>
-  # holds the same text for a grep that reads every file in one process.
   local out="$CHECKS_TMP/findings" whole="$CHECKS_TMP/findings-whole" scanned=0
   : >"$out"
   : >"$whole"
   names=()
+  shown=()
   texts=()
   sinks=()
   order=()
+  load_blobs
+  local -a nuls=() listed=()
   for ((i = 0; i < ${#paths[@]}; i++)); do
     f="${paths[i]}"
-    src="$f"
-    if [[ "$CHECKS_MODE" != worktree ]]; then
-      src="$CHECKS_TMP/blob"
-      git cat-file blob "${keeps[i]}" >"$src" 2>/dev/null || scan_failed "$f"
-    fi
-    if src_has_nul "$src"; then
-      # A NUL byte must not hide a secret: scan the whole raw content for the
-      # secret patterns twice, each NUL read as a space, then each NUL deleted
-      # (UTF-16LE text puts one after every ASCII byte). Both keep newlines, so
-      # line numbers hold; the second pass reports only labels the first missed.
-      # Path patterns are not judged here, so an ordinary binary still passes.
+    if ((b_bin[i])); then
       secret_exempt "$f" && continue
-      text="$(tr '\0' ' ' <"$src"; printf x)"
-      packed="$(tr -d '\0' <"$src"; printf x)"
-      {
-        secrets::scan_text "${text%x}"
-        echo --
-        secrets::scan_text "${packed%x}"
-      } | awk '$0 == "--" { p2 = 1; next }
-        { l = $0; sub(/ \(line [0-9,]*\)$/, "", l) }
-        p2 && (l in seen) { next }
-        !p2 { seen[l] } { print }' | secret_findings "$f" "$i" >>"$whole"
-      continue
+      nuls+=("$i")
+      printf '%s' "${b_spaced[i]}" >"$CHECKS_TMP/nul/$i.t" || scan_failed "$f"
+      printf '%s' "${b_packed[i]}" >"$CHECKS_TMP/nul/$i.p" || scan_failed "$f"
+    elif [[ "$f" == *[\"\\[:cntrl:]]* ]]; then
+      printf '%s' "${b_packed[i]}" >"$CHECKS_TMP/scan/$i" || scan_failed "$f"
+    else
+      listed+=("$i")
     fi
+  done
+  ((${#listed[@]} == 0)) || added_only <(
+    for i in "${listed[@]}"; do
+      byte_count "$i"
+      printf '%s\t%s\t%s\n%s\n' "$i" "${labels[i]}" "$blob_len" "${b_packed[i]}" || exit 1
+    done
+  )
+  for ((i = 0; i < ${#paths[@]}; i++)); do
+    f="${paths[i]}"
+    ((b_bin[i])) && continue
     sink="$out"
     if [[ "$f" == *[\"\\[:cntrl:]]* ]]; then
-      # Git quotes such a name whatever core.quotePath says, so the range table
-      # holds no entry for it: the file is judged whole, past the range filter.
-      text="$(cat -- "$src"; printf x)"
+      text="${b_packed[i]}"
       sink="$whole"
     else
-      text="$(added_only "$f" <"$src"; printf x)"
+      text=""
+      [[ ! -e "$CHECKS_TMP/scan/$i" ]] || read_file text "$CHECKS_TMP/scan/$i"
     fi
-    text="${text%x}"
-    # A match, not ${text//[[:space:]]/}, whose run time grows with the square
-    # of the text's size (over 30 s for one 200 KB file).
     [[ "$text" == *[![:space:]]* ]] || continue
     names[scanned]="$f"
+    shown[scanned]="${labels[i]}"
     texts[scanned]="$text"
     sinks[scanned]="$sink"
     order[scanned]="$i"
-    printf '%s' "$text" >"$CHECKS_TMP/scan/$scanned" || scan_failed "$f"
     scanned=$((scanned + 1))
   done
 
-  # One grep lists the files a secret pattern matches, the test
-  # secrets::any_match makes on each, and only those are scanned. When the grep
-  # fails, every file is, so this grep bypasses the scan_tool wrapper.
   local -a secret_args=()
   for p in "${SECRET_PATTERNS[@]}"; do
     secret_args+=(-e "$p")
   done
   hits=()
-  if ((scanned)); then
+  local -a nul_hits=()
+  if ((scanned || ${#nuls[@]})); then
     : >"$CHECKS_TMP/secret-hits" || scan_failed .
-    LC_ALL=C command grep -rlE "${secret_args[@]}" -- "$CHECKS_TMP/scan" >"$CHECKS_TMP/secret-hits" 2>/dev/null
+    LC_ALL=C command grep -rlE "${secret_args[@]}" -- "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" >"$CHECKS_TMP/secret-hits" 2>/dev/null
     if (($? > 1)); then
-      for ((i = 0; i < scanned; i++)); do
+      for ((i = 0; i < ${#paths[@]}; i++)); do
         hits[i]=1
+      done
+      for i in ${nuls[@]+"${nuls[@]}"}; do
+        nul_hits[i]=1
       done
     else
       while IFS= read -r p; do
         p="${p##*/}"
-        [[ "$p" =~ ^[0-9]+$ ]] && hits[p]=1
+        if [[ "$p" =~ ^[0-9]+$ ]]; then
+          hits[p]=1
+        elif [[ "$p" =~ ^([0-9]+)\.[tp]$ ]]; then
+          nul_hits[BASH_REMATCH[1]]=1
+        fi
       done <"$CHECKS_TMP/secret-hits"
     fi
   fi
+  for i in ${nuls[@]+"${nuls[@]}"}; do
+    [[ -n "${nul_hits[i]:-}" ]] || continue
+    {
+      secrets::scan_text "${b_spaced[i]}"
+      echo --
+      secrets::scan_text "${b_packed[i]}"
+    } | awk '$0 == "--" { p2 = 1; next }
+      { l = $0; sub(/ \(line [0-9,]*\)$/, "", l) }
+      p2 && (l in seen) { next }
+      !p2 { seen[l] } { print }' | secret_findings "${labels[i]}" "$i" >>"$whole"
+  done
   for ((i = 0; i < scanned; i++)); do
-    [[ -n "${hits[i]:-}" ]] || continue
+    [[ -n "${hits[order[i]]:-}" ]] || continue
     secret_exempt "${names[i]}" && continue
-    secrets::scan_text "${texts[i]}" | secret_findings "${names[i]}" "${order[i]}" >>"${sinks[i]}"
+    secrets::scan_text "${texts[i]}" | secret_findings "${shown[i]}" "${order[i]}" >>"${sinks[i]}"
   done
 
-  # hpp::prefilter clears most files with no process. Of the rest, ASCII text
-  # goes to hpp_sweep and other text is judged file by file.
-  pool=()
+  local n label
+  local -a judged=()
   for ((i = 0; i < scanned; i++)); do
     path_exempt "${names[i]}" && continue
     hpp::prefilter "${texts[i]}" "$scan_root"
-    [[ $HPP_GATE == clean ]] && continue
-    if ascii_text "${texts[i]}"; then
-      pool+=("$i")
-    else
-      hpp_judge "$i"
-    fi
+    case $HPP_GATE in
+      clean) ;;
+      scan)
+        printf '%s' "${texts[i]}" >"$CHECKS_TMP/hpp/$i" || scan_failed "${names[i]}"
+        judged+=("$i" "$PWD/${names[i]}")
+        ;;
+      *) hpp_judge "$i" ;;
+    esac
   done
-  ((${#pool[@]} == 0)) || hpp_sweep 0 "${#pool[@]}"
+  if ((${#judged[@]})); then
+    hpp::scan_files "$scan_root" "$CHECKS_TMP/hpp" "${judged[@]}" >"$CHECKS_TMP/hpp-rows" ||
+      printf 'guardrails: the machine-specific path scan exited %s\n' "$?" >>"$scan_error"
+    while IFS="$tab" read -r i n label; do
+      printf '%s\t1\t%s:%s: machine-specific path (%s)\n' "${order[i]}" "${shown[i]}" "$n" "$label" >>"${sinks[i]}"
+    done <"$CHECKS_TMP/hpp-rows"
+  fi
 
   {
-    untag "$out" | checks_filter_findings
+    awk -F "$tab" '$2 != 1' "$out" | untag - | checks_filter_findings
+    awk -F "$tab" '$2 == 1' "$out" | untag - | checks_filter_findings "$CHECKS_TMP/path-ranges"
     untag "$whole"
   } | sort -u -t: -k1,1 -k2,2n >"$result"
 }
 
-# from_other_parent <path> <blob>: 0 when one of other_parents holds <blob> at
-# <path>.
-from_other_parent() {
-  local p
-  ((${#other_parents[@]})) || return 1
-  for p in "${other_parents[@]}"; do
-    [[ "$(git rev-parse -q --verify "$p:$1" 2>/dev/null)" == "$2" ]] && return 0
+scan_raw() {
+  if ((${#scan_ids[@]})); then
+    commits_log --format=%H --raw --no-abbrev -z
+  else
+    checks_diff --raw --no-abbrev -z --diff-filter=ACMRT
+  fi
+}
+
+commits_log() {
+  git -c core.quotePath=false log --no-walk=unsorted --stdin --root --no-show-signature --no-color --no-ext-diff \
+    --diff-filter=ACMRT "$@" <"$CHECKS_TMP/scan-ids" 2>/dev/null
+}
+
+commits_ranges() {
+  : >"$CHECKS_TMP/ranges"
+  : >"$CHECKS_TMP/path-ranges"
+  commits_log --format=%x01%H -p -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 |
+    LC_ALL=C awk -v ids="$CHECKS_TMP/scan-ids" -v all="$CHECKS_TMP/ranges" -v kept="$CHECKS_TMP/path-ranges" '
+      BEGIN { while ((got = (getline l < ids)) > 0) tag[l] = sprintf("%06d/", ++count); if (got < 0) exit 2 }
+      function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+      function flush(i, lo, hi, klo, khi) {
+        for (i = 1; i <= na; i++) {
+          if (lo && at[i] == hi + 1) hi++
+          else { if (lo) printf "%s\t%d\t%d\n", path, lo, hi > all; lo = at[i]; hi = lo }
+          if (gone[key[i]] > 0) { gone[key[i]]--; continue }
+          if (klo && at[i] == khi + 1) { khi++; continue }
+          if (klo) printf "%s\t%d\t%d\n", path, klo, khi > kept
+          klo = at[i]; khi = klo
+        }
+        if (lo) printf "%s\t%d\t%d\n", path, lo, hi > all
+        if (klo) printf "%s\t%d\t%d\n", path, klo, khi > kept
+        na = 0; split("", gone)
+      }
+      left > 0 || right > 0 {
+        c = substr($0, 1, 1)
+        if (c == " ") { left--; right--; line++; next }
+        if (c == "-") { left--; gone[bare($0)]++; next }
+        if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare($0) } line++; next }
+        if (c == "\\") next
+      }
+      substr($0, 1, 1) == "\001" { flush(); path = ""; pre = tag[substr($0, 2)]; next }
+      /^\+\+\+ / { flush(); path = substr($0, 5); sub(/\t$/, "", path); if (path ~ /^b\//) path = pre substr(path, 3); else path = ""; next }
+      /^@@ / {
+        split($2, o, ",")
+        left = (o[2] == "") ? 1 : o[2] + 0
+        split($3, n, ",")
+        line = substr(n[1], 2) + 0
+        right = (n[2] == "") ? 1 : n[2] + 0
+      }
+      END { flush() }'
+  local -a st=("${PIPESTATUS[@]}")
+  ((st[0] == 0 || st[0] == 141)) || checks_tool_failed git "${st[0]}" 'listing the changed lines'
+  ((st[1] == 0)) || checks_tool_failed awk "${st[1]}" 'listing the changed lines'
+}
+
+content_scan_commits() {
+  local result=$1 f k c
+  shift
+  scan_ids=("$@")
+  other_parents=()
+  printf '%s\n' "$@" >"$CHECKS_TMP/scan-ids" || scan_failed .
+  commits_ranges
+  content_scan "$CHECKS_TMP/scan-tagged"
+  scan_ids=()
+  while IFS= read -r f; do
+    if [[ "$f" =~ ^([0-9]{6})/(.*)$ ]]; then
+      k=$((10#${BASH_REMATCH[1]}))
+      c="${!k}"
+      printf '%s (commit %s)\n' "${BASH_REMATCH[2]}" "${c:0:12}"
+    else
+      printf '%s\n' "$f"
+    fi
+  done <"$CHECKS_TMP/scan-tagged" >"$result"
+}
+
+parent_diff() {
+  local p=$1 tip
+  shift
+  if [[ "$CHECKS_MODE" == pre-push ]]; then
+    read -r _ tip <"$CHECKS_TMP/push-ranges"
+    git -c core.quotePath=false diff --no-ext-diff "$p" "$tip" "$@"
+  else
+    git -c core.quotePath=false diff --no-ext-diff --cached "$p" "$@"
+  fi
+}
+
+drop_unchanged() {
+  local LC_ALL=C f differ=$'\n' i
+  local -a kept=() kept_tagged=() kept_blobs=()
+  ((${#staged[@]})) || return 0
+  parent_diff "$1" --raw --no-abbrev --no-renames -z -- >"$CHECKS_TMP/parent-diff" 2>/dev/null || return 0
+  while IFS= read -r -d '' _ && IFS= read -r -d '' f; do
+    differ+="$f"$'\n'
+  done <"$CHECKS_TMP/parent-diff" || return 0
+  for ((i = 0; i < ${#staged[@]}; i++)); do
+    f="${staged[i]}"
+    if [[ "$f" == *$'\n'* ]]; then
+      GIT_LITERAL_PATHSPECS=1 parent_diff "$1" --quiet --no-renames -- "$f" 2>/dev/null && continue
+    else
+      [[ "$differ" == *$'\n'"$f"$'\n'* ]] || continue
+    fi
+    kept+=("$f")
+    kept_tagged+=("${tagged[i]}")
+    kept_blobs+=("${blobs[i]}")
   done
-  return 1
+  staged=(${kept[@]+"${kept[@]}"})
+  tagged=(${kept_tagged[@]+"${kept_tagged[@]}"})
+  blobs=(${kept_blobs[@]+"${kept_blobs[@]}"})
 }
 
 content_report() {

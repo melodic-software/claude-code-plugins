@@ -2,8 +2,8 @@
 
 A Claude Code plugin for **polyglot build/test/lint verification**. Detect the
 ecosystems a change touches and run the right build, test, and lint commands for
-each, with the consuming project's own documented commands overriding portable
-defaults. Four skills: three for mechanical verification of changed code, and
+each, running only the commands the consuming project records or its build files
+imply. Four skills: three for mechanical verification of changed code, and
 `/toolchain:ratchet`, which holds a count at a checked-in CI ceiling.
 
 | Skill | Role |
@@ -21,11 +21,14 @@ restatement here.
 
 Command resolution follows the marketplace-wide ecosystem-commands convention
 (`docs/contracts/ecosystem-commands/README.md`; schema `ecosystem.schema.json`):
-your repo's tracked `.claude/ecosystems/<ecosystem>.yaml` files are authoritative
-when present, and the plugin's bundled portable defaults are the last resort.
-Testing structure and commit conventions still come from your own `CLAUDE.md` and
-rules. All command tables and per-ecosystem context ship inside the plugin via
-`${CLAUDE_PLUGIN_ROOT}`; state and artifacts go to your project's own tree.
+your repo's tracked `docs/conventions/ecosystems/<ecosystem>.yaml` files are authoritative
+when present; otherwise an attended run infers commands from your build files or
+asks. The plugin ships no default command. An unattended run (`--unattended`, a
+headless or lane run, or one that cannot tell whether a person is present) runs
+only a recorded, stated or inferred command. Either kind of run reports a key
+nothing resolves as `skip (unresolved: ...)`. Testing structure and commit
+conventions still come from your own `CLAUDE.md` and rules. State and artifacts
+go to your project's own tree.
 
 ## Install
 
@@ -36,7 +39,7 @@ rules. All command tables and per-ecosystem context ship inside the plugin via
 
 ## Configuration
 
-Ecosystem command surfaces live in tracked `.claude/ecosystems/*.yaml` files;
+Ecosystem command surfaces live in tracked `docs/conventions/ecosystems/*.yaml` files;
 `/toolchain:setup apply` interviews for and persists them (`/toolchain:setup check`
 reports the effective configuration).
 
@@ -49,13 +52,40 @@ that changed no file and recorded no result.
 
 | Value | At turn end |
 |---|---|
-| `advisory` (default) | Warns, naming each `FAIL`, `INCOMPLETE` or `STOPPED` result, or saying no result is recorded for this tree. Blocks nothing. |
-| `enforce` | Warns the same way, and blocks the stop once on a recorded `FAIL`. Never blocks on `INCOMPLETE`, `STOPPED`, a missing or unreadable record, or a missing git. |
+| `advisory` (default) | Checks in the background, so the turn end does not wait for it, and tells Claude on its next turn, naming each `FAIL`, `INCOMPLETE` or `STOPPED` result, or saying no result is recorded for this tree. The warning goes to Claude, not to you. Blocks nothing. |
+| `enforce` | Checks before the turn ends and warns you, naming the same results, and blocks the stop once on a recorded `FAIL`. Never blocks on `INCOMPLETE`, `STOPPED`, a missing or unreadable record, or a missing git. |
 | `off` | Prints nothing. |
+
+The plugin registers two Stop rows, one per mode, and each exits at once unless the option
+names its mode. Under `advisory` or `off` the turn-end wait pays only the `node` start of the
+`enforce` row, which reads the option and exits; the work runs in the background row.
 
 The option is read from your user or managed settings only, never from a
 repository's settings `env` block, so a repository you work in cannot turn it off.
 Any edit after a run changes the tree, so the record no longer counts.
+
+`result_gate_enabled` (default `true`) turns the Stop hook itself on or off. The hook
+runs only while it is `true` and `turn_end_result_gate` is not `off`; while it runs,
+`turn_end_result_gate` picks `advisory` or `enforce`. The boolean sits beside the
+string rather than replacing its `off`, so no existing setting changes meaning. The
+hook resolves it through the shared helper as a security control
+([hook enablement](../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)),
+which keeps the guarantee above: a repository can turn the hook on but never off.
+Only a `false` in your user settings' `pluginConfigs`, or in managed settings, turns
+it off; a `CLAUDE_PLUGIN_OPTION_RESULT_GATE_ENABLED=false` in the environment is
+ignored.
+
+Reading the setting runs in-process inside the hook's Node process through the shared
+helper (`lib/hook-enabled.mjs`) with zero extra subprocesses
+([hook budget](../../docs/contracts/hook-budget/README.md#the-hook-enablement-helper)).
+
+A repository can commit `toolchain.yaml` in its convention home (default
+`docs/conventions`) to set this key, checked against
+[`schemas/toolchain.schema.json`](schemas/toolchain.schema.json):
+
+| Key | Values | Default | What it controls |
+|---|---|---|---|
+| `result_gate_enabled` | `true`, `false` | `true` | Whether the turn-end Stop hook runs for contributors who have not set their own value. Only `true` takes effect; a `false` here is ignored. |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -66,7 +96,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `turn_end_result_gate` | string | `"advisory"` | What a turn end does when the tree's recorded check or lint result is not a pass: advisory (default) warns and blocks nothing, enforce also blocks once on a recorded FAIL, off stays silent. Honored from user or managed settings only. |
+| `result_gate_enabled` | boolean | `true` | Run the turn-end Stop hook that checks the tree's recorded check or lint result. On by default. A repository's toolchain.yaml can turn it on but not off; only your user or managed settings turn it off. While it is on, turn_end_result_gate picks what it does. |
+| `turn_end_result_gate` | string | `"advisory"` | What a turn end does when the tree's recorded check or lint result is not a pass: advisory (default) tells Claude on its next turn, in the background; enforce warns you before the turn ends and blocks once on a recorded FAIL; off stays silent. Honored from user or managed settings only. |
 | `ratchet_break_glass` | boolean | `false` | When on, /toolchain:ratchet writes break_glass true into a ceilings file lacking the key, so a per-file counter honors inline exceptions with a reason, expiry and approver. Defaults to false, which writes false. The file's own break_glass key wins over this option. |
 
 ### How to set these
@@ -90,9 +121,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

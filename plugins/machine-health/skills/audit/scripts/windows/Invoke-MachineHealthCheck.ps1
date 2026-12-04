@@ -84,7 +84,6 @@ param(
 
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Continue'
-# The console code page (often 437) mangles characters such as ® (into "r"); the reader expects UTF-8.
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 $libRoot = Join-Path $PSScriptRoot 'lib'
@@ -124,7 +123,6 @@ $skillRoot = Resolve-SkillRoot
 . (Join-Path $libRoot 'New-UnknownCheckResult.ps1')
 . (Join-Path $libRoot 'Publish-CheckupView.ps1')
 
-# stderr keeps stdout clean for the JSON snapshot.
 function Write-StderrBanner {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)] [string[]] $Line)
@@ -137,19 +135,12 @@ function Write-StderrBanner {
 $runStart = Get-Date
 $runId = $runStart.ToString('o')
 $runDate = $runStart.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-# Filesystem-safe UTC run stamp for per-run artifact names (colons are invalid
-# in Windows paths). Millisecond precision so two runs in the same second (a
-# scheduler retry/overlap, or a fast mostly-cadence-deferred run) still write
-# distinct report/battery filenames rather than overwriting each other. Gregorian
-# whatever the culture: th-TH would otherwise write the Buddhist year.
 $runStamp = $runStart.ToUniversalTime().ToString('yyyy-MM-ddTHHmmssfffZ', [Globalization.CultureInfo]::InvariantCulture)
 $hostname = [System.Net.Dns]::GetHostName()
 $effectiveDry = $DryRun.IsPresent -or ($RunMode -eq 'first-run')
 $elevated = Test-IsElevated
 $osVersion = try { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Version } catch { 'unknown' }
 
-# Normalize and prepare output roots. Reports are user-facing and live under
-# OutputBase; state and logs are machine state and live under StateBase.
 if ([string]::IsNullOrWhiteSpace($OutputBase)) { $OutputBase = Join-Path $env:USERPROFILE 'Documents\MachineHealth' }
 $OutputBase = [System.IO.Path]::GetFullPath($OutputBase)
 if ([string]::IsNullOrWhiteSpace($StateBase)) {
@@ -164,14 +155,11 @@ $reportsDir = Join-Path $OutputBase 'reports'
 $stateDir = Join-Path $StateBase 'state'
 $logsDir = Join-Path $StateBase 'logs'
 
-# Elevated pass: this process holds the admin token, so it reads the catalog and mutes,
-# runs the elevation-matrix checks, fills the pre-created result file and exits. It
-# creates no directory and writes nothing else, so it branches before every write below.
 if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
-    # Write-ElevatedResult loads the no-follow file P/Invoke, which only this branch needs.
     . (Join-Path $libRoot 'Write-ElevatedResult.ps1')
     $passLog = [System.Collections.Generic.List[string]]::new()
     $passResults = [System.Collections.Generic.List[object]]::new()
+    function Add-PassLog([string] $Line) { $passLog.Add("$((Get-Date).ToString('o')) $Line") }
     if (-not (Test-FileIdFormat $ResultFileId)) {
         [Console]::Error.WriteLine("[machine-health] elevated pass wrote no result: '$ResultFileId' is not a file ID.")
         exit 1
@@ -180,8 +168,6 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
         $shippedCatalog = ConvertFrom-Jsonc -InputText (
             Get-Content -LiteralPath (Join-Path $skillRoot 'catalog\checks.jsonc') -Raw -ErrorAction Stop)
         $shippedChecks = @($shippedCatalog.checks | Where-Object { $_ -and $_.PSObject.Properties['id'] })
-        # The overlay under StateBase is user-writable: it may only switch a check off
-        # here, never change which script runs.
         $effectiveChecks = $shippedChecks
         $overlayPath = Join-Path $StateBase 'catalog\checks.local.jsonc'
         if (Test-Path -LiteralPath $overlayPath) {
@@ -189,7 +175,7 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
                 $overlay = ConvertFrom-Jsonc -InputText (Get-Content -LiteralPath $overlayPath -Raw -ErrorAction Stop)
                 $effectiveChecks = @(Merge-CatalogOverlay -BaseChecks $shippedChecks -Overlay $overlay)
             } catch {
-                $passLog.Add("$((Get-Date).ToString('o')) catalog_overlay_failed $($_.Exception.Message)")
+                Add-PassLog "catalog_overlay_failed $($_.Exception.Message)"
             }
         }
         $matrixIds = @(Get-ElevationMatrix | ForEach-Object { [string]$_.CheckId } | Select-Object -Unique)
@@ -203,11 +189,11 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
             try {
                 [void](Assert-CatalogEntry $entry -Because 'shipped catalog')
             } catch {
-                $passLog.Add("$((Get-Date).ToString('o')) check_skipped id=$id reason=invalid_entry")
+                Add-PassLog "check_skipped id=$id reason=invalid_entry"
                 continue
             }
             if (-not ($effective -and ($effective.os -contains 'windows') -and $effective.enabled -and -not $effective.deprecated)) {
-                $passLog.Add("$((Get-Date).ToString('o')) check_skipped id=$id reason=disabled")
+                Add-PassLog "check_skipped id=$id reason=disabled"
                 continue
             }
             $scriptPath = [System.IO.Path]::GetFullPath((Join-Path $skillRootFull $entry.script))
@@ -215,7 +201,7 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
                 -not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
                 $passResults.Add((New-UnknownCheckResult -Entry $entry -Summary "Script not found: $($entry.script)" `
                             -ErrorReason 'script_missing'))
-                $passLog.Add("$((Get-Date).ToString('o')) check_skipped id=$id reason=script_missing")
+                Add-PassLog "check_skipped id=$id reason=script_missing"
                 continue
             }
             $checkArgs = Get-CheckArgument -CheckId $id -ScriptPath $scriptPath `
@@ -224,12 +210,12 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
                 -Arguments $checkArgs
             if ($dispatch.ok) {
                 $passResults.Add($dispatch.result)
-                $passLog.Add("$((Get-Date).ToString('o')) check_ok id=$id severity=$($dispatch.result.severity) elapsed_ms=$($dispatch.elapsed_ms)")
+                Add-PassLog "check_ok id=$id severity=$($dispatch.result.severity) elapsed_ms=$($dispatch.elapsed_ms)"
             } else {
                 $passResults.Add((New-UnknownCheckResult -Entry $entry `
                             -Summary "Check did not produce a valid result ($($dispatch.reason))." `
                             -ErrorReason $dispatch.reason -DurationMs ([int]$dispatch.elapsed_ms)))
-                $passLog.Add("$((Get-Date).ToString('o')) check_failed id=$id reason=$($dispatch.reason)")
+                Add-PassLog "check_failed id=$id reason=$($dispatch.reason)"
             }
         }
         Write-ElevatedResult -Path $ResultPath -FileId $ResultFileId -Results $passResults.ToArray() `
@@ -242,12 +228,8 @@ if ($PSCmdlet.ParameterSetName -eq 'ElevatedPass') {
     exit 0
 }
 
-# Approval state is a standard-run read that creates the state folder, so it loads only past
-# the elevated-pass branch.
 . (Join-Path $libRoot 'Get-ApprovalState.ps1')
 
-# Plugin state never goes into a cloud-synced folder; see the StateBase
-# parameter help for what a synced StateBase still gets.
 $guardWarnings = @()
 $stateLocation = Assert-StateBaseLocation -Path $StateBase -WarningVariable +guardWarnings -WarningAction SilentlyContinue
 $outputLocation = Assert-StateBaseLocation -Path $OutputBase -WarningVariable +guardWarnings -WarningAction SilentlyContinue
@@ -274,8 +256,6 @@ function Initialize-Directory {
 
 if ($stateWritable) { Initialize-Directory -Path @($StateBase, $stateDir) }
 
-# One run at a time per state folder: a second run reports the held lock and
-# writes nothing. The short wait covers a run that is just releasing it.
 $runLock = $null
 if ($stateWritable) {
     $runLock = Enter-RunLock -StateDir $stateDir -Name 'run' -TimeoutSeconds 2
@@ -294,57 +274,39 @@ if ($stateWritable) {
     }
 }
 
-# The log defaults bound below live in the caller's $PSDefaultParameterValues; the finally
-# puts back whatever was there so a later run in the same session starts clean.
 $logDefaultKeys = @('Write-MachineHealthLog:LogPath', 'Write-MachineHealthLog:ToStderr')
 $savedLogDefaults = @{}
 foreach ($k in $logDefaultKeys) {
     if ($PSDefaultParameterValues.ContainsKey($k)) { $savedLogDefaults[$k] = $PSDefaultParameterValues[$k] }
 }
 
-# Everything below runs while run.lock is held; the finally releases it on every exit path.
 try {
     Initialize-Directory -Path @($OutputBase, $reportsDir)
-    if ($stateWritable) { Initialize-Directory -Path $logsDir }
-
     if ($stateWritable) {
+        Initialize-Directory -Path $logsDir
         $runLog = Join-Path $logsDir "run-$runDate.log"
         $remedLog = Join-Path $logsDir "remediation-$runDate.log"
-        # Bind LogPath once for the 30+ orchestrator-local Write-MachineHealthLog calls below.
         $PSDefaultParameterValues['Write-MachineHealthLog:LogPath'] = $runLog
     } else {
         $runLog = $null
         $remedLog = $null
-        # Nothing is written under a synced StateBase, so run log lines go to stderr.
         $PSDefaultParameterValues['Write-MachineHealthLog:ToStderr'] = $true
     }
 
     Write-MachineHealthLog ("run_start run_id=$runId mode=$RunMode dry_run=$($DryRun.IsPresent) " +
         "output_base=$OutputBase state_base=$StateBase state_writable=$stateWritable")
 
-    # Guard: the checked-in catalog/cisa-kev.json is a seed STUB only. If the file
-    # on disk is larger than the stub (which would mean machine-refreshed live data
-    # has contaminated source control), warn loudly. Never mutate automatically --
-    # the user decides whether to `git checkout -- catalog/cisa-kev.json`.
     $seedKevPath = Join-Path $skillRoot 'catalog\cisa-kev.json'
     if (Test-Path -LiteralPath $seedKevPath) {
         try {
             $seedSize = (Get-Item -LiteralPath $seedKevPath).Length
             if ($seedSize -gt 4096) {
-                $msg = ('machine-specific state leaked: catalog/cisa-kev.json is ' +
-                    "$seedSize bytes (the shipped stub should be <1KB). Restore the " +
-                    'stub from source control, or reinstall/update the plugin.')
+                $msg = ("catalog/cisa-kev.json is $seedSize bytes (the shipped stub should be <1KB). " +
+                    'Restore the stub from source control, or reinstall/update the plugin.')
                 Write-MachineHealthLog "kev_seed_contaminated size=$seedSize mode=$RunMode"
-                Write-StderrBanner -Line "[machine-health] WARNING: $msg"
-                # weekly and on-demand runs must not silently proceed past a
-                # contaminated seed -- CI or a scheduled task would bury the
-                # stderr banner. first-run keeps the soft warning so a new
-                # operator can see the banner and repair before the first
-                # real run.
+                Write-StderrBanner -Line "[machine-health] WARNING: machine-specific state leaked: $msg"
                 if ($RunMode -ne 'first-run') {
-                    Write-Output ('[machine-health] FATAL: catalog/cisa-kev.json ' +
-                        "is $seedSize bytes (the shipped stub should be <1KB). Restore " +
-                        'the stub from source control, or reinstall/update the plugin.')
+                    Write-Output "[machine-health] FATAL: $msg"
                     exit 2
                 }
             }
@@ -357,8 +319,6 @@ try {
         Write-MachineHealthLog 'dry_run forced by RunMode=first-run'
     }
 
-    # User-load heuristic: last input <60s. LASTINPUTINFO is user32 interop --
-    # if unavailable, default to "not loaded."
     function Test-UserLoad {
         try {
             if (-not ([System.Management.Automation.PSTypeName]'UserLoadInterop').Type) {
@@ -389,15 +349,9 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         $userLoaded = $false
     }
 
-    # Load catalog: JSONC parse (comment-aware) + per-entry schema validation.
-    # Invalid entries are skipped for dispatch so a single typo does not block the
-    # rest of the catalog, but each skip is synthesized as an UNKNOWN CheckResult
-    # so the report / latest.json / severity_counts surface it (not only the run log).
     $catalogPath = Join-Path $skillRoot 'catalog\checks.jsonc'
-    $catalog = $null
     try {
-        $raw = Get-Content -LiteralPath $catalogPath -Raw -ErrorAction Stop
-        $catalog = ConvertFrom-Jsonc -InputText $raw
+        $catalog = ConvertFrom-Jsonc -InputText (Get-Content -LiteralPath $catalogPath -Raw -ErrorAction Stop)
         if ($null -eq $catalog -or -not $catalog.PSObject.Properties['checks']) {
             throw "Catalog missing 'checks' array."
         }
@@ -409,14 +363,10 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     $shippedIds = @($catalog.checks | Where-Object { $_ -and $_.PSObject.Properties['id'] } | ForEach-Object { [string]$_.id })
     $customIds = @()
 
-    # Machine-local catalog overlay: disable/deprecate/demote shipped checks or
-    # register custom ones without editing the plugin install (a plugin update
-    # would overwrite it). See reference/shared/catalog-overlay.md.
     $overlayPath = Join-Path $StateBase 'catalog\checks.local.jsonc'
     if (Test-Path -LiteralPath $overlayPath) {
         try {
-            $overlayRaw = Get-Content -LiteralPath $overlayPath -Raw -ErrorAction Stop
-            $overlay = ConvertFrom-Jsonc -InputText $overlayRaw
+            $overlay = ConvertFrom-Jsonc -InputText (Get-Content -LiteralPath $overlayPath -Raw -ErrorAction Stop)
             $mergedChecks = @(Merge-CatalogOverlay -BaseChecks @($catalog.checks) -Overlay $overlay)
             $catalog = [pscustomobject]@{ checks = $mergedChecks }
             $customIds = @($mergedChecks |
@@ -430,8 +380,6 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
     $validatedChecks = [System.Collections.Generic.List[object]]::new()
     $invalidCatalogResults = [System.Collections.Generic.List[object]]::new()
-    # Seed occupied ids so synthetic fallbacks never collide with a real catalog id
-    # (e.g. invalid DiskSpace at index 2 vs a custom check named invalid-catalog-entry-2).
     $occupiedResultIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($seedEntry in @($catalog.checks)) {
         if ($null -eq $seedEntry -or -not $seedEntry.PSObject.Properties['id']) { continue }
@@ -462,11 +410,6 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
             ($_.os -contains 'windows') -and ($_.enabled) -and (-not $_.deprecated)
         })
 
-    # Pre-run elevation banner (stderr only; stdout remains clean JSON).
-    # Non-elevated + no -SkipBanner => print the coverage matrix so the user
-    # knows up-front what will be degraded and how to re-run with admin. The
-    # covered list comes from the loaded catalog, so it runs after the load; a
-    # failed load leaves it empty and the banner omits that section.
     try {
         Write-ElevationBanner `
             -Elevated $elevated `
@@ -479,21 +422,11 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         Write-MachineHealthLog "banner_render_failed $($_.Exception.Message)"
     }
 
-    # Load history tail. Depth 100 (not 8) so cadence selection can still find a
-    # monthly check's last run when many weekly reruns / on-demand runs fall inside
-    # the ~27-day interval -- an 8-line tail would push the last actual run off the
-    # window and re-run the check prematurely. Trend uses only the recent slice.
-    # Wrap in @() so a first run (no history file -> the helper emits nothing, which
-    # would bind as $null) yields an empty array for the [AllowEmptyCollection()]
-    # consumers below.
     $historyDepth = 100
     $historyPath = Join-Path $stateDir 'history.jsonl'
     $historyTail = @(Read-HistoryJsonl -Path $historyPath -Tail $historyDepth)
     $historyRecent = @($historyTail | Select-Object -Last 8)
 
-    # Cadence-aware selection: a weekly run defers monthly-cadence checks that ran
-    # within the monthly interval (per-check last run from history.jsonl checks_ran).
-    # on-demand / first-run run everything.
     $selection = Get-CheckSelection -Checks $windowsChecks -RunMode $RunMode -HistoryTail $historyTail -Now $runStart
     foreach ($sk in @($selection.skipped)) {
         Write-MachineHealthLog ("check_skipped id=$($sk.id) reason=cadence cadence=$($sk.cadence) " +
@@ -501,13 +434,9 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     }
     $windowsChecks = @($selection.due)
 
-    # Per-run battery report path -- a run-scoped file the battery check writes and
-    # reads for wear/capacity analysis. runStamp keeps same-day reruns distinct.
     $batteryReportPath = if ($stateWritable) { Join-Path $logsDir "battery-report-$runStamp.html" } else { $null }
 
     $checkResults = [System.Collections.Generic.List[object]]::new()
-    # Surface Assert-CatalogEntry failures through the normal reporting path first
-    # so a registered-but-invalid check cannot silently vanish from the report.
     $checkResults.AddRange($invalidCatalogResults)
     if (-not $stateWritable) {
         $checkResults.Add((New-UnknownCheckResult `
@@ -516,13 +445,10 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
                         "'$($stateLocation.Folder)'); no state was written and no remediation ran.") `
                     -ErrorReason 'state_under_sync_root'))
     }
-    # Mutes reach checks only as an argument; checks never read mutes.json.
     $muteState = Get-MuteState -StateDir $stateDir
     foreach ($entry in $windowsChecks) {
         $scriptPath = Join-Path $skillRoot $entry.script
         if (-not (Test-Path -LiteralPath $scriptPath)) {
-            # Overlay-registered custom checks keep the same scripts/<os>/checks/
-            # shape but live under the state base (reference/shared/catalog-overlay.md).
             $stateScriptPath = Join-Path $StateBase $entry.script
             if (Test-Path -LiteralPath $stateScriptPath) { $scriptPath = $stateScriptPath }
         }
@@ -555,8 +481,6 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         }
     }
 
-    # An elevated pass's results replace this run's own per check id, before trend
-    # analysis, so the trend and the report read the elevated reading.
     $elevatedChecks = @()
     if ($ElevatedResultPath) {
         $import = Import-ElevatedResult -Path $ElevatedResultPath -CheckResults $checkResults.ToArray() -RunStart $runStart
@@ -570,32 +494,24 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     $ranCheckIds = @(Get-RanCheckId -CheckResults $checkResults.ToArray() `
             -DispatchedIds @($windowsChecks | ForEach-Object { [string]$_.id }) -ImportedIds $elevatedChecks)
 
-    # Trend-aware severity adjustment + annotation per severity-rubric.md. Trend
-    # reads the recent slice (last ~8 runs); cadence uses the full depth above.
     try {
         $checkResults = @(Invoke-TrendAnalysis -CheckResults $checkResults -HistoryTail $historyRecent)
     } catch {
         Write-MachineHealthLog "trend_analysis_failed $($_.Exception.Message)"
     }
 
-    # Cross-finding correlation: pair related findings + upgrade severity per
-    # reference/shared/correlation-rules.md. Additive; never downgrades.
     try {
         $checkResults = @(Invoke-FindingCorrelation -CheckResults $checkResults)
     } catch {
         Write-MachineHealthLog "correlation_failed $($_.Exception.Message)"
     }
 
-    # Get-ApprovalState creates the state folder, so a synced StateBase skips it.
     $approvalState = if ($stateWritable) {
         Get-ApprovalState -StateDir $stateDir -LogPath $runLog
     } else {
         New-DefaultApprovalState
     }
 
-    # Custom-check clamp: after every upgrade path, so no rule can lift a custom
-    # check past WARN before it has a clean record or the owner's recorded review
-    # (reference/shared/catalog-overlay.md).
     try {
         $checkResults = @(Invoke-CustomCheckClamp -CheckResults $checkResults -CustomIds $customIds `
                 -HistoryTail $historyTail -ReviewedIds @(Get-ReviewedCheckId -State $approvalState))
@@ -603,9 +519,9 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         Write-MachineHealthLog "custom_clamp_failed $($_.Exception.Message)"
     }
 
-    # Remediation dispatch (dry-run-aware, user-load-aware, approval-gated via approvals.json)
     $remediationAttempts = [System.Collections.Generic.List[object]]::new()
     $remediationsEnabled = (-not $effectiveDry) -and (-not $userLoaded) -and $stateWritable
+    $skipReason = if ($effectiveDry) { 'dry_run' } elseif ($userLoaded) { 'user_load' } elseif (-not $stateWritable) { 'state_location' } else { 'disabled' }
 
     $todoPath = Get-TodoPath -StateBase $StateBase
     $queuedTodoTitles = [System.Collections.Generic.List[string]]::new()
@@ -621,8 +537,6 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         $scriptPath = Join-Path $PSScriptRoot $Script
         if (-not (Test-Path -LiteralPath $scriptPath)) { return $null }
         try {
-            # Remediations that take -Finding accept the JSON via that parameter;
-            # remediations that don't need findings run with no arguments.
             $remArgs = $ExtraArgs.Clone()
             if ($FindingJson) { $remArgs['Finding'] = $FindingJson }
             $out = & $scriptPath @remArgs -InformationVariable remInfo
@@ -664,16 +578,7 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
             }
         }
     } else {
-        $reason = if ($effectiveDry) {
-            'dry_run'
-        } elseif ($userLoaded) {
-            'user_load'
-        } elseif (-not $stateWritable) {
-            'state_location'
-        } else {
-            'disabled'
-        }
-        Write-MachineHealthLog "remediations_skipped reason=$reason"
+        Write-MachineHealthLog "remediations_skipped reason=$skipReason"
     }
 
     $discoveredChecks = @()
@@ -684,11 +589,6 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         Write-MachineHealthLog "discovery_failed $($_.Exception.Message)"
     }
 
-    # First-run proposal: suggest installing Microsoft.WinGet.Client module when
-    # it's absent. The text-parse fallback is localization-fragile. Never auto-
-    # install per SKILL.md. The proposal is machine-specific state: queue it in the
-    # state-root proposals file (Get-TodoPath), print a loud banner to stderr, and
-    # append a log line. Never write to the repo.
     if ($RunMode -eq 'first-run' -and $stateWritable) {
         try {
             $hasWingetModule = $null -ne (Get-Module -ListAvailable Microsoft.WinGet.Client -ErrorAction SilentlyContinue)
@@ -744,11 +644,6 @@ modules. Harmless to ignore.
     $urlsCalled = @()
     if ($runLog) {
         try {
-            # Scope to current run only -- the log file is day-scoped (run-YYYY-MM-DD.log)
-            # so a second run on the same day would otherwise inherit earlier runs'
-            # URLs. Compare as DateTimeOffset so mixed offsets (e.g., DST fall-back)
-            # order chronologically, not lexicographically. Lines whose timestamp
-            # fails to parse are dropped with a log note rather than included.
             $runStartOffset = [DateTimeOffset]::Parse($runId)
             $urlsCalled = @(Read-EgressLog -LogPath $runLog |
                     Where-Object {
@@ -767,8 +662,6 @@ modules. Harmless to ignore.
         }
     }
 
-    # Per-run (not per-day) filename: a same-day rerun must not overwrite the
-    # earlier report, since each run also writes a distinct history entry.
     $reportPath = Join-Path $reportsDir "health-$runStamp.md"
     $latestPath = Join-Path $stateDir 'latest.json'
     $discovery = @{}
@@ -790,12 +683,7 @@ modules. Harmless to ignore.
         Write-MachineHealthLog "wrote_latest_json path=$latestPath"
     }
 
-    # Compact history line -- extract scalar detail properties per check into
-    # top_metrics so subsequent runs can detect trend context. Keys use the
-    # "{checkId}.{detailKey}" convention documented in reference/shared/output-schema.md.
     $topMetrics = ConvertTo-TopMetric -CheckResults $checkResults
-    # Final (post-trend, post-clamp) severity per successfully-run check: the
-    # custom-check clamp counts clean runs from this map.
     $checkSeverities = [ordered]@{}
     foreach ($r in $checkResults) {
         if ($ranCheckIds -contains $r.id) { $checkSeverities[$r.id] = $r.severity }
@@ -818,8 +706,6 @@ modules. Harmless to ignore.
         Add-Content -LiteralPath $historyPath -Value $historyJson -Encoding utf8
         Write-MachineHealthLog "appended_history path=$historyPath"
     }
-
-    $templatePath = Join-Path $skillRoot 'reference\shared\report-template.md'
 
     $oneLine = ("$($totalBySeverity.CRIT) CRIT, $($totalBySeverity.WARN) WARN, " +
         "$($totalBySeverity.INFO) INFO, $($totalBySeverity.OK) OK, " +
@@ -886,15 +772,12 @@ $glanceRows
 
     $remediationsSection = if ($remediationAttempts.Count -eq 0) {
         if (-not $remediationsEnabled) {
-            $reason = if ($effectiveDry) {
-                'dry-run mode'
-            } elseif ($userLoaded) {
-                'user load detected'
-            } elseif (-not $stateWritable) {
-                'state folder under a cloud sync root'
-            } else {
-                'no approvals in approvals.json'
-            }
+            $reason = @{
+                dry_run        = 'dry-run mode'
+                user_load      = 'user load detected'
+                state_location = 'state folder under a cloud sync root'
+                disabled       = 'no approvals in approvals.json'
+            }[$skipReason]
             "_No remediations attempted ($reason)._"
         } else {
             '_No remediation conditions met this run._'
@@ -908,7 +791,7 @@ $glanceRows
 
     $discoverySection = Get-DiscoveryMarkdown -Proposals $discoveredChecks
     if ($Scheduled -and $stateWritable) {
-        $discoverySection +="`n`nResearch notes on this run's new findings: ``$($discovery.DiscoveryPath)``"
+        $discoverySection += "`n`nResearch notes on this run's new findings: ``$($discovery.DiscoveryPath)``"
     }
     $openQuestions = Get-OpenQuestionsMarkdown -QueuedTitle $queuedTodoTitles.ToArray() -TodoPath $todoPath
 
@@ -938,24 +821,11 @@ $glanceRows
 
         $raw = Get-Content -LiteralPath $TemplatePath -Raw
 
-        # The report-template.md file is a spec document that embeds the actual
-        # template inside a fenced markdown code block (```markdown ... ```).
-        # Extract that block so the spec doesn't bleed into the rendered report.
-        $pattern = '(?ms)^```markdown\s*\r?\n(.*?)\r?\n```\s*$'
-        $match = [regex]::Match($raw, $pattern)
-        if ($match.Success) {
-            return $match.Groups[1].Value
-        }
-
-        # Fallback: if no fenced block, assume the entire file is the template.
-        # The previous anchor-based fallback (find "\n# Machine health") was
-        # fragile -- a heading variant or leading whitespace would break it.
-        return $raw
+        $match = [regex]::Match($raw, '(?ms)^```markdown\s*\r?\n(.*?)\r?\n```\s*$')
+        return $match.Success ? $match.Groups[1].Value : $raw
     }
 
-    $template = Get-ReportTemplate -TemplatePath $templatePath
-
-    $report = $template
+    $report = Get-ReportTemplate -TemplatePath (Join-Path $skillRoot 'reference\shared\report-template.md')
     $durationHuman = if ($durationSeconds -lt 60) {
         "$([int]$durationSeconds)s"
     } else {
@@ -1008,7 +878,6 @@ $glanceRows
     $report | Out-File -LiteralPath $reportPath -Encoding utf8 -Force
     Write-MachineHealthLog "wrote_report path=$reportPath"
 
-    # Decision page, built from latest.json after the report.
     $pagePath = Publish-CheckupView -StateWritable $stateWritable -StateBase $StateBase -LatestPath $latestPath `
         -RunStamp $runStamp -ReportPath $reportPath
     Write-MachineHealthLog "run_end run_id=$runId duration_seconds=$durationSeconds"

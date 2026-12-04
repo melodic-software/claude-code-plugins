@@ -1,12 +1,3 @@
-// Optional plugin offers (offers/offer-source.mjs): AC10 (freshness by the newest commit on the
-// plugin's source path; no offer when renamed, unlisted, a lookup fails or the run is unattended;
-// the install command carries user scope) and the 24-hour lookup cache.
-//
-// Canned responses are recorded, never written from the code's guess: fixtures/offers/catalog.json
-// is GET repos/anthropics/claude-plugins-community/contents/.claude-plugin/marketplace.json
-// (raw) on 2026-11-03, trimmed to two of its entries, and commits-html-plan.json is
-// GET repos/anthropics/claude-plugins-community/commits?path=html-plan&per_page=1 on 2026-11-03,
-// trimmed to the fields read. Commit ages are set by replacing that one date.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -21,8 +12,6 @@ const made = []
 const dataDir = () => made[made.push(mkdtempSync(join(tmpdir(), 'offer-source-'))) - 1]
 after(() => made.forEach(d => rmSync(d, { recursive: true, force: true })))
 
-// Hand-computed: 2026-11-03 is day 307 of 2026, so 30, 120 and 200 days earlier are
-// 2026-10-04, 2026-07-06 and 2026-04-17.
 const NOW = new Date('2026-11-03T00:00:00Z')
 const HTML_PLAN = {
   name: 'html-plan',
@@ -30,6 +19,7 @@ const HTML_PLAN = {
   repo: 'anthropics/claude-plugins-community',
   kind: 'planner',
   invoke: '/html-plan',
+  helps: 'writes the plan as one interactive HTML page',
 }
 
 function commitsOn(date) {
@@ -37,7 +27,6 @@ function commitsOn(date) {
   return [{ ...c, commit: { ...c.commit, committer: { ...c.commit.committer, date }, author: { ...c.commit.author, date } } }]
 }
 
-// A fake GitHub API answering the two lookups; it records every path it was asked for.
 function github({ catalog = fixture('catalog.json'), commits = fixture('commits-html-plan.json'), fail } = {}) {
   const calls = []
   const fetchJson = async path => {
@@ -60,6 +49,7 @@ test('AC10: a source path last committed 30 days ago gives a plain offer', async
   assert.equal(r.offers[0].freshness, 'plain')
   assert.equal(r.offers[0].date, null)
   assert.doesNotMatch(r.offers[0].text, /2026-10-04/)
+  assert.equal(r.offers[0].text, 'html-plan writes the plan as one interactive HTML page. Say "install html-plan" to add it', 'the round-8 Q38 wording, less the registry\'s "Optional: " lead and full stop')
 })
 
 test('AC10: 120 days gives an offer that shows the date', async () => {
@@ -177,4 +167,13 @@ test('the shipped offer list holds html-plan as an optional planner from its mar
     [h.marketplace, h.repo, h.kind],
     ['claude-community', 'anthropics/claude-plugins-community', 'planner'],
   )
+})
+
+test('the shipped offer list offers the glossary plugin, which this marketplace lists at its own path', () => {
+  const g = loadOfferable().find(e => e.kind === 'glossary')
+  const catalog = JSON.parse(readFileSync(join(here, '..', '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'))
+  assert.equal(catalog.name, g.marketplace)
+  const listed = catalog.plugins.find(p => p.name === g.name)
+  assert.equal(listed?.source, './plugins/domain-driven-design')
+  assert.match(installCommand(g), /^claude plugin install domain-driven-design --marketplace melodic-software\/claude-code-plugins --scope user$/)
 })

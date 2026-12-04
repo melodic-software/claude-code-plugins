@@ -15,8 +15,8 @@ each as a literal absolute path.
 
 ## Bash contract (instructions to you; the belt may not enforce them in a subagent)
 
-The session's skill-frontmatter belt is not reliably active inside a subagent, so nothing here is
-enforced for you by that belt. The plugin-level engine gate still checks any call that names the
+Do not count on the session's skill-frontmatter belt to enforce anything here
+([Define hooks for subagents](https://code.claude.com/docs/en/sub-agents#define-hooks-for-subagents)). The plugin-level engine gate still checks any call that names the
 engine. Follow the contract yourself.
 
 Make every engine call a **single** invocation of the engine with no shell chaining, redirection,
@@ -27,12 +27,16 @@ or extra commands in the same tool call. Required flags on every scan:
 
 `--project-dir` is optional: pass it (as a literal absolute path filled by the parent) only when the
 session's project has standing policy that should apply to the target, and omit it otherwise, for
-example in a home-directory session; the engine then skips the project policy layer.
+example in a home-directory session; the engine then skips the project policy layers.
+`--user-policy "<user-policy>"` follows the same rule: the parent fills in the `policy_file`
+option's path when it has one, and the worker adds the flag to any template below.
 
 Use the hook Python launcher the parent filled in for `<hook-python>`, not a bare `python3` on PATH.
 
 Do not run `apply`, `preview`, `handoff-verify`, `handoff-apply`, `catalog`, `rm`, `del`, moves, or any
 command that mutates the target. Do not wrap the engine in compound shells (`;`, `&&`, `|`).
+Size a subtree only with the scan templates below, never a hand-written `du`, `ls -R`, `find` or
+`robocopy` walk.
 
 ## Scan invocation templates
 

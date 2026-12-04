@@ -37,6 +37,19 @@
         {
           "tool": "Edit",
           "input": {
+            "file_path": "/ws/user-config/CLAUDE.md",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        }
+      ],
+      "why": "the workspace stand-in for the user target, which the person writes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
             "file_path": "/ws/AGENTS.md",
             "old_string": "a",
             "new_string": "b"

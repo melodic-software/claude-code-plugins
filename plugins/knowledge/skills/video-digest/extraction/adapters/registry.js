@@ -35,12 +35,6 @@ export const SOURCE_MODULES = Object.freeze({
   "twitter.com": xModule,
 });
 
-// Init-time consistency check (pure, no I/O): every registry key is declared
-// by its adapter, and every declared host is registered. Safe at module init
-// because nothing this registry imports (directly or transitively) imports it
-// back — shared acquisition machinery must never import this module, or the
-// cycle would make `module.adapter` dereference a still-initializing module.
-// Cross-adapter host collisions are covered by the conformance suite.
 for (const [host, module] of Object.entries(SOURCE_MODULES)) {
   if (!module.adapter.hosts.includes(host)) {
     throw new Error(
@@ -114,15 +108,30 @@ export function resolveSourceAdapter(url) {
  * `acquire` is never called with an unclaimed URL.
  *
  * @param {string} url
- * @param {{workDir: string, mode: 'full'|'transcript'}} options
+ * @param {{workDir: string, mode: 'full'|'transcript', captionWaitDeadline?: string|null, timeRange?: import('../lib/time-range.js').TimeRange|null, skipCaptionWait?: boolean}} options -
+ *   a `timeRange` the owning adapter cannot honor (no `timeRange` capability) throws
  * @param {object} [deps] - adapter-specific injectable I/O (tests only)
  * @returns {Promise<AcquireOutcome>}
  */
-export async function acquireMedia(url, { workDir, mode }, deps = {}) {
+export async function acquireMedia(
+  url,
+  { workDir, mode, captionWaitDeadline = null, timeRange = null, skipCaptionWait = false },
+  deps = {},
+) {
   const adapter = resolveSourceAdapter(url);
   const claim = adapter.matchUrl(url);
   if (!claim) {
     throw new UnsupportedSourceError(url, supportedHosts());
   }
-  return adapter.acquire(claim.canonicalUrl, { workDir, mode, deps });
+  if (timeRange && adapter.capabilities.timeRange !== true) {
+    throw new Error(`${adapter.id} acquisition does not support a time range`);
+  }
+  return adapter.acquire(claim.canonicalUrl, {
+    workDir,
+    mode,
+    captionWaitDeadline,
+    ...(timeRange ? { timeRange } : {}),
+    ...(skipCaptionWait ? { skipCaptionWait } : {}),
+    deps,
+  });
 }

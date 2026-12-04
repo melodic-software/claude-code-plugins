@@ -1,0 +1,875 @@
+name: PR Run Plugin Evals
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'compare'
+  && format('eval-compare pr={0} head={1} target={2}', inputs.pr, inputs.head-sha, inputs.target) || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Plugin directory whose suite runs, such as plugins/testing.
+        required: true
+        type: string
+        default: plugins/testing
+      case:
+        description: Optional --case name glob.
+        required: false
+        type: string
+        default: ""
+      cases:
+        description: Exact case names, space-separated; stages a suite copy with only these cases. Not with case.
+        required: false
+        type: string
+        default: ""
+      tag:
+        description: Optional --tag filter; space-separated tags, any of which selects a case.
+        required: false
+        type: string
+        default: ""
+      runs:
+        description: Runs per case per arm.
+        required: true
+        type: number
+        default: 1
+      max-cost-usd:
+        description: Per-run cost ceiling in whole US dollars, 1 to 12. Above 12 a run leaves too little of the job's 60-minute timeout for setup and upload.
+        required: false
+        type: number
+        default: 5
+      deterministic-only:
+        description: Run only the cases whose graders are all deterministic (no llm or baseline judge).
+        required: false
+        type: boolean
+        default: false
+      allow-tools:
+        description: >-
+          Optional comma-separated tools added beyond read-only and declared allowed_tools.
+        required: false
+        type: string
+        default: ""
+      allow-real-servers:
+        description: Start real MCP servers for plugins under test without a mock (--allow-real-servers).
+        required: false
+        type: boolean
+        default: false
+      debug-errors:
+        description: Print short Bash error excerpts from each eval trace to the PUBLIC job log.
+        required: false
+        type: boolean
+        default: false
+      debug-commands:
+        description: Print the Bash command lines (no output) of each eval trace to the PUBLIC job log.
+        required: false
+        type: boolean
+        default: false
+      env-scrub:
+        description: Strip Claude credentials from Bash subprocesses (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).
+        required: false
+        type: boolean
+        default: true
+      model:
+        description: Optional --model override for suite runs (empty uses EVAL_MODEL).
+        required: false
+        type: string
+        default: ""
+      effort:
+        description: Optional CLAUDE_CODE_EFFORT_LEVEL for suite runs (low, medium, high, xhigh, or max).
+        required: false
+        type: string
+        default: ""
+      mode:
+        description: suite runs the target suite; compare evaluates deterministic selected cases before vs after on pr.
+        required: false
+        type: choice
+        options: [suite, compare]
+        default: suite
+      pr:
+        description: Compare mode only, the pull request number.
+        required: false
+        type: string
+        default: ""
+      head-sha:
+        description: Compare mode only, the pull request head to measure; a head that moves stops the run before any record.
+        required: false
+        type: string
+        default: ""
+      cost-cap-usd:
+        description: Compare mode only, required, the per-run cost ceiling in whole US dollars, 1 to 12.
+        required: false
+        type: string
+        default: ""
+      advisory:
+        description: Compare and workflow_dispatch suite modes; when true, LOSS, VOID, or suite FAIL warns and exits 0.
+        required: false
+        type: boolean
+        default: true
+  # Runs this file from main, never the PR's copy, and reads nothing the recorder run wrote.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [PR Run Plugin Evals Label]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: >-
+    eval-${{ github.event_name == 'workflow_run'
+    && format('pr-{0}', github.event.workflow_run.head_branch) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  check-key-credit:
+    name: Check Key Credit
+    if: >-
+      vars.CLAUDE_EVALS_DISABLED == 'false' && ((github.event_name == 'workflow_dispatch' && inputs.mode != 'compare'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+      || (github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      next-leg: ${{ steps.credit.outputs.next-leg }}
+      next-reason: ${{ steps.credit.outputs.next-reason }}
+      marker: ${{ steps.credit.outputs.marker }}
+    steps:
+      - name: Read the key's credit history
+        id: credit
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: start
+          role: evals
+          key-job: eval
+          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
+          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
+          probe-minutes: "0"
+
+      - name: Report the skipped key leg
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        with:
+          outcome: skipped
+          lane: eval-browser-dispatch
+          lane-id: eval-browser-dispatch
+          credential: EVALS_CLAUDE_API_KEY
+          known-failure-class: credit-stop
+          handoff: "false"
+
+  check-trigger:
+    name: Check Trigger
+    if: >-
+      vars.CLAUDE_EVALS_DISABLED == 'false'
+      && github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read # check-label-sender.sh reads https://docs.github.com/en/rest/issues/events
+      actions: read
+    outputs:
+      attempt: ${{ github.run_attempt }}
+      main-sha: ${{ steps.tip.outputs.sha }}
+      pr-base-sha: ${{ steps.gate.outputs.pr-base-sha }}
+    env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: ${{ github.event.repository.default_branch }}
+
+      - name: Check out the default branch
+        if: steps.tip.outputs.sha != ''
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Download standards
+        id: standards
+        if: steps.tip.outputs.sha != ''
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
+      - name: Check the kill switch
+        id: kill
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          lane: pr-run-plugin-evals
+          standards-path: ${{ steps.standards.outputs.path }}
+
+      - name: Check upstream status
+        id: upstream
+        if: steps.kill.outputs.proceed == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+
+      - name: Stop when the kill switch is on
+        if: steps.kill.outputs.proceed != 'true'
+        env:
+          REASON: ${{ steps.kill.outputs.reason }}
+        run: |
+          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          exit 1
+
+      - name: Stop while upstream is degraded
+        if: steps.upstream.outputs.degraded == 'true'
+        env:
+          REASON: ${{ steps.upstream.outputs.reason }}
+        run: |
+          echo "::error::upstream-degraded: ${REASON} on its status page stops this run; dispatch it again once it recovers"
+          exit 1
+
+      - name: Check the pull request trigger
+        id: gate
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          standards-path: ${{ steps.standards.outputs.path }}
+          triggering-actor: ${{ github.triggering_actor }}
+
+      - name: Stop on an untrusted pull request trigger
+        env:
+          PROCEED: ${{ steps.gate.outputs.proceed }}
+          REASON: ${{ steps.gate.outputs.reason }}
+          LIST: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+          PR_NUMBER: ${{ steps.gate.outputs.pr-number }}
+          ACTOR_ID: ${{ github.event.workflow_run.triggering_actor.id }}
+          RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+          RUN_PATH: ${{ github.event.workflow_run.path }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .base/.github/scripts/plugin-eval/check-label-sender.sh
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  run-eval:
+    name: Run Eval
+    needs: [check-key-credit, check-trigger]
+    if: >-
+      ${{ !cancelled() && needs.check-key-credit.result == 'success' && ((github.event_name == 'workflow_dispatch'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+      || (github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && needs.check-trigger.result == 'success'
+      && needs.check-trigger.outputs.attempt == github.run_attempt)) }}
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pr-run-plugin-evals-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      mode: suite
+      leg: key
+      job-id: run-eval
+      lane: eval-browser-dispatch
+      lane-block: pr-run-plugin-evals
+      base-sha: ${{ github.event_name == 'workflow_run' && needs.check-trigger.outputs.main-sha || github.sha }}
+      event-name: ${{ github.event_name }}
+      pr-base-sha: ${{ needs.check-trigger.outputs.pr-base-sha }}
+      pr-head-sha: ${{ github.event.workflow_run.head_sha }}
+      credit-next-leg: ${{ needs.check-key-credit.outputs.next-leg }}
+      credit-next-reason: ${{ needs.check-key-credit.outputs.next-reason }}
+      credit-marker: ${{ needs.check-key-credit.outputs.marker }}
+      target: ${{ inputs.target }}
+      case: ${{ inputs.case }}
+      cases: ${{ inputs.cases }}
+      tags: ${{ inputs.tag }}
+      runs: ${{ fromJSON(inputs.runs || 1) }}
+      max-cost-usd: ${{ fromJSON(inputs.max-cost-usd || 5) }}
+      deterministic-only: ${{ inputs.deterministic-only == true }}
+      allow-tools: ${{ inputs.allow-tools }}
+      allow-real-servers: ${{ inputs.allow-real-servers == true }}
+      debug-errors: ${{ inputs.debug-errors == true }}
+      debug-commands: ${{ inputs.debug-commands == true }}
+      env-scrub: ${{ github.event_name == 'workflow_run' || inputs.env-scrub == true }}
+      model: ${{ inputs.model }}
+      effort: ${{ inputs.effort }}
+      advisory: ${{ github.event_name == 'workflow_dispatch' && inputs.advisory == true }}
+    secrets:
+      credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
+
+  run-eval-subscription:
+    name: Run Eval Subscription
+    needs: run-eval
+    if: >-
+      ${{ !cancelled() && vars.CLAUDE_EVALS_DISABLED == 'false' && github.event_name == 'workflow_dispatch'
+      && inputs.mode != 'compare' && needs.run-eval.result == 'success' && needs.run-eval.outputs.next-leg == 'subscription' }}
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pr-run-plugin-evals-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      mode: suite
+      leg: subscription
+      job-id: run-eval-subscription
+      lane: eval-browser-dispatch
+      lane-block: pr-run-plugin-evals
+      base-sha: ${{ github.sha }}
+      event-name: ${{ github.event_name }}
+      prev-reason: ${{ needs.run-eval.outputs.next-reason }}
+      target: ${{ inputs.target }}
+      case: ${{ inputs.case }}
+      cases: ${{ inputs.cases }}
+      tags: ${{ inputs.tag }}
+      runs: ${{ fromJSON(inputs.runs || 1) }}
+      max-cost-usd: ${{ fromJSON(inputs.max-cost-usd || 5) }}
+      deterministic-only: ${{ inputs.deterministic-only == true }}
+      allow-tools: ${{ inputs.allow-tools }}
+      allow-real-servers: ${{ inputs.allow-real-servers == true }}
+      debug-errors: ${{ inputs.debug-errors == true }}
+      debug-commands: ${{ inputs.debug-commands == true }}
+      env-scrub: ${{ inputs.env-scrub == true }}
+      model: ${{ inputs.model }}
+      effort: ${{ inputs.effort }}
+      advisory: ${{ github.event_name == 'workflow_dispatch' && inputs.advisory == true }}
+    secrets:
+      credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  compare-prepare:
+    name: Compare Prepare
+    if: >-
+      vars.CLAUDE_EVALS_DISABLED == 'false'
+      && github.event_name == 'workflow_dispatch' && inputs.mode == 'compare'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      base-sha: ${{ github.sha }}
+      plugin: ${{ steps.inputs.outputs.plugin }}
+      merge-base: ${{ steps.arms.outputs.merge-base }}
+      before-artifact-id: ${{ steps.before.outputs.artifact-id }}
+      before-sha256: ${{ steps.arms.outputs.before-sha256 }}
+      after-artifact-id: ${{ steps.after.outputs.artifact-id }}
+      after-sha256: ${{ steps.arms.outputs.after-sha256 }}
+      cannot-start: ${{ steps.arms.outputs.cannot-start || steps.key-stopped.outputs.cannot-start }}
+      subscription: ${{ steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success' }}
+    env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
+      - name: Check the kill switch
+        id: kill
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          lane: pr-run-plugin-evals
+          standards-path: ${{ steps.standards.outputs.path }}
+
+      - name: Stop when the kill switch is on
+        if: steps.kill.outputs.proceed != 'true'
+        env:
+          REASON: ${{ steps.kill.outputs.reason }}
+        run: |
+          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          exit 1
+
+      - name: Check the dispatcher is a trusted human
+        env:
+          LIST: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+          ACTOR_ID: ${{ github.actor_id }}
+          APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+        run: |
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+            echo "::error::rerun-refused: a re-run of this workflow is not supported; dispatch it again"
+            exit 1
+          fi
+          if ! [[ $APP_SENDER_ID =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::the AUTOMATION_LANES_APP_SENDER_ID variable must hold the lanes App bot's numeric user id"
+            exit 1
+          fi
+          if [ "$ACTOR_ID" = "$APP_SENDER_ID" ]; then
+            echo "::error::bot-actor: the lanes App bot cannot dispatch this lane"
+            exit 1
+          fi
+          if ! jq -e --argjson id "$ACTOR_ID" '
+              .version == 1
+              and any(.actors[]; .id == $id and .kind == "human")
+            ' "$LIST" >/dev/null; then
+            echo "::error::untrusted-actor: the dispatcher is not a listed human"
+            exit 1
+          fi
+
+      - name: Check the compare inputs
+        id: inputs
+        env:
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head-sha }}
+          TARGET: ${{ inputs.target }}
+          COST_CAP: ${{ inputs.cost-cap-usd }}
+          CASE: ${{ inputs.case }}
+          CASES: ${{ inputs.cases }}
+          TAGS: ${{ inputs.tag }}
+        run: |
+          [[ $PR =~ ^[1-9][0-9]{0,9}$ ]] || { echo "::error::pr must be a pull request number"; exit 1; }
+          [[ $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::head-sha must be a full 40-character SHA"; exit 1; }
+          target=${TARGET%/}
+          [[ $target =~ ^plugins/[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "::error::target must be a plugin directory, plugins/<name>"; exit 1; }
+          if ! [[ $COST_CAP =~ ^[1-9][0-9]*$ ]] || ((COST_CAP > 12)); then
+            echo "::error::cost-cap-usd is required in compare mode, a whole number of US dollars from 1 to 12; nothing ran"
+            exit 1
+          fi
+          read -ra tags <<<"$TAGS"
+          read -ra cases <<<"$CASES"
+          if [ -z "$CASE" ] && [ "${#cases[@]}" -eq 0 ] && [ "${#tags[@]}" -eq 0 ]; then
+            echo "::error::compare mode runs the registered cases: set case, cases or tag, so the whole suite never runs twice"
+            exit 1
+          fi
+          if [ -n "$CASE" ] && [ "${#cases[@]}" -gt 0 ]; then
+            echo "::error::case and cases cannot both be set"
+            exit 1
+          fi
+          for value in "${tags[@]}" "${cases[@]}" "$CASE"; do
+            case "$value" in -*) echo "::error::a case, cases name or tag must not start with -"; exit 1 ;; esac
+          done
+          echo "plugin=${target#plugins/}" >>"$GITHUB_OUTPUT"
+
+      - name: Check the pull request head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head-sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash .base/.github/scripts/plugin-eval/compare-head.sh
+
+      - name: Check the pull request author
+        id: author
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          standards-path: ${{ steps.standards.outputs.path }}
+          pr-number: ${{ inputs.pr }}
+          triggering-actor: ${{ github.triggering_actor }}
+
+      - name: Note an untrusted pull request author
+        if: steps.author.outputs.proceed != 'true'
+        env:
+          REASON: ${{ steps.author.outputs.reason }}
+        run: |
+          echo "::notice::${REASON:-unreadable}: the subscription token runs only for a pull request whose author is a trusted actor, so the arms run on the API key alone"
+
+      - name: Check a listed human wrote the pull request
+        id: human
+        if: steps.author.outputs.proceed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          LIST: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+        run: |
+          . .base/.github/actions/log-api-budget/api-budget.bash
+          api_budget_wrap_gh github-token
+          author=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .user.id) || author=
+          if ! [[ $author =~ ^[1-9][0-9]*$ ]]; then
+            echo "::notice::read-fault: the pull request's author could not be read, so the arms run on the API key alone"
+            exit 1
+          fi
+          if ! jq -e --argjson id "$author" '
+              .version == 1
+              and any(.actors[]; .id == $id and .kind == "human")
+            ' "$LIST" >/dev/null; then
+            echo "::notice::bot-author: the subscription token runs only for a pull request a listed human wrote, so the arms run on the API key alone"
+            exit 1
+          fi
+
+      - name: Fetch the pull request's commits as data
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.head-sha }}
+          path: .head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build the arm patches
+        id: arms
+        env:
+          REPO: .head
+          MAIN_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ inputs.head-sha }}
+          PLUGIN: ${{ steps.inputs.outputs.plugin }}
+          OUT: ${{ runner.temp }}/arms
+          CASE: ${{ inputs.case }}
+          CASES: ${{ inputs.cases }}
+        run: |
+          status=0
+          bash .base/.github/scripts/plugin-eval/compare-arms.sh || status=$?
+          if [ "$status" = 3 ] && grep -qx 'refused=true' "$GITHUB_OUTPUT"; then
+            echo "::notice::cannot-start=compare-refused: compare mode refuses this pull request, so no arm runs"
+            echo "cannot-start=compare-refused" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$status" = 4 ] && grep -qx 'refused=tool-not-granted' "$GITHUB_OUTPUT"; then
+            echo "::notice::cannot-start=compare-tool-not-granted: every deterministic case in the plugin needs a tool compare mode does not grant, so no arm runs"
+            echo "cannot-start=compare-tool-not-granted" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$status" = 5 ] && grep -qx 'refused=selection-not-granted' "$GITHUB_OUTPUT"; then
+            echo "::notice::cannot-start=compare-selection-not-granted: every selected case needs a tool compare mode does not grant, so no arm runs and the eval hold stays"
+            echo "cannot-start=compare-selection-not-granted" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit "$status"
+
+      - name: Check the evals key for arms that may not use the subscription token
+        id: key
+        if: steps.arms.outputs.cannot-start == '' && !(steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success')
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: key
+          role: evals
+          credential-set: ${{ secrets.EVALS_CLAUDE_API_KEY != '' }}
+          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+          key-job: pass
+          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
+          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
+          probe-minutes: "0"
+
+      - name: Record a stopped key
+        id: key-stopped
+        if: steps.key.outcome == 'success' && steps.key.outputs.present != 'true'
+        run: |
+          echo "::notice::cannot-start=compare-key-stopped: EVALS_CLAUDE_API_KEY is off, empty or at its credit stop, and this pull request's arms may not move to the subscription token, so no arm runs"
+          echo "cannot-start=compare-key-stopped" >>"$GITHUB_OUTPUT"
+
+      - name: Scan the before patch for credentials
+        id: scan-before
+        if: steps.arms.outputs.before-sha256 != ''
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/arms/before/edit.patch
+
+      - name: Scan the after patch for credentials
+        id: scan-after
+        if: steps.arms.outputs.after-sha256 != ''
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/arms/after/edit.patch
+
+      - name: Stop on a patch the scan did not clear
+        if: >-
+          (steps.arms.outputs.before-sha256 != '' && steps.scan-before.outputs.clean != 'true')
+          || (steps.arms.outputs.after-sha256 != '' && steps.scan-after.outputs.clean != 'true')
+        run: |
+          echo "::error::the credential scan did not clear the arm patches; no arm runs"
+          exit 1
+
+      - name: Upload the before patch
+        id: before
+        if: (steps.arms.outputs.before-sha256 != '') && steps.scan-before.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-compare-${{ github.run_id }}-before
+          path: ${{ runner.temp }}/arms/before/edit.patch
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload the after patch
+        id: after
+        if: (steps.arms.outputs.after-sha256 != '') && steps.scan-after.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-compare-${{ github.run_id }}-after
+          path: ${{ runner.temp }}/arms/after/edit.patch
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  compare-before:
+    name: Compare Before
+    needs: compare-prepare
+    if: >-
+      needs.compare-prepare.result == 'success'
+      && needs.compare-prepare.outputs.cannot-start == ''
+      && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository)
+    cache-mode: read
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/maintenance-measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      plugin: ${{ needs.compare-prepare.outputs.plugin }}
+      tags: ${{ inputs.tag }}
+      case: ${{ inputs.case }}
+      cases: ${{ inputs.cases }}
+      pass: compare-before
+      allow-subscription: ${{ needs.compare-prepare.outputs.subscription == 'true' }}
+      base-sha: ${{ needs.compare-prepare.outputs.base-sha }}
+      edit-artifact-id: ${{ needs.compare-prepare.outputs.before-artifact-id }}
+      edit-sha256: ${{ needs.compare-prepare.outputs.before-sha256 }}
+      max-cost-usd: ${{ fromJSON(inputs.cost-cap-usd) }}
+      ablation: none
+      lane: eval-compare
+    secrets:
+      EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
+      EVALS_CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.compare-prepare.outputs.subscription == 'true' && secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN || '' }}
+
+  compare-after:
+    name: Compare After
+    needs: compare-prepare
+    if: >-
+      needs.compare-prepare.result == 'success'
+      && needs.compare-prepare.outputs.cannot-start == ''
+      && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository)
+    cache-mode: read
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/maintenance-measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      plugin: ${{ needs.compare-prepare.outputs.plugin }}
+      tags: ${{ inputs.tag }}
+      case: ${{ inputs.case }}
+      cases: ${{ inputs.cases }}
+      pass: compare-after
+      allow-subscription: ${{ needs.compare-prepare.outputs.subscription == 'true' }}
+      base-sha: ${{ needs.compare-prepare.outputs.base-sha }}
+      edit-artifact-id: ${{ needs.compare-prepare.outputs.after-artifact-id }}
+      edit-sha256: ${{ needs.compare-prepare.outputs.after-sha256 }}
+      max-cost-usd: ${{ fromJSON(inputs.cost-cap-usd) }}
+      ablation: none
+      lane: eval-compare
+    secrets:
+      EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
+      EVALS_CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.compare-prepare.outputs.subscription == 'true' && secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN || '' }}
+
+  compare-cannot-start:
+    name: "Compare Cannot Start: ${{ needs.compare-prepare.outputs.cannot-start }}"
+    needs: compare-prepare
+    if: >-
+      needs.compare-prepare.result == 'success'
+      && (needs.compare-prepare.outputs.cannot-start == 'compare-refused'
+      || needs.compare-prepare.outputs.cannot-start == 'compare-tool-not-granted'
+      || needs.compare-prepare.outputs.cannot-start == 'compare-selection-not-granted'
+      || needs.compare-prepare.outputs.cannot-start == 'compare-key-stopped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Record the cause
+        env:
+          CAUSE: ${{ needs.compare-prepare.outputs.cannot-start }}
+        run: |
+          echo "::notice::cannot-start=${CAUSE}: this compare run ran no arm and posts no record (docs/review/evals.md)"
+
+  compare-verdict:
+    name: Compare Verdict
+    needs: [compare-prepare, compare-before, compare-after]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      body: ${{ steps.verdict.outputs.body }}
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.compare-prepare.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Stop on an arm that uploaded no result
+        env:
+          BEFORE_ID: ${{ needs.compare-before.outputs.artifact-id }}
+          AFTER_ID: ${{ needs.compare-after.outputs.artifact-id }}
+        run: |
+          if [ -z "$BEFORE_ID" ] || [ -z "$AFTER_ID" ]; then
+            echo "::error::an arm uploaded no result (its credential stopped or was empty); no record is posted"
+            exit 1
+          fi
+
+      - name: Download the before arm
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.compare-before.outputs.artifact-id }}
+          path: ${{ runner.temp }}/before
+
+      - name: Download the after arm
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.compare-after.outputs.artifact-id }}
+          path: ${{ runner.temp }}/after
+
+      - name: Judge the compare
+        id: verdict
+        env:
+          BEFORE: ${{ runner.temp }}/before
+          AFTER: ${{ runner.temp }}/after
+          BEFORE_MANIFEST: ${{ needs.compare-before.outputs.manifest-sha256 }}
+          AFTER_MANIFEST: ${{ needs.compare-after.outputs.manifest-sha256 }}
+          BASE: ${{ needs.compare-prepare.outputs.merge-base }}
+          HEAD_SHA: ${{ inputs.head-sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ADVISORY: ${{ inputs.advisory != false }}
+        run: |
+          for side in BEFORE AFTER; do
+            dir=${!side}
+            want_var=${side}_MANIFEST
+            sum=$(sha256sum <"$dir/manifest.sha256")
+            if [ "${sum%% *}" != "${!want_var}" ] || ! (cd "$dir" && sha256sum --quiet -c manifest.sha256); then
+              echo "::error::the ${side,,} arm's files do not match the manifest its pass recorded"
+              exit 1
+            fi
+          done
+          extra=()
+          [ "$ADVISORY" = true ] && extra=(--advisory)
+          status=0
+          out=$(node .base/.github/scripts/plugin-eval/compare-verdict.mjs --before "$BEFORE" --after "$AFTER" --base "$BASE" --head "$HEAD_SHA" \
+            --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --out "$RUNNER_TEMP/record.md" "${extra[@]}") || status=$?
+          printf '%s\n' "$out"
+          verdict=$(sed -nE 's/^compare-verdict: ([A-Z]+) .*/\1/p' <<<"$out" | tail -n 1)
+          echo "verdict=${verdict:-UNKNOWN}" >>"$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/record.md" >>"$GITHUB_STEP_SUMMARY" || true
+          delimiter=$(openssl rand -hex 16)
+          { echo "body<<$delimiter"; cat "$RUNNER_TEMP/record.md"; echo "$delimiter"; } >>"$GITHUB_OUTPUT"
+          exit "$status"
+
+  compare-record:
+    name: Compare Record
+    needs: [compare-prepare, compare-verdict]
+    if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.compare-prepare.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+
+      - name: Stop when the kill switch is on
+        if: steps.kill.outputs.proceed != 'true'
+        env:
+          REASON: ${{ steps.kill.outputs.reason }}
+        run: |
+          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          exit 1
+
+      - name: Check the pull request head has not moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head-sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash .base/.github/scripts/plugin-eval/compare-head.sh
+
+      - name: Post the record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          BODY: ${{ needs.compare-verdict.outputs.body }}
+          VERDICT: ${{ needs.compare-verdict.outputs.verdict }}
+        run: |
+          if [ "$VERDICT" != PASS ]; then
+            echo "::error::compare-record requires VERDICT=PASS, got ${VERDICT:-empty}"
+            exit 1
+          fi
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+            echo "::error::rerun-refused: a re-run of failed jobs re-samples an arm, so it posts no record; dispatch again"
+            exit 1
+          fi
+          printf '%s' "$BODY" >"$RUNNER_TEMP/record.md"
+          . .base/.github/actions/log-api-budget/api-budget.bash
+          api_budget_wrap_gh github-token
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F "body=@$RUNNER_TEMP/record.md" --jq .html_url
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token

@@ -1,5 +1,5 @@
 ---
-description: "Attend the loop-lane human queue: drives escalated items to resolution and lists held pull requests, post-merge failures and untriaged intake beside them, handing each intake row to /work-items:triage, then works parked needs-human items one at a time. Answers escalations via interview, comments answers back, flips unblocked items autonomous-eligible. Never executes or merges. Use when: 'attend the queue', 'answer escalations', 'work the escalation queue', 'what needs my attention across the lanes', 'HITL queue', 'clear the human queue'. Autonomous drain: /work-items:work-loop."
+description: "Attend loop-lane attended queue: drive escalation items with answers, unblock auto-eligible; list held pull requests, failures, intake (/work-items:triage); work needs-human. Never executes/merges. Use to clear human queue, attention across lanes: 'attend the queue', 'answer escalations', 'HITL queue'. Not for drain: /work-items:work-loop."
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -7,6 +7,8 @@ metadata:
   summary: Drive escalations to resolution; list held PRs and post-merge failures; hand intake to triage
   cadence: daily
 ---
+
+# Attend queue
 
 ## Variables
 
@@ -81,7 +83,7 @@ the view.
 3. **`[post-merge]`**. Open issues held whose body's first line is
    a post-merge record marker, `<!-- babysit-merge-demotion sha=<S> signal=<name> -->` or
    `<!-- post-merge-failure sha=<S> signal=<name> -->` (record format owned by
-   `/source-control:babysit-prs`). An open record is an unresolved
+   `/source-control:babysit-prs` (if enabled)). An open record is an unresolved
    failure, so no last-pass state is kept. A record counts only when the issue's author is the
    forge's workflow identity (`github-actions[bot]` on GitHub) or a trusted escalation author; one
    from any other author is a suspected spoof, reported with its author named and never listed.
@@ -126,14 +128,16 @@ phase, since this lane's writes are judgment, not implementation:
 
 ```bash
 TRACKER="${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/work-item-tracker.sh"
-[[ -f "$TRACKER" ]] || TRACKER="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/tools/work-item-tracker/work-item-tracker.sh"
+[[ -f "$TRACKER" ]] || TRACKER="<project root>/tools/work-item-tracker/work-item-tracker.sh"
 "$TRACKER" claim "<id>" --phase triage
 ```
 
-`<id>` MUST be fully-qualified (`claim` rejects a bare number). Exit `0` → claim held for this row;
+`<project root>` is the literal path [`tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) "Project root" resolves, in its own Bash call before this snippet.
+
+`<id>` must be fully-qualified (`claim` rejects a bare number). Exit `0` → claim held for this row;
 record the claim object's `lease_comment_id`, which the release after disposition needs.
 Exit `7` → another session holds the item: **skip that row**, tell the operator
-`#<n> skipped: claimed by another session`, and advance to the next candidate (do NOT retry the
+`#<n> skipped: claimed by another session`, and advance to the next candidate (do not retry the
 same item in this pass). Exit `2` from a provider whose `claim` takes no `--phase` (linear): claim
 once more without it. Claim identity is the authenticated session user, never the bot.
 
@@ -142,7 +146,7 @@ writes to ("Claim before the first write"), and `claim` backs off from an earlie
 the same login, so a row this lane claimed first would make triage skip it.
 
 **Binding.** `claim` and session-start `reclaim` are seam coordination verbs, if
-the binding (`tracker:` in `<home>/work-items.yaml`, else the legacy repo-root JSON binding) does not resolve, surface the same actionable choice as
+the binding (`tracker:` in `<home>/work-items.yaml`) does not resolve, surface the same actionable choice as
 `/work-items:work` before the first coordination verb (session-start reclaim, then row `claim`):
 **(1) setup was never run** → run `/work-items:setup`; **(2) deliberate gh-native mode** → proceed
 for provider-mechanic reads only, accepting that concurrent attended sessions have no race-safe row
@@ -153,7 +157,7 @@ same idempotent stale-lease sweep `/work-items:work` Step 0 uses: enumerate assi
 each `number` to a fully-qualified id, `"$TRACKER" reclaim "<id>"` on each. Exit `6`
 (capability-unsupported) skips the sweep for providers that declare `reclaim: false`.
 
-**Clear assignee after disposition (flip while claimed), then release.** The claim is a
+**Release after disposition (flip while claimed).** The claim is a
 coordination lock, not an execution assignment: hand it back as soon as the row is done, since
 `claim` backs off from any earlier live lease, the same login's included (the seam's
 `CONTRACT.md` "Lease protocol", claim step 4), and a lease left to run out its TTL keeps every
@@ -161,27 +165,28 @@ worker lane off the flipped item. Once the row's answer is written
 (triage hands back the `[intake]` rows it claims itself):
 
 - **When the human blocker is removed:** perform the single-edit role-label flip **while this
-  session still holds the claim**, then clear `@me` from assignees via the bound adapter's assignee
-  edit (for GitHub, the adapter README "Edit labels / assignees"; the flag is read live at
-  [gh issue edit § Options](https://cli.github.com/manual/gh_issue_edit#options),
-  as of 2026-11-03; recheck when that section renames the assignee flags), then end the lease with
-  `"$TRACKER" release "<id>" --lease-comment-id <n>`. Never clear the assignee before the flip: a
-  released row still reads as `[escalated]` in another attended session's view until the label
-  lands. A brief frontier delay after the flip is acceptable.
+  session still holds the claim**, then end the lease with
+  `"$TRACKER" release "<id>" --lease-comment-id <n>`, which also clears `@me` unless another live
+  lease of this login holds the item. Never release before the flip: a released row still reads as
+  `[escalated]` in another attended session's view until the label lands. A brief frontier delay
+  after the flip is acceptable.
 - **When disposition leaves the item human-gated** (decline, an answered
-  escalation on a human-floor work class that was not reclassified): clear `@me` via the
-  same adapter assignee edit once disposition comments are written, still while holding the claim
-  through those writes, then `release` the same way.
+  escalation on a human-floor work class that was not reclassified; only `provenance: untrusted`
+  and `provenance: signal` floor an item, never a structural class or a missing one, per
+  [`${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md`](${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md)
+  "The human-floor class excludes the autonomous-eligible role label"): hold the claim through
+  the disposition comments, then `release` the same way.
 - **Release outcomes.** Exit `0` with either `released` value is done: `false` means the lease had
   already expired or been superseded. Exit `6` (the provider declares `release: false`) leaves the
   lease comment live until TTL expiry, and a later session-start `reclaim` clears it once expired.
-  Exit `7` means the handle is no longer this session's active lease; leave it. Never hand-roll
-  lease-comment JSON in place of the verb.
-- A row skipped on exit `7` needs no assignee clear and no release.
+  Exit `7` means the handle is no longer this session's lease, or an earlier live lease outranks
+  it; leave it. Never hand-roll lease-comment JSON in place of the verb.
+- A row skipped on exit `7` needs no release.
 
 **Long operator waits.** When an interview spans longer than the binding's lease TTL, renew the
 held lease via `"$TRACKER" renew-lease "<id>" --lease-comment-id <n>` (the `claim` output carries
-`lease_comment_id`).
+`lease_comment_id`). On exit `7` the session no longer holds the item: stop writing to it, and
+claim again to continue (that claim backs off if another session holds it).
 
 ## Working the queue
 
@@ -197,9 +202,8 @@ never compress this restatement away.
   **interactive** direction gate applies: brief before asking, recommend, wait for direction, then
   mutate. All triage machinery (states, outcomes, briefs, closing invariant) is owned there.
 - **`[escalated]` rows**. Read the machine-marked comment for the escalated question, restate the
-  brief above, then drive it to a decision by invoking `/planning:interview` via the Skill tool (when the `planning` plugin is
-  installed; otherwise ask the focused questions inline, one at a time, most load-bearing first, the
-  same fallback shape triage's interview step uses). **Write the answer back as an issue comment** on
+  brief above, then drive it to a decision by invoking `/planning:interview` (if enabled) via the Skill tool; otherwise ask the focused questions inline, one at a time, most load-bearing first, the
+  same fallback shape triage's interview step uses. **Write the answer back as an issue comment** on
   the item, the decision lives on the tracker, never only in the session, replying in the thread of
   the escalation comment where the provider supports it. **Then update the item body** so it
   stands alone: where it still shows the question open (a `Readiness: needs-decision` line, a list
@@ -209,7 +213,7 @@ never compress this restatement away.
   a run on an issue whose title or body changed after that label was last added, so a body edit
   after it needs `agent-ready` removed and added again before the lane can run.
   **A provenance-removal hold is not cleared by the flip.** When the escalated question names a
-  provenance label (`provenance: untrusted`, its legacy name: any label containing `untrusted-provenance`; exact value `WIT_LEGACY_UNTRUSTED_LABEL` in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh);
+  provenance label (`provenance: untrusted`
   or `provenance: signal`) whose latest
   removal came from an actor below `write`, the role-label flip alone sends the item back to a
   fresh escalation on the work loop's next cycle. If the answer is that the item is trusted, a
@@ -245,12 +249,12 @@ never compress this restatement away.
   no hold remains, the field included, the item re-enters the worker loop's frontier on its next
   cycle; do not dispatch it from this lane. A hold the answer does not lift stays, and no other
   label blocks this flip; only
-  `provenance: untrusted` (or its legacy name: any label containing `untrusted-provenance`; exact value `WIT_LEGACY_UNTRUSTED_LABEL` in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)) or
+  `provenance: untrusted` or
   `provenance: signal` does, per the branch below. The flip
   and that branch are for issues only: a pull request, whatever its row kind, never takes the
   autonomous-eligible role.
 - **Untrusted provenance: reclassify or stay gated, never the plain flip.** An item carrying
-  `provenance: untrusted` (C5; legacy name: any label containing `untrusted-provenance`; exact value `WIT_LEGACY_UNTRUSTED_LABEL` in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)) or
+  `provenance: untrusted` (C5) or
   `provenance: signal` is not resolved by the plain
   flip, whatever its other labels say: a `provenance: signal` item is C5 whatever else a person
   stamped on it ([`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md)
@@ -277,12 +281,12 @@ when the setting resolves `true`
 `{lane}` → `attend-queue`; the per-user value it reads is `${user_config.ai_disclaimer}`); the
 operator's own words need none.
 
-Each answer opens with the decision and stops there: invoke `/writing:be-concise` via the Skill tool when the `writing` plugin is installed;
+Each answer opens with the decision and stops there: invoke `/writing:be-concise` (if enabled) via the Skill tool;
 otherwise apply that discipline inline. It never trims the per-row restatement above.
 
 ## Telemetry
 
-This lane maintains exactly ONE sentinel-identified status comment **per lane instance** on its
+This lane maintains exactly one sentinel-identified status comment **per lane instance** on its
 per-lane tracking issue in the target repository (default: the open issue titled exactly
 `Lane telemetry: attend-queue` whose author is the lane's write identity, the login the upsert
 script resolves in the order its reference below gives, `gh api user` first, then
@@ -290,21 +294,21 @@ script resolves in the order its reference below gives, `gh api user` first, the
 other author and name it in the pass report. The comment is edited in place each pass with the rows
 handled, the answers written, and the guard mode. The upsert runs
 `${CLAUDE_PLUGIN_ROOT}/scripts/lane-telemetry-upsert.sh`; read
-[reference/telemetry-upsert.md](reference/telemetry-upsert.md) before the first upsert of a run for
-its arguments, its exit codes and what each one tells the lane to do, the `$BODY_FILE` contract,
-and what to do when the bound provider is not `github`. That file writes this plugin's data dir as
+[reference/telemetry-upsert.md](reference/telemetry-upsert.md) and the script contract it links
+before the first upsert of a run for its arguments, its exit codes and what each one tells the lane
+to do, the `$BODY_FILE` contract, and what to do when the bound provider is not `github`. That file writes this plugin's data dir as
 `<plugin-data>`: it is `${CLAUDE_PLUGIN_DATA}`, substituted here and not there. Compose the body in
 it, pass it as `--body-dir`, and invoke the script; do not write the comment by hand.
 
-## Rate-limit guard floor (inlined)
+## Rate-limits floor (inlined)
 
 This lane consumes the shared subscription rate-limit windows. The operable floor below is inlined
 **verbatim** per the convention's inline-floor rule (byte-identical across lanes and to the
-`rate-limit-guard` plugin's reader contract floor,
-`plugins/rate-limit-guard/reference/reader-contract.md` in the marketplace repository). Cited for
+`rate-limits` plugin's reader contract floor,
+`plugins/rate-limits/reference/reader-contract.md` in the marketplace repository). Cited for
 provenance only, since an installed plugin cannot read a sibling plugin's files at runtime.
 
-- **Snapshot file (fixed path):** `~/.claude/rate-limit-guard/rate-limits.json`
+- **Snapshot file (fixed path):** `~/.claude/rate-limits/rate-limits.json`
 - **Pause threshold (fixed):** pausing is **opt-in**: only a lane whose session environment sets
   `LOOP_LANE_RATE_LIMIT_PAUSE=1` pauses (read it at lane start with
   `printenv LOOP_LANE_RATE_LIMIT_PAUSE`), and it pauses when **either** window reports
@@ -324,7 +328,7 @@ provenance only, since an installed plugin cannot read a sibling plugin's files 
   lowers its model, effort, or review depth: it keeps working and reports the window, its
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
-  https://github.com/melodic-software/claude-code-account-rotation), or opt in to pausing.
+  the link is the rate-limits `account_switch_url` option), or opt in to pausing.
 - **Account switch:** while paused, a consumer **MUST** read `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it
@@ -349,7 +353,7 @@ Two further reader-contract rules apply alongside the floor (outside the byte-au
   `used_percentage` or `resets_at` makes only **that window** unknown: keep applying the floor to
   every still-plausible window, and drop to reactive-only only when no window is plausible. Never
   throttle proactively on untrusted data and never fabricate a pause. In reactive-only mode,
-  additionally read `~/.claude/rate-limit-guard/stop-events.jsonl` (reader contract, "Detection
+  additionally read `~/.claude/rate-limits/stop-events.jsonl` (reader contract, "Detection
   records") on mode entry and again before each new row claim; the recency baseline is the lane's
   own start time, advanced by each resume attempt. Records newer than it are live signal, older
   ones history that never justifies a new pause on its own.
@@ -358,15 +362,15 @@ Two further reader-contract rules apply alongside the floor (outside the byte-au
   parser; never string-interpolate them into a shell command, another interpreter, or a prompt.
 
 For this attended lane, when opted in, "stop claiming new work" means: finish the row in hand
-(including the flip-while-claimed and assignee clear when disposition is complete), then stop
+(including the flip-while-claimed and release when disposition is complete), then stop
 pulling further rows and report the pause to the operator, who may explicitly choose to continue
 (the "explicit user request" the hard-stop rule names). This lane keeps no durable state, so the
 latched account is held in the session only: apply the **Account switch** bullet on each Monitor
 tick and when the operator returns, and report a resume or a re-latch in the next reply.
 
 `.oauthAccount.emailAddress` is internal Claude Code state, not a documented surface; its
-verification record and recheck trigger are in the `rate-limit-guard` reader contract
-(`plugins/rate-limit-guard/reference/reader-contract.md` in the marketplace repository, cited for
+verification record and recheck trigger are in the `rate-limits` reader contract
+(`plugins/rate-limits/reference/reader-contract.md` in the marketplace repository, cited for
 provenance only).
 
 ## Spoke paths
@@ -376,12 +380,16 @@ placeholder before running a command or writing it into a brief.
 
 - **Pointer**: when deciding whether a `${…}` reference resolves in a file or tool, fetch
   [plugins manifest reference § Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)
-  live. **As of**: 2026-10-11. **Recheck trigger**: that table adds supporting files or the Bash
-  tool to where a `${…}` reference resolves.
+  live.
 
 ## Next
 
 `/work-items:work-loop` is the autonomous drain that picks up what this flipped.
+
+## Related
+
+- Work a single ready item directly: /work-items:work.
+- Run human-gated sweep first: /work-items:triage.
 
 ## Gotchas
 
@@ -394,7 +402,7 @@ placeholder before running a command or writing it into a brief.
   and removes the human-gated one; an item wearing both stays excluded from
   `list-frontier --autonomous`.
 - **Never clear the human-gated role off a floor class.** An item carrying
-  `provenance: untrusted` (or its legacy name: any label containing `untrusted-provenance`; exact value `WIT_LEGACY_UNTRUSTED_LABEL` in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh))
+  `provenance: untrusted` or `provenance: signal`
   stripped of it is floored out of `list-frontier --autonomous` and matches no row condition
   here, so no lane surfaces it again. Reclassify it in the same edit as the flip, or leave the
   role label alone.
@@ -403,7 +411,7 @@ placeholder before running a command or writing it into a brief.
   claim and the topology's single-authority rule.
 - **Claim before mutate, flip while claimed.** The seam `claim` arbitrates two attended sessions
   on one row (exit `7` → skip). The single-edit role-label flip must land while the claim is still
-  held; only then clear `@me` via the adapter assignee edit, and then `release` the lease.
+  held; only then `release` the lease, which clears `@me`.
 - **Do not re-triage routed items.** The `[intake]` source is `/work-items:triage`'s attention
   view by composition; items already carrying a routing outcome are out of scope by construction,
   and naming one explicitly gets triage's "already triaged" stop.

@@ -1,5 +1,3 @@
-"""Tests for query_profile.py, run against a database built from the cpuprofile fixture."""
-
 import contextlib
 import json
 import shutil
@@ -119,17 +117,19 @@ class QueryProfile(unittest.TestCase):
 
 
 NODE_TYPES = ["hidden", "array", "string", "object", "code", "closure", "synthetic"]
-EDGE_TYPES = ["context", "element", "property", "internal", "hidden", "shortcut", "weak"]
+EDGE_TYPES = [
+    "context",
+    "element",
+    "property",
+    "internal",
+    "hidden",
+    "shortcut",
+    "weak",
+]
 ROOT = ("synthetic", "", 0)
 
 
 def snapshot(nodes, edges):
-    """A heap snapshot in the fixture's snapshot.meta layout.
-
-    nodes: (type, name, self_size) per node, in idx order; node_id is idx * 2 + 1.
-    edges: (from idx, type, name, to idx); an edge's seq follows its owner's idx,
-    then its place in this list.
-    """
     strings = [""]
 
     def intern(text):
@@ -140,7 +140,15 @@ def snapshot(nodes, edges):
     flat_nodes, flat_edges = [], []
     for idx, (kind, name, size) in enumerate(nodes):
         owned = [edge for edge in edges if edge[0] == idx]
-        flat_nodes += [NODE_TYPES.index(kind), intern(name), idx * 2 + 1, size, len(owned), 0, 0]
+        flat_nodes += [
+            NODE_TYPES.index(kind),
+            intern(name),
+            idx * 2 + 1,
+            size,
+            len(owned),
+            0,
+            0,
+        ]
         for _, edge_type, edge_name, target in owned:
             by_index = edge_type in ("element", "hidden")
             flat_edges += [
@@ -151,8 +159,24 @@ def snapshot(nodes, edges):
     return {
         "snapshot": {
             "meta": {
-                "node_fields": ["type", "name", "id", "self_size", "edge_count", "trace_node_id", "detachedness"],
-                "node_types": [NODE_TYPES, "string", "number", "number", "number", "number", "number"],
+                "node_fields": [
+                    "type",
+                    "name",
+                    "id",
+                    "self_size",
+                    "edge_count",
+                    "trace_node_id",
+                    "detachedness",
+                ],
+                "node_types": [
+                    NODE_TYPES,
+                    "string",
+                    "number",
+                    "number",
+                    "number",
+                    "number",
+                    "number",
+                ],
                 "edge_fields": ["type", "name_or_index", "to_node"],
                 "edge_types": [EDGE_TYPES, "string_or_number", "node"],
             },
@@ -206,10 +230,22 @@ class HeapQueries(unittest.TestCase):
     def test_retainers_prefers_the_shortest_path_over_the_first_holder(self):
         db = self.inline(
             "short",
-            [ROOT, ("object", "A", 8), ("object", "B", 8), ("object", "C", 8),
-             ("object", "D", 8), ("string", "target", 100)],
-            [(0, "property", "a", 1), (0, "property", "d", 4), (1, "property", "b", 2),
-             (2, "property", "c", 3), (3, "property", "t", 5), (4, "property", "t2", 5)],
+            [
+                ROOT,
+                ("object", "A", 8),
+                ("object", "B", 8),
+                ("object", "C", 8),
+                ("object", "D", 8),
+                ("string", "target", 100),
+            ],
+            [
+                (0, "property", "a", 1),
+                (0, "property", "d", 4),
+                (1, "property", "b", 2),
+                (2, "property", "c", 3),
+                (3, "property", "t", 5),
+                (4, "property", "t2", 5),
+            ],
         )
         result = run(QUERY, "retainers", db, 5)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -222,16 +258,18 @@ class HeapQueries(unittest.TestCase):
         )
 
     def test_retainers_skips_weak_edges(self):
-        db = self.inline(
-            "weak", [ROOT, ("object", "X", 8)], [(0, "weak", "w", 1)]
-        )
+        db = self.inline("weak", [ROOT, ("object", "X", 8)], [(0, "weak", "w", 1)])
         self.assert_refused(run(QUERY, "retainers", db, 1), code=1)
 
     def test_retainers_ends_a_cycle_with_the_path(self):
         db = self.inline(
             "cycle",
             [ROOT, ("object", "A", 8), ("object", "B", 8)],
-            [(0, "property", "a", 1), (1, "property", "b", 2), (2, "property", "a2", 1)],
+            [
+                (0, "property", "a", 1),
+                (1, "property", "b", 2),
+                (2, "property", "a2", 1),
+            ],
         )
         result = run(QUERY, "retainers", db, 2)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -256,7 +294,9 @@ class HeapQueries(unittest.TestCase):
 
     def test_subcommands_refuse_a_cpuprofile_database(self):
         cpu = self.tmp / "checkout.db"
-        built = run(CONVERT, "--in", HERE / "fixtures" / "checkout.cpuprofile", "--out", cpu)
+        built = run(
+            CONVERT, "--in", HERE / "fixtures" / "checkout.cpuprofile", "--out", cpu
+        )
         self.assertEqual(built.returncode, 0, built.stderr)
         heap = self.convert("fixture")
         self.assert_refused(run(QUERY, "retainers", cpu, 0))
@@ -276,15 +316,31 @@ class HeapQueries(unittest.TestCase):
     def snapshots_to_compare(self):
         before = self.inline(
             "before",
-            [ROOT, ("object", "Item", 10), ("object", "Item", 10), ("object", "Item", 10),
-             ("object", "Gone", 50), ("object", "Gone", 50), ("string", "label", 5)],
+            [
+                ROOT,
+                ("object", "Item", 10),
+                ("object", "Item", 10),
+                ("object", "Item", 10),
+                ("object", "Gone", 50),
+                ("object", "Gone", 50),
+                ("string", "label", 5),
+            ],
             [],
         )
         after = self.inline(
             "after",
-            [ROOT, ("object", "Item", 10), ("object", "Item", 10), ("object", "Item", 10),
-             ("object", "Item", 10), ("object", "Item", 10), ("object", "Gone", 50),
-             ("closure", "Fresh", 100), ("closure", "Fresh", 100), ("string", "label", 5)],
+            [
+                ROOT,
+                ("object", "Item", 10),
+                ("object", "Item", 10),
+                ("object", "Item", 10),
+                ("object", "Item", 10),
+                ("object", "Item", 10),
+                ("object", "Gone", 50),
+                ("closure", "Fresh", 100),
+                ("closure", "Fresh", 100),
+                ("string", "label", 5),
+            ],
             [],
         )
         return before, after
@@ -321,8 +377,10 @@ class HeapQueries(unittest.TestCase):
             for db in (before, after):
                 with contextlib.closing(sqlite3.connect(db)) as con:
                     counts.append(
-                        [con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                         for t in ("nodes", "edges", "meta")]
+                        [
+                            con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                            for t in ("nodes", "edges", "meta")
+                        ]
                     )
             return counts, sorted(p.name for p in self.tmp.iterdir())
 

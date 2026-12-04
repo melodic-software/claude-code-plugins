@@ -1,12 +1,4 @@
-# test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/multi/*
-"""Contract tests for collect.py: the CLI envelope and the store records it writes.
-
-Runs the scripts by subprocess, testing the CLI interface, not internals. The tracer test also
-drives sweep.py over the store and transcript_reader.py through collect; repo identity comes from
-lib/state-key.sh. Fixtures: `tracer/proj-a/tracer-0001.jsonl`; `multi/proj-a/sess-a1.jsonl` with
-`sess-a1/subagents/agent-x1.jsonl`, `multi/proj-a/sess-a2.jsonl`, `multi/proj-b/sess-b1.jsonl`.
-Their `cwd` values are placeholders rewritten to `tmp_path` directories.
-"""
+# test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/multi/* plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/tracer/proj-a/tracer-0001.jsonl
 
 from __future__ import annotations
 
@@ -19,19 +11,25 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import FIXTURES, SCRIPTS, envelope, run_cli
+from conftest import (
+    FIXTURES, HASHED_INPUTS, LOCK, PLUGIN_ROOT, PLUGIN_SCRIPTS, SCRIPTS, collect_cli, config_env, envelope, run_cli,
+)
+
+for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+del _leaked_git_var
 
 STATE_KEY = SCRIPTS.parents[2] / "lib" / "state-key.sh"
 
-# Tracer fixture: msg_A streams three records (output 5, 20, 40; the last wins) and msg_B one (7).
-# The per-record sum would be 72, the streaming double count.
 TRACER_OUTPUT_TOKENS = 40 + 7
 
 
 def test_tracer_end_to_end(data_dir, copy_fixture):
     root = copy_fixture("tracer")
 
-    collected = run_cli("collect.py", "collect", "--data-dir", str(data_dir), "--projects-root", str(root))
+    collected = collect_cli(data_dir, root)
     assert collected.returncode == 0, collected.stderr
     collect_env = envelope(collected)
     assert collect_env["schema"] == "audit-sessions.collect/v1"
@@ -45,39 +43,28 @@ def test_tracer_end_to_end(data_dir, copy_fixture):
     assert sweep_env["data"]["metrics"]["tokens.main"]["value"] == TRACER_OUTPUT_TOKENS
 
 
-# --- multi fixture: proj-a/sess-a1 (rich, one subagent), proj-a/sess-a2, proj-b/sess-b1 ---
-
-
-@pytest.fixture
-def multi(copy_fixture, tmp_path):
-    """The multi fixture with `cwd` placeholders pointing at a real and a removed directory."""
-    root = copy_fixture("multi")
-    cwd_a = tmp_path / "work" / "repo-a"
-    cwd_a.mkdir(parents=True)
-    gone = tmp_path / "work" / "removed"
-    for path in root.rglob("*.jsonl"):
-        text = path.read_text(encoding="utf-8")
-        text = text.replace("__CWD_A__", json.dumps(str(cwd_a))[1:-1])
-        text = text.replace("__CWD_GONE__", json.dumps(str(gone))[1:-1])
-        path.write_text(text, encoding="utf-8", newline="\n")
-    return root, cwd_a
-
-
 def collect(data_dir: Path, root: Path, *extra: str, env: dict | None = None) -> subprocess.CompletedProcess[str]:
-    args = [sys.executable, str(SCRIPTS / "collect.py"), "collect", "--data-dir", str(data_dir)]
+    args = [sys.executable, str(PLUGIN_SCRIPTS / "collect.py"), "collect", *LOCK, "--data-dir", str(data_dir)]
     return subprocess.run(
-        [*args, "--projects-root", str(root), *extra],
+        [*args, *extra],
         capture_output=True,
         text=True,
         encoding="utf-8",
         timeout=60,
-        env=env,
+        env=config_env(root, env),
     )
 
 
 def records(data_dir: Path) -> dict[str, dict]:
-    store = data_dir / "audit-sessions" / "store" / "v1" / "sessions"
-    return {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in store.glob("p-*/*.json")}
+    return {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in store_root(data_dir).glob("*/p-*/*.json")}
+
+
+def store_root(data_dir: Path) -> Path:
+    return data_dir / "audit-sessions" / "store" / "v2"
+
+
+def diag_path(data_dir: Path) -> str:
+    return max(store_root(data_dir).glob("diagnostics/*.json"), key=lambda p: p.stat().st_mtime_ns).as_posix()
 
 
 def stored_path(path: Path) -> str:
@@ -103,7 +90,7 @@ def test_full_session_record(data_dir, multi):
 
     rec = records(data_dir)["sess-a1"]
     identity, worktree = state_key(cwd_a).rsplit("/", 1)
-    assert rec["schema"] == "session-record/v1"
+    assert rec["schema"] == "session-record/v2"
     assert "project_dir" not in rec and "proj-a" not in json.dumps(rec)
     assert rec["cwd"] == stored_path(cwd_a)
     assert (rec["repo_identity"], rec["worktree"]) == (identity, worktree)
@@ -162,9 +149,21 @@ def test_full_session_record(data_dir, multi):
     }
     assert rec["subagents"] == {
         "count": 1,
+        "workflow_agents": 0,
         "by_type": {"Explore": 1},
         "by_model": {"claude-haiku-4-5-20251001": 1},
         "by_depth": {"1": 1},
+        "dispatches": [
+            {
+                "agent_type": "Explore",
+                "date": "2026-09-20",
+                "turns": 1,
+                "last_stop_reason": None,
+                "hit_max_turns": False,
+                "resumed_after_turn": 1,
+                "resumed_after_max_turns": False,
+            }
+        ],
     }
     assert rec["stop_hooks"] == {
         "runs": 1,
@@ -208,7 +207,10 @@ def test_full_session_record(data_dir, multi):
     assert rec["redaction"]["rules_skipped"] == 0
     assert rec["redaction"]["rules_loaded"] > 0
     assert rec["redaction"]["rules_version"]
-    assert set(rec["fingerprint"]) == {"main_size", "main_mtime_ns", "head_sha256", "sub_count", "sub_size", "sub_mtime_ns"}
+    assert set(rec["fingerprint"]) == {
+        "main_size", "main_mtime_ns", "head_sha256", "sub_count", "sub_size", "sub_mtime_ns",
+        "wf_count", "wf_size", "wf_mtime_ns",
+    }
     assert rec["fingerprint"]["sub_count"] == 1
 
     census = rec["census"]
@@ -277,7 +279,6 @@ def test_changed_excerpt_words_reingests(data_dir, multi):
     assert collect(data_dir, root).returncode == 0
     data = envelope(collect(data_dir, root, "--excerpt-words", "3"))["data"]
     assert (data["ingested"], data["skipped_unchanged"]) == (3, 0)
-    # sess-a1's flagged turns are 8 and 3 words long.
     assert [t["words"] for t in records(data_dir)["sess-a1"]["human"]["flagged"]] == [3]
 
 
@@ -291,8 +292,7 @@ def test_changed_excerpt_words_reingests(data_dir, multi):
 def test_record_from_another_collection_policy_is_reingested(data_dir, multi, edit):
     root, _ = multi
     assert collect(data_dir, root).returncode == 0
-    store = data_dir / "audit-sessions" / "store" / "v1" / "sessions"
-    (path,) = store.glob("p-*/sess-a2.json")
+    (path,) = store_root(data_dir).glob("local/p-*/sess-a2.json")
     rec = json.loads(path.read_text(encoding="utf-8"))
     edit(rec)
     path.write_text(json.dumps(rec), encoding="utf-8")
@@ -304,8 +304,7 @@ def test_record_from_another_collection_policy_is_reingested(data_dir, multi, ed
 def test_record_without_digest_is_reingested_once(data_dir, multi):
     root, _ = multi
     assert collect(data_dir, root).returncode == 0
-    store = data_dir / "audit-sessions" / "store" / "v1" / "sessions"
-    (path,) = store.glob("p-*/sess-a2.json")
+    (path,) = store_root(data_dir).glob("local/p-*/sess-a2.json")
     rec = json.loads(path.read_text(encoding="utf-8"))
     del rec["collector_digest"]
     path.write_text(json.dumps(rec), encoding="utf-8")
@@ -337,35 +336,10 @@ def test_skipping_run_leaves_the_store_a_forced_run_would_write(data_dir, multi)
     assert skipped == forced
 
 
-# --- the collector digest: what forces a full re-ingest ---
-
-# The files that decide what a record holds, relative to the plugin root, as the requirement lists them.
-HASHED_INPUTS = (
-    "skills/audit-sessions/scripts/collect.py",
-    "skills/audit-sessions/scripts/census.py",
-    "skills/audit-sessions/scripts/friction_scan.py",
-    "skills/audit-sessions/scripts/redact.py",
-    "scripts/transcript_reader.py",
-    "skills/audit-sessions/vendor/gitleaks/gitleaks-rules.json",
-    "lib/state-key.sh",
-)
-PLUGIN_ROOT = SCRIPTS.parents[2]
-
-
-@pytest.fixture
-def plugin_copy(tmp_path):
-    """A copy of the plugin files collect.py runs or reads, laid out as in the plugin."""
-    dest = tmp_path / "plugin" / "session-flow"
-    for relative in (*HASHED_INPUTS, ".claude-plugin/plugin.json"):
-        (dest / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(PLUGIN_ROOT / relative, dest / relative)
-    return dest
-
-
 def collect_with(plugin: Path, data_dir: Path, root: Path, *extra: str) -> dict:
-    script = plugin / "skills" / "audit-sessions" / "scripts" / "collect.py"
-    args = [sys.executable, str(script), "collect", "--data-dir", str(data_dir), "--projects-root", str(root), *extra]
-    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    script = plugin / "scripts" / "collect.py"
+    args = [sys.executable, str(script), "collect", *LOCK, "--data-dir", str(data_dir), *extra]
+    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=60, env=config_env(root))
     assert result.returncode == 0, result.stderr
     return envelope(result)["data"]
 
@@ -380,14 +354,140 @@ def test_collector_inputs_are_the_listed_files():
     assert collector.COLLECTOR_INPUTS == HASHED_INPUTS
 
 
+def change_code(path: Path) -> None:
+    """A change to what the input does: a new statement, command or value, by the input's kind."""
+    if path.suffix == ".json":
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["digest_probe"] = 1
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return
+    with path.open("ab") as handle:
+        handle.write(b"\n: digest-probe\n" if path.suffix == ".sh" else b"\n_digest_probe = 1\n")
+
+
 @pytest.mark.parametrize("relative", HASHED_INPUTS)
 def test_change_to_a_collector_input_reingests_every_session(data_dir, multi, plugin_copy, relative):
     root, _ = multi
     assert counts(collect_with(plugin_copy, data_dir, root)) == (3, 0)
-    with (plugin_copy / relative).open("ab") as handle:
-        handle.write(b"\n")
+    change_code(plugin_copy / relative)
     assert counts(collect_with(plugin_copy, data_dir, root)) == (3, 0)
     assert counts(collect_with(plugin_copy, data_dir, root)) == (0, 3)
+
+
+PROBE_WITH_PROSE = '''
+
+def _digest_probe(a, b):
+    """A docstring the digest ignores."""
+    # a comment the digest ignores
+    return (a, b)
+'''
+PROBE_REFORMATTED = """
+
+def _digest_probe(a,b):
+    return (
+        a,
+        b,
+    )
+"""
+
+
+def test_comment_docstring_and_format_edits_skip_every_session(data_dir, multi, plugin_copy):
+    root, _ = multi
+    script = plugin_copy / "scripts" / "collect.py"
+    source = script.read_text(encoding="utf-8")
+    script.write_text(source + PROBE_WITH_PROSE, encoding="utf-8", newline="\n")
+    assert counts(collect_with(plugin_copy, data_dir, root)) == (3, 0)
+    script.write_text(source + PROBE_REFORMATTED, encoding="utf-8", newline="\n")
+    assert counts(collect_with(plugin_copy, data_dir, root)) == (0, 3)
+    assert counts(collect_with(plugin_copy, data_dir, root, "--force")) == (3, 0)
+
+
+PY_BEFORE = '''"""Module docstring."""
+
+import os  # trailing comment
+
+
+def join(a, b):
+    """Function docstring."""
+    # a comment
+    return os.path.join(a, b)
+
+
+class Box:
+    """Class docstring."""
+
+    size = 1
+
+
+async def wait():
+    """Coroutine docstring."""
+'''
+PY_AFTER = """import os
+def join(a,b):
+    return os.path.join(
+        a,
+        b,
+    )
+class Box:
+    size = 1
+async def wait():
+    pass
+"""
+SH_BEFORE = "#!/usr/bin/env bash\n# what it does\nset -uo pipefail\n\n  # an indented comment\necho hello\n"
+SH_AFTER = "set -uo pipefail\necho hello\n"
+JSON_BEFORE = '{"rules": [{"id": "a", "regex": "x+"}], "source_version": "v1"}'
+JSON_AFTER = '{\n  "source_version": "v1",\n  "rules": [\n    {"regex": "x+", "id": "a"}\n  ]\n}\n'
+
+
+def digest_of(monkeypatch, root: Path, relative: str, text: str) -> str:
+    import collect as collector
+
+    (root / relative).parent.mkdir(parents=True, exist_ok=True)
+    (root / relative).write_text(text, encoding="utf-8", newline="\n")
+    monkeypatch.setattr(collector, "PLUGIN_ROOT", root)
+    return collector.collector_digest()
+
+
+@pytest.mark.parametrize(
+    ("relative", "before", "after", "code_change"),
+    [
+        pytest.param(
+            "scripts/collect.py", PY_BEFORE, PY_AFTER, PY_AFTER.replace("join(\n        a,\n        b,", "join(b, a"),
+            id="python",
+        ),
+        pytest.param("lib/state-key.sh", SH_BEFORE, SH_AFTER, SH_AFTER.replace("hello", "goodbye"), id="shell"),
+        pytest.param(
+            "vendor/gitleaks/gitleaks-rules.json", JSON_BEFORE, JSON_AFTER, JSON_AFTER.replace("x+", "y+"), id="json"
+        ),
+    ],
+)
+def test_digest_ignores_prose_and_format_but_not_code(tmp_path, monkeypatch, relative, before, after, code_change):
+    original = digest_of(monkeypatch, tmp_path, relative, before)
+    assert digest_of(monkeypatch, tmp_path, relative, after) == original
+    assert digest_of(monkeypatch, tmp_path, relative, code_change) != original
+
+
+@pytest.mark.parametrize(
+    ("relative", "broken"),
+    [("scripts/collect.py", "def (:\n"), ("vendor/gitleaks/gitleaks-rules.json", '{"rules": [')],
+)
+def test_input_that_does_not_parse_hashes_its_bytes(tmp_path, monkeypatch, relative, broken):
+    first = digest_of(monkeypatch, tmp_path, relative, broken)
+    assert digest_of(monkeypatch, tmp_path, relative, broken) == first
+    assert digest_of(monkeypatch, tmp_path, relative, broken + " ") != first
+
+
+def test_byte_order_mark_the_redactor_rejects_changes_the_json_digest(tmp_path, monkeypatch):
+    relative = "vendor/gitleaks/gitleaks-rules.json"
+    plain = digest_of(monkeypatch, tmp_path, relative, JSON_BEFORE)
+    assert digest_of(monkeypatch, tmp_path, relative, "\ufeff" + JSON_BEFORE) != plain
+
+
+def test_missing_inputs_hash_without_raising(tmp_path, monkeypatch):
+    import collect as collector
+
+    monkeypatch.setattr(collector, "PLUGIN_ROOT", tmp_path)
+    assert len(collector.collector_digest()) == 64
 
 
 def test_plugin_version_change_alone_skips_every_session(data_dir, multi, plugin_copy):
@@ -398,16 +498,26 @@ def test_plugin_version_change_alone_skips_every_session(data_dir, multi, plugin
     manifest["version"] = "999.0.0"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     assert counts(collect_with(plugin_copy, data_dir, root)) == (0, 3)
-    # Skipped records keep the version that wrote them; it is provenance, not policy.
     assert records(data_dir)["sess-a1"]["collector_version"] != "999.0.0"
     assert counts(collect_with(plugin_copy, data_dir, root, "--force")) == (3, 0)
     assert records(data_dir)["sess-a1"]["collector_version"] == "999.0.0"
 
 
+def test_excerpt_defaults_are_the_plugin_json_option_defaults(data_dir, multi, plugin_copy):
+    root, _ = multi
+    manifest_path = plugin_copy / ".claude-plugin" / "plugin.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["userConfig"]["audit_sessions_excerpt_chars"]["default"] = 17
+    manifest["userConfig"]["audit_sessions_excerpt_words"]["default"] = 7
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    collect_with(plugin_copy, data_dir, root)
+    assert records(data_dir)["sess-a1"]["excerpt_limits"] == {"chars": 17, "words": 7}
+
+
 def test_line_ending_change_alone_skips_every_session(data_dir, multi, plugin_copy):
     root, _ = multi
     assert counts(collect_with(plugin_copy, data_dir, root)) == (3, 0)
-    script = plugin_copy / "skills" / "audit-sessions" / "scripts" / "collect.py"
+    script = plugin_copy / "scripts" / "collect.py"
     lf = script.read_bytes().replace(b"\r\n", b"\n")
     script.write_bytes(lf.replace(b"\n", b"\r\n"))
     assert counts(collect_with(plugin_copy, data_dir, root)) == (0, 3)
@@ -437,14 +547,12 @@ with open(out, "w", encoding="utf-8") as handle:
 
 
 def unhashed_plugin_files(plugin: Path, data_dir: Path, root: Path, tmp_path: Path) -> set[str]:
-    """Plugin files a collect run imports, opens or executes that are not hashed (plugin.json is provenance)."""
     driver, out = tmp_path / "audit_driver.py", tmp_path / "touched.json"
     driver.write_text(AUDIT_DRIVER, encoding="utf-8")
     plugin = plugin.resolve()
-    script = plugin / "skills" / "audit-sessions" / "scripts" / "collect.py"
-    args = [sys.executable, str(driver), str(script), str(out), "collect", "--data-dir", str(data_dir),
-            "--projects-root", str(root)]
-    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    script = plugin / "scripts" / "collect.py"
+    args = [sys.executable, str(driver), str(script), str(out), "collect", *LOCK, "--data-dir", str(data_dir)]
+    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=60, env=config_env(root))
     assert result.returncode == 0, result.stderr
     assert envelope(result)["data"]["ingested"] == 3
     trace = json.loads(out.read_text(encoding="utf-8"))
@@ -468,7 +576,7 @@ def test_every_plugin_file_collect_reads_is_hashed(data_dir, multi, tmp_path):
 
 def test_unhashed_import_or_read_is_caught(data_dir, multi, plugin_copy, tmp_path):
     root, _ = multi
-    scripts = plugin_copy / "skills" / "audit-sessions" / "scripts"
+    scripts = plugin_copy / "scripts"
     (scripts / "extra.py").write_text("VALUE = 1\n", encoding="utf-8")
     (plugin_copy / "lib" / "rules.txt").write_text("x\n", encoding="utf-8")
     collect_py = scripts / "collect.py"
@@ -476,7 +584,7 @@ def test_unhashed_import_or_read_is_caught(data_dir, multi, plugin_copy, tmp_pat
     hook = 'import extra  # noqa\n(PLUGIN_ROOT / "lib" / "rules.txt").read_text()\nSCHEMA = '
     collect_py.write_text(source.replace("SCHEMA = ", hook, 1), encoding="utf-8")
     assert unhashed_plugin_files(plugin_copy, data_dir, root, tmp_path) == {
-        casefold("skills/audit-sessions/scripts/extra.py"),
+        casefold("scripts/extra.py"),
         casefold("lib/rules.txt"),
     }
 
@@ -505,7 +613,6 @@ def test_clear_after_the_first_turn_does_not_start_the_session(data_dir, multi):
 
 
 def write_session(root: Path, sid: str, turns: list[str]) -> None:
-    """A session where each typed turn follows an assistant reply."""
     lines = []
     for n, text in enumerate(turns):
         lines.append({"type": "assistant", "uuid": f"a{n}", "timestamp": f"2026-09-25T10:{n:02d}:00Z",
@@ -558,7 +665,6 @@ def test_ignored_record_types_change_no_metric(data_dir, multi, tmp_path):
     assert collect(data_dir, root).returncode == 0
     before = records(data_dir)["sess-a1"]
     path = root / "proj-a" / "sess-a1.jsonl"
-    # Fields the collector reads off any known record, so a leak would show in the record.
     leak = {"cwd": "/leak", "version": "9.9.9", "gitBranch": "leak-branch", "entrypoint": "sdk-cli",
             "timestamp": "2026-12-31T23:59:59Z", "message": {"id": "msg_leak", "usage": {"output_tokens": 99}}}
     ignored = [r for r in current_types() if r["type"] != "ai-title"]
@@ -573,7 +679,6 @@ def test_ignored_record_types_change_no_metric(data_dir, multi, tmp_path):
     assert after["unknown"] == before["unknown"]
     assert after["parse"]["records"] == before["parse"]["records"] + len(ignored)
     assert after["parse"]["unknown"] == before["parse"]["unknown"]
-    # Only the transcript's size and the per-version key census see the extra lines.
     unchanged = set(before) - {"fingerprint", "parse", "census", "ingested_at"}
     assert {k: after[k] for k in unchanged} == {k: before[k] for k in unchanged}
 
@@ -594,7 +699,6 @@ def test_ai_title_is_a_redacted_link_key(data_dir, multi):
 
 def test_overlong_typed_turn_is_skipped_unredacted_and_counted(data_dir, tmp_path):
     root = tmp_path / "projects"
-    # One 200 KB word passes the word gate; redacting it took minutes before the length cap.
     write_session(root, "sess-long", ["a-" * 100_000, "short reply"])
     started = time.monotonic()
     result = collect(data_dir, root)
@@ -671,24 +775,44 @@ def test_transcript_strings_are_redacted_before_they_are_stored(data_dir, tmp_pa
     assert home not in stored
 
 
-def collect_failing_closed(data_dir: Path, root: Path, tmp_path: Path) -> subprocess.CompletedProcess[str]:
-    """Collect from a copy of the plugin's script layout whose one vendored rule cannot compile."""
-    skill = tmp_path / "plugin" / "skills" / "audit-sessions"
-    (skill / "scripts").mkdir(parents=True)
-    (tmp_path / "plugin" / "scripts").mkdir()
-    # The same manifest, so the copy reports the same collector version as the real script.
-    shutil.copytree(SCRIPTS.parents[2] / ".claude-plugin", tmp_path / "plugin" / ".claude-plugin")
-    shutil.copy2(SCRIPTS.parents[2] / "scripts" / "transcript_reader.py", tmp_path / "plugin" / "scripts")
-    for name in ("collect.py", "census.py", "friction_scan.py", "redact.py"):
-        shutil.copy2(SCRIPTS / name, skill / "scripts")
-    (skill / "vendor" / "gitleaks").mkdir(parents=True)
-    rules = {"rules": [{"id": "broken", "regex": "(unclosed", "keywords": []}], "source_version": "test"}
-    (skill / "vendor" / "gitleaks" / "gitleaks-rules.json").write_text(json.dumps(rules), encoding="utf-8")
+def test_subagent_branch_and_pr_link_are_stored_apart_from_the_main_session(data_dir, tmp_path):
+    root = tmp_path / "projects"
+    base = {"sessionId": "sess-o", "version": "2.1.287", "cwd": "/w/repo"}
+    main = [
+        {**base, "type": "user", "uuid": "u1", "timestamp": "2026-09-25T10:00:00Z", "gitBranch": "main",
+         "message": {"role": "user", "content": "dispatch the worker"}},
+    ]
+    sub = [
+        {**base, "type": "assistant", "isSidechain": True, "uuid": "s1", "timestamp": "2026-09-25T10:01:00Z",
+         "gitBranch": "feat/worker", "message": {"id": "m1", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "ok"}]}},
+        {"type": "pr-link", "sessionId": "sess-o", "prNumber": 9, "prRepository": "o/r"},
+    ]
+    subagents = root / "proj-o" / "sess-o" / "subagents"
+    subagents.mkdir(parents=True)
+    (root / "proj-o" / "sess-o.jsonl").write_text("".join(json.dumps(r) + "\n" for r in main), encoding="utf-8", newline="\n")
+    (subagents / "agent-w1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in sub), encoding="utf-8", newline="\n")
 
-    script = skill / "scripts" / "collect.py"
+    assert collect(data_dir, root).returncode in (0, 1)
+    rec = records(data_dir)["sess-o"]
+    assert (rec["branches"], rec["prs"]) == (["main"], [])
+    assert (rec["branches_sub"], rec["prs_sub"]) == (["feat/worker"], [{"repo": "o/r", "number": 9}])
+
+
+def collect_failing_closed(data_dir: Path, root: Path, tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    plugin = tmp_path / "plugin"
+    (plugin / "scripts").mkdir(parents=True)
+    shutil.copytree(PLUGIN_SCRIPTS.parent / ".claude-plugin", plugin / ".claude-plugin")
+    for relative in HASHED_INPUTS:
+        if relative.startswith("scripts/"):
+            shutil.copy2(PLUGIN_SCRIPTS.parent / relative, plugin / "scripts")
+    (plugin / "vendor" / "gitleaks").mkdir(parents=True)
+    rules = {"rules": [{"id": "broken", "regex": "(unclosed", "keywords": []}], "source_version": "test"}
+    (plugin / "vendor" / "gitleaks" / "gitleaks-rules.json").write_text(json.dumps(rules), encoding="utf-8")
+
+    script = plugin / "scripts" / "collect.py"
     return subprocess.run(
-        [sys.executable, str(script), "collect", "--data-dir", str(data_dir), "--projects-root", str(root)],
-        capture_output=True, text=True, encoding="utf-8", timeout=60,
+        [sys.executable, str(script), "collect", *LOCK, "--data-dir", str(data_dir)],
+        capture_output=True, text=True, encoding="utf-8", timeout=60, env=config_env(root),
     )
 
 
@@ -710,7 +834,6 @@ def test_skipped_redaction_rule_suppresses_excerpts_but_keeps_numbers(data_dir, 
 def test_failing_closed_keeps_edit_counts_but_no_paths(data_dir, multi, tmp_path):
     root, _ = multi
     assert collect_failing_closed(data_dir, root, tmp_path).returncode == 1
-    # sess-a1 edits src/widget.py three times and README.md once.
     assert records(data_dir)["sess-a1"]["edits"] == {
         "files": 2,
         "files_ge3": 1,
@@ -760,7 +883,6 @@ def test_files_older_than_retention_are_not_parsed(data_dir, multi):
 
 def test_removed_cwd_gives_null_identity_and_one_warning(data_dir, multi):
     root, _ = multi
-    # A second session in a different removed directory: still one warning.
     source = (root / "proj-b" / "sess-b1.jsonl").read_text(encoding="utf-8")
     source = source.replace("sess-b1", "sess-b2").replace("removed", "removed-too")
     (root / "proj-b" / "sess-b2.jsonl").write_text(source, encoding="utf-8", newline="\n")
@@ -780,6 +902,7 @@ def test_unusable_bash_gives_null_identity_and_one_warning(data_dir, multi, tmp_
     fake.mkdir()
     (fake / "bash").write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
     (fake / "bash").chmod(0o755)
+    (fake / "python3").symlink_to(shutil.which("python3"))
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_GIT_BASH_PATH"}
     env["PATH"] = str(fake)
     result = collect(data_dir, root, env=env)
@@ -788,38 +911,67 @@ def test_unusable_bash_gives_null_identity_and_one_warning(data_dir, multi, tmp_
     assert result.stderr.count("warning:") == 1
 
 
+def test_lock_name_names_the_host_lock_a_reader_waits_on(data_dir, multi, tmp_path):
+    import transcript_run
+
+    root, _ = multi
+    name = LOCK[1] + "-held"
+    holder = transcript_run.local_lock(name)
+    if holder.mechanism == "missing":
+        holder.release()
+        pytest.skip("no per-host lock on this platform")
+    sources = tmp_path / "sources.json"
+    sources.write_text(json.dumps({"schema": "transcript-sources/v1", "defaults": {"lock_timeout_s": 0}, "sources": [
+        {"name": "host-a-wsl", "host": "host-a", "platform": "wsl", "config_dir": str(root.parent)},
+    ]}), encoding="utf-8")
+    args = [sys.executable, str(PLUGIN_SCRIPTS / "collect.py"), "collect", "--data-dir", str(data_dir), "--sources-file", str(sources)]
+    try:
+        held = subprocess.run([*args, "--lock-name", name], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        other = subprocess.run([*args, *LOCK], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    finally:
+        holder.release()
+    gaps = envelope(held)["data"]["gaps"]
+    assert (held.returncode, [(g["source"], g["kind"]) for g in gaps]) == (1, [("host-a-wsl", "busy")])
+    retry = gaps[0]["retry_argv"]
+    assert retry[retry.index("--lock-name") + 1] == name and retry[-2:] == ["--source", "host-a-wsl"]
+    assert (other.returncode, envelope(other)["data"]["gaps"]) == (0, []), other.stdout + other.stderr
+
+
 def test_concurrent_collectors_leave_valid_records(data_dir, multi):
     root, _ = multi
-    args = [sys.executable, str(SCRIPTS / "collect.py"), "collect", "--data-dir", str(data_dir)]
-    args += ["--projects-root", str(root), "--force"]
-    runs = [subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
+    args = [sys.executable, str(PLUGIN_SCRIPTS / "collect.py"), "collect", *LOCK, "--data-dir", str(data_dir)]
+    args += ["--force"]
+    runs = [subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=config_env(root)) for _ in range(2)]
     for run in runs:
         run.communicate(timeout=60)
-        assert run.returncode in (0, 1)
+        assert run.returncode == 0, "the second collector waits for the first one's host lock"
     stored = records(data_dir)
     assert set(stored) == {"sess-a1", "sess-a2", "sess-b1"}
-    assert {r["schema"] for r in stored.values()} == {"session-record/v1"}
+    assert {r["schema"] for r in stored.values()} == {"session-record/v2"}
 
 
-def test_unusable_data_dir_and_missing_projects_root_exit_2(tmp_path, multi):
+def test_unusable_data_dir_exits_2_and_a_missing_projects_dir_is_a_gap(tmp_path, multi):
     root, _ = multi
     not_a_dir = tmp_path / "file"
     not_a_dir.write_text("x", encoding="utf-8")
     result = collect(not_a_dir, root)
     assert (result.returncode, envelope(result)["status"]) == (2, "error")
-    result = collect(tmp_path / "data", tmp_path / "missing")
-    assert (result.returncode, envelope(result)["status"]) == (2, "error")
+    result = collect(tmp_path / "data", tmp_path / "missing" / "projects")
+    assert (result.returncode, envelope(result)["status"]) == (1, "warning")
+    assert [(g["source"], g["kind"]) for g in envelope(result)["data"]["gaps"]] == [("local", "unreadable")]
 
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX permissions that bind")
-def test_unreadable_projects_root_exits_2(data_dir, multi):
+def test_unreadable_projects_dir_is_a_retryable_gap(data_dir, multi):
     root, _ = multi
     root.chmod(0)
     try:
         result = collect(data_dir, root)
     finally:
         root.chmod(0o755)
-    assert (result.returncode, envelope(result)["status"]) == (2, "error")
+    assert (result.returncode, envelope(result)["status"]) == (1, "warning")
+    (gap,) = envelope(result)["data"]["gaps"]
+    assert (gap["kind"], gap["retry_argv"][-2:]) == ("unreadable", ["--source", "local"])
 
 
 def test_titles_and_paths_outside_cwd_are_redacted(data_dir, multi):
@@ -905,9 +1057,8 @@ def test_orphaned_record_an_earlier_collector_stored_is_purged(data_dir, tmp_pat
     project = tmp_path / "projects" / "proj-o"
     write_records(project, "gold-0010", [turn(0, "current", promptSource="typed")])
     assert collect(data_dir, tmp_path / "projects").returncode == 0
-    normal = next((data_dir / "audit-sessions" / "store" / "v1" / "sessions").glob("p-*/gold-0010.json"))
+    normal = next(store_root(data_dir).glob("local/p-*/gold-0010.json"))
     before = normal.read_bytes()
-    # The record an earlier collector wrote for the set-aside transcript, beside the real one.
     orphan_id = "gold-0010.orphaned-1759500000000-cd34"
     stale = json.loads(before)
     stale["session_id"] = orphan_id
@@ -923,7 +1074,6 @@ def test_orphaned_record_an_earlier_collector_stored_is_purged(data_dir, tmp_pat
     assert envelope(collect(data_dir, tmp_path / "projects"))["data"]["purged_orphaned"] == 0
 
 
-# resolve_bash mirrors hooks/exec-bash.mjs; the filesystem is injected, as the JS tests do.
 WIN_ENV = {"ProgramFiles": "C:\\Program Files", "PATH": "C:\\Windows\\System32;\"D:\\tools\";C:\\Program Files\\WindowsApps"}
 
 
@@ -948,12 +1098,9 @@ WIN_ENV = {"ProgramFiles": "C:\\Program Files", "PATH": "C:\\Windows\\System32;\
          "posix-fallback", "posix-none"],
 )
 def test_resolve_bash_follows_exec_bash_order(env, platform, present, expected):
-    import collect as collect_module
+    import session_record
 
-    assert collect_module.resolve_bash(env, platform, exists=present.__contains__) == expected
-
-
-# --- Stop wait and gap-based active time ---
+    assert session_record.resolve_bash(env, platform, exists=present.__contains__) == expected
 
 
 def _stamp(seconds: int) -> str:

@@ -5,15 +5,16 @@ The ring is drawn as a rounded band: an accent stroke on the line `gap` px outsi
 halo HALO strokes wide that starts half a stroke outside that line and reaches inward. The band's inner edge is
 therefore (HALO - 0.5) strokes inside the line, and the gap keeps CLEAR px more so the halo stays off the box.
 """
+
 from collections import namedtuple
 
-HALO = 1.8              # halo width, in strokes
-CLEAR = 1.0             # output px kept between the halo and the box, for resampling bleed
-SMALL_TARGET = 120      # page px at zoom 1.0: a box whose longer side is below this is small
-SMALL_SCALE = 2.5       # gap and stroke multiplier for a small box at zoom 1.0
-SMALL_ZOOM_END = 1.1    # the smallest zoomed shot; the multiplier eases to 1 between zoom 1.0 and this
+HALO = 1.8
+CLEAR = 1.0
+SMALL_TARGET = 120
+SMALL_SCALE = 2.5
+SMALL_ZOOM_END = 1.1
 
-Ring = namedtuple('Ring', 'stroke gaps line outer bbox')
+Ring = namedtuple("Ring", "stroke gaps line outer bbox")
 
 
 def small_scale(box, z):
@@ -41,8 +42,8 @@ def ring(box, grow, z, W, H):
     dist = (x, y, W - x - w, H - y - h)
     gaps = tuple(max(min(gap, d - stroke - 1), floor) for d in dist)
     line = (x - gaps[0], y - gaps[1], x + w + gaps[2], y + h + gaps[3])
-    outer = (max(line[0] - stroke, 1), max(line[1] - stroke, 1), min(line[2] + stroke, W - 1), min(line[3] + stroke, H - 1))
+    band = (line[0] - stroke, line[1] - stroke, line[2] + stroke, line[3] + stroke)
+    outer = (max(band[0], 1), max(band[1], 1), min(band[2], W - 1), min(band[3], H - 1))
     if int(outer[2] - outer[0]) <= 0 or int(outer[3] - outer[1]) <= 0:
         return None
-    bbox = [round(line[0] - stroke, 1), round(line[1] - stroke, 1), round(line[2] + stroke, 1), round(line[3] + stroke, 1)]
-    return Ring(stroke, gaps, line, outer, bbox)
+    return Ring(stroke, gaps, line, outer, [round(v, 1) for v in band])

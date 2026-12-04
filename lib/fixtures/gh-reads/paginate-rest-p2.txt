@@ -1,0 +1,15 @@
+HTTP/2.0 200 OK
+Cache-Control: private, max-age=60, s-maxage=60
+Content-Type: application/json; charset=utf-8
+Date: Mon, 30 Nov 2026 01:51:59 GMT
+Etag: W/"24b9673efb6a15cf4104ecf1bd60b3d7c9fdf0280ff978378e235fa8ce6dd1b8"
+Link: <https://api.github.com/repositories/1296269/branches?per_page=2&page=1>; rel="prev", <https://api.github.com/repositories/1296269/branches?per_page=2&page=1>; rel="first"
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 3769
+X-Ratelimit-Reset: 1796004108
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 1231
+
+[{"name":"test","commit":{"sha":"b3cbd5bbd7e81436d2eee04537ea2b4c0cad4cdf","url":"https://api.github.com/repos/octocat/Hello-World/commits/b3cbd5bbd7e81436d2eee04537ea2b4c0cad4cdf"},"protected":false}]

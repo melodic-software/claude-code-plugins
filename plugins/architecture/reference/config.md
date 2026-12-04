@@ -2,9 +2,11 @@
 
 The architecture `map-*` skills' team configuration surface: a natural-language **topic doc at the
 consumer's convention home**, bound by the pointer line the consuming marketplace's config-cascade
-expression doctrine defines. Zero config is NOT a working state for this surface: `architecture_dir`
-has no default, because a plugin guessing where a repository keeps its architecture artifacts would
-write two files into a directory nobody asked for.
+expression doctrine defines. Zero config is not a working state for this surface, because `architecture_dir`
+has no default and a plugin guessing where a repository keeps its architecture artifacts would
+write two files into a directory nobody asked for. The `adr` keys use a separate
+surface, [Decision-record keys](#decision-record-keys), and so do `/architecture:improve-layout`,
+[Layout keys](#layout-keys), and `/architecture:improve`, [Improve keys](#improve-keys).
 
 ## Where the config lives
 
@@ -29,7 +31,7 @@ into it and no dual-read window exists.
    redirect, not a declaration: it never writes the topic doc and never changes the dialect.
 2. The convention home resolves (resolver exit 0) and `<home>/architecture/README.md` declares the
    key, so that value wins.
-3. Otherwise the skill INFERS a proposal from repository evidence: an existing `*.dsl` proposes
+3. Otherwise the skill infers a proposal from repository evidence: an existing `*.dsl` proposes
    `landscape_dialect: structurizr`; an existing `docs/architecture/` or `architecture/` proposes
    that directory as `architecture_dir`. Inference proposes; only the operator's confirmation binds.
 4. Otherwise the skill asks once.
@@ -57,12 +59,102 @@ component_layers: host, application, domain  # optional; outside to inside; no d
 |---|---|---|---|
 | `architecture_dir` | repo-relative directory path | **none** | Where every `map-*` skill writes its record and its rendered view. `map-landscape` writes `landscape.json`, `landscape.dsl` / `landscape.md`, and `portfolio.md`, and reads `landscape-notes.md`. The other skills write their own records in this same directory (`dependency-graph.json`, `context.json`, `containers.json`, `flow.json`, `events.json`, `data-model.json`, `deployment.json`) and the matching rendered `.md` files. No default: an undeclared, unconfirmed value stops the skill rather than picking a directory. `--out <dir>` overrides it for one run. |
 | `landscape_dialect` | `structurizr` \| `mermaid` | `mermaid` | Which landscape artifact `map-landscape` emits. `structurizr` emits `landscape.dsl` with a `systemLandscape` view; `mermaid` emits `landscape.md` with a `C4Context` block. No other `map-*` skill reads it; see the dialect decision below. |
-| `component_layers` | comma-separated layer names | **none** | Optional. Ordered from outside to inside. `/architecture:map-components --group-by layer` reads it. Absent, that grouping cannot run. A name is letters, digits, `.`, `_`, or `-`. |
+| `component_layers` | comma-separated layer names | **none** | Optional. Ordered from outside to inside. Three skills read it: `/architecture:map-components --group-by layer`, `/architecture:improve`'s boundaries lens (layering questions and the by-layer edge grouping), and `/architecture:improve-layout`'s co-change lens (as recorded layout style). Absent, the by-layer grouping cannot run and the two improve lenses read no layering. A name is letters, digits, `.`, `_`, or `-`. |
 
 An unknown key, a `landscape_dialect` value outside the two above, or a `component_layers` value
 that is not a comma-separated list of layer names, is reported by `/architecture:setup check` as
 a FAIL with a remediation line. It is never silently ignored and never coerced to the default.
 `component_layers` absent is a PASS: the key is optional.
+
+## Decision-record keys
+
+`/architecture:adr` reads three optional keys through the four layers of
+[ADR 0075](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md),
+not through the topic doc above. Lowest first: the default, the `userConfig` option of the same
+name, the team file `<home>/architecture.yaml`, then the personal file
+`<home>/architecture.local.yaml` (gitignored). `adr_extra_triggers` is a list, which `userConfig`
+cannot carry, so it skips that layer. Schema:
+[`schemas/architecture.schema.json`](../schemas/architecture.schema.json).
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `adr_template` | a path to a Markdown file: repo-relative in the team and personal files, absolute or `~/`-relative in `userConfig` | the bundled `skills/adr/templates/adr.md` | The template `/architecture:adr` recommends when the repository has no ADR convention. A repository's own convention, found by discovery, always wins. A repo-relative path must name a regular file inside the repository, never a symlink |
+| `adr_extra_triggers` | a list of short phrases, for example `touches personal data`, `needs a compliance review` | none | Decisions the team treats as one-way doors, which meet the admission test's one-way-door part. They never remove its other two parts: a real alternative was weighed, and the reason is not visible in the code. A layer that sets the list replaces a lower layer's list whole |
+| `adr_retirement` | `delete`, `supersede`, `archive` | `delete` | How `/architecture:adr` retires a record a new decision reverses, after the person's yes. `delete` removes the file and never reuses its number; `supersede` sets its status to superseded by the new record in the repository's own status words; `archive` moves it to the ADR folder's archive folder |
+
+```yaml
+adr_template: docs/adr/template.md
+adr_retirement: supersede
+adr_extra_triggers:
+  - touches personal data
+  - needs a compliance review
+```
+
+Resolve `<home>` by running `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` from the
+repository root. Exit 0 prints the home. Exit 1 (no pointer) and exit 4 (the repository declined a
+home) use the default home, `docs/conventions`. Exit 5 (the root is `$HOME`, an ancestor of it, or
+not a git work tree) skips both file layers. Any other exit skips both file layers and is reported.
+
+A value the schema rejects, or an `adr_template` path that does not resolve to a readable file, is
+reported with its file, key and value, and that layer is dropped: a valid higher layer still wins,
+otherwise the default; a lower layer's value is never used. There is no folder-level layer: the
+cascade keeps one convention home per git root (ADR 0075, fix 13).
+
+## Layout keys
+
+`/architecture:improve-layout` reads one `layout` object through the same team and personal files
+and the same `<home>` rules as the decision-record keys above. It has no `userConfig` entries: a
+change for one run is a skill argument, `--<key-with-dashes> <value>`, except `exclude_authors`:
+`--exclude-author <text>`, repeatable, replaces the list and `--all-authors` empties it. An unknown key inside
+`layout`, or a value the schema rejects, is reported with its file and key, and that value is
+dropped as above. The measures each key feeds:
+[`skills/improve-layout/reference/co-change.md`](../skills/improve-layout/reference/co-change.md).
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `history_commits` | integer, at least 1 | `500` | How many of the newest non-merge commits the lens reads |
+| `min_revs` | integer, at least 1 | `5` | A file needs this many surviving commits to be paired |
+| `min_shared_revs` | integer, at least 1 | `5` | A pair needs this many commits that change both files |
+| `min_coupling`, `max_coupling` | integer, 0 to 100 | `30`, `100` | The coupling degree range, in percent, a pair must fall in |
+| `max_changeset_size` | integer, at least 1 | `30` | A commit that changes more files than this is left out |
+| `exclude_authors` | list of strings | `["[bot]"]` | A commit whose author name contains any of them is left out. A layer that sets the list replaces a lower layer's list whole |
+| `folder_depth` | integer, at least 0 | `0` | `0`: a file's folder is its parent folder. `N`: its first `N` path segments |
+| `min_cluster_size` | integer, at least 2 | `4` | A cluster needs this many files to become a candidate |
+| `encapsulated_min_focus` | number, 0 to 1 | `0.8` | A one-folder cluster at or above it is `well-encapsulated`, below it `well-confined` |
+| `crosscutting_min_spread`, `crosscutting_max_focus` | integer at least 2; number 0 to 1 | `4`, `0.3` | A cluster touching at least that many folders with focus at most that value is `crosscutting` |
+
+```yaml
+layout:
+  min_revs: 3
+  exclude_authors:
+    - "dependabot[bot]"
+```
+
+## Improve keys
+
+`/architecture:improve` reads one `improve` object through the same team and personal files and the
+same `<home>` rules as the decision-record keys above, with
+`skills/improve/scripts/improve-settings.mjs`. It has no `userConfig` entries. A value the invocation
+prompt names wins for that run. An unknown key inside `improve`, or a value the schema rejects, is
+reported with its file and key, and that value is dropped as above.
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `unattended_min_badge` | `Speculative`, `Worth exploring`, `Strong` | `Speculative` | The weakest badge an unattended deepening run writes to its candidate file. The default writes every band |
+| `history_commits` | integer, at least 1 | `100` | How many of the newest commits the deepening and conventions lenses read to find the paths that change most |
+| `exclude_authors` | list of strings | `["[bot]"]` | A commit whose author name contains any of them is left out of that read. A layer that sets the list replaces a lower layer's list whole |
+
+```yaml
+improve:
+  unattended_min_badge: Strong
+  history_commits: 250
+```
+
+## Verification level
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/architecture:improve`'s deepening lens reproduces scan claims before it presents them (the Phase 1.5 gate). `light` and `off` skip it and present those claims labeled `unverified`. The conventions lens does not read the level: it reproduces every derived item on every run. Read from the team file `<home>/architecture.yaml` at the default branch only, through `lib/read-verification.sh`; the personal file cannot set it, and a skill entry beats the plugin value ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). |
 
 ## C4 dialect surfaces
 
@@ -79,9 +171,8 @@ picture takes its dialect from the authoring-formats convention, which owns
 
 ## Map family dialect decision
 
-Recorded by the operator on
-[#4639](https://github.com/melodic-software/claude-code-plugins/issues/4639) (2026-09-28): the
-C4-shaped `map-*` views do not default to mermaid C4. Each child reads the dialect key the
+The operator decided on [#4639](https://github.com/melodic-software/claude-code-plugins/issues/4639)
+that the C4-shaped `map-*` views do not default to mermaid C4. Each child reads the dialect key the
 authoring-formats convention assigns to its diagram kind, the same rule every other diagram in
 this repository follows. Where the convention refuses mermaid (`diagram_dialect.system`), the map
 views refuse it too. No per-skill dialect key is added.
@@ -132,9 +223,6 @@ the session is working in.
   [skills § Available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
   and [skills § How injected commands run](https://code.claude.com/docs/en/skills#how-injected-commands-run)
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: either section changes what `${CLAUDE_SKILL_DIR}` expands to or which
-  working directory a skill's commands run in.
 
 ## What writes this surface
 
@@ -145,4 +233,5 @@ no key. Every `map-*` skill
 reads this surface and never writes it. `map-data` also reads `<home>/authoring-formats/README.md`
 for `diagram_dialect.data`, and `map-components`, `map-context`, `map-containers`, and
 `map-deployment` read it for `diagram_dialect.system`; none of them writes that file. None of
-these skills writes any other file in the consumer's root.
+these skills writes any other file in the consumer's root. No skill writes `architecture.yaml` or
+`architecture.local.yaml`; they are edited by hand.

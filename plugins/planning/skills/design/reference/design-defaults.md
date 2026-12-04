@@ -24,7 +24,10 @@ is settled. Stumble: `/planning:plan` grounds in the consumer's standards and de
 
 A quality requirement the Brief records is settled: a `Quality requirement:` line under
 `### Constraints` (one recorded in words with no target counts), or a `target assumed` line under
-`### Captured assumptions`. Design to it, cite it, and never ask it again. A prototype Brief's
+`### Captured assumptions`. Design to it, cite it, and never ask it again. That covers a question
+that narrows it as well, such as what a latency target measures or what extra detail a logging
+rule allows: where its wording leaves a gap, design to the plainest reading and state that reading
+with its `Basis:` line, so the user can object, rather than asking. A prototype Brief's
 `Quality requirements deferred (prototype)` line stands: ask none.
 
 With no Brief, or a Brief at `internal` or `production` that records none, prompt from
@@ -77,13 +80,11 @@ tenant, recommend:
 - an owner and a removal path for every option.
 
 This is vendor guidance, not a standard: a consumer standard on tenancy or configuration wins.
-Stumble: no planning step owns per-tenant variation today.
+Stumble: no planning step owned per-tenant variation.
 
 - **Pointer**: when a design sets per-tenant variation, fetch the AWS Well-Architected SaaS Lens
   [General design principles](https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/general-design-principles.html)
   live, the entries on one-off requirements and multiple tenant experiences.
-- **As of**: 2026-10-18
-- **Recheck trigger**: AWS revises the SaaS Lens or retires that page.
 
 - **Pointer**: when a design separates flags from entitlements, fetch the Azure Architecture
   Center
@@ -91,12 +92,7 @@ Stumble: no planning step owns per-tenant variation today.
   live, with its
   [feature flags](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/deployment-configuration#feature-flags)
   section.
-- **As of**: 2026-10-18
-- **Recheck trigger**: either section changes its advice on flags, tiers or tenant-specific
-  customization.
 
 - **Pointer**: when a design sets a flag's owner or removal, fetch Microsoft's
   [Progressive experimentation with feature flags: considerations](https://learn.microsoft.com/en-us/devops/operate/progressive-experimentation-feature-flags#considerations-for-feature-flags)
   live.
-- **As of**: 2026-10-18
-- **Recheck trigger**: that section changes its advice on retiring flags.

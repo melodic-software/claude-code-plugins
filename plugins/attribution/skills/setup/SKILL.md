@@ -1,15 +1,17 @@
 ---
-description: "Set up and maintain this repository's attribution audit configuration: the team file `attribution.yaml` in the convention home and its gitignored personal override. Run after installing the plugin, or to exclude a path from the audit, change the stamp expiry window, quiet an audit that flags too much, or turn on the trigger-less stamp check."
+description: "Check (read-only) or apply repository attribution audit config in convention-home attribution.yaml and personal override (exclusions, stamp expiry)."
 argument-hint: "[check|apply]"
 user-invocable: true
 disable-model-invocation: true
 allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/list-corpus.sh:*)", "Bash(${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/check-stamps.sh:*)", "Bash(bash ${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh:*)", "Bash(bash ${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh:*)", "Bash(git:*)", "Bash(jq:*)", "Bash(grep:*)", "Bash(test:*)"]
 ---
 
-## Repository context. Gather first
+# Setup
 
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
+## Repository context. Resolve in order
+
+Run these in order, each as its own Bash call: each later call takes the literal value an earlier
+one returned, so they cannot run in parallel.
 
 - Repository root, `git rev-parse --show-toplevel`
 - Convention home, `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "<root>"`.
@@ -31,9 +33,8 @@ the root call failed, there is no team layer to look for. `apply` creates `<home
 missing.
 
 Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines: the harness runs a skill's whole pre-compute
-block as one shell invocation, and a worktree-isolated session refuses a compound command that
-contains git.
+body Bash calls rather than pre-compute lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
+"The pre-compute block runs as one shell invocation").
 
 ## Why this skill is human-invoked
 
@@ -47,7 +48,7 @@ deliberate human choice.
 | Argument | Action |
 |---|---|
 | *(empty)* or `check` | **Read-only.** Report the effective config, which layer supplies each value, and what a proposed change would alter. Writes nothing |
-| `apply` | Write the agreed keys to `<home>/attribution.yaml`, the team layer, or to `<home>/attribution.local.yaml` when the user asks for the personal override |
+| `apply` | Write the agreed keys to `<home>/attribution.yaml`, the team layer, or to `<home>/attribution.local.yaml` when the user asks for the personal override, and migrate the retired `.claude/` JSON files (Retired conventions below) |
 
 `check` is the default and never writes. `apply` writes only after the user has seen a `check`
 report naming every key it will change and the layer it will change it in. On a first run in a
@@ -84,22 +85,24 @@ migrated file, and then `apply` runs
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest "${CLAUDE_PLUGIN_ROOT}/retirements.yaml" --clean <id> --i-migrated`.
 Re-run detection last and report the final state.
 
-## The three layers
+## The layers
 
 Per the config-cascade convention, resolved in this order, each optional, a later layer refining
 an earlier one:
 
 | Order | Layer | Path | Belongs to |
 |---|---|---|---|
-| 1 | user-global | `~/.claude/attribution.json` | the operator, across every repo |
+| 1 | `userConfig` | this plugin's options, the per-user keys only | the operator, across every repo |
 | 2 | team | `<repo>/<home>/attribution.yaml` | the repository, tracked |
 | 3 | personal override | `<repo>/<home>/attribution.local.yaml` | one operator in one repo, gitignored |
 
-`apply` writes only the team layer and the personal override, never the user-global file. Before it
+The detectors never read the retired JSON layers under `.claude/`; [Retired conventions](#retired-conventions) reports them, and `apply` migrates them into the YAML layers above.
+
+`apply` writes only the team layer and the personal override, never `userConfig`. Before it
 writes the personal override, `git check-ignore -q "<root>/<home>/attribution.local.yaml"` must exit 0; when
 it does not, say the file would be tracked and get the operator's choice before writing.
 
-All three absent is a valid state: the bundled defaults apply. Merge is **per-key override**.
+All three unset is a valid state: the bundled defaults apply. Merge is **per-key override**.
 A later layer replaces a value key by key, and a key absent from a later layer keeps the earlier
 value. Never write a layer that restates the whole config to change one key; that turns every
 key the personal override does not mention into an accidental decision.
@@ -128,6 +131,12 @@ silent no-op that quietly halves the panel.
 Reject any key not in this schema rather than writing it through. A typo that lands in the file
 reads as a setting and behaves as nothing.
 
+## Next
+
+`/attribution:audit`
+
+It reads the config this skill writes.
+
 ## Gotchas
 
 - **A misplaced key reads like a setting and behaves like nothing.** `accuracy.judge_samples` is
@@ -143,7 +152,7 @@ reads as a setting and behaves as nothing.
   An unconditional exclusion would decline the fixtures under every eval harness run, leaving the
   eval author reading prose instead of results; the harness can lift the config default.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Does not edit source.** The only files it writes are the consuming repository's own config,
   and the only files it removes are retired config files its manifest names, after migration.

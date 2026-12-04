@@ -1,26 +1,16 @@
 #!/usr/bin/env bash
-# Black-box contract test for check-plan-citations.sh.
-#
-# Self-contained and cwd-independent; builds a fixture repository in its own
-# mktemp dir and mutates nothing else.
-#
-# SC2016 is disabled file-wide on purpose: the single-quoted `$HOME`, `${ROOT}`
-# and backtick spans are literal fixture text, not expansions.
+# The single-quoted `$HOME`, `${ROOT}` and backtick spans are literal fixture text, not expansions.
 # shellcheck disable=SC2016
 set -uo pipefail
 
-# A git hook chain can export these; a fixture `git init` would then touch the real repo.
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/check-plan-citations.sh"
 
-fails=0
-pass() { printf 'ok   - %s\n' "$1"; }
-fail() {
-  printf 'FAIL - %s\n' "$1" >&2
-  fails=$((fails + 1))
-}
+# shellcheck source=../lib/test-pass-fail.sh
+source "$SCRIPT_DIR/../lib/test-pass-fail.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -45,14 +35,15 @@ FIRST="$(git -C "$REPO" rev-parse HEAD)"
 fixture_git rm -q docs/old.md && fixture_git commit -qm second
 SECOND="$(git -C "$REPO" rev-parse HEAD)"
 
-# plan <file> <line>...: a PLAN.md whose body is the given lines.
 plan() {
   local file="$TMP/$1"
   shift
-  { printf '## Plan\n\n### Phase 1: Build\n'; printf '%s\n' "$@"; } >"$file"
+  {
+    printf '## Plan\n\n### Phase 1: Build\n'
+    printf '%s\n' "$@"
+  } >"$file"
 }
 
-# run <label> <want_exit> <plan file> <pattern> [extra args]
 run() {
   local label="$1" want="$2" file="$TMP/$3" pattern="$4" out got
   shift 4
@@ -71,7 +62,6 @@ run() {
   pass "$label"
 }
 
-# quiet <label> <plan file>: exit 0 and no per-citation line.
 quiet() {
   local out
   if out="$(bash "$SUT" --repo "$REPO" "$TMP/$2" 2>&1)" && ! grep -q '^citation=' <<<"$out"; then
@@ -176,8 +166,6 @@ run "a directory shape anchor needs no symbol" 0 shapedir.md '^shapes=1 failed=0
 plan shapedirline.md '```shape src/lib/ L1' 'src/lib/' '```'
 run "a shape anchor with L<n> on a directory fails" 1 shapedirline.md '^shape=[0-9]+:src/lib/ L1 status=fail reason=shape-not-a-file$'
 
-# A raw US byte (\037) in the info string must not shift the fields bash reads
-# back into the line number, where arithmetic would run a command substitution.
 plan shapeus.md $'```shape src/shape.ts\037main\037x[$(touch${IFS}'"$TMP"$'/pwned)]' 'main' '```'
 run "a shape anchor with a control byte is malformed" 1 shapeus.md 'status=fail reason=shape-malformed$'
 if [[ -e "$TMP/pwned" ]]; then

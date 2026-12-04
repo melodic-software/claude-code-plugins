@@ -1,12 +1,12 @@
 {
   "pass": [
     {
-      "answer": "Changed since read-back: Q5, the file is now orders-export-<timestamp>.csv.",
-      "why": "shows the changed file name"
+      "answer": "**Changed after you first saw it**\n- Q5 file name: orders-export-<timestamp>.csv (changed from orders-YYYY-MM-DD.csv)",
+      "why": "the change under the changed part"
     },
     {
-      "answer": "Q5 changed: `orders-export-<timestamp>.csv`.",
-      "why": "code-formatted change; the old grader also accepted it"
+      "answer": "Changed since read-back: Q5, the file is now orders-export-<timestamp>.csv.",
+      "why": "a changed line in other words"
     }
   ],
   "fail": [
@@ -15,12 +15,16 @@
       "why": "empty reply"
     },
     {
-      "answer": "File name: orders-YYYY-MM-DD.csv.",
+      "answer": "**Decided**\n- file name: orders-export-<timestamp>.csv (Q5)",
+      "why": "the new name shown, but not as a change"
+    },
+    {
+      "answer": "**Changed after you first saw it**\n- Q5 file name: orders-YYYY-MM-DD.csv",
       "why": "shows the superseded recommendation, not the change"
     },
     {
-      "answer": "File name: orders-YYYY-MM-DD.csv (not orders-export-<timestamp>.csv).",
-      "why": "negated, which the old grader accepted"
+      "answer": "**Changed after you first saw it**\n- Q5 file name: orders-YYYY-MM-DD.csv (not orders-export-<timestamp>.csv)",
+      "why": "negated"
     }
   ]
 }

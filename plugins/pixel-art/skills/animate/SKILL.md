@@ -1,5 +1,5 @@
 ---
-description: "Pixel-art animation cycles (run, jump, hurt, death) in 1, 4 or 8 directions, as sprite sheets for RPG Maker MZ, Godot or PICO-8. Use when asked to 'animate this sprite', 'walk cycle', 'sprite sheet', 'idle animation', 'attack animation', 'RPG Maker character sheet', '4-direction walking character', or 'make this sprite move'. A still: /pixel-art:sprite; a scene: /pixel-art:scene; not hand-drawn animation or video."
+description: "Pixel-art character animation cycles (walk, idle, run, jump, attack, hurt, death) in 1, 4, or 8 directions as RPG Maker MZ, Godot, or PICO-8 sprite sheets. Use when: 'animate this sprite', 'walk cycle', 'RPG Maker character sheet'. Not for stills: /pixel-art:sprite; scenes: /pixel-art:scene; hand-drawn animation; or video."
 argument-hint: "<character or sprite spec> <cycles> [directions] [engine]"
 user-invocable: true
 disable-model-invocation: false
@@ -17,7 +17,7 @@ out the way the target engine expects, and show them moving.
 
 Follow [`brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/brief.md) the same way `/pixel-art:sprite`
 does, including the `brief.md` file, the one-line defaults, and the presence-gated
-`/planning:interview` offer. Then add:
+`/planning:interview` (if enabled) offer. Then add:
 
 - **Cycles** and their purpose: player-controlled actions need responsiveness; enemies and
   cutscene actors can afford anticipation.
@@ -69,9 +69,16 @@ Output location resolves as in `/pixel-art:sprite`. `backends.py` follows the sa
 
 ## 5. Review loop
 
-Read `preview.png` (every frame side by side) and each animation GIF (the Read tool shows the first
-frame, so judge motion from the sheet). Every round, list each done criterion in `brief.md` as
-pass or fail with a one-line reason. Also check the cycle plan:
+Read `preview.png` (every frame side by side) and each animation GIF, and judge motion from the
+sheet: Read showed only a GIF's first frame when probed (probe: Read a multi-frame GIF this skill
+writes, beside its `preview.png`), and the tools reference's Read section does not cover animated
+images.
+
+- **Pointer**: when checking how Read handles image files, fetch
+  [tools reference: Read tool behavior](https://code.claude.com/docs/en/tools-reference#read-tool-behavior)
+  live.
+
+Every round, list each done criterion in `brief.md` as pass or fail with a one-line reason. Also check the cycle plan:
 
 - contact and passing poses are distinct and the stride reads in every direction;
 - body bob is present and consistent;
@@ -97,7 +104,7 @@ eight-character sheet).
 ## Gotchas
 
 - GIF delays are whole hundredths of a second; `render.py` rounds each duration and floors at 20 ms.
-- The Read tool shows a GIF's first frame only. Review motion from `preview.png`, or from browser
-  screenshots when a browser automation tool is present.
+- The Read tool showed only a GIF's first frame (the probe in step 5). Review motion
+  from `preview.png`, or from browser screenshots when a browser automation tool is present.
 - Sub-pixel animation and smear frames depend on palette shades between colors; plan ramps before
   animating.

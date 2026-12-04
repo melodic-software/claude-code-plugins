@@ -11,17 +11,23 @@
 # that these lines and the workflow's step conditions name the same keys.
 test-windows-rename-1 plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
 test-windows-rename-1 plugins/guardrails/hooks/run-guards.test.sh
+test-windows-rename-1 scripts/pre-push-timing.test.sh
+test-windows-rename-1 scripts/check-git-hook-time-budget.test.sh
 test-windows-rename-2 plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
 test-windows-rename-2 scripts/check-pipefail-grep-q.test.sh
 test-windows-rename-2 scripts/check-drive-root-litter.test.sh
 test-windows-rename-2 scripts/emit-windows-path.test.sh
 test-windows-rename-2 plugins/machine-health/skills/audit/scripts/run-tests.ps1 plugins/machine-health/*.Tests.ps1
 test-windows-secrets plugins/guardrails/hooks/secret-pattern-detection.test.sh
+test-windows-secrets plugins/guardrails/hooks/secret-pattern-prefilter.test.sh
+test-windows-secrets plugins/guardrails/hooks/write-row-parity.test.sh
 test-windows-secrets plugins/guardrails/hooks/coverage-manifest.test.sh
 test-windows-secrets plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh
 test-windows-secrets plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py
 test-windows-guards plugins/guardrails/hooks/hardcoded-path-check.test.sh
 test-windows-guards plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh
+test-windows-guards plugins/guardrails/hooks/block-main-checkout-edit.test.sh
+test-windows-guards plugins/plugin-profiles/lib/atomic-file.test.mjs plugins/plugin-profiles/lib/atomic-file.test.mjs plugins/plugin-profiles/lib/atomic-file.test.sh
 test-windows-hooks plugins/markdown-format/hooks/markdown-format.test.sh
 test-windows-hooks .claude/hooks/cloud-bootstrap-plugins.test.sh
 test-windows-hooks plugins/guardrails/hooks/exec-bash.test.sh
@@ -29,21 +35,33 @@ test-windows-hooks scripts/check-exec-form-windows-probe.sh scripts/check-exec-f
 test-windows-hooks lib/exec-bash.resolver.test.mjs lib/exec-bash.resolver.test.mjs lib/exec-bash.resolver.test.sh
 test-windows-hooks lib/write-snapshot.test.mjs lib/write-snapshot.test.mjs lib/write-snapshot.test.sh
 test-windows-hooks plugins/developer-experience/skills/setup/scripts/pointer-line.test.sh
-test-windows-hooks plugins/animation/hooks/install-python-deps.test.sh plugins/animation/hooks/install-python-deps.test.sh plugins/animation/scripts/test_pydeps.py
-test-windows-hooks plugins/speech/hooks/install-python-deps.test.sh plugins/speech/hooks/install-python-deps.test.sh plugins/speech/scripts/test_speech_pydeps.py
-test-windows-hooks plugins/explainer-video/hooks/install-python-deps.test.sh plugins/explainer-video/hooks/install-python-deps.test.sh plugins/explainer-video/scripts/test_explainer_video_pydeps.py
+test-windows-hooks lib/install-python-deps.test.sh
 test-windows-lib plugins/guardrails/hooks/block-windows-drive-tmp.test.sh
-test-windows-lib lib/hook-utils.test.sh
+test-windows-lib lib/hook-bash-parse.test.sh lib/hook-*.test.sh
 test-windows-lib plugins/code-metrics/scripts/python-resolve.test.sh
-test-windows-lib plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh
+test-windows-lib plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh
 test-windows-lib plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1 plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.test.sh
 test-windows-lib plugins/kindle-dedrm/skills/manage/tests plugins/kindle-dedrm/*.Tests.ps1
-test-windows-worktree plugins/source-control/scripts/worktree-claim.test.sh
-test-windows-worktree plugins/source-control/scripts/lib/worktree-facts.test.sh
-test-windows-worktree plugins/source-control/scripts/worktree-root-scan.test.sh
-test-windows-worktree plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh
-test-windows-worktree plugins/playbooks/skills/repo-sweep/scripts/state.test.sh
-test-windows-worktree plugins/planning/shared/tests/test_server.py plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-worktree plugins/source-control/scripts/worktree-reap.test.sh plugins/source-control/scripts/worktree-reap.test.sh plugins/source-control/scripts/worktree-reap-hold.test.sh
+test-windows-worktree plugins/source-control/scripts/landed-work.test.sh
+test-windows-session plugins/source-control/scripts/worktree-claim.test.sh
+test-windows-session plugins/source-control/scripts/lib/worktree-facts.test.sh
+test-windows-session plugins/source-control/scripts/worktree-root-scan.test.sh
+test-windows-session plugins/source-control/scripts/worktree-include.test.sh
+test-windows-session plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh
+test-windows-session plugins/playbooks/skills/repo-sweep/scripts/state.test.sh
+test-windows-session plugins/planning/shared/tests/test_server.py plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-build.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-caches.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-prune.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-branch-delete.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-tree-reset.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-tree-reset-batch.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/preflight.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/remove-path.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/resolve-clean-action.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/scan.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/lib/cleanup-paths.test.sh
 test-macos-planning-shared plugins/planning/shared/tests/test_cfdns.py
 test-macos-planning-shared plugins/planning/shared/tests/test_load.py
 test-macos-planning-shared plugins/planning/shared/tests/test_owner_ops.py

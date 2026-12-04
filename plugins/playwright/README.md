@@ -6,8 +6,8 @@ token-efficient live browser automation: named sessions,
 accessibility-ref snapshots (click/fill by ref, not CSS selector),
 screenshots, console and network capture, network mocking, tracing, video,
 and auth-state persistence. Snapshots and screenshots write to disk and only
-paths come back into context, a substantial token reduction versus
-Playwright MCP's in-context payloads.
+paths come back into context, so the page payloads Playwright MCP returns
+in context never enter it. We have not measured the token savings.
 
 Invoke it with `/playwright:playwright`, or let Claude reach for it when you
 ask for an E2E test, a screenshot, or any live browser flow.
@@ -31,10 +31,8 @@ when a prerequisites report lists `playwright-cli` as missing. It never installs
 - **Progressive disclosure**. A hub SKILL.md routes to topic reference files
   (commands, sessions, snapshots, storage/auth, tracing/video, network
   mocking, run-code, test generation) so only the relevant slice loads.
-- **Original overlays**: empirically-verified Windows/Git Bash quirks (focus
-  stealing, CWD-relative artifacts, anti-bot captchas) and a recipe for E2E
-  against locally-orchestrated stacks (.NET Aspire, docker-compose, tilt),
-  including Blazor hydration gotchas.
+- **Original overlay**: empirically-verified Windows/Git Bash quirks (focus
+  stealing, CWD-relative artifacts, anti-bot captchas).
 - **Vendored upstream baseline**. The skill directory Microsoft ships inside
   the npm package is bundled verbatim for drift detection.
 
@@ -50,8 +48,9 @@ reviewer looks at the frames before anything is posted.
 
 It needs Python 3.12+, `ffmpeg` and `ffprobe`, and `playwright-cli` for
 recording. Its numpy and Pillow are hash-locked in
-`skills/demo-video/requirements.txt`; a SessionStart hook installs them into
-the plugin data directory, and a run before that prints the one install
+`skills/demo-video/requirements.txt`; the SessionStart hook
+(`install_python_deps_enabled`, off by default) can install them into the
+plugin data directory, and a run without them prints the one install
 command. The `demo_*` options in the reference below set the style and the
 layers.
 
@@ -78,27 +77,29 @@ step, and the script never mutates a globally installed CLI. Run it in a
 working-tree checkout of this plugin (the marketplace clone, or a directory
 loaded via `--plugin-dir`). Consumers receive updates through
 `/plugin marketplace update` once a new plugin version is published.
-The marketplace also runs every vendored skill's check weekly in its
-`maintenance-check-upstream-drift` workflow, which fails when upstream moves.
+The marketplace also runs every vendored skill's check daily in its
+`maintenance-file-upstream-drift-issues` workflow, which files one
+`Upstream drift: playwright/playwright` issue when upstream moves. Intake
+admits that issue with no owner step, and the issue lane runs `--apply`,
+integrates the reference changes and opens the pull request that closes it.
 
 ## Why this wraps the upstream skill
 
-Verdict: keep the wrapper. Microsoft's own skill, `@playwright/cli` 0.1.23
-(checked 2026-11-03; recheck when a newer `@playwright/cli` release changes its `SKILL.md`
+Verdict: keep the wrapper. Microsoft's own skill, `@playwright/cli` 0.1.25
+(checked 2026-11-22; recheck when a newer `@playwright/cli` release changes its `SKILL.md`
 description, length, or reference layout), falls short of the skill-authoring guidance this
 marketplace follows:
 
 - Its description is one short sentence with no trigger phrases, so the model
   has little to route on.
-- Its `SKILL.md` body is 493 lines, close to the size the skill-authoring
+- Its `SKILL.md` body is 497 lines, close to the size the skill-authoring
   guidance tells authors to stay under, and carries the whole command reference
   inline, so every invocation loads all of it. For that size guidance, see
-  [Skills: Add supporting files](https://code.claude.com/docs/en/skills#add-supporting-files)
-  (as of 2026-10-11; recheck when that section changes its size tip).
-- Seven of its ten reference files run past 100 lines (up to 433) with no
+  [Skills: Add supporting files](https://code.claude.com/docs/en/skills#add-supporting-files).
+- Six of its ten reference files run past 100 lines (up to 433) with no
   contents list.
 
-This wrapper is a 116-line hub with trigger phrases, routes to eleven
+This wrapper is a 163-line hub with trigger phrases, routes to nine
 topic files that each carry a contents list when long, and adds gotchas
 observed in the marketplace's browser-tools benchmark. Recheck when the
 upstream version moves: if its skill closes these gaps, plan the switch
@@ -127,7 +128,8 @@ to set these keys, checked against
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `standard` | How much of `/playwright:demo-video`'s independent frame review (step 8) runs: `light` and `off` skip the quality judgment and report the video as not independently judged for quality, but the fresh-context check for secrets and personal data in the frames still runs and still gates posting. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
+| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the SessionStart `install-python-deps` hook installs demo-video's hash-locked Python packages (numpy, Pillow) into the plugin data directory. A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default ([hook enablement](../../docs/contracts/hook-enablement/README.md)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | How much of `/playwright:demo-video`'s independent frame review (step 8) runs: `light` and `off` skip the quality judgment and report the video as not independently judged for quality, but the fresh-context check for secrets and personal data in the frames still runs and still gates posting. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -138,6 +140,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
+| `install_python_deps_enabled` | boolean | `false` | Install demo-video Python packages (numpy, Pillow) into the plugin data directory at session start. Off by default; running /playwright:demo-video without them prints the one-line install command. |
 | `demo_style` | string | `"produced"` | Style of /playwright:demo-video output: produced (zoom on each action, captions, title card) or plain (the same replay and drawn cursor, no zoom, captions or title). |
 | `demo_title` | boolean | `true` | Open the demo video with a title card. The plain style has none whatever this says. |
 | `demo_camera` | boolean | `true` | Zoom and pan onto each action. The plain style has none whatever this says. |
@@ -145,6 +148,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `demo_ripple` | boolean | `true` | Draw a ring around each clicked element. |
 | `demo_captions` | boolean | `true` | Caption each step and its outcome. The plain style has none whatever this says. |
 | `demo_narration` | boolean | `false` | Add a voice-over through /speech:narrate when the speech plugin is installed. Off by default. |
+| `cli_update_hint` | string | *(none)* | Optional text shown when the daily check finds this plugin's CLI behind its latest release, such as how your machines update it. Empty shows only the version line. |
 
 ### How to set these
 
@@ -167,9 +171,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

@@ -23,11 +23,14 @@ grader with no samples is a WARN, and so is an llm or baseline grader that has
 samples, since judging them needs a paid calibration run this script never
 makes.
 
-A case whose prompt starts with `/<plugin>:<skill>`, or whose tags name a
-skill, is a WARN when that skill's SKILL.md (`<eval-dir>/../skills/<skill>/`)
-holds a pre-computed context line (!`command`) and the case's `allowed_tools`
-lacks Bash: the line needs Bash, so the slash command fails to load and the run
-ends at 0 turns.
+A case whose prompt starts with `/<plugin>:<skill>`, or whose tags (prompt.md
+or case.yaml) name a skill, is a WARN when that skill's SKILL.md
+(`<eval-dir>/../skills/<skill>/`) holds a pre-computed context line and the
+case's `allowed_tools` lacks Bash: the line needs Bash, so the skill fails to
+load. A line counts the way Claude Code reads it: !`command` with the `!` at the
+start of a line or right after whitespace, code spans included, or a line
+opening a ```! block. A !`command` right after another character, such as a
+backtick, is literal text and loads.
 
 Output is one finding per line, `<FAIL|WARN> <case>/<file>: <message>`, sorted by
 case then file. A finding about the suite as a whole carries the eval dir in
@@ -40,9 +43,9 @@ Exit codes:
     1  at least one FAIL finding
     2  usage error, or the eval dir is missing or unreadable
 
-The YAML this reads is a bounded subset: scalars, quoted scalars, flow lists and
-flow mappings, block lists including lists of mappings, and block mappings three
-levels deep. Anything outside it is reported as `frontmatter not parsed
+The YAML this reads is a bounded subset: scalars, quoted scalars, literal (`|`)
+and folded (`>`) block scalars, flow lists and flow mappings, block lists
+including lists of mappings, and block mappings three levels deep. Anything outside it is reported as `frontmatter not parsed
 (<construct>)` at FAIL, never waved through at exit 0: a validator must not
 green-light input it did not read. Simplify the file, or run the CLI, which
 carries the full parser.
@@ -94,24 +97,41 @@ tool_used `input_match` is also compiled with JavaScript's `RegExp` and its
 samples are graded by it (an `input_match` against each call input's
 `JSON.stringify`), so a
 pattern that does not compile, or a sample the JavaScript verdict sorts the
-other way, is a FAIL; with no `node`, only the token check runs. BASIS: the
-grader's regex engine, from the regex row of
+other way, is a FAIL. Where `bun` is on PATH the same jobs also run under
+it, since node is V8 and the Bun-built `claude` binary runs the graders in
+JavaScriptCore: each FAIL then names the engine, and a sample whose verdict
+differs between the two engines is a FAIL naming both verdicts. With neither
+engine, only the token check runs; with no `bun`, node's findings are
+unchanged. BASIS: the grader's regex engine, from the regex row of
 https://code.claude.com/docs/en/plugin-evals#grader-types; how that engine
 reads each token, identity escapes under the `u` and `v` flags included, from
 https://tc39.es/ecma262/#sec-patterns and its non-Unicode-mode amendment
-https://tc39.es/ecma262/#sec-regular-expressions-patterns; and the #8331 paid
+https://tc39.es/ecma262/#sec-regular-expressions-patterns; the #8331 paid
 run, where a `\\A` pattern sorted every sample correctly under `re` and failed
-every with-plugin run. AS OF: 2026-10-22. Recheck when the grader-types row
-names a different engine, or an ECMAScript edition changes either section.
+every with-plugin run; Claude Code shipping as a Bun executable, from
+https://bun.com/blog/bun-joins-anthropic; Bun running JavaScriptCore and
+taking `-e`, from https://bun.com/docs/runtime; and the #16623 24-run pass,
+where bun reproduced every CLI verdict and node passed 14 grader verdicts the
+CLI failed. AS OF: 2026-11-16. Recheck when the grader-types row names a
+different engine, an ECMAScript edition changes either section, or Claude Code
+ships on a runtime other than Bun.
 
 Drift record. CLAIM: a grader or `prompt.md` whose frontmatter holds `---`
-on a line other than its two delimiter lines is a FAIL naming the line. This
-is stricter than the loader may need: which split rule the binary uses is not
-verified, so the check catches every `---` instead of copying an unknown rule.
-BASIS: in the #6598 measured pass on Claude Code 2.1.316, a grader whose regex
+on a line other than its two delimiter lines is a FAIL naming the line. BASIS:
+in the #6598 measured pass on Claude Code 2.1.316, a grader whose regex
 `pattern` held `\\|---\\|` produced 0 runs with `invalid YAML frontmatter: YAML
-Parse error: Unexpected EOF`. AS OF: 2026-11-03. Recheck when the loader's
-split rule is read out of a release, and narrow the check to that rule.
+Parse error: Unexpected EOF`; the frontmatter split in Claude Code 2.1.332 is
+`/^---\\s*\\n([\\s\\S]*?)---\\s*\\n?/`, which ends the frontmatter at the first
+`---` anywhere, mid-line included. AS OF: 2026-11-29. Recheck when a release
+changes that split.
+
+Drift record. CLAIM: a regex `match` must be `contains`, `not_contains` or
+a `count:N` string; any other value, such as `match: false`, is a FAIL
+naming the file. BASIS: the regex row of
+https://code.claude.com/docs/en/plugin-evals#grader-types, and the regex
+grader schema in Claude Code 2.1.332, a strict union of those two names and
+a string matching `^count:\\d+$`. AS OF: 2026-11-29. Recheck when that row
+names another mode.
 
 Drift record. CLAIM: a regex `target` or an llm `focus` must be
 `last_message`, `trace`, `files`, `mock_calls` or `{ source: file, path:
@@ -142,6 +162,8 @@ where no third-party package is provisioned.
 """
 
 import argparse
+import glob
+import importlib.util
 import json
 import os
 import re
@@ -151,8 +173,27 @@ import sys
 
 MIN_PYTHON = (3, 8)
 
-# The complete `prompt.md` frontmatter key set. An unknown key is an error in the
-# binary ("prompt.md: unknown frontmatter key"), which is why this is a FAIL.
+CASE_SKILLS_PY = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    os.pardir,
+    os.pardir,
+    os.pardir,
+    "scripts",
+    "case_skills.py",
+)
+
+
+def _load_case_skills(path=CASE_SKILLS_PY):
+    spec = importlib.util.spec_from_file_location("evals_case_skills", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+case_skills = _load_case_skills()
+REFERENCE_KINDS = case_skills.REFERENCE_KINDS
+
 PROMPT_KEYS = frozenset(
     [
         "schema_version",
@@ -171,13 +212,8 @@ PROMPT_KEYS = frozenset(
     ]
 )
 
-# Keys the binary accepts in `prompt.md` that the reference page does not list.
-# They load, so they are no FAIL; undocumented, they can change without notice,
-# which is a WARN.
 UNDOCUMENTED_PROMPT_KEYS = frozenset(["artifact_publish", "growthbook_overrides"])
 
-# `case.yaml` nests the run fields under `execution`, where `prompt.md` keeps
-# them flat. Both spellings feed the same bounds check below.
 EXECUTION_KEYS = ("max_turns", "timeout_seconds", "allowed_tools", "env")
 
 GRADER_TYPES = ("regex", "tool_order", "tool_used", "file_exists", "llm", "baseline")
@@ -185,9 +221,6 @@ TYPE_MESSAGE = 'frontmatter must include "type:" (%s)' % " | ".join(
     ["regex", "tool_order", "tool_used", "file_exists", "llm", "baseline"]
 )
 
-# Per-type option sets. `name` is common here rather than yaml-only: the
-# `case.yaml` grader list requires it, and no source records the `.md` layout
-# rejecting it, so accepting it invents no rejection the binary does not make.
 GRADER_COMMON = frozenset(["type", "weight", "arm", "name"])
 GRADER_FIELDS = {
     "regex": frozenset(["pattern", "flags", "match", "target"]),
@@ -200,19 +233,13 @@ GRADER_FIELDS = {
 JUDGE_TYPES = frozenset(["llm", "baseline"])
 ARMS = ("with-only", "both")
 
-# What a regex `target` or an llm `focus` may read: one of these names, or a
-# `{ source: file, path: <path> }` mapping. Any other value fails at load.
 LOOK_AT_FIELD = {"regex": "target", "llm": "focus"}
 LOOK_AT_NAMES = ("last_message", "trace", "files", "mock_calls")
 LOOK_AT_MESSAGE = " | ".join(LOOK_AT_NAMES) + " | { source: file, path: <path> }"
 
-# Tools a case may list without an operator grant. Everything else is removed
-# from the session and reported on stderr as `not granted`, so the case runs
-# without the tool it was written around. We mirror the page's no-grant list.
-# - Pointer: when this set may be stale, fetch
-#   https://code.claude.com/docs/en/plugin-evals#grant-tools live.
-# - As of: 2026-10-10
-# - Recheck trigger: that section's allowed-tools sentence changes.
+MATCH_NAMES = ("contains", "not_contains")
+MATCH_MESSAGE = " | ".join(MATCH_NAMES) + " | count:N"
+
 READ_ONLY_TOOLS = frozenset(
     [
         "Read",
@@ -231,39 +258,17 @@ READ_ONLY_TOOLS = frozenset(
     ]
 )
 
-# Tools Claude Code removed. No grant restores one, so suggesting
-# --allow-tools would send the case to a paid run without it.
-# - Pointer: when a tool here may be back, or another was removed, fetch
-#   https://code.claude.com/docs/en/changelog live (TaskOutput: 2.1.277).
-# - As of: 2026-10-10
-# - Recheck trigger: a release note removes or restores a tool a case can list.
 REMOVED_TOOLS = frozenset(["TaskOutput"])
 
-# A skill's pre-computed context line (!`command`) runs through Bash when the
-# skill loads. A case that names the skill, by a leading /plugin:skill command
-# or a tag, and lacks Bash fails to load it and ends at 0 turns.
-# - Pointer: when what loads a pre-computed line may have changed, fetch
-#   https://code.claude.com/docs/en/skills#inject-dynamic-context live; the
-#   observed basis is the #8635 rate-limit-guard run, INVALID at 0 turns.
-# - As of: 2026-11-01
-# - Recheck trigger: that section names a tool other than Bash for the line.
-PRECOMPUTED = re.compile(r"!`[^`\n]+`")
-SLASH_SKILL = re.compile(r"^\s*/(?:[\w.-]+:)?([\w.-]+)(?=[\s:,.;]|$)")
+PRECOMPUTED = re.compile(r"(?:^|(?<=\s))!`[^`\n]+`|^[ \t]*```!", re.MULTILINE)
+SLASH_SKILL = re.compile(r"^\s*/(?:[\w.-]+:)?([\w-]+(?:\.[\w-]+)*)(?=[\s:,.;]|$)")
 SKILL_NAME = re.compile(r"^[\w-][\w.-]*$")
 
-# (field, minimum, maximum) for the run fields the schema bounds.
 BOUNDS = (("runs", 1, 50), ("max_turns", 1, 200), ("timeout_seconds", 1, 3600))
 
-# The `schema_version` major the binary supports; a newer major is refused, and
-# so is a value with no leading major. A case with no `case.yaml` gets a default
-# `schema_version` and takes its directory name as `name`; once a `case.yaml`
-# exists, the two come from it or from `prompt.md` frontmatter, or the case
-# fails to load.
 SCHEMA_MAJOR = 1
 SCHEMA_MAJOR_PREFIX = re.compile(r"^\s*([+-]?[0-9]+)")
 
-# The options each grader type marks required. A `graders/*.md` body stands in
-# for the option named in BODY_FIELD when the frontmatter leaves it out.
 GRADER_REQUIRED = {
     "regex": ("pattern",),
     "tool_used": ("tool",),
@@ -274,30 +279,24 @@ GRADER_REQUIRED = {
 }
 BODY_FIELD = {"regex": "pattern", "llm": "criteria", "baseline": "criteria"}
 
-# The double-quoted escapes this subset translates. Anything else is a ParseError
-# rather than a silent drop: YAML rejects an unknown escape too, so translating
-# `\d` to `d` would green-light input the binary refuses.
 ESCAPES = {"\\": "\\", '"': '"', "/": "/", "n": "\n", "t": "\t", "r": "\r"}
 
 ENV_KEY = re.compile(r"^EVAL_[A-Z0-9_]*$")
 KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.\-]*)[ \t]*:(?:[ \t]+(.*))?$")
+BLOCK_HEADER = re.compile(
+    r"^(?P<style>[|>])"
+    r"(?:(?P<indent_a>[1-9])(?P<chomp_a>[-+])?|(?P<chomp_b>[-+])(?P<indent_b>[1-9])?)?"
+    r"(?:[ \t]+#.*)?$"
+)
 INT_SCALAR = re.compile(r"^[-+]?[0-9]+$")
 FLOAT_SCALAR = re.compile(r"^[-+]?[0-9]*\.[0-9]+$")
 
-# Never a case, whatever they contain: results are run output and mocks answer
-# tool calls. Anything else inside a case directory belongs to that case.
 SKIP_DIRS = frozenset(["results", "mocks", "graders", "node_modules", "__pycache__"])
 
-# Sample answers live beside graders/, never inside it, so the binary never
-# loads one as a grader, and a run cannot read the eval directory, so the agent
-# never sees them.
 SAMPLES_DIR = "samples"
 SAMPLE_KEYS = ("pass", "fail")
 DETERMINISTIC_TYPES = frozenset(["regex", "tool_used", "tool_order", "file_exists"])
 
-# JavaScript RegExp flags that change matching, and their `re` equivalents.
-# `g` and `d` do not change whether a fresh regex matches; `u` is the default
-# for a Python str pattern.
 JS_FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
 NEUTRAL_FLAGS = frozenset("gdu")
 COUNT_MATCH = re.compile(r"^count:([0-9]+)$")
@@ -305,7 +304,6 @@ JS_NAMED_GROUP = re.compile(r"\(\?<(?![=!])")
 JS_NAMED_BACKREF = re.compile(r"\\k<([A-Za-z_][A-Za-z0-9_]*)>")
 GLOB_SPECIAL = frozenset(".+^${}()|[]\\")
 
-# Python-only regex syntax, found by `python_only_tokens`.
 PY_ONLY_ESCAPES = frozenset("AZz")
 PY_ONLY_GROUPS = (
     ("(?>", "atomic group (?>"),
@@ -317,11 +315,7 @@ PY_ONLY_GROUPS = (
 )
 BRACE_QUANTIFIER = re.compile(r"\{[0-9]+(?:,[0-9]*)?\}")
 
-# Run once per case with the case's regex and tool_used graders as JSON on
-# stdin; prints one result per grader: a compile error, or per answer whether it
-# matched and how many matches it holds. A text answer counts global matches; a
-# tool_used answer is the list of the grader tool's call inputs, each encoded as
-# compact JSON the way the binary does, and counts the calls that match.
+JS_ENGINES = ("node", "bun")
 NODE_TIMEOUT_SECONDS = 30
 NODE_PROBE = r"""
 let raw = "";
@@ -373,15 +367,15 @@ class Unmirrored(Exception):
     """A grader setting this script cannot reproduce offline."""
 
 
-# --------------------------------------------------------------------------
-# YAML subset parser
-# --------------------------------------------------------------------------
-
-
 def _prepare(text):
-    """Strip comments and blank lines, returning (indent, content) pairs."""
+    """Indented lines with comments and blanks dropped, each block scalar
+    folded into its header line as the double-quoted scalar it reads as."""
+    raw_lines = text.splitlines()
     prepared = []
-    for raw in text.splitlines():
+    index = 0
+    while index < len(raw_lines):
+        raw = raw_lines[index]
+        index += 1
         stripped = raw.strip()
         if not stripped or stripped.startswith("#"):
             continue
@@ -392,12 +386,118 @@ def _prepare(text):
             raise ParseError("document marker")
         if stripped.startswith("<<:"):
             raise ParseError("merge key")
-        prepared.append((len(raw) - len(body), stripped))
+        indent = len(raw) - len(body)
+        block = _block_header(indent, stripped)
+        if block is not None:
+            head, header, parent = block
+            value, index = _read_block_scalar(raw_lines, index, parent, header)
+            stripped = head + _double_quoted(value)
+        prepared.append((indent, stripped))
     return prepared
 
 
+def _block_header(indent, stripped):
+    """(text before the indicator, header match, parent indent) for a line
+    whose value is a block scalar, else None."""
+    head, rest, parent = "", stripped, indent
+    if stripped == "-" or stripped.startswith("- "):
+        rest = stripped[1:].lstrip(" ")
+        head = stripped[: len(stripped) - len(rest)]
+    key = KEY_LINE.match(rest)
+    if key:
+        if key.group(2) is None:
+            return None
+        if head:
+            parent = indent + len(head)
+        head += rest[: key.start(2)]
+        rest = key.group(2)
+    header = BLOCK_HEADER.match(rest)
+    if header is None:
+        return None
+    return head, header, parent
+
+
+def _read_block_scalar(lines, index, parent, header):
+    """The value of the block scalar whose content starts at lines[index], and
+    the index of the first line after it, per YAML 1.2.2 chapter 8.1."""
+    digit = header.group("indent_a") or header.group("indent_b")
+    chomp = header.group("chomp_a") or header.group("chomp_b") or ""
+    content_indent = parent + int(digit) if digit else None
+    leading_width = 0
+    end = index
+    while end < len(lines):
+        line = lines[end]
+        if line.strip():
+            width = len(line) - len(line.lstrip(" "))
+            if content_indent is None:
+                if width <= parent:
+                    break
+                if leading_width > width:
+                    raise ParseError("block scalar")
+                content_indent = width
+            elif width < content_indent:
+                break
+        elif content_indent is None:
+            leading_width = max(leading_width, len(line))
+        end += 1
+    if content_indent is None:
+        return "", end
+    texts = [
+        None
+        if not line.strip() and len(line) <= content_indent
+        else line[content_indent:]
+        for line in lines[index:end]
+    ]
+    trailing = 0
+    while trailing < len(texts) and texts[len(texts) - 1 - trailing] is None:
+        trailing += 1
+    texts = texts[: len(texts) - trailing]
+    if not texts:
+        return ("\n" * trailing if chomp == "+" else ""), end
+    if header.group("style") == "|":
+        value = "\n".join("" if text is None else text for text in texts)
+    else:
+        value = _fold(texts)
+    if chomp == "-":
+        return value, end
+    if chomp == "+":
+        return value + "\n" * (1 + trailing), end
+    return value + "\n", end
+
+
+def _fold(texts):
+    folded = ""
+    previous = None
+    empty = 0
+    for text in texts:
+        if text is None:
+            empty += 1
+            continue
+        if previous is None:
+            folded += "\n" * empty
+        elif previous.startswith((" ", "\t")) or text.startswith((" ", "\t")):
+            folded += "\n" * (1 + empty)
+        else:
+            folded += "\n" * empty if empty else " "
+        folded += text
+        previous = text
+        empty = 0
+    return folded
+
+
+def _double_quoted(value):
+    for char, escape in (
+        ("\\", "\\\\"),
+        ('"', '\\"'),
+        ("\n", "\\n"),
+        ("\t", "\\t"),
+        ("\r", "\\r"),
+    ):
+        value = value.replace(char, escape)
+    return '"%s"' % value
+
+
 def _scalar(text):
-    """Convert a plain scalar to int, float, bool, None, or str."""
     if text in ("null", "~", ""):
         return None
     if text in ("true", "True"):
@@ -412,7 +512,6 @@ def _scalar(text):
 
 
 def _read_quoted(text, start):
-    """Read one quoted scalar, returning (value, index after the closing quote)."""
     quote = text[start]
     index = start + 1
     chars = []
@@ -428,7 +527,6 @@ def _read_quoted(text, start):
             index += 2
             continue
         if char == quote:
-            # A single-quoted scalar escapes its quote by doubling it.
             if quote == "'" and text[index + 1 : index + 2] == "'":
                 chars.append("'")
                 index += 2
@@ -450,7 +548,6 @@ def _is_key_separator(text, index):
 
 
 def _read_flow(text, start):
-    """Read one flow collection, returning (value, index after its closer)."""
     opener = text[start]
     closer = "]" if opener == "[" else "}"
     container = [] if opener == "[" else {}
@@ -476,7 +573,7 @@ def _read_flow(text, start):
         char = text[index]
         if char in "\"'":
             value, index = _read_quoted(text, index)
-            buffer.append("\0Q")  # marker: the buffer holds a parsed string
+            buffer.append("\0Q")
             buffer.append(value)
             continue
         if char in "[{":
@@ -527,7 +624,6 @@ def _construct_for(char):
 
 
 def _parse_value(text):
-    """Parse the value half of a `key: value` line."""
     text = text.strip()
     if text == "":
         return None
@@ -551,16 +647,14 @@ def _parse_value(text):
     comment = text.find(" #")
     if comment != -1:
         text = text[:comment].rstrip()
+    if re.search(r":(\s|$)", text):
+        raise ParseError(
+            "unquoted value holding `: `, which YAML reads as a mapping; quote it"
+        )
     return _scalar(text)
 
 
 def _parse_block(lines, index, indent, depth):
-    """Parse the block collection starting at lines[index].
-
-    `depth` counts MAPPING levels only. A sequence is not a level of its own:
-    the `graders:` list's items are mappings at the same depth the list sits at,
-    which is what lets a grader carry a block `target:` inside a case.yaml.
-    """
     if lines[index][1].startswith("-"):
         return _parse_sequence(lines, index, indent, depth)
     return _parse_mapping(lines, index, indent, depth)
@@ -654,7 +748,6 @@ class DelimiterInFrontmatter(ParseError):
 
 
 def split_markdown(text):
-    """Return (frontmatter block or None, body) of a markdown file."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         return None, text
@@ -670,13 +763,7 @@ def split_markdown(text):
 
 
 def split_frontmatter(text):
-    """Return the frontmatter block of a markdown file, or None when it has none."""
     return split_markdown(text)[0]
-
-
-# --------------------------------------------------------------------------
-# Findings
-# --------------------------------------------------------------------------
 
 
 class Finding(object):
@@ -724,13 +811,7 @@ def unparsed(case, path, error):
     )
 
 
-# --------------------------------------------------------------------------
-# Case discovery and validation
-# --------------------------------------------------------------------------
-
-
 def discover_cases(eval_dir):
-    """Every directory under eval_dir holding a prompt.md or a case.yaml."""
     cases = []
     for dirpath, dirnames, filenames in os.walk(eval_dir):
         dirnames[:] = sorted(
@@ -856,7 +937,6 @@ def check_identity(identity, prompt, prompt_file, case, findings):
 
 
 def check_tools(fields, case, findings):
-    """Report tools the operator must grant, and say whether the case can write."""
     if "allowed_tools" not in fields:
         return False
     value, path = fields["allowed_tools"]
@@ -890,7 +970,6 @@ def check_tools(fields, case, findings):
 
 
 def skills_named(prompt, tags):
-    """Skill names a case points at: its leading slash command, then its tags."""
     names = []
     match = SLASH_SKILL.match(prompt)
     if match:
@@ -901,8 +980,6 @@ def skills_named(prompt, tags):
 
 
 def containment_root(eval_dir):
-    """The nearest directory at or above the suite holding a plugin manifest,
-    else the suite's parent, which is the plugin directory in the usual layout."""
     here = eval_dir
     while True:
         if os.path.isfile(
@@ -915,38 +992,45 @@ def containment_root(eval_dir):
         here = parent
 
 
-def check_plugins(case_dir, root, value, case, path, findings):
+def _within(parent, path):
+    return os.path.commonpath([parent, path]) == parent
+
+
+def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
     """FAIL a `plugins` entry the binary refuses at load: one outside the
-    containment root, or one inside it that is neither the root itself nor a
-    subdirectory of the case. Containment rule source: the "Run the plugin eval" step log of
+    containment root, or one inside the eval directory or covering the case
+    that is neither the root itself nor a subdirectory of the case. An entry
+    elsewhere under the root, such as a sibling plugin, loads. Containment
+    rule source: the "Run the plugin eval" step log of
     https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524
-    (as of 2026-11-04); recheck when the CLI's containment-root message changes."""
+    (as of 2026-11-04), and the case loader of Claude Code 2.1.332, which
+    refuses only entries under the eval directory that do not sit in their
+    own case subdirectory (as of 2026-11-29); recheck when the CLI's
+    containment-root message changes."""
     if not isinstance(value, list):
         return
     real_root = os.path.realpath(root)
     real_case = os.path.realpath(case_dir)
+    real_eval = os.path.realpath(eval_dir)
     for entry in value:
         if not isinstance(entry, str):
             continue
         target = os.path.realpath(os.path.join(case_dir, entry))
-        if os.path.commonpath([real_root, target]) != real_root:
+        if not _within(real_root, target):
             message = (
                 "it resolves outside the plugin under evaluation, and only "
                 "plugins under it load from a case"
             )
         elif target == real_root or (
-            target != real_case and os.path.commonpath([real_case, target]) == real_case
+            target != real_case and _within(real_case, target)
         ):
             continue
+        elif not _within(real_eval, target) and not _within(target, real_case):
+            continue
         else:
-            # The CLI refuses a second plugin anywhere else, such as a stub
-            # shared under evals/fixtures/: "a plugin shipped with a case must
-            # sit in its own subdirectory". Pointer: the Fix section of
-            # https://github.com/melodic-software/claude-code-plugins/pull/13376
-            # (as of 2026-11-04); recheck when that refusal message changes.
             message = (
                 "a second plugin must sit in a subdirectory of the case's own "
-                "directory; only the plugin under evaluation loads from elsewhere"
+                "directory when it lies inside the eval directory or covers the case"
             )
         findings.append(
             Finding(
@@ -972,7 +1056,6 @@ def on_history_chain(record):
 
 
 def history_chain_records(records):
-    """The (1-based record number, record) pairs on the chain."""
     return [
         (number, record)
         for number, record in enumerate(records, start=1)
@@ -1008,15 +1091,11 @@ def check_history_chain(case_dir, case, history_file, findings):
     if not isinstance(history_file, str) or not history_file:
         return
     try:
-        # JSONL ends a record at "\n" only: splitlines() would also cut at
-        # U+2028 and the like, which JSON allows raw inside a string.
         lines = read_text(os.path.join(case_dir, history_file)).split("\n")
     except (OSError, ValueError):
         return
     records = []
-    for number, line in enumerate(
-        (line for line in lines if line.strip()), start=1
-    ):
+    for number, line in enumerate((line for line in lines if line.strip()), start=1):
         try:
             records.append(json.loads(line))
         except ValueError:
@@ -1068,23 +1147,115 @@ def check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings):
                     case,
                     path,
                     "skills/%s/SKILL.md has a pre-computed context line, which "
-                    "needs Bash; without it in allowed_tools the slash command "
-                    "fails to load and the run ends at 0 turns" % skill,
+                    "needs Bash; without it in allowed_tools the skill fails to "
+                    "load, so the run scores the model without the skill" % skill,
                 )
             )
             return
 
 
+CONTEXT_PATHS = ("scaffold_script", "history_file", "add_dirs")
+
+
+def plugins_root(eval_dir):
+    here = eval_dir
+    while True:
+        parent = os.path.dirname(here)
+        if parent == here:
+            return None
+        if os.path.basename(parent) == "plugins":
+            return parent
+        here = parent
+
+
+def missing_reference(root, kind, plugin, name, prefix=False):
+    parts = REFERENCE_KINDS[kind](plugin, name)
+    if os.path.isfile(os.path.join(root, *parts)):
+        return None
+    if prefix:
+        wanted = REFERENCE_KINDS[kind](glob.escape(plugin), glob.escape(name) + "*")
+        if glob.glob(os.path.join(glob.escape(root), *wanted)):
+            return None
+        parts = REFERENCE_KINDS[kind](plugin, name + "*")
+    return "/".join(("plugins",) + parts)
+
+
+def check_context_paths(case_dir, context, case, findings):
+    for field in CONTEXT_PATHS:
+        value = context.get(field)
+        for entry in value if isinstance(value, list) else [value]:
+            if not isinstance(entry, str) or not entry:
+                continue
+            if os.path.exists(os.path.join(case_dir, entry)):
+                continue
+            findings.append(
+                Finding(
+                    "FAIL",
+                    case,
+                    "case.yaml",
+                    'context.%s "%s" names no file or directory in the case '
+                    "directory" % (field, entry),
+                )
+            )
+
+
+def check_references(root, prompt, prompt_file, tag_sources, graders, case, findings):
+    for ref in case_skills.references(prompt, prompt_file, tag_sources, ()):
+        if ref.form != "literal":
+            continue
+        missing = missing_reference(root, ref.kind, ref.plugin, ref.name, ref.prefix)
+        if not missing:
+            continue
+        if ref.source == "prompt":
+            message = (
+                "the prompt's leading /%s:%s names no skill: %s does not exist"
+                % (ref.plugin, ref.name, missing)
+            )
+        else:
+            message = 'tag "%s:%s" names no skill: %s does not exist' % (
+                ref.plugin,
+                ref.name,
+                missing,
+            )
+        findings.append(Finding("FAIL", case, ref.file, message))
+    for grader in graders:
+        name = grader[0]
+        for ref in case_skills.references("", prompt_file, (), (grader,)):
+            if ref.form != "literal":
+                continue
+            missing = missing_reference(
+                root, ref.kind, ref.plugin, ref.name, ref.prefix
+            )
+            if missing:
+                findings.append(
+                    Finding(
+                        "FAIL",
+                        case,
+                        ref.file,
+                        'grader "%s" input_match names %s:%s, but %s does not exist'
+                        % (name, ref.plugin, ref.name, missing),
+                    )
+                )
+
+
 def valid_look_at(value):
-    """True for a name in LOOK_AT_NAMES or a file source with a string path."""
     if isinstance(value, dict):
         path = value.get("path")
         return value.get("source") == "file" and isinstance(path, str) and path != ""
     return value in LOOK_AT_NAMES
 
 
+def valid_match(value):
+    return isinstance(value, str) and (
+        value in MATCH_NAMES or COUNT_MATCH.match(value) is not None
+    )
+
+
+def yaml_text(value):
+    return value if isinstance(value, str) else json.dumps(value)
+
+
 def check_grader(case, path, options, findings):
-    """One grader's type, option set, weight, arm, and documented mistakes."""
     kind = options.get("type")
     if kind not in GRADER_TYPES:
         findings.append(Finding("FAIL", case, path, TYPE_MESSAGE))
@@ -1139,6 +1310,16 @@ def check_grader(case, path, options, findings):
                 path,
                 '%s "%s" is not a value `claude plugin eval` accepts (%s)'
                 % (field, looks_at, LOOK_AT_MESSAGE),
+            )
+        )
+    if kind == "regex" and "match" in options and not valid_match(options["match"]):
+        findings.append(
+            Finding(
+                "FAIL",
+                case,
+                path,
+                'match "%s" is not a value `claude plugin eval` accepts (%s)'
+                % (yaml_text(options["match"]), MATCH_MESSAGE),
             )
         )
     if looks_at == "files":
@@ -1196,7 +1377,6 @@ def check_grader_syntax(case, path, name, options, findings):
 
 
 def collect_graders(case_dir, case, yaml_data, findings):
-    """The union of the case.yaml grader list and graders/*.md, in that order."""
     graders = []
     listed = (yaml_data or {}).get("graders")
     if listed is not None:
@@ -1263,11 +1443,6 @@ def collect_graders(case_dir, case, yaml_data, findings):
     return graders
 
 
-# --------------------------------------------------------------------------
-# Sample answers: deterministic graders run offline
-# --------------------------------------------------------------------------
-
-
 def python_only_tokens(pattern, flags=""):
     """The Python-only regex tokens in `pattern`, in order and without repeats.
 
@@ -1290,7 +1465,6 @@ def python_only_tokens(pattern, flags=""):
                 add("\\" + following)
             index += 2
             if following in "upP" and pattern[index : index + 1] == "{":
-                # `\u{41}` and `\p{L}` carry a brace body, not a quantifier.
                 close = pattern.find("}", index)
                 index = len(pattern) if close == -1 else close + 1
             continue
@@ -1306,7 +1480,6 @@ def python_only_tokens(pattern, flags=""):
             for opener, label in PY_ONLY_GROUPS:
                 if pattern.startswith(opener, index):
                     add(label)
-            # Skip the `?` so it is not read as a quantifier.
             index += 2 if pattern.startswith("(?", index) else 1
             continue
         quantifier = None
@@ -1340,14 +1513,15 @@ def check_js_syntax(case, path, name, field, pattern, findings, flags=""):
         )
 
 
-def run_node_probe(jobs):
-    """Run `jobs` through node's RegExp. Returns (results, None) or (None, reason)."""
-    node = shutil.which("node")
-    if node is None:
+def run_node_probe(jobs, engine="node"):
+    """Run `jobs` through `engine`'s RegExp. Returns (results, None) or
+    (None, reason), and (None, None) when the engine is not on PATH."""
+    executable = shutil.which(engine)
+    if executable is None:
         return None, None
     try:
         done = subprocess.run(
-            [node, "-e", NODE_PROBE],
+            [executable, "-e", NODE_PROBE],
             input=json.dumps(jobs),
             capture_output=True,
             text=True,
@@ -1363,7 +1537,27 @@ def run_node_probe(jobs):
         return None, str(error) or type(error).__name__
     if not isinstance(results, list) or len(results) != len(jobs):
         return None, "unexpected output"
+    if not all(_probe_result_ok(job, result) for job, result in zip(jobs, results)):
+        return None, "unexpected output"
     return results, None
+
+
+def _probe_result_ok(job, result):
+    if not isinstance(result, dict):
+        return False
+    if "error" in result:
+        return True
+    answers = result.get("answers")
+    return (
+        isinstance(answers, list)
+        and len(answers) == len(job["answers"])
+        and all(
+            isinstance(seen, dict)
+            and isinstance(seen.get("found"), bool)
+            and _whole(seen.get("count"))
+            for seen in answers
+        )
+    )
 
 
 def _whole(value):
@@ -1371,8 +1565,6 @@ def _whole(value):
 
 
 def js_jobs(case, graders, samples):
-    """One JavaScript job per regex grader and per tool_used grader with an
-    `input_match`: its pattern, flags, how to read a match, and its samples."""
     jobs = []
     for name, options, grader_path in graders:
         if not isinstance(options, dict):
@@ -1383,14 +1575,14 @@ def js_jobs(case, graders, samples):
             mode = options.get("match", "contains")
             count = COUNT_MATCH.match(str(mode))
             if mode not in ("contains", "not_contains") and not count:
-                continue  # the Python check already reports the unknown mode
+                continue
             bounds = None
         elif kind == "tool_used" and options.get("input_match"):
             pattern, flags, mode, count = options.get("input_match"), "", None, None
             low, high = options.get("min"), options.get("max")
             low = 1 if low is None else low
             if not _whole(low) or not (high is None or _whole(high)):
-                continue  # the Python check already reports the bounds
+                continue
             bounds = (low, high)
         else:
             continue
@@ -1404,7 +1596,7 @@ def js_jobs(case, graders, samples):
                 for number, item in enumerate(data.get(key) or [], start=1):
                     answer = item["answer"]
                     if answer_error(kind, answer):
-                        continue  # the Python check already reports the shape
+                        continue
                     if kind == "tool_used":
                         answer = [
                             call.get("input", {})
@@ -1429,8 +1621,7 @@ def js_jobs(case, graders, samples):
     return jobs
 
 
-def run_js_jobs(jobs):
-    """Grade every job under node in one process: (results, problem)."""
+def run_js_jobs(jobs, engine="node"):
     if not jobs:
         return [], None
     return run_node_probe(
@@ -1441,7 +1632,8 @@ def run_js_jobs(jobs):
                 "answers": [entry[3] for entry in job["entries"]],
             }
             for job in jobs
-        ]
+        ],
+        engine,
     )
 
 
@@ -1457,8 +1649,6 @@ def js_passed(job, seen):
 
 
 def judge_js_jobs(jobs, results, findings):
-    """A FAIL for each pattern JavaScript cannot compile and each sample it sorts
-    the other way from its label."""
     for job, result in zip(jobs, results):
         case, name = job["case"], job["name"]
         if "error" in result:
@@ -1475,9 +1665,6 @@ def judge_js_jobs(jobs, results, findings):
         for (key, number, item, _), seen in zip(job["entries"], result["answers"]):
             if js_passed(job, seen) == (key == "pass"):
                 continue
-            label = "must-%s sample %d" % (key, number)
-            if item.get("why"):
-                label += ' ("%s")' % item["why"]
             findings.append(
                 Finding(
                     "FAIL",
@@ -1485,7 +1672,7 @@ def judge_js_jobs(jobs, results, findings):
                     job["sample_path"],
                     '%s %s grader "%s" under JavaScript (%d matches)'
                     % (
-                        label,
+                        sample_label(key, number, item),
                         "fails" if key == "pass" else "passes",
                         name,
                         seen["count"],
@@ -1494,28 +1681,90 @@ def judge_js_jobs(jobs, results, findings):
             )
 
 
-def check_js_engine(case, graders, samples, findings):
-    """Compile each regex grader and tool_used `input_match` with JavaScript's
-    RegExp and grade its samples there, the engine `claude plugin eval` uses.
-    Skipped when node is absent."""
-    jobs = js_jobs(case, graders, samples)
-    results, problem = run_js_jobs(jobs)
-    if results is None:
-        if problem:
+def sample_label(key, number, item):
+    label = "must-%s sample %d" % (key, number)
+    if item.get("why"):
+        label += ' ("%s")' % item["why"]
+    return label
+
+
+def _counts(seen):
+    return [(engine, each["count"]) for engine, each in seen.items()]
+
+
+def judge_js_engines(jobs, runs, findings):
+    for index, job in enumerate(jobs):
+        case, name = job["case"], job["name"]
+        graded = {}
+        for engine, results in runs.items():
+            result = results[index]
+            if "error" not in result:
+                graded[engine] = result["answers"]
+                continue
+            message = 'grader "%s" pattern does not compile under JavaScript (%s: %s)'
             findings.append(
                 Finding(
-                    "WARN",
+                    "FAIL",
                     case,
-                    "graders/",
-                    "graders not checked under JavaScript: node failed (%s)" % problem,
+                    job["grader_path"],
+                    message % (name, engine, result["error"]),
                 )
             )
-        return
-    judge_js_jobs(jobs, results, findings)
+        for position, (key, number, item, _) in enumerate(job["entries"]):
+            seen = {engine: answers[position] for engine, answers in graded.items()}
+            verdicts = {engine: js_passed(job, each) for engine, each in seen.items()}
+            if len(set(verdicts.values())) > 1:
+                message = '%s: JavaScript engines disagree on grader "%s": %s' % (
+                    sample_label(key, number, item),
+                    name,
+                    ", ".join(
+                        "%s %s it (%d matches)"
+                        % (engine, "passes" if verdicts[engine] else "fails", count)
+                        for engine, count in _counts(seen)
+                    ),
+                )
+            elif seen and set(verdicts.values()) != {key == "pass"}:
+                message = '%s %s grader "%s" under JavaScript (%s)' % (
+                    sample_label(key, number, item),
+                    "fails" if key == "pass" else "passes",
+                    name,
+                    ", ".join("%s: %d matches" % pair for pair in _counts(seen)),
+                )
+            else:
+                continue
+            findings.append(Finding("FAIL", case, job["sample_path"], message))
+
+
+def check_js_engine(jobs, findings):
+    """Compile each regex grader and tool_used `input_match` with JavaScript's
+    RegExp and grade its samples there, under node (V8) and bun
+    (JavaScriptCore, the engine of the Bun-built `claude` binary that runs
+    `claude plugin eval`), one process per engine for the whole suite. An
+    engine not on PATH is skipped; with bun absent the findings are node's
+    alone, worded as before."""
+    runs = {}
+    for engine in JS_ENGINES:
+        results, problem = run_js_jobs(jobs, engine)
+        if results is not None:
+            runs[engine] = results
+        elif problem:
+            for case in dict.fromkeys(job["case"] for job in jobs):
+                findings.append(
+                    Finding(
+                        "WARN",
+                        case,
+                        "graders/",
+                        "graders not checked under JavaScript: %s failed (%s)"
+                        % (engine, problem),
+                    )
+                )
+    if list(runs) == ["node"]:
+        judge_js_jobs(jobs, runs["node"], findings)
+    elif runs:
+        judge_js_engines(jobs, runs, findings)
 
 
 def js_regex(pattern, flags=""):
-    """Compile a JavaScript regex with Python's re, or raise Unmirrored."""
     if not isinstance(pattern, str) or not isinstance(flags, str):
         raise Unmirrored("pattern and flags must be strings")
     compiled_flags = 0
@@ -1551,7 +1800,6 @@ def grade_regex(options, text):
 
 
 def call_matches(call, spec):
-    """One call against a tool name or a {tool, input_match} mapping."""
     if isinstance(spec, str):
         spec = {"tool": spec}
     if not isinstance(spec, dict):
@@ -1560,7 +1808,6 @@ def call_matches(call, spec):
         return False
     if not spec.get("input_match"):
         return True
-    # The binary matches the compact JSON encoding of the call's input.
     text = json.dumps(call.get("input", {}), separators=(",", ":"), ensure_ascii=False)
     return js_regex(spec["input_match"]).search(text) is not None
 
@@ -1642,7 +1889,6 @@ GRADE = {
 
 
 def answer_error(kind, answer):
-    """What `answer` must be for this grader type, or None when it fits."""
     if kind == "regex":
         return None if isinstance(answer, str) else "a string"
     if kind == "file_exists":
@@ -1676,7 +1922,6 @@ def sample_shape_error(data):
 
 
 def load_samples(case_dir, case, findings):
-    """Every samples/<grader>.json in the case, as {name: (path, data)}."""
     directory = os.path.join(case_dir, SAMPLES_DIR)
     loaded = {}
     if not os.path.isdir(directory):
@@ -1700,7 +1945,6 @@ def load_samples(case_dir, case, findings):
 
 
 def run_samples(case, path, kind, options, data, findings):
-    """Grade every sample; a mismatch with its expected verdict is a FAIL."""
     for key in SAMPLE_KEYS:
         if not data.get(key):
             findings.append(
@@ -1749,7 +1993,6 @@ def run_samples(case, path, kind, options, data, findings):
 
 
 def check_samples(case, graders, samples, findings):
-    """Run deterministic graders over their samples; flag what goes unchecked."""
     names = set()
     for name, options, grader_path in graders:
         names.add(name)
@@ -1794,15 +2037,16 @@ def check_samples(case, graders, samples, findings):
         )
 
 
-def analyze_case(case_dir, case, findings, plugin_root=None, containment=None):
-    """Validate one case, appending its findings."""
+def analyze_case(
+    case_dir, case, findings, eval_dir, containment, references, js_jobs_out
+):
+    plugin_root = os.path.dirname(eval_dir)
     fields = {}
     tags = None
+    tag_sources = []
     yaml_data = None
     yaml_path = os.path.join(case_dir, "case.yaml")
     prompt_path = os.path.join(case_dir, "prompt.md")
-    # The case identity and prompt, each as (value, file it came from). Without
-    # a case.yaml the binary supplies the identity; with one it supplies none.
     identity = {}
     prompt = ""
     unread = False
@@ -1828,8 +2072,12 @@ def analyze_case(case_dir, case, findings, plugin_root=None, containment=None):
             for key in ("runs", "plugins"):
                 if key in yaml_data:
                     fields[key] = (yaml_data[key], "case.yaml")
+            tags = yaml_data.get("tags")
+            if isinstance(tags, list):
+                tag_sources.append((tags, "case.yaml"))
             context = yaml_data.get("context")
             if isinstance(context, dict):
+                check_context_paths(case_dir, context, case, findings)
                 check_history_chain(
                     case_dir, case, context.get("history_file"), findings
                 )
@@ -1887,16 +2135,16 @@ def analyze_case(case_dir, case, findings, plugin_root=None, containment=None):
                                 'unknown frontmatter key "%s"' % key,
                             )
                         )
-                # prompt.md frontmatter overrides the matching case.yaml field,
-                # so each check reads the effective value and reports the file
-                # the value actually came from.
                 for key in ("schema_version", "name"):
                     if key in prompt_fm:
                         identity[key] = (prompt_fm[key], "prompt.md")
                 for key in ("runs", "plugins") + EXECUTION_KEYS:
                     if key in prompt_fm:
                         fields[key] = (prompt_fm[key], "prompt.md")
-                tags = prompt_fm.get("tags")
+                prompt_tags = prompt_fm.get("tags")
+                if isinstance(prompt_tags, list):
+                    tag_sources.append((prompt_tags, "prompt.md"))
+                    tags = prompt_tags + (tags if isinstance(tags, list) else [])
 
     if not unread:
         prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
@@ -1908,9 +2156,14 @@ def analyze_case(case_dir, case, findings, plugin_root=None, containment=None):
         check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings)
     if containment is not None and "plugins" in fields:
         value, path = fields["plugins"]
-        check_plugins(case_dir, containment, value, case, path, findings)
+        check_plugins(case_dir, containment, eval_dir, value, case, path, findings)
 
     graders = collect_graders(case_dir, case, yaml_data, findings)
+    if references is not None:
+        prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
+        check_references(
+            references, prompt, prompt_file, tag_sources, graders, case, findings
+        )
     if not graders:
         findings.append(
             Finding(
@@ -1938,10 +2191,6 @@ def analyze_case(case_dir, case, findings, plugin_root=None, containment=None):
         if options.get("type") == "file_exists":
             file_exists_sites.append(path)
 
-    # A file_exists grader passes only on a file Claude CREATED during the run,
-    # and every case runs in its own throwaway workspace, so it is this case's
-    # own tool grant that decides whether anything can be created. Another
-    # case's write tool cannot make this assertion satisfiable.
     if not can_write:
         for path in file_exists_sites:
             findings.append(
@@ -1956,7 +2205,7 @@ def analyze_case(case_dir, case, findings, plugin_root=None, containment=None):
 
     samples = load_samples(case_dir, case, findings)
     check_samples(case, graders, samples, findings)
-    check_js_engine(case, graders, samples, findings)
+    js_jobs_out.extend(js_jobs(case, graders, samples))
 
     if kinds and all(kind in JUDGE_TYPES for kind in kinds):
         findings.append(
@@ -1988,9 +2237,12 @@ def validate(eval_dir):
         return findings
 
     root = containment_root(eval_dir)
+    references = plugins_root(eval_dir)
+    jobs = []
     for case_dir in cases:
         case = os.path.relpath(case_dir, eval_dir).replace(os.sep, "/")
-        analyze_case(case_dir, case, findings, os.path.dirname(eval_dir), root)
+        analyze_case(case_dir, case, findings, eval_dir, root, references, jobs)
+    check_js_engine(jobs, findings)
 
     findings.sort(key=Finding.sort_key)
     return findings

@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/test-harness.sh
+. "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=test-git-helpers.sh
+. "$ROOT/scripts/test-git-helpers.sh"
+
+T="$(mktemp -d)"
+trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/stub" "$T/empty" "$T/rt" "$T/cache" "$T/root"
+cat >"$T/stub/curl" <<EOF
+#!/bin/sh
+touch "$T/curl-ran"
+while [ \$# -gt 0 ]; do
+  if [ "\$1" = -o ]; then shift; printf x >"\$1"; fi
+  shift
+done
+EOF
+chmod +x "$T/stub/curl"
+S="$ROOT/.github/scripts"
+P="PATH=$PATH"
+
+expect() {
+  local name=$1 want_rc=$2 want=$3 envs=()
+  shift 3
+  while [[ $1 != -- ]]; do
+    envs+=("$1")
+    shift
+  done
+  shift
+  out=$(env -i "${envs[@]}" /bin/bash "$@" 2>&1)
+  local rc=$?
+  if [[ $rc -eq $want_rc && "$(tail -1 <<<"$out")" == "$want" ]]; then
+    ok "$name"
+  else
+    fail "$name: exit $rc, output [$out]"
+  fi
+}
+
+expect "a dispatch target outside plugins/ is refused" 1 "::error::target must be a plugin directory, plugins/<name>" \
+  "$P" EVENT=workflow_dispatch TARGET=docs GITHUB_OUTPUT="$T/out1" -- "$S/plugin-eval/choose-plugins.sh"
+expect "a dispatch target is chosen" 0 "" \
+  "$P" EVENT=workflow_dispatch TARGET=plugins/foo/ GITHUB_OUTPUT="$T/out2" -- "$S/plugin-eval/choose-plugins.sh"
+if [[ "$(cat "$T/out2")" == $'go=true\nlist<<EOF\nplugins/foo\nEOF' ]]; then
+  ok "the chosen target is written as go and list"
+else
+  fail "choose-plugins wrote [$(cat "$T/out2")]"
+fi
+
+expect "a plugin with no eval suite is skipped" 0 "::notice::plugins/none has no eval suite; skipped." \
+  "$P" LIST=plugins/none ROOT="$T/root" DETERMINISTIC=false GITHUB_OUTPUT="$T/out3" -- "$S/plugin-eval/stage-suites.sh"
+if [[ "$(cat "$T/out3")" == go=false ]]; then ok "nothing staged writes go=false"; else fail "stage-suites wrote [$(cat "$T/out3")]"; fi
+
+mkdir -p "$T/src/demo/evals/c1" "$T/copies/demo"
+printf 'hi\n' >"$T/src/demo/evals/c1/prompt.md"
+printf 'stale\n' >"$T/copies/demo/stale.txt"
+expect "a plugin is copied and its copy's path printed" 0 "$T/copies/demo" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+if [[ -f "$T/copies/demo/evals/c1/prompt.md" && ! -e "$T/copies/demo/stale.txt" ]]; then
+  ok "the copy replaces an earlier one"
+else
+  fail "the copy kept stale files or missed the suite"
+fi
+expect "HOME/.ep is the default copy root" 0 "$T/home/.ep/demo" \
+  "$P" HOME="$T/home" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+expect "a relative copy root is refused" 1 "::error::PLUGIN_COPY_ROOT must be an absolute path" \
+  "$P" PLUGIN_COPY_ROOT=copies -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+expect "a copy root inside a repository is refused" 1 "::error::$ROOT/.ep sits inside the repository at $ROOT" \
+  "$P" PLUGIN_COPY_ROOT="$ROOT/.ep" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+expect "a missing plugin directory is refused" 1 "::error::$T/src/none is not a directory" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/none"
+
+mkdir -p "$T/repo/plugins/demo/evals"
+git_init_safe "$T/repo"
+expect "a plugin in a checkout is copied" 0 "$T/copies/demo" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/repo/plugins/demo"
+repo="$(cd "$T/repo" && pwd -P)"
+if [[ "$(cat "$T/copies/demo.checkout" 2>&1)" == "$repo" ]]; then
+  ok "the copy's .checkout names the checkout it came from"
+else
+  fail "demo.checkout holds [$(cat "$T/copies/demo.checkout" 2>&1)], not $repo"
+fi
+expect "a plugin outside any checkout is copied" 0 "$T/copies/demo" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
+if [[ ! -e "$T/copies/demo.checkout" ]]; then
+  ok "a copy from outside any checkout leaves no .checkout behind"
+else
+  fail "demo.checkout outlived a copy from outside any checkout"
+fi
+
+expect "a missing bwrap is refused" 1 "::error::bwrap is not on PATH: the Bash sandbox needs it" \
+  PATH="$T/empty" -- "$S/plugin-eval/check-bwrap.sh"
+
+asset=ffmpeg-n8.1.3-9-g29e619e767-linux64-gpl-8.1.tar.xz
+expect "a downloaded archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match FFMPEG_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-ffmpeg.sh" "$T/bin"
+printf x >"$T/cache/$asset"
+rm -f "$T/curl-ran"
+expect "a cached archive is checked too" 1 "::error::$asset does not match FFMPEG_SHA256" \
+  PATH="$T/stub:$PATH" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-ffmpeg.sh" "$T/bin" "$T/cache"
+if [[ ! -e "$T/curl-ran" ]]; then ok "a cached archive is not downloaded again"; else fail "curl ran with the archive cached"; fi
+out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-ffmpeg.sh" 2>&1)
+rc=$?
+if [[ $rc -eq 1 && $out == *"usage: install-pinned-ffmpeg.sh <bin-dir> [cache-dir]" ]]; then
+  ok "no bin dir is a usage error"
+else
+  fail "no bin dir: exit $rc, output [$out]"
+fi
+
+asset=go1.27.4.linux-amd64.tar.gz
+expect "a downloaded Go archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match GO_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
+printf x >"$T/cache/$asset"
+rm -f "$T/curl-ran"
+expect "a cached Go archive is checked too" 1 "::error::$asset does not match GO_SHA256" \
+  PATH="$T/stub:$PATH" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin" "$T/cache"
+if [[ ! -e "$T/curl-ran" ]]; then ok "a cached Go archive is not downloaded again"; else fail "curl ran with the Go archive cached"; fi
+out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-goimports.sh" 2>&1)
+rc=$?
+if [[ $rc -eq 1 && $out == *"usage: install-pinned-goimports.sh <bin-dir> [cache-dir]" ]]; then
+  ok "no goimports bin dir is a usage error"
+else
+  fail "no goimports bin dir: exit $rc, output [$out]"
+fi
+
+test_harness::report

@@ -1,0 +1,10 @@
+description: Research, exploration and digesting a book, course, video or docs corpus, with no plan yet.
+plugins:
+  - architecture@melodic-software
+  - context7@melodic-software
+  - discovery@melodic-software
+  - education@melodic-software
+  - firecrawl@melodic-software
+  - knowledge@melodic-software
+  - playwright@melodic-software
+  - x@melodic-software

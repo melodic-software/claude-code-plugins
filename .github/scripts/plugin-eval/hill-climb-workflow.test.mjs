@@ -1,87 +1,89 @@
-// maintenance-measure-skill-edit.yml and its pass workflow measure an edit, and
-// only the two jobs after a win write, under the owner's grant (AL-Q11): each
-// holds id-token for one lanes App token and nothing else writes; the one model
-// step is read-only and frames what it reads as data; every pass runs the same
-// bounded eval; and the only artifact kept past the run is a win's, for 3 days.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { stepsOf, workflowText } from "../lib/workflow-text.mjs";
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
+const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
+const prepareVerify = readFileSync(new URL("../../actions/setup-maintenance-write/verify-artifact.sh", import.meta.url), "utf8");
 const code = (text) => text.replace(/^\s*#.*$/gm, "");
 const main = read("maintenance-measure-skill-edit.yml");
-const pass = read("eval-hill-climb-pass.yml");
-// The jobs that mint a lanes App token, each its one effect (AL-Q11).
+const pass = read("maintenance-measure-skill-edit-pass.yml");
+const leg = read("pr-run-plugin-evals-leg.yml");
+const stagePass = fileURLToPath(new URL("./stage-pass.sh", import.meta.url));
 const WRITERS = { "push-branch": "apply-skill-edit-branch", publish: "publish-skill-edit-pr" };
-const jobs = (text) =>
-  Object.fromEntries(
-    text
-      .slice(text.indexOf("\njobs:\n"))
-      .split(/\n(?= {2}[a-z0-9-]+:\n)/)
-      .slice(1)
-      .map((block) => [block.match(/^ {2}([a-z0-9-]+):/)[1], block]),
-  );
+const jobs = (text) => {
+  const wf = workflowText(text);
+  return Object.fromEntries(wf.ids.map((id) => [id, wf.job(id)]));
+};
 const step = (block, name) => {
-  const start = block.indexOf(`- name: ${name}\n`);
-  assert.ok(start > 0, `step ${name}`);
-  return block.slice(start).split("\n      - name:")[0];
+  const found = stepsOf(block).find((s) => s.name === name);
+  assert.ok(found, `step ${name}`);
+  return found.text;
 };
 
 test("only push-branch and publish hold id-token, each for its one lane token; every other job reads only", () => {
-  for (const [file, text] of [["maintenance-measure-skill-edit.yml", main], ["eval-hill-climb-pass.yml", pass]]) {
+  for (const [file, text] of [["maintenance-measure-skill-edit.yml", main], ["maintenance-measure-skill-edit-pass.yml", pass], ["pr-run-plugin-evals-leg.yml", leg]]) {
     assert.match(text, /^permissions: \{\}$/m, file);
     assert.doesNotMatch(code(text), /\b(checks|statuses|actions|workflows|pull-requests|issues|contents): write\b|write-all/, file);
     for (const [name, block] of Object.entries(jobs(text))) {
       const writer = file === "maintenance-measure-skill-edit.yml" && Object.hasOwn(WRITERS, name);
       const permissions = block.match(/\n {4}permissions:\n((?: {6}.+\n)+)/)?.[1] ?? "";
       const keys = [...permissions.matchAll(/^ {6}([a-z-]+): (\w+)/gm)].map(([, key, level]) => `${key}: ${level}`);
-      // The gate also reads this run's re-runner (check-trusted-trigger); a
-      // key-credit gate reads only the credit-stop markers, and a pass's
-      // caller grants its pass workflow's gate that read.
-      const creditGate = name === "propose-key-credit" || (file === "eval-hill-climb-pass.yml" && name === "gate");
+      const creditGate = name === "check-key-credit";
       const reads = creditGate
         ? ["actions: read"]
-        : name === "gate" || /^pass-(?:a|a2|b)$/.test(name)
+        : name === "check-inputs" || /^measure-(?:baseline|baseline-again|edit)$/.test(name)
           ? ["contents: read", "actions: read"]
           : ["contents: read"];
       assert.deepEqual(keys, writer ? ["contents: read", "id-token: write"] : reads, `${file} ${name}`);
-      const mints = [...code(block).matchAll(/request-lane-token[^]*?\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
+      const mints = stepsOf(block).flatMap((s) => {
+        const cleaned = code(s.text);
+        if (/request-lane-token/.test(cleaned)) {
+          return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
+        }
+        if (/setup-maintenance-write/.test(cleaned) && !/\n {10}mint-token: "false"\n/.test(cleaned)) {
+          return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
+        }
+        return [];
+      });
       assert.deepEqual(mints, writer ? [WRITERS[name]] : [], `${file} ${name} mints`);
-      if (!writer) assert.doesNotMatch(code(block), /id-token|request-lane-token|LANES_BROKER/, `${file} ${name}`);
+      if (!writer) assert.doesNotMatch(code(block), /id-token|request-lane-token|setup-maintenance-write|LANES_BROKER/, `${file} ${name}`);
     }
   }
-  // The model step's job holds no write token and no OIDC token.
-  assert.doesNotMatch(jobs(main).propose, /id-token|lane-token|GH_TOKEN/);
+  assert.doesNotMatch(jobs(main)["generate-edit"], /id-token|lane-token|GH_TOKEN/);
 });
 
 test("the writes run only after a verified win, check what they carry before the mint, and run no model", () => {
   const { "push-branch": push, publish } = jobs(main);
-  assert.match(push, /\n {4}needs: \[gate, scan, verdict\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.verdict\.outputs\.win == 'true' && needs\.verdict\.outputs\.artifact-id != '' \}\}\n/);
+  assert.match(push, /\n {4}needs: \[check-inputs, scan, compare-passes\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.compare-passes\.outputs\.win == 'true' && needs\.compare-passes\.outputs\.artifact-id != '' \}\}\n/);
   assert.match(publish, /needs\.push-branch\.result == 'success'\n\s+&& needs\.push-branch\.outputs\.skip-reason == ''/);
   for (const block of [push, publish]) {
     assert.doesNotMatch(block, /run-claude-cli|claude plugin eval|claude -p|secrets\./);
-    assert.match(block, /kill-switch-ok: true\n/);
-    assert.match(step(block, "Revoke the lane token"), /DELETE/);
+    assert.match(step(block, "Revoke the lane token"), /revoke-lane-token\.sh/);
   }
-  assert.ok(push.indexOf("- name: Check the edit") < push.indexOf("- name: Request the lane token"));
-  assert.match(step(push, "Check the edit"), /\[ "\$\{sum%% \*\}" != "\$WANT" \]/);
-  assert.match(step(push, "Check the edit"), /WANT: \$\{\{ needs\.scan\.outputs\.sha256 \}\}/);
+  assert.match(publish, /kill-switch-ok: true\n/);
+  assert.match(prepareAction, /kill-switch-ok: true\n/);
+  assert.ok(prepareAction.indexOf("- name: Verify the artifact") < prepareAction.indexOf("- name: Request the lane token"));
+  assert.match(prepareVerify, /\[\[ "\$\{sum%% \*\}" != "\$want" \]\]/);
+  assert.match(step(push, "Prepare the branch push"), /verify-file-1: edit\.patch\n/);
+  assert.match(step(push, "Prepare the branch push"), /verify-sha256-1: \$\{\{ needs\.scan\.outputs\.sha256 \}\}\n/);
   assert.match(step(push, "Push the branch"), /hill-climb-publish\.mjs push\n/);
   assert.match(step(push, "Push the branch"), /EDIT_DIR: \$\{\{ github\.workspace \}\}\/\.edit\n/);
   assert.ok(publish.indexOf("- name: Scan the pull request text") < publish.indexOf("- name: Request the lane token"));
-  assert.match(step(publish, "Write the pull request text"), /WANT: \$\{\{ needs\.verdict\.outputs\.manifest-sha256 \}\}/);
+  assert.match(step(publish, "Write the pull request text"), /WANT: \$\{\{ needs\.compare-passes\.outputs\.manifest-sha256 \}\}/);
   assert.match(step(publish, "Write the pull request text"), /sha256sum --check --strict --quiet manifest\.sha256/);
   assert.match(step(publish, "Request the lane token"), /if: steps\.scan-text\.outputs\.clean == 'true'\n/);
   assert.match(step(publish, "Open the draft pull request"), /hill-climb-publish\.mjs publish\n/);
-  // A win that ends with no pull request names its stop in the job summary.
   assert.match(step(push, "Report a stop before the push"), /if: always\(\) && steps\.push\.outcome == 'skipped'\n[^]*echo "gate: push-branch: [^"]*" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
   assert.match(step(publish, "Report a stop before the pull request"), /if: always\(\) && steps\.open\.outcome == 'skipped'\n[^]*echo "gate: publish: [^"]*" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
-  assert.match(step(jobs(main).verdict, "Report a win that was not kept"), /steps\.upload-win\.outcome != 'success'[^]*gate: win-upload: /);
-  // The workflow names no merge, ready flip or auto-merge.
+  assert.match(step(jobs(main)["compare-passes"], "Report a win that was not kept"), /steps\.upload-win\.outcome != 'success'[^]*gate: win-upload: /);
   assert.doesNotMatch(code(main), /gh pr (merge|ready)|enable-auto-merge|markPullRequestReadyForReview|draft: false/);
   assert.match(main, /^on:\n {2}workflow_dispatch:\n/m);
   assert.doesNotMatch(main, /^ {2}(schedule|push|pull_request\w*|workflow_run):/m);
@@ -89,33 +91,78 @@ test("the writes run only after a verified win, check what they carry before the
 
 test("pass a, a2 and b run the one pass workflow, and only pass b gets the scanned edit", () => {
   const all = jobs(main);
-  for (const name of ["pass-a", "pass-a2", "pass-b"]) {
-    assert.match(all[name], /\n {4}uses: \.\/\.github\/workflows\/eval-hill-climb-pass\.yml /, name);
-    assert.match(all[name], new RegExp(`\\n {6}pass: ${name.slice(5)}\\n`), name);
+  for (const [name, arm] of [["measure-baseline", "a"], ["measure-baseline-again", "a2"], ["measure-edit", "b"]]) {
+    assert.match(all[name], /\n {4}uses: \.\/\.github\/workflows\/maintenance-measure-skill-edit-pass\.yml /, name);
+    assert.match(all[name], new RegExp(`\\n {6}pass: ${arm}\\n`), name);
   }
-  assert.doesNotMatch(all["pass-a"] + all["pass-a2"], /edit-/);
-  assert.match(all["pass-b"], /edit-sha256: \$\{\{ needs\.scan\.outputs\.sha256 \}\}/);
-  assert.match(step(pass, "Apply the edit"), /\[ "\$\{sum%% \*\}" != "\$WANT" \]/);
+  assert.doesNotMatch(all["measure-baseline"] + all["measure-baseline-again"], /edit-(?!pass\.yml)/);
+  assert.match(all["measure-edit"], /edit-sha256: \$\{\{ needs\.scan\.outputs\.sha256 \}\}/);
+  for (const id of ["run-eval", "run-eval-subscription"]) {
+    assert.match(jobs(pass)[id], /\n {4}uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /, id);
+  }
+  assert.match(step(leg, "Apply the edit"), /\[ "\$\{sum%% \*\}" != "\$WANT" \]/);
+});
+
+test("only a compare pass drops cases that need an ungranted tool, so a hill-climb pass stages the cases its gate counted", async () => {
+  const { evaluate } = await import("../lib/gate-expression.mjs");
+  const stage = step(leg, "Stage the suite");
+  const expr = /\n {10}COMPARE: (\$\{\{ inputs\.lane == 'eval-compare' \}\})\n/.exec(stage)?.[1];
+  assert.ok(expr, "COMPARE is set from the lane");
+  assert.equal(evaluate(expr, { "inputs.lane": "eval-compare" }), true);
+  assert.equal(evaluate(expr, { "inputs.lane": "eval-hill-climb-pass" }), false);
+  assert.match(stage, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/stage-pass\.sh\n/);
+  const work = mkdtempSync(join(tmpdir(), "stage-pass-"));
+  try {
+    const stub = (path, text) => {
+      const full = join(work, path);
+      spawnSync("mkdir", ["-p", full.slice(0, full.lastIndexOf("/"))]);
+      writeFileSync(full, text);
+    };
+    stub(".base/.github/scripts/plugin-eval/deterministic-suite.mjs", "console.log(JSON.stringify({ kept: process.argv.slice(2) }));\n");
+    stub(".base/plugins/evals/skills/validate/scripts/validate-cases.py", "");
+    stub(".base/.github/scripts/plugin-eval/copy-plugin.sh", readFileSync(new URL("./copy-plugin.sh", import.meta.url), "utf8"));
+    stub("plugin/evals/c1/prompt.md", "Say hi.\n");
+    const copies = join(work, "copies");
+    for (const [compare, readOnly] of [["true", true], ["false", false]]) {
+      const ghOut = join(work, `gh-out-${compare}`);
+      writeFileSync(ghOut, "");
+      const out = spawnSync("bash", ["-e", stagePass], {
+        cwd: work,
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, DIR: "plugin", CASE: "", CASES: "", COMPARE: compare, GITHUB_OUTPUT: ghOut, PLUGIN_COPY_ROOT: copies },
+      });
+      assert.equal(out.status, 0, out.stderr);
+      assert.equal(JSON.parse(out.stdout).kept.includes("--read-only"), readOnly, `COMPARE=${compare}`);
+      assert.equal(readFileSync(ghOut, "utf8"), `dir=${join(copies, "plugin")}\n`, "the pass runs the plugin's copy outside the checkout");
+      assert.ok(existsSync(join(copies, "plugin/evals/c1/prompt.md")));
+    }
+    assert.match(step(leg, "Run the pass"), /\n {10}DIR: \$\{\{ steps\.stage-pass\.outputs\.dir \}\}\n/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test("every pass runs 3 runs per case per arm under --max-cost-usd 5, with no tool beyond the read-only set", () => {
-  const run = step(pass, "Run the pass");
+  const run = step(leg, "Run the pass");
   assert.equal(run.match(/^\s+claude plugin eval /gm).length, 1);
-  assert.match(run, /--max-cost-usd 5 --runs 3 --scaffold --keep-temp/);
+  assert.match(run, /--max-cost-usd "\$MAX_COST" --runs 3 --scaffold --keep-temp/);
+  assert.match(run, /MAX_COST: \$\{\{ inputs\.max-cost-usd \}\}\n/);
+  assert.match(pass, /max-cost-usd:\n(?: {8}[^\n]*\n)*? {8}default: 5\n/);
+  assert.doesNotMatch(main, /max-cost-usd:/);
   assert.doesNotMatch(run, /--allow-tools|--allow-real-servers/);
   assert.match(run, /CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"/);
   assert.match(run, />"\$RUNNER_TEMP\/console\.log" 2>&1/);
-  assert.match(step(pass, "Read the pass"), /run-validity\.py "\$OUT\/results\.json" --runs 3 --scaffolded/);
-  // The policy and its probe come before any case, and the policy before isolation.
-  const order = ["Deny the eval's reads", "Isolate the runner", "Probe that the policy", "Run the pass"].map((name) => pass.indexOf(`- name: ${name}`));
+  assert.match(step(leg, "Read the pass"), /run-validity\.py "\$OUT\/results\.json" --runs 3 --scaffolded/);
+  const order = ["Deny the eval's reads", "Isolate the runner", "Probe that the policy", "Run the pass"].map((name) => leg.indexOf(`- name: ${name}`));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
 
 test("no trace leaves a pass runner: a pass uploads its result, summary and validity bash ran and verdict lines only", () => {
-  const readPass = step(pass, "Read the pass");
+  const readPass = step(leg, "Read the pass");
   assert.doesNotMatch(code(readPass), /trace/i);
   assert.match(readPass, /cp "\$OUT\/results\.json" "\$STAGE\/results\.json"\n/);
   assert.match(readPass, /bash_ran=\$\(printf '%s\\n' "\$validity" \| tail -n 2 \| head -n 1 \| grep -xE 'bash ran: \(n\/a\|\[a-z-\]\+ /);
+  assert.match(readPass, /\(, unknown \[0-9\]\+\)\?\)\(, absent tool \[0-9\]\+\)\?' \|\| true\)\n/);
   assert.match(readPass, /printf '%s\\n' \$\{bash_ran:\+"\$bash_ran"\} "\$\(printf '%s\\n' "\$validity" \| tail -n 1\)" >"\$STAGE\/validity\.txt"\n/);
   assert.doesNotMatch(readPass, /\$validity"? >/);
   assert.deepEqual(
@@ -123,51 +170,31 @@ test("no trace leaves a pass runner: a pass uploads its result, summary and vali
     ["summary.md", "validity.txt", "manifest.sha256"],
     "besides the copied results.json, the pass writes only its summary, verdict line and manifest",
   );
-  assert.match(step(pass, "Upload the pass"), /path: \$\{\{ runner\.temp \}\}\/upload\/\n/);
-  assert.doesNotMatch(step(jobs(main).propose, "Write the prompt and schema"), /traces\//);
+  assert.match(step(leg, "Upload the pass"), /path: \$\{\{ runner\.temp \}\}\/upload\/\n/);
+  assert.doesNotMatch(step(jobs(main)["generate-edit"], "Write the prompt and schema"), /traces\//);
 });
 
-test("every ci-workflows action is pinned to one full commit", () => {
-  const pins = [...(main + pass).matchAll(/uses: melodic-software\/ci-workflows\/[^@\n]+@(\S+) # (.+)/g)].map(([, sha, note]) => `${sha} ${note}`);
-  assert.ok(pins.length >= 2);
-  // report-lane-outcome and select-model-credential are pinned where every
-  // lane pins them; the rest at one commit.
-  const allowed = [
-    "b8bdd7fa2319b2457cbbef32c5348c394b9bc3f6 b8bdd7f 2026-11-04",
-    "6b9c640bf209c0c7e76f1111c5d18c96707348a2 6b9c640 2026-11-02",
-    "5b5110ae015183e900dd098c631d4dcc68904067 5b5110a 2026-11-06",
-  ];
-  for (const pin of pins) assert.ok(allowed.includes(pin), pin);
-  // The classifier each pass leg checks out is run-claude-cli's, at the same commit.
-  const classifier = [...pass.matchAll(/repository: melodic-software\/ci-workflows\n {10}ref: (\S+) # (.+)/g)].map(([, sha, note]) => `${sha} ${note}`);
-  assert.deepEqual(classifier, Array(3).fill("b8bdd7fa2319b2457cbbef32c5348c394b9bc3f6 b8bdd7f 2026-11-04"));
+test("every ci-workflows action, and the classifier each pass leg checks out, tracks main", () => {
+  const refs = [...(main + pass + leg).matchAll(/uses: melodic-software\/ci-workflows\/[^@\n]+@(\S+)/g)].map(([, ref]) => ref);
+  assert.ok(refs.length >= 2);
+  for (const ref of refs) assert.equal(ref, "main");
+  const classifier = [...leg.matchAll(/repository: melodic-software\/ci-workflows\n {10}ref: (\S+)/g)].map(([, ref]) => ref);
+  assert.deepEqual(classifier, ["main"]);
 });
 
-test("the model steps are read-only, on the maintenance key, then its token, then the fallback token, and frame what they read as data", () => {
-  assert.equal(main.match(/run-claude-cli@/g).length, 3);
-  assert.doesNotMatch(pass, /run-claude-cli@/);
-  const propose = jobs(main).propose;
+test("the model step is read-only, on the evals key alone, and frames what it reads as data", () => {
+  assert.equal(main.match(/run-claude-cli@/g).length, 1);
+  assert.doesNotMatch(pass + leg, /run-claude-cli@/);
+  const propose = jobs(main)["generate-edit"];
   const key = step(propose, "Propose the edit on the API key");
-  const leg = step(propose, "Propose the edit");
-  const fallback = step(propose, "Propose the edit on the fallback token");
-  assert.match(key, /api-key: \$\{\{ secrets\.MAINTENANCE_CLAUDE_API_KEY \}\}\n/);
+  assert.match(key, /api-key: \$\{\{ secrets\.EVALS_CLAUDE_API_KEY \}\}\n/);
   assert.match(key, /if: steps\.prompt\.outcome == 'success' && steps\.key\.outputs\.present == 'true'\n/);
-  assert.match(leg, /subscription-token: \$\{\{ secrets\.MAINTENANCE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {10}fallback-ready: \$\{\{ steps\.credential\.outputs\.fallback-ready \}\}\n/);
-  // Each leg runs on its select-model-credential call's present; the
-  // subscription call runs only on the key's next-leg call naming it, and the
-  // fallback call only on the subscription's (maintenance-measure-skill-edit/
-  // credential-legs.test.mjs holds them to the old conditions).
-  assert.match(leg, /if: steps\.prompt\.outcome == 'success' && steps\.credential\.outputs\.present == 'true'\n/);
-  assert.match(step(propose, "Check the credentials"), /if: steps\.next-key\.outputs\.next-leg == 'subscription'\n/);
-  assert.match(fallback, /fallback-token: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/);
-  assert.match(fallback, /if: steps\.prompt\.outcome == 'success' && steps\.fallback\.outputs\.present == 'true'\n/);
-  assert.match(step(propose, "Check the fallback token"), /if: steps\.next\.outputs\.next-leg == 'fallback'\n/);
-  // A credit-stopped key skips the key leg, and only a key credit stop uploads its marker.
-  assert.match(step(propose, "Check the API key"), /selected: \$\{\{ needs\.propose-key-credit\.outputs\.next-leg \}\}/);
-  assert.match(step(propose, "Write the key's credit-stop marker"), /'key-credit-stop-maintenance-measure-skill-edit\.yml-propose' && steps\.run-key\.outputs\.handoff-reason == 'credit-stop'/);
-  assert.match(jobs(main)["propose-key-credit"], /leg: start\n {10}key-job: propose\n/);
-  for (const model of [key, leg, fallback]) {
-    assert.match(model, /role: maintenance\n/);
+  assert.doesNotMatch(propose, /CLAUDE_CODE_OAUTH_TOKEN|subscription-token|fallback-token/);
+  assert.match(step(propose, "Check the API key"), /selected: \$\{\{ needs\.check-key-credit\.outputs\.next-leg \}\}/);
+  assert.match(step(propose, "Write the key's credit-stop marker"), /'key-credit-stop-EVALS_CLAUDE_API_KEY' && steps\.run-key\.outputs\.handoff-reason == 'credit-stop'/);
+  assert.match(jobs(main)["check-key-credit"], /leg: start\n {10}role: evals\n {10}key-job: propose\n/);
+  for (const model of [key]) {
+    assert.match(model, /role: evals\n/);
     assert.match(model, /permission-mode: dontAsk\n/);
     assert.match(model, /tools: \|\n {12}Read\n {12}Grep\n {12}Glob\n {10}allowed-tools:/);
     for (const tool of ["Bash", "Edit", "Write", "WebFetch", "Agent", "Skill", "mcp__\\*"]) {
@@ -193,26 +220,22 @@ test("the scan job applies the edit with no secret and refuses it by the path ru
 });
 
 test("the verdict names the stopping gate, and only a win is kept, for 3 days", () => {
-  const verdict = jobs(main).verdict;
-  assert.match(verdict, /if: \$\{\{ always\(\) && needs\.gate\.outputs\.go == 'true' \}\}/);
+  const verdict = jobs(main)["compare-passes"];
+  assert.match(verdict, /if: \$\{\{ always\(\) && needs\.check-inputs\.outputs\.go == 'true' \}\}/);
   assert.match(step(verdict, "Decide"), /win-test\.py "\$\{args\[@\]\}"/);
   assert.match(step(verdict, "Decide"), /echo "gate: \$1: \$2" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
   const upload = step(verdict, "Upload the win");
   assert.match(upload, /retention-days: 3\n/);
   assert.match(upload, /if: \(steps\.decide\.outputs\.win == 'true'\) && steps\.scan-upload\.outputs\.clean == 'true'/);
-  for (const text of [main, pass]) {
+  for (const text of [main, leg]) {
     for (const days of text.match(/retention-days: \d+/g)) {
       assert.ok(["retention-days: 1", "retention-days: 3"].includes(days), days);
     }
   }
-  assert.match(main, /# The owner's grant \(AL-Q11,\n# https:\/\/github\.com\/melodic-software\/claude-code-plugins\/issues\/12035#issuecomment-6650791111\)/);
 });
 
-// The Decide step's closing branch, run in bash: a gate stop (status 1) is
-// green with its line already written, and any other failure names its gate
-// and fails the job.
 test("the verdict fails and names the gate when win-test.py cannot read a pass file", () => {
-  const decide = step(jobs(main).verdict, "Decide");
+  const decide = step(jobs(main)["compare-passes"], "Decide");
   const tail = decide.slice(decide.indexOf('if [ "$status" = 0 ]'), decide.lastIndexOf("fi") + 2);
   const dir = mkdtempSync(join(tmpdir(), "hill-climb-decide-"));
   try {
@@ -237,8 +260,8 @@ test("the verdict fails and names the gate when win-test.py cannot read a pass f
 });
 
 test("the gate admits only a listed human's first attempt on the default branch", () => {
-  const gate = jobs(main).gate;
-  assert.match(gate, /if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\) && github\.run_attempt == '1'\n/);
+  const gate = jobs(main)["check-inputs"];
+  assert.match(gate, /if: vars\.CLAUDE_EVALS_DISABLED == 'false' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\) && github\.run_attempt == '1'\n/);
   const who = step(gate, "Check who started the run");
   assert.match(who, /check-trusted-trigger/);
   assert.match(who, /require-kind: human/);
@@ -246,4 +269,36 @@ test("the gate admits only a listed human's first attempt on the default branch"
   assert.match(step(gate, "Check the run may spend"), /\[ "\$WHO" = true \] \|\| stop untrusted-dispatcher/);
   assert.match(main, /^on:\n {2}workflow_dispatch:\n/m);
   assert.match(pass, /^on:\n {2}workflow_call:\n/m);
+});
+
+test("every eval entry job runs only while CLAUDE_EVALS_DISABLED is exactly false, so an unset or mistyped switch keeps evals off", () => {
+  const evals = read("pr-run-plugin-evals.yml");
+  const head = (text, name) => text.slice(text.indexOf(`\n  ${name}:\n`), text.indexOf(`\n  ${name}:\n`) + 600);
+  const gated = [
+    [evals, "check-key-credit"],
+    [evals, "compare-prepare"],
+    [main, "check-inputs"],
+    [pass, "check-key-credit"],
+  ];
+  for (const [text, name] of gated) {
+    assert.match(head(text, name), /\n {4}if: (?:>-\n {6})?vars\.CLAUDE_EVALS_DISABLED == 'false'/, name);
+  }
+});
+
+test("pass workflow accepts cases through env, passes --cases when set, and rejects case+cases", () => {
+  assert.match(
+    pass,
+    /\n {6}cases:\n {8}description: Exact case names, space-separated; stages a suite copy with only these cases\. Not with case\.\n {8}required: false\n {8}type: string\n {8}default: ""\n/,
+  );
+  const stage = step(leg, "Stage the suite");
+  assert.match(stage, /CASE: \$\{\{ inputs\.case \}\}\n/);
+  assert.match(stage, /CASES: \$\{\{ inputs\.cases \}\}\n/);
+  const script = readFileSync(stagePass, "utf8");
+  assert.match(script, /stage_args=\(--cases "\$CASES"\)/);
+  assert.doesNotMatch(stage.slice(stage.indexOf("run: ")), /\$\{\{\s*inputs\./);
+  const stageGuard = /read -ra cases <<<"\$CASES"\n.*?\nfi\n/s.exec(script)[0];
+  const checkStage = (env) => spawnSync("bash", ["-c", stageGuard], { env, encoding: "utf8" });
+  assert.equal(checkStage({ CASE: "", CASES: "" }).status, 0);
+  assert.equal(checkStage({ CASE: "", CASES: "c1 c2" }).status, 0);
+  assert.equal(checkStage({ CASE: "c1", CASES: "c2" }).status, 1);
 });

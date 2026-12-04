@@ -1,0 +1,21 @@
+{
+  "total_count": 1,
+  "artifacts": [
+    {
+      "id": 15665457083,
+      "name": "rerun-ci-status-46976231909-3-4058af0fd48171f24ebf2bc49f86b11c8f527bbc",
+      "size_in_bytes": 377,
+      "expired": false,
+      "created_at": "2026-12-02T23:21:37Z",
+      "updated_at": "2026-12-02T23:21:37Z",
+      "expires_at": "2026-12-03T23:21:36Z",
+      "workflow_run": {
+        "id": 46988972906,
+        "repository_id": 1277265216,
+        "head_repository_id": 1277265216,
+        "head_branch": "main",
+        "head_sha": "efb56c5941739fca7fe66f7302507e6d97d4835f"
+      }
+    }
+  ]
+}

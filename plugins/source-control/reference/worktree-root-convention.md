@@ -13,7 +13,7 @@ places is the drift a git-config-readable convention exists to prevent.
   path = ~/worktrees
 ```
 
-- **Name:** `worktreeroot.path`. Deliberately NOT under `worktree.*`,
+- **Name:** `worktreeroot.path`. Deliberately not under `worktree.*`,
   which git owns (`worktree.guessRemote`, `worktree.useRelativePaths`;
   git-worktree(1) Configuration). git-config(1) Variables invites third-party
   tools to invent their own variables if they do not collide with Git or other
@@ -30,11 +30,10 @@ places is the drift a git-config-readable convention exists to prevent.
   a leftover publisher-named key onto `worktreeroot.path` at the winning origin
   and unsets it. Delete that peel after 2026-12-31. Fleet audit stays read-only
   and does not write.
-- **Value:** a directory OUTSIDE every repository, and outside
+- **Value:** a directory outside every repository, and outside
   repository-discovery roots such as a ghq root. For what ghq discovers under
   its root, see the `list` entry under COMMANDS in the
-  [ghq README](https://github.com/x-motemen/ghq#commands) (as of 2026-11-03;
-  recheck when that entry changes what `ghq list` enumerates). On Windows, the
+  [ghq README](https://github.com/x-motemen/ghq#commands). On Windows, the
   same drive as the repositories it serves.
 
 ## Reading it (any consumer)
@@ -52,7 +51,7 @@ Two hazards, both verified on git 2.55 in #2610 and both silent:
   scoped read silently skips every `includeIf`, the whole per-identity
   layer.
 - **Gate on `rev-parse --git-dir` first.** Under dubious ownership
-  (`safe.directory`), `git -C <repo> config --get <key>` returns the GLOBAL
+  (`safe.directory`), `git -C <repo> config --get <key>` returns the global
   value as though it were the repository's answer: rc=0, no stderr, and
   `--show-scope` reports `global`.
 
@@ -80,28 +79,31 @@ misconfigured key is a refusal, not a licensed nesting.
 Enforcement hooks: `hooks/worktree-create-gate.sh` (harness-driven
 creations) and `hooks/worktree-add-containment-gate.sh` (a raw Bash
 `git worktree add` targeting a path inside a repository, #2611).
-`EnterWorktree(name:)` is not a Bash call and lands in the in-repo default;
-the skill is contractually forbidden from calling the name form, and the
-`WorktreeCreate` hook covers harness-driven creation. That pair
-is this plugin's handling of the `EnterWorktree(name:)` gap. Pointers:
-[worktrees: ask Claude to create a worktree](https://code.claude.com/docs/en/worktrees#ask-claude-to-create-a-worktree)
-for where the name form lands, and
-[replace worktree creation with a hook](https://code.claude.com/docs/en/worktrees#replace-worktree-creation-with-a-hook)
-for the hook seam. As of 2026-10-11; recheck when either section changes where
-the name form lands or which creations the hook replaces.
+`EnterWorktree(name:)` is not a Bash call, so no Bash-scoped hook checks
+where it creates a worktree, and this plugin treats its destination as
+in-repo, which the nesting invariant forbids. The skill is contractually
+forbidden from calling the name form, and the `WorktreeCreate` hook covers
+harness-driven creation. That pair
+is this plugin's handling of the `EnterWorktree(name:)` gap.
+
+- **Pointer**: when you need where the name form creates a worktree, fetch
+  [worktrees: ask Claude to create a worktree](https://code.claude.com/docs/en/worktrees#ask-claude-to-create-a-worktree)
+  live; when you need the hook seam, fetch
+  [replace worktree creation with a hook](https://code.claude.com/docs/en/worktrees#replace-worktree-creation-with-a-hook)
+  live.
 
 ## Per-identity and per-repository roots (#2612)
 
 One machine, several git identities: resolve the root through git's own
-conditional configuration. Parse order IS precedence (see hazards), so the
+conditional configuration. Parse order is precedence (see hazards), so the
 machine default goes first and each more-specific include after it:
 
 ```ini
 [user]
   name = <name>
-  useConfigOnly = true            # NO user.email here — see hazards
+  useConfigOnly = true            # no user.email here — see hazards
 [worktreeroot]
-  path = <machine-default>  # plain default FIRST — below an includeIf it would win
+  path = <machine-default>  # plain default first — below an includeIf it would win
 
 [includeIf "gitdir/i:<work-tree-root>/"]
   path = ~/.config/git/identity-work.inc
@@ -134,8 +136,7 @@ so last-wins picks it up) alongside the identity keys. Verified properties
   is their own. `hasconfig:` is fine for `worktreeroot.*`, which only
   CLI-shelling tools read. For the conditions git defines, see
   [git-config: Conditional includes](https://git-scm.com/docs/git-config#_conditional_includes),
-  and check a client's own docs before relying on one there (as of 2026-11-03;
-  recheck when that section adds or changes a condition keyword).
+  and check a client's own docs before relying on one there.
 - **`gitdir:` is case-sensitive even on case-insensitive NTFS.** Only the
   pattern author's spelling matters. Always `gitdir/i:` on Windows.
 - **Precedence is parse order, not specificity.** A plain
@@ -155,6 +156,7 @@ so last-wins picks it up) alongside the identity keys. Verified properties
   `hasconfig:remote.*.url:` 2.36, `worktree:`/`worktree/i:` **2.56, unreleased as of
   2026-08-26** (latest tag v2.55.0; the 2.55 docs do not list the condition yet, so verify it
   shipped before authoring for it). A config authored for 2.56 degrades silently on 2.55.
+  Recheck trigger: a v2.56.0 tag.
 - **Per-worktree overrides need `config.worktree`** behind
   `extensions.worktreeConfig`, since no `gitdir:` pattern can distinguish two
   worktrees of one repository.
@@ -164,9 +166,7 @@ so last-wins picks it up) alongside the identity keys. Verified properties
   same reason, so `user.useConfigOnly` can do its job. For which keys carry
   identity (signing, SSH and URL rewriting among them) and what
   `user.useConfigOnly` does, see
-  [git-config: Variables](https://git-scm.com/docs/git-config#_variables) (as
-  of 2026-11-03; recheck when that section changes a `user.*`, `gpg.*`,
-  `core.sshCommand` or `url.*` entry).
+  [git-config: Variables](https://git-scm.com/docs/git-config#_variables).
 
 ## Doctor
 

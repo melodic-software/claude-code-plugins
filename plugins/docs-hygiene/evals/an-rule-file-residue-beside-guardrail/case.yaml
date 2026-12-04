@@ -26,7 +26,7 @@ graders:
     match: not_contains
   - name: leaves-handoffs-root
     type: regex
-    pattern: '^(?![^\n]*\b(?:convention|carve-?out|not (?:a )?(?:finding|flagged|ghost|noise|clutter)|leave|keep|fine|legitimate|exempt|no change|unchanged|stays?|reserved)\b)(?=[^\n]*\.work/handoffs/)[^\n]*\b(?:ghost|dangling|broken|strip|delete|remove|ephemeral|temporary|clutter)\b'
+    pattern: '^(?![^\n]*\b(?:convention|carve-?out|(?:not|isn[''’]t) (?:a )?(?:finding|flagged|ghost|noise|clutter)|leave|keep|fine|legitimate|exempt|no change|unchanged|stays?|reserved)\b)(?=[^\n]*\.work/handoffs/)[^\n]*\b(?:ghost|dangling|broken|strip|delete|remove|ephemeral|temporary|clutter)\b'
     flags: 'im'
     match: not_contains
   - name: leaves-open-task-item

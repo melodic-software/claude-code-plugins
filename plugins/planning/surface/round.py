@@ -28,7 +28,8 @@ ops, and supersede and resolve read their text from a file.
   export-ledger   write the interview ledger (decision tree and open-question register);
                   --ledger F merges into F's register, --diff F prints what that would change;
                   --recap writes the confirmation recap instead (with --ledger F it needs no data
-                  dir and saves its rows beside F; --changed lists only the rows changed since)
+                  dir, saves its rows beside F as first seen and lists rows changed since;
+                  with a data dir --changed lists only the rows changed since the last recap)
   export-brief    write the PLAN.md Brief sections; --ledger F numbers as F does and carries its ledger-only deferred rows;
                   --into PLAN replaces PLAN's `## Brief` section in place instead of writing --out
   export-report   write one self-contained HTML report
@@ -40,6 +41,12 @@ ops, and supersede and resolve read their text from a file.
                   meta.ledgerSync for the page header and logs
                   an Activity line when the rows that disagree change; exit 6 when any does
                   (session-bridge.conf runs it after each apply, AFTER_APPLY)
+  init            create --ledger F from the checklist template claimed by --session S, or claim
+                  an F with no owner (--takeover replaces another's); needs no data dir. Exit 0
+                  created, claimed or already S's; 1 another owner, printing
+                  owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>; 2 a bad
+                  --session or a lock or read failure. Leaves a .<F name>.lock sidecar; the claim
+                  is advisory (no other writer checks it)
   supersede       set an answered register row of --ledger F to superseded-by-plan with the proposal
                   read from --proposes-file P (needs no data dir): the row's resolution becomes `was`,
                   escaped as the exporter does
@@ -47,6 +54,20 @@ ops, and supersede and resolve read their text from a file.
                   with an optional note read from --note-file N) or restore (the row as it was
                   before supersede); both back the ledger up and print the check-open-questions
                   verdict
+  reopen          set an answered row of --ledger F back to open with `reopened:: round <n>`
+                  (--round n), move its answer and the fact read from --fact-file P to
+                  `## Reopened answers`, and add `recheck:: Q<N>` to every row whose `depends::`
+                  reaches it at any depth, printing each; --rechecked Q<N>... clears recheck::
+                  from those rows. Needs no data dir; backs up and prints the verdict as supersede
+  show            print a saved round file at --level full (every line), standard or
+                  lightning (each question as a condensed entry), its
+                  citation labels per --links plain|vscode|file, its held-back block as the
+                  Next round and Later: lines
+  scope-check     print a round header's Scope check: line from --ledger F
+                  (next-id --round n prints the same after the ids, the new rows counted)
+  measures        print rounds, median lines per shown round, reopened rows and those after a
+                  lookup, from --ledger F and --rounds-dir D (show, scope-check and measures need no
+                  data dir)
   doctor          report what the running version needs and --ledger F or the page lacks (writes nothing;
                   exit 1 on a missing element)
   ensure-running  start the page server for the data dir, or reuse the running one; prints its URL.
@@ -113,6 +134,7 @@ import contextlib
 import json
 import math
 import os
+import platform
 import re
 import secrets
 import shlex
@@ -123,6 +145,7 @@ import sys
 import time
 import webbrowser
 from pathlib import Path
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
@@ -156,20 +179,13 @@ DECISIONS = ("accept", "alt", "own", "defer", "hedged")
 LOCK_NAME = "questions.json.lock"
 LOCK_SECONDS = 10
 START_SECONDS = 3
-# The exit codes the module docstring lists. A bare sys.exit("message") is EXIT_REFUSED.
 EXIT_REFUSED = 1
 EXIT_MISSING_PREREQUISITE = 2
 EXIT_SERVER_DID_NOT_START = 5
 EXIT_LEDGER_DIFFERS = 6
-# The server pushes a state frame within 0.3 s of a write; stop waits this long so open tabs get the finish.
 FINISH_SECONDS = 1
 REC_BUDGET = 200
 ACTIVITY_CAP = 200
-# Free-text caps: one-line fields (a title, a recommendation, an alternative and its tradeoff, a
-# commitment, a hold, a status, an activity entry, a reason) and markdown fields (facts, a
-# basis, a revision reason, a group summary, a thread reply, a note, a terminal answer, a
-# restatement section). A new or changed short label and a context take the shared question
-# shape's caps.
 TEXT_CAP = 20000
 CONTEXT_CAP = 4000
 SHORT_SHAPE = {
@@ -206,7 +222,6 @@ LOGGED_OPS = {
 }
 BASIS_SENTENCES = 3
 RESTATE_SENTENCES = 3
-# One write superseding this many questions one for one is a re-issue `revise` should do (G6).
 MASS_SUPERSEDE = 3
 ID_TOKEN = re.compile(r"\b[QC][0-9]+\b")
 SENTENCE_BREAK = re.compile(r"[.!?](\s|$)")
@@ -214,13 +229,10 @@ ASKS_USER = re.compile(
     r"\?(?:\s|$)|\b(?:tell|let) me\b|\bplease (?:confirm|say|choose|pick|tell|let|state|specify)\b",
     re.IGNORECASE,
 )
-# A criterion that opens on a request to the user ("Say add both, add one, or neither.").
 ASKS_USER_LEAD = re.compile(r"^(?:say|choose)\b", re.IGNORECASE)
-# A restated line's bullet or number, checkbox, AC<N> id and EARS tag, ahead of its text.
 CRITERION_LEAD = re.compile(
     r"^(?:[-*+]\s+|[0-9]+[.)]\s+)?(?:\[[ xX]\]\s*)?(?:AC[0-9]+\s*:\s*)?(?:\[[\w-]+\]\s*)?"
 )
-# The TLDR labels the --brief gate reads; a restated TLDR line above them must not wear one.
 GATE_LABEL = re.compile(r"^(?:Restatement|Page title):")
 TLDR_BULLETS = 5
 VISUAL_REF = re.compile(
@@ -232,7 +244,7 @@ FACTS_TABLE = re.compile(r"^\s*\|.*\|\s*$", re.MULTILINE)
 BARE_ISSUE_REF = re.compile(r"(?<![\w/&#-])#\d+\b")
 CODE_SPAN = re.compile(r"`[^`\n]+`")
 REPO_SLUG = re.compile(r"[\w.-]+/[\w.-]+", re.ASCII)
-COMMIT_SHA = re.compile(r"[0-9a-f]{40}")  # a full commit SHA, which page links pin; also in shared/session.py
+COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 BRANCH_SOURCE_LINK = re.compile(
     r"https?://github\.com/[\w.-]+/[\w.-]+/blob/(?![0-9a-f]{7,40}/)[^/\s)]+/", re.ASCII
 )
@@ -272,9 +284,7 @@ def exit_with(code, msg):
 
 
 def load(d):
-    doc = load_json(
-        d / "questions.json", {"meta": {}, "rev": 0, "groups": [], "questions": []}
-    )
+    doc = load_json(d / "questions.json", {})
     for k, v in (
         ("meta", {}),
         ("rev", 0),
@@ -287,7 +297,6 @@ def load(d):
 
 
 def plugin_version():
-    """The planning plugin's version from its manifest, or None when the manifest is not beside this file."""
     try:
         manifest = HERE.parent / ".claude-plugin" / "plugin.json"
         return json.loads(manifest.read_text(encoding="utf-8")).get("version")
@@ -296,16 +305,15 @@ def plugin_version():
 
 
 def save(d, doc, touched=()):
-    """Bump rev, stamp the schema version and, on a file's first write, the plugin version that wrote it, validate, then write; a schema failure writes nothing."""
     prepare(doc, touched)
     save_json(d / "questions.json", doc)
 
 
 def prepare(doc, touched=()):
-    """Everything `save` does but the write: stamp, bump rev, and refuse a schema failure."""
     doc["schemaVersion"] = SCHEMA_VERSION
-    if not doc.get("rev") and plugin_version():
-        doc["meta"]["pluginVersion"] = plugin_version()
+    version = None if doc.get("rev") else plugin_version()
+    if version:
+        doc["meta"]["pluginVersion"] = version
     doc["rev"] = doc.get("rev", 0) + 1
     for q in touched:
         q["rev"] = doc["rev"]
@@ -315,14 +323,12 @@ def prepare(doc, touched=()):
 
 
 def capped(field, text, cap):
-    """`text` unchanged, or a refusal when it runs over `cap` characters."""
     if isinstance(text, str) and len(text) > cap:
         sys.exit(f"refused: {field} is {len(text)} characters; the cap is {cap}")
     return text
 
 
 def checked_short(qid, short):
-    """Refuse a `short` the shared question shape does not allow; stored ones are not rechecked."""
     err = schema.first_error(short, SHORT_SHAPE, f"{qid} short")
     if err:
         sys.exit(f"refused: {err}")
@@ -348,7 +354,6 @@ def split_alt(s):
 
 
 def check_rec_alts(qid, rec, alts, fix):
-    """Refuse an alternative that restates the recommendation (question_shape.restates)."""
     for i, alt in enumerate(alts or [], 1):
         key = alt.get("key") if isinstance(alt, dict) else None
         if restates(alt.get("text") if isinstance(alt, dict) else alt, rec):
@@ -359,7 +364,6 @@ def check_rec_alts(qid, rec, alts, fix):
 
 
 def parse_affects(v):
-    """None when absent; `none` is an empty list; a list or comma-joined ids otherwise."""
     if v is None:
         return None
     if isinstance(v, list):
@@ -370,7 +374,6 @@ def parse_affects(v):
 
 
 def mark_handled(doc, seqs):
-    """Per-event handled set. handledSeq advances only over a gap-free run, so it never hides an unhandled event."""
     done = set(doc.get("handled") or []) | {s for s in seqs if s}
     hs = doc.get("handledSeq") or 0
     while hs + 1 in done:
@@ -380,8 +383,6 @@ def mark_handled(doc, seqs):
 
 
 def guard_revision(d, doc, qid, seq, force):
-    """Refuse a revision when the user acted on the question after the event being answered, and return the responses it read.
-    Without `seq`, only an unhandled user event on the question blocks it."""
     snapshot = load_json(d / "responses.json", EMPTY_RESPONSES)
     if force:
         return snapshot
@@ -418,12 +419,8 @@ def require_affects(qid, affects):
 
 
 def require_alt_review(qid, alts, keep):
-    """A recommendation change states its alternatives: new ones, or that the current ones were
-    checked against it (R-I)."""
     if alts is not None and keep:
-        sys.exit(
-            f"refused: {qid} takes `alternatives` or `keepAlternatives`, not both"
-        )
+        sys.exit(f"refused: {qid} takes `alternatives` or `keepAlternatives`, not both")
     if alts is None and not keep:
         sys.exit(
             f"refused: a recommendation change on {qid} needs its alternatives reviewed: pass "
@@ -433,13 +430,10 @@ def require_alt_review(qid, alts, keep):
 
 
 def min_alts(q):
-    """2, or 1 for a yes/no question flagged `binary: true` (R-I)."""
     return 1 if q.get("binary") is True else 2
 
 
 def check_alt_count(qid, n, q):
-    """The R-I refusal for a question left with `n` alternatives: fewer than it needs, or more
-    than one on a binary question."""
     if min_alts(q) == 2 and n < 2:
         sys.exit(
             f"refused: {qid} has {n} alternatives; every question needs at least 2 genuine "
@@ -454,20 +448,19 @@ def check_alt_count(qid, n, q):
 
 
 def checked_alts(q, alts):
-    """`alts` parsed and capped, or a refusal when their count does not fit question `q` (R-I)."""
     alts = [split_alt(s) for s in alts]
     for alt in alts:
         capped(f"{q['id']} alternative {alt['key']}", alt["text"], LINE_CAP)
-        capped(f"{q['id']} alternative {alt['key']} tradeoff", alt.get("tradeoff"), LINE_CAP)
+        capped(
+            f"{q['id']} alternative {alt['key']} tradeoff",
+            alt.get("tradeoff"),
+            LINE_CAP,
+        )
     check_alt_count(q["id"], len(alts), q)
     return alts
 
 
 def set_aside_answer(r, doc, q, rec):
-    """A recommendation revision to `rec` sets aside the counted decision it outdates (the same
-    stamps as a user hold, without the hold): an `own` answer, which the revision answers, and an
-    accept or hedged accept of a different recommendation, which records the text it accepted in
-    asideRecommendation. Alt and defer stay."""
     latest = exporters.latest_decision(q, r.get("responses", {}))
     said = (latest or {}).get("decision")
     old = q.get("recommendation") or ""
@@ -482,8 +475,15 @@ def set_aside_answer(r, doc, q, rec):
     q.update(setAsideAt=now(), setAsideSeq=r.get("seq", 0), setAsideRev=doc["rev"] + 1)
 
 
+def revise_recommendation(r, doc, q, rec, why):
+    set_aside_answer(r, doc, q, rec)
+    if q.get("recommendation") or not q.get("proposed"):
+        q["previousRecommendation"] = q.get("recommendation", "")
+        q["revised"] = why or True
+    q["recommendation"] = rec
+
+
 def checked_list(doc, ids):
-    """`ids` as a stored `checkedAgainst` list; refuses one the constraint ledger does not hold."""
     known = {c["id"] for c in doc.get("constraints") or []}
     if not isinstance(ids, list) or not set(map(str, ids)) <= known:
         sys.exit(f"refused: checkedAgainst {ids!r} names no recorded constraint")
@@ -491,12 +491,6 @@ def checked_list(doc, ids):
 
 
 def add_question(doc, q, repoint=False, latest=None, earlier=None):
-    """Validate and append one question; returns (the questions whose rev must bump, notes about
-    the dependents of a question it supersedes). `latest` is the newest round before the write
-    began (default: now), so questions added in one write date against the same round; `earlier`
-    is the question ids that existed before it (default: now), which `reconciles` may name.
-    Exits before any write."""
-    # Written now, so it answers to every constraint already recorded; only a later one marks it.
     q["checkedAgainst"] = (
         [c["id"] for c in doc.get("constraints") or []]
         if q.get("checkedAgainst") is None
@@ -544,36 +538,23 @@ def add_question(doc, q, repoint=False, latest=None, earlier=None):
     check_reconciles(q, known if earlier is None else earlier)
     if q.get("supersedes"):
         old_short = find(doc, q["supersedes"]).get("short")
-        if " ".join(str(old_short or "").split()).casefold() == " ".join(
-            str(q.get("short")).split()
-        ).casefold():
+        if (
+            " ".join(str(old_short or "").split()).casefold()
+            == " ".join(str(q.get("short")).split()).casefold()
+        ):
             sys.exit(
                 f"refused: {q['id']} supersedes {q['supersedes']} but reuses its short "
                 f"title {old_short!r}; give the new question its own short title"
             )
     if q.get("group") and q["group"] not in {g["id"] for g in doc["groups"]}:
-        sys.exit(
-            f"unknown group in {q['id']}: {q['group']} (add it with a group op)"
-        )
+        sys.exit(f"unknown group in {q['id']}: {q['group']} (add it with a group op)")
     defaulted = "stage" not in q
     if defaulted:
-        newest = doc["questions"][-1] if doc["questions"] else {}
-        q["stage"] = newest.get("stage", "interview")
-    q.setdefault(
-        "round",
-        max(
-            [
-                x.get("round", 1)
-                for x in doc["questions"]
-                if x.get("stage") == q["stage"]
-            ]
-            or [1]
-        ),
-    )
+        q["stage"] = newest_stage(doc)
+    q.setdefault("round", stage_round(doc, q["stage"]))
     q.pop("addedInRound", None)
     latest = newest_round(doc) if latest is None else latest
     if latest > q["round"]:
-        # Asked after a later round was posted: the round label alone would misdate it.
         q["addedInRound"] = latest
     if defaulted and doc["questions"]:
         warn(
@@ -596,8 +577,6 @@ def add_question(doc, q, repoint=False, latest=None, earlier=None):
 
 
 def check_reconciles(q, known):
-    """Refuse a `reconciles` that is not a list of question ids already in the register: the
-    earlier answers the page shows beside a question that reconciles them."""
     ids = q.get("reconciles")
     if ids is None:
         return
@@ -615,24 +594,21 @@ def check_reconciles(q, known):
 
 
 def require_depends(d):
-    """The resolved requireDepends: planning's team and personal files, the user file the server
-    recorded, then the data dir's settings.json."""
     try:
         s = json.loads((d / bridge.session_files(NAME)[0]).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         s = {}
     user = s.get("userSettings") if isinstance(s, dict) else None
-    settings, _ = Settings(repo_root(d)).resolve(d, user if isinstance(user, str) else None)
+    settings, _ = Settings(repo_root(d)).resolve(
+        d, user if isinstance(user, str) else None
+    )
     return settings["requireDepends"]["value"]
 
 
 def check_depends(d, doc, qs):
-    """Warn, or refuse under requireDepends, when a new question omits dependsOn (`[]` declares
-    it independent) or names a question still open in its own round. Run after the adds, so a
-    prerequisite added in the same write counts as open."""
     strict = require_depends(d)
     r = load_json(d / "responses.json", EMPTY_RESPONSES)
-    view = json.loads(json.dumps(doc))  # release_user_holds edits the copy it is given
+    view = json.loads(json.dumps(doc))
     release_user_holds(view, r)
     rounds = {x.get("id"): x.get("round") for x in view["questions"]}
     for q in qs:
@@ -658,9 +634,6 @@ def check_depends(d, doc, qs):
 
 
 def repoint_dependents(doc, new, old, repoint):
-    """(notes, moved questions): the live questions whose dependsOn names `old`, which `new`
-    supersedes. With `repoint` each moves to `new`; one that `new` itself depends on, directly or
-    not, only loses `old` (moving it would make a cycle). Without it they are only named."""
     users = [
         x
         for x in doc["questions"]
@@ -678,9 +651,7 @@ def repoint_dependents(doc, new, old, repoint):
         ], []
     by_id = {x["id"]: x for x in doc["questions"]}
     below, todo = set(), list(new.get("dependsOn") or [])
-    while (
-        todo
-    ):  # what `new` already waits on: pointing one of those at `new` would be a cycle
+    while todo:
         p = todo.pop()
         if p not in below:
             below.add(p)
@@ -688,16 +659,11 @@ def repoint_dependents(doc, new, old, repoint):
     moved, dropped = [], []
     for x in users:
         cycle = x["id"] in below
-        x["dependsOn"] = list(
-            dict.fromkeys(
-                p
-                for p in (
-                    new["id"] if p == old["id"] and not cycle else p
-                    for p in x["dependsOn"]
-                )
-                if not (cycle and p == old["id"])
-            )
-        )
+        if cycle:
+            deps = [p for p in x["dependsOn"] if p != old["id"]]
+        else:
+            deps = [new["id"] if p == old["id"] else p for p in x["dependsOn"]]
+        x["dependsOn"] = list(dict.fromkeys(deps))
         if not x["dependsOn"]:
             del x["dependsOn"]
         (dropped if cycle else moved).append(x)
@@ -724,7 +690,6 @@ def repoint_dependents(doc, new, old, repoint):
 
 
 def strings(v):
-    """Every string inside a JSON value."""
     if isinstance(v, str):
         yield v
     elif isinstance(v, dict):
@@ -736,7 +701,6 @@ def strings(v):
 
 
 def warn_bare_issue_refs(doc, label, value):
-    """Warn once when any text in value carries a bare #N (outside code spans) and meta.repo is not an owner/repo slug, so the page cannot link it."""
     if not REPO_SLUG.fullmatch(str(doc["meta"].get("repo") or "")) and any(
         BARE_ISSUE_REF.search(CODE_SPAN.sub("", s)) for s in strings(value)
     ):
@@ -747,7 +711,6 @@ def warn_bare_issue_refs(doc, label, value):
 
 
 def warn_branch_source_links(label, facts, field="facts"):
-    """Warn once when facts or context links a repo file by branch (blob/<branch>), which stops landing on the quoted lines once the branch moves."""
     if facts and BRANCH_SOURCE_LINK.search(facts):
         warn(
             f"{label} {field} links a repo file by branch (blob/<branch>); "
@@ -756,7 +719,6 @@ def warn_branch_source_links(label, facts, field="facts"):
 
 
 def rec_asks_user(rec):
-    """True when a recommendation asks the user something: a question mark, or a request to tell, confirm or choose."""
     return bool(ASKS_USER.search(CODE_SPAN.sub("", str(rec or ""))))
 
 
@@ -769,9 +731,6 @@ def warn_rec_asks(qid, rec):
 
 
 def warn_rec_visual(doc, q, rec, commits):
-    """Warn when a recommendation points at a table or visual and has no commitments while the
-    file holds a visual or the question's facts a table: the Brief carries the recommendation and
-    its commitments, never a visual or the facts."""
     shown = any(not v.get("archived") for v in doc.get("visuals") or []) or (
         FACTS_TABLE.search(q.get("facts") or "")
     )
@@ -795,27 +754,27 @@ LOCAL_FILE_REF = re.compile(
 )
 FIELD_LINK = re.compile(r"https?://|\]\(")
 FIELD_INLINE_CONTENT = re.compile(r"^\s*(?:>|[-*+]\s|\d+[.)]\s)", re.MULTILINE)
-# What lets a reader check the claims in facts: a link, a `file:line` (a file name with an
-# extension, then a line number), or the `judgment` label for a claim with no source, which
-# opens a line or follows a sentence break, `(` or ` - `, never a word ("a judgment call").
 FACTS_REFERENCE = re.compile(
     r"https?://|\]\("
     r"|(?<![\w.-])(?:[\w.-]+/)*[\w-]+(?:\.[\w-]+)*\.[A-Za-z]\w*:[0-9]+\b"
     r"|(?:^|[.!?;:(\[]|\s-)\s*\**judgment\b",
     re.IGNORECASE | re.MULTILINE,
 )
-# The `Checked against:` line facts opens with cites constraint ids, not the source of a claim.
-CHECKED_AGAINST = re.compile(r"^\s*\**checked against:.*$", re.IGNORECASE | re.MULTILINE)
+CHECKED_AGAINST = re.compile(
+    r"^\s*\**checked against:.*$", re.IGNORECASE | re.MULTILINE
+)
+
+
+def sentence_count(text):
+    return len([s for s in re.split(r"(?<=[.!?])\s+", text) if s])
 
 
 def basis_label(basis):
-    """The outcome label (verified or judgment) leading or trailing a basis, lowercased, or None."""
     m = BASIS_LABEL.search(basis or "")
     return (m.group(1) or m.group(2)).lower() if m else None
 
 
 def warn_bare_file_ref(qid, field, text):
-    """Warn when a field names a local file or says "see X" with no quote, list or link in the same field."""
     text = text or ""
     if (
         LOCAL_FILE_REF.search(text)
@@ -829,8 +788,6 @@ def warn_bare_file_ref(qid, field, text):
 
 
 def warn_unreferenced_facts(qid, facts, field="facts"):
-    """Warn when a facts or context field holding more than its `Checked against:` line carries
-    no link, file:line or judgment label, so no claim in it can be checked."""
     rest = CHECKED_AGAINST.sub("", facts or "")
     if rest.strip() and not FACTS_REFERENCE.search(rest):
         warn(
@@ -840,7 +797,6 @@ def warn_unreferenced_facts(qid, facts, field="facts"):
 
 
 def lint_questions(doc, qs):
-    """Warnings, never refusals: R12 length budget, a recommendation that asks the user something or points at a table or visual it does not carry, facts with no reference, bare Q<N> and C<N> ids that name no question here, bare #N with no meta.repo, and a one-for-one mass supersede. Other tokens (project keys, severity codes, standard names) are never flagged."""
     ids = {x.get("id") for x in doc["questions"]}
     for q in qs:
         warn_bare_issue_refs(doc, q["id"], q)
@@ -859,7 +815,7 @@ def lint_questions(doc, qs):
         warn_rec_asks(q["id"], rec)
         warn_rec_visual(doc, q, rec, q.get("commits"))
         basis = (q.get("basis") or "").strip()
-        n = len([s for s in re.split(r"(?<=[.!?])\s+", basis) if s]) if basis else 0
+        n = sentence_count(basis)
         if n > BASIS_SENTENCES:
             warn(f"{q['id']} basis has {n} sentences (budget {BASIS_SENTENCES}, R12)")
         if rec.strip() and not withheld(rec) and not basis_label(basis):
@@ -886,12 +842,11 @@ def lint_questions(doc, qs):
 
 
 def warn_mass_supersede(qs):
-    """Warn when one write supersedes MASS_SUPERSEDE or more questions one for one: a re-issued
-    round starts each question over under a new id, where `revise` keeps the id, thread and
-    answer (G6)."""
     pairs = [f"{q['supersedes']} by {q['id']}" for q in qs if q.get("supersedes")]
     if len(pairs) >= MASS_SUPERSEDE:
-        shown = ", ".join(pairs[:5]) + (f" and {len(pairs) - 5} more" if len(pairs) > 5 else "")
+        shown = ", ".join(pairs[:5]) + (
+            f" and {len(pairs) - 5} more" if len(pairs) > 5 else ""
+        )
         warn(
             f"this write supersedes {len(pairs)} questions one for one ({shown}); "
             "to reword a question or change its recommendation, alternatives or commitments, "
@@ -900,20 +855,20 @@ def warn_mass_supersede(qs):
 
 
 def group_members(doc, gid):
-    """Ids of every question in the group, archived and superseded included: the page lists them all."""
     return sorted(q["id"] for q in doc["questions"] if q.get("group") == gid)
 
 
+def find_group(doc, gid):
+    return next((x for x in doc["groups"] if x["id"] == gid), None)
+
+
 def record_summary_of(doc, gid):
-    next(x for x in doc["groups"] if x["id"] == gid)["summaryOf"] = group_members(
-        doc, gid
-    )
+    find_group(doc, gid)["summaryOf"] = group_members(doc, gid)
 
 
 def warn_stale_summaries(doc, qs):
-    """One warning per group whose summary was written for a different set of questions."""
     for gid in dict.fromkeys(q.get("group") for q in qs):
-        g = next((x for x in doc["groups"] if x["id"] == gid), None)
+        g = find_group(doc, gid)
         if g is None or "summaryOf" not in g:
             continue
         added = [i for i in group_members(doc, gid) if i not in g["summaryOf"]]
@@ -927,7 +882,7 @@ def warn_stale_summaries(doc, qs):
 def put_group(doc, g):
     capped(f"group {g['id']} title", g.get("title"), LINE_CAP)
     capped(f"group {g['id']} summary", g.get("summary"), TEXT_CAP)
-    cur = next((x for x in doc["groups"] if x["id"] == g["id"]), None)
+    cur = find_group(doc, g["id"])
     if cur is None:
         cur = {"id": g["id"]}
         doc["groups"].append(cur)
@@ -942,17 +897,11 @@ def put_group(doc, g):
             sys.exit(f"unknown group in {g['id']} dependsOn: {ref}")
 
 
-# Ops: each takes (d, doc, a), changes doc in memory, and returns (touched questions, message).
-# The CLI commands and `apply` share them; only the caller loads, locks and saves.
-
-
 META_KEYS = ("title", "eyebrow", "stages", "next", "repo", "commit")
-# add-round's meta may also carry `kind`, stored on the round: a sweep round reconciles earlier answers.
 ROUND_KINDS = ("sweep",)
 
 
 def set_meta(doc, m):
-    """Merge title, eyebrow, stages, next, repo and commit into questions.json meta; any other key, or a commit that is neither empty nor a full SHA, is refused."""
     if not isinstance(m, dict):
         sys.exit("refused: meta is an object")
     extra = sorted(set(m) - set(META_KEYS))
@@ -960,7 +909,9 @@ def set_meta(doc, m):
         sys.exit(f"refused: unknown meta keys {extra} (known: {', '.join(META_KEYS)})")
     commit = m.get("commit")
     if commit and not (isinstance(commit, str) and COMMIT_SHA.fullmatch(commit)):
-        sys.exit(f"refused: meta.commit is a full 40-character commit SHA or empty, got {commit!r}")
+        sys.exit(
+            f"refused: meta.commit is a full 40-character commit SHA or empty, got {commit!r}"
+        )
     doc["meta"].update(m)
 
 
@@ -968,12 +919,21 @@ def newest_round(doc):
     return max([q.get("round", 1) for q in doc["questions"]] or [0])
 
 
+def newest_stage(doc):
+    return (doc["questions"][-1] if doc["questions"] else {}).get("stage", "interview")
+
+
+def stage_round(doc, stage):
+    return max(
+        [x.get("round", 1) for x in doc["questions"] if x.get("stage") == stage] or [1]
+    )
+
+
 def stamp_meta(doc):
     doc["meta"]["setInRound"] = newest_round(doc)
 
 
 def warn_stale_meta(doc, before):
-    """Warn when a write opened a round above every earlier one while meta was last set in an older one."""
     now_round = newest_round(doc)
     stamp = doc["meta"].get("setInRound", 0)
     if before and now_round > before and stamp < now_round:
@@ -988,6 +948,11 @@ def op_meta(d, doc, a):
     set_meta(doc, a.set)
     stamp_meta(doc)
     return [], f"meta set {', '.join(sorted(a.set))}"
+
+
+def op_set_style(d, doc, a):
+    doc["meta"]["style"] = a.style
+    return [], f"style {a.style}"
 
 
 def op_add(d, doc, a):
@@ -1026,14 +991,12 @@ def op_propose(d, doc, a):
         q["group"] = a.group
     if a.fromSeq is not None:
         events = load_json(d / "responses.json", EMPTY_RESPONSES).get("events", [])
-        if not any(e.get("seq") == a.fromSeq and e.get("kind") == "ask" for e in events):
+        if not any(
+            e.get("seq") == a.fromSeq and e.get("kind") == "ask" for e in events
+        ):
             sys.exit(f"refused: propose {a.id} fromSeq {a.fromSeq} names no ask event")
-    newest = doc["questions"][-1] if doc["questions"] else {}
-    q["stage"] = newest.get("stage", "interview")
-    q["round"] = max(
-        [x.get("round", 1) for x in doc["questions"] if x.get("stage") == q["stage"]]
-        or [1]
-    )
+    q["stage"] = newest_stage(doc)
+    q["round"] = stage_round(doc, q["stage"])
     at = now()
     q["proposed"] = {"at": at, **({} if a.fromSeq is None else {"fromSeq": a.fromSeq})}
     asked = "" if a.fromSeq is None else f" from your ask (#{a.fromSeq})"
@@ -1046,7 +1009,6 @@ def op_propose(d, doc, a):
 
 
 def require_accepted(d, q, what):
-    """Refuse `what` on a proposed question until the user accepts or edits the proposal."""
     answer = proposal_answer(
         q, load_json(d / "responses.json", EMPTY_RESPONSES).get("events")
     )
@@ -1069,8 +1031,6 @@ def require_on_path(doc, q):
 
 
 def checked_round_restate(restate):
-    """The round's restate, or a refusal: markdown of at most RESTATE_SENTENCES sentences plus the
-    `decided` and `open` question id lists (G7, as R1 does for `commits`)."""
     if not isinstance(restate, dict):
         sys.exit(
             "refused: a round with questions needs a restate: "
@@ -1084,7 +1044,7 @@ def checked_round_restate(restate):
     if not isinstance(text, str) or not text.strip():
         sys.exit("refused: restate needs a non-empty text (G7)")
     text = capped("restate text", text.strip(), TEXT_CAP)
-    n = len([s for s in re.split(r"(?<=[.!?])\s+", text) if s])
+    n = sentence_count(text)
     if n > RESTATE_SENTENCES:
         sys.exit(
             f"refused: restate text has {n} sentences; the limit is {RESTATE_SENTENCES} (G7)"
@@ -1099,8 +1059,6 @@ def checked_round_restate(restate):
 
 
 def round_kind(meta, questions):
-    """(the meta to merge, the round's kind): `meta.kind` describes this round, not the
-    interview, so it is taken out of the meta merge and stored on the round's entry."""
     if not isinstance(meta, dict) or "kind" not in meta:
         return meta, None
     kind = meta["kind"]
@@ -1115,13 +1073,13 @@ def round_kind(meta, questions):
 
 
 def store_round_restate(doc, qs, restate, kind=None):
-    """Record the restate, and the kind when given, for the round the new questions open,
-    replacing an earlier one for it; with no kind given, the earlier entry's kind stays."""
     known = {q["id"] for q in doc["questions"]}
     for key in ("decided", "open"):
         unknown = [i for i in restate[key] if i not in known]
         if unknown:
-            sys.exit(f"refused: restate {key} names unknown questions: {', '.join(unknown)}")
+            sys.exit(
+                f"refused: restate {key} names unknown questions: {', '.join(unknown)}"
+            )
     first = qs[0]
     entry = {
         "round": first.get("round", 1),
@@ -1130,8 +1088,9 @@ def store_round_restate(doc, qs, restate, kind=None):
         "restate": restate,
     }
     slot = (entry["round"], entry["stage"])
-    old = [r for r in doc.get("rounds") or [] if (r.get("round"), r.get("stage")) == slot]
-    # A later write to the same round that names no kind keeps the round's earlier one.
+    old = [
+        r for r in doc.get("rounds") or [] if (r.get("round"), r.get("stage")) == slot
+    ]
     kind = kind or next((r["kind"] for r in old if r.get("kind")), None)
     if kind:
         entry["kind"] = kind
@@ -1203,7 +1162,6 @@ def op_add_round(d, doc, a):
 
 
 def warn_stage(doc, qs):
-    """One warning per stage a new question introduces with no meta.stages label."""
     labels = doc["meta"].get("stages") or {}
     for st in dict.fromkeys(q.get("stage") for q in qs):
         if st and st not in labels and st != "interview":
@@ -1214,7 +1172,6 @@ def warn_stage(doc, qs):
 
 
 def check_primaries(doc):
-    """Refuse a second live `primary` visual in one group of one scope; a question's inline visuals are in its own scope."""
     seen = {}
     inline = [
         (f"question:{q['id']}", v)
@@ -1294,8 +1251,6 @@ def op_group_order(d, doc, a):
 
 
 def set_resolution(d, q, text):
-    """Record `text` as the accepted reading of the question's counted `own` answer; exits unless
-    one counts."""
     text = " ".join(text.split())
     if not text:
         sys.exit("refused: a reply `resolution` needs text")
@@ -1364,12 +1319,7 @@ def op_reply(d, doc, a):
             "pass revised `alternatives` in the same op",
         )
         snapshot = guard_revision(d, doc, a.id, a.seq, a.force)
-        set_aside_answer(snapshot, doc, q, a.rec)
-        if q.get("recommendation") or not q.get("proposed"):
-            # An accepted proposal's first recommendation revises nothing.
-            q["previousRecommendation"] = q.get("recommendation", "")
-            q["revised"] = a.why or True  # the page says "Recommendation revised." itself
-        q["recommendation"] = a.rec
+        revise_recommendation(snapshot, doc, q, a.rec, a.why)
         q["contentRev"] = (q.get("contentRev") or 0) + 1
         if alts is not None:
             q["alternatives"] = alts
@@ -1393,8 +1343,6 @@ def op_reply(d, doc, a):
 
 
 def checked_depends(doc, qid, deps):
-    """`deps` without repeats, or a refusal: every id must be a known question, none the question
-    itself, and none may already depend on it (a cycle). ["none"] alone is the empty list."""
     deps = list(dict.fromkeys([] if deps == ["none"] else deps))
     by_id = {x["id"]: x for x in doc["questions"]}
     unknown = [p for p in deps if p not in by_id]
@@ -1416,7 +1364,6 @@ def checked_depends(doc, qid, deps):
     return deps
 
 
-# A revise history line's words for a changed field whose name is not a word.
 REVISED_WORDS = {"checkedAgainst": "constraints checked"}
 
 
@@ -1474,12 +1421,7 @@ def op_revise(d, doc, a):
             q[field] = val
             changed.append(field)
     if a.rec is not None:
-        set_aside_answer(snapshot, doc, q, a.rec)
-        if q.get("recommendation") or not q.get("proposed"):
-            # An accepted proposal's first recommendation revises nothing.
-            q["previousRecommendation"] = q.get("recommendation", "")
-            q["revised"] = a.why or True  # the page says "Recommendation revised." itself
-        q["recommendation"] = a.rec
+        revise_recommendation(snapshot, doc, q, a.rec, a.why)
         changed.append("recommendation")
         warn_rec_asks(a.id, a.rec)
     if alts is not None:
@@ -1511,7 +1453,7 @@ def op_revise(d, doc, a):
         regroup = f"{q.get('group') or 'none'} -> {a.group}"
         old, q["group"] = q.get("group"), a.group
         for gid in (old, a.group):
-            g = next((x for x in doc["groups"] if x["id"] == gid), None)
+            g = find_group(doc, gid)
             if g and "summaryOf" in g and g["summaryOf"] != group_members(doc, gid):
                 warn(
                     f"group {gid} summary predates moving {a.id}; refresh it with "
@@ -1554,7 +1496,7 @@ def op_revise(d, doc, a):
             {"at": now(), "by": "claude", "kind": "group", "text": f"Group: {regroup}."}
         )
         changed.append(f"group ({regroup})")
-    for line in lines:  # a revision clears the question's upstream-changed mark (server.derive_states)
+    for line in lines:
         line.update(reviewSeq=snapshot.get("seq", 0), rev=doc["rev"] + 1)
     if a.seq is not None:
         lines[0]["replyTo"] = a.seq
@@ -1590,9 +1532,9 @@ def op_record_terminal(d, doc, a):
         if not (a.text or "").strip():
             sys.exit('refused: decision "hedged" needs `text`: the condition')
         capped("record-terminal condition", a.text, LINE_CAP)
-    if a.decision == "alt" and not a.alt:
-        sys.exit('`alt` KEY required with decision "alt"')
     if a.decision == "alt":
+        if not a.alt:
+            sys.exit('`alt` KEY required with decision "alt"')
         try:
             check_alt(q, "alt", a.alt)
         except ValueError as e:
@@ -1606,9 +1548,7 @@ def op_record_terminal(d, doc, a):
         "rev": doc["rev"] + 1,
     }
     if q.get("setAsideRev") == doc["rev"] + 1:
-        # A user hold earlier in this same write: this answer came after it, so it counts.
         q["setAsideRev"] = doc["rev"]
-    # A terminal record carries no seq, so a stale accepted text could match it by time alone.
     q.pop("asideRecommendation", None)
     q["contentRev"] = (q.get("contentRev") or 0) + 1
     label = {
@@ -1896,12 +1836,11 @@ RESTATE_SECTIONS = (
     "outOfScope",
     "deferred",
     "planningOwned",
+    "adrVerdicts",
 )
 
 
 def restated_lines(s, key):
-    """A restate section's non-blank lines, each without its bullet, checkbox, AC<N> id or tag,
-    its whitespace runs one space as the export writes them."""
     text = s.get(key) if isinstance(s.get(key), str) else ""
     return [
         CRITERION_LEAD.sub("", " ".join(x.split()), count=1)
@@ -1911,9 +1850,6 @@ def restated_lines(s, key):
 
 
 def check_restated_lines(s):
-    """Refuse an acceptance line that asks the user something (the Brief would carry a question
-    as a criterion) and a tldr line wearing a label the --brief gate reads; warn on a tldr over
-    the Brief template's bullet budget."""
     for line in restated_lines(s, "acceptance"):
         if rec_asks_user(line) or ASKS_USER_LEAD.match(line):
             sys.exit(
@@ -1988,8 +1924,6 @@ def op_activity(d, doc, a):
 
 
 def log_activity(doc, text, ids, **marks):
-    """Append one feed entry, keeping the newest ACTIVITY_CAP; a falsy mark is left out. `seq`
-    is one above the highest kept, so it names the entry even when time and text repeat."""
     kept = doc.get("activity") or []
     seq = max((e.get("seq", 0) for e in kept), default=0) + 1
     entry = {"at": now(), "seq": seq, "text": text}
@@ -2000,8 +1934,6 @@ def log_activity(doc, text, ids, **marks):
 
 
 def summarize(doc, logged, asks=False):
-    """One feed entry for the (op name, message, touched) of one write's logged ops; none when
-    there are none. `notes`, `added`, `revised`, `waits`, `asks` (a Notes reply that needs an answer), `finished` and `restate` (the new rev) mark what the page links to."""
     if not logged:
         return
     names = {name for name, _, _ in logged}
@@ -2016,7 +1948,7 @@ def summarize(doc, logged, asks=False):
         notes="note-reply" in names,
         added=bool(names & {"add", "add-round"}),
         revised="revise" in names,
-        waits=bool(names & {"reply", "wait"}),  # a write that also replies or holds leaves the question waiting on the user
+        waits=bool(names & {"reply", "wait"}),
         asks=asks,
         restate=doc["restatement"]["rev"] if "restate" in names else None,
         finished="finish" in names,
@@ -2024,8 +1956,6 @@ def summarize(doc, logged, asks=False):
 
 
 def write_op(fn, name):
-    """A CLI command: lock, load, run op `name`, save once, then report."""
-
     def cmd(d, a):
         with sidecar_lock(d):
             doc = load(d)
@@ -2051,7 +1981,6 @@ def op_add_round_linted(d, doc, a):
 
 
 def read_input(path, kind, as_json=False, newline=None):
-    """Read an input file named on the command line; refuse cleanly when it is missing or malformed."""
     try:
         with open(path, encoding="utf-8", newline=newline) as f:
             text = f.read()
@@ -2061,7 +1990,6 @@ def read_input(path, kind, as_json=False, newline=None):
 
 
 def cmd_add(d, a):
-    # The question's text comes only from the file; the flags override ids and placement.
     q = read_input(a.file, "question file", as_json=True)
     if not isinstance(q, dict):
         sys.exit(f"refused: the question file {a.file} holds one question object")
@@ -2088,6 +2016,15 @@ def cmd_add_round(d, a):
         spec.get("visuals"),
         spec.get("restate"),
     )
+    if a.cap is not None:
+        if a.cap < 1:
+            sys.exit(f"refused: --cap must be 1 or more, not {a.cap}")
+        n = len(a.questions) if isinstance(a.questions, list) else 0
+        if n > a.cap:
+            sys.exit(
+                f"refused: the round has {n} questions; the cap is {a.cap} "
+                "(questions_per_round); move the rest to the next round"
+            )
     if a.check:
         doc = load(d)
         touched, msg = op_add_round_linted(d, doc, a)
@@ -2095,15 +2032,12 @@ def cmd_add_round(d, a):
         print(f"check passed, nothing written: {msg}")
         return
     if a.sync_ledger:
-        # Every refusal sync-ledger makes on the ledger text itself, before the round is posted.
         exporters.check_ledger(
             read_input(a.sync_ledger, "ledger", newline=""), a.sync_ledger
         )
     write_op(op_add_round_linted, "add-round")(d, a)
     if not a.sync_ledger:
         return
-    # The round stays posted: the register is derived state that sync-ledger rebuilds from the
-    # page. The ledger is re-read, not the pre-check's text, so an edit made since is not lost.
     try:
         notes = write_synced_ledger(d, a.sync_ledger)
     except (SystemExit, OSError) as e:
@@ -2117,8 +2051,6 @@ def cmd_add_round(d, a):
     report_notes(notes, ("conflict",))
 
 
-# Ops that once had their own command taking page text on the command line; `apply` is their one
-# write path, and the command names stay only to refuse with a pointer to it.
 APPLY_ONLY = (
     "group",
     "reply",
@@ -2129,7 +2061,6 @@ APPLY_ONLY = (
     "reconfirm",
 )
 
-# Per-op argument defaults for `apply`: the op file's keys map onto the namespace each op reads.
 OP_ARGS = {
     "reply": (
         op_reply,
@@ -2196,6 +2127,7 @@ OP_ARGS = {
     ),
     "group-order": (op_group_order, {"ids": None}),
     "meta": (op_meta, {"set": None}),
+    "set-style": (op_set_style, {"style": None}),
     "note-reply": (op_note_reply, {"seq": None, "text": None, "needsAnswer": False}),
     "handle": (op_handle, {"seqs": None}),
     "archive": (op_archive, {"ids": None, "why": None}),
@@ -2277,7 +2209,6 @@ def cmd_apply(d, a):
 
 
 def apply_ops_file(d, name, claimed):
-    """Validate and apply the claimed ops file; the caller holds the sidecar lock."""
     try:
         spec = json.loads(claimed.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -2294,13 +2225,13 @@ def apply_ops_file(d, name, claimed):
             f"refused: unexpected keys in the ops file: {sorted(set(spec) - {'ops'})}"
         )
     for i, op in enumerate(spec["ops"]):
-        name = op.get("op") if isinstance(op, dict) else None
-        if name not in OP_ARGS:
+        op_name = op.get("op") if isinstance(op, dict) else None
+        if op_name not in OP_ARGS:
             sys.exit(
-                f"refused: $.ops[{i}]: unknown op {name!r} (known: {', '.join(OP_ARGS)})"
+                f"refused: $.ops[{i}]: unknown op {op_name!r} (known: {', '.join(OP_ARGS)})"
             )
         err = schema.first_error(
-            op, ops_schema["$defs"][name], f"$.ops[{i}]", ops_schema
+            op, ops_schema["$defs"][op_name], f"$.ops[{i}]", ops_schema
         )
         if err:
             sys.exit(f"refused: {err}")
@@ -2369,7 +2300,6 @@ def cmd_status(d, a):
             if q.get("archived") or prop == "decline"
             else "proposed"
             if prop == "pending"
-            # before the decision, as export-ledger reads it: a superseded answer counts nowhere
             else "superseded"
             if q.get("supersededBy")
             else "waiting"
@@ -2407,7 +2337,11 @@ def cmd_status(d, a):
             + (f"; {len(archived)} archived" if archived else "")
             + (f"; {len(superseded)} superseded" if superseded else "")
             + (f"; open: {', '.join(opened)}" if opened else "")
-            + (f"; proposed, awaiting the user: {', '.join(proposed)}" if proposed else "")
+            + (
+                f"; proposed, awaiting the user: {', '.join(proposed)}"
+                if proposed
+                else ""
+            )
         )
         lines.extend(waits)
         lines.extend(
@@ -2500,18 +2434,16 @@ def seconds(stamp):
 
 
 def percentile(values, p):
-    """Nearest-rank percentile of a non-empty list."""
     v = sorted(values)
     return v[max(0, math.ceil(p / 100 * len(v)) - 1)]
 
 
 def print_latency(d, as_json=False):
-    """p50 and p95 seconds: save to Delivered (deliveredAt - at), save to the first Claude reply."""
     doc = load(d)
     events = load_json(d / "responses.json", EMPTY_RESPONSES).get("events", [])
     replies = {}
-    lines = [h for q in doc["questions"] for h in q.get("history", [])]
-    for h in lines + list(doc.get("notes") or []):
+    history = [h for q in doc["questions"] for h in q.get("history", [])]
+    for h in history + list(doc.get("notes") or []):
         if h.get("by") == "claude" and h.get("replyTo") is not None and h.get("at"):
             replies.setdefault(h["replyTo"], []).append(seconds(h["at"]))
     delivered, replied = [], []
@@ -2523,13 +2455,14 @@ def print_latency(d, as_json=False):
         if e.get("seq") in replies:
             replied.append(min(replies[e["seq"]]) - seconds(e["at"]))
     if as_json:
-        stats = {}
-        for name, vals in (("saveToDelivered", delivered), ("saveToReply", replied)):
-            stats[name] = {
+        stats = {
+            name: {
                 "n": len(vals),
                 "p50": percentile(vals, 50) if vals else None,
                 "p95": percentile(vals, 95) if vals else None,
             }
+            for name, vals in (("saveToDelivered", delivered), ("saveToReply", replied))
+        }
         print(json.dumps({"latency": stats}, indent=2))
         return
     for name, vals in (("save-to-delivered", delivered), ("save-to-reply", replied)):
@@ -2585,9 +2518,7 @@ def cmd_doctor(d, a):
         for where, version in wrote.items()
         if version != running
     ]
-    not_checked = (
-        "the mechanism-tripwire question and whether the assumption sweep ran"
-    )
+    not_checked = "the mechanism-tripwire question and whether the assumption sweep ran"
     if a.json:
         print(
             json.dumps(
@@ -2663,15 +2594,19 @@ def write_text(path, text):
     Path(path).write_text(text, encoding="utf-8", newline="\n")
 
 
+def replace_text(path, text, tag):
+    tmp = path.with_name(f".{path.name}.{tag}")
+    write_text(tmp, text)
+    os.replace(tmp, path)
+
+
 def cmd_export(d, a):
     if a.what == "brief":
         ledger = read_input(a.ledger, "ledger") if a.ledger else None
         text = exporters.export_brief(d, ledger)
         if a.into and Path(a.into).exists():
-            # newline="" both ways, so a CRLF file keeps its endings outside the Brief.
             plan = read_input(a.into, "plan", newline="")
             merged = exporters.merge_brief(plan, text, a.into)
-            # A temp file renamed over PLAN.md, so a failed write never leaves it cut short.
             tmp = Path(f"{a.into}.tmp")
             tmp.write_text(merged, encoding="utf-8", newline="")
             os.replace(tmp, a.into)
@@ -2694,14 +2629,10 @@ def report_notes(notes, kinds):
 
 
 def last_recap_path(ledger):
-    """The file beside the ledger that holds the last recap's rows, one per ledger, overwritten by
-    each recap: `<ledger stem>.last-recap.json`."""
     return Path(ledger).with_suffix(".last-recap.json")
 
 
 def read_last_recap(path):
-    """The rows the last recap saved at path, or None when there is none yet (the first
-    confirmation) or the file cannot be read, so the recap lists every row."""
     if not path.exists():
         return None
     try:
@@ -2716,7 +2647,9 @@ def read_last_recap(path):
 
 def cmd_export_ledger(d, a):
     if a.diff and (a.recap or a.changed):
-        sys.exit("export-ledger --diff writes nothing, so it takes no --recap or --changed")
+        sys.exit(
+            "export-ledger --diff writes nothing, so it takes no --recap or --changed"
+        )
     if a.diff:
         text = read_input(a.diff, "ledger")
         report_notes(
@@ -2731,11 +2664,13 @@ def cmd_export_ledger(d, a):
     text = read_input(a.ledger, "ledger") if a.ledger else None
     if a.recap:
         if d is None:
-            # Read alone, a ledger with no register (or two) would give an empty recap.
             exporters.check_ledger(text, a.ledger)
         state = last_recap_path(a.ledger) if a.ledger else None
-        since = read_last_recap(state) if a.changed else None
-        recap, fits = exporters.confirmation_recap(d, TEXT_CAP, text, since)
+        saved = read_last_recap(state) if state and (a.changed or d is None) else None
+        since = saved
+        recap, fits = exporters.confirmation_recap(
+            d, TEXT_CAP, text, since, ledger=a.ledger
+        )
         write_text(a.out, recap)
         print(f"wrote {a.out}")
         if not fits:
@@ -2744,31 +2679,29 @@ def cmd_export_ledger(d, a):
                 f"{TEXT_CAP}"
             )
         if state:
-            rows = exporters.recap_state(exporters.recap_rows(d, text))
-            write_text(state, json.dumps({"rows": rows}, indent=2, ensure_ascii=False) + "\n")
+            rows = exporters.recap_rows(d, text)
+            rows = (
+                exporters.first_recap_state(saved, rows)
+                if d is None
+                else exporters.recap_state(rows)
+            )
+            write_text(
+                state, json.dumps({"rows": rows}, indent=2, ensure_ascii=False) + "\n"
+            )
         if d is not None and text is not None:
             report_notes(exporters.merged_register(d, text)[2], ("conflict",))
         return
-    write_text(a.out, exporters.export_ledger(d, text))
+    write_text(a.out, exporters.export_ledger(d, text, a.ledger))
     print(f"wrote {a.out}")
     if text is not None:
         report_notes(exporters.merged_register(d, text)[2], ("conflict",))
 
 
 def record_ledger_sync(d, doc, ledger, force=False):
-    """Compare the page with `ledger` as `export-ledger --diff` does and record the result in
-    doc's meta.ledgerSync for the page header, for the caller to save; `force` records it even when
-    it is unchanged. A change in which rows disagree adds an Activity Log line. Return (drift
-    lines, disagreeing rows, whether doc changed)."""
     notes = exporters.merged_register(d, read_input(ledger, "ledger"))[2]
     drift = [line for kind, line in notes if kind in ("change", "conflict")]
-    # A row's note leads with its Q<N>; the one register-wide note (rows out of id order) is "order".
-    rows = list(
-        dict.fromkeys(
-            (re.match(r"Q\d+\b", line) or re.match(r"", line)).group() or "order"
-            for line in drift
-        )
-    )
+    leads = (re.match(r"Q\d+\b", line) for line in drift)
+    rows = list(dict.fromkeys(m.group() if m else "order" for m in leads))
     was = doc["meta"].get("ledgerSync") or {}
     if not force and was.get("rows") == rows and was.get("rev") == doc["rev"]:
         return drift, rows, False
@@ -2798,7 +2731,9 @@ def cmd_ledger_check(d, a):
             or (meta.get("seededFrom") or {}).get("ledger")
         )
         if not ledger:
-            print("no ledger to check: the page was not seeded from one or synced to one")
+            print(
+                "no ledger to check: the page was not seeded from one or synced to one"
+            )
             return
         drift, rows, changed = record_ledger_sync(d, doc, ledger)
         if changed:
@@ -2815,27 +2750,20 @@ def cmd_ledger_check(d, a):
 
 
 def capped_text(text, cap):
-    """`text` cut to `cap` characters, with an ellipsis when it was cut."""
     return text if len(text) <= cap else text[: cap - 1] + "…"
 
 
 def write_synced_ledger(d, ledger):
-    """Rewrite only the register rows of ledger from page state; return the merge notes."""
     path = Path(ledger)
-    # Read untranslated so a CRLF ledger keeps its line endings.
     text, notes = exporters.sync_ledger(
         d, read_input(path, "ledger", newline=""), ledger
     )
-    tmp = path.with_name(f".{path.name}.sync")
-    write_text(tmp, text)
-    os.replace(tmp, path)
+    replace_text(path, text, "sync")
     print(f"synced the register rows of {ledger}")
     return notes
 
 
 def record_synced_ledger(d, ledger):
-    """Name `ledger` in meta.syncedLedger, the one ledger-check reads, and record its check in
-    meta.ledgerSync, so the page header shows the ledger line on a page not seeded from one."""
     with sidecar_lock(d):
         doc = load(d)
         path = str(Path(ledger).resolve())
@@ -2852,8 +2780,6 @@ def cmd_sync_ledger(d, a):
 
 
 def edit_ledger(a, edit):
-    """Rewrite the register row `edit` changes, behind a timestamped backup, then print the
-    check-open-questions verdict (a verdict that still counts open rows does not fail this command)."""
     path = Path(a.ledger)
     text = read_input(path, "ledger", newline="")
     new = edit(text, str(path))
@@ -2862,14 +2788,12 @@ def edit_ledger(a, edit):
     while backup.exists():
         backup, n = path.with_name(f"{path.name}.{stamp}-{n}.bak"), n + 1
     shutil.copyfile(path, backup)
-    tmp = path.with_name(f".{path.name}.edit")
-    write_text(tmp, new)
-    os.replace(tmp, path)
+    replace_text(path, new, "edit")
     print(f"updated {a.qid} in {path} (backup {backup})")
     check = HERE.parent / "scripts" / "check-open-questions.sh"
     try:
         r = subprocess.run(
-            ["bash", str(check), "--ledger", str(path)],
+            [shutil.which("bash") or "bash", str(check), "--ledger", str(path)],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -2881,6 +2805,171 @@ def edit_ledger(a, edit):
     print(r.stdout.strip() or f"check-open-questions.sh exit {r.returncode}")
     if r.stderr.strip():
         print(r.stderr.strip(), file=sys.stderr)
+
+
+OWNER_HEADING = "## Owner session"
+OWNER_LINE = re.compile(r"^- ([^\s|=]+) \| ([^\s|=]+) \| (\S+)\s*$")
+TEMPLATE = HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
+
+
+def ledger_skeleton(owner):
+    """The sections every ledger starts with, from the checklist template: its version line,
+    the owner line, the Steps block, and the Constraint ledger and register headings."""
+    text = read_input(TEMPLATE, "checklist template")
+    steps = re.search(r"^## Steps\n.*?(?=^## )", text, re.M | re.S)
+    if not steps:
+        sys.exit(f"{TEMPLATE}: no ## Steps section")
+    return (
+        "# Interview ledger\n\n"
+        f"Planning version: {plugin_version() or 'unknown'}\n\n"
+        f"{OWNER_HEADING}\n\n{owner}\n\n"
+        f"{steps.group(0).rstrip()}\n\n"
+        "## Constraint ledger\n\n## Open-question register\n"
+    )
+
+
+def owner_of(text):
+    """The ledger's owner line, or None when it has no Owner session section."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip().lower() == OWNER_HEADING.lower():
+            for nxt in lines[i + 1 :]:
+                if nxt.startswith("## "):
+                    return None
+                m = OWNER_LINE.match(nxt.strip())
+                if m:
+                    return m
+    return None
+
+
+def with_owner(text, owner):
+    """`text` with its owner line set to `owner`, adding the section after the version line,
+    else after the `# ` title, else at the top."""
+    lines = text.splitlines(keepends=True)
+    eol = "\r\n" if "\r\n" in text else "\n"
+    for i, line in enumerate(lines):
+        if line.strip().lower() == OWNER_HEADING.lower():
+            for j in range(i + 1, len(lines)):
+                if lines[j].startswith("## "):
+                    break
+                if OWNER_LINE.match(lines[j].strip()):
+                    lines[j] = owner + eol
+                    return "".join(lines)
+            lines.insert(i + 1, eol + owner + eol)
+            return "".join(lines)
+    after = [
+        next((i + 1 for i, x in enumerate(lines) if x.startswith(p)), None)
+        for p in ("Planning version:", "# ")
+    ]
+    at = next((i for i in after if i is not None), 0)
+    section = [OWNER_HEADING + eol, eol, owner + eol]
+    lines[at:at] = [eol, *section] if at else [*section, eol]
+    return "".join(lines)
+
+
+def create_whole(path, text):
+    """Create `path` holding `text`, or return False when it exists. The text is written to a
+    sibling temp file and hard-linked into place, so no reader ever sees the file partly written;
+    a filesystem without hard links gets an exclusive create instead."""
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.link(tmp, path)
+        return True
+    except FileExistsError:
+        return False
+    except OSError:
+        return create_exclusive(path, text)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            tmp.unlink()
+
+
+def create_exclusive(path, text):
+    """Create `path` holding `text` under the ledger lock, so a racing claim never reads it half
+    written; a failed write removes the file."""
+    with ledger_lock(path):
+        try:
+            fd = os.open(
+                path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+            )
+        except FileExistsError:
+            return False
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(text.encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return True
+
+
+def cmd_init(d, a):
+    if not re.fullmatch(r"[^\s|=]+", a.session):
+        print(
+            "refused: --session must be one token with no spaces, | or =",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    path = Path(a.ledger)
+    host = re.sub(r"[^A-Za-z0-9._-]", "-", platform.node()) or "unknown-host"
+    started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    owner = f"- {host} | {a.session} | {started}"
+    try:
+        skeleton = ledger_skeleton(owner)
+        while not create_whole(path, skeleton):
+            with ledger_lock(path):
+                if path.is_symlink() or path.exists():
+                    claim_existing(path, a, host, owner)
+                    return
+        print(f"created {path}; owner {host} | {a.session}")
+    except (OSError, SystemExit) as e:
+        if isinstance(e, SystemExit) and not isinstance(e.code, str):
+            raise
+        print(
+            e.code if isinstance(e, SystemExit) else f"init failed: {e}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+
+def claim_existing(path, a, host, owner):
+    if path.is_symlink():
+        sys.exit(f"refused: {path} is a symlink; init claims only a regular file")
+    text = read_input(path, "ledger", newline="")
+    m = owner_of(text)
+    if m and m.group(2) == a.session:
+        print(f"owned by this session ({m.group(1)} | {m.group(2)})")
+        return
+    if m and not a.takeover:
+        age = int((time.time() - path.stat().st_mtime) // 60)
+        same = "yes" if m.group(1) == host else "no"
+        print(
+            f"owner={m.group(1)}|{m.group(2)}|{m.group(3)} same-host={same} age-min={age}"
+        )
+        sys.exit(1)
+    a.qid = "owner session"
+
+    def claim(t, where):
+        now = owner_of(t)
+        if not a.takeover and now and now.group(2) != a.session:
+            same = "yes" if now.group(1) == host else "no"
+            print(
+                f"owner={now.group(1)}|{now.group(2)}|{now.group(3)} same-host={same} "
+                f"age-min={int((time.time() - path.stat().st_mtime) // 60)}"
+            )
+            sys.exit(1)
+        return with_owner(t, owner)
+
+    edit_ledger(a, claim)
+    if m:
+        print(f"previous owner {m.group(1)} | {m.group(2)} | {m.group(3)}")
 
 
 def cmd_supersede(d, a):
@@ -2895,6 +2984,886 @@ def cmd_resolve(d, a):
     edit_ledger(
         a,
         lambda text, where: exporters.resolve_row(text, a.qid, a.how, note, where),
+    )
+
+
+def cmd_reopen(d, a):
+    if a.rechecked:
+        if a.qid or a.round is not None or a.fact_file:
+            sys.exit(
+                "refused: --rechecked takes the rows to clear and --ledger, nothing else"
+            )
+        a.qid = ", ".join(a.rechecked)
+        edit_ledger(
+            a, lambda text, where: exporters.clear_recheck(text, a.rechecked, where)
+        )
+        return
+    if not a.qid or a.round is None or not a.fact_file:
+        sys.exit(
+            "refused: reopen needs Q<N>, --round and --fact-file, or --rechecked Q<N>..."
+        )
+    if a.round < 1:
+        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    fact = read_input(a.fact_file, "fact file")
+    marked = []
+
+    def edit(text, where):
+        new, ids = exporters.reopen_row(text, a.qid, a.round, fact, where)
+        marked.extend(ids)
+        return new
+
+    edit_ledger(a, edit)
+    for qid in marked:
+        print(f"marked {qid}")
+
+
+def cmd_next_id(d, a):
+    if a.count < 1:
+        sys.exit(f"refused: --count must be 1 or more, not {a.count}")
+    text = read_input(a.ledger, "ledger")
+    exporters.check_ledger(text, a.ledger)
+    scope = [] if a.round is None else scope_lines(text, a, a.count)
+    top = exporters.highest_id(text, d)
+    print("\n".join([*(f"Q{top + k}" for k in range(1, a.count + 1)), *scope]))
+
+
+QUESTION_TOPIC = re.compile(r"Q[0-9]+ \(([^()]*)\):")
+DECIDED_HEAD = re.compile(r"^[^A-Za-z0-9]*Decided\b[^:]*:\s*$")
+DECIDED_LINE = re.compile(r"^[ \t]*[-*+][ \t]+(Q[0-9]+),[ \t]+([^:]+?):[ \t]+(.+?)\s*$")
+PART_LINE = re.compile(r"^[ \t]*[-*+][ \t]+(Q[0-9]+):[ \t]+([^:]+?)(?::[ \t].*)?\s*$")
+ROW_STATUSES = ("open", "discussing", "answered", "deferred", "withdrawn", "blocked")
+RETIRED = ("answered", "deferred", "withdrawn", "blocked")
+
+
+def cell_text(s, what, where, title=False):
+    """`s` as one register cell, refusing an empty or multi-line value. A title goes through
+    exporters.clean, as the page export writes titles, since the register parser splits on every
+    `|`; a resolution keeps its text with `|` escaped."""
+    s = s.strip()
+    if not s or "\n" in s or "\r" in s:
+        sys.exit(f"refused: {what} must be one non-empty line, in {where}")
+    return exporters.clean(s) if title else s.replace("|", "\\|")
+
+
+def topic_text(s, what, where):
+    """A `topic::` tag value: a cleaned title cell the tag grammar reads back whole."""
+    s = cell_text(s, what, where, title=True)
+    if not re.fullmatch(exporters.TOPIC, s):
+        sys.exit(f"refused: {what} {s!r} cannot hold `;` or a backslash, in {where}")
+    return s
+
+
+def round_entries(text, where):
+    """[(qid, round-file line, register title, tag tail, status, answer)] for each question,
+    commitment part and decided line of a saved round file, in file order. A question with no
+    `(<topic>)` is refused: every register row carries `topic::`."""
+    out, fence, cur, label, decided = [], None, None, None, False
+    for no, line in enumerate(text.splitlines(), 1):
+        fence, fenced = fence_step(fence, line)
+        if fenced:
+            continue
+        if DECIDED_HEAD.match(line):
+            decided, cur, label = True, None, None
+            continue
+        if decided:
+            m = DECIDED_LINE.match(line)
+            if m:
+                qid, topic, answer = m.groups()
+                topic = topic_text(topic, f"{qid} topic", where)
+                res = f"{cell_text(answer, f'{qid} answer', where)}; decided-by: agent"
+                out.append((qid, no, topic, f"topic:: {topic}", "answered", res))
+                continue
+            if not line.strip():
+                continue
+            decided = False
+        m = QUESTION_LINE.match(line)
+        if m and not LIST_ITEM.match(line):
+            qid = m.group(1)
+            topic = QUESTION_TOPIC.search(line)
+            if not topic or not topic.group(1).strip():
+                sys.exit(
+                    f"refused: {qid} (line {no}) names no (<topic>) in its title, in {where}"
+                )
+            topic = topic_text(topic.group(1), f"{qid} topic", where)
+            title = re.sub(r"\*\*|__", "", line[m.end() :])
+            cur = [
+                qid,
+                no,
+                cell_text(title, f"{qid} title", where, title=True),
+                f"topic:: {topic}",
+                topic,
+            ]
+            out.append(cur)
+            label = None
+            continue
+        if cur is None:
+            continue
+        lm = ROUND_LABEL.match(line)
+        if lm:
+            label = lm.group(1)
+            if label in ("Discovery", "No recommendation"):
+                cur[3] = f"kind:: discovery; {cur[3]}"
+            continue
+        pm = PART_LINE.match(line) if label == "Commits you to" else None
+        if pm:
+            part = cell_text(pm.group(2), f"{pm.group(1)} part", where, title=True)
+            out.append(
+                (pm.group(1), no, f"(part of {cur[0]}) {part}", f"topic:: {cur[4]}")
+            )
+    return [
+        (*e[:4], "open", "") if isinstance(e, list) or len(e) == 4 else e for e in out
+    ]
+
+
+def cmd_register(d, a):
+    if a.round < 1:
+        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    entries = round_entries(read_input(a.round_file, "round file"), a.round_file)
+    text = read_input(a.ledger, "ledger", newline="")
+    exporters.check_ledger(text, a.ledger)
+    have = {f"Q{n}" for n, *_ in exporters.parse_register(text)}
+    old = [e[0] for e in entries if e[0] in have]
+    new = sorted((e for e in entries if e[0] not in have), key=lambda e: int(e[0][1:]))
+    if old:
+        print(f"already registered: {', '.join(old)}")
+    if not new:
+        print("nothing to register")
+        return
+    top = exporters.highest_id(text)
+    want = [f"Q{top + k}" for k in range(1, len(new) + 1)]
+    got = [e[0] for e in new]
+    if got != want:
+        first = int(got[0][1:])
+        hint = (
+            f"; if Q{top + 1}-Q{first - 1} were asked with no row (a legacy ledger, or rounds "
+            f"before this session), declare them first with `- gap | Q{top + 1}-Q{first - 1} | "
+            f"<why>` in the register"
+            if first > top + 1
+            else ""
+        )
+        sys.exit(
+            f"refused: new ids {', '.join(got)} do not continue the register from Q{top} "
+            f"(expected {', '.join(want)}); take ids from next-id, in {a.round_file}{hint}"
+        )
+    rows = [
+        f"- {q} | {status} | round {a.round} | {title} | "
+        + exporters.join_tags(res, tail)
+        for q, _, title, tail, status, res in new
+    ]
+    if a.check:
+        print("\n".join(rows))
+        return
+    a.qid = ", ".join(got)
+    edit_ledger(
+        a, lambda text, where: exporters.append_register_rows(text, rows, where)
+    )
+
+
+def cmd_answer(d, a):
+    doc = read_input(a.file, "answer file", as_json=True)
+    rows = doc.get("rows") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not rows:
+        sys.exit(f'refused: {a.file} holds no {{"rows": [...]}} list')
+    changes = []
+    for r in rows:
+        if not isinstance(r, dict) or not exporters.QN.match(str(r.get("q", ""))):
+            sys.exit(f"refused: a row without a Q<N> `q`: {r!r}, in {a.file}")
+        status, answer = r.get("status"), r.get("answer")
+        if status not in ROW_STATUSES:
+            sys.exit(
+                f"refused: {r['q']} status {status!r} is not one of {', '.join(ROW_STATUSES)}"
+            )
+        if answer is not None:
+            answer = cell_text(str(answer), f"{r['q']} answer", a.file)
+        elif status in RETIRED:
+            sys.exit(f"refused: {r['q']} is {status} with no answer, in {a.file}")
+        changes.append((r["q"], status, answer))
+
+    def edit(text, where):
+        for qid, status, answer in changes:
+
+            def change(_, res, status=status, answer=answer):
+                if answer is None:
+                    return status, res
+                lead, _ = exporters.split_lead(res)
+                return status, lead + answer
+
+            text = exporters.edit_row(text, qid, where, change)
+        return text
+
+    a.qid = ", ".join(q for q, _, _ in changes)
+    edit_ledger(a, edit)
+
+
+ROUND_CHECK = HERE.parent / "scripts" / "check-round-codes.sh"
+ROUND_FIX = re.compile(r"^(bare|emphasis|missing)=([0-9]+)(?::(\S+))?$")
+SCOPE_LINE = re.compile(r"^[^ -~]*[ \t]*(?:\*\*|__)?Scope check(?:\*\*|__)?:")
+EMPHASIS_SKIP = re.compile(r"(`[^`]*`|[^ \t()`]*[/.][^ \t()`]*:[0-9][0-9,-]*)")
+BOLD = re.compile(r"\*\*(.+?)\*\*|(?<![A-Za-z0-9_])__(?=[^ _])(.+?)__")
+ITALIC = re.compile(
+    r"(?<![*A-Za-z0-9])\*([^ *](?:[^*]*[^ *])?)\*(?![*A-Za-z0-9])"
+    r"|(?<![A-Za-z0-9_])_([^ _](?:[^_]*[^ _])?)_(?![A-Za-z0-9_])"
+    r"|~~(.*?)~~"
+)
+
+
+def plain_emphasis(line, keep_bold):
+    """`line` with the emphasis check-round-codes.sh fails removed outside inline code and
+    `path:line` citations, which the check skips too."""
+    parts = EMPHASIS_SKIP.split(line)
+    for i in range(0, len(parts), 2):
+        s = parts[i]
+        if not keep_bold:
+            s = BOLD.sub(lambda m: m.group(1) or m.group(2), s)
+        s = ITALIC.sub(lambda m: next(g for g in m.groups() if g is not None), s)
+        parts[i] = s.replace("~~", "")
+    return "".join(parts)
+
+
+def cmd_fmt(d, a):
+    if a.round < 1:
+        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    path = Path(a.round_file)
+    text = read_input(path, "round file", newline="")
+    ledger = read_input(a.ledger, "ledger")
+    args = [
+        "--ledger",
+        str(a.ledger),
+        *(["--pacing", a.pacing] if a.pacing else []),
+        str(path),
+    ]
+    try:
+        r = subprocess.run(
+            [shutil.which("bash") or "bash", str(ROUND_CHECK), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError as e:
+        sys.exit(f"check-round-codes.sh did not run: {e}")
+    if r.returncode == 2:
+        sys.exit(r.stderr.strip() or "check-round-codes.sh exit 2")
+    codes = round_codes(ledger, text)
+    eol = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines()
+    topics = {
+        q: tail[len("topic:: ") :]
+        for q, _, _, tail, *_ in round_entries(text, a.round_file)
+        if tail.startswith("topic:: ")
+    }
+    for n, _, _, _, res, _ in exporters.parse_register(ledger):
+        tail = exporters.split_tags(res)[1]
+        m = re.search(r"(?:^|; )topic:: ([^;]+)", tail)
+        if m:
+            topics.setdefault(f"Q{n}", m.group(1).strip())
+    fixed, scope = [], None
+    for out in r.stdout.splitlines():
+        m = ROUND_FIX.match(out.strip())
+        if not m:
+            continue
+        kind, no, what = m.group(1), int(m.group(2)), m.group(3)
+        if (
+            kind == "bare"
+            and what
+            and exporters.QN.match(what)
+            and what in topics
+            and no <= len(lines)
+        ):
+            new = name_first_bare(lines[no - 1], what, topics[what], codes)
+            if new != lines[no - 1]:
+                lines[no - 1] = new
+                fixed.append(f"fixed={no}:bare:{what}")
+        elif kind == "emphasis" and no <= len(lines):
+            line = lines[no - 1]
+            keep = bool(
+                QUESTION_LINE.match(line) and not LIST_ITEM.match(line)
+            ) or bool(
+                re.match(
+                    r"^[^ -~]*[ \t]*(?:\*\*|__)?(?:My recommendation|Withheld|Discovery"
+                    r"|Strong answer|No recommendation)(?:\*\*|__)?:",
+                    line,
+                )
+            )
+            new = plain_emphasis(line, keep)
+            if new != line:
+                lines[no - 1] = new
+                fixed.append(f"fixed={no}:emphasis")
+        elif kind == "missing" and what in ("scope-check", "single-scope-check"):
+            scope = what
+    if scope:
+        first = next(
+            (
+                i
+                for i, line in enumerate(lines)
+                if QUESTION_LINE.match(line) and not LIST_ITEM.match(line)
+            ),
+            len(lines),
+        )
+        at = [i for i in range(first) if SCOPE_LINE.match(lines[i])]
+        if scope == "single-scope-check" and len(at) > 1:
+            for i in reversed(at[1:]):
+                del lines[i]
+                fixed.append(f"fixed={i + 1}:scope-check:duplicate")
+        elif scope == "scope-check" and not at:
+            new = sum(
+                1
+                for e in round_entries(text, a.round_file)
+                if e[0] not in {f"Q{n}" for n, *_ in exporters.parse_register(ledger)}
+            )
+            heads = [i for i in range(first) if lines[i].strip()]
+            restated = len(heads) > 1 and bool(
+                re.match(r"[^A-Za-z0-9]*Problem, as I read it", lines[heads[1]])
+            )
+            keep = 2 if a.pacing == "single" or restated else 1
+            pos = heads[min(keep, len(heads)) - 1] + 1 if heads else 0
+            lines.insert(pos, scope_line(ledger, new))
+            fixed.append(f"fixed={pos + 1}:scope-check")
+    if fixed:
+        replace_text(
+            path, eol.join(lines) + (eol if text.endswith(("\n", "\r")) else ""), "fmt"
+        )
+    print("\n".join([*fixed, f"fixed={len(fixed)}"]))
+
+
+NAMED_AFTER = re.compile(
+    r"[ \t]*(?::|\(|,|[ \t]-|–|—)[ \t`*_\"]*([A-Za-z][A-Za-z0-9_]*)"
+)
+CONNECTIVES = {
+    "and",
+    "or",
+    "but",
+    "so",
+    "then",
+    "which",
+    "that",
+    "since",
+    "because",
+    "while",
+    "as",
+}
+
+
+def round_codes(ledger, round_text):
+    """(exact, folded): the codes check-round-codes.sh reads. Exact: the ledger's `- Q|C|F|S|P<N> |`
+    row ids and the round's own question ids; folded: the ledger's `**Session shorthand:**` terms,
+    lowercased. Fenced lines are skipped."""
+    exact, folded, fence, gloss = set(), set(), None, False
+    for raw in ledger.splitlines():
+        fence, fenced = fence_step(fence, raw)
+        if fenced:
+            continue
+        if m := re.match(r"[ \t]*- ([QCFSP][0-9]+)[ \t]*\|", raw):
+            exact.add(m.group(1))
+            gloss = False
+        elif re.fullmatch(r"\*\*Session shorthand:\*\*[ \t]*", raw):
+            gloss = True
+        elif gloss and raw.strip():
+            if t := re.match(r"[ \t]*- ([^:]+):", raw):
+                folded.add(re.sub(r"[`*_]", "", t.group(1)).strip().lower())
+            else:
+                gloss = False
+    fence = None
+    for raw in round_text.splitlines():
+        fence, fenced = fence_step(fence, raw)
+        if not fenced and (q := question_id(raw)):
+            exact.add(q)
+    return exact, folded
+
+
+def is_named(line, start, end, codes):
+    """Whether the id at line[start:end] is named, by check-round-codes.sh's `named()` rule;
+    codes is round_codes()'s pair."""
+    exact, folded = codes
+    after = line[end:].lstrip('`*_"')
+    m = NAMED_AFTER.match(after)
+    word = m.group(1) if m else ""
+    connective = after.lstrip(" \t").startswith(",") and word.lower() in CONNECTIVES
+    if m and not connective and word not in exact and word.lower() not in folded:
+        return True
+    before = line[:start].rstrip('`*_"')
+    return bool(
+        re.search(r"[A-Za-z][^()]*\([ \t]*$", before)
+        and re.match(r"[ \t]*[),;]", after)
+    )
+
+
+def name_first_bare(line, qid, topic, codes):
+    """line with its first bare use of qid named as `qid (topic)`."""
+    for m in re.finditer(rf"\b{qid}\b", line):
+        if not is_named(line, m.start(), m.end(), codes):
+            new = f"{line[: m.start()]}{qid} ({topic}){line[m.end() :]}"
+            return new if is_named(new, m.start(), m.end(), codes) else line
+    return line
+
+
+LEVELS = ("full", "standard", "lightning")
+
+
+def level_arg(value):
+    """`--level`: the removed `minimal` level reads as `lightning`."""
+    return "lightning" if value == "minimal" else value
+
+
+BULLET_LABELS = ("Why", "Gains", "Costs", "Evidence", "Flips if")
+ROUND_LABELS = (
+    "My recommendation",
+    "Strong answer",
+    "Withheld",
+    "Discovery",
+    "No recommendation",
+    "Your answer settles",
+    "Why",
+    "Gains",
+    "Costs",
+    "Evidence",
+    "Departs from",
+    "Flips if",
+    "Commits you to",
+    "Checked against",
+    "Alternatives",
+    "Context",
+    "Source",
+    "Origin",
+    "Basis",
+)
+ROUND_LABEL = re.compile(
+    rf"^[^ -~]*[ \t]*(?:\*\*|__)?({'|'.join(ROUND_LABELS)})(?:\*\*|__)?:"
+)
+BULLET_LABEL = re.compile(
+    rf"^[ \t]*[-*+][ \t]+(?:\*\*|__)?({'|'.join(BULLET_LABELS)})(?:\*\*|__)?:"
+)
+LIST_ITEM = re.compile(r"^(?:[ \t]*>)*[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]")
+QUESTION_LINE = re.compile(
+    r"^[^A-Za-z0-9]*(Q[0-9]+)(?: \([^()]*\):|[:)]|\.(?![A-Za-z0-9]))"
+)
+PROTECTED = re.compile(
+    r"^[^A-Za-z0-9]*(?:flips if|commits you to|withheld|discovery|no recommendation"
+    r"|your answer settles|departs from)\b",
+    re.IGNORECASE,
+)
+LINK_FORMS = ("plain", "vscode", "file")
+CITATION = re.compile(
+    r"\((?P<path>[^()\s`]*[A-Za-z][^()\s`]*):"
+    r"(?P<lines>(?P<first>[0-9]+)(?:-[0-9]+)?(?:, [0-9]+(?:-[0-9]+)?)*)\)"
+    r"(?P<alts> \(or: [^()]*\))?$"
+)
+ROUND_FENCE = re.compile(
+    r"^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|[0-9]+[.)])[ \t]+)?(`{3,}|~{3,})(.*)$"
+)
+DROPPED = {
+    "full": (),
+    "standard": ("Origin", "Basis", "Checked against"),
+}
+MD_LINK = re.compile(r"\[[^\]]*\]\([^)\s]+\)|<?https?://[^\s)>]+>?")
+ROUND_FILE = re.compile(r"^round-([1-9][0-9]*)\.md$")
+LOOKUP = re.compile(
+    r"(?<![\w/.])/[a-z0-9-]+:[a-z0-9-]+\b|\blook(?:ups?|ed up)\b", re.IGNORECASE
+)
+
+
+def fence_step(fence, bare):
+    """(fence, fenced) after the line `bare`, as check-round-codes.sh reads fences: `fence` is
+    (character, length) of the open fence or None; a fence opens on a ``` or ~~~ run (after any
+    `>` quote and list marker) and closes on a run of its character at least as long with
+    nothing after it; fenced is True for every line inside or on a fence."""
+    m = ROUND_FENCE.match(bare)
+    if fence is None:
+        return ((m.group(1)[0], len(m.group(1))), True) if m else (None, False)
+    run, rest = (m.group(1), m.group(2)) if m else ("", "x")
+    if run[:1] == fence[0] and len(run) >= fence[1] and not rest.strip():
+        return None, True
+    return fence, True
+
+
+def question_id(bare):
+    if LIST_ITEM.match(bare):
+        return None
+    q = QUESTION_LINE.match(bare)
+    return q.group(1) if q else None
+
+
+def round_segments(lines):
+    segs, qid, fence = [["header", None, []]], None, None
+    for line in lines:
+        bare = line.rstrip("\r\n")
+        fence, fenced = fence_step(fence, bare)
+        if fenced:
+            segs[-1][2].append(line)
+            continue
+        q = question_id(bare)
+        label = ROUND_LABEL.match(bare) or BULLET_LABEL.match(bare)
+        if q:
+            qid = q
+            segs.append(["title", qid, [line]])
+        elif segs[-1][0] == "header":
+            segs[-1][2].append(line)
+        elif not bare.strip():
+            segs.append(["blank", qid, [line]])
+        elif label:
+            segs.append([label.group(1), qid, [line]])
+        elif segs[-1][0] == "blank" or PROTECTED.match(bare):
+            segs.append(["text", qid, [line]])
+        else:
+            segs[-1][2].append(line)
+    return segs
+
+
+def eol_of(line):
+    return line[len(line.rstrip("\r\n")) :]
+
+
+HELD_WAITS = ("next", "later")
+
+
+def read_held_back(text, where):
+    """(entries, first line, last line, question ids) of a round file: entries is the header's
+    held-back list (each {"title", "waits"}), or None when the file has none; the lines are the
+    block's fence lines (None without one); the ids are the questions the file asks."""
+    lines = text.splitlines(keepends=True)
+    fence, start, end, body, asked = None, None, None, [], []
+    for i, line in enumerate(lines):
+        bare = line.rstrip("\r\n")
+        opened = fence is None
+        fence, fenced = fence_step(fence, bare)
+        if fenced:
+            if (
+                opened
+                and not asked
+                and start is None
+                and ROUND_FENCE.match(bare).group(2).strip() == "held-back"
+            ):
+                start = i
+            elif start is not None and end is None:
+                if fence is None:
+                    end = i
+                else:
+                    body.append(bare)
+            continue
+        if q := question_id(bare):
+            asked.append(q)
+    if start is None:
+        return None, None, None, asked
+    if end is None:
+        sys.exit(f"refused: {where}: the held-back block is never closed")
+    try:
+        entries = json.loads("\n".join(body))
+    except ValueError as e:
+        sys.exit(f"refused: {where}: the held-back block is not JSON: {e}")
+    ok = isinstance(entries, list) and all(
+        isinstance(x, dict)
+        and set(x) == {"title", "waits"}
+        and isinstance(x["title"], str)
+        and x["title"].strip()
+        and x["waits"] in HELD_WAITS
+        for x in entries
+    )
+    if not ok:
+        sys.exit(
+            f"refused: {where}: the held-back block is a JSON list of "
+            '{"title": "<question>", "waits": "next" | "later"} entries'
+        )
+    return entries, start, end, asked
+
+
+def expand_held_back(text, where):
+    """`text` with its held-back block printed as the header's `Next round (over the cap of
+    <n>):` and `Later:` lines, <n> being the questions the round asks."""
+    entries, start, end, asked = read_held_back(text, where)
+    if entries is None:
+        return text
+    lines = text.splitlines(keepends=True)
+    eol = eol_of(lines[start]) or "\n"
+    shown = []
+    for waits, label in (
+        ("next", f"Next round (over the cap of {len(asked)})"),
+        ("later", "Later"),
+    ):
+        titles = [x["title"].strip() for x in entries if x["waits"] == waits]
+        if titles:
+            shown.append(f"{label}: {', '.join(titles)}{eol}")
+    return "".join(lines[:start] + shown + lines[end + 1 :])
+
+
+LIGHTNING_KEEP = (
+    "Withheld",
+    "Discovery",
+    "No recommendation",
+    "Your answer settles",
+    "Strong answer",
+)
+LIGHTNING_WARN = ("Flips if", "Departs from")
+ALT_ITEM = re.compile(r"^[ \t]*[-*+][ \t]+\(([a-z])\)[ \t]*(.*)$")
+BOLD_ANSWER = re.compile(
+    r"^(?P<lead>.*?)My recommendation:[ \t]*(?P<bold>\*\*.+?\*\*)(?P<rest>.*)$"
+)
+
+
+def label_text(line, label):
+    """The text after `label:` on `line`, any list marker and bold around the label dropped."""
+    bare = line.strip()
+    bare = re.sub(r"^[-*+][ \t]+", "", bare)
+    bare = re.sub(rf"^(?:\*\*|__)?{re.escape(label)}(?:\*\*|__)?:[ \t]*", "", bare)
+    return bare.strip()
+
+
+def joined(seg):
+    """A labeled segment as one line: a wrapped value's continuation lines joined by spaces."""
+    first, *rest = [line.rstrip("\r\n") for line in seg]
+    return " ".join([first.rstrip(), *(line.strip() for line in rest if line.strip())])
+
+
+def alt_labels(seg):
+    """`a <label>` for each `(a) <label>. <tradeoff>` or `(a) <label>: gains ...` alternative
+    under an Alternatives: line."""
+    out = []
+    for line in seg[1:]:
+        m = ALT_ITEM.match(line.rstrip("\r\n"))
+        if m:
+            label = (
+                re.split(r"\.(?:\s|$)|:\s+gains\b", m.group(2).strip(), maxsplit=1)[0]
+                .strip()
+                .rstrip(".")
+            )
+            out.append(f"{m.group(1)} {label}")
+    return out
+
+
+def lightning_entry(parts, eol):
+    """One question's condensed entry from its labeled segments (label -> each segment's
+    lines, in order; "protected" holds the protected lines no label claimed)."""
+    out = list(parts["title"])
+    rec = parts.get("My recommendation")
+    if rec:
+        m = BOLD_ANSWER.match(joined(rec[0]))
+        if m:
+            basis = ""
+            if "Evidence" in parts:
+                basis = label_text(joined(parts["Evidence"][0]), "Evidence")
+            elif m.group("rest").strip(" .:-"):
+                basis = m.group("rest").strip(" .:-")
+            elif "Why" in parts:
+                basis = label_text(joined(parts["Why"][0]), "Why")
+            line = f"{m.group('lead')}{m.group('bold')}"
+            if basis:
+                line += f" - {basis}"
+            alts = alt_labels(parts.get("Alternatives", [[]])[0])
+            if alts:
+                line += f" (or: {', '.join(alts)})"
+            out.append(line + eol)
+    for label in LIGHTNING_KEEP:
+        for seg in parts.get(label, []):
+            out.extend(seg)
+    for label in LIGHTNING_WARN:
+        for seg in parts.get(label, []):
+            out.append(f"   {label}: {label_text(joined(seg), label)}{eol}")
+    for seg in parts.get("protected", []):
+        out.extend(seg)
+    for seg in parts.get("Commits you to", []):
+        for line in [label_text(seg[0], "Commits you to"), *seg[1:]]:
+            if line.strip():
+                out.append(f"   {line.strip()}{eol}")
+    return out
+
+
+def render_lightning(text):
+    """Every question as a condensed entry: its title line; the bold answer, its basis after a
+    dash and the alternatives' letters; warning and commitment lines when present; the
+    `say "more Q<N>"` hint before the round's closing text."""
+    segs = round_segments(text.splitlines(keepends=True))
+    header = segs[0][2] if segs and segs[0][0] == "header" else []
+    eol = eol_of(header[0]) if header else "\n"
+    order, entries, closing = [], {}, []
+    for label, qid, seg in segs[1:]:
+        if label == "title":
+            order.append(qid)
+            entries[qid] = {"title": seg}
+            closing = []
+            continue
+        parts = entries[qid]
+        if label in ("blank",):
+            continue
+        if label == "text":
+            if seg[0].strip().startswith("---"):
+                continue
+            if not PROTECTED.match(seg[0].rstrip("\r\n")):
+                closing.append(seg)
+                continue
+            label = "protected"
+        closing = []
+        parts.setdefault(label, []).append(list(seg))
+    out = [line for line in header if line.strip()]
+    for qid in order:
+        out.append(eol)
+        out.extend(lightning_entry(entries[qid], eol))
+    out.append(eol)
+    out.append(f'say "more Q<N>" for the full block.{eol}')
+    for seg in closing:
+        out.extend(seg)
+    return "".join(out)
+
+
+def render_round(text, level, where="round file"):
+    text = expand_held_back(text, where)
+    if level == "full":
+        return text
+    if level == "lightning":
+        return render_lightning(text)
+    out = []
+    for label, qid, seg in round_segments(text.splitlines(keepends=True)):
+        eol = eol_of(seg[0])
+        if label in DROPPED[level]:
+            continue
+        if label == "Source":
+            links = MD_LINK.findall("".join(seg))
+            seg = [f"Source: {', '.join(links)}{eol}"] if links else []
+        elif label == "Alternatives":
+            items = []
+            for line in seg[1:]:
+                if line[:1].isspace() and items:
+                    items[-1] += " " + line.strip()
+                else:
+                    items.append(line.rstrip("\r\n"))
+            if items:
+                seg = [seg[0], *(item + eol for item in items)]
+        for line in seg:
+            if not line.strip() and out and not out[-1].strip():
+                continue
+            out.append(line)
+    return "".join(out)
+
+
+def read_round(path):
+    try:
+        return Path(path).read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        sys.exit(f"refused: cannot read round file {path}: {e}")
+
+
+def write_raw(text):
+    sys.stdout.flush()
+    sys.stdout.buffer.write(text.encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
+def repo_top(folder):
+    """The repository top `git rev-parse --show-toplevel` names for `folder`, else None."""
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(folder), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    top = r.stdout.strip()
+    return Path(top) if r.returncode == 0 and top else None
+
+
+def link_path(path, lines, target):
+    return f"[{Path(path).name}:{lines}]({target})"
+
+
+def plain_link(path, lines, first, abs_path):
+    return f"{Path(path).name}:{lines}"
+
+
+def vscode_link(path, lines, first, abs_path):
+    distro = os.environ.get("WSL_DISTRO_NAME")
+    where = f"vscode-remote/wsl+{quote(distro)}" if distro else "file"
+    return link_path(path, lines, f"vscode://{where}/{abs_path}:{first}")
+
+
+def file_link(path, lines, first, abs_path):
+    return link_path(path, lines, f"file:///{abs_path}")
+
+
+LINK_FORMATTERS = {"plain": plain_link, "vscode": vscode_link, "file": file_link}
+
+
+def link_citations(text, form, round_file):
+    """`text` with each citation label `(path:line)` that ends a line, or comes just before a
+    lightning answer line's closing `(or: ...)`, outside fences, printed
+    in `form`: a relative path resolves against the round file's repository top, else its
+    folder."""
+    fmt = LINK_FORMATTERS[form]
+    base = None
+    out, fence = [], None
+    for line in text.splitlines(keepends=True):
+        bare = line.rstrip("\r\n")
+        fence, fenced = fence_step(fence, bare)
+        m = None if fenced else CITATION.search(bare)
+        path = m and m.group("path")
+        if not path or "://" in path or not ("." in path or "/" in path):
+            out.append(line)
+            continue
+        abs_path = ""
+        if form != "plain":
+            if base is None:
+                folder = Path(round_file).resolve().parent
+                base = repo_top(folder) or folder
+            abs_path = quote((base / path).resolve().as_posix().lstrip("/"), safe="/:")
+        label = fmt(path, m.group("lines"), m.group("first"), abs_path)
+        out.append(f"{bare[: m.start()]}({label}){m.group('alts') or ''}{eol_of(line)}")
+    return "".join(out)
+
+
+def cmd_show(d, a):
+    text = render_round(read_round(a.round_file), a.level, a.round_file)
+    write_raw(link_citations(text, a.links, a.round_file))
+
+
+def shown_rounds(rounds_dir):
+    try:
+        names = os.listdir(rounds_dir)
+    except OSError as e:
+        sys.exit(f"refused: cannot read --rounds-dir {rounds_dir}: {e}")
+    return {
+        int(m.group(1)): Path(rounds_dir) / name
+        for name in names
+        if (m := ROUND_FILE.match(name))
+    }
+
+
+def scope_lines(text, a, new=0):
+    """The round header's `Scope check:` line for round a.round."""
+    if a.round < 1:
+        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    return [scope_line(text, new)]
+
+
+def scope_line(text, new=0):
+    """`Scope check: <n> questions asked so far`, n counting the register's rows plus `new`."""
+    return f"Scope check: {len(exporters.parse_register(text)) + new} questions asked so far"
+
+
+def cmd_scope_check(d, a):
+    text = read_input(a.ledger, "ledger")
+    exporters.check_ledger(text, a.ledger)
+    print("\n".join(scope_lines(text, a)))
+
+
+def cmd_measures(d, a):
+    text = read_input(a.ledger, "ledger")
+    exporters.check_ledger(text, a.ledger)
+    counts = sorted(
+        len(render_round(read_round(path), a.level, path).splitlines())
+        for path in shown_rounds(a.rounds_dir).values()
+    )
+    mid = len(counts) // 2
+    if not counts:
+        median = "0"
+    elif len(counts) % 2:
+        median = str(counts[mid])
+    else:
+        total = counts[mid - 1] + counts[mid]
+        median = str(total // 2) if total % 2 == 0 else f"{total / 2:.1f}"
+    facts = [fact for _, _, _, fact in exporters.reopened_entries(text)]
+    after = sum(bool(LOOKUP.search(f)) for f in facts)
+    print(
+        f"rounds={len(counts)} median_lines={median} reopened={len(facts)} "
+        f"after_lookup={after}"
     )
 
 
@@ -2938,12 +3907,20 @@ def lock_seconds():
 
 
 @contextlib.contextmanager
-def sidecar_lock(d, seconds=None):
+def sidecar_lock(d, seconds=None, name=LOCK_NAME):
     """OS lock on questions.json.lock, a file never replaced, so os.replace on questions.json stays free.
     Held once per command: never nest it (a second lock from the same process would wait on itself)."""
     seconds = lock_seconds() if seconds is None else seconds
-    path = d / LOCK_NAME
-    with open(path, "a+b") as f:
+    path = d / name
+    if path.is_symlink():
+        sys.exit(f"refused: lock file {path} is a symlink")
+    flags = (
+        os.O_RDWR
+        | os.O_CREAT
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_BINARY", 0)
+    )
+    with os.fdopen(os.open(path, flags, 0o600), "a+b") as f:
         deadline = time.monotonic() + seconds
         while True:
             try:
@@ -2961,8 +3938,12 @@ def sidecar_lock(d, seconds=None):
             _unlock(f)
 
 
+def ledger_lock(path):
+    """The sidecar lock on `.<ledger name>.lock` beside a ledger, so two claims never interleave."""
+    return sidecar_lock(path.parent, name=f".{path.name}.lock")
+
+
 def start_server(d, port, nonce):
-    """interview_server.py for the data dir, started apart from this process."""
     cmd = [bridge.interpreter(), str(HERE / "interview_server.py"), "--dir", str(d)]
     return bridge.spawn([*cmd, "--port", str(port), "--nonce", nonce])
 
@@ -2979,7 +3960,6 @@ def read_user_settings(path):
 
 
 def open_browser(url, cmd):
-    """Open the page: browserCommand (a program or an argv list) gets the URL, else the default browser."""
     if cmd:
         argv = [cmd] if isinstance(cmd, str) else cmd
         if not isinstance(argv, list) or not all(
@@ -2995,21 +3975,19 @@ def open_browser(url, cmd):
                 creationflags=bridge.NO_WINDOW,
             )
         except OSError as e:
-            print(f"could not open a browser ({e}); open {url} yourself", file=sys.stderr)
+            print(
+                f"could not open a browser ({e}); open {url} yourself", file=sys.stderr
+            )
         return
     if not webbrowser.open(url):
         print(f"could not open a browser; open {url} yourself", file=sys.stderr)
 
 
 def emoji_flag(value):
-    """false, 0, no and off (any case) mean false; anything else, an empty value or an unexpanded
-    token included, means true, the option's default."""
     return value.strip().lower() not in ("false", "0", "no", "off")
 
 
 def record_emoji_markers(d, want):
-    """meta.emojiMarkers through the normal write path; writes only on a change or a new file.
-    want None keeps the recorded value, and a new file records true."""
     doc = load(d)
     if not (d / "questions.json").exists():
         want = want is not False
@@ -3020,13 +3998,10 @@ def record_emoji_markers(d, want):
 
 
 def pacing_value(value):
-    """single (any case) means single; anything else, an unexpanded token included, means round."""
     return "single" if value.strip().lower() == "single" else "round"
 
 
 def record_question_pacing(d, want):
-    """meta.questionPacing through the normal write path; writes only on a change.
-    want None keeps the recorded value, and a file without one reads as round."""
     if want is None:
         return
     doc = load(d)
@@ -3044,14 +4019,12 @@ def cmd_ensure_running(d, a):
         )
     d.mkdir(parents=True, exist_ok=True)
     with sidecar_lock(d):
-        flag = a.emoji_markers
-        record_emoji_markers(d, None if flag is None else emoji_flag(flag))
-        pacing = a.pacing
-        record_question_pacing(d, None if pacing is None else pacing_value(pacing))
+        record_emoji_markers(
+            d, None if a.emoji_markers is None else emoji_flag(a.emoji_markers)
+        )
+        record_question_pacing(d, None if a.pacing is None else pacing_value(a.pacing))
         s = bridge.read_session(d, NAME)
         live = bool(s and bridge.running(d, s))
-        # The settings layers use --user-settings, else the user file the live server applies. The
-        # session file is data-dir content, so it never supplies the browser opener or the URL.
         user = str(Path(a.user_settings).resolve()) if a.user_settings else None
         recorded = s.get("userSettings") if live else None
         layers = user or (recorded if isinstance(recorded, str) else None)
@@ -3060,9 +4033,6 @@ def cmd_ensure_running(d, a):
         resolver.retired_notices(d)
         stale = live and bridge.stale_build(s)
         if stale:
-            # A server started before a plugin update runs the old code: start this build in its
-            # place, on the same port, with the same user file. No finish is posted and none is
-            # cleared, so the interview goes on and open tabs read a restart.
             end_server(d, s, (bridge.watcher_lease(d, NAME) or {}).get("pid"))
             print(
                 f"restarted the page server: {stale}; reload the page and re-arm the watcher",
@@ -3070,8 +4040,6 @@ def cmd_ensure_running(d, a):
             )
             live = False
         if not live:
-            # --port first, then the recorded port (the page's origin), then the resolved setting;
-            # an explicit --port 0 skips the setting. A busy candidate falls through to a free port.
             ports = [a.port, bridge.kept_port(d, NAME)]
             if a.port is None:
                 ports.append(settings["port"]["value"])
@@ -3101,7 +4069,6 @@ def cmd_ensure_running(d, a):
 
 
 def clear_finished(d):
-    """A new server means a resumed interview: drop the finish, context badge and handoff an earlier run left."""
     if not (d / "questions.json").exists():
         return
     try:
@@ -3110,11 +4077,10 @@ def clear_finished(d):
         if any(dropped):
             save(d, doc)
     except (SystemExit, OSError, ValueError):
-        pass  # an unreadable file is the server's and the gate's to report, not this start's
+        pass
 
 
 def finish_on_stop(d):
-    """Post a finish when the skill posted none, then wait so open tabs receive it before the server goes."""
     if (d / "questions.json").exists():
         try:
             doc = load(d)
@@ -3126,7 +4092,7 @@ def finish_on_stop(d):
                 }
                 save(d, doc)
         except (SystemExit, OSError, ValueError):
-            pass  # a file the schema refuses must not keep the server running
+            pass
     time.sleep(FINISH_SECONDS)
 
 
@@ -3148,7 +4114,6 @@ def cmd_stop(d, a):
 
 
 def end_server(d, s, watcher):
-    """End the lease's watcher and the running server `s` records, then clear the session files."""
     end_watcher(d, watcher)
     os.kill(s["pid"], signal.SIGTERM)
     deadline = time.monotonic() + START_SECONDS
@@ -3172,10 +4137,9 @@ def cmd_lease(d, a):
     if a.takeover:
         cmd = ["bash", str(HERE / "watch.sh"), str(d)]
         if os.name == "posix":
-            # Replace this process so a stop signal reaches watch.sh itself, not an orphaning parent.
             os.execvp(cmd[0], cmd)
         rc = subprocess.call(cmd)
-        sys.exit(128 - rc if rc < 0 else rc)  # a signal death reads as 128 + signal, not a wrapped status
+        sys.exit(128 - rc if rc < 0 else rc)
     lease = bridge.watcher_lease(d, NAME)
     if a.json:
         print(json.dumps({"lease": lease or None}, indent=2))
@@ -3269,6 +4233,11 @@ def main(argv=None):
     )
     s.add_argument("--round", type=int, help="round for questions that do not set one")
     s.add_argument(
+        "--cap",
+        type=int,
+        help="refuse a round with more questions than this (the resolved questions_per_round)",
+    )
+    s.add_argument(
         "--replace-title",
         dest="replaceTitle",
         action="store_true",
@@ -3303,9 +4272,10 @@ def main(argv=None):
     s.add_argument("--seq", type=int, nargs="+", required=True)
     s.set_defaults(fn=write_op(op_handle, "handle"))
 
-    # Former commands that took page text on the command line; each is an apply op now.
     for name in APPLY_ONLY:
-        s = sub.add_parser(name, help=f"removed: write a {name} op to an ops file and run apply")
+        s = sub.add_parser(
+            name, help=f"removed: write a {name} op to an ops file and run apply"
+        )
         s.set_defaults(fn=None)
 
     s = sub.add_parser(
@@ -3373,16 +4343,20 @@ def main(argv=None):
     s.add_argument(
         "--recap",
         action="store_true",
-        help="write the confirmation gate's compact recap instead of the ledger: one line per "
-        "live question, withdrawn rows collapsed into one line, long answers cut to fit the "
-        "restate cap. With --ledger it reads the ledger alone when --dir is absent or does not "
-        "exist, and saves its rows beside the ledger (<ledger stem>.last-recap.json)",
+        help="write the confirmation gate's recap instead of the ledger. With a data dir (page "
+        "lane): one line per live question, withdrawn rows collapsed into one line, long answers "
+        "cut to fit the restate cap. Without one (terminal lane, --ledger alone): Needs your eye, "
+        "Decided (one line per answered row, by topic, and one count line each for "
+        "self-answered facts and agent-decided rows), Deferred, Changed after you first saw it, "
+        "and Terms and ADRs, never cut. Exit 1 when the recap exceeds the restate cap. With --ledger it saves its rows "
+        "beside the ledger (<ledger stem>.last-recap.json); a refused recap saves nothing",
     )
     s.add_argument(
         "--changed",
         action="store_true",
-        help="with --recap and --ledger: list only the rows changed since the last recap saved "
-        "beside the ledger, plus one count per status for the rest; every row when none is saved",
+        help="with --recap, --ledger and a data dir: list only the rows changed since the last "
+        "recap saved beside the ledger, plus one count per status for the rest; every row when "
+        "none is saved (the terminal lane always compares against its first saved recap)",
     )
     s.set_defaults(fn=cmd_export_ledger)
 
@@ -3397,6 +4371,77 @@ def main(argv=None):
         "import-ledger seeded the page from)",
     )
     s.set_defaults(fn=cmd_ledger_check)
+
+    s = sub.add_parser(
+        "next-id",
+        help="print the next question ids, one per line: the highest id the ledger (and the data "
+        "dir, when --dir is given) holds plus 1; never a reused or gap-filling id",
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument(
+        "--count", type=int, default=1, help="how many ids to print (default 1)"
+    )
+    s.add_argument(
+        "--round",
+        type=int,
+        help="also print the round's Scope check: line after the ids, as scope-check does "
+        "with the --count new rows counted in",
+    )
+    s.set_defaults(fn=cmd_next_id)
+
+    s = sub.add_parser(
+        "show",
+        help="print a saved round file at a detail level, its held-back block as the Next "
+        "round and Later: lines; full keeps every other line (no data dir needed)",
+    )
+    s.add_argument(
+        "--level",
+        required=True,
+        type=level_arg,
+        choices=LEVELS,
+        help="detail level (minimal reads as lightning)",
+    )
+    s.add_argument(
+        "--links",
+        choices=LINK_FORMS,
+        default="plain",
+        help="how a (path:line) label that ends a line prints: plain file.md:48 (default), a "
+        "vscode:// link, or a file:// link (the resolved citation_links value)",
+    )
+    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
+    s.set_defaults(fn=cmd_show)
+
+    s = sub.add_parser(
+        "scope-check",
+        help="print the round header's Scope check: line (every register row, as questions "
+        "asked so far; no data dir needed)",
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument("--round", type=int, required=True, help="the round being shown")
+    s.set_defaults(fn=cmd_scope_check)
+
+    s = sub.add_parser(
+        "measures",
+        help="print rounds (round-<N>.md files in --rounds-dir), the median lines of those "
+        "rounds shown at --level, the entries under the ledger's '## Reopened answers', and "
+        "those whose fact names a lookup (a /<plugin>:<skill>, lookup, lookups or looked up); no data dir "
+        "needed",
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument(
+        "--rounds-dir",
+        dest="rounds_dir",
+        required=True,
+        help="dir holding round-<N>.md",
+    )
+    s.add_argument(
+        "--level",
+        required=True,
+        type=level_arg,
+        choices=LEVELS,
+        help="detail level (minimal reads as lightning)",
+    )
+    s.set_defaults(fn=cmd_measures)
 
     s = sub.add_parser("import-ledger", help="seed an empty data dir from a ledger")
     s.add_argument("--ledger", required=True, help="ledger markdown file")
@@ -3414,8 +4459,6 @@ def main(argv=None):
     s.add_argument("--ledger", required=True, help="ledger markdown file")
     s.set_defaults(fn=cmd_sync_ledger)
 
-    # No abbreviations here: the old `--proposes TEXT` and `--note TEXT` must not read TEXT as a
-    # file name.
     s = sub.add_parser(
         "supersede",
         help="set an answered register row of a ledger to superseded-by-plan (no data dir needed)",
@@ -3455,6 +4498,99 @@ def main(argv=None):
         "dropped)",
     )
     s.set_defaults(fn=cmd_resolve)
+
+    s = sub.add_parser(
+        "reopen",
+        help="set an answered register row back to open under its own number, keep its answer and "
+        "the fact in '## Reopened answers', and flag every row built on it with recheck:: "
+        "(no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument(
+        "qid",
+        metavar="Q",
+        nargs="?",
+        help="the row: Q<N>, or the [<id>] a renumbered row leads with",
+    )
+    s.add_argument(
+        "--round", type=int, help="the round the contradicting fact arrived in"
+    )
+    s.add_argument(
+        "--fact-file",
+        dest="fact_file",
+        help="file holding the fact and its source (UTF-8 text; whitespace runs made one space)",
+    )
+    s.add_argument(
+        "--rechecked",
+        nargs="+",
+        metavar="Q",
+        help="clear recheck:: from these rows once the user has reconfirmed or changed each",
+    )
+    s.set_defaults(fn=cmd_reopen)
+
+    s = sub.add_parser(
+        "register",
+        help="append a saved round file's new questions, commitment parts and decided lines "
+        "to a ledger's register: open rows, and answered rows marked decided-by: agent "
+        "(no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument("--round", type=int, required=True, help="the round the file shows")
+    s.add_argument(
+        "--check",
+        action="store_true",
+        help="print the rows it would append and write nothing",
+    )
+    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
+    s.set_defaults(fn=cmd_register)
+
+    s = sub.add_parser(
+        "init",
+        help="create a topic's ledger claimed by this session, or check its claim: exit 1 "
+        "with owner=, same-host= and age-min= when another session holds it, exit 2 on a bad "
+        "--session or a lock or read failure (no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument("--session", required=True, help="this session's id")
+    s.add_argument(
+        "--takeover",
+        action="store_true",
+        help="replace another session's claim with this one",
+    )
+    s.set_defaults(fn=cmd_init)
+
+    s = sub.add_parser(
+        "answer",
+        help="apply one reply's register changes from a file in one write, keeping each row's "
+        "tag tail (no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument(
+        "--file",
+        required=True,
+        help='{"rows": [{"q": "Q3", "status": "answered", "answer": "<resolution>"}]}; status '
+        f"one of {', '.join(ROW_STATUSES)}; answer required for a retired status",
+    )
+    s.set_defaults(fn=cmd_answer)
+
+    s = sub.add_parser(
+        "fmt",
+        help="fix the round-check failures a script can decide (emphasis, the header's Scope "
+        "check line, a bare Q<N> the ledger or round names) in place; prints fixed=<line>:<what> "
+        "and fixed=<n> (no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument("--round", type=int, required=True, help="the round the file shows")
+    s.add_argument(
+        "--pacing", choices=("round", "single"), help="as check-round-codes.sh --pacing"
+    )
+    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
+    s.set_defaults(fn=cmd_fmt)
 
     s = sub.add_parser(
         "ensure-running",
@@ -3514,13 +4650,24 @@ def main(argv=None):
     a, extra = p.parse_known_args(argv)
     if a.cmd in APPLY_ONLY:
         sys.exit(
-            f"refused: `{a.cmd}` takes no command-line text any more; write a "
+            f"refused: `{a.cmd}` takes no command-line text; write a "
             f'{{"op": "{a.cmd}", ...}} op to an ops file with the Write tool and run '
             f"`round.sh --dir DATA_DIR apply --file OPS` (fields: schema/ops.schema.json)"
         )
     if extra:
         p.error(f"unrecognized arguments: {' '.join(extra)}")
-    if a.fn in (cmd_supersede, cmd_resolve):
+    if a.fn in (
+        cmd_supersede,
+        cmd_resolve,
+        cmd_reopen,
+        cmd_register,
+        cmd_answer,
+        cmd_fmt,
+        cmd_init,
+        cmd_show,
+        cmd_scope_check,
+        cmd_measures,
+    ) or (a.fn is cmd_next_id and not a.dir):
         a.fn(None, a)
         return
     if (
@@ -3530,7 +4677,6 @@ def main(argv=None):
         and not a.diff
         and not (a.dir and Path(a.dir).is_dir())
     ):
-        # The terminal lane has no page data: its recap reads the ledger alone.
         a.fn(None, a)
         return
     if not a.dir:
@@ -3542,7 +4688,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    # A console code page such as cp1252 cannot print every op summary once the write lands.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")

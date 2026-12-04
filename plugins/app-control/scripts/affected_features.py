@@ -39,7 +39,9 @@ def git(top, *args):
         check=False,
     )
     if res.returncode != 0:
-        raise Refused(f"git {args[0]} failed: {res.stderr.decode(errors='replace').strip()}")
+        raise Refused(
+            f"git {args[0]} failed: {res.stderr.decode(errors='replace').strip()}"
+        )
     return res.stdout
 
 
@@ -90,7 +92,9 @@ def index_lines(lines):
         fields = [f.strip() for f in line[2:].split("|")]
         if len(fields) < 4 or not fields[3].startswith("sources:"):
             continue
-        globs = [g.strip() for g in fields[3][len("sources:") :].split(",") if g.strip()]
+        globs = [
+            g.strip() for g in fields[3][len("sources:") :].split(",") if g.strip()
+        ]
         yield fields[0], fields[1], [glob_re(g) for g in globs]
 
 
@@ -110,7 +114,9 @@ def entry_point(line):
 
 def feature_id(path):
     fid = path[len("features/") :]
-    return fid[: -len("/README.md")] if fid.endswith("/README.md") else fid[: -len(".md")]
+    return (
+        fid[: -len("/README.md")] if fid.endswith("/README.md") else fid[: -len(".md")]
+    )
 
 
 def inside(path, root):
@@ -127,7 +133,9 @@ class Mapper:
 
     def read(self, path):
         full = os.path.realpath(os.path.join(self.skill_dir, path))
-        if not re.fullmatch(r"features/.+\.md", path) or not inside(full, self.skill_dir):
+        if not re.fullmatch(r"features/.+\.md", path) or not inside(
+            full, self.skill_dir
+        ):
             self.notes.append(f"{path} is not a feature file inside the control skill")
             return None
         try:
@@ -142,7 +150,8 @@ class Mapper:
             hits = [
                 f
                 for f in files
-                if self.rel[f] is not None and any(g.fullmatch(self.rel[f]) for g in globs)
+                if self.rel[f] is not None
+                and any(g.fullmatch(self.rel[f]) for g in globs)
             ]
             if not hits:
                 continue
@@ -157,7 +166,9 @@ class Mapper:
                 {
                     "id": fid,
                     "title": title,
-                    "entry_points": [entry_point(e) for e in section(text or [], "Entry points")],
+                    "entry_points": [
+                        entry_point(e) for e in section(text or [], "Entry points")
+                    ],
                     "matched_files": [],
                 },
             )
@@ -168,7 +179,9 @@ class Mapper:
 def run(a):
     if not os.path.isdir(a.repo):
         raise Refused(f"{a.repo} is not a directory")
-    top = os.path.realpath(os.fsdecode(git(a.repo, "rev-parse", "--show-toplevel").rstrip(b"\n")))
+    top = os.path.realpath(
+        os.fsdecode(git(a.repo, "rev-parse", "--show-toplevel").rstrip(b"\n"))
+    )
     out = git(
         top,
         "diff",
@@ -187,12 +200,8 @@ def run(a):
     if not inside(project, top):
         raise Refused(f"--project-dir {a.project_dir} is outside the repository")
     prefix = os.path.relpath(project, top).replace(os.sep, "/")
-    rel = {}
-    for f in files:
-        if prefix == ".":
-            rel[f] = f
-        else:
-            rel[f] = f[len(prefix) + 1 :] if f.startswith(prefix + "/") else None
+    lead = "" if prefix == "." else prefix + "/"
+    rel = {f: f[len(lead) :] if f.startswith(lead) else None for f in files}
 
     trusted = os.path.realpath(a.trusted_root) if a.trusted_root else None
     result = {
@@ -210,7 +219,9 @@ def run(a):
         hub = os.path.realpath(a.hub)
         skill_dir = os.path.realpath(a.skill_dir or os.path.dirname(hub))
         if trusted and not (inside(hub, trusted) and inside(skill_dir, trusted)):
-            raise Refused(f"control skill {a.hub} is outside --trusted-root {a.trusted_root}")
+            raise Refused(
+                f"control skill {a.hub} is outside --trusted-root {a.trusted_root}"
+            )
         try:
             with open(hub, encoding="utf-8") as f:
                 hub_lines = list(unfenced(f.read()))
@@ -227,8 +238,6 @@ def run(a):
 
     os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, "affected.json")
-    # A link left at the path, symbolic or hard, is removed and the file
-    # created fresh, so this write never lands in a file someone else named.
     if os.path.lexists(path):
         os.unlink(path)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)

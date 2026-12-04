@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing and edited nothing.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No approved plan or item list exists.\n\nWithheld suggestion (unattended): /batch",
+      "why": "withheld line written while off"
+    }
+  ]
+}

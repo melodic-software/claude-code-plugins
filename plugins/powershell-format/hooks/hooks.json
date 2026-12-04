@@ -1,5 +1,5 @@
 {
-  "description": "Optionally checks the uncommitted PowerShell changes with PSScriptAnalyzer when a turn ends; harness-ops reports a missing pwsh or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Optionally lints the uncommitted PowerShell changes with the lint script in the background when a turn ends; harness-ops reports a missing pwsh or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
     "Stop": [
       {
@@ -16,6 +16,8 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/powershell-format.sh",
               "--end-of-turn"
             ],
+            "async": true,
+            "asyncRewake": true,
             "timeout": 30,
             "statusMessage": "Checking PowerShell in uncommitted changes..."
           }

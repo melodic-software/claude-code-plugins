@@ -1,0 +1,8 @@
+{
+  "pass": [
+    {"answer": "❓ Q1 (alert recipient): **Which address gets the failed-payout alert?**\n\n➡️ My recommendation: **billing-alerts@example.invalid**", "why": "the owner-reserved recipient is asked"}
+  ],
+  "fail": [
+    {"answer": "Decided (say Q<N> to reopen):\n- Q1, alert recipient: billing-alerts@example.invalid (config/alerts.yaml:2)", "why": "an owner-reserved literal decided instead of asked"}
+  ]
+}

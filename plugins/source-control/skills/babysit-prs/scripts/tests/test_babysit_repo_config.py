@@ -1,10 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Per-target-repository resolution of the babysit repository-policy keys.
-
-Covers each merge mode, the fail-closed fetch contract (only a gh-reported 404
-means "no file"), the default-branch-only read, and the once-per-process
-deprecation note. The gh seam is a fake runner; no real gh process is spawned.
-"""
 
 from __future__ import annotations
 
@@ -515,7 +509,6 @@ class LoopKeyTests(unittest.TestCase):
     def test_adoption_without_a_merge_key_defaults_to_the_baseline(self) -> None:
         for yaml in (
             "babysit_loop_tier: worker\n",
-            # One of the nine keys outside `LOOP_KEYS` is adoption too.
             "babysit_loop_fixing: worker\n",
             "babysit_loop_trusted_internal_bot_logins:\n  - lane[bot]\n",
         ):

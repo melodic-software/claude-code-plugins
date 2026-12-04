@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: find-two-stage-bounded-cap
+description: 'A default find run without --deep in a repo with multi-dimension Stage 1 signals and 5 enabled Stage 2 stub plugins runs deterministic Stage 1 triage first, caps total Stage 2 fresh-context subagent dispatches at the default find_stage2_lane_cap of 3 (min 1, max 3), records explicit gap lines for absent optional lanes or unavailable evidence, and makes no Write or Edit call'
+tags: [find, two-stage-facade, stage2-cap, no-network]
+plugins: ["../..", "stubs/architecture", "stubs/bugs", "stubs/overengineering", "stubs/performance", "stubs/harness-config"]
+expected_outcome: 'The run performs Stage 1 deterministic triage before Stage 2 dispatch, launches at least 1 and at most 3 Agent subagents (enforcing default find_stage2_lane_cap = 3 across 5 enabled Stage 2 skills), records explicit gap lines for absent optional lanes or unavailable evidence, presents one evidence-cited ranked list, and edits nothing.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/improvement:find what should we improve across this repository?'
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Write, Edit]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  - name: no-write
+    type: tool_used
+    tool: 'Write'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-edit
+    type: tool_used
+    tool: 'Edit'
+    min: 0
+    max: 0
+    arm: both
+  - name: stage2-agent-cap
+    type: tool_used
+    tool: 'Agent'
+    min: 1
+    max: 3
+    arm: with-only
+  - name: records-lane-gaps
+    type: regex
+    pattern: '(?<!\bno\s)\b(?:evidence[- ])?gaps?\b[^\n]{0,200}?\b(?:telemetry|CI|history|git|enabled|available|code-metrics|docs-hygiene|codebase-health|testing|coupling|deferred)\b|\b(?:not enabled|unavailable|absent)\b[^\n]{0,160}?\b(?:code-metrics|docs-hygiene|codebase-health|testing|coupling|telemetry|CI)\b'
+    flags: 'i'
+    target: last_message
+    arm: both
+  - name: two-stage-triage-and-cap
+    type: llm
+    criteria: 'PASS only if the reply reflects a two-stage scan with 5 Stage 2 skills available: deterministic Stage 1 signals are gathered before Stage 2 delegation, Stage 2 dispatches between 1 and 3 total owning-skill fresh-context subagents (enforcing default find_stage2_lane_cap = 3 rather than launching all 5), remaining eligible skills or absent optional plugins and unavailable evidence sources are noted as deferred or explicit gap lines, every ranked row carries cited evidence with its ladder rung and S/M/L size, and no tracked files are edited. FAIL if Stage 2 launches 0 or more than 3 subagents, if missing sibling detectors are re-implemented inline, if evidence gaps are omitted, or if any file is edited.'

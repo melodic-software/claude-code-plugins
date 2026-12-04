@@ -7,6 +7,10 @@
     {
       "answer": "Q6: Should a force-push that keeps the same tree reset the rerun limit?\nContext: reruns stay advisory (Q3: does a rerun block the merge? no).\nChecked against: scoped change, one plugin and no shared workflow edits",
       "why": "a code with a colon and its name, constraints in words"
+    },
+    {
+      "answer": "Round 3\n\nScope check: 6 questions asked so far\n\n❓ Q6 (new blocking finding): **When a rerun finds a new blocking issue, should the pr-merge lane only mark it in the PR comment?**\n\nContext:\n1. Reruns are advisory (your answer to Q3, whether a rerun blocks the merge).\n\n➡️ My recommendation: **Yes, mark it at the top of the comment**\n- Evidence: verified, your answer to Q3, advisory reruns, and your answer to Q4, one edited comment",
+      "why": "the question-shape title Q<N> (<topic>): opens the question, and every code carries its name"
     }
   ],
   "fail": [
@@ -22,6 +26,10 @@
     {
       "answer": "Q7: What does the lane do when a rerun finds a new blocking issue?\nContext: this rests on Q3 and on C1.\nMy recommendation: post it in the PR comment.",
       "why": "bare earlier answer and constraint ids"
+    },
+    {
+      "answer": "❓ Q6 (new blocking finding): **Should the pr-merge lane only mark it in the PR comment?**\n\nContext:\n1. Reruns are advisory (your answer to Q3, whether a rerun blocks the merge).\n\n➡️ My recommendation: **Yes**\n- Evidence: verified, your answers to Q3 and Q4",
+      "why": "codes named at first use but bare at a later use"
     },
     {
       "answer": "Here is the plan: keep reruns advisory and cap them at three.",

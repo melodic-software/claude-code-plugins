@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/bugs/schemas/bugs.schema.json",
   "title": "bugs team config",
-  "description": "Schema for a repository's docs/conventions/bugs.yaml, the team layer of the bugs plugin's settings, read by /bugs:scan for its rotation lanes and filing posture and written by /bugs:setup apply. Keys, layers and merge semantics: plugins/bugs/reference/config.md. Contract: docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md.",
+  "description": "Schema for a repository's docs/conventions/bugs.yaml, the team layer of the bugs plugin's settings, read by /bugs:scan for its rotation focus areas and written by /bugs:setup apply. Keys, layers and merge semantics: plugins/bugs/reference/config.md. Contract: docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "lanes": {
+    "areas": {
       "type": "array",
-      "description": "The rotation set /bugs:scan walks on a bare invocation, in declaration order. Entries concatenate across layers, deduplicated by name; an explicit empty list drops every inherited lane and the bundled defaults.",
+      "description": "The rotation set /bugs:scan walks on a bare invocation, in declaration order. Entries concatenate across layers, deduplicated by name; an explicit empty list drops every inherited focus area and the bundled defaults.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -17,7 +17,7 @@
           "name": {
             "type": "string",
             "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
-            "description": "Kebab-case lane identity: what --lane <name> selects, what the cursor records and what the merge deduplicates on."
+            "description": "Kebab-case focus area identity: what --area <name> selects, what the cursor records and what the merge deduplicates on."
           },
           "globs": {
             "type": "array",
@@ -31,12 +31,17 @@
     "filing_posture": {
       "enum": ["manual-only", "allowed"],
       "deprecated": true,
-      "description": "Deprecated: set filing_posture in docs/conventions/work-items.yaml instead (plugins/work-items/schemas/work-items.schema.json). /bugs:scan reads this key for one more release, with a notice, only when the work-items file does not set it. manual-only files nothing; allowed permits --track to file."
+      "description": "Ignored: /bugs:scan does not read this key. Set filing_posture in docs/conventions/work-items.yaml instead (plugins/work-items/schemas/work-items.schema.json); /bugs:setup check warns when this file still sets it."
+    },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
     },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
-      "default": "standard",
-      "description": "How much independent checking this plugin's skills run: off, light (skip the verifier dispatch), standard (today's behavior) or strict (run the passes that are optional today). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
     },
     "verification_skills": {
       "type": "object",

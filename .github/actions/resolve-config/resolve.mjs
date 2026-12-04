@@ -1,7 +1,3 @@
-// Pure core of resolve-config: parse and validate a pr-pipeline.yaml, apply the
-// lane rules the schema cannot carry, and resolve one lane (and optionally one
-// activity) with every default applied. Any rejection throws; nothing here
-// reads a file or the network.
 import { posix } from "node:path";
 
 import Ajv2020 from "ajv/dist/2020.js";
@@ -13,15 +9,9 @@ import { MissingFact, appliesAll, factsFor, matchedPaths } from "./predicate.mjs
 import { checkActivityName, checkLaneName } from "./vocabulary.mjs";
 
 const CONFIG_BASENAME = "pr-pipeline.yaml";
-// Runner job names: `<lane> / run` would collide with pr-run-activity's own checks.
 const RESERVED_ACTIVITIES = new Set(["run", "report"]);
-// Model routes that are no activity: pr-verify.yml's judgment, pr-rate-merge-risk.yml's rating, the code and
-// security review lanes, and intake triage.
 const RUN_ROUTES = new Set(["verify-pr", "merge-risk", "review-code", "review-security", "triage-issue", "summarize-reuse", "adjudicate-feedback"]);
-// What model-route accepts: the run routes, and resolve-issue for a model job that takes the issue
-// lane's code-change profile (the upkeep batch and the release intake lane).
 const MODEL_ROUTES = new Set([...RUN_ROUTES, "resolve-issue"]);
-// The profile every run takes in a config with no `models` block.
 const BUILTIN_MODELS = Object.freeze({
   profiles: { standard: { model: "opus", "max-turns": 75 } },
   "default-profile": "standard",
@@ -37,6 +27,7 @@ export class Rejection extends Error {
 
 const isObject = (value) =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+const own = (object, key) => (Object.hasOwn(object, key) ? object[key] : undefined);
 
 export function checkConfigPath(configPath) {
   const fail = (why) => {
@@ -57,7 +48,6 @@ export function checkConfigPath(configPath) {
   if (posix.normalize(configPath).startsWith(".github/actions/")) {
     fail("is under .github/actions/");
   }
-  return undefined;
 }
 
 function parseConfig(text, configPath) {
@@ -120,10 +110,6 @@ function checkVocabularyShape(vocabulary) {
 
 const isComposite = (activity) => Object.hasOwn(activity, "children");
 
-// What the schema cannot check about composites: each child is defined, a
-// child's needs name its siblings, no composite contains itself, and a
-// composite holds only leaves, so no leaf sits more than two layers below its
-// lane.
 function checkComposites(activities) {
   const composites = Object.entries(activities).filter(([, activity]) =>
     isComposite(activity),
@@ -177,9 +163,6 @@ function checkComposites(activities) {
   }
 }
 
-// activity-rules.json: per leaf, the effects it may never have and what it
-// never does. A leaf with no row is valid; a missing file is not, and every
-// forbidden effect must be one effect-grants.json knows.
 function checkActivityRules(activityRules, effectGrants) {
   const valid =
     isObject(activityRules) &&
@@ -211,9 +194,12 @@ function checkLeaves(activities, activityRules) {
     if (isComposite(activity)) {
       continue;
     }
-    // ci-context is the read runner's one mode, apply-patch a branch-writing
-    // script's; every other mode needs a skill that can write, or a read
-    // skill whose patch a script applies.
+    if (typeof activity.skill === "string" && activity.effect !== "read") {
+      throw new Rejection(
+        "skill-not-read",
+        `activity \`${name}\` is a skill with effect ${activity.effect}; a skill has effect read and hands its change to a script activity`,
+      );
+    }
     const needs = { "ci-context": "read", "apply-patch": "mutate-branch" }[activity.prepare];
     const handsOnPatch = isObject(activity["applied-by"]) && typeof activity["applied-by"].patch === "string";
     if (
@@ -224,12 +210,10 @@ function checkLeaves(activities, activityRules) {
         "invalid-prepare",
         needs
           ? `activity \`${name}\` sets prepare: ${activity.prepare}, which needs effect ${needs}`
-          : `activity \`${name}\` sets prepare with effect read and no applied-by.patch; prepare needs a skill that can write or hands on a patch`,
+          : `activity \`${name}\` sets prepare with no applied-by.patch; a skill's prepare mode hands its change on as a patch`,
       );
     }
-    const rule = Object.hasOwn(activityRules, name)
-      ? activityRules[name]
-      : undefined;
+    const rule = own(activityRules, name);
     if ((rule?.["forbidden-effects"] ?? []).includes(activity.effect)) {
       throw new Rejection(
         "forbidden-by-activity",
@@ -239,12 +223,8 @@ function checkLeaves(activities, activityRules) {
   }
 }
 
-// The prepare mode an applied-by target must set, per key.
 const APPLIER_PREPARE = Object.freeze({ patch: "apply-patch" });
 
-// What the schema cannot check about `applied-by`: each target is a script
-// activity (a patch target one with prepare: apply-patch), and every lane that
-// holds the producer holds the target in a slot that needs the producer.
 function checkAppliedBy(doc) {
   const reject = (message) => {
     throw new Rejection("invalid-applied-by", message);
@@ -252,7 +232,7 @@ function checkAppliedBy(doc) {
   const handsOn = (activity) => !isComposite(activity) && isObject(activity["applied-by"]);
   for (const [name, activity] of Object.entries(doc.activities)) {
     for (const [key, target] of Object.entries(handsOn(activity) ? activity["applied-by"] : {})) {
-      const applier = Object.hasOwn(doc.activities, target) ? doc.activities[target] : undefined;
+      const applier = own(doc.activities, target);
       if (typeof applier?.script !== "string") {
         reject(`activity \`${name}\` applied-by.${key} names \`${target}\`, which is not a script activity`);
       }
@@ -278,9 +258,6 @@ function checkAppliedBy(doc) {
   }
 }
 
-// A runner names the applied-by keys it hands on (applied-by-supported, a
-// comma- or space-separated list); an applying leaf with any other key would
-// hand nothing on, so it fails before the head checkout.
 export function checkAppliedBySupported(selected, supported = "") {
   const kinds = new Set(String(supported).split(/[\s,]+/).filter(Boolean));
   const missing = Object.keys(selected?.["applied-by"] ?? {}).filter((key) => !kinds.has(key));
@@ -292,10 +269,6 @@ export function checkAppliedBySupported(selected, supported = "") {
   }
 }
 
-// What the schema cannot check about `models`: every profile a route,
-// default-profile, escalate-to or complexity profile names exists, a
-// complexity profile's key is a complexity, and every route names a skill
-// activity or a run route, so a mistyped route cannot silently take the default.
 function checkModels(models, activities) {
   if (models === undefined) {
     return;
@@ -318,8 +291,7 @@ function checkModels(models, activities) {
     }
   }
   for (const route of Object.keys(models.routes ?? {})) {
-    const activity = Object.hasOwn(activities, route) ? activities[route] : undefined;
-    if (!RUN_ROUTES.has(route) && typeof activity?.skill !== "string") {
+    if (!RUN_ROUTES.has(route) && typeof own(activities, route)?.skill !== "string") {
       throw new Rejection(
         "undefined-route",
         `models.routes names \`${route}\`, which is neither a skill activity nor ${[...RUN_ROUTES].join(", ")}`,
@@ -342,13 +314,12 @@ function checkModels(models, activities) {
   }
 }
 
-// Whether a skill activity takes its budget from its issue's dimensions.
 const dimensionedBy = (activity, models) =>
   models?.["issue-dimensions"] !== undefined &&
   typeof activity.skill === "string" &&
-  (activity.inputs ?? []).includes("issue");
+  (activity.inputs ?? []).includes("issue") &&
+  activity["applied-by"]?.["triage-verdict"] === undefined;
 
-// Rejections 1, 2, 4-9 and 3 over the whole file, whichever lane the run asked for.
 export function loadConfig(files, { configPath }) {
   checkConfigPath(configPath);
   const doc = parseConfig(files.config, configPath);
@@ -359,6 +330,7 @@ export function loadConfig(files, { configPath }) {
     );
   }
   validateSchema(doc, files.schema, configPath);
+  checkLimits(doc.limits, configPath);
 
   for (const name of Object.keys(doc.activities)) {
     if (RESERVED_ACTIVITIES.has(name)) {
@@ -369,16 +341,12 @@ export function loadConfig(files, { configPath }) {
     }
   }
   checkVocabularyShape(files.vocabulary);
-  for (const name of Object.keys(doc.lanes)) {
-    const problem = checkLaneName(name, files.vocabulary);
-    if (problem) {
-      throw new Rejection("vocabulary", problem);
-    }
-  }
-  for (const name of Object.keys(doc.activities)) {
-    const problem = checkActivityName(name, files.vocabulary);
-    if (problem) {
-      throw new Rejection("vocabulary", problem);
+  for (const [names, check] of [[Object.keys(doc.lanes), checkLaneName], [Object.keys(doc.activities), checkActivityName]]) {
+    for (const name of names) {
+      const problem = check(name, files.vocabulary);
+      if (problem) {
+        throw new Rejection("vocabulary", problem);
+      }
     }
   }
   checkComposites(doc.activities);
@@ -389,9 +357,7 @@ export function loadConfig(files, { configPath }) {
   );
 
   for (const [laneName, lane] of Object.entries(doc.lanes)) {
-    const rule = Object.hasOwn(files.laneRules, laneName)
-      ? files.laneRules[laneName]
-      : undefined;
+    const rule = own(files.laneRules, laneName);
     if (rule === undefined) {
       throw new Rejection(
         "lane-stage",
@@ -404,8 +370,9 @@ export function loadConfig(files, { configPath }) {
         `lane \`${laneName}\` has stage \`${lane.stage}\`; lane-rules.json says \`${rule.stage}\``,
       );
     }
-    const inLane = new Set((lane.slots ?? []).map((slot) => slot.activity));
-    for (const slot of lane.slots ?? []) {
+    const slots = lane.slots ?? [];
+    const inLane = new Set(slots.map((slot) => slot.activity));
+    for (const slot of slots) {
       if (!Object.hasOwn(doc.activities, slot.activity)) {
         throw new Rejection(
           "undefined-activity",
@@ -421,9 +388,7 @@ export function loadConfig(files, { configPath }) {
         }
       }
     }
-    const leaves = expand(doc, lane.slots ?? [], ROOT).map(
-      (entry) => entry.name,
-    );
+    const leaves = expand(doc, slots, ROOT).map((entry) => entry.name);
     const repeated = leaves.find(
       (name, index) => leaves.indexOf(name) !== index,
     );
@@ -436,7 +401,6 @@ export function loadConfig(files, { configPath }) {
     checkActivityGrants(laneName, rule["activity-grants"]);
     for (const name of leaves) {
       const activity = doc.activities[name];
-      // The lane rule compares strictly, so it must not depend on the schema enum.
       if (typeof activity.effect !== "string") {
         throw new Rejection(
           "invalid-config",
@@ -467,15 +431,11 @@ function laneSection(doc, lane) {
 
 const ROOT = Object.freeze({ enabled: true, predicates: [], needs: [] });
 
-// The leaf keys a needs entry waits on: a composite's leaves, or the leaf.
 const leafKeys = (doc, name) =>
   isComposite(doc.activities[name])
     ? doc.activities[name].children.map((child) => child.activity)
     : [name];
 
-// Each leaf under these slots, depth first in list order, with its own
-// effective predicate, every predicate it must also pass (ancestors first),
-// enabled as the AND down its path, and needs as its ancestors' then its own.
 function expand(doc, slots, parent) {
   return slots.flatMap((slot) => {
     const activity = doc.activities[slot.activity];
@@ -499,9 +459,6 @@ function expand(doc, slots, parent) {
   });
 }
 
-// Each leaf of the lane, with its activity, predicates and enabled flag.
-// pr-refine's plan job (plan-passes.mjs) reads them too, so a pass is planned
-// from the predicates its runner applies.
 export function laneSlots(doc, lane) {
   const section = laneSection(doc, lane);
   return expand(doc, section.slots ?? [], {
@@ -510,14 +467,11 @@ export function laneSlots(doc, lane) {
   });
 }
 
-// Whether the lane holds a slot for the activity, in a config that passes
-// every check loadConfig makes; a config that does not is a Rejection.
 export function laneHasActivity(files, { lane, activity, configPath }) {
   const doc = loadConfig(files, { configPath });
   return laneSlots(doc, lane).some((entry) => entry.name === activity);
 }
 
-// The index of the requested activity's slot, -1 when none was requested.
 function selectedIndex(entries, lane, activity) {
   if (activity === undefined || activity === "") {
     return -1;
@@ -534,12 +488,8 @@ function selectedIndex(entries, lane, activity) {
   return indexes[0];
 }
 
-// Whether a slot's predicate is decided: every slot without an activity, only
-// the selected one with it, so another slot's predicate cannot fail the run.
 const decides = (index, selected) => selected < 0 || index === selected;
 
-// The facts the decided enabled slots read. Rejects the same files and request
-// resolve() would, before any fact is fetched.
 export function neededFacts(files, { lane, activity, configPath, pinnedDimensions }) {
   const doc = loadConfig(files, { configPath });
   const entries = laneSlots(doc, lane);
@@ -553,7 +503,6 @@ export function neededFacts(files, { lane, activity, configPath, pinnedDimension
       if ((definition.inputs ?? []).includes("changed-paths")) {
         needed.add("changedPaths");
       }
-      // The fields are read now, unless an earlier resolve pinned them.
       if (dimensionedBy(definition, doc.models) && !pinnedDimensions) {
         needed.add("fieldValues");
         needed.add("fieldSetters");
@@ -566,9 +515,6 @@ export function neededFacts(files, { lane, activity, configPath, pinnedDimension
   return [...needed];
 }
 
-// Files Claude Code or a plugin loads as instructions. Target selection, not a
-// control: a write activity is not asked to fix them, though its token and
-// tools can change any file and the PR reviews what it did.
 const INSTRUCTION_SURFACES = [
   "**/claude.md",
   "**/claude.local.md",
@@ -583,18 +529,11 @@ const INSTRUCTION_SURFACES = [
   "**/output-styles/**",
   "**/prompts/**",
 ];
-// A name that is safe as a prompt word: no space, quote, comma, glob or shell
-// character, no `.`/`..` segment, no segment that starts with `-`, so it
-// cannot read as an option, and no leading `@`, so it cannot read as a file
-// mention.
 const SAFE_PATH = /^(?![-@])[A-Za-z0-9_@+.-]+(?:\/(?!-)[A-Za-z0-9_@+.-]+)*$/;
 const isSafePath = (path) =>
   SAFE_PATH.test(path) &&
   !path.split("/").some((segment) => segment === "." || segment === "..");
 
-// Every path pattern in CODEOWNERS, owned or not, as globs: a leading `/`
-// anchors at the root, any other pattern matches at any depth, and a pattern
-// also covers everything under it.
 function codeownersGlobs(text) {
   return (text ?? "").split("\n").flatMap((line) => {
     const pattern = line.replace(/#.*/, "").trim().split(/\s+/)[0];
@@ -607,11 +546,6 @@ function codeownersGlobs(text) {
   });
 }
 
-// The changed-paths input: the PR's changed files that still exist, that match
-// the slot's `paths` predicate when it has one, and that have a safe name. For
-// an activity that edits (an effect other than `read`, or a patch it hands
-// on), instruction surfaces and every path CODEOWNERS lists are left out of
-// what it is asked to fix. Sorted, without duplicates.
 export function changedPathTargets({
   paths,
   predicate,
@@ -634,26 +568,22 @@ export function changedPathTargets({
 const GRANT_SCOPES = ["contents", "issues", "pull-requests"];
 const GRANT_LEVELS = new Set(["read", "write"]);
 
-// A lane-rules.json row may add `actions: read`, and nothing else, to named
-// activities of its lane through `activity-grants`; the effect row stays the
-// base. The row serves every config that runs the lane, so a name the lane
-// does not hold adds nothing.
+const ACTIVITY_GRANTS = Object.freeze({ actions: "read", "actions-variables": "write" });
+
 function checkActivityGrants(laneName, activityGrants) {
   if (activityGrants === undefined) {
     return;
   }
   const valid =
     isObject(activityGrants) &&
-    Object.entries(activityGrants).every(
-      ([, extra]) =>
-        isObject(extra) &&
-        Object.keys(extra).join() === "actions" &&
-        extra.actions === "read",
-    );
+    Object.entries(activityGrants).every(([, extra]) => {
+      const keys = isObject(extra) ? Object.keys(extra) : [];
+      return keys.length === 1 && Object.hasOwn(ACTIVITY_GRANTS, keys[0]) && extra[keys[0]] === ACTIVITY_GRANTS[keys[0]];
+    });
   if (!valid) {
     throw new Rejection(
       "lane-grant",
-      `lane-rules.json row \`${laneName}\` activity-grants must map each activity to exactly { "actions": "read" }`,
+      `lane-rules.json row \`${laneName}\` activity-grants must map each activity to exactly { "actions": "read" } or { "actions-variables": "write" }`,
     );
   }
 }
@@ -663,8 +593,6 @@ function activityGrantOf(laneRules, lane, activity) {
   return isObject(grants) && Object.hasOwn(grants, activity) ? grants[activity] : {};
 }
 
-// An empty or partial grant would mint a token with every App permission, so a
-// row must name exactly the three scopes, each read or write.
 function grantFor(effectGrants, effect, extra = {}) {
   if (typeof effect !== "string" || !Object.hasOwn(effectGrants, effect)) {
     throw new Rejection(
@@ -686,19 +614,11 @@ function grantFor(effectGrants, effect, extra = {}) {
   return Object.freeze({ ...row, ...extra });
 }
 
-// The owner's model for any profile whose model resolves to no alias: CI has
-// no session, so `inherit`, a missing role map or role, and any value that is
-// not an alias (`default`, a model ID) all run on it. The frontier tier
-// (`fable`, and `best`, which may resolve to it) never routes automatically,
-// so it runs on it too. The schema refuses those values on a model profile;
-// this holds when a config reaches the resolver without that check.
 const FALLBACK_MODEL = "opus";
 const ROUTED_ALIASES = new Set(["haiku", "opus", "sonnet"]);
 const routedModel = (model) => (ROUTED_ALIASES.has(model) ? model : FALLBACK_MODEL);
 const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
-// The multi-agent role map (plugins/multi-agent/reference/defaults.yaml) as
-// data, or null when its text is absent or does not parse (an alias included).
 function roleMapOf(text) {
   if (typeof text !== "string") {
     return null;
@@ -721,8 +641,6 @@ const roleOf = (roleMap, name) =>
     ? roleMap.roles[name]
     : {};
 
-// A role profile's model and effort from the role map: the workload's value
-// over the role's own, `effort-role` naming the role whose effort applies.
 function roleModels(values, roleMapText) {
   const roleMap = roleMapOf(roleMapText);
   const role = roleOf(roleMap, values.role);
@@ -740,18 +658,11 @@ function roleModels(values, roleMapText) {
   };
 }
 
-// The profile a route takes, with every default applied: its route's profile,
-// else default-profile; the built-in one when the config has no `models`.
 const routeProfile = (models, route) => {
   const routes = models.routes ?? {};
   return Object.hasOwn(routes, route) ? routes[route] : models["default-profile"];
 };
 
-// A profile's resolved values, at `rung` 1 its escalate-to profile's: one
-// rung at most, never the escalate-to's own, and a profile with no rung above
-// is refused, so a retry never reruns the same model. A role profile takes
-// its model and effort from the role map. Every model and subagent model but
-// `inherit` resolves to a routed alias, as a role profile's does.
 function profileModels(models, start, roleMapText, rung = 0) {
   const climbed = rung === 1 ? models.profiles[start]["escalate-to"] : undefined;
   if (rung === 1 && climbed === undefined) {
@@ -770,9 +681,6 @@ function profileModels(models, start, roleMapText, rung = 0) {
   };
 }
 
-// The Claude Code arguments a resolved profile sets: `--model`, `--max-turns`,
-// and `--effort` only when the profile sets one. Every value is a routed
-// alias, a schema enum or an integer, never free text.
 export function modelArgs(models) {
   return [
     "--model",
@@ -783,8 +691,6 @@ export function modelArgs(models) {
   ].join(" ");
 }
 
-// The settings JSON a resolved profile sets: the subagent model as settings
-// env, or empty for `inherit`.
 export function modelSettings(models) {
   return models["subagent-model"] === "inherit"
     ? ""
@@ -794,7 +700,6 @@ export function modelSettings(models) {
 const routeModels = (models = BUILTIN_MODELS, route, roleMapText, rung = 0) =>
   profileModels(models, routeProfile(models, route), roleMapText, rung);
 
-// The model rung a run asks for: 0 (or none) is its profile, 1 the rung above.
 function checkRung(rung) {
   if (rung !== undefined && rung !== 0 && rung !== 1) {
     throw new Rejection("invalid-rung", `model rung \`${rung}\` is neither 0 nor 1`);
@@ -802,8 +707,6 @@ function checkRung(rung) {
   return rung ?? 0;
 }
 
-// The resolved profile of a run that is no lane activity (MODEL_ROUTES), after
-// the same file checks as resolve().
 export function resolveRoute(files, { route, configPath }) {
   if (!MODEL_ROUTES.has(route)) {
     throw new Rejection(
@@ -814,11 +717,7 @@ export function resolveRoute(files, { route, configPath }) {
   return routeModels(loadConfig(files, { configPath }).models, route, files.roleMap);
 }
 
-// The changed paths a laneSlots entry with the changed-paths input is asked
-// to work on: those its ancestors' and its own predicates let through, less
-// what changedPathTargets keeps from it. pr-refine's plan job reads it too.
 export function slotTargets({ activity, predicate, predicates }, changedTargets, codeowners) {
-  // A composite's paths predicate narrows its leaves' targets too.
   const ancestors = predicate === undefined ? predicates : predicates.slice(0, -1);
   return changedPathTargets({
     paths: ancestors.reduce((kept, outer) => matchedPaths(outer, kept), changedTargets),
@@ -827,6 +726,10 @@ export function slotTargets({ activity, predicate, predicates }, changedTargets,
     codeowners,
   });
 }
+
+const PASSED_THROUGH = [
+  "args", "prepare", "checks", "self-checks", "verify-scripts", "web-access", "tidy", "permission-mode", "checkout", "applied-by",
+];
 
 function resolveSlot(
   { name, activity, predicate, predicates, enabled, needs },
@@ -862,8 +765,6 @@ function resolveSlot(
     const config = models["issue-dimensions"];
     let dims;
     if (pinnedDimensions) {
-      // What an earlier resolve read for this run, whose job timeout is
-      // already fixed: the fields are not read again.
       dims = parsePin(pinnedDimensions, config);
     } else if (decided) {
       for (const fact of ["fieldValues", "fieldSetters"]) {
@@ -880,7 +781,6 @@ function resolveSlot(
       outcome = { applies: false, skipReason: budget.skip };
     }
     if (budget.skip === null) {
-      // The issue's Complexity may pick the profile the run starts on.
       const start = config["complexity-profiles"]?.[dims.complexity];
       if (start !== undefined) {
         runModels = profileModels(models, start, roleMap, rung);
@@ -893,16 +793,9 @@ function resolveSlot(
     name,
     kind,
     [kind]: activity[kind],
-    ...(activity.args === undefined ? {} : { args: activity.args }),
-    ...(activity.prepare === undefined ? {} : { prepare: activity.prepare }),
-    ...(activity.checks === undefined ? {} : { checks: activity.checks }),
-    ...(activity["self-checks"] === undefined ? {} : { "self-checks": activity["self-checks"] }),
-    ...(activity["verify-scripts"] === undefined ? {} : { "verify-scripts": activity["verify-scripts"] }),
-    ...(activity["web-access"] === undefined ? {} : { "web-access": activity["web-access"] }),
-    ...(activity.tidy === undefined ? {} : { tidy: activity.tidy }),
-    ...(activity["permission-mode"] === undefined ? {} : { "permission-mode": activity["permission-mode"] }),
-    ...(activity.checkout === undefined ? {} : { checkout: activity.checkout }),
-    ...(activity["applied-by"] === undefined ? {} : { "applied-by": activity["applied-by"] }),
+    ...Object.fromEntries(
+      PASSED_THROUGH.filter((key) => activity[key] !== undefined).map((key) => [key, activity[key]]),
+    ),
     effect: activity.effect,
     gating: activity.gating,
     "reads-untrusted": activity["reads-untrusted"],
@@ -920,8 +813,6 @@ function resolveSlot(
   };
 }
 
-// The token broker's entry point: the same file and lane checks as resolve(),
-// for one required activity, deciding no predicate, so it needs no facts.
 export function resolveGrant(files, { lane, activity, configPath }) {
   const doc = loadConfig(files, { configPath });
   const entries = laneSlots(doc, lane);
@@ -959,14 +850,37 @@ function resolveMerge(merge = {}) {
   };
 }
 
-// The `limits` leaf with every default applied, in hours and counts; the lane
-// scripts' copy of these defaults is
-// .github/scripts/work-resolve-issue/limits.mjs.
+const laneLevelOf = (limits = {}) => ({
+  floor: 2,
+  ceiling: 4,
+  default: 3,
+  "clean-windows": 2,
+  pools: ["lanes-app"],
+  shadow: true,
+  variable: "CLAUDE_LANE_LEVEL",
+  "valid-minutes": 150,
+  ...limits["lane-level"],
+});
+
+function checkLimits(limits, configPath) {
+  const { floor, ceiling } = laneLevelOf(limits);
+  if (floor > ceiling) {
+    throw new Rejection(
+      "invalid-config",
+      `${configPath}: limits.lane-level floor ${floor} is above its ceiling ${ceiling}`,
+    );
+  }
+}
+
 const limitsOf = (limits = {}) => ({
   "fallback-reset": limits["fallback-reset"] ?? 5,
   "reset-clamp-min": limits["reset-clamp-min"] ?? 1,
   "reset-clamp-max": limits["reset-clamp-max"] ?? 168,
   "restarts-per-run": limits["restarts-per-run"] ?? 5,
+  "refire-queue-per-slot": limits["refire-queue-per-slot"] ?? 2,
+  "refire-budget-per-slot": limits["refire-budget-per-slot"] ?? 1,
+  "stale-queued-minutes": limits["stale-queued-minutes"] ?? 60,
+  "sweep-gap-minutes": limits["sweep-gap-minutes"] ?? 15,
   "readmit-per-run": limits["readmit-per-run"] ?? 20,
   "parent-rescan-per-run": limits["parent-rescan-per-run"] ?? 5,
   "limit-stops-per-head": limits["limit-stops-per-head"] ?? 3,
@@ -987,8 +901,8 @@ const limitsOf = (limits = {}) => ({
     "kill-switch": 3,
     ...limits["stranded-backoff-hours"],
   },
-  // As set: rate-guard.mjs fills it from rate-limits.json beside it.
   api: limits.api ?? {},
+  "lane-level": laneLevelOf(limits),
 });
 
 const loopOf = (loop = {}) => ({
@@ -999,22 +913,14 @@ const loopOf = (loop = {}) => ({
   "fix-ci-rounds": loop["fix-ci-rounds"] ?? 3,
 });
 
-// The resolved loop caps alone, after the same file checks as resolve(), for
-// a job that resolves no lane slot (pr-unblock.yml's fix-ci-context).
 export function resolveLoop(files, { configPath }) {
   return loopOf(loadConfig(files, { configPath }).loop);
 }
 
-// The resolved limits alone, after the same file checks as resolve(), for a
-// run that resolves no lane slot (pr-unblock-dispatch.yml).
 export function resolveLimits(files, { configPath }) {
   return limitsOf(loadConfig(files, { configPath }).limits);
 }
 
-// The wip leaf as set, after the same file checks as resolve(), for the WIP
-// cap check. Its defaults have one copy, WIP_DEFAULTS in
-// .github/scripts/work-resolve-issue/limits.mjs, which its readers apply;
-// this module imports nothing outside this action's sparse checkout.
 export function resolveWipLeaf(files, { configPath }) {
   return loadConfig(files, { configPath }).wip ?? {};
 }
@@ -1029,7 +935,6 @@ export function resolve(
   const entries = laneSlots(doc, lane);
   const index = selectedIndex(entries, lane, activity);
   const slots = entries.map((entry, i) =>
-    // Only the selected slot runs, so only it climbs.
     resolveSlot(
       entry,
       files,
@@ -1052,7 +957,7 @@ export function resolve(
     },
     selected: index < 0 ? null : slots[index],
     loop: loopOf(doc.loop),
-    "review-threads": { "reviewer-ids": doc["review-threads"]?.["reviewer-ids"] ?? [] },
+    "review-threads": { "reviewer-ids": doc["review-threads"]?.["reviewer-ids"] ?? [], ...(doc["review-threads"]?.["lane-cleared"] && { "lane-cleared": doc["review-threads"]["lane-cleared"] }) },
     limits: limitsOf(doc.limits),
     wip: doc.wip ?? {},
     merge: resolveMerge(doc.merge),

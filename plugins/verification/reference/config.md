@@ -10,12 +10,13 @@ repository file after validating it; `/verification:setup check` validates it.
 |---|---|---|---|---|
 | `proof_level` | `path`, `live`, `strict` | `path` | `/verification:confirm` (Stage 2 step 1) | stricter wins (`path` < `live` < `strict`); the repository value is read from the default branch |
 | `live_workers` | a whole number, at least `1` | `1` | `/verification:confirm` (Stage 2 step 1) | per user (`userConfig.live_workers`) and per repository (`docs/conventions/verification.yaml`); the later layer wins: repository file over user option over default; the repository value is read from the default branch ([Resolving `live_workers`](#resolving-live_workers)) |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `standard` | `/verification:confirm` (Independence of the verdict), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
+| `native_suggestions` | `on`, `off` | `on` | `/verification:confirm` (Routing, `/verify` offer) | per user (`userConfig.native_suggestions`) and per repository (`docs/conventions/verification.yaml`); the later layer wins: repository file over user option over default; the repository value is read from the default branch (`setup-apply.mjs --check --ref origin/<default>`); a value other than `on` or `off` is named with its file or option, the key and the value, and that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value; a run called with `--unattended` never offers `/verify`, and writes `Withheld suggestion (unattended): /verify` instead only when the value is `on`; `off` writes neither |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/verification:confirm` (Independence of the verdict), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
 
 ## What each level requires
 
-- **`path`**: the behavior before this setting existed. A live run is required only when a changed
-  file matches a runtime-affecting path in `/verification:confirm`.
+- **`path`**: a live run is required only when a changed file matches a runtime-affecting path in
+  `/verification:confirm`.
 - **`live`**: any change with a runnable surface is driven in the live app when the app can be
   launched. When it cannot be launched, the change gets the non-UI check from the check-to-change
   table in `skills/confirm/context/outcome.md` (read the stored value back, replay a saved input,
@@ -27,8 +28,8 @@ repository file after validating it; `/verification:setup check` validates it.
 
 ## Resolution
 
-`/verification:confirm` resolves the level once per run, before Stage 2, and never asks the user:
-every case below ends in a value, so a pipeline lane that calls the skill unattended gets the same
+`/verification:confirm` resolves the level once per run, before Stage 2, and never asks the user.
+Every case below ends in a value, so a pipeline lane that calls the skill unattended gets the same
 result as a person.
 
 1. **Default:** `path`.
@@ -73,8 +74,8 @@ at. When the working tree's copy, read with `setup-apply.mjs --check` (no `--ref
 different level from the default branch's copy, the report names both and says which one applied.
 
 **Report line.** One line before Stage 2 names the level and the layer that supplied it, for example
-`proof_level: strict (docs/conventions/verification.yaml at origin/main, commit <sha>)`,
-`proof_level: live (userConfig; docs/conventions/verification.yaml at origin/main says path)` or
+`proof_level: strict (docs/conventions/verification.yaml at origin/main, commit <sha>)`, <!-- portability-ok: illustrative report-line example showing resolved default branch -->
+`proof_level: live (userConfig; docs/conventions/verification.yaml at origin/main says path)` or <!-- portability-ok: illustrative report-line example showing resolved default branch -->
 `proof_level: path (default)`. A dropped or skipped layer is named on the same line with its reason.
 
 **Older releases.** A verification release from before this key has no reader for
@@ -89,7 +90,7 @@ entry point. It decides only how many workers run that drive; `proof_level` stil
 live drive is required. `/verification:confirm` resolves it once per run, beside `proof_level`, and
 never asks the user.
 
-1. **Default:** `1`, a single drive, the behavior before this key existed.
+1. **Default:** `1`, a single drive.
 2. **User option:** `${user_config.live_workers}`, rendered into the skill. A literal, unexpanded
    placeholder means unset.
 3. **Repository file:** `live_workers` in `docs/conventions/verification.yaml`, read from origin's
@@ -115,7 +116,7 @@ invalid value never stops the run, and an invalid `live_workers` never changes `
 reader still prints `PASS proof_level` for a valid committed level.
 
 **Report line.** The worker line names the count and the layer that supplied it, for example
-`live_workers: 3 (docs/conventions/verification.yaml at origin/main, commit <sha>)` or
+`live_workers: 3 (docs/conventions/verification.yaml at origin/main, commit <sha>)` or <!-- portability-ok: illustrative report-line example showing resolved default branch -->
 `live_workers: 1 (default)`, with any dropped layer and its reason.
 
 **Older releases.** A verification release from before this key ignores it and runs one worker.

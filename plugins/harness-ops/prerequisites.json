@@ -12,7 +12,7 @@
           "node"
         ]
       },
-      "degrade": "Without node, the harness-ops hooks cannot launch, so they do nothing.",
+      "degrade": "Without node, /harness-ops:known-issues and /harness-ops:setup cannot resolve the registry directory, so the registry actions stop.",
       "install": {
         "docs": "https://nodejs.org/en/download"
       }
@@ -22,21 +22,18 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "hook:audit-event-emitter.sh",
-        "hook:hook-failure-audit.sh",
-        "hook:session-event-log.sh",
-        "hook:session-retention.sh",
-        "hook:skill-usage-audit.sh"
+        "plugin"
       ],
       "detect": {
         "any": [
           "jq"
         ]
       },
-      "degrade": "Without jq, the harness-ops hooks skip their work.",
+      "degrade": "Without jq, the harness-ops skill scripts that read JSON stop.",
       "install": {
         "docs": "https://jqlang.org/download/"
-      }
+      },
+      "check": "/harness-ops:prerequisites"
     },
     {
       "id": "curl",
@@ -120,18 +117,32 @@
       "detect": {
         "any": [
           "claude"
-        ],
-        "version": {
-          "args": [
-            "--version"
-          ],
-          "pattern": "^([0-9.]+)",
-          "min": "2.1.287"
-        }
+        ]
       },
-      "degrade": "Claude Code older than 2.1.287 is unsupported: the module that writes the per-session hook event log and runs its SessionEnd retention does not load there, so the log stays empty even when switched on. The audit hooks in settings still run.",
+      "degrade": "Without the claude CLI, the harness-ops skills that run claude plugin commands cannot list, sync or update plugins.",
       "install": {
         "docs": "https://code.claude.com/docs/en/setup#update-claude-code"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "firecrawl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:changelog",
+        "skill:inventory",
+        "skill:audit-native-overlap"
+      ],
+      "detect": {
+        "any": [
+          "firecrawl"
+        ]
+      },
+      "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
+      "install": {
+        "docs": "https://docs.firecrawl.dev/sdks/cli",
+        "npm": "npm install -g firecrawl-cli"
       },
       "check": "/harness-ops:prerequisites"
     }

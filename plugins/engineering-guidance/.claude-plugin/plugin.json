@@ -1,0 +1,22 @@
+{
+  "name": "engineering-guidance",
+  "description": "Loads, adds and checks advisory engineering guidance (principles, patterns, practices, architectures) that the org standards repository and a person's subscribed repositories publish. Ships no guidance itself: skills route a problem by meaning to the topics that fit, write one position into a named guidance checkout and open a pull request there, and check a guidance dir's index and topic files.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "1.0.8",
+  "license": "MIT",
+  "keywords": [
+    "engineering-guidance",
+    "principles",
+    "patterns",
+    "practices",
+    "architecture",
+    "standards",
+    "skill"
+  ],
+  "metadata": {
+    "category": "design"
+  }
+}

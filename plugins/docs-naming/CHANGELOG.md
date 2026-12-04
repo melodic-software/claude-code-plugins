@@ -3,6 +3,348 @@
 All notable changes to the `docs-naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.7] - 2026-12-03
+
+### Fixed
+
+- `/docs-naming:audit-file-names` places the `docs-naming/file-names` worktree a multi-repository run adds under the root the `worktreeroot.path` git key names, in a directory named `<owner>-<name>-docs-naming-file-names` for each repository so the repositories sharing one root never collide. With the key unset, the repository gate failing, or the root inside a working tree, it keeps that repository's own convention, and an existing worktree on that branch is still reused wherever it is.
+
+## [0.10.6] - 2026-12-03
+
+### Changed
+
+- `/docs-naming:audit-file-names`, `/docs-naming:realign-file-names` and `reference/target-scope.md` state the no-target default directly (the run covers this checkout) instead of describing it against an earlier version of the skill.
+
+## [0.10.5] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.10.4] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.10.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.10.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.10.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.10.0] - 2026-11-28
+
+### Changed
+
+- Trimmed `/docs-naming:generate-file-name-gate` frontmatter description (380 -> 342 chars) to <= 350 chars while preserving standalone checker/test-suite emission, flags (`--rule`, `--force`), all 3 triggers, sibling exclusions, and exact probe parity.
+
+### Removed
+
+- Stop reading retired `~/.claude/docs-naming.json` and `~/.claude/docs-hygiene.json` user files in `resolve-config.sh` and remove the `/docs-naming:setup` `--user-config-value` migration path.
+
+## [0.9.15] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across all 4 `docs-naming` skills (2,364 -> 1,187 chars, -1,177 / -49.8%): `audit-file-names` (486 -> 345), `generate-file-name-gate` (677 -> 380, routing auditing to `audit-file-names` and renaming to `realign-file-names`), `realign-file-names` (470 -> 325), and `setup` (731 -> 137, `disable-model-invocation: true`), while preserving read-only/per-file-acceptance/no-overwrite safety postures and sibling exclusions.
+
+## [0.9.14] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.9.13] - 2026-11-27
+
+### Fixed
+
+- **`audit-file-names` composes the plan's home in the emitter.** The skill had the model build the plan path by hand, so a run's trace never showed where the path came from. With no `--out`, `emit-findings.sh` now composes `<memory root>/docs-hygiene/<branch slug>/file-names.md` itself (memory root `.work` unless `--memory-root` names another) and prints it on a `home` line.
+
+## [0.9.12] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.9.11] - 2026-11-26
+
+### Fixed
+
+- **`audit-file-names` lists each report site.** The emitter printed only the report-site total, so a reply could credit one file with every report site. It now prints one `report` line per report site (file, line, finding id), and the skill lists the sites from those lines and never attaches the total to one file.
+
+## [0.9.10] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.9.9] - 2026-11-26
+
+### Changed
+
+- The emitted file-name gate's failure summary is self-contained: it says to rename each offender to the rule or exempt it in the `file_names` configuration and re-emit the gate, instead of pointing at the script's header comment.
+
+## [0.9.8] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.9.7] - 2026-11-24
+
+### Fixed
+
+- `/docs-naming:audit-file-names` now states the same site counts on every run. The emitter prints one line per finding with its site count, tier breakdown, review count and generated files. It then prints a total line with the sweep's site count, the sites by action and the report-site total. The emitter counts all of these from the sweep, and the skill quotes those lines instead of adding up sites itself.
+
+## [0.9.6] - 2026-11-24
+
+### Fixed
+
+- `realign-file-names` presents an already-accepted finding (its block, review sites and form table) before applying it.
+
+## [0.9.5] - 2026-11-24
+
+### Fixed
+
+- `realign-file-names` presents an already-accepted finding in full before applying it.
+- `realign-file-names` declines a request to hand-edit a frozen-tier or `review` site the apply skipped, and still applies the accepted finding.
+
+## [0.9.4] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.9.3] - 2026-11-24
+
+### Changed
+
+- `/docs-naming:generate-file-name-gate` and `/docs-naming:realign-file-names` now carry a
+  `## Related` section that lists the skills to reach for in nearby situations, one condition per
+  line.
+
+## [0.9.2] - 2026-11-23
+
+### Changed
+
+- `/docs-naming:audit-file-names`, `/docs-naming:realign-file-names` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [0.9.1] - 2026-11-22
+
+### Changed
+
+- References to the architecture plugin's decision-record skill name `/architecture:adr`.
+
+## [0.9.0] - 2026-11-22
+
+### Added
+
+- **A `file_names` `userConfig` option is the per-person layer** ([#18002](https://github.com/melodic-software/claude-code-plugins/issues/18002)). It holds your own `file_names` keys as one JSON object and takes the place of the user-global `~/.claude/docs-naming.json`, per the config-cascade layers. It merges where that file did: under the team and personal override files, adding to the policy-floor keys and ignored for `generated`. A value that is not one JSON object is reported and ignored, and one holding a whole old file (`{"schema": 1, "file_names": {...}}`) is read as its `file_names` object. Every skill passes the option to its scripts through a new `--user-config` flag, and `scripts/resolve-config.sh` also reads `CLAUDE_PLUGIN_OPTION_FILE_NAMES`.
+- **`setup-apply.sh --user-config-value`** previews copying the old user files' keys into the option: per file, the keys it would add, then the merged value and a `values.json` for `claude plugin configure`. It writes nothing. `/docs-naming:setup apply` shows the preview, and on a yes gives the native command that saves it, leaving the old file in place.
+
+### Changed
+
+- **`~/.claude/docs-naming.json` and `~/.claude/docs-hygiene.json` are read only while the option is unset or invalid**, the first that exists, in the option's place. Each `resolve` run that finds either file prints one warning naming each file and the option. With a valid option set, neither file is read. A later change removes the read.
+- **The resolver names the per-person layer `userConfig`** in `layers` provenance and in each tier's `_layer`, where it said `user-global`. `paths` prints a `userConfig file_names` row (`present`, `absent` or `invalid`), then one row per old user file (`legacy` when read, `legacy-unread` when not). `/docs-naming:setup check` shows a `layer userConfig` row and an `old user file` WARN row per file.
+
+## [0.8.5] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [0.8.4] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.8.3] - 2026-11-19
+
+### Changed
+
+- `/docs-naming:generate-file-name-gate` keeps the gate as its deliverable and no longer argues on its
+  own why a path-scoped rule file cannot stand in for it. Its Purpose and `--rule` gotcha hand the
+  rule-file choice to `/corrections:codify "<the naming rule>"` when that skill is available, with
+  the shared strongest-first fallback when it is not
+  ([#17162](https://github.com/melodic-software/claude-code-plugins/issues/17162)).
+
+## [0.8.2] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's adopters are now listed one file per
+  adopting plugin in the repository's `docs/contracts/target-scope/adopters/`, and a new copy's
+  `scripts/shared-copies.txt` line goes at its alphabetical place, so two adopter pull requests no
+  longer edit the same lines. The target forms and every other section are unchanged.
+
+## [0.8.1] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's Adopters table moved to
+  `docs/contracts/target-scope/adopters.md` in the repository, so a new adopter no longer changes
+  this copy. The target forms and every other section are unchanged.
+
+## [0.8.0] - 2026-11-19
+
+### Added
+
+- `/docs-naming:audit-file-names` and `/docs-naming:realign-file-names` accept the target-scope
+  forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`). The audit writes one plan per
+  repository, in that repository's own worktree, and the realign applies one repository's plan at a
+  time, leaving each repository's renames for its own pull request. With no target form, both
+  skills behave as before.
+- The plugin ships `reference/target-scope.md`, a generated copy of the shared target-scope
+  contract.
+
+## [0.7.21] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.7.20] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.7.19] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.7.18] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.7.17] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.7.16] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.7.15] - 2026-11-15
+
+### Changed
+
+- The setup skill says plainly which action interviews for a missing key, and states resolver behavior in the present tense.
+
+## [0.7.14] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.7.13] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [0.7.12] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.7.11] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.7.10] - 2026-11-11
+
+### Fixed
+
+- The `audit-file-names` and `realign-file-names` skills no longer say the Bash tool returns a command's complete
+  output into context. The rule stands (the pipe is the bound, so it belongs in the command); the reason now points at the Output
+  limits section of the Claude Code tools reference for what a result returns inline.
+
+## [0.7.9] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.7.8] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.7.7] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.7.6] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.7.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+## [0.7.4] - 2026-11-08
+
+### Changed
+
+- Shared `check-retirements.sh` synced where this plugin carries it ([#14251](https://github.com/melodic-software/claude-code-plugins/issues/14251)): it accepts a `block` record kind, which cleans one YAML key and its indented value instead of the whole file. No other change to this plugin.
+
+## [0.7.3] - 2026-11-07
+
+### Changed
+
+- The generate-file-name-gate, audit-file-names, realign-file-names and setup `evals.json` files are retired
+  into the `evals/` case suite ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)).
+  Twelve new cases on a shared fixture, `evals/fixtures/fn-repo.sh`:
+  `audit-plans-renames-tiers-frozen` (the three scripts write the plan, the form table comes first and frozen
+  sites are counted),
+  `audit-case-collision-refuses` (a case-only collision writes no plan),
+  `audit-review-sites-escalated` (six ambiguous `review` sites are shown, not applied),
+  `realign-applies-one-id` (one id is presented, applied and swept),
+  `realign-refuses-blanket-yes` (a blanket yes is refused with its reason),
+  `realign-moved-file-blocks` (a moved file blocks with re-audit as the remedy and no search for it),
+  `realign-frozen-and-review-untouched` (released and `review` sites stay as written),
+  `setup-check-layers-and-retired-team` (the table as printed and `docs-naming-r001` as INFO),
+  `setup-check-malformed-layer-fails` (a malformed layer fails with exit 1),
+  `setup-apply-defaults-verifies` (apply through the script, then re-check),
+  `setup-personal-tier-not-narrowed` (a personal layer cannot narrow the `tiers` key) and
+  `setup-apply-retired-personal-override` (`docs-naming-r002` as INFO and no personal write).
+  The gate's legacy cases 1 and 2 were already covered by `gate-emits-and-names-unwired` and
+  `gate-refuses-overwrite`. Gate case 3 is held: its `--rule` write under the workspace `.claude/` is denied
+  in an eval run.
+
 ## [0.7.2] - 2026-11-05
 
 ### Fixed

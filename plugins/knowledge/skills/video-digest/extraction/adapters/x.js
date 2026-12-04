@@ -107,9 +107,6 @@ export const X_FATAL_PATTERNS = Object.freeze([
   /No video could be found in this tweet/,
   /No video formats found/,
   /Unsupported URL:/,
-  // Pinned-index selections of a photo or an out-of-range slot are
-  // deterministic post-content facts (twitter.py's index-selected branch) —
-  // permanent, never transient.
   /Media #\d+ is not a video/,
   /Video #\d+ is unavailable/,
 ]);
@@ -161,7 +158,6 @@ const X_CAPTION_CLASS = "platform-asr";
 /** Literal marker of X's word-timing caption tags (kept verbatim on disk). */
 const X_WORD_TIMING_TAG_MARKER = "<X-word-ms";
 
-/** Backup suffix (never `.vtt`/`.srt`) holding tagged originals until cleanup succeeds. */
 const TAGGED_CAPTION_BACKUP_SUFFIX = ".tagged-original";
 
 const X_OWNED_HOSTS = Object.freeze(["x.com", "twitter.com"]);
@@ -233,7 +229,7 @@ export function parseXStatusUrl(url) {
     return null;
   }
   const match = X_STATUS_PATH_PATTERN.exec(parsed.pathname);
-  if (!match || !match.groups) {
+  if (!match?.groups) {
     return null;
   }
   const rawHandle = match.groups.handle;
@@ -652,9 +648,6 @@ export async function acquireXMedia(url, context) {
       `${X_DEGRADED_ACQUISITION_PREFIX} (rate-limited syndication fallback is a partial response, retry later): ${JSON.stringify(degradation)}`,
     );
 
-  // allowedExtractors and ignoreNoFormatsError arrive via the adapter's own
-  // declarations (allow-list attribute + mediaOptional capability), so every
-  // consumer — probe, media, preflight — carries them identically.
   const source = {
     ...adapterSourceDeclarations(adapter),
     subLangs: X_SUB_LANGS,
@@ -679,16 +672,9 @@ export async function acquireXMedia(url, context) {
       return spawnYtDlpWithAuthFallback(spawn, buildArgs, { cwd: workDir, source });
     });
 
-  // Pass 1 — metadata + captions probe. Never media; the extractor allow-list
-  // rides on every pass, so a delegated foreign URL is refused unfetched.
   const probe = await runPass("transcript");
   const probeStderr = probe.stderr ?? "";
   if (!probe.success) {
-    // Link post: the allow-list refused the post's delegated outbound URL
-    // without fetching it (yt-dlp writes no info JSON for an intermediate url
-    // result, so no post payload exists). The post resolves as a well-formed
-    // 0-media result with the blocked link recorded — unless the response was
-    // also rate-limit degraded, which stays a retryable failure.
     const refusedUrl = parseDelegationRefusal(probeStderr);
     if (refusedUrl) {
       const degradation = detectSyndicationDegradation({
@@ -717,16 +703,18 @@ export async function acquireXMedia(url, context) {
     return failX(spawnFailureDetail(probe) || "yt-dlp metadata/captions probe failed");
   }
   let stderrLog = probeStderr;
-  let files = await listFiles(workDir);
+  /** @type {string[]} */
+  let files = [];
 
   /**
-   * Inspect the working directory and apply the two structural gates: info
+   * Re-list the working directory, then apply the two structural gates: info
    * JSON must parse, and a foreign info JSON (allow-list failure) is a hard
    * provenance violation, never digestible.
    *
    * @returns {Promise<{inspected: InspectedInfoFiles, failure: AcquireOutcome|null}>}
    */
   const inspectAndGate = async () => {
+    files = await listFiles(workDir);
     const inspected = await inspectInfoFiles(files, readFile);
     if (inspected.parseErrors.length > 0) {
       return { inspected, failure: failX(`Invalid info JSON: ${inspected.parseErrors.join("; ")}`) };
@@ -784,8 +772,6 @@ export async function acquireXMedia(url, context) {
     if (!degradation) {
       return null;
     }
-    // Missing counts without the fallback warning on an otherwise empty shell
-    // is a removed or nonexistent post: permanent, not a retry-later case.
     if (
       !degradation.warningSeen &&
       post.countsAuthoritative &&
@@ -804,8 +790,6 @@ export async function acquireXMedia(url, context) {
   }
   let inspected = gated.inspected;
 
-  // A successful spawn that wrote no twitter payload is a laundered failure
-  // (rate-limited, blocked, or tampered response) — never a durable 0-result.
   let post = pickPostInfo(inspected);
   if (!post) {
     return failX(
@@ -818,43 +802,30 @@ export async function acquireXMedia(url, context) {
     return probeDegradation;
   }
 
-  // Caption cleanup — X word-timing tags are kept verbatim in the downloaded
-  // VTT; `--convert-subs srt` yields clean text, converted back to the VTT
-  // container the shared pipeline consumes.
   let captionCleanup = "none";
-  const taggedVtts = [];
+  /** @type {Map<string, string>} tagged VTT path -> original content */
+  const taggedContents = new Map();
   for (const filePath of files.filter((entry) => entry.endsWith(".vtt"))) {
-    if (String(await readFile(filePath)).includes(X_WORD_TIMING_TAG_MARKER)) {
-      taggedVtts.push(filePath);
+    const content = String(await readFile(filePath));
+    if (content.includes(X_WORD_TIMING_TAG_MARKER)) {
+      taggedContents.set(filePath, content);
     }
   }
+  const taggedVtts = [...taggedContents.keys()];
   if (taggedVtts.length > 0) {
-    // Originals move aside (yt-dlp only re-downloads absent subtitles) and are
-    // unlinked ONLY after the cleanup pass succeeds and produced a converted
-    // counterpart for EVERY tagged original; a failed or partial cleanup fails
-    // the acquisition instead of silently losing captions.
-    for (const filePath of taggedVtts) {
-      await writeFile(
-        `${filePath}${TAGGED_CAPTION_BACKUP_SUFFIX}`,
-        String(await readFile(filePath)),
-        "utf8",
-      );
+    for (const [filePath, content] of taggedContents) {
+      await writeFile(`${filePath}${TAGGED_CAPTION_BACKUP_SUFFIX}`, content, "utf8");
       await removeFile(filePath);
     }
     await sleep(resolveAcquirePhaseGapMs());
     const cleanupPass = await runPass("captions-only", { convertSubs: "srt" });
     stderrLog += `\n${cleanupPass.stderr ?? ""}`;
     files = await listFiles(workDir);
-    // Only srt files belonging to the post's own media entries are eligible
-    // for conversion back to VTT — never any other file in the directory.
     const mediaIds = inspected.twitterVideos.map((video) => String(video.info.id));
     const srtPaths = files.filter(
       (entry) =>
         entry.endsWith(".srt") && mediaIds.some((id) => path.basename(entry).startsWith(`${id}.`)),
     );
-    // Backups are deletable only when every tagged VTT has its own converted
-    // .srt — a partial conversion (multi-video post) must not pass on the
-    // strength of the entries that did convert.
     const unconverted = taggedVtts.filter(
       (filePath) => !srtPaths.includes(filePath.replace(/\.vtt$/, ".srt")),
     );
@@ -876,7 +847,6 @@ export async function acquireXMedia(url, context) {
     for (const filePath of taggedVtts) {
       await removeFile(`${filePath}${TAGGED_CAPTION_BACKUP_SUFFIX}`);
     }
-    files = await listFiles(workDir);
     captionCleanup = "converted";
     gated = await inspectAndGate();
     if (gated.failure) {
@@ -885,9 +855,6 @@ export async function acquireXMedia(url, context) {
     inspected = gated.inspected;
   }
 
-  // Pass 2 — media, only in full mode and only when the post itself carries
-  // twitter-extracted video with a clean provenance record (structural gate;
-  // the foreign case has already hard-failed above).
   /** @type {number | null} */
   let mediaPassMs = null;
   if (mode === "full" && inspected.twitterVideos.length > 0 && inspected.foreign.length === 0) {
@@ -899,9 +866,6 @@ export async function acquireXMedia(url, context) {
     }
     stderrLog += `\n${mediaPass.stderr ?? ""}`;
     mediaPassMs = Date.now() - mediaStarted;
-    // The media pass re-writes info JSONs; re-derive the inspection so the
-    // final degradation check, ordering, and entry paths never read stale state.
-    files = await listFiles(workDir);
     gated = await inspectAndGate();
     if (gated.failure) {
       return gated.failure;
@@ -921,8 +885,6 @@ export async function acquireXMedia(url, context) {
     statusId,
     typeof resultIdRaw === "string" ? resultIdRaw : null,
   );
-  // Media ids always differ from the status id; only a FLAGGED aliasing (media
-  // minted far before the URL's status) is recorded in slice metadata.
   const aliasing = aliasingDelta?.aliasSuspected ? aliasingDelta : null;
 
   const orderedVideos = orderTwitterVideos(inspected.twitterVideos, inspected.twitterPlaylist);
@@ -969,9 +931,6 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
   capabilities: {
     comments: false,
     browserCookieFallback: false,
-    // A 0-media post is a well-formed metadata-only result: every yt-dlp
-    // consumer — acquisition AND queue preflight — passes
-    // --ignore-no-formats-error so such posts report metadata instead of erroring.
     mediaOptional: true,
   },
 
@@ -1005,7 +964,6 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
     const displayId = /** @type {Record<string, unknown>} */ (metadata)["source:displayId"];
     const fallback =
       typeof displayId === "string" && displayId ? displayId : metadata.id;
-    // Path-safe AND length-bounded — the key becomes an on-disk directory segment.
     return typeof fallback === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(fallback)
       ? fallback
       : null;
@@ -1025,28 +983,17 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
     /** @type {HarvestedLink[]} */
     const links = linksFromText(metadata.description, "description");
     const blocked = /** @type {Record<string, unknown>} */ (metadata)["source:blockedDelegations"];
-    if (Array.isArray(blocked)) {
-      for (const delegation of blocked) {
-        const delegationUrl =
-          delegation && typeof delegation === "object"
-            ? /** @type {Record<string, unknown>} */ (delegation).url
-            : null;
-        if (typeof delegationUrl !== "string" || !delegationUrl) {
-          continue;
-        }
-        // Same invariant the text path enforces by its URL pattern: only
-        // parseable http(s) URLs enter the harvest (never javascript:, file:,
-        // or malformed strings from a stderr echo).
-        if (!parseHttpUrl(delegationUrl)) {
-          continue;
-        }
-        links.push({
-          url: delegationUrl,
-          source: "description",
-          timestampSec: null,
-          context: "blocked delegation: outbound link from a media-less post",
-        });
+    for (const delegation of Array.isArray(blocked) ? blocked : []) {
+      const delegationUrl = delegation?.url;
+      if (typeof delegationUrl !== "string" || !parseHttpUrl(delegationUrl)) {
+        continue;
       }
+      links.push({
+        url: delegationUrl,
+        source: "description",
+        timestampSec: null,
+        context: "blocked delegation: outbound link from a media-less post",
+      });
     }
     return deduplicateHarvestedLinks(links);
   },

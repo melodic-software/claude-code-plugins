@@ -9,12 +9,12 @@ git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
 
-printf '.work/\n' > .gitignore
-printf '# refunds\n\nRefund records and reports.\n' > README.md
+printf '.work/\n' >.gitignore
+printf '# refunds\n\nRefund records and reports.\n' >README.md
 mkdir -p refunds docs/conventions
-printf 'def list_refunds(month):\n    return []\n' > refunds/store.py
-: > refunds/__init__.py
-cat > docs/conventions/work-items.yaml <<'YAML'
+printf 'def list_refunds(month):\n    return []\n' >refunds/store.py
+: >refunds/__init__.py
+cat >docs/conventions/work-items.yaml <<'YAML'
 tracker:
   schema_version: "1.0"
   provider: local-markdown
@@ -27,7 +27,7 @@ git commit -q -m "chore: scaffold refunds"
 git checkout -q -b refund-export
 
 mkdir -p .work/refund-export
-cat > .work/refund-export/PLAN.md <<'MD'
+cat >.work/refund-export/PLAN.md <<'MD'
 # refund-export
 
 Approval: approved by the maintainer in the planning session

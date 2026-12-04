@@ -1,13 +1,13 @@
 # Persisting findings: this skill's read of the detector-findings contract
 
 **Read the producer contract before the first write**:
-<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/detector-findings/README.md>.
+[`reference/detector-findings.md`](../../../reference/detector-findings.md) in this plugin's root, two directories above this skill's base directory.
 It owns the shape's authority, where the file goes, the producer-computed fields, the coexistence
 obligations, the self-ignore guard, and what a minimal producer may omit. This file adds only what
 an `audit-instructions` run decides for itself and cites the contract for the rest. Where the two
 disagree, the contract wins and this file is the defect.
 
-**If the contract cannot be fetched, do not write.** Report that the destination and the guard
+**If the contract cannot be read, do not write.** Report that the destination and the guard
 could not be resolved from their owner, and stop. Inventing a destination reports success while
 the consumer never scans that path.
 
@@ -21,10 +21,9 @@ operator as a change that has been made.
 
 ## Where the file goes
 
-Resolve per the contract "Where the file goes": the current branch's findings directory in the
-memory slice (`<memory_dir>/reviews/<branch-slug>/`, `.work/` unless the project's instructions
-declare another root), honor the self-ignore guard, and prove the destination is outside tracked
-space before writing (a destination that cannot be proven is reported and not written to).
+Resolve the destination and the self-ignore guard per the contract's "Where the file goes" section,
+then prove the destination is outside tracked space before writing: a destination that cannot be
+proven is reported and not written to.
 
 File name: `${TS}-audit-instructions.md`, `TS="$(date -u +%Y%m%dT%H%M%SZ)"` (colon-free,
 Windows-safe). Never overwrite: when the path exists, take `-2`, `-3`, the smallest free integer.
@@ -50,7 +49,7 @@ report**. It is routed there, never to the relay.
 
 ## Compose by script, not by hand
 
-Once the destination is resolved and the contract fetch succeeded, run
+Once the destination is resolved and the contract read succeeded, run
 `bash "<skill dir>/scripts/emit-findings.sh" --from <scan output file> --from-lane <lane rows file> --out <resolved path>`,
 `<skill dir>` being the resolved `skills/audit-instructions` path SKILL.md names,
 omitting whichever input the run has nothing for. The script owns the mechanical half: the fence
@@ -58,7 +57,7 @@ recomputation, cell assembly and escaping, tier lookup (a mirror of the crosswal
 crosswalk row is authoritative), each row's finding identity (through `scripts/finding-ids.sh`,
 per [reference/finding-identity.md](../reference/finding-identity.md)), rank ordering, the
 non-overwrite suffix, and the `## Surfaces` counts. What stays with the model is everything before
-the script (destination resolution, the fetch-and-refuse gate, the self-ignore guard) and everything
+the script (destination resolution, the read-and-refuse gate, the self-ignore guard) and everything
 after it (reading the written file's head to confirm shape, and severity-vocabulary mapping when
 the consuming project defines its own). For that mapping, edit the written file's `Tier` cells per
 the contract's consumer-precedence rule.
@@ -66,8 +65,8 @@ the contract's consumer-precedence rule.
 ## Which findings enter the file
 
 **The I28 and I29 families from the scan, and I30 to I33 from the lanes.** `instruction-scan.sh`
-marks thirteen check families and `restatement-scan.py` marks two more; the other eleven scanned
-families (I6, I8-a/b/c/f, I10, I23, I25, I27, I38, I40) and every other lane check have no
+marks fourteen check families and `restatement-scan.py` marks two more; the other twelve scanned
+families (I6, I8-a/b/c/f/g, I10, I23, I25, I27, I38, I40) and every other lane check have no
 severity-crosswalk row, and the contract admits no row whose tier cannot be looked up from one.
 They stay in the human report and are counted in `## Surfaces` as
 `reason=no-severity-crosswalk-row`. They are declined, never silently dropped.
@@ -101,9 +100,10 @@ needs its evidence present: a one-line scope note is one line that bounds the su
 owner record is named at the site, a CHANGELOG is a CHANGELOG. A candidate the lane cannot place
 inside an exemption on that evidence goes on the `--from-lane` stream.
 
-The model lane's criteria carve-outs still apply **before** persistence: emphasis guarding a
-destructive, security, or permission gate, a stated hard precondition, and a document *about* the
-pattern are not findings (reference/criteria.md, I28). The scanner over-produces by design; drop
+The model lane's criteria carve-outs still apply **before** persistence: a stated hard precondition
+and a document *about* the pattern are not findings (reference/criteria.md, I28). Only the
+precondition itself is exempt: an emphasis marker attached to it (`You MUST resolve the ID first`)
+is still a finding, and so is emphasis guarding a destructive, security, or permission gate. The scanner over-produces by design; drop
 those candidates from the scan output handed to `--from` rather than emitting and retracting.
 
 **Count what you drop.** Removing those rows before the writer sees them would make the exclusion
@@ -117,7 +117,7 @@ out of `--from` the same way and counted through its own flag, `--declined-resid
 folded into the carve-out count, whose reason names a different ground. Zero held → omit the flag.
 
 The same rule binds the writer's own intake. A `--from` line that is not a scan row, whether a
-well-formed `path:line:I<n>` whose suffix sits outside `[a-c]`, a prose line, or a blank, still
+well-formed `path:line:I<n>` whose suffix sits outside `[a-g]`, a prose line, or a blank, still
 increments `Scan rows read` and is counted as `reason=unparsable-row`. It is never omitted from
 both the row count and every decline line. Intake strips a trailing CR before the pattern match
 (the same strip `descr()` and `source_line()` already do), so a mixed CRLF file is parsed rather
@@ -161,7 +161,7 @@ pipe-escaped the same way Finding and Action are.
   `CHANGELOG.md` as the target for any history kept, I32 repoints the route and keeps the routing
   sentence, and I33 deletes the opener and names the hub as the target for a loading condition its
   index row lacks. I31 and I33 are therefore off-site rows in the contract's sense.
-- **`Tier`** is LOOKED UP from the rule's crosswalk row, then mapped to the consuming project's
+- **`Tier`** is looked up from the rule's crosswalk row, then mapped to the consuming project's
   severity vocabulary when it defines one. **`Confidence`** is `high` on every scanner-fed row: a
   deterministic detector fired. It is omitted on every lane-fed row: a judgment selected it, and
   the contract gives a producer no grade below `high`, so the row ranks as `unscored`.

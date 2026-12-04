@@ -1,0 +1,14 @@
+{
+  "config": {
+    "MD033": {
+      "allowed_elements": [
+        "details",
+        "summary",
+        // reader: meaningful underline: <u> reproduces the book's answer-key device for one assonance group, and markdown has no underline:
+        // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/songwriting/context/pat-pattison/research/rhyme-sonic-bonding.md
+        "u"
+      ],
+      "table_allowed_elements": ["br"]
+    }
+  }
+}

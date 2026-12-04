@@ -1,9 +1,6 @@
 {
-  // Verbatim upstream baseline for drift detection (see the skill's update
-  // action) — third-party content is never edited to satisfy local style, so
-  // markdownlint is disabled for this directory. Nested directory configs
-  // merge with the root config: "default": false silences default-on rules,
-  // and the rules the root config sets explicitly must be turned off by name.
+  // reader: verbatim upstream baseline the update action diffs against; rules the root config sets are turned off by name:
+  // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/playwright/skills/playwright/SKILL.md
   "config": {
     "default": false,
     "MD003": false,

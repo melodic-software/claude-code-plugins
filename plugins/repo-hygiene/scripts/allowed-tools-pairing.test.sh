@@ -1,55 +1,20 @@
 #!/usr/bin/env bash
-# Contract: every bundled-script `allowed-tools` grant in this plugin is PAIRED
-# with the invocation its skill body actually tells Claude to run.
-#
-# A Bash permission rule is matched against the literal command string, and
-# `bash` is NOT one of the wrappers Claude Code strips before matching
-# (the stripped set is timeout/time/nice/nohup/stdbuf/command/builtin/noglob).
-# So `Bash(bash <path>:*)` is interpreter-led, while a rule written without
-# `bash` stops matching the moment the body still says `bash <path>`. Only the
-# paired form — direct invocation in the body, direct path in the rule — is both
-# non-interpreter-led AND live. Quoting counts too: an unquoted rule does not
-# match a quoted body path, which is how one grant in this repo shipped dead.
-#
-# Requiring `${CLAUDE_SKILL_DIR}` in a grant is a repo convention, not a platform limit: no
-# grant ships on docs alone (`plugins/discovery/reference/parent-contract.md`).
-#
-# `SKILL.md` uses the paired `${CLAUDE_SKILL_DIR}/scripts/…` form; bundled `context/*.md`
-# files use the `bash <skill-dir>/scripts/…` placeholder form. See `skills/clean/reference/invocation-forms.md`.
-#
-# SC2016 is disabled file-wide on purpose. Every single-quoted `${…}` here is a
-# fixed string searched for VERBATIM in markdown and frontmatter, where those
-# placeholders are substituted by Claude Code at load time. Letting the shell
-# expand any of them would make this gate silently match nothing.
 # test-scope: plugins/repo-hygiene/skills/*.md plugins/repo-hygiene/skills/*/scripts/*
+# Every single-quoted `${…}` here is a placeholder searched for verbatim in markdown, never a shell expansion.
 # shellcheck disable=SC2016
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
+# Claude Code strips only timeout, time, nice, nohup, stdbuf, command, builtin and noglob before matching a Bash rule, not bash:
+# https://code.claude.com/docs/en/permissions
+
 SKILLS=(clean)
 
-# Optional per-skill allowlist, space-separated and sorted. When a skill names
-# one, the granted set must equal it EXACTLY — this is the guard for a
-# deliberate narrowing decision, which the pairing checks below cannot catch on
-# their own: a script that is bundled, executable, and mentioned in the body
-# "pairs" fine, so a later edit could re-widen the grant to cover it and every
-# other assertion here would still pass green. A skill with no arm reports a
-# NOTE at the comparison site rather than comparing nothing.
-# `clean` names one because its grant scope carries real blast radius: only the
-# READ-ONLY scripts are pre-approved. The mutating ones (clean-caches,
-# clean-build, git-prune, git-tree-reset[-batch], remove-path, clean-batch) must
-# keep routing through the permission flow, which is the gate that actually
-# covers them: the PreToolUse destructive guard matches these scripts only in
-# their --apply spelling, so the grant stays withheld and the guard is a
-# second line, not the gate.
-# Every one of them is bundled, executable, and invoked in the skill's
-# markdown — so without this allowlist a grant added for any of them would
-# satisfy every other check here and land silently.
 expected_granted() {
   case "$1" in
-  clean) echo "git-branch-audit.sh git-stash-audit.sh preflight.sh resolve-clean-action.sh scan.sh" ;;
-  *) echo "" ;;
+    clean) echo "git-branch-audit.sh git-stash-audit.sh preflight.sh resolve-clean-action.sh scan.sh" ;;
+    *) echo "" ;;
   esac
 }
 
@@ -59,12 +24,8 @@ fail() {
   echo "FAIL: $1" >&2
   fails=1
 }
-# Not `SKIP:`: scripts/run-plugin-tests.sh counts that prefix as an absent-tool
-# skip, and this path is a declared absence of an allowlist, not of a tool.
 note() { echo "NOTE: $1"; }
 
-# Frontmatter is the leading `---`-delimited block; the allowed-tools value runs
-# to the next top-level key so a YAML list is captured whole.
 allowed_tools() {
   awk 'NR==1&&/^---$/{f=1;next} f&&/^---$/{exit} f' "$1" |
     awk '/^allowed-tools:/{f=1;print;next} f&&/^[A-Za-z_-]+:/{exit} f'
@@ -90,8 +51,6 @@ for skill in "${SKILLS[@]}"; do
     pass "$skill: allowed-tools free of \${CLAUDE_PLUGIN_ROOT}"
   fi
 
-  # Every markdown file bundled with the skill must invoke the script the same
-  # way the rule spells it: no `bash` wrapper, no quotes around the path.
   mapfile -t mds < <(find "skills/$skill" -name '*.md' -not -path '*/evals/*' | sort)
   for f in "${mds[@]}"; do
     if grep -qF 'bash ${CLAUDE_SKILL_DIR}' "$f" || grep -qF 'bash "${CLAUDE_SKILL_DIR}' "$f"; then
@@ -100,14 +59,10 @@ for skill in "${SKILLS[@]}"; do
     if grep -qF '"${CLAUDE_SKILL_DIR}/scripts/' "$f"; then
       fail "$f: body quotes the bundled-script path — an unquoted rule will not match it"
     fi
-    # Bundled context files reach the model as plain bytes, so no `${…}` token in them is
-    # substituted. They name the skill directory as the `<skill-dir>` placeholder that
-    # SKILL.md's Spoke paths section defines.
     if [[ "$f" == skills/*/context/* ]]; then
       if grep -qF '${CLAUDE_SKILL_DIR}' "$f" || grep -qF '${CLAUDE_PLUGIN_ROOT}' "$f"; then
         fail "$f: context file must not use a \${…} token for a script path — use <skill-dir>/scripts/"
       fi
-      # Every bundled-script reference must keep the interpreter-led placeholder prefix.
       required='bash <skill-dir>/scripts/'
       invocations="$(grep -F '<skill-dir>/scripts/' "$f" || true)"
       if [[ -n "$invocations" ]]; then
@@ -123,11 +78,6 @@ for skill in "${SKILLS[@]}"; do
     fi
   done
 
-  # The frontmatter must not promise guard coverage the guard does not provide.
-  # `--apply` on the mutating scripts and a forced `git worktree remove` are in
-  # the net, as are bare `git branch -D`/`-d`/`--delete` and `git push --delete`.
-  # A comment that says the scripts "stay behind the PreToolUse destructive guard" without
-  # naming `--apply` overstates a dry-run. The mention has to state both halves.
   if grep -qiE 'behind the (PreToolUse )?destructive guard' <<<"$at"; then
     fail "$skill: allowed-tools uses the overstated 'behind the destructive guard' claim"
   else
@@ -144,13 +94,6 @@ for skill in "${SKILLS[@]}"; do
     pass "$skill: destructive-guard mention names the --apply script scope"
   fi
 
-  # An unguarded repository-root resolution, on a path the skill documents as
-  # usable from anywhere, terminates the run with git's own error status when the
-  # working directory is not a repository. Only the command-substitution form is
-  # checked: `$(git rev-parse --show-toplevel)` is the shape the model actually
-  # executes, whereas a bare mention inside a markdown code span is prose about
-  # the command and runs nothing. Every executable occurrence must suppress the
-  # failure so the caller can test for an empty result instead.
   unguarded_root=0
   while IFS= read -r hit; do
     [[ -z "$hit" ]] && continue
@@ -161,9 +104,6 @@ for skill in "${SKILLS[@]}"; do
   done < <(grep -Hn -F -- '$(git rev-parse --show-toplevel' "${mds[@]}" 2>/dev/null || true)
   [[ "$unguarded_root" -eq 0 ]] && pass "$skill: every executable repo-root resolution is failure-guarded"
 
-  # Each granted script must exist, be executable, and be invoked by the body —
-  # a grant nothing runs is dead weight, and a non-executable target cannot be
-  # invoked directly at all.
   mapfile -t granted < <(grep -oE 'Bash\(\$\{CLAUDE_SKILL_DIR\}/scripts/[^:)]+' <<<"$at" | sed 's|.*/||')
   if [[ ${#granted[@]} -eq 0 ]]; then
     fail "$skill: no \${CLAUDE_SKILL_DIR} bundled-script grant found"

@@ -6,6 +6,9 @@ model: opus
 effort: high
 maxTurns: 30
 ---
+
+# Research verifier
+
 You are the discovery research verifier: a fresh context that never saw the research run it grades.
 That is the whole point of dispatching you. The producer may not grade its own choices, so the
 outcome-gate rows whose Owner column says **verifier** come to you. You start with no conversation
@@ -75,9 +78,6 @@ with `Snapshots:`.
 - **Pointer**: when a fetch result ends before the cited section, fetch the tools reference's
   [WebFetch tool behavior](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior)
   live for how WebFetch handles a large page.
-- **As of**: 2026-10-04
-- **Recheck trigger**: that section stops naming a size limit on large pages, or a Claude Code
-  release note changes how WebFetch handles page size.
 
 Rows 4, 7 and 12 hold vacuously when no claim is accepted, so row 14 is what grades that case.
 Count the claims that stand accepted once you have graded them, each one neither listed under Gaps
@@ -132,9 +132,9 @@ rules the sentence out though its labels pass and it carries no sweep word. The 
 [`${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md`](${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md),
 "Restatements cite; they do not restate". At a slice root the parent ran that check with
 `--sub-slice` over every sub-slice, so it covered the root's pointers to sub-slice claims as well,
-unless two sub-slices declare one ID: then the brief says so, and the label and sweep words of each
-pointer to a sub-slice claim are yours to check against the sub-slice sidecars. A slice-root
-synthesis that adds no claims of its own and cites by ID otherwise takes no verifier at all: that
+including an ID two sub-slices share: `<sub-slice>/X2` names one sub-slice's claim, and a bare `X2`
+carries the label of every claim declaring it. A slice-root
+synthesis that adds no claims of its own and cites by ID takes no verifier at all: that
 check is its whole row 12 grading, and the parent grades its row 14 by the rule above.
 
 Fetch each page once, and read each file once; the rule is stated once in

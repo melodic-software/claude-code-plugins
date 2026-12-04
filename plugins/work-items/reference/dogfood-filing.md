@@ -47,14 +47,14 @@ Four beats, in order. The two **mechanical** beats reuse existing machinery verb
    filer records what it observed, not a verified diagnosis.
 
 3. **File with the fixed shape (mechanical).** File through the canonical `track add` path, which
-   owns the body template (Context / Proposed work / Acceptance criteria / References / Metadata) and
-   the argv-safe `create-item` write ([`../skills/track/actions/add.md`](../skills/track/actions/add.md)
-   "Build body", "Create the item"). The shape is not restated here. `track add` is its source of
+   builds the body from the issue-body contract ([`issue-body-contract.json`](issue-body-contract.json))
+   and owns the argv-safe `create-item` write ([`../skills/track/actions/add.md`](../skills/track/actions/add.md)
+   "Build body", "Create the item"). The shape is not restated here: the contract is its source of
    truth, so a change to the template lands in one place. The item **title** follows the convention
    in [`issue-conventions.md`](issue-conventions.md).
 
-4. **Label `needs-triage`, then hand off (mechanical label + policy).** Apply `needs-triage` when that exact name exists in the live set ([`label-taxonomy.md`](label-taxonomy.md)). **The filer does not self-triage.** Filing surfaces the problem into raw intake; triage verifies,
-   categorizes definitively, and routes it. The org floor workflow applies the same bare label when an issue opens with no `priority:` label (`#506`). Filing still applies it so the item is in the queue on a repository that does not run that workflow.
+4. **Label `needs-triage`, then hand off (mechanical label + policy).** Apply `needs-triage` when that exact name exists in the live set ([`label-taxonomy.md`](label-taxonomy.md)), except on Work status field storage ([`tracker-seam.md`](tracker-seam.md) "Reading an item's status"), where the unset field is the floor and no label is applied. **The filer does not self-triage.** Filing surfaces the problem into raw intake; triage verifies,
+   categorizes definitively, and routes it. On labels storage, filing applies it so the item is in the intake queue.
 
 ## Mechanical core is already scripted: reference it, do not duplicate
 
@@ -69,16 +69,10 @@ calling a new binary.
 
 Model-initiated filing is gated: on the interactive path a lane drafts the item and asks before
 creating it ([`../skills/track/actions/add.md`](../skills/track/actions/add.md) "Authorization
-gate"). On an **autonomous lane**, a `/loop` or `/schedule` session whose standing rules already
-authorize tracker mutations, those standing rules **are** the authorization, the same resolution
-triage's direction gate makes ([`../skills/triage/SKILL.md`](../skills/triage/SKILL.md) "Direction
+gate"), unless that gate names the calling skill's step as authorization. On an **autonomous
+lane**, a `/loop` or `/schedule` session whose standing rules already authorize tracker mutations,
+those standing rules **are** the authorization, the same resolution triage's direction
+gate makes ([`../skills/triage/SKILL.md`](../skills/triage/SKILL.md) "Direction
 gate"). Whether an autonomous lane prefixes each item and comment it creates with the lane-neutral
 AI disclaimer, and its form, are in [`ai-disclaimer.md`](ai-disclaimer.md); substitute this lane's
 short name for `{lane}`.
-
-## Reconciliation note
-
-The authoritative wording of this rule currently also lives in the external v4 standing-loop prompts,
-where `source-control:babysit-prs` has not yet absorbed its lane rules (`#477`). This document is the
-in-repo surface those prompts and the lane-absorption skills reference; when the remaining absorption
-lands, its self-observation wording reconciles against this contract rather than adding a fourth copy.

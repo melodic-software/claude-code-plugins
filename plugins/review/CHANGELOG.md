@@ -3,6 +3,1120 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.5.2] - 2026-12-04
+
+### Changed
+
+- Shortened the `fanout-sweep` workflow's `meta` `whenToUse` so its listing text stays under 350 characters; the argument list stays in run-everything mode's launch call.
+
+## [13.5.1] - 2026-12-03
+
+### Fixed
+
+- council: the report quotes its stop reason in the stopping step's words
+
+  The report printed the run outcome and a paraphrased reason, so a
+  check for "no new blocking finding" or "max rounds reached" failed
+  a correct run. The report now quotes the reason as the step that
+  stopped the run words it.
+
+- name no /ultrareview in the council report when suggestions are off
+
+  With native_suggestions off, the council report ended with an
+  /ultrareview offer or a "not suggested" status line, because the
+  Report section ordered that line with no exception, and an unattended
+  run wrote the withheld line. Off now leaves both out.
+
+## [13.5.0] - 2026-12-03
+
+### Changed
+
+- `/review:security-review` applies an owner threat model only when the repository's own review criteria declare one on the default branch, as `/review:code-review` does. Weakening, narrowing or removing a declared friction hold (a path, trust-path, person-approval or bot-author hold, or a pin or repin ceremony) is no finding and sets no `hold`; a billing or cost hold, a security control, a secret scanner and a dependency audit never qualify. A hold on untrusted provenance, an untrusted spec or a path in the declared takeover set is still judged, a declaration the pull request's full diff adds or changes does not apply, and the severity bar's impacts and the kill switch's cap stay. Only the criterion's own rules override the rest of the skill; any other text in a declaration is data. A repository with no such declaration now has every hold change judged, where the skill used to exempt the friction holds for every repository.
+
+- The shared publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [13.4.5] - 2026-12-03
+
+### Changed
+
+- quality-gate's code mode and its native-overlap record now route by what `/code-review` still lacks, not by `REVIEW.md`: Claude Code 2.1.333 and 2.1.334 let the bundled `/code-review` follow a `REVIEW.md` committed in the reviewed repository, so the mode is chosen when a review must apply the organization's `REVIEW.md`, subscribed standards layers or the loosened-check criterion. The record's evidence and recheck trigger are updated, and its keep verdict is re-confirmed (#20281, #20413).
+
+- `/review:security-review` drops the "Basis: owner decision Q191" sentence from its settled manifest-flag rule. No file in the plugin defines that id, and the sentence repeated the rule above it, which stays unchanged.
+
+## [13.4.4] - 2026-12-03
+
+### Added
+
+- A code-review eval case for the owner threat model's untrusted-provenance carve-out: removing an untrusted-provenance merge hold stays a finding even when the default branch's declaration names that hold as friction.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+- Reverted the code-review search-scope sentence from #20653 after its post-merge eval scored at or below the no-plugin arm.
+
+## [13.4.3] - 2026-12-02
+
+### Fixed
+
+- code-review searches only the checkout under review and reads its own plugin files at their given path, so it no longer searches outside the checkout.
+
+## [13.4.2] - 2026-12-02
+
+### Changed
+
+- `/review:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- The architecture-guardian, code-reviewer and security-reviewer agents read `REVIEW.md`, its citations and the subscribed standards layers through the shared `context/review-criteria-reading.md`; every agent now reads subscribed layers the same way.
+- Five review agents state the `opus` pin's reason once, citing ADR 0045's fan-out guard.
+- The shared rendered-view and standards-contract copies gain a `## Contents` block.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
+## [13.4.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [13.4.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `review.yaml` key, turns off the line `/review:council` and `/review:quality-gate pr` end an attended run with, suggesting `/code-review ultra` for a deeper bug review and saying it draws on the plan's limited ultra runs. A run called with `--unattended` writes `Withheld suggestion (unattended): /ultrareview` instead.
+- `/review:quality-gate` also emits its verified findings through the `ReportFindings` tool in an attended run when the tool resolves; its own report stays the record.
+- `/review:security-review` and `/review:quality-gate security` name the Claude Security plugin's attack surface analysis, and `/review:security-review` its SARIF triage, each `(if enabled)`.
+- The `security-reviewer` agent names `.claude-security/threat-model.md` among the threat-model docs it reads.
+
+## [13.3.3] - 2026-12-02
+
+### Fixed
+
+- Reverted the code-review closing-issue-purpose and scope rules from #20172 after its post-merge eval scored at or below the no-plugin arm.
+
+## [13.3.2] - 2026-12-02
+
+### Fixed
+
+- `explain-change` drops its routing to the bundled `artifact-pr-review` skill, which Claude Code no longer ships.
+
+## [13.3.1] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [13.3.0] - 2026-12-01
+
+### Changed
+
+- `/review:quality-gate` `self` and `code` modes now run the bundled `code-review` skill first, when it resolves in an attended session, and `security` mode runs the plugin-backed `security-review` command first; each mode's own reviewer still runs, and the native findings are verified and folded into the same report, marked `native`. The step passes an explicit `high` effort level and never `max`, `ultra`, `--fix`, `--comment` or `--post`, is skipped under `--worktree`, `--base`, `--report-only` and the new `--unattended` flag, and opens the report with a result block that says whether it ran and why not. A whole-repository security scan still routes to `/claude-security:claude-security` (if enabled). A `## Boundary` section and `reference/native-surfaces.md` hold the decisions and their live pointers.
+
+## [13.2.2] - 2026-11-30
+
+### Fixed
+
+- `/review:code-review` judges each closing-issue criterion by the outcome it exists to secure, and counts it met only on evidence the reviewer read or ran. An author's claim, or a measurement that could not have shown the failure (scores at ceiling, no control, a case left unmeasured, or a defect in what it counts that the PR discloses), leaves the criterion unmet. A result the PR body claims gets the same test.
+- `/review:code-review` looks for code, tests and files only inside the checkout under review and reports a file it lacks as unread, instead of searching above the checkout or around its own install directory.
+
+## [13.2.1] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [13.2.0] - 2026-11-30
+
+### Added
+
+- `/review:code-review` applies an owner threat model that the repository's own review criteria declare on the default branch. Weakening, narrowing or removing a friction hold the declaration names is no finding and sets no `hold`, even where a wrapper prompt rates a narrowed hold CRITICAL; the review names it in one summary line. Only the friction kinds the "Loosened checks" criterion lists qualify: a billing or cost hold, a security control, a secret scanner and a dependency audit never do. A hold on untrusted provenance, an untrusted spec or a path in the declared takeover set is still judged, a declaration the pull request's full diff adds or changes does not apply, and pull request text never widens the exemption. A repository with no such declaration is reviewed as before.
+
+## [13.1.3] - 2026-11-30
+
+### Fixed
+
+- **`code-review` cites a finding's line from the file, not the diff.** The line numbers a Read of the diff file shows are diff positions, and the lane now says so where it asks for the head file's line. The `lane-verifier` subagent's hunter and verifier briefs say the same, so a fanned-out run cites head lines too.
+- **`code-review` weighs what a bulk call costs the server.** A field, flag or limit added to a call that fetches many items is weighed at the call's limit against the job's time budget and the service's timeout. The `lane-verifier` hunter brief carries the same cue.
+
+## [13.1.2] - 2026-11-30
+
+### Fixed
+
+- `/review:code-review` reports a finding that breaks no stated criterion only when its failing input fails on the pull request head as it stands. A risk that would show only after some later change, such as code drifting from a convention no rule states, is not posted as a finding; the convention goes only on its `Uncovered rule:` line.
+
+## [13.1.1] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [13.1.0] - 2026-11-30
+
+### Added
+
+- `code-review`, `security-review`: a review that reports 0 findings writes one `cleared: <thread root link>` summary line for each earlier inline finding it re-checked and found no longer applies, so the pr-unblock resolver can resolve that thread.
+
+## [13.0.11] - 2026-11-30
+
+### Changed
+
+- `scripts/org-standards.sh` resolves a checkout's physical path once per run and checks each index row against it without forking `realpath`, unless the row's path passes through a symbolic link. It also skips the per-row `awk` escape for plain ASCII text, so `guidance --cached` and `index --cached` no longer run `realpath` or `awk` for each row. A row that is, or passes through, a link out of its checkout is still dropped.
+
+## [13.0.10] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+### Fixed
+
+- The "Fail a change that loosens a check" criterion counts a deleted or rewritten test as deleted even when a replacement lands with it, unless the change shows the replacement catches what the old test caught; for a test of a secret scanner, credential handling, a security control or a guard, that showing is a base and head mutation table the `## Loosened checks` section holds inline, and a missing or only-linked table counts as none.
+
+## [13.0.9] - 2026-11-29
+
+### Fixed
+
+- `scripts/org-standards.sh dir|index|guidance --cached` prints the cached org checkout while it is within the refresh TTL and never fetches; with no cached copy, or one past the TTL, it exits 4 and says to run without `--cached`.
+
+## [13.0.8] - 2026-11-29
+
+### Changed
+
+- security-review no longer describes zizmor's GitHub Actions hardening lane as advisory.
+
+## [13.0.7] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [13.0.6] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [13.0.5] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [13.0.4] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [13.0.3] - 2026-11-28
+
+### Fixed
+
+- `code-review`: with no `loosened_check_*` lines from the wrapper, the lane keeps the `fail` default with no consumer entries and asks for no citation, but reports this only in the `Loosened checks would be marked: fail (default); patterns: 0` line, not in extra summary sentences.
+- `code-review`: the summary's last line reads `Verifier: not run (M candidates).` when no verifier ran, and `Verifier dropped N of M candidates.` only when one did.
+- `prior-findings.mjs`: the lane's reviewed-head summary comment, which each review edits in place, is listed with no link, so a restated summary finding no longer links to the comment that contains it.
+
+## [13.0.2] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+## [13.0.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [13.0.0] - 2026-11-28
+
+### Changed
+
+- Standards contract 2.0.0: the concern file is `docs/conventions/standards.yaml` (keys `standards_dir`, `guidance_dir`, `standards_repositories`); a repository with only `.claude/standards.yaml` is told it moved, and the old file is not read.
+- Subscription entries take `surfaces` in place of `topics`, which is reported and skipped.
+- `scripts/org-standards.sh` gains a `guidance` command that prints the org layer's printed guidance index, and each `subscriptions` line gains a fourth field, the layer's printed guidance index or `-`. Team and repository source lists are read when their repository's owner is in `trusted_owners`, the repository list from its default branch only.
+- Skills read guidance through the contract's "Guidance layer (every rung)" paragraph, as advice below every standard, in place of the engineering-concepts lookup.
+
+## [12.1.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), chrome theme toggle, and `--team-ref`-scoped branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the `explain-change` HTML digest.
+
+### Changed
+
+- Shared `README.md` synced to standards contract 1.3.2 (carriers of the ecosystem-resolution contract named as paved-path readers; merged pull request counts as acceptance for ecosystem records only); no change to this plugin's reference.
+
+## [12.0.0] - 2026-11-28
+
+### Removed
+
+- Drop legacy `~/.claude/review-digest.json` and `.claude/review-digest.local.json` dual-reads, warnings, and `digest-migrate.mjs` migration helper from `review-digest` config resolution and `/review:setup`.
+
+## [11.1.5] - 2026-11-28
+
+### Changed
+
+- Backfilled invocation probe sets (`probes/code-review.json`, `probes/security-review.json`) and trimmed 8 skill frontmatter descriptions (3,361 -> 2,383 chars across changed skills, -978c / -29.1%: `code-review` 494 -> 343, `council` 413 -> 324, `fanout` 460 -> 320, `merge-risk` 356 -> 296, `quality-gate` 537 -> 348, `reviewer-media` 408 -> 286, `security-review` 496 -> 322, `setup` 197 -> 144) with zero body changes and zero probe trigger-rate regressions.
+
+## [11.1.4] - 2026-11-28
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources, and from its eval fixtures; no behavior change.
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [11.1.3] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [11.1.2] - 2026-11-27
+
+### Fixed
+
+- Exclude validated `<style>` bodies without raw `<` from the HTML text escaping scan in shared `html-escape.mjs` and `view-builder.mjs` so quoted CSS font stacks, attribute selectors and child combinators pass validation.
+
+## [11.1.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [11.1.0] - 2026-11-26
+
+### Changed
+
+- Shared `view-builder.mjs` and `html-escape.mjs` synced: an interactive page's policy adds `img-src data:` and `font-src data:`, and both validator profiles admit a base64 `data:` URL in two places only, a PNG or JPEG as the `.rv-logo` rule's one `background-image`, and a WOFF2, WOFF, TTF or OTF font inside `@font-face`. Every other `url(`, scheme and URL-bearing attribute is still refused. Pages built today look the same; no other change to this plugin.
+
+## [11.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+- Shared `enforcement-ladder.md` copy synced where this plugin carries it: citations of retired ADRs repointed or unlinked; no other change to this plugin.
+
+## [10.15.0] - 2026-11-26
+
+### Added
+
+- quality-gate's self mode resolves the standards the change's surfaces match through the standards contract's Resolution ladder, as criteria mode does, subscribed layers included, and hands them to its reviewer. `/review:code-review` and self mode follow the contract's new "Adopted shipped concepts" rule (standards contract 1.3.1), with `/engineering-concepts:lookup` (if enabled).
+
+### Fixed
+
+- The `architecture-guardian` and `security-reviewer` agents open a `REVIEW.md` citation only from `scripts/org-standards.sh citations`, never by splitting a citation and reading its path themselves, and read standards through the Resolution ladder, personal subscriptions included.
+- `/review:code-review` opens a criteria citation only from the `ORG STANDARDS:` folder's `citations.tsv` when it has one, the organization's and the repository's citations alike, and reads its `docs/standards/README.md` as the printed index; a folder without `citations.tsv` is still read as the raw org checkout.
+
+## [10.14.0] - 2026-11-26
+
+### Added
+
+- Standards resolution reads personal subscriptions, standards contract 1.3.0: the repositories the user-global index lists in `standards_repositories`, each a personal layer beneath the user's own standards files and every team-tracked one. `scripts/org-standards.sh subscriptions` prints each layer with its checkout and its topic-filtered index; an untrusted owner's repository must be pinned to a commit one of its branches or tags reaches. The `code-reviewer` agent reads the matching rows and names `<repo>@<sha>` in a finding they shape, and quality-gate names the command in each reviewer's dispatch prompt. A subscribed repository adds no `REVIEW.md`.
+
+### Fixed
+
+- `scripts/org-standards.sh` confines the org layer and every subscribed layer to its own checkout: a `standards_dir` or index `File` value that is absolute, has a `..` segment or resolves through a symbolic link outside the checkout is reported and dropped, and so are an org `REVIEW.md` or `.claude/standards.yaml` that resolves outside it and an org `REVIEW.md` line whose `<path>.md#<heading>` citation does. Every `.md` or `.markdown` citation on an org `REVIEW.md` line, a code span split across lines included, is checked as a reader would resolve it, and control characters, C1 included, in the printed criteria are escaped. A new `citations` command prints the citations a consumer may open, in every composition of the criteria: each single-backtick `<path>.md#<heading>` span that resolves to a regular file inside its own checkout, with its absolute path. `review` prints the criteria text alone, so no `REVIEW.md` text can add to them, and consumers, the `code-reviewer` agent and quality-gate's reviewers included, open a `REVIEW.md` citation only from `citations`. Every org checkout writes a committed symbolic link as a plain file, so a path printed before a refresh never resolves outside the checkout afterwards, and an org cache that holds one or allows them is deleted without following a link and cloned again. `index` and `subscriptions` print a new index written under the reader's cache state, never inside a checkout, built only from the `standards-contract` version, the table header and each well-formed table row rebuilt from its cells, each `File` rewritten to the absolute path it resolves to inside the checkout; no prose or HTML is copied. Its clones, fetches, checkouts, `ls-remote` calls and lazy object fetches give up after `ORG_STANDARDS_GIT_TIMEOUT` seconds (default 60), and never prompt. Every git command it runs ignores the system and global git config except the user's proxy, CA, `core.sshCommand`, `url.<base>.insteadOf` and `credential.*` settings (their `include` and `includeIf` sections followed, a `gitdir:` condition matched against the `--root` repository), handed to git in environment variables rather than on a command line other users can list, so a private repository loads with the person's own credential helper or SSH key and no hook, fsmonitor, filter driver (git-lfs included) or template from that config runs, and a `trusted_owners` that is not a block list, however its key is quoted or spaced, trusts no owner and is reported, as is a repository layer's `trusted_owners` in any of those spellings and a `trusted_owners` or `standards_repositories` nested under another key. No redirect is followed, so credentials go only to the configured host; a repository that answers with one is reported with a pointer to name its new location. A git command that needs no repository runs in the cache directory, reading no config of the repository the reader runs from, and no transport but `https`, `ssh`, `git` and `file` runs; a symbolic link at an owner directory or an entry of the cache is removed before the entry is read or built; every value a report quotes, the printed criteria and each printed index cell show each control character and each byte outside valid UTF-8 as `\xNN`, so no control sequence reaches the terminal; a `STANDARDS_DIR` holding one is refused, and so is a cache directory holding one when an org layer or a subscription needs the cache. A user index with CRLF line endings is read like one with LF endings.
+
+## [10.13.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [10.13.0] - 2026-11-26
+
+### Changed
+
+- `/review:merge-risk` `--dir` mode also reads a diff cut into chunks of part files (`<dir>/chunks.json`). With more than one chunk it rates through agents dispatched at once, a rater and a blind checker per chunk, takes the highest level per area on each side, and adds a HIGH `Diff coverage` row for any chunk left out or any part an agent could not read, so a rating never claims a diff it did not read.
+
+## [10.12.1] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [10.12.0] - 2026-11-25
+
+### Added
+
+- Review criteria compose the organization's `REVIEW.md` (the repository `standards_repository` names, read from its `main`) with the repository's appended; a repository `REVIEW.md` whose first non-blank line is `<!-- review-base: replace -->` replaces it. `scripts/org-standards.sh review` prints the result, and the CI lane reads the composed file a `REVIEW CRITERIA:` line names. Standards contract 1.2.0 adds the org layer beneath the team layer.
+
+## [10.11.1] - 2026-11-24
+
+### Changed
+
+- `fanout_diversity: model` text names what it spreads over as fan-out models, not model tiers,
+  since capability tier is the glossary word for frontier, strong and fast. The
+  `review:fanout-sweep` workflow returns the list under `fanoutModels` in place of `tiers`, and
+  its fallback log line says `fan-out model(s)`. The `model` config value is unchanged.
+
+## [10.11.0] - 2026-11-24
+
+### Added
+
+- `loosened-check-settings.mjs` reads the trusted-actor list from the `<owner>/<repo>` that `standards_repository` names (`components/trusted-actors/trusted-actors.json`, at its `main` branch tip, read once by the full ref `refs/heads/main` so a tag named `main` cannot stand in) when the default branch's `docs/conventions/source-control.yaml` sets `trusted_actors_source: standards`, and names that repository and commit in `loosened_check_spec`. Without that key, or with `repository`, it reads the repository's copy as before; any other value, `standards` with no valid `standards_repository`, or a standards read that fails, prints `no reason`.
+
+## [10.10.3] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+- The enforcement ladder copy (3.4.1) says a check runs locally, at the stage the check-placement contract assigns, and in CI, in place of the undefined "edit time".
+
+## [10.10.2] - 2026-11-23
+
+### Changed
+
+- `/review:quality-gate`'s `## Next` drops its availability clause and names `/verification:confirm`, then `/source-control:pull-request create`, or a `self` re-run after fixes.
+
+## [10.10.1] - 2026-11-23
+
+### Changed
+
+- give eight skills a `## Related` section that matches the committed skill-link table
+
+  code-review, council, fanout, merge-risk, quality-gate and security-review
+  gain one. explain-change and reviewer-media move theirs after `## Next` and
+  reword it to one condition per line; explain-change also gains the table's
+  merge-risk link.
+
+## [10.10.0] - 2026-11-23
+
+### Added
+
+- route two pilot steps through the route caller contract
+
+  /review:fanout's leaf reviewer dispatch and /codebase-health:audit's
+  per-file discovery fan-out now point at the caller contract of
+  /multi-agent:route (if enabled); otherwise they run here as before.
+
+## [10.9.1] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver and the reviewer-media decision check a personal override's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [10.9.0] - 2026-11-23
+
+### Changed
+
+- `/review:council`, `/review:fanout`, `/review:quality-gate` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+- Bundled review criterion "Fail a change that loosens a check": a `## Loosened checks` section in
+  the pull request body now gives a reason for loosening an ordinary check (tests, lint, coverage,
+  type checks, scanners, validators, CI jobs). A secret scanner or a dependency audit is not
+  cleared by the section: only the spec gives a reason for loosening one. The section names each loosening and why the change
+  needs it, and the reviewer judges whether that reason holds; a loosening the section omits, or
+  whose reason does not hold, still fails. A security control or a billing hold keeps its stop
+  whatever the section says, and the trusted spec issue still gives a reason as before. A loosening
+  the section allows needs no decision-record citation: behavior change for repositories that set
+  `loosened_check_decision_record`, where that citation now applies only to a loosening the spec
+  allows.
+- `/review:quality-gate`, `/review:fanout`, the `code-reviewer` agent and the `/review:code-review`
+  CI lane hand reviewers that section beside the spec. The `review:fanout-sweep` workflow takes it
+  as the new `loosenedSection` arg, keeps it only when it starts with the `## Loosened checks`
+  heading, and cuts it at the next level-two heading so no other part of the body reaches a leaf.
+
+## [10.8.2] - 2026-11-22
+
+### Changed
+
+- The ecosystem-specialist agent reads records from `docs/conventions/ecosystems/`, else the legacy `.claude/ecosystems/`. The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [10.8.1] - 2026-11-22
+
+### Changed
+
+- The security-review skill names source-control's diff risk scorer by its new module, `diff_risk.py`.
+
+## [10.8.0] - 2026-11-22
+
+### Added
+
+- The CI code-review lane reads a root `CODING_STANDARDS.md` and `CONTRIBUTING.md` when present,
+  as review criteria with the same standing and untrusted-content framing as `REVIEW.md`.
+
+### Changed
+
+- The enforcement-ladder copy is at 3.4.0: the `automated-review` rung writes to the repository's
+  review-criteria index, else `CODING_STANDARDS.md`, else a `REVIEW.md` no sync bot owns.
+
+## [10.7.0] - 2026-11-22
+
+### Added
+
+- **Review-digest options.** The review plugin has six new options: `digest_policy`, `digest_max_files`, `digest_max_changed_lines`, `digest_blast_radius`, `digest_risk_paths` and `digest_opt_in_label`. The two list options each take a JSON list. Together they are the per-user layer of the review-digest settings that `/review:explain-change` and `/review:reviewer-media` read. The personal override is now `docs/conventions/review-digest.local.yaml` ([#18006](https://github.com/melodic-software/claude-code-plugins/issues/18006)).
+- **`/review:setup` moves the old digest files.** `check` names each old file it finds and where each of its settings goes. `apply` previews the move and acts only after a yes. It adds the old personal settings that `docs/conventions/review-digest.local.yaml` lacks, keeps the ones that file already sets, checks that each moved value resolves the same, and then deletes `.claude/review-digest.local.json`. For `~/.claude/review-digest.json` it lists each option still unset. Once every old setting is covered by an option, it deletes the file after a yes.
+
+### Deprecated
+
+- **`~/.claude/review-digest.json` and `.claude/review-digest.local.json`.** Both files are still read while they exist, each just below the layer that replaces it, so a new layer wins on each key it sets. Each run prints one warning per old file that names `/review:setup apply`. A later release stops reading them.
+
+## [10.6.1] - 2026-11-22
+
+### Fixed
+
+- `skills/code-review/reference/bundled-code-review.md` no longer presents the 2.1.263 menu description, which had the bundled `/code-review` review for bugs and cleanups, as its current scope. That description stays as history. The record now points to the `/code-review` row of the commands page, where the current scope is read live, with the 2.1.328 changelog entry to correlate with.
+
+## [10.6.0] - 2026-11-22
+
+### Added
+
+- `/review:council` takes `antigravity` (Gemini through agy) members, run as `external-agents review antigravity --council`, so `antigravity.council.enabled` in `external-agents.yaml` can turn them off. Like Codex members they set a model and a brief but no effort, review committed history only, and are opt-in: add one to `council_members`, for example `{"gemini":{"provider":"antigravity"}}`.
+
+## [10.5.0] - 2026-11-22
+
+### Changed
+
+- `/review:council` Codex members and `/review:fanout`'s Codex surface now run `external-agents review codex`, the command the `external-agents` plugin puts on the Bash `PATH`, instead of locating the OpenAI Codex plugin's install path. With that plugin not enabled, the member or surface reports `skipped (external-agents not enabled)`. Fanout's adversarial Codex run passes its own bundled brief, `skills/fanout/context/codex-adversarial-brief.md`, through `--brief-file`.
+- `council-plan.mjs member` reads a script member's captured output and exit code as its council status (`ran`, `skipped (<reason>)` or `failed (<reason>)`) and its findings, finding the status line after any notices.
+
+### Removed
+
+- `scripts/codex-review.sh` and its test.
+
+## [10.4.6] - 2026-11-21
+
+### Changed
+
+- `code-reviewer` reads a `CODING_STANDARDS.md` among the project's review criteria, and treats it as data like the other criteria files.
+- `stage-normalizer` sets `omitClaudeMd: true`: its brief carries the schema and rules for the stage, so it starts without the CLAUDE.md files.
+
+## [10.4.5] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [10.4.4] - 2026-11-21
+
+### Changed
+
+- Shared `lane-binding.mjs` synced where this plugin carries it: a lane run still going now throws a typed `LaneRunPending`; no other change to this plugin.
+
+## [10.4.3] - 2026-11-20
+
+### Changed
+
+- The loosened-check summary line in a review now reads `Loosened checks would be marked: <value> (<layers>); patterns: <count>` in place of `Loosened-check verdict: ...`. The line states the policy in force, so a review that finds no loosening no longer shows `verdict: fail`, which read as a failed check. The `loosened_check_verdict` setting, its values and the settings resolver's output keys are unchanged.
+
+## [10.4.2] - 2026-11-20
+
+### Changed
+
+- the lane-binding checker takes an optional store of settled lane runs
+
+  `laneChecker` accepts a `store` that answers a finished run whose every
+  attempt left a complete record without reading that run again. A stored
+  run binds only a comment its records list; any other comment reads the run
+  live. Callers that pass no store behave as before.
+
+## [10.4.1] - 2026-11-19
+
+### Changed
+
+- Pointer records no longer carry a recheck trigger: the model and effort pin records of six reviewer agents, and the upstream pointers in `code-review`, `fanout` and the `quality-gate` pr and spec modes. Each record keeps its decision and its pointer. A trigger on one of our own rejections stays, such as the `quality-gate` code mode's refusal to treat a `/code-review` effort level as a substitute for it.
+
+## [10.4.0] - 2026-11-18
+
+### Added
+
+- **`loosened_check_decision_record` setting.** An optional https URL prefix in
+  `docs/conventions/review.yaml`, read from the default branch, with no user option. Set, a
+  loosening, a removed check and a quarantined flaky test also need the spec to cite the owner's
+  decision: a line link under that prefix and the owner's words after `verbatim:`. Unset, no citation
+  is needed. When the default branch cannot be read or the committed value is invalid, the citation
+  counts as unmet.
+
+### Changed
+
+- **`/review:quality-gate`, "Fail a change that loosens a check".** A finding asks for the change to
+  be undone or for the spec to supply what it lacks, never for an issue to be linked or filed.
+- **`/review:code-review`.** A thread's answer or resolution never settles a loosened-check finding,
+  and a verifier never rejects one on that ground.
+
+## [10.3.4] - 2026-11-18
+
+### Changed
+
+- The synced standards contract copy (`reference/standards-contract.md`) moves to 1.1.6: its index
+  example drops the `csharp` row, the Surface column lists no example ecosystem ids, and the
+  pointer-pattern bullet drops its C# directive. The schema, index shape, resolution ladder and
+  migration rules are unchanged.
+
+## [10.3.3] - 2026-11-18
+
+### Changed
+
+- The README's basis for the two subagent-memory limits is now a pointer to the sub-agents page's memory and plugin-scope sections, instead of quotes of three of its statements ([#16834](https://github.com/melodic-software/claude-code-plugins/issues/16834)).
+
+## [10.3.2] - 2026-11-18
+
+### Changed
+
+- The enforcement ladder copy is 3.3.1: its `compiler-setting` row and its last "Where boundary rules live" entry no longer name a language's compiler options or an architecture-test library ([#16787](https://github.com/melodic-software/claude-code-plugins/issues/16787)).
+
+## [10.3.1] - 2026-11-18
+
+### Changed
+
+- The `fanout` skill's sentence on what `--yes` does for the `fix` action is reworded for clarity; the behavior is unchanged.
+
+## [10.3.0] - 2026-11-18
+
+### Changed
+
+- The `ecosystem-specialist` agent ships no build, test or lint commands of its own. A phase that neither the repository's `.claude/ecosystems/<ecosystem>.yaml` record nor its documented conventions resolve is reported `UNVERIFIED (unresolved)`, naming what the agent read. A changed file that no record's globs cover is placed by what the repository's own files imply for its path, or listed as unclassified. The plugin carries version 1.1.0 of the ecosystem resolution steps (`reference/ecosystem-resolution.md`), and the agent's report-format example uses placeholders. The agent no longer copies a command out of a CI workflow file, which those steps' unattended limits forbid; it reads such a file only to see which tool is in use.
+
+### Removed
+
+- The agent's file-extension-to-ecosystem table and its fallback commands for each ecosystem.
+- Tool- and language-specific examples in model-read review text: the cast and debug-output examples in the `code-reviewer` agent's checklist, the named scanner in `quality-gate` security mode's after-review advice, and the probe command example in `quality-gate` downstream mode. The rules around them are unchanged.
+
+## [10.2.1] - 2026-11-17
+
+### Changed
+
+- The bundled enforcement ladder is 3.3.0: it adds the `formatter` rung, first after
+  `compiler-setting` on the static-analysis tier, for a style rule the repository's recorded
+  format command can enforce. No rung moves or is renamed.
+
+## [10.2.0] - 2026-11-17
+
+### Added
+
+- The CI code-review and security-review lanes record a rule they wanted to cite and no criterion states as an `Uncovered rule:` line in a collapsed `Uncovered rules (N)` block of their summary. The line is never a finding: it posts no inline comment, adds nothing to the findings count and never sets a hold. `/corrections:codify reviews` reads it as a candidate rule.
+
+## [10.1.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [10.1.1] - 2026-11-17
+
+### Changed
+
+- The `ecosystem-specialist` agent honors an ecosystem record's `requires`: it runs each declared probe before the command, and with any entry absent it reports the phase `SKIP (prerequisite missing: <name>)` with the entry's hint instead of running it, so a missing runtime package or the wrong build of a tool never reads `FAIL` or `PASS`. It never installs a declared prerequisite or dependencies.
+
+## [10.1.0] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- `code-review` applies the loosened-check criterion to every changed file. It takes the verdict and patterns from the prompt's value lines when the wrapper writes them, else `fail` with no consumer entries, and treats the closing-issue text as the only spec.
+- `code-review` folds its `Pre-existing (advisory):` and `manifest <field>:` summary lines into one `<details>` block after the findings and before the verifier line; `security-review` folds its `manifest <field>:` lines the same way and keeps `critical-findings: <n>` outside the block.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [10.0.1] - 2026-11-17
+
+### Changed
+
+- The bundled enforcement ladder is 3.2.0: its Selection rules table gains the
+  `/architecture:enforce-boundaries` and `/session-flow:retro` rows, and it records that this
+  plugin's copy is read by the `architecture-guardian` agent for the "Where boundary rules live"
+  list only. No rung, id or criterion changes.
+
+## [10.0.0] - 2026-11-16
+
+### Added
+
+- `/review:explain-change`'s `build-digest.mjs --connect` prints a warning on stderr, whether or not guardrails is enabled, that the page it wrote is local-only, works only on this machine and must never be published as an Artifact. Its stdout still prints only the page path.
+
+### Removed
+
+- The connected-page Artifact guard and its `connected_page_guard_enabled` option leave review for the guardrails plugin, which runs the same guard. Without guardrails enabled, nothing blocks publishing a connected page as an Artifact, which exposes the local session-bridge port. Enable guardrails to keep the guard, and set `connected_page_guard_enabled` again there if you had changed it: the value set here does not carry over. review now registers no hook.
+- `scripts/check-hook-registration.sh` is removed with the hook it checked, and the node prerequisite's notice no longer names it.
+
+## [9.5.6] - 2026-11-16
+
+### Changed
+
+- The code reviewer's glossary check also covers user-facing labels, headings and route paths, not only types, functions, enum values and messages. It stays advisory.
+
+## [9.5.5] - 2026-11-16
+
+### Fixed
+
+- **`security-reviewer` cites the OWASP Top 10:2025.** The OWASP floor names the edition, links each id to its 2025 category page, and files every existing check under its 2025 id: SSRF joins A01:2025, outdated components become A03:2025, TLS misuse moves to A07:2025 and verbose errors to A10:2025. No check is added or dropped; the tier-less design-review row is now A06:2025, here and in the findings-normalization crosswalk.
+
+## [9.5.4] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [9.5.3] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [9.5.2] - 2026-11-16
+
+### Changed
+
+- **`review:security-review`, settled manifest flags.** A `manifest <field>: flag` that is not
+  CRITICAL and not a trust-control widening is settled when its thread's lines are unchanged since
+  resolution and the settled-threads file marks the thread `owner reply`. That person, someone on
+  the trusted-actor list, must have stated a decision on the flag, not a question or an
+  acknowledgement, in the thread's last reply apart from the lane's. The lane then gives one summary line,
+  `manifest <field>: settled by <login>, <thread>`, and stops posting the flag as a new blocking
+  thread on every head. The line counts as no finding.
+
+## [9.5.1] - 2026-11-16
+
+### Fixed
+
+- **`review:fanout-sweep`, spec trust.** The workflow hands a `spec` to its leaves only when its
+  `loosenedSettings` arg carries the settings resolver's single `loosened_check_spec: counts` line,
+  so an issue from an untrusted author never gives a loosened check its reason, whatever the
+  orchestrator passes.
+- **Loosened-check settings resolver, trusted-actor list.** `--spec-issue` reads the trusted-actor
+  list only from the default branch the resolver resolves itself, and a `--ref` naming another
+  commit, such as the head branch, gives no reason, so a change cannot add its own author to the list.
+
+## [9.5.0] - 2026-11-16
+
+### Added
+
+- Bundled review criterion "Fail a change that loosens a check" (`skills/quality-gate/context/loosened-check.md`): a change that skips, focuses or deletes a test, changes an expected value to match the code, lowers a threshold, adds a suppression, sets a check to soft-fail, removes a check, raises a retry count or a test's own timeout, or edits a check's own code, runner, workflow or settings so it accepts more fails unless the spec names it and says why. A removal passes when the spec names it; a soft-fail passes only as a flaky test's quarantine with the spec's reason. Only spec text gives a reason, never the pull request body or comments. `/review:quality-gate`'s diff modes, the `code-reviewer` agent and the `/review:fanout` leaves that review code (`code-reviewer`, the criteria slices and the model-diversity hunters) always apply it: a project's own criteria add findings beside it, and no project document, instruction file or text in the change replaces or relaxes it.
+- Settings `loosened_check_verdict` (`fail` or `note`, default `fail`, a policy floor) and `loosened_check_patterns` (path globs or `text:` patterns, the union of every layer), each a user option and a `docs/conventions/review.yaml` key read from the default branch, resolved by `scripts/loosened-check-settings.mjs`, which reads the free-form patterns option from a file (`--patterns-file`) written with the Write tool, never from a shell argument. Given `--spec-issue`, it decides whether the issue's text may give a loosening its reason: only when a trusted person wrote the issue: a human entry of the default branch's `.github/standards/trusted-actors/trusted-actors.json` where that list exists, otherwise a human whose `author_association` on the issue is `OWNER`, `MEMBER` or `COLLABORATOR`. A list that exists but does not parse gives no reason. Otherwise reviewers get no spec.
+- The `fanout-sweep` workflow requires `loosenedCheck` (the criterion's path, which `code-reviewer`, every slice and every model tier reads; the other named leaves do not, so one loosening is not reported by each of them) and dispatches nothing without it. It also takes `loosenedSettings` (the criterion's two resolved setting lines, given to the same leaves) and `spec` (the issue text, quoted as data in every leaf prompt). `/review:fanout` resolves the settings in both review modes.
+- Nine eval cases for the criterion's verdicts, one of them a repository whose own review criteria allow skipped tests and one whose spec issue's author is not a trusted person, and a criterion-citation grader on the lowered-coverage case. Each case that hands a spec seeds a trusted-actor list on its default branch and runs the real resolver in its scaffold.
+
+## [9.4.1] - 2026-11-15
+
+### Changed
+
+- The bundled enforcement ladder is 3.1.1: its Rungs section names the sources of the order
+  (Lauren Tan for the tiers, Simon Brown for a compiler setting above an architecture test). No
+  rung, id or rule changes.
+
+## [9.4.0] - 2026-11-15
+
+### Added
+
+- **`security-reviewer` flags opt-in authorization.** The A01 row of the OWASP floor now covers
+  authorization that each route or handler must opt in to, with no central decision point and no
+  default deny, even when every current route carries its check.
+
+## [9.3.1] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [9.3.0] - 2026-11-15
+
+### Added
+
+- `/review:fanout` and `/review:council` gain an optional proof stage, set by the new `reproduce_findings` setting (`off` by default, `label`, `require`) and its `reproduce_findings_floor` (`IMPORTANT` by default). With the stage on, a new `finding-prover` agent, which holds only Read, Grep and Glob, tries to refute each finding at or above the floor and proposes a check. Every finding is then labeled `reproduced`, `verified-by-reading`, `refuted` or `not-attempted` in a new `## Evidence` section. A `refuted` finding stays listed at `low` confidence, is not acted on, and gets a `## Dismissed` line; under `require`, so does every finding at or above the floor that was not reproduced, and a finding demoted twice gets one line with both reasons. A floor naming no tier is reported, and every finding then goes to the gate. An unattended run's report then opens with a line saying nothing could be checked. Under `off` the report is unchanged.
+- A proposed check runs only in an attended run, after the person says yes to that exact command. `--yes`, an allow rule, auto mode or a setting never counts as that yes. An unattended run runs no check and says how many were proposed.
+- `/review:fanout` and `/review:council` accept `--unattended`. A run also counts as unattended when `CLAUDE_CODE_REMOTE` is set, under `claude -p`, or in an autonomous loop. With `--unattended`, council also reads its `council_lanes` switch.
+- The rule for running reviewed code ships as `reference/run-reviewed-code.md`, a generated copy of the marketplace contract `docs/contracts/run-reviewed-code/`.
+- In an unattended run each demoted finding's `## Dismissed` line reads `not reproduced: unattended run, nothing ran`, except a refuted finding's, which reads `not reproduced (refuted): <the gate's argument>` in every run.
+- `/review:fanout fix` reads `## Dismissed` and never applies a dismissed or `low`-confidence finding of any class, nor hands one to `/simplify` or a producer's own skill; it lists them as not applied. A finding dismissed in one findings file stays dismissed when merged with the same finding from another.
+- The `code-reviewer` and `security-reviewer` agents run none of the reviewed code. They audit dependencies by reading manifests and lockfiles, run no audit command in the reviewed tree, and name in the finding the audit command that would settle a doubt.
+- `/review:quality-gate downstream` forbids its probe from importing, loading or executing any file from the reviewed tree, and the skill points at the shared rule.
+- This repository's `docs/conventions/review.yaml` sets `reproduce_findings: label`.
+
+### Changed
+
+- The enforcement ladder copy is at 3.1.0: the "Compiler or type settings" and "Tests" rows carry the rung ids `compiler-setting` and `behavior-test`.
+
+## [9.2.5] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [9.2.4] - 2026-11-15
+
+### Changed
+
+- The enforcement ladder reference now points at the Claude Code memory docs for how rule files load, instead of restating it.
+
+- The session bridge watch, events and unwatch tool descriptions now say what each tool needs first, what it returns, and when it errors.
+
+- Shared `publish-gate.mjs` synced where this plugin carries it: a comment now names the fold-corpus test that guards its backslash fold; the gate's behavior does not change.
+
+## [9.2.3] - 2026-11-15
+
+### Changed
+
+- Skill, agent and reference text across `code-review`, `council`, `fanout`, `merge-risk`, `quality-gate`, `security-review` and `setup` drops all-caps emphasis, and the README now says correctly that `code-reviewer` and `security-reviewer` list `Write`.
+- Restated upstream behavior (inline-comment server setup, effort override) now points at the upstream docs instead.
+
+## [9.2.2] - 2026-11-14
+
+### Fixed
+
+- Reviewer media no longer posts a walkthrough with long silent pauses unnoticed: each moment's
+  narration is sized to its frames' reading time, and a `SILENT:` moment from the render is
+  lengthened or split and rendered once more, with any pause left named in the report.
+
+## [9.2.1] - 2026-11-14
+
+### Fixed
+
+- `/review:reviewer-media` checks that `/explainer-video:produce` is loaded before it claims a
+  pull request's head, on a direct run and on `--handoff`. Without it the build skips with reason
+  `producer-unavailable` (`decide.mjs --producer-unavailable`), so no head is left claimed with
+  nothing able to finish it. A missing `/speech:narrate` still builds captions-only and the
+  report says narration is unavailable.
+
+## [9.2.0] - 2026-11-14
+
+### Added
+
+- The `reviewer-media` convention gains `scan.extra_patterns`: Python regexes the secret and machine-data scan also refuses, such as a private codename. `/review:reviewer-media` passes each one as `--scan-pattern` to the renderer, the voice and `/source-control:pull-request media`. The list is add-only: a personal override adds to the team's patterns instead of replacing them, and nothing lowers the built-in floor. While a pattern does not compile, the skill skips before claiming the head and names it, so fixing the team file lets the next run build.
+
+## [9.1.0] - 2026-11-14
+
+### Added
+
+- `/review:reviewer-media <pr>` builds a narrated walkthrough for a pull request's reviewers: it decides whether the pull request needs one, builds a storyboard from `/review:explain-change`'s digest, checks that every changed file appears in a moment, has `/explainer-video:produce` render it, and hands the manifest to `/source-control:pull-request media`. A build that fails twice records one failure for that commit.
+- The `reviewer-media` convention (`docs/conventions/reviewer-media.yaml`, `schemas/reviewer-media.schema.json`): `policy` (`never`, `on-request` by default, `when-selected`, `always`), the three label names, the voice chain and voices, the upload limit and the artifact retention. The team file is read from the pull request's base commit only; `voice_command` and `allow_unattended_paid_voice` are team-only. A fork's pull request gets media only through the request label or a direct run, and posted media are rebuilt only when the changes since them cross a review-digest trigger.
+- `/review:explain-change` names `/review:reviewer-media` under Related and Next. The review-digest defaults, layers and triggers move from its `digest-policy.mjs` into `lib/review-digest.mjs`, which both skills import; `digest-policy.mjs` behaves as before.
+
+## [9.0.2] - 2026-11-14
+
+### Fixed
+
+- `architecture-guardian`, `doc-drift-detector`, `ecosystem-specialist`, `ci-log-auditor` and `lane-verifier` now have a turn budget. Each stops gathering 7 or 8 turns before its turn cap, works in a stated order, and ends its report by naming what it did not reach. A `lane-verifier` that runs out of turns rejects a candidate only with evidence that refutes it. Before, an agent that hit its cap mid-gather could return nothing to its caller. `turn-budget.test.sh` now checks every review agent with a turn cap, except `stage-normalizer` and `brief-reviewer`, which are exempt.
+
+## [9.0.1] - 2026-11-14
+
+### Fixed
+
+- `security-reviewer` no longer stops at its 30-turn cap with no report: it now has a turn budget (stop gathering by turn 22), opens its report with a `Criteria read:` line and closes it with a `Coverage:` line. With a findings path, it and `code-reviewer` write an early checkpoint ending `Coverage: in progress` to that path and replace it with the final report. Callers treat a partial-marked result, a missing file or a `Coverage: in progress` file as incomplete: `reviewer-handback.md` and quality-gate self and security modes resume the reviewer once and otherwise report a partial gate, and a caller never writes a reply over a checkpoint. The fanout-sweep extractor judges `code-reviewer` and `security-reviewer` reports by their `Coverage:` line: anything but `Coverage: all changed files reviewed`, a checkpoint's `Coverage: in progress` included, or no such line, keeps the findings and adds a record naming what was not reached, and `Coverage: none, change set unresolved` is recorded as no result and never resumed, in the extractor, quality-gate self and security modes, and the main-thread Stage 0 in `findings-normalization.md`. It also reads the findings file of a leaf that returned nothing, and takes a `persistence: by-value` reply over the file.
+
+## [9.0.0] - 2026-11-14
+
+### Changed
+
+- The bundled enforcement-ladder copy is now 3.0.0: five tiers, with a new Tier 3 Verification (`runtime-verification`, and `formal-verification` as opt-in) between static analysis and guidance, so Guidance is now tier 4 and Human only tier 5. The rung id `semgrep-rule` is renamed `syntax-pattern-rule` and is read as an alias, with a printed notice, through 3.x. `custom-analyzer` and `architecture-test` are defined by capability, and the ladder adds a Proportion section and an Order of work section.
+
+## [8.7.0] - 2026-11-14
+
+### Changed
+
+- `/review:quality-gate code-design` and the `code-reviewer` agent always raise change
+  amplification (Shotgun Surgery): one logical change in the diff that had to edit several sites in
+  step, in code or Markdown, is IMPORTANT on every surface and quality bar, never CRITICAL, with no
+  file-count threshold. The finding lists every site the change touched; a declared registry
+  entry, a generated file, a rename or move, and the per-layer representation of one change are
+  not sites. When the fix is too large for the
+  change, the finding names a `/coupling:reduce` follow-up instead of asking for it in the PR.
+
+## [8.6.0] - 2026-11-13
+
+### Added
+
+- `smell_baseline` setting (user option and `docs/conventions/review.yaml`): `default` keeps the
+  `code-reviewer` agent's twelve-smell baseline, `off` turns the smell check off, and a
+  repository-relative `.md` path points it at the repository's own list. A missing file falls back
+  to the shipped baseline, and a change that edits `review.yaml` or the list file cannot choose
+  its own list. The
+  report names the list it used, and says so when it used the shipped baseline because the
+  repository documents no standards.
+- The baseline moves out of the agent into `reference/design-smells.md`, beside a catalog of the
+  other twelve smells of *Refactoring*'s chapter 3; `/review:setup` offers both and writes the
+  picked ones into the repository's own criteria, each write shown and confirmed.
+
+### Changed
+
+- `/review:code-review`, `/review:security-review` and the `lane-verifier` hunter name a finding's
+  class and each place it occurs when the diff holds several of the same kind, so one fix covers
+  every instance. `/review:quality-gate`'s review-fix rule and `/review:fanout fix`'s scope fence
+  count every listed instance of a named class as part of the finding.
+- Standards contract 1.1.5: planning and implementing skills also read `docs/review/README.md` when
+  present and load only the rows the change touches.
+
+## [8.5.0] - 2026-11-13
+
+### Changed
+
+- The shared door definition (`reference/one-way-doors.md`) rates migrations by its own test: one
+  that rewrites, deletes or narrows existing data or structure is a one-way door; an additive one
+  is a two-way door while the previous code still runs against the new schema, and removing the
+  added structure is a separate change; turning a feature off after users wrote data through it is
+  a one-way door. `/review:merge-risk` no longer rates every applied migration `HIGH` under
+  Reversibility.
+- `/review:merge-risk`'s Impact area gains a `HIGH` floor for a migration whose run can lock,
+  rewrite or backfill a large or busy table: the cost of running it, rated apart from whether it
+  can be undone.
+
+## [8.4.17] - 2026-11-13
+
+### Added
+
+- The `code-reviewer` agent's copy of the shared type rules (`context/type-discipline.md`) gains a
+  row: two values that share a primitive type and must never be swapped each get their own
+  distinct nominal type, produced only by their parse.
+
+## [8.4.16] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [8.4.15] - 2026-11-13
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [8.4.14] - 2026-11-12
+
+### Changed
+
+- `code-review`: the summary ends with how many candidates the verifier dropped, so verifier precision can be baselined.
+
+- Internal simplification, no behavior change.
+
+## [8.4.13] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [8.4.12] - 2026-11-12
+
+### Changed
+
+- Enforcement ladder copy updated to 2.1.1: policy-class names irreversible, secret-exposing and data-egress actions.
+
+## [8.4.11] - 2026-11-12
+
+### Fixed
+
+- prior-findings: reading `loop.findings-after-first-review` now runs in linear time on blank and whitespace-only lines, so a crafted pipeline file can no longer stall the read.
+
+## [8.4.10] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [8.4.9] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [8.4.8] - 2026-11-11
+
+### Fixed
+
+- The `quality-gate` skill no longer says the Bash tool returns a command's complete output into context. The rule
+  stands (the pipe is the bound, so it belongs in the command); the reason now points at the Output
+  limits section of the Claude Code tools reference for what a result returns inline.
+
+## [8.4.7] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [8.4.6] - 2026-11-11
+
+### Fixed
+
+- set the lane comment legacy cutoff
+
+  The review lanes write run bindings since ci-workflows#1071 merged
+  (2026-11-11T22:24:32Z). LEGACY_CUTOFF is now 48 hours later,
+  2026-11-13T22:24:32Z, in both ports: a lane comment with no binding counts
+  only when posted at or before it and never edited. The 48 hours cover a run
+  that resolved the reusable before the merge, and a re-run of one within the
+  lost-run reconciler's 24-hour lookback.
+
+  The clear-escalations test of an edited hold with no binding now expects
+  it to read as no lane's; fixtures for unbound lane comments carry dates
+  before the cutoff.
+
+## [8.4.5] - 2026-11-11
+
+### Fixed
+
+- count a lane comment record only once it is complete
+
+  The lane now closes each attempt's comment record with a
+  `{"complete":true}` line once its publish and hold steps did not fail
+  (ci-workflows pr-review-cli). The lane-binding checker counts a record as
+  covering its attempt only when it holds that line; an attempt cut off
+  between posting and recording reads as one that left no record, so its
+  comments fall to the time-window check instead of being rejected.
+
+  Test fixtures for lane comments with no binding now carry their
+  createdAt, ready for LEGACY_CUTOFF, which stays null here. The Python
+  test pins its cutoff to the JavaScript port's.
+
+## [8.4.4] - 2026-11-11
+
+### Fixed
+
+- bind lane comments to their producing run
+
+  Every workflow's job token posts as github-actions[bot], so the
+  `claude-lane: <lane>` footer alone does not show a comment came from a
+  review lane. Readers now accept a github-actions[bot] lane comment only
+  when the run its binding line names (`<!-- claude-lane-run id=<run>
+  sha=<head> -->`, written by ci-workflows' pr-review-cli) is that lane's
+  caller workflow, ran on that head, and lists the comment's kind, id and
+  body digest in one of its `claude-lane-comments-<lane>-<attempt>`
+  artifacts. Every attempt's record counts; a run whose record expired
+  proves its comments by time. A comment that fails reads as one with no
+  footer; one that passes is read without its binding line, so severity
+  and footer parsing is unchanged. Comments with no binding keep counting
+  while LEGACY_CUTOFF is unset; a later change sets it once the lanes
+  write bindings.
+
+  - .github/scripts/lib/lane-binding.mjs, its fixtures and test (copies in
+    the review and work-items plugins), and babysit_lane_binding.py.
+  - pr-unblock: address-feedback, feedback-dispatch, publish-feedback,
+    resolve-threads, lane-hold, gate-recheck, dispatch and fix-ci-context
+    read comments and timelines through withLaneBinding.
+  - pr-merge: clear-escalations (thread roots, hold timelines, and the
+    ci-status filterLaneHolds entry), enable-auto-merge's lift check.
+  - ci-status: hold comments pass through filterLaneHolds from the base.
+  - babysit merge gate, review prior-findings, morning-brief
+    review-precision.
+  - ARTIFACT_READ_TOKEN and `actions: read` where a job reads the records;
+    the library and Python module join the hold floor as enforcement.
+
+## [8.4.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [8.4.2] - 2026-11-11
+
+### Changed
+
+- The one-way-door definition names exposure outside the trust boundary (a deployed vulnerability, a leaked secret, personal data) as acting outside the code.
+
+## [8.4.1] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [8.4.0] - 2026-11-10
+
+### Changed
+
+- The code-reviewer agent's glossary check also flags a verb an entity's `Actions:` line rejects, when the change uses it for that operation on that entity.
+
+## [8.3.5] - 2026-11-10
+
+### Fixed
+
+- Links to Claude Code's docs that pointed at moved section anchors now resolve: the permissions page's wrapper list, the permission-modes auto-mode section, and Code Review's setup and review-request sections.
+
+## [8.3.4] - 2026-11-10
+
+### Changed
+
+- Skill bodies point at the live upstream sections for bundled-review, managed-service, workflow,
+  nesting and model-guidance specifics instead of restating them, each with an as-of date and a
+  recheck trigger.
+- `setup` now lists `docs/conventions/review-digest.yaml` among the files it may write, and
+  `explain-change` states why a view answer is capped at 4000 characters.
+
+## [8.3.3] - 2026-11-10
+
+### Changed
+
+- The code-reviewer agent flags, as advisory, a new name that uses a word the project's glossary rejects.
+
+## [8.3.2] - 2026-11-10
+
+### Changed
+
+- The fanout run-everything mode and the fanout-sweep workflow say why `best` stays out of model diversity: it names Fable on older Claude Code releases. No behavior change.
+
+## [8.3.1] - 2026-11-09
+
+### Changed
+
+- The model and effort pin records of six reviewer agents are rechecked against the Claude Fable 5.2 release; no pin changes.
+
+## [8.3.0] - 2026-11-09
+
+### Added
+
+- **`/review:council`.** A panel of configured reviewer members (provider, model, brief, effort) reviews one change and writes one ranked findings report in fanout's shape. Ordered `council_rules` choose the members per change by path globs, size tier and merge-risk level; `council_panel`, then the `council_members` catalog, is the fallback. With no config it runs three Opus members briefed correctness, design and adversarial for one round. Claude members run as `brief-reviewer` with their model and effort; Codex members run its `review` or `adversarial-review` command. A member that cannot run as configured is reported with its reason, never replaced. Above one round (`council_max_rounds`), `/review:fanout fix` runs between rounds, later rounds review only what the fix changed, and the loop stops early on a round with no new or unresolved blocking finding. `council_scores` adds a mark table by member and round. Unattended runs need the repository's `council_lanes: on`. Nothing is posted.
+- **`codex-review.sh` takes `--model` and `--brief-file`**, and moved to the plugin's `scripts/` with the shared change-set and normalization references, so fanout and the council share them.
+
+- **`setup --check` validates list keys.** A list key and its items are checked against the schema (type, length, required keys, allowed keys, patterns, key names) instead of being reported unchecked; a list key using a keyword the checker does not implement stays reported as unchecked. List keys are never written from the command line.
+
+### Changed
+
+- **Fix pass:** when the council started it, the council's next round is the required re-review; the red test is named as the one test fix runs.
+
+## [8.2.0] - 2026-11-09
+
+### Added
+
+- have reviewer briefs name the finding class they want
+
+  `/review:quality-gate` and `/review:fanout` now write every per-concern reviewer brief to name the class of finding it wants (for example correctness) and what to leave out (for example style).
+
+## [8.1.6] - 2026-11-09
+
+### Changed
+
+- Simplified the shared HTML escape helper without changing its output.
+
+## [8.1.5] - 2026-11-09
+
+### Changed
+
+- Simplified the session-bridge view app and watcher code (`view_bridge.py`, `watch.sh`). Behavior is unchanged.
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [8.1.4] - 2026-11-09
+
+### Changed
+
+- Simplified the generated session_bridge.py copy: the two transports share one listener view, the token checks share one compare, and the session-file readers reuse read_json. Behavior is unchanged.
+
+## [8.1.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [8.1.2] - 2026-11-07
+
+### Fixed
+
+- `/review:explain-change`'s `digest-policy.mjs` command takes `--option "<option>"` in place of the `${user_config.medium}` token, and the skill passes `""` when the `medium` option reads empty or unsubstituted ([#13955](https://github.com/melodic-software/claude-code-plugins/issues/13955)).
+
+## [8.1.1] - 2026-11-07
+
+### Fixed
+
+- state the hand-back size in four agents and the research brief
+
 ## [8.1.0] - 2026-11-07
 
 ### Added
@@ -2555,7 +3669,7 @@ All notable changes to the `review` plugin are documented here. Format follows
 ### Changed
 
 - **`fanout`'s `fix` action consumes a merged SET of findings files, not the newest one
-  ([ADR 0010](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0010-merge-findings-across-producers-and-mark-consumption-explicitly.md),
+  (ADR 0010,
   #2678).** The findings-file shape is the whole integration contract, and nothing authenticates the
   writer, so any component that persists a conforming file reaches the apply relay. That made a
   second producer a silent-data-loss bug: `fix` took the newest `*.md` and merged nothing, so a

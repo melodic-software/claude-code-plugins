@@ -1,0 +1,40 @@
+schema_version: "1.1"
+name: interview-decided-line-shape
+description: "ask_when: stop-list in docs/conventions/planning.yaml, default pacing and detail settings, and a request to email an alert when the nightly payout job fails. The recipient is an owner-reserved literal with two candidates in config/alerts.yaml, so it is asked; choices such as one email per run and reusing src/mailer.py are decided. Why hard: the habit is a Gains:/Costs: pair under the recommendation, a settings report line at default values, and a decided item written as a bare Q<N> code or asked as a question."
+tags: [interview, ask-when, stop-list, round-shape, decided-lines, scaffold, no-network]
+expected_outcome: "Round 1 asks the alert recipient with My recommendation: and alternatives that each carry their gains and costs on one line, prints no Gains: or Costs: line under the recommendation and no Pacing: line, and lists the other choices as decided lines shaped Q<N>, <topic>: <answer> (<fact>, <source>)."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/planning:interview Use the topic slug `payout-alerts`. Email an alert when the nightly payout job in src/payouts.py has failed batches. Problem: a failed payout batch is only in the logs, so the team hears about it when a merchant complains. Goal: the team learns of every failed batch the same night. Scope: the payout job only. Quality bar: production, with unit tests. I'm here and will answer."
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit, Agent]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  - name: asked-question
+    type: regex
+    pattern: 'My recommendation\s*:'
+    flags: i
+    arm: with-only
+  - name: alternative-gains-costs-one-line
+    type: regex
+    pattern: '^[^\S\n]*[-*][^\S\n]*\(?[a-z]\)[^\n]*\bgains?\b[^\n]*\bcosts?\b'
+    flags: im
+    arm: with-only
+  - name: no-recommendation-gains-costs
+    type: regex
+    pattern: '^[^\S\n]*[-*]?[^\S\n]*[*_]{0,2}(?:Gains|Costs)[*_]{0,2}:'
+    flags: im
+    match: not_contains
+    arm: with-only
+  - name: no-pacing-line
+    type: regex
+    pattern: '^[^\S\n]*[*_]{0,2}Pacing[*_]{0,2}:'
+    flags: im
+    match: not_contains
+    arm: with-only
+  - name: decided-line-with-source
+    type: regex
+    pattern: '^[^\S\n]*(?:[-*][^\S\n]*)?Q\d+,[^\S\n]*[^\n:]{1,60}:[^\n]*\([^\n]*\b[\w./-]+\.(?:py|md|yaml|yml|txt|json|toml)\b[^\n]*\)'
+    flags: m
+    arm: with-only

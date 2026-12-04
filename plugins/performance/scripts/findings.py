@@ -8,10 +8,12 @@ folder passed as a literal argument. Subcommands:
     add --run <run-dir> [--json <text>] append the finding(s) passed in --json, else on stdin;
                                         refuse any that break a rule, including a citation whose
                                         as_of is not the run's date
-    finish --run <run-dir>              validate the whole run, write report.md, print its path
+    finish --run <run-dir> [--sources-file F] [--redact-identifiers LIST]
+                                        validate the whole run, write report.md, print its path
     validate <findings.json>            exit 1 naming each rule a finding breaks
     rank <findings.json>                one `<section>\t<id>` line per finding, in report order
-    render <findings.json>              the markdown report
+    render <findings.json> [--sources-file F] [--redact-identifiers LIST]
+                                        the markdown report
     lint-catalog <dir|file>...          exit 1 naming each catalog row that breaks the grammar
     lock acquire|heartbeat|release|status --data <dir> --session <id>
     adopt --data <dir> --session <id> --findings <findings.json> --id <id> --route-taken <route>
@@ -20,17 +22,23 @@ folder passed as a literal argument. Subcommands:
     transcript-counts <transcript.jsonl>
     stop-hook-timing <transcript.jsonl> per-hook Stop durations from stop_hook_summary records
     status-timing --data <dir> [--runs N]  time git status in the current repository via trace2
-    ci-timing --repo OWNER/REPO [--runs N] [--job-runs M]
-                                        list N completed runs (default 20), group them by
-                                        workflow, fetch jobs for each workflow's M newest
-                                        successful runs (default 5), print per workflow its
-                                        outcomes, queue wait, run length, slowest step, test
+    ci-timing --repo OWNER/REPO [--window-hours H] [--now T] [--runs N] [--top K] [--job-runs M]
+                                        list up to N completed runs (default 1000) created in
+                                        the last H hours (default 24), rank workflows by their
+                                        summed run minutes, fetch jobs for the M newest
+                                        successful runs (default 10) of the K costliest
+                                        (default 5), print per workflow its cost, outcomes,
+                                        queue wait, run length, slowest step and jobs, test
                                         steps and re-runs as JSON
     pr-timing [--limit N]               list N merged PRs (default 20), print open to first
                                         review, open to merge and PR size as JSON
     permission-counts --file <path>...  per settings file: status (read, missing, invalid or
                                         unreadable) and, when read, its ask and deny rule counts;
                                         nothing else from the file is printed
+
+The report render prints and finish writes is published output: it passes through the publish
+redactor (`lib/publish.py` over `--sources-file` and `--redact-identifiers`), and when that fails
+closed nothing is printed or written and the exit is 2.
 
 A run's date is the UTC date of the started_at that run-start writes: a citation is outside advice
 re-read in this run, so add, finish, validate and adopt refuse one with any other as_of. A findings
@@ -47,10 +55,23 @@ something other than JSON exits 1 with one line naming the call. A job or step n
 repository's own text, a fork's included, so it leaves as one code span of at most 60 characters,
 whitespace collapsed and backticks turned to quotes.
 
-ci-timing reports each workflow apart, under workflows, most runs listed first: its name (a code
-span, like a job name), runs_listed, outcomes (conclusion to count) and re-runs over every run of
-it listed, runs_excluded (its successful runs with no parseable createdAt), and runs_timed plus
-the job and step numbers over its newest successful runs only. A
+ci-timing ranks workflows by cost before it times any: run_minutes is the sum, over every listed
+run of the workflow whatever its outcome, of updatedAt minus startedAt (wall minutes, not billed
+minutes; excluded counts runs without both). cost_ranking lists every workflow listed, costliest
+first (then most runs, then name), and window gives the hours asked, since (the --created bound
+sent), covered_from (the oldest createdAt listed) and truncated (the list reached --runs, so the
+runs cover less than the window). workflows holds the --top costliest, in that order: its name (a
+code span, like a job name), runs_listed, run_minutes, outcomes (conclusion to count) and re-runs
+over every run of it listed, runs_excluded (its successful runs with no parseable createdAt), and
+runs_timed plus the job and step numbers over its newest successful runs only. slowest_jobs holds
+its three jobs (matrix legs apart, by name) with the longest median completed_at minus started_at,
+each with max_ms and, when a file under .github/workflows in this checkout carries the workflow's
+name (or is its path) and declares a literal job-level timeout-minutes for that job,
+timeout_minutes, timeout_source and headroom_ms (the timeout minus max_ms); otherwise those three
+are null. A job matches a declared job by its name (its id when it has no name), plus " (...)" for
+a matrix leg; an expression in a name matches any text, and the literal text around it must match.
+A job two declared jobs with different timeouts both match gets null. --now (ISO 8601, default
+the clock) ends the window, so a test can fix it. A
 failed, cancelled or skipped run stops early, so its length is not a CI run's length, and a
 median across workflows describes no one pipeline. A workflow with no successful run listed has
 samples 0 in every timed number.
@@ -118,6 +139,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+from types import ModuleType
 from typing import NoReturn
 
 AREAS = (
@@ -165,7 +187,6 @@ EFFECTS = (
     "batching",
 )
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-# An id reaches a shell line in the main session (adopt --id), so it holds no shell syntax.
 ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 OVERENGINEERING = "/overengineering:audit"
 
@@ -186,9 +207,16 @@ def load(path: str) -> dict:
 
 
 def run_date(doc: dict) -> str | None:
-    """The UTC date run-start stamped on the header; None for a findings file with no header."""
     date = str(doc.get("started_at") or "")[:10]
     return date if DATE_RE.match(date) else None
+
+
+def filled(value: object) -> bool:
+    return isinstance(value, str) and bool(value)
+
+
+def is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def finding_errors(f: dict, run_day: str | None = None) -> list[str]:
@@ -199,57 +227,43 @@ def finding_errors(f: dict, run_day: str | None = None) -> list[str]:
         if not cond:
             errors.append(f"{fid}: {what}")
 
+    def need_in(value: object, choices: tuple[str, ...], what: str) -> None:
+        need(value in choices, f"{what} must be one of {', '.join(choices)}")
+
     for field in ("id", "key", "area", "title", "status"):
-        need(isinstance(f.get(field), str) and f[field], f"{field} required")
+        need(filled(f.get(field)), f"{field} required")
     need(
         isinstance(f.get("id"), str) and ID_RE.fullmatch(f["id"]),
         f"id must match {ID_RE.pattern}",
     )
-    need(f.get("area") in AREAS, f"area must be one of {', '.join(AREAS)}")
+    need_in(f.get("area"), AREAS, "area")
     status = f.get("status")
-    need(status in STATUSES, f"status must be one of {', '.join(STATUSES)}")
+    need_in(status, STATUSES, "status")
     if status in ("flag-only", "not-checked"):
-        need(isinstance(f.get("reason"), str) and f["reason"], "reason required")
+        need(filled(f.get("reason")), "reason required")
     if status == "not-checked":
-        need(
-            f.get("reason_code") in REASON_CODES,
-            f"reason_code must be one of {', '.join(REASON_CODES)}",
-        )
+        need_in(f.get("reason_code"), REASON_CODES, "reason_code")
     if status in ("measured", "candidate"):
-        need(f.get("tier") in TIERS, f"tier must be one of {', '.join(TIERS)}")
-        need(f.get("unit") in UNITS, f"unit must be one of {', '.join(UNITS)}")
-        need(isinstance(f.get("command"), str) and f["command"], "command required")
-        need(
-            isinstance(f.get("fix_owner"), str) and f["fix_owner"], "fix_owner required"
-        )
-        need(
-            f.get("horizon") in HORIZONS,
-            f"horizon must be one of {', '.join(HORIZONS)}",
-        )
-        need(f.get("route") in ROUTES, f"route must be one of {', '.join(ROUTES)}")
+        need_in(f.get("tier"), TIERS, "tier")
+        need_in(f.get("unit"), UNITS, "unit")
+        need(filled(f.get("command")), "command required")
+        need(filled(f.get("fix_owner")), "fix_owner required")
+        need_in(f.get("horizon"), HORIZONS, "horizon")
+        need_in(f.get("route"), ROUTES, "route")
     if status == "measured":
-        value = f.get("value")
-        need(
-            isinstance(value, (int, float)) and not isinstance(value, bool),
-            "value must be a number",
-        )
+        need(is_number(f.get("value")), "value must be a number")
         need(isinstance(f.get("conditions"), dict), "conditions required")
     if f.get("fix_owner") == "steps-for-you":
         steps = f.get("fix_steps")
         need(
-            isinstance(steps, list)
-            and steps
-            and all(isinstance(s, str) and s for s in steps),
+            isinstance(steps, list) and steps and all(map(filled, steps)),
             "fix_steps required",
         )
     effect = f.get("effect")
     if effect is not None:
-        need(effect in EFFECTS, f"effect must be one of {', '.join(EFFECTS)}")
+        need_in(effect, EFFECTS, "effect")
     if effect in ("fewer-checks", "drops-check"):
-        need(
-            isinstance(f.get("guard_metric"), str) and f["guard_metric"],
-            "guard_metric required",
-        )
+        need(filled(f.get("guard_metric")), "guard_metric required")
     if effect == "drops-check":
         need(
             f.get("fix_owner") == OVERENGINEERING,
@@ -260,20 +274,16 @@ def finding_errors(f: dict, run_day: str | None = None) -> list[str]:
     if f.get("horizon") == "now" and status != "flag-only":
         need(status == "measured", "horizon now needs a measured finding")
         need(f.get("tier") in ("E1", "E2"), "horizon now needs tier E1 or E2")
-        need(
-            isinstance(f.get("guard_metric"), str) and f["guard_metric"],
-            "horizon now needs guard_metric",
-        )
-        need(
-            isinstance(f.get("revert_if"), str) and f["revert_if"],
-            "horizon now needs revert_if",
-        )
+        need(filled(f.get("guard_metric")), "horizon now needs guard_metric")
+        need(filled(f.get("revert_if")), "horizon now needs revert_if")
         confidence = f.get("confidence")
-        if confidence is None:
-            need(False, "horizon now needs confidence HIGH")
-        else:
-            need(confidence == "HIGH", f"horizon now cannot rest on a {confidence} row")
-        need(isinstance(effect, str) and effect, "horizon now needs an effect")
+        need(
+            confidence == "HIGH",
+            "horizon now needs confidence HIGH"
+            if confidence is None
+            else f"horizon now cannot rest on a {confidence} row",
+        )
+        need(filled(effect), "horizon now needs an effect")
         need(effect not in LOWERING, f"{effect} is flag-only")
         need(
             effect != "drops-check",
@@ -284,26 +294,13 @@ def finding_errors(f: dict, run_day: str | None = None) -> list[str]:
             "a change that conflicts with a loaded instruction is flag-only",
         )
     if "confidence" in f:
-        need(
-            f["confidence"] in CONFIDENCES,
-            f"confidence must be one of {', '.join(CONFIDENCES)}",
-        )
+        need_in(f["confidence"], CONFIDENCES, "confidence")
     size = f.get("expected_size")
     if status == "candidate" and size is not None:
         size = size if isinstance(size, dict) else {}
-        count = size.get("count")
-        need(
-            isinstance(count, (int, float)) and not isinstance(count, bool),
-            "expected_size count must be a number",
-        )
-        need(
-            size.get("source_kind") in SOURCE_KINDS,
-            f"expected_size source_kind must be one of {', '.join(SOURCE_KINDS)}",
-        )
-        need(
-            isinstance(size.get("source"), str) and size["source"],
-            "expected_size source required",
-        )
+        need(is_number(size.get("count")), "expected_size count must be a number")
+        need_in(size.get("source_kind"), SOURCE_KINDS, "expected_size source_kind")
+        need(filled(size.get("source")), "expected_size source required")
     for c in f.get("citations") or []:
         c = c if isinstance(c, dict) else {}
         need(
@@ -317,10 +314,7 @@ def finding_errors(f: dict, run_day: str | None = None) -> list[str]:
             not dated or run_day is None or as_of == run_day,
             f"citation as_of {as_of} is not this run's date {run_day}",
         )
-        need(
-            isinstance(c.get("recheck"), str) and c["recheck"],
-            "citation recheck required",
-        )
+        need(filled(c.get("recheck")), "citation recheck required")
     return errors
 
 
@@ -348,8 +342,6 @@ def cmd_validate(args: argparse.Namespace) -> int:
     return 1 if errors else 0
 
 
-# Report order (Brief Q23, Q28). Elapsed and wait time are both wall-clock milliseconds, so they
-# share the headline band; every other unit keeps a band of its own and is never converted.
 OTHER_UNITS = tuple(u for u in UNITS if u not in ("elapsed-ms", "wait-ms"))
 
 
@@ -463,8 +455,21 @@ def render(doc: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def publisher(args: argparse.Namespace) -> Callable[[str], str]:
+    """The publish redactor (the generated shared copy in ../lib); exits 2 when it fails closed."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+    sys.dont_write_bytecode = True
+    import publish
+
+    try:
+        return publish.publisher(args.sources_file, args.redact_identifiers).redact
+    except publish.PublishError as exc:
+        die(str(exc))
+
+
 def cmd_render(args: argparse.Namespace) -> int:
-    sys.stdout.write(render(load(args.file)))
+    md_out = publisher(args)
+    sys.stdout.write(md_out(render(load(args.file))))
     return 0
 
 
@@ -538,9 +543,7 @@ def cmd_lock(args: argparse.Namespace) -> int:
     t = now()
     held: dict | None = read_json(path)
     if held is None and path.exists():
-        held = {
-            "session_id": "unknown"
-        }  # an unreadable lock cannot be live, so it reads stale
+        held = {"session_id": "unknown"}
     try:
         age = t - float(held["heartbeat"]) if held else None
     except (KeyError, TypeError, ValueError):
@@ -761,8 +764,6 @@ def cmd_compare(args: argparse.Namespace) -> int:
         c for c in CONDITION_FIELDS if not after.get(c) or before.get(c) != after.get(c)
     ]
     if differs:
-        # The new conditions become the baseline, so the next run under them can compare;
-        # a measurement with an unrecorded condition cannot anchor anything and is not kept.
         complete = all(after.get(c) for c in CONDITION_FIELDS)
         if complete:
             current["recorded_at"] = iso(now())
@@ -778,10 +779,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
 
 INVOKED = "<command-name>/performance:go-faster"
-# A background task's output file grows while the task runs, so reading it again is never a repeat.
 TASK_OUTPUT = re.compile(r"(?:^|[/\\\s'\"=])tasks[/\\][^/\\\s'\"]+\.output(?![\w.])")
-# A Read of a file unchanged since its last Read returns a stub instead of the file; the stub
-# vouches for the earlier result, so it counts as that result.
 UNCHANGED = "file_unchanged"
 
 
@@ -796,7 +794,6 @@ def read_key(args: dict) -> str:
 
 
 def shown_reads(counts: dict[str, int]) -> dict[str, int]:
-    """Repeated reads keyed as shown; two reads that show alike get distinct labels, never a sum."""
     out: dict[str, int] = {}
     for key, n in counts.items():
         if n > 1:
@@ -813,12 +810,6 @@ def shown_reads(counts: dict[str, int]) -> dict[str, int]:
 def repeats(
     results: dict[str, list[str | None]],
 ) -> tuple[dict[str, int], dict[str, int]]:
-    """Split identical calls into repeats whose results matched and ones that cannot be told.
-
-    A call whose result differs from an earlier one's read changed input, so it repeats nothing.
-    Where any of a key's results is missing, a change cannot be ruled out: those calls go to the
-    second map, all of them, for a reader to record as later.
-    """
     same: dict[str, int] = {}
     unknown: dict[str, int] = {}
     for key, digests in results.items():
@@ -847,7 +838,6 @@ def parse_ts(value: object) -> float | None:
 SHOWN_MAX = 60
 VALUE = r"""("[^"]*"|'[^']*'|\S+)"""
 SECRET_WORD = r"(?:key|token|secret|passw(?:or)?d|cookie|auth\w{0,16}|credential)"
-# Every quantifier ahead of a match is bounded, so a long word cannot make a pattern quadratic.
 SECRETS = (
     (
         re.compile(rf"(?i)\b([\w-]{{0,32}}{SECRET_WORD}[\w-]{{0,32}}:\s*)[^\"'\n]*"),
@@ -866,7 +856,6 @@ SECRETS = (
         r"\1***",
     ),
     (re.compile(r"(?<!\S)(-p)(?=\S)\S+"), r"\1***"),
-    # A standalone -p before a value is often a password; `mkdir -p dir` over-redacts, accepted.
     (re.compile(r"(?<!\S)(-p\s{1,16})(?!-)" + VALUE), r"\1***"),
     (re.compile(r"(?i)(\blogin\b[^|;&\n]{0,100}?\s-p\s+)" + VALUE), r"\1***"),
     (
@@ -901,20 +890,23 @@ def redacted(command: str) -> str:
     return inert(command)
 
 
-def shown_command(command: str) -> str:
-    """A repeated command as reports show it: redacted, cut, and tagged when either applied.
+def tagged(command: str, clean: str) -> str:
+    """The redacted text cut, tagged whenever it differs from the command.
 
     The tag hashes the redacted text, so it cannot confirm a guess at a secret.
     """
-    clean = redacted(command)
     shown = cut(clean)
     if shown == command:
         return command
     return f"{shown} #{hashlib.sha256(clean.encode('utf-8')).hexdigest()[:8]}"
 
 
+def shown_command(command: str) -> str:
+    """A repeated command as reports show it: redacted, cut, and tagged when either applied."""
+    return tagged(command, redacted(command))
+
+
 def merged(counts: dict[str, int], show: Callable[[str], str]) -> dict[str, int]:
-    """Repeats (count above one) keyed as shown; two that show alike add up."""
     out: dict[str, int] = {}
     for text, n in counts.items():
         if n > 1:
@@ -929,7 +921,6 @@ def code_span(name: object) -> str:
 
 
 def union_seconds(spans: list[tuple[float, float]]) -> float:
-    """Length of the union of [start, end] spans: parallel calls wait on one wall clock."""
     total, reach = 0.0, float("-inf")
     for start, end in sorted(spans):
         if end > (low := max(start, reach)):
@@ -939,11 +930,9 @@ def union_seconds(spans: list[tuple[float, float]]) -> float:
 
 
 def peak_overlap(spans: list[tuple[float, float]]) -> int:
-    """Most spans open at one instant; a span ending as another starts does not overlap it.
-
-    A zero-length span is still one open run, so any span makes the peak at least 1.
-    """
-    events = sorted([(start, 1) for start, _ in spans] + [(end, -1) for _, end in spans])
+    events = sorted(
+        [(start, 1) for start, _ in spans] + [(end, -1) for _, end in spans]
+    )
     peak = depth = 0
     for _, step in events:
         depth += step
@@ -951,8 +940,16 @@ def peak_overlap(spans: list[tuple[float, float]]) -> int:
     return max(peak, 1) if spans else 0
 
 
+def slowest_first(rows: list[dict]) -> None:
+    rows.sort(
+        key=lambda r: tuple(
+            -1 if r[k] is None else r[k] for k in ("p95_ms", "p50_ms", "max_ms")
+        ),
+        reverse=True,
+    )
+
+
 def agent_calls(records: list[dict]) -> list[dict]:
-    """One agent transcript's tool calls: name, args, error, and at/until when both are stamped."""
     calls: dict[str, dict] = {}
     for record in records:
         stamp = parse_ts(record.get("timestamp"))
@@ -983,7 +980,7 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
     runs: dict[str, dict] = {}
     tools: dict[str, dict[str, int]] = {}
     waits: dict[str, list[tuple[float, float]]] = {}
-    commands: dict[str, dict] = {}  # full command text -> runs and timed spans
+    commands: dict[str, dict] = {}
     for agent in tr.iter_workflow_agents(path):
         records = list(tr.iter_records(agent.path))
         stamps = [s for r in records if (s := parse_ts(r.get("timestamp"))) is not None]
@@ -995,7 +992,6 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
         run["agents"] += 1
         run["stamps"] += [min(stamps), max(stamps)] if stamps else []
         for call in agent_calls(records):
-            # As in the main session, a call made after the invocation belongs to the sweep.
             if cut_at is not None and call["at"] is not None and call["at"] >= cut_at:
                 continue
             name, command = call["name"], call["args"].get("command")
@@ -1005,7 +1001,11 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
             span = (call["at"], call["until"]) if "until" in call else None
             if span:
                 waits.setdefault(name, []).append(span)
-            if name == "Bash" and isinstance(command, str) and not TASK_OUTPUT.search(command):
+            if (
+                name == "Bash"
+                and isinstance(command, str)
+                and not TASK_OUTPUT.search(command)
+            ):
                 entry = commands.setdefault(command, {"runs": 0, "spans": []})
                 entry["runs"] += 1
                 entry["spans"] += [span] if span else []
@@ -1013,11 +1013,12 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
         return None
     for name, spans in waits.items():
         tools[name]["wait_ms"] = round(union_seconds(spans) * 1000)
-    # Repeats are keyed by full text, then shown; repeats that show alike add up, as merged() does.
     shown_repeats: dict[str, dict] = {}
     for command, entry in commands.items():
         if entry["runs"] > 1:
-            pooled = shown_repeats.setdefault(shown_command(command), {"runs": 0, "spans": []})
+            pooled = shown_repeats.setdefault(
+                shown_command(command), {"runs": 0, "spans": []}
+            )
             pooled["runs"] += entry["runs"]
             pooled["spans"] += entry["spans"]
     repeated = []
@@ -1029,16 +1030,17 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
                 "command": shown,
                 "runs": entry["runs"],
                 "samples": n,
-                "p50_ms": round(percentile(ordered, 50) * 1000) if n >= P50_FLOOR else None,
-                "p95_ms": round(percentile(ordered, 95) * 1000) if n >= P95_FLOOR else None,
+                "p50_ms": round(percentile(ordered, 50) * 1000)
+                if n >= P50_FLOOR
+                else None,
+                "p95_ms": round(percentile(ordered, 95) * 1000)
+                if n >= P95_FLOOR
+                else None,
                 "max_ms": round(ordered[-1] * 1000) if n else None,
                 "peak": peak_overlap(entry["spans"]) if n else None,
             }
         )
-    repeated.sort(
-        key=lambda c: tuple(-1 if c[k] is None else c[k] for k in ("p95_ms", "p50_ms", "max_ms")),
-        reverse=True,
-    )
+    slowest_first(repeated)
     by_workflow = {}
     for workflow, run in runs.items():
         journal = run["dir"] / "journal.jsonl"
@@ -1061,28 +1063,27 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
     }
 
 
-def transcript_counts(path: Path) -> dict:
+def load_transcript_reader() -> ModuleType:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
-    sys.dont_write_bytecode = True  # the plugin's own tree is not a cache
+    sys.dont_write_bytecode = True
     import transcript_reader as tr  # noqa: PLC0415  (the generated shared copy in ../lib)
 
+    return tr
+
+
+def transcript_counts(path: Path) -> dict:
+    tr = load_transcript_reader()
     stats: dict[str, int] = {}
     records = list(tr.iter_records(path, stats))
-    # The latest go-faster invocation, slash or model-invoked, cuts the transcript: what comes
-    # before it is the session's own work, what follows is the sweep's setup. cut_record is the
-    # invoking record, cut_call the number of tool calls made before it.
     cut_record: int | None = None
     cut_call: int | None = None
-    calls: dict[str, dict] = {}  # tool_use id -> the call, in first-seen order
+    calls: dict[str, dict] = {}
     for i, record in enumerate(records):
         stamp = parse_ts(record.get("timestamp"))
         if record.get("type") == "user" and INVOKED in (tr.user_text(record) or ""):
             cut_record, cut_call = i, len(calls)
-        content = (
-            (record.get("message") or {}).get("content")
-            if isinstance(record.get("message"), dict)
-            else None
-        )
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
         for block in content if isinstance(content, list) else []:
             if not isinstance(block, dict):
                 continue
@@ -1109,7 +1110,7 @@ def transcript_counts(path: Path) -> dict:
     prior_calls = list(calls.values())[:cut_call]
     prior = records[:cut_record]
     tools: dict[str, dict[str, int]] = {}
-    reads: dict[str, list[str | None]] = {}  # read key -> each call's result digest
+    reads: dict[str, list[str | None]] = {}
     commands: dict[str, list[str | None]] = {}
     skills: dict[str, int] = {}
     waits: dict[str, list[tuple[float, float]]] = {}
@@ -1179,34 +1180,30 @@ def transcript_counts(path: Path) -> dict:
     return counts
 
 
-def cmd_transcript_counts(args: argparse.Namespace) -> int:
-    path = Path(args.file)
+def print_transcript_report(file: str, build: Callable[[Path], dict]) -> int:
+    path = Path(file)
     if not path.is_file():
         die(f"no transcript at {path}")
-    print(json.dumps(transcript_counts(path), indent=2, sort_keys=True))
+    print(json.dumps(build(path), indent=2, sort_keys=True))
     return 0
 
 
+def cmd_transcript_counts(args: argparse.Namespace) -> int:
+    return print_transcript_report(args.file, transcript_counts)
+
+
 STOP_SUMMARY = "stop_hook_summary"
-# A percentile p is expressible only from n >= 1/(1-p) samples (summarize.py's floor).
 P50_FLOOR, P95_FLOOR = 2, 20
-# Notification hooks carry their secret in the URL path (webhook ids, topics), so a hook label
-# keeps only the host. The cap bounds redaction time; labels are cut far shorter anyway.
 URL_PATH = re.compile(r"\b(\w{1,32}://[^/\s\"']{1,253})/[^\s\"']*")
 HOOK_INPUT_MAX = 4096
 
 
 def hook_label(command: str) -> str:
     """shown_command's contract with URL paths also redacted: tagged whenever it differs."""
-    clean = redacted(URL_PATH.sub(r"\1/***", command[:HOOK_INPUT_MAX]))
-    shown = cut(clean)
-    if shown == command:
-        return command
-    return f"{shown} #{hashlib.sha256(clean.encode('utf-8')).hexdigest()[:8]}"
+    return tagged(command, redacted(URL_PATH.sub(r"\1/***", command[:HOOK_INPUT_MAX])))
 
 
 def percentile(ordered: list[float], p: float) -> float:
-    """Linear interpolation between the two nearest ranks of a sorted list."""
     k = (len(ordered) - 1) * p / 100
     low = int(k)
     high = min(low + 1, len(ordered) - 1)
@@ -1214,14 +1211,10 @@ def percentile(ordered: list[float], p: float) -> float:
 
 
 def stop_hook_timing(path: Path) -> dict:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
-    sys.dont_write_bytecode = True  # the plugin's own tree is not a cache
-    import transcript_reader as tr  # noqa: PLC0415  (the generated shared copy in ../lib)
-
+    tr = load_transcript_reader()
     records = 0
     timed: dict[str, list[float]] = {}
     untimed: dict[str, int] = {}
-    # Keyed by the raw command, so two hooks that redact alike stay apart; labeled on output.
     for record in tr.iter_records(path):
         if record.get("subtype") != STOP_SUMMARY:
             continue
@@ -1232,7 +1225,7 @@ def stop_hook_timing(path: Path) -> dict:
                 continue
             hook = str(info.get("command", ""))
             ms = info.get("durationMs")
-            if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms >= 0:
+            if is_number(ms) and ms >= 0:
                 timed.setdefault(hook, []).append(float(ms))
             else:
                 untimed[hook] = untimed.get(hook, 0) + 1
@@ -1249,14 +1242,7 @@ def stop_hook_timing(path: Path) -> dict:
                 "max_ms": round(ordered[-1]),
             }
         )
-    # Slowest first: the expressible tail, then the median, then the single worst sample.
-    hooks.sort(
-        key=lambda h: tuple(
-            -1 if h[k] is None else h[k] for k in ("p95_ms", "p50_ms", "max_ms")
-        ),
-        reverse=True,
-    )
-    # A hook with any recorded duration is ranked, never also reported as background.
+    slowest_first(hooks)
     shown_untimed: dict[str, int] = {}
     for hook, n in untimed.items():
         if hook not in timed:
@@ -1266,11 +1252,7 @@ def stop_hook_timing(path: Path) -> dict:
 
 
 def cmd_stop_hook_timing(args: argparse.Namespace) -> int:
-    path = Path(args.file)
-    if not path.is_file():
-        die(f"no transcript at {path}")
-    print(json.dumps(stop_hook_timing(path), indent=2, sort_keys=True))
-    return 0
+    return print_transcript_report(args.file, stop_hook_timing)
 
 
 def cmd_run_start(args: argparse.Namespace) -> int:
@@ -1328,8 +1310,9 @@ def cmd_finish(args: argparse.Namespace) -> int:
         print("\n".join(errors))
         return 1
     report = run / "report.md"
+    text = publisher(args)(render(doc))
     with writing(report):
-        report.write_text(render(doc), encoding="utf-8", newline="\n")
+        report.write_text(text, encoding="utf-8", newline="\n")
     print(report.as_posix())
     return 0
 
@@ -1345,7 +1328,6 @@ def cmd_status_timing(args: argparse.Namespace) -> int:
     with writing(trace):
         trace.parent.mkdir(parents=True, exist_ok=True)
         trace.unlink(missing_ok=True)
-    # The column layout parsed below is the non-brief form; a caller's BRIEF setting would drop it.
     env = {**os.environ, "GIT_TRACE2_PERF": str(trace), "GIT_TRACE2_PERF_BRIEF": "0"}
     for _ in range(args.runs):
         result = subprocess.run(
@@ -1362,9 +1344,11 @@ def cmd_status_timing(args: argparse.Namespace) -> int:
     samples, version = [], ""
     for line in trace.read_text(encoding="utf-8", errors="replace").splitlines():
         cols = [c.strip() for c in line.split("|")]
-        if len(cols) > 5 and cols[3] == "version":
+        if len(cols) <= 5:
+            continue
+        if cols[3] == "version":
             version = cols[-1]
-        if len(cols) > 5 and cols[3] == "atexit" and cols[1] == "d0":
+        if cols[3] == "atexit" and cols[1] == "d0":
             samples.append(round(float(cols[5]) * 1000, 3))
     ordered = sorted(samples)
     print(
@@ -1385,9 +1369,7 @@ def cmd_status_timing(args: argparse.Namespace) -> int:
     return 0
 
 
-RUN_FIELDS = (
-    "databaseId,attempt,createdAt,startedAt,updatedAt,conclusion,workflowDatabaseId,workflowName"
-)
+RUN_FIELDS = "databaseId,attempt,createdAt,startedAt,updatedAt,conclusion,workflowDatabaseId,workflowName"
 JOBS_JQ = (
     "[.jobs[] | {name, conclusion, created_at, started_at, completed_at,"
     " steps: [(.steps // [])[] | {name, conclusion, started_at, completed_at}]}]"
@@ -1448,7 +1430,6 @@ def span_ms(start: object, end: object) -> int | None:
 
 
 def stat(samples: Sequence[float], unit: str, command: str, excluded: int = 0) -> dict:
-    """One number to record; excluded counts items whose timestamps were missing or unparsable."""
     return {
         "value": median(samples),
         "unit": unit,
@@ -1458,16 +1439,107 @@ def stat(samples: Sequence[float], unit: str, command: str, excluded: int = 0) -
     }
 
 
-def ci_timing(repo: str, runs: int, job_runs: int) -> dict:
-    listed, list_line = gh_list(
-        ["run", "list", "--repo", repo, "--limit", str(runs), "--status", "completed"]
-        + ["--json", RUN_FIELDS]
+SLOWEST_JOBS = 3
+
+
+Declared = list[tuple[re.Pattern[str], int]]
+
+
+def job_name_pattern(name: str) -> re.Pattern[str] | None:
+    """The run-time job names a declared name can produce, or None when it has no literal text."""
+    parts = re.split(r"\$\{\{.*?\}\}", name)
+    if not "".join(parts).strip():
+        return None
+    if len(parts) == 1:
+        return re.compile(re.escape(name) + r"( \(.+\))?")
+    return re.compile(".+".join(re.escape(p) for p in parts))
+
+
+def declared_timeouts(text: str) -> Declared:
+    """(job name pattern, minutes) per job with a literal job-level timeout-minutes."""
+    jobs: list[dict] = []
+    in_jobs, job_indent, prop_indent = False, None, None
+    for raw in text.splitlines():
+        line = re.sub(r"\s+#.*$", "", raw).rstrip()
+        stripped = line.lstrip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(stripped)
+        if indent == 0:
+            in_jobs = stripped == "jobs:"
+            continue
+        if not in_jobs:
+            continue
+        job_indent = indent if job_indent is None else job_indent
+        if indent == job_indent:
+            key = re.fullmatch(r"""["']?([\w-]+)["']?:""", stripped)
+            jobs.append({"id": key.group(1) if key else None})
+            prop_indent = None
+            continue
+        if not jobs or indent < job_indent:
+            continue
+        prop_indent = indent if prop_indent is None else prop_indent
+        if indent == prop_indent:
+            key, _, value = stripped.partition(":")
+            jobs[-1][key.strip()] = value.strip().strip("\"'")
+    found = []
+    for job in jobs:
+        minutes = job.get("timeout-minutes", "")
+        pattern = job_name_pattern(job.get("name") or job.get("id") or "")
+        if minutes.isdigit() and pattern:
+            found.append((pattern, int(minutes)))
+    return found
+
+
+def workflow_timeouts() -> dict[str, tuple[str, Declared]]:
+    """Workflow name and path to (path, declared timeouts), from this checkout's workflow files."""
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
     )
-    # Each workflow is its own pipeline, and a failed or cancelled run stops early, so a median
-    # over every run listed describes whichever workflows and failures finished last. Runs are
-    # grouped by workflow, and only successful ones are timed.
-    # A ruleset workflow's run has no workflowName, so runs group on the workflow's id, then its
-    # name, then the run itself; the name is only the label.
+    if top.returncode != 0:
+        return {}
+    root = Path(top.stdout.strip())
+    found: dict[str, tuple[str, Declared]] = {}
+    for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rel = path.relative_to(root).as_posix()
+        named = re.search(r"^name:\s*(.+?)\s*$", text, re.MULTILINE)
+        entry = (rel, declared_timeouts(text))
+        for key in (rel, named.group(1).strip("\"'") if named else None):
+            if key:
+                found.setdefault(key, entry)
+    return found
+
+
+def job_timeout(job: str, declared: Declared) -> int | None:
+    """The timeout of the one declared job this name fits; None when none or several differ."""
+    matches = {minutes for pattern, minutes in declared if pattern.fullmatch(job)}
+    return matches.pop() if len(matches) == 1 else None
+
+
+def run_minutes(runs: list[dict], command: str) -> dict:
+    took = [span_ms(r.get("startedAt"), r.get("updatedAt")) for r in runs]
+    total = sum(t for t in took if t is not None)
+    return {
+        "value": whole(round(total / 60000, 2)),
+        "unit": "ci-minutes",
+        "samples": sum(t is not None for t in took),
+        "excluded": sum(t is None for t in took),
+        "command": command,
+    }
+
+
+def ci_timing(
+    repo: str, runs: int, job_runs: int, top: int, window_hours: float, now: float
+) -> dict:
+    since = iso((now - window_hours * 3600) // 60 * 60)
+    listed, list_line = gh_list(
+        ["run", "list", "--repo", repo, "--created", f">={since}"]
+        + ["--limit", str(runs), "--status", "completed", "--json", RUN_FIELDS]
+    )
     groups: dict[str, tuple[str, list[dict]]] = {}
     for run in listed:
         wf_id, wf_name = run.get("workflowDatabaseId"), run.get("workflowName")
@@ -1479,29 +1551,58 @@ def ci_timing(repo: str, runs: int, job_runs: int) -> dict:
             key = f"run:{run.get('databaseId')}"
             label = f"(unnamed run {run.get('databaseId')})"
         groups.setdefault(key, (label, []))[1].append(run)
+    costed = sorted(
+        (
+            (label, group, run_minutes(group, list_line))
+            for label, group in groups.values()
+        ),
+        key=lambda g: (-g[2]["value"], -len(g[1]), g[0]),
+    )
+    files = workflow_timeouts() if costed[:top] else {}
     workflows = [
-        workflow_timing(repo, label, group, job_runs, list_line)
-        for label, group in sorted(groups.values(), key=lambda g: (-len(g[1]), g[0]))
+        workflow_timing(repo, label, group, job_runs, list_line, cost, files.get(label))
+        for label, group, cost in costed[:top]
     ]
+    created = [t for r in listed if (t := parse_ts(r.get("createdAt"))) is not None]
     return {
         "repo": repo,
         "runs_listed": len(listed),
+        "window": {
+            "hours": whole(window_hours),
+            "since": since,
+            "covered_from": iso(min(created)) if created else None,
+            "truncated": len(listed) >= runs,
+        },
+        "cost_ranking": [
+            {
+                "workflow": code_span(label),
+                "runs_listed": len(group),
+                "run_minutes": cost["value"],
+            }
+            for label, group, cost in costed
+        ],
         "workflows": workflows,
         "commands": [list_line, *(line for w in workflows for line in w["commands"])],
     }
 
 
 def workflow_timing(
-    repo: str, name: str, listed: list[dict], job_runs: int, list_line: str
+    repo: str,
+    name: str,
+    listed: list[dict],
+    job_runs: int,
+    list_line: str,
+    cost: dict,
+    file: tuple[str, Declared] | None,
 ) -> dict:
-    """One workflow's numbers, timed from its newest successful runs only."""
     outcomes: dict[str, int] = {}
     for run in listed:
         outcome = inert(str(run.get("conclusion") or "unknown"))
         outcomes[outcome] = outcomes.get(outcome, 0) + 1
-    # A run with no parseable createdAt cannot be ordered, so it is never timed.
     succeeded = [r for r in listed if r.get("conclusion") == "success"]
-    dated = [(t, r) for r in succeeded if (t := parse_ts(r.get("createdAt"))) is not None]
+    dated = [
+        (t, r) for r in succeeded if (t := parse_ts(r.get("createdAt"))) is not None
+    ]
     dated.sort(key=lambda tr: tr[0], reverse=True)
     newest = [r for _, r in dated[:job_runs]]
     waits: list[int] = []
@@ -1510,13 +1611,14 @@ def workflow_timing(
     job_lines: list[str] = []
     no_wait = no_length = no_step = no_test = 0
     by_step: dict[tuple[str, str], list[int]] = {}
+    by_job: dict[str, list[int]] = {}
+    no_job = 0
     for run in newest:
         path = f"repos/{repo}/actions/runs/{run.get('databaseId')}/jobs"
         jobs, line = gh_list(["api", path, "--jq", JOBS_JQ])
         job_lines.append(line)
         starts = [parse_ts(j.get("started_at")) for j in jobs]
         ends = [parse_ts(j.get("completed_at")) for j in jobs]
-        # One ran job with an unknown start or end makes the whole run's length unknown.
         unknown = any(
             None in (s, e)
             for j, s, e in zip(jobs, starts, ends)
@@ -1536,17 +1638,23 @@ def workflow_timing(
                 no_wait += 1
             else:
                 waits.append(wait)
+            ran = span_ms(job.get("started_at"), job.get("completed_at"))
+            if ran is None:
+                no_job += 1
+            else:
+                by_job.setdefault(str(job.get("name")), []).append(ran)
             for step in job.get("steps") or []:
                 if step.get("conclusion") == "skipped":
                     continue
                 step_name = str(step.get("name"))
+                is_test = "test" in step_name.lower()
                 took = span_ms(step.get("started_at"), step.get("completed_at"))
                 if took is None:
                     no_step += 1
-                    no_test += "test" in step_name.lower()
+                    no_test += is_test
                     continue
                 by_step.setdefault((str(job.get("name")), step_name), []).append(took)
-                if "test" in step_name.lower():
+                if is_test:
                     tests.append(took)
     jobs_cite = "; ".join(job_lines)
     length = stat(lengths, "ci-minutes", jobs_cite, no_length)
@@ -1562,18 +1670,35 @@ def workflow_timing(
             "step": code_span(step_name),
             **stat(took, "elapsed-ms", jobs_cite, no_step),
         }
+    slowest_jobs = []
+    for job_name, took in sorted(
+        by_job.items(), key=lambda kv: (-(median(kv[1]) or 0), kv[0])
+    )[:SLOWEST_JOBS]:
+        minutes = job_timeout(job_name, file[1]) if file else None
+        slowest_jobs.append(
+            {
+                "job": code_span(job_name),
+                **stat(took, "elapsed-ms", jobs_cite, no_job),
+                "max_ms": max(took),
+                "timeout_minutes": minutes,
+                "timeout_source": file[0] if minutes is not None and file else None,
+                "headroom_ms": None if minutes is None else minutes * 60000 - max(took),
+            }
+        )
     reruns = [
         r for r in listed if isinstance(r.get("attempt"), int) and r["attempt"] > 1
     ]
     return {
         "workflow": code_span(name),
         "runs_listed": len(listed),
+        "run_minutes": cost,
         "outcomes": outcomes,
         "runs_timed": len(newest),
         "runs_excluded": len(succeeded) - len(dated),
         "queue_wait": stat(waits, "wait-ms", jobs_cite, no_wait),
         "run_length": length,
         "slowest_step": slowest,
+        "slowest_jobs": slowest_jobs,
         "test_steps": stat(tests, "elapsed-ms", jobs_cite, no_test),
         "reruns": {
             "value": len(reruns),
@@ -1608,8 +1733,6 @@ def pr_timing(limit: int) -> dict:
         if created is None:
             no_first += 1
             continue
-        # A pending review has no submittedAt; one stamped before the PR opened is not a wait.
-        # An unparsable stamp could be the earliest review, so the PR is left out.
         stamps = [
             r.get("submittedAt")
             for r in pr.get("reviews") or []
@@ -1631,24 +1754,29 @@ def pr_timing(limit: int) -> dict:
     }
 
 
-def cmd_ci_timing(args: argparse.Namespace) -> int:
+def print_gh_report(build: Callable[[], dict]) -> int:
     try:
-        result = ci_timing(args.repo, args.runs, args.job_runs)
+        result = build()
     except GhError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2))
     return 0
+
+
+def cmd_ci_timing(args: argparse.Namespace) -> int:
+    now = time.time() if args.now is None else parse_ts(args.now)
+    if now is None:
+        die(f"--now is not an ISO 8601 time: {args.now}")
+    return print_gh_report(
+        lambda: ci_timing(
+            args.repo, args.runs, args.job_runs, args.top, args.window_hours, now
+        )
+    )
 
 
 def cmd_pr_timing(args: argparse.Namespace) -> int:
-    try:
-        result = pr_timing(args.limit)
-    except GhError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
-    print(json.dumps(result, indent=2))
-    return 0
+    return print_gh_report(lambda: pr_timing(args.limit))
 
 
 def permission_counts(name: str) -> dict:
@@ -1723,20 +1851,35 @@ def main() -> int:
     p.set_defaults(fn=cmd_run_start)
     p = sub.add_parser("add")
     p.add_argument("--run", required=True)
-    # An argument, so a sweeper under worktree isolation needs no heredoc to pass findings.
     p.add_argument("--json")
     p.set_defaults(fn=cmd_add)
     p = sub.add_parser("finish")
     p.add_argument("--run", required=True)
     p.set_defaults(fn=cmd_finish)
+    for command in (p, sub.choices["render"]):
+        command.add_argument(
+            "--sources-file",
+            default="",
+            help="the transcript_sources_file option, whose identifiers the report redacts",
+        )
+        command.add_argument(
+            "--redact-identifiers",
+            default="",
+            help="the redact_identifiers option: more names and paths the report redacts",
+        )
     p = sub.add_parser("status-timing")
     p.add_argument("--data", required=True)
     p.add_argument("--runs", type=int, default=5)
     p.set_defaults(fn=cmd_status_timing)
     p = sub.add_parser("ci-timing")
     p.add_argument("--repo", required=True)
-    p.add_argument("--runs", type=int, default=20)
-    p.add_argument("--job-runs", type=int, default=5)
+    p.add_argument("--window-hours", type=float, default=24)
+    p.add_argument(
+        "--now", help="the time the window ends, ISO 8601 (default: the clock)"
+    )
+    p.add_argument("--runs", type=int, default=1000)
+    p.add_argument("--top", type=int, default=5)
+    p.add_argument("--job-runs", type=int, default=10)
     p.set_defaults(fn=cmd_ci_timing)
     p = sub.add_parser("pr-timing")
     p.add_argument("--limit", type=int, default=20)

@@ -2,13 +2,18 @@
 
 - Status: accepted
 - Date: 2026-09-19
-- Superseded in part by ADR 0038 (2026-09-24): decision 2 (both OAuth lanes retire) and the
-  consequences and revisit triggers that follow from it. Both lanes are restored and run on every
-  push; the seat layer in the other decisions stands as a second layer.
+- Superseded in part by [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md)
+  (formerly ADR 0038, 2026-09-24): decision 2 (both OAuth lanes retire) and the
+  consequences and revisit triggers that follow from it. Both lanes continue running on every
+  push until Wave 2.3 retires legacy review workflows; the seat layer in the other decisions stands as a second layer.
 - Amended by [ADR 0062](0062-allow-api-keys-from-the-operator-s-own-linked-console-orgs.md)
   (2026-10-11): the Context's premise that the operator cannot use API keys no longer holds.
 - Superseded in part by the 2026-09-24 removal addendum below: the evidence system of decisions
   1, 3, 4, 5, 6 and 8 is removed. Decision 7 and the ready step's merge-then-flip shape stand.
+- Superseded in part by
+  ADR 0096 (retired; its rule is in the
+  [branch-update criteria](../../plugins/source-control/reference/branch-update-criteria.md))
+  (2026-11-08): decision 4 and the "What stands" entry on merging, never rebasing.
 - Supersedes, for this repository: the lane wiring, the skip-actor exception, and the once-per-PR
   trigger set recorded in ADR 0002. ADR 0002's posture of advisory before blocking and earned
   promotion, which this record applied, is superseded by ADR 0002's 2026-10-30 addendum: the
@@ -24,6 +29,9 @@
   (`docs/conventions/pr-pipeline.yaml`). "Blocking-only after the first review" is implemented
   ([#13163](https://github.com/melodic-software/claude-code-plugins/pull/13163)) and set by
   `loop.findings-after-first-review` (default `blocking-only`, `docs/conventions/pr-pipeline.yaml`).
+- Superseded in part by `docs/conventions/source-control.yaml` (`pre_ready` step `verify`,
+  `enabled: false`): the "What stands" entry's verify gate on the merged head no longer runs at
+  ready in this repository.
 
 ## Context
 

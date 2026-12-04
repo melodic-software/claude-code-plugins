@@ -1,12 +1,14 @@
-# test-scope: .github/actions/resolve-config/issue-status.mjs .github/actions/resolve-config/dimensions.mjs docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk
+# test-scope: .github/actions/resolve-config/issue-status.mjs .github/actions/resolve-config/dimensions.mjs docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk .github/actions/resolve-config/package.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py
 """The Work status field (`models.issue-status`) as a hold source for the
 pr-merge lane, the capped-close park and the post-merge demotion record.
 
 Expected states come from the rule `docs/conventions/pr-pipeline.yaml` states
 above `models.issue-status`: a listed human or the lanes App counts for every
-state; a `bot-setters` account for every state but agent-ready,
-github-actions[bot] always and a `melodic-` bot only while trusted-actors.json
-lists it as a bot with the same id and login; anything else reads as none, and
+state; github-actions[bot] and each `melodic-` bot trusted-actors.json lists
+but the lanes App for every state but agent-ready; anything else reads as none, and
 a counted value no option maps fails the read. The hold states are
 read-status.mjs HOLD_STATES. GraphQL answers follow the shapes
 resolve-config.mjs FIELD_EVENTS and the work-items get-statuses.sh adapter
@@ -21,7 +23,6 @@ import io
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 import unittest
@@ -72,6 +73,7 @@ from test_babysit_postmerge import (  # noqa: E402
     identity_merge,
 )
 from test_babysit_postmerge import REPO as PM_REPO  # noqa: E402
+from tests.node_gate import needs_node  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 LIVE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
@@ -79,8 +81,6 @@ FIELD = 48484079
 MAIN = "c" * 40
 TRUSTED = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={MAIN}"
 
-# The trusted-actor list the cases read: a person, the lanes App, a melodic-
-# bot the config lists with the same id, and one listed under another id.
 HUMAN_ID = 1001
 LANES_ID = 2002
 ACTORS = [
@@ -94,9 +94,6 @@ SMALL = """\
 models:
   issue-status:
     field-id: 48484079
-    bot-setters:
-      - id: 41898282
-        login: "github-actions[bot]"
     options:
       "84879216": needs-triage
       "84879219": needs-spec
@@ -135,6 +132,8 @@ def setter(actor_id: int, login: str, kind: str = "Bot") -> dict[str, Any]:
 
 
 WORK_STATUS = {"fullDatabaseId": str(FIELD)}
+CONFIRMED_ROWS = [{"issue_field_id": FIELD, "single_select_option": {"id": 86380002}}]
+AGENT_READY_ROWS = [{"issue_field_id": FIELD, "single_select_option": {"id": 84879220}}]
 
 
 def field_event(
@@ -187,8 +186,6 @@ def answer(
     }
 
 
-# One fixture, neutral between the two readers: who set the field, to what,
-# and the state the rule above gives.
 PARITY = [
     {
         "setter": [HUMAN_ID, "kyle-sexton", "User"],
@@ -257,6 +254,34 @@ class StatusCase(unittest.TestCase):
 
 
 class TheFieldReader(StatusCase):
+    def test_an_explicit_bot_setters_list_replaces_the_derived_one(self) -> None:
+        actors = [
+            *ACTORS,
+            {"id": 61, "login": "other-bot[bot]", "kind": "bot"},
+            {"id": 71, "login": "melodic-derived[bot]", "kind": "bot"},
+        ]
+        self.gh.rest[TRUSTED] = {
+            "type": "file",
+            "encoding": "base64",
+            "content": base64.b64encode(
+                json.dumps({"version": 1, "actors": actors}).encode()
+            ).decode(),
+        }
+        config = dataclasses.replace(
+            live_config(), bot_setters=((61, "other-bot[bot]"),)
+        )
+        for who, want in (
+            (setter(61, "other-bot"), "needs-human"),
+            (setter(71, "melodic-derived"), None),
+            (setter(288071998, "melodic-ai"), None),
+        ):
+            with self.subTest(who=who):
+                self.assertEqual(self.read(answer("needs-human", who), config), want)
+        self.assertEqual(
+            self.read(answer("needs-human", setter(71, "melodic-derived"))),
+            "needs-human",
+        )
+
     def test_each_parity_case_gives_the_rules_state(self) -> None:
         for case in PARITY:
             with self.subTest(case=case):
@@ -266,10 +291,8 @@ class TheFieldReader(StatusCase):
                 )
                 self.assertEqual(got, case["want"])
 
+    @needs_node
     def test_the_javascript_reader_agrees_on_the_fixture(self) -> None:
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("node is not installed")
         config = live_config()
         by_state = {state: int(option) for option, state in config.options}
         cases = [
@@ -289,9 +312,6 @@ class TheFieldReader(StatusCase):
             ).as_uri(),
             "config": {
                 "field-id": config.field_id,
-                "bot-setters": [
-                    {"id": i, "login": login} for i, login in config.bot_setters
-                ],
                 "options": dict(config.options),
             },
             "trusted": {"actors": ACTORS},
@@ -304,7 +324,7 @@ class TheFieldReader(StatusCase):
             "console.log(JSON.stringify(p.cases.map((f) => issueStatus(f, p.config, p.trusted))));"
         )
         proc = subprocess.run(
-            [node, "--input-type=module", "-e", script],
+            ["node", "--input-type=module", "-e", script],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
@@ -406,24 +426,89 @@ class TheConfigBlock(unittest.TestCase):
     def setUp(self) -> None:
         policy._ISSUE_STATUS.clear()
 
+    def test_the_bot_setters_are_github_actions_then_the_listed_melodic_bots(
+        self,
+    ) -> None:
+        actors = (
+            (11, "person", "human"),
+            (21, "melodic-one[bot]", "bot"),
+            (209825114, "claude[bot]", "bot"),
+            (LANES_ID, "melodic-automation-lanes[bot]", "bot"),
+            (31, "melodic-person", "human"),
+            (199161495, "cursoragent", "bot"),
+            (41, "not-melodic-x[bot]", "bot"),
+            (51, "melodic-two[bot]", "bot"),
+            (61, None, "bot"),
+        )
+        self.assertEqual(
+            policy.status_bot_setters(actors),
+            (
+                (41898282, "github-actions[bot]"),
+                (21, "melodic-one[bot]"),
+                (51, "melodic-two[bot]"),
+            ),
+        )
+        self.assertEqual(
+            policy.status_bot_setters(()), ((41898282, "github-actions[bot]"),)
+        )
+
+    def test_an_explicit_list_keeps_each_entry_the_actors_hold_as_that_bot(
+        self,
+    ) -> None:
+        actors = (
+            (61, "other-bot[bot]", "bot"),
+            (71, "melodic-derived[bot]", "bot"),
+            (81, "melodic-moved[bot]", "bot"),
+            (91, "melodic-person", "human"),
+        )
+        explicit = (
+            (41898282, "github-actions[bot]"),
+            (61, "other-bot[bot]"),
+            (81, "melodic-old-name[bot]"),
+            (91, "melodic-person"),
+            (99, "melodic-unlisted[bot]"),
+        )
+        self.assertEqual(
+            policy.status_bot_setters(actors, explicit),
+            ((41898282, "github-actions[bot]"), (61, "other-bot[bot]")),
+        )
+        self.assertEqual(policy.status_bot_setters(actors, ()), ())
+
+    def test_a_block_with_bot_setters_parses_them_and_one_without_derives(
+        self,
+    ) -> None:
+        listed = SMALL.replace(
+            "    field-id: 48484079\n",
+            "    field-id: 48484079\n    bot-setters:\n"
+            '      - id: 61\n        login: "other-bot[bot]"\n',
+        )
+        self.assertEqual(
+            policy._issue_status_config(listed).bot_setters,  # type: ignore[union-attr]
+            ((61, "other-bot[bot]"),),
+        )
+        self.assertIsNone(policy._issue_status_config(SMALL).bot_setters)  # type: ignore[union-attr]
+        self.assertTrue(
+            policy._issue_status_config(  # type: ignore[union-attr]
+                listed.replace('        login: "other-bot[bot]"\n', "")
+            ).error
+        )
+
     def test_the_live_block_style_setters_parse(self) -> None:
         status = live_config()
         self.assertEqual(status.field_id, FIELD)
-        self.assertIn((41898282, "github-actions[bot]"), status.bot_setters)
-        self.assertIn((337859524, "melodic-release[bot]"), status.bot_setters)
-        self.assertEqual(len(status.bot_setters), 8)
+        self.assertIsNone(status.bot_setters)
         self.assertIn(("86380005", "needs-human"), status.options)
         self.assertEqual(
             dict(status.labels)["needs-owner-decision"],
-            ("status: needs-decision", "needs-owner-decision"),
+            ("needs-owner-decision",),
         )
         self.assertEqual(status.order[-1], "needs-triage")
 
     def test_a_malformed_block_is_an_error_that_refuses(self) -> None:
         for name, text in (
             (
-                "setter without login",
-                SMALL.replace('        login: "github-actions[bot]"\n', ""),
+                "a non-numeric option id",
+                SMALL.replace('"84879216": needs-triage', '"x": needs-triage'),
             ),
             ("order missing a state", SMALL.replace("      - ready\n", "")),
             (
@@ -481,13 +566,63 @@ class TheConfigBlock(unittest.TestCase):
             small,
         )
 
+    def test_the_block_names_its_hold_and_ready_states_else_the_defaults(self) -> None:
+        self.assertEqual(
+            (live_config().hold_states, live_config().ready_state),
+            (policy.HOLD_STATES, policy.READY_STATE),
+        )
+        rows = {
+            "field-id": "7",
+            "options.1": "a",
+            "options.2": "b",
+            "options.3": "c",
+            "labels.a.0": "x",
+            "labels.b.0": "y",
+            "labels.c.0": "z",
+            "order.0": "a",
+            "order.1": "b",
+            "order.2": "c",
+            "hold-states.0": "a",
+            "ready-state": "b",
+        }
+        status = policy._issue_status_rows(rows)
+        self.assertIsNone(status.error)
+        self.assertEqual((status.hold_states, status.ready_state), (("a",), "b"))
+        self.assertEqual(
+            policy.status_label_names("c", ["x", "y", "w"], status),
+            ["w", "z"],
+        )
+        issue = issue_node(labels=[])
+        reader = policy.IssueStatusReader(REPO, status)
+        for state, want in (("a", "closing-issue-held:a"), ("needs-human", None)):
+            with (
+                self.subTest(state),
+                mock.patch.object(
+                    policy,
+                    "_default_branch_config",
+                    return_value=mock.Mock(base_sha=MAIN),
+                ),
+                mock.patch.object(policy, "issue_status", return_value=state),
+            ):
+                self.assertEqual(
+                    policy.issue_hold_refusal(issue, ISSUE_HOLDS, reader), want
+                )
+        for bad in (
+            {"hold-states": "a"},
+            {"ready-state.0": "b"},
+            {"hold-states.1": "unmapped"},
+            {"ready-state": "unmapped"},
+        ):
+            with self.subTest(bad):
+                self.assertTrue(policy._issue_status_rows({**rows, **bad}).error)
+
     def test_a_saved_config_round_trips_the_block_and_rejects_a_bad_one(self) -> None:
         config = policy.PipelineConfig(
             SHA, "C2", "pr-merge", IDENTITY, None, (), None, issue_status=live_config()
         )
         saved = json.loads(json.dumps(dataclasses.asdict(config)))
         self.assertEqual(policy._cached_config(saved), config)
-        saved["issue_status"]["bot_setters"][0][0] = "41898282"
+        saved["issue_status"]["options"][0][0] = 84879216
         self.assertIsNone(policy._cached_config(saved))
         none = json.loads(
             json.dumps(
@@ -601,15 +736,13 @@ class TheLaneGate(StatusCase):
             self.both(live_config()), ("closing-issue-status-unreadable",) * 2
         )
 
-    def test_a_hold_label_still_refuses_whatever_the_field_says(self) -> None:
+    def test_a_hold_label_holds_nothing_the_field_does_not(self) -> None:
         self.labels(["needs-human"])
         self.gh.graphql["PolicyIssueStatus"] = answer(
             "ready", setter(HUMAN_ID, "kyle-sexton", "User")
         )
-        self.assertEqual(
-            self.both(live_config()), ("closing-issue-held:needs-human",) * 2
-        )
-        self.assertFalse(any("PolicyIssueStatus" in " ".join(c) for c in self.gh.calls))
+        self.assertEqual(self.both(live_config()), (None, None))
+        self.assertTrue(any("PolicyIssueStatus" in " ".join(c) for c in self.gh.calls))
 
     def test_no_block_reads_no_field_and_no_trusted_list(self) -> None:
         self.assertIsNone(policy.issue_status_reader(REPO, None))
@@ -620,24 +753,24 @@ class TheLaneGate(StatusCase):
 
 
 class TheStatusLabels(unittest.TestCase):
-    """read-status.mjs statusLabels: the field's state decides; queue-state
-    labels give way to it, hold labels and agent-ready stay. Expected values
-    are the JS reader's output for the same inputs."""
+    """read-status.mjs statusLabels: the field's state alone decides; every
+    mapped label, hold labels and agent-ready included, gives way to it.
+    Expected values are the JS reader's output for the same inputs."""
 
     def test_the_field_decides_as_statusLabels_does(self) -> None:
         config = live_config()
         for state, names, want in (
-            (None, ["status: ready"], ["status: ready"]),
+            (None, ["status: ready", "bug"], ["bug"]),
             ("confirmed", ["status: ready"], ["status: confirmed"]),
             ("needs-spec", ["status: ready"], ["needs-spec"]),
-            ("needs-spec", ["needs-human"], ["needs-human", "needs-spec"]),
+            ("needs-spec", ["needs-human"], ["needs-spec"]),
             ("confirmed", ["bug"], ["bug", "status: confirmed"]),
             ("needs-triage", ["bug"], ["bug", "needs-triage"]),
             ("agent-ready", ["status: ready", "agent-ready"], ["agent-ready"]),
             (
                 "ready",
                 ["Status: Confirmed", "needs-human"],
-                ["needs-human", "status: ready"],
+                ["status: ready"],
             ),
             ("ready", ["status: ready"], ["status: ready"]),
         ):
@@ -648,11 +781,18 @@ class TheStatusLabels(unittest.TestCase):
 
 class TheCappedClose(unittest.TestCase):
     """`capped_close` reads the field with the hold labels and, parking an
-    issue, sets the field to confirmed beside the label."""
+    issue, sets the field to confirmed and writes no status label."""
 
     def run_close(
-        self, world: World, read: Any, labels: tuple[str, ...] = ("agent-ready",)
+        self,
+        world: World,
+        read: Any,
+        labels: tuple[str, ...] = ("agent-ready",),
+        field_events: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
+        events = {
+            "repository": {"issue": {"timelineItems": {"nodes": field_events or []}}}
+        }
         reader = StubReader(issue_labels=labels)
         reader.branch = "main"  # type: ignore[attr-defined]
         main = policy.PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
@@ -664,6 +804,7 @@ class TheCappedClose(unittest.TestCase):
                 ve.merge_policy, "_default_branch_config", return_value=main
             ),
             mock.patch.object(ve.merge_policy, "issue_status", side_effect=read),
+            mock.patch.object(ve.merge_policy, "_graphql", return_value=events),
         ):
             return ve.capped_close(
                 reader,
@@ -676,6 +817,7 @@ class TheCappedClose(unittest.TestCase):
 
     def parked_world(self) -> World:
         world = World()
+        world.field_rows = CONFIRMED_ROWS
         world.comments[CAPPED_ISSUE] = [
             comment(
                 f"<!-- verify-capped-close pr=40 heads={'3' * 40} attempt=1 of=1 -->\nearlier"
@@ -683,7 +825,26 @@ class TheCappedClose(unittest.TestCase):
         ]
         return world
 
-    def test_parking_sets_the_field_to_confirmed_beside_the_label(self) -> None:
+    def test_the_field_alone_decides_agent_ready_and_the_holds(self) -> None:
+        def ready_world() -> World:
+            world = World()
+            world.field_rows = [
+                {"issue_field_id": FIELD, "single_select_option": {"id": 84879220}}
+            ]
+            return world
+
+        restarted = self.run_close(ready_world(), lambda *a: "agent-ready", labels=())
+        self.assertEqual(restarted["restarted"], [CAPPED_ISSUE], "no agent-ready label")
+        left = self.run_close(World(), lambda *a: "confirmed", labels=("agent-ready",))
+        self.assertEqual(
+            left["unrestarted"], [CAPPED_ISSUE], "a stale agent-ready label"
+        )
+        unheld = self.run_close(
+            ready_world(), lambda *a: "agent-ready", labels=("needs-human",)
+        )
+        self.assertTrue(unheld["closed"], "a stale needs-human label holds nothing")
+
+    def test_parking_sets_the_field_to_confirmed_with_no_status_label(self) -> None:
         world = self.parked_world()
         result = self.run_close(world, lambda *a: "ready")
         self.assertEqual(result["parked"], [CAPPED_ISSUE])
@@ -693,15 +854,13 @@ class TheCappedClose(unittest.TestCase):
             [
                 f"POST repos/{CAPPED_REPO}/issues/{CAPPED_PR}/comments",
                 f"POST {base}/comments",
-                f"POST {base}/labels",
-                f"DELETE {base}/labels/status%3A%20ready",
                 f"POST {base}/issue-field-values",
-                f"DELETE {base}/labels/agent-ready",
                 f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
             ],
+            "the park writes the field alone, no agent-ready label removal",
         )
         self.assertEqual(
-            world.writes[4][4:],
+            world.writes[2][4:],
             [
                 "-H",
                 "X-GitHub-Api-Version: 2026-03-10",
@@ -711,6 +870,31 @@ class TheCappedClose(unittest.TestCase):
                 "issue_field_values[][value]=confirmed",
             ],
         )
+
+    def test_a_park_field_write_that_does_not_land_raises_before_the_close(
+        self,
+    ) -> None:
+        for name, rows in (
+            ("failed", None),
+            (
+                "other option",
+                [{"issue_field_id": FIELD, "single_select_option": {"id": 86380003}}],
+            ),
+        ):
+            with self.subTest(name):
+                world = self.parked_world()
+                base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
+                if rows is None:
+                    world.fail_once.add(f"POST {base}/issue-field-values")
+                else:
+                    world.field_rows = rows
+                with self.assertRaises(RuntimeError) as raised:
+                    self.run_close(world, lambda *a: "ready")
+                self.assertIn("Work status not set to confirmed", str(raised.exception))
+                self.assertEqual(world.calls()[-1], f"POST {base}/issue-field-values")
+                self.assertFalse(
+                    any(a.startswith("labels[]=") for w in world.writes for a in w)
+                )
 
     def test_a_hold_set_before_the_park_keeps_the_issue_unparked(self) -> None:
         reads = iter(["ready", "needs-human"])
@@ -722,21 +906,134 @@ class TheCappedClose(unittest.TestCase):
             world.calls(),
             [
                 f"POST repos/{CAPPED_REPO}/issues/{CAPPED_PR}/comments",
-                f"DELETE {base}/labels/agent-ready",
                 f"POST {base}/comments",
                 f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
             ],
-            "no park or field write over the hold; agent-ready comes off at the cap"
-            " before the record a rerun would stop at",
+            "no park, field or label write over the hold",
         )
-        # Both records say the hold, neither says parked, and the issue's
-        # marker names no attempt, so a rerun restarts nothing.
-        for index in (0, 2):
+        for index in (0, 1):
             body = world.body(index)
             self.assertIn("held at Work status `needs-human`", body)
             self.assertNotIn("parked at", body)
-        self.assertNotIn("parked", world.body(2).splitlines()[0])
-        self.assertNotIn("attempt=", world.body(2).splitlines()[0])
+        self.assertNotIn("parked", world.body(1).splitlines()[0])
+        self.assertNotIn("attempt=", world.body(1).splitlines()[0])
+
+    def test_a_restart_clears_then_sets_the_field_with_no_label_write(self) -> None:
+        world = World()
+        world.field_rows = AGENT_READY_ROWS
+        result = self.run_close(world, lambda *a: "agent-ready")
+        self.assertEqual(result["restarted"], [CAPPED_ISSUE])
+        base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
+        self.assertEqual(
+            world.calls(),
+            [
+                f"POST repos/{CAPPED_REPO}/issues/{CAPPED_PR}/comments",
+                f"POST {base}/comments",
+                f"DELETE {base}/issue-field-values/{FIELD}",
+                f"POST {base}/issue-field-values",
+                f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
+            ],
+            "the restart goes through the field alone, no label call",
+        )
+        self.assertEqual(
+            world.writes[2][4:], ["-H", "X-GitHub-Api-Version: 2026-03-10"]
+        )
+        self.assertIn("issue_field_values[][value]=agent-ready", world.writes[3])
+
+    def test_a_restart_set_that_does_not_land_raises_before_the_close(self) -> None:
+        world = World()
+        world.field_rows = CONFIRMED_ROWS
+        with self.assertRaises(RuntimeError) as raised:
+            self.run_close(world, lambda *a: "agent-ready")
+        self.assertIn("Work status not set to agent-ready", str(raised.exception))
+        self.assertNotIn(f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}", world.calls())
+
+    def restart_rerun(self) -> World:
+        world = World()
+        world.field_rows = AGENT_READY_ROWS
+        world.comments[CAPPED_PR] = [
+            comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= -->")
+        ]
+        world.comments[CAPPED_ISSUE] = [
+            comment(
+                f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 -->"
+            )
+        ]
+        return world
+
+    def test_a_rerun_after_the_field_restart_landed_restarts_nothing(self) -> None:
+        world = self.restart_rerun()
+        landed = {
+            "__typename": "IssueFieldAddedEvent",
+            "createdAt": "2026-10-29T10:00:00Z",
+            "value": "agent-ready",
+            "actor": setter(LANES_ID, "melodic-automation-lanes"),
+            "issueField": WORK_STATUS,
+        }
+        self.run_close(world, lambda *a: "agent-ready", field_events=[landed])
+        self.assertEqual(
+            world.calls(),
+            [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"],
+            "the lanes App's agent-ready set at the record is run 1's restart: no second one",
+        )
+
+    def test_a_rerun_with_no_lanes_app_set_since_the_record_restarts(self) -> None:
+        base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
+        restart = [
+            f"DELETE {base}/issue-field-values/{FIELD}",
+            f"POST {base}/issue-field-values",
+            f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
+        ]
+        for name, event in (
+            (
+                "someone else's set",
+                ("2026-10-29T11:00:00Z", setter(HUMAN_ID, "kyle-sexton", "User")),
+            ),
+            (
+                "the App's set before the record",
+                ("2026-10-29T09:00:00Z", setter(LANES_ID, "melodic-automation-lanes")),
+            ),
+        ):
+            with self.subTest(name):
+                world = self.restart_rerun()
+                at, who = event
+                self.run_close(
+                    world,
+                    lambda *a: "agent-ready",
+                    field_events=[
+                        {
+                            "__typename": "IssueFieldAddedEvent",
+                            "createdAt": at,
+                            "value": "agent-ready",
+                            "actor": who,
+                            "issueField": WORK_STATUS,
+                        }
+                    ],
+                )
+                self.assertEqual(world.calls(), restart)
+
+    def test_a_rerun_restarts_nothing_once_a_person_moved_the_field(self) -> None:
+        world = self.restart_rerun()
+        self.run_close(world, lambda *a: "ready")
+        self.assertEqual(
+            world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
+        )
+
+    def test_a_parked_rerun_with_the_field_confirmed_writes_nothing(self) -> None:
+        world = World()
+        world.field_rows = CONFIRMED_ROWS
+        world.comments[CAPPED_PR] = [
+            comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= -->")
+        ]
+        world.comments[CAPPED_ISSUE] = [
+            comment(
+                f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 parked -->"
+            )
+        ]
+        self.run_close(world, lambda *a: "confirmed", ("agent-ready",))
+        self.assertEqual(
+            world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
+        )
 
     def test_a_held_field_keeps_it_open(self) -> None:
         world = World()
@@ -747,9 +1044,20 @@ class TheCappedClose(unittest.TestCase):
         )
         self.assertEqual(world.writes, [])
 
+    def test_with_no_field_reader_a_mapped_hold_label_still_holds(self) -> None:
+        world = World()
+        with mock.patch.object(
+            ve.merge_policy, "issue_status_reader", return_value=None
+        ):
+            result = self.run_close(
+                world, lambda *a: "agent-ready", labels=("needs-human",)
+            )
+        self.assertEqual(
+            result, {"closed": False, "reason": "closing-issue-held:needs-human"}
+        )
+        self.assertEqual(world.writes, [])
+
     def test_a_parked_rerun_is_done_as_statusLabels_reads_it(self) -> None:
-        # read-status.mjs statusLabels: the field decides; a stale queue-state
-        # label gives way to it.
         parked = (
             f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 parked -->"
         )
@@ -761,6 +1069,7 @@ class TheCappedClose(unittest.TestCase):
         ):
             with self.subTest(field=field, labels=labels):
                 world = World()
+                world.field_rows = CONFIRMED_ROWS
                 world.comments[CAPPED_PR] = [
                     comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= -->")
                 ]
@@ -795,11 +1104,20 @@ class StatusGh(FakeGh):
         self.field_answer: Any = [
             {"issue_field_id": FIELD, "single_select_option": {"id": 86380005}}
         ]
+        self.work_status: Any = answer(None, None)
 
     def __call__(
         self, args: list[str], **kwargs: Any
     ) -> subprocess.CompletedProcess[Any]:
         joined = " ".join(args)
+        if args[:2] == ["api", "graphql"] and "PolicyIssueStatus" in joined:
+            self.calls.append(list(args))
+            self.tokens.append(None)
+            if isinstance(self.work_status, int):
+                return completed(
+                    returncode=1, stderr=f"gh: Error (HTTP {self.work_status})"
+                )
+            return completed({"data": self.work_status})
         if f"contents/{policy.CONFIG_PATH}" in joined and "?ref=" not in joined:
             self.calls.append(list(args))
             self.tokens.append(None)
@@ -853,7 +1171,7 @@ class TheDemotionRecord(CheckCase):
         report = pm.remediate(PM_REPO, verdict, agent_identity=IDENTITY)
         self.assertEqual(len(self.creates()), 2)
         labels = [w for w in self.gh.writes() if w[3].endswith("/labels")]
-        self.assertEqual(len(labels), 2)
+        self.assertEqual(labels, [])
         self.assertEqual(len(report["errors"]), 2)
         self.assertTrue(all("Work status not set" in e for e in report["errors"]))
 
@@ -861,8 +1179,9 @@ class TheDemotionRecord(CheckCase):
         self.gh.pipeline = SMALL
         report = self.remediate()
         self.assertEqual(report["errors"], [])
-        create, field = self.gh.writes()[-2:]
+        create, set_type, field = self.gh.writes()[-3:]
         self.assertIn(f"repos/{PM_REPO}/issues", create)
+        self.assertIn("type=Bug", set_type)
         self.assertFalse(any(a.startswith("labels[]=") for a in create))
         self.assertEqual(
             field,
@@ -880,7 +1199,7 @@ class TheDemotionRecord(CheckCase):
             ],
         )
 
-    def test_a_failed_or_mismatched_write_adds_the_label_and_errors(self) -> None:
+    def test_a_failed_or_mismatched_write_errors_with_no_label(self) -> None:
         for name, field_answer in (
             ("failed", 502),
             (
@@ -893,22 +1212,72 @@ class TheDemotionRecord(CheckCase):
                 self.gh.pipeline = SMALL
                 self.gh.field_answer = field_answer
                 report = self.remediate()
-                label = self.gh.writes()[-1]
-                self.assertEqual(
-                    label[3:],
-                    [
-                        f"repos/{PM_REPO}/issues/9001/labels",
-                        "-f",
-                        "labels[]=needs-human",
-                    ],
+                self.assertIn("issue-field-values", self.gh.writes()[-1][3])
+                self.assertFalse(
+                    any(a.startswith("labels[]=") for w in self.gh.writes() for a in w)
                 )
                 self.assertEqual(len(report["errors"]), 1)
                 self.assertIn("Work status not set", report["errors"][0])
 
+    def test_a_later_pass_retries_a_hold_only_while_the_field_is_unset(
+        self,
+    ) -> None:
+        person = setter(HUMAN_ID, "kyle-sexton", "User")
+        for name, work_status, want_hold, want_errors in (
+            ("unset", answer(None, None), True, 0),
+            ("set by a person", answer("needs-spec", person), False, 0),
+            (
+                "set by an uncounted account",
+                answer("ready", setter(3003, "drive-by", "User")),
+                False,
+                0,
+            ),
+            ("unreadable", 502, False, 1),
+        ):
+            with self.subTest(name):
+                self.setUp()
+                self.gh.pipeline = SMALL
+                self.gh.field_answer = 502
+                self.gh.merged = [identity_merge()]
+                self.all_green()
+                verdict = self.check(pinned=OTHER_SHA)
+                first = pm.remediate(PM_REPO, verdict, agent_identity=IDENTITY)
+                self.assertEqual(len(first["errors"]), 1)
+                create = self.creates()[-1]
+                body = next(a for a in create if a.startswith("body="))
+                self.gh.issues.append(
+                    {
+                        "number": 9001,
+                        "state": "open",
+                        "body": body.removeprefix("body="),
+                        "user": {"login": IDENTITY},
+                    }
+                )
+                self.gh.field_answer = [
+                    {"issue_field_id": FIELD, "single_select_option": {"id": 86380005}}
+                ]
+                self.gh.work_status = work_status
+                before = len(self.gh.writes())
+                report = pm.remediate(PM_REPO, verdict, agent_identity=IDENTITY)
+                later = self.gh.writes()[before:]
+                holds = [
+                    w
+                    for w in later
+                    if w[3] == f"repos/{PM_REPO}/issues/9001/issue-field-values"
+                ]
+                self.assertEqual(len(holds), 1 if want_hold else 0, later)
+                self.assertFalse(
+                    any(a.startswith("labels[]=") for w in later for a in w)
+                )
+                self.assertEqual(len(report["errors"]), want_errors, report["errors"])
+                if want_errors:
+                    self.assertIn("Work status", report["errors"][0])
+                self.assertEqual(report["issues"], [])
+
     def test_unconfigured_files_the_labeled_record_as_before(self) -> None:
         report = self.remediate()
         self.assertEqual(report["errors"], [])
-        create = self.gh.writes()[-1]
+        (create,) = self.creates()
         self.assertEqual(create[-2:], ["-f", "labels[]=needs-human"])
         self.assertFalse(
             any("issue-field-values" in " ".join(w) for w in self.gh.writes())
@@ -985,6 +1354,46 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                 REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
             )
         self.assertIs(close.call_args.kwargs["issue_status"], self.status)
+
+    def test_the_gates_capped_close_takes_a_remapped_admission_label(self) -> None:
+        def role_label(
+            owner: str,
+            name: str,
+            *,
+            strict: bool = False,
+            role: str = "human-gated",
+            default: str = "needs-human",
+        ) -> str:
+            return "go ready" if role == policy.ADMISSION_ROLE else default
+
+        with (
+            mock.patch.object(policy, "entry_hold", return_value=None),
+            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
+            mock.patch.object(
+                unttd.merge.postmerge, "_role_label", side_effect=role_label
+            ),
+            mock.patch.object(
+                ve, "capped_close", return_value={"closed": False}
+            ) as close,
+        ):
+            unttd.merge.close_capped(
+                REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
+            )
+        self.assertEqual(close.call_args.kwargs["admission"], "go ready")
+        self.assertNotIn("admission", self.default_close_kwargs())
+
+    def default_close_kwargs(self) -> dict[str, Any]:
+        with (
+            mock.patch.object(policy, "entry_hold", return_value=None),
+            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
+            mock.patch.object(
+                ve, "capped_close", return_value={"closed": False}
+            ) as close,
+        ):
+            unttd.merge.close_capped(
+                REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
+            )
+        return dict(close.call_args.kwargs)
 
     def test_the_capped_close_command_takes_the_block(self) -> None:
         config = dataclasses.replace(self.config, issue_holds=("needs-human",))

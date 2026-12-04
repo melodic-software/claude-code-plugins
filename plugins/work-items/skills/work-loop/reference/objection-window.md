@@ -3,7 +3,7 @@
 A rung of the admission gate in [`../SKILL.md`](../SKILL.md), run after the in-flight precondition
 and before the hard gates. It applies only to a candidate carrying an objection window comment.
 
-Triage posts an "Objection window until <UTC>" comment when a consumer turned the window on
+Triage posts an "Objection window until `<UTC>`" comment when a consumer turned the window on
 (`/work-items:triage`'s `triage_objection_window_hours`, resolved there with its layer reported).
 Its first line is `<!-- work-items:objection-window until=<end> -->`
 ([`../../triage/context/apply-outcome.md`](../../triage/context/apply-outcome.md), "Objection

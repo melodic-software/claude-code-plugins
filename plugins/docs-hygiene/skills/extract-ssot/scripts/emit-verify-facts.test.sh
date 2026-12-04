@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Self-contained tests for emit-verify-facts.sh (no external test lib — ships with the plugin).
 set -uo pipefail
 
-# Fixture git isolation: an inherited GIT_DIR/GIT_WORK_TREE/GIT_CONFIG would
-# redirect `git init` / `git config` into the caller's repository.
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EMIT="$SCRIPT_DIR/emit-verify-facts.sh"
@@ -25,14 +23,14 @@ fail() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "to contain: $3" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "to contain: $3" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "NOT to contain: $3" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "NOT to contain: $3" ;;
+    *) pass "$1" ;;
   esac
 }
 assert_exit() {
@@ -43,7 +41,6 @@ assert_exit() {
   fi
 }
 
-# --- Build a fixture consumer repo with a known duplication cluster. ---
 repo="$TEST_TMPDIR/repo"
 mkdir -p "$repo/docs" "$repo/.claude/rules"
 git -C "$repo" init -q
@@ -63,7 +60,6 @@ cat >"$repo/.claude/rules/gamma.md" <<EOF
 Gamma rule restates: $phrase.
 Primary source: https://platform.claude.com/docs/example
 EOF
-# Non-markdown file containing the phrase — must NOT count (scope is *.md).
 cat >"$repo/script.sh" <<EOF
 #!/usr/bin/env bash
 echo "$phrase"
@@ -71,7 +67,6 @@ EOF
 git -C "$repo" add -A
 git -C "$repo" commit -qm fixture
 
-# --- Argument handling ---
 assert_exit "--help exits 0" 0 "$(
   bash "$EMIT" --help >/dev/null 2>&1
   echo $?
@@ -89,7 +84,6 @@ assert_exit "--phrase with empty value exits 2" 2 "$(
   echo $?
 )"
 
-# --- Fact emission against the fixture repo ---
 out="$(cd "$repo" && bash "$EMIT" --phrase "$phrase")"
 assert_contains "phrase echoed" "$out" "Phrase: $phrase"
 assert_contains "markdown instances counted" "$out" "Instance hit count: 3"
@@ -101,7 +95,6 @@ assert_contains "primary URL sample surfaced" "$out" ".claude/rules/gamma.md"
 assert_not_contains "no verdict emitted" "$out" "PROCEED"
 assert_not_contains "no refusal emitted" "$out" "REFUSE"
 
-# --- Dash-prefixed phrase is not parsed as a git grep option ---
 cat >>"$repo/docs/alpha.md" <<'EOF'
 Never bypass hooks with --no-verify on commits.
 EOF
@@ -112,7 +105,6 @@ dash_out="$(cd "$repo" && bash "$EMIT" --phrase "--no-verify")" || dash_rc=$?
 assert_exit "dash-prefixed phrase exits 0" 0 "$dash_rc"
 assert_contains "dash-prefixed phrase counted" "$dash_out" "Instance hit count: 1"
 
-# --- Zero-match phrase still exits 0 with zero counts ---
 zero_rc=0
 zero_out="$(cd "$repo" && bash "$EMIT" --phrase "phrase that matches nothing at all")" || zero_rc=$?
 assert_exit "zero-match run exits 0" 0 "$zero_rc"

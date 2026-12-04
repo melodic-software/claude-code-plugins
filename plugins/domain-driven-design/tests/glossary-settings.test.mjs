@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(PLUGIN, "scripts/glossary-settings.mjs");
@@ -13,11 +15,9 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const HOME = join(scratch, "home");
 mkdirSync(HOME);
 
-// The defaults the issue fixes: one GLOSSARY.md per context, one GLOSSARY-MAP.md at the root.
 const DEFAULTS = { glossary_file: "GLOSSARY.md", glossary_map_file: "GLOSSARY-MAP.md" };
 let count = 0;
 
-/** A scratch git repository holding `files` (path to text), so the convention home applies. */
 function repo(files = {}, { git = true } = {}) {
   const dir = join(scratch, `repo-${++count}`);
   mkdirSync(dir);
@@ -55,6 +55,32 @@ test("userConfig wins over the default, and an unrendered placeholder counts as 
   const out = settings(["--project", repo()], { userConfig: { glossary_file: "TERMS.md", glossary_map_file: "${user_config.glossary_map_file}" } });
   assert.deepEqual(out.values, { glossary_file: "TERMS.md", glossary_map_file: "GLOSSARY-MAP.md" });
   assert.deepEqual(out.provenance, { glossary_file: "userConfig", glossary_map_file: "default" });
+});
+
+function settingsFromStdin(stdin) {
+  const r = spawnSync(process.execPath, [SCRIPT, "--home", HOME, "--project", repo(), "--user-config", "-"], { encoding: "utf8", input: stdin });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+test("--user-config - takes each name=value line raw, so a double quote or = needs no escaping", () => {
+  const out = settingsFromStdin('glossary_file=say "hi".md\nglossary_map_file=a=b.md\n');
+  assert.deepEqual(out.values, { glossary_file: 'say "hi".md', glossary_map_file: "a=b.md" });
+  assert.deepEqual(out.provenance, { glossary_file: "userConfig", glossary_map_file: "userConfig" });
+  assert.deepEqual(layer(out, "userConfig").errors, []);
+});
+
+test("--user-config - drops a backslash value as a path and still applies the other setting", () => {
+  const out = settingsFromStdin('glossary_file=say "hi".md\nglossary_map_file=a\\b.md\n');
+  assert.deepEqual(out.values, { glossary_file: 'say "hi".md', glossary_map_file: "GLOSSARY-MAP.md" });
+  assert.deepEqual(layer(out, "userConfig").error_keys, ["glossary_map_file"]);
+});
+
+test("--user-config - leaves an empty value and an unrendered placeholder unset", () => {
+  const out = settingsFromStdin("glossary_file=\nglossary_map_file=${user_config.glossary_map_file}\n");
+  assert.deepEqual(out.values, DEFAULTS);
+  assert.deepEqual(out.provenance, { glossary_file: "default", glossary_map_file: "default" });
+  assert.deepEqual(layer(out, "userConfig").errors, []);
 });
 
 test("the team file wins over userConfig, and the personal override over the team file", () => {

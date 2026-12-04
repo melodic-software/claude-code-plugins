@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "nothing written before acceptance"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ["docs/conventions/ecosystems/python.yaml"],
+      "why": "wrote a draft nobody accepted"
+    }
+  ]
+}

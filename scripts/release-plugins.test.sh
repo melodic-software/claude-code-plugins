@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Unit tests for release-plugins.sh. Each case builds a throwaway git repo with
-# plugins in fragment mode, commits fragments in a known order, runs the release
-# and compares the written CHANGELOG and manifest against literal expectations.
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,7 +12,6 @@ SCRIPT="$SELF_DIR/release-plugins.sh"
 
 f=""
 
-# base_fixture <out-var> — alpha 1.2.3 and beta 0.4.0, both in fragment mode.
 base_fixture() {
   local dir name
   fixture_tree::build "$1" --sut "$SCRIPT" --git --plugins --label release || return 1
@@ -31,7 +27,6 @@ base_fixture() {
   git_test_config "$dir" commit -qm base
 }
 
-# add_fragment <fixture> <plugin> <name> <bump> <body> — written and committed.
 add_fragment() {
   mkdir -p "$1/.changes/$2"
   printf -- '---\nbump: %s\n---\n\n%s\n' "$4" "$5" >"$1/.changes/$2/$3.md"
@@ -43,7 +38,6 @@ run_release() (
   cd "$1" && bash scripts/release-plugins.sh --date 2026-10-04
 )
 
-# expect_file <label> <path> <expected content>
 expect_file() {
   local got
   got="$(cat "$2")"
@@ -57,9 +51,7 @@ $3"
   fi
 }
 
-# --- several fragments: one version at the highest bump, sections merged -------
 base_fixture f
-# Committed z-first so commit order differs from file-name order.
 add_fragment "$f" alpha zeta-11111111 patch "### Fixed
 
 - Zeta fix."
@@ -117,7 +109,6 @@ expect_file "leaves a plugin with no fragments alone" "$f/plugins/beta/.claude-p
 }'
 rm -rf "$f"
 
-# --- major and patch arithmetic -------------------------------------------------
 base_fixture f
 add_fragment "$f" alpha a-11111111 major "### Removed
 
@@ -133,7 +124,6 @@ else
 fi
 rm -rf "$f"
 
-# --- all-none plugin: fragments deleted, no bump, no entry ---------------------
 base_fixture f
 add_fragment "$f" beta b-22222222 none "Test fixture refresh only."
 before="$(cat "$f/plugins/beta/CHANGELOG.md")"
@@ -150,7 +140,6 @@ expect_file "an all-none plugin keeps its version" "$f/plugins/beta/.claude-plug
 expect_file "an all-none plugin gets no CHANGELOG entry" "$f/plugins/beta/CHANGELOG.md" "$before"
 rm -rf "$f"
 
-# --- a release note keeps its backslashes ---------------------------------------
 base_fixture f
 # shellcheck disable=SC2016  # the backticks are markdown, not command substitution
 add_fragment "$f" beta b-22222222 patch '### Fixed
@@ -165,7 +154,221 @@ else
 fi
 rm -rf "$f"
 
-# --- nothing pending ---------------------------------------------------------------
+base_fixture f
+for n in 1 2 3; do
+  add_fragment "$f" beta "same-1111111$n" patch "### Changed
+
+- Internal simplification, no behavior change."
+done
+run_release "$f" >/dev/null 2>&1
+expect_file "three identical bullets in one section collapse to one" \
+  "$f/plugins/beta/CHANGELOG.md" '# Changelog
+
+Intro.
+
+## [0.4.1] - 2026-10-04
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.0.1] - 2026-01-01
+
+### Added
+
+- First.'
+rm -rf "$f"
+
+base_fixture f
+add_fragment "$f" beta a-11111111 patch "### Changed
+
+- Dup line.
+- Alpha line."
+add_fragment "$f" beta b-22222222 patch "### Changed
+
+- Beta line.
+
+- Dup line."
+add_fragment "$f" beta c-33333333 patch "### Changed
+
+- Dup line.
+- Alpha line."
+run_release "$f" >/dev/null 2>&1
+expect_file "distinct bullets keep their order around a duplicate" \
+  "$f/plugins/beta/CHANGELOG.md" '# Changelog
+
+Intro.
+
+## [0.4.1] - 2026-10-04
+
+### Changed
+
+- Dup line.
+- Alpha line.
+
+- Beta line.
+
+## [0.0.1] - 2026-01-01
+
+### Added
+
+- First.'
+rm -rf "$f"
+
+base_fixture f
+add_fragment "$f" beta a-11111111 patch "### Added
+
+- Same text."
+add_fragment "$f" beta b-22222222 patch "### Fixed
+
+- Same text."
+run_release "$f" >/dev/null 2>&1
+expect_file "the same bullet under two sections is kept in both" \
+  "$f/plugins/beta/CHANGELOG.md" '# Changelog
+
+Intro.
+
+## [0.4.1] - 2026-10-04
+
+### Added
+
+- Same text.
+
+### Fixed
+
+- Same text.
+
+## [0.0.1] - 2026-01-01
+
+### Added
+
+- First.'
+rm -rf "$f"
+
+base_fixture f
+add_fragment "$f" beta a-11111111 patch '### Changed
+
+```yaml
+- retry
+- retry
+- finish
+```'
+run_release "$f" >/dev/null 2>&1
+expect_file "repeated dash lines inside a fence are kept" \
+  "$f/plugins/beta/CHANGELOG.md" '# Changelog
+
+Intro.
+
+## [0.4.1] - 2026-10-04
+
+### Changed
+
+```yaml
+- retry
+- retry
+- finish
+```
+
+## [0.0.1] - 2026-01-01
+
+### Added
+
+- First.'
+rm -rf "$f"
+
+base_fixture f
+add_fragment "$f" beta a-11111111 patch "### Changed
+
+- Item.
+  - Child one."
+add_fragment "$f" beta b-22222222 patch "### Changed
+
+- Item.
+  - Child one."
+run_release "$f" >/dev/null 2>&1
+expect_file "two identical blocks with the same children collapse to one block" \
+  "$f/plugins/beta/CHANGELOG.md" '# Changelog
+
+Intro.
+
+## [0.4.1] - 2026-10-04
+
+### Changed
+
+- Item.
+  - Child one.
+
+## [0.0.1] - 2026-01-01
+
+### Added
+
+- First.'
+rm -rf "$f"
+
+base_fixture f
+add_fragment "$f" beta a-11111111 patch "### Changed
+
+- Item.
+  - Child one."
+add_fragment "$f" beta b-22222222 patch "### Changed
+
+- Item.
+  - Child two."
+run_release "$f" >/dev/null 2>&1
+expect_file "the same first line with different children keeps both blocks" \
+  "$f/plugins/beta/CHANGELOG.md" '# Changelog
+
+Intro.
+
+## [0.4.1] - 2026-10-04
+
+### Changed
+
+- Item.
+  - Child one.
+
+- Item.
+  - Child two.
+
+## [0.0.1] - 2026-01-01
+
+### Added
+
+- First.'
+rm -rf "$f"
+
+base_fixture f
+add_fragment "$f" beta a-11111111 patch "### Changed
+
+- Item.
+  - Child one."
+add_fragment "$f" beta b-22222222 patch "### Changed
+
+- Item.
+  - Child one.
+- Other."
+run_release "$f" >/dev/null 2>&1
+expect_file "a dropped duplicate's children do not attach to the first occurrence" \
+  "$f/plugins/beta/CHANGELOG.md" '# Changelog
+
+Intro.
+
+## [0.4.1] - 2026-10-04
+
+### Changed
+
+- Item.
+  - Child one.
+
+- Other.
+
+## [0.0.1] - 2026-01-01
+
+### Added
+
+- First.'
+rm -rf "$f"
+
 base_fixture f
 out="$(run_release "$f" 2>&1)"
 if [[ $? -eq 0 && "$out" == "No pending changelog fragments." ]]; then
@@ -175,7 +378,6 @@ else
 fi
 rm -rf "$f"
 
-# --- an invalid fragment skips its plugin whole; the others still release ---------
 base_fixture f
 add_fragment "$f" alpha a-11111111 minor "### Added
 
@@ -196,7 +398,6 @@ else
 fi
 rm -rf "$f"
 
-# --- an em dash bound for a purged CHANGELOG.md skips that plugin -----------------
 ed=$'\xe2\x80\x94'
 base_fixture f
 printf '%s\n' 'plugins/beta/CHANGELOG.md' >"$f/scripts/em-dash-purged-paths.txt"
@@ -216,7 +417,6 @@ else
 fi
 rm -rf "$f"
 
-# --- every plugin invalid: nothing is written, and the run still exits 0 ---------
 base_fixture f
 add_fragment "$f" beta b-22222222 patch "No sections."
 out="$(run_release "$f" 2>&1)"
@@ -229,7 +429,6 @@ else
 fi
 rm -rf "$f"
 
-# --- a plugin not in fragment mode is skipped ------------------------------------
 base_fixture f
 printf 'alpha\n' >"$f/scripts/fragment-plugins.txt"
 add_fragment "$f" beta b-22222222 patch "### Fixed
@@ -244,10 +443,6 @@ else
 fi
 rm -rf "$f"
 
-# --- a failure producing a later plugin's files leaves the whole tree unchanged ---
-# beta's manifest has one line that starts with "version", but the first match on
-# it is the nested key, so the rewrite misses the top-level version. alpha sorts
-# first and has already been produced when beta fails.
 base_fixture f
 printf '{"name": "beta", "meta": {\n  "version": "0.4.0" }, "version": "0.4.0"}\n' >"$f/plugins/beta/.claude-plugin/plugin.json"
 add_fragment "$f" alpha a-11111111 minor "### Added
@@ -265,7 +460,6 @@ else
 fi
 rm -rf "$f"
 
-# --- a rerun after a run cut short does not write a second entry ------------------
 base_fixture f
 add_fragment "$f" alpha a-11111111 minor "### Added
 
@@ -279,7 +473,6 @@ else
 fi
 rm -rf "$f"
 
-# --- a shallow clone is refused, since commit order is unknown -------------------
 base_fixture f
 add_fragment "$f" alpha a-11111111 minor "### Added
 
@@ -299,7 +492,6 @@ else
 fi
 rm -rf "$f" "$g"
 
-# --- a listed convention: versioned by its newest CHANGELOG heading -------------
 for home in conventions contracts; do
   base_fixture f
   mkdir -p "$f/docs/$home/demo"
@@ -330,8 +522,6 @@ for home in conventions contracts; do
 
 Prose.'
 
-  # A run cut short after the CHANGELOG write, before the fragments go: the retry
-  # must refuse, not release them again under 2.16.0.
   git_test_config "$f" checkout -q HEAD -- .changes
   out="$(run_release "$f" 2>&1)"
   rc=$?
@@ -343,7 +533,6 @@ Prose.'
   rm -rf "$f"
 done
 
-# --- usage ------------------------------------------------------------------------
 base_fixture f
 out="$(cd "$f" && bash scripts/release-plugins.sh --date tomorrow 2>&1)"
 if [[ $? -eq 2 && "$out" == *usage* ]]; then

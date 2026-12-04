@@ -1,17 +1,17 @@
 # Posture catalog
 
 Fourteen postures. Each row: the applicability predicate (which component purposes it binds), what
-counts as present, and the guide pointer that owns the recommended wording. Pointers only.
-Wording is fetched live per SKILL.md Phase A; the recheck trigger for every row is a change to its
-cited section.
+counts as present, and the guide pointer that owns the recommended wording; P7 also names who
+picks the mechanism a MISSING verdict proposes. Pointers only.
+Wording is fetched live per SKILL.md Phase A.
 
 Guide root: <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices>
 (sections cited by heading). Model subpages cited by page + heading where a row needs one.
 
 Rows cite the subpages of the current models first. A subpage name in a row means:
 
-- "Fable 5.1 subpage":
-  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1>
+- "Fable 5.2 subpage":
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2>
 - "Opus 5.5 subpage":
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5>
 - "Sonnet 5.5 subpage":
@@ -19,6 +19,9 @@ Rows cite the subpages of the current models first. A subpage name in a row mean
 - "Fable 5 subpage":
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5>
   (P5 only; see that row).
+- "Fable 5.1 subpage":
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1>
+  (P2 only: its section states the guardrail, and the Fable 5.2 subpage has none that does).
 - "Opus 5 subpage" and "Opus 4.8 subpage":
   <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5>
   and
@@ -26,13 +29,10 @@ Rows cite the subpages of the current models first. A subpage name in a row mean
   We keep them in P1 while Claude Code can still put a session on either model. Pointer: for the
   models a session can fall back to, see
   [model configuration: automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback).
-  As of: 2026-10-01. Recheck trigger: either model leaves Claude Code's model page.
+  Recheck trigger: either model leaves Claude Code's model page.
 
 - **Pointer**: for which model each subpage covers, see the
   [model-specific guidance table](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#model-specific-guidance).
-- **As of**: 2026-10-01 (each subpage read as raw markdown that day).
-- **Recheck trigger**: a row's cited heading disappears from its subpage, or that table gains or
-  drops a row.
 
 A row's "correlate:" note names a heading in the Opus 5.5 usage guide
 (correlate with <https://claude.dev/blog/getting-the-most-out-of-opus-5-5/>, published 2026-09-22),
@@ -60,9 +60,16 @@ carries the Sonnet 5.5 condition.
   (P8) and
   [verification on coding tasks](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#verification-on-coding-tasks)
   (P13).
-- **As of**: 2026-10-01
-- **Recheck trigger**: a cited heading disappears from that subpage, or another model's subpage
-  covers self-started review rounds, which re-opens P12's model condition.
+- **Recheck trigger**: another model's subpage covers self-started review rounds, which re-opens
+  P12's model condition.
+
+That trigger fired on 2026-11-09 and P12's condition stands: we read the Fable 5.2 section below as
+P1's subject, delegation, and not as a steer on where the run ends.
+
+- **Pointer**: the Fable 5.2 subpage's
+  [set expectations for subagents](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#set-expectations-for-subagents).
+- **Recheck trigger**: that section starts recommending a steer on where the run ends, which
+  extends P12's condition to Fable 5.2.
 
 ## Purpose classification vocabulary
 
@@ -106,6 +113,10 @@ Classify each component by what its body has the model DO (multiple or none):
   [Overeagerness](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#overeagerness);
   Fable 5.1 subpage,
   [Keep changes and tests to what the task asks for](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1#keep-changes-and-tests-to-what-the-task-asks-for);
+  Fable 5.2 subpage,
+  [Say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code)
+  (where changes should stay minimal, and what a scope-limiting rule does beside an ownership
+  sentence);
   Sonnet 5.5 subpage,
   [Steer initiative and scope](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#steer-initiative-and-scope)
   (unrequested additions).
@@ -133,8 +144,8 @@ Classify each component by what its body has the model DO (multiple or none):
   [Ground progress claims during long runs](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#ground-progress-claims-during-long-runs).
   On 2026-10-01 that was the only docs section covering this check: we read the Fable 5.1, Opus 5.5
   and Sonnet 5.5 subpages that day (raw markdown, no artifact stored) and none of them covers tying
-  progress claims to tool-result evidence. As of: 2026-10-01. Recheck trigger: a current model's
-  subpage starts covering the check (repoint there), or that Fable 5 section disappears.
+  progress claims to tool-result evidence; the Fable 5.2 subpage, read whole on 2026-11-09, does
+  not either.
 
 ### P6: Autonomy or checkpoint posture
 
@@ -149,8 +160,8 @@ Classify each component by what its body has the model DO (multiple or none):
   action that is destructive, hard to undo, or reaches outside the workspace). The keep-going half
   never licenses turning permission prompts or P7's gates off. An interactive one names the gates
   worth stopping at.
-- **Pointer:** Fable 5.1 subpage,
-  [Finish the whole task](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1#finish-the-whole-task)
+- **Pointer:** Fable 5.2 subpage,
+  [Finish the whole task](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#finish-the-whole-task)
   (autonomous); Sonnet 5.5 subpage,
   [Steer initiative and scope](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#steer-initiative-and-scope)
   (carrying work through); Opus 5.5 subpage,
@@ -169,6 +180,14 @@ Classify each component by what its body has the model DO (multiple or none):
   delegates the destructive step to**, followed and read. The script gate is the easiest to miss,
   because nothing in the component's own text announces it. This is the only row whose presence
   evidence may live outside the inventory.
+- **Proposal when MISSING:** this row does not choose between a gate and a confirmation line.
+  When `/corrections:codify` is among the available skills, hand it the choice of mechanism; it
+  picks the strongest rung of the enforcement ladder that can decide the rule and proves the
+  check. The proposal names the call, `/corrections:codify "<the rule>"`, and never makes it.
+  Otherwise, propose the strongest mechanism that can decide the rule: a change that makes the
+  mistake impossible first, then a check that blocks it, then a test, and an instruction only when
+  nothing a machine runs can decide it. Say that `/corrections:codify` was not available, so the
+  proposal is unproven.
 - **Pointer:** main page, "Balancing autonomy and safety".
 
 ### P8: Context-budget reassurance
@@ -180,7 +199,6 @@ Classify each component by what its body has the model DO (multiple or none):
   model condition. Read the model list on the run's live fetch; this file keeps no copy.
   Pointer: for which models the capability covers, see
   [context windows: context awareness](https://platform.claude.com/docs/en/build-with-claude/context-windows#context-awareness).
-  As of: 2026-10-01. Recheck trigger: that section's model list changes.
 - **Present when:** the surfaced figure is accompanied by do-not-wrap-up-early framing (or the
   component deliberately avoids surfacing raw countdowns at all, the stronger form).
 - **Pointer:** main page,

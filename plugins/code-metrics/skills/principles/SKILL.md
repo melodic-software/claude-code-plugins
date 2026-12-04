@@ -1,5 +1,5 @@
 ---
-description: "Metric literacy for what this plugin reports: what each measure means, where each reference value comes from, and what none of them can tell a reader. Use when: 'what does cyclomatic complexity mean', 'is CRAP a real metric', 'why is the cyclomatic reference 20', 'what is a good coverage number', 'which metric should I look at', 'code metrics principles'. The numbers themselves: the /code-metrics:audit-* skills."
+description: "Metric literacy for code-metrics: what each measure means, where reference values come from, and what none of them tell a reader; measures nothing. Use when: 'what does cyclomatic complexity mean', 'is CRAP a real metric', 'what is a good coverage number'. Not for running measurements: /code-metrics:audit."
 argument-hint: "[question or concept]"
 user-invocable: true
 disable-model-invocation: false
@@ -10,18 +10,21 @@ metadata:
 
 # Code metrics knowledge base
 
-The five `audit-*` skills in this plugin print numbers with their provenance and stop. This skill
-says what each number means, where its reference value came from, and where reading it as a verdict
-goes wrong. It renders no verdict of its own, and neither does the plugin: a reference is a value to
-count against, never a bar, and no skill here emits a finding, a severity, or an exit-code gate,
-because a finding needs a measured corpus sweep behind it and none has been run. Reference files in
-`reference/` are source-attributed; the sections below answer the common questions without a load.
+The `audit` skill and its `audit-*` siblings in this plugin print numbers with their provenance and
+stop. This skill says what each number means, where its reference value came from, and where reading
+it as a verdict goes wrong. It renders no verdict of its own, and neither does the plugin: a
+reference is a value to count against, never a bar, and no skill here turns a measured number into a
+finding, a severity, or an exit-code gate, because a finding needs a measured corpus sweep behind it
+and none has been run. The one findings file the plugin writes, from
+`audit-suppressions --findings`, holds suppressions missing a reason or a rule id, not measured
+numbers. Reference files in `reference/` are source-attributed; the sections below answer the
+common questions without a load.
 
 ## Routing table
 
 | Query about... | Load |
 |---|---|
-| What a measure is, its formula, per-lane collector behavior, coverage artifact formats | [measures.md](reference/measures.md) |
+| What a measure is, its formula, per-language collector behavior, coverage artifact formats | [measures.md](reference/measures.md) |
 | Where a reference value came from, which popular numbers have no source, how to set your own | [thresholds.md](reference/thresholds.md) |
 | The CRAP formula, its two authorial names, the coverage join, what it does not predict | [crap.md](reference/crap.md) |
 | Who published what, what a paper claims and does not claim, confidence per source | [literature.md](reference/literature.md) |
@@ -96,21 +99,17 @@ repeating it. Every one of them is a way a true number supports a false conclusi
 ## Owners of the other measures
 
 This plugin does not measure these. Each one has an owner, and each pointer is gated: when the
-named plugin is not installed, the concern is out of this plugin's scope and nothing here
+named plugin is not enabled, the concern is out of this plugin's scope and nothing here
 substitutes for it, unless the bullet names its own fallback.
 
-- **Surviving mutants and mutation score.** Invoke `/mutation-testing:principles` for what a
-  surviving mutant means, and `/mutation-testing:audit` to run one, when the `mutation-testing`
-  plugin is installed. Coverage cannot answer it: a covered line can still be unchecked.
-- **Tautological and assertion-free tests.** Invoke `/testing:audit` when the `testing` plugin is
-  installed.
-- **Dead code.** Invoke `/code-tidying:audit-dead-code` when the `code-tidying` plugin is
-  installed. ISO/IEC 5055 files dead code as its own weakness (7.1.5, CWE-561), separate from
+- **Surviving mutants and mutation score.** Invoke `/mutation-testing:principles` (if enabled) for what a
+  surviving mutant means, and `/mutation-testing:audit` (if enabled) to run one. Coverage cannot answer it: a covered line can still be unchecked.
+- **Tautological and assertion-free tests.** Invoke `/testing:audit` (if enabled).
+- **Dead code.** Invoke `/code-tidying:audit-dead-code` (if enabled). ISO/IEC 5055 files dead code as its own weakness (7.1.5, CWE-561), separate from
   every measure here.
-- **Coupling and fan-in.** Invoke `/coupling:reduce` when the `coupling` plugin is installed.
-- **Lint rules and style violations.** Invoke `/toolchain:lint` when the `toolchain` plugin is
-  installed. A lint rule fires a finding; the measures here do not.
-- **Comparing two reports.** Feed an audit skill's `--json` document to `/verification:measure metrics` when the `verification` plugin is installed,
+- **Coupling and fan-in.** Invoke `/coupling:reduce` (if enabled).
+- **Lint rules and style violations.** Invoke `/toolchain:lint` (if enabled). A lint rule fires a finding; the measures here do not.
+- **Comparing two reports.** Feed an audit skill's `--json` document to `/verification:measure metrics` (if enabled),
   treating a report whose `status` is `empty` on either side as INCONCLUSIVE; otherwise keep the
   JSON beside your notes and compare by hand.
 
@@ -131,13 +130,12 @@ substitutes for it, unless the bullet names its own fallback.
   Ivankovic, ICSE-SEIP 2018; Petrovic, Ivankovic, Fraser and Just, IEEE TSE 2022.
 - **ISO/IEC 5055:2021** (the ISO publication of OMG ASCQM v1.0) and **ISO/IEC 25023:2016**, cited
   by clause and version, never by page number. Pointer: when a later OMG ASCQM release matters,
-  fetch [ASCQM: Formal Versions](https://www.omg.org/spec/ASCQM/#spec-versions-formal) live. As of:
-  2026-11-03. Recheck trigger: that list adds a release.
+  fetch [ASCQM: Formal Versions](https://www.omg.org/spec/ASCQM/#spec-versions-formal) live.
 
 Per-source annotation, including what each does not claim and the confidence behind it, is in
 [literature.md](reference/literature.md).
 
-## Scope boundary
+## What this skill does not do
 
 This skill is **knowledge**, not **workflow**. It measures nothing, runs no collector, and reads no
 repository. The `audit-*` skills in this plugin produce the numbers; this one explains them, and
@@ -150,9 +148,7 @@ The `reference/` files write the plugin's root directory as `<plugin-root>`, whi
 writing it into a brief: a `${…}` token in a supporting file is not one this plugin can rely on
 being expanded, either in the file or in the Bash tool. Where each plugin variable resolves, and
 where it is exported: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, as of
-2026-10-11; recheck when that table adds supporting files to where a `${…}` reference resolves, or
-the Bash tool starts receiving the plugin variables.
+<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.
 
 ## Next
 

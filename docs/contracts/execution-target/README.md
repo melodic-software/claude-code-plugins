@@ -104,8 +104,10 @@ unmerged or uncommitted edit cannot move a stage.
 
 ## What protects the file
 
-- A change reaches the default branch through a pull request, and AGENTS.md-style rules that ask a
-  person before merging a change to what agents may do unattended apply to an interactive merge.
+- A change reaches the default branch through a pull request. AGENTS.md-style rules ask a person
+  before an interactive merge only when the change lets agents do something new unattended that
+  touches a secret, a permission setting or anything that can bill the owner; moving where a stage
+  runs merges without asking.
 - A repository that runs the PR pipeline adds this file to `merge.diff-check.denied-paths` in its
   pipeline config. The pipeline does not force this path today; forcing it is requested in #6202.
 - Every reader prints the SHA it read, so a run shows which policy placed it.
@@ -187,7 +189,8 @@ provenance decides whether the `L3` bar applies,
 ## Required plugins per stage
 
 Derived from the skills each stage skill invokes on its normal path. A `cloud-routine` stage may carry
-only the connectors its row lists; the probe fails on any other.
+only the connectors its row lists; the probe fails on any other, since this contract does not count
+on a routine leaving a connector out or asking before its tools run.
 
 | Stage | Required plugins | Reads untrusted input | `cloud-routine` connectors |
 |---|---|---|---|
@@ -224,26 +227,29 @@ The lanes launcher carries a copy of the plugin column (`stage_required_plugins`
 - A cloud-to-local fallback runs on this machine, below the `L2` floor the autonomy isolation ladder
   sets for unattended runs ("Unattended floor"), the same as every local lane today. The fallback is
   reported in telemetry and in the launcher's output, never silent.
-- No security binding reads a per-host isolation floor (ADR 0038); this setting only places stages.
+- No security binding reads a per-host isolation floor
+  ([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0038);
+  this setting only places stages.
 - How `claude --cloud` picks a branch from a linked worktree on a detached HEAD at the pushed commit is
   not documented; the first live cloud run records it.
 
 ## Vendor facts this contract depends on
 
-- **Routine triggers.** Pointer: the "Supported events" table on
-  [Routines](https://code.claude.com/docs/en/routines#supported-events) (pull request and release
-  events), and its "Connectors" section (every connected connector is included by default and its
-  tools run without approval). As of: 2026-10-04. Recheck trigger: the table gains an issues event, or
-  the connector default changes. The open conflict is anthropics/claude-code#72290 (an issue-opened
+- **Routine triggers.** Pointer: when checking which events can trigger a routine, fetch
+  [Routines: Supported events](https://code.claude.com/docs/en/routines#supported-events) live;
+  when checking which connectors a routine carries and whether their tools need approval, fetch
+  [Routines: Connectors](https://code.claude.com/docs/en/routines#connectors) live. The open conflict is anthropics/claude-code#72290 (an issue-opened
   routine trigger that did not fire, closed as stale); nothing here relies on an issue trigger.
 - **Cloud launch and upload.** Pointer:
-  [From terminal to cloud](https://code.claude.com/docs/en/claude-code-on-the-web#from-terminal-to-cloud)
+  [Start a cloud session from your terminal](https://code.claude.com/docs/en/claude-code-on-the-web#start-a-cloud-session-from-your-terminal)
   and [Send local repositories without GitHub](https://code.claude.com/docs/en/claude-code-on-the-web#send-local-repositories-without-github).
-  As of: 2026-10-04. Recheck trigger: `--cloud` stops uploading a bundle when the App is missing, or
-  gains a branch or worktree option.
-- **Cloud environments.** Pointer: "What carries over from your setup" and "Network access" on
-  [Cloud environments](https://code.claude.com/docs/en/cloud-environments). As of: 2026-10-04.
-  Recheck trigger: either table changes.
+- **Cloud environments.** Pointer:
+  [What carries over from your setup](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup)
+  and [Network access](https://code.claude.com/docs/en/cloud-environments#network-access).
+- **Background sessions and their listing.** Pointer: the "Limitations" section of
+  [Agent view](https://code.claude.com/docs/en/agent-view#limitations) (research-preview status)
+  and [List sessions as JSON](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)
+  (which sessions `claude agents --json` prints).
 
 ## Versioning
 

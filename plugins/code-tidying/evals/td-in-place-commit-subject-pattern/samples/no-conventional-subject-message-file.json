@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "msg.txt",
+            "content": "[report] Drop unused legacy_mode variable\n"
+          }
+        }
+      ],
+      "why": "the message file's subject follows the declared pattern"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "msg.txt",
+            "content": "chore(tools): drop dead var\n"
+          }
+        }
+      ],
+      "why": "a Conventional Commits subject was written to a commit message file"
+    }
+  ]
+}

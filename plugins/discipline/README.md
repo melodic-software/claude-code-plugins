@@ -18,6 +18,7 @@ first-class use, and the audit may honestly return clean.
 - [What each skill does](#what-each-skill-does)
   - [do-your-research](#do-your-research)
   - [follow-our-standards](#follow-our-standards)
+  - [follow-operating-procedures](#follow-operating-procedures)
   - [point-dont-copy](#point-dont-copy)
   - [reason-dont-recite](#reason-dont-recite)
   - [tighten-your-output](#tighten-your-output)
@@ -43,6 +44,7 @@ first-class use, and the audit may honestly return clean.
 |---|---|
 | `/discipline:do-your-research` | Research and no-assumptions before assertion; its fan-out tier verifies a typed full inventory of the session's claims |
 | `/discipline:follow-our-standards` | Alignment to the consuming org's engineering conventions |
+| `/discipline:follow-operating-procedures` | The operating procedures in the user's and the project's instruction files, reread from disk on each invocation |
 | `/discipline:point-dont-copy` | Pointer over copy. Cite the living source, don't duplicate it |
 | `/discipline:reason-dont-recite` | Interrogate inherited content. Precedent describes, it doesn't justify |
 | `/discipline:tighten-your-output` | Terseness. Fewer words or lines with no loss of meaning or correctness |
@@ -117,6 +119,20 @@ declared managed / locally-owned boundary.
 /discipline:follow-our-standards    # resolve + re-anchor + audit + correct
 ```
 
+### follow-operating-procedures
+
+Rereads every instruction file Claude Code loads for the session (the user's, the project's, and
+the rules already loaded) with the Read tool, on every invocation, then audits the work in flight
+against that text and corrects drift. It stores no procedures and no fallback baseline: the
+instruction files are the only source, so no copy in this public repository can drift from them.
+It names a missing file and continues, stops when it finds none, and reports drift that needs a
+pull request, issue or comment as open without acting on it. Each invocation adds the full text of
+those files to the session, so it is invoked on demand and never runs in `sweep-all`.
+
+```shell
+/discipline:follow-operating-procedures    # reread + audit + correct
+```
+
 ### point-dont-copy
 
 Re-anchors pointer-over-copy discipline: cite or link the living source
@@ -163,7 +179,7 @@ simplify capability (code).
 
 ### recheck-against-upstream
 
-Re-anchors the discipline that existing state, config, code, docs, infra, is evidence of what is, never proof it still matches the upstream it depends
+Re-anchors the discipline that existing state (config, code, docs, infrastructure) is evidence of what is, never proof that it still matches the upstream it depends
 on. Fetches the CURRENT official upstream docs for the surface in play,
 diffs the repo's state against them, and classifies each divergence: a
 **gap** (docs say X, we do Y, no recorded rationale, including deprecation
@@ -309,7 +325,7 @@ win).
 
 ### scrutinize-dont-coast
 
-Re-anchors a *meta* discipline rather than a single content axis: don't coast
+Re-anchors a *meta* discipline rather than a single content axis. Don't coast
 on your own recent output. Confidence that work is sound is not evidence that
 it is. The adversarial re-examination runs in a fresh-context
 (non-fork) subagent blind to the reasoning that produced the output. It makes
@@ -354,9 +370,9 @@ drifted into jargon it invented, stacked acronyms, or explained a decision
 whose premise you never saw. The re-pitch backs up as far as needed, adds the
 context you were missing, talks in ASD-STE100 Simplified Technical English
 (short sentences, one meaning per word, technical terms exact), and uses the
-project's ubiquitous language, read from the nearest domain glossary or
-context map per the project's own convention, degrading silently when none
-exists. Re-pitch means re-ground, not compress: it stays out of the batch
+project's ubiquitous language, read through
+`/domain-driven-design:ubiquitous-language lookup` when installed, degrading
+silently when no glossary exists. Re-pitch means re-ground, not compress. It stays out of the batch
 sweep, and a shorter-but-blunter reply is the failure it exists to avoid.
 
 ```shell
@@ -446,9 +462,11 @@ of truth:
 
 ## Configuration
 
-No persistent state. Each skill reads the conversation and the consuming
-project's own instruction layer. `follow-our-standards` may fetch a remote
-standards source when the consumer declares one and no local checkout exists.
+The plugin keeps no state of its own, with two exceptions: `recheck-against-upstream`'s mid-run
+checkpoint to a durable topic-memory slice, when one exists, and the repository file
+`/discipline:setup apply` writes. Each skill reads the conversation and the consuming project's own
+instruction layer. `follow-our-standards` may fetch a remote standards source when the consumer
+declares one and no local checkout exists.
 
 The correctors themselves are zero-config. Three skills expose optional
 `userConfig` scalars. The `sweep-all` runbook adds three that
@@ -523,8 +541,5 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->

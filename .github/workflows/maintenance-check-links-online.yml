@@ -1,0 +1,24 @@
+name: Maintenance Check Links Online
+
+# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
+
+on:
+  schedule:
+    - cron: "37 11 * * 2"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check-links:
+    name: Check Links
+    permissions:
+      contents: read
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-check-links-online.yml@main
+    with:
+      runner: ubuntu-24.04
+      # Eval case directories hold made-up URLs in prompts, graders and fixtures; suite docs directly under evals/ stay checked:
+      # https://github.com/melodic-software/standards/pull/990
+      extra-args: >-
+        --exclude-path '(^|/)plugins/[^/]+/(skills/[^/]+/)?evals/[^/]+/'
+        --exclude-path '(^|/)scripts/fixtures/hooks-lifecycle-table\.md$'

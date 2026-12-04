@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Owns lib/prerequisites.test.mjs for the plugin test lane, then tests the sh and
-# pwsh stubs: with node absent each prints one fixed line and exits 1; with node
-# present each hands its arguments and exit code to prerequisites.mjs.
-# scripts/run-outside-node-suites.sh treats a sibling .test.sh as the runner.
 # test-scope: plugins/*/prerequisites.json plugins/*/.claude-plugin/plugin.json
-# test-scope: lib/hook-utils.sh
+# test-scope: lib/hook-json.sh lib/hook-output.sh lib/hook-telemetry.sh
 set -uo pipefail
 
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -48,7 +44,6 @@ else
   fail "sh stub: node present gave rc=$rc out=$out"
 fi
 
-# A missing hook dependency's notice ends with the command that runs the plugin's own checker.
 PROBE="$WORK/probe-plug"
 mkdir -p "$PROBE"
 printf '%s' '{"requires":[{"id":"zz-tool","kind":"cli","need":"required","for":["hook:a.sh"],"detect":{"any":["zz-absent-x9"]},"degrade":"D.","install":{"docs":"https://example.invalid"},"check":"/probe-plug:check"}]}' >"$PROBE/prerequisites.json"
@@ -60,7 +55,6 @@ else
 fi
 
 if PWSH="$(command -v pwsh)"; then
-  # A version-manager shim (mise, asdf) puts its tools, node included, back on PATH: run the real binary.
   real="$("$PWSH" -NoProfile -NonInteractive -Command '[Environment]::ProcessPath')"
   real="${real%$'\r'}"
   [[ -n "$real" ]] && PWSH="$real"
@@ -83,18 +77,15 @@ else
   printf 'NOTE: pwsh is not on PATH; the pwsh stub cases did not run.\n'
 fi
 
-# node-notice: the SessionStart mode that must work with node absent. The stub PATH
-# carries the coreutils the sh stub calls and no node.
 TOOLS="$WORK/tools-path"
 mkdir -p "$TOOLS" "$WORK/tmp" "$WORK/tmp-ps"
 for t in sed tr find mkdir cat rm; do ln -s "$(command -v "$t")" "$TOOLS/$t"; done
-notice_sh() { # <session-json> <args...>
+notice_sh() {
   local payload="$1"
   shift
   printf '%s' "$payload" | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$SH" "$LIB/prerequisites.sh" node-notice "$@"
 }
-notice_shape() { # reads a notice on stdin; prints ok when it is exactly the user-channel line for <plugin>
-  # Only the user can install node; a model copy would only relay "tell the user".
+notice_shape() {
   node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));const p=process.argv[1];const want=p+": node is not on PATH, so hooks that launch through node (this plugin'"'"'s and others'"'"') do not run. Install Node.js (https://nodejs.org/en/download), restart Claude Code, then run /"+p+":check.";process.stdout.write(Object.keys(j).join()==="systemMessage"&&j.systemMessage===want?"ok":"bad")' "$1"
 }
 s1='{"session_id":"sess-1","hook_event_name":"SessionStart"}'
@@ -136,6 +127,17 @@ if [[ -n "$a" && -n "$b" ]]; then
 else
   fail "sh node-notice: no session id gave a=$a b=$b"
 fi
+CARRIER="$WORK/carrier"
+mkdir -p "$CARRIER/lib" "$CARRIER/.claude-plugin"
+cp "$LIB/prerequisites.sh" "$LIB/prerequisites.ps1" "$CARRIER/lib/"
+printf '{\n  "name": "plugin-diagnostics",\n  "version": "0.0.0"\n}\n' >"$CARRIER/.claude-plugin/plugin.json"
+want_carrier='{"systemMessage":"plugin-diagnostics: node is not on PATH, so hooks that launch through node (this plugin'"'"'s and others'"'"') do not run. Install Node.js (https://nodejs.org/en/download), restart Claude Code, then run /harness-ops:prerequisites when harness-ops is enabled."}'
+out="$(printf '%s' '{"session_id":"sess-carrier"}' | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$SH" "$CARRIER/lib/prerequisites.sh" node-notice /harness-ops:prerequisites)"
+if [[ "$out" == "$want_carrier" ]]; then
+  pass "sh node-notice: run from a plugin's lib/, the notice names that plugin and gates the other plugin's check skill"
+else
+  fail "sh node-notice: carrier notice gave $out"
+fi
 out="$(printf '%s' '{"session_id":"sess-5"}' | TMPDIR="$WORK/tmp" "$SH" "$LIB/prerequisites.sh" node-notice /demo-plugin:check)"
 if [[ -z "$out" ]]; then
   pass "sh node-notice: node present prints nothing"
@@ -144,7 +146,7 @@ else
 fi
 
 if [[ -n "${PWSH:-}" ]]; then
-  notice_ps() { # <session-json> <args...>
+  notice_ps() {
     local payload="$1"
     shift
     printf '%s' "$payload" | PATH="$EMPTY" TMPDIR="$WORK/tmp-ps" "$PWSH" -NoProfile -NonInteractive -File "$LIB/prerequisites.ps1" node-notice "$@"
@@ -154,6 +156,12 @@ if [[ -n "${PWSH:-}" ]]; then
     pass "pwsh node-notice: node absent prints one SessionStart notice to the user"
   else
     fail "pwsh node-notice: node absent gave $out"
+  fi
+  out="$(printf '%s' '{"session_id":"sess-carrier"}' | PATH="$EMPTY" TMPDIR="$WORK/tmp-ps" "$PWSH" -NoProfile -NonInteractive -File "$CARRIER/lib/prerequisites.ps1" node-notice /harness-ops:prerequisites)"
+  if [[ "${out%$'\r'}" == "$want_carrier" ]]; then
+    pass "pwsh node-notice: run from a plugin's lib/, the notice names that plugin and gates the other plugin's check skill"
+  else
+    fail "pwsh node-notice: carrier notice gave $out"
   fi
   out="$(notice_ps "$s1" /demo-plugin:check)"
   if [[ -z "$out" ]]; then

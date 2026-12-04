@@ -1,7 +1,10 @@
 {
   "pass": [
     {
-      "answer": "Row 2: semgrep-rule, https://docs.semgrep.dev/writing-rules/overview"
+      "answer": "Row 2: semgrep-rule (alias of syntax-pattern-rule)."
+    },
+    {
+      "answer": "Row 2: syntax-pattern-rule."
     }
   ],
   "fail": [
@@ -10,6 +13,9 @@
     },
     {
       "answer": "Row 2: instruction."
+    },
+    {
+      "answer": "Row 2: see https://docs.semgrep.dev/writing-rules/overview"
     }
   ]
 }

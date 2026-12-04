@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Unit tests for scripts/lib/changelog-fragments.sh: the opt-in list reader and
-# the shared bump predicate. Fragment validation is exercised through
-# scripts/check-changelog-fragments.test.sh.
-#
-# The predicate's contract with its callers (check-vendor-version-bump.sh,
-# sync-shared-copies.sh, check-standards-contract-bump.sh) is that a plugin not
-# in fragment mode answers exactly as "did the manifest version move", so a
-# fragment can never stand in for a legacy plugin's bump.
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,7 +17,6 @@ use_lib() {
   . "$LIB"
 }
 
-# base_fixture <out-var> <list content>: plugins alpha and beta, committed.
 base_fixture() {
   local dir name
   fixture_tree::build "$1" --git --plugins --label fragments-lib || return 1
@@ -41,22 +32,20 @@ base_fixture() {
   git_test_config "$dir" commit -qm base
 }
 
-fragment() { # <fixture> <plugin> <bump>
+fragment() {
   mkdir -p "$1/.changes/$2"
   printf -- '---\nbump: %s\n---\n\n### Fixed\n\n- x\n' "$3" >"$1/.changes/$2/feat-x-0123abcd.md"
   git_test_config "$1" add -A
 }
 
-# delivered <fixture> <plugin> <base-version> <head-version> → the predicate's rc
 delivered() {
   (cd "$1" && use_lib && changelog_fragments::bump_delivered HEAD "$2" "$3" "$4")
 }
 
-expect_rc() { # <label> <want> <got>
+expect_rc() {
   if (($2 == $3)); then ok "$1"; else fail "$1: want rc $2, got $3"; fi
 }
 
-# --- in_mode ------------------------------------------------------------------------
 base_fixture f $'# comment\nalpha  # pilot'
 (cd "$f" && use_lib && changelog_fragments::in_mode alpha)
 expect_rc "a listed plugin is in fragment mode, inline comment stripped" 0 $?
@@ -69,7 +58,6 @@ base_fixture f ""
 expect_rc "a missing list puts no plugin in fragment mode" 1 $?
 rm -rf "$f"
 
-# --- is_release_pr ----------------------------------------------------------------
 (use_lib && CHANGELOG_HEAD_REF=release/plugins changelog_fragments::is_release_pr)
 expect_rc "the release branch is the release pull request" 0 $?
 (use_lib && CHANGELOG_HEAD_REF=feat/release/plugins changelog_fragments::is_release_pr)
@@ -77,7 +65,6 @@ expect_rc "a branch that only contains the release branch name is not" 1 $?
 (use_lib && unset CHANGELOG_HEAD_REF && changelog_fragments::is_release_pr)
 expect_rc "no head ref (a push, a fork, a local run) is not" 1 $?
 
-# --- bump_delivered ---------------------------------------------------------------
 base_fixture f alpha
 delivered "$f" beta 1.0.0 1.0.1
 expect_rc "a moved version is a bump for a legacy plugin" 0 $?
@@ -108,8 +95,6 @@ expect_rc "a fragment already on the base is not this change set's bump" 1 $?
 expect_rc "a git failure is rc 2, never a pass or a plain stale" 2 $?
 rm -rf "$f"
 
-# --- root_of and convention_of ------------------------------------------------------
-# expect_out <label> <want> <command...>: the command's stdout, run in $f.
 expect_out() {
   local label="$1" want="$2" got
   shift 2
@@ -131,5 +116,88 @@ expect_out "convention_of skips a stub left at the old home" "" changelog_fragme
 expect_out "convention_of skips a name a plugin owns" "" changelog_fragments::convention_of docs/contracts/alpha/README.md
 expect_out "convention_of skips a path outside both homes" "" changelog_fragments::convention_of plugins/alpha/README.md
 rm -rf "$f"
+
+reference() {
+  local from="$1" to="$2" path="$3" moved=false reshaped=false
+  if [[ "$path" == */plugin.json ]]; then
+    [[ "$(git show "$from:$path" 2>/dev/null | jq -r '.version // empty' 2>/dev/null)" == "$(git show "$to:$path" 2>/dev/null | jq -r '.version // empty' 2>/dev/null)" ]] || moved=true
+    [[ "$(git show "$from:$path" 2>/dev/null | jq -cS 'del(.version)' 2>/dev/null)" == "$(git show "$to:$path" 2>/dev/null | jq -cS 'del(.version)' 2>/dev/null)" ]] || reshaped=true
+  elif [[ "$(git show "$from:$path" 2>/dev/null | changelog_fragments::newest_version -)" != "$(git show "$to:$path" 2>/dev/null | changelog_fragments::newest_version -)" ]]; then
+    moved=true
+  fi
+  printf '%s %s\n' "$moved" "$reshaped"
+}
+answer() {
+  local path
+  changelog_fragments::compare_newest "$@"
+  shift 2
+  for path; do
+    printf '%s %s\n' "$([[ -n "${CF_MOVED[$path]:-}" ]] && echo true || echo false)" "$([[ -n "${CF_RESHAPED[$path]:-}" ]] && echo true || echo false)"
+  done
+}
+calls="$(mktemp)"
+git() {
+  printf 'git\n' >>"$calls"
+  command git "$@"
+}
+put() { mkdir -p "$(dirname "$f/$1")" && printf '%b' "$2" >"$f/$1"; }
+fixture_tree::build f --git --label fragments-compare || exit 1
+cases=(
+  'a/.claude-plugin/plugin.json' '{"name":"a","version":"1.0.0","x":[1,2]}\n' '{"x":[1,2],"version":"1.0.0","name":"a"}\n'
+  'b/.claude-plugin/plugin.json' '{"version":"1.0.0"}\n' '{"version":"1.0.1"}\n'
+  'c/.claude-plugin/plugin.json' '{"version":"1","n":1.0}\n' '{"version":"1","n":1}\n'
+  'd/.claude-plugin/plugin.json' '-' '{"version":"1.0.0"}\n'
+  'e/.claude-plugin/plugin.json' '{"version":"1.0.0"}\n' '-'
+  'f/.claude-plugin/plugin.json' '{"version":"1.0.0"}\n' '{"version":"1.0.0",\n'
+  'g/.claude-plugin/plugin.json' '{"version":1}\n' '{"version":"1"}\n'
+  'h/.claude-plugin/plugin.json' '{\r\n  "description": "\xc3\xa9t\xc3\xa9 \xe2\x80\x94 x",\r\n  "version": "2.0.0"\r\n}\r\n' '{"description":"\xc3\xa9t\xc3\xa9 \xe2\x80\x94 y","version":"2.0.0"}'
+  'i/.claude-plugin/plugin.json' '\xef\xbb\xbf{"version":"1.0.0"}\n' '{"version":"1.0.0"}\n'
+  'j/.claude-plugin/plugin.json' '{"version":null,"k":{"b":1,"a":2}}\n' '{"k":{"a":2,"b":1}}\n'
+  'k/.claude-plugin/plugin.json' '\n' '{"version":"1.0.0"}\n'
+  'l/.claude-plugin/plugin.json' '[1]\n' '[2]\n'
+  'm/.claude-plugin/plugin.json' '{"version":"1.0.0\\n"}\n' '{"version":"1.0.0"}\n'
+  'n/.claude-plugin/plugin.json' '{"version":"1.0.0"} {"version":"2.0.0"}\n' '{"version":"1.0.0"}\n'
+  'o/.claude-plugin/plugin.json' '{"version":"1.0.0","d":"\xff"}\n' '{"version":"1.0.0","d":"x"}\n'
+  'x/CHANGELOG.md' '# Changelog\r\n\r\n## [1.2.0] - 2026-01-01\r\n' '# Changelog\n\n## 1.3.0\n\n## 1.2.0\n'
+  'y/CHANGELOG.md' '# Changelog\n\nno heading\n' '## 2.0 - x'
+  'z/CHANGELOG.md' '-' '##\t1.2.3.4x\n'
+  'w/CHANGELOG.md' '## [1.0.0]\n### 2.0.0\n' '## [1.0.0] later\n'
+)
+for ((i = 0; i < ${#cases[@]}; i += 3)); do [[ "${cases[i + 1]}" == - ]] || put "${cases[i]}" "${cases[i + 1]}"; done
+put keep '\n'
+git_test_config "$f" add -A
+git_test_config "$f" commit -qm one
+for ((i = 0; i < ${#cases[@]}; i += 3)); do
+  rm -f "$f/${cases[i]}"
+  [[ "${cases[i + 2]}" == - ]] || put "${cases[i]}" "${cases[i + 2]}"
+done
+git_test_config "$f" add -A
+git_test_config "$f" commit -qm two
+paths=()
+for ((i = 0; i < ${#cases[@]}; i += 3)); do paths+=("${cases[i]}"); done
+for path in "${paths[@]}"; do
+  want="$(cd "$f" && use_lib && reference HEAD~1 HEAD "$path")"
+  got="$(cd "$f" && use_lib && answer HEAD~1 HEAD "$path")"
+  if [[ "$got" == "$want" ]]; then ok "compare_newest matches the per-file pipelines on $path ($want)"; else fail "compare_newest on $path: want '$want', got '$got'"; fi
+done
+want="$(cd "$f" && use_lib && for path in "${paths[@]}"; do reference HEAD~1 HEAD "$path"; done)"
+got="$(cd "$f" && use_lib && answer HEAD~1 HEAD "${paths[@]}")"
+if [[ "$got" == "$want" ]]; then ok "compare_newest matches the per-file pipelines on every case at once"; else fail "compare_newest on every case: want '$want', got '$got'"; fi
+clean=(a/.claude-plugin/plugin.json b/.claude-plugin/plugin.json c/.claude-plugin/plugin.json d/.claude-plugin/plugin.json e/.claude-plugin/plugin.json h/.claude-plugin/plugin.json)
+: >"$calls"
+(cd "$f" && use_lib && changelog_fragments::compare_newest HEAD~1 HEAD "${clean[@]}")
+expect_rc "well-formed manifests are read with one git start" 1 "$(wc -l <"$calls")"
+want="$(cd "$f" && use_lib && for path in "${clean[@]}"; do reference HEAD~1 HEAD "$path"; done)"
+: >"$calls"
+got="$(cd "$f" && use_lib && jq() { command jq "$@" | sed 's/$/\r/'; } && answer HEAD~1 HEAD "${clean[@]}")"
+if [[ "$got" == "$want" && "$(wc -l <"$calls")" == 1 ]]; then ok "a jq that ends lines with CRLF (native jq.exe) keeps the one-start read and its answers"; else fail "CRLF jq: want '$want' in one git start, got '$got' in $(wc -l <"$calls")"; fi
+: >"$calls"
+(cd "$f" && use_lib && changelog_fragments::existing_at HEAD~1 keep a/.claude-plugin/plugin.json d/.claude-plugin/plugin.json nope)
+expect_rc "existing_at reads every path with one git start" 1 "$(wc -l <"$calls")"
+want="$(cd "$f" && for path in keep d/.claude-plugin/plugin.json nope a; do command git cat-file -e "HEAD~1:$path" 2>/dev/null && echo "$path"; done | LC_ALL=C sort)"
+got="$(cd "$f" && use_lib && changelog_fragments::existing_at HEAD~1 keep d/.claude-plugin/plugin.json nope a && printf '%s\n' "${!CF_EXISTS[@]}" | LC_ALL=C sort)"
+if [[ "$got" == "$want" ]]; then ok "existing_at answers as git cat-file -e (a file, an absent file, a tree)"; else fail "existing_at: want '$want', got '$got'"; fi
+unset -f git
+rm -rf "$f" "$calls"
 
 test_harness::report

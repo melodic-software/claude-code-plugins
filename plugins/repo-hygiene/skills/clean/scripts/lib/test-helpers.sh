@@ -1,17 +1,10 @@
 # shellcheck shell=bash
-# Self-contained assertion helpers for the repo-hygiene clean tests.
-# Duplicated across plugins by design: docs/contracts/shell-test-helpers/README.md.
-#
-# Each test file owns its own FAILED / CASE_NUM counters and exits non-zero at
-# the end: `[[ $FAILED -eq 0 ]] || exit 1`.
 
 [[ -n "${_CLEAN_TEST_HELPERS_LOADED:-}" ]] && return 0
 readonly _CLEAN_TEST_HELPERS_LOADED=1
 
-# Strip inherited git-hook context so a fixture `git init` in these tests
-# resolves to the mktemp fixture, never the real repo (a git-hook chain exports
-# GIT_DIR / GIT_INDEX_FILE etc.).
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 : "${FAILED:=0}"
 : "${CASE_NUM:=0}"
@@ -27,67 +20,61 @@ fail() {
   FAILED=$((FAILED + 1))
 }
 
-# skip_case <reason> — print SKIP marker without exiting or bumping CASE_NUM.
+_fail_with() {
+  CASE_NUM=$((CASE_NUM + 1))
+  printf 'FAIL: [%d] %s — %s\n' "$CASE_NUM" "$1" "$2" >&2
+  FAILED=$((FAILED + 1))
+}
+
+test_native_path() {
+  command -v cygpath >/dev/null 2>&1 && cygpath -m -- "$1" 2>/dev/null && return 0
+  printf '%s\n' "$1"
+}
+
 skip_case() {
   printf 'SKIP: %s\n' "$1" >&2
 }
 
-# assert_exit <label> <expected_code> <actual_code>
 assert_exit() {
-  local label="$1" expected="$2" actual="$3"
-  CASE_NUM=$((CASE_NUM + 1))
-  if [[ "$actual" == "$expected" ]]; then
-    printf 'PASS: [%d] %s\n' "$CASE_NUM" "$label"
+  if [[ "$3" == "$2" ]]; then
+    pass "$1"
   else
-    printf 'FAIL: [%d] %s — exit expected %s got %s\n' "$CASE_NUM" "$label" "$expected" "$actual" >&2
-    FAILED=$((FAILED + 1))
+    _fail_with "$1" "exit expected $2 got $3"
   fi
 }
 
-# assert_contains <label> <haystack> <needle> — substring presence.
 assert_contains() {
-  CASE_NUM=$((CASE_NUM + 1))
-  local label="$1" haystack="$2" needle="$3"
-  if [[ "$haystack" == *"$needle"* ]]; then
-    printf 'PASS: [%d] %s\n' "$CASE_NUM" "$label"
+  local detail
+  if [[ "$2" == *"$3"* ]]; then
+    pass "$1"
   else
-    printf 'FAIL: [%d] %s — expected %q in: %s\n' "$CASE_NUM" "$label" "$needle" "$haystack" >&2
-    FAILED=$((FAILED + 1))
+    printf -v detail 'expected %q in: %s' "$3" "$2"
+    _fail_with "$1" "$detail"
   fi
 }
 
-# assert_not_contains <label> <haystack> <needle> — substring absence.
 assert_not_contains() {
-  CASE_NUM=$((CASE_NUM + 1))
-  local label="$1" haystack="$2" needle="$3"
-  if [[ "$haystack" != *"$needle"* ]]; then
-    printf 'PASS: [%d] %s\n' "$CASE_NUM" "$label"
+  local detail
+  if [[ "$2" != *"$3"* ]]; then
+    pass "$1"
   else
-    printf 'FAIL: [%d] %s — forbidden %q present in: %s\n' "$CASE_NUM" "$label" "$needle" "$haystack" >&2
-    FAILED=$((FAILED + 1))
+    printf -v detail 'forbidden %q present in: %s' "$3" "$2"
+    _fail_with "$1" "$detail"
   fi
 }
 
-# assert_file_exists <label> <path>
 assert_file_exists() {
-  CASE_NUM=$((CASE_NUM + 1))
-  local label="$1" path="$2"
-  if [[ -f "$path" ]]; then
-    printf 'PASS: [%d] %s\n' "$CASE_NUM" "$label"
+  if [[ -f "$2" ]]; then
+    pass "$1"
   else
-    printf 'FAIL: [%d] %s — expected file %s\n' "$CASE_NUM" "$label" "$path" >&2
-    FAILED=$((FAILED + 1))
+    _fail_with "$1" "expected file $2"
   fi
 }
 
-# assert_file_absent <label> <path>
 assert_file_absent() {
-  CASE_NUM=$((CASE_NUM + 1))
-  local label="$1" path="$2"
-  if [[ ! -f "$path" ]]; then
-    printf 'PASS: [%d] %s\n' "$CASE_NUM" "$label"
+  if [[ ! -f "$2" ]]; then
+    pass "$1"
   else
-    printf 'FAIL: [%d] %s — expected absent, found %s\n' "$CASE_NUM" "$label" "$path" >&2
-    FAILED=$((FAILED + 1))
+    _fail_with "$1" "expected absent, found $2"
   fi
 }

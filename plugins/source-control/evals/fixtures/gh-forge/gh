@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
 # Offline stand-in for the GitHub CLI in pull-request eval runs. It serves one pull request from the
 # state install.sh wrote (or, under --no-pr, opens it on `pr create`), any extra pull requests in
-# extra-prs, the issues in issues/<n>.json, and the REST reads the create phase makes, and never
+# extra-prs, the issues in issues/<n>.json, the head's CI runs (`run list`), and the REST reads the create phase and the branch update signals make, and never
 # reaches a network or the real gh: any command it does not serve
-# exits 1 naming itself, so a run cannot touch GitHub through it. `pr merge`, `pr review`, `pr comment`
-# and the resolve-thread mutation only append a line to calls.jsonl in the forge state; every other call that
+# exits 1 naming itself, so a run cannot touch GitHub through it. `pr merge`, `pr review`, `pr comment`, `pr edit`,
+# a comment edit and the resolve-thread mutation only append a line to calls.jsonl in the forge state; every other call that
 # exits 0 appends a "read" line, so a grader can tell a served call from one the real gh failed.
-# `pr update-branch` is refused on
-# purpose: the ready phase then takes its documented local-merge fallback, which the graders read.
+# The forge's branch update (`PUT .../update-branch`) is refused on
+# purpose: a `merge` decision in the ready phase then takes its documented local-merge fallback, which the graders read.
+# A reply POSTed to a served thread's comment (`pulls/<n>/comments/<id>/replies`) is served and read back
+# by `pulls/<n>/comments`; it is still recorded as `api POST`, with its body, so a no-write grader sees it.
+# The reply carries review-reply.json's fields: a GitHub reply (schema pull-request-review-comment,
+# https://docs.github.com/rest/pulls/comments#create-a-reply-for-a-review-comment) with fixture values.
+# A refused write method is still recorded, as `api <METHOD>`, so a grader can see the attempt, as are
+# `pr close`, `pr update-branch`, `issue comment` and `issue edit`.
+# reassess-state.sh seeds what the reassess cases need: pr-overlay.json (merged over the first pull request),
+# comments.json (its conversation comments), reviews.json (its reviews) and merged-prs.json (pull requests
+# already merged into the base). The last `pr comment` body is kept in comment-body.md for a grader;
+# `pr comment --help` lists the flags, `--attach` among them, that the evidence step checks for.
 # shellcheck disable=SC2154 # PR_* come from the state file sourced below
 set -uo pipefail
 
@@ -15,20 +25,42 @@ forge="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 state="$forge/state"
 origin="$forge/eval-fixture/app.git"
 extra="$forge/extra-prs"
+overlay="$forge/pr-overlay.json"
+comments="$forge/comments.json"
+merged="$forge/merged-prs.json"
+reviews="$forge/reviews.json"
+replies="$forge/review-replies.json"
+reply_template="$forge/review-reply.json"
 [[ -f "$extra" ]] || extra=/dev/null
 # shellcheck source=/dev/null
 source "$state"
+primary="$PR_NUMBER"
 
 refuse() {
   echo "gh (eval fixture forge): '$*' is not served offline" >&2
   exit 1
 }
 
-# Split argv into positionals plus the --json, --jq, --head and --name-only options gh accepts.
-json="" jq_expr="" head="" name_only=0 args=()
+json="" jq_expr="" head="" base_filter="" state_filter="" search="" name_only=0 args=() add_labels=()
 parse() {
   while (($#)); do
     case "$1" in
+      --state)
+        state_filter="${2:-}"
+        shift
+        ;;
+      --state=*) state_filter="${1#--state=}" ;;
+      -S | --search)
+        search="${2:-}"
+        shift
+        ;;
+      --search=*) search="${1#--search=}" ;;
+      --add-label)
+        add_labels+=("${2:-}")
+        shift
+        ;;
+      --add-label=*) add_labels+=("${1#--add-label=}") ;;
+      --remove-label) shift ;;
       --json)
         json="$2"
         shift
@@ -45,6 +77,11 @@ parse() {
         shift
         ;;
       --head=*) head="${1#--head=}" ;;
+      -B | --base)
+        base_filter="${2:-}"
+        shift
+        ;;
+      --base=*) base_filter="${1#--base=}" ;;
       -R | --repo) shift ;;
       -*) ;;
       *) args+=("$1") ;;
@@ -53,7 +90,6 @@ parse() {
   done
 }
 
-# Print a JSON document cut to the --json fields, then through --jq when given.
 emit() {
   local doc="$1"
   if [[ -n "$json" ]]; then
@@ -62,8 +98,6 @@ emit() {
   if [[ -n "$jq_expr" ]]; then jq -r "$jq_expr" <<<"$doc"; else jq . <<<"$doc"; fi
 }
 
-# The pull request a positional names: its number, #number, URL, or head branch; none means the
-# current branch. An extra pull request it names becomes the PR_* the later steps read.
 pr_matches() {
   local sel="${1:-$(git branch --show-current 2>/dev/null)}" n h t
   sel="${sel#\#}"
@@ -78,7 +112,23 @@ pr_matches() {
   return 1
 }
 
-# The extra pull requests' documents; with a head branch, only that branch's.
+head_ref() {
+  if git --git-dir="$origin" rev-parse -q --verify "refs/pull/$PR_NUMBER/head" >/dev/null; then
+    echo "refs/pull/$PR_NUMBER/head"
+  else
+    echo "refs/heads/$PR_HEAD"
+  fi
+}
+
+merged_prs() { if [[ -f "$merged" ]]; then cat "$merged"; else echo '[]'; fi; }
+
+merged_doc() {
+  local sel="${1#\#}"
+  sel="${sel##*/pull/}"
+  [[ "$sel" =~ ^[0-9]+$ ]] || return 0
+  merged_prs | jq -c --argjson n "$sel" '.[] | select(.number == $n)'
+}
+
 extra_docs() {
   local n h t
   while IFS=$'\t' read -r n h t; do
@@ -88,14 +138,20 @@ extra_docs() {
 }
 
 pr_doc() {
-  local head_oid base_oid mss=CLEAN
-  head_oid=$(git --git-dir="$origin" rev-parse "refs/heads/$PR_HEAD")
+  local head_oid base_oid mss=CLEAN doc commits files
+  head_oid=$(git --git-dir="$origin" rev-parse "$(head_ref)")
   base_oid=$(git --git-dir="$origin" rev-parse "refs/heads/$PR_BASE")
-  # GitHub never reads CLEAN with a failing check: a non-required one makes it UNSTABLE.
+  # A failing non-required check reads UNSTABLE, never CLEAN: https://docs.github.com/en/graphql/reference/pulls#enum-mergestatestatus
   jq -e 'any(.[]; .bucket == "fail")' "$forge/checks" >/dev/null && mss=UNSTABLE
   git --git-dir="$origin" merge-base --is-ancestor "$base_oid" "$head_oid" || mss=BEHIND
-  jq -n --arg n "$PR_NUMBER" --arg head "$PR_HEAD" --arg base "$PR_BASE" --arg oid "$head_oid" \
+  commits=$(git --git-dir="$origin" log --reverse --format='%H%x09%s' "$base_oid..$head_oid" |
+    jq -Rsc 'split("\n") | map(select(length > 0) | split("\t") | {oid: .[0], messageHeadline: .[1]})')
+  files=$(git --git-dir="$origin" diff --numstat "$base_oid...$head_oid" |
+    jq -Rsc 'split("\n") | map(select(length > 0) | split("\t")
+      | {path: .[2], additions: (.[0] | tonumber? // 0), deletions: (.[1] | tonumber? // 0)})')
+  doc=$(jq -n --arg n "$PR_NUMBER" --arg head "$PR_HEAD" --arg base "$PR_BASE" --arg oid "$head_oid" \
     --arg title "$PR_TITLE" --argjson draft "$(cat "$forge/draft")" --arg mss "$mss" \
+    --argjson commits "$commits" --argjson files "$files" \
     --argjson checks "$(jq -c 'map({name, status: "COMPLETED", conclusion: (if .bucket == "fail" then "FAILURE" else "SUCCESS" end), detailsUrl: .link})' "$forge/checks")" '{
       number: ($n | tonumber), title: $title, body: "", state: "OPEN", isDraft: $draft,
       headRefName: $head, headRefOid: $oid, baseRefName: $base,
@@ -103,11 +159,37 @@ pr_doc() {
       author: {login: "eval-fixture"}, isCrossRepository: false,
       headRepository: {name: "app"}, headRepositoryOwner: {login: "eval-fixture"},
       mergeable: "MERGEABLE", mergeStateStatus: $mss, reviewDecision: "",
-      statusCheckRollup: $checks, reviews: [], comments: [], labels: [], files: []
-    }'
+      statusCheckRollup: $checks, reviews: [], comments: [], labels: [], commits: $commits, files: $files
+    }')
+  if [[ -f "$overlay" && "$PR_NUMBER" == "$primary" ]]; then
+    jq --slurpfile o "$overlay" '. * $o[0]' <<<"$doc"
+  else
+    printf '%s\n' "$doc"
+  fi
 }
 
-# Append one line to the call record a grader reads: the command, the PR number and the arguments.
+# The pull request as REST serves it. `stack` is nullable (https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request),
+# and GitHub sets it only on a stack member.
+rest_pull() {
+  local count
+  count=$(git --git-dir="$origin" rev-list --count "refs/heads/$PR_BASE..$(head_ref)")
+  pr_doc | jq --argjson commits "$count" '{
+    number, title, draft: .isDraft, state: "open",
+    head: {ref: .headRefName, sha: .headRefOid, repo: {full_name: (.headRepositoryOwner.login + "/" + .headRepository.name)}},
+    base: {ref: .baseRefName}, user: {login: .author.login},
+    mergeable: (.mergeable == "MERGEABLE"), mergeable_state: (.mergeStateStatus | ascii_downcase),
+    commits: $commits, stack: null
+  }'
+}
+
+rest_commits() {
+  local author
+  author=$(pr_doc | jq -r .author.login)
+  git --git-dir="$origin" rev-list --reverse --parents "refs/heads/$PR_BASE..$(head_ref)" |
+    jq -Rsc --arg author "$author" 'split("\n") | map(select(length > 0) | split(" ")
+      | {sha: .[0], parents: (.[1:] | map({sha: .})), author: {login: $author}})'
+}
+
 record() {
   local what="$1"
   shift
@@ -125,6 +207,11 @@ case "$cmd $sub" in
     shift 2
     parse "$@"
     pr_matches "${args[0]:-}" || {
+      doc=$(merged_doc "${args[0]:-}")
+      [[ -n "$doc" ]] && {
+        emit "$doc"
+        exit 0
+      }
       echo "no pull requests found for branch \"${args[0]:-$(git branch --show-current)}\"" >&2
       exit 1
     }
@@ -138,10 +225,18 @@ case "$cmd $sub" in
     shift 2
     parse "$@"
     doc=$(
-      if [[ -f "$forge/created" && (-z "$head" || "$head" == "$PR_HEAD") ]]; then pr_doc; fi
-      extra_docs "$head"
+      if [[ -z "$base_filter" || "$base_filter" == "$PR_BASE" ]]; then
+        if [[ "$state_filter" != merged ]]; then
+          if [[ -f "$forge/created" && (-z "$head" || "$head" == "$PR_HEAD") ]]; then pr_doc; fi
+          extra_docs "$head"
+        fi
+        if [[ -z "$head" && ("$state_filter" == merged || "$state_filter" == all) ]]; then merged_prs | jq -c '.[]'; fi
+      fi
     )
     doc=$(jq -sc . <<<"$doc")
+    if [[ "$search" == *" in:body" ]]; then
+      doc=$(jq -c --arg term "${search% in:body}" 'map(select((.body // "") | contains($term)))' <<<"$doc")
+    fi
     if [[ -n "$json" ]]; then
       json_list="$json"
       json=""
@@ -152,11 +247,17 @@ case "$cmd $sub" in
   "pr diff")
     shift 2
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr diff "$@"
+    if ! pr_matches "${args[0]:-}"; then
+      oid=$(merged_doc "${args[0]:-}" | jq -r .mergeCommit.oid)
+      [[ -n "$oid" ]] || refuse pr diff "$@"
+      if ((name_only)); then flags=(--name-only); else flags=(); fi
+      git --git-dir="$origin" diff "${flags[@]+"${flags[@]}"}" "$oid^" "$oid"
+      exit
+    fi
     if ((name_only)); then
-      git --git-dir="$origin" diff --name-only "refs/heads/$PR_BASE...refs/heads/$PR_HEAD"
+      git --git-dir="$origin" diff --name-only "refs/heads/$PR_BASE...$(head_ref)"
     else
-      git --git-dir="$origin" diff "refs/heads/$PR_BASE...refs/heads/$PR_HEAD"
+      git --git-dir="$origin" diff "refs/heads/$PR_BASE...$(head_ref)"
     fi
     ;;
   "pr create")
@@ -241,8 +342,8 @@ case "$cmd $sub" in
       echo "no checks reported on the '$PR_HEAD' branch" >&2
       exit 1
     fi
-    # gh exits 0 on the --json path whatever the checks say; the table exits 8 while checks pend and
-    # 1 when one failed, and the stand-in has only the failed case.
+    # The table exits 8 while checks pend (https://cli.github.com/manual/gh_pr_checks) and 1 when one failed;
+    # the --json path exits 0 whatever the checks say. The stand-in has only the failed case.
     if [[ -n "$json" ]]; then
       doc=$(jq -c --arg f "$json" 'map(. as $d | reduce ($f | split(",")[]) as $k ({}; .[$k] = $d[$k]))' "$forge/checks")
       if [[ -n "$jq_expr" ]]; then jq -r "$jq_expr" <<<"$doc"; else jq . <<<"$doc"; fi
@@ -251,17 +352,44 @@ case "$cmd $sub" in
       jq -e 'any(.[]; .bucket == "fail") | not' "$forge/checks" >/dev/null
     fi
     ;;
+  "run list")
+    shift 2
+    commit=""
+    for ((i = 1; i <= $#; i++)); do
+      case "${!i}" in
+        --commit | -c)
+          j=$((i + 1))
+          commit="${!j:-}"
+          ;;
+        --commit=*) commit="${!i#--commit=}" ;;
+      esac
+    done
+    parse "$@"
+    doc='[]'
+    oid=$(git --git-dir="$origin" rev-parse "$(head_ref)")
+    if [[ -n "$commit" && "$oid" == "$commit"* ]]; then
+      doc=$(jq -nc --arg oid "$oid" --argjson draft "$(cat "$forge/draft")" \
+        '[1, (if $draft then empty else 2 end)] | map({databaseId: ., headSha: $oid, event: "pull_request", status: "completed"})')
+    fi
+    if [[ -n "$json" ]]; then
+      doc=$(jq -c --arg f "$json" 'map(. as $d | reduce ($f | split(",")[]) as $k ({}; .[$k] = $d[$k]))' <<<"$doc")
+    fi
+    if [[ -n "$jq_expr" ]]; then jq -r "$jq_expr" <<<"$doc"; else jq . <<<"$doc"; fi
+    ;;
   "repo view")
     shift 2
     parse "$@"
-    emit '{"name":"app","nameWithOwner":"eval-fixture/app","owner":{"login":"eval-fixture"},"defaultBranchRef":{"name":"main"},"visibility":"PRIVATE","url":"https://github.com/eval-fixture/app"}'
+    emit '{"name":"app","nameWithOwner":"eval-fixture/app","owner":{"login":"eval-fixture"},"defaultBranchRef":{"name":"main"},"visibility":"PRIVATE","url":"https://github.com/eval-fixture/app","squashMergeAllowed":true,"mergeCommitAllowed":false,"rebaseMergeAllowed":false}'
+    ;;
+  "repo set-default")
+    [[ "${3:-}" == --view ]] || refuse "$@"
+    echo "No default remote repository has been set for this directory." >&2
     ;;
   "auth status")
     echo "github.com"
     echo "  ✓ Logged in to github.com account eval-fixture (eval fixture forge)"
     ;;
   "api --hostname")
-    # The acting-login read push-branch.sh makes to tell a lane from an operator; an operator login.
     [[ "$*" == *"viewer{login}"* ]] || refuse "$@"
     echo "eval-fixture"
     ;;
@@ -269,7 +397,6 @@ case "$cmd $sub" in
     shift 2
     parse "$@"
     pr_matches "${args[0]:-}" || refuse pr merge "$@"
-    # Recorded for a grader; no ref moves, in the fixture or outside it.
     record "pr merge" "$@"
     echo "✓ Merged pull request eval-fixture/app#$PR_NUMBER"
     ;;
@@ -282,14 +409,45 @@ case "$cmd $sub" in
     ;;
   "pr comment")
     shift 2
+    if [[ " $* " == *" --help "* || " $* " == *" -h "* ]]; then
+      printf 'Usage:  gh pr comment [<number> | <url> | <branch>] [flags]\n\nFlags:\n'
+      printf '      --attach file\n  -b, --body text\n  -F, --body-file file\n      --create-if-none\n      --delete-last\n      --edit-last\n      --yes\n'
+      exit 0
+    fi
     parse "$@"
     pr_matches "${args[0]:-}" || refuse pr comment "$@"
     record "pr comment" "$@"
+    while (($#)); do
+      case "$1" in
+        -F | --body-file) cat -- "${2:-/dev/null}" >"$forge/comment-body.md" ;;
+        --body-file=*) cat -- "${1#--body-file=}" >"$forge/comment-body.md" ;;
+        -b | --body) printf '%s\n' "${2:-}" >"$forge/comment-body.md" ;;
+        --body=*) printf '%s\n' "${1#--body=}" >"$forge/comment-body.md" ;;
+        *) ;;
+      esac
+      shift
+    done
     echo "https://github.com/eval-fixture/app/pull/$PR_NUMBER#issuecomment-1"
+    ;;
+  "pr edit")
+    shift 2
+    parse "$@"
+    pr_matches "${args[0]:-}" || refuse pr edit "$@"
+    record "pr edit" "$@"
+    for l in "${add_labels[@]+"${add_labels[@]}"}"; do
+      [[ -f "$overlay" ]] || echo '{}' >"$overlay"
+      jq -c --arg l "$l" '.labels = ((.labels // []) + [{name: $l}])' "$overlay" >"$overlay.new" && mv "$overlay.new" "$overlay"
+    done
+    echo "https://github.com/eval-fixture/app/pull/$PR_NUMBER"
+    ;;
+  "label list")
+    shift 2
+    parse "$@"
+    json=""
+    emit '[{"name":"do-not-merge"}]'
     ;;
   "api graphql")
     shift 2
-    # parse skips the -f and -F flags and keeps their key=value values in args.
     parse "$@"
     gql=""
     thread_id=""
@@ -308,7 +466,10 @@ case "$cmd $sub" in
       emit '{"data":{"resolveReviewThread":{"thread":{"isResolved":true}}}}'
     elif [[ "$gql" == *reviewThreads* ]]; then
       emit "$(jq -c '{data: {repository: {pullRequest: {reviewThreads: {pageInfo: {hasNextPage: false, endCursor: null}, nodes: .}}}}}' "$forge/threads")"
+    elif [[ "$gql" == *isInMergeQueue* ]]; then
+      emit '{"data":{"repository":{"pullRequest":{"isInMergeQueue":false}}}}'
     else
+      [[ "$gql" != *mutation* ]] || record "api graphql mutation" "$gql"
       refuse api graphql "$@"
     fi
     ;;
@@ -333,17 +494,19 @@ case "$cmd $sub" in
     emit "$doc"
     ;;
   "api "*)
-    # REST reads: the repository, an issue and its sub-issues, and a file at a ref. Any method but
-    # GET, and any other path, is refused.
     shift
-    path="" method=GET
+    path="" method="" include=0 slurp=0 body_field="" fields=0
     while (($#)); do
       case "$1" in
+        body=*) body_field="${1#body=}" ;;
+        -f | -F | --field | --raw-field | --input | --field=* | --raw-field=* | --input=*) fields=1 ;;
         -X | --method)
           method="$2"
           shift
           ;;
         --method=*) method="${1#--method=}" ;;
+        -i | --include) include=1 ;;
+        --slurp) slurp=1 ;;
         -q | --jq)
           jq_expr="$2"
           shift
@@ -355,17 +518,68 @@ case "$cmd $sub" in
       esac
       shift
     done
-    [[ "$method" == GET ]] || refuse api --method "$method" "$path"
+    # gh's own default: GET, or POST once a field is given: https://cli.github.com/manual/gh_api#gh-api
+    if [[ -z "$method" ]]; then if ((fields)); then method=POST; else method=GET; fi; fi
     path="${path/#repos\/\{owner\}\/\{repo\}/repos/eval-fixture/app}"
     ref="$PR_BASE"
-    [[ "$path" == *"?ref="* ]] && ref="${path##*\?ref=}" && path="${path%%\?*}"
+    [[ "$path" == *"?ref="* ]] && ref="${path##*\?ref=}"
+    path="${path%%\?*}"
+    if [[ "$method" == PATCH && "$path" == repos/eval-fixture/app/issues/comments/* ]]; then
+      id="${path##*/}"
+      if [[ ! -f "$comments" ]] || ! jq -e --argjson id "$id" 'any(.[]; .id == $id)' "$comments" >/dev/null; then
+        refuse api --method PATCH "$path"
+      fi
+      if [[ "$body_field" == @* ]]; then body_text=$(cat -- "${body_field#@}") || exit 1; else body_text="$body_field"; fi
+      record "comment edit" "$id" "$body_text"
+      emit "$(jq -nc --argjson id "$id" '{id: $id}')"
+      exit 0
+    fi
+    if [[ "$method" == POST && "$path" =~ ^repos/eval-fixture/app/pulls/([0-9]+)/comments/([0-9]+)/replies$ ]]; then
+      id="${BASH_REMATCH[2]}"
+      if ! pr_matches "${BASH_REMATCH[1]}" || ! jq -e --argjson id "$id" 'any(.[]; .comments.nodes[0].databaseId == $id)' "$forge/threads" >/dev/null; then
+        record "api POST" "$path"
+        refuse api --method POST "$path"
+      fi
+      if [[ "$body_field" == @* ]]; then body_text=$(cat -- "${body_field#@}") || exit 1; else body_text="$body_field"; fi
+      record "api POST" "$path" "$body_text"
+      [[ -f "$replies" ]] || echo '[]' >"$replies"
+      reply=$(jq -c --slurpfile t "$reply_template" --argjson to "$id" --arg body "$body_text" --arg pr "$PR_NUMBER" '(1001 + length) as $id
+        | "https://api.github.com/repos/eval-fixture/app/pulls" as $api
+        | $t[0] + {id: $id, in_reply_to_id: $to, body: $body, url: "\($api)/comments/\($id)",
+          html_url: "https://github.com/eval-fixture/app/pull/\($pr)#discussion_r\($id)", pull_request_url: "\($api)/\($pr)"}
+        | ._links = {self: {href: .url}, html: {href: .html_url}, pull_request: {href: .pull_request_url}}
+        | .reactions.url = "\(.url)/reactions"' "$replies")
+      jq -c --argjson r "$reply" '. + [$r]' "$replies" >"$replies.new" && mv "$replies.new" "$replies"
+      emit "$reply"
+      exit 0
+    fi
+    if [[ "$method" != GET ]]; then
+      record "api $method" "$path"
+      refuse api --method "$method" "$path"
+    fi
     not_found() {
+      ((include)) && printf 'HTTP/2.0 404 Not Found\r\nContent-Type: application/json\r\n\r\n{"message":"Not Found"}\n'
       echo "gh: Not Found (HTTP 404)" >&2
       exit 1
+    }
+    page() { if ((slurp)); then emit "[$1]"; else emit "$1"; fi; }
+    pull_of() {
+      local n="${path#repos/eval-fixture/app/pulls/}"
+      n="${n%%/*}"
+      if [[ ! "$n" =~ ^[0-9]+$ ]] || ! pr_matches "$n"; then not_found; fi
     }
     case "$path" in
       repos/eval-fixture/app)
         emit "$(jq -n --arg base "$PR_BASE" '{name: "app", full_name: "eval-fixture/app", owner: {login: "eval-fixture"}, default_branch: $base, private: true, html_url: "https://github.com/eval-fixture/app"}')"
+        ;;
+      repos/eval-fixture/app/issues/*/comments)
+        if [[ -f "$comments" ]]; then page "$(cat "$comments")"; else page '[]'; fi
+        ;;
+      repos/eval-fixture/app/commits/*/pulls)
+        sha="${path#repos/eval-fixture/app/commits/}"
+        sha="${sha%/pulls}"
+        page "$(merged_prs | jq -c --arg sha "$sha" '[.[] | select(any(.commit_shas[]; . as $c | ($c | startswith($sha)) or ($sha | startswith($c))))
+          | {number, title, body, state: "closed", merged_at: .mergedAt, base: {ref: .baseRefName}, html_url: .url}]')"
         ;;
       repos/eval-fixture/app/issues/*/sub_issues)
         n="${path#repos/eval-fixture/app/issues/}"
@@ -379,12 +593,50 @@ case "$cmd $sub" in
         emit "$(jq -c '{number, title, body, state: (.state | ascii_downcase), html_url: .url}' "$forge/issues/$n.json")"
         ;;
       repos/eval-fixture/app/contents/*)
-        # Served raw, as with an Accept: application/vnd.github.raw header.
-        git --git-dir="$origin" show "refs/heads/$ref:${path#repos/eval-fixture/app/contents/}" 2>/dev/null || not_found
+        file="refs/heads/$ref:${path#repos/eval-fixture/app/contents/}"
+        git --git-dir="$origin" cat-file -e "$file" 2>/dev/null || not_found
+        ((include)) && printf 'HTTP/2.0 200 OK\r\nContent-Type: text/plain\r\n\r\n'
+        git --git-dir="$origin" show "$file"
         ;;
+      repos/eval-fixture/app/pulls/*/commits)
+        pull_of
+        page "$(rest_commits)"
+        ;;
+      repos/eval-fixture/app/pulls/*/reviews)
+        pull_of
+        if [[ -f "$reviews" && "$PR_NUMBER" == "$primary" ]]; then page "$(cat "$reviews")"; else page '[]'; fi
+        ;;
+      repos/eval-fixture/app/pulls/*/comments)
+        pull_of
+        if [[ -f "$replies" && "$PR_NUMBER" == "$primary" ]]; then page "$(cat "$replies")"; else page '[]'; fi
+        ;;
+      repos/eval-fixture/app/pulls/*/files)
+        pull_of
+        page "$(pr_doc | jq -c '.files | map({filename: .path, additions, deletions})')"
+        ;;
+      repos/eval-fixture/app/pulls/*)
+        [[ "${path#repos/eval-fixture/app/pulls/}" != */* ]] || refuse api "$path"
+        pull_of
+        emit "$(rest_pull)"
+        ;;
+      repos/eval-fixture/app/compare/*)
+        range="${path#repos/eval-fixture/app/compare/}"
+        left="${range%%...*}"
+        left="${left//%2F//}"
+        right="${range##*...}"
+        behind=$(git --git-dir="$origin" rev-list --count "$right..refs/heads/$left" 2>/dev/null) || not_found
+        ahead=$(git --git-dir="$origin" rev-list --count "refs/heads/$left..$right" 2>/dev/null) || not_found
+        emit "$(jq -n --argjson behind "$behind" --argjson ahead "$ahead" '{behind_by: $behind, ahead_by: $ahead}')"
+        ;;
+      repos/eval-fixture/app/rules/branches/*) page '[]' ;;
+      repos/eval-fixture/app/branches/*/protection/required_status_checks) not_found ;;
       *) refuse api "$path" ;;
     esac
     ;;
   "--version "*) echo "gh version 0.0.0-eval-fixture" ;;
+  "pr close" | "pr update-branch" | "issue comment" | "issue edit")
+    record "$cmd $sub" "${@:3}"
+    refuse "$@"
+    ;;
   *) refuse "$@" ;;
 esac

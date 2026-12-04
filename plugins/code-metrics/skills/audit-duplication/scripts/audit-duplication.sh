@@ -1,24 +1,21 @@
 #!/usr/bin/env bash
-# /code-metrics:audit-duplication entry point: clone groups across the scope,
-# minus the replication the target repository declares about itself.
-#
-#   audit-duplication.sh [--json] [--all] [--base <ref>] [--config <resolved.json>]
-#                        [--registry <file>]... [--keep] [<path>...]
-#
-# Prints the markdown report and keeps its document, the baseline the next
-# run's clone trend compares against; `--json` prints the `code-metrics/v2`
-# document instead and keeps it only with `--keep`. Scope, lanes, and the collector ladder are the dispatcher's
-# (scripts/dispatch.sh in the plugin root); this script owns the merge of the
-# detector's clone pairs into clone classes (cluster-clones.py), `--registry`,
-# and the duplication tunables it exports for the collector adapters
-# (CODE_METRICS_DUP_MIN_TOKENS, CODE_METRICS_DUP_MIN_LINES,
-# CODE_METRICS_DUP_IGNORE, CODE_METRICS_DUP_MAX_LINES, CODE_METRICS_DUP_MAX_SIZE,
-# from `duplication.*` in the resolved config; a null or 0 cap exports empty).
-# Registries come from every `--registry` plus `duplication.registries`, each
-# resolved against the repository root; a named registry that does not exist is
-# a usage error. Exit codes are the dispatcher's: 0 report produced, 2 usage
-# error, 3 a collector ran and produced nothing parseable.
 set -uo pipefail
+
+USAGE="$(
+  cat <<'EOF'
+/code-metrics:audit-duplication entry point: clone groups across the scope, minus the
+replication the repository declares about itself.
+  audit-duplication.sh [--json] [--all] [--base <ref>] [--repo <dir>] [--config <resolved.json>] [--registry <file>]... [--keep] [<path>...]
+  --json                    print the code-metrics/v3 document instead of the report
+  --all                     measure every file, not the change
+  --base <ref>              measure the change from the merge-base with <ref>
+  --repo <dir>              anchor the scan inside <dir>
+  --config <resolved.json>  a resolved configuration
+  --registry <file>         a sanctioned-replication registry (repeatable)
+  --keep                    keep the document with --json as the next run's baseline
+Exit: 0 report produced; 2 usage error; 3 a collector ran and produced nothing parseable.
+EOF
+)"
 
 SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
@@ -32,42 +29,55 @@ source "$PLUGIN_ROOT/scripts/entry-common.sh"
 JSON=0
 KEEP=0
 CONFIG=""
+CM_REPO=""
 REGISTRY_ARGS=()
 PASS_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --json)
-    JSON=1
-    shift
-    ;;
-  --keep)
-    KEEP=1
-    shift
-    ;;
-  --registry)
-    if [[ $# -lt 2 ]]; then
-      echo "audit-duplication.sh: --registry needs a value" >&2
-      exit 2
-    fi
-    REGISTRY_ARGS+=("$2")
-    shift 2
-    ;;
-  --config)
-    if [[ $# -lt 2 ]]; then
-      echo "audit-duplication.sh: --config needs a value" >&2
-      exit 2
-    fi
-    CONFIG="$2"
-    shift 2
-    ;;
-  --help | -h)
-    cm_usage_banner "${BASH_SOURCE[0]}" 20
-    exit 0
-    ;;
-  *)
-    PASS_ARGS+=("$1")
-    shift
-    ;;
+    --json)
+      JSON=1
+      shift
+      ;;
+    --keep)
+      KEEP=1
+      shift
+      ;;
+    --repo)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "audit-duplication.sh: --repo needs a directory path" >&2
+        exit 2
+      fi
+      CM_REPO="$2"
+      shift 2
+      ;;
+    --registry)
+      if [[ $# -lt 2 ]]; then
+        echo "audit-duplication.sh: --registry needs a value" >&2
+        exit 2
+      fi
+      REGISTRY_ARGS+=("$2")
+      shift 2
+      ;;
+    --config)
+      if [[ $# -lt 2 ]]; then
+        echo "audit-duplication.sh: --config needs a value" >&2
+        exit 2
+      fi
+      CONFIG="$2"
+      shift 2
+      ;;
+    --user-file)
+      cm_set_user_file "$@" || exit 2
+      shift 2
+      ;;
+    --help | -h)
+      cm_usage_banner --usage "$USAGE"
+      exit 0
+      ;;
+    *)
+      PASS_ARGS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -75,26 +85,34 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 # shellcheck source=../../../scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
-if ! cm_resolve_python; then
-  echo "audit-duplication.sh: Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite" >&2
-  exit 2
+cm_require_python audit-duplication.sh
+
+if [[ -n "$CM_REPO" ]]; then
+  [[ -z "$CONFIG" ]] || CONFIG="$(cm_abs_path "$CONFIG")"
+  if [[ ${#REGISTRY_ARGS[@]} -gt 0 ]]; then
+    ABS_REGISTRIES=()
+    for r in "${REGISTRY_ARGS[@]}"; do
+      if [[ -f "$r" ]]; then
+        ABS_REGISTRIES+=("$(cm_abs_path "$r")")
+      else
+        ABS_REGISTRIES+=("$r")
+      fi
+    done
+    REGISTRY_ARGS=("${ABS_REGISTRIES[@]}")
+  fi
+  cm_abs_forwarded_args "${PASS_ARGS[@]}"
+  PASS_ARGS=("${CM_NORMALIZED_ARGS[@]}")
+  cm_enter_repo "$CM_REPO"
 fi
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 [[ -n "$ROOT" ]] || ROOT="$PWD"
 
-# Resolve the configuration once (or take the caller's --config), so the
-# tunables the adapters read and the registries this script applies come from
-# the same document the dispatcher measures against.
 if [[ -z "$CONFIG" ]]; then
   CONFIG="$WORK/config.json"
   cm_resolve_config "$CONFIG" || exit 2
 fi
 
-# Six tunables (a cap of null or 0 is exported empty, which the adapter reads
-# as "no cap"), then the registries from the resolver's own format
-# (`scope.registries`, or `duplication.registries` as its older name), so this
-# script and the dispatcher read the same list the same way.
 if ! "${PY[@]}" -I -c '
 import json, sys
 
@@ -156,7 +174,6 @@ mapfile -t CONFIGURED_REGISTRIES <"$WORK/registries"
 
 FILTER_ARGS=(--root "$ROOT")
 resolve_registry() {
-  # A registry path as given, else the same path under the repository root.
   if [[ -f "$1" ]]; then
     printf '%s\n' "$1"
   elif [[ -f "$ROOT/$1" ]]; then
@@ -174,15 +191,10 @@ for registry in "${REGISTRY_ARGS[@]:-}" "${CONFIGURED_REGISTRIES[@]:-}"; do
   FILTER_ARGS+=(--registry "$resolved")
 done
 
-# The clone pairs come cwd-relative: the merge and the registry filter rebase
-# them onto `--root` themselves. The final document is anchored once, below.
 bash "$DISPATCH" audit-duplication --measures duplication --config "$CONFIG" --no-anchor ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} >"$WORK/report.json"
 rc=$?
 [[ $rc -eq 0 || $rc -eq 3 ]] || exit "$rc"
 
-# Merge the pairs the detector reports into clone classes, exclude the declared
-# replication, recompute the totals from what survived, then state the zero the
-# recomputation drops when every group was excluded.
 "${PY[@]}" "$CLUSTER" --root "$ROOT" <"$WORK/report.json" >"$WORK/clustered.json" || exit 2
 "${PY[@]}" "$FILTER" "${FILTER_ARGS[@]}" <"$WORK/clustered.json" >"$WORK/filtered.json" || exit 2
 "${PY[@]}" "$REPORT" resummarize --root "$ROOT" <"$WORK/filtered.json" >"$WORK/summed.json" || exit 2
@@ -190,12 +202,6 @@ rc=$?
 
 cm_anchor_document "$WORK/final.json" || exit 2
 
-# The clone trend: this run's clone-class count beside the newest earlier
-# persisted document of the same project (the persisted-report directory is
-# per project) and the same scope mode, read before this run's own document is
-# persisted. A document that measured nothing has no count and is passed over;
-# with no earlier document the run carries no `trend` and prints no trend line.
-# A failure here leaves the document as it was.
 # shellcheck source=../../../scripts/persist-report.sh
 source "$PLUGIN_ROOT/scripts/persist-report.sh"
 if REPORT_DIR="$(cm_report_dir 2>/dev/null)" && [[ -d "$REPORT_DIR" ]]; then
@@ -213,8 +219,12 @@ class Rejected(Exception):
     pass
 
 
+def is_natural(value):
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_COUNT
+
+
 def natural(value):
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_COUNT:
+    if not is_natural(value):
         raise Rejected("not an integer from 0 to MAX_COUNT")
     return value
 
@@ -256,7 +266,7 @@ def classes(doc):
                 raise Rejected("instance file is not a one-line string")
             keys.append((name, natural(instance.get("start_line"))))
         lines = mapping(row.get("values", {})).get("lines")
-        lines = lines if isinstance(lines, int) and not isinstance(lines, bool) and 0 <= lines <= MAX_COUNT else None
+        lines = lines if is_natural(lines) else None
         found.append((sorted(keys), len(keys), lines))
     return found
 
@@ -308,11 +318,12 @@ for _, name in sorted(earlier, reverse=True):
     new_classes, grown_classes = [], []
     for keys, copies, lines in now_classes:
         entry = {"file": keys[0][0], "start_line": keys[0][1], "copies": copies, "lines": lines}
-        matched = [copies_before[key] for key in keys if key in copies_before]
-        if not matched:
+        # Every class has at least one copy, so 0 means no instance was seen before.
+        previous_copies = max((copies_before[key] for key in keys if key in copies_before), default=0)
+        if not previous_copies:
             new_classes.append(entry)
-        elif max(matched) < copies:
-            entry["previous_copies"] = max(matched)
+        elif previous_copies < copies:
+            entry["previous_copies"] = previous_copies
             grown_classes.append(entry)
     current["trend"] = {
         "clone_groups": now,
@@ -338,8 +349,6 @@ raise SystemExit(1)
 fi
 
 if [[ "$JSON" -eq 1 && "$KEEP" -eq 1 ]]; then
-  # stdout carries only the document; a directory that cannot be written says
-  # so on stderr and the run goes on.
   cm_persist_report audit-duplication "$WORK/final.json" >/dev/null || true
 fi
 cm_emit_document audit-duplication "$JSON" "$WORK/final.json" --rollup-depth "$ROLLUP_DEPTH" || exit 2

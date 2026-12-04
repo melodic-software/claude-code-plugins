@@ -37,7 +37,7 @@ only the entries captured in the snapshot, except the Git metadata contents `han
   hint, siblings whose modification times cluster, files of identical size in sibling directories).
   Each ranked entry's `review_rank` names the signals that placed it, and an entry no signal reached
   is `unranked`, not given a middle position. The rank orders review only: no eligibility, tick or
-  blocker decision reads it. Detail: [review ranking](skills/clean/reference/safety-model.md#review-ranking).
+  blocker decision reads it. Detail: [safety-model](skills/clean/reference/safety-model.md), "Review ranking".
 - Filesystem roots, mount targets (a non-root mount such as a tmpfs `/tmp` can only have its
   immediate children listed, read-only, with `--root-children`), OS-managed roots on every Windows
   volume (unless addressed only via `--root-children` with an explicit child selection), user
@@ -67,7 +67,7 @@ only the entries captured in the snapshot, except the Git metadata contents `han
   directory non-empty and therefore skipped. The one exception is Linux `handoff-apply`, which
   empties a verified checkout's `.git` contents, entries the snapshot never inventoried, under the
   mount, consumer-glob, readability, device, and link checks in the
-  [safety model](skills/clean/reference/safety-model.md#standalone-git-checkout-evidence). Windows
+  [safety model](skills/clean/reference/safety-model.md), "Standalone Git checkout evidence". Windows
   `handoff-apply` walks nothing: it re-verifies each approved path, then sends it to the Recycle Bin
   whole, so the bin, not a bottom-up walk, keeps what it moves restorable. After
   captured children are removed, a directory is
@@ -87,8 +87,7 @@ Backups remain the recovery boundary for user data.
 ## Requirements and platform support
 
 - Node.js on `PATH`, a prerequisite separate from Claude Code itself
-  ([Install with npm](https://code.claude.com/docs/en/setup#install-with-npm), as of 2026-10-11;
-  recheck when that section lists Node as bundled or required at runtime). Every guard and detector registration runs `node hooks/exec-bash.mjs`, so without
+  ([Install with npm](https://code.claude.com/docs/en/setup#install-with-npm)). Every guard and detector registration runs `node hooks/exec-bash.mjs`, so without
   `node` no hook launches and no guard is enforced. With harness-ops enabled, its shell-form
   `SessionStart` row warns the user once per session that `node` is missing; without
   harness-ops nothing does, and the bundled checker reports it
@@ -96,11 +95,9 @@ Backups remain the recovery boundary for user data.
   - **Pointer**: when checking the shell-form rule, where `SessionStart` output goes, or who sees
     `systemMessage`, fetch [Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form),
     [Exit code 0](https://code.claude.com/docs/en/hooks#exit-code-0) and
-    [JSON output](https://code.claude.com/docs/en/hooks#json-output) live. **As of**: 2026-10-11.
-    **Recheck trigger**: any of those sections changes who receives `SessionStart` stdout or
-    `systemMessage`, or what makes a row shell form.
-- Bash that `hooks/exec-bash.mjs` can find. The file's header comment lists the candidates in
-  order for each platform: on Windows, `CLAUDE_CODE_GIT_BASH_PATH`, the Git for Windows install
+    [JSON output](https://code.claude.com/docs/en/hooks#json-output) live.
+- Bash that `hooks/exec-bash.mjs` can find. [The launcher's contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-budget/README.md#the-exec-bashmjs-launcher)
+  lists the candidates in order for each platform: on Windows, `CLAUDE_CODE_GIT_BASH_PATH`, the Git for Windows install
   roots, then `PATH`; elsewhere, `PATH` first. The WSL relay (`System32\bash.exe`) is never used.
 - Python 3.11+ available on `PATH` is required for scanning, validation, the skill-scoped guard, and
   cleanup. The floor's single origin is the `MIN_PYTHON` constant in
@@ -110,7 +107,7 @@ Backups remain the recovery boundary for user data.
   replace it. The plugin never downloads a runtime.
 - Git is optional for ordinary trees. If a target contains or sits inside a Git worktree, Git becomes
   required so tracked content can be proven safe; otherwise cleanup for that subtree is blocked.
-- `gh` with authenticated access to the configured `github.com` remote is additionally required only
+- `gh` with authenticated access to the configured `github.com` remote is required only
   when the operator invokes standalone-checkout VCS evidence mode. Other hosting providers remain
   protected; no generic network or `git ls-remote` fallback is treated as provider proof.
 - Windows has the full **audit** lane (Python 3.11's `lstat` reparse metadata plus Win32 APIs
@@ -142,9 +139,7 @@ launcher finds bash (Git Bash or `PATH` on Windows, `PATH` first elsewhere) and 
 `System32\bash.exe`. Bare `bash` or `python3` as `command`
 is the launch that fails open on Windows: the WSL relay and the WindowsApps alias stub fail to
 launch, and with no failure option set
-([Block the action when a hook fails](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails),
-as of 2026-10-11; recheck when that section changes the default outcome of a hook that fails to
-start) the guard would silently enforce nothing. The launcher resolves Python itself instead (#1504, #3686).
+([Block the action when a hook fails](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)) the guard would silently enforce nothing. The launcher resolves Python itself instead (#1504, #3686).
 
 The guard registers on two surfaces: a plugin-level **engine gate** (`hooks/hooks.json`) that acts
 only on commands referencing the engine, deferring everything else instantly, and enforces the kill
@@ -153,8 +148,7 @@ which adds the deny-by-default Bash and deletion-spelling PowerShell discipline 
 cleanup work. Both surfaces resolve the kill switch by reading `disk_hygiene_enabled` from
 user-scope `pluginConfigs` in `settings.json` (located from `${CLAUDE_PLUGIN_ROOT}`, read only
 from the scopes a repo cannot forge:
-[`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs), as of
-2026-10-11; recheck when that section changes which scopes the key is read from), register
+[`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs)), register
 unconditionally, and fail closed to enabled.
 
 Hook lifetime: the belt stays registered for the rest of the process, but it denies only while a
@@ -175,13 +169,12 @@ gap.
   apply inside subagents, fetch
   [Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents)
   and [Define hooks for subagents](https://code.claude.com/docs/en/sub-agents#define-hooks-for-subagents)
-  live. **As of**: 2026-10-11. **Recheck trigger**: either section changes how long a skill's hooks
-  stay registered or documents subagent inheritance of skill-frontmatter hooks.
+  live.
 
 **A silent engine-gate launch or runtime failure is surfaced.** A `Stop`-event detector
 (`skills/clean/scripts/guard_launch_monitor.py`, a separate hook entry in `hooks/hooks.json`,
 independent of the engine-gate guard itself) scans the session transcript for
-`hook_non_blocking_error` records (a transcript record type no docs page covers as of 2026-10-11;
+`hook_non_blocking_error` records (a transcript record type no docs page covers;
 the shape was observed in [#1465](https://github.com/melodic-software/claude-code-plugins/pull/1465)
 and the detector's tests in `skills/clean/scripts/test_guard_launch_monitor.py` hold it; recheck
 when a Claude Code release renames the type or a docs page starts covering transcript records) naming the engine gate's own command string and warns once per
@@ -210,8 +203,7 @@ they blocked, so the guard is only as strong as the mods installed beside it.
   overrule a hook's verdict, fetch
   [Where settings hooks run in the order](https://code.claude.com/docs/en/plugins/mods/events#where-settings-hooks-run-in-the-order)
   and [Approve or refuse a tool call before the user is asked](https://code.claude.com/docs/en/plugins/mods/events#approve-or-refuse-a-tool-call-before-the-user-is-asked)
-  live. **As of**: 2026-10-11. **Recheck trigger**: either section moves settings hooks relative
-  to mod hooks, or changes whether a mod's verdict can overrule a hook's block.
+  live.
 
 **Windows `python3` gotcha, and what the guard does when no Python resolves.** Every hook resolves
 Python through `hooks/run-python-hook.sh` (rejecting the zero-length `WindowsApps\python3.exe` App
@@ -237,17 +229,13 @@ outcome. Which rows set the key and why:
 - **Pointer**: when deciding what a hook's exit code, empty output or failed launch does to the
   tool call, fetch [Exit code output](https://code.claude.com/docs/en/hooks#exit-code-output) and
   [Block the action when a hook fails](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
-  live. **As of**: 2026-10-30. **Recheck trigger**: either section changes the outcome of a
-  `PreToolUse` hook that exits 0 with no decision or fails to start, or a registration in
-  `hooks/hooks.json` or the `clean` skill's frontmatter starts or stops setting a failure option.
+  live.
 
 Of the no-Python rows, the plugin-level gate row is the only fail-open. Those are the commands the guard would
 have deferred on had it run; the watchdog asks on them because a missed deadline is transient, but a
 missing interpreter is not, and an `ask` on every `PowerShell(*& $*)` call of every session would
 stop work, and fail the call outright in a run with no one to answer a prompt
-([Turn off permission prompts in unattended runs](https://code.claude.com/docs/en/headless#turn-off-permission-prompts-in-unattended-runs),
-as of 2026-10-11; recheck when that section changes what a `-p` run with no permission host does
-with a request that would prompt), on a
+([Turn off permission prompts in unattended runs](https://code.claude.com/docs/en/headless#turn-off-permission-prompts-in-unattended-runs)), on a
 host whose only fault is having no Python. The
 residual is an engine reached without its file name appearing in the payload, the identity class the
 guard itself documents. For the no-Python rows the Stop detector stays as the end-of-turn backstop
@@ -264,8 +252,6 @@ success is not proof the interpreter is real; the check proves it with the alias
 - **Pointer**: when clearing the stub, fetch
   [Using Python on Windows: Troubleshooting](https://docs.python.org/3/using/windows.html#troubleshooting)
   live.
-- **As of**: 2026-11-03.
-- **Recheck trigger**: that section stops covering the app execution aliases.
 
 ## Reading guard decisions after the fact
 
@@ -337,8 +323,10 @@ entry cap.
 `--deep`, and a home-directory target without it, runs the read-only deep inventory before any
 scan: every entry with its producer, a disposition and a reason, where each `KEEP` names who
 produced the entry and what still uses it. It reports only and prepares no deletion; removing
-anything it lists still goes through scan, preview and the removal approval. Columns and
-categories: `skills/clean/reference/scan-flags.md`.
+anything it lists still goes through scan, preview and the removal approval. Known-large tool
+stores (package caches, Claude Code transcripts; a policy layer can add more) are one bounded row
+each, summed under an entry budget, and the summary names them as not fully inventoried. Columns
+and categories: `skills/clean/reference/scan-flags.md`.
 
 The skill stores snapshots, plans, and reports under `${CLAUDE_PLUGIN_DATA}`. It never writes generated
 state into the installed plugin directory or the audited target.
@@ -388,18 +376,27 @@ a class; the other classes match only hints an operator adds through `additional
 `class`. With `min_age_days`, an entry touched inside the window (or a directory whose newest descendant is, or
 whose coverage is incomplete) stays unticked; `min_age_basis` picks the timestamp: `mtime` by
 default, `atime`, or `ctime`. The entry is labeled in-flight. Paths that open issues, PRs, or handoffs
-reference can be passed to the scan as `--in-flight-refs`; they stay unticked the same way. `elevation: uac-prompt` (Windows only, user-global file or `--policy` only, never a
-project file) lets the skill offer an operator-approved elevated re-check for approved-tier paths
+reference can be passed to the scan as `--in-flight-refs`; they stay unticked the same way. `elevation: uac-prompt` (Windows only, the `policy_file` file or `--policy` only, never a
+repository file) lets the skill offer an operator-approved elevated re-check for approved-tier paths
 that are contested only for `needs-elevation`; the default `never` keeps every elevation off. A native
 replica of the lane's elevated re-check passed a Windows UAC pilot on 2026-10-01, but the skill's
 shipped lane has not run end to end on Windows; see the
-[safety model](skills/clean/reference/safety-model.md#opt-in-elevation) for what was and was not
+[safety model](skills/clean/reference/safety-model.md), "Opt-in elevation" for what was and was not
 covered.
 
-Without `--policy`, standing policy files layer over the baseline when present:
-`~/.claude/disk-hygiene.json` (user-global) first, then the consumer project's
-`.claude/disk-hygiene.json`. An explicit `--policy` file is the invocation-specific choice and
-replaces both standing layers. The scan output records which sources applied.
+Without `--policy`, standing policy files layer over the baseline when present, in this order:
+
+| Layer | File |
+|---|---|
+| userConfig | the JSON file the `policy_file` option names (set it in `/config`) |
+| team | `<home>/disk-hygiene.yaml` in the consumer project, tracked |
+| personal | `<home>/disk-hygiene.local.yaml` in the consumer project, gitignored |
+
+`<home>` is the project's convention home, `docs/conventions` unless its `AGENTS.md` pointer
+region names another. The YAML files hold the same keys as a JSON overlay. An explicit `--policy`
+file is the invocation-specific choice and replaces every standing layer. The scan output records
+which sources applied in `policy_sources`. Where other config lives:
+[config locations](reference/config-locations.md).
 
 Candidate hints can be disabled or extended. Consumer protection globs are additive. A relative glob matches a path relative to the scan target. A glob that starts with `/`, a drive letter, or `\\` (a UNC path such as `\\server\share\keep\**`) matches the absolute path, so a standing overlay can protect a tree no matter which parent is scanned. An object `{glob, reason}` is accepted. For every entry that matches a path, the scan entry, the preview candidate, the handoff-verify verdict, and a skipped apply path list it under `protection_matches`, sorted and deduplicated, as `{glob}` or `{glob, reason}`. That field sits beside the `consumer-protected-path` reason and is absent when no entry matched. Hard safety
 predicates and the baseline protected-name/root rules are non-overridable by any layer: a policy
@@ -455,9 +452,9 @@ use the same admission ladder as directories.
 
 User residue that clears that ladder can be selected with `--root-child NAME` and inventoried as
 a file. A Windows root file such as `C:\vc_redist.x64.exe` clears it; `/opt` and other OS-owned names
-do not. On a target that is not a volume root, such as a home directory, files stay withheld as
-`not-a-directory`, only directories are selectable, and hidden and OS-named directories stay
-selectable.
+do not. On a target that is not a volume root, such as a home directory, hidden and OS-named
+children stay selectable, and a loose regular file is admitted through the same link, protection
+and mount checks as a directory, so folders and root files go into one snapshot and one plan.
 
 ## Relationship to other tools
 
@@ -488,9 +485,7 @@ installed. The measurements below carry the conditions they were taken under.
   `permissionDecision: "ask"` as the PowerShell deletion lane; how each permission mode treats it:
   [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control),
   [auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)
-  and [dontAsk mode](https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode),
-  as of 2026-10-11; recheck when any of those sections changes whether a hook `ask` prompts in a
-  mode).
+  and [dontAsk mode](https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode)).
   The guard rejects shell expansion and operator syntax instead of validating only the
   post-split argument vector; script identity follows the host path rules and remains
   case-sensitive on POSIX. No `eval`, dynamic shell construction, or downloads are used. Paths cross
@@ -504,8 +499,7 @@ installed. The measurements below carry the conditions they were taken under.
   PowerShell deletion spellings are denied outright by the skill-scoped belt while `/disk-hygiene:clean`
   is active (the always-on gate defers on non-engine commands). The read honors only the scopes a
   project or local repo `settings.json` cannot flip
-  ([`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs), as of
-  2026-10-11; recheck when that section changes which scopes the key is read from); the user file is located from `${CLAUDE_PLUGIN_ROOT}`, not from
+  ([`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs)); the user file is located from `${CLAUDE_PLUGIN_ROOT}`, not from
   repo-redirectable environment, and the managed (enterprise) file at its fixed system path, with its
   drop-in directory, is read too so an org can enforce audit-only (on Linux and WSL a managed value
   that enables execution counts only from a root-owned file the user cannot write). An absent
@@ -527,13 +521,11 @@ installed. The measurements below carry the conditions they were taken under.
   tool call** across batches (92 single runs). ≈ 19–30% of the convention's ≤ 1 s typical
   per-tool-call ceiling. While the `clean` skill is loaded, its frontmatter registration is a
   second matching hook that runs alongside the gate
-  ([Hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields), as of
-  2026-10-11; recheck when that section changes how matching hooks run); the pair measured concurrently
+  ([Hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields)); the pair measured concurrently
   (`&` + `wait`, 60 pairs) walls at **≈ 320–410 ms**, ≈ 1.3–1.5× the same-batch single-hook wall
-  rather than double it. **Superseded in 0.21.0 for the launcher portion:** the `sed` read of the
-  engine (≈ 24 ms, ≈ 13% of the hook's cost, and ≈ 38 ms in the two-full-pass form before 0.20.13)
-  no longer exists, and neither does the separate Python process that was spawned only to evaluate
-  the version predicate. The floor is now recovered inside the candidate interpreter on the cold
+  rather than double it. **Launcher:** the hook makes no `sed` read of the engine (that read cost
+  ≈ 24 ms, ≈ 13% of the hook) and starts no separate Python process to evaluate the version
+  predicate. The floor is recovered inside the candidate interpreter on the cold
   path, and the resolved interpreter is cached, so a **warm invocation spends one process spawn
   (the guard itself) where it previously spent four**: `dirname`, `sed`, and two `python3`.
   That spawn census, not a duration, is the durable figure: it is deterministic, whereas the
@@ -543,8 +535,7 @@ installed. The measurements below carry the conditions they were taken under.
   pairs, measured p50 5446 → 1418 ms and p95 16991 → 7874 ms; those absolute values are specific to
   that contention and are not comparable to the ≈ 190–300 ms figures above, which were taken on a
   quiet host. Re-measure per the convention's method on a quiet host before citing a new share.
-  **Superseded in 0.23.1 for every shell call that does not name the engine and does not
-  invoke it through a variable.** The gate is registered once per tool. Bash carries
+  **Per-tool `if` filters.** The gate is registered once per tool. Bash carries
   `Bash(*hygiene.py*)`. PowerShell carries `PowerShell(*hygiene.py*)` plus
   `PowerShell(*python*$*)` and `PowerShell(*& $*)`, because the PowerShell matcher evaluates
   collected command nodes and a literal path in `$script = '.../hygiene.py'` is not part of the
@@ -564,20 +555,17 @@ installed. The measurements below carry the conditions they were taken under.
   such as `Get-Date; python hygiene.py` still reaches the guard.
   **Pointer**: when checking how an `if` pattern matches a Bash or PowerShell command, fetch
   [How `if` patterns match Bash commands](https://code.claude.com/docs/en/hooks#bash-if-matching)
-  and [Common fields](https://code.claude.com/docs/en/hooks#common-fields) live. **As of**:
-  2026-10-11. **Recheck trigger**: either section changes when a pattern runs the hook on `$()`,
-  backticks, `$VAR` or a compound command. Neither filter sees an engine reached without its own file
+  and [Common fields](https://code.claude.com/docs/en/hooks#common-fields) live. Neither filter sees an engine reached without its own file
   name in a command node and without an interpreter or call-operator variable, any spelling
   such as a symlink or hard link under another name or a Win32 8.3 short name; the gate's
   relevance check could catch that case by file identity, and the residual is accepted on
-  both lanes, as it has been on the Bash lane since 0.21.4, because the engine's own preview
+  both lanes, because the engine's own preview
   and approval-token containment still answers for it.
-  **0.23.0 delta (local decision record):** the guard now appends one line to
+  **Local decision record:** the guard appends one line to
   `<CLAUDE_PLUGIN_DATA>/guard-decisions/decisions.jsonl` on every branch that reaches a verdict.
   The added trust surface is that one append, to a path under the plugin's own data root and
   nowhere else, no read of anything new and no process. The always-on defer branch, which is what a
-  Bash command that does not name the engine takes, writes nothing and is byte-for-byte the path it
-  was. Measured with `strace -f -e trace=clone,clone3,fork,vfork,execve,openat,write` on a Linux
+  Bash command that does not name the engine takes, writes nothing. Measured with `strace -f -e trace=clone,clone3,fork,vfork,execve,openat,write` on a Linux
   container against `origin/main` at `6db96637d`, five invocations per arm: the **process and exec
   census is unchanged on both paths**, one `execve` (the guard) and one `clone3` (the watchdog
   thread, `CLONE_THREAD`, not a process), before and after. The record itself costs one `openat`
@@ -590,19 +578,18 @@ installed. The measurements below carry the conditions they were taken under.
   On a machine where no Python 3 interpreter resolves at all, the gate denies every command naming
   the engine and lets the rest through with a once-per-session notice, and the `Stop` detector
   repeats that as a `systemMessage` (#1110, #1504, #3861; the table under the Windows `python3`
-  gotcha states each surface). **0.9.0 delta:** the gate no longer carries a `${user_config.*}`
-  argument (which, unset, dropped the whole hook and left the gate inert on a default install); it now
-  registers unconditionally and resolves the kill switch by **reading** the user `settings.json` and the
+  gotcha states each surface). **Kill-switch read:** the gate carries no `${user_config.*}`
+  argument, because an unset one drops the whole hook and leaves the gate inert on a default install;
+  it registers unconditionally and resolves the kill switch by **reading** the user `settings.json` and the
   platform managed-settings.json. The added trust surface is that settings-file *read*, bounded to a
   single `pluginConfigs` value, from the user file (located from `${CLAUDE_PLUGIN_ROOT}`) and the
   managed file at its fixed system path, no write. Both are the plugin's own documented CC
   config, sanctioned by the acceptance review's operator-home carve-out (criterion 4). This entry is the
-  plugin-acceptance review delta for the change. **Launch form:** every registration, the wired
+  plugin-acceptance review record for that read. **Launch form:** every registration, the wired
   hooks and the skill-scoped belt alike, is exec form: `"command": "node"` and an `args` list naming
   `hooks/exec-bash.mjs`, then `hooks/run-python-hook.sh`, then the Python script and its arguments.
   No shell parses a registration. Claude Code spawns `node` with `args` as the argument vector
-  ([Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form), as of
-  2026-10-11; recheck when that section changes how `args` is passed), the launcher spawns
+  ([Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form)), the launcher spawns
   bash with the script path and arguments as argv, and `run-python-hook.sh` execs Python with `"$@"`.
   What bounds the surface is that every argument is a **fixed literal** in the plugin's own
   `hooks.json` or `SKILL.md` frontmatter with no model-, repo-, or session-supplied text in it. The
@@ -611,8 +598,7 @@ installed. The measurements below carry the conditions they were taken under.
   substituted path reaches the script unchanged. The belt's frontmatter `args` name no
   `${CLAUDE_PLUGIN_DATA}` and no `--authorized-data-root`, so that channel stays out of them by
   construction (for which variables a hook's `args` substitute, see
-  [where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves),
-  as of 2026-11-03; recheck when that table changes the variables a hook's `args` resolve). The shape is
+  [where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)). The shape is
   **maintained by test**: `hooks/run-python-hook.test.sh` asserts that every `hooks.json` row is
   `node` with `exec-bash.mjs` first and `run-python-hook.sh` in `args`, and runs the registered
   engine-gate rows and the belt's frontmatter `args` verbatim; `test_hygiene.py`'s hook helpers stay
@@ -623,8 +609,9 @@ installed. The measurements below carry the conditions they were taken under.
   for the degraded-mode detail). The engine never reads or stores credentials; standalone-checkout
   evidence delegates one exact commit lookup per local head to the already-authenticated `gh` CLI.
   Policy comes from an explicit invocation
-  argument or standing `disk-hygiene.json` files under `~/.claude/` and the consumer project's
-  `.claude/`. All policy input is pattern-only and additive: it can add protections and discovery
+  argument or the standing layers: the file the `policy_file` option names, and the consumer
+  project's `<home>/disk-hygiene.yaml` and `<home>/disk-hygiene.local.yaml`.
+  All policy input is pattern-only and additive: it can add protections and discovery
   hints or disable hints, and cannot weaken hard guards or authorize removal, so ambient config
   cannot widen the destructive surface.
 - **Isolation:** bundled assets resolve from `${CLAUDE_PLUGIN_ROOT}`; generated state belongs under
@@ -650,8 +637,7 @@ behavior or the hooks page changes the `PreToolUse` decision output:
   local `--plugin-dir` testing.
 - [Skills frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference). The
   `disable-model-invocation` (which `clean` sets `false`), supporting files, arguments, and
-  skill-scoped hooks. As of 2026-10-11; recheck when that section renames or drops
-  `disable-model-invocation` or the frontmatter `hooks` field.
+  skill-scoped hooks.
 - [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
   `PreToolUse` decision output.
 - [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference#relative-path-plugin-source). Relative plugin sources.
@@ -687,6 +673,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `disk_hygiene_enabled` | boolean | `true` | Allows the clean skill's execution tiers. On by default; false is audit-only mode. |
+| `policy_file` | file | *(none)* | Absolute path to your own policy overlay (JSON, the clean skill's policy-overlay schema), layered under the repository's docs/conventions/disk-hygiene.yaml. The only standing layer that may set elevation to uac-prompt. Empty means no personal policy file. |
 
 ### How to set these
 
@@ -709,9 +696,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

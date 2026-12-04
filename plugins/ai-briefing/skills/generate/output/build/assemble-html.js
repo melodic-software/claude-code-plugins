@@ -1,6 +1,3 @@
-// Assemble single-file sectioned-scroll HTML deck from build modules.
-// Print mode (?print=1) re-paginates one section per page for build-pdf.js.
-
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import path from "node:path";
@@ -8,17 +5,15 @@ import { fileURLToPath } from "node:url";
 import { buildSections, escape } from "./build-sections.js";
 import { buildCss } from "./build-css.js";
 import { buildClientJs } from "./build-client-js.js";
-import { loadSlidesData, meetingsDir } from "./lib/paths.js";
+import { deckPath, loadSlidesData, meetingsDir } from "./lib/paths.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { meta, theme, slides, providerLogos } = await loadSlidesData();
 
 function loadEmbeddedAssets(buildDir) {
-  let logoWhiteData = "";
-  if (meta.logoWhite) {
-    const logoWhiteB64 = fsSync.readFileSync(path.resolve(buildDir, meta.logoWhite)).toString("base64");
-    logoWhiteData = `data:image/png;base64,${logoWhiteB64}`;
-  }
+  const logoWhiteData = meta.logoWhite
+    ? `data:image/png;base64,${fsSync.readFileSync(path.resolve(buildDir, meta.logoWhite)).toString("base64")}`
+    : "";
 
   const providerLogoSvg = {};
   for (const [slug, logoPath] of Object.entries(providerLogos)) {
@@ -27,7 +22,6 @@ function loadEmbeddedAssets(buildDir) {
       const raw = fsSync.readFileSync(path.resolve(buildDir, logoPath), "utf-8");
       providerLogoSvg[slug] = raw.replace(/<title>[^<]*<\/title>/, "");
     } catch {
-      /* missing logo — render text-only header */
     }
   }
 
@@ -64,7 +58,7 @@ ${sectionsHtml}
 }
 
 export async function assembleHtml() {
-  const output = path.join(meetingsDir(), `ai-meeting-${meta.meetingNumber}.html`);
+  const output = deckPath(meta.meetingNumber, "html");
   const { logoWhiteData, providerLogoSvg } = loadEmbeddedAssets(__dirname);
   const { html, groups } = assembleDocument({ meta, theme, slides, logoWhiteData, providerLogoSvg });
 

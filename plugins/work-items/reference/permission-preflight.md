@@ -7,6 +7,14 @@ what those preconditions are and how the loop-start check reports them. It is co
 `work` (wired at loop start) and applies verbatim to `source-control:babysit-prs`, which shares the
 same grant and worktree-root needs.
 
+## Contents
+
+- [Why a preflight, not a fixer](#why-a-preflight-not-a-fixer)
+- [A denial this preflight cannot catch: the Step 0 `reclaim` asymmetry](#a-denial-this-preflight-cannot-catch-the-step-0-reclaim-asymmetry)
+- [The allow floor: point at the configured floor](#the-allow-floor-point-at-the-configured-floor)
+- [The trusted worktree root: `additionalDirectories`](#the-trusted-worktree-root-additionaldirectories)
+- [Running the check](#running-the-check)
+
 ## Why a preflight, not a fixer
 
 The assistant **cannot self-apply** the remediation, for two independent reasons the repo's
@@ -28,11 +36,10 @@ the script never runs, so there is no exit code to read.
   live; when checking when the classifier reviews a call, fetch
   [§ How auto mode evaluates actions](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions)
   live; when checking which plugin `settings.json` keys take effect, fetch
-  [plugins manifest reference § Settings](https://code.claude.com/docs/en/plugins/manifest-reference#settings)
-  live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: any of those sections changes, or a release note names protected paths, the
-  auto-mode classifier, or plugin `settings.json` keys.
+  [changelog 2.1.323](https://code.claude.com/docs/en/changelog#2-1-323) live, and the `settings`
+  section of the
+  [manifest reference, archived 2026-10-30](https://web.archive.org/web/20261030112732/https://code.claude.com/docs/en/plugins/manifest-reference.md)
+  for the keys listed before that release.
 
 So the operative grants live **operator-side**, and the loop-start step only **detects and reports**
 the gap once, up front. It never edits settings, and never retries a permission/classifier denial
@@ -45,23 +52,22 @@ does not, and should not, probe the tracker script's `claim`/`reclaim` verbs (se
 below for why a hand-maintained tracker-path rule doesn't fit that model). Work-loop self-observation
 `#1381` recorded a denial this preflight has no way to surface: the tracker script's `reclaim` verb was refused
 by the auto-mode classifier while the sibling `claim` verb on the same script, invoked moments
-later, was NOT. At the time of writing, **neither** verb carries an explicit
+later, was not. As of 2026-07-25, **neither** verb carries an explicit
 `permissions.allow`/`deny` rule in the fleet's floor (`standards`
-`components/claude-permissions/claude-permissions.json`). The asymmetry is therefore not an
+`components/claude-permissions/claude-permissions.json`; recheck when that file gains a tracker-script rule). The asymmetry is therefore not an
 allow-list coverage gap of the kind this doc otherwise describes; it reads as the classifier's own
 heuristic judgment on the two commands.
 
 Whether adding an explicit allow rule for the `reclaim` invocation would bypass that judgment is
 **not settled by this doc**: it turns on which allow-rule shapes auto mode suspends and whether the
 `classifyAllShell` setting is on, and a script invocation (`work-item-tracker.sh reclaim <id>`)
-has to be checked against that live. Do not write a rule into the standards floor on the strength
+has to be checked against that live. Do not write a rule into the configured floor on the strength
 of this doc alone; confirm the carve-out first.
 
 - **Pointer**: before adding a `reclaim` allow rule, fetch
   [settings reference § `autoMode.classifyAllShell`](https://code.claude.com/docs/en/settings-reference#automode-classifyallshell)
   and [permission modes § How auto mode evaluates actions](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions)
-  live. **As of**: 2026-10-11. **Recheck trigger**: either section changes which allow rules auto
-  mode suspends, or a release note names `classifyAllShell`.
+  live.
 
 `/work-items:work`'s Step 0 treats a classifier denial of
 `reclaim` as a non-blocking, report-once-and-skip condition (see
@@ -69,16 +75,19 @@ of this doc alone; confirm the carve-out first.
 That is the current mitigation; a permission-rule fix, if one applies, still lives operator-side per
 the pattern above.
 
-## The allow floor: point at the standards component
+## The allow floor: point at the configured floor
 
-Do not hand-maintain an allowlist here. The fleet's reviewed permission floor is the
-`claude-permissions` component in the `melodic-software/standards` repository
-(`components/claude-permissions/`): one canonical `permissions.allow` / `permissions.deny` set,
-distributed as data and composed into each operator's live `~/.claude/settings.json` by the
-dotfiles repository's chezmoi modify-template (union of the canonical floor with locally-accumulated
-rules; the deny floor is never relaxed below the component).
+Do not hand-maintain an allowlist here. A team that keeps a reviewed permission floor (one
+canonical `permissions.allow` / `permissions.deny` set, distributed as data and composed into each
+operator's live `~/.claude/settings.json`) declares where it lives with the
+`permission_floor_source` key of `docs/conventions/work-items.yaml`. From the repository root, run
+`bash "<plugin-root>/skills/triage/scripts/parse-concern-value.sh" docs/conventions/work-items.yaml permission_floor_source`,
+`<plugin-root>` being this plugin's root directory. Its output is where the floor lives. Point the
+operator there for any allow or deny change. Empty output means no shared floor is configured:
+the operator's own settings are the floor, and a permission fix goes into those settings.
 
-What it covers, at a glance (read the component for the authoritative list):
+What a reviewed floor typically covers, at a glance (read the configured floor for the
+authoritative list):
 
 - **allow**: the read-only git/gh inspection verbs plus the routine non-destructive working verbs
   an unattended loop needs without prompting: `git add` / `commit` / non-force `push` /
@@ -104,15 +113,13 @@ and the project settings. It never runs a live permission probe. A verb counts a
 coverage, because a work-lane invocation always carries arguments. When a gapped verb has *only* a
 bare-exact grant, the gap message names it, and the remedy is to add the open glob
 (`git commit *`). What each rule shape matches is read live at
-[permissions § Wildcard patterns](https://code.claude.com/docs/en/permissions#wildcard-patterns)
-(as of 2026-11-03; recheck when that section changes what a rule with no `*`, or with a trailing
-`*`, matches). A missing
-verb means the floor is not composed in on this machine; the remediation is to apply the component
-operator-side, not to add a one-off rule.
+[permissions § Wildcard patterns](https://code.claude.com/docs/en/permissions#wildcard-patterns). A missing
+verb means the configured floor is not composed in on this machine; the remediation is to apply that
+floor operator-side, not to add a one-off rule (with no floor configured, add the open glob to the
+operator's settings).
 
 **Deny wins over allow.** The check follows the permission model's rule precedence
-([permissions § Manage permissions](https://code.claude.com/docs/en/permissions#manage-permissions);
-**As of**: 2026-10-11; **Recheck trigger**: that section changes how deny and allow rules rank), so
+([permissions § Manage permissions](https://code.claude.com/docs/en/permissions#manage-permissions)), so
 it first tests each probed verb against the effective **deny** rules: a deny rule of
 the verb (bare, or its open-glob form) keeps the verb a gap (reported distinctly as *denied*, not
 *missing*) even when an identical allow rule exists, since the lane still cannot run it. Deny matching
@@ -151,9 +158,9 @@ cannot be determined (the platform, an owner or the current uid is unreadable, o
   [permissions § Permission system](https://code.claude.com/docs/en/permissions#permission-system),
   [worktrees § What worktrees share with the main checkout](https://code.claude.com/docs/en/worktrees#what-worktrees-share-with-the-main-checkout)
   and [settings § Where Claude Code keeps the local file in a git repository](https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository)
-  live. **As of**: 2026-10-18. **Recheck trigger**: any of these sections changes where "Yes, don't
-  ask again" saves the rule, how it resolves through worktrees, or the list of cases that keep the
-  file with the worktree.
+  live.
+- **As of**: 2026-10-18 (the v2.1.211 floor and the three per-worktree exceptions).
+- **Recheck trigger**: a Claude Code release note or one of those sections changes where a "Yes, don't ask again" approval lands for a worktree session.
 
 Where the shared save applies, the main
 checkout's local file is therefore part of a fresh worker worktree's effective settings, and the
@@ -172,9 +179,7 @@ one). The candidates:
 2. **`core.worktree`** in the common dir's config, resolved relative to that dir. It is the
    candidate for a submodule's `<super>/.git/modules/<name>` common dir, which no parent-of-`.git`
    arithmetic can invert. Where git sets the key, and how a relative value resolves, is read live
-   at [git-config § core.worktree](https://git-scm.com/docs/git-config#Documentation/git-config.txt-coreworktree)
-   (as of 2026-11-03; recheck when that entry changes how a relative value resolves or what
-   overrides it).
+   at [git-config § core.worktree](https://git-scm.com/docs/git-config#Documentation/git-config.txt-coreworktree).
 3. **The conventional `<root>/.git` spelling**, the parent of the common dir.
 
 Resolution has three outcomes, and the report distinguishes them:
@@ -205,9 +210,9 @@ that worktree. Two cases:
   `settings.local.json` (legacy rules saved there still apply to sessions started there) plus the
   main checkout's shared local file; the header names the sources, under the same condition.
 
-**Two residual limits apply to BOTH modes above.**
+**Two residual limits apply to both modes above.**
 
-- **Older harness: MASKING.** On a Claude Code version before v2.1.211, which predates the
+- **Older harness: masking.** On a Claude Code version before v2.1.211, which predates the
   repository-wide save, a worktree session loads its own local file, not the main
   checkout's, so crediting a main-local-only grant suppresses a gap the worker really hits. Nothing
   in the preflight detects it: it never probes the running Claude Code version, and versions below
@@ -215,7 +220,7 @@ that worktree. Two cases:
   the *harness*, not on the repository layout, so wherever the installed Claude Code saves
   repository-wide it is a documentation-completeness matter rather than a live defect.
   Observation: the machine this was verified against ran v2.1.222.
-- **`--separate-git-dir` is ambiguous in git itself. It is NOT a preflight defect, and not maskable
+- **`--separate-git-dir` is ambiguous in git itself. It is not a preflight defect, and not maskable
   in silence.** For a repository created with `--separate-git-dir <path>/.git`, the main working tree is
   the directory holding the `.git` *file*, but git records no back-pointer to it. A recursive search
   of the whole common dir turns up only `worktrees/<name>/gitdir` entries, which point at *linked*
@@ -249,8 +254,7 @@ The lanes rely on `acceptEdits` only for writes inside the workspace root and tr
 
 - **Pointer**: when checking which writes `acceptEdits` approves, fetch
   [permission modes § Auto-approve file edits with acceptEdits mode](https://code.claude.com/docs/en/permission-modes#auto-approve-file-edits-with-acceptedits-mode)
-  live. **As of**: 2026-10-11. **Recheck trigger**: that section changes the scope of writes
-  `acceptEdits` approves, or a release note names `acceptEdits`.
+  live.
 
 The autonomous lanes dispatch implementation subagents into their own out-of-tree
 worktrees (lifecycle owned by `source-control:worktree`), so every edit in a worktree is an
@@ -265,8 +269,7 @@ Code's default worktree location; `babysit-prs` defaults its `babysit_worktree_r
 - **Pointer**: when comparing the fleet root with Claude Code's own placement, fetch
   [worktrees § Start Claude in a worktree](https://code.claude.com/docs/en/worktrees#start-claude-in-a-worktree)
   and [§ Replace worktree creation with a hook](https://code.claude.com/docs/en/worktrees#replace-worktree-creation-with-a-hook)
-  live. **As of**: 2026-10-11. **Recheck trigger**: either section changes where worktrees are
-  created by default, or a release note names worktree placement.
+  live.
 
 The exact root is operator-configurable and not yet a
 single documented constant across the fleet (the interim loop stopgap trusts `~/.claude-loop-worktrees`),
@@ -316,7 +319,7 @@ It is report-only and always exits `0`. Each output line is one of:
   worktree proceeds once `(c)` is covered; a lane that needs a checkout at the cwd cannot.
 - `GAP (b) …`: a probed working verb is denied by a matching deny rule, has only a bare-exact
   (argumentless) allow, or is not covered at all (the message distinguishes the three). Remediate
-  operator-side: resolve the deny rule, add the open glob, or compose the standards floor in (above).
+  operator-side: resolve the deny rule, add the open glob, or compose the configured floor in (above).
 - `GAP (c) …`: the worktree root is not covered by `additionalDirectories`. Add the entry (above).
 - `NOTE (c) …`: no worktree root was passed, so coverage was not checked.
 - `PREFLIGHT: UNREAD LAYER …`: the main checkout could not be verified, so its `settings.local.json`

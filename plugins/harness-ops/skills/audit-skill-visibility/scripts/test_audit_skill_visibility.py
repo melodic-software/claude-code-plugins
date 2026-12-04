@@ -1,16 +1,9 @@
-"""Unit tests for the audit-skill-visibility classifier.
-
-The classifier is pure -- `(denominator, events, config, clock) -> model` -- and
-every test here pins a defect found during this topic's audit. Each test names
-the failure it prevents, because a fixture whose purpose is forgotten gets
-"fixed" by the next person who sees it fail.
-"""
-
 import contextlib
 import io
 import json
 import os
 import pathlib
+import shlex
 import shutil
 import stat
 import subprocess
@@ -18,15 +11,13 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 
-# ISOLATION (#2840). The churn tests below build throwaway git repositories. An
-# inherited ABSOLUTE GIT_DIR overrides repository discovery and outranks `git
-# -C`, so a fixture's `git config` would write its throwaway identity into the
-# CALLER's .git/config — shared by every worktree of the clone — instead of into
-# the fixture. Cleared unconditionally, before any test spawns git.
 for _v in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_v, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 import audit_skill_visibility as engine  # noqa: E402  (import follows the git-env clear above)
 
@@ -46,7 +37,6 @@ def _write_json(path, blob):
 
 
 def _fleet(count=10, chars=1000):
-    """`count` competing skills, each with a `chars`-long description."""
     return [
         {
             "qualified_name": f"a:{i}",
@@ -86,10 +76,9 @@ class HorizonClampTest(unittest.TestCase):
             clock=now,
             horizons={
                 "native": now - timedelta(days=90),
-                "jsonl": now - timedelta(days=1),
+                "transcript": now - timedelta(days=1),
             },
         )
-        # Narrowest == most recent start == the least we can see back to.
         self.assertEqual(
             model["observed_horizon"], (now - timedelta(days=1)).isoformat()
         )
@@ -126,6 +115,39 @@ class NotObservableDefaultTest(unittest.TestCase):
             model["withheld"], "a withheld claim must be recorded, not omitted"
         )
         self.assertTrue(all(w.get("reason") for w in model["withheld"]))
+
+    def test_unused_skill_below_exposure_floor_cites_the_floor(self):
+        now = _utc(2026, 8, 18)
+        model = engine.classify(
+            denominator=[_skill("a:one")],
+            events=[],
+            config=engine.Config(),
+            clock=now,
+            horizons={"native": now - timedelta(days=2)},
+        )
+        reasons = [w["reason"] for w in model["withheld"] if w["skill"] == "a:one"]
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("below the 30d exposure floor", reasons[0])
+
+    def test_used_skill_below_dormant_window_cites_the_window_and_its_use(self):
+        now = _utc(2026, 8, 18)
+        last_used = now - timedelta(days=45)
+        model = engine.classify(
+            denominator=[_skill("a:one")],
+            events=[{"skill": "a:one", "ts": last_used, "source": "native"}],
+            config=engine.Config(),
+            clock=now,
+            horizons={"native": now - timedelta(days=74)},
+        )
+        row = model["skills"][0]["observation"]
+        self.assertEqual(row["value"], "not-observable")
+        self.assertEqual(row["count"], 1)
+        reasons = [w["reason"] for w in model["withheld"] if w["skill"] == "a:one"]
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("74d, below the 90d dormant window", reasons[0])
+        self.assertIn("`a:one` has recorded use (1 use", reasons[0])
+        self.assertIn(last_used.isoformat(), reasons[0])
+        self.assertNotIn("exposure floor", reasons[0])
 
 
 class ObservationTierTest(unittest.TestCase):
@@ -187,13 +209,13 @@ class ReconciliationTest(unittest.TestCase):
             denominator=[_skill("a:one")],
             events=[
                 {"skill": "a:one", "ts": ts, "source": "native", "count": 1},
-                {"skill": "a:one", "ts": ts, "source": "jsonl", "count": 1},
+                {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
             ],
             config=engine.Config(),
             clock=now,
             horizons={
                 "native": now - timedelta(days=400),
-                "jsonl": now - timedelta(days=400),
+                "transcript": now - timedelta(days=400),
             },
         )
         self.assertEqual(model["skills"][0]["observation"]["count"], 1)
@@ -204,12 +226,12 @@ class ReconciliationTest(unittest.TestCase):
         model = engine.classify(
             denominator=[_skill("a:one")],
             events=[
-                {"skill": "a:one", "ts": ts, "source": "jsonl", "count": 1},
-                {"skill": "a:one", "ts": ts, "source": "jsonl", "count": 1},
+                {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
+                {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
             ],
             config=engine.Config(),
             clock=now,
-            horizons={"jsonl": now - timedelta(days=400)},
+            horizons={"transcript": now - timedelta(days=400)},
         )
         self.assertEqual(model["skills"][0]["observation"]["count"], 2)
 
@@ -258,8 +280,6 @@ class ReachabilityTest(unittest.TestCase):
         reach = self._row(_malformed=True)
         self.assertEqual(reach["value"], "misconfigured")
         self.assertIn("malformed-frontmatter", reach["causes"])
-        # The remedy must not read as "delete this skill" -- several silent
-        # causes look exactly like disuse and are actually fixable.
         self.assertNotRegex(reach["remedy"].lower(), r"delete|remove")
 
     def test_missing_description_is_misconfigured(self):
@@ -349,13 +369,6 @@ class ReachabilityTest(unittest.TestCase):
         reach = self._classify_one(entry)["skills"][0]["reachability"]
         self.assertEqual(reach["value"], "misconfigured")
 
-    # --- enabledPlugins, end to end through the installed collector ---------
-    #
-    # Each case builds its settings scopes and a one-plugin install in a
-    # temporary tree and reads them through the same `settings_layers` walk
-    # the listing keys use, so the precedence under test is the reader's, not
-    # a hand-built layer list. Nothing here touches the real ~/.claude.
-
     _NO_KEY = object()
 
     def _installed_reach(
@@ -441,9 +454,6 @@ class ReachabilityTest(unittest.TestCase):
             plugins_dir, project_root, engine.merge_enabled_plugins(layers)
         )
         self.assertEqual([e["qualified_name"] for e in denominator], ["alpha:one"])
-        # The enablement answer as the collector resolved it. A hidden row
-        # carries it as reachability evidence; a reachable row's evidence is
-        # its frontmatter, so the default tests read the answer from here.
         self.enablement = {
             "value": denominator[0]["plugin_enabled"],
             "evidence": denominator[0]["plugin_enabled_evidence"],
@@ -472,14 +482,6 @@ class ReachabilityTest(unittest.TestCase):
         )
         self.assertIn("claude plugin enable alpha@mkt", reach["remedy"])
         self.assertEqual(reach["provenance"], engine.NEVER_ENABLED_PROVENANCE)
-
-    # --- defaultEnabled does not decide an absent key -------------------------
-    #
-    # The settings and plugins references call `defaultEnabled` the fallback
-    # for a plugin no scope names. A fixture probe of `claude plugin list
-    # --json` on Claude Code 2.1.280 says otherwise: a plugin whose marketplace
-    # entry or manifest sets `defaultEnabled: true`, and no scope names, is
-    # reported disabled. The engine follows the product.
 
     def test_default_enabled_never_decides_an_absent_key(self):
         for catalog in (True, False, "no", self._NO_KEY):
@@ -519,13 +521,6 @@ class ReachabilityTest(unittest.TestCase):
             )
         self.assertEqual(reach["value"], "unknown")
         self.assertEqual(reach["evidence"], paths["project"])
-
-    # --- a non-Boolean enabledPlugins value rejects its file -----------------
-    #
-    # A fixture probe on Claude Code 2.1.280: a user settings file holding
-    # `"yes"` for one key read its `true` sibling disabled in `claude plugin
-    # list --json`, `claude doctor` listed the value under "Invalid settings",
-    # and the other scopes still decided. The engine follows the product.
 
     def test_a_true_key_beside_a_non_boolean_one_is_hidden(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -909,20 +904,11 @@ class BudgetArithmeticTest(unittest.TestCase):
         self.assertEqual(listing["verdict"], "fit-unconfirmed")
 
     def test_overflow_is_positive_and_exact_when_demand_exceeds(self):
-        # 10 skills x 1000 chars = 10_000 demand against an 8_000 budget. The
-        # rendered listing adds each `- a:N: ` (3 + 4) and 9 newlines:
-        # 10 x 1007 + 9 = 10_079, so 2_079 over.
         cfg = engine.ListingConfig(context_window_tokens=200_000)
         listing = engine.compute_listing(_fleet(), cfg)
         self.assertEqual(listing["demand_chars"], 10_000)
         self.assertEqual(listing["overflow_chars"], 2_079)
         self.assertEqual(listing["verdict"], "overflowing")
-
-    # --- Settings scopes -----------------------------------------------------
-    #
-    # The two listing keys are read from the same scopes the product merges,
-    # per key, user < project < local < flag < policy. Every test here builds
-    # its scopes in a temporary tree and never touches the real ~/.claude.
 
     @staticmethod
     def _managed_unreadable():
@@ -976,7 +962,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         row = merged["skillListingMaxDescChars"]
         self.assertEqual(row["value"], 300)
         self.assertTrue(row["provenance"].endswith("settings.local.json"))
-        # The other key is untouched by scopes that do not define it.
         self.assertEqual(merged["skillListingBudgetFraction"]["provenance"], "default")
 
     def test_a_rejected_file_contributes_no_listing_settings(self):
@@ -1025,7 +1010,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         self.assertEqual(flag[0]["status"], "unread")
         self.assertEqual(flag[0]["path"], "--settings")
         self.assertIn("not observable", flag[0]["note"])
-        # It sits between local and policy, the documented precedence.
         order = [layer["scope"] for layer in layers]
         self.assertLess(order.index("local"), order.index("flag"))
         self.assertLess(order.index("flag"), order.index("policy"))
@@ -1071,7 +1055,6 @@ class BudgetArithmeticTest(unittest.TestCase):
                 os.path.join(dropin, "20-second.json"),
                 {"skillListingBudgetFraction": 0.07},
             )
-            # Hidden files are ignored per the documented merge.
             _write_json(
                 os.path.join(dropin, ".hidden.json"),
                 {"skillListingBudgetFraction": 0.99},
@@ -1103,8 +1086,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         self.assertEqual(len(merged["ignored"]), 1)
         self.assertIn("skillListingBudgetFraction", merged["ignored"][0])
 
-    # --- Window, bytes per token, and the band --------------------------------
-
     @staticmethod
     def _no_pins(**pins):
         base = {
@@ -1124,7 +1105,9 @@ class BudgetArithmeticTest(unittest.TestCase):
             project_root, config_root, self._managed_unreadable()
         )
 
-    def test_unpinned_run_carries_four_labelled_rows_and_names_no_session(self):  # identifier, not prose # spellchecker:disable-line
+    def test_unpinned_run_carries_four_labeled_rows_and_names_no_session(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         cfg, axes = engine.build_listing_inputs(self._no_pins(), {}, [])
         listing = engine.compute_listing_band(_fleet(), cfg, axes)
         self.assertEqual(
@@ -1134,14 +1117,11 @@ class BudgetArithmeticTest(unittest.TestCase):
         for row in listing["band"]:
             for key in ("budget_chars", "overflow_chars", "verdict", "starved_count"):
                 self.assertIn(key, row)
-        # The top level names no row as this session: numbers are nulled.
         self.assertEqual(listing["budget_basis"], "band")
         self.assertIsNone(listing["budget_chars"])
         self.assertIsNone(listing["overflow_chars"])
         self.assertIsNone(listing["starved_count"])
         self.assertIsNone(listing["label"])
-        # 10 x 1000 = 10,000 demand: overflows at 200k (8,000 and 6,000) and
-        # fits at 1M (40,000 and 30,000), so the verdict is band-dependent.
         self.assertEqual(listing["verdict"], "band-dependent")
         self.assertEqual(
             [row["verdict"] for row in listing["band"]],
@@ -1200,7 +1180,9 @@ class BudgetArithmeticTest(unittest.TestCase):
         row = next(r for r in axes.inputs["env"] if r["name"].endswith("1M_CONTEXT"))
         self.assertEqual(row["effect"], "not truthy: no effect")
 
-    def test_max_context_tokens_is_honoured_only_with_disable_compact(self):  # identifier, not prose # spellchecker:disable-line
+    def test_max_context_tokens_is_honored_only_with_disable_compact(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         _, without = engine.build_listing_inputs(
             self._no_pins(), {"CLAUDE_CODE_MAX_CONTEXT_TOKENS": "500000"}, []
         )
@@ -1468,10 +1450,11 @@ class ExemptionTest(unittest.TestCase):
             {"description": "x" * 1000, "disable_model_invocation": True}
         )
         self.assertEqual(listing["demand_chars"], 0)
-        # Freed bytes are NOT returned to the pool -- the budget is unchanged.
         self.assertEqual(listing["budget_chars"], 8_000)
 
-    def test_exempt_classes_are_labelled_not_silently_dropped(self):  # identifier, not prose # spellchecker:disable-line
+    def test_exempt_classes_are_labeled_not_silently_dropped(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         listing = self._listing(
             {"description": "x" * 10, "disable_model_invocation": True}
         )
@@ -1521,9 +1504,6 @@ class RenderTablesTest(unittest.TestCase):
         self.assertIn("| `c:three` | malformed-frontmatter |", reach)
         self.assertEqual(reach.count("- `no-description`:"), 1)
         self.assertEqual(reach.count("- `malformed-frontmatter`:"), 1)
-        # A missing description is unreliable, not unreachable: the product
-        # falls back to the first body paragraph, so the caption must not say
-        # the skill can never match.
         self.assertIn("falls back to the first body paragraph", reach)
         self.assertNotIn("ever matching", reach)
         self.assertIn("Fix the frontmatter of the 3 misconfigured skills", md)
@@ -1545,9 +1525,6 @@ class RenderTablesTest(unittest.TestCase):
         self.assertIn("Nothing to fix from this run.", md)
 
     def test_length_table_ranks_by_demand_when_overflowing_even_unscored(self):
-        # Nine 1,000-character descriptions overflow the 8,000-character budget
-        # with no usage anywhere, so the per-skill starvation claim is withheld
-        # while the length table, which is arithmetic, still renders.
         entries = [self._described(f"p:s{i}", 1000 + i) for i in range(9)]
         model = self._model(entries)
         self.assertEqual(model["listing"]["score_basis"], "unscored")
@@ -1560,7 +1537,7 @@ class RenderTablesTest(unittest.TestCase):
         self.assertNotIn("likely-starved", listing)
         self.assertIn("withheld", listing)
         self.assertIn("Trim the longest competing descriptions", md)
-        self.assertIn("collect usage through the skill-usage hooks", md)
+        self.assertIn("pass skill usage with --skill-events", md)
 
     def test_length_table_counts_the_rows_past_ten(self):
         entries = [self._described(f"p:s{i:02d}", 800) for i in range(12)]
@@ -1577,7 +1554,6 @@ class RenderTablesTest(unittest.TestCase):
         hidden["plugin_enabled"] = False
         hidden["plugin_enabled_evidence"] = "/repo/.claude/settings.json"
         md = engine._render_markdown(self._model([hidden, _skill("a:one")]))
-        # Nothing is withheld in this run, so the section runs to the end.
         actions = md[md.index("## Next actions") :]
         self.assertIn("Fix the frontmatter of the 1 misconfigured skill", actions)
         self.assertIn("enable the hidden plugins", actions)
@@ -1646,11 +1622,6 @@ class RenderTablesTest(unittest.TestCase):
         )
 
     def test_length_table_ranks_by_source_length_above_the_cap(self):
-        # Six 2,000-character descriptions each charge the 1,536 cap and
-        # overflow the 8,000-character budget. A 5,000-character one charges
-        # the same 1,536, so ranking on the charge would order it by name;
-        # it is the one to trim first, so the source length orders the table
-        # and the charge is shown beside it.
         entries = [self._described(f"p:s{i}", 2000) for i in range(6)]
         entries.append(self._described("p:big", 5000))
         model = self._axes_model(entries)
@@ -1666,9 +1637,6 @@ class RenderTablesTest(unittest.TestCase):
         self.assertIn("at most 1,536 characters", listing)
 
     def test_next_actions_name_the_effective_budget_control(self):
-        # The fraction is the documented control, but not always the effective
-        # one: an env override ignores it, a pin changes only this report, and
-        # a managed-policy value outranks every scope a user edits.
         entries = [self._described(f"p:s{i}", 1000) for i in range(9)]
 
         env_model = self._axes_model(
@@ -1712,7 +1680,9 @@ class RenderTablesTest(unittest.TestCase):
 class InferentialBandTest(unittest.TestCase):
     """Which skills lose descriptions is inferential and must say so."""
 
-    def test_band_is_labelled_inferential_and_ranked(self):  # identifier, not prose # spellchecker:disable-line
+    def test_band_is_labeled_inferential_and_ranked(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         entries = [
             {
                 "qualified_name": f"a:{i}",
@@ -1729,7 +1699,6 @@ class InferentialBandTest(unittest.TestCase):
         self.assertTrue(all(s["confidence"] == "inferential" for s in competing))
         bands = [s["band"] for s in competing]
         self.assertEqual(sorted(bands), list(range(1, len(competing) + 1)))
-        # Lowest usage_score ranks first == most likely starved.
         first = min(competing, key=lambda s: s["band"])
         self.assertEqual(first["qualified_name"], "a:0")
 
@@ -1784,12 +1753,9 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(listing["score_basis"], "unscored")
         competing = [s for s in listing["skills"] if s["eligibility"] == "competing"]
         self.assertTrue(all(s["confidence"] == "unscored" for s in competing))
-        # The per-row claim is withheld with its reason, never published as a
-        # ranking: no verdict names a row, and no row carries a band.
         self.assertTrue(all(s["verdict"] == "withheld" for s in competing))
         self.assertTrue(all(s["reason"] == "unscored" for s in competing))
         self.assertTrue(all(s["band"] is None for s in competing))
-        # The arithmetic is untouched: the same three rows cannot fit.
         self.assertEqual(listing["overflow_chars"], 2_079)
         self.assertEqual(listing["starved_count"], 3)
 
@@ -1851,12 +1817,10 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(listing["score_basis"], "unscored")
         self.assertTrue(engine.starvation_withheld(listing))
         by_band = listing["skills"][0]["by_band"]
-        # 10 x 1000 overflows the 200k row and fits the 1M one.
         self.assertEqual(by_band["200k/4"], "withheld")
         self.assertEqual(by_band["1M/4"], "fit-unconfirmed")
         self.assertEqual(listing["skills"][0]["reason"], "unscored")
         self.assertIsNone(listing["skills"][0]["band"])
-        # The counts the band reports per row are untouched.
         starved = {r["label"]: r["starved_count"] for r in listing["band"]}
         self.assertEqual(starved, {"200k/4": 3, "1M/4": 0})
 
@@ -1864,7 +1828,6 @@ class ListingScoreTest(unittest.TestCase):
         """Regression: the band used to sort on a field nothing populated."""
         now = _utc(2026, 8, 31)
         entries = _fleet()
-        # Counts ascend with the index, so the band must descend with it.
         events = [
             {"skill": f"a:{i}", "ts": now, "source": "native", "count": (i + 1) * 10}
             for i in range(10)
@@ -1881,7 +1844,6 @@ class ListingScoreTest(unittest.TestCase):
         bands = {
             row["qualified_name"]: row["starvation"]["band"] for row in model["skills"]
         }
-        # Least-scored is band 1, i.e. first to lose its description.
         self.assertEqual(bands["a:0"], 1)
         self.assertEqual(bands["a:9"], 10)
 
@@ -1912,7 +1874,6 @@ class ScoreBasisScopeTest(unittest.TestCase):
         listing = engine.compute_listing(
             entries,
             engine.ListingConfig(context_window_tokens=200_000),
-            # Only the exempt row has any usage at all.
             {"a:manual": 500.0},
         )
         self.assertEqual(listing["score_basis"], "unscored")
@@ -2004,9 +1965,7 @@ class BareUsageKeyTest(unittest.TestCase):
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
         )
         rows = {r["qualified_name"]: r for r in model["skills"]}
-        # The count reaches the observation field ...
         self.assertEqual(rows["a:one"]["observation"]["count"], 900)
-        # ... but not the band, because the product's own scorer misses it too.
         self.assertEqual(rows["a:one"]["starvation"]["usage_score"], 0)
         self.assertEqual(model["listing"]["score_basis"], "unscored")
 
@@ -2015,10 +1974,12 @@ class TierResolutionTest(unittest.TestCase):
     """A claim renders only at a tier that supports it."""
 
     def test_otel_present_is_full(self):
-        self.assertEqual(engine.resolve_tier({"otel", "jsonl", "native"}), "T-full")
+        self.assertEqual(
+            engine.resolve_tier({"otel", "transcript", "native"}), "T-full"
+        )
 
-    def test_jsonl_without_otel_is_local(self):
-        self.assertEqual(engine.resolve_tier({"jsonl", "native"}), "T-local")
+    def test_transcript_without_otel_is_local(self):
+        self.assertEqual(engine.resolve_tier({"transcript", "native"}), "T-local")
 
     def test_native_only_is_baseline(self):
         self.assertEqual(engine.resolve_tier({"native"}), "T-baseline")
@@ -2059,20 +2020,39 @@ class NativeSourceTest(unittest.TestCase):
         self.assertEqual(horizon, first)
 
 
-class JsonlSourceTest(unittest.TestCase):
-    def test_parses_rows_and_derives_horizon_from_earliest(self):
+class SkillEventsSourceTest(unittest.TestCase):
+    def test_splits_rows_by_source_with_a_horizon_each(self):
         rows = [
-            '{"ts":"2026-08-17T03:30:04Z","event":"SkillUse","skill":"a:one","source":"tool"}',
-            '{"ts":"2026-08-18T04:24:12Z","event":"SkillUse","skill":"b:two","source":"expansion"}',
+            '{"ts":"2026-08-17T03:30:04Z","skill":"a:one","session_id":"s1",'
+            '"invocation_trigger":null,"source":"transcript"}',
+            '{"ts":"2026-08-18T04:24:12Z","skill":"b:two","session_id":"s2",'
+            '"invocation_trigger":"user-slash","source":"otel"}',
         ]
-        events, horizon = engine.parse_jsonl(rows)
-        self.assertEqual(len(events), 2)
-        self.assertEqual(horizon.isoformat(), "2026-08-17T03:30:04+00:00")
+        by_source = engine.parse_skill_events(rows)
+        transcript, transcript_horizon = by_source["transcript"]
+        otel, otel_horizon = by_source["otel"]
+        self.assertEqual([e["skill"] for e in transcript], ["a:one"])
+        self.assertEqual(transcript_horizon.isoformat(), "2026-08-17T03:30:04+00:00")
+        self.assertEqual([e["invocation_trigger"] for e in otel], ["user-slash"])
+        self.assertEqual(otel_horizon.isoformat(), "2026-08-18T04:24:12+00:00")
+
+    def test_otel_placeholder_name_stays_unattributed(self):
+        rows = ['{"ts":"2026-08-18T00:00:00Z","skill":"custom_skill","source":"otel"}']
+        [event], _ = engine.parse_skill_events(rows)["otel"]
+        self.assertIsNone(event["skill"])
 
     def test_malformed_row_is_skipped_not_fatal(self):
-        rows = ["not json at all", '{"ts":"2026-08-18T00:00:00Z","skill":"a:one"}']
-        events, _ = engine.parse_jsonl(rows)
+        rows = [
+            "not json at all",
+            '{"ts":"2026-08-18T00:00:00Z","skill":"a:one","source":"transcript"}',
+        ]
+        events, _ = engine.parse_skill_events(rows)["transcript"]
         self.assertEqual(len(events), 1)
+
+    def test_no_rows_leaves_both_horizons_empty(self):
+        by_source = engine.parse_skill_events([])
+        self.assertEqual(by_source["otel"], ([], None))
+        self.assertEqual(by_source["transcript"], ([], None))
 
 
 class OtelSourceTest(unittest.TestCase):
@@ -2138,7 +2118,6 @@ def _clear_readonly(func, path, _error):
 
 
 def rmtree_force(path):
-    # `onerror` is deprecated from 3.12 and `onexc` does not exist before it.
     if sys.version_info >= (3, 12):
         shutil.rmtree(path, onexc=_clear_readonly)
     else:
@@ -2192,7 +2171,6 @@ class ChurnGitReaderTest(unittest.TestCase):
         self._write("a.md", "one")
         self.run("git", "add", "a.md")
         self.run("git", "commit", "-qm", "first")
-        # Touch the file far into the future, as a fresh clone's mtime would be.
         future = time.time() + 86_400 * 30
         os.utime(f"{self.tmp}/a.md", (future, future))
 
@@ -2285,7 +2263,7 @@ class OverflowConsumptionTest(unittest.TestCase):
                 "qualified_name": f"a:{i}",
                 "frontmatter": {"description": "x" * chars},
                 "plugin_enabled": True,
-                "usage_score": i,  # a:0 least used
+                "usage_score": i,
             }
             for i in range(n)
         ]
@@ -2294,7 +2272,6 @@ class OverflowConsumptionTest(unittest.TestCase):
         )
 
     def test_one_char_overflow_starves_only_the_least_used_row(self):
-        # 8 skills x 1000 chars = 8000 demand against an 8000 budget... push 1 over.
         listing = self._listing(n=8, chars=1001, budget_tokens=200_000)
         self.assertGreater(listing["overflow_chars"], 0)
         starved = [s for s in listing["skills"] if s["verdict"] == "likely-starved"]
@@ -2313,14 +2290,9 @@ class OverflowConsumptionTest(unittest.TestCase):
         subtracting the overflow instead would miss that row entirely.
         """
         listing = self._listing(n=10, chars=1000, budget_tokens=200_000)
-        # The overflow figure answers "does the listing overflow", a different
-        # question from "which entries win": 10 x (3 + 4 + 1000) + 9 rendered
-        # against 8_000. The floor is 10 x 5 + 9 = 59, leaving 7_941 for
-        # grants of 1_002: seven fit, three go.
         self.assertEqual(listing["overflow_chars"], 2_079)
         starved = [s for s in listing["skills"] if s["verdict"] == "likely-starved"]
         self.assertEqual(len(starved), 3)
-        # The three lowest-scored, since nothing here varies in length.
         self.assertEqual(
             sorted(s["qualified_name"] for s in starved), ["a:0", "a:1", "a:2"]
         )
@@ -2338,8 +2310,6 @@ class OverflowConsumptionTest(unittest.TestCase):
         a longer, better-scored one was refused. Description LENGTH is a ranking
         input, which no prose account of this mechanism mentions.
         """
-        # Per-entry demand is capped at max_desc_chars (1536), so the budget is
-        # exhausted with full-cap fillers rather than one giant description.
         entries = [
             {
                 "qualified_name": f"a:fill{i}",
@@ -2349,13 +2319,11 @@ class OverflowConsumptionTest(unittest.TestCase):
             for i in range(5)
         ]
         entries += [
-            # Outscores the cheap row, but cannot fit in what the fillers left.
             {
                 "qualified_name": "a:hog",
                 "frontmatter": {"description": "x" * 1536},
                 "plugin_enabled": True,
             },
-            # Lowest score in the set, but cheap enough to survive the leftovers.
             {
                 "qualified_name": "a:cheap",
                 "frontmatter": {"description": "x" * 200},
@@ -2368,16 +2336,9 @@ class OverflowConsumptionTest(unittest.TestCase):
             entries, engine.ListingConfig(context_window_tokens=200_000), scores
         )
         by_name = {r["qualified_name"]: r for r in listing["skills"]}
-        # The name floor takes 67, leaving 7933. A grant costs the description
-        # plus its `: `, so 5 x 1538 = 7690 granted, leaving 243. a:hog needs
-        # 1538 and is shed; the walk does NOT stop there, and a:cheap needs
-        # only 202, so it is granted from the same leftovers.
         self.assertEqual(by_name["a:hog"]["verdict"], "likely-starved")
         self.assertEqual(by_name["a:cheap"]["verdict"], "likely-retained")
         self.assertEqual(by_name["a:fill0"]["verdict"], "likely-retained")
-        # And the band still ranks by exposure, so the cheap survivor is band 1
-        # even though it was retained. Band and verdict answer different
-        # questions and are allowed to disagree.
         self.assertEqual(by_name["a:cheap"]["band"], 1)
 
     def test_the_same_fleet_unscored_keeps_the_count_and_withholds_the_names(self):
@@ -2397,7 +2358,6 @@ class OverflowConsumptionTest(unittest.TestCase):
         self.assertEqual({s["verdict"] for s in competing}, {"withheld"})
         self.assertEqual({s["reason"] for s in competing}, {"unscored"})
         self.assertEqual({s["band"] for s in competing}, {None})
-        # Every field the row can still stand behind is kept.
         for row in competing:
             self.assertEqual(row["eligibility"], "competing")
             self.assertEqual(row["demand_chars"], 1000)
@@ -2453,8 +2413,8 @@ class PerSourceHorizonTest(unittest.TestCase):
             config=engine.Config(),
             clock=now,
             horizons={
-                "otel": now - timedelta(days=7),  # short retention
-                "native": now - timedelta(days=365),  # long history, saw nothing
+                "otel": now - timedelta(days=7),
+                "native": now - timedelta(days=365),
             },
         )
         row = model["skills"][0]["observation"]
@@ -2476,8 +2436,6 @@ class PerSourceHorizonTest(unittest.TestCase):
                 "native": now - timedelta(days=365),
             },
         )
-        # observed_horizon stays the narrowest: it answers "what is the least
-        # this run can see", which is a different question from per-row backing.
         self.assertEqual(
             model["observed_horizon"], (now - timedelta(days=7)).isoformat()
         )
@@ -2636,7 +2594,6 @@ class ResolveInstalledTest(unittest.TestCase):
             }
         )
         out = engine.resolve_installed(manifest, {}, current_project="/repo")
-        # The older project pin loads; the newer user install is superseded.
         self.assertEqual(out["plugins"][0]["scope"], "project")
         self.assertEqual(out["plugins"][0]["root"], "/c/alpha/1.0.0")
         self.assertEqual(out["superseded"][0]["winner"]["version"], "1.0.0")
@@ -2693,7 +2650,9 @@ class ResolveInstalledTest(unittest.TestCase):
         self.assertEqual(len(out["plugins"]), 1)
         self.assertEqual(out["not_applicable"], [])
 
-    def test_directory_source_honours_the_catalog_declared_path(self):  # identifier, not prose # spellchecker:disable-line
+    def test_directory_source_honors_the_catalog_declared_path(
+        self,
+    ):  # identifier, not prose # spellchecker:disable-line
         """`plugins/<name>` is the common layout, not a rule.
 
         A catalog entry may declare `.` or any other directory; assuming the
@@ -2735,8 +2694,6 @@ class ResolveInstalledTest(unittest.TestCase):
                 ]
             }
         )
-        # No current project, so the project-scope record does not apply and
-        # only the user install can load.
         out = engine.resolve_installed(manifest, {})
         self.assertEqual(out["plugins"][0]["scope"], "user")
         self.assertEqual(out["plugins"][0]["root"], "/c/alpha/1.2.0")
@@ -2859,9 +2816,7 @@ class CollectInstalledTest(unittest.TestCase):
         self.assertEqual(resolution["plugins_resolved"], 1)
         self.assertEqual(resolution["manifest_entries"], 1)
         self.assertEqual([e["qualified_name"] for e in denominator], ["alpha:one"])
-        # Read through the catalog path, NOT the (bogus) cached installPath.
         self.assertEqual(denominator[0]["frontmatter"]["description"], "does a")
-        # No scope was consulted, so nothing names the plugin: not enabled.
         self.assertIs(denominator[0]["plugin_enabled"], False)
         self.assertEqual(
             denominator[0]["plugin_enabled_evidence"], engine.NEVER_ENABLED
@@ -2987,10 +2942,6 @@ class ListingFloorVerdictTest(unittest.TestCase):
     """
 
     def test_demand_that_fits_but_floor_does_not_is_overflowing(self):
-        # Forty 5-character names with 200-character descriptions: demand is
-        # 8,000, exactly the 200k/4/0.01 budget. Rendered: 40 x (5 + 4 + 200)
-        # + 39 newlines = 8,399, so 399 over. Floor: 40 x (5 + 2) + 39 = 319,
-        # leaving 7,681 for grants of 202: 38 fit (7,676), two are shed.
         entries = [_competing(f"p:s{i:02d}", 200) for i in range(40)]
         scores = {f"p:s{i:02d}": 100.0 - i for i in range(40)}
         listing = engine.compute_listing(
@@ -3011,10 +2962,6 @@ class ListingFloorVerdictTest(unittest.TestCase):
         self.assertEqual(starved, ["p:s38", "p:s39"])
 
     def test_the_fit_boundary_is_the_rendered_total(self):
-        # One 3-character name against an 8,000 budget, cap lifted: a
-        # 7,993-character description renders to exactly 8,000 and fits; one
-        # more character overflows by one and is shed, because the grant costs
-        # desc + 2 against the 7,995 the name floor leaves.
         cfg = engine.ListingConfig(context_window_tokens=200_000, max_desc_chars=10_000)
         fits = engine.compute_listing([_competing("p:a", 7_993)], cfg, {"p:a": 1.0})
         over = engine.compute_listing([_competing("p:a", 7_994)], cfg, {"p:a": 1.0})
@@ -3025,8 +2972,6 @@ class ListingFloorVerdictTest(unittest.TestCase):
         self.assertEqual(over["skills"][0]["verdict"], "likely-starved")
 
     def test_a_bundled_entry_counts_toward_the_verdict(self):
-        # Bundled `bun` renders 3 + 4 + 7,000 = 7,007; competing `p:a` renders
-        # 3 + 4 + 990 = 997; one newline. 8,005 against 8,000.
         cfg = engine.ListingConfig(context_window_tokens=200_000, max_desc_chars=10_000)
         bundled = _competing("bun", 7_000, source="bundled")
         listing = engine.compute_listing([bundled, _competing("p:a", 990)], cfg)
@@ -3101,7 +3046,6 @@ class NonPluginSkillTest(unittest.TestCase):
         self.assertEqual(by_name["quiet"]["eligibility"], "exempt-name-only")
         self.assertEqual(by_name["typed"]["eligibility"], "exempt-user-only")
         self.assertEqual(by_name["gone"]["eligibility"], "exempt-hidden")
-        # Listed: `- plain: abcde` (14) and `- quiet` (7), one newline.
         self.assertEqual(listing["listing_chars"], 22)
 
     def test_only_the_signed_in_accounts_synced_skills_are_enumerated(self):
@@ -3151,8 +3095,10 @@ class NonPluginSkillTest(unittest.TestCase):
             self._skill_dir(tmp, "deploy-b", 'name: deploy\ndescription: "y"')
             entries = engine.collect_local_skills(tmp, "user", {})
         self.assertEqual(
-            [(e["qualified_name"], os.path.basename(os.path.dirname(e["path"])))
-             for e in entries],
+            [
+                (e["qualified_name"], os.path.basename(os.path.dirname(e["path"])))
+                for e in entries
+            ],
             [("deploy", "deploy-a")],
         )
 
@@ -3176,8 +3122,6 @@ class NonPluginSkillTest(unittest.TestCase):
         )
 
     def test_project_skills_load_from_every_parent_up_to_the_repository(self):
-        # Started in packages/web: the root's skills load too, and a nested
-        # name the root already took is listed under its relative path.
         with tempfile.TemporaryDirectory() as tmp:
             repo = os.path.join(tmp, "repo")
             start = os.path.join(repo, "packages", "web")
@@ -3330,8 +3274,6 @@ class NonPluginSkillTest(unittest.TestCase):
         self.assertEqual(
             by_name["proj"]["starvation"]["eligibility"], "exempt-name-only"
         )
-        # `- alpha:one: does a` (19), `- mine: abc` (11),
-        # `- anthropic-skills:pdf: PDFs` (28), `- proj` (6), three newlines.
         self.assertEqual(listing["listing_chars"], 67)
         self.assertIn("user, project and claude.ai-synced skills", listing["counted"])
 
@@ -3446,8 +3388,6 @@ class FrontmatterScalarTest(unittest.TestCase):
         self.assertEqual(engine.parse_frontmatter(text)["description"], "one\ntwo")
 
     def test_a_clipped_literal_block_is_listed_without_its_trailing_newline(self):
-        # Observed: the product listed a `description: |` skill one character
-        # shorter than YAML's clipped load, which keeps a final newline.
         text = "---\ndescription: |\n  one\n  two\n---\n"
         self.assertEqual(engine.parse_frontmatter(text)["description"], "one\ntwo")
 
@@ -3487,9 +3427,6 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertTrue(by_name["anthropic-skills:y"]["name_only"])
 
     def test_unenumerated_entries_count_toward_the_verdict(self):
-        # p:a is enumerated: `- p:a: hello` (12). builtin-x (33) and
-        # anthropic-skills:y (20) come from the capture. Two newlines: 67
-        # against 66.
         model = engine.classify(
             denominator=[
                 {
@@ -3534,16 +3471,12 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertEqual(
             listing["capture"]["observed_name_only"], ["anthropic-skills:y"]
         )
-        # The env override is the only budget row, and it is named for the
-        # variable that set it, not for a window it ignores.
         self.assertEqual(
             listing["capture"]["disagrees"], ["SLASH_COMMAND_TOOL_CHAR_BUDGET"]
         )
         self.assertIn("disagree", engine._render_markdown(model).lower())
 
     def test_every_band_row_that_says_fits_disagrees_with_observed_shedding(self):
-        # The 67-character listing fits every row of the band (the smallest
-        # budget is 6,000), so all four rows SKILL.md names disagree.
         model = engine.classify(
             denominator=[_competing("p:a", 5)],
             events=[],
@@ -3574,8 +3507,6 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertEqual(listing["coverage"], "enumerated-only")
 
     def _fitting_model(self, capture):
-        # `- p:a: hello` is 12 characters against the 8,000 a 200k window at
-        # 4 bytes per token gives: it fits with room to spare either way.
         return engine.classify(
             denominator=[_competing("p:a", 5)],
             events=[],
@@ -3587,13 +3518,9 @@ class ListingCaptureTest(unittest.TestCase):
         )
 
     def test_a_fit_without_a_capture_is_never_reported_as_listing_fits(self):
-        # The built-in entries are uncounted here, so a fit is unconfirmed: no
-        # JSON consumer reading the run or the skill row is told it fits.
         model = self._fitting_model(None)
         self.assertEqual(model["listing"]["verdict"], "fit-unconfirmed")
-        self.assertEqual(
-            model["skills"][0]["starvation"]["verdict"], "fit-unconfirmed"
-        )
+        self.assertEqual(model["skills"][0]["starvation"]["verdict"], "fit-unconfirmed")
         self.assertNotIn("Listing fits at", engine._render_markdown(model))
 
     def test_an_unreadable_capture_leaves_the_fit_unconfirmed(self):
@@ -3618,7 +3545,6 @@ class ListingCaptureTest(unittest.TestCase):
         )
 
     def test_a_capture_missing_a_counted_skill_leaves_the_fit_unconfirmed(self):
-        # p:b was not in the captured session, so the capture is of another fleet.
         model = self._fleet_model([_competing("p:a", 5), _competing("p:b", 5)])
         listing = model["listing"]
         self.assertEqual(listing["verdict"], "fit-unconfirmed")
@@ -3628,14 +3554,12 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertIn("does not cover the counted fleet", rendered)
 
     def test_a_capture_longer_than_the_count_leaves_the_fit_unconfirmed(self):
-        # Captured `- p:a: hello` is 12; a 3-character description counts 10.
         model = self._fleet_model([_competing("p:a", 3)])
         self.assertEqual(model["listing"]["verdict"], "fit-unconfirmed")
         self.assertEqual(model["listing"]["capture"]["longer_in_capture"], ["p:a"])
 
 
 def _capture_of(*rendered):
-    """A read capture whose listing is the given rendered entries, in order."""
     names = [line[2:].split(": ", 1)[0] for line in rendered]
     record = {
         "type": "attachment",
@@ -3647,6 +3571,76 @@ def _capture_of(*rendered):
         },
     }
     return engine.parse_listing_capture([json.dumps(record)])
+
+
+class AliasedCaptureEntryTest(unittest.TestCase):
+    """The product renders an aliased skill as `- name (alias)`.
+
+    `listing-capture-aliased.jsonl` holds three entries copied verbatim from a
+    Claude Code 2.1.333 transcript, `ship-local (ship)` among them.
+    """
+
+    PATH = os.path.join(FIXTURES, "listing-capture-aliased.jsonl")
+
+    def _capture(self):
+        return engine.read_listing_capture(self.PATH)
+
+    def _parse(self, *rendered, names):
+        record = {
+            "attachment": {
+                "type": "skill_listing",
+                "content": "\n".join(rendered),
+                "names": names,
+            }
+        }
+        return engine.parse_listing_capture([json.dumps(record)])
+
+    def test_a_captured_aliased_entry_is_read(self):
+        capture = self._capture()
+        self.assertEqual(capture["status"], "read")
+        aliased = capture["entries"][1]
+        self.assertEqual(aliased["name"], "ship-local")
+        self.assertEqual(aliased["alias_chars"], len(" (ship)"))
+        self.assertFalse(aliased["name_only"])
+
+    def test_a_captured_alias_counts_in_the_listing_not_as_a_longer_entry(self):
+        with open(self.PATH, encoding="utf-8") as handle:
+            content = json.loads(handle.readline())["attachment"]["content"]
+        denominator = []
+        for line in content.split("\n"):
+            head, description = line[2:].split(": ", 1)
+            denominator.append(
+                {
+                    "qualified_name": head.split(" (", 1)[0],
+                    "source": "project",
+                    "frontmatter": {"description": description},
+                }
+            )
+        capture = self._capture()
+        model = engine.classify(
+            denominator=denominator,
+            events=[],
+            config=engine.Config(),
+            clock=_utc(2026, 8, 18),
+            horizons={},
+            listing_config=engine.ListingConfig(context_window_tokens=200_000),
+            listing_capture=capture,
+        )
+        listing = model["listing"]
+        self.assertEqual(listing["capture"]["longer_in_capture"], [])
+        self.assertEqual(listing["verdict"], "listing-fits")
+        self.assertEqual(listing["listing_chars"], capture["chars"])
+
+    def test_an_aliased_entry_with_its_description_cut_is_name_only(self):
+        capture = self._parse(
+            "- ship-local (ship)", "- p:a: hello", names=["ship-local", "p:a"]
+        )
+        self.assertEqual(capture["status"], "read")
+        self.assertTrue(capture["entries"][0]["name_only"])
+
+    def test_a_suffix_that_is_not_an_alias_is_still_malformed(self):
+        capture = self._parse("- ship-local (ship", names=["ship-local"])
+        self.assertEqual(capture["status"], "not-read")
 
 
 class StaleCaptureEntryTest(unittest.TestCase):
@@ -3664,9 +3658,6 @@ class StaleCaptureEntryTest(unittest.TestCase):
         )
 
     def test_an_uninstalled_plugins_entry_is_not_charged(self):
-        # `- p:a: xxxxx` (12) is the whole fleet. `gone:old` (12 + 20 = 32)
-        # belonged to a plugin uninstalled since the capture; charging it made
-        # 12 + 32 + 1 = 45 against 20 read as overflowing.
         capture = _capture_of("- p:a: " + "x" * 5, "- gone:old: " + "y" * 20)
         listing = self._model([_competing("p:a", 5)], capture, 20)["listing"]
         self.assertEqual(listing["listing_chars"], 12)
@@ -3675,14 +3666,11 @@ class StaleCaptureEntryTest(unittest.TestCase):
         self.assertEqual(listing["capture"]["unenumerated_names"], [])
 
     def test_counted_entries_that_overflow_alone_stay_overflowing(self):
-        # `- p:a: ` + 30 is 37 against 20 with no capture charge at all.
         capture = _capture_of("- p:a: " + "x" * 30, "- gone:old")
         listing = self._model([_competing("p:a", 30)], capture, 20)["listing"]
         self.assertEqual(listing["verdict"], "overflowing")
 
     def test_an_overflow_that_needs_a_mismatched_capture_is_unconfirmed(self):
-        # 12 (p:a) + 33 (`- builtin-x: ` + 20) + 1 = 46 against 40: over only
-        # because of the capture's charge, and the capture is of another fleet.
         capture = _capture_of(
             "- p:a: " + "x" * 5, "- builtin-x: " + "z" * 20, "- gone:old"
         )
@@ -3726,9 +3714,6 @@ class StaleCaptureEntryTest(unittest.TestCase):
         self.assertEqual(listing["capture"]["unenumerated_names"], [])
 
     def test_a_checkout_charges_names_outside_its_own_plugins(self):
-        # A checkout walks only its own plugins: another marketplace's plugin
-        # and a nested project skill are fixed costs, while a skill gone from
-        # a checkout plugin is stale.
         capture = _capture_of(
             "- p:a: " + "x" * 5, "- other:b", "- sub/dir:c", "- p:gone"
         )
@@ -3784,6 +3769,122 @@ class CommandWithoutFrontmatterTest(unittest.TestCase):
     def test_an_unterminated_frontmatter_block_is_still_malformed(self):
         [(_, _, _, frontmatter)] = self._commands("---\ndescription: x\nbody\n")
         self.assertTrue(frontmatter.get("_malformed"))
+
+
+class CollectSkillEventsTest(unittest.TestCase):
+    def test_reads_a_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "events.jsonl")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(
+                    '{"ts":"2026-02-01T00:00:00Z","skill":"a:new","source":"transcript"}\n'
+                )
+            events, horizon = engine.collect_skill_events(path)["transcript"]
+        self.assertEqual([e["skill"] for e in events], ["a:new"])
+        self.assertEqual(horizon, _utc(2026, 2, 1))
+
+    def test_missing_file_reads_as_no_events(self):
+        by_source = engine.collect_skill_events("/nonexistent/events.jsonl")
+        self.assertEqual(by_source["transcript"], ([], None))
+
+
+class CollectionHeaderTest(unittest.TestCase):
+    """The resolver-backed root and the report header's lookup gap, with invented hosts."""
+
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="header-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        (self.tmp / "wsl" / "projects").mkdir(parents=True)
+        (self.tmp / "windows").mkdir()
+        (self.tmp / "windows" / "projects").write_text(
+            "not a directory", encoding="utf-8"
+        )
+        self.sources = self.tmp / "sources.json"
+        self.sources.write_text(
+            json.dumps(
+                {
+                    "schema": "transcript-sources/v1",
+                    "sources": [
+                        {
+                            "name": "host-b-wsl",
+                            "host": "host-b",
+                            "platform": "wsl",
+                            "config_dir": "/srv/user-b/.claude",
+                            "via": ["ssh", "host-b"],
+                        },
+                        {
+                            "name": "host-a-wsl",
+                            "host": "host-a",
+                            "platform": "wsl",
+                            "config_dir": str(self.tmp / "wsl"),
+                        },
+                        {
+                            "name": "host-a-windows",
+                            "host": "host-a",
+                            "platform": "windows",
+                            "config_dir": str(self.tmp / "windows"),
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.argv = [
+            "--sources-file",
+            str(self.sources),
+            "--diagnostics-dir",
+            str(self.tmp / "diag"),
+        ]
+
+    def assert_header(self, header: list[str]) -> None:
+        (record,) = (self.tmp / "diag").glob("*.json")
+        script = pathlib.Path(engine.__file__).resolve()
+        gap, retry = header[0].split(" Retry: ", 1)
+        self.assertEqual(
+            [gap, shlex.split(retry), *header[1:]],
+            [
+                "Gap: host-a-windows unreadable: its projects directory could not be listed (NotADirectoryError).",
+                ["python3", str(script), *self.argv_used],
+                f"Diagnostics: {record}",
+            ],
+            "the retry is a shell command that re-runs this audit with the same arguments",
+        )
+
+    def run_main(self, *args: str) -> tuple[int, str, str]:
+        plugins = self.tmp / "plugins" / "alpha" / "skills" / "one"
+        plugins.mkdir(parents=True, exist_ok=True)
+        (plugins / "SKILL.md").write_text(
+            '---\nname: one\ndescription: "does a thing"\n---\n', encoding="utf-8"
+        )
+        out, err = io.StringIO(), io.StringIO()
+        argv = [
+            "--plugins-root",
+            str(self.tmp / "plugins"),
+            "--claude-json",
+            str(self.tmp / "absent.json"),
+            "--render",
+            "json",
+            *args,
+        ]
+        with (
+            mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.tmp)}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            rc = engine.main(argv)
+        self.argv_used = argv
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_header_lookup_gap(self) -> None:
+        rc, out, err = self.run_main(*self.argv)
+        self.assertEqual(rc, 0, err)
+        self.assert_header(json.loads(out)["header"])
+
+    def test_a_missing_sources_file_warns_on_stderr(self) -> None:
+        rc, out, err = self.run_main("--sources-file", str(self.tmp / "absent.json"))
+        self.assertEqual(
+            (rc, err.count("not found"), json.loads(out)["header"]), (0, 1, [])
+        )
 
 
 if __name__ == "__main__":

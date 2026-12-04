@@ -1,21 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { laneSlots } from "../../actions/resolve-config/resolve.mjs";
 import { planPasses } from "./plan-passes.mjs";
+import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 
-// The slots resolve.mjs expands for a pr-refine lane holding these
-// activities, one slot each unless `slots` replaces them.
 const slotsOf = (activities, slots = Object.keys(activities).map((activity) => ({ activity })), lane = {}) =>
   laneSlots({ activities, lanes: { "pr-refine": { stage: "refine", ...lane, slots } } }, "pr-refine");
 
-// fix-docs as docs/conventions/pr-pipeline.yaml sets it, beside an activity of
-// another stage that a planner must never pick.
 const FIX_DOCS = {
   stage: "refine",
   order: 10,
@@ -37,9 +34,6 @@ test("a PR with only changelog fragments gets no pass", () => {
   assert.deepEqual(plan, { passes: [], batches: [] });
 });
 
-// Node's globstar already skips a dot directory, so `.changes/**` above
-// would hold with no paths-ignore; this ignore is the only thing that drops
-// the file.
 test("paths-ignore drops a file the paths glob matched", () => {
   const activities = { "fix-docs": { ...FIX_DOCS, "applies-when": { paths: ["**/*.md"], "paths-ignore": ["docs/archive/**"] } } };
   assert.deepEqual(planPasses({ slots: slotsOf(activities), changedPaths: ["docs/archive/old.md"] }).passes, []);
@@ -63,8 +57,6 @@ test("a listing that may be cut off runs every pass", () => {
   assert.deepEqual(planPasses({ slots: slotsOf(LIVE), changedPaths: ["src/app.js"], truncated: true }).batches, [["fix-docs"]]);
 });
 
-// Two synthetic passes in one group: disjoint files run together, shared files
-// one after the other.
 const pass = (order, group, paths) => ({ stage: "refine", order, group, "applies-when": { paths } });
 
 test("two passes on disjoint globs land in one parallel batch", () => {
@@ -98,7 +90,6 @@ test("a pass that matches nothing leaves no batch between two that run together"
   assert.deepEqual(planPasses({ slots: slotsOf(activities), changedPaths: ["a.md", "b.js"] }).batches, [["fix-docs", "format-code"]]);
 });
 
-// The lane's slots decide, as the runner's resolve reads them.
 test("a disabled slot or lane plans no pass, and a slot's applies-when replaces its activity's", () => {
   const activities = { "fix-docs": FIX_DOCS };
   assert.deepEqual(planPasses({ slots: slotsOf(activities, [{ activity: "fix-docs", enabled: false }]), changedPaths: ["a.md"] }).passes, []);
@@ -115,16 +106,56 @@ test("a composite's predicate narrows its refine leaves' files", () => {
   assert.deepEqual(planPasses({ slots, changedPaths: ["README.md", "docs/a.md"] }).passes, [{ name: "fix-docs", order: 10, group: "docs", files: 1 }]);
 });
 
-// The plan job's step on this repository's own config, read as the job reads
-// the base's: the outputs each pass's first job and record-passes read.
 test("write-pass-plan.mjs writes the plan's outputs, and only planned passes get <pass>=true", () => {
   const dir = mkdtempSync(join(tmpdir(), "write-pass-plan-"));
+  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const base = join(dir, "base");
   try {
+    for (const rel of ["docs/conventions/pr-pipeline/pr-pipeline.schema.json", ".github/CODEOWNERS", "plugins/multi-agent/reference/defaults.yaml"]) {
+      mkdirSync(dirname(join(base, rel)), { recursive: true });
+      copyFileSync(join(repoRoot, rel), join(base, rel));
+    }
+    writeFileSync(
+      join(base, "docs/conventions/pr-pipeline.yaml"),
+      [
+        "version: 2",
+        "activities:",
+        "  fix-docs:",
+        "    skill: ai-slop:audit",
+        "    args: fix",
+        "    stage: refine",
+        "    order: 10",
+        "    group: docs",
+        "    effect: read",
+        "    applied-by:",
+        "      patch: apply-patch",
+        "    gating: advisory",
+        "    reads-untrusted: true",
+        "    inputs: [changed-paths]",
+        "    applies-when:",
+        "      paths: ['**/*.md']",
+        "      paths-ignore: ['.changes/**']",
+        "  apply-patch:",
+        "    script: .github/scripts/apply-patch/apply-patch.mjs",
+        "    prepare: apply-patch",
+        "    effect: mutate-branch",
+        "    gating: advisory",
+        "    reads-untrusted: true",
+        "lanes:",
+        "  pr-refine:",
+        "    stage: refine",
+        "    slots:",
+        "      - activity: fix-docs",
+        "      - activity: apply-patch",
+        "        needs: [fix-docs]",
+        "",
+      ].join("\n"),
+    );
     const plan = (paths) => {
       writeFileSync(join(dir, "paths.txt"), paths.join("\n"));
       writeFileSync(join(dir, "out"), "");
       const run = spawnSync(process.execPath, [fileURLToPath(new URL("./write-pass-plan.mjs", import.meta.url))], {
-        env: { PATH: process.env.PATH, BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), PATHS_FILE: join(dir, "paths.txt"), TRUNCATED: "false", GITHUB_OUTPUT: join(dir, "out") },
+        env: { PATH: process.env.PATH, BASE_PATH: base, STANDARDS_DIR: standardsCheckout(), PATHS_FILE: join(dir, "paths.txt"), TRUNCATED: "false", GITHUB_OUTPUT: join(dir, "out") },
         encoding: "utf8",
       });
       assert.equal(run.status, 0, run.stderr);

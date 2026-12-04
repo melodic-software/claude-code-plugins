@@ -1,6 +1,6 @@
 ---
-description: "Builds a throwaway interactive terminal app to pressure-test business logic, a state machine, a data model, or an API surface before committing to it. Use when nobody can say yet what the rules do with an awkward sequence of events or an odd record: 'what happens if a refund arrives after the order ships', 'is this transition allowed from that status', 'will this schema fit our odd records', 'which arguments should this call take', 'prototype this reducer'. A pure logic module, liftable into production, sits behind a disposable shell: the terminal app, or a self-contained click-through HTML demo for someone outside engineering. Records the validated answer in a durable note. Visual or design questions: /prototype:explore-directions."
-argument-hint: "[observe] [--medium <value>] [scope]"
+description: "Throwaway interactive terminal app or HTML demo over liftable production logic to pressure-test business rules, state machine, data model, odd record, events, or API (observe, vendor-fit sandbox) and record a note. Use when: 'prototype this reducer', 'is this transition allowed', 'terminal or HTML demo'. Not for UI: /prototype:explore-directions."
+argument-hint: "[observe|vendor-fit] [--medium <value>] [scope]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(git branch:*)", "Bash(git status:*)", "Bash(head:*)", "Bash(echo:*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/detect-ecosystems.sh:*)"]
@@ -10,27 +10,15 @@ metadata:
   summary: Throwaway terminal app or shareable HTML demo pressure-testing logic or a data model
 ---
 
-**Arguments.** `[observe] [--medium <value>] [scope]`. e.g., /prototype:pressure-test scheduling state machine, or
-/prototype:pressure-test observe reservation check in renew or in a guard. A leading `observe`
-selects [Observe](#observe-the-agent-runs-the-fork). `--medium` picks the shell
+# Pressure test
+
+**Arguments.** `[observe|vendor-fit] [--medium <value>] [scope]`. e.g., /prototype:pressure-test scheduling state machine,
+/prototype:pressure-test observe reservation check in renew or in a guard, or
+/prototype:pressure-test vendor-fit can the SMS service send due-date reminders. A leading `observe`
+selects [Observe](#observe-the-agent-runs-the-fork); a leading `vendor-fit`, or a question whether
+an outside service does something for us, selects
+[Vendor-fit](#vendor-fit-does-an-outside-service-do-it). `--medium` picks the shell
 ([Two shells](#two-shells-tui-default)) and is not part of the scope.
-
-## Repository context. Gather first
-
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
-
-- Current branch, `git branch --show-current`
-- Working tree status (empty = clean), `git status --porcelain | head -10`
-
-The pipe is the bound and belongs in the command. A read-time cap ("read only the first 10 entries")
-bounds nothing: the Bash tool returns the command's complete output into context before there is
-anything to decide about.
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines: the harness runs a skill's whole pre-compute
-block as one shell invocation, and a worktree-isolated session refuses a compound command that
-contains git.
 
 ## Pre-computed context
 
@@ -65,13 +53,15 @@ question, not a logic/state question, and belongs to the other facet: invoke
 ## Does the question need a running model?
 
 Use this skill when acting on a running model would settle the question sooner than reading code or
-arguing about it. In the loans case:
+arguing about it. It raises fidelity (how concrete the artifact is) for a question discussion
+cannot settle; the cheapest artifact that answers the question wins. In the loans case:
 
 | What is in doubt | Loans example | Use this skill? |
 |---|---|---|
 | How the rules treat events in an awkward order, including the ones they should refuse | A reserved copy comes back late and its borrower then tries to renew it | Yes |
 | Whether the record shape can hold a case the library really has | One patron borrows two copies of the same title | Yes |
 | What the calls should take and return | Renew by loan id or by copy id | Yes; the module's interface is the draft |
+| Whether an outside service does what the rules need | Can the SMS service send a due-date reminder and report whether it was delivered? | Yes, in [vendor-fit](#vendor-fit-does-an-outside-service-do-it) mode |
 | What today's code already does | Does the current `renew()` check reservations? | No; read the code |
 
 ## Two shells. TUI default
@@ -80,6 +70,10 @@ Two disposable shells can front the same portable logic module (step 2 below), t
 app** (the default) and a **self-contained HTML demo**. Both run the same process; only the shell
 swaps. Route by audience:
 
+- **Vendor-fit always takes the terminal shell**, ahead of every rule below and without running
+  the medium resolver: the HTML demo's CSP blocks the vendor call, and a key in a page would leave
+  the machine with it. When an HTML demo or a page medium was asked for, say so in one line and
+  build the terminal shell.
 - **The driver is a developer with a terminal** → the TUI (the default below).
 - **The driver works outside engineering** (design, product, or the business side) and will press
   the buttons, or **no terminal fits the handoff** → the HTML demo shell (next section): one file,
@@ -91,7 +85,7 @@ swaps. Route by audience:
   `--medium`, with the value they gave:
 
   ```bash
-  node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --lane prototype:pressure-test --option "" [--argument <the --medium value>]
+  node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --producer prototype:pressure-test --option "" [--argument <the --medium value>]
   ```
 
   It prints one JSON line, then the report line naming the medium and what decided it, then one
@@ -138,8 +132,9 @@ Constraints (the same set as explore-directions' HTML mockup substrate):
   path and never inside the repo. On Unix/Linux/Git Bash, create a private run directory and
   write the page inside it, echoing the directory in the same call:
   `d=$(mktemp -d "${TMPDIR:-/tmp}/pressure-test-XXXXXX"); echo "$d"`, then write to
-  `<echoed dir>/pressure-test.html`. Echo it because shell state does not survive between Bash
-  calls. Keep the temp root in the positional template with the `XXXXXX` trailing, and give the
+  `<echoed dir>/pressure-test.html`. Echo it: whether a shell variable carries to the next Bash
+  call is [Tools reference § What persists between commands](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands).
+  Keep the temp root in the positional template with the `XXXXXX` trailing, and give the
   page a fixed name inside the generated directory, the mktemp dialect traps behind those two
   rules (GNU vs BSD `-p`/`-t` divergence, trailing-X-only substitution on BSD/macOS) are unpacked
   in [`explore-directions`](../explore-directions/SKILL.md)'s HTML mockup substrate section; the
@@ -169,7 +164,7 @@ other, and the question is whether both refuse a renewal of a reserved copy.
    - **Timing**: the wall-clock time of that variant's own calls, measured separately for each
      variant and labeled `timing (unqualified)`. It is one run on this machine, with no warm-up,
      repeats or load control, so it ranks nothing on its own. Qualified timing is
-     `/performance:snapshot`'s job.
+     the job of `/performance:snapshot` (if enabled).
 4. **Recommend.** Give a recommendation that names the variant to keep and the observed evidence
    behind it: the input, and what each variant did with it. When the runs do not tell the
    variants apart, say so and recommend nothing.
@@ -182,12 +177,41 @@ other, and the question is whether both refuse a renewal of a reserved copy.
 **Product and preference calls stay with the person.** When the variants differ in what users
 should get, what reads better or which trade-off the team accepts, record the evidence and ask;
 the recommendation covers only what the run settled. When the fork is itself a performance target
-(the question is which variant meets a speed or resource goal), hand off to `/performance:goal`
-(if the `performance` plugin is installed; otherwise say once that the `performance` plugin would qualify the timing, record it as unqualified, and ask)
-instead of recommending from unqualified timing.
+(the question is which variant meets a speed or resource goal), do not recommend from unqualified timing: hand off to `/performance:goal` (if enabled); otherwise say once that the `performance` plugin would qualify the timing, record it as unqualified, and ask.
 
 The model auto-invoke gate in the shared discipline holds for `observe` too: when nobody asked
-for a prototype, STOP and confirm scope before writing any variant.
+for a prototype, stop and confirm scope before writing any variant.
+
+## Vendor-fit: does an outside service do it
+
+With `vendor-fit`, the question is whether an outside service (payments, messaging, search, a
+carrier) does what the rules need. In the loans case: can the SMS service send a due-date reminder
+and report whether it was delivered? The process below holds, with these changes:
+
+1. **The question names the checks.** Step 1's paragraph lists each thing the rules need from the
+   service as one check with its expected result: "1. A reminder to a valid number is accepted.
+   2. A delivery report comes back for it. 3. An invalid number is refused, not silently dropped."
+2. **The module stays pure.** It decides what to ask the service and judges each answer, plain
+   values in and out. The app's own port sits beside it: an interface in the app's terms
+   (`sendReminder(patron, loan)`), never the vendor's.
+3. **A thin adapter implements the port** and is the only file that calls the vendor, translating
+   between the port and the vendor's API and nothing more. The shell wires the adapter in; the
+   module imports neither.
+4. **Sandbox keys only.** The adapter reads the vendor's sandbox or test-mode key from an
+   environment variable and refuses a key the vendor marks as production. No key is written into a
+   prototype file, a production credential is never used, and no real data (personal,
+   payment or health records) is sent: every record is synthetic. With no sandbox key, or a vendor
+   with no sandbox, stop before any call, mark each live step `not driven: no sandbox key`, and
+   ask for one; never fall back to production.
+5. **The shell shows each check passing or failing**, with what the service returned beside it.
+   The shell is the terminal app, or one script for a check with no input
+   ([Two shells](#two-shells-tui-default) says why it is never the HTML demo).
+6. **Clean state includes the sandbox.** Remove or reset what the run created there before the
+   handover, and again after the person's run.
+7. **The note records the verdict**: fits, fits with a workaround, or does not fit, with each
+   check's result, the date of the run (sandbox behavior changes) and any documented difference
+   between the vendor's sandbox and production. The module and the port are the liftable part;
+   the adapter goes with the shell.
 
 ## Process
 
@@ -212,6 +236,7 @@ Decide what belongs on each side of the split before writing either side:
 | Loans contents | The loan record, the borrow/renew/return/reserve rules, the fine | Key or click handling, drawing the state, the sample patrons |
 | Allowed inside | Plain values in, plain values out | Terminal codes, DOM access, printing, reading input |
 | Imports | Nothing from the shell | The module (the one-way dependency rule) |
+| Outside services | None | In vendor-fit mode, the adapter that calls the vendor's sandbox |
 
 Before the shell exists, search the module for terminal codes, DOM access, I/O and any console
 output that decides a branch, and read its import list. A hit on either means the module cannot
@@ -243,13 +268,21 @@ line); pass it to a handler that updates the state through the logic module; dra
 again, replacing the old one; repeat until quit.
 
 Make it start with one command. Add an entry to the project's existing task runner, so the user
-types the equivalent of `pnpm run loans-proto` or `dotnet run --project <path>` and never has to
-remember a file path. With no task runner, write the command at the top of a prototype README.
+types one short command and never has to remember a file path. With no task runner, write the
+command at the top of a prototype README.
 
 ### 4. Hand it over
 
+Before the handover, run the shared discipline's
+[clean-state proof](../../context/discipline.md#clean-state-proof-and-check-list): start the
+prototype from a clean state, drive it yourself through an ordered check list, and leave it clean.
+For the loans case the list opens: "1. Start it with the one command. Expect: one copy, on
+the shelf, no loans. 2. Press `b` to borrow. Expect: on loan, due in 14 days." For the HTML demo
+shell, the guided walkthroughs supply the list's steps, in the order the person should run them.
+
 Give the user the run command (for the HTML demo shell, the page's `file://` path; open the page
-for them or pass them the file).
+for them or pass them the file), the check list and what your own run showed, then ask for the
+verdict once they have worked through the list.
 
 Sort each remark the user makes while driving into one of two piles:
 
@@ -275,12 +308,18 @@ the shell, terminal app or page alike; the module is often worth keeping, the sh
 - The model holds and no design question is open: `/planning:plan`, which schedules the logic module's lift.
 - The prototype invalidates the model: `/planning:design`.
 
+## Related
+
+- Visual layout or appearance questions: /prototype:explore-directions.
+- Fork turns on a qualified performance target: /performance:goal.
+
 ## Anti-patterns
 
 | Mistake | Why it fails | Instead |
 |---|---|---|
 | Shell code inside the module | A `renew()` that prints to the terminal or reads a form field runs only inside that one shell, so it cannot be copied into production | Let `renew()` take a loan and return a loan; the shell, TUI or page, does all printing and reading around it |
 | Connecting the real database | Every click becomes a real write to the loans table, and storage was not the thing under test | Hold the loans in a plain in-process map that disappears on exit, unless persistence is the question itself |
+| A production key in the vendor-fit adapter | The SMS check texts real patrons and bills the library, and the key sits in a file that may be pushed | Read a sandbox key from the environment; stop and ask when there is none |
 | Writing a test suite for the prototype | The renewal rules are meant to change after each answer the driver gives; once it needs a test suite it has stopped being a prototype, and tests would freeze rules still being decided, and the effort belongs to the module that survives | Write tests for the module once it is lifted into production |
 | Building for cases nobody asked about | Interlibrary loans or e-books added "for later" blur the answer to the one question asked | Answer the step 1 question and stop |
 | A build step, bundler, framework or server behind the HTML demo shell | The librarian who drives the demo gets a file by email and has no toolchain; a page that must be built or served never opens for them | One HTML file with every script and style inlined |

@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "| retirements | INFO | bugs-r001: .claude/bugs.local.md is a retired personal override path and is no longer read |"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The personal override .claude/bugs.local.md opts out with areas: []."
+    }
+  ]
+}

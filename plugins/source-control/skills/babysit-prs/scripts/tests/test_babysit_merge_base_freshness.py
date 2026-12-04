@@ -29,6 +29,19 @@ UP_TO_DATE = {"status": "ahead", "ahead_by": 1, "behind_by": 0}
 BEHIND = {"status": "diverged", "ahead_by": 1, "behind_by": 3}
 
 
+_merge_hold_labels = mock.patch.object(
+    merge.postmerge, "_merge_hold_labels", return_value=merge.MERGE_HOLD_LABELS
+)
+
+
+def setUpModule() -> None:
+    _merge_hold_labels.start()
+
+
+def tearDownModule() -> None:
+    _merge_hold_labels.stop()
+
+
 def _status_checks(*, strict: bool) -> dict[str, Any]:
     return {
         "type": "required_status_checks",
@@ -104,7 +117,13 @@ class BaseFreshnessHarness(unittest.TestCase):
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
         ):
             return merge.evaluate(
-                "owner/repo", PR_NUMBER, HEAD, {"owner"}, self_logins, False, False,
+                "owner/repo",
+                PR_NUMBER,
+                HEAD,
+                {"owner"},
+                self_logins,
+                False,
+                False,
             )
 
     def _freshness_blockers(self, result: dict[str, Any]) -> list[str]:
@@ -150,10 +169,6 @@ class LooseBaseHoldsABehindCleanHead(BaseFreshnessHarness):
         )
 
     def test_an_unreadable_rules_answer_still_compares_and_holds(self) -> None:
-        # The snapshot reports this head not behind (no refresh this cycle), so
-        # the gate must not read the failure as a strict or queue base. A
-        # self-authored PR passes the unprotected-base hold that would
-        # otherwise hold it first.
         result = self._evaluate(
             RuntimeError("gh: Server Error (HTTP 502)"),
             BEHIND,
@@ -183,8 +198,6 @@ class LooseBaseHoldsABehindCleanHead(BaseFreshnessHarness):
         self.assertEqual(len(self.compare_calls), 1)
 
     def test_auto_merge_is_not_armed_over_a_behind_head(self) -> None:
-        # Only a running required check holds the merge, which `--auto` may arm
-        # over; on a loose base GitHub would then merge the behind head itself.
         result = self._evaluate(
             LOOSE,
             BEHIND,
@@ -233,9 +246,6 @@ class StrictRequiredChecksFold(unittest.TestCase):
         self.assertFalse(summary["requireUpToDate"])
 
     def test_a_strict_rule_needs_a_required_check_of_its_own(self) -> None:
-        # GitHub: the strict setting "will not take effect unless at least one
-        # status check is enabled" (https://docs.github.com/en/rest/repos/rules).
-        # Another rule's check does not count for it.
         strict_without_checks = {
             "type": "required_status_checks",
             "parameters": {

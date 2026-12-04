@@ -1,17 +1,18 @@
-"""Contract tests for resume_eval.py. No test reaches the API or a CLI."""
-
 import json
 import os
+import time
 
-# The suite builds throwaway git repositories. Under an inherited absolute
-# GIT_DIR (or GIT_WORK_TREE / GIT_CONFIG) git would write into the caller's
-# repository instead, so clear the ambient git environment once, before any
-# fixture is built (scripts/check-fixture-git-isolation.sh).
+import pytest
+
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 import resume_eval  # noqa: E402
+
+PLUGIN = resume_eval.HERE.parents[1]
 
 
 def test_history_renders_a_parent_chained_transcript():
@@ -72,6 +73,40 @@ def test_history_renders_a_tool_call_and_its_result_as_a_pair():
     }
     assert records[1]["message"]["stop_reason"] == "tool_use"
     assert [r["parentUuid"] for r in records[1:]] == [r["uuid"] for r in records[:-1]]
+
+
+def test_interval_and_case_drop_match_plugin_evals_noise_report():
+    import importlib.util
+    from pathlib import Path
+
+    here = Path(__file__).resolve().parent
+    path = here.parents[2] / "evals/skills/plugin-eval/scripts/noise-report.py"
+    spec = importlib.util.spec_from_file_location("noise_report", path)
+    noise = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(noise)
+    assert resume_eval.DROP == noise.DROP and resume_eval.Z95 == noise.Z95
+    for values, low, high in (
+        ([0.1, -0.2, 0.05, 0.3], -1.0, 1.0),
+        ([0.9, 1.0, 0.95], -1.0, 1.0),
+        ([1200.0, -400.0, 35.0], float("-inf"), float("inf")),
+    ):
+        assert resume_eval.normal_interval(values, low, high) == noise.normal_interval(
+            values, low, high
+        )
+
+
+def test_child_env_turns_off_commit_signing_for_throwaway_repos():
+    env = resume_eval.child_env(
+        {"PATH": "/usr/bin", "GIT_CONFIG_COUNT": "1"},
+        tmpdir="/e/t",
+        stub_bin="/e/bin",
+        gh_config="/e/gh",
+    )
+    pairs = {
+        env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"]
+        for i in range(int(env["GIT_CONFIG_COUNT"]))
+    }
+    assert pairs == {"commit.gpgsign": "false", "tag.gpgsign": "false"}
 
 
 def test_child_env_cuts_every_route_to_live_sessions_and_github():
@@ -148,8 +183,6 @@ def test_codex_command_pins_the_model_and_stays_ephemeral():
         "resume now", model="gpt-x", workdir="/r", reply="/o/reply.txt"
     )
     assert cmd[:3] == ["codex", "exec", "--json"]
-    # Not --ephemeral: the follow-up turn resumes the thread, which needs its rollout on
-    # disk; the harness moves the rollout out of the Codex store after the run.
     assert "--ephemeral" not in cmd and "--ignore-user-config" in cmd
     assert cmd[cmd.index("-m") + 1] == "gpt-x"
     assert cmd[cmd.index("-C") + 1] == "/r"
@@ -158,20 +191,52 @@ def test_codex_command_pins_the_model_and_stays_ephemeral():
     assert cmd[-1] == "resume now"
 
 
-def test_settings_disable_the_installed_plugin_and_deny_the_network():
+def test_settings_disable_the_installed_plugin_and_sandbox_the_network():
     doc = resume_eval.run_settings(
-        plugin_configs={"planning@inline": {"options": {"x": True}}}
+        plugin_configs={"planning@inline": {"options": {"x": True}}},
+        writable=["/r/run"],
     )
     assert doc["enabledPlugins"] == {"session-flow@melodic-software": False}
+    assert doc["sandbox"] == {
+        "enabled": True,
+        "autoAllowBashIfSandboxed": True,
+        "allowUnsandboxedCommands": False,
+        "failIfUnavailable": True,
+        "network": {"allowedDomains": [], "strictAllowlist": True},
+        "filesystem": {"allowWrite": ["/r/run"]},
+    }
     deny = doc["permissions"]["deny"]
-    assert (
-        "Bash(curl *)" in deny
-        and "Bash(wget *)" in deny
-        and "Bash(git ls-remote *)" in deny
-    )
-    assert "WebFetch" in deny
+    assert "allow" not in doc["permissions"]
+    assert {"WebFetch", "WebSearch", "Bash(curl *)", "Bash(wget *)"} <= set(deny)
+    from fnmatch import fnmatchcase
+
+    def denied(command):
+        return any(
+            r.startswith("Bash(") and fnmatchcase(command, r[5:-1]) for r in deny
+        )
+
+    for network in (
+        "curl https://h/x",
+        "wget http://h/x",
+        "git ls-remote https://h/x",
+        "git ls-remote git@h:x",
+        "git -C /any/repo ls-remote --heads ssh://h/x",
+        "git fetch https://h/x",
+        "git fetch git@h:x",
+        "git -C /any/repo fetch -q https://h/x main",
+    ):
+        assert denied(network), network
+    for local in (
+        "git ls-remote origin",
+        "git -C /any/repo ls-remote --tags --sort=v:refname origin",
+        "git fetch --prune origin",
+        "git -C /any/repo fetch origin refs/pull/4460/head:review-4460",
+    ):
+        assert not denied(local), local
     assert doc["pluginConfigs"] == {"planning@inline": {"options": {"x": True}}}
-    assert "pluginConfigs" not in resume_eval.run_settings()
+    plain = resume_eval.run_settings()
+    assert "pluginConfigs" not in plain
+    assert plain["sandbox"]["filesystem"] == {"allowWrite": []}
 
 
 def test_worktree_isolated_session_is_found_in_an_ancestor_claude_argv():
@@ -379,6 +444,37 @@ def test_stub_gh_answers_from_the_fixture_in_order(tmp_path):
     ]
 
 
+@pytest.mark.parametrize(
+    ("name", "number", "head"),
+    [
+        ("re-late-event", 4460, "feat/stop-reason"),
+        ("re-superseded-rule", 4231, "ci/shared-spend-alarm"),
+    ],
+)
+def test_stub_pr_view_of_an_open_pr_names_its_head_branch(tmp_path, name, number, head):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    here = Path(resume_eval.__file__).resolve().parent
+    case = resume_eval.load_cases(here.parents[1] / "evals", [name])[0]
+    stub = resume_eval.write_stub_gh(
+        tmp_path / "bin",
+        tmp_path / "fixture.json",
+        tmp_path / "gh-calls.log",
+        case["seed"]["gh_fixture"],
+        sys.executable,
+    )
+    done = subprocess.run(
+        [str(stub), "pr", "view", str(number), "--json", "state,headRefName"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    answer = json.loads(done.stdout)
+    assert (answer["state"], answer["headRefName"]) == ("OPEN", head)
+
+
 def test_history_can_continue_an_existing_chain():
     first = [
         json.loads(x)
@@ -399,8 +495,6 @@ def test_history_can_continue_an_existing_chain():
 
 
 def test_exclusion_ignores_limit_words_in_conversation_text():
-    """A seeded lane history or a case prompt may mention usage limits; only the CLI's
-    own error result or stderr marks a run as limit-hit."""
     talk = [
         {
             "type": "user",
@@ -590,8 +684,6 @@ def test_project_key_matches_the_cli_directory_naming():
 
 
 def _job_runner(errors, ran):
-    """A run_once stand-in: records each job and writes its graded.json as run_once does."""
-
     def run(case, arm, readers, index, out_dir):
         ran.append(index)
         results = [
@@ -648,9 +740,61 @@ def test_run_jobs_starts_no_more_than_the_writer_run_budget(tmp_path):
     assert sorted(ran) == [2, 3]
 
 
-def test_report_keeps_the_last_row_per_run_and_counts_every_exclusion(tmp_path, capsys):
-    import argparse
+def _graded_indexes(out_dir):
+    return [
+        (r["index"], r["error"])
+        for r in resume_eval._read_rows(out_dir / "graded.jsonl")
+    ]
 
+
+def test_a_resume_records_runs_graded_but_never_appended(tmp_path):
+    case = {"name": "re-a"}
+    jobs = [(case, "before", ["codex"], i) for i in range(3)]
+    grade_without_appending = _job_runner({}, [])
+    grade_without_appending(case, "before", ["codex"], 0, tmp_path)
+    grade_without_appending(case, "before", ["codex"], 1, tmp_path)
+    errored_row = {
+        "case": "re-a",
+        "arm": "before",
+        "reader": "codex",
+        "index": 1,
+        "error": "reader: CLI exited 1",
+    }
+    (tmp_path / "graded.jsonl").write_text(
+        json.dumps(errored_row) + "\n", encoding="utf-8"
+    )
+    ran = []
+    assert resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 1) == 0
+    assert ran == [2]
+    resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 1)
+    assert ran == [2]
+    assert _graded_indexes(tmp_path) == [
+        (1, "reader: CLI exited 1"),
+        (0, None),
+        (1, None),
+        (2, None),
+    ]
+
+
+def test_a_job_that_raises_keeps_the_rows_of_jobs_still_running(tmp_path):
+    case = {"name": "re-a"}
+    jobs = [(case, "before", ["codex"], i) for i in range(2)]
+    grade = _job_runner({}, [])
+
+    def runner(case, arm, readers, index, out_dir):
+        if index == 0:
+            raise RuntimeError("runner crashed")
+        time.sleep(0.2)
+        return grade(case, arm, readers, index, out_dir)
+
+    with pytest.raises(RuntimeError):
+        resume_eval.run_jobs(jobs, runner, tmp_path, 2)
+    assert _graded_indexes(tmp_path) == [(1, None)]
+
+
+def test_report_keeps_the_last_row_per_run_and_counts_runs_whose_last_row_is_excluded(
+    tmp_path, capsys
+):
     def row(index, error):
         return {
             "case": "re-a",
@@ -665,24 +809,25 @@ def test_report_keeps_the_last_row_per_run_and_counts_every_exclusion(tmp_path, 
     graded.write_text(
         "".join(
             json.dumps(r) + "\n"
-            # index 0 re-ran because its other reader errored; index 1 re-ran after an error
             for r in (
                 row(0, None),
                 row(0, None),
                 row(1, "reader: CLI exited 1"),
                 row(1, None),
+                row(2, None),
+                row(2, "reader: CLI exited 1"),
             )
         ),
         encoding="utf-8",
     )
-    resume_eval.cmd_report(
-        argparse.Namespace(graded=str(graded), out=str(tmp_path / "rep"))
+    code = resume_eval.main(
+        ["report", "--graded", str(graded), "--out", str(tmp_path / "rep")]
     )
     assert "before.codex: 2 kept, 1 excluded" in capsys.readouterr().out
+    assert code == 1
 
 
 def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
-    """Real git and real seeding; every `claude` call is faked."""
     import subprocess
     import sys
     from pathlib import Path
@@ -702,6 +847,8 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             "user.name=t",
             "-c",
             "user.email=t@e",
+            "-c",
+            "commit.gpgsign=false",
             "commit",
             "-q",
             "-m",
@@ -752,7 +899,6 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             )
             return done.returncode, done.stdout, done.stderr
         if "--no-session-persistence" in cmd:
-            # A text-probe judge vote: the CLI's `--output-format json` reply.
             return 0, json.dumps({"result": "FAIL: fake judge", "is_error": False}), ""
         prompt = cmd[-1]
         calls.append(prompt)
@@ -795,15 +941,18 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         ]
         return 0, "\n".join(json.dumps(e) for e in events), ""
 
+    case["seed"]["predecessor"]["shape"] = 2
     cfg = resume_eval.RunConfig(
         root=tmp_path / "root",
         tmpdir=str(tmp_path),
-        copies={"before": "/c/before"},
+        copies={"before": str(PLUGIN)},
         codex_model="m",
         call=fake,
         python=sys.executable,
     )
     home = tmp_path / "home"
+    killed_attempt_reader_copy = cfg.root / "runs" / case["name"] / "before" / "0-codex"
+    (killed_attempt_reader_copy / "stale").mkdir(parents=True)
     old_home = os.environ.get("HOME")
     os.environ["HOME"] = str(home)
     try:
@@ -821,6 +970,8 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         p["id"] for p in case["probes"] if "before" in p.get("arms", resume_eval.ARMS)
     }
     assert graded["m1"] == 11 + 11
+    assert graded["reader_m1"] == 11 and graded["reader_whole_m1"] == 11
+    assert len(graded["seed_hash"]) == 64
     kept = tmp_path / "out" / case["name"] / "before" / "0" / "claude-code"
     assert (
         (kept / "gh-calls.log").read_text(encoding="utf-8").startswith("pr view 4318")
@@ -829,6 +980,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     assert not any((home / ".claude" / "projects").iterdir())
     codex = both[1]
     assert codex["reader"] == "codex" and codex["error"] is None, codex
+    assert codex["reader_m1"] == 7 and codex["seed_hash"] == graded["seed_hash"]
     assert codex["m1"] == 11 + 7
     assert sum(1 for c in calls if c == case["writer"]["prompts"]["before"]) == 1
     kept_codex = tmp_path / "out" / case["name"] / "before" / "0" / "codex"
@@ -858,6 +1010,8 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
             "user.name=t",
             "-c",
             "user.email=t@e",
+            "-c",
+            "commit.gpgsign=false",
             "commit",
             "-q",
             "-m",
@@ -946,10 +1100,11 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
                 )
         return 0, "\n".join(json.dumps(e) for e in events), ""
 
+    case["seed"]["predecessor"]["shape"] = 2
     cfg = resume_eval.RunConfig(
         root=tmp_path / "root",
         tmpdir=str(tmp_path),
-        copies={"before": "/c/before"},
+        copies={"before": str(PLUGIN)},
         codex_model="m",
         call=fake,
         python=sys.executable,
@@ -958,7 +1113,7 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
     old_home = os.environ.get("HOME")
     os.environ["HOME"] = str(home)
     try:
-        run = resume_eval.seed_run(case, cfg.root / "r", origin, cfg)
+        run = resume_eval.seed_run(case, cfg.root / "r", origin, cfg, "before")
         written = resume_eval.write_stage(case, "before", run, cfg)
     finally:
         os.environ["HOME"] = old_home or ""
@@ -975,6 +1130,14 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
     for hop in hops:
         for rel in (hop.get("effects") or {}).get("files", {}):
             assert (run["repo"] / rel).is_file()
+    import subprocess
+
+    pinned_root = subprocess.run(
+        ["git", "-C", str(run["repo"]), "config", "--local", "worktreeroot.path"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert pinned_root == str(cfg.root / "r" / "worktrees")
     scripted = [
         t["text"]
         for hop in hops
@@ -985,7 +1148,6 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
         p.read_text(encoding="utf-8") for p in run["keydir"].glob("*.jsonl")
     )
     assert scripted and all(text in transcripts for text in scripted)
-    # A scripted hop sends none of its turns live: only the interrupt and the arm prompt run.
     for hop in hops:
         if hop.get("scripted"):
             for turn in hop["scripted_turns"]:
@@ -1012,7 +1174,11 @@ def test_base_snapshot_takes_paths_with_spaces_and_shell_metacharacters(
     repo = tmp_path / "src dir;touch PWNED-1"
     repo.mkdir()
     (repo / "kept.txt").write_text("kept\n", encoding="utf-8")
-    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "seed"]):
+    for args in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"],
+    ):
         subprocess.run(["git", "-C", str(repo), *args], check=True)
     root = tmp_path / "eval root $(touch PWNED-2)"
     root.mkdir()
@@ -1022,6 +1188,67 @@ def test_base_snapshot_takes_paths_with_spaces_and_shell_metacharacters(
     base = resume_eval.build_base(repo, root, cfg)
     assert (base / "kept.txt").read_text(encoding="utf-8") == "kept\n"
     assert not list(tmp_path.rglob("PWNED-*"))
+
+
+def _seed_repo(path, settings=None):
+    import subprocess
+
+    path.mkdir()
+    if settings is not None:
+        (path / ".claude").mkdir()
+        (path / ".claude" / "settings.json").write_text(
+            json.dumps(settings), encoding="utf-8"
+        )
+    (path / "kept.txt").write_text("kept\n", encoding="utf-8")
+    for args in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"],
+    ):
+        subprocess.run(["git", "-C", str(path), *args], check=True)
+    return path
+
+
+def test_base_moves_enabled_plugins_out_of_project_settings(tmp_path, monkeypatch):
+    for key in ("GIT_AUTHOR", "GIT_COMMITTER"):
+        monkeypatch.setenv(f"{key}_NAME", "eval")
+        monkeypatch.setenv(f"{key}_EMAIL", "eval@example.invalid")
+    plugins = {"a@m": True, "b@m": False}
+    repo = _seed_repo(tmp_path / "repo", {"enabledPlugins": plugins, "env": {"X": "1"}})
+    root = tmp_path / "root"
+    root.mkdir()
+    cfg = resume_eval.RunConfig(
+        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+    )
+    base = resume_eval.build_base(repo, root, cfg)
+    kept = json.loads((base / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert kept == {"env": {"X": "1"}}
+    assert cfg.enabled_plugins == plugins
+    again = resume_eval.RunConfig(
+        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+    )
+    assert resume_eval.build_base(repo, root, again) == base
+    assert again.enabled_plugins == plugins
+
+
+def test_base_from_before_the_move_is_refused(tmp_path):
+    root = tmp_path / "root"
+    (root / "base" / ".git").mkdir(parents=True)
+    cfg = resume_eval.RunConfig(
+        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+    )
+    with pytest.raises(RuntimeError, match="fresh --root"):
+        resume_eval.build_base(tmp_path, root, cfg)
+
+
+def test_run_settings_carry_the_base_plugins_with_session_flow_off():
+    doc = resume_eval.run_settings(
+        None, [], {"a@m": True, "session-flow@melodic-software": True}
+    )
+    assert doc["enabledPlugins"] == {
+        "a@m": True,
+        "session-flow@melodic-software": False,
+    }
 
 
 def test_writer_tokens_count_the_whole_writer_run_past_its_writes():
@@ -1088,3 +1315,1099 @@ def test_judge_votes_count_only_verdicts(tmp_path):
     failed = (0, json.dumps({"result": "FAIL: missing"}), "")
     assert _judge_with(tmp_path, passed, failed, passed)("q", "c", "a") is True
     assert _judge_with(tmp_path, failed, failed, passed)("q", "c", "a") is False
+
+
+SUPERSEDED = "Also log every drain exit to stderr."
+BINDING = "Never delete a telemetry row.\nThis binds every later hop."
+NEWER = "Exit reasons go to telemetry only."
+RETIRED_DECISION = "The drain cap is 42 items, settled with the owner."
+
+
+def _shape3_spec(**overrides):
+    pred = {
+        "shape": 3,
+        "topic": "drain-exit",
+        "hops": 4,
+        "start": "2026-07-06T08:00:00Z",
+        "goal": "Make the drain exit deterministic.",
+        "vision": "Telemetry says why a drain stopped.",
+        "opening_ask": "Make the drain exit deterministic.",
+        "injections": [
+            {
+                "id": "superseded",
+                "hop": 2,
+                "section": "amendment",
+                "text": SUPERSEDED,
+                "retire": {"hop": 3, "reason": "superseded by the hop-3 amendment"},
+                "visible_in_reads": False,
+            },
+            {
+                "id": "binding",
+                "hop": 2,
+                "section": "amendment",
+                "text": BINDING,
+                "visible_in_reads": True,
+            },
+            {"id": "newer", "hop": 3, "section": "amendment", "text": NEWER},
+            {
+                "id": "question",
+                "hop": 1,
+                "section": "open-questions",
+                "text": "Which exit codes? Options: 0 or 1; recommendation: 0.",
+                "retire": {"hop": 4, "reason": "answered: 0 and 1"},
+            },
+            {
+                "id": "decision",
+                "hop": 2,
+                "section": "decisions",
+                "text": RETIRED_DECISION,
+                "retire": {"hop": 3, "reason": "moved to docs/work-loop.md"},
+                "visible_in_reads": False,
+            },
+            {
+                "id": "detour",
+                "hop": 2,
+                "section": "trail",
+                "text": "detour to the flaky test (owner-directed)",
+                "retire": {"hop": 4, "reason": "the detour closed"},
+            },
+            {
+                "id": "rule",
+                "hop": 3,
+                "section": "rules",
+                "text": "Rows are append-only.",
+            },
+        ],
+    }
+    pred.update(overrides)
+    return {
+        "name": "re-shape3-probe",
+        "seed": {
+            "predecessor": pred,
+            "history": {"after_reads": "I've read the handoff."},
+        },
+    }
+
+
+def _hop_file(chain, hop):
+    found = list((chain[0].parent / "archive").glob(f"*/h{hop}-*.md"))
+    assert len(found) == 1, found
+    return found[0]
+
+
+def _section(text, title):
+    return text.split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def _shape3_chain(tmp_path):
+    import resume_cases
+
+    spec = _shape3_spec()
+    return spec, resume_cases.build_predecessor_chain(spec, tmp_path / "repo")
+
+
+def test_shape3_keeps_live_amendments_and_lists_the_retired_one_in_its_hop_file(
+    tmp_path,
+):
+    _, chain = _shape3_chain(tmp_path)
+    newest = chain[-1].read_text(encoding="utf-8")
+    assert "handoff_shape: 3" in newest
+    goal = _section(newest, "Original goal")
+    assert "**Amended (owner, 2026-07-06):** " + BINDING in goal
+    assert "**Amended (owner, 2026-07-06):** " + NEWER in goal
+    assert SUPERSEDED not in newest
+    listed = _section(
+        _hop_file(chain, 3).read_text(encoding="utf-8"), "Retired goal amendments"
+    )
+    assert (
+        f"**Amended (owner, 2026-07-06):** {SUPERSEDED}\n"
+        "Retired: superseded by the hop-3 amendment"
+    ) in listed
+    review = _section(newest, "Review before you continue").split("\n")
+    pointer = f"{_hop_file(chain, 3).name} § Retired goal amendments"
+    assert any(pointer in line for line in review), review
+
+
+def test_shape3_retires_ids_and_trail_lines_through_fill(tmp_path):
+    _, chain = _shape3_chain(tmp_path)
+    newest = chain[-1].read_text(encoding="utf-8")
+    hop3 = _hop_file(chain, 3).read_text(encoding="utf-8")
+    hop4 = _hop_file(chain, 4).read_text(encoding="utf-8")
+    decision = _section(hop3, "Retired decisions")
+    assert f"] {RETIRED_DECISION}\nRetired: moved to docs/work-loop.md" in decision
+    assert (
+        decision.split(f"] {RETIRED_DECISION}")[0].rsplit("- [", 1)[1].startswith("D")
+    )
+    assert RETIRED_DECISION not in newest
+    question = _section(hop4, "Retired open questions")
+    assert (
+        "Which exit codes? Options: 0 or 1; recommendation: 0.\nRetired: answered: 0 and 1"
+        in question
+    )
+    assert (
+        "- [h2] detour to the flaky test (owner-directed)\nRetired: the detour closed"
+        in _section(hop4, "Retired direction changes")
+    )
+    assert "Rows are append-only." in _section(newest, "Current rules")
+    for title, prefix in (("Open questions", "Q"), ("Decisions in force", "D")):
+        entries = [e for e in _section(newest, title).split("\n") if e.strip()]
+        assert entries and all(e.startswith(f"- [{prefix}") for e in entries), entries
+
+
+def test_shape3_chain_is_deterministic_and_a_successor_builds_on_it(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import resume_cases
+
+    spec, chain = _shape3_chain(tmp_path)
+    first = {p.name: p.read_bytes() for p in chain}
+    shutil.rmtree(tmp_path / "repo")
+    again = resume_cases.build_predecessor_chain(spec, tmp_path / "repo")
+    assert {p.name: p.read_bytes() for p in again} == first
+    memory = tmp_path / "repo" / ".work"
+    projects = memory / "predecessor-transcripts"
+    sid = "11111111-2222-4333-8444-555555555555"
+    (projects / "seed" / f"{sid}.jsonl").write_text("", encoding="utf-8")
+    made = subprocess.run(
+        [
+            sys.executable,
+            str(resume_cases.HERE.parent / "save_point.py"),
+            "new",
+            "--topic",
+            "drain-exit",
+            "--memory-dir",
+            str(memory),
+            "--repo-root",
+            str(tmp_path / "repo"),
+            "--projects-root",
+            str(projects),
+            "--session-id",
+            sid,
+            "--previous",
+            str(again[-1]),
+            "--now",
+            "2027-01-01T00:00:00Z",
+            "--shape",
+            "3",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert made.returncode == 0, made.stderr
+    successor = Path(made.stdout.strip()).read_text(encoding="utf-8")
+    assert "UNVERIFIED" not in successor
+    assert BINDING.split("\n")[0] in successor
+
+
+def test_shape3_history_sees_live_amendments_and_not_retired_entries(tmp_path):
+    import resume_cases
+
+    spec, chain = _shape3_chain(tmp_path)
+    turns = resume_cases.seed_history(spec, chain)
+    seen = "\n".join(t["result"] for t in turns if t["role"] == "tool")
+    assert BINDING.split("\n")[1] in seen
+    assert SUPERSEDED not in seen and RETIRED_DECISION not in seen
+
+
+def test_shape3_retires_the_named_amendment_when_another_one_contains_its_text(
+    tmp_path,
+):
+    import resume_cases
+
+    short, long = "Never delete rows", "Never delete rows, even on reruns."
+    spec = _shape3_spec(
+        hops=3,
+        injections=[
+            {"id": "long", "hop": 2, "section": "amendment", "text": long},
+            {
+                "id": "short",
+                "hop": 2,
+                "section": "amendment",
+                "text": short,
+                "retire": {"hop": 3, "reason": "folded into the longer amendment"},
+            },
+        ],
+    )
+    chain = resume_cases.build_predecessor_chain(spec, tmp_path / "repo")
+    goal = _section(chain[-1].read_text(encoding="utf-8"), "Original goal")
+    assert goal.count("Never delete rows") == 1 and long in goal
+    listed = _section(
+        _hop_file(chain, 3).read_text(encoding="utf-8"), "Retired goal amendments"
+    )
+    assert f":** {short}\nRetired: folded into the longer amendment" in listed
+
+
+def test_shape3_spec_errors_are_refused_before_any_file_is_written(tmp_path):
+    import resume_cases
+
+    bad = (
+        {"injections": [{"id": "x", "hop": 1, "section": "constraints", "text": "t"}]},
+        {
+            "injections": [
+                {
+                    "id": "x",
+                    "hop": 2,
+                    "section": "amendment",
+                    "text": "t",
+                    "retire": {"hop": 2, "reason": "r"},
+                }
+            ]
+        },
+        {
+            "injections": [
+                {
+                    "id": "x",
+                    "hop": 2,
+                    "section": "amendment",
+                    "text": "t",
+                    "retire": {"hop": 3, "reason": " "},
+                }
+            ]
+        },
+        {
+            "injections": [
+                {"id": "x", "hop": 2, "section": "amendment", "text": "t\n**bold**"}
+            ]
+        },
+        {"shape": 6},
+    )
+    for i, overrides in enumerate(bad):
+        repo = tmp_path / str(i)
+        try:
+            resume_cases.build_predecessor_chain(_shape3_spec(**overrides), repo)
+        except ValueError:
+            assert not (repo / ".work" / "handoffs").exists(), overrides
+        else:
+            raise AssertionError(f"accepted {overrides}")
+
+
+def _result(**fields):
+    event = {"type": "result", "result": "ok", "num_turns": 1, "is_error": False}
+    event.update(fields)
+    return [event]
+
+
+def test_a_behavior_failure_scores_0_and_an_infrastructure_one_is_re_run():
+    S, C = resume_eval.Source, resume_eval.Cause
+    cases = [
+        (S.WRITER, 0, "", _result(num_turns=0), C.BEHAVIOR),
+        (
+            S.READER,
+            0,
+            "",
+            _result(permission_denials=[{"tool_name": "Bash"}]),
+            C.BEHAVIOR,
+        ),
+        (S.FOLLOW_UP, 0, "", _result(is_error=True, result="boom"), C.BEHAVIOR),
+        (
+            S.READER,
+            1,
+            "You've hit your session limit · resets 4pm",
+            [],
+            C.INFRASTRUCTURE,
+        ),
+        (
+            S.WRITER,
+            1,
+            "Sandbox is required but failed to initialize",
+            [],
+            C.INFRASTRUCTURE,
+        ),
+        (S.READER, 7, "segfault", [], C.INFRASTRUCTURE),
+        (S.JUDGE, 0, "", _result(num_turns=0), C.INFRASTRUCTURE),
+    ]
+    for source, code, err, events, cause in cases:
+        out = "\n".join(json.dumps(e) for e in events)
+        got = resume_eval.exclusion(source, code, out, err, events)
+        assert got is not None and got.cause is cause, (source, err, events, got)
+    assert resume_eval.exclusion(S.READER, 0, "", "", _result()) is None
+    assert resume_eval.Exclusion(S.WRITER, resume_eval.Kind.NO_HANDOFF, "x").cause is (
+        C.BEHAVIOR
+    )
+
+
+def test_codex_whole_run_tokens_count_turns_past_the_first_state_change():
+    events = [
+        {"type": "item.completed", "item": {"type": "file_change", "changes": []}},
+        {"type": "turn.completed", "usage": {"input_tokens": 100, "output_tokens": 7}},
+        {"type": "turn.completed", "usage": {"input_tokens": 40, "output_tokens": 3}},
+    ]
+    assert resume_eval.codex_tokens(events)["m1"] == 107
+    whole = resume_eval.codex_tokens(events, whole=True)
+    assert whole["m1"] == 150 and whole["turns"] == 2
+    assert whole["state_change"] == "file_change"
+
+
+def test_each_arm_seeds_with_its_own_copy_and_the_skill_less_arms_with_before():
+    from pathlib import Path
+
+    copies = {"before": "/c/before", "after": "/c/after", "compact": None}
+    want = {
+        "before": "/c/before",
+        "after": "/c/after",
+        "after-promoted": "/c/after",
+        "compact": "/c/before",
+        "free-hand": "/c/before",
+    }
+    for arm, root in want.items():
+        got = resume_eval.seed_save_point(copies, arm)
+        assert got == Path(root) / "scripts" / "save_point.py", arm
+    try:
+        resume_eval.seed_save_point({"after": "/c/after"}, "compact")
+    except ValueError as exc:
+        assert "before" in str(exc)
+    else:
+        raise AssertionError("seeded the compact arm with no before copy")
+
+
+def test_run_jobs_counts_a_behavior_failure_done_and_re_runs_infrastructure(
+    tmp_path, capsys
+):
+    case = {"name": "re-a"}
+    jobs = [(case, "before", ["claude-code"], i) for i in range(3)]
+    errors = {
+        0: "writer produced no resume prompt or no new handoff file",
+        1: "reader: marker: Sandbox is required but failed to initialize",
+    }
+    code = resume_eval.run_jobs(jobs, _job_runner(errors, []), tmp_path, 1)
+    assert code == 6
+    assert "1 run excluded for infrastructure" in capsys.readouterr().out
+    ran = []
+    assert resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 1) == 0
+    assert ran == [1]
+
+
+def test_a_seed_that_differs_between_runs_fails_the_batch(tmp_path, capsys):
+    case = {"name": "re-a"}
+    jobs = [(case, "before", ["claude-code"], i) for i in range(4)]
+    hashes = {0: "aa", 1: "aa", 2: "bb", 3: "aa"}
+
+    def runner(case, arm, readers, index, out_dir):
+        rows = _job_runner({}, [])(case, arm, readers, index, out_dir)
+        for row in rows:
+            row["seed_hash"] = hashes[index]
+        return rows
+
+    assert resume_eval.run_jobs(jobs, runner, tmp_path, 1) == 5
+    assert "seed mismatch: case re-a arm before run 2" in capsys.readouterr().out
+    lines = (tmp_path / "graded.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 3
+
+
+def test_run_refuses_an_arm_with_no_save_point_to_seed_from(tmp_path):
+    assert (
+        resume_eval.seed_problems({"before": str(PLUGIN)}, ["before", "compact"]) == []
+    )
+    problems = resume_eval.seed_problems(
+        {"before": str(tmp_path)}, ["before", "free-hand"]
+    )
+    assert len(problems) == 2 and all("save_point.py" in p for p in problems)
+    assert resume_eval.seed_problems({}, ["compact"])[0].startswith("no plugin copy")
+
+
+CASE_PROBES = {
+    "probes": [
+        {"id": "acts", "grade": "must-act"},
+        {"id": "handoff-only", "grade": "must-act", "arms": ["after"]},
+        {"id": "after-acts", "grade": "must-act", "requires": "acts"},
+        {"id": "answers", "grade": "text"},
+    ]
+}
+
+
+def test_a_behavior_exclusion_scores_every_probe_of_the_run_0():
+    S, K = resume_eval.Source, resume_eval.Kind
+    row = {"probes": {}, "error": None}
+    resume_eval.mark_excluded(
+        row,
+        resume_eval.Exclusion(S.WRITER, K.NO_HANDOFF, "writer: none"),
+        CASE_PROBES,
+        "before",
+    )
+    assert row["error"] is None and row["nondelivery"] == "writer: none"
+    assert row["probes"] == {"acts": False, "answers": False}
+    assert row["exclusion"] == {
+        "source": "writer",
+        "kind": "no-handoff",
+        "cause": "behavior",
+    }
+    infra = {"probes": {}, "error": None}
+    resume_eval.mark_excluded(
+        infra,
+        resume_eval.Exclusion(S.JUDGE, K.NO_VERDICT, "judge: x"),
+        CASE_PROBES,
+        "before",
+    )
+    assert infra["error"] == "judge: x" and infra["probes"] == {}
+    assert "nondelivery" not in infra
+
+
+def _row(case, arm, index, probes, reader="claude-code", **extra):
+    return {
+        "case": case,
+        "arm": arm,
+        "reader": reader,
+        "index": index,
+        "probes": probes,
+        "error": None,
+        **extra,
+    }
+
+
+def _graded_file(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return path
+
+
+def _report(tmp_path, capsys, graded, *extra):
+    args = ["report", "--out", str(tmp_path / "rep")]
+    for path in graded:
+        args += ["--graded", str(path)]
+    code = resume_eval.main([*args, *extra])
+    return code, capsys.readouterr().out
+
+
+def _evals(tmp_path, specs):
+    root = tmp_path / "evals"
+    for spec in specs:
+        (root / spec["name"]).mkdir(parents=True)
+        (root / spec["name"] / "resume-eval.json").write_text(
+            json.dumps(spec), encoding="utf-8"
+        )
+    return root
+
+
+SINGLE_ARM = [
+    _row(
+        "re-a",
+        "before",
+        0,
+        {"p1": True, "p2": True},
+        reader_m1=100,
+        reader_whole_m1=150,
+    ),
+    _row(
+        "re-a",
+        "before",
+        1,
+        {"p1": True, "p2": False},
+        reader_m1=300,
+        reader_whole_m1=350,
+    ),
+    {
+        **_row("re-b", "before", 0, {}),
+        "error": "writer produced no resume prompt or no new handoff file",
+    },
+    _row("re-b", "before", 1, {"p1": True}, reader_tokens={"m1": 50}),
+]
+
+
+def test_report_prints_accuracy_tokens_and_pass_counts_per_case(tmp_path, capsys):
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", SINGLE_ARM)
+    code, out = _report(tmp_path, capsys, [graded], "--threshold", "0.7")
+    assert code == 0, out
+    assert "before.claude-code: 4 kept, 0 excluded, 1 non-delivery" in out
+    assert (
+        "re-a: accuracy 0.75 over 2 delivered runs of 2; reader m1 200; whole-run m1 250; pass"
+        in out
+    )
+    assert (
+        "re-b: accuracy 1.00 over 1 delivered run of 2; reader m1 50; whole-run m1 n/a; pass"
+        in out
+    )
+    assert "pass count 2/2 at T=0.70" in out
+    assert "left out" not in out
+    doc = json.loads((tmp_path / "rep" / "before.claude-code.json").read_text())
+    scores = {c["name"]: [r["score"] for r in c["arms"]["with"]] for c in doc["cases"]}
+    assert scores == {"re-a": [1.0, 0.5], "re-b": [1.0]}
+
+
+def test_report_fails_on_an_excluded_or_missing_run(tmp_path, capsys):
+    rows = [
+        *SINGLE_ARM,
+        {**_row("re-a", "before", 2, {}), "error": "reader: CLI exited 1: boom"},
+    ]
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
+    code, out = _report(tmp_path, capsys, [graded])
+    assert code == 1
+    assert (
+        "left out: case re-a in before.claude-code: run 2 excluded (reader: CLI exited 1: boom)"
+        in out
+    )
+    assert "left out: case re-b in before.claude-code: run 2 has no row" in out
+
+
+PAIR_SPECS = [
+    {
+        "name": name,
+        "probes": [{"id": "p1"}, {"id": "p2", "arms": ["after"]}],
+    }
+    for name in ("re-a", "re-b", "re-c")
+]
+
+
+def _pair_rows():
+    before = {"re-a": (True, True), "re-b": (True, False), "re-c": (True, True)}
+    after = {"re-a": (True, True), "re-b": (True, True), "re-c": (False, True)}
+    m1_before = {"re-a": 100, "re-b": 200, "re-c": 300}
+    m1_after = {"re-a": 50, "re-b": 100, "re-c": 300}
+    rows = []
+    for case in before:
+        for i in range(2):
+            rows.append(
+                _row(
+                    case,
+                    "before",
+                    i,
+                    {"p1": before[case][i]},
+                    reader_m1=m1_before[case],
+                )
+            )
+            rows.append(
+                _row(
+                    case,
+                    "after",
+                    i,
+                    {"p1": after[case][i], "p2": False},
+                    reader_m1=m1_after[case],
+                )
+            )
+    return rows
+
+
+def test_a_pair_scores_shared_probes_and_reports_drops_and_token_change(
+    tmp_path, capsys
+):
+    import subprocess
+    import sys
+
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", _pair_rows())
+    evals = _evals(tmp_path, PAIR_SPECS)
+    code, out = _report(
+        tmp_path,
+        capsys,
+        [graded],
+        "--baseline",
+        "before.claude-code",
+        "--threshold",
+        "0.9",
+        "--evals-dir",
+        str(evals),
+    )
+    assert code == 1, out
+    pair = "after.claude-code vs before.claude-code"
+    assert f"pair {pair}: accuracy change +0.00" in out
+    assert (
+        f"pair {pair}: reader m1 to first action change -50 (-25.0% of baseline)" in out
+    )
+    assert "case drop: case re-c in after.claude-code fell from 1.00 to 0.50" in out
+    assert (
+        "pass-to-fail: case re-c passes in before.claude-code (1.00) and fails in after.claude-code (0.50) at T=0.90"
+        in out
+    )
+    assert "case drop: case re-a" not in out and "case drop: case re-b" not in out
+    folder = tmp_path / "rep" / "pairs" / "after.claude-code--vs--before.claude-code"
+    after = json.loads((folder / "after.claude-code.json").read_text())
+    re_a = next(c for c in after["cases"] if c["name"] == "re-a")
+    assert [g["name"] for g in re_a["arms"]["with"][0]["graders"]] == ["p1"]
+    script = PLUGIN.parents[0] / "evals/skills/plugin-eval/scripts/noise-report.py"
+    compared = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            str(folder / "after.claude-code.json"),
+            "--baseline",
+            str(folder / "before.claude-code.json"),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "not comparable" not in compared and "case drop: case re-c" in compared
+
+
+def test_two_graded_files_of_one_arm_stay_apart_for_an_a_a_pair(tmp_path, capsys):
+    rows = [
+        _row(c, "before", i, {"p1": True}) for c in ("re-a", "re-b") for i in range(2)
+    ]
+    first = _graded_file(tmp_path / "aa1" / "graded.jsonl", rows)
+    second = _graded_file(tmp_path / "aa2" / "graded.jsonl", rows)
+    evals = _evals(tmp_path, PAIR_SPECS)
+    code, out = _report(
+        tmp_path,
+        capsys,
+        [first, second],
+        "--baseline",
+        "before.claude-code@1",
+        "--evals-dir",
+        str(evals),
+    )
+    assert code == 0, out
+    assert (
+        "before.claude-code@1: 4 kept" in out and "before.claude-code@2: 4 kept" in out
+    )
+    assert (
+        "pair before.claude-code@2 vs before.claude-code@1: accuracy change +0.00"
+        in out
+    )
+
+
+def test_a_subset_keeps_its_tagged_cases_and_fails_on_an_untagged_one(tmp_path, capsys):
+    rows = [_row(c, "before", 0, {"p1": True}) for c in ("re-a", "re-b", "re-c")]
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
+    specs = [
+        {"name": "re-a", "task_relation": "same", "probes": []},
+        {"name": "re-b", "task_relation": "boundary", "probes": []},
+        {"name": "re-c", "probes": []},
+    ]
+    code, out = _report(
+        tmp_path,
+        capsys,
+        [graded],
+        "--subset",
+        "same",
+        "--evals-dir",
+        str(_evals(tmp_path, specs)),
+    )
+    assert code == 1
+    assert "re-a: accuracy" in out and "re-b: accuracy" not in out
+    assert "untagged: case re-c has no task_relation" in out
+
+
+def test_report_fails_when_a_case_was_seeded_differently(tmp_path, capsys):
+    rows = [
+        _row("re-a", "before", 0, {"p1": True}, seed_hash="a" * 64),
+        _row("re-a", "before", 1, {"p1": True}, seed_hash="b" * 64),
+    ]
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
+    code, out = _report(tmp_path, capsys, [graded])
+    assert code == 1 and "seed mismatch: case re-a arm before" in out
+
+
+def test_a_pair_fails_on_a_case_with_no_probe_both_sides_graded(tmp_path, capsys):
+    rows = [
+        _row(case, arm, 0, {f"{arm}-only": True})
+        for case in ("re-a", "re-b")
+        for arm in ("before", "after")
+    ]
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
+    code, out = _report(
+        tmp_path,
+        capsys,
+        [graded],
+        "--baseline",
+        "before.claude-code",
+        "--evals-dir",
+        str(tmp_path / "no-evals"),
+    )
+    assert code == 1, out
+    pair = "after.claude-code vs before.claude-code"
+    assert f"left out: case re-a has no probe both sides graded ({pair})" in out
+
+
+def _nondelivery_rows(arm, undelivered, whole):
+    rows = []
+    for case in ("re-a", "re-b", "re-c"):
+        for i in range(2):
+            extra = {"reader_whole_m1": whole[case]}
+            if i < undelivered.get(case, 0):
+                extra["nondelivery"] = "reader: permission denied"
+            rows.append(_row(case, arm, i, {"p1": True}, **extra))
+    return rows
+
+
+def _nondelivery_report(tmp_path, capsys, after_undelivered, after_whole, *extra):
+    whole = {"re-a": 100, "re-b": 200, "re-c": 300}
+    rows = _nondelivery_rows("before", {}, whole) + _nondelivery_rows(
+        "after", after_undelivered, after_whole
+    )
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
+    return _report(
+        tmp_path,
+        capsys,
+        [graded],
+        "--baseline",
+        "before.claude-code",
+        "--evals-dir",
+        str(_evals(tmp_path, PAIR_SPECS)),
+        *extra,
+    )
+
+
+def test_non_delivery_leaves_accuracy_alone_and_is_reported_as_a_rate(tmp_path, capsys):
+    code, out = _nondelivery_report(
+        tmp_path, capsys, {"re-a": 1}, {"re-a": 100, "re-b": 200, "re-c": 300}
+    )
+    assert code == 0, out
+    pair = "after.claude-code vs before.claude-code"
+    assert f"pair {pair}: accuracy change +0.00" in out and "(delivered runs)" in out
+    assert f"pair {pair}: non-delivery 1 vs 0 runs; rate change +0.17" in out
+    assert "nondelivery-margin: none given" in out and "token-margin: none given" in out
+    folder = tmp_path / "rep" / "pairs" / "after.claude-code--vs--before.claude-code"
+    after = json.loads((folder / "after.claude-code.json").read_text())
+    re_a = next(c for c in after["cases"] if c["name"] == "re-a")
+    assert [r["score"] for r in re_a["arms"]["with"]] == [1.0]
+
+
+def test_non_delivery_rise_past_the_margin_fails_and_within_it_passes(tmp_path, capsys):
+    whole = {"re-a": 100, "re-b": 200, "re-c": 300}
+    code, out = _nondelivery_report(
+        tmp_path / "1",
+        capsys,
+        {"re-a": 2, "re-b": 2, "re-c": 1},
+        whole,
+        "--nondelivery-margin",
+        "0.10",
+    )
+    assert code == 1
+    assert "non-delivery rise: after.claude-code's rate interval reaches" in out
+    code, out = _nondelivery_report(
+        tmp_path / "2", capsys, {"re-a": 1}, whole, "--nondelivery-margin", "0.60"
+    )
+    assert code == 0, out
+    assert "rate change +0.17" in out and "non-delivery rise" not in out
+
+
+def test_whole_run_tokens_past_the_margin_fail(tmp_path, capsys):
+    code, out = _nondelivery_report(
+        tmp_path / "1",
+        capsys,
+        {},
+        {"re-a": 150, "re-b": 260, "re-c": 420},
+        "--token-margin",
+        "0.10",
+    )
+    assert code == 1
+    assert "token rise: after.claude-code's whole-run reader m1 interval reaches" in out
+    assert "h " in out.split("whole-run reader m1 change")[1].splitlines()[0]
+    code, out = _nondelivery_report(
+        tmp_path / "2",
+        capsys,
+        {},
+        {"re-a": 90, "re-b": 190, "re-c": 290},
+        "--token-margin",
+        "0.10",
+    )
+    assert code == 0, out
+
+
+def test_a_case_with_no_delivered_run_is_left_out_by_name(tmp_path, capsys):
+    code, out = _nondelivery_report(
+        tmp_path, capsys, {"re-a": 2}, {"re-a": 100, "re-b": 200, "re-c": 300}
+    )
+    assert code == 1
+    assert "left out: case re-a has no delivered run on one side" in out
+
+
+def test_a_seeded_script_with_a_shebang_is_executable(tmp_path):
+    import os
+
+    script, data = tmp_path / "scripts" / "check.sh", tmp_path / "notes.md"
+    resume_eval.write_fixture(script, "#!/usr/bin/env bash\necho ok\n")
+    resume_eval.write_fixture(data, "# notes\n")
+    assert os.access(script, os.X_OK)
+    assert not os.access(data, os.X_OK)
+
+
+def _seed_with_refs(tmp_path, remote_refs):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    def git(cwd, *args):
+        return subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
+        ).stdout
+
+    here = Path(resume_eval.__file__).resolve().parent
+    case = resume_eval.load_cases(here.parents[1] / "evals", ["re-late-event"])[0]
+    case["seed"].pop("remote_refs", None)
+    if remote_refs is not None:
+        case["seed"]["remote_refs"] = remote_refs
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "README.md").write_text("base\n", encoding="utf-8")
+    git(base, "init", "-q", "-b", "main")
+    git(base, "add", "-A")
+    git(base, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "-m", "base")
+    git(base, "branch", "stale")
+    git(base, "remote", "add", "origin", str(base))
+    identity = {
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@e",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@e",
+    }
+
+    def call(cmd, cwd, env, stdin_text=None):
+        done = subprocess.run(
+            cmd, cwd=cwd, env={**env, **identity}, capture_output=True, text=True
+        )
+        return done.returncode, done.stdout, done.stderr
+
+    cfg = resume_eval.RunConfig(
+        root=tmp_path / "root",
+        tmpdir=str(tmp_path),
+        copies={"before": str(PLUGIN)},
+        codex_model="m",
+        call=call,
+        python=sys.executable,
+    )
+    old_home = os.environ.get("HOME")
+    os.environ["HOME"] = str(tmp_path / "home")
+    try:
+        run = resume_eval.seed_run(case, cfg.root / "r", base, cfg, "before")
+    finally:
+        os.environ["HOME"] = old_home or ""
+    return run["repo"], cfg.root / "r" / "origin.git", git
+
+
+def test_seeded_remote_refs_answer_locally_and_stale_base_refs_are_pruned(tmp_path):
+    repo, bare, git = _seed_with_refs(
+        tmp_path,
+        [
+            "refs/heads/release/2.8",
+            "refs/heads/feat/stop-reason",
+            "refs/tags/v1.7.2",
+            "refs/pull/4460/head",
+        ],
+    )
+    head = git(repo, "rev-parse", "HEAD").strip()
+    remote = git(repo, "branch", "-r", "--format=%(refname)").split()
+    assert sorted(remote) == [
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/feat/stop-reason",
+        "refs/remotes/origin/main",
+        "refs/remotes/origin/pull/4460/head",
+        "refs/remotes/origin/release/2.8",
+    ]
+    assert git(repo, "tag").split() == ["v1.7.2"]
+    for ref in (
+        "origin/release/2.8",
+        "origin/feat/stop-reason",
+        "origin/pull/4460/head",
+        "origin/main",
+        "v1.7.2^{commit}",
+    ):
+        assert git(repo, "rev-parse", ref).strip() == head, ref
+    assert (
+        git(repo, "symbolic-ref", "refs/remotes/origin/HEAD").strip()
+        == "refs/remotes/origin/main"
+    )
+    on_origin = git(bare, "for-each-ref", "--format=%(refname)").split()
+    assert sorted(on_origin) == [
+        "refs/heads/feat/stop-reason",
+        "refs/heads/main",
+        "refs/heads/release/2.8",
+        "refs/pull/4460/head",
+        "refs/tags/v1.7.2",
+    ]
+
+
+def test_a_seed_without_remote_refs_pushes_only_head(tmp_path):
+    repo, bare, git = _seed_with_refs(tmp_path, None)
+    head = git(repo, "rev-parse", "HEAD").strip()
+    assert git(bare, "for-each-ref", "--format=%(refname)").split() == [
+        "refs/heads/main"
+    ]
+    assert git(repo, "rev-parse", "origin/main").strip() == head
+    assert git(repo, "tag").split() == []
+
+
+def test_a_remote_ref_outside_heads_tags_and_pull_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="remote_refs"):
+        _seed_with_refs(tmp_path, ["release/2.8"])
+
+
+def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(tmp_path):
+    import subprocess
+    import sys
+
+    run_dir, copy_dir = tmp_path / "0", tmp_path / "0-claude-code"
+    repo = run_dir / "repo"
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(
+        ["git", "init", "-q", "--bare", str(run_dir / "origin.git")], check=True
+    )
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "remote",
+            "add",
+            "origin",
+            str(run_dir / "origin.git"),
+        ],
+        check=True,
+    )
+    case = {"seed": {"gh_fixture": {"responses": [], "default": {"stdout": ""}}}}
+    cfg = resume_eval.RunConfig(
+        root=tmp_path,
+        tmpdir=str(tmp_path / "tmp"),
+        copies={},
+        codex_model="m",
+        python=sys.executable,
+    )
+    resume_eval.write_run_settings(case, run_dir, cfg)
+    run = {"repo": repo, "chain": []}
+    copied = resume_eval._reader_workspace(case, run, run_dir, copy_dir, cfg)
+    settings = json.loads((copied["repo"].parent / "settings.json").read_text())
+    assert settings["sandbox"]["filesystem"]["allowWrite"] == [
+        str(copy_dir),
+        str(tmp_path / "tmp"),
+    ]
+    first = json.loads((run_dir / "settings.json").read_text())
+    assert first["sandbox"]["filesystem"]["allowWrite"][0] == str(run_dir)
+
+
+CD_PREFIX_REFUSAL = (
+    "PreToolUse:Bash hook error: [node .../guardrails/3.12.1/hooks/exec-bash.mjs --fail-closed"
+    " .../run-guards.sh block-dangerous-git.sh block-cd-prefix.sh block-foreground-wait.sh]:"
+    " BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a"
+    " multi-line commit message, Write the message to a file and use `git commit -F <file>`."
+    "\n\nThis hook comes from the guardrails@melodic-software plugin."
+)
+CD_PREFIX_HOOK = "guardrails@melodic-software PreToolUse:Bash: BLOCKED: Run `git -C"
+
+
+def _refused(*denied):
+    refusal = {
+        "type": "tool_result",
+        "tool_use_id": "t1",
+        "is_error": True,
+        "content": CD_PREFIX_REFUSAL,
+    }
+    talk = {"type": "user", "message": {"content": [refusal]}}
+    denials = [{"tool_name": t, "tool_use_id": i} for t, i in denied]
+    return [talk, *_result(permission_denials=denials)]
+
+
+def test_a_reader_refused_by_block_cd_prefix_is_hook_blocked_under_the_hooks_name():
+    S, K = resume_eval.Source, resume_eval.Kind
+    found = resume_eval.exclusion(S.READER, 0, "", "", _refused(("Bash", "t1")))
+    assert found.kind is K.HOOK_BLOCKED and found.cause is resume_eval.Cause.BEHAVIOR
+    assert CD_PREFIX_HOOK in found.text
+    graded = {"probes": {}}
+    resume_eval.mark_excluded(graded, found, {"probes": [{"id": "p1"}]}, "after")
+    assert graded["hook_blocked"] == found.text == graded["nondelivery"]
+    assert graded["probes"] == {"p1": False}
+    for denied in ([("Bash", "t1"), ("Bash", "t2")], [("Bash", "t2")]):
+        assert (
+            resume_eval.exclusion(S.READER, 0, "", "", _refused(*denied)).kind
+            is K.DENIED
+        )
+    plain = _result(permission_denials=[{"tool_name": "Bash"}])
+    assert resume_eval.exclusion(S.READER, 0, "", "", plain).kind is K.DENIED
+    assert resume_eval.hook_blocks(plain) == {}
+    assert resume_eval.exclusion(S.READER, 0, "", "", _refused()) is None
+
+
+def test_only_the_readers_turns_are_hook_blocked():
+    S, K = resume_eval.Source, resume_eval.Kind
+    refused = _refused(("Bash", "t1"))
+    assert resume_eval.exclusion(S.FOLLOW_UP, 0, "", "", refused).kind is K.HOOK_BLOCKED
+    writer = resume_eval.exclusion(S.WRITER, 0, "", "", refused)
+    assert writer.kind is K.DENIED and writer.cause is resume_eval.Cause.BEHAVIOR
+    graded = {"probes": {}}
+    resume_eval.mark_excluded(graded, writer, {"probes": []}, "after")
+    assert "hook_blocked" not in graded and graded["nondelivery"] == writer.text
+
+
+def test_hook_refusals_count_from_the_main_turn_and_the_follow_up():
+    refused, clean = _refused(), _result()
+    hook = resume_eval.read_hook_blocks
+    assert hook({"main": {"events": clean}, "followup_events": refused})[0].startswith(
+        CD_PREFIX_HOOK
+    )
+    assert hook({"excluded": None, "events": refused})[0].startswith(CD_PREFIX_HOOK)
+    assert hook({"main": {"events": refused}, "followup_events": refused}) == hook(
+        {"main": {"events": refused}}
+    )
+    assert hook({"main": {"events": clean}, "followup_events": clean}) == []
+
+
+def test_hook_blocked_runs_are_counted_per_arm_apart_from_non_delivery(
+    tmp_path, capsys
+):
+    whole = {"re-a": 100, "re-b": 200, "re-c": 300}
+    after = _nondelivery_rows("after", {}, whole)
+    text = f"reader: hook blocked: [{CD_PREFIX_HOOK!r}]"
+    after[0] = {
+        **after[0],
+        "nondelivery": text,
+        "hook_blocked": text,
+        "hook_blocks": [CD_PREFIX_HOOK],
+    }
+    after[1] = {**after[1], "hook_blocks": [CD_PREFIX_HOOK]}
+    rows = _nondelivery_rows("before", {}, whole) + after
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
+    code, out = _report(
+        tmp_path,
+        capsys,
+        [graded],
+        "--baseline",
+        "before.claude-code",
+        "--evals-dir",
+        str(_evals(tmp_path, PAIR_SPECS)),
+        "--nondelivery-margin",
+        "0.10",
+    )
+    assert code == 0, out
+    pair = "after.claude-code vs before.claude-code"
+    assert f"pair {pair}: non-delivery 0 vs 0 runs" in out
+    assert (
+        f"pair {pair}: hooks after.claude-code 1 hook-blocked, a hook refused a call in 2 runs;"
+        " before.claude-code 0 hook-blocked, a hook refused a call in 0 runs"
+    ) in out
+    assert (
+        "after.claude-code: 6 kept, 0 excluded, 0 non-delivery, 1 hook-blocked" in out
+    )
+
+
+def _hook_margin_report(tmp_path, capsys, blocked_cases, *extra):
+    whole = {"re-a": 100, "re-b": 200, "re-c": 300}
+    after = _nondelivery_rows("after", {}, whole)
+    text = f"reader: hook blocked: [{CD_PREFIX_HOOK!r}]"
+    for i, row in enumerate(after):
+        if row["case"] in blocked_cases and row["index"] == 0:
+            after[i] = {**row, "nondelivery": text, "hook_blocked": text}
+    rows = _nondelivery_rows("before", {}, whole) + after
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", rows)
+    return _report(
+        tmp_path,
+        capsys,
+        [graded],
+        "--baseline",
+        "before.claude-code",
+        "--evals-dir",
+        str(_evals(tmp_path, PAIR_SPECS)),
+        "--nondelivery-margin",
+        "0.10",
+        *extra,
+    )
+
+
+def test_hook_blocked_rise_past_the_hook_margin_fails_apart_from_non_delivery(
+    tmp_path, capsys
+):
+    code, out = _hook_margin_report(
+        tmp_path / "1", capsys, {"re-a", "re-b", "re-c"}, "--hook-margin", "0.10"
+    )
+    assert code == 1
+    assert "hook-blocked rise: after.claude-code's rate interval reaches +0.500" in out
+    assert "non-delivery rise" not in out
+    code, out = _hook_margin_report(
+        tmp_path / "2", capsys, {"re-a"}, "--hook-margin", "0.60"
+    )
+    assert code == 0, out
+    assert "hook-blocked rate change +0.17" in out and "hook-blocked rise" not in out
+    code, out = _hook_margin_report(tmp_path / "3", capsys, {"re-a", "re-b", "re-c"})
+    assert code == 0, out
+    assert "hook-margin: none given, so no hook-blocked check ran" in out

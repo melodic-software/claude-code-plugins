@@ -114,7 +114,12 @@ class Markdown(unittest.TestCase):
         self.assertEqual(unescaped_pipes(row), unescaped_pipes(header))
 
     def test_link_and_image_syntax_in_cells_is_inert(self):
-        cases = [{"id": 1, "name": "![](https://x.example/p.png) [ok](https://y.example) a\\|b"}]
+        cases = [
+            {
+                "id": 1,
+                "name": "![](https://x.example/p.png) [ok](https://y.example) a\\|b",
+            }
+        ]
         code, text, _ = run(cases, "markdown")
         self.assertEqual(code, 0)
         _, _, row = table_rows(text)

@@ -3,6 +3,158 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.12] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.9.11] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.9.10] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.9.9] - 2026-11-28
+
+### Changed
+
+- Trimmed `mcp-tools` skill frontmatter descriptions (`audit` 941 -> 347 chars, `audit-posture` 963 -> 374 chars; total 1904 -> 721 chars, -1183 chars) while preserving scorecard scope, the P1-P4 scored supply-chain checks and the P5 inventory (P1 now names `npx @latest` as one floating-version case), never-executes/never-prints-env safety posture, and sibling boundaries.
+
+## [0.9.8] - 2026-11-27
+
+### Changed
+
+- `/mcp-tools:audit` links the Claude Code MCP page sections that own result-size limits and each `_meta` annotation instead of the bare page, and `/mcp-tools:audit-posture` points at the MCP installation scopes and environment variables references for where user and local servers live ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.9.7] - 2026-11-27
+
+### Added
+
+- The tool audit's checklist records the server capabilities no criterion grades (serving skills, answering a long call with a task, asking the user through elicitation), with links to where each is documented, for a review of a server we build or update.
+- The posture audit's checklist records that a configured server's skills are reviewed with the server, on each pinned version bump and for a remote server at any time, with links to the scanning and serving docs.
+
+## [0.9.6] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.9.5] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.9.4] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to audit and audit-posture, matching the committed skill-link table
+
+  Each now names the other MCP audit and the harness skill beside it, one
+  condition per line.
+
+## [0.9.3] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.9.2] - 2026-11-18
+
+### Changed
+
+- `/mcp-tools:audit`'s checklist rows C6, C16 and C20 and its annotations note accept the SDK's own form and no longer list Zod, Python or .NET examples.
+- The server-discovery page's "Server instructions" section tells the audit to find where the server is constructed; it no longer names each SDK's constructor or links SDK reference pages.
+
+### Removed
+
+- `/mcp-tools:audit-posture`'s P3 check drops the `postmark-mcp` worked case and its Postmark source record; the P3 rules are unchanged.
+
+## [0.9.1] - 2026-11-18
+
+### Changed
+
+- The source-conflict records in the `audit` and `audit-posture` checklists now only name the
+  pages that disagree and the topic. The `audit-posture` SDK-entries record, which stores no
+  value, drops its as-of date and recheck trigger; the `audit` C4 length record keeps its stamp
+  under a trigger that no longer describes what the mcp page says.
+
+## [0.9.0] - 2026-11-17
+
+### Added
+
+- audit: info-level criterion C21. A tool whose `destructiveHint` is true has a preview or dry-run counterpart, a separate tool or a mode, that runs the same checks and changes nothing. It points at the `--dry-run` trait in the app-control control-skill contract.
+
+## [0.8.23] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.8.22] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.8.21] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.8.20] - 2026-11-15
+
+### Changed
+
+- The audit and audit-posture skills use plain emphasis instead of capital letters.
+- Three eval grader criteria drop a trailing note that repeated the criterion; what each grader
+  checks is unchanged.
+
+## [0.8.19] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.8.18] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.8.17] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.8.16] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.8.15] - 2026-11-11
+
+### Changed
+
+- The audit and audit-posture checklists link the changelog version entries they cite by anchor, and the C13 default links the spec schema's `destructiveHint` entry. No behavior change.
+
+## [0.8.14] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
 ## [0.8.13] - 2026-11-06
 
 ### Changed

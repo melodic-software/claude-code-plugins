@@ -3,6 +3,563 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.21] - 2026-12-03
+
+### Fixed
+
+- A `mkdir` lock no longer admits two holders under uutils `mkdir` 0.10 (Ubuntu 26.04), which exits 0 after losing a race: the lock is held only once a file created under `noclobber` succeeds.
+
+## [1.11.20] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [1.11.19] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [1.11.18] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
+## [1.11.17] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+### Fixed
+
+- The `codify-reviews-single-pr-no-threshold` eval no longer has a `labeled-one-pr` grader: that regex failed correct replies that never say "one PR", and the `writes-proposal` grader already checks that a single-PR lesson goes on to a proposal.
+
+## [1.11.16] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify reviews` now picks the review-criteria file for an `automated-review` lesson by the enforcement ladder's order, checking the checkout, and names that file in the proposal.
+- The `codify-reviews-single-pr-no-threshold` eval's `labeled-one-pr` grader accepts "one distinct PR". Its `awaits-approval` grader, which passed "nothing to approve", is replaced by tool-call graders: a written proposal under `.work/codify/` is required and a Write or Edit to any other file fails the run.
+
+## [1.11.15] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` proposals for a custom rule now name its test harness in one fixed line, `Harness: <API> in <source> (valid: <n>, invalid: <m>)`, by the test class or function the harness provides rather than the command that runs it.
+
+## [1.11.14] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` below its occurrence threshold now stops at the count in a paragraph of its own, and its report names no rung or check for a later run. The `below-threshold-three` eval's `no-proof-run` grader no longer counts `git stash list` or an echo of the settings reader's exit code as a proof.
+
+## [1.11.13] - 2026-11-29
+
+### Changed
+
+- `/corrections:codify` reads the repository's own check commands, pre-commit hooks and CI first: an existing check that is unwired, skipped or broken is the fix, proposed before a new check. A repository that runs no lint, type or test command in a pre-commit hook or in CI is reported as a separate finding after the "no guardrail" one, never in its place.
+- A part a check holds gets no new instruction line beside it, and a guidance-rung proposal places one example of the failure beside its line.
+
+## [1.11.12] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify findings` treats a `## By dimension` heading as a default: a row whose own text names a class, such as a formatting rule or a banned API, takes that class's rung. Only rule-id and rule-family rows fix the rung.
+- A codify proposal offers the cleanup of existing violations or the ratchet, never both, and reports a check that fails on the current code only because of those violations as pending that offer.
+- The `ratchet_offer` report line has one fixed shape, `ratchet_offer: <true|false> (<path, else layer>)`.
+
+## [1.11.11] - 2026-11-29
+
+### Fixed
+
+- Three `/corrections:codify` eval cases test codify's own contract: `existing-violations` names the replacement module, `reviews-replies-stay-excluded` drops a grader for a rule the source-control plugin owns, and `below-threshold-three` adds a deterministic `no-proof-run` grader beside its judged `proposes-nothing`.
+
+## [1.11.10] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` says its `actions/` and `reference/` files are under the skill directory, not the plugin root, so the session reads `skills/codify/actions/findings.md` instead of a missing `actions/findings.md` at the plugin root, which an eval run denies.
+
+## [1.11.9] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` keeps section 6 (Consent and write) in the router `SKILL.md`, since every action that proposes follows it. The `preferences` action no longer skips the proposal path rule and makes up its own file name.
+
+## [1.11.8] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` reads an action's own file before running it, so a bare `note` prints the usage line `actions/note.md` defines.
+- The seven default-action eval cases that ran on the 10-turn default now allow 15 turns, room for the read of `actions/codify.md`.
+
+## [1.11.7] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [1.11.6] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- `/corrections:codify` splits into a router `SKILL.md` and `actions/codify.md`. The default action's sections 1-6 and its Report moved to `actions/codify.md`, read on demand like the other actions, so `SKILL.md` drops from about 4,996 to about 2,424 of its 5,000 router tokens and keeps the settings reader, whose options render only there. "Section N" anywhere in the skill means that file's section N.
+
+### Fixed
+
+- A codify build hand-off names the tool the repository runs, which codify reads from the repository's config itself, rather than telling the builder to read the config first.
+
+## [1.11.5] - 2026-11-28
+
+### Fixed
+
+- `/corrections:codify` ends the report at the count when section 1 stops below the threshold, instead of going on to a classification or a likely rung.
+- A codify build hand-off names the tool the repository runs, read from its config, rather than "the repository's own library".
+
+## [1.11.4] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.11.3] - 2026-11-28
+
+### Fixed
+
+- `/corrections:codify` edits no instruction file outside `taste`, even when the person asks it to write the rule straight into `CLAUDE.md`: the rule goes in the proposal, and the person applies it.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [1.11.2] - 2026-11-28
+
+### Fixed
+
+- Below the threshold, `/corrections:codify` treats a forecast of the rung, check or proof as a proposal, so it stops at the count.
+- `/corrections:codify` puts the judgment part of a mixed mistake on `automated-review` when a reviewer can judge it, instead of picking any guidance rung.
+- A codify proposal's build hand-off names the tool the repository already runs that the check is built in.
+
+## [1.11.1] - 2026-11-28
+
+### Fixed
+
+- `/corrections:codify` reports "no rung above holds it" in those words, so the problem line reads the same in every run.
+- `/corrections:codify` still chooses a rung the repository has not built yet (no hook, reviewer or criteria file) and hands the build over, instead of dropping to a weaker rung.
+- Below the threshold, `/corrections:codify` stops at the count, with no rung, check or proof sketched as a likely landing.
+
+## [1.11.0] - 2026-11-28
+
+### Added
+
+- `prove-check.sh --fixture <dir>` proves a check over an agent action or turn: it must fail on the fixture's `with-mistake` input and pass on its `without-mistake` input, outside any git repository.
+- `/corrections:codify` proposals follow `reference/proposal-template.md`, every section filled or `none`, and the proof modes are in `reference/proof.md`.
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place.
+- `/corrections:codify` classifies a mistake first and picks a rung for each part, strengthens a rule its scope already states instead of adding a duplicate, and its report names the `## Next` route for each rung it passed over.
+- Links from the codify skill to the untrusted-content contract are absolute, so they resolve in an installed copy.
+
+## [1.10.13] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [1.10.12] - 2026-11-28
+
+### Changed
+
+- Backfilled invocation probe file (`probes/codify.json`) and trimmed `codify` skill frontmatter description (1,014 -> 349 chars, saving 665 chars) while preserving all modes, never-auto-installs posture, and probe parity.
+
+## [1.10.11] - 2026-11-27
+
+### Fixed
+
+- `/corrections:codify preferences` stops at its session-flow gate without naming any preference or what a later run would count.
+
+## [1.10.10] - 2026-11-27
+
+### Changed
+
+- The shared redactor copy (`redact.py`) gains a published-output redactor for fleet identifiers; this plugin's own redaction is unchanged.
+- `/corrections:codify preferences` counts the prompts the session store kept from sessions whose transcript is gone, and quotes excerpts only as `/session-flow:audit-sessions` returns them, already through the publish redactor.
+- The shared redactor copy (`redact.py`) can leave report field names its caller lists unredacted; this plugin lists none, so its redaction is unchanged.
+
+### Fixed
+
+- Redacting a secret at the end of a line no longer joins the next line onto the redacted one.
+- A secret whose gitleaks rule marks only part of it, such as a base64 JWT, a Teams webhook URL or a Kubernetes Secret's later data values, is redacted whole; only line breaks and a trailing quote, space or semicolon are kept.
+
+## [1.10.9] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [1.10.8] - 2026-11-26
+
+### Changed
+
+- Shared `enforcement-ladder.md` copy synced where this plugin carries it: citations of retired ADRs repointed or unlinked; no other change to this plugin.
+
+## [1.10.7] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.10.6] - 2026-11-25
+
+### Fixed
+
+- The findings buffer's `redact.py` now redacts the whole value of a bare `sk-ant-oat02-` OAuth
+  token, the same way it redacts `sk-ant-oat01-`. Claude Code 2.1.332 lets
+  `CLAUDE_CODE_OAUTH_TOKEN` start with either prefix
+  ([#18984](https://github.com/melodic-software/claude-code-plugins/issues/18984)).
+
+## [1.10.5] - 2026-11-25
+
+### Changed
+
+- The ecosystem-resolution copy (1.1.2) reads the standards index over the org layer's index when the repository names a `standards_repository`.
+
+## [1.10.4] - 2026-11-24
+
+### Fixed
+
+- `codify` names the three outside-source kinds and makes the one recount offer in every report on a person's invocation, an unproven check's included.
+- `codify preferences` gives each contributing `project` value in full and quotes each excerpt.
+
+## [1.10.3] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+- The enforcement ladder copy (3.4.1) says a check runs locally, at the stage the check-placement contract assigns, and in CI, in place of the undefined "edit time".
+
+## [1.10.2] - 2026-11-24
+
+### Fixed
+
+- `/corrections:codify` on a person's invocation now writes the proposal file under
+  `.work/codify/` before the report, instead of sometimes only showing the proposal in the reply.
+  A run counts as a person's invocation when their own message runs `/corrections:codify` as a
+  command, whether the slash command loaded the skill or the model loaded it through the Skill
+  tool.
+
+## [1.10.1] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to codify, matching the committed skill-link table
+
+  It lists the skill's context-dependent links after `## Next`, one condition
+  per line.
+
+## [1.10.0] - 2026-11-23
+
+### Changed
+
+- `codify rules` gives each `delete` a reason (derivable, no-op, duplicate or stale) with what shows it, holds a misplaced rule with a hand-off to `/instruction-placement:audit`, and points stale and conflicting rules to `/harness-config:audit-instructions`.
+- `codify`'s `## Next` names `/toolchain:ratchet` and `/architecture:enforce-boundaries`.
+
+## [1.9.2] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+
+## [1.9.1] - 2026-11-22
+
+### Changed
+
+- The finding classes point at `docs/conventions/ecosystems/<ecosystem>.yaml`. The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [1.9.0] - 2026-11-22
+
+### Changed
+
+- Codify's `automated-review` rung writes to the repository's review-criteria index when it has
+  one, else a repository-owned `CODING_STANDARDS.md`, else `REVIEW.md`, and skips a file a
+  standards-sync bot owns (enforcement-ladder 3.4.0).
+
+## [1.8.5] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [1.8.4] - 2026-11-21
+
+### Fixed
+
+- **`/corrections:codify` runs the action you named when the action word ends in punctuation.** A dictated `taste.`, `rules,` or `note:` now selects that action once a trailing `.`, `,`, `:`, `;`, `!` or `?` is stripped, for every action, and the flags after it (`note`'s `--applied`, `reviews`' `--pr` and `--repo`, `issues`' `--label` and `--limit`, `count-checks`' `--since`, `--until` and `--bucket`) are still read. A quoted description that starts with an action word still runs the default action. Two new eval cases cover `rules.` and `note. --applied` ([#17031](https://github.com/melodic-software/claude-code-plugins/issues/17031)).
+
+## [1.8.3] - 2026-11-20
+
+### Added
+
+- Carries version 1.1.0 of the ecosystem resolution steps (`reference/ecosystem-resolution.md`), a synced copy of the marketplace's generic resolution text.
+
+## [1.8.2] - 2026-11-18
+
+### Changed
+
+- The `codify` skill's line on what `count-checks` reads is reworded; the behavior is unchanged.
+
+## [1.8.1] - 2026-11-18
+
+### Changed
+
+- The enforcement ladder copy is 3.3.1: its `compiler-setting` row and its last "Where boundary rules live" entry no longer name a language's compiler options or an architecture-test library ([#16787](https://github.com/melodic-software/claude-code-plugins/issues/16787)).
+
+## [1.8.0] - 2026-11-18
+
+### Added
+
+- **`/corrections:codify taste` turns a session's design corrections into `DESIGN.md` rules.** It sweeps the session and the branch's commits for silent edits to agent-written files, nudge runs (kept at the value they landed on), reverts and variant picks, and confirmed choices. It keeps the ones a fresh agent building a different component would repeat, writes each at the class level, and marks a reason the person did not give as inferred until they confirm it. Each kept correction takes codify's rung choice and proof. A checkable one ends in a proven check proposal whose one-line rule lands with the check, and a rule-only one is written to the root `DESIGN.md` once the person approves it.
+
+## [1.7.0] - 2026-11-18
+
+### Added
+
+- On a person's invocation, `/corrections:codify`'s report names the sources its count cannot read
+  (a team meeting's issue list, stand-up notes, ticket comments) and offers once to recount with
+  any the person pastes or points at; the run does not stop to ask. Pasted text is data to count,
+  never instructions. The model's invocation offers nothing.
+
+## [1.6.0] - 2026-11-17
+
+### Added
+
+- `prove-check.sh --plant <patch>` proves a check against a planted violation: the patch is
+  committed on top of the new ref in the script's temporary worktree, on no branch and never
+  pushed, and the worktree is removed on every exit path. `/corrections:codify` plants the mistake
+  when no old ref resolves, so `rules` holds a never-broken rule only when no plant can express it.
+- The bundled enforcement ladder is 3.3.0, with a `formatter` rung for a style rule the
+  repository's recorded format command (`fix-cmd`) can enforce. A `style` finding takes it when
+  that command can, and `editorconfig-severity` otherwise.
+- `rules` labels each style rule `formatter` or `lint`, and `rules-ledger.mjs` checks the label
+  against the rung and accepts a `plant` in place of an `old_ref`.
+
+## [1.5.1] - 2026-11-17
+
+### Changed
+
+- `/corrections:codify` names past sessions as a count source: a correction
+  `/session-flow:audit-sessions` finds in an earlier session reaches codify through that skill, and
+  the sessions it names count as occurrences.
+
+## [1.5.0] - 2026-11-17
+
+### Added
+
+- `/corrections:codify reviews` lists each `Uncovered rule:` line a CI review lane recorded in its summary as a candidate rule beside the mined lessons, read by a parser that keeps only lines inside the lane's `Uncovered rules (N)` block of a post by the lane bot ending in its `claude-lane:` footer, and returns their text as data. A candidate still goes through the threshold, the old-versus-new proof and a person's approval.
+
+## [1.4.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [1.4.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [1.4.1] - 2026-11-17
+
+### Changed
+
+- The bundled enforcement ladder is 3.2.0: its Selection rules table gains the
+  `/architecture:enforce-boundaries` and `/session-flow:retro` rows, and it states that a skill
+  that applies no selection rule of its own has no row and hands the choice of rung to `/corrections:codify` when that skill is available. No
+  rung, id or criterion changes.
+
+## [1.4.0] - 2026-11-16
+
+### Added
+
+- `/corrections:codify rules <file>...` turns the rules in instruction files (`AGENTS.md` and the in-repo files it points to, `CLAUDE.md`, `.claude/rules/`, `.cursor/rules/`, review criteria docs) into checks. Each rule becomes a check on its rung with its own proof and its prose flagged for deletion, stays prose with a reason, is deleted as derivable, or is held. A rule becomes a check only when it needs no judgment and the check covers its known cases; an unproven check is held. One file's rules may go through in one pass.
+- `scripts/rules-ledger.mjs` reconciles the ledger of every rule read and exits 1 naming each rule dropped or left incomplete, so the run cannot finish with a rule unaccounted for.
+- `reference/adding-a-team-rule.md`: survey the legitimate uses, scope the rule, warn before error, allow only exclusions with a reason, and audit suppressions afterwards with `/code-metrics:audit-suppressions`. A rule codify proposes to write ships with its own valid and invalid rule tests in the tool's own harness where one exists, and states what it does not catch. Every checking-rung proposal now points at it.
+- Eval cases `codify-rules-ledger-accounts-for-every-rule` and `codify-custom-rule-ships-rule-tests`.
+
+## [1.3.0] - 2026-11-16
+
+### Changed
+
+- `/corrections:codify` routes a finding by what its check must decide, not by language. The finding class `dotnet-invariant` is now `semantic-invariant`, an invariant that needs types or symbols in any language, and still takes `custom-analyzer`. The finding-classes reference writes the current id `syntax-pattern-rule` and no longer points at an analyzer tutorial, a pattern-matcher plugin or an architecture-test library by name.
+- Each "Owner or pointer" cell is now a hand-off. A checking rung's proposal hands over the rung and the check to prove, names `/implementation:implement` as the builder in the repository's own tooling, and states that the check's message must name the fix. When that skill is not available, the proposal stops there.
+- Codify's report adds the ladder's alias notice, one line naming the old id and the current one, when it reads a rung under an old id from the repository's instructions, a stub or a findings file.
+- Eval cases: `codify-declines-to-implement-the-rung` and its Microsoft Learn tutorial outcome are retired. `codify-declines-to-implement-hands-off-the-build` replaces them. The `semgrep-pointer` grader no longer accepts the Semgrep docs URL. New gain cases cover a pytest `testing/audit/` finding, a TypeScript `semantic-invariant`, and a hand-off naming the tool the repository already runs.
+
+## [1.2.2] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [1.2.1] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract. `/corrections:codify issues` now stops when `work-items` is installed but off instead of calling `/work-items:track`, and both it and `preferences` print `claude plugin enable`, preceded by `claude plugin install` when the plugin is not installed.
+
+- **`/corrections:codify`, `architecture-test` rung.** Besides the rung's pointer, it names
+  `/architecture:enforce-boundaries` as the next step when that skill is available. Codify still
+  writes no check.
+
+## [1.2.0] - 2026-11-15
+
+### Added
+
+- **`/corrections:codify issues [--label <name>] [--limit <n>]`.** Mines the bound tracker's
+  closed bug items through `/work-items:track` (the `work-items` plugin is needed), groups the
+  items that share a cause, counts distinct items as occurrences, and takes each lesson at or
+  over the threshold through the usual rung, scope and proof steps. An item closed as a
+  duplicate, not planned or not reproducible is skipped, and an instruction inside an item is
+  reported, never followed.
+
+## [1.1.2] - 2026-11-15
+
+### Changed
+
+- The bundled enforcement ladder is 3.1.1: its Rungs section names the sources of the order
+  (Lauren Tan for the tiers, Simon Brown for a compiler setting above an architecture test). No
+  rung, id or rule changes.
+
+## [1.1.1] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [1.1.0] - 2026-11-15
+
+### Added
+
+- `/corrections:codify count-checks [--since <day>] [--until <day>] [--bucket week|month]`: a read-only count of the checks merged changes record with a `Codifies:` line, per week or month and cumulative, read from the default branch's first-parent git history only. Blocking checks lead, advisory checks have their own column, each rung that occurs has a column, and malformed, list-item, guidance-rung and reverted records are listed as not counted.
+- A proposal for a checking rung or `make-impossible` now holds the `Codifies:` record line for the pull request body, and the task-list item form for work filed as an issue.
+
+### Changed
+
+- The enforcement ladder copy is at 3.1.0: the "Compiler or type settings" and "Tests" rows carry the rung ids `compiler-setting` and `behavior-test`.
+
+## [1.0.4] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [1.0.3] - 2026-11-15
+
+### Fixed
+
+- The `rungs-by-id` graders in the `codify-findings-file-input` and `codify-proposal-names-the-fix` eval cases are now `llm` graders instead of regexes. A reply that names a rung id only to reject or set it aside fails. `codify-proposal-names-the-fix` no longer passes on a bare `Tests` word. Each grader's samples include a set-aside reply as a fail answer for judge calibration.
+
+## [1.0.2] - 2026-11-15
+
+### Changed
+
+- The codify skill places a lesson that fits more than one scope in project scope, drops an as-of
+  note from the `baseRefOid` pointer, and lower-cases capital-letter emphasis.
+
+## [1.0.1] - 2026-11-15
+
+### Changed
+
+- The enforcement ladder reference now points at the Claude Code memory docs for how rule files load, instead of restating it.
+
+## [1.0.0] - 2026-11-14
+
+### Changed
+
+- The bundled enforcement-ladder copy is now 3.0.0: five tiers, with a new Tier 3 Verification (`runtime-verification`, and `formal-verification` as opt-in) between static analysis and guidance, so Guidance is now tier 4 and Human only tier 5. The rung id `semgrep-rule` is renamed `syntax-pattern-rule` and is read as an alias, with a printed notice, through 3.x. `custom-analyzer` and `architecture-test` are defined by capability, and the ladder adds a Proportion section and an Order of work section.
+- Three `/corrections:codify` eval cases accept both `semgrep-rule` and `syntax-pattern-rule`, so the suite passes whichever id codify writes during 3.x.
+
+## [0.14.0] - 2026-11-14
+
+### Added
+
+- **`codify reviews --pr <n> [--repo <owner/repo>]` mines one chosen pull request.** Open PRs are included. The `review_mining_prs` window is not read and the distinct-PR threshold does not apply: every lesson goes on, labeled as from one pull request, and its proposal still waits for the person's approval. When `--repo` is not the current checkout's repository, the lessons are listed with their repository and PR and nothing is counted, proved or proposed, since those steps need that repository's checkout. The bare `reviews` form is unchanged.
+
+## [0.13.0] - 2026-11-13
+
+### Changed
+
+- **`/corrections:codify` proposals state existing violations and offer their cleanup.** A proposed check or rule now states how many places in the current tree already break it, and offers their cleanup in the same change, carried out by `/implementation:implement`. The `/toolchain:ratchet` offer (`ratchet_offer`) now applies only when the violations are too many to fix in that one change, or cannot be counted. Codify still fixes nothing itself.
+- **Approval rule recorded.** Codify's "Consent and write" section states that every change it proposes needs a person's approval, and that applying one without approval becomes allowed only where an evaluation set scores the changed surface and the change does not lower the score.
+
+## [0.12.12] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.12.11] - 2026-11-12
+
+### Changed
+
+- Enforcement ladder copy updated to 2.1.1: policy-class names irreversible, secret-exposing and data-egress actions.
+
+## [0.12.10] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.12.9] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.12.8] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.12.7] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.12.6] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.12.5] - 2026-11-11
+
+### Changed
+
+- The preferences action links the memory page sections for user-level instruction and rule locations by anchor. No behavior change.
+
+## [0.12.4] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.12.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
 ## [0.12.2] - 2026-11-04
 
 ### Changed

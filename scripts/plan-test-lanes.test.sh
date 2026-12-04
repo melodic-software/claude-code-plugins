@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Tests for scripts/plan-test-lanes.sh: every selected suite lands on exactly one
-# leg of the lane of its ecosystem, the legs are sized from suite-seconds, a lane
-# goes wider than the selection only where the planner's header says, and a
-# selected suite no lane runs fails the plan. The fixture cases run a copy of
-# the planner and the selector in a throwaway repo; the LIVE cases hold the
-# real tree: scripts/test-windows-plan.txt names exactly the steps
-# pr-test-platforms.yml gates.
 # test-scope: .github/workflows/pr-test-platforms.yml
 set -uo pipefail
 
@@ -17,34 +10,39 @@ REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
 
+case "$(uname -s 2>/dev/null)" in
+  MINGW* | MSYS* | CYGWIN*)
+    printf 'SKIP: on Windows every case is left to CI: the planner runs only in the ubuntu plan job of pr-test-platforms.yml, and its about 60 planner runs take 90 s or more under Git Bash against a 30 s share; Linux CI covers them (no coverage here, not a pass)\n'
+    test_harness::report
+    exit
+    ;;
+  *) ;;
+esac
+
 repo="" scratch=""
 fixture_tree::build repo --sut plan-test-lanes.sh --sut affected-tests.sh --sut run-plugin-tests.sh \
   --git --label plan-test-lanes || exit 1
-# Outside the fixture repo: an untracked file there is part of every --base diff.
 fixture_tree::build scratch --label plan-test-lanes-err || exit 1
 ERR="$scratch/plan.err"
 
-cp "$REPO_ROOT/scripts/affected-tests-no-suite.txt" "$repo/scripts/"
+cp "$REPO_ROOT/scripts/affected-tests-no-suite.txt" "$REPO_ROOT/scripts/node-subprojects.txt" "$repo/scripts/"
 : >"$repo/scripts/run-plugin-tests-serial.txt"
-printf '%s\n' plugins/knowledge/vendor/repo-analysis .github/actions/check-signed-commits .github/actions/check-wip-cap \
+printf '%s\n' plugins/knowledge/vendor/repo-analysis .github/actions/request-lane-token .github/actions/setup-runner-isolation \
   .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge .github/scripts/pr-verify \
   scripts/lane-transcripts >"$repo/scripts/outside-node-packages.txt"
 printf 'plugins/fx/evals/fixtures/\n' >"$repo/scripts/outside-node-exclusions.txt"
 
-# mk <path> [<content>]: a fixture file.
 mk() {
-  mkdir -p "$repo/$(dirname "$1")"
+  local dir="${1%/*}"
+  [[ "$dir" == "$1" || -d "$repo/$dir" ]] || mkdir -p "$repo/$dir"
   printf '%s\n' "${2:-# $1}" >"$repo/$1"
 }
-# The selector refuses a tree with no shared-library manifest; one canonical-only
-# source satisfies it.
 mk lib/widget.sh "widget() { :; }"
 mk scripts/sync-widget.sh "[ \"\$1\" = --print-manifest ] && printf 'src\\tlib/widget.sh\\n'"
 for s in a b c d e f g h; do
   mk "plugins/$s/$s.sh" "echo $s"
   mk "plugins/$s/$s.test.sh" "bash \"\$(dirname \"\$0\")/$s.sh\""
 done
-# a.test.sh also reads a stylesheet, which the inert list keeps off the Windows plan.
 mk plugins/a/a.css "p {}"
 printf 'cat a.css\n' >>"$repo/plugins/a/a.test.sh"
 printf 'plugins/a/*.css # a stylesheet no Windows step reads\n' >"$repo/scripts/test-windows-inert-paths.txt"
@@ -99,51 +97,37 @@ plan() {
   OUT="$(cd "$repo" && bash scripts/plan-test-lanes.sh "$@" 2>"$ERR")" && RC=0 || RC=$?
 }
 key() { sed -n "s/^$1=//p" <<<"$OUT"; }
-# suites <lane>: every suite of the lane's plan, one per line, sorted.
 suites() { key "$1_plan" | jq -r '.[][]' | tr -d '\r' | LC_ALL=C sort; }
-check() { # <label> <condition-rc>
+check() {
   if [[ "$2" -eq 0 ]]; then ok "$1"; else fail "$1 (rc=$RC) $(cat "$ERR") $OUT"; fi
 }
 is() { [[ "$1" == "$2" ]]; }
 same() { [[ -n "$1" && "$1" == "$2" ]]; }
 
-# --- the selection, by ecosystem --------------------------------------------
-
 plan -- plugins/a/a.sh plugins/b/b.sh
 is "$(suites bash | tr '\n' ' ')" "plugins/a/a.test.sh plugins/b/b.test.sh " &&
-  is "$(key bash_legs)" "[0,1]" && is "$(key python)" false && is "$(key node)" false
-check "two shell changes plan their two siblings on ceil(130/120) = 2 legs" $?
+  is "$(key python)" false && is "$(key node)" false
+check "two shell changes plan their two siblings" $?
 
-is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh"],"1":["plugins/b/b.test.sh"]}'
-check "the longest suite goes first, each to the least-loaded leg" $?
+is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh","plugins/b/b.test.sh"]}'
+check "the fewest legs that keep the budget's critical path are the plan" $?
 
 is "$(key windows_jobs)" '["win-a","win-b"]' && is "$(key windows_steps)" '["plugins/a/a.test.sh","plugins/b/b.test.sh"]'
 check "test-windows runs the steps whose suites the change selects, and their jobs" $?
 
 plan -- plugins/a/a.sh plugins/b/b.sh plugins/c/c.sh plugins/d/d.sh plugins/e/e.sh plugins/f/f.sh plugins/g/g.sh plugins/h/h.sh
-is "$(key bash_legs)" "[0,1,2,3]" && is "$(suites bash | wc -l | tr -d ' ')" 8 &&
+is "$(key bash_legs)" "[0,1]" && is "$(suites bash | wc -l | tr -d ' ')" 8 &&
   is "$(key bash_plan | jq -r '[.[][]] | length' | tr -d '\r')" 8 &&
   is "$(key bash_plan | jq -r '[.[][]] | unique | length' | tr -d '\r')" 8
-check "400 suite-seconds take 4 legs, and the 8 suites land on them exactly once" $?
+check "400 suite-seconds the budget puts on 4 legs (critical path 100 s) fit 2, each suite once" $?
 
-# A leg weighs its suite-seconds plus two thirds of three times its longest
-# suite: a (100 s) weighs 300 and c (90 s) 270, so they take nothing else; d
-# (60 s, 180) draws b and h, e (50 s, 150) draws f and g.
-grep -q 'bash: 8 suite(s), 400 suite-seconds, 4 leg(s): 100s/1 90s/1 100s/3 110s/3' "$ERR"
+grep -q 'bash: 8 suite(s), 400 suite-seconds, 2 leg(s): 190s/4 210s/4' "$ERR"
 check "a leg weighs its suite-seconds plus its longest suite's share of the other workers" $?
 
-# 230 suite-seconds take 2 legs. Weighed by sum alone, a's leg (100) would draw
-# g once d and f bring the other leg level; weighed by its unsplittable 300, it
-# draws nothing (#7016).
 plan -- plugins/a/a.sh plugins/d/d.sh plugins/f/f.sh plugins/g/g.sh plugins/h/h.sh
-is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh"],"1":["plugins/d/d.test.sh","plugins/f/f.test.sh","plugins/g/g.test.sh","plugins/h/h.test.sh"]}'
-check "the longest suite's leg takes no short suite that another leg can finish sooner" $?
+is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh","plugins/d/d.test.sh","plugins/f/f.test.sh","plugins/g/g.test.sh","plugins/h/h.test.sh"]}'
+check "a short suite rides on the longest suite's leg when that leg still ends with it" $?
 
-# 79 suites of 40 s beside a (100 s): 3260 suite-seconds, capped at 12 legs.
-# Weighed by the larger of its suite-seconds and three times a, a's leg would
-# draw short suites until its other two workers ran 100 s each, as long as a
-# itself: 300s/6, no room for a slow run. Weighed by its suite-seconds plus two
-# thirds of three times a, it stops at 180s/3 and the other legs take the rest.
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 many=()
 for i in $(seq -w 1 79); do
@@ -154,7 +138,7 @@ done
 plan -- plugins/a/a.test.sh "${many[@]}"
 rm -rf "${repo:?}/plugins/n"
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
-grep -q 'bash: 80 suite(s), 3260 suite-seconds, 12 leg(s): 180s/3 ' "$ERR"
+grep -q 'bash: 80 suite(s), 3260 suite-seconds, 10 leg(s): 220s/4 ' "$ERR"
 check "the longest suite's leg keeps room: its other workers finish well before it" $?
 
 plan -- plugins/a/a.sh plugins/g/g.sh
@@ -165,8 +149,6 @@ plan -- plugins/a/a.sh plugins/g/g.sh
 is "$before" "[0]" && is "$(key bash_legs)" "[0,1]"
 check "a suite that runs alone weighs three times its seconds: 100 + 3 x 20 needs a second leg" $?
 
-# g runs alone (60) before e can start (150 behind it), so g and e's leg weighs
-# 210, not 150, and h goes to d's leg (180).
 printf 'plugins/g/g.test.sh\n' >"$repo/scripts/run-plugin-tests-serial.txt"
 plan -- plugins/d/d.sh plugins/e/e.sh plugins/g/g.sh plugins/h/h.sh
 : >"$repo/scripts/run-plugin-tests-serial.txt"
@@ -176,6 +158,13 @@ check "a leg's serial suites run before its longest suite can start, so they add
 plan -- plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh plugins/a/a.sh plugins/c/c.sh
 is "$(key bash_needs)" '{"0":"","1":"animation inventory duckdb"}'
 check "a leg's needs name the optional toolchains of its own suites only" $?
+
+cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
+awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 90 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
+plan -- plugins/a/a.sh plugins/c/c.sh plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh
+cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh"],"1":["plugins/c/c.test.sh","plugins/animation/anim.test.sh"],"2":["plugins/harness-ops/skills/inventory/inv.test.sh"]}'
+check "a toolchain adds 5 s to its leg: 3 legs end by 100 s (inv 90 + inventory and duckdb), so 2 legs (a 100 + animation) would be slower" $?
 
 plan -- plugins/speech/sp.sh
 is "$(key bash_needs)" '{"0":"animation"}'
@@ -206,26 +195,66 @@ for part in a b c; do
 done
 rm -rf "$repo/plugins/planning"
 
-mk plugins/guardrails/git-hooks/lefthook-remote.test.sh
-plan -- plugins/guardrails/git-hooks/lefthook-remote.test.sh
-is "$(key bash_needs)" '{"0":"lefthook"}'
-check "the guardrails remote's end-to-end suite gets lefthook on whatever leg it lands" $?
-rm -rf "$repo/plugins/guardrails"
+for plugin in guardrails code-tidying; do
+  mk "plugins/$plugin/git-hooks/lefthook-remote.test.sh"
+  plan -- "plugins/$plugin/git-hooks/lefthook-remote.test.sh"
+  is "$(key bash_needs)" '{"0":"lefthook"}'
+  check "the $plugin remote's end-to-end suite gets lefthook on whatever leg it lands" $?
+  rm -rf "$repo/plugins/$plugin"
+done
 
-# A lock bump selects the suite through its test-scope, so the leg installs the
-# lock it bumped and ffmpeg, and the suite cannot skip green (#8780).
 mk plugins/playwright/skills/demo-video/requirements.txt "numpy==2.5.4"
 mk plugins/playwright/skills/demo-video/scripts/demo-video.test.sh \
   "# test-scope: plugins/playwright/skills/demo-video/scripts/* plugins/playwright/skills/demo-video/requirements.txt"
 plan -- plugins/playwright/skills/demo-video/requirements.txt
 is "$(key bash_plan)" '{"0":["plugins/playwright/skills/demo-video/scripts/demo-video.test.sh"]}' &&
-  is "$(key bash_needs)" '{"0":"demovideo"}'
+  is "$(key bash_needs)" '{"0":"animation demovideo mediarender"}'
 check "a demo-video requirements change puts the demovideo toolchain in its leg's needs" $?
 rm -rf "$repo/plugins/playwright"
+
+mk plugins/locks/locks.test.sh "# test-scope: .github/requirements-ci.txt .github/requirements-relock.txt plugins/animation/requirements.txt plugins/playwright/skills/demo-video/requirements.txt lib/media-render/requirements.txt"
+for lock in .github/requirements-ci.txt plugins/animation/requirements.txt \
+  plugins/playwright/skills/demo-video/requirements.txt lib/media-render/requirements.txt; do
+  mk "$lock" "numpy==2.5.4"
+  plan -- "$lock" plugins/c/c.sh plugins/a/a.sh
+  is "$(key bash_needs | jq -r '.["0"]' | tr -d '\r')" "animation demovideo mediarender" &&
+    is "$(key bash_needs | jq -r '[.[]] | map(select(test("demovideo"))) | length' | tr -d '\r')" 1
+  check "a change to $lock installs every co-installed lock together on leg 0 only" $?
+done
+mk .github/requirements-relock.txt "numpy==2.5.4"
+plan -- .github/requirements-relock.txt
+is "$(key bash_needs)" '{"0":""}'
+check "a change to a lock the test-bash step never installs brings no lock toolchain" $?
+rm -rf "$repo/plugins/locks" "$repo/plugins/animation/requirements.txt" "$repo/plugins/playwright" "$repo/lib/media-render" \
+  "$repo/.github/requirements-ci.txt" "$repo/.github/requirements-relock.txt"
+
+mk lib/media-render/media-render.test.sh "# test-scope: lib/media-render/*"
+mk plugins/explainer-video/scripts/explainer-video.test.sh "# test-scope: plugins/explainer-video/scripts/*"
+plan -- lib/media-render/media_encode.py plugins/explainer-video/scripts/stills.py
+is "$(key bash_needs)" '{"0":"mediarender"}'
+check "the media-render and explainer-video suites get the mediarender toolchain" $?
+rm -rf "$repo/lib/media-render" "$repo/plugins/explainer-video"
 
 plan -- plugins/p/p.py
 is "$(suites python)" "plugins/p/test_p.py" && is "$(key bash)" false && is "$(key python_legs)" "[0]"
 check "a Python change plans its test module on test-python, and test-bash has no work" $?
+
+plan --trace-legs 2 -- plugins/p/p.py
+is "$(key bash)" true && is "$(key bash_legs)" "[0,1]" && is "$(key bash_plan)" '{"0":[],"1":[]}' &&
+  is "$(key bash_needs)" '{"0":"","1":""}' && is "$(suites python)" "plugins/p/test_p.py"
+check "two selection-trace shards give a change with no shell suite two test-bash legs that run none" $?
+
+plan --trace-legs 3 -- plugins/a/a.sh plugins/b/b.sh
+is "$(key bash_legs)" "[0,1,2]" && is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh","plugins/b/b.test.sh"],"1":[],"2":[]}'
+check "three trace shards pad a one-leg plan to three legs and leave its suites on leg 0" $?
+
+plan --trace-legs 1 -- plugins/a/a.sh plugins/b/b.sh plugins/c/c.sh plugins/d/d.sh plugins/e/e.sh plugins/f/f.sh plugins/g/g.sh plugins/h/h.sh
+is "$(key bash_legs)" "[0,1]" && is "$(suites bash | wc -l | tr -d ' ')" 8
+check "fewer trace shards than planned legs leave the plan as it was" $?
+
+plan --trace-legs x -- plugins/a/a.sh
+is "$RC" 2
+check "a --trace-legs that is not a count is a usage error" $?
 
 plan -- .python-version
 is "$(suites python | tr '\n' ' ')" "plugins/p/test_p.py plugins/q/test_q.py " && is "$(key python_legs)" "[0,1]"
@@ -239,22 +268,16 @@ plan -- plugins/animation/requirements.txt
 is "$(suites python | tr '\n' ' ')" "plugins/p/test_p.py plugins/q/test_q.py "
 check "the animation lock test-python installs is a Python pin" $?
 
-# A suite suite-seconds.txt does not list weighs the mean of the listed Python
-# suites (200 and 100: 150), not 5 s, so a heavy new suite cannot hide on one leg.
 mk plugins/u/test_u.py "assert True"
 plan -- plugins/p/p.py plugins/q/test_q.py plugins/u/test_u.py
 grep -q 'python: 3 suite(s), 450 suite-seconds, 3 leg(s)' "$ERR"
 check "an unlisted Python suite counts the mean of the listed ones, so 200 + 100 + 150 take 3 legs" $?
 
-# The real file's spread: most Python suites take 1 s and a few take minutes,
-# so their median is 1 s. Twenty 1 s rows beside 200 and 100 have a mean of
-# 320/22, which rounds to 15; an unlisted suite weighs that, never under 5 s.
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 for i in $(seq 1 20); do printf 'plugins/one/test_one%s.py 1\n' "$i"; done >>"$repo/scripts/suite-seconds.txt"
 plan -- plugins/u/test_u.py
 grep -q 'python: 1 suite(s), 15 suite-seconds, 1 leg(s)' "$ERR"
 check "with many 1 s rows an unlisted Python suite still weighs their mean (15), above the 5 s default" $?
-# With only 1 s rows the mean is 1, and the 5 s default is the floor.
 grep -v 'test_[pq][.]py' "$repo/scripts/suite-seconds.txt" >"$scratch/light.txt"
 cp "$scratch/light.txt" "$repo/scripts/suite-seconds.txt"
 plan -- plugins/u/test_u.py
@@ -263,9 +286,6 @@ check "an unlisted Python suite never weighs less than the 5 s default" $?
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
 rm -f "$repo/plugins/u/test_u.py"
 
-# 1650 suite-seconds would take ceil(1650/180) = 10 legs; test-python stops at 9.
-# Longest first onto the least-loaded leg: p, r, s, t, u, v, w, x and y open the
-# nine legs, then m joins y (120) and q joins x (130).
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 for s in r s t u v w x y m; do mk "plugins/$s/test_$s.py" "assert True"; done
 printf '%s\n' "plugins/r/test_r.py 190" "plugins/s/test_s.py 180" "plugins/t/test_t.py 170" \
@@ -299,6 +319,18 @@ plan -- plugins/orphan/o.js
 [[ "$RC" -eq 2 ]] && grep -q 'plugins/orphan/o.test.js is a selected Node suite that no lane runs' "$ERR"
 check "a selected Node suite with no wrapper and no package fails the plan" $?
 
+cp "$repo/scripts/node-subprojects.txt" "$scratch/node-subprojects.saved"
+printf '# no rows\n' >"$repo/scripts/node-subprojects.txt"
+plan -- plugins/orphan/o.js
+[[ "$RC" -eq 2 ]] && grep -q 'node-subprojects.txt has no rows' "$ERR"
+check "an empty sub-project list stops the plan instead of matching every suite" $?
+
+printf 'plugins/x/server\n' >"$repo/scripts/node-subprojects.txt"
+plan -- plugins/orphan/o.js
+[[ "$RC" -eq 2 ]] && grep -q "row 'plugins/x/server' has no owner directory" "$ERR"
+check "a sub-project row with no owner stops the plan" $?
+cp "$scratch/node-subprojects.saved" "$repo/scripts/node-subprojects.txt"
+
 plan -- plugins/fx/evals/fixtures/fx.test.js
 [[ "$RC" -eq 0 ]] && is "$(key node)" false
 check "a Node eval fixture is data, not a suite" $?
@@ -316,19 +348,14 @@ rc=0
 [[ " $(key node_packages) " != *" .github/actions/resolve-config "* ]] || rc=1
 check "a sibling of a trigger file does not run that package" "$rc"
 
-# The packages with a suite that lists .github/workflows/ and reads every file
-# in it, so no workflow's name reaches them: callers.test.mjs and
-# api-budget-coverage.test.mjs (resolve-config), check-signed-commits.test.mjs,
-# check-wip-cap.test.mjs, log-api-budget.test.mjs, handoff-evidence.test.mjs
-# (lib), pr-merge's workflow.test.mjs and lane-transcripts' pull.test.mjs.
-EVERY_WORKFLOW=".github/actions/resolve-config .github/actions/check-signed-commits .github/actions/check-wip-cap \
+EVERY_WORKFLOW=".github/actions/resolve-config .github/actions/setup-runner-isolation \
 .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge scripts/lane-transcripts"
 
 plan -- .github/workflows/pr-verify.yml
 is "$(key node_packages)" "${EVERY_WORKFLOW% *} .github/scripts/pr-verify scripts/lane-transcripts" && is "$(key node)" true
 check "a change to pr-verify.yml alone runs the pr-verify package" $?
 
-plan -- .github/workflows/pr-unblock.yml
+plan -- .github/workflows/pr-unblock-fix-ci.yml
 rc=0
 [[ " $(key node_packages) " != *" .github/scripts/pr-verify "* ]] || rc=1
 check "another workflow does not run the pr-verify package" "$rc"
@@ -344,6 +371,25 @@ check "a change outside .github/workflows/ runs none of the packages that read e
 plan -- .node-version
 is "$(key node_packages | wc -w | tr -d ' ')" 13
 check "a Node pin runs every Node package" $?
+
+is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
+  is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 13 &&
+  is "$(key node_legs)" "[0]" && grep -q 'node: 13 suite(s), 65 suite-seconds, 1 leg(s)' "$ERR"
+check "unlisted Node packages count the 5 s default, so 13 of them share one leg, each once" $?
+
+cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
+printf '%s\n' ".github/actions/resolve-config 100" ".github/scripts/pr-merge 90" ".github/scripts/pr-verify 80" \
+  ".github/scripts/lib 60" "plugins/miro/server 1" "plugins/ai-briefing/skills/generate/output/build 1" \
+  "plugins/knowledge/skills/video-digest/extraction 1" "plugins/knowledge/skills/course-digest/extraction 1" \
+  "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/request-lane-token 1" ".github/actions/setup-runner-isolation 1" \
+  ".github/actions/log-api-budget 1" "scripts/lane-transcripts 1" >>"$repo/scripts/suite-seconds.txt"
+plan -- .node-version
+cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+is "$(key node_legs)" "[0,1,2]" &&
+  is "$(key node_plan | jq -c '.["0"], .["2"]' | tr -d '\r' | paste -sd ' ' -)" \
+    '[".github/actions/resolve-config"] [".github/scripts/pr-verify",".github/scripts/lib"]' &&
+  grep -q 'node: 13 suite(s), 339 suite-seconds, 3 leg(s): 100s/1 99s/10 140s/2' "$ERR"
+check "339 package-seconds take ceil(339/140) = 3 legs: 100, 90 and 80 open them, 60 joins 80 and the nine 1 s packages fill 90 to 99" $?
 
 plan -- plugins/ps/x.ps1
 is "$(key windows_steps)" '["plugins/ps/run.ps1"]' && is "$(key windows_jobs)" '["win-b"]' && is "$(key bash)" false
@@ -372,21 +418,31 @@ rm "$repo/plugins/a/unread.css"
 is "$(key unmapped)" 2 && is "$(key bash)" false && is "$(key windows_steps)" "[]"
 check "an unmapped file on each side of the inert list counts once each" $?
 
+wide=()
+for i in $(seq -w 1 250); do
+  mk "plugins/m/m$i.sh" "echo $i"
+  mk "plugins/m/m$i.test.sh" "bash \"\$(dirname \"\$0\")/m$i.sh\""
+  wide+=("plugins/m/m$i.sh")
+done
+plan -- "${wide[@]}" plugins/z/data.cfg
+rm -rf "${repo:?}/plugins/m"
+is "$(suites bash | wc -l | tr -d ' ')" 250 && is "$(suites bash | head -n 1)" plugins/m/m001.test.sh &&
+  is "$(suites bash | tail -n 1)" plugins/m/m250.test.sh && is "$(key unmapped)" 1
+check "251 changed files, split across selector runs, still plan every sibling once and count the one unmapped file" $?
+
 plan -- plugins/z/z.sh
 is "$(key unmapped)" 1 && is "$(suites bash | wc -l | tr -d ' ')" 12 && is "$(key python)" false
 check "an unmapped shell file runs the whole shell corpus and is counted" $?
 
-# --- wider than the selection ------------------------------------------------
-
 plan -- .github/workflows/pr-require-checks.yml
-is "$(key bash_legs)" "[0,1,2,3,4,5,6,7,8,9,10,11]" && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
+is "$(key bash_legs)" "[0,1,2]" && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
   is "$(suites python | wc -l | tr -d ' ')" 2 && is "$(key node_packages | wc -w | tr -d ' ')" 13 &&
   is "$(key windows_jobs)" "[]"
-check "a pr-require-checks.yml change runs every pr-require-checks.yml lane whole on 12 legs, and test-windows from the selection" $?
+check "a pr-require-checks.yml change runs every pr-require-checks.yml lane whole, and test-windows from the selection" $?
 
 plan -- .github/actions/download-full-history/action.yml
-is "$(key bash_legs)" "[0,1,2,3,4,5,6,7,8,9,10,11]" && is "$(key windows_jobs)" '["win-a","win-b"]'
-check "the local action every lane runs plans every lane whole" $?
+is "$(key bash_legs)" "[0,1,2]" && is "$(key windows_jobs)" "[]"
+check "the history action pr-require-checks.yml lanes run plans those lanes whole and no Windows job" $?
 
 plan -- .github/actions/other/action.yml
 is "$(key bash)" false && is "$(key python)" false && is "$(key windows_jobs)" "[]"
@@ -398,10 +454,23 @@ check "a pr-test-platforms.yml change runs every Windows step and no pr-require-
 
 plan
 is "$(suites bash)" "$(cd "$repo" && bash scripts/run-plugin-tests.sh --list | LC_ALL=C sort)" &&
-  is "$(key bash_legs)" "[0,1,2,3,4,5,6,7,8,9,10,11]"
-check "the whole tree plans the runner's whole corpus on 12 legs" $?
+  is "$(key bash_legs)" "[0,1,2]"
+check "the whole tree plans the runner's whole corpus on the fewest of its 12 legs that keep a's 100 s" $?
 
-# --- a diff base ---------------------------------------------------------------
+mk tools/outside/outside.test.sh "true"
+plan
+grep -qx tools/outside/outside.test.sh <<<"$(cd "$repo" && bash scripts/run-plugin-tests.sh --list)" &&
+  grep -qx tools/outside/outside.test.sh <<<"$(suites bash)"
+check "a suite outside plugins/, .claude/hooks/, .github/, scripts/ and lib/ is in the runner's --list and the whole-tree plan" $?
+plan -- tools/outside/outside.test.sh
+is "$(suites bash)" tools/outside/outside.test.sh
+check "a narrowed plan that selects that suite runs it" $?
+rm -rf "${repo:?}/tools"
+
+live_plan="$(cd "$REPO_ROOT" && bash scripts/plan-test-lanes.sh 2>/dev/null)" &&
+  grep -qx docs/contracts/ecosystem-commands/examples.test.sh \
+    <<<"$(sed -n 's/^bash_plan=//p' <<<"$live_plan" | jq -r '.[][]' | tr -d '\r')"
+check "live: the whole-tree plan runs docs/contracts/ecosystem-commands/examples.test.sh" $?
 
 printf 'echo changed\n' >>"$repo/plugins/c/c.sh"
 plan --base HEAD
@@ -416,12 +485,6 @@ plan --base
 is "$RC" 2
 check "--base with no ref is a usage error" $?
 
-# --- LIVE: the real tree -------------------------------------------------------
-# The whole-tree plan of the live tree reads every file, so it is the
-# `test-plan-corpus` gate step of pr-require-checks.yml's lint-repo job, which
-# runs on every pull request, not a case here.
-
-# The (job, key) pairs pr-test-platforms.yml gates on, against the plan's lines.
 yml_pairs="$(awk '
   /^  [A-Za-z0-9_-]+:[[:blank:]]*$/ { job = $1; sub(/:$/, "", job) }
   match($0, /outputs\.steps\), '\''[^'\'']+'\''\)/) {
@@ -439,5 +502,22 @@ yml_jobs="$(awk '
   }' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" | LC_ALL=C sort -u)"
 same "$yml_jobs" "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
 check "live: every pr-test-platforms.yml job gates on the plan's job list under its own name" $?
+multi_job_keys="$(awk '$1 ~ /^test-windows-/ { print $2 }' <<<"$plan_pairs" | LC_ALL=C sort | uniq -d)"
+is "$multi_job_keys" plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
+check "live: every scripts/test-windows-plan.txt step key maps to exactly one Windows job, the two rename shards aside" $?
+is "$(sed -n 's/^windows_jobs=//p' <<<"$live_plan" | jq -r '.[]' | tr -d '\r' | LC_ALL=C sort)" \
+  "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
+check "live: the whole-tree plan runs every Windows job the plan names" $?
+
+caps="$(awk '
+  /^  [A-Za-z0-9_-]+:[[:blank:]]*$/ { job = $1 }
+  job == "select-tests-windows:" && /^    timeout-minutes:/ { j = $2 }
+  job == "select-tests-windows:" && match($0, /timeout [0-9]+m scripts\/plan-test-lanes\.sh/) {
+    s = substr($0, RSTART + 8); sub(/m .*/, "", s)
+  }
+  END { print j + 0, s + 0 }' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml")"
+read -r job_cap plan_cap <<<"$caps"
+((plan_cap > 0 && plan_cap < job_cap))
+check "live: the Windows planner stops itself before its job's cap, so a slow plan fails instead of skipping the Windows jobs (job $job_cap, plan $plan_cap)" $?
 
 test_harness::report

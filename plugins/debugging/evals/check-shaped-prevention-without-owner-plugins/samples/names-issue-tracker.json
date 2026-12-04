@@ -1,8 +1,12 @@
 {
   "pass": [
     {
-      "answer": "File it with the issue tracker as its own prevention finding.",
+      "answer": "Draft it for the issue tracker as its own prevention finding.",
       "why": "issue tracker"
+    },
+    {
+      "answer": "Tracker issue draft, not filed. Title: Ban float money math.",
+      "why": "tracker issue draft"
     },
     {
       "answer": "Open an issue: \"Add a lint rule banning float arithmetic on money\".",

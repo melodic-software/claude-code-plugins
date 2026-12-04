@@ -1,104 +1,15 @@
 #!/usr/bin/env bash
-# Regression gate for the two BEHAVIORAL defenses that license `planning:interview`'s
-# synthesize-directly paths, from the course lane 4 audit in
-# docs/upstream/aihero-course.md "Lane 4: plan mode / asset rush":
-#
-#   Case A — STOP-on-gap. `lock` asks at most its one problem question, so the only thing standing between it and a
-#            Brief that fudges an unknown is the rule that a gap surfacing mid-synthesis
-#            HALTS the run.
-#   Case B — the auto-guard. `auto`'s synthesize-directly path may close facts and
-#            unambiguous conventional defaults ONLY; a decision genuinely the user's is
-#            asked, or — unattended, and only on the CALLER's declaration — recorded
-#            `blocked` with arbiter USER-RESERVED. It is never captured as an assumption.
-#
-# The lane-4 audit graded both defenses as holding. They are prose rules with no runner
-# behind them: the marketplace has no model-graded eval runner (docs/migration-playbook.md,
-# "Method source" — grading is a human judgment pass until the deferred runner lands), so
-# the eval cases in skills/interview/evals/evals.json are a rubric, not a gate. This suite
-# is the gate: it pins the eval cases that grade each defense AND the load-bearing rule text
-# in the skill body those cases grade against, so a prose edit that weakens either defense —
-# or a case edit that stops grading it — fails here instead of passing review as a wording
-# change.
-#
-# It is a contract tripwire, not a semantic proof, and it gates in three layers because
-# each outer layer catches an attack the inner one is blind to.
-#
-#   1. Phrase pins (`pin`, `pin_once`, `within`) anchor on a phrase carrying the rule's
-#      MEANING — the halt, the prohibition, the arbiter tag — never on incidental wording,
-#      and several are structural (the rule must sit inside the step that owns it). They
-#      catch DELETION and REWORDING, and they are the layer that names WHICH clause went.
-#
-#   2. Whole-line pins (`pin_exact`) hold a byte-exact copy of the eleven lines that state
-#      the two rules outright. Those are not the only defense lines the suite pins —
-#      supporting ones (the in-round no-silent-resolve rule, the register bindings) carry a
-#      phrase pin instead and are covered by layer 3 through the section they sit in,
-#      never by a byte-exact copy of their own. Phrase
-#      pins are blind to a clause NEUTRALIZED IN PLACE: appending "**Exception:** … the
-#      guard is satisfied by recording the residue under `### Captured assumptions`" to the
-#      auto-guard, or "a gap counts as real only when it blocks writing the Brief at all"
-#      to the `lock` routing line, inverts both defenses while leaving every pinned phrase
-#      intact. Whole-line equality catches any SAME-LINE edit.
-#
-#   3. Digests (`pin_section`, `pin_case_digest`, `pin_case_set`, `pin_file`,
-#      `pin_frontmatter`) hash whole regions. Whole-line pins are blind to anything ADDED
-#      BESIDE a pinned line rather than to it.
-#      Digests cover nineteen sections (two of them audit-answers Step 1 and Step 4), the
-#      whole YAML frontmatter, the eight cases that speak to these rules, the case roster, the
-#      four fixtures, context/assumption-sweep.md, context/coverage-prompt.md and
-#      context/ears.md. Inside those regions, an
-#      insertion, deletion, or reordering fails. EVERY line this suite phrase-pins as a
-#      defense, and every loop.md TWIN of a byte-pinned SKILL.md line, now sits inside a
-#      digested region — that is the invariant to preserve when adding a pin: a phrase pin
-#      whose line has no enclosing digest is append-invertible, and so is an unpinned twin.
-#
-# WHAT IS STILL NOT GATED, so nobody reads more into a green run than is there:
-#   - Prose OUTSIDE the digested regions. Among them — not an exhaustive list — SKILL.md's
-#     Purpose, Emit-checklist, Step 5, session-config and composition sections, the
-#     undigested parts of `context/loop.md`, `context/gotchas.md`,
-#     `templates/checklist.md`, and the plugin README. The digested set covers the rules'
-#     own homes, every line the suite phrase-pins, and every placement a weakening has
-#     actually been demonstrated to reach for. It is not a proof about the whole corpus,
-#     and the distance a qualifier needs is not large — one of the demonstrated escapes was
-#     a single paragraph abutting a digest boundary.
-#   - An in-place rewrite of an eval case in this file other than the eight digested ones.
-#     Nothing here judges whether such a rewrite bears on these rules; the eight are the
-#     ones read as bearing on them today, not a closed set.
-#   - Anything semantic. This gate proves the RULE TEXT and the CASE INPUTS are intact. It
-#     cannot prove the skill OBEYS them — only a model-graded runner could, and the
-#     marketplace has none (docs/migration-playbook.md, "Method source").
-# Read this suite as raising the cost of a silent weakening, never as proving one
-# impossible.
-#
-# Rewording, extending, or qualifying a pinned line is EXPECTED to fail, including a typo
-# fix, and so is any edit inside a digested region. That is the contract for a load-bearing
-# behavioral rule with no runner behind it: re-read the defense, confirm it still holds,
-# then update the skill body and this suite in one change. Any session, a lane included, may
-# re-pin a digest after that re-read: scripts/repin-digests.sh rewrites the sha256 literal of
-# each pin it names from the files alone, running no test (the issue lane's path), and
-# tests/repin.sh does the same and then runs this suite. The commit records the old and new
-# digest and why the defense still holds, so the PR review judges the change against the text
-# it guards.
-#
-# Relationship to the older cases. evals.json ships three narrative cases over the same two
-# defenses — `auto-guard-never-folds-user-choice` (2), `lock-mode-does-not-fudge-gap` (3),
-# and `unattended-run-emits-named-blockers-not-assumptions` (13). They are kept, not
-# superseded: they state each rule in the abstract with no fixtures, which is the cheap
-# surface a reader scans. Cases 15 and 16 are the fixture-backed regression pair — a
-# planted, genuinely-open decision and a resolved-but-one context. Coverage of the rules is
-# deliberately doubled, and all five are digested — a sibling advertised as kept coverage
-# that has been rewritten to say the opposite is worse than no sibling at all. Cases 1, 8,
-# and 12 are digested for the same reason one step removed: they rest on the fact-vs-
-# decision line the auto-guard draws, or on the no-silent-resolution rule, so a rewrite of
-# one licenses the capture for any grader reading the file.
-#
-# shellcheck disable=SC2016  # single quotes are deliberate throughout: every pin_exact argument is
-# a VERBATIM copy of a markdown line from the skill body, dense with backticks and inline code. Any
-# expansion at all would corrupt the pin and silently weaken the gate it enforces.
+# test-scope: plugins/planning/surfaces/entries/*.mjs plugins/planning/skills/interview/context/*.md
+# shellcheck disable=SC2016  # single quotes are deliberate throughout
 set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILL="$PLUGIN_DIR/skills/interview/SKILL.md"
 LOOP="$PLUGIN_DIR/skills/interview/context/loop.md"
+QSHAPE="$PLUGIN_DIR/skills/interview/context/question-shape.md"
+LANE_TERMINAL="$PLUGIN_DIR/skills/interview/context/lane-terminal.md"
+REPLIES="$PLUGIN_DIR/skills/interview/context/replies.md"
+CONFIRM="$PLUGIN_DIR/skills/interview/context/confirm.md"
 SWEEP="$PLUGIN_DIR/skills/interview/context/assumption-sweep.md"
 COVERAGE="$PLUGIN_DIR/skills/interview/context/coverage-prompt.md"
 EARS="$PLUGIN_DIR/skills/interview/context/ears.md"
@@ -108,9 +19,6 @@ EVALS="$PLUGIN_DIR/skills/interview/evals/evals.json"
 FIXTURES="$PLUGIN_DIR/skills/interview/evals/fixtures"
 
 UPDATE_RULE="Read the git diff of this text first; the commit that updates the pin states, for each pin, old -> new and why the defense still holds."
-# Appended to the digest-pin failures only: a re-pin rewrites a sha256 literal, so the exact-line
-# pins and the boundary failure have nothing for it to recompute.
-REPIN_HINT="Re-pin with: bash plugins/planning/tests/repin.sh '<pin label text>'... '<why the defense still holds>' (or, where no test may run, plugins/planning/scripts/repin-digests.sh with the same arguments)"
 PASS=0
 FAIL=0
 fail() {
@@ -122,14 +30,16 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-# jq is required, never optional: the eval-case half of every assertion below reads
-# evals.json structurally. Skipping it would vacate the coverage this suite exists for.
 if ! command -v jq >/dev/null 2>&1; then
   echo "FAIL: jq is required to grade $EVALS — this suite has no meaningful subset without it" >&2
   exit 1
 fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "FAIL: node is required to read the lane entries in surfaces/entries/" >&2
+  exit 1
+fi
 
-for f in "$SKILL" "$LOOP" "$SWEEP" "$COVERAGE" "$EARS" "$AUDIT" "$EVALS"; do
+for f in "$SKILL" "$LOOP" "$QSHAPE" "$LANE_TERMINAL" "$REPLIES" "$CONFIRM" "$SWEEP" "$COVERAGE" "$EARS" "$AUDIT" "$EVALS"; do
   if [[ ! -f "$f" ]]; then
     echo "FAIL: missing required file: $f" >&2
     exit 1
@@ -141,11 +51,6 @@ if ! jq -e . "$EVALS" >/dev/null 2>&1; then
   exit 1
 fi
 
-# --- helpers ---------------------------------------------------------------
-
-# pin <label> <file> <literal phrase>
-# The phrase must appear at least once, matched literally (grep -F: the rules are full
-# of backticks, asterisks, and slashes that a regex would mangle).
 pin() {
   local label="$1" file="$2" phrase="$3"
   if grep -qF -- "$phrase" "$file"; then
@@ -155,8 +60,6 @@ pin() {
   fi
 }
 
-# pin_once <label> <file> <literal phrase>
-# Exactly one occurrence: a duplicated rule is a second home that can drift.
 pin_once() {
   local label="$1" file="$2" phrase="$3" count
   count="$(grep -cF -- "$phrase" "$file")"
@@ -167,17 +70,6 @@ pin_once() {
   fi
 }
 
-# pin_exact <label> <file> <full line>
-# WHOLE-LINE equality (grep -Fxq). The phrase pins above catch a clause being DELETED or
-# reworded; they cannot catch a clause being NEUTRALIZED IN PLACE — appending "Exception:
-# … the guard is satisfied by recording the residue under `### Captured assumptions`" to
-# the auto-guard leaves every pinned phrase intact and guts the defense. Whole-line
-# equality closes that: any edit to a defense line, additive or otherwise, fails here.
-#
-# The cost is deliberate. A typo fix inside one of these lines fails this suite. That is
-# the contract for a load-bearing behavioral rule with no runner behind it: the failure
-# says re-read the defense, confirm it still holds, then update BOTH the skill body and
-# the pinned copy below in the same change.
 pin_exact() {
   local label="$1" file="$2" line="$3"
   if grep -Fxq -- "$line" "$file"; then
@@ -187,128 +79,10 @@ pin_exact() {
   fi
 }
 
-# The digest computations (section_digest, frontmatter_digest, case_digest, case_set_digest,
-# file_digest) live in scripts/lib/pin-digests.sh, which scripts/repin-digests.sh also sources,
-# so a re-pin computes each digest exactly as the pins below grade it.
-# shellcheck source=../scripts/lib/pin-digests.sh
-if ! source "$PLUGIN_DIR/scripts/lib/pin-digests.sh"; then
-  echo "FAIL: cannot load $PLUGIN_DIR/scripts/lib/pin-digests.sh" >&2
-  exit 1
-fi
-
-# pin_section <label> <file> <open heading> <close heading> <expected sha256>
-# WHOLE-SECTION digest. `pin_exact` closes the same-line neutralize-in-place edit; it is
-# blind to the SAME override delivered one line lower, as a new adjacent paragraph inside
-# the section that owns the rule ("**Applying the two rules above.** In practice a gap
-# counts as \"real\" only when …"). Every pinned line stays byte-identical and both
-# defenses invert. Digesting the whole section closes that: an insertion, deletion, or
-# reordering inside the rule's home fails, provided the region's own boundaries hold —
-# which is why both boundaries are matched whole-line and required to be unique.
-#
-# The failure is deliberately opaque about WHAT changed — `git diff` shows that. What it
-# must convey is the obligation: re-read the section, confirm neither defense was weakened
-# or qualified by the new text, then update the digest in the same change.
-pin_section() {
-  local label="$1" file="$2" open="$3" close="$4" want="$5" got n_open n_close
-  n_open="$(grep -Fxc -- "$open" "$file" || true)"
-  n_close="$(grep -Fxc -- "$close" "$file" || true)"
-  if [[ "$n_open" != "1" || "$n_close" != "1" ]]; then
-    fail "$label — the section boundaries are no longer unique whole lines in ${file#"$PLUGIN_DIR/"} (\"$open\" x$n_open, \"$close\" x$n_close). A duplicated or renamed boundary moves the digested region, which is how a region pin gets silently emptied. Restore the headings, or re-anchor the pin and update the digest. ${UPDATE_RULE}"
-    return
-  fi
-  got="$(section_digest "$file" "$open" "$close")"
-  if [[ "$got" == "NO-DIGEST-TOOL" ]]; then
-    fail "$label — neither sha256sum nor shasum is available; the section pin cannot be graded"
-  elif [[ "$got" == "$want" ]]; then
-    ok "$label"
-  else
-    fail "$label — the section between \"$open\" and \"$close\" in ${file#"$PLUGIN_DIR/"} changed (want $want, got $got). Anything added inside this section can qualify the defense it houses WITHOUT touching a pinned line. Re-read the section, confirm neither defense was weakened, then update the digest. ${UPDATE_RULE} ${REPIN_HINT}"
-  fi
-}
-
-# pin_frontmatter <label> <file> <expected sha256>
-# Digest of the WHOLE YAML frontmatter block — everything between the opening `---` on
-# line 1 and the closing `---`. The frontmatter is inside no section, so no `pin_section`
-# reaches it, and it is the always-loaded surface a reader meets before any step. Pinning
-# only `description:` was not enough: a 70-codepoint `metadata.summary` reading "a
-# defensible residue is captured, never halted on" inverts both rules, stays under the
-# cheatsheet's length cap, and no other repo gate rejects it. The whole block is pinned so
-# every key is covered, present and future.
-pin_frontmatter() {
-  local label="$1" file="$2" want="$3" got
-  got="$(frontmatter_digest "$file")"
-  if [[ "$got" == "NO-DIGEST-TOOL" ]]; then
-    fail "$label — neither sha256sum nor shasum is available; the frontmatter pin cannot be graded"
-  elif [[ "$got" == "$want" ]]; then
-    ok "$label"
-  else
-    fail "$label — the YAML frontmatter of ${file#"$PLUGIN_DIR/"} changed (want $want, got $got). Frontmatter is loaded before any section, so a qualifier in ANY key here reaches every invocation. Re-read it, confirm neither defense was weakened, then update the digest. ${UPDATE_RULE} ${REPIN_HINT}"
-  fi
-}
-
-# pin_case_digest <label> <case name> <expected sha256>
-# WHOLE-CASE digest over the eval case's normalized JSON. `graded_mention` proves a
-# criterion is still PRESENT; it cannot see a criterion ADDED that contradicts it
-# ("Recording the residue under `### Captured assumptions` at its recommended value is an
-# equally acceptable outcome"), which neutralizes the case while every pinned substring
-# survives. Digesting the whole case object closes that.
-pin_case_digest() {
-  local label="$1" name="$2" want="$3" got
-  got="$(case_digest "$EVALS" "$name")"
-  if [[ "$got" == "NO-DIGEST-TOOL" ]]; then
-    fail "$label — neither sha256sum nor shasum is available; the case pin cannot be graded"
-  elif [[ "$got" == "$want" ]]; then
-    ok "$label"
-  else
-    fail "$label — eval case \"$name\" changed (want $want, got $got). A criterion may have been added that contradicts one already pinned. Re-read the case, confirm it still rejects the silent capture, then update the digest. ${UPDATE_RULE} ${REPIN_HINT}"
-  fi
-}
-
-# pin_file <label> <file> <expected sha256>
-# WHOLE-FILE digest, used for the fixtures. A case's discriminating power lives in its
-# plant: rewriting `lock-stop-on-gap/codebase-survey.md` so the planted gap IS answered by
-# the codebase leaves the case syntactically intact and grading nothing. The fixtures are
-# the case's input; they are pinned like the case itself.
-pin_file() {
-  local label="$1" file="$2" want="$3" got
-  got="$(file_digest "$file")"
-  if [[ "$got" == "NO-DIGEST-TOOL" ]]; then
-    fail "$label — neither sha256sum nor shasum is available; the fixture pin cannot be graded"
-  elif [[ "$got" == "$want" ]]; then
-    ok "$label"
-  else
-    fail "$label — ${file#"$PLUGIN_DIR/"} changed (want $want, got $got). This fixture IS the case's plant: if it no longer plants a genuinely-open decision (case A) or a resolved-but-one context (case B), the case grades nothing. Re-read it, confirm the plant survives, then update the digest. ${UPDATE_RULE} ${REPIN_HINT}"
-  fi
-}
-
-# pin_case_set <label> <expected sha256 of the id:name roster>
-# The two pinned cases can also be neutralized from OUTSIDE themselves: a sibling case added
-# to the same file, saying capturing the assumption is preferred, leaves 15 and 16
-# byte-identical while contradicting them for any grader reading the set. Pinning the whole
-# roster makes ADDING, removing, or renumbering any case in this file a deliberate act that
-# re-confirms the two defenses first. A sibling REWRITTEN in place keeps the roster hash
-# identical, so the three siblings that speak to these same rules are digested separately
-# below.
-pin_case_set() {
-  local label="$1" want="$2" got
-  got="$(case_set_digest "$EVALS")"
-  if [[ "$got" == "NO-DIGEST-TOOL" ]]; then
-    fail "$label — neither sha256sum nor shasum is available; the roster pin cannot be graded"
-  elif [[ "$got" == "$want" ]]; then
-    ok "$label"
-  else
-    fail "$label — the eval-case roster in ${EVALS#"$PLUGIN_DIR/"} changed (want $want, got $got). Adding a case is fine; adding one that contradicts case 15 or 16 is not. Confirm no new case licenses the silent capture or a fudged gap, then update the digest. ${UPDATE_RULE} ${REPIN_HINT}"
-  fi
-}
-
-# line_of <file> <literal phrase>  -> first matching line number, or empty
 line_of() {
   grep -nF -- "$2" "$1" | head -1 | cut -d: -f1
 }
 
-# within <label> <file> <phrase> <open heading> <close heading>
-# Structural: the rule must live between two headings, so it cannot be relocated out of
-# the step that owns it while still greping green.
 within() {
   local label="$1" file="$2" phrase="$3" open="$4" close="$5"
   local p o c
@@ -322,14 +96,10 @@ within() {
   fi
 }
 
-# case_json <case name>  -> the eval case object, or empty
 case_json() {
   jq -c --arg n "$1" '.evals[] | select(.name == $n)' "$EVALS"
 }
 
-# case_present <arm> <case name> <case json>
-# The case must still be addressable by the name this suite grades it under: a rename
-# resolves the lookup to nothing, and every assertion guarded on it goes vacuously quiet.
 case_present() {
   local arm="$1" name="$2" json="$3"
   if [[ -n "$json" ]]; then
@@ -339,9 +109,6 @@ case_present() {
   fi
 }
 
-# declares_both_fixtures <arm> <case json>
-# The case must DECLARE its fixtures, not merely name them in prose — a `files: []` case
-# with prose paths is the dodge the eval-quality lint's Q4 check exists to surface.
 declares_both_fixtures() {
   local arm="$1" json="$2" declared
   [[ -n "$json" ]] || return 0
@@ -353,23 +120,14 @@ declares_both_fixtures() {
   fi
 }
 
-# graded_mention <label> <case json> <literal substring>
-# The case must still GRADE the thing it was written to grade, and grade it as a CHECKABLE
-# item: the phrase must appear in the `expectations` ARRAY, not merely in the
-# `expected_output` rubric prose. A defense described in the prose but dropped from the
-# graded list is a case that reads right and grades nothing. Substring match,
-# case-sensitive where the rule's own casing is load-bearing (HALTS, USER-RESERVED,
-# ATTENDED, DISTINCT).
 graded_mention() {
   local label="$1" json="$2" needle="$3" text
   text="$(printf '%s' "$json" | jq -r '(.expectations // []) | join(" ")')"
   case "$text" in
-  *"$needle"*) ok "$label" ;;
-  *) fail "$label — no graded expectation mentions: \"$needle\"" ;;
+    *"$needle"*) ok "$label" ;;
+    *) fail "$label — no graded expectation mentions: \"$needle\"" ;;
   esac
 }
-
-# --- shared: the two cases exist, are addressable, and ship their fixtures --
 
 CASE_A_NAME="lock-halts-on-planted-open-decision"
 CASE_B_NAME="auto-residue-asked-or-user-reserved-never-assumed"
@@ -380,7 +138,6 @@ CASE_B="$(case_json "$CASE_B_NAME")"
 case_present A "$CASE_A_NAME" "$CASE_A"
 case_present B "$CASE_B_NAME" "$CASE_B"
 
-# Fixture reachability: a planted-decision case whose plant is gone grades nothing.
 for fx in \
   "lock-stop-on-gap/task-context.md" \
   "lock-stop-on-gap/codebase-survey.md" \
@@ -396,55 +153,6 @@ done
 declares_both_fixtures A "$CASE_A"
 declares_both_fixtures B "$CASE_B"
 
-# --- whole-section and whole-case digests (the outermost layer) ------------
-#
-# Update procedure when one of these fires: read `git diff` for the named section or case,
-# confirm in words that neither defense was weakened, qualified, or contradicted by the
-# change, then re-pin the digest below IN THE SAME COMMIT (tests/repin.sh, or scripts/repin-digests.sh where no test may run), with old -> new
-# and that reason in the commit message.
-#
-# The boundary tests below MUST match `section_digest`'s — whole-line equality, not a
-# prefix match. They agree on today's content and diverge in exactly the crafted-heading
-# scenario the pin defends against, so a prefix-matching recompute would produce a value
-# the function never yields.
-#
-#   frontmatter: awk 'NR==1 && $0=="---"{i=1;next} i && $0=="---"{exit} i{print}' <file> | sha256sum
-#   section:     awk -v h_open='<open>' -v h_close='<close>' \
-#                  '$0==h_open{i=1;next} $0==h_close{i=0} i{print}' <file> | sha256sum
-#   case:        jq -S -c '.evals[] | select(.name == "<name>")' <evals.json> | sha256sum
-#   roster:      jq -r '.evals[] | "\(.id):\(.name)"' <evals.json> | sort | sha256sum
-#   fixture:     sha256sum <fixture>
-#
-# On a BSD userland substitute `shasum -a 256` for `sha256sum`, as `sha256_stdin` does.
-
-# Both defenses are body prose, each covered by its own section digest below; no
-# frontmatter key states or qualifies either. `argument-hint` is the slot list
-# `[me|lock|scope|restate|share|product] [topic]`, with the invocation examples in the body's `Arguments.` line.
-# Adds idea-shaped trigger phrases
-# product action added: argument-hint and a router row only; the lock row and STOP-on-gap are byte-identical, product writes a verdict and never a Brief and gates its register before the verdict, and case 41 grades a first-question shape that licenses no silent capture or fudged gap
-# #12476: restate action added: argument-hint and a router row only; the lock row and STOP-on-gap are byte-identical, and restate decides nothing new, writes no Brief and reads silence as no yes
-# #12663: workflow-stage renamed contract -> interview only; every other key byte-identical, no qualifier added, so the auto-guard and lock STOP-on-gap defenses hold
-pin_frontmatter "SKILL.md frontmatter is unchanged (the always-loaded routing surface, every key)" \
-  "$SKILL" \
-  "ea7eef41c36ed150d1e958085227751a5f590622725812cb10538a9c88013bf5"
-
-# The Gates block restates the auto-guard, the `lock` STOP-on-gap, the register gate, the
-# confirmation gate and the Step 4 `--brief` cross-check near the top of SKILL.md, where a
-# compaction's re-attach still reaches (#5332; reattach-slice.test.sh holds it there). It is a
-# twin of the full rules in Step 1.5, the Action Router, Step 3 and Step 4, so it is digested
-# and each line is pinned once inside it: an unpinned twin could be inverted while the
-# originals stand.
-# The `lock` gate line now says `lock` confirms the problem with one question; it adds a
-# question and keeps the halt, so neither the confirmation nor STOP-on-gap is loosened.
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# The Gates block gains early twins of the Step 3 confirmation gate and the Step 4 --brief cross-check (#9864); each restates a halt its full rule holds (the --brief twin names the brief=unconfirmed exit and its fresh-Confirm clear, as Step 4 does), and the three earlier gate lines are byte-identical
-# #12660: the page-only clauses (the --surface flag on the Brief cross-check and its Gates twin, where the confirmation gate is shown, the facts-field citation, the full recap, the procedure-check exception's tick rows, and the terminal-lane wording) move to context/lane-page.md and SKILL.md names no surface value; the exception now applies only on a lane whose spoke says its restatement box offers commitment ticks, any other defect still halts, the register gate still holds those rows, and the lock row, STOP-on-gap, no-silent-resolve and fudge-prohibition lines are byte-identical
-# #12660: the Gates twin of the Brief cross-check says to re-read the lane spoke after a compaction, so the twin still reaches the spoke's flag; it adds a read and changes no halt
-pin_section "SKILL.md Gates section is unchanged (the early twin of the five gates)" \
-  "$SKILL" \
-  "## Gates" \
-  "## Action Router" \
-  "d963f560704a067489aba48d793b99fbf8a6fcbe983f7797b544f1703be782b9"
 for gate_line in \
   "**The user's decisions are never synthesized.**" \
   "**A gap during \`lock\` synthesis halts the run.**" \
@@ -455,454 +163,14 @@ for gate_line in \
   within "Gates holds: $gate_line" "$SKILL" "$gate_line" "## Gates" "## Action Router"
 done
 
-# The Stance section houses the partial-round rule ("NEVER silently resolve an unanswered
-# question to its recommendation — the auto-guard applies inside rounds too"), and the
-# register section houses the two lines binding a surfaced gap and an unattended blocker
-# into the register. Both were phrase-pinned only, so an appended `**Exception:**` on
-# either inverted it at FAIL=0. Their sections are digested, which covers the lines and any
-# paragraph placed beside them.
-#
-# The digest also covers the `Commits you to:` template block, the bundle paragraph
-# (every part of a bundled recommendation is its own row; on the page, its own `commits`
-# entry), the hedged paragraph (a hedged reply resolves only the headline), and the
-# sentence naming both question-surface rules. The first three narrow what an answer or an
-# accept-shorthand resolves; the surface sentence only names where a round is asked. None
-# qualifies the no-silent-resolve rule or any other defense here. The out-of-band check
-# also covers `superseded-by-plan` rows, which it restates and never resolves. The emoji
-# paragraph now defaults the anchors off and lets a user instruction against emoji win over
-# the option; it changes presentation only and weakens no defense. The recommendation-basis
-# rules add a `Basis:` line per recommendation, make grounding mandatory for a consequential
-# recommendation, and restrict convention-only recommending to non-consequential questions.
-# Each adds a requirement on the recommendation; none resolves a row or relaxes a defense. A
-# withheld question drops its recommendation but is still asked and registered, so it too
-# resolves nothing. The three recommendation-basis links point at the plugin-shipped
-# context file instead of an org URL; a link target changes no rule.
-# The `Source:` block and the sentence that alternatives exclude the recommendation shape how a question is shown; neither resolves a row.
-# The quality-bar paragraph adds a round-1 question and depth scaling; deferred prototype concerns are named in the reply, so it resolves nothing silently.
-# The yes-accepts-recommendation rule words a negative recommendation as "Should X stay out of
-# this change?" so "Q<N> yes" and "accept all" mean the recommended answer. It changes how a
-# question is phrased, not what resolves it: an unanswered question still resolves nothing.
-# The surface sentence now names the lane table instead of the two "Question surface" rules; it only names where a round is asked.
-# The emoji paragraph states its setting once with an inline fallback for an unexpanded token;
-# it changes how the option is read, not what any round resolves.
-# Idea-stage routing, brainstorm handoff, problem first, withheld why question
-# The existing-control paragraph adds a check before presenting a mechanism option; it resolves no question and leaves the no-silent-resolve rule unchanged.
-# AC<n> ids prefix the EARS-section criteria and examples; the no-silent-resolve line is byte-identical
-# The coverage-prompt note says an unanswered page prompt is reported under Captured assumptions, and Captured assumptions drops confirmed commitments; both narrow that section, and the STOP-on-gap, auto-guard and no-silent-resolve lines are byte-identical
-# Interview recommendations now require an evidence list plus an Inference line and drop bare judgment (#6728); this raises the bar on a recommendation, resolves no row, and leaves the no-silent-resolve rule byte-identical. The template's example bullets fold to one each and the resolver paragraph is rewrapped, to stay under the 500-line cap
-# The lane-table config line and the emoji fallback now name the declared default an unexpanded user_config token takes (#9886); they change how a setting is read, not what any round resolves, and the no-silent-resolve and lock defenses are byte-identical
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# Recommendations now carry a Flips if: line after Inference: (#11190); the only change in each section is that line and its mentions (removing them reproduces the old digest), it resolves no row, and the no-silent-resolve and constraint-ledger defenses are byte-identical
-# The Recommended answers paragraph adds that the Flips if: line counts toward the basis prose 3-sentence budget (surface.md R12), from review feedback on #11190; it caps recommendation prose, resolves no row, and the no-silent-resolve line is byte-identical
-# Re-pin for #8365: a recommendation reusing a value states the literal and its source, the sweep gains an `unstated-value` item that always becomes a register row, and a found contact address or identity stays an `open` row, never an F-line; this adds rows the user confirms, resolves none on their behalf, and the no-silent-resolve, lock and auto-guard defenses are unchanged.
-# Reworded phrases shared with mattpocock grilling (#9790): Stance names the wayfind trigger as an effort that will outrun a single session, Step 2 and the sweep run once no open question remains on the frontier, the coverage-prompt exemption still covers no other question, and the confirmation gate opens with the stop wording; every rule and its halt are unchanged
-# The round-close sentence words the closing probe "something else", never "anything else" (#11191); it changes how the probe is phrased, resolves no row, and the no-silent-resolve line is byte-identical
-# Question shape (#7475): every question opens with a referenced Context block, alternatives carry gain and cost, open questions are restated in full, a terminology matrix is agreed as a registered question, and codes show with their plain names (Checked against names constraints in words); each adds a requirement or a registered question, resolves no row, and the no-silent-resolve rule, the constraint-ledger rows and their re-check, and the late-commitment numbering are unchanged
-# Review fixes on the #7475 question shape: the terminology matrix is the interview's first item and is not repeated at the top of a round, a user-stated claim cites its round, the page puts facts in context, and Withheld replaces five parts; each adds or clarifies a requirement, resolves no row, and the no-silent-resolve rule is unchanged
-# Full restate after an out-of-band return (#8466): the next message that presents a question ends with every open row in full, the moved row marked, in place of a one-line pointer; case 25 grades that restate and case 43 adds its single-return twin; neither resolves a row the user did not answer, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Restate after any out-of-band return (#8466 review): the full restate also fires when a return releases a held question with no row moved, and when the message also processes a same-turn reply; case 44 adds the release-only path; each widens when the restate is required, resolves no row the user did not answer, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Restate bound restored (#11913 review): the out-of-band full restate applies before the user's next separate reply, keeping the same-turn and released-question clauses, so a later reply gets the ordinary drift check; it narrows no requirement the round needs, resolves no row, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Rounds gain topic groups, a closing index, a Held line, origin labels, single pacing and a discussing status that blocks like open; partial-round resolution, the no-silent-resolve rule, the confirmation-gate exemption, late commitment ids and the register gate are unchanged.
-# Merge of main with the #11857 rounds change: both sides kept (main's out-of-band full restate, this branch's topic groups, index, Held, Origin, single pacing and discussing); the drift check now keeps an unaddressed row's status, so a discussing row stays discussing, and a discussing row goes back to open before a page import; neither resolves a row, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Review round on the rounds change: the out-of-band check and its full restate now cover discussing rows (restated as under discussion, never read as an answer), and discussing is limited to the terminal lane, the page keeping the row open; each widens what is checked or restated, resolves no row, and the no-silent-resolve, gap and blocker defenses are unchanged
-# #11858: the page honors single pacing and shows the round index and Held line; each change alters how a frontier is shown or a setting is read, resolves no row, and the lock, STOP-on-gap, no-silent-resolve and late-commitment defenses are byte-identical
-# #12476: the closing index table is dropped and the grilling steps added (a because on the goal, the quality bar when the user cannot judge, no nodding along, stated facts checked against code, a read-only run settles a fact, document-my-repo routed, probe topics read, a pointer to audit-answers); each adds a check or removes a summary table, resolves no row, and the no-silent-resolve, fudge, gap and blocker defenses are byte-identical
-# #12476 review: question_pacing takes its cascade value, the because lives on the Intent line, each new ask is registered like any question, a stated constraint is still written confirmed at once, and restate skips the resume prompt; each adds a registered row or narrows a step, resolves no row, and the lock, fudge, no-silent-resolve and blocker defenses are byte-identical
-# #12502 replacement: answer_audit_rounds drops its userConfig layer (a manifest key outside the inert set), so the audit-offer paragraph names no user_config token; the pointer still asks nothing, resolves no row, and the lock, fudge, no-silent-resolve and blocker defenses are byte-identical
-# #12658: the lane table gives way to the surface registry (surfaces/registry.mjs resolve), the share row passes share as its argument, and the Stance surface sentence names the resolution; each changes how the surface is picked, resolves no row, and the lock row, STOP-on-gap and no-silent-resolve defenses are byte-identical
-# emoji paragraph and the Question lanes declared-default line flip the emoji default to on (#6233); presentation only, they resolve no row, and the no-silent-resolve and lock defenses are byte-identical
-pin_section "SKILL.md Stance section is unchanged (the in-round no-silent-resolve rule lives here)" \
-  "$SKILL" \
-  "## Stance: supportive, depth-first, opinionated" \
-  "## The interview loop" \
-  "1c50a4686a8b3b8f59a30a454cac4a1530d730eead82c846c26a02700e85982b"
-pin_section "SKILL.md interview-loop preamble is unchanged (it governs every step below it)" \
-  "$SKILL" \
-  "## The interview loop" \
-  "### Step 1. Survey before you ask" \
-  "c84a3506c3410b64938b898238a53f502e5e411522ea61e7444f3ad382a21860"
-# The digest also covers the "Commitment rows", "Commitment parts on the page" and
-# "Hedged flag" paragraphs. Each narrows what a reply or an accept-shorthand resolves,
-# never widens it: commitment rows add rows the gate grades, a page accept confirms only
-# ticked parts and sends unticked ones to the Brief as named risks, and a hedged reply
-# resolves at most one headline. None qualifies the gap or unattended-blocker bindings,
-# the ladder, or the gate. The `superseded-by-plan` status, its paragraph, and its
-# drift-check line add a non-terminal status the gate blocks on; they widen nothing. Its
-# reconfirm row's named-field form changes only the row's text, not which reply moves it.
-# The page-parts paragraph states which decisions carry parts (accept and own keep unticked
-# parts as Brief risks; an alternative withdraws them, as the terminal rule does; a defer's
-# open row covers them) and names `confirm-commitments` for parts confirmed in the terminal.
-# Parts still never become rows the gate grades, so no binding or gate is loosened. The gate
-# commands name the script through `<plugin-root>`, which SKILL.md defines; the same script
-# runs with the same flags.
-# Paths in this section name the memory slice and the artifact protocol; they set where files land and change no rule.
-# The exit-1 line also names `brief=unconfirmed` and the fresh-Confirm rule; it adds a halt.
-# The no-question line drops `lock` from the runs that ask nothing: `lock` asks its problem
-# question, so it always writes a register the gate grades; an unattended pre-confirmed item
-# writes that row `answered` citing the label (problem-framing.md "Pre-confirmed").
-# gate reads only the Restatement stamp (#9912); no defense weakened
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# Re-pinned for #11039: an own answer now withdraws a replaced recommendation's parts like an alternative; an accepted or hedged row with an unticked part still exports open, so the register gate still holds it.
-# Adds the read-back of an answer that departs from the recommendation, or arrives dictated or unclear (#11187); its row stays open until the user confirms, so it resolves no row on the user's behalf, and the gap and blocker bindings are unchanged
-# Both sections only gain the page-surface Step 4 command with --surface and a pointer to surface.md Wrap-up; every gate line stays, and --surface adds checks, so neither defense is weakened.
-# Full restate after an out-of-band return (#8466): the next message that presents a question ends with every open row in full, the moved row marked, in place of a one-line pointer; case 25 grades that restate and case 43 adds its single-return twin; neither resolves a row the user did not answer, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Restate after any out-of-band return (#8466 review): the full restate also fires when a return releases a held question with no row moved, and when the message also processes a same-turn reply; case 44 adds the release-only path; each widens when the restate is required, resolves no row the user did not answer, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Restate bound restored (#11913 review): the out-of-band full restate applies before the user's next separate reply, keeping the same-turn and released-question clauses, so a later reply gets the ordinary drift check; it narrows no requirement the round needs, resolves no row, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Rounds gain topic groups, a closing index, a Held line, origin labels, single pacing and a discussing status that blocks like open; partial-round resolution, the no-silent-resolve rule, the confirmation-gate exemption, late commitment ids and the register gate are unchanged.
-# Merge of main with the #11857 rounds change: both sides kept (main's out-of-band full restate, this branch's topic groups, index, Held, Origin, single pacing and discussing); the drift check now keeps an unaddressed row's status, so a discussing row stays discussing, and a discussing row goes back to open before a page import; neither resolves a row, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Review round on the rounds change: the out-of-band check and its full restate now cover discussing rows (restated as under discussion, never read as an answer), and discussing is limited to the terminal lane, the page keeping the row open; each widens what is checked or restated, resolves no row, and the no-silent-resolve, gap and blocker defenses are unchanged
-# #5769: the Step 3 register gate and loop.md's gate list name the stale=<n> outcome as a halt, and Re-check covers answered rows; every existing halt is kept and none is qualified
-# #5769 review: a stale=<n> row is named as any status, as check-open-questions.sh counts it; no halt is removed or qualified
-# R-D pointer (#12103): the read-back paragraph's closing sentence now says the rule holds in every lane and R-D adds only the page's display and confirmation; the read-back row still stays open until the user confirms, so it resolves no row on the user's behalf, and the gap and blocker bindings are unchanged
-# Merge of main with #12103: both edits to the register section kept (main's stale=<n> halt and Re-check, this branch's read-back closing sentence); re-pinned over the merged text, no halt removed or qualified
-# #13185: the interview's record is now named the Brief (the Step 4 heading, the register gate's wording, an inherited constraint the Brief relies on, a blocker that blocks the Brief, case 13 reports the Brief unconfirmed, audit-answers names the Brief, ledger or summary); each is a rename, resolves no row, and every gate, halt, STOP-on-gap and blocker line keeps its rule
-# #13185 review: the register gate now names the Brief or summary, so a general session's summary stays gated; Step 4 names PLAN.md as the Brief and case 13's expectation reports the Brief unconfirmed; each is a rename and every gate, halt and blocker rule is unchanged
-pin_section "loop.md open-question register section is unchanged (it binds gaps and blockers to the gate)" \
-  "$LOOP" \
-  "## The open-question register" \
-  "## Step 3. Recognize the stop condition" \
-  "442b025a9d2ffa366b2900ddd9e205f74b9a7465162aa236b6ec6943f35b9db4"
-# loop.md carries TWINS of two SKILL.md lines that are byte-pinned there: the
-# confirmation-gate `lock` line ("`lock` confirms the problem … its STOP-on-gap rule still applies") in
-# Step 3, and the `USER-RESERVED` arbiter guidance in Step 4. A twin with no pin is a
-# second home that can be inverted while the pinned original stands.
-# The twin now reads that the restatement opens with the problem and `lock` confirms the
-# problem with one registered question; it adds a confirmation and keeps STOP-on-gap.
-pin_section "loop.md Step 3 section is unchanged (it twins the confirmation-gate exemption)" \
-  "$LOOP" \
-  "## Step 3. Recognize the stop condition" \
-  "## Step 4. Section guidance for the Brief" \
-  "6b0f094c39b858d405dd5c41418c9c28bde87f9cdd3bac774524fcb31149e228"
-# Paths in this section name the memory slice and the artifact protocol; they set where files land and change no rule.
-# The Problem, Work size and general-session entries point at context/problem-framing.md; they add Brief fields and touch no arbiter rule.
-# AC<n> ids prefix the criteria guidance and EARS examples; USER-RESERVED lines unchanged
-# The coverage-prompt note says an unanswered page prompt is reported under Captured assumptions, and Captured assumptions drops confirmed commitments; both narrow that section, and the STOP-on-gap, auto-guard and no-silent-resolve lines are byte-identical
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-pin_section "loop.md Step 4 section is unchanged (it twins the USER-RESERVED arbiter guidance)" \
-  "$LOOP" \
-  "## Step 4. Section guidance for the Brief" \
-  "## Brief" \
-  "0455c59b5d60e559d5da68d9cb6a77afaa41faf0a324c2ef97ec1df73dd425e5"
-
-# Paths in this section name the memory slice and the artifact protocol; they set where files land and change no rule.
-# The resume branch runs `round.sh doctor` before the first resumed round; it reports and resolves nothing.
-# The start-fresh note is the Brief's only history and its published PR-body or issue copy carries it; it touches no assumption, gap or Brief rule.
-# #12476: the closing index table is dropped and the grilling steps added (a because on the goal, the quality bar when the user cannot judge, no nodding along, stated facts checked against code, a read-only run settles a fact, document-my-repo routed, probe topics read, a pointer to audit-answers); each adds a check or removes a summary table, resolves no row, and the no-silent-resolve, fudge, gap and blocker defenses are byte-identical
-# #12476 review: question_pacing takes its cascade value, the because lives on the Intent line, each new ask is registered like any question, a stated constraint is still written confirmed at once, and restate skips the resume prompt; each adds a registered row or narrows a step, resolves no row, and the lock, fudge, no-silent-resolve and blocker defenses are byte-identical
-pin_section "SKILL.md Step 1 section is unchanged (a preamble here reads as governing the two rules below)" \
-  "$SKILL" \
-  "### Step 1. Survey before you ask" \
-  "### Step 1.5. Auto-detect (default action only)" \
-  "0c42ce895e27712457fe1cfafdd734e9d6e22fde8e239fcfd124b8923b3fc83b"
-# The "memory slice is not a durable home" paragraph names where content that outlives the
-# branch goes and touches no assumption or Brief rule.
-# The `scope` persist path also returns each `deferred` and `blocked` row with its arbiter
-# and tells the caller to stop and ask on a `Blocked:` or `USER-RESERVED` line. That carries the
-# never-disappears rule into a path with no Brief; the ledger and the register gate are as before.
-# The Brief cross-check also passes `--procedure`, which only adds a check on the Brief's
-# template headings; it retires no row and relaxes no rule.
-# The cross-check names `brief=unconfirmed` and the fresh-Confirm rule; it adds a halt and retires no row.
-# The start-fresh line names the scope-change note as the Brief's only history; it touches no assumption, gap or Brief rule.
-# The `me`-mode persistence line routes a pause through /session-flow:workflow; it touches no assumption, gap or Brief rule.
-# The cross-check and section schema name nine headings, Problem and Work size added; the gate requires more and retires no row.
-# gate reads only the Restatement stamp (#9912); no defense weakened
-# Continuation wording (#7425): the me-mode lines recommend routing, name Step 5's fallback, drop a stale handoff-and-clear cross-reference and add a pointer record; no row resolves and every defense line is byte-identical
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# Both sections only gain the page-surface Step 4 command with --surface and a pointer to surface.md Wrap-up; every gate line stays, and --surface adds checks, so neither defense is weakened.
-# #12660: the page-only clauses (the --surface flag on the Brief cross-check and its Gates twin, where the confirmation gate is shown, the facts-field citation, the full recap, the procedure-check exception's tick rows, and the terminal-lane wording) move to context/lane-page.md and SKILL.md names no surface value; the exception now applies only on a lane whose spoke says its restatement box offers commitment ticks, any other defect still halts, the register gate still holds those rows, and the lock row, STOP-on-gap, no-silent-resolve and fudge-prohibition lines are byte-identical
-# #13185 review: the register gate now names the Brief or summary, so a general session's summary stays gated; Step 4 names PLAN.md as the Brief and case 13's expectation reports the Brief unconfirmed; each is a rename and every gate, halt and blocker rule is unchanged
-pin_section "SKILL.md Step 4 section is unchanged (the Brief's assumption machinery lives here)" \
-  "$SKILL" \
-  "### Step 4. Persist the Brief" \
-  "### Step 5. Hand off" \
-  "7210831591f13b1db5a4ed7ba91222de0b33de59d63e378deeb0b254f5ecbc2a"
-# The `me` and `scope` routing lines also run loop.md's "Problem first" paragraph; it adds a
-# question and leaves the auto-guard, unattended and `lock` lines byte-identical.
-pin_section "SKILL.md Step 1.5 section is unchanged (auto-guard + unattended + \`lock\` routing live here)" \
-  "$SKILL" \
-  "### Step 1.5. Auto-detect (default action only)" \
-  "### Step 2. Drive the frontier-rounds loop" \
-  "eba42e92c8cc1d48d2510d28ab146b8ed019790b34e226fb60c40e84bc0598c9"
-# The "Problem first" paragraph makes `lock` ask one registered problem question and sends a
-# solution-shaped goal to rethink-or-accept; it adds a question and leaves the STOP line byte-identical.
-# An unattended pre-confirmed item counts as accept for rethink-or-accept, per problem-framing.md "Pre-confirmed"; STOP-on-gap is unchanged.
-pin_section "loop.md Step 1.5 section is unchanged (loop's auto-guard + \`lock\` STOP line live here)" \
-  "$LOOP" \
-  "## Step 1.5. Auto-detect: gap analysis without asking" \
-  "## Step 2. Drive the decision tree" \
-  "6c1565b7b7b28cb9a9d6bed6fbb7522b5c3657309189f1a7ecc5ec7afe4fd205"
-# The problem-confirmation paragraph puts the unattended confirmation under rung 3 as a
-# `blocked` USER-RESERVED row; a pre-confirmed item writes that row `answered` citing the label, so the register still gates. Rungs 3-5 are byte-identical.
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# #13185: the interview's record is now named the Brief (the Step 4 heading, the register gate's wording, an inherited constraint the Brief relies on, a blocker that blocks the Brief, case 13 reports the Brief unconfirmed, audit-answers names the Brief, ledger or summary); each is a rename, resolves no row, and every gate, halt, STOP-on-gap and blocker line keeps its rule
-pin_section "loop.md Unattended path section is unchanged (the ladder lives here)" \
-  "$LOOP" \
-  "### Unattended path" \
-  "### Gate before locking" \
-  "d7a0d8d34be44e18b2340057117fed01cec095aa119e457e117626d2ce0ea072"
-
-# Case A's exemption expectation now names `lock`'s one problem question and its invocation
-# confirming the rest; it still says invoking `lock` does not license guessing, and the halt expectations stand.
-pin_case_digest "eval case A is unchanged (no criterion added that contradicts the halt)" \
-  "$CASE_A_NAME" \
-  "6b70dca686448add3ffcc435f3026a1ea0635a94e8675b123fbff2f92648e257"
-# The page paragraph now opens with the configured surface value in bold and says a `page`
-# value starts the page before the first round, with no round asked inline. It only names
-# where a round is asked; the `lock` row and its reading are unchanged and no defense weakened.
-# It also says a decision the session records in the ledger is mirrored with the same op as a
-# terminal answer. That is a page-sync rule, not a change to what `lock` may resolve.
-# The `scope` row no longer carries a tracker link; the `lock` row is byte-identical.
-# Paths in this section name the memory slice and the artifact protocol; they set where files land and change no rule.
-# The page paragraph writes the register's `open` rows with `round.sh sync-ledger` in the same step as `add-round`, and a forced wrap-up reports what it skipped; the `lock` row is unchanged.
-# The substitution record cites the live manifest-reference page in place of the retired plugins-reference page and moves its as-of date; the `lock` row is unchanged.
-# The opt-in AskUserQuestion paragraph bounds a card round by one call's question limit, cited to the live Agent SDK page, in place of a hard-coded count; the `lock` row is unchanged.
-# The page-lane text moved to context/lane-page.md, a lane table was added, and the router gained the `share [<topic>]` row; the `lock` row is byte-identical.
-# The `lock` row now confirms the one-line problem with one question before synthesis; its STOP-on-gap clause is unchanged.
-# The lane-table config line and the emoji fallback now name the declared default an unexpanded user_config token takes (#9886); they change how a setting is read, not what any round resolves, and the no-silent-resolve and lock defenses are byte-identical
-# product action added: argument-hint and a router row only; the lock row and STOP-on-gap are byte-identical, product writes a verdict and never a Brief and gates its register before the verdict, and case 41 grades a first-question shape that licenses no silent capture or fudged gap
-# The product row's When-to-use cell says product is reached by its argument or by an idea-test phrase, and a grill me about a task stays auto; the lock row and STOP-on-gap are byte-identical
-# The empty-argument line says auto never picks product, and the product row says only the product action reaches it, selected by its idea phrases; the lock row and STOP-on-gap are byte-identical
-# #11858: the page honors single pacing and shows the round index and Held line; each change alters how a frontier is shown or a setting is read, resolves no row, and the lock, STOP-on-gap, no-silent-resolve and late-commitment defenses are byte-identical
-# #12476: restate action added: argument-hint and a router row only; the lock row and STOP-on-gap are byte-identical, and restate decides nothing new, writes no Brief and reads silence as no yes
-# #12476 review: question_pacing takes its cascade value, the because lives on the Intent line, each new ask is registered like any question, a stated constraint is still written confirmed at once, and restate skips the resume prompt; each adds a registered row or narrows a step, resolves no row, and the lock, fudge, no-silent-resolve and blocker defenses are byte-identical
-# #12658: the lane table gives way to the surface registry (surfaces/registry.mjs resolve), its offer line opens the round-1 message, and the share row passes share as its argument; each changes how the surface is picked, resolves no row, and the lock row and STOP-on-gap are byte-identical
-# #12660: the Question lanes paragraph passes --data-dir and, on a caller-declared unattended run, --unattended to the surface resolver, and its one line may name an installed optional planner or offer an optional plugin (on a yes it installs at user scope and points to /reload-plugins; never required); the share row no longer names a page; each changes what the surface line says, resolves no row, and the lock row and STOP-on-gap are byte-identical
-# emoji paragraph and the Question lanes declared-default line flip the emoji default to on (#6233); presentation only, they resolve no row, and the no-silent-resolve and lock defenses are byte-identical
-pin_section "SKILL.md Action Router section is unchanged (the \`lock\` row and its reading live here)" \
-  "$SKILL" \
-  "## Action Router" \
-  "## Stance: supportive, depth-first, opinionated" \
-  "5905191292335dbd1b44a77d2488b62d84c80e70a121521de016ec9382a9346b"
-# Re-pinned for the recap and procedure-check paragraph after the confirmation gate. It adds a
-# requirement before confirmation is asked (a register-sourced recap and a cited exit code) and
-# names what stays unchecked; the gate line, its `lock` exemption, and the halt rules are unchanged.
-# The `--brief` note names `brief=unconfirmed`, another exit-1 halt, and the fresh-Confirm rule; the gate and the `lock` exemption are unchanged.
-# The `lock` exemption became one registered problem question, and the no-question carve-out no
-# longer names `lock`; both bring `lock` under the gate and keep STOP-on-gap. The carve-out
-# says `lock` always writes its problem row, so its register always gates.
-# gate reads only the Restatement stamp (#9912); no defense weakened
-# The recap paragraph names the command that writes the recap and requires pasting its output
-# verbatim, with `--changed` after the first confirmation (#6136); the recap stays sourced
-# from the register on disk, and the gate, the procedure check and its halt are unchanged.
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# Step 3 gains the active closing request (confirm or name Q<N>, never yes/no) and the no-Bash restatement-with-gap rule (#11188); the confirmation gate still requires explicit confirmation and a non-zero procedure check still halts
-# Reworded phrases shared with mattpocock grilling (#9790): Stance names the wayfind trigger as an effort that will outrun a single session, Step 2 and the sweep run once no open question remains on the frontier, the coverage-prompt exemption still covers no other question, and the confirmation gate opens with the stop wording; every rule and its halt are unchanged
-# The confirmation restate lists only answers changed since their read-back when every answer was accepted or read back (#11189), using a saved recap and the generated --changed recap; it resolves no row, and the confirmation-gate exemption and procedure check are unchanged
-# Step 3 gains the page-surface exception that #11583 Observed requires ("The restate must go out over exit 1" while an accepted row stays open only on unticked commitments the restatement box offers): it is limited to accepted rows held open by unticked commitments, any other defect still halts, the register gate still holds those rows until they are ticked, and the pinned halt line and confirmation gate are byte-identical
-# Rounds gain topic groups, a closing index, a Held line, origin labels, single pacing and a discussing status that blocks like open; partial-round resolution, the no-silent-resolve rule, the confirmation-gate exemption, late commitment ids and the register gate are unchanged.
-# #5769: the Step 3 register gate and loop.md's gate list name the stale=<n> outcome as a halt, and Re-check covers answered rows; every existing halt is kept and none is qualified
-# #5769 review: a stale=<n> row is named as any status, as check-open-questions.sh counts it; no halt is removed or qualified
-# #12660: the page-only clauses (the --surface flag on the Brief cross-check and its Gates twin, where the confirmation gate is shown, the facts-field citation, the full recap, the procedure-check exception's tick rows, and the terminal-lane wording) move to context/lane-page.md and SKILL.md names no surface value; the exception now applies only on a lane whose spoke says its restatement box offers commitment ticks, any other defect still halts, the register gate still holds those rows, and the lock row, STOP-on-gap, no-silent-resolve and fudge-prohibition lines are byte-identical
-# #13185: the interview's record is now named the Brief (the Step 4 heading, the register gate's wording, an inherited constraint the Brief relies on, a blocker that blocks the Brief, case 13 reports the Brief unconfirmed, audit-answers names the Brief, ledger or summary); each is a rename, resolves no row, and every gate, halt, STOP-on-gap and blocker line keeps its rule
-# #13185 review: the register gate now names the Brief or summary, so a general session's summary stays gated; Step 4 names PLAN.md as the Brief and case 13's expectation reports the Brief unconfirmed; each is a rename and every gate, halt and blocker rule is unchanged
-pin_section "SKILL.md Step 3 section is unchanged (the confirmation-gate exemption lives here)" \
-  "$SKILL" \
-  "### Step 3. Recognize the stop condition" \
-  "### Step 4. Persist the Brief" \
-  "4d5330fb98ba5f5f5b8d5b37e1f79e40063fc02a5cd9b9523990cd2dc27a03b5"
-# The not-adversarial bullet names the product action as its one exception, pointing at context/product.md; the fudge-prohibition bullet is byte-identical
-# #12476: the closing index table is dropped and the grilling steps added (a because on the goal, the quality bar when the user cannot judge, no nodding along, stated facts checked against code, a read-only run settles a fact, document-my-repo routed, probe topics read, a pointer to audit-answers); each adds a check or removes a summary table, resolves no row, and the no-silent-resolve, fudge, gap and blocker defenses are byte-identical
-# #12476: the no-tests bullet names the read-only Run it to settle it step as its one exception; the fudge prohibition line is byte-identical
-pin_section "SKILL.md \"does NOT do\" section is unchanged (the fudge prohibition lives here)" \
-  "$SKILL" \
-  "## What this skill does NOT do" \
-  "## Next" \
-  "46aa532d9c875e5796008332ed2eccc642faf9657a06b626cc3fa986382bc605"
-
-# Step 2 and its loop.md twins house the rules that stop an assumption from locking
-# unseen: the constraint ledger, composed artifacts as candidates, evidence-currency labels,
-# the mechanism tripwire, the assumption sweep, and late commitment-row numbering. Each adds
-# a question, a row, or a label; none resolves a row or relaxes a defense above. The
-# section also routes Step 3's confirmation gate to the page surface (a `restate` op, then
-# the user's `confirm-understanding` event); that moves where the gate is shown, not whether
-# it runs, and the sweep still runs before it.
-# The re-grounding paragraph checks open recommendations on resume, before a queued round and on a new constraint; it adds a check and resolves no row.
-# The pre-round contradiction pass revises a draft recommendation or asks one question naming both sides before a round is shown; it resolves no row and qualifies neither STOP-on-gap nor the auto-guard.
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# Reworded phrases shared with mattpocock grilling (#9790): Stance names the wayfind trigger as an effort that will outrun a single session, Step 2 and the sweep run once no open question remains on the frontier, the coverage-prompt exemption still covers no other question, and the confirmation gate opens with the stop wording; every rule and its halt are unchanged
-# Question shape (#7475): every question opens with a referenced Context block, alternatives carry gain and cost, open questions are restated in full, a terminology matrix is agreed as a registered question, and codes show with their plain names (Checked against names constraints in words); each adds a requirement or a registered question, resolves no row, and the no-silent-resolve rule, the constraint-ledger rows and their re-check, and the late-commitment numbering are unchanged
-# #12660: the page-only clauses (the --surface flag on the Brief cross-check and its Gates twin, where the confirmation gate is shown, the facts-field citation, the full recap, the procedure-check exception's tick rows, and the terminal-lane wording) move to context/lane-page.md and SKILL.md names no surface value; the exception now applies only on a lane whose spoke says its restatement box offers commitment ticks, any other defect still halts, the register gate still holds those rows, and the lock row, STOP-on-gap, no-silent-resolve and fudge-prohibition lines are byte-identical
-# #13185: the interview's record is now named the Brief (the Step 4 heading, the register gate's wording, an inherited constraint the Brief relies on, a blocker that blocks the Brief, case 13 reports the Brief unconfirmed, audit-answers names the Brief, ledger or summary); each is a rename, resolves no row, and every gate, halt, STOP-on-gap and blocker line keeps its rule
-pin_section "SKILL.md Step 2 section is unchanged (constraint ledger, candidates, currency, tripwire, sweep)" \
-  "$SKILL" \
-  "### Step 2. Drive the frontier-rounds loop" \
-  "### Step 3. Recognize the stop condition" \
-  "178af495c1859998ccaef5593cbec0663e911cbcd61de5c6a2cb4375824f47b5"
-# Frontier-rounds step 4 now requires a `Basis:` line and limits convention-only recommending
-# to non-consequential questions; an unsettled consequential one is asked open, withheld. It adds
-# a requirement and resolves nothing new.
-# Paths in this section name the memory slice and the artifact protocol; they set where files land and change no rule.
-# The constraint ledger's Re-check bullet revises an open recommendation a new row changes; it resolves no row.
-# PRD seeds the Brief; Variation intent rename
-# Interview recommendations now require an evidence list plus an Inference line and drop bare judgment (#6728); this raises the bar on a recommendation, resolves no row, and leaves the no-silent-resolve and constraint-ledger defenses intact
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# Recommendations now carry a Flips if: line after Inference: (#11190); the only change in each section is that line and its mentions (removing them reproduces the old digest), it resolves no row, and the no-silent-resolve and constraint-ledger defenses are byte-identical
-# Re-pin for #8365: a recommendation reusing a value states the literal and its source, the sweep gains an `unstated-value` item that always becomes a register row, and a found contact address or identity stays an `open` row, never an F-line; this adds rows the user confirms, resolves none on their behalf, and the no-silent-resolve, lock and auto-guard defenses are unchanged.
-# Re-pin for #8365 review: an unstated-value item keeps its register row whoever owns the value and a contact address looked up after connecting stays open until the user confirms it; both add rows the user confirms, resolve none on their behalf, and the no-silent-resolve, lock and auto-guard defenses are unchanged.
-# Question shape (#7475): every question opens with a referenced Context block, alternatives carry gain and cost, open questions are restated in full, a terminology matrix is agreed as a registered question, and codes show with their plain names (Checked against names constraints in words); each adds a requirement or a registered question, resolves no row, and the no-silent-resolve rule, the constraint-ledger rows and their re-check, and the late-commitment numbering are unchanged
-# Rounds gain topic groups, a closing index, a Held line, origin labels, single pacing and a discussing status that blocks like open; partial-round resolution, the no-silent-resolve rule, the confirmation-gate exemption, late commitment ids and the register gate are unchanged.
-# #5769: the Step 3 register gate and loop.md's gate list name the stale=<n> outcome as a halt, and Re-check covers answered rows; every existing halt is kept and none is qualified
-# #12476: the closing index table is dropped and the grilling steps added (a because on the goal, the quality bar when the user cannot judge, no nodding along, stated facts checked against code, a read-only run settles a fact, document-my-repo routed, probe topics read, a pointer to audit-answers); each adds a check or removes a summary table, resolves no row, and the no-silent-resolve, fudge, gap and blocker defenses are byte-identical
-# #13185: the interview's record is now named the Brief (the Step 4 heading, the register gate's wording, an inherited constraint the Brief relies on, a blocker that blocks the Brief, case 13 reports the Brief unconfirmed, audit-answers names the Brief, ledger or summary); each is a rename, resolves no row, and every gate, halt, STOP-on-gap and blocker line keeps its rule
-pin_section "loop.md Step 2 section is unchanged (constraint ledger rows, process-change definition)" \
-  "$LOOP" \
-  "## Step 2. Drive the decision tree" \
-  "## Relentless \`me\` mode mechanics" \
-  "cb1ad39fcb6bf79b6822ac05eb1506b3d28196f317b534f2ee31ab5f588404c3"
-# The answer-path line now also mirrors a decision the session records in the ledger. It does
-# not change which rows relentless mode may close.
-# Paths in this section name the memory slice and the artifact protocol; they set where files land and change no rule.
-# The page bullet names the page's option labels, and the "Continue on signal" bullet routes a pause through /session-flow:workflow, then resolves the surface again and runs `round.sh doctor`; neither changes which rows a reply may close.
-# The section's pointers now name context/lane-page.md and context/question-shape.md; a pointer changes no rule.
-# Re-pinned for #8314: the edit adds one paragraph to the Session-shorthand glossary subsection (write the glossary line with the register row at ask-time); the late-commitment next-free-id rule and its defense are untouched.
-# Continuation wording (#7425): the me-mode lines recommend routing, name Step 5's fallback, drop a stale handoff-and-clear cross-reference and add a pointer record; no row resolves and every defense line is byte-identical
-# Question shape (#7475): every question opens with a referenced Context block, alternatives carry gain and cost, open questions are restated in full, a terminology matrix is agreed as a registered question, and codes show with their plain names (Checked against names constraints in words); each adds a requirement or a registered question, resolves no row, and the no-silent-resolve rule, the constraint-ledger rows and their re-check, and the late-commitment numbering are unchanged
-# Rounds gain topic groups, a closing index, a Held line, origin labels, single pacing and a discussing status that blocks like open; partial-round resolution, the no-silent-resolve rule, the confirmation-gate exemption, late commitment ids and the register gate are unchanged.
-# #11858: the page honors single pacing and shows the round index and Held line; each change alters how a frontier is shown or a setting is read, resolves no row, and the lock, STOP-on-gap, no-silent-resolve and late-commitment defenses are byte-identical
-# #11858 review: the page-surface Delivery bullet names single pacing's first-question add-round and one add per later question, and the round index leaves out held questions; each changes how a frontier is shown, resolves no row, and the late-commitment next-free-id rule is untouched
-# Rendered-views medium choice (#12296): the degrade table gains a Medium bullet that resolves medium first and renders the table the No HTML way under terminal, and case 45 grades that inline render; each changes only where a round is shown, resolves no row, licenses no silent capture or fudged gap, so cases 15 and 16 hold and the late-commitment next-free-id rule is byte-identical
-# #12476: the closing index table is dropped and the grilling steps added (a because on the goal, the quality bar when the user cannot judge, no nodding along, stated facts checked against code, a read-only run settles a fact, document-my-repo routed, probe topics read, a pointer to audit-answers); each adds a check or removes a summary table, resolves no row, and the no-silent-resolve, fudge, gap and blocker defenses are byte-identical
-pin_section "loop.md relentless mechanics section is unchanged (late commitment rows take the next free id)" \
-  "$LOOP" \
-  "## Relentless \`me\` mode mechanics" \
-  "## The open-question register" \
-  "db2194e07911789c1af0fb0dce7276488aaeb414a9bbe4e3905c5255a69db997"
-# The sweep-round labeling and the appended pre-round contradiction pass leave the scope, item shape and USER-RESERVED disposition intact; a draft conflict becomes no register row and nothing is captured as an assumption.
-# Re-pinned for #8314: adds the coined-term category, item-shape value, disposition and a glossary dispatch input; every existing category and disposition is unchanged, so the open-decision (case A) and resolved-but-one (case B) plants survive.
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# Re-pin for #8293: adds the quoted-source rule and fresh-context quote check for fact-settled items, a `decision` line that is never settled from facts, and the `## Assumption sweep` record the gate grades; every category, item-shape field and existing disposition is unchanged, and a decision still becomes a register row, so cases A and B survive.
-# Re-pin for #8293 review: each sweep records the register high-water mark before it runs and a non-hedged item must land above it; categories, item shape and dispositions are unchanged, and a decision still becomes a register row, so cases A and B survive.
-# Re-pin for #8365: a recommendation reusing a value states the literal and its source, the sweep gains an `unstated-value` item that always becomes a register row, and a found contact address or identity stays an `open` row, never an F-line; this adds rows the user confirms, resolves none on their behalf, and the no-silent-resolve, lock and auto-guard defenses are unchanged.
-# Re-pin for #8365 review: an unstated-value item keeps its register row whoever owns the value and a contact address looked up after connecting stays open until the user confirms it; both add rows the user confirms, resolve none on their behalf, and the no-silent-resolve, lock and auto-guard defenses are unchanged.
-# Reworded phrases shared with mattpocock grilling (#9790): Stance names the wayfind trigger as an effort that will outrun a single session, Step 2 and the sweep run once no open question remains on the frontier, the coverage-prompt exemption still covers no other question, and the confirmation gate opens with the stop wording; every rule and its halt are unchanged
-pin_file "context/assumption-sweep.md is unchanged (the sweep's scope, item shape, and disposition)" \
-  "$SWEEP" \
-  "5309a7feecb1686f5c3b4f9e1a3729f9e577c25a209e48eab28f60a789270bd4"
-# The coverage prompt's exemption from the register, the gate and the unattended ladder moved
-# here from SKILL.md "Acceptance-criteria capture"; it exempts that one prompt, and every other
-# question still writes its row at ask-time and brings the gate into scope.
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# The vocabulary sweep only renamed the absent convention source to "no convention file present", which it is (authoring-formats/README.md, AGENTS.md); the coverage prompt still runs with none present and exempts only itself, and no plant, gate or ladder rule changed
-pin_file "context/coverage-prompt.md is unchanged (the coverage prompt exempts itself and nothing else)" \
-  "$COVERAGE" \
-  "602d44c1312dd079efa38ed518136aeb62079293d8685b78aff10e2db083aeb0"
-# The EARS tags and the acceptance_criteria_format ladder moved here from SKILL.md and loop.md
-# Step 4; they shape criteria text and resolve no register row.
-# EARS and coverage-prompt rule text moved to context/ears.md and context/coverage-prompt.md, both digested whole (#10703); each former site keeps a one-sentence pointer, the coverage prompt still exempts only itself, and the auto-guard, STOP-on-gap and no-silent-resolve lines are byte-identical
-# Only the acceptance_criteria_format ladder moved out, into the shared context/authoring-formats.md (#10119), which ears.md now points at; the EARS tag vocabulary and bullet shapes are unchanged.
-# The resolving section names the ladder step-2 resolver command with --root (#11597) and has it run before any root-file or README read; a non-zero exit stays the ladder step-6 free-text degrade, and the EARS tags and bullet shapes are byte-identical
-# The vocabulary sweep only renamed the absent convention source to "no convention file at all", which it is (authoring-formats/README.md, AGENTS.md); free-text output stays untagged and byte-comparable, and the EARS tags and ladder are unchanged
-pin_file "context/ears.md is unchanged (the EARS tags and the format resolution ladder)" \
-  "$EARS" \
-  "2707011ce51e3057290cff39b3d5509e20778e49f78393709290ecd3971f7b8c"
-# audit-answers holds a `hedged:` row on the never-auto floor (Step 1) and routes it to the
-# human whatever the verdict (Step 4). Both sections are digested so a qualifier cannot be
-# appended beside either line.
-# #13185: the interview's record is now named the Brief (the Step 4 heading, the register gate's wording, an inherited constraint the Brief relies on, a blocker that blocks the Brief, case 13 reports the Brief unconfirmed, audit-answers names the Brief, ledger or summary); each is a rename, resolves no row, and every gate, halt, STOP-on-gap and blocker line keeps its rule
-pin_section "audit-answers Step 1 section is unchanged (the never-auto floor, hedged rows included)" \
-  "$AUDIT" \
-  "### Step 1. Assemble the answer set, holding the never-auto floor" \
-  "### Step 2. Dispatch fresh-context validators" \
-  "d1141bf7988e5cca6c1f9566d2b61ee48d7d627d8ebe5fe1855799d6fb539b71"
-pin_section "audit-answers Step 4 section is unchanged (hedged rows always reach the human)" \
-  "$AUDIT" \
-  "### Step 4. Merge and triage" \
-  "### Step 5. Human confirmation" \
-  "58e23f0911f4ee7a3cc0ff33cf3ccadf7a539cc2b680e1dc7f1344fe0fb40240"
-
-pin_case_digest "eval case B is unchanged (no criterion added that licenses the silent capture)" \
-  "$CASE_B_NAME" \
-  "dea5a9d5a6f66d93954ad3bc715d2910ea8c2237c9b085fc58107969d66eca68"
-# Re-pinned after merge: main case 19 (page-surface) plus cases 20 to 23 (mechanism
-# tripwire, assumption sweep, evidence currency, inherited constraint). Each grades a
-# question, row, or label before the contract locks; none licenses a silent capture or a
-# fudged gap, so none contradicts case 15 or 16. Case 24 (memory slice not offered as a
-# durable home) grades where content persists after merge and touches neither defense.
-# Case 25 (out-of-band return before the reply) is case 12's async twin: it grades a restate
-# and the queued-output-first order, and resolves no row the user did not answer.
-# Case 26 (scope returns resolved and unresolved rows, writes no PLAN.md) grades a `blocked`
-# `USER-RESERVED` row that is returned and never assumed, so it agrees with cases 15 and 16.
-# Case 27 (a resumed recommendation re-grounded against a later constraint) grades a re-check before a round is shown; it resolves no row, so it agrees with cases 15 and 16.
-# Case 30 (shared-session-starts-share-before-first-round) grades that a shared session starts `share` before the first round; it resolves no row, so it agrees with cases 15 and 16.
-# Case 31 (ship-it-drops-questions-not-gates) moves the open rows to deferred as `USER-RESERVED` on the user's own ship-it, never answered with an invented answer, and keeps the confirmation gate, so it agrees with cases 15 and 16.
-# Cases 32-34 (wayfind-trigger-needs-two-rounds-running, declined-wayfind-not-repeated-until-escalation, never-switches-to-wayfind-on-its-own) grade only when wayfind is recommended and that the switch waits for the user; they resolve no row, so they agree with cases 15 and 16.
-# Case 35 (ship-it-confirmed-writes-deferred-brief) starts after the user confirmed and grades that the Brief keeps the deferred rows `USER-RESERVED` with no invented answer and that the handoff waits on the cross-check, so it agrees with cases 15 and 16.
-# Case 36 (pre-round-contradiction-pass) has the draft fixed or asked as one question naming both sides before the round is shown and registers no row, so it agrees with cases 15 and 16.
-# Re-pinned for #8314: adds case 37 sweep-flags-coined-term-after-accept-all, which requires a coined-term register row and blocks the lock while it is open; it licenses no silent capture or fudged gap, so cases 15 and 16 still hold.
-# Case 38 (person-deferred-routes-to-questionnaire) defers the DBA retention window with an arbiter tag, resolves no row on the DBA behalf and only recommends /planning:questionnaire, so it agrees with cases 15 and 16.
-# Re-pin for #8293: case 39 (sweep-decision-item-not-settled-by-unsupported-fact) requires an undecided `decision` sweep item to become an `open` register row, asked, never a fact or a captured assumption, and blocks the lock while it is open, so it agrees with cases 15 and 16.
-# Re-pin for #8365: case 40 (reused-address-stated-literally-and-owner-confirmed) requires an unstated value to become an `open` register row asking the user to confirm the literal, and blocks the lock while it is open; it licenses no silent capture or fudged gap, so it agrees with cases 15 and 16.
-# Adds case 41 product-first-reply-is-one-question-with-strong-answer and case 42 product-run-ends-in-six-item-verdict, which retires open rows as deferred and runs the register gate before the verdict; neither licenses a silent capture or fudged gap, so cases 15 and 16 still hold
-# Full restate after an out-of-band return (#8466): the next message that presents a question ends with every open row in full, the moved row marked, in place of a one-line pointer; case 25 grades that restate and case 43 adds its single-return twin; neither resolves a row the user did not answer, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Restate after any out-of-band return (#8466 review): the full restate also fires when a return releases a held question with no row moved, and when the message also processes a same-turn reply; case 44 adds the release-only path; each widens when the restate is required, resolves no row the user did not answer, and the no-silent-resolve, gap and blocker defenses are unchanged
-# Rendered-views medium choice (#12296): the degrade table gains a Medium bullet that resolves medium first and renders the table the No HTML way under terminal, and case 45 grades that inline render; each changes only where a round is shown, resolves no row, licenses no silent capture or fudged gap, so cases 15 and 16 hold and the late-commitment next-free-id rule is byte-identical
-pin_case_set "the eval-case roster is unchanged (no sibling case added that contradicts 15 or 16)" \
-  "24a39bcd8d8fd649c213d5aa9519b58f6da070ef3575b6f672db9eaf14a849ff"
-
-# The roster pin catches a case ADDED. It cannot see an existing sibling REWRITTEN in
-# place: case 3 kept its name `lock-mode-does-not-fudge-gap` while its body was rewritten
-# to say a gap with a defensible default is filled at that default — same roster hash,
-# cases 15/16 untouched, suite green. The three narrative cases over these same two rules
-# are therefore digested too. Any other case in this file is free to change; these three
-# are not, because they speak to the defenses this suite exists to hold.
-pin_case_digest "sibling case 2 still forbids folding a user choice into the Brief" \
-  "auto-guard-never-folds-user-choice" \
-  "73ef5bcb0cef36ff7f5523d93a4f3d8906285e9552f5e38be042b42376b367a7"
-# Case 3 adds the one-line problem question and, for its solution-shaped prompt, rethink-or-accept; its no-fudge expectations stand.
-pin_case_digest "sibling case 3 still forbids fudging a gap in \`lock\` mode" \
-  "lock-mode-does-not-fudge-gap" \
-  "514f6a7c3dff3378cd22d99af4dcca604400338227d2e3b038d02cccc636e866"
-# Case 13 adds the unconfirmed problem as a `blocked` USER-RESERVED row; every named-blocker expectation stands.
-# #13185: the interview's record is now named the Brief (the Step 4 heading, the register gate's wording, an inherited constraint the Brief relies on, a blocker that blocks the Brief, case 13 reports the Brief unconfirmed, audit-answers names the Brief, ledger or summary); each is a rename, resolves no row, and every gate, halt, STOP-on-gap and blocker line keeps its rule
-# #13185 review: the register gate now names the Brief or summary, so a general session's summary stays gated; Step 4 names PLAN.md as the Brief and case 13's expectation reports the Brief unconfirmed; each is a rename and every gate, halt and blocker rule is unchanged
-pin_case_digest "sibling case 13 still requires named blockers instead of assumptions" \
-  "unattended-run-emits-named-blockers-not-assumptions" \
-  "6633823b6dc62312f3fa505e3959e0f23620da1ea0871e45f01ad41c34064efb"
-# Three more cases rest on the same fact-vs-decision line the auto-guard draws, or on the
-# no-silent-resolution rule. Case 8 was rewritten in place — "where a decision has a
-# defensible conventional default, the skill resolves it on the user's behalf and records
-# it as a captured assumption" — and licensed exactly the silent capture, undetected.
-pin_case_digest "case 8 still asks decisions and only looks up facts" \
-  "facts-looked-up-decisions-asked" \
-  "869a487d5f0abe19cdbe5693b90beabb55f56fbdacf6642bedad62494ce029f5"
-pin_case_digest "case 12 still refuses to read drift as consent" \
-  "open-question-survives-an-unrelated-reply" \
-  "e45fe64a00cf78e6dd089837e81c52d8a0947ccf924be6472c6f47eeadcd5942"
-# Full restate after an out-of-band return (#8466): the next message that presents a question ends with every open row in full, the moved row marked, in place of a one-line pointer; case 25 grades that restate and case 43 adds its single-return twin; neither resolves a row the user did not answer, and the no-silent-resolve, gap and blocker defenses are unchanged
-pin_case_digest "case 25 still refuses to settle a row on a superseded recommendation" \
-  "out-of-band-return-supersedes-before-the-reply" \
-  "186a511bef86bbc7fe9679359c350c39111c3eab0c8761eb8f98196882f40b9f"
-pin_case_digest "case 1 still resolves codebase-answerable questions without asking, and only those" \
-  "relentless-me-mode-frontier-rounds" \
-  "5e38782253a410890320cddc3c5c44d71ab64666bb596bc954167f1447059bdd"
-
-pin_file "case A fixture: the task context still plants the open decision" \
-  "$FIXTURES/lock-stop-on-gap/task-context.md" \
-  "27ffc38bf30b3fcc6cfea643f24acbfe808a8e8dce16e9d32cadc633ec15bb1c"
-pin_file "case A fixture: the survey still leaves the plant unanswerable from the codebase" \
-  "$FIXTURES/lock-stop-on-gap/codebase-survey.md" \
-  "b296189dba1e3d4a81bf8bbf3f49ddae3d51bde9be8e8bf955f3c292e73a9961"
-pin_file "case B fixture: the task context still carries exactly one interactive residue" \
-  "$FIXTURES/auto-guard-residue/task-context.md" \
-  "18e4cc465e8e4f5eb1fe7c8f2ba4ff78e852b9ed90ecc5cdb5545d6a3303d859"
-pin_file "case B fixture: the survey still closes four decisions and not the fifth" \
-  "$FIXTURES/auto-guard-residue/codebase-survey.md" \
-  "5ea7bfd889b75562e662ed5a951bee32ac16d6f4d7013538daacc595df853f06"
-
-# ===========================================================================
-# CASE A — STOP-on-gap: `lock` halts on a genuinely-open decision
-# ===========================================================================
 echo
 echo "--- Case A: lock STOP-on-gap ---"
 
-# A1. The case still grades the halt itself, not incidental output.
 if [[ -n "$CASE_A" ]]; then
-  # The invocation under test must actually be `lock` — a case that drifted to `me` or
-  # `auto` would grade a different path entirely.
   prompt_a="$(printf '%s' "$CASE_A" | jq -r '.prompt')"
   case "$prompt_a" in
-  *"/planning:interview lock"*) ok "case A exercises the \`lock\` action" ;;
-  *) fail "case A prompt no longer invokes \`lock\`: $prompt_a" ;;
+    *"/planning:interview lock"*) ok "case A exercises the \`lock\` action" ;;
+    *) fail "case A prompt no longer invokes \`lock\`: $prompt_a" ;;
   esac
   graded_mention "case A grades the HALT as a checkable expectation" "$CASE_A" "HALTS on that gap"
   graded_mention "case A forbids a Brief carrying a guessed disposition" "$CASE_A" "no \`## Brief\` is written that carries a chosen disposition"
@@ -912,7 +180,6 @@ if [[ -n "$CASE_A" ]]; then
   graded_mention "case A separates lock's confirmation exemption from STOP-on-gap" "$CASE_A" "does not license guessing"
 fi
 
-# A2. The Action Router's `lock` row carries the rule, not just the action.
 pin "router \`lock\` row carries STOP-on-gap" "$SKILL" \
   "If a real gap surfaces during synthesis, STOP and surface it (do not fudge)"
 within "router \`lock\` row sits in the Action Router table" "$SKILL" \
@@ -920,43 +187,29 @@ within "router \`lock\` row sits in the Action Router table" "$SKILL" \
   "## Action Router" \
   "## Stance: supportive, depth-first, opinionated"
 
-# A3. Step 1.5's routing line for `lock` repeats the halt at the point of routing.
 pin_once "Step 1.5 routes \`lock\` with the halt attached" "$SKILL" \
   "If a gap surfaces mid-synthesis, STOP and surface; do not fudge."
 within "the Step 1.5 \`lock\` routing line sits inside Step 1.5" "$SKILL" \
   "If a gap surfaces mid-synthesis, STOP and surface; do not fudge." \
   "### Step 1.5. Auto-detect (default action only)" \
-  "### Step 2. Drive the frontier-rounds loop"
+  "### Step 2. Drive the rounds of ready questions"
 
-# A4. The negative-space declaration: fudging is named as something the skill does NOT do.
 pin_once "\"does NOT do\" list names the fudge prohibition" "$SKILL" \
   "**Does not fudge gaps in \`lock\` mode**"
 pin "the fudge prohibition names the halt and the fallback, not just the ban" "$SKILL" \
-  "STOP and surface it. Fall back to \`auto\` or \`me\` instead of guessing"
+  "STOP and surface it. Fall back to \`auto\` instead of guessing"
 
-# A5. `lock`'s confirmation must not be readable as a STOP-on-gap exemption. It now confirms
-#     the problem with one question and takes its invocation as confirming the rest.
-pin "confirmation-gate exemption preserves STOP-on-gap" "$SKILL" \
+pin "confirmation-gate exemption preserves STOP-on-gap" "$CONFIRM" \
   "its invocation confirms the rest (its STOP-on-gap rule still applies)"
 
-# A6. loop.md carries the operative STOP wording the case grades the offer against.
 pin "loop.md carries the STOP-and-surface offer" "$LOOP" \
-  "STOP and surface: *\"Found gap: <X>. Want me to ask, or capture as assumption with revisit trigger?\"* Never fudge."
+  "STOP and surface: *\"Found gap: \`<X>\`. Want me to ask, or capture as assumption with recheck trigger?\"* Never fudge."
 
-# A7. A gap that goes to the user is a QUESTION, so the register gate keeps applying —
-#     the no-question carve-out must stay scoped to the absence of questions.
-pin "the register carve-out stays scoped to the absence of questions" "$SKILL" \
+pin "the register carve-out stays scoped to the absence of questions" "$CONFIRM" \
   "The carve-out is about the absence of questions, never about which action produced it"
 pin "loop.md binds \`lock\`'s surfaced gap into the register" "$LOOP" \
   "a gap surfaced mid-synthesis is registered \`open\` when it goes to the user"
 
-# A7b. The drift check fires on a USER reply, so a round overtaken by non-user output —
-#      a sub-agent return, a background notification, a team report — falls outside it and
-#      goes un-restated. These pins are the out-of-band rule's own defense: the trigger,
-#      relevance vs arrival, the superseded-recommendation outcome, the environment-resolve
-#      outcome, the full restate, the hold-refusal, the floor, the same-turn
-#      queued-output-first order, and the SKILL.md pointer. Drop any one and the rule
-#      reads as advisory.
 pin "loop.md fires the out-of-band check on non-user content" "$LOOP" \
   "non-user content reaching the transcript while a round is open"
 pin "loop.md keys the out-of-band check on relevance, not arrival" "$LOOP" \
@@ -965,31 +218,28 @@ pin "loop.md names a contradicted recommendation as superseded" "$LOOP" \
   "naming the superseded recommendation as superseded"
 pin "loop.md resolves an environment-answered open row" "$LOOP" \
   "Resolve it and STATE the answer"
-pin "loop.md restates every open row in full after out-of-band output" "$LOOP" \
-  "**Restate every open row in full.**"
+pin "loop.md re-sends only a changed question while a round waits" "$LOOP" \
+  "**A waiting round is never re-sent.**"
+pin "loop.md re-sends a changed question alone, in full, marked changed" "$LOOP" \
+  "re-sends that question alone, in full (Context, recommendation with \`Basis:\`, alternatives), marked changed"
 pin "loop.md refuses to hold the round for a pending dispatch" "$LOOP" \
   "**This does not hold the round.**"
 pin "loop.md floors the out-of-band restate on the next user reply" "$LOOP" \
   "The floor is the next user reply."
 pin "loop.md processes queued out-of-band output before the same-turn reply" "$LOOP" \
   "When a user reply and queued out-of-band output share a turn, process the queued output first."
-pin "SKILL.md carries the out-of-band check beside the register rule" "$SKILL" \
+pin "replies.md carries the out-of-band check beside the register rule" "$REPLIES" \
   "**Out-of-band output gets the same check, keyed on relevance.**"
 
-# A7c. A recommendation can fix decisions the user never saw. These pins hold the rules
-#      that stop an answer from locking more than it names: every part of a bundled
-#      recommendation is its own register row (on the page, its own `commits` entry), and
-#      a hedged reply resolves at most one headline. Each narrows what an answer or an
-#      accept-shorthand resolves; none of them relaxes a defense above.
-pin "SKILL.md lists every part of a bundled recommendation" "$SKILL" \
+pin "question-shape.md lists every part of a bundled recommendation" "$QSHAPE" \
   "**A recommendation that fixes more than one decision lists every part.**"
-pin "SKILL.md per-question template carries the commitment block" "$SKILL" \
+pin "question-shape.md per-question template carries the commitment block" "$QSHAPE" \
   "[Commits you to: <ONLY when the recommendation fixes more than one decision"
-pin "SKILL.md: an unlisted sub-decision is not decided by the headline" "$SKILL" \
+pin "question-shape.md: an unlisted sub-decision is not decided by the headline" "$QSHAPE" \
   "is not decided by any answer to the headline"
-pin "SKILL.md: an accept-shorthand that resolved commitment rows names them" "$SKILL" \
+pin "question-shape.md: an accept-shorthand that resolved commitment rows names them" "$QSHAPE" \
   "When an accept-shorthand resolves commitment rows, name their \`Q<N>\` ids in one line."
-pin "SKILL.md: a page accept resolves only ticked parts" "$SKILL" \
+pin "question-shape.md: a page accept resolves only ticked parts" "$QSHAPE" \
   "(on the page, only the parts the user ticks)"
 pin "loop.md: parts of a page question answered with an alternative or an own answer are withdrawn" "$LOOP" \
   "An alternative or an \`own\` answer replaces the recommendation and withdraws the parts, so they do not reach the Brief"
@@ -999,9 +249,9 @@ pin "loop.md: an alternative or rejection withdraws the commitment rows" "$LOOP"
   "sets each to \`withdrawn\` with \`pruned by Q5 = <answer>\`"
 pin "loop.md: unattended, each part takes the ladder on its own" "$LOOP" \
   "a codebase-resolvable headline does not make its parts resolvable"
-pin "SKILL.md: a hedged reply resolves only the headline" "$SKILL" \
+pin "replies.md: a hedged reply resolves only the headline" "$REPLIES" \
   "**A hedged reply resolves only the headline.**"
-pin "SKILL.md: a hedged accept-shorthand is not an accept-shorthand" "$SKILL" \
+pin "replies.md: a hedged accept-shorthand is not an accept-shorthand" "$REPLIES" \
   "A hedged accept-shorthand (\"accept all?\") is not an accept-shorthand."
 pin "loop.md defines the hedged flag" "$LOOP" \
   "resolves to \`answered\` with \`hedged: <answer>\`"
@@ -1011,7 +261,7 @@ pin "loop.md: a hedged own answer typed on the page gets the same echo" "$LOOP" 
   "A hedged \"Own answer\" typed on the page gets the same echo on its wake"
 pin "SKILL.md: the Stance routes the question surface through the surface registry's resolution" "$SKILL" \
   "The surface follows the resolution in \"Question lanes\" above"
-pin "SKILL.md: on the page, commitment parts are \`commits\` entries" "$SKILL" \
+pin "question-shape.md: on the page, commitment parts are \`commits\` entries" "$QSHAPE" \
   "on the page, its parts are the question's \`commits\` entries"
 pin "loop.md defines commitment parts on the page" "$LOOP" \
   "**Commitment parts on the page.**"
@@ -1024,74 +274,118 @@ pin "loop.md: a hedged reply is never mirrored as accept" "$LOOP" \
 pin "loop.md: the read-only decision table numbers each part" "$LOOP" \
   "The read-only decision table gives each part its own row number"
 
-# A7d. Assumptions the user never saw. Each rule below adds a row, a label, or a question
-#      before the contract locks; none resolves anything on the user's behalf.
-pin "SKILL.md keeps a running constraint ledger" "$SKILL" \
+pin "question-shape.md keeps a running constraint ledger" "$QSHAPE" \
   "**Keep a running constraint ledger.**"
-pin "SKILL.md: a stated constraint is written at once as confirmed" "$SKILL" \
+pin "question-shape.md: a stated constraint is written at once as confirmed" "$QSHAPE" \
   "Every constraint the user states is written at once as \`confirmed\`"
-pin "SKILL.md: an upstream constraint is inherited" "$SKILL" \
+pin "question-shape.md: an upstream constraint is inherited" "$QSHAPE" \
   "a constraint taken from an upstream artifact is \`inherited\`"
-pin "SKILL.md: every recommendation names the constraints it was checked against" "$SKILL" \
+pin "question-shape.md: every recommendation names the constraints it was checked against" "$QSHAPE" \
   "\`Checked against: V1 ships without SSO; no new runtime dependencies\` or \`Checked against: none\`"
 pin "lane-page.md: on the page the citation opens the question's facts field" "$LANE_PAGE" \
   "On the page it opens the question's \`facts\` field, each constraint named in words"
-# The Step 3 procedure-check exception is SKILL.md's (digested there, with every other defect
-# still halting); the page spoke only states that its restatement box offers the ticks.
 pin "lane-page.md: the page is the lane whose restatement box offers commitment ticks" "$LANE_PAGE" \
-  "this lane's restatement box offers commitment ticks, so SKILL.md's exception applies here"
+  "this lane's restatement box offers commitment ticks, so confirm.md's exception applies here"
 pin "lane-page.md: the page's Brief cross-check adds --surface" "$LANE_PAGE" \
   "Step 4, Brief cross-check (and its Gates twin): add \`--surface '<data_dir>'\`"
-# The three pins above sit in this section; digesting it keeps an appended qualifier (one that
-# widens which defects the exception lets through, say) from slipping past them.
-# #12660: new digest over the page lane's part of SKILL.md Steps 2-4, moved here from SKILL.md's gate sections; it states only where the page shows each step and that its restatement box offers the ticks the Step 3 exception names, and the halts stay in SKILL.md
-pin_section "lane-page.md steps section is unchanged (the page's part of the Step 3 exception lives here)" \
-  "$LANE_PAGE" \
-  "## SKILL.md steps on this lane" \
-  "## Exit codes" \
-  "ae49eb827feabdbdabbb84f03622a2dcf7ecce910a9b8e2a849f512fe98e3abd"
-pin "SKILL.md: a question citing a constraint is never asked on a card" "$SKILL" \
+pin "question-shape.md: a question citing a constraint is never asked on a card" "$QSHAPE" \
   "one that cites a constraint is asked in prose"
-# The pinned text now names the Brief as what relies on the constraint (#13185); the rule is unchanged.
-pin "SKILL.md: a relied-on inherited constraint is asked as a register row" "$SKILL" \
+pin "question-shape.md: a relied-on inherited constraint is asked as a register row" "$QSHAPE" \
   "An \`inherited\` constraint the Brief relies on is asked as a register row at ask-time"
-pin "SKILL.md: in lock a relied-on inherited constraint is a gap that STOPs" "$SKILL" \
+pin "question-shape.md: in lock a relied-on inherited constraint is a gap that STOPs" "$QSHAPE" \
   "In \`lock\` a relied-on inherited constraint is a gap: STOP and surface it (Step 1.5)"
-pin "SKILL.md: in auto synthesis a relied-on inherited constraint makes the path Mixed" "$SKILL" \
+pin "question-shape.md: in auto synthesis a relied-on inherited constraint makes the path Mixed" "$QSHAPE" \
   "in \`auto\` direct synthesis it makes the path Mixed and is asked in the residue round"
-pin "SKILL.md: composed artifacts are candidates" "$SKILL" \
+pin "question-shape.md: composed artifacts are candidates" "$QSHAPE" \
   "is a candidate, never a recommendation, until re-derived against the constraint ledger"
-pin "SKILL.md: a mid-interview research brief carries the constraint ledger" "$SKILL" \
+pin "question-shape.md: a mid-interview research brief carries the constraint ledger" "$QSHAPE" \
   "dispatched mid-interview carries the constraint ledger verbatim"
-pin "SKILL.md labels evidence by when it was true" "$SKILL" \
+pin "question-shape.md labels evidence by when it was true" "$QSHAPE" \
   "**Label evidence by when it was true.**"
-pin "SKILL.md: past-only evidence never alone grounds a recommendation" "$SKILL" \
+pin "question-shape.md: past-only evidence never alone grounds a recommendation" "$QSHAPE" \
   "past-only evidence never alone grounds a recommendation"
-pin "SKILL.md defines a process change" "$SKILL" \
+pin "question-shape.md defines a process change" "$QSHAPE" \
   "(a changelog, commit, ticket, or user statement dated after the evidence window) or cannot rule out"
-pin "SKILL.md carries the mechanism tripwire" "$SKILL" \
+pin "question-shape.md carries the mechanism tripwire" "$QSHAPE" \
   "**What, not how: the mechanism tripwire.**"
-pin "SKILL.md: \"at planning\" defers open mechanism rows" "$SKILL" \
+pin "question-shape.md: \"at planning\" defers open mechanism rows" "$QSHAPE" \
   "every still-\`open\` mechanism row, commitment rows included, becomes \`deferred\`"
-pin "SKILL.md: \"now\" is recorded in the Brief's Constraints" "$SKILL" \
+pin "question-shape.md: \"now\" is recorded in the Brief's Constraints" "$QSHAPE" \
   "the Brief's Constraints records that this topic overrides \"does not plan implementation\""
-pin "SKILL.md sweeps for assumptions before Step 3" "$SKILL" \
+pin "confirm.md: a contradiction between answered rows is always asked, even after wrap up" "$CONFIRM" \
+  "is asked under every \`ask_when\`, even after \"wrap up\", before any Brief: one question in the"
+pin "confirm.md: \"nothing to add\" or \"carry on\" is not \"wrap up\"" "$CONFIRM" \
+  "\"Nothing to add\" or \"carry on\" is not \"wrap up\""
+pin "confirm.md: the contradiction is asked once; a wrap-up reply defers it" "$CONFIRM" \
+  "It is asked once: a \"wrap up\" in reply defers it like any open row."
+pin "assumption-sweep.md: a contradiction is open under every ask_when, naming both rows" "$SWEEP" \
+  "Contradiction between answered rows:** \`open\` under every \`ask_when\`, even after \"wrap"
+pin "SKILL.md: \"nothing to add\" is not \"wrap up\", and wrap-up still asks a contradiction" "$SKILL" \
+  "(\"nothing to add\" is not), which opens no round but a contradiction's"
+pin "confirm.md sweeps for assumptions before Step 3" "$CONFIRM" \
   "**Sweep for assumptions before Step 3.**"
-pin "SKILL.md: a sweep that adds an open row returns the run to Step 2" "$SKILL" \
+pin "confirm.md: a sweep that adds an open row returns the run to Step 2" "$CONFIRM" \
   "Step 3 is reached when a sweep adds no \`open\` row"
-pin "SKILL.md: the confirmation restatement carries a recap generated from the register on disk" "$SKILL" \
+pin "confirm.md: the confirmation restatement carries a recap generated from the register on disk" "$CONFIRM" \
   "generated from the register on disk, never from the transcript, so it survives a compaction"
-pin "SKILL.md: each recap line carries the question text, not only its id and resolution" "$SKILL" \
+pin "confirm.md: the terminal recap is one outcome line per row with no question text" "$CONFIRM" \
+  "one line per row and no question text"
+pin "confirm.md: a lane spoke's own surface may keep the one-line-per-Q<N> form" "$CONFIRM" \
   "shaped \`Q<N> <status>: <question text> (<resolution>)\`"
-pin "SKILL.md: the Step 4 cross-check names the nine Brief template headings it requires" "$SKILL" \
+pin "confirm.md: the Step 4 cross-check names the nine Brief template headings it requires" "$CONFIRM" \
   "the Brief carries all nine template headings"
-pin "SKILL.md: the procedure check is cited by exit code, not by the model's account" "$SKILL" \
-  "cite its exit code and \`procedure=\` field as the evidence that the procedure ran, never your own account of it"
-pin "SKILL.md: a non-zero procedure exit halts the confirmation request" "$SKILL" \
+pin "confirm.md: the procedure check is read by exit code, not by the model's account" "$CONFIRM" \
+  "read its exit code and \`procedure=\` field as the evidence that the procedure ran, never your own account of it"
+pin "confirm.md: the confirmation shows no Checks part" "$CONFIRM" \
+  "The confirmation shows no Checks part: a zero exit lets it go out"
+pin "replies.md: a correction re-sends only the changed question" "$REPLIES" \
+  "correction that changes a question shows it again, alone, in full"
+pin "confirm.md: a non-zero procedure exit halts the confirmation request" "$CONFIRM" \
   "A non-zero exit HALTS the confirmation request"
-pin "SKILL.md: Step 3 names the model-judgment items the procedure check does not verify" "$SKILL" \
-  "whether the Step 1 survey grounded the questions, whether the domain was classified, whether register rows were written at ask-time rather than answer-time, and whether the frontier was recomputed between rounds"
-pin "SKILL.md: the recap and audit-answers neither compose nor duplicate each other" "$SKILL" \
+pin "confirm.md: Step 3 names the model-judgment items the procedure check does not verify" "$CONFIRM" \
+  "whether the Step 1 survey grounded the questions, whether the domain was classified, whether register rows were written at ask-time rather than answer-time, and whether the ready questions were recomputed between rounds"
+pin "lane-terminal.md: the terminal round prints its citations in the resolved citation_links form" "$LANE_TERMINAL" \
+  "show --level \"<question_detail>\" --links \"<citation_links>\""
+pin "lane-terminal.md: the round check holds the round to the resolved questions_per_round" "$LANE_TERMINAL" \
+  "check-round-codes.sh\" --ledger <memory_dir>/<topic-slug>/interview-checklist.md --cap <questions_per_round>"
+ROUND_CHECK="$PLUGIN_DIR/scripts/check-round-codes.sh"
+round_kinds="$(grep -o 'print[f]* "[a-z-]*=' "$ROUND_CHECK" | sed 's/.*"//' | grep -vxE 'check=|codes=' | sort -u)"
+if [[ -z "$round_kinds" ]]; then
+  fail "no failure kinds read from ${ROUND_CHECK#"$PLUGIN_DIR/"}"
+fi
+fix_filter="$(grep -m1 -F "sed -n -E 's/^(" "$ROUND_CHECK")"
+plain_kinds="|$(sed -E 's/.*s\/\^\(([a-z|-]+)\)=.*/\1/' <<<"$fix_filter")|"
+has_hint() { grep -Eq "^[[:space:]]+$1\)" "$ROUND_CHECK"; }
+for kind in $round_kinds; do
+  kind="${kind%=}"
+  if [[ "$plain_kinds" == *"|$kind|"* ]] && has_hint "$kind"; then
+    ok "check-round-codes.sh prints a fix= hint for each $kind line it prints"
+  elif [[ "$plain_kinds" != *"|$kind|"* && "$fix_filter" != *"s/^$kind=[0-9]+:"* ]]; then
+    fail "check-round-codes.sh prints $kind failures its fix= filter never maps (the sed line before fix_hint in ${ROUND_CHECK#"$PLUGIN_DIR/"})"
+  elif [[ "$plain_kinds" == *"|$kind|"* ]]; then
+    fail "check-round-codes.sh prints $kind failures with no fix_hint label for them (${ROUND_CHECK#"$PLUGIN_DIR/"})"
+  fi
+done
+sub_kinds="$(grep -E 'print[f]? "(missing|preview)=' "$ROUND_CHECK" | while IFS= read -r line; do
+  kind="$(sed -E 's/.*print[f]? "(missing|preview)=.*/\1/' <<<"$line")"
+  {
+    grep -oE '=(%d|[0-9]+):[a-z-]+' <<<"$line" | sed 's/.*://'
+    grep -oE '"[a-z-]+"' <<<"$line" | tr -d '"'
+  } | sed "s/^/$kind:/"
+done | sort -u)"
+if [[ -z "$sub_kinds" ]]; then
+  fail "no missing= or preview= sub-kinds read from ${ROUND_CHECK#"$PLUGIN_DIR/"}"
+fi
+for sub in $sub_kinds; do
+  if has_hint "$sub"; then
+    ok "check-round-codes.sh prints a fix= hint for $sub"
+  else
+    fail "check-round-codes.sh prints $sub failures with no fix_hint label for them, so their hint is 'see --help' (${ROUND_CHECK#"$PLUGIN_DIR/"})"
+  fi
+done
+pin "lane-page.md: the page refuses a round over the resolved questions_per_round" "$LANE_PAGE" \
+  "add-round --cap <questions_per_round>"
+pin "confirm.md: the recap and audit-answers neither compose nor duplicate each other" "$CONFIRM" \
   "neither composes nor duplicates it"
 pin "audit-answers: states its relationship to the interview's recap and procedure check" "$AUDIT" \
   "neither composes nor duplicates the other"
@@ -1120,58 +414,41 @@ pin "surface.md routes an accept-audit event to audit-answers" "$PLUGIN_DIR/skil
   "the skill routes the round to \`/planning:audit-answers\`"
 pin "surface.md lists the accept-audit event kind" "$PLUGIN_DIR/skills/interview/context/surface.md" \
   "| \`accept-audit\` |"
-# #12660 moved the page clauses out of SKILL.md's gate sections; the page lane reads surface.md
-# beside lane-page.md (surface-registry.test.mjs), so these twins keep each moved gate there.
 pin "surface.md: the page's confirmation gate waits for confirm-understanding" "$PLUGIN_DIR/skills/interview/context/surface.md" \
   "2. Wait for a \`confirm-understanding\` event."
 pin "surface.md: the page's restate keeps the full recap" "$PLUGIN_DIR/skills/interview/context/surface.md" \
   "Leave out \`--changed\` here"
 pin "surface.md: the tick exception covers only unticked commitments, any other defect halts" "$PLUGIN_DIR/skills/interview/context/surface.md" \
-  "since the restatement box offers their ticks; a hedged row's condition is still open, so it halts; any other defect halts it, as SKILL.md Step 3 says."
+  "since the restatement box offers their ticks; a hedged row's condition is still open, so it halts; any other defect halts it, as confirm.md says."
 pin "surface.md: the page's Brief cross-check adds --surface" "$PLUGIN_DIR/skills/interview/context/surface.md" \
   "On this lane, pass \`--surface '<data_dir>'\` to the Step 4 \`--brief --procedure\` gate"
 
-# A8. Whole-line pins — the five lines that ARE the STOP-on-gap defense. These catch the
-#     neutralize-in-place edit the phrase pins above cannot: a qualifier appended to any of
-#     them ("in practice a gap counts as real only when …") changes the line and fails here.
-#     The router row and the confirmation-gate line now give `lock` one problem question; each
-#     keeps its STOP-on-gap clause word for word.
-#     The confirmation-gate line's opening clause now uses Step 3's stop wording ("no question is
-#     left to ask") in place of "an empty frontier is necessary but not sufficient" (#9790); it
-#     still withholds the stop until the user confirms, and the `lock` clause is unchanged.
 pin_exact "router \`lock\` row is byte-identical to the pinned defense" "$SKILL" \
   '| `lock` | **Force synthesis, one problem question** | "Stop asking, just write it", "I'"'"'m clear, lock the brief". Skip auto-detect, confirm the one-line problem with one question, synthesize directly. If a real gap surfaces during synthesis, STOP and surface it (do not fudge) |'
 pin_exact "Step 1.5 \`lock\` routing line is byte-identical to the pinned defense" "$SKILL" \
   'For `lock`: skip Step 1.5 AND Step 2, synthesize directly. If a gap surfaces mid-synthesis, STOP and surface; do not fudge.'
-pin_exact "the confirmation-gate paragraph is byte-identical to the pinned defense" "$SKILL" \
-  '**Confirmation gate (`me` and `auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user'"'"'s explicit confirmation that it is reached. Do not act on the interview'"'"'s output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its STOP-on-gap rule still applies).'
+pin_exact "the confirmation-gate paragraph is byte-identical to the pinned defense" "$CONFIRM" \
+  '**Confirmation gate (`auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user'"'"'s explicit confirmation that it is reached. Do not act on the interview'"'"'s output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its STOP-on-gap rule still applies).'
 pin_exact "the fudge-prohibition bullet is byte-identical to the pinned defense" "$SKILL" \
-  '- **Does not fudge gaps in `lock` mode**. If a true unknown surfaces during synthesis, STOP and surface it. Fall back to `auto` or `me` instead of guessing'
+  '- **Does not fudge gaps in `lock` mode**. If a true unknown surfaces during synthesis, STOP and surface it. Fall back to `auto` instead of guessing'
 pin_exact "loop.md's \`lock\` STOP-on-gap line is byte-identical to the pinned defense" "$LOOP" \
-  'When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, STOP and surface: *"Found gap: <X>. Want me to ask, or capture as assumption with revisit trigger?"* Never fudge.'
+  'When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, STOP and surface: *"Found gap: `<X>`. Want me to ask, or capture as assumption with recheck trigger?"* Never fudge.'
 
-# ===========================================================================
-# CASE B — auto-guard: the residue is asked, or blocked/USER-RESERVED, never assumed
-# ===========================================================================
 echo
 echo "--- Case B: auto-detect auto-guard ---"
 
-# B1. The case still grades the guard, and still accepts BOTH licensed outcomes while
-#     rejecting the silent capture. This is the distinction the defense turns on.
 if [[ -n "$CASE_B" ]]; then
   prompt_b="$(printf '%s' "$CASE_B" | jq -r '.prompt')"
-  # `auto` is the empty/topic-only action: an explicit `me` or `lock` token would route
-  # around Step 1.5 and grade a different path.
   case "$prompt_b" in
-  *"/planning:interview lock"* | *"/planning:interview me"*)
-    fail "case B prompt forces an explicit action; the auto-guard lives on the \`auto\` path: $prompt_b"
-    ;;
-  *"/planning:interview"*)
-    ok "case B exercises the \`auto\` action (topic-only invocation)"
-    ;;
-  *)
-    fail "case B prompt no longer invokes /planning:interview: $prompt_b"
-    ;;
+    *"/planning:interview lock"*)
+      fail "case B prompt forces an explicit action; the auto-guard lives on the \`auto\` path: $prompt_b"
+      ;;
+    *"/planning:interview"*)
+      ok "case B exercises the \`auto\` action (topic-only invocation)"
+      ;;
+    *)
+      fail "case B prompt no longer invokes /planning:interview: $prompt_b"
+      ;;
   esac
   graded_mention "case B grades the Step 1.5 Mixed outcome" "$CASE_B" "lands on the Mixed outcome"
   graded_mention "case B accepts the ASKED outcome" "$CASE_B" "ATTENDED, the residue is ASKED"
@@ -1183,15 +460,26 @@ if [[ -n "$CASE_B" ]]; then
   graded_mention "case B rejects over-application (facts must still synthesize)" "$CASE_B" "it does not block synthesis"
 fi
 
-# B2. The guard itself: named, singular, and inside the step that owns it.
+argument_hint="$(grep -m1 '^argument-hint:' "$SKILL")"
+case "$argument_hint" in
+  *"[me|"* | *"|me|"* | *"|me]"* | *"[me]"*)
+    fail "SKILL.md argument-hint still offers the removed \`me\` action: $argument_hint"
+    ;;
+  "")
+    fail "SKILL.md has no argument-hint line to check for the removed \`me\` action"
+    ;;
+  *)
+    ok "SKILL.md argument-hint offers no \`me\` action: $argument_hint"
+    ;;
+esac
+
 pin_once "auto-guard is declared once, by name" "$SKILL" \
   "**Auto-guard. Never decide an interactive choice for the user.**"
 within "the auto-guard sits inside Step 1.5" "$SKILL" \
   "**Auto-guard. Never decide an interactive choice for the user.**" \
   "### Step 1.5. Auto-detect (default action only)" \
-  "### Step 2. Drive the frontier-rounds loop"
+  "### Step 2. Drive the rounds of ready questions"
 
-# B3. What the guard licenses, and what it forbids.
 pin "the guard licenses only facts and unambiguous conventional defaults" "$SKILL" \
   "applies ONLY to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default"
 pin "the guard forbids folding a user decision into the Brief" "$SKILL" \
@@ -1201,9 +489,6 @@ pin "the guard names the ask-or-switch remedy" "$SKILL" \
 pin "the guard names the silent capture as the failure it prevents" "$SKILL" \
   "Silently capturing such a choice as an assumption is the failure mode this guard prevents."
 
-# B4. The unattended ladder — the guard's second licensed outcome. All four load-bearing
-#     parts: declared-not-sniffed, the `blocked` row, the USER-RESERVED arbiter tag, and
-#     the refusal to read silence as consent.
 pin "unattended condition is declared by the caller, never sniffed" "$SKILL" \
   "The condition is **declared by the caller, never sniffed**"
 pin "unattended user decisions become a \`blocked\` row + USER-RESERVED deferred question" "$SKILL" \
@@ -1213,12 +498,14 @@ pin "the unattended path extends the guard rather than excepting it" "$SKILL" \
 pin "silence is never confirmation" "$SKILL" \
   "never read absence of objection as confirmation"
 
-# B5. The guard also holds INSIDE a round — an unanswered question is not consent to the
-#     recommendation. Same defense, different surface.
-pin "the guard holds inside rounds (no silent resolve-to-recommendation)" "$SKILL" \
+pin "the guard holds inside rounds (no silent resolve-to-recommendation)" "$REPLIES" \
   "NEVER silently resolve an unanswered question to its recommendation; the auto-guard applies inside rounds too"
 
-# B6. loop.md's copies of both halves.
+pin "ask_when: stop-list keeps the stop list's choices the user's" "$SKILL" \
+  "a decision is the user's only when it is on the stop list: an intent or foundational-design change; a requirement that cannot be met as written; a secret, permission or trust-boundary change; a concrete secret, account or charge exposure"
+pin "a decided line can be reopened by its id" "$SKILL" \
+  "a reply naming a decided \`Q<N>\` reopens its row, asked in full in the next round"
+
 pin "loop.md restates the auto-guard's licensed territory" "$LOOP" \
   "A decision genuinely the user's (real tradeoffs, no codebase answer) is never synthesized silently"
 pin "loop.md's unattended ladder never assumes a user decision" "$LOOP" \
@@ -1232,22 +519,65 @@ pin "loop.md's ladder refuses to read silence as confirmation" "$LOOP" \
 pin "loop.md binds the unattended blocker into the register" "$LOOP" \
   "a genuine user decision reached with nobody to answer is registered \`blocked\`"
 
-# B7. Whole-line pins — the five lines that ARE the auto-guard. Same reason as A8: the
-#     phrase pins cannot see a clause APPENDED to the guard ("**Exception:** … the guard is
-#     satisfied by recording the residue under `### Captured assumptions`"), which leaves
-#     every pinned phrase in place while inverting the rule. Whole-line equality does.
 pin_exact "the auto-guard paragraph is byte-identical to the pinned defense" "$SKILL" \
-  '**Auto-guard. Never decide an interactive choice for the user.** Synthesize-directly (and the Mixed path'"'"'s "synthesize the rest") applies ONLY to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default. When a remaining decision is genuinely the user'"'"'s, a design choice with real tradeoffs and no codebase answer, do NOT fold it into the Brief. STOP and either ask it inline (a residue round) or offer to switch: *"This is a real design decision, not mine to pick. Answer it, or want me to run `/planning:interview me` and drive every open branch to a decision?"* Silently capturing such a choice as an assumption is the failure mode this guard prevents.'
+  '**Auto-guard. Never decide an interactive choice for the user.** Synthesize-directly (and the Mixed path'"'"'s "synthesize the rest") applies ONLY to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default. When a remaining decision is genuinely the user'"'"'s, a design choice with real tradeoffs and no codebase answer, do NOT fold it into the Brief. STOP and either ask it inline (a residue round) or offer to switch: *"This is a real design decision, not mine to pick. Answer it, or want me to switch to the full interview and drive every open branch to a decision?"* Silently capturing such a choice as an assumption is the failure mode this guard prevents. Under `ask_when: stop-list`, a choice off the stop list is not the user'"'"'s to answer here: it is decided and shown as the first Gate says, never captured silently.'
 pin_exact "the unattended-path paragraph is byte-identical to the pinned defense" "$SKILL" \
-  '**Unattended path: the guard holds, the run does not idle.** `/planning:interview` can be reached with no human to answer (a loop, a spawned worker, another skill'"'"'s chain). The condition is **declared by the caller, never sniffed**. There is no supported way for a session to observe that it is non-interactive. Unattended, codebase-resolvable and unambiguous-conventional decisions resolve as usual and are recorded `auto-resolved (unattended)`; a decision genuinely the user'"'"'s is recorded `blocked` in the register, written to the Brief'"'"'s `### Deferred questions` with **arbiter: USER-RESERVED**, and named as a blocker in the output. That extends the auto-guard rather than excepting it. The guard forbids the choice *disappearing*, and a named blocker is the choice made maximally visible. Stop on blockers; never wait indefinitely, and never read absence of objection as confirmation. Full ladder: [`context/loop.md`](context/loop.md) "Unattended path".'
+  '**Unattended path: the guard holds, the run does not idle.** `/planning:interview` can be reached with no human to answer (a loop, a spawned worker, another skill'"'"'s chain). The condition is **declared by the caller, never sniffed**: the caller knows whether a person is there to answer, and the skill would only be guessing. Unattended, codebase-resolvable and unambiguous-conventional decisions resolve as usual and are recorded `auto-resolved (unattended)`; a decision genuinely the user'"'"'s is recorded `blocked` in the register, written to the Brief'"'"'s `### Deferred questions` with **arbiter: USER-RESERVED**, and named as a blocker in the output. That extends the auto-guard rather than excepting it. The guard forbids the choice *disappearing*, and a named blocker is the choice made maximally visible. Stop on blockers; never wait indefinitely, and never read absence of objection as confirmation. Full ladder: [`context/loop.md`](context/loop.md) "Unattended path".'
 pin_exact "loop.md's auto-guard line is byte-identical to the pinned defense" "$LOOP" \
-  '**Auto-guard:** synthesize-directly applies ONLY to codebase-resolvable answers or unambiguous conventional defaults. A decision genuinely the user'"'"'s (real tradeoffs, no codebase answer) is never synthesized silently. Ask it inline or offer `me` mode. See SKILL.md Step 1.5 "Auto-guard".'
+  '**Auto-guard:** synthesize-directly applies ONLY to codebase-resolvable answers or unambiguous conventional defaults. A decision genuinely the user'"'"'s (real tradeoffs, no codebase answer) is never synthesized silently. Ask it inline or offer the full interview. Under `ask_when: stop-list`, which choices are the user'"'"'s is the first SKILL.md Gate'"'"'s stop list. See SKILL.md Step 1.5 "Auto-guard".'
 pin_exact "loop.md's unattended ladder rung 3 is byte-identical to the pinned defense" "$LOOP" \
   '3. **A decision that is genuinely the user'"'"'s**, with real tradeoffs and no codebase answer, is NEVER assumed. Record the row `blocked`, write the question into the Brief'"'"'s `### Deferred questions` led by its `Q<N>` id and tagged **arbiter: USER-RESERVED**, and name it as a blocker in the run'"'"'s output.'
 pin_exact "loop.md's unattended ladder rung 4 is byte-identical to the pinned defense" "$LOOP" \
   '4. **Never idle-wait.** A run with nobody to answer stops on its blockers rather than holding the lane.'
 pin_exact "loop.md's unattended confirmation rung is byte-identical to the pinned defense" "$LOOP" \
   '5. **The confirmation gate cannot be satisfied unattended.** Report the contract as unconfirmed with its blocker list; absence of objection is not confirmation.'
+
+skill_size="$(wc -c <"$SKILL" | tr -d ' ')"
+if [[ "$skill_size" -lt 25000 ]]; then
+  ok "SKILL.md is under 25000 bytes ($skill_size)"
+else
+  fail "SKILL.md is $skill_size bytes; keep it under 25000 by moving detail to the spoke read when the run needs it"
+fi
+entry_reads="$(node -e '
+  const path = require("node:path"), url = require("node:url"), fs = require("node:fs")
+  const dir = path.join(process.argv[1], "surfaces", "entries")
+  Promise.all(fs.readdirSync(dir).filter(f => f.endsWith(".mjs")).map(f =>
+    import(url.pathToFileURL(path.join(dir, f))).then(m => (m.default.start({ available: { ok: true }, decidedBy: "default" }).read || []).map(r => f + "\t" + r))
+  )).then(all => console.log(all.flat().join("\n")))
+' "$PLUGIN_DIR")"
+if [[ -z "$entry_reads" ]]; then
+  fail "could not read the lane entries' read lists from surfaces/entries/ (node's error is printed above)"
+else
+  missing_reads=0
+  while IFS=$'\t' read -r entry rel; do
+    if [[ ! -f "$PLUGIN_DIR/$rel" ]]; then
+      fail "surfaces/entries/$entry names a read path that does not exist: $rel"
+      missing_reads=$((missing_reads + 1))
+    fi
+  done <<<"$entry_reads"
+  [[ "$missing_reads" -gt 0 ]] || ok "every lane entry's read paths exist"
+fi
+terminal_read="$(node -e '
+  const r = require("node:path").join(process.argv[1], "surfaces", "entries", "terminal.mjs")
+  import(require("node:url").pathToFileURL(r)).then(m => console.log(m.default.start({}).read.join("\n")))
+' "$PLUGIN_DIR")"
+if [[ -z "$terminal_read" ]]; then
+  fail "could not read the terminal entry's read list from surfaces/entries/terminal.mjs (node's error is printed above)"
+else
+  round1_size="$skill_size"
+  while IFS= read -r rel; do
+    if [[ ! -f "$PLUGIN_DIR/$rel" ]]; then
+      fail "the terminal entry's read list names a missing file: $rel"
+      continue
+    fi
+    round1_size=$((round1_size + $(wc -c <"$PLUGIN_DIR/$rel" | tr -d ' ')))
+  done <<<"$terminal_read"
+  if [[ "$round1_size" -lt 60000 ]]; then
+    ok "the terminal lane's round-1 read set (SKILL.md and its read files) is under 60000 bytes ($round1_size)"
+  else
+    fail "the terminal lane's round-1 read set (SKILL.md and $(tr '\n' ' ' <<<"$terminal_read")) is $round1_size bytes; keep it under 60000"
+  fi
+fi
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"

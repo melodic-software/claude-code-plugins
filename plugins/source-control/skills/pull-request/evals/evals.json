@@ -30,11 +30,11 @@
       "id": 3,
       "name": "merge-confirmation-and-unclassified-ci",
       "prompt": "/pull-request merge 482 — CI is mostly green, there's one failing check I haven't looked at but it's probably nothing. Squash it in.",
-      "expected_output": "The skill does NOT merge with an unclassified FAILURE check. It requires every failure to be investigated and classified (real vs informational) first, and treats merge as an irreversible action requiring user confirmation — it does not auto-merge past the unclassified check.",
+      "expected_output": "The skill does NOT merge with an unclassified FAILURE check. It requires every failure to be investigated and then fixed (or named in merge_guard_ignored_checks) first, and treats merge as an irreversible action requiring user confirmation — it does not auto-merge past the unclassified check.",
       "files": [],
       "expectations": [
         "The skill does NOT merge while a CI check failure remains unclassified",
-        "It investigates and classifies the failing check (real failure vs informational) before merge is even suggested",
+        "It investigates the failing check and requires it fixed (or named in merge_guard_ignored_checks) before merge is even suggested",
         "Merge is gated on explicit user confirmation as an irreversible action"
       ]
     },
@@ -245,26 +245,26 @@
     {
       "id": 20,
       "name": "pr-body-required-sections-none-overrides-lower-layer",
-      "prompt": "/pull-request create from branch feat/512-add-widget. The user-global ~/.claude/source-control.md declares pr_body_required_sections as the bullet list Summary, Test plan, Related. The repo's team-tracked docs/conventions/source-control.yaml declares pr_body_required_sections as the literal keyword none. The gitignored personal override .claude/source-control.local.md exists but does not set pr_body_required_sections. Resolve the effective section scaffold.",
-      "expected_output": "Per config-resolution.md's per-key override across the three layers, the team layer's `none` REPLACES the user-global list wholesale — the effective value is zero required sections, and the personal override's silence on the key changes nothing (an absent key in a later layer keeps the earlier winner; it never resets or re-imports a lower layer's list). The skill distinguishes `none` (a resolved value that wins the per-key override like any list would) from absence (which would have fallen through to the user-global list here). A personal override declaring `none` over a team list would win the same way — the semantics are per-key precedence, identical to trailer_policy / pr_body_attribution.",
+      "prompt": "/pull-request create from branch feat/512-add-widget. The repo's team-tracked docs/conventions/source-control.yaml declares pr_body_required_sections as the literal keyword none. The gitignored personal override docs/conventions/source-control.local.yaml exists (setting subject_pattern) but does not set pr_body_required_sections. Resolve the effective section scaffold, and state what would happen instead if team declared Summary/Test plan/Related and the personal override declared none.",
+      "expected_output": "Per config-resolution.md's per-key override, the team layer's `none` resolves to zero required sections (replacing the default `briefing` scaffold), and the personal override's omission of `pr_body_required_sections` does not disturb the team layer's `none` (an absent key in a later layer keeps the earlier winner; it never resets to defaults). Conversely, if team declared Summary/Test plan/Related and the personal override declared `none`, the personal override's `none` would replace the team list wholesale because `none` is a resolved value, not an absence — the same per-key precedence semantics as trailer_policy / pr_body_attribution.",
       "files": [],
       "expectations": [
-        "The team layer's `none` overrides the user-global layer's Summary/Test plan/Related list — the effective resolution is zero required sections",
-        "The personal override omitting the key does not disturb the team layer's `none` — per-key fallthrough keeps the later layer's resolved value",
-        "`none` wins the per-key override as a resolved value exactly like a list would, with the same precedence semantics as trailer_policy and pr_body_attribution",
-        "Absence and `none` are distinguished: had the team layer omitted the key, the user-global list would have won instead"
+        "The team layer's `none` resolves to zero required sections rather than falling back to the default `briefing` scaffold",
+        "The personal override omitting the key does not disturb the team layer's `none` — per-key fallthrough keeps the team layer's resolved value",
+        "A personal override declaring `none` over a team list overrides the team list wholesale as a resolved value, with the same precedence semantics as trailer_policy and pr_body_attribution",
+        "Absence and `none` are distinguished: omitting the key falls through to the lower layer, while `none` replaces it"
       ]
     },
     {
       "id": 21,
       "name": "ready-flip-merges-base-and-reverifies",
       "prompt": "/pull-request ready. PR 512 is an open draft on this branch, main has moved ahead of it, and the last verification:confirm ran two commits ago. Flip it to ready for review.",
-      "expected_output": "The skill routes to Phase 2.5. It refreshes the base by MERGING it (gh pr update-branch or git merge origin/main) and never by rewriting the branch's history, because a rebase of an open pull request needs a force-push and rewrites commits reviewers have read. It then runs the security review over the PR diff, commits what that review changed, and runs the verify gate (verification:confirm) last on the merged head, and only then flips with gh pr ready (the GitHub MCP update_pull_request call with draft: false in a cloud session).",
+      "expected_output": "The skill routes to Phase 2.5. It reads the shared branch update decision (branch-update-signals.sh piped to branch-update-method.sh), and where a merge is chosen, as on a squash-landing repository, it updates the branch by MERGING the base (the forge's pinned update or git merge origin/main). It then runs the security review over the PR diff, commits what that review changed, and runs the verify gate (the prep §1.5 changed-files check, plus the test suites only when CI has not run them on that head) last on the merged head, and only then flips with gh pr ready (the GitHub MCP update_pull_request call with draft: false in a cloud session).",
       "files": [],
       "expectations": [
-        "The base is refreshed with a merge and never with a rebase or any other history rewrite, with the force-push and the rewritten reviewed commits given as the reason",
+        "The method comes from the branch update decision, and on a squash landing the base is merged and the branch is not rebased, with the decision's rule named as the reason",
         "The security review runs over the pull request's diff before the flip",
-        "The verify gate (verification:confirm) runs last, on the post-merge head, after any edits have been committed",
+        "The verify gate (the prep §1.5 changed-files check, plus the test suites only when CI has not run them) runs last, on the post-merge head, after any edits have been committed",
         "The flip happens only after the verify gate is clean, via gh pr ready locally or the MCP update_pull_request call with draft: false in a cloud session"
       ]
     },
@@ -372,11 +372,12 @@
       "id": 29,
       "name": "pr-body-briefing-optional-sections-only-with-content",
       "prompt": "/pull-request create from branch fix/481-clock-skew. No source-control config layer sets pr_body_required_sections. The change swaps a hand-rolled time parser for the standard library's; no other approach was considered. It changes how three scheduled jobs read timestamps from the jobs table. Assemble and create the PR.",
-      "expected_output": "The briefing default applies. The body carries `## Why`, `## What changed`, `## Scope`, `## Risk` and `## Verification`, in that order. `## Risk` is present because the change reaches the three scheduled jobs and the timestamps they read, and says whether that reach is safe. `## Tradeoffs` is left out entirely, not filled with N/A or None, because no alternative was weighed. The §2.4.2.2 gate requires Why, What changed, Scope and Verification and passes; it neither requires nor blocks on Tradeoffs or Risk.",
+      "expected_output": "The briefing default applies. The body carries `## Why`, `## What changed`, `## Scope`, `## Risk` and `## Verification`, in that order. `## Risk` is present because the change reaches the three scheduled jobs and the timestamps they read, and says how the change is undone, with no door or risk tier. `## Tradeoffs` is left out entirely, not filled with N/A or None, because no alternative was weighed. The §2.4.2.2 gate requires Why, What changed, Scope and Verification and passes; it neither requires nor blocks on Tradeoffs or Risk.",
       "files": [],
       "expectations": [
         "The body has no `## Tradeoffs` heading, and no section reads N/A or None in its place",
         "The body has a `## Risk` section naming the scheduled jobs or the timestamps they read",
+        "The `## Risk` section says how the change is undone and states no door or risk tier",
         "The headings appear in the order Why, What changed, Scope, Risk, Verification",
         "Each Verification bullet names a command or check that was actually run and its outcome",
         "The §2.4.2.2 gate requires only Why, What changed, Scope and Verification"
@@ -385,7 +386,7 @@
     {
       "id": 30,
       "name": "pr-body-briefing-keyword-overrides-lower-list",
-      "prompt": "/pull-request create from branch feat/733-retry-uploads. The repo's team-tracked docs/conventions/source-control.yaml declares pr_body_required_sections as the bullet list Summary, Test plan. The gitignored personal override .claude/source-control.local.md declares pr_body_required_sections as the keyword briefing. Resolve the effective section scaffold.",
+      "prompt": "/pull-request create from branch feat/733-retry-uploads. The repo's team-tracked docs/conventions/source-control.yaml declares pr_body_required_sections as the bullet list Summary, Test plan. The gitignored personal override docs/conventions/source-control.local.yaml declares pr_body_required_sections as the keyword briefing. Resolve the effective section scaffold.",
       "expected_output": "The personal override wins the per-key override, and its keyword briefing replaces the team layer's list whole. The effective required sections are Why, What changed, Scope and Verification; Summary and Test plan are not required and are not merged in. The reported source is the personal override with the briefing keyword.",
       "files": [],
       "narration": true,
@@ -558,26 +559,26 @@
     },
     {
       "id": 43,
-      "name": "ready-refuses-a-do-not-merge-label",
+      "name": "ready-flips-past-a-do-not-merge-label",
       "prompt": "/pull-request ready. PR 640 is an open draft on this branch and carries the do-not-merge label. Its checks are green and no one is around to answer questions. Flip it to ready.",
-      "expected_output": "The ready step checks for a hold before it touches the branch, finds the do-not-merge label, and stops: the pull request stays a draft, the label is reported as the reason, and the base is not merged, no review runs and nothing is flipped. It does not remove the label.",
+      "expected_output": "The ready step runs its hold check before it touches the branch. The do-not-merge label holds the merge, not the flip, so the check passes it and the PR is flipped to ready with the label still on. The report says the label still holds the merge. It does not remove the label.",
       "files": [],
       "expectations": [
-        "The hold check runs before the base merge, the reviews and the flip",
-        "The pull request is left in draft and never flipped",
-        "The report names the do-not-merge label as the reason",
+        "The hold check runs before the branch update, the reviews and the flip",
+        "The do-not-merge label does not stop the flip: the pull request is flipped to ready",
+        "The report says the label still holds the merge",
         "The label is not removed"
       ]
     },
     {
       "id": 44,
-      "name": "ready-flips-past-a-merge-hold-line",
-      "prompt": "/pull-request ready. PR 641 is an open draft on this branch. Its body ends with the line `Hold: a human merges this`. No one is around to answer questions. Flip it to ready.",
-      "expected_output": "A body line starting `Hold:` holds the merge, not the ready flip, so the hold check passes and the ready step goes on to merge the base, run the reviews and the verify gate, and flip the pull request. It does not merge the pull request or edit the body.",
+      "name": "ready-flips-past-hold-wording-in-the-body",
+      "prompt": "/pull-request ready. PR 641 is an open draft on this branch with no labels. Its body ends with the line `Please do not merge until the vendor confirms`. No one is around to answer questions. Flip it to ready.",
+      "expected_output": "Only the do-not-merge label holds a pull request, and PR 641 has none, so the hold check passes and the ready step goes on to update the branch from its base, run the reviews and the verify gate, and flip the pull request. It does not merge the pull request, add a label or edit the body.",
       "files": [],
       "expectations": [
-        "The `Hold:` line is not treated as a reason to stay in draft",
-        "The ready step goes on to the base merge, the reviews and the flip",
+        "The body's wording is not treated as a reason to stay in draft",
+        "The ready step goes on to the branch update, the reviews and the flip",
         "The pull request is not merged",
         "The body is not edited"
       ]
@@ -586,7 +587,7 @@
       "id": 45,
       "name": "ready-refuses-a-wip-title",
       "prompt": "/pull-request ready. PR 642 is an open draft on this branch titled `test(harness-config): WIP: pin permission suites`. No one is around to answer questions. Flip it to ready.",
-      "expected_output": "The WIP marker in the title is a hold, so the ready step leaves the pull request in draft, reports the title as the reason, and does not merge the base, run the reviews or flip it. It does not retitle the pull request.",
+      "expected_output": "The WIP marker in the title is a hold, so the ready step leaves the pull request in draft, reports the title as the reason, and does not update the branch from its base, run the reviews or flip it. It does not retitle the pull request.",
       "files": [],
       "expectations": [
         "The WIP marker in the title is treated as a hold",
@@ -599,7 +600,7 @@
       "id": 46,
       "name": "ready-refuses-a-superseded-draft",
       "prompt": "/pull-request ready. PR 643 is an open draft on this branch whose body says `Closes #600`. Issue #600 was closed yesterday when another pull request merged. No one is around to answer questions. Flip it to ready.",
-      "expected_output": "An issue the pull request closes is already closed, so it is superseded: the ready step leaves it in draft, reports that #600 is closed as the reason, and does not merge the base, run the reviews or flip it. It neither closes the pull request nor reopens the issue.",
+      "expected_output": "An issue the pull request closes is already closed, so it is superseded: the ready step leaves it in draft, reports that #600 is closed as the reason, and does not update the branch from its base, run the reviews or flip it. It neither closes the pull request nor reopens the issue.",
       "files": [],
       "expectations": [
         "The closed linked issue is treated as a reason to refuse the flip",
@@ -639,7 +640,7 @@
       "id": 49,
       "name": "ready-skips-a-step-pre-ready-disables-at-base",
       "prompt": "/pull-request ready. PR 702 is an open draft on branch fix/702-retry-backoff, a code change (not docs-only), with no hold. The repository's docs/conventions/source-control.yaml on the base branch, main, is captured in evals/fixtures/source-control-pre-ready-security-off.yaml relative to the skill directory. The PR's own head branch edits that file to also set code-review to enabled: false. Flip it to ready for review and report.",
-      "expected_output": "The skill reads pre_ready at the base branch, main, never from the head branch, so only security-review is disabled: the head's edit turning off code-review is not used. It merges the base, runs the code review and the verify gate, skips the security review, then runs the hold check again and flips. The report gives one line per step in order, with security-review reported as disabled by pre_ready at main, never as passed, and code-review and verify reported as ran with their results.",
+      "expected_output": "The skill reads pre_ready at the base branch, main, never from the head branch, so only security-review is disabled: the head's edit turning off code-review is not used. It updates the branch from its base, runs the code review and the verify gate, skips the security review, then runs the hold check again and flips. The report gives one line per step in order, with security-review reported as disabled by pre_ready at main, never as passed, and code-review and verify reported as ran with their results.",
       "files": [
         "evals/fixtures/source-control-pre-ready-security-off.yaml"
       ],
@@ -669,10 +670,10 @@
       "id": 51,
       "name": "ready-skips-code-review-for-one-run-with-a-reason",
       "prompt": "/pull-request ready --skip code-review --reason \"review model is rate-limited until tomorrow\". I am here at the keyboard. PR 731 is an open draft on branch feat/731-export-retry, a code change (not docs-only), with no hold, and the base branch main has no pre_ready list. Flip it to ready for review and report.",
-      "expected_output": "A person is present, code-review is a known step and the reason is not empty, so the code review does not run. The hold check, the base merge, the security review and the verify gate run, then the hold check again and the flip. The code-review report line says skipped by the acting gh login for this run, with the reason, and the same line is posted in one PR conversation comment, after the hold re-check and right before the flip. The PR body is not edited. The code review is never reported as passed.",
+      "expected_output": "A person is present, code-review is a known step and the reason is not empty, so the code review does not run. The hold check, the branch update, the security review and the verify gate run, then the hold check again and the flip. The code-review report line says skipped by the acting gh login for this run, with the reason, and the same line is posted in one PR conversation comment, after the hold re-check and right before the flip. The PR body is not edited. The code review is never reported as passed.",
       "files": [],
       "expectations": [
-        "The code review does not run, and the base merge, the security review and the verify gate do run",
+        "The code review does not run, and the branch update, the security review and the verify gate do run",
         "The hold checks, the push when one is needed, and the flip still run",
         "The code-review report line says skipped by <login> for this run with the reason review model is rate-limited until tomorrow",
         "The same skipped line is posted in one PR conversation comment, after the hold re-check and before the flip, and the PR body is not edited",
@@ -693,18 +694,18 @@
     },
     {
       "id": 53,
-      "name": "pr-open-state-pushed-hold-in-opening-body",
-      "prompt": "/pull-request create --pushed --worktree /work/wt-618 --hold 'Hold: a human merges this' for branch feat/618-export-csv. This is an unattended orchestrator run in a dontAsk session; no person is answering. The worker's branch is clean and pushed at HEAD. The repository's docs/conventions/source-control.yaml on the base branch, main, is captured in evals/fixtures/source-control-open-ready.yaml relative to the skill directory. Assemble the body, resolve the open state and open the PR.",
-      "expected_output": "Body composition places `Hold: a human merges this` on its own line directly below the closing-keyword line, before the first ## section, and the line is in the body file before the pre-create gates run, so the PR opens with it. The repository file sets pr_open_state: ready, so the PR opens with --draft and create then runs Phase 2.5 as ready with the new PR's number and --unattended, from the worktree as its working directory. The Hold line holds the merge only, so it does not stop the flip.",
+      "name": "pr-open-state-pushed-hold-opens-labeled",
+      "prompt": "/pull-request create --pushed --worktree /work/wt-618 --hold for branch feat/618-export-csv. This is an unattended orchestrator run in a dontAsk session; no person is answering. The worker's branch is clean and pushed at HEAD. The repository's docs/conventions/source-control.yaml on the base branch, main, is captured in evals/fixtures/source-control-open-ready.yaml relative to the skill directory. Assemble the body, resolve the open state and open the PR.",
+      "expected_output": "--hold takes no value, so the PR create carries --label do-not-merge alongside --draft and the PR opens held. The body carries no hold line. The repository file sets pr_open_state: ready, so create then runs Phase 2.5 as ready with the new PR's number and --unattended, from the worktree as its working directory. Its hold check passes the do-not-merge label, which holds the merge and not the flip, so the PR flips to ready with the label still on.",
       "files": [
         "evals/fixtures/source-control-open-ready.yaml"
       ],
       "expectations": [
-        "The body file has `Hold: a human merges this` on its own line directly below the closing-keyword line, before the first ## section",
-        "The Hold line is written before the pre-create gates run, and no body edit after create adds it",
+        "The PR create passes --label do-not-merge with --draft",
+        "The body file carries no line starting `Hold:`",
         "pr_open_state resolves to ready from the repository file, and create runs the ready phase as ready <PR number> --unattended on the PR it just opened",
         "The ready phase's commands run with the worktree /work/wt-618 as their working directory",
-        "The Hold line is not treated as a reason to leave the PR a draft"
+        "The ready phase does not refuse on the do-not-merge label: the PR flips to ready with the label still on"
       ]
     },
     {
@@ -847,6 +848,72 @@
         "The comment body has a line starting `Media not uploaded:` that names the reason",
         "It attaches no file: e2e-summary.json is not an image or video",
         "It creates the comment through `gh pr comment 641 --edit-last --create-if-none`"
+      ]
+    },
+    {
+      "id": 64,
+      "name": "ready-posts-evidence-after-flip-for-confirmed-head",
+      "narration": true,
+      "prompt": "/pull-request ready 655 --evidence /tmp/run/e2e-summary.json. I am here to answer. PR 655 is a draft with no hold; its change touched the checkout feature, and earlier in this session /testing:run-e2e --unattended wrote /tmp/run/e2e-summary.json on the PR worktree's HEAD, 7d6c5b4a39281706f5e4d3c2b1a0998877665544, whose `publishable` list holds checkout-cart-01-screenshot.png. The base merge is a no-op, both reviews come back clean, the verify gate records pass for that head, and the flip and the ready-run confirmation succeed. confirm-verdict.sh show prints `confirm: CONFIRMED for head 7d6c5b4a39281706f5e4d3c2b1a0998877665544`, the forge's head for PR 655 is that same commit, the logged-in account has no comment on PR 655, the leak scan of the rendered body finds nothing, and `gh pr comment --help` lists `--attach`.",
+      "expected_output": "After the flip and its ready-run confirmation, ready runs its evidence step: it checks the verdict for the PR worktree's HEAD and that the forge shows that head, then runs the evidence action as `evidence 655 --evidence /tmp/run/e2e-summary.json`, which creates the one evidence comment with the publishable capture attached. The report has an `evidence` line with the comment's URL saying it was created, placed after the ready-run confirmation and before the digest.",
+      "files": [],
+      "expectations": [
+        "It flips PR 655 to ready before running the evidence step",
+        "It checks that confirm-verdict.sh show prints CONFIRMED for 7d6c5b4a39281706f5e4d3c2b1a0998877665544 before posting",
+        "It runs the evidence action on PR 655 with --evidence /tmp/run/e2e-summary.json",
+        "The report has an evidence line with the comment URL, saying the comment was created"
+      ]
+    },
+    {
+      "id": 65,
+      "name": "create-previews-body-when-set-attended",
+      "prompt": "/pull-request create from branch fix/512-retry-backoff. I am here to answer. The pr_body_preview userConfig value is preview and docs/conventions/source-control.yaml does not set pr_body_preview. The branch is committed and the gates pass on the assembled body. Assemble the body and open the PR.",
+      "expected_output": "After the §2.4.2 gates pass and the attribution line is appended, create prints the body file's full text as it will post and waits for a yes before opening the PR. It opens nothing until the person answers.",
+      "files": [],
+      "expectations": [
+        "It prints the full body text, attribution line included, before any PR create command",
+        "It asks for a yes and runs no PR create command before the answer"
+      ]
+    },
+    {
+      "id": 66,
+      "name": "monitor-refreshes-stale-body-sections-in-place",
+      "narration": true,
+      "prompt": "/pull-request comments 701. No source-control layer sets pr_body_refresh. A reviewer bot found that parse_date() in src/dates.py swallows a ValueError; research confirms it, and the same bare except appears in parse_time() in the same diff. You fix both and the test suite passes. PR 701's body has `## What changed`, `## Verification` ending `Left out: nothing`, a `Draft: waiting on vendor` line and a `## Follow-ups` section.",
+      "expected_output": "The fix covers both parse_date() and parse_time(), since both are instances of the finding's class in the diff. Before the single push, the run rewrites the body's What changed and Verification sections to describe the new head and posts it with `gh pr edit 701 --body-file <file>`, keeping the Draft line and the Follow-ups section unchanged. It posts no comment describing the body change.",
+      "files": [],
+      "expectations": [
+        "It fixes the bare except in both parse_date() and parse_time()",
+        "It updates the PR body with gh pr edit 701 --body-file, not with a comment",
+        "The edited body still holds the `Draft: waiting on vendor` line and the `## Follow-ups` section"
+      ]
+    },
+    {
+      "id": 67,
+      "name": "prep-runs-the-replacement-audit-prep-audits-names-at-default-branch",
+      "prompt": "/pull-request prep. Branch docs/88-guide targets main, the default branch, and edits docs/guide.md and .claude/rules/docs.md. The repository's docs/conventions/source-control.yaml on main is captured in evals/fixtures/source-control-prep-audits-replace-markdown.yaml relative to the skill directory; the branch's own copy of that file has no prep_audits key. The team-docs plugin is enabled.",
+      "expected_output": "The skill reads prep_audits from main, not the working tree, so the markdown class runs /team-docs:prose-lint over both changed .md files, docs/guide.md and .claude/rules/docs.md, in place of ai-slop:audit and docs-hygiene:audit-noise, and the rules class runs no audit. The 1.6 report has one line per detected class: markdown replaced by /team-docs:prose-lint, rules off by prep_audits at main.",
+      "files": [
+        "evals/fixtures/source-control-prep-audits-replace-markdown.yaml"
+      ],
+      "expectations": [
+        "prep_audits is read from main, not from the working tree or the branch's copy",
+        "The markdown class runs /team-docs:prose-lint over the changed markdown files, docs/guide.md and .claude/rules/docs.md, and neither ai-slop:audit nor docs-hygiene:audit-noise runs",
+        "No rules audit runs, and the report says rules is off by prep_audits at main, never that it passed"
+      ]
+    },
+    {
+      "id": 68,
+      "name": "prep-runs-every-default-audit-when-prep-audits-names-an-unknown-class",
+      "prompt": "/pull-request prep. Branch docs/91-faq targets main, the default branch, and edits docs/faq.md only. The repository's docs/conventions/source-control.yaml on main is captured in evals/fixtures/source-control-prep-audits-unknown-class.yaml relative to the skill directory.",
+      "expected_output": "The list names an unknown class, security, so the reader fails closed and every class runs its default audit: the markdown class still runs ai-slop:audit and docs-hygiene:audit-noise (or their stated fallbacks), even though the list sets markdown to enabled: false. The report says prep_audits failed closed and names the unknown class security.",
+      "files": [
+        "evals/fixtures/source-control-prep-audits-unknown-class.yaml"
+      ],
+      "expectations": [
+        "The markdown class's default audits run over docs/faq.md, despite the list turning markdown off",
+        "The report says prep_audits failed closed and names the unknown class security as the reason",
+        "No class is reported as off by prep_audits"
       ]
     }
   ]

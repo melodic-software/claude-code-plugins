@@ -1,72 +1,44 @@
 #!/usr/bin/env bash
-# Run Node suites that sit outside the four sub-projects CI already runs.
-#
-#   scripts/run-outside-node-suites.sh
-#   scripts/run-outside-node-suites.sh --paths FILE
-#
-# With no arguments, run `npm test` in every directory listed in
-# scripts/outside-node-packages.txt. That file is the package's own test
-# command, read from package.json "scripts.test". This script does not guess
-# node --test versus vitest. A package's `file:` dependency that has a lockfile
-# is installed (`npm ci`) before its tests run. Git reads a fixed test config in
-# place of the host's (scripts/lib/test-git-env.sh).
-#
-# --paths FILE is one repo-relative path per line (the suites affected-tests.sh
-# declined). A path is classified, not guessed:
-#   * under scripts/outside-node-exclusions.txt: recorded and not run
-#   * under a registered package: that package's npm test runs once
-#   * *.Tests.ps1: owned by the test-windows Pester lane
-#   * under the four sub-projects: owned by their existing CI steps
-#   * a sibling *.test.sh wrapper: owned by run-plugin-tests.sh
-#   * anything else: exit 1, so a new suite cannot pass having run nothing
-#
-# Exit 0 when every selected package test passes, or the list names only
-# exclusions and suites another lane owns. Exit 1 on a failing package test or
-# an unclassified path. Exit 2 on usage.
 # shellcheck disable=SC2310
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 # shellcheck source=lib/test-git-env.sh
 . scripts/lib/test-git-env.sh
+# shellcheck source=lib/read-list.sh
+. scripts/lib/read-list.sh || exit 2
 
 PACKAGES_FILE="scripts/outside-node-packages.txt"
 EXCLUSIONS_FILE="scripts/outside-node-exclusions.txt"
+SUBPROJECTS_FILE="scripts/node-subprojects.txt"
 paths_file=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --paths)
-    paths_file="${2:?usage: run-outside-node-suites.sh [--paths FILE]}"
-    shift 2
-    ;;
-  *)
-    echo "usage: scripts/run-outside-node-suites.sh [--paths FILE]" >&2
-    exit 2
-    ;;
+    --paths)
+      paths_file="${2:?usage: run-outside-node-suites.sh [--paths FILE]}"
+      shift 2
+      ;;
+    *)
+      echo "usage: scripts/run-outside-node-suites.sh [--paths FILE]" >&2
+      exit 2
+      ;;
   esac
 done
 
-read_list() {
-  local file="$1" line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%%#*}"
-    line="${line%"${line##*[![:space:]]}"}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    [[ -n "$line" ]] || continue
-    printf '%s\n' "$line"
-  done <"$file"
-}
-
-mapfile -t packages < <(read_list "$PACKAGES_FILE")
-mapfile -t exclusions < <(read_list "$EXCLUSIONS_FILE")
-
-four_prefixes=(
-  "plugins/miro/"
-  "plugins/ai-briefing/skills/generate/"
-  "plugins/knowledge/skills/video-digest/"
-  "plugins/knowledge/skills/course-digest/"
-)
+packages=() exclusions=() subprojects=() subproject_owners=()
+read_list::into packages "$PACKAGES_FILE" --comments inline || exit 2
+read_list::into exclusions "$EXCLUSIONS_FILE" --comments inline || exit 2
+read_list::into subprojects "$SUBPROJECTS_FILE" --comments inline || exit 2
+for row in ${subprojects[@]+"${subprojects[@]}"}; do
+  owner=""
+  read -r _ owner _ <<<"$row"
+  [[ -n "$owner" ]] || {
+    echo "outside-node: $SUBPROJECTS_FILE row has no owner directory: $row" >&2
+    exit 2
+  }
+  subproject_owners+=("$owner")
+done
 
 under_prefix() {
   local path="$1" prefix
@@ -104,8 +76,6 @@ run_package() {
   (test_git_env::isolate "$git_config" && cd "$pkg" && npm test)
 }
 
-# install_locked_deps <pkg>: `npm ci` each `file:` dependency of <pkg> that has
-# a lockfile, once per run, so a suite that loads modules from it finds them.
 install_locked_deps() {
   local dep dir
   while IFS= read -r dep; do
@@ -144,16 +114,14 @@ else
       continue
     fi
     case "$path" in
-    *.Tests.ps1)
-      echo "PESER: $path is run by the test-windows Pester lane"
-      continue
-      ;;
-    *.test.js) sh_wrapper="${path%.test.js}.test.sh" ;;
-    *.test.mjs) sh_wrapper="${path%.test.mjs}.test.sh" ;;
-    *.test.cjs) sh_wrapper="${path%.test.cjs}.test.sh" ;;
-    *) sh_wrapper="" ;;
+      *.Tests.ps1)
+        echo "PESER: $path is run by the test-windows Pester lane"
+        continue
+        ;;
+      *.test.js | *.test.mjs | *.test.cjs) sh_wrapper="${path%.test.*}.test.sh" ;;
+      *) sh_wrapper="" ;;
     esac
-    if under_prefix "$path" "${four_prefixes[@]}"; then
+    if under_prefix "$path" ${subproject_owners[@]+"${subproject_owners[@]}"}; then
       echo "OWNED: $path is run by its sub-project CI step"
       continue
     fi
@@ -171,7 +139,5 @@ for pkg in "${packages[@]}"; do
   run_package "$pkg" || failed=1
 done
 
-if [[ "$failed" -ne 0 ]]; then
-  exit 1
-fi
+((failed == 0)) || exit 1
 echo "outside-node: done"

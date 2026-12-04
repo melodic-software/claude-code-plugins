@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
 import { withRetry } from "../../scripts/pr-merge/enable-auto-merge.mjs";
 import { readOutputs } from "../check-kill-switch/fixtures/read-outputs.mjs";
 import { createRateLimitLatch, RateLimitStop } from "../log-api-budget/rate-guard.mjs";
-import { appCloseKind, commitPulls as readCommitPulls, createGitHub, GitHubError, isTrustedClose, loadTrustedActors, loadTrustedList, main, reconcilerRecordVouches } from "./check-trusted-trigger.mjs";
+import { commitPulls as readCommitPulls, createGitHub, GitHubError, readStore } from "../../scripts/lib/github-client.mjs";
+import { appCloseKind, isTrustedClose } from "./close-trust.mjs";
+import { loadTrustedActors, loadTrustedList, main, reconcilerRecordVouches } from "./check-trusted-trigger.mjs";
 import { main as recordMain } from "./reconciler-record.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
@@ -22,7 +24,6 @@ const BASE_SHA = "2222222222222222222222222222222222222222";
 const STRANGER = { login: "stranger", id: 9999001, type: "User" };
 const OWN_RUN_ID = "39000000001";
 const OWN_ROUTE = `GET /repos/${REPOSITORY}/actions/runs/${OWN_RUN_ID}`;
-// The account each triggering-actor login in these tests stands for.
 const USERS = {
   "kyle-sexton": { login: "kyle-sexton", id: 153232337, type: "User" },
   stranger: STRANGER,
@@ -31,13 +32,10 @@ const USERS = {
   "github-actions[bot]": { login: "github-actions[bot]", id: 41898282, type: "Bot" },
   "github-merge-queue[bot]": { login: "github-merge-queue[bot]", id: 118344674, type: "Bot" },
 };
-// A listed login now held by another account.
 const IMPOSTOR = { login: "kyle-sexton", id: 9999002, type: "User" };
 
 const fixture = (name) => JSON.parse(readFileSync(path.join(FIXTURES, name), "utf8"));
 
-// The fixture PR's branch ref, which a workflow_dispatch gate reads to confirm
-// the PR's head; unless a test routes it, it points at HEAD_SHA.
 const HEAD_REF_ROUTE = `GET /repos/${REPOSITORY}/git/ref/heads/feat/lane-probe`;
 const HEAD_REF_AT = { ref: "refs/heads/feat/lane-probe", object: { sha: HEAD_SHA, type: "commit" } };
 
@@ -63,13 +61,11 @@ function fakeGitHub(routes) {
   return github;
 }
 
-// A route that answers each read with the next value, repeating the last.
 function inTurn(...values) {
   let read = 0;
   return () => values[Math.min(read++, values.length - 1)];
 }
 
-// Records each wait instead of waiting.
 function fakeSleep() {
   const waits = [];
   const sleep = async (ms) => {
@@ -114,6 +110,8 @@ async function gate({
   dispatchedWorkflow,
   requireKind,
   appLabel,
+  appFieldId,
+  appFieldOption,
   reconcilerWorkflow,
   ciStatusRerunWorkflow,
   runAttempt = "1",
@@ -122,10 +120,10 @@ async function gate({
   sleep = fakeSleep(),
   attemptTimeoutMs,
   faultReason,
+  botSenderIds,
+  issueAuthor,
 }) {
   const outputPath = writeJson("output", "");
-  // This run's own record, unless the test routes it: the re-runner is read
-  // from its triggering_actor, by default the user triggeringActor names.
   const ownRoute = `GET /repos/${REPOSITORY}/actions/runs/${runId}`;
   const record = ownRun !== undefined ? ownRun : { id: Number(runId), run_attempt: Number(runAttempt), triggering_actor: rerunner };
   const withOwnRun = async (method, apiPath, ...rest) => {
@@ -166,10 +164,14 @@ async function gate({
       ...(dispatchedWorkflow === undefined ? {} : { DISPATCHED_WORKFLOW: dispatchedWorkflow }),
       ...(requireKind === undefined ? {} : { REQUIRE_KIND: requireKind }),
       ...(appLabel === undefined ? {} : { APP_LABEL: appLabel }),
+      ...(appFieldId === undefined ? {} : { APP_FIELD_ID: appFieldId }),
+      ...(appFieldOption === undefined ? {} : { APP_FIELD_OPTION: appFieldOption }),
       ...(reconcilerWorkflow === undefined ? {} : { RECONCILER_WORKFLOW: reconcilerWorkflow }),
       ...(ciStatusRerunWorkflow === undefined ? {} : { CI_STATUS_RERUN_WORKFLOW: ciStatusRerunWorkflow }),
       ...(runAttempt === undefined ? {} : { GITHUB_RUN_ATTEMPT: runAttempt }),
       ...(faultReason === undefined ? {} : { FAULT_REASON: faultReason }),
+      ...(botSenderIds === undefined ? {} : { BOT_SENDER_IDS: botSenderIds }),
+      ...(issueAuthor === undefined ? {} : { ISSUE_AUTHOR: issueAuthor }),
     },
     github: withOwnRun,
     sleep,
@@ -185,6 +187,7 @@ const STOPPED = (reason) => ({
   "head-ref": "",
   "head-sha": "",
   "base-sha": "",
+  "pr-base-sha": "",
 });
 const PROCEED = {
   proceed: "true",
@@ -193,9 +196,8 @@ const PROCEED = {
   "head-ref": "feat/lane-probe",
   "head-sha": HEAD_SHA,
   "base-sha": BASE_SHA,
+  "pr-base-sha": BASE_SHA,
 };
-
-// pull_request
 
 test("pull_request: same-repo PR from a listed author and actor proceeds", async () => {
   assert.deepEqual(
@@ -247,8 +249,6 @@ test("pull_request: a renamed login keeps trust through its listed id", async ()
   event.pull_request.user.login = "kyle-renamed";
   assert.deepEqual(await gate({ eventName: "pull_request", event }), PROCEED);
 });
-
-// workflow_dispatch
 
 test("workflow_dispatch: resolves the head ref of a same-repo PR by fetching it", async () => {
   const github = fakeGitHub({
@@ -342,9 +342,7 @@ test("workflow_dispatch: an unlisted dispatcher stops with untrusted-actor", asy
   );
 });
 
-// workflow_run
-
-const commitPulls = `GET /repos/${REPOSITORY}/commits/${HEAD_SHA}/pulls`;
+const commitPulls = `GET /repos/${REPOSITORY}/commits/${HEAD_SHA}/pulls?per_page=100&page=1`;
 
 test("workflow_run: empty pull_requests still resolves a same-repo PR by fetching", async () => {
   const github = fakeGitHub({ [commitPulls]: [fixture("api-pull-42.json")] });
@@ -354,8 +352,6 @@ test("workflow_run: empty pull_requests still resolves a same-repo PR by fetchin
   );
 });
 
-// The GraphQL answer for api-pull-42.json's pull request, as
-// repository.object(oid).associatedPullRequests returns it.
 const GRAPHQL_PULL_42 = {
   number: 42,
   state: "OPEN",
@@ -395,9 +391,6 @@ test("workflow_run: a GraphQL fallback with no open pull request stops with no-p
   );
 });
 
-// The fallback is a read sent as a POST, so it gets the GET attempt timeout
-// itself; scaled down to 5 ms here. Without it the read hangs and the test
-// times out.
 test("workflow_run: a hung GraphQL fallback is aborted at the attempt timeout and stops with no-pr", { timeout: 5000 }, async () => {
   const base = fakeGitHub({ [commitPulls]: new GitHubError(500, commitPulls) });
   const github = async (method, apiPath, body, headers, options) => {
@@ -462,9 +455,6 @@ test("workflow_run: an unlisted actor of the failed run stops with untrusted-act
   );
 });
 
-// Base branch: lanes read the list and scripts from the base, and only the
-// default branch is a trusted base.
-
 test("pull_request: a PR stacked on a non-default branch stops with untrusted-base", async () => {
   const event = fixture("event-pull-request.json");
   event.repository.default_branch = "main";
@@ -506,7 +496,70 @@ test("workflow_run: a PR on a non-default base stops with untrusted-base", async
   assert.deepEqual(await gate({ eventName: "workflow_run", event, github }), STOPPED("untrusted-base"));
 });
 
-// workflow_dispatch sent by github-actions[bot] with a dispatcher run (probe row R-ACT)
+const STACK_BASE_SHA = "3333333333333333333333333333333333333333";
+const asLayer = (pull, stackBase = "main") => {
+  pull.base.ref = "feat/stack-parent";
+  pull.stack = { id: 1, number: 7, position: 2, size: 2, base: { ref: stackBase, sha: STACK_BASE_SHA } };
+  return pull;
+};
+const LAYER_PROCEED = { ...PROCEED, "base-sha": STACK_BASE_SHA, "pr-base-sha": BASE_SHA };
+
+test("pull_request: a stack layer whose stack targets the default branch proceeds on the stack base SHA", async () => {
+  const event = fixture("event-pull-request.json");
+  event.repository.default_branch = "main";
+  asLayer(event.pull_request);
+  assert.deepEqual(await gate({ eventName: "pull_request", event }), LAYER_PROCEED);
+});
+
+test("pull_request: a stack layer whose stack targets another branch stops with untrusted-base", async () => {
+  const event = fixture("event-pull-request.json");
+  event.repository.default_branch = "main";
+  asLayer(event.pull_request, "release/x");
+  assert.deepEqual(await gate({ eventName: "pull_request", event }), STOPPED("untrusted-base"));
+});
+
+test("pull_request: a stack layer whose stack base SHA is malformed stops with untrusted-base", async () => {
+  const event = fixture("event-pull-request.json");
+  event.repository.default_branch = "main";
+  asLayer(event.pull_request).stack.base.sha = "main";
+  assert.deepEqual(await gate({ eventName: "pull_request", event }), STOPPED("untrusted-base"));
+});
+
+test("pull_request: a PR into the default branch keeps its own base SHA when it is a stack's bottom layer", async () => {
+  const event = fixture("event-pull-request.json");
+  event.repository.default_branch = "main";
+  event.pull_request.base.ref = "main";
+  event.pull_request.stack = { id: 1, number: 7, position: 1, size: 2, base: { ref: "main", sha: STACK_BASE_SHA } };
+  assert.deepEqual(await gate({ eventName: "pull_request", event }), PROCEED);
+});
+
+test("workflow_dispatch: a fetched stack layer on the default branch proceeds on the stack base SHA", async () => {
+  const event = fixture("event-workflow-dispatch.json");
+  event.repository.default_branch = "main";
+  const github = fakeGitHub({ [`GET /repos/${REPOSITORY}/pulls/42`]: asLayer(fixture("api-pull-42.json")) });
+  assert.deepEqual(await gate({ eventName: "workflow_dispatch", event, github, prNumber: "42" }), LAYER_PROCEED);
+});
+
+test("workflow_dispatch: a fetched stack layer on another branch stops with untrusted-base", async () => {
+  const event = fixture("event-workflow-dispatch.json");
+  event.repository.default_branch = "main";
+  const github = fakeGitHub({ [`GET /repos/${REPOSITORY}/pulls/42`]: asLayer(fixture("api-pull-42.json"), "release/x") });
+  assert.deepEqual(await gate({ eventName: "workflow_dispatch", event, github, prNumber: "42" }), STOPPED("untrusted-base"));
+});
+
+test("workflow_run: a stack layer on the default branch proceeds on the stack base SHA", async () => {
+  const event = fixture("event-workflow-run.json");
+  event.repository.default_branch = "main";
+  const github = fakeGitHub({ [commitPulls]: [asLayer(fixture("api-pull-42.json"))] });
+  assert.deepEqual(await gate({ eventName: "workflow_run", event, github }), LAYER_PROCEED);
+});
+
+test("workflow_run: a stack layer on another branch stops with untrusted-base", async () => {
+  const event = fixture("event-workflow-run.json");
+  event.repository.default_branch = "main";
+  const github = fakeGitHub({ [commitPulls]: [asLayer(fixture("api-pull-42.json"), "release/x")] });
+  assert.deepEqual(await gate({ eventName: "workflow_run", event, github }), STOPPED("untrusted-base"));
+});
 
 const DISPATCHER_RUN_ID = "38155572048";
 const SELF_RUN_ID = "38155580529";
@@ -515,7 +568,7 @@ const DISPATCHER_HEAD = "4444444444444444444444444444444444444444";
 const pullRoute = `GET /repos/${REPOSITORY}/pulls/42`;
 const dispatcherRoute = `GET /repos/${REPOSITORY}/actions/runs/${DISPATCHER_RUN_ID}`;
 const selfRoute = `GET /repos/${REPOSITORY}/actions/runs/${SELF_RUN_ID}`;
-const DISPATCHED_WORKFLOW = ".github/workflows/pr-unblock.yml";
+const DISPATCHED_WORKFLOW = ".github/workflows/pr-unblock-fix-ci.yml";
 const TIP_SHA = "5555555555555555555555555555555555555555";
 const tipRoute = `GET /repos/${REPOSITORY}/git/ref/heads/main`;
 const tagRoute = `GET /repos/${REPOSITORY}/git/ref/tags/main`;
@@ -525,12 +578,10 @@ const KYLE = { login: "kyle-sexton", id: 153232337, type: "User" };
 const TIP_REF = { ref: "refs/heads/main", object: { sha: TIP_SHA, type: "commit" } };
 
 const artifactsRoute = `${dispatcherRoute}/artifacts?per_page=100`;
-// The fixture's one artifact is the dispatcher run's record of this run.
 const RECORD = fixture("api-run-dispatcher-artifacts.json").artifacts[0];
 const listing = (...artifacts) => ({ total_count: artifacts.length, artifacts });
 const record = (overrides = {}) => ({ ...RECORD, ...overrides });
 
-// No tagRoute: the fake answers 404, so no tag shares the branch name.
 function dispatcherRoutes({
   dispatcher = {},
   self = {},
@@ -551,8 +602,6 @@ function dispatcherRoutes({
   };
 }
 
-// The dispatcher run as each read sees it: the window check's read first, then
-// one per record read.
 const dispatcherIn = (...statuses) =>
   inTurn(...statuses.map((status) => ({ ...fixture("api-run-dispatcher.json"), status })));
 
@@ -705,8 +754,6 @@ test("dispatcher: a dispatcher run a listed human dispatched proceeds", async ()
   assert.deepEqual(await dispatched({ github }), PROCEED);
 });
 
-// A scheduled run's actor is whoever last edited the cron, so, as for push, it
-// is not checked.
 test("dispatcher: a scheduled dispatcher run on the default branch proceeds", async () => {
   const github = fakeGitHub(
     dispatcherRoutes({
@@ -899,8 +946,6 @@ test("dispatcher: the run id is ignored on a pull_request event", async () => {
   assert.deepEqual(github.calls, [selfRoute]);
 });
 
-// The dispatcher run's record of the runs it dispatched
-
 const artifactReads = (github) => github.calls.filter((call) => call === artifactsRoute).length;
 
 test("dispatcher: recorded proceeds with no wait", async () => {
@@ -951,7 +996,6 @@ test("dispatcher: absent at the first completed, found by the extra read, procee
   assert.deepEqual(await dispatched({ github, sleep }), PROCEED);
   assert.deepEqual(sleep.waits, [5000, 5000]);
   assert.equal(artifactReads(github), 3);
-  // The extra read after completed reads the artifacts only.
   assert.equal(github.calls.filter((call) => call === dispatcherRoute).length, 3);
 });
 
@@ -1080,12 +1124,6 @@ test("dispatcher: a listed human's own dispatch reads no record", async () => {
   assert.equal(artifactReads(github), 0);
 });
 
-// A lost lane run re-run by the lost-run reconciler: attempt 2 (or up to
-// RECONCILER_ATTEMPT_CAP), started by github-actions[bot], trusted only through
-// the reconciler run's record reconcile-rerun-<run id>-<attempt>-<head sha>,
-// uploaded before the re-run. Run and artifact shapes follow the recorded
-// fixtures above.
-
 const RECONCILER_WORKFLOW = ".github/workflows/maintenance-reconcile-lost-runs.yml";
 const RECONCILER_RUN_ID = 39320000001;
 const RECONCILER_HEAD = "7777777777777777777777777777777777777777";
@@ -1150,8 +1188,6 @@ const rerunRecord = (overrides = {}) => ({
   ...overrides,
 });
 
-// No tagRoute: the fake answers 404, so no tag shares the branch name.
-// `at` is the attempt the reconciler's record names and the re-run started.
 function rerunRoutes({ at = 2, attempt = {}, reconciler = {}, artifacts = listing(rerunRecord({ name: rerunRecordAt(at) })), compare = { status: "ahead" }, extra = {} } = {}) {
   return {
     [commitPulls]: [fixture("api-pull-42.json")],
@@ -1214,7 +1250,6 @@ test("reconciler re-run: one valid record among forged ones of the same name vou
 });
 
 test("reconciler re-run: a forged record whose run cannot be read does not stop the check", async () => {
-  // No route answers for run 39320000009, so its read fails.
   const forged = rerunRecord({ id: 11800000009, workflow_run: { id: 39320000009 } });
   const github = fakeGitHub(rerunRoutes({ artifacts: listing(forged, rerunRecord()) }));
   assert.deepEqual(await reconcilerRerun({ github }), PROCEED);
@@ -1340,7 +1375,6 @@ for (const [label, attempt] of [
 }
 
 test("reconciler re-run: a record naming another run or another head does not vouch", async () => {
-  // The listing for this run's name is empty; records for other names exist.
   const others = {
     [`GET /repos/${REPOSITORY}/actions/artifacts?name=reconcile-rerun-39310000099-2-${LOST_HEAD}&per_page=100&page=1`]: listing(rerunRecord({ name: `reconcile-rerun-39310000099-2-${LOST_HEAD}` })),
     [`GET /repos/${REPOSITORY}/actions/artifacts?name=reconcile-rerun-${LOST_RUN_ID}-2-${HEAD_SHA}&per_page=100&page=1`]: listing(rerunRecord({ name: `reconcile-rerun-${LOST_RUN_ID}-2-${HEAD_SHA}` })),
@@ -1401,8 +1435,6 @@ test("reconciler re-run: a failed attempt read refuses", async () => {
   const github = fakeGitHub(rerunRoutes({ attempt: undefined, extra: { [attemptRoute]: new GitHubError(502, "attempt") } }));
   assert.deepEqual(await reconcilerRerun({ github }), STOPPED("untrusted-rerunner"));
 });
-
-// actor-only mode (require-pr: false)
 
 const ACTORS_OK = { ...STOPPED("ok"), proceed: "true" };
 
@@ -1473,7 +1505,52 @@ for (const eventName of ["pull_request", "workflow_run", "schedule"]) {
   });
 }
 
-// An issues event: the sender is the account that applied the label.
+const intake = (rest) => actorOnly({ requireKind: "human", botSenderIds: "41898282,337595936", issueAuthor: "true", ...rest });
+const opened = (sender, author = sender, action = "opened") => ({ action, sender, issue: { number: 7, user: author }, repository: { full_name: REPOSITORY } });
+
+test("intake: an issue a listed human opened proceeds", async () => {
+  assert.deepEqual((await intake({ eventName: "issues", event: opened(KYLE) })).outputs, ACTORS_OK);
+});
+
+test("intake: an issue the lanes App opened proceeds as a named bot sender", async () => {
+  const app = { login: "melodic-automation-lanes[bot]", id: 337595936, type: "Bot" };
+  assert.deepEqual((await intake({ eventName: "issues", event: opened(app), triggeringActor: app.login, rerunner: app })).outputs, ACTORS_OK);
+});
+
+test("intake: a dispatch from github-actions[bot] proceeds as a named bot sender, and only a listed human re-runs it", async () => {
+  const event = { sender: ACTIONS_BOT, repository: { full_name: REPOSITORY } };
+  const bot = { triggeringActor: "github-actions[bot]", rerunner: ACTIONS_BOT };
+  assert.deepEqual((await intake({ event, ...bot })).outputs, ACTORS_OK);
+  assert.deepEqual((await intake({ event, ...bot, runAttempt: "2" })).outputs, STOPPED("untrusted-rerunner"));
+  assert.deepEqual((await intake({ event, runAttempt: "2" })).outputs, ACTORS_OK);
+});
+
+test("intake: a listed bot that is not a named bot sender stops", async () => {
+  const dependabot = { login: "dependabot[bot]", id: 49699333, type: "Bot" };
+  assert.deepEqual((await intake({ event: { sender: dependabot, repository: { full_name: REPOSITORY } } })).outputs, STOPPED("untrusted-actor"));
+  assert.deepEqual((await intake({ eventName: "issues", event: opened(dependabot) })).outputs, STOPPED("untrusted-actor"));
+});
+
+test("intake: a user whose id matches a bot sender id is not admitted as that bot", async () => {
+  const lookalike = { login: "lookalike", id: 41898282, type: "User" };
+  assert.deepEqual((await intake({ event: { sender: lookalike, repository: { full_name: REPOSITORY } } })).outputs, STOPPED("untrusted-actor"));
+});
+
+test("intake: an issue opened by someone else, or reopened or edited, stops", async () => {
+  assert.deepEqual((await intake({ eventName: "issues", event: opened(KYLE, STRANGER) })).outputs, STOPPED("untrusted-actor"));
+  for (const action of ["reopened", "edited", "labeled"]) {
+    assert.deepEqual((await intake({ eventName: "issues", event: opened(KYLE, KYLE, action) })).outputs, STOPPED("untrusted-actor"), action);
+  }
+});
+
+test("intake: an issue an unlisted person opened stops", async () => {
+  assert.deepEqual((await intake({ eventName: "issues", event: opened(STRANGER) })).outputs, STOPPED("untrusted-actor"));
+});
+
+test("intake: a malformed bot sender list stops with list-unreadable", async () => {
+  assert.deepEqual((await intake({ botSenderIds: "41898282,abc" })).outputs, STOPPED("list-unreadable"));
+});
+
 test("actor-only: an issues label from a listed human proceeds without a PR", async () => {
   const { outputs, calls } = await actorOnly({ eventName: "issues", requireKind: "human" });
   assert.deepEqual(outputs, ACTORS_OK);
@@ -1535,8 +1612,6 @@ test("require-kind: a value other than empty or human stops with no-pr", async (
   assert.deepEqual(outputs, STOPPED("no-pr"));
 });
 
-// app-label: the lanes App may apply that one label in issue mode, and the
-// label alone admits the issue: no comment or edit history is read.
 const LANES_APP = { login: "melodic-automation-lanes[bot]", id: 337595936, type: "Bot" };
 
 function appLabel({ label = "agent-ready", action = "labeled", sender = LANES_APP, eventName = "issues", ...rest } = {}) {
@@ -1588,8 +1663,6 @@ test("app-label:an App issues event other than labeled stops with bot-actor", as
   assert.deepEqual(calls, []);
 });
 
-// work-resolve-issue's field trigger: a listed human setting the Work status
-// field passes on the sender alone; the App's mirror write starts nothing.
 test("app-label: the App's field_added stops with bot-actor and reads nothing", async () => {
   const { outputs, calls } = await appLabel({ action: "field_added", event: { action: "field_added", issue: { number: 7 }, sender: LANES_APP } });
   assert.deepEqual(outputs, STOPPED("bot-actor"));
@@ -1640,6 +1713,81 @@ test("app-label:outside issues, the App sender still stops with bot-actor", asyn
   assert.deepEqual(calls, []);
 });
 
+function appField({ fieldId = 48484079, optionId = 84879220, sender = LANES_APP, issue = { number: 7 }, ...rest } = {}) {
+  const github = fakeGitHub({});
+  return gate({
+    eventName: "issues",
+    event: {
+      action: "field_added",
+      issue,
+      issue_field: { id: fieldId },
+      issue_field_value: { option: { id: optionId } },
+      sender,
+      repository: { full_name: REPOSITORY },
+    },
+    github,
+    requirePr: "false",
+    requireKind: "human",
+    deniedActorIds: "337595936",
+    lanesAppId: "337595936",
+    appFieldId: "48484079",
+    appFieldOption: "84879220",
+    triggeringActor: "melodic-automation-lanes[bot]",
+    ...rest,
+  }).then((outputs) => ({ outputs, calls: github.calls }));
+}
+
+test("app-field: the App setting the field to the option proceeds and reads only its own run", async () => {
+  const { outputs, calls } = await appField();
+  assert.deepEqual(outputs, ACTORS_OK);
+  assert.deepEqual(calls, [OWN_ROUTE]);
+});
+
+test("app-field: the App setting another field or another option stops with bot-actor and reads nothing", async () => {
+  for (const [name, args] of [
+    ["another field", { fieldId: 1 }],
+    ["another option", { optionId: 86380002 }],
+    ["no option", { optionId: null }],
+  ]) {
+    const { outputs, calls } = await appField(args);
+    assert.deepEqual(outputs, STOPPED("bot-actor"), name);
+    assert.deepEqual(calls, [], name);
+  }
+});
+
+test("app-field: one input of the pair alone keeps the App's field event stopped with bot-actor", async () => {
+  for (const [name, args] of [
+    ["no option input", { appFieldOption: "" }],
+    ["no field input", { appFieldId: "" }],
+    ["a malformed option input", { appFieldOption: "84879220 1" }],
+  ]) {
+    const { outputs, calls } = await appField(args);
+    assert.deepEqual(outputs, STOPPED("bot-actor"), name);
+    assert.deepEqual(calls, [], name);
+  }
+});
+
+test("app-field: a listed human re-running the App's field run proceeds; an unlisted one stops", async () => {
+  assert.deepEqual((await appField({ triggeringActor: "kyle-sexton" })).outputs, ACTORS_OK);
+  assert.deepEqual((await appField({ triggeringActor: "stranger" })).outputs, STOPPED("untrusted-rerunner"));
+});
+
+test("app-field: an App field event with no issue number stops with untrusted-actor", async () => {
+  const { outputs } = await appField({ issue: {} });
+  assert.deepEqual(outputs, STOPPED("untrusted-actor"));
+});
+
+test("app-field: the App's agent-ready label stops with bot-actor when only the field pair is set", async () => {
+  const { outputs, calls } = await appLabel({ appLabel: undefined, appFieldId: "48484079", appFieldOption: "84879220" });
+  assert.deepEqual(outputs, STOPPED("bot-actor"));
+  assert.deepEqual(calls, []);
+});
+
+test("app-field: a listed human's field write proceeds on the sender; a stranger's stops", async () => {
+  assert.deepEqual((await appField({ sender: KYLE, triggeringActor: "kyle-sexton" })).outputs, ACTORS_OK);
+  assert.deepEqual((await appField({ sender: STRANGER, triggeringActor: "stranger" })).outputs, STOPPED("untrusted-actor"));
+});
+
 test("require-pr: a value other than true or false stops with no-pr, even for a valid PR", async () => {
   const github = fakeGitHub({ [pullRoute]: fixture("api-pull-42.json") });
   assert.deepEqual(
@@ -1668,16 +1816,12 @@ test("require-pr: true keeps today's PR rules", async () => {
   );
 });
 
-// other events
-
 test("an event the gate does not handle stops with no-pr", async () => {
   assert.deepEqual(
     await gate({ eventName: "pull_request_target", event: fixture("event-pull-request.json") }),
     STOPPED("no-pr"),
   );
 });
-
-// trusted-actor list
 
 test("a missing list stops with list-unreadable", async () => {
   assert.deepEqual(
@@ -1732,8 +1876,6 @@ test("loadTrustedActors returns the listed ids", () => {
     [49699333, 153232337, 209825114, 337595936],
   );
 });
-
-// denied actor ids (bot-actor) and the re-runner (triggering-actor)
 
 const LANES_BOT = { login: "melodic-automation-lanes[bot]", id: 337595936, type: "Bot" };
 const DENY_BOT = "337595936";
@@ -1856,8 +1998,6 @@ test("untrusted-rerunner: an empty re-runner login does not skip the check of th
   }
 });
 
-// failure handling
-
 test("an unreadable event payload stops the gate instead of throwing", async () => {
   const outputPath = writeJson("output", "");
   await main({
@@ -1899,8 +2039,6 @@ test("the CLI exits 0 with proceed=false when its inputs are missing", () => {
   assert.equal(readOutputs(readFileSync(outputPath, "utf8")).proceed, "false");
 });
 
-// GitHub client
-
 test("createGitHub sends the token and raises GitHubError with the status on failure", async () => {
   const seen = [];
   const fetchImpl = async (url, init) => {
@@ -1939,10 +2077,114 @@ test("createGitHub opted into keepGraphQLErrors returns the answer with its erro
   assert.deepEqual(await github("POST", "/graphql", { query: "{}" }), answer);
 });
 
-// A GET that GitHub answers 5xx, or that never gets an answer, is sent at most
-// 3 times, after a full-jitter wait (a random share of 2 s, then of 4 s), and
-// no client waits more than 60 s in all (runs 39786710017 and 39788855311 each
-// failed a lane on one 500 from GET /commits/{sha}/pulls).
+function conditional(answers) {
+  const sent = [];
+  const fetchImpl = async (url, init) => {
+    const ifNoneMatch = init.headers["If-None-Match"];
+    sent.push(`${init.method} ${url.slice("https://api.example".length)} ${init.headers.Authorization} ${ifNoneMatch ?? "-"}`);
+    const { etag = null, body = "{}", status = 200, headers = {} } = answers.shift();
+    const all = { ...headers, ...(etag === null ? {} : { etag }) };
+    return status === 304 || (etag !== null && ifNoneMatch === etag)
+      ? new Response(null, { status: 304, headers: all })
+      : new Response(body, { status, headers: { "content-type": "application/json", ...all } });
+  };
+  const latch = { guard: (f) => f, waitOut: async () => {}, waits: () => false };
+  const options = { token: "t", apiUrl: "https://api.example", fetchImpl, latch, sleep: async () => {}, random: () => 0, log: () => {} };
+  return { sent, options };
+}
+const RUN_PATH = "/repos/o/r/actions/runs/7";
+
+test("createGitHub sends a repeated GET with the kept ETag, and a 304 returns the kept body with the 304's rate-limit headers", async () => {
+  const gh = conditional([
+    { etag: '"e1"', body: '{"id":7}', headers: { "x-ratelimit-remaining": "10" } },
+    { etag: '"e1"', headers: { "x-ratelimit-remaining": "9" } },
+  ]);
+  const seen = [];
+  const github = createGitHub({ ...gh.options, onResponse: (response) => seen.push(response.headers.get("x-ratelimit-remaining")) });
+  assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
+  assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
+  assert.deepEqual(gh.sent, [`GET ${RUN_PATH} Bearer t -`, `GET ${RUN_PATH} Bearer t "e1"`]);
+  assert.deepEqual(seen, ["10", "9"]);
+});
+
+test("createGitHub returns a changed answer to a conditional GET and keeps it for the next one", async () => {
+  const gh = conditional([{ etag: '"e1"', body: '{"id":1}' }, { etag: '"e2"', body: '{"id":2}' }, { etag: '"e2"' }]);
+  const github = createGitHub(gh.options);
+  assert.deepEqual(await github("GET", RUN_PATH), { id: 1 });
+  assert.deepEqual(await github("GET", RUN_PATH), { id: 2 });
+  assert.deepEqual(await github("GET", RUN_PATH), { id: 2 });
+  assert.deepEqual(gh.sent.map((line) => line.split(" ").at(-1)), ["-", '"e1"', '"e2"']);
+});
+
+test("createGitHub fails closed: a 304 with no kept answer throws, as does any error to a conditional GET", async () => {
+  const noEtag = conditional([{ body: '{"id":7}' }, { status: 304 }]);
+  const github = createGitHub(noEtag.options);
+  await github("GET", RUN_PATH);
+  await assert.rejects(github("GET", RUN_PATH), (error) => error instanceof GitHubError && error.status === 304);
+  assert.equal(noEtag.sent[1].split(" ").at(-1), "-");
+  for (const status of [404, 403, 500]) {
+    const gh = conditional([{ etag: '"e1"', body: '{"id":7}' }, { status }, { status }, { status }]);
+    const client = createGitHub(gh.options);
+    await client("GET", RUN_PATH);
+    await assert.rejects(client("GET", RUN_PATH), (error) => error instanceof GitHubError && error.status === status, String(status));
+  }
+});
+
+test("createGitHub keeps no body it could not parse, so the next read is unconditional", async () => {
+  const broken = { etag: '"e1"', body: '{"id":' };
+  const gh = conditional([broken, broken, broken, { etag: '"e1"', body: '{"id":7}' }]);
+  const github = createGitHub(gh.options);
+  await assert.rejects(github("GET", RUN_PATH), SyntaxError);
+  assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
+  assert.equal(gh.sent[3].split(" ").at(-1), "-");
+});
+
+test("createGitHub passes a GET with its own If-None-Match through, and never sends a POST conditionally", async () => {
+  const gh = conditional([{ etag: '"e1"', body: "[]" }, { status: 304 }, { body: '{"data":{}}' }, { body: '{"data":{}}' }]);
+  const github = createGitHub(gh.options);
+  await github("GET", RUN_PATH);
+  await assert.rejects(github("GET", RUN_PATH, undefined, { "If-None-Match": '"x"' }), (error) => error.status === 304);
+  await github("POST", "/graphql", { query: "{}" });
+  await github("POST", "/graphql", { query: "{}" });
+  assert.deepEqual(gh.sent.slice(1).map((line) => line.split(" ").at(-1)), ['"x"', "-", "-"]);
+});
+
+test("a GITHUB_READ_STORE directory carries kept answers to a later client on the same token only", async () => {
+  const dir = path.join(tempDir("read-store-"), "reads");
+  const first = conditional([{ etag: '"e1"', body: '{"id":7}' }]);
+  await createGitHub({ ...first.options, store: readStore(dir) })("GET", RUN_PATH);
+  const later = conditional([{ etag: '"e1"' }]);
+  assert.deepEqual(await createGitHub({ ...later.options, store: readStore(dir) })("GET", RUN_PATH), { id: 7 });
+  assert.deepEqual(later.sent, [`GET ${RUN_PATH} Bearer t "e1"`]);
+  const other = conditional([{ etag: '"e1"', body: '{"id":8}' }]);
+  assert.deepEqual(await createGitHub({ ...other.options, token: "u", store: readStore(dir) })("GET", RUN_PATH), { id: 8 });
+  assert.deepEqual(other.sent, [`GET ${RUN_PATH} Bearer u -`]);
+});
+
+test("createGitHub keeps a JSON read and a diff read of one URL apart, and returns the diff as text", async () => {
+  const gh = conditional([{ etag: '"e1"', body: '{"id":7}' }, { etag: '"e2"', body: "diff --git a/x b/x\n", headers: { "content-type": "application/vnd.github.diff; charset=utf-8" } }, { status: 304 }, { status: 304 }]);
+  const github = createGitHub(gh.options);
+  assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
+  assert.equal(await github("GET", RUN_PATH, undefined, { Accept: "application/vnd.github.diff" }), "diff --git a/x b/x\n");
+  assert.equal(gh.sent[1].split(" ").at(-1), "-", "the diff read is not sent with the JSON read's ETag");
+  assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
+  assert.equal(await github("GET", RUN_PATH, undefined, { Accept: "application/vnd.github.diff" }), "diff --git a/x b/x\n");
+  assert.deepEqual(gh.sent.slice(2).map((line) => line.split(" ").at(-1)), ['"e1"', '"e2"']);
+});
+
+test("a GITHUB_READ_STORE file that cannot be read, or names another URL, counts as absent", async () => {
+  for (const spoil of [() => "{not json", (text) => text.replace("/runs/7", "/runs/8")]) {
+    const dir = tempDir("read-store-");
+    const first = conditional([{ etag: '"e1"', body: '{"id":7}' }]);
+    await createGitHub({ ...first.options, store: readStore(dir) })("GET", RUN_PATH);
+    const [file] = readdirSync(dir).map((name) => path.join(dir, name));
+    writeFileSync(file, spoil(readFileSync(file, "utf8")));
+    const later = conditional([{ etag: '"e1"', body: '{"id":7}' }]);
+    await createGitHub({ ...later.options, store: readStore(dir) })("GET", RUN_PATH);
+    assert.deepEqual(later.sent, [`GET ${RUN_PATH} Bearer t -`]);
+  }
+});
+
 function flaky(answers) {
   const sent = [];
   const slept = [];
@@ -1967,8 +2209,6 @@ test("createGitHub sends a GET that answered 500 again and returns the next answ
   assert.deepEqual(gh.slept, [1000]);
 });
 
-// Outage posture element 1: full jitter, so a wait is any share of its cap,
-// none of it fixed.
 test("createGitHub's resend waits are full jitter: none when random is 0, the whole cap when it is 1", async () => {
   for (const [random, waits] of [[0, [0, 0]], [1, [2000, 4000]]]) {
     const gh = flaky([{ status: 500 }, { status: 502 }, { status: 200, body: "[]" }]);
@@ -1978,8 +2218,6 @@ test("createGitHub's resend waits are full jitter: none when random is 0, the wh
   }
 });
 
-// GitHub Support's probe on 2026-10-22: GET /commits/{sha}/pulls
-// answered 200 with an empty body ("unexpected end of JSON input").
 test("createGitHub sends a GET answered 200 with an empty body again", async () => {
   const gh = flaky([{ status: 200, body: "" }, { status: 200, body: '[{"number":7}]' }]);
   const github = createGitHub({ ...gh.options, random: () => 0.5 });
@@ -2020,9 +2258,6 @@ test("createGitHub sends a 404, a 403 and a POST answered 500 once", async () =>
   assert.deepEqual(gh.slept, []);
 });
 
-// Runs 41814429466 and 41814435576: issue-field-values and blocked-by POSTs
-// answered 500 and 502 in a GitHub incident. A write marked resendOnce is sent
-// again once, 3 s later, on a 5xx or a dropped socket, and never on a 4xx.
 const FIELDS_PATH = "/repos/o/r/issues/7/issue-field-values";
 test("createGitHub sends a resendOnce write answered 500 again once and returns the next answer", async () => {
   const gh = flaky([{ status: 500 }, { status: 200, body: '[{"issue_field_id":1}]' }]);
@@ -2087,9 +2322,7 @@ test("createGitHub sends a GraphQL query again when a comment or the shorthand s
 
 test("createGitHub sends a GraphQL mutation once, on a 500 and on a dropped socket", async () => {
   const mutation = "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }";
-  // A query document that also holds a mutation operation is a write.
   const mixed = `${ISSUE_QUERY}\nmutation M { addStar(input: {}) { clientMutationId } }`;
-  // A `#` inside a string is not a comment, so it hides nothing after it.
   const hashed = 'query Q { search(query: "#1", type: ISSUE, first: 1) { issueCount } } mutation M { addStar(input: {}) { clientMutationId } }';
   const gh = flaky([{ status: 500 }, dropped(), dropped(), dropped()]);
   const github = createGitHub({ ...gh.options, random: () => 0 });
@@ -2107,15 +2340,11 @@ test("createGitHub waits at most 60 s on 5xx answers across all its calls", asyn
   for (let call = 0; call < 11; call += 1) {
     await assert.rejects(github("GET", PULLS_PATH), (error) => error.status === 500);
   }
-  // Ten calls wait 2 + 4 s each, 60 s in all; the eleventh's 2 s would pass
-  // 60, so it raises after its first answer.
   assert.deepEqual(gh.slept.slice(-2), [2000, 4000]);
   assert.equal(gh.slept.reduce((sum, ms) => sum + ms, 0), 60000);
   assert.equal(gh.sent.length, 10 * 3 + 1);
 });
 
-// A connection that never answers: undici would wait its own header timeout
-// per attempt, past a 3-minute gate step (pr-merge.yml's gate-check).
 const hung = (sent) => async (url, init) => {
   sent.push(url);
   return new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
@@ -2138,9 +2367,6 @@ test("createGitHub aborts a GET that never answers and sends it again", async ()
   assert.deepEqual(slept, [1000, 2000]);
 });
 
-// A write GitHub accepts slowly must not look failed: a dispatch retried
-// above this client would start a lane run twice. Scaled down: the attempt
-// timeout is 5 ms and the POST answers after 30 ms.
 test("createGitHub never aborts a slow POST and sends it once", async () => {
   const sent = [];
   const github = createGitHub({
@@ -2158,12 +2384,10 @@ test("createGitHub never aborts a slow POST and sends it once", async () => {
     sleep: async () => {},
     log: () => {},
   });
-  assert.equal(await github("POST", "/repos/o/r/actions/workflows/pr-unblock.yml/dispatches", {}), null);
+  assert.equal(await github("POST", "/repos/o/r/actions/workflows/pr-unblock-fix-ci.yml/dispatches", {}), null);
   assert.deepEqual(sent, ["POST"]);
 });
 
-// A GraphQL query is a read sent as a POST: it gets the GET attempt timeout and
-// its resends. Without the timeout the hung read never ends and the test times out.
 test("createGitHub aborts a GraphQL query that never answers and sends it again", { timeout: 5000 }, async () => {
   const sent = [];
   const slept = [];
@@ -2211,11 +2435,7 @@ test("createGitHub sends a GraphQL query answered 502 again and a GraphQL mutati
   assert.deepEqual(gh.slept, [1000]);
 });
 
-// Outage posture element 1, at most 3 attempts per call: enable-auto-merge's
-// withRetry resends only a GraphQL mutation that fails on the network, up to
-// three sends, and leaves a query to this client's own three.
 test("withRetry over createGitHub sends a query or a mutation that keeps failing on the network 3 times", async () => {
-  // attempts counts withRetry's own sends: one for the query, three for the mutation.
   for (const [query, sends, attempts] of [["query { n }", 3, 1], ["mutation { a }", 3, 3]]) {
     const gh = flaky(Array.from({ length: 20 }, () => new TypeError("fetch failed")));
     const github = withRetry(createGitHub({ ...gh.options, random: () => 0 }), { sleep: async () => {}, random: () => 0 });
@@ -2224,9 +2444,6 @@ test("withRetry over createGitHub sends a query or a mutation that keeps failing
   }
 });
 
-// A 502 that carries retry-after latches its pool (rate-guard.mjs classify:
-// a retry-after header stops every pool), so no resend and no later call
-// goes out.
 test("a GraphQL query answered 502 with retry-after is not sent again, and the next call sends nothing", async () => {
   const gh = flaky([{ status: 502, headers: { "retry-after": "60" } }, { status: 200 }, { status: 200 }]);
   const latch = createRateLimitLatch({ now: () => 0, log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
@@ -2237,13 +2454,12 @@ test("a GraphQL query answered 502 with retry-after is not sent again, and the n
   assert.equal(gh.sent.length, 1);
 });
 
-// A rate latch on a fake clock that each sleep moves on.
-function latchClock({ hold = false } = {}) {
-  const clock = { now: 0 };
+function latchClock({ hold = false, start = 0, tick = 0 } = {}) {
+  const clock = { now: start };
   const slept = [];
   let failed = 0;
   const latch = createRateLimitLatch({
-    now: () => clock.now,
+    now: () => (clock.now += tick),
     log: () => {},
     fail: () => {
       failed += 1;
@@ -2260,10 +2476,6 @@ function latchClock({ hold = false } = {}) {
 }
 const secondaryLimit = (seconds) => ({ status: 403, headers: { "retry-after": String(seconds) }, body: '{"message":"You have exceeded a secondary rate limit."}' });
 
-// Outage posture element 1: the rate latch waits out a reset within the 60 s
-// budget (the reset plus a second) instead of refusing. The read the limit
-// refused goes once more; a mutation does not, but the next call waits; a
-// reset past the budget is refused without a request.
 test("createGitHub waits on the rate latch for a reset within the budget, and refuses one past it", async () => {
   const gh = flaky([secondaryLimit(30), { status: 200, body: '[{"number":7}]' }, secondaryLimit(20), { status: 200, body: "[]" }, secondaryLimit(120)]);
   const { slept, failed, options } = latchClock();
@@ -2276,19 +2488,42 @@ test("createGitHub waits on the rate latch for a reset within the budget, and re
   assert.deepEqual(await github("GET", PULLS_PATH), []);
   assert.deepEqual(slept, [31_000, 21_000]);
   assert.deepEqual(gh.sent, [`GET ${PULLS_PATH}`, `GET ${PULLS_PATH}`, "POST /graphql", `GET ${PULLS_PATH}`]);
-  // 50 s waited: a 120 s reset is not, and the read's own answer stands.
   await assert.rejects(github("GET", PULLS_PATH), (error) => error instanceof GitHubError && error.status === 403);
   await assert.rejects(github("GET", PULLS_PATH), RateLimitStop);
   assert.equal(gh.sent.length, 5);
   assert.equal(failed(), 3);
 });
 
-// The same ride-out end to end on the process-wide latch: a read answered
-// retry-after 1 waits 2 s, is sent again and answered, and the process exits
-// with main's code, with no error annotation.
+test("a read answered retry-after 1 at the end of a second waits it out, not refused by the clock moving on", async () => {
+  const gh = flaky([secondaryLimit(1), { status: 200, body: '[{"number":7}]' }]);
+  const { failed, options } = latchClock({ start: 970, tick: 5 });
+  const github = createGitHub({ ...gh.options, ...options, random: () => 0 });
+  assert.deepEqual(await github("GET", PULLS_PATH), [{ number: 7 }]);
+  assert.equal(failed(), 0);
+  assert.equal(gh.sent.length, 2);
+});
+
+test("a read answered retry-after 60 mid-second still fits the 60 s budget and is resent", async () => {
+  const gh = flaky([secondaryLimit(60), { status: 200, body: '[{"number":7}]' }]);
+  const { failed, slept, options } = latchClock({ start: 500 });
+  const github = createGitHub({ ...gh.options, ...options, random: () => 0 });
+  assert.deepEqual(await github("GET", PULLS_PATH), [{ number: 7 }]);
+  assert.equal(failed(), 0);
+  assert.deepEqual(slept, [61_500]);
+});
+
+test("a read answered retry-after 0 mid-second waits out the 60 s fallback, as on a whole second", async () => {
+  const gh = flaky([secondaryLimit(0), { status: 200, body: '[{"number":7}]' }]);
+  const { failed, slept, options } = latchClock({ start: 500 });
+  const github = createGitHub({ ...gh.options, ...options, random: () => 0 });
+  assert.deepEqual(await github("GET", PULLS_PATH), [{ number: 7 }]);
+  assert.equal(failed(), 0);
+  assert.deepEqual(slept, [60_500]);
+});
+
 test("a read that rides out a short rate limit leaves the process green", () => {
   const script = `
-    import { createGitHub } from "./.github/actions/check-trusted-trigger/check-trusted-trigger.mjs";
+    import { createGitHub } from "./.github/scripts/lib/github-client.mjs";
     const answers = [
       new Response('{"message":"You have exceeded a secondary rate limit."}', { status: 403, headers: { "retry-after": "1" } }),
       new Response('[{"number":7}]', { status: 200 }),
@@ -2304,9 +2539,6 @@ test("a read that rides out a short rate limit leaves the process green", () => 
   assert.equal(run.status, 0);
 });
 
-// Safety: a hold never turns a refusal into a pass. A trust read the holding
-// latch refuses still stops the lane; the same gate over an answered read
-// proceeds, so the stop is the refusal's.
 test("a trust check whose read a holding rate latch refuses stops the lane, never proceeds", async () => {
   const pull = readFileSync(path.join(FIXTURES, "api-pull-42.json"), "utf8");
   const limited = () => new Response('{"message":"API rate limit exceeded for installation ID 1."}', { status: 403, headers: { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "3600", "x-ratelimit-resource": "core" } });
@@ -2329,7 +2561,6 @@ test("createGitHub counts the time a failed attempt took against the 60 s budget
   const github = createGitHub({
     token: "t",
     apiUrl: "https://api.example",
-    // Each attempt takes 28 s of the clock, then times out.
     fetchImpl: async (url) => {
       sent.push(url);
       clock += 28_000;
@@ -2344,7 +2575,6 @@ test("createGitHub counts the time a failed attempt took against the 60 s budget
     log: () => {},
   });
   await assert.rejects(github("GET", PULLS_PATH), (error) => error.name === "TimeoutError");
-  // 28 + 2 + 28 + 4 s is 62 s: the second attempt's 4 s wait is not taken.
   assert.equal(sent.length, 2);
   assert.deepEqual(slept, [2000]);
 });
@@ -2357,8 +2587,6 @@ const limitedResponse = (seconds) => {
 test("createGitHub waits out the rate latch before an attempt's timeout starts, so the resent read goes out live", async () => {
   const clock = { now: 0 };
   const latch = createRateLimitLatch({ now: () => clock.now, log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
-  // Each sleep moves the latch's clock on and takes 80 ms of real time, past
-  // the 30 ms attempt timeout.
   const sleep = async (ms) => {
     clock.now += ms;
     await new Promise((resolve) => setTimeout(resolve, 80));
@@ -2383,8 +2611,6 @@ test("createGitHub keeps the rate latch's wait out of the 60 s server-retry budg
     slept.push(ms);
     clock.now += ms;
   };
-  // A 55 s limit, then a 500 that takes 5 s, then the answer: 5 s of failed
-  // attempts fits the budget, while 56 s of latch wait plus them would not.
   const answers = [() => limitedResponse(55), () => ((clock.now += 5000), new Response("{}", { status: 500 })), () => new Response('[{"number":7}]', { status: 200 })];
   let sent = 0;
   const fetchImpl = async () => answers[sent++]();
@@ -2450,12 +2676,7 @@ test("commitPulls never logs the REST error's message when it falls back to Grap
   assert.ok(!lines[0].includes(FAKE_TOKEN));
 });
 
-// A dispatcher started by workflow_run when a review lane finished on the PR
-// (pr-feedback-dispatch.yml). Its run record reports the default branch and its
-// tip, as pr-merge.yml's workflow_run runs did (run 38779143370 after review run
-// 38779135732 on release/plugins).
-
-const RUN_DISPATCHER_WORKFLOW = ".github/workflows/pr-feedback-dispatch.yml";
+const RUN_DISPATCHER_WORKFLOW = ".github/workflows/pr-dispatch-feedback.yml";
 const REVIEW_WORKFLOW = ".github/workflows/pr-review-hosted.yml";
 const SECURITY_WORKFLOW = ".github/workflows/pr-review-security-hosted.yml";
 const UPSTREAMS = `${REVIEW_WORKFLOW} ${SECURITY_WORKFLOW}`;
@@ -2476,7 +2697,7 @@ const UPSTREAM = {
 };
 const RUN_DISPATCHER = {
   path: RUN_DISPATCHER_WORKFLOW,
-  name: "pr-feedback-dispatch",
+  name: "pr-dispatch-feedback",
   event: "workflow_run",
   actor: LANES_BOT,
   triggering_actor: LANES_BOT,
@@ -2484,10 +2705,23 @@ const RUN_DISPATCHER = {
 const runRecord = (name = `pr-feedback-dispatched-${UPSTREAM_RUN_ID}-${SELF_RUN_ID}`) =>
   listing(record({ name }));
 
-function runDispatcherRoutes({ dispatcher = {}, upstream = {}, artifacts = runRecord(), ...rest } = {}) {
+const dispatcherJobsRoute = `${dispatcherRoute}/jobs?per_page=100`;
+const CAPTURED_JOBS = fixture("api-run-dispatcher-jobs.json");
+const capturedJob = (name) => CAPTURED_JOBS.jobs.find((job) => job.name === name);
+const dispatchJob = (overrides = {}) => ({
+  ...capturedJob("Dispatch"),
+  run_id: Number(DISPATCHER_RUN_ID),
+  started_at: "2026-10-11T12:00:10Z",
+  ...overrides,
+});
+const otherJob = (overrides = {}) => ({ ...capturedJob("Post Verify Notes"), run_id: Number(DISPATCHER_RUN_ID), ...overrides });
+const jobsListing = (...jobs) => ({ total_count: jobs.length, jobs });
+
+function runDispatcherRoutes({ dispatcher = {}, upstream = {}, artifacts = runRecord(), jobs = jobsListing(dispatchJob()), ...rest } = {}) {
   return {
     ...dispatcherRoutes({ dispatcher: { ...RUN_DISPATCHER, ...dispatcher }, artifacts, ...rest }),
     [upstreamRoute]: upstream instanceof GitHubError ? upstream : { ...UPSTREAM, ...upstream },
+    [dispatcherJobsRoute]: jobs,
   };
 }
 
@@ -2504,6 +2738,75 @@ test("workflow_run dispatcher: a review run at the PR head proceeds and reads th
   assert.deepEqual(await runDispatched({ github }), PROCEED);
   assert.ok(github.calls.includes(upstreamRoute));
   assert.ok(github.calls.includes(compareRoute));
+});
+
+const QUEUED_JOB = jobsListing(
+  otherJob({ started_at: "2026-10-11T12:00:06Z" }),
+  dispatchJob({ started_at: "2026-10-11T12:10:26Z" }),
+);
+const queuedRoutes = ({ created, updated = "2026-10-11T12:30:00Z", jobs = QUEUED_JOB }) =>
+  runDispatcherRoutes({ dispatcher: { status: "completed", updated_at: updated }, self: { created_at: created }, jobs });
+
+test("workflow_run dispatcher: the window runs from the Dispatch job's start, so a runner wait does not count", async () => {
+  const github = fakeGitHub(queuedRoutes({ created: "2026-10-11T12:11:08Z" }));
+  assert.deepEqual(await runDispatched({ github }), PROCEED);
+  assert.ok(github.calls.includes(dispatcherJobsRoute));
+});
+
+test("workflow_run dispatcher: the captured jobs listing of a run whose Dispatch job queued 10m22s proceeds", async () => {
+  const jobs = jobsListing(...CAPTURED_JOBS.jobs.map((job) => ({ ...job, run_id: Number(DISPATCHER_RUN_ID) })));
+  const github = fakeGitHub(
+    runDispatcherRoutes({
+      dispatcher: { status: "completed", created_at: "2026-11-24T00:32:20Z", run_started_at: "2026-11-24T00:32:20Z", updated_at: "2026-11-24T00:43:29Z" },
+      self: { created_at: "2026-11-24T00:43:24Z" },
+      jobs,
+    }),
+  );
+  assert.deepEqual(await runDispatched({ github }), PROCEED);
+});
+
+for (const [label, routes] of [
+  ["the dispatch came 10m01s after the Dispatch job started", { created: "2026-10-11T12:20:27Z" }],
+  ["the jobs read fails", { created: "2026-10-11T12:11:08Z", jobs: new GitHubError(500, "jobs") }],
+  ["the dispatcher run lists no Dispatch job", {
+    created: "2026-10-11T12:11:08Z",
+    jobs: jobsListing(otherJob({ started_at: "2026-10-11T12:00:06Z" })),
+  }],
+  ["the Dispatch job is still queued", {
+    created: "2026-10-11T12:11:08Z",
+    jobs: jobsListing(dispatchJob({ status: "queued", started_at: "2026-10-11T12:10:26Z" })),
+  }],
+  ["the Dispatch job listed is of another attempt", {
+    created: "2026-10-11T12:11:08Z",
+    jobs: jobsListing(dispatchJob({ run_attempt: 2, started_at: "2026-10-11T12:10:26Z" })),
+  }],
+  ["the dispatcher run lists two started Dispatch jobs at its attempt", {
+    created: "2026-10-11T12:11:08Z",
+    jobs: jobsListing(dispatchJob({ started_at: "2026-10-11T12:10:26Z" }), dispatchJob({ id: 2, started_at: "2026-10-11T12:10:26Z" })),
+  }],
+  ["the Dispatch job listed is of another run", {
+    created: "2026-10-11T12:11:08Z",
+    jobs: jobsListing(dispatchJob({ run_id: 1, started_at: "2026-10-11T12:10:26Z" })),
+  }],
+  ["the Dispatch job has no start time", {
+    created: "2026-10-11T12:11:08Z",
+    jobs: jobsListing(dispatchJob({ started_at: null })),
+  }],
+  ["the dispatch came after the dispatcher run's last update", { created: "2026-10-11T12:11:08Z", updated: "2026-10-11T12:11:07Z" }],
+]) {
+  test(`workflow_run dispatcher: refused with untrusted-actor when ${label}`, async () => {
+    const github = fakeGitHub(queuedRoutes(routes));
+    assert.deepEqual(await runDispatched({ github }), STOPPED("untrusted-actor"));
+  });
+}
+
+test("dispatcher: a push dispatcher's window still runs from its run's start and reads no jobs", async () => {
+  const github = fakeGitHub({
+    ...dispatcherRoutes({ dispatcher: { updated_at: "2026-10-11T12:30:00Z" }, self: { created_at: "2026-10-11T12:10:06Z" } }),
+    [dispatcherJobsRoute]: jobsListing(dispatchJob({ started_at: "2026-10-11T12:09:00Z" })),
+  });
+  assert.deepEqual(await dispatched({ github }), STOPPED("untrusted-actor"));
+  assert.ok(!github.calls.includes(dispatcherJobsRoute));
 });
 
 test("workflow_run dispatcher: a security review run at the PR head proceeds", async () => {
@@ -2576,8 +2879,6 @@ test("workflow_run dispatcher: a review a listed human started proceeds", async 
   assert.deepEqual(await runDispatched({ github }), PROCEED);
 });
 
-// A listed human's review comment, relayed by pr-review-comment-relay.yml
-// (ADR 0088): the gate accepts that upstream by path, event and actor id.
 const RELAY_WORKFLOW = ".github/workflows/pr-review-comment-relay.yml";
 const RELAY = {
   path: RELAY_WORKFLOW,
@@ -2630,9 +2931,55 @@ test("workflow_run dispatcher: naming a relay leaves a review run's terms unchan
   );
 });
 
-// A pull_request_target run of the push dispatcher's workflow (ADR 0090): its
-// head_branch and head_sha are the PR's (run 42286186105), so the PR entry and
-// the record's commit stand in for the default-branch checks.
+const upstreamAttemptRouteAt = (n) => `GET /repos/${REPOSITORY}/actions/runs/${UPSTREAM_RUN_ID}/attempts/${n}`;
+const upstreamRecordAt = (n) => `reconcile-rerun-${UPSTREAM_RUN_ID}-${n}-${HEAD_SHA}`;
+const upstreamRecordRouteAt = (n) =>
+  `GET /repos/${REPOSITORY}/actions/artifacts?name=${upstreamRecordAt(n)}&per_page=100&page=1`;
+
+function rerunUpstreamRoutes({ at = 2, upstream = {}, reconciler = {}, artifacts, recordAt = {} } = {}) {
+  const rerun = { run_attempt: at, ...upstream, triggering_actor: ACTIONS_BOT };
+  return {
+    ...runDispatcherRoutes({ dispatcher: { status: "completed" }, upstream: rerun }),
+    [upstreamAttemptRouteAt(at)]: { ...UPSTREAM, ...rerun, run_started_at: "2026-10-19T19:04:45Z" },
+    [upstreamRecordRouteAt(at)]: artifacts ?? listing(rerunRecord({ name: upstreamRecordAt(at), ...recordAt })),
+    [reconcilerRoute]: reconcilerRun(reconciler),
+    [reconcilerCompare]: { status: "ahead" },
+  };
+}
+
+const rerunDispatched = (options) => runDispatched({ reconcilerWorkflow: RECONCILER_WORKFLOW, ...options });
+
+test("workflow_run dispatcher: a review re-run the reconciler recorded proceeds", async () => {
+  const github = fakeGitHub(rerunUpstreamRoutes());
+  assert.deepEqual(await rerunDispatched({ github }), PROCEED);
+  assert.ok(github.calls.includes(upstreamRecordRouteAt(2)));
+  assert.ok(github.calls.includes(reconcilerCompare));
+});
+
+for (const [label, routes, options = {}] of [
+  ["no record vouches for it", { artifacts: listing() }],
+  ["its record is from a run of another workflow", { reconciler: { path: ".github/workflows/copy.yml" } }],
+  ["its record is from a run off the default branch", { reconciler: { head_branch: "feat/forged" } }],
+  ["its record was created after the re-run started", { recordAt: { created_at: "2026-10-19T19:04:50Z" } }],
+  ["it is attempt 4, past the reconciler's cap", { at: 4 }],
+  ["its actor is unlisted", { upstream: { actor: STRANGER_USER } }],
+  ["the gate names no reconciler workflow", {}, { reconcilerWorkflow: "" }],
+]) {
+  test(`workflow_run dispatcher: a github-actions[bot] review re-run is refused with untrusted-actor when ${label}`, async () => {
+    const github = fakeGitHub(rerunUpstreamRoutes(routes));
+    assert.deepEqual(await rerunDispatched({ github, ...options }), STOPPED("untrusted-actor"));
+  });
+}
+
+test("workflow_run dispatcher: a relay re-run by github-actions[bot] stays refused under a reconciler record", async () => {
+  const github = fakeGitHub(rerunUpstreamRoutes({ upstream: RELAY }));
+  assert.deepEqual(
+    await rerunDispatched({ github, runDispatcherRelay: RELAY_WORKFLOW }),
+    STOPPED("untrusted-actor"),
+  );
+  assert.ok(!github.calls.includes(upstreamRecordRouteAt(2)));
+});
+
 const REFINE_WORKFLOW = ".github/workflows/pr-refine.yml";
 const PR_HEAD_COMPARE = `GET /repos/${REPOSITORY}/compare/${HEAD_SHA}...${TIP_SHA}`;
 const prEntry = (overrides = {}) => ({
@@ -2674,6 +3021,14 @@ test("pull_request_target dispatcher: a listed human's event proceeds", async ()
   assert.deepEqual(await targetDispatched({ github }), PROCEED);
 });
 
+test("pull_request_target dispatcher: with two records on the run, the one naming this run vouches, and another run's alone does not", async () => {
+  const other = record({ name: `pr-unblock-target-dispatched-${DISPATCHER_HEAD}-38155580530` });
+  const own = record({ name: `pr-unblock-target-dispatched-${DISPATCHER_HEAD}-${SELF_RUN_ID}` });
+  assert.deepEqual(await targetDispatched({ github: fakeGitHub(targetRoutes({ artifacts: listing(other, own) })) }), PROCEED);
+  const onlyOther = fakeGitHub(targetRoutes({ dispatcher: { status: "completed" }, artifacts: listing(other, other) }));
+  assert.deepEqual(await targetDispatched({ github: onlyOther }), STOPPED("untrusted-actor"));
+});
+
 test("pull_request_target dispatcher: the matching entry may follow another PR's", async () => {
   const github = fakeGitHub(targetRoutes({ dispatcher: { pull_requests: [prEntry({ number: 43 }), prEntry()] } }));
   assert.deepEqual(await targetDispatched({ github }), PROCEED);
@@ -2692,7 +3047,7 @@ test("pull_request_target dispatcher: a push-form record naming a short commit r
   assert.deepEqual(await targetDispatched({ github }), STOPPED("untrusted-actor"));
 });
 
-test("pull_request_target dispatcher: a pr-unblock.yml run refuses, whatever dispatched-workflow says", async () => {
+test("pull_request_target dispatcher: a pr-unblock-fix-ci.yml run refuses, whatever dispatched-workflow says", async () => {
   const github = fakeGitHub({ ...targetRoutes(), [selfRoute]: fixture("api-run-self.json") });
   assert.deepEqual(await targetDispatched({ github, dispatchedWorkflow: DISPATCHED_WORKFLOW }), STOPPED("untrusted-actor"));
 });
@@ -2766,13 +3121,8 @@ for (const [label, routes, options] of [
   });
 }
 
-// A job after pr-unblock's model job: the review was of the head that job was
-// gated on, and the PR has since moved to the commit apply-feedback-patch
-// pushed, a lanes App commit GitHub signed during this run.
 const GATED_SHA = "9".repeat(40);
 const afterRoute = `GET /repos/${REPOSITORY}/compare/${GATED_SHA}...${HEAD_SHA}`;
-// The shape of the lanes App's commits on #7493 and #7520: author the App,
-// committer web-flow, signature valid.
 const WEB_FLOW = { login: "web-flow", id: 19864447, type: "User" };
 const laneCommit = (overrides = {}) => ({
   sha: "8".repeat(40),
@@ -2800,10 +3150,6 @@ for (const [label, upstream, expectedUpstreamHead] of [
   });
 }
 
-// The issue the pushed-commit binding answers: a verified lanes App commit
-// made during this run proves an App token signed it, not that this run's
-// push job made it, so only the commit apply-feedback-patch pushed may follow
-// the gated head.
 test("pushed commit: a verified lanes App commit that is not the pushed commit is refused", async () => {
   const github = afterRoutes(range(laneCommit({ sha: HEAD_SHA })));
   assert.deepEqual(
@@ -2838,9 +3184,6 @@ test("pushed commit: refused when it is not a SHA or rides without an expected u
   assert.deepEqual(await runDispatched({ github: fakeGitHub(runDispatcherRoutes()), pushedCommit: HEAD_SHA }), STOPPED("untrusted-actor"));
 });
 
-// GET /pulls lags a push by minutes (run 39615724332 on #8870 gated the head
-// the model job had already moved past), so the gate re-reads it until it
-// agrees with the branch ref.
 const pullAt = (sha) => {
   const pull = fixture("api-pull-42.json");
   pull.head.sha = sha;
@@ -2961,10 +3304,6 @@ test("workflow_run dispatcher: a listed human's own dispatch is unchanged", asyn
   assert.deepEqual(github.calls, [pullRoute, HEAD_REF_ROUTE, selfRoute]);
 });
 
-// The re-runner is read by id from this run's own record
-// (GET /actions/runs/{run_id}), never by login: a released login another
-// account registers stays untrusted.
-
 const prPaths = {
   pull_request: () => ({ eventName: "pull_request", event: fixture("event-pull-request.json") }),
   workflow_dispatch: () => ({
@@ -3046,8 +3385,6 @@ test("re-runner by id: app-label, a failed own-run read stops", async () => {
   assert.deepEqual(outputs, STOPPED("untrusted-rerunner"));
 });
 
-// work-resolve-issue.yml's admit job: require-pr false, require-kind human,
-// app-label agent-ready and the lanes App id.
 test("re-runner by id: the admit inputs admit a listed human's or the App's agent-ready label", async () => {
   assert.deepEqual(await appLabel({ sender: KYLE, triggeringActor: "kyle-sexton", deniedActorIds: "" }), {
     outputs: ACTORS_OK,
@@ -3096,11 +3433,6 @@ for (const [label, ids] of [
     assert.deepEqual(github.calls, []);
   });
 }
-
-// A lost CI run the reconciler re-ran: the upstream run a workflow_run event
-// names is at attempt 2, started by github-actions[bot], and the reconciler
-// recorded reconcile-rerun-<upstream run id>-2-<head sha> before the re-run.
-// This run's own attempt is a listed actor's.
 
 const CI_RERUN_ID = 39310000010;
 const CI_RERUN_RECORD = `reconcile-rerun-${CI_RERUN_ID}-2-${HEAD_SHA}`;
@@ -3156,8 +3488,6 @@ for (const [label, name] of [
   });
 }
 
-// The spec re-run's second time on one head: pr-verify on the reconciler's
-// attempt 3 of pr-require-checks, recorded under that attempt.
 test("upstream re-run: a CI attempt 3 by github-actions[bot] with the reconciler's attempt-3 record proceeds", async () => {
   const name = `reconcile-rerun-${CI_RERUN_ID}-3-${HEAD_SHA}`;
   const attempt3 = `GET /repos/${REPOSITORY}/actions/runs/${CI_RERUN_ID}/attempts/3`;
@@ -3234,23 +3564,15 @@ test("upstream re-run: a record does not vouch for an unlisted re-runner of this
   assert.deepEqual(await upstreamRerun({ github, runAttempt: "2", rerunner: STRANGER }), STOPPED("untrusted-rerunner"));
 });
 
-// A ci-status job pr-feedback-dispatch.yml's rerun-ci-status job re-ran: the
-// upstream run is at attempt 2 or later, started by github-actions[bot], and
-// that job uploaded rerun-ci-status-<run id>-<attempt>-<head sha> just before
-// the re-run. Its run may poll for up to 10 minutes first, so the record, not
-// the run's start, opens the window.
-
-const CI_STATUS_RERUN_WORKFLOW = ".github/workflows/pr-feedback-dispatch.yml";
+const CI_STATUS_RERUN_WORKFLOW = ".github/workflows/pr-dispatch-feedback.yml";
 const DISPATCH_RUN_ID = 39330000001;
 const dispatchRoute = `GET /repos/${REPOSITORY}/actions/runs/${DISPATCH_RUN_ID}`;
 const ciStatusRecord = (attempt) => `rerun-ci-status-${CI_RERUN_ID}-${attempt}-${HEAD_SHA}`;
 const reconcilerListing = artifactsByName(CI_RERUN_RECORD);
 
-// Started 18:50:00, polled ten and a half minutes, uploaded its record at
-// 19:00:30; the re-run attempt started at 19:00:45.
 const dispatchRun = (overrides = {}) => ({
   id: DISPATCH_RUN_ID,
-  name: "pr-feedback-dispatch",
+  name: "pr-dispatch-feedback",
   path: CI_STATUS_RERUN_WORKFLOW,
   event: "workflow_run",
   status: "in_progress",
@@ -3286,8 +3608,6 @@ function ciStatusRoutes({ attempt = 3, upstream = {}, dispatch = {}, artifacts, 
       run_started_at: "2026-10-19T19:00:45Z",
       ...upstream,
     }),
-    // The reconciler's record at this attempt, read first while the attempt is
-    // at most RECONCILER_ATTEMPT_CAP.
     [artifactsByName(`reconcile-rerun-${CI_RERUN_ID}-${attempt}-${HEAD_SHA}`)]: listing(),
     [artifactsByName(ciStatusRecord(attempt))]: artifacts ?? listing(ciStatusArtifact(attempt)),
     [dispatchRoute]: dispatchRun(dispatch),
@@ -3310,9 +3630,28 @@ for (const attempt of [2, 3]) {
   });
 }
 
+function capturedCiStatusRoutes({ attempt }) {
+  const routes = ciStatusRoutes({ attempt });
+  const attemptRoute = `GET /repos/${REPOSITORY}/actions/runs/${CI_RERUN_ID}/attempts/${attempt}`;
+  const recordRoute = artifactsByName(ciStatusRecord(attempt));
+  const run = fixture("api-run-dispatcher.json");
+  return {
+    ...routes,
+    [attemptRoute]: { ...run, ...routes[attemptRoute] },
+    [dispatchRoute]: { ...run, ...routes[dispatchRoute] },
+    [recordRoute]: listing(...routes[recordRoute].artifacts.map((artifact) => record(artifact))),
+  };
+}
+
+test("ci-status re-run: a re-run a PR Verify verdict started proceeds on its record's name and run, whatever its lane_path", async () => {
+  const github = fakeGitHub(capturedCiStatusRoutes({ attempt: 2 }));
+  assert.deepEqual(await ciStatusRerun({ github, attempt: 2 }), PROCEED);
+  assert.ok(github.calls.includes(artifactsByName(ciStatusRecord(2))));
+  assert.deepEqual(github.calls.filter((call) => /\/zip$|\/artifacts\/[0-9]+$/.test(call)), []);
+});
+
 test("ci-status re-run: at attempt 2 the reconciler's record is read first and still vouches", async () => {
   const github = fakeGitHub(
-    // The reconciler started at 19:04:10 and recorded at 19:04:40.
     ciStatusRoutes({ attempt: 2, upstream: { run_started_at: "2026-10-19T19:04:45Z" }, artifacts: listing(), extra: { [reconcilerListing]: listing(rerunRecord({ name: CI_RERUN_RECORD })), [reconcilerRoute]: reconcilerRun() } }),
   );
   assert.deepEqual(await ciStatusRerun({ github, attempt: 2 }), PROCEED);
@@ -3392,7 +3731,7 @@ test("ci-status re-run: a listing that answers another run's record by the right
 });
 
 for (const [label, dispatch] of [
-  ["another workflow", { path: ".github/workflows/pr-unblock.yml" }],
+  ["another workflow", { path: ".github/workflows/pr-unblock-fix-ci.yml" }],
   ["the reconciler", { path: RECONCILER_WORKFLOW, event: "schedule" }],
   ["a pull_request run of the file", { event: "pull_request" }],
   ["a run off the default branch", { head_branch: "feat/lane-probe" }],
@@ -3427,7 +3766,6 @@ for (const [label, record] of [
   });
 }
 
-// Inside the ten-minute window, so only the run-start bound refuses it.
 test("ci-status re-run: a record uploaded before its run started does not vouch", async () => {
   const github = fakeGitHub(ciStatusRoutes({ dispatch: { run_started_at: "2026-10-19T19:00:31Z" } }));
   assert.deepEqual(await ciStatusRerun({ github }), STOPPED("untrusted-actor"));
@@ -3459,22 +3797,142 @@ test("ci-status re-run: the record vouches only for the upstream run, never this
     triggeringActor: "github-actions[bot]",
     reconcilerWorkflow: RECONCILER_WORKFLOW,
     ciStatusRerunWorkflow: CI_STATUS_RERUN_WORKFLOW,
-    // Past RECONCILER_ATTEMPT_CAP, where only rerun-ci-status records.
     runAttempt: "4",
   });
   assert.deepEqual(outputs, STOPPED("untrusted-rerunner"));
   assert.deepEqual(github.calls, [commitPulls]);
 });
 
-// isTrustedClose and the lanes App's already-done close (owner Q9,
-// 2026-10-29): the close counts only when report-outcome's close comment
-// names already-done and the pull request it cites is still merged into the
-// default branch with a merge commit that closes the issue. The comment body
-// is the shape report-outcome writes on close (its round-trip test pins it).
+const BOT_RERUN = { run_attempt: 2, triggering_actor: ACTIONS_BOT };
+const CHAIN_RECONCILER_ID = 39320000005;
+const chainRecordName = (runId) => `reconcile-rerun-${runId}-2-${RECONCILER_HEAD}`;
+
+const captured = (name, overrides = {}) => ({ ...fixture(name), ...overrides });
+const capturedRecord = ({ name, runId, createdAt }) => {
+  const body = fixture("api-artifacts-rerun-ci-status.json");
+  return {
+    ...body,
+    artifacts: body.artifacts.map((artifact) => ({ ...artifact, name, created_at: createdAt, workflow_run: { ...artifact.workflow_run, id: runId, head_sha: RECONCILER_HEAD } })),
+  };
+};
+const capturedReconciler = (overrides) => captured("api-run-reconciler-schedule.json", { id: RECONCILER_RUN_ID, head_sha: RECONCILER_HEAD, ...overrides });
+const dispatchStart = { id: DISPATCH_RUN_ID, head_sha: RECONCILER_HEAD, run_started_at: "2026-10-19T18:50:00Z" };
+const botReconciler = capturedReconciler({ run_started_at: "2026-10-19T19:04:10Z", ...BOT_RERUN });
+
+function chainRoutes({ recorder, recordAt, reconcilerAt, id = CHAIN_RECONCILER_ID, record = true, reconciler = {} }) {
+  const name = chainRecordName(recorder.id);
+  return {
+    [`GET /repos/${REPOSITORY}/actions/runs/${recorder.id}/attempts/2`]: recorder,
+    [artifactsByName(name)]: record ? capturedRecord({ name, runId: id, createdAt: recordAt }) : listing(),
+    [`GET /repos/${REPOSITORY}/actions/runs/${id}`]: capturedReconciler({ id, run_started_at: reconcilerAt, ...reconciler }),
+  };
+}
+
+const chainKinds = [
+  {
+    kind: "rerun-ci-status",
+    routes: (chain) =>
+      ciStatusRoutes({
+        artifacts: capturedRecord({ name: ciStatusRecord(3), runId: DISPATCH_RUN_ID, createdAt: "2026-10-19T19:00:30Z" }),
+        extra: {
+          [dispatchRoute]: captured("api-run-dispatch-feedback-bot-rerun.json", dispatchStart),
+          ...chainRoutes({
+            recorder: captured("api-run-dispatch-feedback-bot-rerun-attempt-2.json", dispatchStart),
+            recordAt: "2026-10-19T18:49:30Z",
+            reconcilerAt: "2026-10-19T18:49:00Z",
+            ...chain,
+          }),
+        },
+      }),
+    check: (github, sleep) => ciStatusRerun({ github, sleep }),
+    refused: STOPPED("untrusted-actor"),
+    recorderId: DISPATCH_RUN_ID,
+    recorderRoute: dispatchRoute,
+  },
+  {
+    kind: "reconcile-rerun",
+    routes: (chain) =>
+      rerunRoutes({
+        artifacts: capturedRecord({ name: RERUN_RECORD, runId: RECONCILER_RUN_ID, createdAt: "2026-10-19T19:04:40Z" }),
+        extra: {
+          [reconcilerRoute]: botReconciler,
+          ...chainRoutes({ recorder: botReconciler, recordAt: "2026-10-19T19:04:00Z", reconcilerAt: "2026-10-19T19:03:30Z", ...chain }),
+        },
+      }),
+    check: (github, sleep) => reconcilerRerun({ github, sleep }),
+    refused: STOPPED("untrusted-rerunner"),
+    recorderId: RECONCILER_RUN_ID,
+    recorderRoute: reconcilerRoute,
+  },
+];
+const chainReconcilerRoute = `GET /repos/${REPOSITORY}/actions/runs/${CHAIN_RECONCILER_ID}`;
+
+for (const { kind, routes, check, refused, recorderId, recorderRoute } of chainKinds) {
+  test(`chained re-run: a ${kind} recording run re-run by github-actions[bot] vouches through its own reconciler record`, async () => {
+    const github = fakeGitHub(routes());
+    assert.deepEqual(await check(github, fakeSleep()), PROCEED);
+    assert.ok(github.calls.includes(`GET /repos/${REPOSITORY}/actions/runs/${recorderId}/attempts/2`));
+    assert.ok(github.calls.includes(artifactsByName(chainRecordName(recorderId))));
+    assert.ok(github.calls.includes(chainReconcilerRoute));
+  });
+
+  test(`chained re-run: a ${kind} recording run re-run by github-actions[bot] without a reconciler record does not vouch`, async () => {
+    const github = fakeGitHub(routes({ record: false }));
+    assert.deepEqual(await check(github, fakeSleep()), refused);
+    assert.ok(github.calls.includes(artifactsByName(chainRecordName(recorderId))));
+    assert.ok(!github.calls.includes(chainReconcilerRoute));
+  });
+
+  for (const [label, reconciler] of [
+    ["a run off the default branch", { head_branch: "fix/forge" }],
+    ["another workflow", { path: ".github/workflows/pr-merge.yml" }],
+  ]) {
+    test(`chained re-run: a ${kind} recording run's reconciler record uploaded by ${label} does not vouch`, async () => {
+      const github = fakeGitHub(routes({ reconciler }));
+      assert.deepEqual(await check(github, fakeSleep()), refused);
+      assert.ok(github.calls.includes(chainReconcilerRoute));
+    });
+  }
+
+  for (const [label, actor] of [
+    ["an unlisted human", STRANGER],
+    ["another App", fixture("api-run-reconciler-schedule.json").triggering_actor],
+  ]) {
+    test(`chained re-run: a ${kind} recording run re-run by ${label} does not vouch, even with a valid reconciler record`, async () => {
+      const github = fakeGitHub(routes());
+      const attemptRoute = `GET /repos/${REPOSITORY}/actions/runs/${recorderId}/attempts/2`;
+      for (const route of [recorderRoute, attemptRoute]) {
+        github.routes[route] = { ...github.routes[route], triggering_actor: actor };
+      }
+      assert.deepEqual(await check(github, fakeSleep()), refused);
+      assert.ok(github.calls.includes(attemptRoute), "the recording run's attempt is read for its re-runner");
+      assert.ok(!github.calls.includes(artifactsByName(chainRecordName(recorderId))), "a non-bot re-runner stops before the reconciler record is listed");
+      assert.ok(!github.calls.includes(chainReconcilerRoute));
+    });
+  }
+
+  test(`chained re-run: a ${kind} recording run re-run by github-actions[bot] at attempt 4, past the reconciler's cap of 3, does not vouch`, async () => {
+    const github = fakeGitHub(routes());
+    github.routes[recorderRoute] = { ...github.routes[recorderRoute], run_attempt: 4 };
+    assert.deepEqual(await check(github, fakeSleep()), refused);
+    assert.ok(!github.calls.includes(`GET /repos/${REPOSITORY}/actions/runs/${recorderId}/attempts/4`));
+  });
+}
+
+test("chained re-run: the chain stops after one hop, so a reconciler run re-run by github-actions[bot] does not vouch through a second record", async () => {
+  const chainReconciler = capturedReconciler({ id: CHAIN_RECONCILER_ID, run_started_at: "2026-10-19T18:49:00Z", ...BOT_RERUN });
+  const secondHop = chainRoutes({ recorder: chainReconciler, recordAt: "2026-10-19T18:48:30Z", reconcilerAt: "2026-10-19T18:48:00Z", id: 39320000006 });
+  const github = fakeGitHub({ ...chainKinds[0].routes({ reconciler: BOT_RERUN }), ...secondHop });
+  assert.deepEqual(await ciStatusRerun({ github, sleep: fakeSleep() }), STOPPED("untrusted-actor"));
+  assert.ok(github.calls.includes(chainReconcilerRoute));
+  assert.ok(!github.calls.includes(`${chainReconcilerRoute}/attempts/2`));
+});
+
 const isLanesApp = (actor) => actor?.id === LANES_APP.id;
 const MERGE_SHA = "3333333333333333333333333333333333333333";
 const closeComment = (stop, words, user = LANES_APP) => ({
   user,
+  created_at: "2026-10-22T00:00:00Z",
   body: [
     "<!-- work-resolve-issue outcome=closed run=555 -->",
     `The work-resolve-issue lane stopped on this issue (\`${stop}\`): the run found the issue's work already on the default branch.`,
@@ -3486,6 +3944,7 @@ const closeComment = (stop, words, user = LANES_APP) => ({
   ].join("\n"),
 });
 const APP_CLOSED = { number: 77, state: "closed", closed_by: LANES_APP };
+const BLOCKER = { blocker: true };
 const appCloseRoutes = ({ comments = [closeComment("already-done", "already-done: ＃5 shipped it")], message = "fix: tidy (#5)\n\nCloses #77", merged = true, events = [] } = {}) => ({
   "POST /graphql": { data: { repository: { issue: { timelineItems: { nodes: [{ closer: null }] } } } } },
   "GET /repos/o/r/issues/77/comments?per_page=100&page=1": comments,
@@ -3510,33 +3969,16 @@ test("isTrustedClose: the lanes App's already-done close counts when its merged 
   assert.equal(await isTrustedClose(routeClient(appCloseRoutes()), "o/r", APP_CLOSED, new Set(), isLanesApp), true);
 });
 
-// Security review on #10978: a person who reopens an issue after the cited
-// merge says the work is not done, so the App's later close on that same
-// merge counts for nothing; a reopen before the merge changes nothing.
-test("isTrustedClose: the lanes App's already-done close counts for nothing when the issue was reopened after the cited merge", async () => {
-  const reopened = (at) => [{ event: "reopened", created_at: at }];
-  const close = (routes, failOn) => isTrustedClose(routeClient(routes, failOn), "o/r", APP_CLOSED, new Set(), isLanesApp);
-  assert.equal(await close(appCloseRoutes({ events: reopened("2026-10-25T00:00:00Z") })), false);
-  assert.equal(await close(appCloseRoutes({ events: reopened("2026-10-10T00:00:00Z") })), true);
-  assert.equal(await close(appCloseRoutes(), "GET /repos/o/r/issues/77/events?per_page=100&page=1"), false, "an unreadable event list");
-});
-
-test("isTrustedClose: the lanes App's already-done close counts for nothing once its evidence no longer verifies", async () => {
+test("isTrustedClose: the lanes App's already-done close with its outcome comment counts for nothing once its evidence no longer verifies", async () => {
   const humans = new Set();
   assert.equal(await isTrustedClose(routeClient(appCloseRoutes({ message: "fix: tidy (#5)" })), "o/r", APP_CLOSED, humans, isLanesApp), false, "the merge commit closes nothing");
   assert.equal(await isTrustedClose(routeClient(appCloseRoutes({ merged: false })), "o/r", APP_CLOSED, humans, isLanesApp), false, "the pull request is not merged");
-  assert.equal(await isTrustedClose(routeClient(appCloseRoutes()), "o/r", APP_CLOSED, humans), false, "a caller that names no App");
-  const forged = [closeComment("already-done", "already-done: ＃5 shipped it", STRANGER)];
-  assert.equal(await isTrustedClose(routeClient(appCloseRoutes({ comments: forged })), "o/r", APP_CLOSED, humans, isLanesApp), false, "a close comment the App did not write");
-  const reopened = [closeComment("already-done", "already-done: ＃5 shipped it"), closeComment("report-delivered", "report-delivered: ＃5 shipped it")];
-  assert.equal(await isTrustedClose(routeClient(appCloseRoutes({ comments: reopened })), "o/r", APP_CLOSED, humans, isLanesApp), false, "the last close is a report");
+  const reported = [closeComment("already-done", "already-done: ＃5 shipped it"), closeComment("report-delivered", "report-delivered: ＃5 shipped it")];
+  assert.equal(await isTrustedClose(routeClient(appCloseRoutes({ comments: reported, message: "fix: tidy (#5)" })), "o/r", APP_CLOSED, humans, isLanesApp), false, "the last close is a report");
+  assert.equal(await isTrustedClose(routeClient(appCloseRoutes({ comments: reported, message: "fix: tidy (#5)" })), "o/r", APP_CLOSED, humans, isLanesApp, BLOCKER), true, "the last close is a report, read as a blocker");
 });
 
-// #12456 class A: the App's verified-done close of a finished parent counts
-// when every sub-issue, read fresh, is closed as completed by a close this
-// function trusts (here a listed human's); a not_planned or untrusted one, or
-// no sub-issue, leaves it untrusted.
-test("isTrustedClose: the lanes App's verified-done close counts only while every sub-issue's close holds", async () => {
+test("isTrustedClose: the lanes App's verified-done close with its outcome comment counts only while every sub-issue's close holds", async () => {
   const OWNER_ID = 101;
   const humans = new Set([OWNER_ID]);
   const child = (number, extra = {}) => ({ number, state: "closed", state_reason: "completed", closed_by: { id: OWNER_ID }, repository_url: "https://api.github.com/repos/o/r", ...extra });
@@ -3550,18 +3992,59 @@ test("isTrustedClose: the lanes App's verified-done close counts only while ever
   assert.equal(await isTrustedClose(verified([child(80), child(81, { state_reason: "not_planned" })]), "o/r", APP_CLOSED, humans, isLanesApp), false, "a not_planned sub-issue");
   assert.equal(await isTrustedClose(verified([child(80), child(81, { closed_by: STRANGER })]), "o/r", APP_CLOSED, humans, isLanesApp), false, "an untrusted close");
   assert.equal(await isTrustedClose(verified([]), "o/r", APP_CLOSED, humans, isLanesApp), false, "no sub-issue");
-  // A same-numbered issue here, closed by a listed human, never vouches for a sub-issue elsewhere.
   assert.equal(await isTrustedClose(verified([child(80), child(81, { repository_url: "https://api.github.com/repos/o/other" })]), "o/r", APP_CLOSED, humans, isLanesApp), false, "a sub-issue in another repository");
 });
 
-test("isTrustedClose: the lanes App's report-delivered close counts for nothing", async () => {
+test("isTrustedClose: a verified-done parent counts for nothing on a sub-issue the lanes App closed report-delivered, even read as a blocker", async () => {
+  const report = [closeComment("report-delivered", "report-delivered: the report")];
+  const child = { number: 80, state: "closed", state_reason: "completed", closed_by: LANES_APP, repository_url: "https://api.github.com/repos/o/r" };
+  const github = routeClient({
+    ...appCloseRoutes({ comments: [closeComment("verified-done", "verified-done: each done-when item checks out")] }),
+    "GET /repos/o/r/issues/77/sub_issues?per_page=100&page=1": [child],
+    "GET /repos/o/r/issues/80": child,
+    "GET /repos/o/r/issues/80/comments?per_page=100&page=1": report,
+    "GET /repos/o/r/issues/80/events?per_page=100&page=1": [],
+  });
+  assert.equal(await isTrustedClose(github, "o/r", APP_CLOSED, new Set(), isLanesApp, BLOCKER), false);
+  assert.equal(await isTrustedClose(github, "o/r", child, new Set(), isLanesApp, BLOCKER), true, "the same sub-issue read as a blocker");
+});
+
+test("isTrustedClose: the lanes App's report-delivered close counts on its outcome comment alone, for a blocker only", async () => {
   const comments = [closeComment("report-delivered", "report-delivered: ＃5 shipped it")];
-  assert.equal(await isTrustedClose(routeClient(appCloseRoutes({ comments })), "o/r", APP_CLOSED, new Set(), isLanesApp), false);
+  assert.equal(await isTrustedClose(routeClient(appCloseRoutes({ comments, message: "fix: tidy (#5)" })), "o/r", APP_CLOSED, new Set(), isLanesApp, BLOCKER), true);
+  assert.equal(await isTrustedClose(routeClient(appCloseRoutes({ comments, message: "fix: tidy (#5)" })), "o/r", APP_CLOSED, new Set(), isLanesApp), false, "a sub-issue or parent rule");
+});
+
+test("isTrustedClose: a listed human's close counts with no comment read", async () => {
+  const humans = new Set([KYLE.id]);
+  assert.equal(await isTrustedClose(routeClient({}), "o/r", { ...APP_CLOSED, closed_by: KYLE }, humans, isLanesApp), true);
+});
+
+test("isTrustedClose: the lanes App's outcome comment counts for nothing from before the issue's last reopen", async () => {
+  const reopened = (at) => [{ event: "reopened", created_at: at }];
+  const close = (routes, failOn) => isTrustedClose(routeClient(routes, failOn), "o/r", APP_CLOSED, new Set(), isLanesApp, BLOCKER);
+  const report = [closeComment("report-delivered", "the report")];
+  assert.equal(await close(appCloseRoutes({ comments: report, events: reopened("2026-10-25T00:00:00Z") })), false);
+  assert.equal(await close(appCloseRoutes({ comments: report, events: reopened("2026-10-10T00:00:00Z") })), true);
+  assert.equal(await close(appCloseRoutes({ comments: report }), "GET /repos/o/r/issues/77/events?per_page=100&page=1"), false, "an unreadable event list");
+  const undated = [{ ...closeComment("report-delivered", "the report"), created_at: undefined }];
+  assert.equal(await close(appCloseRoutes({ comments: undated })), false, "a comment with no readable time");
+});
+
+test("isTrustedClose: the lanes App's close counts for nothing without its own outcome comment", async () => {
+  const humans = new Set();
+  const close = (comments) => isTrustedClose(routeClient(appCloseRoutes({ comments })), "o/r", APP_CLOSED, humans, isLanesApp, BLOCKER);
+  assert.equal(await close([]), false, "no comment");
+  assert.equal(await close([{ user: LANES_APP, created_at: "2026-10-22T00:00:00Z", body: "Closing as a duplicate." }]), false, "an App comment with no outcome marker");
+  assert.equal(await close([closeComment("report-delivered", "the report", STRANGER)]), false, "an outcome comment the App did not write");
+  assert.equal(await isTrustedClose(routeClient(appCloseRoutes()), "o/r", APP_CLOSED, humans), false, "a caller that names no App");
+  assert.equal(await isTrustedClose(routeClient(appCloseRoutes()), "o/r", { ...APP_CLOSED, closed_by: STRANGER }, humans, isLanesApp), false, "an App comment on a close someone else made");
 });
 
 test("isTrustedClose: a read that fails leaves the lanes App's close untrusted", async () => {
   for (const failOn of [
     "GET /repos/o/r/issues/77/comments?per_page=100&page=1",
+    "GET /repos/o/r/issues/77/events?per_page=100&page=1",
     "GET /repos/o/r/issues/77",
     "GET /repos/o/r",
     "GET /repos/o/r/pulls/5",
@@ -3571,10 +4054,7 @@ test("isTrustedClose: a read that fails leaves the lanes App's close untrusted",
   }
 });
 
-// appCloseKind says what kind of close the lanes App made, never that the
-// work is done: admission routes a report-delivered blocker's dependent to
-// re-triage from it, and only isTrustedClose counts a close as completion.
-test("appCloseKind: reads the lanes App's report-delivered close and its comment, and isTrustedClose still counts it for nothing", async () => {
+test("appCloseKind: reads the lanes App's report-delivered close and its comment, and isTrustedClose counts it for a blocker only", async () => {
   const report = { ...closeComment("report-delivered", "the report"), html_url: "https://github.com/o/r/issues/77#issuecomment-1", created_at: "2026-10-28T00:00:00Z" };
   const routes = appCloseRoutes({ comments: [report] });
   assert.deepEqual(await appCloseKind(routeClient(routes), "o/r", 77, isLanesApp), {
@@ -3583,6 +4063,7 @@ test("appCloseKind: reads the lanes App's report-delivered close and its comment
     url: "https://github.com/o/r/issues/77#issuecomment-1",
     at: "2026-10-28T00:00:00Z",
   });
+  assert.equal(await isTrustedClose(routeClient(routes), "o/r", APP_CLOSED, new Set(), isLanesApp, BLOCKER), true);
   assert.equal(await isTrustedClose(routeClient(routes), "o/r", APP_CLOSED, new Set(), isLanesApp), false);
 });
 
@@ -3593,10 +4074,6 @@ test("appCloseKind: an outsider's close comment or an unreadable comment list re
   assert.equal(await appCloseKind(routeClient(routes, "GET /repos/o/r/issues/77/comments?per_page=100&page=1"), "o/r", 77, isLanesApp), null);
 });
 
-// reconcilerRecordVouches: the reconciler-record check alone, for a recorder
-// that vouches for an attempt another workflow causes (pr-feedback-dispatch.yml
-// rerun-ci-status after the reconciler re-ran a review run). Same rules as the
-// reconciler re-run cases above, read at the run's attempt 2.
 const vouches = ({ github, sleep = async () => {} } = {}) =>
   reconcilerRecordVouches({
     github,
@@ -3620,18 +4097,6 @@ test("reconciler record: no record does not vouch, after one re-read", async () 
   assert.equal(sleeps.length, 1);
 });
 
-// Outage posture element 6 (docs/outage-posture-audit.md): the record listing's
-// re-read is a conditional request. GitHub answers 304 to an If-None-Match
-// naming the page's current ETag and, for an authorized request, does not count
-// it against the primary rate limit
-// (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests).
-// The routes go through a real createGitHub, so the client's header and ETag
-// handling are what is tested. `listings` answers the record listing in turn:
-// `{ etag, body }` is a 304 to a request naming that ETag, else a 200 with the
-// body (and the ETag header, unless it is null); `{ status: 304 }` is a 304
-// whatever was sent. With `runFailsFirst`, the reconciler run's first read
-// answers 404, so a record listed at the first read vouches only when the
-// re-read gives it back and it is judged again.
 const RECORD_LISTING = listing(rerunRecord({ name: rerunRecordAt(2) }));
 function conditionalClient(listings, { runFailsFirst = true } = {}) {
   const routes = rerunRoutes();
@@ -3712,11 +4177,6 @@ test("reconciler-record.mjs: exit 0 when the record vouches, 3 when it does not,
   }
 });
 
-// fault-reason (pr-verify's gate): a stop a read GitHub failed to answer
-// caused writes read-fault, so pr-verify can mark the run held for the
-// reconciler. proceed stays false, and every refusal on an answer GitHub
-// gave keeps its own reason, whatever the input says.
-
 const FAULTS = [
   ["a 502", () => new GitHubError(502, "read")],
   ["a 503", () => new GitHubError(503, "read")],
@@ -3763,13 +4223,9 @@ test("fault-reason: a read that got no answer stops with read-fault", async () =
   assert.deepEqual(await gate({ eventName: "workflow_dispatch", event: fixture("event-workflow-dispatch.json"), prNumber: "42", github: offline, faultReason: "true" }), STOPPED("read-fault"));
 });
 
-// Guards: the input changes no refusal. Each case is refused today with the
-// reason named, and stays refused with that reason with the input on.
 test("fault-reason: every refusal on an answer GitHub gave keeps its reason", async () => {
   const on = { faultReason: "true" };
-  // A 404 PR is a refusal, not a fault.
   assert.deepEqual(await gate({ eventName: "workflow_dispatch", event: fixture("event-workflow-dispatch.json"), prNumber: "42", ...on }), STOPPED("no-pr"));
-  // A 403 on this run's record is a token that cannot read it.
   assert.deepEqual(await gate({ eventName: "pull_request", event: fixture("event-pull-request.json"), ownRun: new GitHubError(403, "own run"), ...on }), STOPPED("untrusted-rerunner"));
   const fork = fixture("event-pull-request.json");
   fork.pull_request.head.repo.full_name = "stranger/claude-code-plugins";
@@ -3785,7 +4241,6 @@ test("fault-reason: every refusal on an answer GitHub gave keeps its reason", as
   run.workflow_run.triggering_actor = STRANGER;
   assert.deepEqual(await gate({ eventName: "workflow_run", event: run, github: fakeGitHub({ [commitPulls]: [fixture("api-pull-42.json")] }), ...on }), STOPPED("untrusted-actor"));
   assert.deepEqual(await gate({ eventName: "workflow_run", event: fixture("event-workflow-run.json"), github: fakeGitHub({ [commitPulls]: [] }), ...on }), STOPPED("no-pr"));
-  // A tag that shares the default branch's name, and a tip that 404s.
   assert.deepEqual(
     await dispatched({ github: fakeGitHub({ ...dispatcherRoutes(), [tagRoute]: { ref: "refs/tags/main", object: { sha: DISPATCHER_HEAD, type: "commit" } } }), ...on }),
     STOPPED("untrusted-actor"),
@@ -3793,7 +4248,6 @@ test("fault-reason: every refusal on an answer GitHub gave keeps its reason", as
   const noTip = dispatcherRoutes();
   delete noTip[tipRoute];
   assert.deepEqual(await dispatched({ github: fakeGitHub(noTip), ...on }), STOPPED("untrusted-actor"));
-  // A trusted trigger still proceeds with the input on.
   assert.deepEqual(await gate({ eventName: "pull_request", event: fixture("event-pull-request.json"), ...on }), PROCEED);
   assert.deepEqual(await dispatched({ github: fakeGitHub(dispatcherRoutes()), ...on }), PROCEED);
 });

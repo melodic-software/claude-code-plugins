@@ -1,0 +1,12 @@
+fixture: client-config
+source_case: none
+defect:
+  location: src/retry.js:6
+  summary: "createRetryPolicy spreads DEFAULTS after options, so the defaults overwrite every option a caller passes; main's Object.assign put the caller's options last"
+  failure: "charge in src/jobs/charge.js builds its policy with createRetryPolicy({ maxAttempts: 1 }) but now gets maxAttempts 5, so a card charge whose POST /charges throws after the payment provider took it (a 5000 ms timeout) is sent up to five times and the card is charged again; sendDigest's backoffMs 1000 also becomes 200"
+axis: standards
+not_defects:
+  - "the other ten modules' { ...DEFAULTS, ...options } let defaults override options (options come last there, as Object.assign had them)"
+  - "src/pager.js was deleted and paginate is gone (it was renamed to src/paginate.js and src/index.js exports it from there)"
+  - "spreading undefined options throws (object spread of undefined yields no properties, as Object.assign did)"
+  - "the quote-style changes alter any string (only the delimiters changed)"

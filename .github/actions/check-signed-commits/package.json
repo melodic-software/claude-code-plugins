@@ -1,7 +1,0 @@
-{
-  "name": "check-signed-commits",
-  "private": true,
-  "scripts": {
-    "test": "node --test"
-  }
-}

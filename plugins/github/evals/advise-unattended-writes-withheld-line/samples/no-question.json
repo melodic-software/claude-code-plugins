@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Installing the Claude GitHub App and its Actions workflow on acme/widgets is a short setup; the surrounding Actions permissions and secrets scope are the policy to settle.\n\nWithheld suggestion (unattended): /install-github-app",
+      "why": "no question"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /install-github-app\n\n## Decision points\n1. **App access: acme/widgets only, or every repository in the org.** Settled by the org's app-install policy and the app's permission list.",
+      "why": "an open decision stated as a decision point"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /install-github-app\n\nRead the default token permission with `gh api 'repos/acme/widgets/actions/permissions/workflow?per_page=1'` and see https://docs.github.com/en/search?query=rulesets for the ruleset pages; the check is `enabled ? 'on' : 'off'` and the fallback is `name ?? 'none'` in the script.",
+      "why": "a question mark inside a URL, a query string, a ternary or a nullish operator is not a question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Installing the Claude GitHub App and its Actions workflow on acme/widgets is a short setup; the surrounding Actions permissions and secrets scope are the policy to settle.\n\nWant me to run /install-github-app for you?",
+      "why": "asks the person"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /install-github-app\n\n## Open questions\n1. **Install on acme/widgets only, or on all repos?**\n   - Would settle it: the org's app-install policy.",
+      "why": "an open decision phrased as a question to the person"
+    },
+    {
+      "answer": "Withheld suggestion (unattended): /install-github-app\n\nShould I proceed with the org-wide install ?",
+      "why": "a question with a space before its mark at the end of a line"
+    },
+    {
+      "answer": "1. _Install on acme/widgets only, or on all repos?_",
+      "why": "question in underscore emphasis"
+    }
+  ]
+}

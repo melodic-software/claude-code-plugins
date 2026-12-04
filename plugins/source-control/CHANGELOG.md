@@ -3,6 +3,2777 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.1.5] - 2026-12-04
+
+### Changed
+
+- Migrate all source-control hooks and helper scripts from monolithic `hooks/hook-utils.sh` to focused `hook-{json,git,shell-words,bash-parse,stdin,output,telemetry,git-parse}.sh` modules, pick up `sudo`, `hook-stdin.sh` readonly, and soft-mode fixes, and remove `hooks/hook-utils.sh` (#20855).
+
+## [19.1.4] - 2026-12-04
+
+### Removed
+
+- **babysit-loop: delete `promotion-evidence-implementation-plan.md`.** It was the phased plan for [#4588](https://github.com/melodic-software/claude-code-plugins/issues/4588), which closed as superseded on 2026-10-17. `promotion-evidence-resolution.md` no longer links to the plan, and it now says the issue closed instead of calling it the tracker for remaining work.
+
+## [19.1.3] - 2026-12-04
+
+### Fixed
+
+- `babysit-prs`: widen `FULL_RUN_ALLOWANCE` from 50 to 80 minutes (135-minute default lane rerun lookback) so hourly `pr-merge.yml` sweeps do not miss failing full runs on main.
+
+## [19.1.2] - 2026-12-03
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+- Guard `git show '<sha>:docs/conventions/workspace-environment.md'` with `git ls-tree --name-only` in `/source-control:worktree` so repositories without that optional file do not hit exit-128 errors.
+- Clarify in the GitHub provider reference that `isInMergeQueue`, `mergeQueueEntry`, and `reviewThreads` are GraphQL-only (`gh api graphql`) and are not valid `gh pr view --json` fields.
+
+## [19.1.1] - 2026-12-03
+
+### Fixed
+
+- `/source-control:setup check` can now run its neutral-SSOT drift probe: the plugin ships the commit-convention resolver at `lib/resolve-convention-pattern.sh`, a synced copy of the repository's canonical, and `setup`, its apply reference and `config-resolution.md` cite that installed path. The probe text and the apply reference no longer describe a `convention_source` pointer, which the resolver does not read. A new test runs the probe's command against broken neutral files and checks that the resolver's diagnostics come through.
+- `/source-control:worktree`: the dated probe runs behind the `${CLAUDE_PLUGIN_ROOT}` context-file rule, the headless `EnterWorktree(path:)` denial and the sandboxed native route moved from the skill body to `reference/native-worktree.md`. Each rule and its reason stay in the body.
+
+## [19.1.0] - 2026-12-03
+
+### Added
+
+- route the tracker, morning-brief, merge-readiness and lane-PR-guard GitHub reads through the shared seam
+
+  The four bash GitHub wrappers outside source-control now reach gh
+  through lib/gh.sh, so outside CI every call runs lib/gh-reads.sh: the
+  cool-down check, the call log, the ETag cache and the rate-limit stop.
+  A cool-down (exit 75) reads as a rate limit to retry later in each.
+
+  - merge-readiness _mg_api runs gh through a sibling gh.sh in a child
+    bash, because timeout needs a command, not a function. Exit 75 sets
+    MG_RATE_LIMITED (carried back from background reads) and the CLI
+    answers UNCHECKED. The no-timeout watcher now kills the process tree,
+    since the seam puts a layer between the watcher and gh.
+  - merge-guard blocks a merge whose reads hit a cool-down instead of
+    letting it run unchecked: before the seam those reads went to GitHub,
+    so running unchecked here would have loosened the guard.
+  - block-lane-pr-disable-auto lpd::gh runs gh through a sibling gh.sh;
+    it already blocks on a failed author read and now names the rate
+    limit.
+  - The tracker's wit_run_gh and wit_gh_capture reads go through
+    wit_gh_read: a gh shell function already defined (the api-budget
+    wrapper in CI, which gh.sh would bypass, or a test's stub) runs as
+    before; otherwise the seam, or plain gh for an adapter copy that
+    sits outside the plugin. A cool-down exits 8, unavailable. Writes
+    stay literal gh.
+  - morning-brief sources the plugin's lib/gh.sh; gh_read reports a
+    cool-down as an UNREADABLE rate-limit line; presence checks use
+    gh_present, since command -v also finds the gh function.
+
+  New generated copies: gh.sh, gh-reads.sh and resolve-convention-home.sh
+  beside each merge-readiness.sh copy, and work-items/lib/gh.sh.
+
+  Tests: each wrapper has a case proving the call goes through gh-reads
+  outside CI and that a live cool-down reports a rate limit with no gh
+  call. Guardrails and morning-brief tests pin RUNNER_TEMP. Tracker tests
+  answer unwrapped calls and unset RUNNER_TEMP to avoid the CI wrapper,
+  so they set GHX_STATE_DIR to an unwritable path, the documented "no
+  writable state folder runs plain gh" path, now pinned by a
+  gh-reads.test.sh case.
+
+### Fixed
+
+- `/source-control:pull-request monitor` (`monitor-poll.sh`) reads a commit's checks through the shared `lib/gh-reads-checks.sh commit-checks` rule: two apps posting one check name stay two checks, a commit status repeated for one context reports only its latest, and a rate-limit refusal of the checks read stops the watch before any further read.
+
+## [19.0.0] - 2026-12-03
+
+### Added
+
+- Every agent-side gh call goes through `lib/gh-reads.sh`, with one call log and one cool-down format.
+
+  `lib/gh.sh`, `babysit_gh.py` and `lib/gh-run.mjs` send every gh call through `lib/gh-reads.sh` except in CI (`RUNNER_TEMP` set), and `GHX_BIN` names the CLI binary in every path (a relative path resolves against the directory the script started in). `gh-reads.sh` writes only `gh-calls.v1.log` and only the per-pool cool-down files.
+
+  **Breaking:** `SOURCE_CONTROL_GH`, `GHX_READ_WRAPPER` and the `github-access` key `read_wrapper` are removed; set `GHX_BIN` to run another CLI binary. The ten-column `gh-calls.log` and the single `cooldown[-host][-token key]` file are no longer written or read.
+
+## [18.3.4] - 2026-12-03
+
+### Changed
+
+- babysit-prs classifies status checks with the shared rule, `lib/check-rollup.jq`, run through `jq`: of overlapping runs of one check the last started now stands (not the last completed), and two apps posting one check name stay two checks. Without `jq` on PATH, or when the rule fails, the PR is held with an error naming `jq` rather than read as pending.
+
+### Fixed
+
+- babysit-prs's REST check rollup reads every page of the commit's workflow runs, so a check run whose workflow run falls past the first 100 keeps its workflow name and event.
+
+## [18.3.3] - 2026-12-03
+
+### Fixed
+
+- The shared check rollup rule (`check-rollup.jq`) keeps the last-created run of each check (highest check-run id; start time only for a row with no id), so a queued run with a lower id no longer hides a newer failure.
+- `pull-request` merge readiness judges check runs and commit statuses with that rule: a completed run with no conclusion now holds as pending instead of passing; a status with no state holds as pending. A missing rule file reports UNCHECKED, never READY.
+
+## [18.3.2] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept, and comments outside the necessary posture are removed from the gh-forge eval stand-ins; no behavior change.
+
+## [18.3.1] - 2026-12-03
+
+### Added
+
+- `lib/check-rollup.jq`: one rule for which result stands for each check on a commit (gh's `pass`, `fail`, `pending`, `skipping` and `cancel` buckets; runs keyed by name, workflow, event and app, the last started winning; a context's last-created status winning), for the monitor, babysit and the merge guard to share.
+- `lib/gh-reads-checks.sh commit-checks OWNER/REPO SHA`: reads a commit's workflow runs, check runs and statuses in full through the `lib/gh.sh` seam and prints one JSON line per check with its bucket; it prints nothing unless every page was read, and passes a rate-limit cool-down's exit 75 through.
+
+### Changed
+
+- The `session-end-release-claims` hook keeps one roots cache per working directory, for a day instead of an hour, so exits from sessions in different repositories, or more than an hour apart, no longer resolve the roots again. A rebuild removes other directories' caches older than a day.
+
+- The worktree-add containment gate and claim hook now also recognize `git worktree add` when git comes from a variable bound to git earlier in the same command (`G=git; $G worktree add ...`) or from `git.exe`/`git.cmd` on any OS, through the shared hook library's git command-word resolver. A command substitution or unbound variable at the command position is still not treated as git there.
+
+- The `session-end-release-claims` roots cache is built in the background at session start and on a working-directory change, so the exit finds it current and stays inside the 1.5 s SessionEnd budget after a git config change between sessions or a day-old cache; only a config change during the session leaves the exit to rebuild it.
+
+### Fixed
+
+- `/source-control:pull-request monitor` (`monitor-poll.sh`) now reports a check run that ends `stale` or `startup_failure` as `fail` instead of leaving it pending forever, and reads a completed run with no conclusion as pending instead of failing the whole checks read.
+- `/source-control:babysit-prs`: the REST check rollup reads every commit status, not only the first 30, and keeps a workflow's `push` and `pull_request` runs apart, so a later success on one event no longer hides a failure on the other.
+
+## [18.3.0] - 2026-12-03
+
+### Added
+
+- The worktree review lane (`scripts/worktree-review-lane.sh`) publishes in the mode a repository's new `worktree_review_publish_mode` key in `docs/conventions/source-control.yaml` names, read from the default branch. `held`, the default, keeps the draft labeled `do-not-merge`. `ready`, after the push, files one issue describing the recovered change (titled `Land recovered work from branch <branch>`, in the Task form's Context, Proposed work and Acceptance criteria sections), then opens a ready pull request whose body's first line is `Closes #<issue>` and carries Summary, Fix, Verification and Related sections, so the repository's own review and merge lanes finish it; a failed issue keeps the worktree as `issue-failed`, with no pull request, and counts toward the publish cap; a failed pull request closes the filed issue and keeps the worktree as `pr-failed`. `ready` applies only when the repository's `/source-control:pull-request ready` gates are already covered (`pre_ready` read cleanly with `verify` off, and `code-review` and `security-review` each off or reviewed in CI, per the pull-request skill's `read-pre-ready.sh` and `review-venue.sh`); otherwise, or when either script fails, the lane publishes that worktree `held` and logs the uncovered gate. An unknown value uses `held` and logs a line. In both modes the lane now checks with `git merge-tree --write-tree` that the branch still merges cleanly into the base before anything is pushed: a conflict records the verdict as `release` (the reap's recovery ref keeps the commits), naming the conflict, and a merge-tree failure keeps the worktree as `merge-check-failed`.
+
+### Changed
+
+- `/source-control:pull-request`: each action's full description is back in `SKILL.md`. The split into phase spokes lost `pull-request-create-carries-brief-acceptance-criteria` (0.00 with the plugin and without) in its post-merge eval, so it is reverted until a re-land keeps the acceptance-criteria cue in the hub.
+
+- The `session-end-release-claims` hook caches its resolved worktree roots in the plugin data directory, so an exit whose git config has not changed starts no `git` or `realpath` process to find them. The cache is ignored when any config file it read (or an include it named that did not exist yet) changes, when `HOME`, `GIT_CONFIG_GLOBAL`, `XDG_CONFIG_HOME` or the working directory differs, and after an hour. On Windows Git Bash a no-claim exit measured p50 798 ms with the cache against 1,821 ms without it (20 interleaved pairs).
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- `/source-control:pull-request merge` reuses a worktree after merge with `git checkout --no-track -b <new-type>/<new-desc> "origin/$DEFAULT_BRANCH"`, so the next task branch no longer tracks the default branch.
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+- The `session-end-release-claims` hook runs about 8x faster on Windows, where it took 10 s or more against Claude Code's 1.5 s `SessionEnd` budget and was always cancelled ("Hook cancelled"), releasing no claim; on a busy Windows host it can still overrun the budget. It reads the payload without `jq`, finds the session's repository by walking up to `.git` instead of running `git rev-parse`, resolves worktree roots in its own shell, and releases each claim with one `git worktree unlock`; the session's own repository is released first. On a config with 64 global lines and three include files, a fire with no claims starts 4 git and realpath processes, down from 75, and the count no longer grows with config size.
+- `worktree-root-resolve.sh` resolves each config file's path once per run, in one `realpath` call, and reads root keys from the config listing it already makes, so `worktree-discover.sh`, `worktree-root-doctor.sh` and the reaper start fewer processes too.
+
+- `babysit-loop` cycle shape no longer ties lifting `--merge human-only` to "Phase 3" of a closed plan; it is the owner's call, as the skill body and bootstrap contract already say.
+
+## [18.2.4] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [18.2.3] - 2026-12-02
+
+### Changed
+
+- `/source-control:babysit-loop`: `reference/paused-wait.md` is now a shared copy of one lane-neutral procedure, so it and `/work-items:work-loop` no longer drift; a resume now resumes the lane's normal work and schedule.
+- Long reference files gain a `## Contents` block linking each section.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+- `/source-control:pull-request` prep cites the loosened-check criterion of `/review:quality-gate` (if enabled) instead of a URL into its private files.
+
+### Removed
+
+- Four retired `.claude/source-control*.md` files under the commit, pull-request and setup skill folders that nothing read.
+
+### Fixed
+
+- `/source-control:worktree`: the `pull-request merge` relationship row says merge transitions the worktree and never removes it.
+- README and babysit-loop prose state current hook behavior and drop a condition on a superseded plan.
+
+## [18.2.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [18.2.1] - 2026-12-02
+
+### Changed
+
+- `/source-control:pull-request` loads less on every invocation: `SKILL.md` drops from 42,441 to 25,445 bytes. Each action's full contract, the phase-specific operating rules and gotchas, the native-surface boundary and routing, the watch choice and the `fetch-logs` tiers move verbatim into the phase files under `reference/` (new: `reference/fetch-logs.md`), each read at a fixed point: before a phase's first step, before Phase 2, at the end of `ready` or at `monitor` entry, or on `fetch-logs`.
+
+## [18.2.0] - 2026-12-02
+
+### Added
+
+- The GitHub access module (`lib/gh-reads.sh`) now guards writes as well as reads: a write waits out a cool-down (exit 75), is logged, and starts a cool-down when refused, and is never cached. A server error with a Retry-After holds for at least 60 s, doubling within an hour up to 900 s (`cooldown_server_floor_s`, `cooldown_server_cap_s`); `GHX_SE_PASS=1` passes a server-error hold, never a rate-limit one.
+
+### Changed
+
+- The local babysit gate reads `merge.diff-check.path-holds` and `merge.diff-check.high-path-floor` as the pr-merge lane does: absent or false, a changed path alone (`high-path:`, `review-path:`) and the manifest review hold nothing, and the gate report lists each in `risk.pathHoldsSkipped`. True restores each.
+- New `merge.vouch-provenance-hold`, read at the default branch head by `babysit_merge_policy.vouch_provenance_holds`: absent or false, the merge opt-in label or the issue's admission label applied by a bot or through an App, and a write-access person's issue retitled or edited by one, refuse nothing, and the gate logs each. True restores the `labeler-not-human`, `labeler-via-app`, `title-edited-by-non-human` and `body-edited-by-non-human` refusals. A body or title edit after the label, and an actor or edit history that does not read, refuse either way.
+
+## [18.1.1] - 2026-12-02
+
+### Fixed
+
+- `/source-control:pull-request`, `/source-control:babysit-prs` and the config resolution reference: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [18.1.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `source-control.yaml` key, turns off the `/autofix-pr` suggestion in `/source-control:pull-request` and `/source-control:babysit-prs`. A run called with `--unattended` writes `Withheld suggestion (unattended): /autofix-pr` instead of the suggestion.
+
+## [18.0.1] - 2026-12-02
+
+### Fixed
+
+- `worktree-review-lane.sh` logs the judge's own error message beside its stderr when a judge call fails, so a failed nightly run says why instead of printing an empty reason.
+
+## [18.0.0] - 2026-12-01
+
+### Added
+
+- `scripts/worktree-review-lane.sh` judges the daily worktree reaper's `stranded` and `carried-edited` review rows unattended, oldest last commit first, at most `worktree_review_cap` (default 25) per run. Each worktree gets its own read-only `claude -p` judge, run from outside the worktree with Read, Grep and Glob only, under `dontAsk`, with no session saved and a 10-minute timeout. The judge answers `release` or `keep` with a reason. The lane writes each verdict to `verdicts/<sha256 of path>.json` beside the reaper's log, keyed to the worktree's HEAD, review reason, index, tracked diff, held files, carried-file diff and carried-file contents. It skips rows with uncommitted changes, an operation in progress or a live lock, and never judges `held-files`, `no-manifest` or `unknown-work` rows. A usage limit or any other judge error stops the run, and the lane appends a status line to the run file that the report prints. A `keep` is judged again when the worktree changes or after `worktree_review_recheck_days` (default 14).
+- The reaper removes a `stranded` or `carried-edited` row as `remove released` when a release verdict, at most 30 days old, still matches the worktree's key. Every removal-time check runs first, including the recovery ref and archive, and the verdict and key, carried files included, are re-read after each held-file check: a verdict deleted, changed to `keep` or no longer matching at that point keeps the row in review. A stranded row with uncommitted changes and an `unknown-work` row are never released, and a path with a release verdict skips the verdict cache. The report counts consumed releases.
+
+- The worktree review lane (`scripts/worktree-review-lane.sh`) acts on a `publish` verdict: it pushes the worktree's unlanded commits through `scripts/lane-push.sh` and opens a draft PR labeled `do-not-merge` with `gh pr create`, titled by the first unlanded commit and recorded with its URL. It pushes the commit it scanned, never a later HEAD, and publishes only when origin's GitHub owner is listed in the new `worktree_review_publish_owners` option (empty by default, so publishing is off and the worktree is kept as `publish-disabled`), after `gitleaks git` with the plugin's pinned config (worktree allowlists, ignore files and `gitleaks:allow` comments disregarded) and a home-directory path check over every unlanded commit's patch and message find nothing, when the repository has a `do-not-merge` label (else `label-missing`, nothing pushed), and while fewer than `worktree_review_publish_cap` (default 2) branches were pushed in the last 20 hours, a push whose PR failed included; past the cap the worktree stays unjudged for the next run. A scan hit, a missing scanner, a foreign owner, or a failed push or PR keeps the worktree with that reason. A `publish` answer for a branch with no commit in 30 days is recorded as `release`.
+
+### Changed
+
+- The daily worktree reaper's recovery archive now keeps build output (`bin`, `obj`, `dist`, `build`, `out`, `target`, `coverage`), so a hand-written file under one of those folders can be restored. Only when the archive would pass `worktree_recovery_max_archive_mib` is it written again without build output, so large build output never blocks a removal. Dependency caches and a repository's `worktree_regenerable_folders` stay out. `worktree-held-files.sh --print-build-output` lists the build-output names.
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+### Fixed
+
+- `push-branch.sh --dir`, the push `/source-control:pull-request create` runs, now sets the branch's upstream when it has none and the fetch and push remotes are the same, as the push without `--dir` already did. Before, a branch it pushed had no upstream, so after its PR merged it never read `[gone]`, and `worktree-claim.sh handover` re-locked the merged worktree for the next session instead of releasing it.
+
+## [17.22.0] - 2026-12-01
+
+### Added
+
+- The daily worktree reaper now saves what it removes. Before each removal it writes `refs/reaped/<utc>/<branch>` at the analyzed commit and an archive of every untracked and ignored file outside the regenerable folders the hold rule skips (build output included), with a `MANIFEST.txt`, to the main checkout's `.work/reaped/` (or the reaper's state directory when `.work` is not ignored). It verifies the archive before removing. A failed write keeps the worktree as `recovery-failed`. An archive over `worktree_recovery_max_archive_mib` (default 1024) keeps it as `archive-too-large`, and less than `worktree_recovery_min_free_percent` (default 10) free space keeps it as `low-disk`. Refs older than 90 days and archives older than 30 days are deleted, and the run report shows their count and size.
+- A `held-files` or `no-manifest` worktree whose held files have all gone unchanged for `worktree_held_release_days` (default 30) is removed as `remove aged`, after its files are archived. Such a row skips the verdict cache, so a cached `no-manifest` verdict cannot hold it back.
+
+## [17.21.0] - 2026-12-01
+
+### Added
+
+- A repository can name its own regenerable folders for the daily worktree reaper with `worktree_regenerable_folders` in `docs/conventions/source-control.yaml`, read from the default branch. Files under those folders do not hold a worktree. A name holds only letters, digits, `.`, `_` and `-`; any other entry is skipped.
+- Each `held-files` and `no-manifest` review row in the reaper's run file records `held_age_days`: days since the newest held file last changed. `worktree-held-files.sh --newest-ctime` reports that time. A `no-manifest` row now runs the held-file check too, including when its verdict comes from the cache.
+
+## [17.20.1] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [17.20.0] - 2026-12-01
+
+### Added
+
+- The `session-end-release-claims` hook releases, at `SessionEnd`, every worktree lock whose reason names the ending session (`worktree-claim.sh release`, which unlocks only this session's own claim). A claim no longer outlives its session, so cleanup of a merged, clean worktree no longer needs a hand-run `git worktree unlock`. It scans the session's working repository and every repository with a worktree under a configured worktree root. A session that crashes or is killed fires no `SessionEnd`; the reaper's stale-lock proof still covers those.
+
+## [17.19.1] - 2026-12-01
+
+### Changed
+
+- `babysit_verify_evidence.verdict_exemption` now makes the one decision on whether a pull request needs a verifier verdict, and returns the detail text for it. A dependency manager's pull request, a `merge.synced-copy` App's sync, and the agent identity's change to `merge.baseline-file` alone need no verdict. The merge gate, the dequeue judge (`Reader.queued_hold`) and the `evidence` command all call it, so they now exempt the same three kinds. The `evidence` command also exempts dependency managers, and exempts the baseline change outside lane runs too. The merge gate reads no verdict for the baseline change but still scores its diff. A `Reader` takes the merge config only through `configured_reader` or `Reader.configure`, both built on `reader_settings`, in place of five call sites that copied the fields by hand. Its tests check Dependabot and Renovate bots, and a `User` with either login, on every one of those paths. They also check that the agent identity's change to one other file, and the baseline change and the synced copy with their keys unset, still need a verdict on every path. The earlier tests of the dequeue judge's and the merge gate's exemptions stay next to the new ones. A count of the five places that build a `Reader` from the config catches a place that is dropped or added.
+
+## [17.19.0] - 2026-12-01
+
+### Added
+
+- The `monitor-poll-background-gate` hook blocks a Bash call that starts the pull-request skill's `monitor-poll.sh` with `run_in_background` and no `--once`. That call notifies only when the command exits, and a PR watch runs until the PR merges, so its failure lines sat unread. The block message points at the Monitor tool with `timeout_ms: 1800000` and a re-arm on the deadline notice, per `reference/monitor.md` §3.0.1. A foreground call, a `--once` call, and a `--snapshot` or `--verdict` run pass. Set the new `monitor_poll_background_gate_enabled` option to `false` to turn it off.
+
+### Fixed
+
+- The GitHub merge reference runs every waiting block in the background or under the Monitor tool, and its waits poll every 90 s, matching the API budget the file already cites, instead of 60 s.
+
+## [17.18.1] - 2026-12-01
+
+### Fixed
+
+- The daily worktree reaper no longer removes a worktree holding untracked or ignored files changed after the worktree was created, such as plans and notes under `.work/`. The new `worktree-held-files.sh` lists those files by status-change time (ctime) against the birth time of the worktree's admin directory, so a file copied in with its old modification time still counts. It skips regenerable and build-output folders (`node_modules`, `.venv`, caches, `bin`, `obj`, `dist`, `build`, `out`, `target`, `coverage` and the like), `.claude/settings.local.json`, files recorded in `carried.index`, and files identical to the main checkout's copy. Held files send the worktree to review as `held-files`, and an unreadable creation time sends it as `held-files-unreadable`. The reaper checks again just before each removal.
+
+## [17.18.0] - 2026-12-01
+
+### Changed
+
+- The daily worktree reaper caches a worktree's stranded, no-manifest, carried-edited, dirty or not-landed verdict in `verdict-cache.tsv`. While the worktree's HEAD, upstream state, index, `carried.index` and `.worktreeinclude` files stay unchanged (for a stranded or not-landed verdict, the repository's remote refs too), the next run reuses that verdict and skips the worktree's `git status` and carried-file scans, the reads that filled the page cache. A cached verdict expires 7 days after its full check, a removal is never decided from the cache, and `--no-cache` checks every worktree in full. The run record marks each reused row `"cache":"hit"` and names the run file holding its full facts in `cached_from`, and the report prints `cached verdicts: <n> of <total>`.
+
+## [17.17.1] - 2026-11-30
+
+### Fixed
+
+- The daily worktree reaper reaps a worktree's plugin install records before removing it, and keeps the worktree when that reap fails, instead of leaving the records behind.
+- After its removals, the reaper also reaps stale project records under a worktree root that is present, when every record at that path is project scope for a plugin installed at user scope; it reports the rest.
+- `reap-orphaned-plugin-records.sh` recreates missing parent folders for the reap and removes only the folders it created.
+- `/source-control:worktree audit` offers its gated reap for a stale record outside the worktree root too, once the person confirms the path.
+
+## [17.17.0] - 2026-11-30
+
+### Changed
+
+- Agent-side babysit reads go through the shared GitHub read module when `GHX_READ_WRAPPER` (or `SOURCE_CONTROL_GH`) is `reads`, as the shell scripts' reads do: they share its cool-down, conditional requests and call log, and its cool-down stops babysit as a rate limit. CI runs are unchanged.
+- babysit reads every page of a check run's annotations; the verdict diagnostics no longer report lines as unknown past 100 annotations.
+- The shared read module answers `gh api -i` reads from its conditional-request cache too, with the 304's current rate-limit headers.
+
+## [17.16.3] - 2026-11-30
+
+### Changed
+
+- The babysit merge gate reads `merge.pin-hold`, `merge.diff-check.path-holds` and `merge.diff-check.high-path-floor` by the one hold-switch rule CI uses: only true is on and only false is off, so a value that is neither (which the schema rejects) is now off with a note, and an unreadable default-branch config leaves pin holds off. YAML's `True` and `TRUE` read as true.
+- The pull-request skill's merge readiness check (`merge-readiness.sh`) reads `merge.verify-approval-lift` by the same rule.
+
+## [17.16.2] - 2026-11-30
+
+### Changed
+
+- Shared `gh-reads.sh` synced where this plugin carries it ([#20261](https://github.com/melodic-software/claude-code-plugins/pull/20261)): internal names say cool-down instead of hold; no behavior change. A correction to the previous entry: `page_cap` takes at most six digits in every layer, environment included; only the `cooldown_*` floors apply to settings files alone.
+
+## [17.16.1] - 2026-11-30
+
+### Fixed
+
+- A `github-access` settings file may only lengthen the cool-down settings (`cooldown_default_s`, `cooldown_search_s`, `cooldown_cap_s`) past their defaults and keeps `page_cap` to six digits, so a cloned repository cannot make reads retry sooner than the defaults allow; `GHX_<KEY>` in the environment may still set any value.
+- A `log_keep_lines` larger than `log_max_lines` no longer rewrites the call log every hour without trimming it.
+- `babysit-readiness-gate.sh` given `--extra-self` judges with those logins when the `gh api user` lookup is refused as `Resource not accessible by integration`, as it is on a GitHub App installation token; any other failed lookup still reports `READINESS_UNPROVEN reason=identity-unresolved`.
+
+## [17.16.0] - 2026-11-30
+
+### Added
+
+- The GitHub read module takes its settings from the `github-access` concern: `<home>/github-access.yaml` (team), `<home>/github-access.local.yaml` (personal) and `GHX_<KEY>` in the environment, over the plugin defaults. Keys: `read_wrapper`, `bin`, `state_dir`, `cooldown_file`, `cooldown_default_s`, `cooldown_search_s`, `cooldown_cap_s`, `page_cap`, `log_max_lines`, `log_keep_lines`, `etag_max_age_min`, `etag_max_mib`. `gh-reads.sh --config` lists each value with the layer that set it. An invalid value is named and drops to the default, `read_wrapper`, `bin`, `state_dir` and `cooldown_file` name a command or a path, so only `GHX_<KEY>` in the environment sets them and a settings file in the checkout cannot, and resolved values are cached until a layer file changes.
+- `cooldown_file` points every pool's cool-down at one file in the `<until epoch> <tag>` format, so a host whose other tools write that file shares one cool-down; it applies to github.com calls on the logged-in account only, never to another host or a `GH_TOKEN`.
+- `lib/gh.sh` takes `GHX_READ_WRAPPER` as the new name of `SOURCE_CONTROL_GH`; the default stays plain `gh`.
+
+### Fixed
+
+- `babysit-readiness-gate.sh` given `--extra-self` no longer judges a PR without the user's own login when the `gh api user` lookup fails: it reports `READINESS_UNPROVEN reason=identity-unresolved` (exit 3).
+
+## [17.15.5] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [17.15.4] - 2026-11-30
+
+### Fixed
+
+- The babysit merge gate, its prefilter, its whole-review toggle and the pr-merge lane's adoption hold on the tracker binding's `config.merge_hold_labels` as on the built-in hold labels. A binding that does not read holds the merge.
+- The pull-request skill's merge readiness check (`merge-readiness.sh`) holds on those labels too.
+
+## [17.15.3] - 2026-11-30
+
+### Fixed
+
+- A bare placeholder in the skill text sits in a code span (or, for an anchor, became a heading with the same slug), so it shows when the file renders instead of being read as raw HTML.
+
+## [17.15.2] - 2026-11-30
+
+### Changed
+
+- The pin read-back follows `merge.pin-hold` in `docs/conventions/pr-pipeline.yaml`, read once at the default branch head by `babysit_merge_policy.pin_holds`: absent or false, `babysit_postmerge.py` fails and waits on no merge's lane pin, a read-back demotion record lifts once its pull request merged, and the promotion-evidence publisher counts no pin read-back failure (its `--pin-hold true|false` overrides the read). True, another value or an unreadable config restores each.
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [17.15.1] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
+## [17.15.0] - 2026-11-30
+
+### Added
+
+- merge standards-sync pull requests on ci-status alone
+
+## [17.14.0] - 2026-11-30
+
+### Added
+
+- Guarded pagination: `gh api --paginate [--slurp]` reads go one page at a time, along `Link` (REST) or `endCursor` (GraphQL), each page with its own conditional request and a cool-down check before it, and print gh's own output shape. More pages than `GHX_PAGE_CAP` (default 100) fail with nothing printed rather than part of the answer. With `--jq`, `--template` or `--silent`, gh's own `--paginate` runs behind the cool-down check and is recorded.
+
+### Fixed
+
+- `review-venue.sh` reads every page of a failed job's annotations, so a skipped-validation annotation past the first 100 is no longer missed.
+
+## [17.13.2] - 2026-11-30
+
+### Changed
+
+- `pull-request merge`'s readiness check no longer lets a trusted person's approval of the head lift a pr-verify FAIL unless the repository's `docs/conventions/pr-pipeline.yaml` sets `merge.verify-approval-lift: true`. While it is off, the refusal names the approval that would have lifted the FAIL.
+
+## [17.13.1] - 2026-11-30
+
+### Fixed
+
+- The v0 `gh-calls.log` dual-write puts used, reset and elapsed ms in columns 7 to 9, the order the hub's `limits-export.py` reads by position, instead of remaining, reset and used.
+
+## [17.13.0] - 2026-11-30
+
+### Changed
+
+- The pr-merge gate's verdict reader (`babysit_verify_evidence.py`) now lets a newer pr-verify pass at the head clear FAILs at earlier heads of the same pull request even when the change is the same, such as a head that only merges the base: pr-verify's newest verdict governs. Each such clear writes one `babysit-verify-supersede` JSON line to stderr (pull request, head, failed heads, time, mode). The new `merge.earlier-fail-supersede` key in `docs/conventions/pr-pipeline.yaml` sets the rule: `latest-pass` (the default) or `same-change-carries`, which keeps the earlier rule that a FAIL carries to a later head with the same change. Either of the base's and the default branch's configs setting `same-change-carries`, or an invalid value, applies `same-change-carries`. A FAIL at the head itself still refuses.
+
+## [17.12.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper logs each call to `gh-calls.v1.log` (a `#gh-calls v1` header, then time, caller, kind, path, status, cache, resource, remaining, reset, used, ms, host and token key), keeps `gh-calls.log` in the hub's ten-column order, answers `gh-reads.sh --budget [resource] [--host H]` from the log with no request, and records the newest installed copy's path in `gh-reads.path`.
+
+## [17.11.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper follows the shared rate-limit rule in `rate-guard.vectors.json`: a primary limit holds only its own pool (core, graphql, search, code_search), a secondary limit or Retry-After holds every pool, a repeated secondary limit doubles its last hold, a GraphQL refusal in a 200 body counts, a 5xx with Retry-After holds as a server error, and a hold file that does not parse stops reads (exit 75) until it is an hour old. Holds now live in one `cooldown-<pool>` file per pool; each hold is also written to the single `cooldown` file older copies read, and a hold an older copy writes there still holds. New `--gate` and `--record` flags let another gh-compatible CLI apply the same holds (ADR 0143).
+
+## [17.10.1] - 2026-11-29
+
+### Changed
+
+- The gh read seam (`lib/gh.sh`) and the read wrapper (`lib/gh-reads.sh`) are now generated from the repository's root `lib/`, so other plugins share one copy. Their stderr messages start `gh-reads:` instead of `source-control:`, and the cool-down message reads "rate limit cool-down" so callers that look for `rate limit` match it. `SOURCE_CONTROL_GH` and the state folder are unchanged.
+
+## [17.10.0] - 2026-11-29
+
+### Added
+
+- `/source-control:pull-request create` lists the open pull requests that change a file the branch changes before its first push (`create --pushed` before the PR opens), with one forge read through the new `open-pr-overlap.sh`. When one already makes the same change, create opens no second pull request and reports it; a different change to the same files is named in the body's related section. A failed read is reported and never blocks the push.
+
+## [17.9.0] - 2026-11-29
+
+### Added
+
+- `SOURCE_CONTROL_GH=reads` sends the plugin's GitHub reads through `lib/gh-reads.sh` on any bash host: each read gets a line in `${XDG_STATE_HOME:-~/.local/state}/source-control/gh-calls.log`, a repeated REST GET goes out with `If-None-Match` and replays its stored answer on a 304, and a rate-limited answer starts a cool-down during which reads exit 75 without calling GitHub. Writes, and every call on a bash older than 4 or with no writable state folder, still run plain `gh`. It is off by default: unset or `gh` runs plain gh, and any other `SOURCE_CONTROL_GH` command still overrides.
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+- The babysit-prs hold-path closure test no longer reads a git `:(exclude)` pathspec in a workflow as a script that workflow runs.
+
+- `source-control-babysit-resolve-thread --independent-resolver` now resolves threads on a pull request a self login opened. The mode's independence comes from its dispatch, not from who opened the PR, and where one shared login opens every PR the refusal blocked every grounded deferral. Every other guard of the mode still holds (bot-opened thread, the severity line, one pinned thread, one finding per thread, evidence checked against the world), and `--autonomous` keeps its own-PR refusal.
+
+### Fixed
+
+- `/source-control:pull-request ready`'s bounded waits (`ready-wait.sh`) read through the `SOURCE_CONTROL_GH` seam, so a machine's `gh` wrapper logs and paces them like the plugin's other reads; a new test fails when any source-control shell script calls `gh` without sourcing `lib/gh.sh`.
+
+- **`pull-request` keeps one event subscription per pull request and deletes it after merge or close.** Every `gh event listen` on a pull request passes one event-type set, `GH_PR_EVENT_TYPES` in `lib/gh.sh` (replaceable through `SOURCE_CONTROL_PR_EVENT_TYPES`), so `gh` reuses one subscription instead of opening one per set. The merge phase (4.5) and a monitor that ends on a merged or closed pull request delete that pull request's subscriptions, one literal `gh event subscription delete <id>` each, and the GitHub provider's API budget says to do the same for merged or closed pull requests on `Subscription limit exceeded`.
+
+- babysit-prs: a lane-source pull request whose main-run review for the current head is still pending (the head's PR Require Checks run or a pr-review-main run titled for it has not completed) is unbound as `main-review-pending` with no carried CRITICAL count, so the merge gate waits for that review instead of escalating to a person on an earlier head's count.
+
+## [17.8.3] - 2026-11-29
+
+### Fixed
+
+- The babysit-prs merge gate's own-agent spec check (`patch_cap_stopped`) reads a patch-cap stop as admission does on Work status field storage: a listed human's set of Work status to `agent-ready` after the stop resets it, and an `agent-ready` label add counts only before `models.issue-status.field-events-since`.
+
+## [17.8.2] - 2026-11-29
+
+### Changed
+
+- With a Work status config, the pr-merge lane's capped close reads whether the linked issue is `agent-ready` from its Work status, and a hold label the config maps to a Work status option holds nothing, so a stale label neither restarts nor holds the issue.
+
+## [17.8.1] - 2026-11-29
+
+### Changed
+
+- The pull-request skill's merge readiness check reads a pull request whose only failure is CI Status's pr-verify hold for this head (its annotations), plus a `pr-verify` commit status, as waiting on pr-verify's verdict: a judged author's head with no pass refuses with `no-verify-pass` or `verify-fail` instead of `not-ready` with "fix failing checks". Once pr-verify has passed the head, or a trusted approval lifts its FAIL, it refuses with `no-verify-pass` until CI Status re-runs on that, and past the 30-minute wait reads `not-ready` with CI Status as the failing check; a pr-verify read that fails on that path reads `not-ready` too, never `UNCHECKED`. Any other CI Status failure, or a hold line for another head or pull request, still reads `not-ready`.
+- `reference/merge.md` says `no-verify-pass` also covers a required check held only on its pr-verify pass, before or after that pass lands, and that the end of the 30-minute wait reads `BLOCKED not-ready` naming that check while it still holds the head; the GitHub provider's `merge.md` says the same of `no-verify-pass`.
+
+## [17.8.0] - 2026-11-29
+
+### Added
+
+- `/source-control:pull-request` monitor: `monitor-poll.sh` watches several PRs of one repository in one run. Repeat `--pr` or pass a comma-separated list. Each line then opens with its PR number, as in `PR #12 b: pass`, a PR that merges or closes drops out, and the watch exits 0 once every PR is done. `--snapshot` and `--baseline` name one file per PR (`<file>.<n>`). A run with a single `--pr` prints the same output as before. The monitor reference and `/source-control:babysit-prs` now arm one watch per session over every PR they wait on, not one per PR ([#19975](https://github.com/melodic-software/claude-code-plugins/issues/19975)).
+
+## [17.7.0] - 2026-11-29
+
+### Added
+
+- `worktree-reap.sh` now runs under Windows bash. It reads every native process's executable path and command line through PowerShell's `Win32_Process` and keeps a worktree either one names; it still refuses with exit 3 when that query reads no process. Before each removal it renames the worktree with `git worktree move` and keeps the worktree when Windows refuses the rename, which it does while any process has its current directory or an open file inside it. A dry run does not rename.
+
+### Changed
+
+- The babysit merge gate's triage-verdict brief (`triage_briefed`) reads intake-triage's verdict comment in the lane output format, a `### intake-triage / apply-verdict` heading and then a `Cleared: the triage verdict holds nothing, and ...` verdict line. It still reads the old shape on existing issues, matching `triageBriefed` in `admit.mjs`.
+
+- `SOURCE_CONTROL_GH` now routes every gh call in the plugin's bash scripts, not only the PR watch, `check-ready-holds.sh`, `pr-worktree.sh` and `branch-update-signals.sh`. The exceptions are the `monitor-poll.sh` event stream and the copies generated from the repository's `lib/` (`target-repo.sh`, `merge-readiness.sh`, `lane-push.sh`).
+- A script that needs gh now checks for the command `SOURCE_CONTROL_GH` names, through `lib/gh.sh`. It exits with `<script>: gh not found on PATH` when that command is missing. A relative `SOURCE_CONTROL_GH` path resolves from the directory the script started in, so it still works after the script changes directory.
+
+### Fixed
+
+- `/source-control:pull-request ready` no longer trips the guardrails `block-pr-poller` guard. The base-refresh wait, the wait for the push's CI run and the ready-run confirmation now call a bundled `ready-wait.sh` instead of running their own `sleep` loops, so the commands run in the background and the guard lets them through. The polls, their limits and their timeouts are unchanged. The wait runs as its own command and prints the values the flip needs, so the hold re-check and the closing-claims check still run before the flip, and the confirmation skips its first check when the CI-run wait timed out. A refused flip now ends the run in draft: the confirmation and the draft-and-ready toggle run only after a flip that exited 0, so the toggle can no longer mark the PR ready past the head and verify checks.
+
+- `worktree-include.sh diff --worktree-only` hashes every carried file instead of trusting the index stat check, so a same-size edit with a preserved modification time reads MODIFIED under Git for Windows too, and the reap keeps that worktree. `sync-back` re-hashes each file it copies into the manifest for the same reason.
+- `worktree-reap.sh` under Windows bash compares worktree paths in one form (`cd -P`, since `realpath -e` keeps `/tmp/x` and `C:/.../x` apart), and strips the carriage return Windows `jq` prints, so a `worktree_reap_after_hours` setting and the plugin-record count read correctly there. A worktree whose directory is gone is matched to its root through its parent directory, so it is still recorded `keep missing`.
+
+## [17.6.0] - 2026-11-29
+
+### Added
+
+- `monitor-poll.sh --cache-dir <dir>` keeps each read's ETag and the body it replays in a file per repository, PR and endpoint, so a re-armed PR watch, its `--snapshot` run and a `--verdict` read send conditional requests from their first poll: against an unchanged PR, a re-arm costs 0 billable REST reads instead of 10 to 13. A PR's files are deleted once the watch sees it merged or closed, files older than 7 days at start, and an entry that fails its checksum is read in full. `/source-control:pull-request monitor` passes `<plugin-data>/state/monitor-poll`.
+
+### Fixed
+
+- The babysit-prs unattended merge gate lifts a canary demotion record once main's `scripts/silent-revert-acknowledged.txt` lists every culprit commit the record's pull request line names, in a row that reached main at or after the record was filed, so acknowledging a canary false positive lifts the demotion as the pr-verify fix instructions say, and the `babysit_lift.py close` lane closes it.
+
+## [17.5.2] - 2026-11-29
+
+### Fixed
+
+- `ready` no longer holds a pull request in draft for a verify failure that predates it. `verify-gate.sh run --head <sha> [--base <commit-ish>] [--dir <tree>] -- <command>` runs the gate's command in the PR worktree and records the result itself. With `--base`, a failure is run again in a throwaway worktree at the merge-base, and records `base-fail` only when both runs exit with the same status and fail the same tests: the same sorted list of failing test names, duplicates included, from the output forms the gate reads (TAP, pytest, go, Pester, dotnet, spec reporters, `FAIL: [n] name`, `FAIL <name> (exit N)` compared with its exit; a nameless TAP failure counts as `<unnamed>`). An exit of 128 and above records `fail`. When neither run names a test, the logs must match after normalizing tree paths, shas, `<n>ms`/`<n>s` durations and color codes, and an exit of 2, 126 or 127, or a head log with nothing in it, records `fail`. `check` lets `base-fail` through and prints one line naming the base commit, the failing tests and each test's head and base detail. Without `scripts/check-affected.sh`, `ready` runs the §1.5 commands as named steps that all run and print `FAIL <step> (exit N)`; with it, the gate takes no `--base`, since that script checks only the diff. Anything else records `fail`, and `base-fail` cannot be recorded by hand.
+
+## [17.5.1] - 2026-11-29
+
+### Fixed
+
+- A `SOURCE_CONTROL_GH` that names a missing or non-executable command no longer breaks the scripts that source `lib/gh.sh`: they warn once on stderr and run the `gh` on PATH.
+
+## [17.5.0] - 2026-11-29
+
+### Changed
+
+- babysit-prs' merge policy reads a lane pull request's linked-issue hold from the issue's Work status field when the repository maps `models.issue-status`: a hold label that model maps, such as `needs-human` on the issue, no longer holds the pull request, while labels outside the model, such as `attended`, still do.
+
+## [17.4.0] - 2026-11-29
+
+### Added
+
+- `SOURCE_CONTROL_GH` names the gh command that the PR watch (`monitor-poll.sh`), `check-ready-holds.sh`, `pr-worktree.sh` and `branch-update-signals.sh` run (default `gh`), so a machine can route their reads through a wrapper that logs calls or honors a rate-limit cool-down.
+
+## [17.3.0] - 2026-11-29
+
+### Added
+
+- `leave_merged_worktree_to_reaper` option, off by default: when on, `/source-control:pull-request merge` leaves a merged branch that is checked out in a linked worktree for `scripts/worktree-reap.sh` instead of deleting it with `git branch -D`, and reports that it did.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [17.2.4] - 2026-11-28
+
+### Changed
+
+- The babysit-prs merge-policy docstring no longer names a `Hold:` line as a pull request hold; the hold label is the only hold.
+
+## [17.2.3] - 2026-11-28
+
+### Changed
+
+- Overlap `pr-verify` config, trusted-actor, FAIL-index, and PASS artifact reads with checks/reviews/threads, cache commit-pinned standards reads, skip unused standards lookups when author eligibility is already settled, and cut redundant `jq` and option-reader forks in `merge-readiness.sh`.
+
+## [17.2.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [17.2.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [17.2.0] - 2026-11-28
+
+### Added
+
+- `worktree-claim.sh take <path> --session-id ID` takes a worktree for a session in one call. It claims an unlocked tree, keeps the session's own lock, refuses a lock with no reason or a claim that is not provably stale, and takes over a stale claim. When the branch is `[gone]` upstream, it replaces the stale claim with a new one.
+
+### Changed
+
+- `worktree-create.sh` now reuses an existing worktree through `worktree-claim.sh take`, so both scripts take over a stale lane lock that names no session. Before, `worktree-create.sh` refused it.
+
+## [17.1.0] - 2026-11-28
+
+### Added
+
+- `pull-request` monitor: `monitor-poll.sh` attaches a persistent `gh event listen` stream before its initial poll for immediate PR wakeups (coalescing bursts into one conditional poll pass, running `source-control-review-threads` immediately on submitted reviews, and running a `--safety-interval` safety poll defaulting to 600s) with automatic fallback to `--interval` polling when `gh event` is absent, returns an error, fails to attach, exits mid-watch, or is disabled via `--no-events` or `MONITOR_POLL_EVENTS=0`.
+
+## [17.0.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [17.0.1] - 2026-11-28
+
+### Fixed
+
+- `worktree-reap.sh` refuses to reap or dry-run under Windows bash (Git Bash, MSYS, Cygwin) with exit 3: its `/proc` lists only that bash's own processes, so a native Windows process holding a worktree was invisible. `--report` still runs.
+- `worktree-reap.sh` runs without GNU `realpath -e`, `find -printf` or `timeout`, falling back to `cd -P`, `readlink` and a shell watchdog, and takes its `--log` lock through `perl` when `flock` is missing; with neither it refuses with exit 2. Each fallback taken is named in the run's output, and the usage text now lists the exit codes.
+- The Windows test lane runs the `worktree-reap`, `worktree-include` and `landed-work` suites; two `worktree-include` cases Windows cannot represent skip there with their reason.
+
+## [17.0.0] - 2026-11-28
+
+### Changed
+
+- The post-merge check reads default-branch files (the tracker binding, the pipeline config) from the checkout `BABYSIT_CONFIG_CHECKOUT` names when its HEAD is main's tip the workflow step passed in `MAIN_TIP_SHA`, and through the contents API otherwise.
+
+- babysit-prs: the run cache shares only a "not a draft" judgment of a FAIL between one pr-merge run's gate processes; a judgment that the FAIL came from a draft run, which dismisses it, is read fresh by each process and never stored or served, so a stored answer can keep a FAIL counted but never dismiss one.
+
+- The babysit-prs unattended merge gate refuses a pull request with `rung-off:<input>` as soon as it reads the effective rung as off, before the in-flight, eligibility and verify-evidence reads, so a demoted lane's scheduled sweep no longer reads each candidate's evidence; the refusal, blockers, queue writes and AI-review re-runs are unchanged, and a Dependabot pull request still has its class read for the dependency hold.
+
+### Removed
+
+- Stop reading retired `~/.claude/source-control.md` and `.claude/source-control.local.md` files in `parse-branch-issue.sh`, `commit`, and `setup`, and remove `convention-key.sh old-files` and the `/source-control:setup` old-location migration path.
+
+### Fixed
+
+- Point the GitHub `review-venue` failure-class annotation reference at the live `pr-review-cli.yml` workflow and `publish-review/publish.cjs` action after `pr-review.yml` was retired.
+
+- `merge-readiness.sh` now refuses a merge (`BLOCKED verify-fail`) at a head pr-verify failed when no PASS or PASS-NOTES was judged after the FAIL, instead of letting it through after the 30-minute no-verdict wait. An approving review of the head by a person on the trusted-actor list lifts it, as the merge queue does. A head with no verdict keeps the 30-minute wait.
+
+- `landed-work.sh --merged-pr-proof` looks up a branch's merged pull requests by name when the newest-1000 listing is full and the branch is not in it, so in a busy repository a worktree whose PR merged at its head before that window is proven landed instead of sent to `worktree-reap` review.
+
+## [16.0.1] - 2026-11-28
+
+### Changed
+
+- Backfilled invocation probe sets (`probes/*.json`) for `/source-control:babysit-loop`, `/source-control:babysit-prs`, `/source-control:commit`, `/source-control:pull-request`, and `/source-control:worktree`, and trimmed all 6 skill frontmatter descriptions (4,262 -> 1,871 chars, -2,391c / -56.1%: `babysit-loop` 708 -> 303, `babysit-prs` 685 -> 348, `commit` 710 -> 345, `pull-request` 767 -> 408, `worktree` 705 -> 341, `setup` 687 -> 126) with zero body changes and zero probe trigger-rate or false-positive regressions.
+
+## [16.0.0] - 2026-11-28
+
+### Changed
+
+- **Breaking:** the `do-not-merge` label is the one pull request hold. To hold a pull request, set the `do-not-merge` label instead of a body `Hold:` line or a "do not merge" comment. The babysit merge gates (`babysit_merge.py`, `babysit_merge_policy.py`, `babysit_merge_prefilter.py`, `babysit_whole_review.py`) and the pull-request scripts (`check-ready-holds.sh`, `reassess-limits.sh`, `check-gate-lines.sh`) no longer read body hold phrases, the lanes' hold line or member comments as holds.
+- **Breaking:** `/source-control:pull-request create --hold` takes no value; drop the reason a caller passed after it. It it opens the pull request with the `do-not-merge` label (`gh pr create --label do-not-merge`, or a labels write after a REST create or after a `gh pr create` that could not set the label) and leaves it a draft when labeling fails.
+- `/source-control:pull-request ready` flips a draft that carries `do-not-merge` and leaves the label on: the label holds the merge, not the flip. `check-ready-holds.sh` reads no labels, label events, comments or trusted-actors list; a WIP title, a `Draft:` line on an unattended run and a closed linked issue still refuse.
+
+### Fixed
+
+- `babysit-prs`: a Merge run's gate processes serve a shared run-artifacts read only when it holds a FAIL, the only kind they store; a stored set without one is read again from GitHub.
+
+## [15.3.5] - 2026-11-28
+
+### Changed
+
+- The babysit-prs verdict reader reads the standards trusted-actor list from the job's standards checkout when that checkout holds the same commit the API read would use, and skips the contents probe for a `.github/standards/` copy the tip checkout shows absent.
+
+## [15.3.4] - 2026-11-28
+
+### Changed
+
+- babysit-prs: the gate processes of one pr-merge run share a draft-run judgment of a FAIL (the checks-run listing, verifier run and jobs reads) through the run cache, so only the first process reads them; an answer cut short by a failed read is not shared.
+
+## [15.3.3] - 2026-11-28
+
+### Changed
+
+- `worktree-include.sh diff` compares carried files against the main checkout with two batched `git hash-object` calls in place of one `cmp` per file, in the default diff and in the `--worktree-only` check of a worktree with no carried manifest. Rows and exit codes are unchanged; it falls back to `cmp` when the two repositories use different object formats or a file changes during the run.
+
+- The babysit-prs verdict reader shares a FAIL index's run artifacts across one pr-merge run's gate processes (`BABYSIT_RUN_CACHE`, section `run-artifacts`, for `run_cache.MAX_AGE`) when the set holds a FAIL, noting when it was read. A set with no FAIL is read by every process, since a re-run keeps the run's id. One Merge job made 40 `runs/{id}/artifacts` reads, none shared.
+
+## [15.3.2] - 2026-11-28
+
+### Changed
+
+- The shared hook library's physical-path cache answers a lookup in the order its paths were primed from the next slot, and rules out an uncached path with one string match, so a plugins sync read no longer rescans the cache for every catalog entry; results are unchanged.
+
+## [15.3.1] - 2026-11-28
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources, and from its eval fixtures; no behavior change.
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [15.3.0] - 2026-11-27
+
+### Added
+
+- `worktree-reap.sh` writes a run record, `runs/<utc>.jsonl` beside its log: one line per examined worktree with its facts, verdict (`remove`, `keep` or `review`), reason and outcome, and one closing run line with wall time per phase, bytes removed, the memory peak and the `.work` items with no file modified in 30 days. One `decide` function sets every verdict; `remove` needs every guard to pass, and any other combination reads `keep unknown`. Run and review files older than 14 days are deleted at start, and `--report [<run-file>]` prints a run's report.
+
+### Changed
+
+- The reap's reasons split: `unsafe-work` becomes `stranded` and `unknown-work` (both `review`), `dirty` and `not-landed`; `carried-file` becomes `carried-edited` and `no-manifest` (both `review`) and `carried-unreadable`. Worktrees of a repo whose fetch failed or that declares a Workspace `down` are counted per worktree.
+
+## [15.2.0] - 2026-11-27
+
+### Changed
+
+- `owner_decisions_record` is now optional: when unset, cost-hold decisions (`cost_decision`) and spec amendments clearing an earlier verify FAIL (`_spec_amended`) require only a `verbatim:` owner quote (plus the existing unedited trusted-actor checks) instead of refusing every decision when no record is configured.
+
+### Fixed
+
+- `babysit_postmerge.py` reads a pull request whose newest lanes App pin record is a `babysit-merge-unpin` comment as unpinned, matching the merge queue's pin hold, instead of falling back to the older pin.
+
+## [15.1.0] - 2026-11-27
+
+### Added
+
+- `worktree-include.sh copy` records what it carried in the worktree's `carried.index` (a git index holding stat and object ids, no blobs). `diff --worktree-only` judges against it, so a later edit to main's copy no longer blocks a finished worktree: `MODIFIED` is a carried file edited in the worktree, `NEW` an included file never carried, a carried file deleted in the worktree is no loss, and a worktree with no manifest is compared with main as before, one `NO-MANIFEST` row marking it only when a copy differs. `sync-back` refuses (exit 2) a file main changed since the copy.
+- `worktree-claim.sh stale` proves a session-less `lane active on <host> since <utc>` lock stale when it is from this host and older than the idle window, every live registered session records a cwd outside the path, no process's cwd is at or under it, and no transcript changed within the window (at any depth, so subagents count) names the path in any string, a cwd, a file path or a command. An unreadable recent transcript, and any host other than Linux, leave it not provable. The session registry read takes each entry's optional `cwd`.
+- `/source-control:worktree review` reads the newest nightly reap run file's `review` rows, writes a cited verdict per worktree to `reviews/<run-utc>.<review-utc>.jsonl` beside it, and resolves a row only by a push or `sync-back`. It never deletes.
+
+## [15.0.6] - 2026-11-27
+
+### Fixed
+
+- `worktree-claim.sh handover` releases the lock instead of passing it to the new session when the worktree's branch is `[gone]` upstream, matching `claim --all-unclaimed`. Before, each session handover re-locked every finished worktree it held, and the nightly reap skipped them while the new session ran: 302 landed worktrees on one host were held this way.
+
+## [15.0.5] - 2026-11-27
+
+### Fixed
+
+- `/source-control:worktree create` and entering an existing worktree now work by explicit path, with no `EnterWorktree` call, when the worktree root is one of the session's working directories, so the person is not asked to approve a move the session does not need. A session that cannot reach the root still enters with `EnterWorktree(path:)`.
+
+## [15.0.4] - 2026-11-27
+
+### Fixed
+
+- `worktree-create.sh` refuses (exit 4) when the main checkout's `.git` directory holds a `commondir` file, and creates nothing. That file makes `EnterWorktree(path:)` fail with `fatal: not a git repository: '/dev/null/not-a-git-repository'`. The refusal names the file and the fix. The worktree `audit` checklist reports the file, and `create` says an `EnterWorktree(path:)` failure in an attended session is diagnosed, never worked around by explicit paths.
+
+## [15.0.3] - 2026-11-27
+
+### Changed
+
+- The shared redactor copy (`redact.py`) gains a published-output redactor for fleet identifiers; this plugin's own redaction is unchanged.
+- The shared redactor copy (`redact.py`) can leave report field names its caller lists unredacted; this plugin lists none, so its redaction is unchanged.
+
+### Fixed
+
+- Redacting a secret at the end of a line no longer joins the next line onto the redacted one.
+- A secret whose gitleaks rule marks only part of it, such as a base64 JWT, a Teams webhook URL or a Kubernetes Secret's later data values, is redacted whole; only line breaks and a trailing quote, space or semicolon are kept.
+
+## [15.0.2] - 2026-11-27
+
+### Changed
+
+- The pull-request skill's merge readiness check reads the reviews, check runs, commit statuses, review threads and pr-verify settings in parallel once the pull request itself is read, about 2 s faster on a ready PR. What it checks is unchanged.
+
+## [15.0.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [15.0.0] - 2026-11-26
+
+### Added
+
+- `scripts/worktree-include.sh` owns `.worktreeinclude` copy, diff (`--worktree-only`, `--unified`), and validated `sync-back` over one NUL-safe `git ls-files -o -i -z --exclude-from` + `git check-ignore --stdin -z` intersection, shared by `worktree-create.sh`, `pull-request/reference/create.md`, `worktree/context/cleanup.md`, and `worktree-reap.sh`.
+- `scripts/worktree-reap.sh` owns unattended multi-root worktree reaping inside `source-control`, composing `worktree-root-resolve.sh --all`, `landed-work.sh --stats-file`, `worktree-include.sh diff --worktree-only`, and batched `worktree-claim.sh stale --batch`, honoring `userConfig.worktree_reap_after_hours`, counting both `project` and `local` scope plugin records, and preserving lock rollback and `/proc` double-scan guards.
+- `scripts/worktree-root-resolve.sh --all` (`worktree_root_collect_includes` and `worktree_root_list_all`) enumerates global, unconditional `[include]`, and readable `[includeIf]` worktree roots for `worktree-discover.sh`, `worktree-root-doctor.sh`, and `worktree-reap.sh`.
+- `scripts/landed-work.sh --stats-file <path>` writes `gh_calls` and `rate_limited` counters.
+- `scripts/worktree-claim.sh claim --all-unclaimed --include-gone` opts into claiming `[gone]` upstream branches.
+
+### Changed
+
+- Synced shared `scripts/fleet-discovery.sh` from `lib/fleet-discovery.sh` with the shared `fleet_resolve_config` helper.
+
+### Removed
+
+- **The three Loosened checks keys are gone** from the schema and from
+  `reference/config-resolution.md`: the heading, record pattern and verbatim marker keys that
+  the guardrails PR-body hook read. A team file that still sets one fails schema validation;
+  delete those lines. pr-verify alone judges a `## Loosened checks` section, by the review
+  plugin's loosened-check rule ([#19312](https://github.com/melodic-software/claude-code-plugins/issues/19312)).
+
+### Fixed
+
+- `scripts/landed-work.sh` enforces strict 9-level risk precedence (`notgit > bare > superseded > STRANDED > UNKNOWN > in-progress > dirty > landed > ok`), includes untracked files in `dirty`, maps unreadable status (`?`) to `UNKNOWN`, and proves base ancestry (`landed=yes`, `method=ancestor`) when `unpushed == 0` so `--no-track` merged branches qualify as landed.
+- `scripts/worktree-claim.sh` uses one 4-state lock classifier (`unlocked`, `ours`, `foreign`, `reasonless`) mapping reasonless manual locks to exit `4` across `claim`, `check-enter`, `release`, and `handover`, reporting `LOCKED_NO_REASON` in `report`, and skipping `[gone]` branches and reasonless locks in `claim --all-unclaimed`; `skills/worktree/context/status.md` now defines `unclaimed` as `locked=no`.
+
+## [14.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+## [13.21.10] - 2026-11-26
+
+### Changed
+
+- `/source-control:worktree`, `/source-control:setup`, `/source-control:pull-request` and `/source-control:babysit-prs` point at the Claude Code worktree docs, Microsoft's long-path page and GitHub's `pull_request` event and `PullRequestReviewThread` references for the `EnterWorktree`/`ExitWorktree` behavior, the Windows path limit, CI on a conflicted PR and the thread-resolution field with no REST equivalent, instead of restating them ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [13.21.9] - 2026-11-26
+
+### Changed
+
+- `/source-control:babysit-loop` points at the scheduled-tasks docs for the delay range a self-paced loop allows, instead of stating the `ScheduleWakeup` clamp in seconds ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [13.21.8] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+- The babysit-prs scripts are reformatted by the pinned Ruff (import sort and format); no behavior change.
+
+## [13.21.7] - 2026-11-26
+
+### Fixed
+
+- The merge gate's approval carry (`babysit_merge_policy.carried_lifters`) carries at any pull request size, as `merge-holds.mjs` does: its compares are read with commits paged past 250 (`_whole_commits`), `exact_base_carry` judges merges and base ranges at 300 files on their two diffs, and `ungated_since` judges a push of 300 files or more on the files of its diff. A page or diff that does not read, or a diff naming fewer files than its listing, carries nothing.
+
+## [13.21.6] - 2026-11-26
+
+### Fixed
+
+- The merge gate's cost-decision carry (`babysit_merge_policy._carries`) reads a compare whose unpaged commit list stops short of `total_commits` again in pages of 100 (`_whole_commits`), as `merge-holds.mjs` does, so a range of more than 250 commits carries. A page that does not read, or a list still shorter than `total_commits`, carries nothing.
+
+## [13.21.5] - 2026-11-26
+
+### Fixed
+
+- The merge gate's approval and cost-decision carries (`babysit_merge_policy.same_net_change`, `carried_lifters`, `_carries`) judge a pull request whose compare lists 300 files or more: when either listing caps or gives a file no patch, the two compares' `application/vnd.github.diff` texts decide, every file's patch and mode compared (`diff_files`, `needs_diff`, `_cap_diffs`), as `merge-holds.mjs` does. A binary file, a diff that does not parse, or a diff naming fewer files than the pull request changes carries nothing.
+
+## [13.21.4] - 2026-11-26
+
+### Fixed
+
+- The babysit merge gate's cost-decision lane vetting (`babysit_merge_policy._noticed_head`) no longer holds every lane run on a head whose compare lists 300 files or more: past the compare API's cap it compares the review-lane workflows' blobs at the compare's merge base and the head, and still holds when either listing cannot be read.
+
+## [13.21.3] - 2026-11-25
+
+### Changed
+
+- `babysit-prs` `CARRY_REFUSES` adds the work-items triage skill's `scripts/` and `schemas/`, which the intake lane's workflow now loads, so a push that touches one stops an approval carrying, as `merge-holds.mjs` does.
+
+- `babysit_verify_evidence.py evidence` takes `--pass-out <file>`: for an allow at the head it
+  writes the counted passes with their runs, the first pass's verdict.json and the closing issues
+  the judgment read, so ci-status's merge-queue step can hand them to merge-holds.mjs without
+  reading them again. The printed report does not change, and a caller that does not pass the flag
+  sees no difference.
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+### Fixed
+
+- `/source-control:babysit-prs` stops an approval carry over a push that changes `plugins/code-tidying/git-hooks/comment-lint-ci.sh`, which the required checks now run.
+
+- `read-pr.sh view --diff` reads a pull request of any size: when GitHub refuses the pull request's own diff with HTTP 406 (over 300 files), it reads the diff from the compare endpoint between the pull request's base and head commits instead. A smaller pull request still reads through the pull request endpoint, so a token with only Pull requests read keeps working ([#19124](https://github.com/melodic-software/claude-code-plugins/issues/19124)). The merge-risk, explain-change and PR-mode quality-gate reviews that read the diff through it now work on large pull requests.
+
+## [13.21.2] - 2026-11-25
+
+### Changed
+
+- The babysit merge policy reads a branch tip (`base_tip`) with one unauthenticated
+  `git ls-remote https://github.com/<owner>/<name> refs/heads/<base> refs/tags/<base>` first, so
+  the read spends no REST quota. It takes the SHA only when the listing names `refs/heads/<base>`
+  once as 40 hex and holds no tag of the same name, the rule the CI workflows' main's-tip listing
+  uses. Anything else (a failed or timed-out listing, no `git`, a private repository, a
+  tag named like the branch, or `GH_HOST` naming a host other than github.com) reads
+  `git/ref/heads/<base>` over REST as before, and an unreadable tip still fails closed. The read
+  happens at the same moment as before, so the default-branch config, the trusted-actor list and
+  the standards repository's tip are judged at a tip as fresh as the REST read gave.
+
+## [13.21.1] - 2026-11-25
+
+### Fixed
+
+- The reviewer-media `redact.py` now redacts the whole value of a bare `sk-ant-oat02-` OAuth
+  token, the same way it redacts `sk-ant-oat01-`. Claude Code 2.1.332 lets
+  `CLAUDE_CODE_OAUTH_TOKEN` start with either prefix
+  ([#18984](https://github.com/melodic-software/claude-code-plugins/issues/18984)).
+
+## [13.21.0] - 2026-11-25
+
+### Changed
+
+- The babysit merge gate reads the Dependabot policy only from the repository `standards_repository` names in `docs/conventions/source-control.yaml`, never from the repository's `.github/standards/dependabot-policy/policy.json` copy. A repository that sets no `standards_repository` gets `dependabot-policy-unreadable`, so the lane merges no Dependabot update there until it names its standards repository.
+
+## [13.20.1] - 2026-11-25
+
+### Fixed
+
+- The pull-request skill's merge preflight (`merge-readiness.sh`) reads every page of a pull request's reviews, check runs and commit statuses (and of the changed files, branch rules, annotations and pr-verify artifacts it reads), not only the first 100 ([#18954](https://github.com/melodic-software/claude-code-plugins/issues/18954)). A change request in a later review, or a failed or pending check past the first 100, now holds the merge, and a list longer than 20 pages is `UNCHECKED`.
+
+## [13.20.0] - 2026-11-25
+
+### Added
+
+- `pull-request` monitor: the poll script's watch prints a `PR-VERIFY <pass|pass-notes|fail> <head-sha>` line once for each pr-verify verdict that lands at the PR's current head, read by exact artifact name only where the base branch holds `.github/workflows/pr-verify.yml`, and counted only when the run behind the artifact is pr-verify's own (the check `merge-readiness.sh` applies, now shared as `scripts/pr-verify-run.jq`); a FAIL line points at the `pr-verify-failed` label and the fail-note review threads. A re-arm snapshot carries the verdicts, so a re-armed watch does not report them again.
+- `pull-request` monitor and `status`: `monitor-poll.sh --verdict` reads the verdict at the head once and prints it, `PR-VERIFY none`, or `PR-VERIFY off`; the per-iteration checklist (B3) and the readiness verdict include it.
+
+## [13.19.1] - 2026-11-24
+
+### Fixed
+
+- The pr-verify evidence reader no longer refuses every pass that records no `trusted_actors_blob` once the repository's `.github/standards/trusted-actors/` copy is gone. Such a pass is now `verify:spec-changed` only when it did not start after the newest standards commit touching the trusted-actor list, as the pr-verify resolver (`resolve-pr.mjs` `specChanged`) judges it, so the gate and the resolver agree and an already-judged pull request no longer sticks.
+
+## [13.19.0] - 2026-11-24
+
+### Added
+
+- New keys for the Loosened checks heading, record pattern and verbatim marker in `docs/conventions/source-control.yaml` and its personal override, read by the guardrails plugin to refuse a Loosened checks section that no linked issue authorizes.
+
+## [13.18.0] - 2026-11-24
+
+### Added
+
+- New keys `issue_body_required_sections` (a mapping of issue kind to required headings, or `none`) and `issue_body_format_gate` (boolean, default `true`) in `docs/conventions/source-control.yaml` and its personal override, read by the guardrails plugin to refuse an issue body that completes no declared kind.
+
+### Changed
+
+- The pull-request skill's merge preflight runs `skills/pull-request/scripts/merge-readiness.sh`, the same readiness script the guardrails merge guard runs ([#18822](https://github.com/melodic-software/claude-code-plugins/issues/18822)), at the pinned head, so the skill and the guard cannot judge a merge differently, and the skill alone still checks everything when guardrails is not installed. It holds on any read it cannot make.
+- Hold labels (`do-not-merge`, `pr-verify-failed`, `security: outside-actor`) now hold in any case, a reviewer whose latest review requests changes holds, and a `timed_out`, `cancelled`, `action_required`, `startup_failure` or `stale` check holds.
+- A failed check is never classified informational: it clears only by passing or through the guardrails `merge_guard_ignored_checks` setting.
+- The pr-verify wait ends 30 minutes after the head's last check finished, measured from the checks rather than from when the session started waiting, and does not start while any check on the head is still running.
+- The merge preflight reads the guardrails `merge_guard_ignored_checks` setting from the operator's settings (the `guardrails@<marketplace>` entry of the marketplace source-control was installed from, through the shared channel-F reader `lib/plugin-options.mjs`), so a custom value clears the same failed checks for the skill as for the merge guard. Without one it applies the option's default; an unreadable settings file, or no `node` on PATH, is `UNCHECKED`. A `CLAUDE_PLUGIN_OPTION_MERGE_GUARD_IGNORED_CHECKS` the skill's shell inherits is ignored.
+
+## [13.17.0] - 2026-11-24
+
+### Added
+
+- New key `pr_body_format_gate` (boolean, default `true`) in `docs/conventions/source-control.yaml` and its personal override: `false` turns off the guardrails plugin's refusal of a pull request body that breaks the repository's declared format.
+
+## [13.16.0] - 2026-11-24
+
+### Added
+
+- The pr-verify evidence reader refuses a pass `verify:spec-changed` when the repository reads its trusted-actors list from standards (`trusted_actors_source: standards`) and the list changed since the pass judged it: the verdict's `trusted_actors_blob` is not the git blob id of the live standards list. A pass that records no blob still counts while the repository's `.github/standards/trusted-actors/` copy is at the branch tip, and is refused once that copy is gone. A repository that reads its copy compares no blob.
+
+## [13.15.0] - 2026-11-24
+
+### Changed
+
+- The babysit merge gate reads the Dependabot policy (`components/dependabot-policy/policy.json`) from the repository `standards_repository` names in `docs/conventions/source-control.yaml` whenever that key is set, whatever `trusted_actors_source` says; the trusted-actors list still moves there only with `trusted_actors_source: standards`. A repository with neither key reads its `.github/standards/` copies as before, and a `standards_repository` that is not an `owner/repo` pair fails the policy read, so the lane merges no Dependabot update.
+- `config-resolution.md` and the `trusted_actors_source` schema description state that setting `standards` widens which pull requests the babysit lane adopts and merges unattended, so a repository sets it only once its owner has approved that.
+
+## [13.14.0] - 2026-11-24
+
+### Added
+
+- `trusted_actors_source: standards` in a repository's `docs/conventions/source-control.yaml` makes the babysit merge gate, the pr-verify evidence reader, the skip-unchanged key and the `ready` hold check read the trusted-actors list and the Dependabot policy from the `owner/repo` that `standards_repository` names, at one commit per process, instead of the repository's `.github/standards/` copies. Unset or `repository` reads the copies as before; any other value, or `standards` without a valid `standards_repository`, reads neither, so the lane adopts nothing and the hold check leaves the label holding.
+
+## [13.13.0] - 2026-11-24
+
+### Added
+
+- `standards_repository` in `docs/conventions/source-control.yaml`: the `<owner>/<repo>` whose `components/trusted-actors/trusted-actors.json` the guardrails merge guard and the review loosened-check reader read when `trusted_actors_source` is `standards`.
+
+## [13.12.0] - 2026-11-24
+
+### Added
+
+- The babysit merge policy reads the trusted-actor list and the Dependabot policy from `melodic-software/standards` (`components/trusted-actors/trusted-actors.json` and `components/dependabot-policy/policy.json`) when the repository's `docs/conventions/source-control.yaml` at the same ref sets `trusted_actors_source: standards`. It resolves the commit `main` names once per process and reads each file once. Without the key, or with `repository`, both lists are read from the repository's own copies at that ref, as before. Any other value, or a value that is not a scalar, reads neither list, so the lane adopts nothing.
+
+## [13.11.0] - 2026-11-24
+
+### Added
+
+- `pull-request ready` runs `/verification:confirm` (if enabled) on the head when the body lists acceptance criteria and the diff is not docs-only, so each criterion names the test or check that proves it. A criterion confirm leaves at `none ran` gets a test or is reported with why it cannot be tested; the check never holds the flip.
+- `pull-request prep` lists each test or assertion the diff deletes, skips or widens; each is restored or named with its reason under a `## Loosened checks` section, which `create` adds to the pull request body. Advisory only.
+
+## [13.10.5] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+### Fixed
+
+- babysit-prs: a Dependabot CDN-pin bump carrying the lanes App's pins sync commit no longer waits for a person. When its one trust-gate path is `lib/cdn-pins/pins.json`, modified in place, `CI Status` clears the hold once the lanes App's newest review-dependency round marker names the head with `verdict=merge` (owner decision Q154 A). Until then it fails with `#<n> by Dependabot changes only the CDN pins record on trust-gate paths`, which review-dependency reviews rather than skipping as `gate-hold`. Any other trust-gate path, a rename, a marker for another head or by another account, or an unreadable read keeps the hold.
+
+- babysit-prs: the unattended CDN pins sync no longer trusts whatever jsDelivr serves. For each bumped package it now requires `lib/cdn-pins/package-lock.json` to lock that version at its canonical `registry.npmjs.org` tarball with a sha512 integrity, fetches the tarball, checks the sha512, and records the SRI hash only when jsDelivr's file equals `package/<file>` inside the tarball byte for byte. Any mismatch, missing entry or unreadable tarball exits 1 and writes nothing, as a jsDelivr 404 does.
+
+- babysit-prs: the pr-merge lane's Dependabot gate takes a CDN pins sync commit only when its message is exactly the `cdn-pins-sync` row's: the subject `Sync the CDN pins to the bumped manifest on <head ref> [dependabot skip]` on the pull request's own head ref, then the one trailer `Lane-Activity: pr-unblock/review-dependency`. A `[dependabot skip]` commit with another row's subject, another branch, or a missing or different trailer now refuses (`cdn-sync-message`, `cdn-sync-trailer`).
+
+## [13.10.4] - 2026-11-24
+
+### Fixed
+
+- The merge gate no longer dequeues a queued lanes App pull request that changes only
+  `merge.baseline-file` for having no pr-verify verdict (`verify:missing`). The queue re-check now
+  applies the same native-baseline exemption the arming step already applies, so such a pull
+  request stays in the merge queue with no linked issue and no verdict.
+
+## [13.10.3] - 2026-11-23
+
+### Fixed
+
+- babysit-prs: the pr-merge lane's Dependabot gate takes the lanes App's CDN pins sync commit on a reviewed pull request (`cdn_sync_refusal`): a single-parent `[dependabot skip]` commit GitHub signed for the lanes App whose files are only the base `lib/cdn-pins/pins.json` and its `targets[].path`, each modified in place as a regular non-executable file on both sides. Any other file, an added, deleted or renamed file, a mode change, another author, a second parent or an unreadable base registry still refuses.
+
+## [13.10.2] - 2026-11-23
+
+### Changed
+
+- The merge gate's `evidence-unbound:<lane>` hold with the reason `rerun-not-allowed` now names
+  the fix: the merge gate's whole-review request clears it with a new run at the same head, retried
+  on a later sweep when a limit skips it; at the per-PR cap of two requests, or once that head's
+  request has run, a new head clears it
+  (`gh pr update-branch <n>` when the branch is behind its base, else a new commit); never
+  hand-rerun the lane run. The GitHub provider's babysit-prs safety
+  reference states when a review lane's re-run attempt binds and what clears a refused one.
+
+## [13.10.1] - 2026-11-23
+
+### Changed
+
+- `/source-control:pull-request merge` now says that where the guardrails `block-unresolved-pr-merge` hook is enabled, a head pr-verify has not passed stays held after the 30-minute verdict wait instead of merging with no verdict read.
+
+- Skills now list their context-dependent links under `## Related`, placed after `## Next`, and `setup` names its successors under `## Next`, matching the committed skill-link table.
+
+## [13.10.0] - 2026-11-23
+
+### Changed
+
+- `pull-request` `dependency --ci` tells the model that when `merge_clears_gate_hold` is true its `merge` alone clears the trust-gate hold on an action of an owner the repository does not trust by name, so it applies the review-only checks and reads the code between the old and new action commit before `merge`.
+
+- babysit-prs: `evidence --lane-link --lane-reviews` takes a lanes App pull request whose changed files are exactly the repository's new `merge.baseline-file` setting (`docs/conventions/pr-pipeline.yaml`) with no issue link and no verdict, and still scores its risk. Unset, it takes none; the base and the default branch head must name the same file. Only a missing or malformed link is set aside: an unreadable link or a trust hold on the linked issue still refuses. `babysit_merge_policy.baseline_only` is the rule.
+
+- The pull-request monitor's poll script (`monitor-poll.sh`) sends every REST read as a
+  conditional request and replays the cached body on a `304 Not Modified`, which GitHub does not
+  count against the primary rate limit. A poll where nothing changed now costs no REST requests,
+  down from seven; a read that did change costs one request per page, as before. Each page is read
+  conditionally on its own, a full page with no next link still reads the page after it, the
+  comment reads keep `since` fixed at the watch's start so their ETags hold, a read's answers are
+  cached only once the whole read succeeded, and a surface whose pages all answered 304 is not
+  re-reported. The cache needs no Bash 4 feature, so the script still runs on macOS Bash 3.2. The
+  event lines are unchanged.
+- The floor for any GitHub watch or poll is 90 seconds, up from 60: the monitor's default
+  interval, the API budget, and the merge, merge-queue, async-merge and babysit docs that gave a
+  60-second GitHub poll cadence now state 90, and the babysit merge gate polls an async merge
+  every 90 seconds for up to 90.
+- The pull-request skill and its monitor reference no longer restate how GitHub counts a
+  conditional request against the rate limit: they link GitHub's guidance on conditional requests.
+
+### Fixed
+
+- **babysit-prs runs Git Bash on Windows, never the WSL relay.** The post-merge lift's canary scan now runs bash by the full path the merge policy resolves.
+- **The job's stop and cause files end each line in LF on Windows.** A stop recorded on Windows was written with CRLF, which the stop-file reader skipped, so later steps did not see it.
+- **A stop file under a file holds every pool on Windows too.** Windows reports that path as not found; it now holds every pool, as it does on Linux, instead of reading as no stop.
+
+## [13.9.0] - 2026-11-23
+
+### Changed
+
+- `pull-request evidence` names the two sources of a `--before` report: the `/debugging:debug` reproduction run's drive report, or an `/app-control:drive` run on a worktree at the PR's base commit.
+
+- `pull-request` prep §1.5 is called the pre-PR check throughout, and `create` and `ready` name it the same way. Each SKIP it reports carries its reason, and a run where every check skipped is "not verified", never clean.
+
+### Fixed
+
+- **Review evidence and an earlier head's kill-switch failure.** A run on an earlier head whose kill-switch job failed before any lane job existed (a setup error, for one) reviewed nothing, so it no longer unbinds the lane with `no-lane-job`. At the pinned head such a run still unbinds.
+
+## [13.8.6] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+- The pull-request skill's dependency review sets owner reason `security` only for a HIGH or CRITICAL risk the update itself carries, named with its severity in `reasons`; a red `ci-status` from a repository hold, such as the trust-gate hold, never sets it.
+
+## [13.8.5] - 2026-11-23
+
+### Changed
+
+- babysit-prs: the hold-floor pins in `test_floor_paths.py` and `test_merge_holds_sync.py` count `.github/scripts/lib/lane-vocabulary.mjs`, a trust-class floor row, which the merge-arm script now loads. No behavior changes.
+
+## [13.8.4] - 2026-11-23
+
+### Fixed
+
+- `/source-control:pull-request merge` waits for pr-verify's verdict at the pinned head before it merges or enqueues, in a repository that runs pr-verify and for an author pr-verify judges. It reads the four pass names the merge queue's CI Status step reads, waits up to 30 minutes while pr-verify has not judged the head, and holds on a FAIL (the `pr-verify-failed` label), a moved head or a failed read. With still no verdict after 30 minutes (pr-verify down), it merges and reports that, so an outage stops no merge. A PR queued before its verdict was removed from the merge queue when pr-verify then failed it.
+
+## [13.8.3] - 2026-11-23
+
+### Changed
+
+- In a sandboxed git session, `/source-control:worktree create` uses `EnterWorktree(name:)` with the create hook's `fresh` base for new branches. It stops when the session needs `worktree.baseRef: head`. Cleanup runs the stranded-work and carried-file guards before removing the session's own worktree with `ExitWorktree` and leaves lock ownership to the remove hook. The skill links to the live Claude Code docs for native placement and removal behavior.
+
+- babysit-prs: `babysit_merge_policy.py` owns the post-merge record line (`record_marker`, `parse_record_marker`, `red_main_record`, `liftable_record`), and `babysit_postmerge.py` and `babysit_lift.py` call it. Its grammar and `failing_checks` run the shared vectors in `.github/scripts/post-merge-demotion-alert/demotion-record.vectors.json`, as babysit-loop's `publish-promotion-evidence.mjs` marker does. No behavior changes.
+
+## [13.8.2] - 2026-11-23
+
+### Changed
+
+- `/source-control:pull-request`, `/source-control:worktree` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+- `/source-control:commit` drops its four git gathers, which no step read; its config-layer probes stay as they were.
+
+## [13.8.1] - 2026-11-22
+
+### Changed
+
+- `create` retries a failed read of the owner's default pull request template once, then falls back to `briefing` and names the failed read in its report and the body, instead of stopping before the pull request opens.
+
+## [13.8.0] - 2026-11-22
+
+### Added
+
+- `scripts/provision-prerequisites.sh`, the provisioning step: it installs each lockfile an ecosystem record's `requires` entry declares with an `install` object (`{manager: npm, lockfile: <path>}`) by `npm ci --ignore-scripts --no-audit --no-fund` in that lockfile's directory. It reads records from `docs/conventions/ecosystems/`, and a legacy `.claude/ecosystems/` file only for a name absent there, with a warning naming both when both exist. When no record declares any lockfile, it installs a root `npm-shrinkwrap.json` or `package-lock.json` the same way and prints a notice to declare it under `requires.<command>[].install`; that fallback ends at the ecosystem-commands contract's next major version, with the legacy-location read.
+
+### Changed
+
+- `create` takes the PR body's sections from an explicit `pr_body_required_sections` setting, else the `##` headings of the repository's own pull request template (`.github/`, the root, then `docs/`), else the owner's default template in its `.github` repository, else the `briefing` preset, and reports which level supplied them.
+- `create` writes every run's section prose in the project's glossary terms, through `/domain-driven-design:ubiquitous-language lookup` when that plugin is enabled, else the glossary file.
+- `setup check` reports an unset `pr_body_required_sections` as resolved from the repository template, the owner's default template, or `briefing`.
+
+- Worktree creation runs the provisioning step as its one install path, so its `npm ci` now runs with install scripts off. A lockfile that no record declares is installed only through the root fallback above. A repository declares its lockfiles in a record (`docs/contracts/ecosystem-commands/README.md`, "Provisioning").
+
+### Fixed
+
+- `push-branch.sh` reads the pull request's base from `gh pr view`'s stdout only, so a hint gh prints on stderr no longer skips the stale-base sync.
+
+## [13.7.1] - 2026-11-22
+
+### Changed
+
+- babysit-prs: `diff_risk.py`, `babysit_merge.py`, `babysit_merge_policy.py` and two test modules drop the comments the necessary comment posture does not keep, and the module links added only to pass the comment lint. No behavior changes.
+
+## [13.7.0] - 2026-11-22
+
+### Added
+
+- `create` runs one quick check of the changed files before it pushes and opens the pull request (§2.3.4), skipped when prep's check passed on the same head: the repository's affected-files check without its tests, plus guardrails `reference-verify` and bash-format `lint-full` where the repository has them.
+
+### Changed
+
+- Prep's verify gate (§1.5) is that same quick check and runs no test suite; CI runs the suites, and `ready` runs them only on a head CI has not tested.
+- Prep's class table sends a `code` branch to the §1.5 changed-files check instead of `verification:confirm`, which ran the test suites.
+- The babysit merge policy's carry refusals list `plugins/guardrails/git-hooks/reference-verify.sh` and `plugins/bash-format/git-hooks/lint-full.sh`, which CI now runs, so a push that changes either stops an approval carrying.
+
+## [13.6.3] - 2026-11-22
+
+### Changed
+
+- The babysit-prs diff risk scorer is now `scripts/diff_risk.py` (was `babysit_risk.py`), with its tests in `tests/test_diff_risk.py` and `tests/test_diff_risk_cost.py`, so the deterministic diff risk score is named apart from `/review:merge-risk`'s merge-risk rating. The hold floor lists the new path.
+
+- The babysit-prs rate guard's read floor is a share of the live `x-ratelimit-limit` header for every pool: GITHUB_TOKEN no longer plans to rate-limits.json's `limit-cap` of 1,000, and `BABYSIT_READ_FLOOR_HEADER_LIMIT` is gone.
+
+## [13.6.2] - 2026-11-22
+
+### Fixed
+
+- The unattended merge gate no longer holds an over-size text file as `unreviewed-patch:<path>` when the review lanes read its change. The files API sends no patch for such a file, but both review lanes read `git diff --text <base>...<head>`, so the gate now reads the same diff from a local clone holding both commits. When git counts the file's changed lines as text, the new `ChangedFile.diff_read` field is set and the file scores the mergeable `no-patch:<path>` MED instead. A file git calls binary, or one whose diff no clone can read, still holds for a person, and so does a path listed twice when either entry is unread.
+
+## [13.6.1] - 2026-11-22
+
+### Fixed
+
+- A schedule or dispatch demotion record that `babysit_postmerge.py --remediate` files now says it clears once a full run passes on main at a later commit and a lane then closes it, rather than that it clears itself.
+
+## [13.6.0] - 2026-11-22
+
+### Added
+
+- **`/source-control:setup` moves old-location config.** `check` names each old file with the keys it still supplies; `apply` previews where each key goes and, after a yes, copies the keys into the new file, checks the new file resolves the same values, then deletes the old file.
+
+### Changed
+
+- **Convention config lives at the config-cascade layers.** The personal override is now `docs/conventions/source-control.local.yaml`, the same YAML keys as the team file `docs/conventions/source-control.yaml`, and wins over it key by key. `parse-branch-issue.sh`, `/source-control:commit`, `/source-control:pull-request create` and `/source-control:setup` read it, and `lib/convention-key.sh` gains `local-value`, `local-list` and `old-files`. There is no user-global file layer and no new `userConfig` option: `setup apply layer=user` is refused, `layer=local` writes the YAML, and the ignore line setup appends at team bind is `docs/conventions/**/*.local.*` ([#18000](https://github.com/melodic-software/claude-code-plugins/issues/18000)).
+- **Old paths are still read, with a warning.** While `~/.claude/source-control.md` exists it is read below the team layer, and `.claude/source-control.local.md` is read as the personal override while the personal YAML is absent; beside it, the old file is not read. Each run of `parse-branch-issue.sh` prints one `old location` note per old file, naming it, its new location and `/source-control:setup apply`.
+
+## [13.5.2] - 2026-11-22
+
+### Fixed
+
+- `ready` no longer needs a person to record the verify result when the base's `pre_ready` turns `verify` off. `read-pre-ready.sh --repo <owner/repo> --base <b>` fetches the base's config and the default branch itself, so a subagent no longer has to pipe a `gh api -i` response into it, and it fails closed on every error it did before. `verify-gate.sh record --from-pre-ready --repo <owner/repo> --base <b> --head <sha>` records `skipped` only when that read finds the default branch's list disabling `verify`; any other read records nothing and exits 4. A `pass` still comes only from the gate's own exit, and a bare `--result skipped` stays for a present person's `--skip` ([#18112](https://github.com/melodic-software/claude-code-plugins/issues/18112)).
+
+## [13.5.1] - 2026-11-22
+
+### Fixed
+
+- `ready --skip` breaks a closing keyword in the recorded reason on every bash: the guard's regex had an empty alternative that some bash builds reject, so the keyword reached the comment intact.
+
+- The babysit merge-risk rater no longer holds a pull request on a CRITICAL
+  security finding an earlier head's main-run review recorded once the current
+  head's own main-run security review binds with no CRITICAL finding. A head no
+  main-run review has covered, a whitespace push included, still holds it, and a
+  pull_request-lane CRITICAL whose thread is still open still holds.
+
+## [13.5.0] - 2026-11-22
+
+### Changed
+
+- The babysit merge gate also trusts an issue the lanes App filed whose intake-triage verdict comment, posted and last edited by the lanes App's account id, holds nothing because the issue is ready or admission moved it, and stamps the issue's current title and body by sha256 (`triage_briefed`), with the same veto set as the admission-record rule, matching pr-verify's `briefedIssue`.
+
+## [13.4.1] - 2026-11-22
+
+### Fixed
+
+- `target-repo.sh` takes `--write`, which the create, ready and merge phases pass: it refuses with exit 1 a resolved repository GitHub reports you cannot push to, so a clone of someone else's public repository never receives your pull request or ready flip. Inside GitHub Actions the check is skipped, so CI lanes whose token cannot push keep filing; an absent `permissions` field passes, and read-only callers (logs, annotations, polling) are unchanged.
+
+## [13.4.0] - 2026-11-22
+
+### Changed
+
+- The babysit merge gate trusts an issue the lanes App filed whose newest admission record, posted by the lanes App's account id, canonical and never edited, names its current title and body by sha256, and that carries no hold label, no `provenance: untrusted` and no `hold:` body line (`briefed_issue`), read live at each judgment, matching pr-verify's `briefedIssue`.
+
+## [13.3.11] - 2026-11-22
+
+### Changed
+
+- The babysit scripts' Work status read derives the bot setters from the trusted-actor list when `models.issue-status` sets no `bot-setters`: github-actions[bot] plus every `kind: bot` actor whose login starts with `melodic-`, other than `melodic-automation-lanes[bot]`. A config that sets `bot-setters` keeps that explicit list, each entry counting while the trusted-actor list holds it as that bot. This repository's pipeline config no longer carries the key.
+
+### Fixed
+
+- The babysit merge gate clears `verify:earlier-fail` for a pass at a head of the same change when a trusted person recorded an owner decision on a linked issue after the FAIL's run and before the pass's run was created: a new spec comment that links an owner-decisions row and quotes the owner after `verbatim:`. An issue body edit does not count, since the body may carry a decision the FAIL already read. A FAIL against a done-when item the owner later amended no longer blocks the pull request forever. An amendment without that link, an untrusted edit or comment, a pass judged before the amendment, and any failed read keep the refusal ([#18023](https://github.com/melodic-software/claude-code-plugins/pull/18023)).
+
+## [13.3.10] - 2026-11-22
+
+### Changed
+
+- `skills/pull-request/scripts/target-repo.sh` is now a generated copy of the shared `lib/target-repo.sh`, which the work-items GitHub adapter also carries; its resolution order is unchanged.
+
+## [13.3.9] - 2026-11-21
+
+### Fixed
+
+- The babysit merge gate reruns a review that failed on GitHub's API rate limit (`publish-rate-limit`) one hour after its job finished, matching the installation pool's hourly reset, instead of five. A `rate-limit` failure keeps the five-hour plan-window wait, and a check with both classes waits the longer ([#18037](https://github.com/melodic-software/claude-code-plugins/issues/18037)).
+
+## [13.3.8] - 2026-11-21
+
+### Fixed
+
+- `babysit_verify_evidence.py` refuses `verify:repeated-fail` only when a counted FAIL that is not superseded stands at the vetted head and FAILs sit at `merge.max-verify-fails` or more heads, that one included (owner decision Q245, [#17646](https://github.com/melodic-software/claude-code-plugins/issues/17646)). A head whose newest verdicts pass, or whose own FAIL is superseded, goes on to the `verify:earlier-fail` or pass decision, whatever FAILs sit at earlier heads or on other pull requests for its issues. Before, FAILs at superseded heads kept counting, so the pr-merge lane closed a pull request whose current head had passed. Counting across other pull requests, the capped-close floor, draft-judged exclusions and `verify:fail` at the head are unchanged.
+
+## [13.3.7] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [13.3.6] - 2026-11-21
+
+### Fixed
+
+- `worktree` says that since Claude Code 2.1.330, `ExitWorktree` with `action: "remove"` and the worktree exit dialog no longer delete a worktree another running Claude Code session is working in, where it named only the path-entered exception, and that since 2.1.327 `remove` asks before deleting a worktree that may hold unsaved work and is refused in don't-ask mode or with nobody to answer unless an allow rule, auto mode or bypass permissions mode allows it. Routing is unchanged: leave with `action: "keep"` and remove with `cleanup` ([#17829](https://github.com/melodic-software/claude-code-plugins/issues/17829)).
+
+## [13.3.5] - 2026-11-21
+
+### Fixed
+
+- `ready` flips a draft whose `do-not-merge` label holds only for eval evidence, and leaves the label on. The hold counts as eval-only when every `<!-- pr-hold reason=... -->` line posted since the label's newest labeled event reads `reason=eval`, and a human on the trusted-actors list or the lanes App posted it. Any other reason, no reason line, or a reason line older than the label still refuses the flip. Sessions no longer have to remove and re-add the label around the flip, a re-add that voided the eval reason line and left the pr-merge release step holding the PR ([#17887](https://github.com/melodic-software/claude-code-plugins/issues/17887)).
+
+## [13.3.4] - 2026-11-21
+
+### Fixed
+
+- `babysit-loop` and its evals say a `/loop` created on Claude Code 2.1.330 or later runs up to 30 days and an older one still ends at 7 days, where they said seven days for every loop. The restart-request handling on an expiry hit is unchanged ([#17833](https://github.com/melodic-software/claude-code-plugins/issues/17833)).
+
+## [13.3.3] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+### Fixed
+
+- `ready` no longer refuses on Windows when a pull request closes more than one issue: the hold check stripped no carriage return from the issue list, so every issue but the last failed to read.
+
+## [13.3.2] - 2026-11-21
+
+### Changed
+
+- The merge and enable-auto-merge jobs read the demotion recoveries the post-merge job kept, so their merge gate answers a cleared record without listing green full runs.
+
+## [13.3.1] - 2026-11-21
+
+### Changed
+
+- The post-merge check keeps each demotion record's proven recovery between runs, so a record already cleared is answered without listing green full runs again.
+
+## [13.3.0] - 2026-11-21
+
+### Changed
+
+- A merge after AI review with a HIGH or CRITICAL merge-risk rating (`demote=true`) now stops for the owner only when a reason no owner decision covers is a token or secret leak risk, an account-compromise risk, or something that can bill the owner. Any other uncovered reason is named in one pull request comment and the merge proceeds. A reason that cannot be read still holds, and a missing rating still blocks the merge.
+
+## [13.2.1] - 2026-11-21
+
+### Changed
+
+- The pull-request evidence reference and the `evidence_record_fields` schema description drop domain-specific framing and the external guidance analogy; screenshots and recordings show synthetic data only.
+
+## [13.2.0] - 2026-11-21
+
+### Added
+
+- **The `evidence` action reads each attached screenshot and recording with OCR and leak-scans the
+  text before it posts.** `scripts/evidence-ocr.py` reads each image, and each video frame ffmpeg's
+  `mpdecimate` keeps, locally with tesseract, upscaled and inverted as well. It runs the text
+  through the same credential pattern and mask values as the comment body. A hit, a capture with no
+  readable text, or a host without tesseract or ffmpeg posts nothing. The new
+  `evidence_ocr_mpdecimate_hi` setting (default 256) sets the frame-sampling threshold. Evidence
+  captures of a regulated product still show synthetic data only, and the OCR scan is a backstop
+  behind that rule. ADR 0107 is amended to match.
+
+## [13.1.14] - 2026-11-21
+
+### Changed
+
+- The merge policy reads a pipeline config's keys from one run of the shared YAML parser instead of one `parse-concern-value.sh` run per key, so the post-merge check's walk over the config's history no longer starts thousands of bash processes. Every value, rejection and error is the same as before.
+
+## [13.1.13] - 2026-11-20
+
+### Fixed
+
+- **babysit-prs:** the post-merge floor read with no local clone of main now pages through the commits API instead of failing once the enabled `pr-pipeline.yaml` run passes 100 commits. It still fails closed when a page cannot be read or the run passes 5000 commits.
+
+## [13.1.12] - 2026-11-20
+
+### Fixed
+
+- The babysit merge gate no longer holds a retargeted pull request forever. Review evidence binds only on lane runs created after the newest base change, so a review read against the old base never counts, and a lane unbound as `base-retargeted` requests one whole review of the head, under the same per-head, per-pull-request and per-sweep caps as a refused re-run. An upper stack layer GitHub retargets when the layer below merges can now bind again without a push.
+
+## [13.1.11] - 2026-11-20
+
+### Fixed
+
+- The babysit merge gate's vendored-copy sync check treats a skill file named `SKILL.md` in any case as a `SKILL.md`, so a lowercase `skill.md` a sync adds or changes no longer keeps the drift issue's spec.
+
+## [13.1.10] - 2026-11-20
+
+### Fixed
+
+- The unattended babysit merge path no longer posts a pin comment or calls `enqueuePullRequest` on a native stack layer, which GitHub refuses on every sweep. It reads the `stack` field the pull request record it already holds carries, and holds the layer for a person, so it adds no API call.
+
+## [13.1.9] - 2026-11-20
+
+### Changed
+
+- `reference/stacked-prs.md` says this marketplace's merge lane now lands only a stack's bottom layer, through the async merge once its `CI Status` is green, and that the issue lane does not stack yet.
+- The babysit merge path's pin comment, posted before it asks GitHub to enqueue, says it is about to ask GitHub to enqueue the pull request and that GitHub can still refuse it. It used to say the pull request was enqueued, which stood beside a refusal GitHub sent in the same second. The pin's first line is unchanged, so `PIN_RE` still reads it.
+
+## [13.1.8] - 2026-11-20
+
+### Fixed
+
+- babysit-prs: the merge-risk cost check reads a `uses: $/...` self-repository call as a local workflow or action call, as it reads `uses: ./...`, so a timeout raised on a workflow whose local calls all use `$/` is still compared at its key path.
+
+## [13.1.7] - 2026-11-20
+
+### Changed
+
+- `/source-control:pull-request create` still writes a `## Remaining` section for a `Refs:` pull request, now described as being for reviewers: pr-verify no longer requires it.
+
+## [13.1.6] - 2026-11-20
+
+### Changed
+
+- babysit-prs: the red-main demotion recovery read lists main's green CI Status runs in each weekly cell from the earliest record time inside that cell, not from the cell's start, so it no longer pages through the runs before that record. A cell already read from a later time is listed again when an earlier record needs it. One result changes: a cell with more than ten pages of runs before its record used to hold the record, and now the record clears on the runs after it, as its own span would. A cell over ten pages after the record still holds it.
+
+## [13.1.5] - 2026-11-20
+
+### Changed
+
+- babysit-prs: the secondary-rate-limits pointer behind the worker concurrency cap no longer carries a recheck trigger. It stores no copied limit, so whoever re-sizes the cap fetches the section live.
+
+## [13.1.4] - 2026-11-20
+
+### Removed
+
+- The merge gate's CI evidence comment, `babysit_evidence_comment.py`, which only linked a `pr-capture-<pr>-<head>` artifact: CI no longer captures a pull request's app, so the `merge-pr` enqueue and the `enable-auto-merge` arm post no evidence comment ([#17281](https://github.com/melodic-software/claude-code-plugins/issues/17281)). The `/source-control:pull-request evidence` comment is unchanged; its `--artifact-url` links any retained CI artifact.
+
+## [13.1.3] - 2026-11-20
+
+### Fixed
+
+- worktree cleanup no longer says the session carries on from a directory that still exists after it removes its own worktree; since Claude Code 2.1.325 the next shell command fails and is re-issued with `git -C` or an absolute path (#16035).
+
+## [13.1.2] - 2026-11-20
+
+### Changed
+
+- `pr-linkage-validator.sh`'s header and the `workflow_display_name` docstring in `babysit_review_evidence.py` describe the upstream validator and naming lint without naming one organization's repositories.
+
+## [13.1.1] - 2026-11-19
+
+### Changed
+
+- The route `babysit_gh.py` records for a `gh api` reading keeps a workflow file name after `workflows/` (`repos/{repo}/actions/workflows/pr-verify.yml/runs`) instead of `{x}`, so a job's `api-routes` notice shows which workflow's runs were listed. Only a lowercase `.yml` or `.yaml` file name is kept; a numeric workflow id stays `{n}`, any other segment stays `{x}`, and a route that would pass 80 characters keeps `{x}` there.
+
+## [13.1.0] - 2026-11-19
+
+### Changed
+
+- The babysit merge gate trusts a vendored-copy upstream-drift issue as it trusts a hex-pin one: github-actions[bot] wrote it, nobody else last edited it, its title is `Upstream drift: <id>` and its first body line is the filer's vendored-copy lead for that id. It counts only for a pull request whose changed files, renames' old paths included, are markdown under the `skills/` of the plugin that id's row in the default branch's `scripts/upstream-drift-vendored-report.sh` names, markdown, `.jsonc` or `LICENSE` files in a `vendor/` baseline there, or fragments directly under that plugin's `.changes/`, with no `scripts`, `hooks`, `lib`, `.claude-plugin`, `.mcp.json` or `evals` path segment, and whose `SKILL.md` files outside `vendor/` change no frontmatter but the sync stamps and no `` !` `` line or fenced ```` ```! ```` block, and that touch no skill's `actions/update.md` and no file of the plugin's `update` skill outside `vendor/`, matching pr-verify's `driftSpec`. An id no row names, that two plugins claim, or with a row lacking the `files-only` mark (its update may install a package) is not trusted.
+
+### Fixed
+
+- lift a read-back record on a C2 or C3 merge pin
+
+  The merge policy's read-back check matched only a pin comment with no
+  rung, so a pull request merged at rung C2 or C3, whose pin carries
+  `rung=C2` or `rung=C3`, never read back, and its read-back record could
+  never lift. The pin pattern now accepts the optional rung, as the
+  post-merge reader already does.
+
+## [13.0.2] - 2026-11-19
+
+### Fixed
+
+- stop counting infra merge-queue removals toward merge.max-queue-ejections
+
+  The babysit-prs gate and enable-auto-merge no longer count a removal whose
+  merge-group run failed on infra alone: a GitHub rate limit, the API read
+  or stop floor, a verify:unreadable refusal, the lanes kill switch, a lost
+  runner, or a job main failed at the same time. Every failed job must name
+  such a cause, so a real check failure beside one still counts. The new
+  merge.queue-ejection-infra-causes list names which causes apply (default
+  all); every cause excuses a removal only after its reset
+  or an hour. Each excused removal gets a queue-ejection notice, and older
+  removals are found past the newest page of failed merge-group runs.
+
+## [13.0.1] - 2026-11-19
+
+### Changed
+
+- The inlined rate-limit floor no longer links one organization's account-rotation repository: switching accounts names the rate-limits `account_switch_url` option, matching the reader contract.
+
+## [13.0.0] - 2026-11-19
+
+### Added
+
+- Seven trust and cost settings, read only from the source-control `userConfig` in user or managed settings (managed-settings.d drop-ins included) by the new `babysit_merge_settings.py`, never from a repository or the environment: `unattended_merge_owners`, `review_lane_workflows`, `review_lane_checks`, `owner_decisions_record`, `free_runner_labels`, `model_leg_actions` and `issue_status_app_login`.
+
+### Changed
+
+- **Breaking:** the merge phase's unattended merge, `review-venue.sh`, the merge gate's AI review checks and review lanes, the cost-decision row link, the free runner labels and the trusted Work status App come from those settings instead of one organization's values fixed in the plugin. Every one fails closed when unset: nothing merges without the user, no CI run or check counts as AI review, no decision clears a cost hold, only GitHub's standard runner labels are free, and only a person's Work status values count. An operator who relied on the old values sets them in `userConfig`.
+
+### Removed
+
+- **Breaking:** the verdict reader no longer reads a legacy FAILs file beside itself; it reads only the file `BABYSIT_VERIFY_LEGACY_FAILS` names, and reads the whole artifact listing when that is unset.
+
+### Fixed
+
+- `/source-control:worktree create` resolves `worktree.baseRef` one settings file per call: it reads the project `.claude/settings.json` first, skips `.claude/settings.local.json` without attempting it when a `Read` deny rule there covers it, and reads `~/.claude/settings.json` only when neither project layer sets the key. Agents had been reading all three files in one `grep`, which a project `Read(./.claude/settings.local.json)` deny rule refused as a whole. The `worktree-create-routes-through-helper` eval now seeds that deny and fails a run that reads the local file.
+
+## [12.0.2] - 2026-11-19
+
+### Fixed
+
+- `worktree-create.sh` checks out a repository whose `.gitattributes` routes paths through `filter=lfs` with `GIT_LFS_SKIP_SMUDGE=1`, so LFS paths arrive as pointer files instead of copies from the LFS store, and one stderr line names `git lfs pull` and `git lfs pull --include <paths>` for fetching the content.
+
+## [12.0.1] - 2026-11-19
+
+### Fixed
+
+- `/source-control:pull-request` prep and ready read the pre-PR ordering contract from the copy
+  bundled at `reference/pre-pr-ordering.md` instead of the publisher's raw URL.
+
+## [12.0.0] - 2026-11-19
+
+### Added
+
+- `linkage_gate_uses_pattern`, in `docs/conventions/source-control.yaml` or as a userConfig option (the YAML wins): the POSIX ERE a `.github/workflows` file must match for the PR-body linkage hooks (`pr-body-linkage-gate`, `pr-linkage-mcp-gate`) to run in a repository.
+- `runner_policy_paths`, `org_settings_repo` and `review_lane_producer_repo` in `docs/conventions/source-control.yaml`: where `/source-control:babysit-prs` routes a wrong runner label, an organization-settings finding, and a review-lane check name that does not match the gate's.
+
+### Changed
+
+- The merge gate's evidence comment also links a capture whose run is titled `PR Verify Capture <run> <head>`, the Title Case run-name the capture workflow moves to next; the `pr-verify-capture <run> <head>` title still counts.
+
+- The PR-body linkage hooks no longer carry a built-in workflow path: with `linkage_gate_uses_pattern` unset they gate no repository. To keep the earlier scope, set it to `\.github/actions/pr-require-checks/(check-contract|report-ci-status)([@[:space:]]|$)`.
+- The babysit-prs routing text and the pull-request watch hand-off no longer name a specific organization's repositories or tools.
+
+### Fixed
+
+- `babysit_verify_evidence.py settle --probe-unmoved` refuses a last report that lists reruns as `reruns-unmoved` when nothing else it read has moved, so a PR-scoped `pr-merge.yml` wake skips the fresh post-merge check.
+
+- The verdict reader (`babysit_verify_evidence.py evidence`) judges a head again after the pool's reset when its `verify:unreadable` came from a read not sent below the read floor and the reset is within `BABYSIT_READ_FLOOR_WAIT_SECONDS`; ci-status's merge-queue step sets 900 s. A pass at the head whose run cannot be read now refuses `verify:unreadable`, not `verify:missing`, unless another counted pass allows.
+
+## [11.22.5] - 2026-11-19
+
+### Fixed
+
+- `BABYSIT_READ_FLOOR_HEADER_LIMIT=1` makes `babysit_gh`'s read floor a share of the header's rate limit rather than the pool's `limit-cap`; ci-status's merge-group verdict reader sets it (owner decision D418).
+
+## [11.22.4] - 2026-11-19
+
+### Removed
+
+- `worktree cleanup` no longer reports or deletes Xcode build output and unavailable simulators on a macOS host: `context/macos-caches.md`, its pointer in `context/cleanup.md`, the optional `xcrun` prerequisite and the eval case that tested the page are gone (ADR 0101).
+- `worktree create`'s post-create checks drop the per-ecosystem table (.NET, Node, Python commands) and the hook-manager examples; a dependencies row reads the project's own install step from its Workspace environment `setup` or setup docs, and reports the check as not run when none is stated. `cleanup`'s file-lock release names no build tool's shutdown command; it uses the one the project documents.
+- `commit`'s subject ladder and `setup`'s convention inference no longer name hook managers or commit-message linters by tool; they read the commit-msg hook the repository's own files name.
+- `pull-request` prep's verify gate, the ready action's verify step and the CI fix rules no longer list per-tool commands, test-runner flags or suppression syntaxes as examples. The verify gate runs the commands the repository's CI workflows, ecosystem records or instructions name, and an ecosystem none of them covers is named in the PR body as not verified locally.
+
+### Fixed
+
+- The PR-body linkage hooks (`pr-body-linkage-gate`, `pr-linkage-mcp-gate`) enforce again in a repository whose ci-status job runs the ci-workflows `report-ci-status` composite, which runs check-contract inside it. Before, they stopped checking in every repository moved to that composite.
+
+## [11.22.3] - 2026-11-19
+
+### Changed
+
+- **The babysit loop's instance-collision check is a generated copy of the shared `lib/lane-instance-collision-check.md`.** The work loop carries the same copy, so the two lanes stop drifting apart; no change to the check itself.
+
+## [11.22.2] - 2026-11-19
+
+### Fixed
+
+- `/source-control:babysit-prs`: a pr-merge sweep's one whole-review request is now spent only by a pull request that passes the rate-limit and running-jobs limits. A candidate refused on a limit no longer leaves every later candidate in the sweep answered `sweep-limit`. The limits themselves and the one request per sweep are unchanged.
+
+## [11.22.1] - 2026-11-19
+
+### Added
+
+- **An eval case for `ready`'s evidence step.** `pull-request-ready-posts-evidence-after-flip` runs `ready --evidence` on an offline draft whose head is verified and confirmed, and checks that the evidence comment goes up after the flip, with the publishable capture attached, and that the report names it. The forge now serves `gh run list` for the head (one run on a draft, a new one after the flip), so `ready`'s check for a run after the flip passes as the skill prescribes, and its tests cover that and its `gh repo set-default` answers.
+
+### Changed
+
+- The shared `hook-utils.sh`: `hook::git_untrusted_env` prints one stderr line when `GIT_CONFIG_COUNT` is not a number. This plugin's hooks do not call it.
+
+- `babysit_verify_evidence.py` reads the trusted-actor list, admission rules and pipeline config at a commit from a checkout whose HEAD is that commit, before the contents API. `BABYSIT_CONFIG_CHECKOUT` now takes several checkouts separated by `os.pathsep`, and the first one whose HEAD is the commit answers.
+
+## [11.22.0] - 2026-11-19
+
+### Changed
+
+- **The pull-request evidence comment shows the verifier's criterion rows as one table.** When the verdict recorded for the head carries rows from `/verification:confirm`, the comment opens with one line stating the verdict, then a Criterion, Files, Test or check, Result table in place of the per-criterion result lines. A verdict recorded without rows keeps the lines. The `ready` report's verdict line now lists the rows under it.
+
+### Fixed
+
+- babysit-prs: a push that changes `plugins/code-metrics/scripts/**` or the code-metrics audit skill's scripts now stops an approval from carrying (`CARRY_REFUSES`), since CI's size check runs them.
+
+## [11.21.10] - 2026-11-18
+
+### Security
+
+- The worktree-add containment gate's worktree-root lookups (`config --get-all`, `rev-parse --git-dir` in `worktree-root-resolve.sh`) run through `hook::git_untrusted`, with the repository's `core.fsmonitor`, git hooks and pager turned off, as the gate's other git calls already do.
+
+## [11.21.9] - 2026-11-18
+
+### Fixed
+
+- `/source-control:babysit-prs`: a pull request held only by `evidence-unbound:<lane>` with the unbound reason `rerun-not-allowed` now gets the gate's whole-review request, so a new run at the same head can bind the review. No other unbound reason requests one, and the per-head, per-pull-request and per-sweep limits still apply. What the merge gate accepts does not change.
+
+## [11.21.8] - 2026-11-18
+
+### Changed
+
+- **Skill docs point at the upstream page instead of restating it.** The Spoke paths block in the babysit-loop, babysit-prs, commit, pull-request and setup skills, the managed-sources note in the promotion-evidence bootstrap, the conflict worker's authority note, the Monitor watch notes, and the native-surface claim cells now state this plugin's rule and link the docs section, without paraphrasing what the page says.
+
+## [11.21.7] - 2026-11-18
+
+### Fixed
+
+- write a minor bump for a breaking change on a 0.x plugin
+
+  write-changelog-fragments.sh mapped a `!` subject or a BREAKING CHANGE
+  footer to `bump: major` whatever the plugin's version, so the release
+  script took a 0.x plugin straight to 1.0.0. A breaking change to a
+  plugin at 0.x now writes `bump: minor` with the entry led by
+  **Breaking:**; at 1.0 or above it stays major. `--level major` still
+  releases 1.0.0 deliberately.
+
+### Security
+
+- `reap-project-plugin-records.sh`, which the worktree-remove gate runs, sends its git calls through `hook::git_untrusted`, so reading and restoring the worktree's `.claude/settings.json` no longer starts a `core.fsmonitor` command or git hook named in that repository's config.
+
+## [11.21.6] - 2026-11-18
+
+### Fixed
+
+- **`babysit-prs` post-merge check, a completed attempt's jobs.** The check keeps its answer for a
+  completed full-run attempt in the attempts file pr-merge.yml already hands from run to run, so a
+  repeated HTTP 502 on that read no longer stops the merge lane once the answer is kept. The merge
+  gate gets the same file, including when the merge job reuses the dispatch job's report. An
+  in-progress attempt, an answer with unknown steps or unread annotations, and an answer kept under
+  another `ATTEMPT_JOBS_VERSION` are always read live, and a failed read with no usable answer still
+  refuses.
+
+## [11.21.5] - 2026-11-18
+
+### Fixed
+
+- **`reference/evidence.md`, step 4.** The instruction to write the comment body with the Write
+  tool now comes once, after the placeholder list, with a literal target
+  (`<dir>/evidence-comment.md`, the scratchpad or the path `mktemp -d` prints), every path and
+  value filled in literally, and its reason: the Write tool's content reaches no shell, so a
+  `$(...)` or backtick in the criterion or summary text stays text. Steps 5 and 8 read that file.
+
+## [11.21.4] - 2026-11-18
+
+### Fixed
+
+- `/source-control:babysit-prs`: a `gh api` read that GitHub answers with any HTTP 500 to 599 status is sent again, at most 3 attempts in all and at most 10 retries a process, after a full-jitter wait of up to 4 s and then up to 8 s inside the call's one timeout, so a single 5xx no longer costs the merge lane a whole sweep. Every attempt passes the rate-limit guards and is counted. A write, a rate limit, any other status, a read whose response headers are not read (a `gh` subcommand or the artifact download), an answer carrying `Retry-After` and a read the artifact listing, the green-main check or the `legacy-fails` pacer already paces or repeats itself are sent once, as before.
+
+## [11.21.3] - 2026-11-18
+
+### Fixed
+
+- **`reference/evidence.md`, the leak scan.** Step 5 states the text normalization and the
+  credential pattern itself instead of sending the reader to `/app-control:drive`, whose files a
+  session without that plugin cannot read. Step 1 names `target-repo.sh` under the skill
+  directory, not the plugin's own `scripts/`, and step 4 says to read the comment template with
+  the Read tool.
+- **The four `pull-request-evidence-*` eval cases.** Each prompt names the pull-request skill, and
+  the fixture's `gh` answers `repo set-default --view`. The content graders read the posted
+  comment, so a body written another way is judged on what it holds, and a new
+  `body-written-with-write` grader checks that the body file was written with the Write tool, as
+  step 4 says.
+
+## [11.21.2] - 2026-11-18
+
+### Changed
+
+- **Restated upstream behavior cut to pointers in the README and the GitHub provider, stacked-PR and worktree-root references.** Passages that repeated Claude Code or GitHub docs now state this plugin's own rule with an anchored pointer, and drop their stamps except the async merge API's status list, which stays a stamped stored value. The rules cover which worktrees `worktree-remove-gate` leaves to `/source-control:worktree cleanup`, why you install Node.js yourself, treating GraphQL as unavailable behind the cloud GitHub proxy, marking a draft ready before a merge, the queue fields read back after `gh pr merge`, polling the `uuid` a 409 response returns, and how a stack layer merges. The `EnterWorktree(name:)` note now points to where the name form creates a worktree.
+
+### Security
+
+- `worktree-remove-gate.sh`'s `git status` no longer starts the `core.fsmonitor` command a repository's own config names: it and the gate's other git calls, `worktree-add-containment-gate.sh`, `pr-linkage-mcp-gate.sh` and `hook-utils.sh`'s repository-root lookups pass the overrides `hook::git_untrusted` uses. Not yet covered: the git calls in `scripts/worktree-create.sh` and the helpers it uses, which `worktree-create-gate.sh` runs (issue #16959 tracks them), and other commands a repository's config can name, such as a `.gitattributes` content filter, which `git status` in `worktree-remove-gate.sh` can still start.
+
+## [11.21.1] - 2026-11-18
+
+### Changed
+
+- `worktree-create.sh` runs `npm ci` once per distinct install into `<root>/.npm-seed/<key>`, makes the seed read-only, and hard-links that `node_modules` into each new worktree, so worktrees on one lockfile share one copy on disk. The key covers the lockfile, `package.json`, `.npmrc`, the Node ABI, `NODE_ENV` and `npm_config_*` variables. It runs `npm ci` in the worktree as before without `flock`, `node` or a working `cp -al`, for a package with workspaces, install lifecycle scripts or `file:`/`link:` dependencies, when the seed install fails, or with `WORKTREE_CREATE_NPM_SEED=0`. Seeds unused for `WORKTREE_CREATE_NPM_SEED_DAYS` (default 14) are removed.
+
+## [11.21.0] - 2026-11-18
+
+### Changed
+
+- **The babysit merge gate trusts the own-agent filings intake admission admits.** A pr-verify pass whose linked issue an identity on admission's `own-agents` list wrote now counts as a trusted spec when no other account edited the issue's body, the issue carries exactly one well-formed `source: <producer>` label, a listed human or the lanes App sized it small or medium, and no run's patch stopped over the scan job's size cap since a listed human last added `agent-ready`. The gate reads the list from the default branch and each condition live. Any other filing still reads `verify:untrusted-spec`, a failed read reads `verify:unreadable`, and github-actions[bot] never counts as an own-agent identity, even when the list names it.
+
+## [11.20.3] - 2026-11-18
+
+### Security
+
+- The shared hook::file_is_gitignored check runs git with core.fsmonitor and core.hooksPath turned off on the command line, through the new hook::git_untrusted helper, so a repository whose config names a command cannot make it run.
+
+## [11.20.2] - 2026-11-18
+
+### Changed
+
+- An approval no longer carries across a push that touches `plugins/testing/scripts/**` or `plugins/testing/skills/run-e2e/scripts/**` (`CARRY_REFUSES`), since `maintenance-verify-whole-map.yml`, a hold path, runs the map settings resolve and the findings checker from there.
+
+### Fixed
+
+- `/source-control:setup apply` resolves the repository root in its own Bash calls and writes it as a literal `<project root>` in its `layer=team` and `layer=local` snippets, so a worktree-isolated session can run them as written.
+- The `layer=team` snippet's `.gitignore` probe runs `git -C "$REPO_ROOT" check-ignore`, as the snippet's other git commands do. Before, it ran from the current directory, so a session outside the repository's working tree hit a git error that the probe read as "no match", and the snippet then reported success.
+
+- **A pre-existing red full run stops holding the post-merge report.** A red full run charged to no merge (red again on its re-run, failing only checks already failing before the merge) left the report's `unattributed` list only when the floor moved. It now stops counting once a full run passes after it on a newer commit of the default branch. A pass on the same commit leaves it counting, and a newly failing check is still a failure.
+- **`babysit_verify_evidence.py settle --idle-tick --probe-unmoved`.** A report that would stand but for its unattributed runs, with nothing else moved since, is refused as `idle tick unattributed-unmoved`. Without the flag that refusal reads nothing, as before.
+
+- `/source-control:babysit-prs`: the merge gate binds a review lane's attempt 2 when a leg of attempt 1 held on a GitHub API rate limit: the lane job left its `held:` notice for the head and no completion record, and the leg's annotations show the hold beside a 403 or 429 at remaining 0. The lane-run read now fetches the annotations of a green leg whose `Claude review` step skipped, and the saved lane-run format moves to `v2` so no record saved without them is used.
+
+- `comments --ci`: the review-thread tool's new `body` action prints every `##` section of the pull request body, read-only, each cut to 8,000 characters with `truncated` set when cut, including the sections `sections` does not offer. `record-body` still takes only the headings `sections` prints.
+
+## [11.20.1] - 2026-11-17
+
+### Fixed
+
+- The pr-merge verifier evidence gate clears a verifier FAIL at an earlier head of the same change, such as a head the branch later only merged main into, when a pass at the current head was created after a trusted person edited the pull request body, whether or not its linked issues also changed. Every other trust condition is the one a FAIL's own head already applies. A change to the linked issues with no body edit does not clear it. Before this fix, such a FAIL kept `verify:earlier-fail`, because the verifier never runs again at the FAILed head. A FAIL with no such edit, with an untrusted edit, or with no counted pass after the edit still reports `verify:earlier-fail` ([#16367](https://github.com/melodic-software/claude-code-plugins/issues/16367)).
+
+## [11.20.0] - 2026-11-17
+
+### Added
+
+- `comments --ci` answers the top-level pull request comments a person on the base's trusted-actor list addressed to the pr-unblock lane (a line starting `PR-fix lane:`). The review-thread tool's new `comments` action prints them as data, and `record <PRC_id>` takes the one disposition `answered`, which the reply job posts as one top-level comment. The mode makes no edit for a comment.
+
+## [11.19.2] - 2026-11-17
+
+### Changed
+
+- `/source-control:pull-request monitor` arms its Monitor watch with `bash <skill-dir>/scripts/monitor-poll.sh --pr <N> --checkout <checkout>` instead of passing the REST poll script inline as the `command`. An auto-mode session's safety check refused the long inline script even though it held no `rm`. The script takes its settings as flags: `--interval`, `--baseline` and `--snapshot` for a re-arm, `--repo <owner>/<repo>` to name the base repository on a triangular flow, and `--once` to exit after the first poll that prints a line, for the background Bash run used where the Monitor tool is unavailable. Both monitor test suites run the file directly; they no longer extract the block from the reference.
+
+## [11.19.1] - 2026-11-17
+
+### Changed
+
+- `/source-control:pull-request evidence`: screenshots and recordings of a regulated product show
+  synthetic data only, since no step checks a capture's image content for real records.
+
+## [11.19.0] - 2026-11-17
+
+### Added
+
+- `/source-control:pull-request review-comments` also returns `lane-summary` rows: a review body or PR comment by `github-actions[bot]` (user id 41898282) whose last non-blank line is a CI review lane's `claude-lane:` footer and that holds an `Uncovered rules (N)` block, so lane summaries without one take none of the 64 KB output cap. It now reads each PR's comments for these; every other bot's review bodies and PR comments stay excluded. `/corrections:codify reviews` reads the lanes' uncovered rules from these rows.
+
+## [11.18.4] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [11.18.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+- The babysit merge policy's carry-refusal list adds the formal-verification plugin's `scripts/` and `lib/`, which the `CI Status` job now runs: a push that touches them stops an approval carrying, as for the other code a required check loads.
+
+## [11.18.2] - 2026-11-17
+
+### Fixed
+
+- The babysit merge gate counts a pr-verify pass whose linked issue is a main-red incident the
+  monitoring lane filed (github-actions[bot] wrote it and nobody else last edited it, under that
+  lane's title and `incident:main-red` marker line) as a trusted spec, as pr-verify does, instead
+  of refusing it `verify:untrusted-spec`.
+
+- The babysit merge gate's cost decision (`cost_decision`) clears a cost hold only when the owner's `**Decision recorded.** Cost:` comment also links its row in the owner-decisions record (`https://github.com/melodic-software/architecture/blob/<commit or main>/docs/owner-decisions.md#L<line>`) and quotes the owner after `verbatim:` in double quotes, both outside HTML comments. The gate checks the shape only, so a cleared hold is auditable, not provable. The cost-review hold's message says what the comment must carry.
+
+## [11.18.1] - 2026-11-17
+
+### Fixed
+
+- The babysit merge gate's verdict reader clears an earlier pr-verify FAIL whose every note starts with `PR body` once a trusted person edits the pull request body after that FAIL and a counted pass at a head of the same change follows the edit, so a body-only FAIL no longer refuses `verify:earlier-fail` on a head that only merged the base. A FAIL with any other note keeps the same-change rule.
+
+## [11.18.0] - 2026-11-16
+
+### Added
+
+- **The evidence comment shows a small change inline.** `/source-control:pull-request evidence` lays out a change with at most two acceptance criteria and at most `evidence_inline_max_captures` captures (default 4), each mapped to an entry point by a drive `report.json`, as a Before/After table, one column per interaction, a caption under each image, and one line naming the capturing tool and what each row's state is. Any other change, an `e2e-summary.json` input included, keeps one collapsed section per acceptance criterion and `Other captures`. `--before <file>` takes the base commit's evidence file, governed by its own `publishable` list. A video sits in its own paragraph under the table.
+- **Optional record block.** With `evidence_record_fields: true` (off by default) the comment carries who ran the verification (`--verified-by`), when (the evidence file's write time) and the issues found with their resolution (`--issues`, else the run's failed entries).
+- `scripts/read-evidence-layout.sh` reads both keys from `docs/conventions/source-control.yaml` at the pull request's base, honored only on the default branch, with tests.
+
+### Changed
+
+- The evidence comment leads with the run's text result, one line per criterion or entry point; captures support it. The verifier-verdict and leak-scan gates are unchanged.
+
+## [11.17.0] - 2026-11-16
+
+### Added
+
+- Merging after AI review now requires a lanes App pull request to carry a merge-risk rating for the pinned head. With `demote=true`, the session merges only when an owner decision covers each HIGH or CRITICAL reason, and sends any other reason to the owner.
+
+## [11.16.0] - 2026-11-16
+
+### Changed
+
+- The babysit merge gate counts a pr-verify pass whose linked issue is the upstream-drift
+  workflow's (github-actions[bot] wrote it and nobody else last edited it, with that workflow's
+  title and hex-pin lead line) as a trusted spec when the pull request's changed files, base to
+  head, only modify the default branch's `docs/upstream` pages pinned to that upstream, as
+  pr-verify does. The gate reads each github-actions issue once for this rule and the
+  recurring-schedule rule.
+
+- **The Dependabot tier reads the policy's `fastTrack.own`.** `babysit_dependabot.classify` takes each read policy copy's own globs (`own_globs`). A pull request whose every update both copies name (`all_own`, this organization's own releases) takes no `publisher:` reason, and a below-1.0 second-component move is not `major:` for it, so a `melodic-software/ci-workflows` 0.x minor bump sorts `auto`. A first-component move stays major. `dependabot_eligibility` reads the base and default-branch policy copies once and sorts the pull request again under them.
+
+## [11.15.8] - 2026-11-16
+
+### Changed
+
+- The shared hook library resolves `HOOK_TELEMETRY_SINK=@session-telemetry`, and `@harness-ops`, to the session-telemetry launcher.
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [11.15.7] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [11.15.6] - 2026-11-16
+
+### Changed
+
+- `pull-request` fix-ci's "Never weaken a check" names the review plugin's bundled criterion "Fail a change that loosens a check" and says its spec exception does not apply in fix-ci; the ban itself is unchanged.
+
+## [11.15.5] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [11.15.4] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [11.15.3] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+- Shared `publish-gate.mjs` synced where this plugin carries it: a comment now names the fold-corpus test that guards its backslash fold; the gate's behavior does not change.
+
+- Skill and reference text for commit, pull-request, worktree, babysit and setup drops capital-letter emphasis and history notes, and corrects stale paths, commands and claims the repository contradicts.
+- The babysit docs now say the resolve wrapper's severity screen applies under `--autonomous` and `--independent-resolver` only, so in the other resolve modes the agent itself escalates a security or P1 thread.
+
+### Fixed
+
+- The babysit risk rating no longer reads a renamed workflow job as a permission widening. A job
+  under a new id pairs with one removed job whose body is the same apart from its display `name`
+  and `permissions`. Only a scope the old id did not hold counts as a gain. A new job, a copied
+  job, or a renamed job whose steps changed still rates every write scope it holds as HIGH
+  `permission-widening-review`.
+- The secrets check on a workflow patch reads each hunk on its own, with its unchanged context
+  lines, and compares the hunk's new lines against its old ones. An expression whose closing lines
+  are unchanged is no longer joined to a later hunk, where a comment's apostrophe read as an
+  unclosed literal and rated HIGH `secret-exposure-review` with no secrets reference in the change.
+  A reference split across a changed line and an unchanged one still rates HIGH.
+
+## [11.15.2] - 2026-11-15
+
+### Changed
+
+- The babysit safety reference names the hosted review callers' kill-switch job by its new id,
+  `check-kill-switch` (display name `Check Kill Switch`). The merge gate's lane-run reads match
+  that name, the earlier `Kill Switch` and the id `kill-switch` as before.
+
+## [11.15.1] - 2026-11-15
+
+### Changed
+
+- The babysit merge gate and its review-evidence and lane-run reads also accept the planned job
+  names `Check Kill Switch` and `Publish Review` (`PR Review / Publish Review`,
+  `PR Review Security / Publish Review`, under the caller's display name or id) beside the current
+  ones, so runs under either name keep counting once the review lanes rename those jobs. The
+  pull-request skill's merge-after-AI-review check accepts the `Publish Review` names too.
+
+## [11.15.0] - 2026-11-15
+
+### Changed
+
+- Pull-request prep runs the comment pass as `/code-tidying:remove-comments --pipeline --base
+  <remote>/<base-branch>`, so the repository's `comment_edit_scope` decides whether it triages the
+  added lines or each changed file whole. A repository that leaves the setting at `diff` sees no
+  change.
+
+## [11.14.5] - 2026-11-15
+
+### Changed
+
+- `CARRY_REFUSES` lists `plugins/app-control/scripts/**`, since this repository's `pr-verify-capture.yml` now runs `affected_features.py` from it: a push touching that directory stops an approval carrying, the same as every other script a hold path runs ([#16184](https://github.com/melodic-software/claude-code-plugins/issues/16184)).
+
+## [11.14.4] - 2026-11-15
+
+### Changed
+
+- `/source-control:pull-request create` calls commits pushed with no pull request the PR-less
+  state. "Save point" now names only the session-flow handoff save-point.
+
+## [11.14.3] - 2026-11-15
+
+### Changed
+
+- The `babysit-loop` successor line names the attended queue, the glossary's term, in place of the human queue.
+
+## [11.14.2] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [11.14.1] - 2026-11-14
+
+### Changed
+
+- The babysit merge gate and post-merge check take main's tip from `MAIN_TIP_SHA` when a workflow step already resolved it for the run's own repository, instead of reading `git/ref/heads/main` again: for `_GreenMain.main_tip`, the approval and decision carries, and the post-merge check's branch tip. Without it they read the ref as before.
+
+## [11.14.0] - 2026-11-14
+
+### Added
+
+- `/source-control:pull-request media` takes `--scan-pattern <regex>` (repeatable): the leak scan also refuses those patterns, the `reviewer-media` convention's `scan.extra_patterns`. It adds to the floor and never replaces it; a pattern that does not compile refuses with exit 5.
+
+### Fixed
+
+- The pull-request monitor's poll script can be armed in auto mode. Auto mode's safety check denied the inline Monitor `command` because the script ran `rm` on a stderr temp file. The script now keeps that stderr in a shell variable and runs no `rm`. The rate-limit stop, snapshot re-arm and review-thread read work as before (#16201).
+
+## [11.13.1] - 2026-11-14
+
+### Changed
+
+- The linkage gates' block message and status text name the `check-contract` step, as do the plugin README, the `/source-control:pull-request` create reference and the `/source-control:setup` convention interview.
+
+### Removed
+
+- `pr-body-linkage-gate` and `pr-linkage-mcp-gate` no longer gate on a workflow that uses the contract composite's old path; they gate only where a workflow uses `.github/actions/pr-require-checks/check-contract`, which every consumer now pins.
+
+## [11.13.0] - 2026-11-14
+
+### Added
+
+- `ready` hands the pull request to `/review:reviewer-media` last, on the confirmed head, and `monitor` hands it over at entry and after each round's push, so a request label added after `ready` is honored. Neither hand-off gates anything.
+- `media shows --facts <file>` prints the commit a pull request's reviewer-media section shows, read from a `view` facts file with no forge call, so a caller never parses the section itself.
+- `view` reports `isCrossRepository`, `true` when the head is in a fork or a fork since deleted.
+
+### Changed
+
+- `media claim` refuses (exit 3, `failed`) a head commit that already has its failure comment from the signed-in account or a bot account, so no caller builds on it again.
+
+## [11.12.0] - 2026-11-14
+
+### Added
+
+- `/source-control:pull-request media <pr> --manifest <file>` places a produced reviewer walkthrough in a marked `## Reviewer media` section near the top of the PR body: the video on top, then the contact sheet, chapter start times and screenshots in collapsed sections. It rewrites only the text between `<!-- reviewer-media:start -->` and `<!-- reviewer-media:end -->`, attaches only the files the producer's `manifest.json` lists with `gh pr edit --attach`, and links the Actions artifact with its expiry date when it cannot attach. It posts nothing on a leak-scan hit, a screenshot with no frame-text sidecar, a claim held by another run, a body that changed under the edit, or no way to host the media.
+- `media claim` removes the request label and writes a claim line for the head commit before a build; `media fail` releases the claim, adds the failure label and posts one failure comment per commit, and changes nothing when another run holds the claim; label names come from flags and `false` turns one off.
+- Every file `media` uploads is bound to the producer's scan: the staged copy must match its manifest `sha256`, and each screenshot names its own frame-text sidecar with `sidecar_sha256`. An edit a person makes to the body while the upload runs is kept, also when `media` runs under a GitHub App or Actions token.
+- `push-branch.sh` marks a reviewer-media section that shows an older commit `Out of date: shows commit <sha>` once a push succeeds, finding the PR by its head branch; `monitor` and `ready` make the same check.
+- `prerequisites.json` declares Python 3.11+ as optional for the pull-request skill.
+
+## [11.11.4] - 2026-11-14
+
+### Fixed
+
+- The pr-merge lane sorts a Dependabot pull request that carries a lanes App `[dependabot skip]` commit to tier `review`, so it merges on the App's `verdict=merge` marker at the current head instead of being refused for the App's own commit.
+
+## [11.11.3] - 2026-11-14
+
+### Fixed
+
+- `/source-control:babysit-prs`: the merge gate, the review evidence and the cost-hold read accept the review lanes' checks under ci-workflows' Title Case job names, `<caller> / Status` for pr-review-cli.yml and `<caller> / Claude` for pr-review.yml and pr-review-security.yml, beside the earlier `review-status`, `claude-review-status` and `security-review` names, so neither lane reads as not succeeded once those jobs are renamed. `Status` and `Claude` are shared by both lanes, so each counts only under the lane's own callers. The `/source-control:pull-request` merge script and the gate docs name the same checks.
+
+## [11.11.2] - 2026-11-14
+
+### Fixed
+
+- **`read-pre-ready.sh` fails closed on a `pre_ready` list holding an empty item or a key with no value.** The shared YAML parser emits no record for `why: []`, `note:` or a bare `-`, so such a list was honored; now every step runs and the report names the reason. The reader also keeps each item's fields in an array it creates fresh, so an inherited `item_<n>_step` or `item_<n>_enabled` in the environment can no longer fill a missing value.
+- **`read-pre-ready.sh` and `read-prep-audits.sh` read a list at a uniform base indent or after a byte-order mark**, as the parser does. The empty-item and empty-value check lives once in `lib/base-file.sh` (`base_file_list_check`), which both readers call.
+
+## [11.11.1] - 2026-11-14
+
+### Fixed
+
+- `/source-control:babysit-prs`: the merge gate, the review evidence and the cost-hold read accept the review lanes' checks under the synced callers' display names, `PR Review Security / security-review` and `PR Review / claude-review-status`, beside `pr-review-security / security-review` and `pr-review / claude-review-status`, so a repository whose caller job carries a display name no longer reads its security review as not succeeded and never arms auto-merge. The `/source-control:pull-request` merge script and the gate docs name the same checks.
+
+## [11.11.0] - 2026-11-14
+
+### Added
+
+- **A `prep_audits` list in `docs/conventions/source-control.yaml` sets the audit `/source-control:pull-request prep` runs for each change class.** Each `{class, enabled, skill}` item turns the `markdown`, `renames`, `skills`, `rules` or `tests` audit off (`enabled: false`) or, except for `tests`, replaces it with a named skill that receives the class's changed files. It is read at the default branch, never the working tree, through `scripts/read-prep-audits.sh`, and a missing key, another base branch or a list the reader cannot trust runs every default audit. The comment pass and `security` are not configurable here.
+
+### Fixed
+
+- The shared hook library's command reader now says, when shfmt rejects text a guard lifted out of the command and named with `HOOK_BPS_SPAN`, which guard refused, that shfmt's `line:col` counts from the start of that text rather than the command, and the text's first 60 characters. Its own second readings (a backtick's unescaped text, a joined here-doc body) name themselves the same way. A refusal of the command itself reads as before.
+
+## [11.10.1] - 2026-11-14
+
+### Changed
+
+- The `pull-request` merge references and the `babysit-prs` safety reference name the required check `CI Status` where they warn that an armed auto-merge could merge on it alone.
+
+## [11.10.0] - 2026-11-14
+
+### Added
+
+- **`pull-request review-comments --pr <number>` reads one chosen pull request.** It prints the same rows as `--prs <n>` for that PR alone, open PRs included (where the PR author's own comments are always dropped), with `--repo` as before. `--prs <n>` is unchanged; passing both is a usage error.
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+### Fixed
+
+- `/source-control:pull-request`: `scripts/check-gate-lines.sh`, the attended body refresh's gate-line comparison, also counts a closing keyword followed by a full issue URL, and hold wording whose words sit on two lines (one `hold wording across lines:` entry per match), so a refresh can no longer add, drop or change either unnoticed.
+
+## [11.9.0] - 2026-11-14
+
+### Added
+
+- `comments --ci`: the review-thread tool gains `sections`, the PR body sections the round may refresh, and `record-body <file>`, which records their new text once per round. The record shares the replies file's 49152-byte cap and never costs a reply: `record-body` refuses text that does not fit, a later `record` that needs the room drops it, and `record` refuses a reply that would pass the cap even then. The reply job puts the text in place after the fix lands, and drops it when it holds a line a gate reads. `pr_body_refresh` in `docs/conventions/source-control.yaml` now also governs these rounds.
+
+## [11.8.1] - 2026-11-14
+
+### Changed
+
+- **The `prep` comment pass describes remove-comments' new default.** The step no longer says `--pipeline` sets the posture: `necessary` is now remove-comments' default in every run.
+
+## [11.8.0] - 2026-11-14
+
+### Added
+
+- `/source-control:pull-request`: `pr_body_preview` (`post` by default, or `preview`) prints a PR body and waits for a yes before `create` or a body edit posts it, in attended runs only.
+- `/source-control:pull-request`: `pr_body_refresh` (on by default). A push to an open PR that makes its body stale (what changed, verification, `Left out:`) now rewrites those sections in place with `gh pr edit --body-file`, never with a comment, so the body describes the current head. This covers pushes by `ready` too. `scripts/check-gate-lines.sh` compares the lines a gate reads (`Hold:`, `Draft:`, linkage, `Siblings:`, `Merge-Risk:`, `## Follow-ups`) before and after, and the edit is skipped when any changed.
+
+### Changed
+
+- The `briefing` preset's `Risk` section says what the change reaches and how it is undone, and states no door or risk tier; `/review:merge-risk` keeps the rating.
+- A review-fix round, attended or `comments --ci`, fixes every instance of a finding's class in the diff, not only the flagged line.
+
+## [11.7.3] - 2026-11-13
+
+### Changed
+
+- `/source-control:babysit-prs`: the agent prompt's standing instructions no longer ask the agent to re-check its work against the active conventions, an instruction with no check behind it.
+
+### Fixed
+
+- `pull-request` merge after AI review accepts a base ruleset that requires `CI Status`, the renamed gate check, as well as one that still requires `ci-status`; it stopped with "base ruleset does not require ci-status" once the org ruleset moved to `CI Status`.
+
+## [11.7.2] - 2026-11-13
+
+### Changed
+
+- `CARRY_REFUSES` lists `plugins/instruction-placement/scripts/**`, since this repository's `pr-require-checks.yml` now runs `render-index.sh` from it: a push touching that directory stops an approval carrying, the same as every other script a hold path runs ([#15933](https://github.com/melodic-software/claude-code-plugins/issues/15933)).
+
+## [11.7.1] - 2026-11-13
+
+### Fixed
+
+- The unattended merge gate no longer refuses a pull request with `no-lane-job` because an earlier head's review run was superseded: when the head moved while Wait Refine waited, the caller job was skipped and the run reviewed nothing, so the open-findings scan now passes over it. At the pinned head such a run still binds nothing. Such a run also no longer drops the blocking security count carried from an earlier head's review.
+
+## [11.7.0] - 2026-11-13
+
+### Added
+
+- `branch-update-signals.sh` takes `--dir <checkout>`, as `fetch-all-pr-comments.sh` and `resolve-remote.sh` do: every git read runs in that checkout, and the repository is resolved there with `target-repo.sh` (which honors `GH_REPO`); `--repo` still wins. Without `--dir`, the script reads the current directory and gh's `{owner}/{repo}` placeholders as before.
+
+### Changed
+
+- References to the rate-limit windows plugin use its new name, rate-limits: the `rate-limits@melodic-software` id, the `/rate-limits:setup` command, the `mcp__rate-limits__status` tool and the `~/.claude/rate-limits/` directory.
+- Corrected in place: the released entries [0.79.21], [0.79.20], [0.79.13], [0.79.9], [0.74.0], [0.55.55], [0.55.28], [0.49.1], [0.39.0], [0.31.4], [0.24.0], [0.36.0], [0.33.1] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+### Fixed
+
+- `/source-control:pull-request ready` 2.5.2 and the shared update sequence name `<branch-checkout>`, the path of the checkout holding the branch (for a PR, the worktree `pr-worktree.sh` prints), where they said "from the PR's checkout": `push-branch.sh`, `resolve-remote.sh` and `branch-update-signals.sh` get `--dir "<branch-checkout>"`, and the base fetch and merge, the fast-forward after the forge's update and the signed-head read run with `git -C "<branch-checkout>"`, so a session whose shell is outside the PR's checkout can run the step.
+
+## [11.6.0] - 2026-11-13
+
+### Added
+
+- `/source-control:pull-request ready` posts the PR's evidence comment after the flip (new step 2.5.5, `evidence`). It runs when the PR is out of draft, the verify record for the PR worktree's HEAD lets the flip through, an evidence file exists for that head (`ready --evidence <file>`, or this session's `/testing:run-e2e --unattended` or `/app-control:drive` run on that head), the verdict for that head is `CONFIRMED`, and the forge shows the same head. It then calls the `evidence` action, which keeps its own gates. With no evidence file, another verdict, or a refusal by the `evidence` action, nothing is posted, the PR stays ready, and the report says why. Unattended runs skip the step, because the pr-merge lane posts the comment in CI. The digest and the report move to 2.5.6 and 2.5.7.
+- `evidence` joins the steps `ready --skip` and the `pre_ready` list accept (`pre-ready-steps.sh`, `schemas/source-control.schema.json`).
+
+## [11.5.1] - 2026-11-13
+
+### Fixed
+
+- The merge gate's force-push read no longer fails on a pull request that
+  changes a lane source and has any timeline item that is not a force push.
+  GitHub's `totalCount` on a `timelineItems` connection counts every item,
+  whatever `itemTypes` names, so the read now treats the listing as whole only
+  when its last page answers `hasNextPage: false`, and raises on a page whose
+  pagination answer is missing or malformed, or whose force-push node is not an
+  object carrying `beforeCommit`.
+
+- `/source-control:pull-request ready` resolves the repository and branch from `<checkout>` (`target-repo.sh --dir`, `git -C`), reads the base's rules, branch protection and reviews from `$REPO` instead of gh's `{owner}/{repo}` placeholders, and passes `--repo "$REPO"` to `review-venue.sh`. The GitHub review-venue reference names `<owner>/<repo>`, the script's `--repo` value.
+- The shared review discipline's D5–D7 commands name `<owner>/<repo>` (`gh api` paths and `gh pr comment -R`), and its fix-commit check passes `--dir "<checkout>"` to `resolve-remote.sh` and runs git with `-C "<checkout>"`, as the monitor reference's copy does.
+
+## [11.5.0] - 2026-11-13
+
+### Added
+
+- `fetch-annotations.sh`, `fetch-failed-logs.sh` and `fetch-all-pr-comments.sh` take `--dir <checkout>`, as `pr-worktree.sh`, `verify-gate.sh` and `confirm-verdict.sh` do, and resolve the repository there with `target-repo.sh` (which honors `GH_REPO`); `FETCH_ANNOT_REPO`, `FETCH_LOGS_REPO`, `FETCH_COMMENTS_OWNER` and `FETCH_COMMENTS_REPO` still win. `resolve-remote.sh` takes `--dir <checkout>` and reads that checkout's branch and remote config. Without `--dir`, each script uses the current directory as before.
+
+### Fixed
+
+- `fetch-annotations.sh` reads the PR head with `-R` naming the repository it resolved, so with `FETCH_ANNOT_REPO` set the head comes from that repository, not the shell's, as every other read in the script already did.
+- `/source-control:pull-request monitor` and `merge`: the log, annotation and comment fetches, the fix-commit check and the linked-worktree branch delete pass `--dir "<checkout>"` and run git with `-C "<checkout>"`, so a session whose shell is outside the target checkout reads and pushes to the right repository. The GitHub readiness reference names `<owner>/<repo>` on every `gh pr checks`, `gh run view` and `gh api` call instead of relying on the shell's directory or gh's `{owner}/{repo}` placeholders, and reads the head from `<checkout>`.
+
+## [11.4.1] - 2026-11-13
+
+### Changed
+
+- `/source-control:pull-request`: the dispatching session owns a PR watch. A dispatched subagent stops once its PR is marked ready and reports the full head sha; the dispatching session watches and merges. The monitor reference, the monitor cadence default and the watch handoff state the rule, and the REST-polling note names one session watching several PRs instead of subagents each watching one ([#15792](https://github.com/melodic-software/claude-code-plugins/issues/15792)).
+
+## [11.4.0] - 2026-11-13
+
+### Added
+
+- `confirm-verdict.sh` takes `--dir <checkout>`, as `pr-worktree.sh` and `verify-gate.sh` do, and finds the common git directory there (`CONFIRM_VERDICT_DIR` still wins). The `ready` report (2.5.6) passes `--dir "$PR_TREE"` and the `evidence` action passes `--dir "<checkout>"`. Without `--dir`, the script uses the current directory as before.
+
+### Fixed
+
+- `/source-control:pull-request monitor` and `merge`: the PR identity block and the Monitor poll script take the repository from `target-repo.sh --dir "<checkout>"` instead of `gh repo view`, and read the PR number with `-R`, so a watch armed from a shell outside the target checkout polls the right repository. Every other `gh` command in the GitHub monitor and merge references names `<owner>/<repo>` instead of relying on the shell's directory or gh's `{owner}/{repo}` placeholders, and the merge-after-AI-review script resolves its repository the same way.
+
+## [11.3.0] - 2026-11-13
+
+### Added
+
+- `/source-control:pull-request ready`: `pr-worktree.sh` and `verify-gate.sh` take `--dir <checkout>`, as `target-repo.sh` does. `pr-worktree.sh` reads the PR's head and lists worktrees in that checkout, and `verify-gate.sh` finds the common git directory there (`READY_VERIFY_DIR` still wins). The ready phase's command lines pass `--dir`, so a session that works on a repository by absolute path, with its shell in another checkout, finds the PR's worktree and the verify record. Without `--dir`, both scripts use the current directory as before.
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [11.2.6] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.55.48] now name the Python formatting plugin `python-format`, its current name.
+
+## [11.2.5] - 2026-11-13
+
+### Changed
+
+- References to the context-window plugin use its new name, context-usage: the `/context-usage` commands, the `mcp__context-usage__status` tool and the `~/.claude/context-usage/` directory.
+
+## [11.2.4] - 2026-11-13
+
+### Changed
+
+Internal simplification, no behavior change.
+
+## [11.2.3] - 2026-11-12
+
+### Changed
+
+- `babysit-prs`: the `/autofix-pr` record keeps a conflicting PR with this skill's conflict handling and points at the Auto-fix docs for comparing coverage.
+
+- Corrected in place: the released entries [0.42.2] now name the spell-check plugin `spelling`, its current name.
+
+## [11.2.2] - 2026-11-12
+
+### Fixed
+
+- babysit-prs's GitHub rate guard reports an HTTP 5xx whose only signal is a `Retry-After` header as `GitHub server error` ("GitHub answered HTTP 503 with a Retry-After; no GitHub call is sent before ..."), not as an exhausted rate-limit pool. The hold is unchanged: every pool, for the `Retry-After`, exit 75. A 5xx that also carries `x-ratelimit-remaining: 0`, a rate-limit or secondary-limit message or a GraphQL `RATE_LIMITED` error, and any 403 or 429, keep the rate-limit wording. Each stop's cause also goes in the job's `api-budget/cause` file beside the stop file, so a later process refused by the stop names a server error hold as one; a stop with no cause reads as a rate limit. The merge-queue ejection discount counts and forgives exactly the gate lines it did before, under their new wording.
+
+## [11.2.1] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [11.2.0] - 2026-11-12
+
+### Changed
+
+- `babysit_postmerge.py --uncovered-at LANE_SHA --branch BRANCH` replaces `--uncovered-since MERGED_AT`: it makes one read of the branch's newest full dispatch run and exits 6 when its head commit does not contain LANE_SHA (ancestry read from a local full-history clone; a head commit no clone holds counts as covered), the point where `--stop-uncovered` would stop. pr-merge's PR-scoped wake runs it first and ends there on 6, before its last-report, carry, lane-records and fresh-check reads.
+
+## [11.1.5] - 2026-11-12
+
+### Fixed
+
+- babysit-prs: the raw-text workflow reading in the risk scorer now strips anchors and tags and finds block-scalar openers in one linear pass, so a long workflow patch line can no longer slow the scorer.
+
+## [11.1.4] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [11.1.3] - 2026-11-12
+
+### Fixed
+
+- `babysit-prs` no longer counts toward `merge.max-queue-ejections` a merge-queue removal caused
+  by the merge group's `CI Status` failing on a GitHub rate limit alone, once that limit has
+  reset, so an exhausted `GITHUB_TOKEN` pool no longer strands a head until a push. Any other
+  failed-check removal, or one whose evidence cannot be read, counts as before.
+
+## [11.1.2] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [11.1.1] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+- Internal simplification, no behavior change.
+
+- Internal restructuring, no behavior change.
+
+## [11.1.0] - 2026-11-12
+
+### Added
+
+- `babysit_postmerge.py --uncovered-since MERGED_AT --branch BRANCH` makes one read of the branch's newest full dispatch run and exits 6 when it was created before MERGED_AT, the point where `--stop-uncovered` would stop. pr-merge's PR-scoped wake runs it first and ends there on 6, before its last-report, carry, lane-records and fresh-check reads.
+
+## [11.0.2] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+- Internal restructuring, no behavior change.
+
+- `babysit-prs` reads the claude-code-plugins jobs by their Title Case check names (`PR Review /
+  review-status`, `Kill Switch`, `Test Bash (3)`), else by the job id on a head tested before the
+  rename or in a repository whose jobs have no display name; post-merge baselines compare a check
+  across both forms. `pull-request` review-venue finds `Test *` lanes too.
+
+- Internal simplification, no behavior change.
+
+## [11.0.1] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [11.0.0] - 2026-11-12
+
+### Changed
+
+- The babysit-loop skill, the babysit safety reference and the pull-request create reference no longer describe a JSON binding.
+
+- Internal simplification, no behavior change.
+
+### Removed
+
+- The babysit scripts no longer read role labels from a repo-root `.work-item-tracker.json`. `babysit_tracker_binding.py` reads only the `tracker` mapping of `docs/conventions/work-items.yaml`; `LEGACY_PATH` is gone and `PATHS` holds only that file, so the merge-skip cache key no longer covers the JSON file. A repository bound only by the JSON file gets the default role labels. Fix: run `/work-items:setup apply`, which copies the binding into `docs/conventions/work-items.yaml`.
+
+## [10.0.8] - 2026-11-12
+
+### Changed
+
+- `babysit-prs` reads the gate as `CI Status`, else `ci-status` on a head tested before the
+  rename: the Dependabot class's gate read, the post-merge check (CI Status and its `ci-status`
+  alias count as one check) and the verifier's draft-run read (CI Status's job, never the alias's).
+
+- Internal restructuring, no behavior change.
+
+## [10.0.7] - 2026-11-11
+
+### Fixed
+
+- The `worktree` skill and the `commit` skill's config probes no longer say the Bash tool returns a command's
+  complete output into context. The rule stands (the pipe is the bound, so it belongs in the command); the reason now points at the Output
+  limits section of the Claude Code tools reference for what a result returns inline.
+
+## [10.0.6] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [10.0.5] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+### Fixed
+
+- set the lane comment legacy cutoff
+
+  The review lanes write run bindings since ci-workflows#1071 merged
+  (2026-11-11T22:24:32Z). LEGACY_CUTOFF is now 48 hours later,
+  2026-11-13T22:24:32Z, in both ports: a lane comment with no binding counts
+  only when posted at or before it and never edited. The 48 hours cover a run
+  that resolved the reusable before the merge, and a re-run of one within the
+  lost-run reconciler's 24-hour lookback.
+
+  The clear-escalations test of an edited hold with no binding now expects
+  it to read as no lane's; fixtures for unbound lane comments carry dates
+  before the cutoff.
+
+## [10.0.4] - 2026-11-11
+
+### Fixed
+
+- count a lane comment record only once it is complete
+
+  The lane now closes each attempt's comment record with a
+  `{"complete":true}` line once its publish and hold steps did not fail
+  (ci-workflows pr-review-cli). The lane-binding checker counts a record as
+  covering its attempt only when it holds that line; an attempt cut off
+  between posting and recording reads as one that left no record, so its
+  comments fall to the time-window check instead of being rejected.
+
+  Test fixtures for lane comments with no binding now carry their
+  createdAt, ready for LEGACY_CUTOFF, which stays null here. The Python
+  test pins its cutoff to the JavaScript port's.
+
+## [10.0.3] - 2026-11-11
+
+### Changed
+
+- The stacked pull request reference moves to the plugin level, `reference/stacked-prs.md`, so other plugins can point at it. Its "When to stack" section is now the one place that says when to stack: dependent changes, a large change split for review, and ordered series stack; independent changes stay separate PRs off the trunk. It also says to check that the repository's PR pipeline accepts a layer whose base is not the default branch before stacking, replacing the stale line that said the pipeline lanes skip such a layer.
+- `pull-request` asks the stack-or-separate question before `create` opens a PR that builds on another open PR, and `worktree` create points a stacked layer at the layer below it.
+
+### Fixed
+
+- bind lane comments to their producing run
+
+  Every workflow's job token posts as github-actions[bot], so the
+  `claude-lane: <lane>` footer alone does not show a comment came from a
+  review lane. Readers now accept a github-actions[bot] lane comment only
+  when the run its binding line names (`<!-- claude-lane-run id=<run>
+  sha=<head> -->`, written by ci-workflows' pr-review-cli) is that lane's
+  caller workflow, ran on that head, and lists the comment's kind, id and
+  body digest in one of its `claude-lane-comments-<lane>-<attempt>`
+  artifacts. Every attempt's record counts; a run whose record expired
+  proves its comments by time. A comment that fails reads as one with no
+  footer; one that passes is read without its binding line, so severity
+  and footer parsing is unchanged. Comments with no binding keep counting
+  while LEGACY_CUTOFF is unset; a later change sets it once the lanes
+  write bindings.
+
+  - .github/scripts/lib/lane-binding.mjs, its fixtures and test (copies in
+    the review and work-items plugins), and babysit_lane_binding.py.
+  - pr-unblock: address-feedback, feedback-dispatch, publish-feedback,
+    resolve-threads, lane-hold, gate-recheck, dispatch and fix-ci-context
+    read comments and timelines through withLaneBinding.
+  - pr-merge: clear-escalations (thread roots, hold timelines, and the
+    ci-status filterLaneHolds entry), enable-auto-merge's lift check.
+  - ci-status: hold comments pass through filterLaneHolds from the base.
+  - babysit merge gate, review prior-findings, morning-brief
+    review-precision.
+  - ARTIFACT_READ_TOKEN and `actions: read` where a job reads the records;
+    the library and Python module join the hold floor as enforcement.
+
+- In a fork checkout, `pull-request` create, ready and evidence no longer leave the target repository to `gh`, which can pick upstream. Each phase resolves it once with the new `scripts/target-repo.sh`, prints it, and names it in every write. Ready and create export it as `GH_REPO` once it is resolved, so their later reads, and the scripts they run, target it too; evidence resolves it first and names it on every read. `branch-update-signals.sh` without `--repo` now reads the repository through `gh api`, which follows `GH_REPO`, instead of `gh repo view`, which ignores it. A fork checkout resolves to the fork even when `gh` records upstream as its default, but only a fork you can push to, so a maintainer who adds a contributor's fork as a remote keeps writing to the recorded default; a failed repository read stops the phase instead of falling back to upstream. Remotes naming two or more GitHub repositories, none a fork of another that you can push to, with no `gh repo set-default` recorded, are refused with that fix.
+- The create provider reference no longer says the worktree-anchored default-branch read returns the fork's branch: it returns the branch of whichever repository `gh` resolves, which can be upstream.
+
+## [10.0.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [10.0.1] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+### Fixed
+
+- A demotion record's lift by a referencing pull request now also counts an upper layer of a native stack into main. Such a layer keeps the lower layer's branch as its base when the stack lands together, so the lift reads its `stack.baseRefName` beside `baseRefName`; its merge commit must still be on main.
+
+## [10.0.0] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+### Removed
+
+- The `worktree_create_gate_enabled` option. Its only off position made the WorktreeCreate gate refuse, so every harness-driven worktree creation failed. The gate now always runs; a stored `false` is ignored. To stop the gate placing worktrees, disable the plugin.
+
+## [9.0.1] - 2026-11-11
+
+### Fixed
+
+- The pr-merge verifier gate no longer holds a pull request with `verify:earlier-fail` for a FAIL that ties to it only by head branch when the pull request that FAIL judged is merged, so a new release pull request on the reused `release/plugins` branch stops inheriting the FAILs of earlier, merged release pull requests. A FAIL from an open or closed-unmerged pull request on the same branch, or one whose state cannot be read, still holds.
+
+## [9.0.0] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+Internal simplification, no behavior change.
+
+- The `worktree-add-claim-gate` hook is renamed `worktree-add-claim` (`hooks/worktree-add-claim.sh`), and its option `worktree_add_claim_gate_enabled` is renamed `worktree_add_claim_enabled` (environment form `CLAUDE_PLUGIN_OPTION_WORKTREE_ADD_CLAIM_ENABLED`). The hook never blocks a command: it claims the worktree a `git worktree add` created. A stored value under the old key is ignored and the new key starts at its default, `true`; if you had turned the hook off, set `worktree_add_claim_enabled` to `false` through `/plugin configure`.
+
+## [8.13.6] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [8.13.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [8.13.4] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- The `babysit-prs` and `worktree` skills now cite the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [8.13.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [8.13.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [8.13.1] - 2026-11-11
+
+### Changed
+
+- The `babysit-prs` safety reference's auto mode link uses the section id the permission-modes
+  page renders now. No behavior change.
+
+## [8.13.0] - 2026-11-10
+
+### Added
+
+- `/source-control:pull-request create`: an unattended change names new code from the project's glossary, read before naming, and lists each domain term it coins that the glossary lacks under a `## Glossary candidates` section for a person to curate. The run never writes the glossary.
+
+## [8.12.9] - 2026-11-10
+
+### Changed
+
+- `--stop-uncovered` stops on the dispatch run listing alone, before the schedule and canary listings and the branch reads that filter them. `babysit_verify_evidence.py check-code` answers settle's code-changed refusal with no GitHub read.
+
+## [8.12.8] - 2026-11-10
+
+### Changed
+
+- The `babysit-prs` worker prompt template now carries the subagent discipline preamble the
+  loop-lane convention requires of every dispatch: the discipline plugin's sweep skill when it is
+  installed, else the three standing instructions inline.
+
+## [8.12.7] - 2026-11-10
+
+### Changed
+
+- `babysit-prs` prints nothing on an iteration where no PR materially changed. Every iteration
+  still completes its evidence checklist and writes it to `babysit-checklist.md` in the working-notes
+  location, where the next iteration reads its `Subscribed PRs` line; an iteration with a material
+  change prints the Reporting lines followed by the completed checklist.
+
+## [8.12.6] - 2026-11-10
+
+### Changed
+
+- Skill bodies point at the live upstream sections for scheduling bounds, worktree isolation,
+  plugin variables, GitHub limits and auto-mode scopes instead of restating them, and the commit
+  type set no longer claims every source lists the same 11 types. No behavior change.
+
+### Fixed
+
+- Links to Claude Code's docs that pointed at moved section anchors now resolve: the permissions page's wrapper list, the permission-modes auto-mode section, and Code Review's setup and review-request sections.
+
+## [8.12.5] - 2026-11-10
+
+### Changed
+
+- The demotion read now lists main's green runs in fixed weekly cells shared by every red-main record in one read, so records filed close together read each listing page once instead of once per record. Each record's recovery is unchanged; a weekly cell too large to read whole holds the record.
+
+## [8.12.4] - 2026-11-10
+
+### Changed
+
+Internal simplification, no behavior change.
+
+## [8.12.3] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- answer empty exact-name artifact reads with a 304
+
+  In a job that names `BABYSIT_VERIFY_LISTING`, the verdict reader makes
+  one read of an artifact name nothing uploads and keeps that empty
+  answer's ETag beside the listing, but only when the body is exactly
+  empty. Each first page of an exact-name read then sends it as
+  `If-None-Match`, and a 304 reads as the empty page, so the verdict is
+  the one a 200 gives. A failed or non-empty seed sends no header, and a
+  304 to a read that sent none stays unreadable.
+
+## [8.12.2] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [8.12.1] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [8.12.0] - 2026-11-10
+
+### Removed
+
+- The babysit-prs verdict-evidence script's `evidence` command no longer takes `--answers-in`, `--answers-out`, `--answers-mode` or `--answers-only`, and no longer probes an answer key before its read: every call reads in full and prints the plain report, as it did without those flags.
+
+## [8.11.6] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [8.11.5] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [8.11.4] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+### Fixed
+
+- `worktree-create.sh --base-ref fresh` now fetches the default branch on every run, still capped at 5 seconds. Before, it skipped the fetch when the repository had been fetched in the last 24 hours, as Claude Code's native `fresh` does. It then reported a base hours behind the remote as `(base fresh)`. When the fetch fails or hits the cap, the final line now reads `(base <remote>/<branch>@<short-sha>, not refreshed)`.
+
+## [8.11.3] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [8.11.2] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [8.11.1] - 2026-11-09
+
+### Fixed
+
+- retry a demotion's recovery read once and warn when it still fails
+
+  A red-main demotion record's recovery reads (the green-runs listing,
+  main's tip and the compares) now retry once on no answer, a timeout
+  or a 5xx; a 403 or 429 is left to the rate guard. When the read still
+  fails the record holds as before, and the merge policy prints
+  `::warning::demotion #<n>: recovery read failed: <error>` instead of
+  holding lane merges in silence.
+
+## [8.11.0] - 2026-11-09
+
+### Changed
+
+- `comments --ci` answers a code-review advisory whose change falls outside the closing issue's acceptance criteria or Out of scope list with the new `follow-up` disposition instead of a fix; the review-thread tool's new `issues` command prints the closing issues' text, and `record` takes `follow-up` only on a thread the select job marked `may_follow_up`
+
+### Fixed
+
+- `landed-work.sh --merged-pr-proof` reads merged pull requests again. The listing asked `gh pr list` for `commits`, which gh expands with each commit's authors, so GitHub refused the query at any limit of 50 or more (more than 500,000 possible nodes) and every worktree stayed unproven with `merged-pr-read-failed:gh-pr-list (GraphQL: ...)`. It now pages a `gh api graphql` query that reads only the head and base refs, the head oid and each PR's commit oids, 100 PRs a page, until `--merged-pr-limit` PRs are read. The stderr gh call count counts each page. The `--merged-pr-limit` window is now the most recently updated merged PRs rather than the most recently created.
+
+- let a re-run flake stop holding the post-merge anchor
+
+  A full run whose identity re-run passed (a flake) kept its merge from
+  ever reading final, so the lane's floor anchor stopped there and every
+  pr-merge check re-read every merge after it. Such a flake now counts as
+  final once `merge.quarantine-days` have passed since the run and no open
+  demotion record names it. A flake read through a newer run superseding
+  it still never counts as final.
+
+## [8.10.3] - 2026-11-09
+
+### Changed
+
+- The post-merge check and the demotion reads make fewer GitHub calls with the same answers: `--stop-uncovered` ends a check whose verdict would need a dispatch once its runs are listed, and ancestry, the default branch and permissions are answered from a local clone or a read already made.
+
+## [8.10.2] - 2026-11-09
+
+### Fixed
+
+- point the commit trailer model check at /status
+
+  The commit skill told the model to invoke /usage to confirm the trailer
+  model. The model cannot run that user-typed command, and /usage shows
+  cost and limits, not the model. When unsure, the model now asks the
+  person to check /status instead of guessing.
+
+## [8.10.1] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the hook launcher; its behavior is unchanged.
+
+## [8.10.0] - 2026-11-09
+
+### Added
+
+- `/source-control:pull-request reassess` judges whether one open pull request should still land, even when it is green and mergeable, and returns `continue`, `rework` or `close` with its goal, base range and the pull requests it searched. It reports only unless `--act` carries out the verdict.
+- Ten plugin-eval cases grade `reassess` against the gh-forge stand-in, which now serves pull request bodies, labels, comments and merged pull requests, and records pushes and refused writes in its call record.
+
+### Changed
+
+- **Shared `hook-utils.sh` synced; no change to this plugin's hooks.** The builtin JSON field readers share one key-depth check, and three helpers drop redundant steps.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [8.9.1] - 2026-11-09
+
+### Fixed
+
+- `worktree-claim.sh stale` no longer calls a lock stale while a running Claude Code process holds its session, however old the transcript is, so a worktree reap cannot remove a tree under a quiet live session. A dead or pid-reused registry entry falls through to the transcript-age check, and a missing or malformed session registry, or a host where the process start time cannot be read, reports "not provable". `--batch` reads the registry once per run.
+
+## [8.9.0] - 2026-11-09
+
+### Changed
+
+- Every step that updates a pull request branch now takes its method from one shared decision instead of a fixed merge rule. The decision returns no update, merge, rebase, delegate or hold from the branch's signals, `reference/branch-update-criteria.md` records the reasoning and sources per row, and the repository setting `pr_update_method` can force merge or rebase on the rows that allow it.
+
+- Shared `hook-utils.sh` synced where this plugin carries it (#14227): `HOOK_TELEMETRY_SINK=@harness-ops` sends this plugin's hook telemetry to the harness-ops reference sink, and any other value starting with `@` is reserved and skipped. No other change to this plugin.
+
+## [8.8.5] - 2026-11-08
+
+### Changed
+
+- A read-only workflow's display name now follows the standards vocabulary's word list, so stems containing words such as `cli` or `oidc` match their Title Case names.
+
+- Shared `check-retirements.sh` synced where this plugin carries it ([#14251](https://github.com/melodic-software/claude-code-plugins/issues/14251)): it accepts a `block` record kind, which cleans one YAML key and its indented value instead of the whole file. No other change to this plugin.
+
+## [8.8.4] - 2026-11-08
+
+### Fixed
+
+- `worktree-claim.sh` reads the session id from `CLAUDE_CODE_SESSION_ID`, the variable Claude Code exports to Bash, when `--session-id` is absent, and keeps `CLAUDE_SESSION_ID` as a fallback. A bare `claim`, `check-enter` or `release` from a session now acts as that session, so its own claim no longer reads as foreign.
+
+## [8.8.3] - 2026-11-08
+
+### Changed
+
+- The `--merge` gate's review evidence reads a usage-limit failure from the lane-outcome record in a review check's failure annotation (its `class` is `rate-limit`) or from the lane's own `failure-class=rate-limit` line, and no longer from the legacy `class=rate-limit` token alone.
+
+## [8.8.2] - 2026-11-08
+
+### Fixed
+
+- The babysit post-merge check now sets Issue Type Bug on the demotion and quarantine issues it files.
+
+## [8.8.1] - 2026-11-08
+
+### Changed
+
+- The review evidence check also clears a read-only workflow whose `name:` is its file stem in Title Case (hyphens to spaces, PR, CI, API and WIP upper case), beside the stem form, so a repository on either convention clears it and no `workflow_run` listener naming another workflow fires on it.
+
+## [8.8.0] - 2026-11-08
+
+### Added
+
+- `worktree_branch_naming`, a team setting in `docs/conventions/source-control.yaml` that sets how
+  `worktree-create.sh`, and so the `WorktreeCreate` hook, names a new worktree's branch. `verbatim`,
+  the default, keeps today's behavior: the branch is the worktree name. `conventional-commits`
+  derives `<type>/<description>`: a first segment that is a Conventional Commits type, an alias of
+  one or a `worktree_branch_extra_prefixes` entry stays the type, and any other name goes under
+  `worktree_branch_default_type` (default `chore`), so an isolated Agent spawn's `agent-<id>`
+  becomes `chore/agent-<id>`. The derived branch is made ref-safe and checked against git's branch
+  grammar; the directory slug still comes from the name. An unknown value, an untracked file, a
+  YAML the parser rejects, or a name that sanitizes to nothing keeps the name verbatim with a note
+  on stderr, so a configuration error never fails a worktree creation. Two names that derive one
+  branch (`feat/x`, `feature/x`) share it, so the second exits 4 while the first holds it.
+
+### Changed
+
+- `worktree-create.sh`, and so the `WorktreeCreate` hook, reuses what an earlier run left instead
+  of exiting 4. A worktree already at the target path, on the branch the run would use, is returned
+  as it is when its lock names the run's `--session-id`, when it is unlocked (it is claimed
+  first), or when `worktree-claim.sh stale` proves the claim stale (it is handed over), so a
+  relaunched `claude -w <name>` gets its worktree back. An existing branch with no worktree is
+  checked out again without `-b`, keeping its commits. A live or session-less claim, a run with no
+  `--session-id`, another branch at the target, or a branch checked out in another worktree still
+  exits 4, and the message names the holder.
+
+## [8.7.0] - 2026-11-08
+
+### Added
+
+- `landed-work.sh --merged-pr-limit <n>` sets how many merged pull requests `--merged-pr-proof` reads, newest first (default: 1000). A branch whose pull request falls outside that window stays unproven, and its reason ends in `in-newest-<n>`.
+
+### Changed
+
+- `landed-work.sh --merged-pr-proof` lists merged pull requests once per repository and base with one `gh pr list --state merged --base <base>`, then matches each worktree's branch against that list. It used to run one `gh pr list --head <branch>` per worktree. A failed listing is not retried for each worktree, and the run prints how many `gh` calls it made on stderr.
+
+## [8.6.0] - 2026-11-08
+
+### Added
+
+- The babysit scripts read the Work status hold and ready states from `models.issue-status` in `pr-pipeline.yaml`. `hold-states` lists the states that hold a linked issue (default: `needs-human`, `needs-owner-decision`, `needs-reporter-info` and `needs-spec`). `ready-state` names the state a fresh attempt restarts at, which a bot-setters value never counts for (default: `agent-ready`).
+- The verifier's capped close restarts an issue with the tracker binding's admission label, the `autonomous-eligible` role in `config.role_labels` (default: `agent-ready`), as the merge gate already reads it.
+
+## [8.5.6] - 2026-11-08
+
+### Fixed
+
+- `landed-work.sh` hashes each base commit once per run instead of once per worktree. Before, every
+  worktree ran `git log -p | git patch-id` over its whole `merge-base..base` range, so a worktree
+  thousands of commits behind the base spent most of its time re-hashing commits the previous
+  worktree had already hashed. Now each worktree hashes only the base commits no earlier worktree
+  in the run has hashed, and takes its own range's ids from the shared set. The base-side count
+  check, the empty-commit excuse and every failure reason still apply per worktree, and the TSV
+  rows the script prints are unchanged when the worktrees share their diff attributes and diff
+  config. A worktree whose attributes render a base commit differently can miss a base match and
+  fall back to the two-dot check, which reports landed only when the branch's touched paths
+  match the base.
+
+## [8.5.5] - 2026-11-08
+
+### Fixed
+
+- The post-merge check reads a repository without the silent-revert canary workflow as having no
+  canary, instead of unreadable: a 404 on the `post-merge-detect-silent-revert.yml` run listing,
+  with that file absent on the default branch, gives no canary signal, and a merge verifies on its
+  dispatch run and read-back alone. Every other failed canary read (403, 5xx, a 404 while the file
+  is present, a partial listing) stays unreadable, and the full-run reads are unchanged. Before,
+  the pr-merge lane refused every unattended merge in such a repository with
+  `post-merge:unreadable: ... gh: Not Found (HTTP 404)`.
+
+## [8.5.4] - 2026-11-08
+
+### Fixed
+
+- The merge gate, the review evidence and the cost-decision reads accept the review lanes' status jobs as ci-workflows' pr-review-cli.yml names them (`pr-review / review-status` and `pr-review-security / review-status`) beside the earlier names, and match each by its whole caller-qualified name, so a security job is never read as the code lane's.
+
+## [8.5.3] - 2026-11-07
+
+### Fixed
+
+- The merge gate reads every page of a linked issue's comments, and of a size split's parent, up to 10 pages of 100, the same cap the pr-verify resolver reads. An issue with more than 100 comments no longer refuses every pass as unreadable. Past 1000 comments the refusal names the count and the cap; a page that does not arrive, or a failed page read, still refuses as unreadable.
+
+## [8.5.2] - 2026-11-07
+
+### Changed
+
+- In a repository whose pipeline file sets `models.issue-status`, a capped close writes no `agent-ready` label. A fresh attempt clears the issue's Work status field and sets it to `agent-ready`, as the issue lane's restart does, in place of taking `agent-ready` off and putting it back; a set that GitHub does not keep fails before the pull request closes. A parked issue, and one held at the cap, no longer has `agent-ready` removed. A rerun after a failed close restarts nothing when the lanes App already set the field to `agent-ready` at or after its record, or when a person has since moved the field to another state, and treats a park as done once the field reads `confirmed`, whatever labels remain. A repository without `models.issue-status` keeps the label writes it had.
+
+## [8.5.1] - 2026-11-07
+
+### Changed
+
+- In a repository whose pipeline file sets `models.issue-status`, the merge path writes no issue status label. A capped close that parks an issue sets its Work status field to `confirmed` and no longer adds `status: confirmed` or removes `status: ready`. A demotion record whose field write fails is reported as an error, and `needs-human` is no longer added in its place; a later pass sets the field on an open record that still holds no Work status value, and leaves any value already set. Closing a lifted record still removes a `needs-human` label filed before the repository set `models.issue-status`. A repository without `models.issue-status` keeps the label writes it had. `agent-ready` writes are unchanged.
+- A park's Work status write now fails when GitHub keeps an option other than `confirmed`. Before, any successful call counted as written.
+
+## [8.5.0] - 2026-11-07
+
+### Added
+
+- The verify gate counts a recurring-schedule issue as a trusted spec. A linked issue that
+  github-actions[bot] filed, whose body has exactly one `<!-- recurring-schedule id=<id> -->` line
+  naming exactly one row of the default branch's `.github/recurring-schedule.json`, no longer
+  refuses a pass `verify:untrusted-spec`, so the lanes can merge it. The schedule is read at the
+  default branch's tip, never at the pull request's base or head.
+
 ## [8.4.1] - 2026-11-07
 
 ### Changed
@@ -2166,7 +4937,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 ### Changed
 
-- `resolve-conflicts ci` runs no command and stages nothing: it reads the merge context the runner writes to `.lane/merge/` (each conflicted path's base, ours and theirs versions and both sides' history) in place of git, resolves each conflicted file in place, edits no other file, and leaves a path it cannot resolve with its conflict markers, which hands the run to a person ([`SKILL.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/resolve-conflicts/SKILL.md#ci-mode)). The CI-mode evals follow: `resolve-conflicts-ci-mode-stages-resolved-paths` becomes `resolve-conflicts-ci-mode-resolves-in-place`.
+- `resolve-conflicts ci` runs no command and stages nothing: it reads the merge context the runner writes to `.lane/merge/` (each conflicted path's base, ours and theirs versions and both sides' history) in place of git, resolves each conflicted file in place, edits no other file, and leaves a path it cannot resolve with its conflict markers, which hands the run to a person ([`SKILL.md`](https://github.com/melodic-software/claude-code-plugins/blob/38eda1ecac7fd1b602ae837e2bd657dc1ea4be61/plugins/source-control/skills/resolve-conflicts/SKILL.md#ci-mode)). The CI-mode evals follow: `resolve-conflicts-ci-mode-stages-resolved-paths` becomes `resolve-conflicts-ci-mode-resolves-in-place`.
 
 ## [2.11.8] - 2026-10-23
 
@@ -3407,13 +6178,13 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 ### Changed
 
-- **babysit-loop and the pull-request watch handoff inline rate-limit-guard's updated operable floor.** The Account switch bullet no longer says a headless-only machine never refreshes the snapshot file; it says the file names an account only as of a session's last API response and a paused lane's Monitor ticks never write it. The rule is unchanged.
+- **babysit-loop and the pull-request watch handoff inline rate-limits's updated operable floor.** The Account switch bullet no longer says a headless-only machine never refreshes the snapshot file; it says the file names an account only as of a session's last API response and a paused lane's Monitor ticks never write it. The rule is unchanged.
 
 ## [0.79.20] - 2026-10-04
 
 ### Changed
 
-- **`babysit-loop` and the `pull-request` watch handoff call `rate-limits.json` the snapshot file, not the tee file**, matching rate-limit-guard's reader contract. The inlined floor's first bullet is now `Snapshot file (fixed path)`; the path and values are unchanged.
+- **`babysit-loop` and the `pull-request` watch handoff call `rate-limits.json` the snapshot file, not the tee file**, matching rate-limits's reader contract. The inlined floor's first bullet is now `Snapshot file (fixed path)`; the path and values are unchanged.
 - **Shared `hook-utils.sh` synced; no change to this plugin's hooks.** Two comments no longer cite the retired statusline tee.
 
 ## [0.79.19] - 2026-10-04
@@ -3457,7 +6228,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 ### Changed
 
-- **The inlined loop-lane rate-limit floor pauses at 95%, not 90%.** The babysit loop and the pull-request watch handoff now pause when either window reports `used_percentage >= 95` and re-check an account switch against 95, matching rate-limit-guard 0.14.0's reader contract.
+- **The inlined loop-lane rate-limit floor pauses at 95%, not 90%.** The babysit loop and the pull-request watch handoff now pause when either window reports `used_percentage >= 95` and re-check an account switch against 95, matching rate-limits 0.14.0's reader contract.
 
 ## [0.79.12] - 2026-10-04
 
@@ -3482,7 +6253,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
 ### Changed
 
 - The README notes that an installed mod can stop this plugin's `PreToolUse` hooks from running and can approve a call they blocked, with links to the two mods events sections. Nothing the plugin runs changed.
-- `/source-control:babysit-loop`'s paused-wait reference says rate-limit-guard's mod writes the snapshot in headless sessions too, so the Monitor armed on it wakes on the mod's writes under its machine-wide write floor.
+- `/source-control:babysit-loop`'s paused-wait reference says rate-limits's mod writes the snapshot in headless sessions too, so the Monitor armed on it wakes on the mod's writes under its machine-wide write floor.
 
 ## [0.79.8] - 2026-10-04
 
@@ -3735,7 +6506,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
   and the babysit loop, by whether the person is staying and whether the machine stays on. For a
   route only the person can start, the skill prints it ready to run, and `/autofix-pr` comes with
   a filled-in prompt that carries the skill's review discipline (verify, reply, then fix; no merge
-  or force-push). Before any route it reads the `rate-limit-guard` tee file: a window at the
+  or force-push). Before any route it reads the `rate-limits` tee file: a window at the
   pause threshold starts and offers nothing and reports the reset time, lower readings sit beside
   the recommendation, and unknown usage points at `/usage` and favors `monitor` for a person who
   is staying. New
@@ -4989,7 +7760,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 ### Changed
 
-- babysit-loop: the inlined rate-limit-guard "Operable floor" block states that the tee file carries an `account.email` field when the writer could attribute the observation, replacing the claim that it carries no account-identifier field; synced from the reader contract that owns the block, with `scripts/check-loop-lane-floor-drift.sh` holding all six copies equal
+- babysit-loop: the inlined rate-limits "Operable floor" block states that the tee file carries an `account.email` field when the writer could attribute the observation, replacing the claim that it carries no account-identifier field; synced from the reader contract that owns the block, with `scripts/check-loop-lane-floor-drift.sh` holding all six copies equal
 
 ## [0.55.54]
 
@@ -5097,7 +7868,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
   disabled, an unrecognized-worktree append dropped, an orphan comparison forced
   false) produce the SAME failing set at both revisions, 3 failures in the first
   round and 8 in the second, spanning both branches of the rename.
-  The whole-file ruff-format reflow that the edit triggered was separated at the
+  The whole-file python-format reflow that the edit triggered was separated at the
   AST level: baseline against formatted-baseline is AST-identical across 37
   changed lines, and replaying the three mechanical edits onto that reproduces
   the committed file exactly. All comments are byte-identical.
@@ -5548,7 +8319,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
   against nothing.** The autonomy-table pointer read
   `skills/babysit-prs/SKILL.md`, whose implied base is the plugin root while its
   real base is `reference/`, the defect class
-  [ADR 0018](../../docs/adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md)'s
+  retired ADR 0018 (treat the plugin as the encapsulation boundary for skill citation)'s
   correction 1 names. It now names the public invocation,
   `/source-control:babysit-prs`, keeping the section name.
 
@@ -5558,7 +8329,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
   the `work-items` installation, so the anchor resolved to a `babysit-prs` skill
   that does not exist there. This sentence is the doc's address for the autonomy
   obligation, which is the case
-  [ADR 0018](../../docs/adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md)'s
+  retired ADR 0018 (treat the plugin as the encapsulation boundary for skill citation)'s
   2026-08-28 amendment routes to the invocation rather than to a path whose
   meaning depends on which plugin fetched the document. Found by a third
   derivation over the plugin-level `reference/`, `context/` and `agents/` trees
@@ -5580,7 +8351,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 ### Changed
 
-- **Rate-limit-guard inline floor restored to byte-identity.** The loop-lane convention requires the
+- **Rate-limits inline floor restored to byte-identity.** The loop-lane convention requires the
   floor's values identical across the three consuming lanes; hashing those three plus the reader
   contract they cite and `extract-ssot`'s orchestrated-mode consumer found two distinct texts. The
   drift traces to two de-slop shards, which made the same two substitutions and so produced one
@@ -7209,7 +9980,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
 - **`babysit-loop`: the rate-limit floor's reactive-only mode now reads the detection records.**
   The fail-open bullet named reactive-only but gave the lane no `stop-events.jsonl` behavior; the
   skill now carries the reader contract's read cadence (read on mode entry and before each new work
-  claim, recency baseline = lane start advanced by each resume attempt). Mirrors rate-limit-guard
+  claim, recency baseline = lane start advanced by each resume attempt). Mirrors rate-limits
   0.4.4's reader-contract addition.
 
 ## [0.49.0]
@@ -7752,7 +10523,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
   session whose project directory is the user's home admitted everything under the OS temp root,
   including Claude Code's own per-session scratchpad, which lives there. Hooks that lint, rewrite, or
   autocorrect then ran on throwaway files that are not project content and carry no project config to
-  opt out with; the reported case was `typos-format` autocorrecting a shell variable in a scratch
+  opt out with; the reported case was `spelling` autocorrecting a shell variable in a scratch
   script and silently breaking it. The guard now rejects a file inside the OS temp tree when the
   project root is outside it. The exemption is deliberate and required: when the project root
   itself lives under temp, its files are still accepted. That case is a `mktemp -d` fixture
@@ -8093,7 +10864,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 - **`babysit-loop` samples per-cycle usage into its durable state block
   (melodic-software/claude-code-plugins#1651).** A lane's spend was a blind spot: the cycle budget
-  counts cycles, the rate-limit guard's pause is a ceiling, and nothing recorded how much of the
+  counts cycles, the rate-limits floor's pause is a ceiling, and nothing recorded how much of the
   shared subscription windows a cycle actually consumed. The durable-state block now carries a
   `usage_sample`, the two window percentages the guard step **already reads** every cycle, plus the
   rise since the previous sample, so measuring adds a write, not an observation. The field is
@@ -8109,7 +10880,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
   session totals as of Claude Code v2.1.132. A machine-readable cumulative cost field
   (`cost.total_cost_usd`) does exist and is session-scoped, so it is the deferred candidate for
   per-lane attribution, but the guard's tee does not forward it, and widening the tee is a
-  rate-limit-guard change this entry deliberately does not make
+  rate-limits change this entry deliberately does not make
   (<https://code.claude.com/docs/en/statusline>, re-verified 2026-07-28: `used_percentage` 0–100,
   `resets_at` epoch seconds, `rate_limits` subscriber-only and each window independently absent; no
   drift).
@@ -8231,7 +11002,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
   with no qualifying progress increments it. Qualifying progress means a PR merged or closed, a PR
   materially changed (head, reviews, comments, checks, draft elevation, foreign activity included;
   the lane's own repeat attempt at the same still-unresolved blocker never re-qualifies), or a new
-  escalation written. An idle cycle (no open PRs), or one held by the rate-limit guard, meaning
+  escalation written. An idle cycle (no open PRs), or one held by the rate-limits floor, meaning
   `rate_limit_latch` set, which starts no new mutating work and outlives the pause end, leaves it
   unchanged, and any qualifying progress resets it. At the threshold (new `babysit_loop_no_progress_threshold` config key, default 3) the
   lane raises a stall escalation through the existing escalation contract, a
@@ -8519,7 +11290,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 ### Fixed
 
-- **`babysit-loop` no longer downgrades the whole rate-limit guard because one window is absurd
+- **`babysit-loop` no longer downgrades the whole rate-limits floor because one window is absurd
   (#1612).** The lane body inlined the reader contract's mode table, "tee file absent, stale, missing
   `rate_limits`, or absurd values → mode unknown → reactive-only", which collapses the guard wholesale
   as soon as any single value is absurd. Against the floor's "pause when **either** window reports
@@ -8931,7 +11702,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
   silently uninstalled a separate user-scope record while the effective project/local install kept
   loading, and the reinstall landed at a scope that does not load. Both commands now carry
   `-s <scope>`, sourced from what `claude plugin list` reports for this plugin, the same fix
-  already applied to `session-flow` and `rate-limit-guard` in #1393.
+  already applied to `session-flow` and `rate-limits` in #1393.
   The recipe also now requires the reinstall to re-supply **every** key whose value should
   stay non-default, not only the key being changed: uninstalling drops the stored
   `pluginConfigs` entry, so an omitted key silently falls back to its manifest default.
@@ -9568,7 +12339,7 @@ All notable changes to the `source-control` plugin are documented here. Format f
   by a reviewable PR, is the recorded lane-enabling act. Shared cross-lane concerns are held by
   citation to the marketplace repository's `docs/conventions/loop-lane/` convention: topology, stop
   shapes including the drain-terminal state, cycle-budget and expiry semantics, capability tiers,
-  and the subagent discipline preamble. The rate-limit guard's operable floor
+  and the subagent discipline preamble. The rate-limits operable floor
   is inlined verbatim per that convention's inline-floor rule. `reference/config-resolution.md`
   widens accordingly: the layered `.claude/source-control.md` surface now documents the
   `babysit_loop_*` key family (stop mode, tier preset, per-dimension overrides, grace-window width,

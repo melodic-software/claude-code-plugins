@@ -1,6 +1,7 @@
 ---
-description: "List every lint and type-checker suppression in a change, a path, or the tree (`--all`): eslint-disable, @ts-expect-error, noqa, type: ignore, pylint, pyright, shellcheck disable, C# pragmas and SuppressMessage, nolint, PowerShell SuppressMessageAttribute, markdownlint, rubocop, @SuppressWarnings; and the directives that switch off the evidence a quality bar relies on: coverage exclusions (istanbul, c8, coverage.py), mutation-testing exclusions (Stryker), security-scanner suppressions (bandit nosec, nosemgrep, gitleaks allow). Each row names its rule ids, its reason, and whether it is justified; listed correctness rules are marked. Reports, never gates. Use when: 'how many suppressions', 'find eslint-disable comments', 'which noqa have no reason', 'suppressions added in this change', 'audit lint suppressions', 'count suppressions to ratchet'. Complexity: /code-metrics:audit complexity."
-argument-hint: "[--json|--findings [--memory-dir <dir>]] [--all] [--base <ref>] [<path>...]"
+# portability-ok: R6 kept-adapter operation - audit-suppressions.sh C# patterns
+description: "List lint/type/coverage/security suppression diff/tree: eslint-disable/@ts-expect-error/noqa/type: ignore/pylint/pyright/SuppressMessage/@SuppressWarnings/pragma/shellcheck/nolint/markdownlint/rubocop/istanbul/c8/coverage.py/Stryker/bandit/nosec/nosemgrep/gitleaks; rule/reason/justified/correctness, no gate. Use when 'which noqa have no reason', 'suppressions added in this change'. Not for size: /code-metrics:audit."
+argument-hint: "[--json|--findings [--memory-dir <dir>]] [--all] [--base <ref>] [<path>...] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh:*)", "Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/suppression-scan.py:*)", "Bash(git branch --show-current:*)"]
@@ -9,6 +10,8 @@ metadata:
   workflow-stage: anytime
   summary: Suppressions with their rule ids and reasons, no verdict
 ---
+
+# Audit suppressions
 
 ## Pre-computed context
 
@@ -24,13 +27,20 @@ a rule the team counts as correctness rather than style.
 It reports and stops: no pass or fail, and the report carries no severity (a `--findings` file
 carries the tier its rule's row sets, below). Whether a suppression should go is the reader's call.
 
-A suppression is **justified** when its line carries a reason and, for a tool whose syntax can name
+A suppression is **justified** when it carries a reason and, for a tool whose syntax can name
 a rule, at least one rule id. TypeScript's `@ts-ignore`, `@ts-expect-error` and `@ts-nocheck`
 cannot name an error, so a reason alone justifies them. Where a tool has a reason slot of its own,
-the text there is the reason (ESLint and RuboCop after `--`, a `Justification` argument in C# and
+the text there is the reason (ESLint and RuboCop after `--`, a `Justification` argument in C# and <!-- portability-ok: R6 kept-adapter operation - audit-suppressions.sh C# patterns -->
 PowerShell); otherwise a further comment on the same line is (a TypeScript directive's trailing
 text, a second `<!-- -->` after a markdownlint directive, a `//` comment after `@SuppressWarnings`,
-a second `#` comment after a Python or shell pragma).
+a second `#` comment after a Python or shell pragma). A directive with no reason on its line (a
+comment directive, a `#pragma warning disable`, or a `[SuppressMessage]` or `@SuppressWarnings`
+attribute) takes the comment lines directly above
+it as its reason, as `# jq filters are literal text.` does for a `# shellcheck disable=SC2016` on
+the next line. A blank line, a code line, another directive,
+a shebang or another tool's instruction (`# shellcheck source=...`) between them breaks that link.
+So does a C# or Java documentation comment (`///`, or a `/** ... */` block): it documents the <!-- portability-ok: R6 kept-adapter operation - suppression-scan.py C# and Java doc-comment rule -->
+member, not the suppression, so it is never a reason.
 
 Only real comments, pragmas and attributes count. A marker inside a string literal, a Markdown code
 span or a fenced code block in a Markdown file is not a suppression.
@@ -46,25 +56,37 @@ span or a fenced code block in a Markdown file is not a suppression.
 "${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh" --findings          # the report plus a findings file for /review:fanout fix
 ```
 
+Append `--user-file '${user_config.config_file}'` to every script call, exactly as written:
+it names the file holding your userConfig layer, and an empty or unsubstituted value means none
+(`${CLAUDE_PLUGIN_ROOT}/reference/config.md`).
+
 The change scope reads committed lines only: a suppression in an uncommitted edit is not in it until
-it is committed, so name the file or use `--all` to see the working tree. `scope.exclude` and lane
+it is committed, so name the file or use `--all` to see the working tree. `scope.exclude` and language
 opt-outs apply as in the other audits.
 
-Present the markdown report as printed: the scope, the counts, the correctness list with the layer
+A target form (`--repo <repo>` and the others) runs the script once per repository, as
+`${CLAUDE_PLUGIN_ROOT}/reference/several-repositories.md` says, and never passes the form to the
+script. Each repository's `suppressions.correctness_rules` marks its own rows, and a `--findings`
+run writes one findings file per repository, under that repository's memory root and branch; a
+`--memory-dir` given with a target form must be relative, and is read from each root.
+
+Present the markdown report as printed, whole, with your notes after it: the scope, the counts, the correctness list with the layer
 that set it, then one row per suppression (correctness rules first, then lines without a reason),
-capped at 200 rows with the kept document named for the rest. The `--json` document
+capped at 200 rows with the kept document named for the rest, then a `Not read` line naming each
+text file in scope whose language the scanner has no kind for. The `--json` document
 (`code-metrics/suppressions/v1`) carries `scope`, `counts` (`suppressions`, `unjustified`,
-`correctness`), `correctness_rules` (`rules`, `layer`) and `suppressions`, one object per row with
-`file`, `line`, `tool`, `rules`, `justified`, `reason` and `correctness`.
+`correctness`), `correctness_rules` (`rules`, `layer`), `suppressions`, one object per row with
+`file`, `line`, `tool`, `rules`, `justified`, `reason` and `correctness`, and `unread`, the paths of
+those files.
 
 ## Findings for the review relay (`--findings`)
 
 `--findings` runs the same scan in the same scope, prints the same report, then writes one findings
-file in the shape `/review:fanout fix` reads and prints its path. It asks nothing, so a pipeline or
+file in the shape `/review:fanout fix` (if enabled) reads and prints its path. It asks nothing, so a pipeline or
 another skill can run it. Bare invocation and `--json` write no findings file.
 
 - **Where it goes.** `<memory root>/reviews/<branch-slug>/<UTC stamp>-suppressions.md`, the
-  directory `/review:fanout` "Shared inputs" names. The memory root is `.work` under the repository
+  directory `/review:fanout` (if enabled) "Shared inputs" names. The memory root is `.work` under the repository
   root; when the project's instructions name another memory root, pass it with `--memory-dir`. A
   memory root with no `.gitignore` gets one holding `*`, and the run says so. An existing file is
   never overwritten: a second run in the same second takes a `-2` suffix.
@@ -91,15 +113,10 @@ fix pass surfaces the rows rather than applying them.
 
 ## Correctness rules
 
-`suppressions.correctness_rules` lists the rule ids whose suppression the team wants to see first,
-such as `no-floating-promises`, `SC2086` or `CA2000`. The plugin ships the list empty, because which
-rules guard correctness is the repository's call. Set it in `docs/conventions/code-metrics.yaml`
-(keys in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`):
-
-```yaml
-suppressions:
-  correctness_rules: [no-floating-promises, SC2086, CA2000]
-```
+`suppressions.correctness_rules` lists the rule ids whose suppression the team wants to see first.
+The plugin ships the list empty, because which rules guard correctness is the repository's call.
+Set it in `docs/conventions/code-metrics.yaml` as a list of the repository's own rule ids (keys in
+`${CLAUDE_PLUGIN_ROOT}/reference/config.md`).
 
 A row is marked when one of its rule ids is listed, compared case-insensitively. A suppression that
 names no rule is not matched; for a tool that can name one, it is already unjustified. An invalid
@@ -116,9 +133,12 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/suppression-scan.py" --count
 # unjustified=<n>
 ```
 
-When `/toolchain:ratchet` is among the available skills, it can hold that count as a CI ceiling: it
+`/toolchain:ratchet` (if enabled) can hold that count as a CI ceiling: it
 vendors a copy of the scanner into the repository and ratchets the `suppressions` or `unjustified`
 field. Without it, keep the `--json` document and compare counts by hand.
+
+When you report the count, quote both lines as printed and the exact command that printed them,
+so the user can run it again as the counter.
 
 The scanner reads no configuration: with no path it scans every tracked and untracked,
 not-ignored file in the repository, and `suppressions.correctness_rules` marks nothing. The caller
@@ -146,15 +166,15 @@ The marker catalog follows each tool's own directive syntax, read from these pag
   [pylint, message control](https://pylint.readthedocs.io/en/stable/user_guide/messages/message_control.html);
   [Pyright, comments](https://github.com/microsoft/pyright/blob/main/docs/comments.md);
   [ShellCheck, directives](https://www.shellcheck.net/wiki/Directive);
-  [C# `#pragma warning`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/preprocessor-directives);
-  [.NET, suppressing code analysis warnings](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/suppress-warnings);
+  [C# `#pragma warning`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/preprocessor-directives); <!-- portability-ok: R6 kept-adapter operation - audit-suppressions.sh C# patterns -->
+  [.NET, suppressing code analysis warnings](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/suppress-warnings); <!-- portability-ok: R6 kept-adapter operation - audit-suppressions.sh C# patterns -->
   [golangci-lint, false positives](https://golangci-lint.run/docs/linters/false-positives/);
   [PSScriptAnalyzer, suppressing rules](https://learn.microsoft.com/en-us/powershell/utility-modules/psscriptanalyzer/using-scriptanalyzer);
   [markdownlint, configuration](https://github.com/DavidAnson/markdownlint#configuration);
   [RuboCop, source code directives](https://docs.rubocop.org/rubocop/latest/usage/source_code_directives.html);
   [Java `SuppressWarnings`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/SuppressWarnings.html);
   [istanbul, ignoring code for coverage](https://github.com/istanbuljs/nyc#parsing-hints-ignoring-lines);
-  [c8, ignoring lines](https://github.com/bcoe/c8#ignoring-all-lines-after-a-comment);
+  [c8, ignoring lines](https://github.com/bcoe/c8#ignoring-uncovered-lines-functions-and-blocks);
   [coverage.py, excluding code](https://coverage.readthedocs.io/en/latest/excluding.html);
   [Stryker, disable mutants](https://stryker-mutator.io/docs/stryker-js/disable-mutants/);
   [Bandit, suppressing individual lines](https://bandit.readthedocs.io/en/latest/config.html#suppressing-individual-lines);
@@ -182,7 +202,7 @@ The marker catalog follows each tool's own directive syntax, read from these pag
 
 - The change scope needs a merge-base with the default branch; outside a git repository, or with no
   default-branch ancestor, pass paths or `--all` (the usage error says which).
-- A multi-line C#, PowerShell or Java attribute is read up to ten lines past its opening line; a
+- A multi-line C#, PowerShell or Java attribute is read up to ten lines past its opening line; a <!-- portability-ok: R6 kept-adapter operation - audit-suppressions.sh C# patterns -->
   longer one is reported with the rule ids and reason it showed in that span.
 - A coverage, Stryker or Gitleaks directive is read only in the comment forms of the languages the
   scanner knows; a coverage exclusion kept in a tool's configuration file (a path list, an exclusion
@@ -193,4 +213,5 @@ The marker catalog follows each tool's own directive syntax, read from these pag
 - The scanner needs Python 3.11 or later, above the plugin's 3.9 floor; below it the scanner
   exits 2 with a one-line message.
 - File type comes from the extension, or the shebang for a file without one; a shell script named
-  `*.txt` is not read as shell.
+  `*.txt` is not read as shell. A text file with no known type is named on the `Not read` line, and
+  a `--findings` file counts it under `Not examined`; a binary file is passed over quietly.

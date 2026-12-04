@@ -1,26 +1,14 @@
 #!/usr/bin/env bash
-# Tests for conformance.sh: it passes the local-file adapter, fails adapters that
-# break the contract, and rejects a bad invocation with exit 2.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF="$SCRIPT_DIR/conformance.sh"
 LOCAL="$SCRIPT_DIR/adapters/local-file"
 
-FAILED=0
-CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'ok %d - %s\n' "$CASE_NUM" "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'not ok %d - %s\n' "$CASE_NUM" "$1"
-  if [[ -n "${2:-}" ]]; then printf '  %s\n' "$2"; fi
-}
-# expect_exit <want> <got> <name>
+# shellcheck source=../../lib/test-helpers.sh
+source "$SCRIPT_DIR/../../lib/test-helpers.sh"
 expect_exit() {
   if [[ "$2" -eq "$1" ]]; then
     pass "$3"
@@ -36,10 +24,8 @@ fi
 
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-# Children that call mktemp land inside the trapped root.
 export TMPDIR="$TEST_TMPDIR"
 
-# local-file passes
 OUT="$(bash "$CONF" "$LOCAL" 2>&1)"
 RC=$?
 if [[ $RC -eq 0 ]]; then
@@ -54,7 +40,6 @@ expect_exit 2 $? "no adapter-dir exits 2"
 bash "$CONF" "$TEST_TMPDIR/nope" >/dev/null 2>&1
 expect_exit 2 $? "a missing adapter-dir exits 2"
 
-# make_broken <name>: a copy of local-file to sabotage; prints its directory.
 make_broken() {
   local d="$TEST_TMPDIR/$1"
   mkdir -p "$d"
@@ -62,7 +47,6 @@ make_broken() {
   printf '%s\n' "$d"
 }
 
-# an adapter that stores only the first line of each call loses rows
 D="$(make_broken drops)"
 cat >"$D/append.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -73,19 +57,16 @@ EOF
 bash "$CONF" "$D" >/dev/null 2>&1
 expect_exit 1 $? "an adapter that loses a row fails"
 
-# an unsupported schema_version
 D="$(make_broken badcaps)"
 printf '{"schema_version":"2.0","adapter":"x"}\n' >"$D/capabilities.json"
 bash "$CONF" "$D" >/dev/null 2>&1
 expect_exit 1 $? "an unsupported schema_version fails"
 
-# invalid JSON that still contains the expected text
 D="$(make_broken badjson)"
 printf '{"schema_version":"1.0","adapter":"x",\n' >"$D/capabilities.json"
 bash "$CONF" "$D" >/dev/null 2>&1
 expect_exit 1 $? "an unparsable capabilities.json fails"
 
-# a reader that ignores its arguments
 D="$(make_broken lax)"
 cat >"$D/read.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -96,7 +77,6 @@ EOF
 bash "$CONF" "$D" >/dev/null 2>&1
 expect_exit 1 $? "an adapter that accepts a bad argument fails"
 
-# local-file stores under <git common dir>/findings-buffer/findings.jsonl
 REPO="$TEST_TMPDIR/repo"
 git init -q -b main "$REPO" >/dev/null 2>&1
 printf '{"obs_id":"x","ts":"2026-10-21T00:00:00Z"}\n' | (cd "$REPO" && bash "$LOCAL/append.sh")
@@ -106,7 +86,6 @@ else
   fail "local-file creates .git/findings-buffer/findings.jsonl on first append"
 fi
 
-# a malformed row stores nothing and exits 2
 printf '{"obs_id":"y","ts":"2026-10-21T00:00:01Z"}\nnot json\n' | (cd "$REPO" && bash "$LOCAL/append.sh" >/dev/null 2>&1)
 expect_exit 2 $? "append.sh with a malformed row exits 2"
 if [[ "$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")" -eq 1 ]]; then
@@ -115,7 +94,6 @@ else
   fail "a malformed row stores nothing from that call"
 fi
 
-# {oops} and rows missing obs_id or ts are rejected
 for bad in '{oops}' '{}' '{"obs_id":"z"}' '{"obs_id":"z","ts":"2026-10-21T00:00:02Z"}{"x":1}'; do
   printf '%s\n' "$bad" | (cd "$REPO" && bash "$LOCAL/append.sh" >/dev/null 2>&1)
   expect_exit 2 $? "append.sh rejects $bad"
@@ -126,17 +104,14 @@ else
   fail "rejected rows store nothing"
 fi
 
-# --since keeps a row whose nested ts is older but top-level ts is newer
-printf '{"obs_id":"n","ctx":{"ts":"2026-01-01T00:00:00Z"},"ts":"2026-10-21T10:00:00Z"}\n' \
-  | (cd "$REPO" && bash "$LOCAL/append.sh")
+printf '{"obs_id":"n","ctx":{"ts":"2026-01-01T00:00:00Z"},"ts":"2026-10-21T10:00:00Z"}\n' |
+  (cd "$REPO" && bash "$LOCAL/append.sh")
 if grep -q '"obs_id":"n"' <<<"$(cd "$REPO" && bash "$LOCAL/read.sh" --since 2026-10-21T00:00:00Z)"; then
   pass "read.sh --since compares the top-level ts"
 else
   fail "read.sh --since compares the top-level ts"
 fi
 
-# the mkdir lock (flock and perl hidden from PATH): released after an append and on
-# TERM, and a lock left by a dead holder fails fast and stores nothing
 NOFLOCK="$TEST_TMPDIR/noflock-bin"
 mkdir -p "$NOFLOCK"
 for t in bash git jq mkdir rmdir rm mv cat sleep mktemp sync find wc grep; do
@@ -151,8 +126,6 @@ else
   fail "the mkdir lock is released after an append"
 fi
 
-# TERM while waiting on a live holder: the waiter never held the lock, so the
-# holder's lock stays; TERM to the holder side is the trap path below.
 mkdir "$REPO/.git/findings-buffer/.lockdir"
 printf '%s\n' "$$" >"$REPO/.git/findings-buffer/.lockdir/pid"
 (cd "$REPO" && PATH="$NOFLOCK" exec bash "$LOCAL/append.sh" <<<'{"obs_id":"nf-wait","ts":"2026-10-21T00:00:05Z"}') 2>/dev/null &
@@ -167,8 +140,6 @@ else
 fi
 rm -rf "$REPO/.git/findings-buffer/.lockdir"
 
-# TERM to a holder: a slow sync stub keeps the holder inside the lock; bash runs
-# the TERM trap once the stub returns, and the EXIT trap releases the lock.
 SLOW="$TEST_TMPDIR/slow-bin"
 mkdir -p "$SLOW"
 cp -P "$NOFLOCK"/* "$SLOW"/
@@ -199,16 +170,36 @@ before="$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")"
 start=$SECONDS
 ERR="$(printf '{"obs_id":"nf2","ts":"2026-10-21T00:00:04Z"}\n' | nf_append 2>&1 >/dev/null)"
 RC=$?
-if [[ $RC -eq 1 && $((SECONDS - start)) -lt 5 && "$ERR" == *".lockdir is stale"*"remove it"* \
-  && "$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")" -eq "$before" ]]; then
+if [[ $RC -eq 1 && $((SECONDS - start)) -lt 5 && "$ERR" == *".lockdir is stale"*"remove it"* &&
+  "$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")" -eq "$before" ]]; then
   pass "a dead holder's lock fails fast, names the lock and stores nothing"
 else
   fail "a dead holder's lock fails fast, names the lock and stores nothing" "exit $RC after $((SECONDS - start))s: $ERR"
 fi
 rm -rf "$REPO/.git/findings-buffer/.lockdir"
 
-# perl's flock (flock hidden from PATH, perl present): it locks .lock, an append
-# after a SIGKILLed holder succeeds, and parallel appends never share the lock
+RACY="$TEST_TMPDIR/racy-bin"
+mkdir -p "$RACY"
+cp -P "$NOFLOCK"/* "$RACY"/
+rm -f "$RACY/mkdir"
+printf '#!%s\n%s "$@" 2>/dev/null\nexit 0\n' "$(command -v bash)" "$(command -v mkdir)" >"$RACY/mkdir"
+chmod +x "$RACY/mkdir"
+mkdir "$REPO/.git/findings-buffer/.lockdir"
+printf '%s\n' "$$" >"$REPO/.git/findings-buffer/.lockdir/pid"
+before="$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")"
+(cd "$REPO" && PATH="$RACY" exec bash "$LOCAL/append.sh" <<<'{"obs_id":"nf-racy","ts":"2026-10-21T00:00:07Z"}') 2>/dev/null &
+waiter=$!
+sleep 0.5
+kill -TERM "$waiter" 2>/dev/null
+wait "$waiter" 2>/dev/null
+if [[ "$(cat "$REPO/.git/findings-buffer/.lockdir/pid" 2>/dev/null)" == "$$" &&
+"$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")" -eq "$before" ]]; then
+  pass "a mkdir that reports success on a held lock (uutils 0.10) does not take it"
+else
+  fail "a mkdir that reports success on a held lock (uutils 0.10) does not take it"
+fi
+rm -rf "$REPO/.git/findings-buffer/.lockdir"
+
 if perl -MConfig -MFcntl=:flock -e 'exit !$Config{d_flock}' >/dev/null 2>&1; then
   PERLBIN="$TEST_TMPDIR/perl-bin"
   mkdir -p "$PERLBIN"
@@ -225,9 +216,6 @@ if perl -MConfig -MFcntl=:flock -e 'exit !$Config{d_flock}' >/dev/null 2>&1; the
     fail "append.sh without flock takes perl's flock on .lock" "exit $RC"
   fi
 
-  # A slow sync stub keeps the holder inside the lock and records the processes
-  # holding it: the shell that took the lock (its parent) and itself, as fd 9 is
-  # inherited. SIGKILL to all of them is a holder that dies without cleanup.
   SLOWPERL="$TEST_TMPDIR/slow-perl-bin"
   INSIDE="$TEST_TMPDIR/inside"
   mkdir -p "$SLOWPERL"
@@ -252,16 +240,14 @@ EOF
   start=$SECONDS
   ERR="$(printf '{"obs_id":"pl2","ts":"2026-10-21T00:00:09Z"}\n' | pl_append 2>&1 >/dev/null)"
   RC=$?
-  if [[ $RC -eq 0 && $((SECONDS - start)) -lt 5 \
-    && "$(grep -c '"obs_id":"pl2"' "$PREPO/.git/findings-buffer/findings.jsonl")" -eq 1 ]]; then
+  if [[ $RC -eq 0 && $((SECONDS - start)) -lt 5 &&
+    "$(grep -c '"obs_id":"pl2"' "$PREPO/.git/findings-buffer/findings.jsonl")" -eq 1 ]]; then
     pass "without flock, an append after a SIGKILLed holder exits 0 and stores its row"
   else
     fail "without flock, an append after a SIGKILLed holder exits 0 and stores its row" "exit $RC after $((SECONDS - start))s: $ERR"
   fi
   rm -rf "$PREPO/.git/findings-buffer/.lockdir"
 
-  # A sync stub that finds another appender inside the lock records an overlap;
-  # each appender stays inside long enough for one to show.
   PARPERL="$TEST_TMPDIR/par-perl-bin"
   MARK="$TEST_TMPDIR/inside-lock"
   OVERLAP="$TEST_TMPDIR/overlap"
@@ -308,7 +294,6 @@ else
   printf 'ok %d - perl flock checks # SKIP no perl with native flock(2)\n' "$CASE_NUM"
 fi
 
-# the buffer sits where git tracks nothing, and symlinks never redirect rows or truncate the lock
 LREPO="$TEST_TMPDIR/links"
 LBUF="$LREPO/.git/findings-buffer"
 git init -q -b main "$LREPO" >/dev/null 2>&1
@@ -366,7 +351,6 @@ fi
 (cd "$LREPO" && bash "$LOCAL/read.sh" >/dev/null 2>&1)
 expect_exit 2 $? "read.sh refuses a symlinked .git/findings-buffer"
 
-# every worktree of one clone shares one buffer
 MAIN="$TEST_TMPDIR/shared-main"
 LINKED="$TEST_TMPDIR/shared-linked"
 git init -q -b main "$MAIN" >/dev/null 2>&1
@@ -374,8 +358,8 @@ git -C "$MAIN" -c user.name=fixture -c user.email=fixture@example.invalid -c com
   commit -q --allow-empty -m fixture
 git -C "$MAIN" worktree add -q -b linked "$LINKED" >/dev/null 2>&1
 printf '{"obs_id":"from-linked","ts":"2026-10-21T00:00:00Z"}\n' | (cd "$LINKED" && bash "$LOCAL/append.sh")
-if grep -q '"obs_id":"from-linked"' <<<"$(cd "$MAIN" && bash "$LOCAL/read.sh")" \
-  && grep -q '"obs_id":"from-linked"' "$MAIN/.git/findings-buffer/findings.jsonl"; then
+if grep -q '"obs_id":"from-linked"' <<<"$(cd "$MAIN" && bash "$LOCAL/read.sh")" &&
+  grep -q '"obs_id":"from-linked"' "$MAIN/.git/findings-buffer/findings.jsonl"; then
   pass "a row appended in a linked worktree is read from the main worktree"
 else
   fail "a row appended in a linked worktree is read from the main worktree"
@@ -409,14 +393,13 @@ else
   fail "concurrent appends from two worktrees all exit 0 and store every row once" "$bad failed, off:$off"
 fi
 
-# rows in the per-worktree .work/buffer file written before the buffer moved are still read
 LEGACY="$LINKED/.work/buffer"
 mkdir -p "$LEGACY"
 printf '{"obs_id":"legacy-new","ts":"2026-10-22T00:00:00Z"}\n{"obs_id":"legacy-old","ts":"2020-01-01T00:00:00Z"}\n' \
   >"$LEGACY/findings.jsonl"
 OUT="$(cd "$LINKED" && bash "$LOCAL/read.sh")"
-if grep -q '"obs_id":"legacy-new"' <<<"$OUT" && grep -q '"obs_id":"legacy-old"' <<<"$OUT" \
-  && grep -q '"obs_id":"from-main"' <<<"$OUT"; then
+if grep -q '"obs_id":"legacy-new"' <<<"$OUT" && grep -q '"obs_id":"legacy-old"' <<<"$OUT" &&
+  grep -q '"obs_id":"from-main"' <<<"$OUT"; then
   pass "read.sh returns the legacy .work/buffer rows beside the shared rows"
 else
   fail "read.sh returns the legacy .work/buffer rows beside the shared rows" "out: $OUT"
@@ -448,7 +431,6 @@ else
   fail "read.sh with a symlinked .work still returns the shared rows" "rc: $rc out: $OUT"
 fi
 
-# outside a repository
 NOREPO="$TEST_TMPDIR/norepo"
 mkdir -p "$NOREPO"
 (cd "$NOREPO" && GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$LOCAL/read.sh" >/dev/null 2>&1)

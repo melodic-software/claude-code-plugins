@@ -1,71 +1,29 @@
 #!/usr/bin/env bash
-# PreToolUse hook: block a Bash or PowerShell command that posts a secret or a
-# machine-specific path to GitHub.
-#
-# WHY. secret-pattern-detection and hardcoded-path-check scan Write, Edit and
-# the GitHub MCP file writes. A `gh pr comment --body ...`, a writing `gh api`
-# or a curl POST to the GitHub API run through Bash posts its body publicly
-# with neither scan. This guard runs the same two pattern sets over what such
-# a command posts.
-#
-# WHAT IS READ. The bodies lib/github-post/github-post-body.sh finds, which
-# block-fix-request-post reads too: the posting command's words, its body
-# files (`--body-file`, `-F`, `--input`, `@file`), and in the cases that
-# library names, the whole command, here-strings and files fed through `cat`
-# or `<`. A script wrapper's command after `--` (`bash gate.sh run KEY --
-# gh ...`, split on `+++`) and `bash -c`/`eval` operands are read as commands.
-#
-# SECRETS. lib/secret-detection/secret-patterns.sh over every body text, but
-# not a request header's value (`-H 'Authorization: ...'`), which is not
-# posted. A hit blocks, naming the pattern class only, never the value.
-#
-# MACHINE PATHS. lib/path-detection/hardcoded-path-patterns.sh, blocking as
-# hardcoded-path-check's GitHub MCP lane does, with the same scan root. Read
-# over body files, here-doc and here-string bodies, and the posting command's
-# words less any word that only names one of its body files (`<path>`,
-# `--flag=<path>`, `@<path>`, `k=@<path>`, a word that is only
-# `$(cat <path>)`, and the curl forms), so a `--body-file` operand is not
-# judged; the wrapper script's own words are never posting words. The whole command is not read
-# for paths: it names the wrapper, the working directory and the body file.
-#
-# STAYS QUIET on a command that posts nothing to GitHub (a `gh api` GET, a
-# GraphQL query, curl to another host), whatever it names.
-#
-# A GitHub-hosted runner's home (the `runner` user on the Linux and macOS
-# images, `runneradmin` on Windows) in a quoted CI log is not a machine path,
-# and neither is a generic drive checkout root (`<drive>:\repos\<repo>`): in a
-# post, only user homes and this session's own checkout root block.
-#
-# KNOWN GAPS: block-fix-request-post's (`printf` with a computed argument, a
-# script or cmdlet that posts, `xargs` and other launchers it does not step
-# over, a wrapper other than a shell script with `--`, a GraphQL mutation held
-# in a variable). Other publishing forms (`gh pr merge --body`, `gh release
-# --notes`, `gh gist`, `--description` edits) are not read. The path check
-# skips text that reaches the post only through the whole command: a body in
-# a variable or piped from another command, a here-doc inside a `bash -c`
-# operand, and any command past the 16384-character ceiling. A body file past
-# 1 MiB is read to that point only.
-#
-# Escape: the `block_github_post_content_enabled` userConfig option; the
-# secret_pattern_detection_enabled and hardcoded_path_check_enabled options
-# turn off their half here too.
-#
-# BLOCKING: exits 2 on a detected post.
-
 set -uo pipefail
 
-# Kill switch FIRST, above every source (scripts/check-killswitch-hoist.sh).
 [[ "${CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_ENABLED:-true}" == "true" ]] || exit 0
 
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
 source "$_HOOK_SELF/abort-boundary.sh"
-# Could-not-run posture: fail-open with a dual-channel "guard did not run"
-# notice, as the two Write scanners it extends.
 guard::abort_boundary block-github-post-content PreToolUse open 0 2
-# shellcheck source=hook-utils.sh
-source "$_HOOK_SELF/hook-utils.sh" || exit 70 # not a chosen status: the boundary reports it
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-path.sh
+source "$_HOOK_SELF/hook-path.sh" || exit 70
+# shellcheck source=hook-git.sh
+source "$_HOOK_SELF/hook-git.sh" || exit 70
+# shellcheck source=hook-shell-words.sh
+source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+# shellcheck source=hook-bash-parse.sh
+source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
+# shellcheck source=hook-telemetry.sh
+source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 _bgpc_lib="${CLAUDE_PLUGIN_ROOT:-$_HOOK_SELF/..}/lib"
 # shellcheck source=../lib/github-post/github-post-body.sh
 source "$_bgpc_lib/github-post/github-post-body.sh" || exit 70
@@ -90,21 +48,12 @@ hook::require_jq_blocking "guardrails-block-github-post-content" "block_github_p
 
 jq_rc=0
 hook::jq_fields "$INPUT" '.tool_input.command' '.tool_name' '.cwd' || jq_rc=$?
-if ((jq_rc == 2)); then
-  guard::refuse_unparsable
-  exit 2
-fi
-((jq_rc != 0)) && exit 0
-if ((HOOK_JQ_FIELDS_NUL)); then
-  guard::refuse_nul
-  exit 2
-fi
+guard::payload_verdict "$jq_rc" || exit $(($? == 3 ? 0 : 2))
 COMMAND="${HOOK_JQ_FIELDS[0]}"
 TOOL_NAME="${HOOK_JQ_FIELDS[1]:-Bash}"
 _BGPC_CWD="${HOOK_JQ_FIELDS[2]:-$PWD}"
 [[ -n "$COMMAND" ]] || exit 0
 
-# Cheap pre-filter: every post names gh or curl.
 _bgpc_re_cli='(^|[^a-z0-9_.-])(gh|curl)(\.exe)?([^a-z0-9_-]|$)'
 [[ "${COMMAND,,}" =~ $_bgpc_re_cli ]] || exit 0
 
@@ -116,7 +65,6 @@ emit_tel() {
   hook::emit_telemetry "block-github-post-content" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
 }
 
-# block_secret <form> <labels>
 block_secret() {
   printf '%s\n' \
     "BLOCKED: this command would post a secret/credential pattern to GitHub ($1): $2." \
@@ -125,8 +73,6 @@ block_secret() {
   exit 2
 }
 
-# Past the row's shared ceiling the command is not parsed; one holding a secret
-# is refused unread.
 MAX_COMMAND_LEN=16384
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
   ((_bgpc_secrets)) && secrets::any_match "$COMMAND" && block_secret "too-long" "a secret pattern"
@@ -162,37 +108,38 @@ if ((_bgpc_paths)); then
   for _bgpc_i in "${!GHPOST_BODY[@]}"; do
     _bgpc_t="${GHPOST_BODY[_bgpc_i]}"
     case "${GHPOST_BODY_KIND[_bgpc_i]}" in
-    command) continue ;;
-    word)
-      # Drop a word that only names one of the posting command's body files
-      # (`<path>`, `--flag=<path>`, `@<path>`, `k=@<path>`); never cut text
-      # out of a body word.
-      for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
-        case "$_bgpc_t" in
-        # `<path>`, `--flag=<path>`, `@<path>`, joined `-F<path>`/`-d@<path>`,
-        # `k=@<path>` and curl's `k=@<path>;type=...`, `k=<<path>` and
-        # `name@<path>`.
-        "$_bgpc_f" | "-"*"=$_bgpc_f" | "@$_bgpc_f" | "-"?"$_bgpc_f" | "-"?"@$_bgpc_f" | \
-          [!=[:space:]]*"=@$_bgpc_f" | [!=[:space:]]*"=@$_bgpc_f;"* | \
-          [!=[:space:]]*"=<$_bgpc_f" | [!=[:space:]]*"=<$_bgpc_f;"* | [!@[:space:]]*"@$_bgpc_f" | \
-          "\$(cat $_bgpc_f)" | "\$(<$_bgpc_f)" | "\$(< $_bgpc_f)" | "\`cat $_bgpc_f\`")
-          # The last four: a word that is only `$(cat <path>)` (`--body
-          # "$(cat f)"`), whose file text is judged as a `file` body. A longer
-          # word is read whole, since quoting may post the text as written.
-          _bgpc_t=""
-          break
-          ;;
-        *) ;;
-        esac
-      done
-      ;;
-    *) ;;
+      command) continue ;;
+      word)
+        for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
+          case "$_bgpc_t" in
+            "$_bgpc_f" | "-"*"=$_bgpc_f" | "@$_bgpc_f" | "-"?"$_bgpc_f" | "-"?"@$_bgpc_f" | \
+              [!=[:space:]]*"=@$_bgpc_f" | [!=[:space:]]*"=@$_bgpc_f;"* | \
+              [!=[:space:]]*"=<$_bgpc_f" | [!=[:space:]]*"=<$_bgpc_f;"* | [!@[:space:]]*"@$_bgpc_f" | \
+              "\$(cat $_bgpc_f)" | "\$(<$_bgpc_f)" | "\$(< $_bgpc_f)" | "\`cat $_bgpc_f\`")
+              _bgpc_t=""
+              break
+              ;;
+            *) ;;
+          esac
+        done
+        ;;
+      attach)
+        _bgpc_b="${_bgpc_t##*/}"
+        if [[ "$_bgpc_t" == *'#'* ]]; then
+          if [[ "${_bgpc_t#*#}" == *[/\\]* ]]; then
+            _bgpc_t+=$'\n'"${_bgpc_t#*#}"
+          else
+            _bgpc_t="${_bgpc_t#*#}"$'\n'"$_bgpc_b"
+          fi
+        else
+          _bgpc_t="$_bgpc_b"
+        fi
+        ;;
+      *) ;;
     esac
     _bgpc_texts+=("$_bgpc_t")
   done
   for _bgpc_t in ${_bgpc_texts[@]+"${_bgpc_texts[@]}"} ${GHPOST_HEREDOCS[@]+"${GHPOST_HEREDOCS[@]}"}; do
-    # A GitHub-hosted runner's home in a quoted CI log names no machine of
-    # ours (the runner user on Linux, macOS and Windows images).
     _bgpc_t="${_bgpc_t//\/home\/runner\//<runner>/}"
     _bgpc_t="${_bgpc_t//\/Users\/runner\//<runner>/}"
     _bgpc_t="${_bgpc_t//Users\\runneradmin\\/<runner>\\}"
@@ -204,15 +151,12 @@ if ((_bgpc_paths)); then
       printf x
     )
     _bgpc_out="${_bgpc_out%x}"
-    # A generic drive checkout root (`D:\repos\<repo>`) names no user, and bug
-    # reports cite one routinely, so in a post only the user-home blocks and
-    # this session's own checkout root count. Each block ends in a blank line.
     while [[ -n "$_bgpc_out" ]]; do
       _bgpc_b="${_bgpc_out%%$'\n\n'*}"
       if [[ "$_bgpc_b" == "$_bgpc_out" ]]; then _bgpc_out=""; else _bgpc_out="${_bgpc_out#*$'\n\n'}"; fi
       case "$_bgpc_b" in
-      "Windows repo path detected:"* | "Escaped Windows repo path detected:"*) ;;
-      *) _bgpc_viol+="$_bgpc_b"$'\n\n' ;;
+        "Windows repo path detected:"* | "Escaped Windows repo path detected:"*) ;;
+        *) _bgpc_viol+="$_bgpc_b"$'\n\n' ;;
       esac
     done
   done

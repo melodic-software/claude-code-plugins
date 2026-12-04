@@ -20,12 +20,6 @@ Boris uses daily to shepherd PRs to production. Skill runs parallel agents revie
 
 Plan code migrations interactively, then execute in parallel via dozens of agents. Each runs isolated in a git worktree, tests its work, opens a PR.
 
-```
-> /batch migrate src/ from Solid to React
-```
-
-Plan migration interactively; `/batch` fans work to parallel agents, each in its own worktree, testing and creating a PR independently.
-
 ---
 
 ## 31. /loop: Schedule Recurring Tasks
@@ -34,8 +28,6 @@ Plan migration interactively; `/batch` fans work to parallel agents, each in its
 
 - **Pointer**: before relying on a recurring `/loop` job outliving a long run, fetch
   [Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that section changes or removes the recurring-task expiry.
 
 ```
 > /loop babysit all my PRs. Auto-fix build issues and when comments come in, use a worktree agent to fix them
@@ -49,9 +41,6 @@ Uses: PR babysitting, Slack summaries, deploy monitoring, any repeating workflow
 
 - **Pointer**: for the interval syntax `/loop` accepts, see
   [Run on a fixed interval](https://code.claude.com/docs/en/scheduled-tasks#run-on-a-fixed-interval).
-- **As of**: 2026-10-11
-- **Recheck trigger**: that section changes the interval syntax or moves, or a Claude Code release
-  note touches `/loop`.
 
 ## 32. Code Review: Agents Hunt for Bugs
 

@@ -8,14 +8,9 @@ metadata:
   summary: Navigate the staged dev workflow and suggest the next stage
 ---
 
+# Workflow
+
 **Arguments.** `[steps|pre-pr|wrap-up|philosophy|spec-first|continue [auto]]`. e.g., /workflow, /workflow steps, /workflow pre-pr, /workflow wrap-up, /workflow philosophy, /workflow spec-first, /workflow continue, /workflow continue auto
-
-## Repository context. Gather first
-
-Take `branch`, `status`, and `recent-commits` at `-5`. No session id, this skill stamps no ledger.
-Probe commands, the one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion
-rationale for gathering at run time rather than pre-computing:
-[`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
 
 ## Purpose
 
@@ -44,11 +39,11 @@ This skill adapts to the consuming repo rather than imposing structure:
   topic's memory-tier slice:
   never committed; on the session's first memory-tier write, verify-or-create the resolved memory
   root's `.gitignore` containing `*` (announced). The sibling `handoff` skill's
-  `<memory_dir>/handoffs/` holds only handoff save-points (hot files, plus the per-hop archive
+  `<memory_dir>/handoffs/` holds only handoff save-points (handoff files, plus the per-hop archive
   files in its `archive/` subdirectory), a fixed-filename checklist there would clobber across two
   in-flight topics.
 - **Quality gates.** The consuming repo's own build/test/lint commands, review criteria and commit conventions govern;
-  this skill names WHERE gates belong in the sequence, not what they contain.
+  this skill names where gates belong in the sequence, not what they contain.
 - **Override boundary.** The stage set itself is fixed. Plugin identity, not consumer config; there
   is no seam to swap in a different taxonomy, and this skill never reads a consumer-supplied one.
   What adapts flows through the conventions above (execution routes to your skills; gate commands
@@ -67,7 +62,7 @@ Read `$ARGUMENTS` whole: its first word is the mode and, when the mode is `conti
 | `philosophy` | **Philosophy** | Load `context/philosophy.md`, depth expectations and verification rigor |
 | `spec-first` | **Spec-first** | Load `context/spec-first.md`, stage-by-stage execution from a written spec |
 | `continue` | **Continuation** | Load `context/continuation.md`, end-of-phase continuation-mechanism router; recommend one mechanism, do not execute it |
-| `continue auto` | **Continuation (autonomous)** | The `continue` mode plus its one modifier. Consume the second token before dispatching, or this row is unreachable and `auto` silently degrades to suggest-only. Same router, plus the per-invocation license to EXECUTE the mechanism it routes to. Authorizes this invocation only, never a standing mode, and never a substitute for a routed skill's own hard gate |
+| `continue auto` | **Continuation (autonomous)** | The `continue` mode plus its one modifier. Consume the second token before dispatching, or this row is unreachable and `auto` silently degrades to suggest-only. Same router, plus the per-invocation license to execute the mechanism it routes to. Authorizes this invocation only, never a standing mode, and never a substitute for a routed skill's own hard gate |
 
 **The verification level, on every route into `context/pre-pr.md`** (this `pre-pr` row, `wrap-up`'s pre-PR step, or a sibling plugin that routes here): before its step 2, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin session-flow --skill workflow --file docs/conventions/session-flow.yaml` once in the session and report its line; step 2 reads that level.
 
@@ -77,20 +72,18 @@ Read `$ARGUMENTS` whole: its first word is the mode and, when the mode is `conti
 
 ### 1. Show the workflow at a glance
 
-```text
-Shape:     1. Interview (optional), calling detours when a question needs one:
-             2. Explore · 3. Research · 4. PRD (each conditional)
-Build:     5. Design → 6. Plan (+ stress-test) → 7. Decompose (conditional) → 8. Implement
-Check:     9. Test → 10. Review → 11. Verify outcome
-Ship:      PR lifecycle: prep → create → monitor CI → merge (runs after stage 11)
-12. Retrospective (optional, /session-flow:retro)
-```
+Read `reference/stages.yaml`, the stage map, and render it as one line per `group`: each stage
+numbered in map order with its name and `flag`, the `note` of a detour stage, and the `ship`
+entry after the stage it `runs-after`. Name a stage's `entry` skill only when it is enabled in
+this session.
 
-Work that does not take the quick-change on-ramp starts at stage 1, the interview. Explore,
+Each kind of task starts at the first stage of its row in the Task kinds table
+(`context/steps.md`); on the full path that is stage 1, the interview. Explore,
 research and a PRD are detours it calls only when a question needs them, then the interview
 resumes; none runs before it. Conditional stages run only on their trigger (`context/steps.md`):
 Explore when a question turns on what the code does now, Research when it rests on an external
-claim, PRD when product intent is unsettled on a user-facing, business-driven change, and Decompose
+claim (what a live system holds now is no stage: the asking stage reads it through the system's
+CLI or MCP tool), PRD when product intent is unsettled on a user-facing, business-driven change, and Decompose
 when the plan holds more than one independently shippable ticket. Design runs for
 design-significant work and records a one-line early exit otherwise, so a bug fix passes through
 it in one step. The interview decides behavior (the Brief), design decides interfaces and
@@ -98,8 +91,10 @@ contracts, and plan decides files and symbols.
 
 For unfamiliar territory, stages 1-7 sit inside a longer pre-implementation order (blindspot →
 brainstorm/prototype → interview, escalating to wayfind when it outgrows one session, and calling
-a PRD when product intent is unsettled → reference port → design → plan → decompose); the workflow
-section of `docs/finding-your-unknowns.md` in the marketplace repository states it with rationale.
+a PRD when product intent is unsettled → reference port → design → plan → decompose);
+`context/pre-implementation-order.md` states it with rationale and is its one home: other skills
+and docs point there for route choice. Load it when the work enters unfamiliar territory or
+another skill asks which planning pass comes next.
 
 ### 2. Detect current position
 
@@ -131,11 +126,55 @@ satisfies, then continue from there.
 
 ### 3. Suggest next stage
 
-Based on what's been done, recommend the next stage with rationale. For new work whose diff fails
-either quick-change test, with nothing done, suggest stage 1, the interview; explore, research
-and a PRD then run as detours the interview calls. A change that passes both tests takes the quick-change on-ramp below
-instead. If the consuming repo has a
-skill for that stage, name it; otherwise describe the inline work. Add that stage's effort advice per "Effort per stage" in `context/steps.md`.
+When the skill that just ran has a `## Next` bullet matching its result, that bullet wins; this
+ladder is the fallback when none matches. Otherwise, based on what's been done, recommend the
+next stage with rationale. First name the kind of task
+and read its row in the Task kinds table at the end of `context/steps.md`: that row is the stage
+list, in order, and the stages it skips, each skip with the row's reason. Never state a kind's
+stages from memory. With nothing done, suggest the row's first stage; on the full path that is
+stage 1, the interview, and explore, research and a PRD then run as detours the interview calls.
+A change that passes both quick-change tests takes the quick-change on-ramp below. If the
+consuming repo has a skill for that stage, name it; otherwise describe the inline work. Add that
+stage's effort advice per "Effort per stage" in `context/steps.md`.
+
+**Where published items go after decompose.** `implementation_route` says whether the items
+decompose published take their remaining stages, implement through ship, in a local session
+(`local`, the default) or in the repository's unattended factory lanes, such as CI workflows that
+pick up agent-ready items (`factory`). Resolve it once, when the position reaches decompose, lowest
+layer first: the default `local`; the user's option `${user_config.implementation_route}`, where a
+literal, unexpanded placeholder means unset; then the repository's
+`docs/conventions/session-flow.yaml`, which wins when it sets the key (schema:
+[`${CLAUDE_PLUGIN_ROOT}/schemas/session-flow.schema.json`](${CLAUDE_PLUGIN_ROOT}/schemas/session-flow.schema.json)).
+Read the repository value with
+`bash "${CLAUDE_PLUGIN_ROOT}/skills/retro/scripts/parse-concern-value.sh" --strict "<git root>/docs/conventions/session-flow.yaml" implementation_route`,
+and only when the working directory's git root is neither `$HOME` nor an ancestor of it; otherwise
+skip that layer and say so. Empty output means unset only when the key is absent: if
+`grep -qE '^implementation_route[[:space:]]*:' "<file>"` matches, the key is present but empty or
+not a scalar, which is invalid. Exit 3 means the parser rejected the file: name the file and drop
+the layer. A value other than `local` or `factory` is named with its file or option, the key and
+the value, and that layer is dropped: the repository's valid value still wins over an invalid user
+value, and an invalid repository value or file resolves `local`, never the user's value; the run
+never stops on it. Report one line, for example
+`implementation_route: factory (docs/conventions/session-flow.yaml)`. Settings page:
+[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md).
+
+- `local`: the kind's row continues into implement as above.
+- `factory`: once decompose has published its items, recommend no local implement stage. Name
+  each published agent-ready item as handed to the factory, which owns its implement, test,
+  review, verify and ship. An item that needs a local dependency stays local and is named as
+  such, with the dependency: one the tracker marks as owned by a local session (the work-items
+  session-owned role label, if enabled), or one whose body names something only a local machine
+  reaches, such as the owner's own hosts, devices or credentials. That item continues from
+  implement in a local session. The lanes read labels, not body text, so an item kept local only
+  for what its body names gets the session-owned label through the tracker before anything else,
+  and the recommendation names that as its first step; until then the factory can still pick it up. An item published as needing a human keeps that gate. The
+  session's own next step is then the retrospective, or the next task's first stage. A plan that
+  skipped decompose has published nothing, so its route is unchanged.
+
+To look a kind's sequence up together with the skills that run each stage and their arguments,
+point the user at the "By kind of task" table of the skill cheat sheet,
+[`docs/skill-cheat-sheet.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/skill-cheat-sheet.md#by-kind-of-task)
+in the marketplace repository, generated from that same Task kinds table.
 
 ### 4. Route the continuation mechanism at a phase boundary
 
@@ -143,11 +182,12 @@ When the just-finished work closed out a stage (its artifact exists), or the use
 to carry on, the *mechanism* question is separate from the *next stage* question: continue here,
 `/clear`, handoff, background, clean-stop, or compact, with a cloud session offered as advice. Load `context/continuation.md` and walk
 its ordered router; recommend exactly one mechanism with its rationale, zone-informed when
-context-guard's zone report (its `mcp__context-guard__status` tool, or its snapshot) has data and
+context-usage's zone report (its `mcp__context-usage__status` tool, or its snapshot) has data and
 conservative when it does not. Mid-stage with a healthy window,
 skip this, the default is simply to continue. Mid-stage with a bloated window, walk the router
-too. Between human stages (interview, PRD, design, plan), suggest a handoff only at context-guard
-zone `dumb`; these stages run in one session (`context/continuation.md`).
+too. Within one task it suggests `/compact <focus>`; at a phase or task boundary, next in
+sequence, a handoff then `/clear` (`context/continuation.md`).
+For an active `/goal` or `/loop`, follow the [continuation router's handoff rule](context/continuation.md#the-router-ask-in-order-first-yes-wins).
 
 The router **suggests; it does not act**. The recommendation goes to the human with the evidence
 that drove it, and executing the routed mechanism takes an explicit per-invocation license
@@ -161,7 +201,7 @@ the gather above are presence-gated pointers to the siblings that own them; the 
 ### 5. Track progress (tasks ≥3 stages)
 
 For work expected to span 3+ stages, when this session has the task tools (`TaskCreate` is in its
-tool list; branch on that, never on the model), create a task per applicable stage via TaskCreate,
+tool list; branch on that, never on the model), create a task per stage in the kind's Task kinds row via TaskCreate,
 mark completed stages `completed` and the current one `in_progress`. With `TodoWrite` instead,
 keep the same stage list in `TodoWrite`. A stage that will not run stays listed as
 `skip: <reason>`, never deleted. With neither, the checklist
@@ -175,44 +215,47 @@ two files.
 - **Pointer**: when deciding whether this session has the task tools, fetch
   [Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability)
   live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: that section changes which sessions, models, or opt-ins get the task tools.
 
 ## On-ramps: work that merges into the flow partway
 
 The stage sequence is the main line, not the only entrance. Work also arrives from the side and
-merges in at a later stage. Recognize the CLASS of arrival and merge at the right point instead of
+merges in at a later stage. Recognize the class of arrival and merge at the right point instead of
 forcing every session through stage 1. Common classes:
 
 - **A quick change**, one whose diff will be quick to review and cheap to retry. Those two tests
   decide, not size; a diff that adds types, public contracts, or module boundaries is not cheap
-  to retry and takes the full path. It enters at stage 8 (reading the code it needs is part of
-  implement), then the diff is reviewed and aligned on there, with test and verify at full
-  rigor. If the diff turns out not to be quick to review, stop and route to the interview. Basis for adopting this rule:
+  to retry and takes the full path. Its stages are the Small fix row of the Task kinds table in
+  `context/steps.md`; the diff is reviewed and aligned on once it exists, with test and verify at
+  full rigor. When the diff is tiny, a wrong build costs almost nothing, so aligning on the diff after
+  it exists beats aligning before it. If the diff turns out not to be quick to review, stop and route to the interview. Basis for adopting this rule:
   the "Session-start flow and main flow" section of `docs/upstream/mattpocock-skills.md` (under Map)
   in the marketplace repository.
-- **Incoming bug or issue intake**, a report or request that arrived raw from outside. An
-  already-diagnosed, agent-ready item merges at implement; observed-but-undiagnosed breakage routes
-  through a diagnosis capability first (if the consuming setup installs one, e.g. from a diagnose
-  or debugging plugin), then rejoins at implement with the root cause in hand.
+- **Incoming bug or issue intake**, a report or request that arrived raw from outside. A bug takes
+  the Bug row of the Task kinds table in `context/steps.md`. An already-diagnosed, agent-ready
+  item carries its Brief and root cause, so position detection credits the stages before
+  implement; observed-but-undiagnosed breakage is diagnosed through a diagnosis capability (if the
+  consuming setup installs one, e.g. from a diagnose or debugging plugin) before that row reaches
+  implement.
 - **A foggy, too-big-to-plan effort**, the destination is clear but the route is not, and no
   single plan can hold it yet. Start at the interview anyway; when that interview
-  outgrows one session, escalate to a wayfinding or route-charting capability (if installed, e.g.
-  from a planning plugin), which converts the remaining unknowns into decisions BEFORE the plan
-  stage. Never start there. Without one, run explore/research cycles until a plan becomes
-  writable.
+  outgrows one session, escalate to a wayfinding or route-charting capability (if enabled, e.g.
+  from a planning plugin), which converts the remaining unknowns into decisions before the plan
+  stage. Never start there: work that fails either quick-change test is interview-first, and an
+  effort too big and too foggy for one session is reached from the interview (the planning
+  plugin's wayfind sends a cold start back to the interview). Without a wayfinding capability, run explore/research
+  cycles until a plan becomes writable.
 - **Codebase-upkeep findings**. Audits, tidy sweeps, and architecture surveys surface candidate
-  improvements rather than mid-flight work. Each finding the user picks up is a NEW idea entering a
+  improvements rather than mid-flight work. Each finding the user picks up is a new idea entering a
   fresh cycle at the interview; it never merges into an in-progress cycle's later stages.
 
-These are classes, not an inventory. Match the arriving situation to its class, then check what the
-consuming setup actually installs for that class, the same rule as stage execution: never invent
-skill names, and degrade to inline work when nothing is installed.
+These are classes, not an inventory. Match the arriving situation to its class, then check which
+skills for that class are enabled in the session, the same rule as stage execution: never invent
+skill names, and degrade to inline work when nothing is enabled.
 
 ## When two capabilities both fit
 
 Adjacent capabilities overlap at their edges. Intake vs diagnosis, wayfinding vs planning, upkeep
-vs review. Route to exactly ONE owner and state why; never present both and leave the user to
+vs review. Route to exactly one owner and state why; never present both and leave the user to
 disambiguate. Precedence:
 
 1. **Exclusion language wins.** A capability whose own description disclaims the situation ("skip
@@ -222,7 +265,7 @@ disambiguate. Precedence:
 3. **Still tied → the earlier stage wins**, every downstream stage remains reachable from it, but
    a skipped upstream stage is gone.
 
-**This rule governs STAGE routing, not option surfacing.** "Never present both" is about refusing to
+**This rule governs stage routing, not option surfacing.** "Never present both" is about refusing to
 hand the user two candidate owners for one stage decision and letting them sort it out. It is not a
 prohibition on ever showing a set: deliberately laying out the whole option set, ranked and
 annotated, for a human to choose from is a different job, and `/session-flow:recommend-skills` owns it.
@@ -238,13 +281,28 @@ the menu. When a request could be either, "what comes next" is a stage question 
 - **Verify stage completion from artifacts**. A stage is done when its output exists, not when it
   was mentioned
 
+## Next
+
+- The work has no locked contract and its diff will not be quick to review: /planning:interview.
+- A contract is locked and the work needs a plan: /planning:plan.
+- The change is built and verified: /source-control:pull-request create.
+- The session is ending: /session-flow:retro.
+
+## Related
+
+- Full ranked menu of installed skills: /session-flow:recommend-skills.
+- Read-only current-state briefing: /session-flow:orient.
+- Save-point before /clear at phase boundary: /session-flow:handoff.
+- Background continuation at phase boundary: /session-flow:continue-in-background.
+
 ## Gotchas
 
 - **Marking a stage done from conversation vibes**. Verify the artifact or output exists before
   suggesting the next stage.
 - **Skipping the interview on behavior-changing work that takes the full path**. Fuzzy
-  intent becomes silent plan assumptions; lock the goal and acceptance criteria first. Only the
-  quick-change on-ramp skips it, and only while its diff stays quick to review.
+  intent becomes silent plan assumptions; lock the goal and acceptance criteria first. Only a
+  Task kinds row that skips the interview skips it, and the small fix only while its diff stays
+  quick to review.
 - **Skipping design because the task is small**. Size does not decide it: on the full path, new
   types, contracts, or module boundaries go through the design stage, or the implementer gets no
   design guardrails.

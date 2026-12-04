@@ -1,10 +1,6 @@
 #!/usr/bin/env node
 // GENERATED from lib/mermaid-gate.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
-// Parse every Mermaid block in the given files; pre-render to SVG when the pinned mmdc is present.
-// Usage: mermaid-gate.mjs [--svg-dir <dir>] [--mmdc <path>] <file>...
-// A .mmd or .mermaid file is one block; any other file contributes its ```mermaid fences.
-// Stdout is one JSON report. Exit 0 when every block parses, 1 on a syntax error, 2 on a usage error.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,8 +45,6 @@ function bodyLines(source) {
     .filter(({ text }) => text.trim() && !text.trim().startsWith("%%"));
 }
 
-// `A>text]` is the asymmetric shape: a `>` outside any bracket and not part of an arrow opens a `]`.
-// Returns the bracket that is missing its partner, or null when the line balances.
 function unbalancedBracket(text) {
   const closeOf = { "[": "]", "(": ")", "{": "}" };
   const open = { "]": 0, ")": 0, "}": 0 };
@@ -67,8 +61,6 @@ function unbalancedBracket(text) {
   return open[close] > 0 ? Object.keys(closeOf).find((o) => closeOf[o] === close) : close;
 }
 
-// Without mmdc there is no real parser, so this catches only what is certain: an unknown diagram
-// type, an unterminated quote, or unbalanced brackets in a flowchart.
 export function structuralCheck(source) {
   const lines = bodyLines(source);
   if (!lines.length) return "the block is empty";
@@ -99,12 +91,11 @@ function atLeast(version, min) {
 
 export function resolveMmdc(explicit) {
   const candidates = explicit ? [explicit] : ["mmdc", join(process.cwd(), "node_modules", ".bin", "mmdc")];
-  let cmd = candidates[0];
-  let v = run(cmd, ["--version"]);
-  for (const next of candidates.slice(1)) {
-    if (!v.error) break;
-    cmd = next;
+  let cmd;
+  let v;
+  for (cmd of candidates) {
     v = run(cmd, ["--version"]);
+    if (!v.error) break;
   }
   if (v.error) return { reason: `mmdc is not installed (${PINNED_MMDC} or newer is needed), so the Mermaid source is kept` };
   const version = /(\d+\.\d+\.\d+)/.exec(v.out)?.[1];
@@ -122,7 +113,8 @@ function render(mmdc, source, work, name) {
   writeFileSync(input, source);
   const r = run(mmdc, ["-q", "-i", input, "-o", output]);
   if (r.status === 0) return { svg: readFileSync(output, "utf8") };
-  const message = r.out.split("\n").find((l) => PARSE_ERROR.test(l)) ?? r.out.split("\n")[0];
+  const lines = r.out.split("\n");
+  const message = lines.find((l) => PARSE_ERROR.test(l)) ?? lines[0];
   if (PARSE_ERROR.test(r.out)) return { error: message };
   return { reason: `mmdc could not render (${message || "no output"}), so the Mermaid source is kept` };
 }
@@ -135,8 +127,7 @@ export function gate(files, { svgDir, mmdc: explicitMmdc } = {}) {
   let count = 0;
   try {
     for (const file of files) {
-      const found = extractBlocks(readFileSync(file, "utf8"), /\.(mmd|mermaid)$/.test(file));
-      found.forEach(({ source, line }) => {
+      for (const { source, line } of extractBlocks(readFileSync(file, "utf8"), /\.(mmd|mermaid)$/.test(file))) {
         const name = `${basename(file).replace(/\.[^.]*$/, "")}-${++count}`;
         const block = { file, line, status: "ok", render: "source", reason: mmdc.reason };
         const structural = structuralCheck(source);
@@ -153,7 +144,7 @@ export function gate(files, { svgDir, mmdc: explicitMmdc } = {}) {
           else block.reason = r.reason;
         }
         blocks.push(block);
-      });
+      }
     }
   } finally {
     rmSync(work, { recursive: true, force: true });

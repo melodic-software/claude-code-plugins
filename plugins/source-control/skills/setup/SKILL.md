@@ -1,11 +1,13 @@
 ---
-description: "Configure the source-control plugin. check (read-only, default) reports the effective commit-subject / PR-title convention merged across the user-global, team, and personal-override layers plus the babysit-prs userConfig surface; apply interviews the repo, writes the convention config to a chosen layer, and walks the sanctioned babysit reconfigure paths. Use when setting up or inspecting this plugin's configuration, choosing or overriding a commit convention at any layer, configuring or checking babysit, or when /commit, /pull-request, or /babysit-prs report missing configuration. Re-runnable and safe."
-argument-hint: "[check|apply] [layer=user|team|local] [subject_pattern=<pattern>] [branch_issue_pattern=<ERE>]"
+description: "Inspect (check, read-only default) or configure (apply) commit/PR conventions and babysit-prs settings."
+argument-hint: "[check|apply] [layer=team|local] [subject_pattern=<pattern>] [branch_issue_pattern=<ERE>]"
 user-invocable: true
 disable-model-invocation: true
 ---
 
-**Arguments.** `[check|apply] [layer=user|team|local] [subject_pattern=<pattern>] [branch_issue_pattern=<ERE>]`. Full form: [check|apply] [layer=user|team|local] [subject_pattern=<anchored-regex | 'Conventional Commits'>] [branch_issue_pattern=<ERE>]
+# Setup
+
+**Arguments.** `[check|apply] [layer=team|local] [subject_pattern=<pattern>] [branch_issue_pattern=<ERE>]`. Full form: `[check|apply] [layer=team|local] [subject_pattern=<anchored-regex | 'Conventional Commits'>] [branch_issue_pattern=<ERE>]`
 
 ## Purpose
 
@@ -13,8 +15,9 @@ Inspect and configure the source-control plugin per the uniform setup contract
 (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in the marketplace repository):
 `check` reports the effective configuration, `apply` writes it. Two kinds of configuration:
 
-1. The commit-subject / PR-title convention config, layered across a user-global file, the tracked
-   team file (`docs/conventions/source-control.yaml`), and a gitignored personal override and merged per key by
+1. The commit-subject / PR-title convention config, layered across the tracked team file
+   (`docs/conventions/source-control.yaml`) and the gitignored personal override
+   (`docs/conventions/source-control.local.yaml`), merged per key by
    [../../reference/config-resolution.md](../../reference/config-resolution.md). Resolved first by
    `/source-control:commit` and `/source-control:pull-request` before they fall back to inference or
    the bundled Conventional Commits default. Conventional Commits is genuinely optional, some orgs
@@ -45,20 +48,20 @@ below, never a cwd-relative path (invoked from a nested directory, a cwd-relativ
 the wrong file). Re-resolve `REPO_ROOT` at the top of every self-contained Bash call, a fresh shell
 does not carry a prior call's variables.
 
-Read all three layers, then report **one effective-configuration table**, a row per key, its
+Read both layers, then report **one effective-configuration table**, a row per key, its
 resolved value, and which layer supplied it, followed by a per-layer presence line. Never present a
 single layer's value as the effective convention; a reader who cannot see which layer won cannot
 tell why `/source-control:commit` behaves as it does.
 
 When `REPO_ROOT` is `$HOME` or an ancestor of it, or is not inside a git working tree, team and
 personal override are **not applicable**
-([../../reference/config-resolution.md](../../reference/config-resolution.md), config-cascade #4672):
+([../../reference/config-resolution.md](../../reference/config-resolution.md)):
 do not read `${REPO_ROOT}/docs/conventions/source-control.yaml` or the personal override,
 report both as N/A with the reason (`project root is the home directory (or an ancestor of it)`
-or `project root is not inside a git repository`), and resolve user-global only.
-`parse-branch-issue.sh` prints the same note on stderr. Git
+or `project root is not inside a git repository`), and report defaults. `parse-branch-issue.sh`
+prints the same note on stderr. Git
 tracked/ignored probes do not apply: there is no consumer repository to answer against.
-`apply layer=team` and `layer=local` refuse; offer `layer=user`.
+`apply` refuses to write; say to run it from the repository that should hold the config.
 
 ```text
 key                        value                       won by
@@ -86,18 +89,18 @@ there is reported correctly; the script ignores the literal placeholder when the
 
 `pr_body_required_sections` is a **list**-valued key (like `type_list`, and unlike every scalar row
 above it), render it comma-joined for this report regardless of how many lines the winning layer's
-file spells it across. When every layer leaves it unset, the row still resolves, to the plugin's
-portable default, the keyword `briefing`, so `won by` reads `plugin default` rather than the row
-going blank; this is the one key whose "no layer sets it" state is itself a reportable, named value,
-not a bare absence. A winning layer declaring the literal keyword `none` renders the row's value as
+file spells it across. When every layer leaves it unset, the row still resolves, in the order the
+pull-request `create` reference §2.4.1 owns: the `##` headings of the repository's pull request
+template (`won by` reads `repository template`), else those of the owner's default template in its
+`.github` repository (`owner default template`), else the keyword `briefing` (`plugin default`). The
+row never goes blank; this is the one key whose "no layer sets it" state is itself a reportable,
+named value, not a bare absence. A winning layer declaring the literal keyword `none` renders the row's value as
 `none (no required sections)` with that layer in `won by`, a resolved value distinct from the unset
 row above, per config-resolution.md. A winning `briefing` or `summary-test-plan` keyword renders as
 that keyword with its layer in `won by`.
 
 Per-layer verdicts:
 
-- **User-global** (`~/.claude/source-control.md`): present → report which keys it contributes;
-  absent → INFO. It is outside the repo, so no git check applies to it.
 - **Team** (`REPO_ROOT/docs/conventions/source-control.yaml`): present → PASS. **FAIL** when
   excluded by `.gitignore`. Teammates would never receive the shared convention; report the matching
   rule. Absent → INFO, remediable by `apply`. Per key, `bash "${CLAUDE_PLUGIN_ROOT}/lib/convention-key.sh" layer "$REPO_ROOT" <key>`
@@ -110,45 +113,47 @@ Per-layer verdicts:
   by source-control; name the `## <key>` sections it still carries. `apply` copies every key the
   schema declares into `docs/conventions/source-control.yaml` and removes its section; delete the
   file once it carries none.
-- **Personal override ignore rule** (the recursive `.claude/**/*.local.*`, covering
-  `REPO_ROOT/.claude/source-control.local.md`): probe the ignore rule whether or
+- **Personal override ignore rule** (the recursive `docs/conventions/**/*.local.*`, covering
+  `REPO_ROOT/docs/conventions/source-control.local.yaml`): probe the ignore rule whether or
   not the personal override file exists. The rule's job is to be in place **before** the
   first personal override is written; conditioning the probe on the file already existing
   is the window that produces the exposure. Missing rule → FAIL, remediable by
   `apply` (which writes the line at team-layer bind, not only at `layer=local`).
-  Probe with `git check-ignore --no-index -v -- .claude/nested/personal-override.local.md`
+  Probe with `git check-ignore --no-index -v -- docs/conventions/nested/personal-override.local.yaml`
   (the path does not need to exist). The sentinel is nested so a leftover
-  `.claude/*.local.*` rule, which still matches the flat personal override path, is not
+  `docs/conventions/*.local.*` rule, which still matches the flat personal override path, is not
   mistaken for the recursive rule. A match counts only when `-v` names a
   repository `.gitignore` as the source. `$GIT_DIR/info/exclude` and
   `core.excludesFile` are operator-local and do not protect a teammate.
-- **Personal override file** (`REPO_ROOT/.claude/source-control.local.md`): when
+- **Personal override file** (`REPO_ROOT/docs/conventions/source-control.local.yaml`): when
   present, PASS only when an ignore rule matches it **and** it is not in the
   index. Two distinct failures hide behind one symptom and need different
   remediations, so probe them separately. See the two-probe form under
-  `apply`. Absent file is OK once the ignore rule itself is present.
+  `apply`. Absent file is OK once the ignore rule itself is present. Per key,
+  `bash "${CLAUDE_PLUGIN_ROOT}/lib/convention-key.sh" local-value "$REPO_ROOT" <key>` (or
+  `local-list` for a list key) prints its value.
 
 **FAIL** when the *effective* `subject_pattern` is not machine-checkable. It must be either the
 literal keyword `Conventional Commits` or an anchored regex (`^…`-style); a plain-language
 description cannot be evaluated by `/source-control:commit` or `/source-control:pull-request`. Name the layer that supplied the
 offending value.
 
-With **all three layers absent**: INFO, no declared convention; `/source-control:commit` and `/source-control:pull-request` infer
+With **both layers absent**: INFO, no declared convention; `/source-control:commit` and `/source-control:pull-request` infer
 from the repo's own `CLAUDE.md`/rules/commit-msg hook, then fall back to the bundled Conventional
 Commits default. The remediation is `apply` to persist a convention.
 
-**Neutral-SSOT drift probes.** When a `convention_source` pointer is declared or a neutral file is
-resolved (explicit pointer, or the well-known default `docs/conventions/source-control/commit-convention.yml`),
-`check` surfaces two drift conditions the resolver otherwise handles silently. Round-trip the
-enforcement resolver (`lib/resolve-convention-pattern.sh <REPO_ROOT> subject_pattern`) and read its
-diagnostics:
+**Neutral-SSOT drift probes.** When the git-tracked neutral file
+`docs/conventions/source-control/commit-convention.yml` resolves (the resolver reads no
+`convention_source` pointer), `check` surfaces two drift conditions the resolver otherwise handles
+silently. Round-trip the enforcement resolver
+(`sh "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-pattern.sh" "$REPO_ROOT" subject_pattern`) and
+read its stderr diagnostics; exit 1 with a diagnostic means enforcement is disabled:
 
-- **Broken pointer / neutral file → FAIL.** A declared `convention_source` whose target is missing,
-  or a resolved neutral file that fails the resolver's safety/dialect/empty-key contract, disables
-  enforcement fail-closed. This is easy to miss because nothing signals it until a commit is
-  unexpectedly blocked or allowed, so surface it here, naming the resolver's diagnostic and the
-  remediation (restore the file, fix the pointer, or `apply` to rewrite it).
-- **Shadowed markdown → WARN.** A neutral file resolves (via pointer or the well-known default) **and**
+- **Broken neutral file → FAIL.** A resolved neutral file that fails the resolver's
+  safety/dialect/empty-key contract disables enforcement fail-closed. This is easy to miss because
+  nothing signals it until a commit is unexpectedly blocked or allowed, so surface it here, naming
+  the resolver's diagnostic and the remediation (fix the file, or `apply` to rewrite it).
+- **Shadowed markdown → WARN.** The neutral file resolves **and**
   the retired `.claude/source-control.md` still carries a markdown-H2 `subject_pattern`/`pr_title_pattern` for the
   same key: the neutral value wins (rungs 1–2 over rung 3) and the stale markdown is inert but
   misleading. Recommend `apply` to retire the duplicate (migration removes it), per
@@ -183,9 +188,9 @@ the step UNKNOWN with remediation, never green.
    override; `babysit_stacked_prs` judges a native stack layer against its trunk instead), so an
    unprotected repo in an autopilot fleet deserves a protection rule, not an override.
 3. **Windows long-path support for the worktree root.** On Windows, worktrees under the (possibly
-   deep) worktree root can exceed 260 characters. Probe `git config --get core.longpaths` and the OS
-   policy (registry value `LongPathsEnabled` under
-   `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem`); report each as enabled/disabled with the
+   deep) worktree root can exceed the Windows path length limit. Probe `git config --get core.longpaths` and the OS
+   policy (registry value `LongPathsEnabled` under `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem`, per
+   [registry setting to enable long paths](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation#registry-setting-to-enable-long-paths)); report each as enabled/disabled with the
    remediation (`git config --global core.longpaths true`; the OS value needs an elevated change, so
    report it, never attempt it). Skip this probe silently on non-Windows.
 4. **Lane-script reachability under the host permission layer.** The babysit lane declares its own
@@ -238,9 +243,8 @@ the step UNKNOWN with remediation, never green.
      being absorbed. The canary is the proactive convenience; the quoted verdict is the
      enforcement.
    - **Effective configuration (context for the canary).** Run `claude auto-mode config` and report
-     whether its effective rules cover this plugin's bundled scripts. It prints the merged result
-     across the scopes the classifier reads `autoMode` from. User settings and managed settings,
-     so read that output rather than hunting for the underlying files; the managed scopes are not
+     whether its effective rules cover this plugin's bundled scripts. Read that output rather than
+     hunting for the settings files it merges; the managed scopes are not
      locally readable as ordinary settings files. **Forward the launch-time scope when there is
      one.** `--settings` is a global flag consumed at launch, not an input the subcommand accepts,
      so a bare `claude auto-mode config` spawned from a session that was itself launched with
@@ -249,8 +253,8 @@ the step UNKNOWN with remediation, never green.
      when the scope came from an Agent SDK settings object with no file to re-supply, report the
      probe as scope-incomplete rather than as the effective configuration. A missing or
      narrow-looking block is INFO, never FAIL on its own: settings cannot prove reachability,
-     because a host safety classifier decides per call, at call time. Pair it with the
-     [auto-mode configuration reference](https://code.claude.com/docs/en/auto-mode-config).
+     because a host safety classifier decides per call, at call time.
+     **Pointer**: when reading the probe's scopes or output, fetch [Where the classifier reads configuration](https://code.claude.com/docs/en/auto-mode-config#where-the-classifier-reads-configuration) and [Inspect the defaults and your effective config](https://code.claude.com/docs/en/auto-mode-config#inspect-the-defaults-and-your-effective-config) live.
 
    - **GraphQL reachability (a different wall, probed the same way).** The two canaries above prove
      the lane's own scripts reach the classifier; this one proves the forge will answer them.
@@ -290,36 +294,36 @@ The full write path is normative in
 [reference/apply-convention.md](reference/apply-convention.md). Read it before writing any layer.
 In brief:
 
-- **Target layer.** `layer=` picks `user` / `team` (default) / `local`; infer the layer from the
+- **Target layer.** `layer=` picks `team` (default) / `local`; infer the layer from the
   request's wording and state the pick before writing, the wrong layer either misses teammates or
-  commits a personal preference to shared history. When `REPO_ROOT` is `$HOME` or an ancestor of
-  it, or is not inside a git working tree, refuse `layer=team` and `layer=local` (at home they
-  would write the operator's personal files under a team label; outside a
-  repository there is no team to share with) and offer `layer=user`.
+  commits a personal preference to shared history. There is no user-global layer: `layer=user`
+  is refused, naming `team` or `local` in each repository that needs the value. When `REPO_ROOT`
+  is `$HOME` or an ancestor of it, or is not inside a git working tree, refuse to write (at home
+  the files would land in the operator's home directory under a team label; outside a repository
+  there is no team to share with).
 - **Non-interactive** (`subject_pattern=`): an in-place *update*, never a fresh file. Carry every
   independent key, recompute derived keys (`type_list`, `pr_title_pattern`), reject a
-  non-machine-checkable value, and for a `user` or `local` write omit requested keys the layers below already
-  resolve identically.
+  non-machine-checkable value, and for a `local` write omit requested keys the team layer already
+  resolves identically.
 - **`branch_issue_pattern=`**: alone, it writes or replaces only the `branch_issue_pattern` key of
-  the chosen layer (a quoted scalar in the team YAML; the `## branch_issue_pattern` section, value in
-  backticks, in a markdown layer), leaving every other key untouched; with
+  the chosen layer (a quoted scalar in the YAML), leaving every other key untouched; with
   `subject_pattern=`, both are written in one pass. Reject a value that is not a valid ERE, holds a
   backreference, or has no capture group, then confirm `parse-branch-issue.sh <sample-branch>`
   prints the expected number.
-- **Interactive:** the interview. Anchor at `REPO_ROOT`, read all three layers first, infer before
+- **Interactive:** the interview. Anchor at `REPO_ROOT`, read every layer first, infer before
   asking (declared prose, commit-msg hooks, commit-history consensus over the configurable
   `setup_inference_*` window), interview one decision at a time with a recommendation first, settle
   the optional keys (`trailer_policy`, `pr_body_attribution`, `pr_body_required_sections`,
   including the `none` value and the omission-never-resets trap), write the template, verify per
-  layer (team = tracked and staged; local = ignored and untracked, two independent probes; user =
-  no git command at all), and report the new **effective merge**, not just what was written.
+  layer (team = tracked and staged; local = ignored and untracked, two independent probes), and
+  report the new **effective merge**, not just what was written.
 
 - **Neutral SSOT:** a `team` write may materialize a tool-agnostic flat-scalar YAML file other tools
-  consume too. It defaults to the well-known path `docs/conventions/source-control/commit-convention.yml`
-  (resolved with no pointer); `## convention_source` is written only to relocate it. **Recommended as
-  the default when a second enforcement consumer exists** (commit-msg hook, CI title check), markdown-only
-  when this plugin is the sole consumer; migration retires markdown keys the neutral file takes over
-  (spoke section "Neutral convention SSOT").
+  consume too, always at the well-known path `docs/conventions/source-control/commit-convention.yml`
+  (resolved with no pointer); setup never writes a `## convention_source` pointer. **Recommended as
+  the default when a second enforcement consumer exists** (commit-msg hook, CI title check); skipped
+  when this plugin is the sole consumer, since `docs/conventions/source-control.yaml` already serves
+  it; migration retires markdown keys the neutral file takes over (spoke section "Neutral convention SSOT").
 
 Every step's exact contract, the interview steps, the written-file template, the per-layer
 verification scripts, and the failure remediations, lives in the spoke; this summary never
@@ -335,35 +339,26 @@ route to the finding-suppression convention, never a new consumer-side file.
 ### Babysit config
 
 `/source-control:babysit-prs` is configured through the plugin's native `userConfig`, which Claude
-Code owns (`pluginConfigs`), this skill never hand-edits it. It documents and walks the sanctioned
-routes:
+Code owns (`pluginConfigs`), this skill never hand-edits it. Reconfigure through Claude Code's
+native flow, interactively with `/plugin configure source-control@<marketplace>` (or the `/plugin`
+dialog → source-control → configure) or by a headless route, as the marketplace's
+plugin-reconfiguration convention gives them in
+[§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
+(it owns the verified-version record). Apply the scope and failure-signal caveats in its
+[§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
+Read both sections and print what they give, the fallback route, its behavior on an
+already-installed plugin and the scope to pass included, rather than only naming them, and
+leave out the verified-version record.
+Never uninstall to reconfigure; that section links what an uninstall deletes. The multi-value keys
+(`babysit_watched_owners`, `babysit_self_logins`, `babysit_review_bot_logins`,
+`babysit_extra_bot_logins`) take comma-joined values, and the convention's record has not verified
+its preferred headless route for `multiple` options, so set them through the interactive dialog or
+the install-rerun route.
 
-- **Interactive:** `/plugin configure source-control@<marketplace>` (or the `/plugin` dialog → source-control →
-  configure), any time. Claude Code prompts per key using the manifest's types and defaults.
-- **Headless / CI, preferred (Claude Code 2.1.285 or later):** from the project the plugin is
-  installed in, `claude plugin configure source-control@<marketplace> --values-stdin < values.json`,
-  with `values.json` holding `{"KEY": "VALUE"}`: every value a string, booleans included, and keys
-  left out keep their saved values.
-- **Headless / CI, fallback (an older release):** rerun the install with the new values:
-  `claude plugin install source-control@<marketplace> -s <scope> --config KEY=VALUE` (repeatable
-  per key). Against an already-installed plugin it prints `already installed` **and still writes
-  the value**.
-
-Both routes follow the marketplace's plugin-reconfiguration convention
-(<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>,
-which owns the verified-version record). For the rerun, multi-value keys (`babysit_watched_owners`,
-`babysit_self_logins`, `babysit_review_bot_logins`, `babysit_extra_bot_logins`) are supplied
-comma-joined; the convention's record has not verified `configure` for these `multiple` options, so
-prefer the rerun or the interactive dialog for them. Do **not** uninstall to reconfigure:
-uninstalling drops this plugin's entire stored `pluginConfigs` entry, resetting every option in the
-README's Options reference to its manifest default. Scope: the value always lands in user settings.
-Run either route from the project the plugin is installed in (`configure` has no scope flag). For
-the rerun, `-s` defaults to `user`, so pass the scope `claude plugin list` reports for this plugin:
-a rerun at another scope adds an install record at that scope and enables the plugin there
-(measured in both directions). From the home directory, where the list can label one settings file
-both `user` and `project`, pass `user`. Check each route's own
-failure signal: `configure` rejects a bad value with exit 1 and saves nothing, but stores an empty
-string as `""`; the rerun prints a warning for a rejected value yet exits 0, so read its output.
+- **Pointer**: for the headless command's flags, how it reports a saved or refused value, and
+  when a saved value applies, fetch
+  [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+  live.
 
 When an uninstall is warranted for a reason other than reconfiguring (troubleshooting, changing
 scopes, reinstalling a version), pass `--keep-data`. Uninstalling from the **last remaining scope**
@@ -378,10 +373,9 @@ check where the roots actually resolve before assuming the directory is disposab
 worktrees are ephemeral scratch that rebuild from the forge, but the state directory and any
 `/source-control:worktree` tree still holding uncommitted work do not.
 
-Reconfiguring `userConfig` does not reach the already-running session, after any route, the new
-values become visible only in a fresh session. Do not re-run the babysit `check` in the same session
-expecting the change and report a false failure; instead report "reconfigured; verify with `check` in
-a fresh session".
+Do not re-run the babysit `check` in the session that reconfigured `userConfig` expecting the change:
+when a saved value applies is in the plugin configure pointer above, and a same-session `check` can
+report a false failure. Report "reconfigured; verify with `check` in a fresh session".
 
 ## Output
 
@@ -395,11 +389,15 @@ used. `check` alone reports the effective configuration across both surfaces and
 The `reference/` files write this skill's directory as `<skill-dir>`, which is
 `${CLAUDE_SKILL_DIR}`, and the plugin's root directory as `<plugin-root>`, which is
 `${CLAUDE_PLUGIN_ROOT}`. Put each path in place of its placeholder before running a command or
-writing it into a brief. Those files arrive through the Read tool as plain bytes, so a `${…}` token
-in them would reach the Bash tool unsubstituted, and the Bash tool's environment has no
-`CLAUDE_SKILL_DIR` or `CLAUDE_PLUGIN_ROOT` to expand it from. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+writing it into a brief: we never rely on a `${…}` token in a file read from disk being expanded
+later. Where each plugin variable resolves: the plugins reference,
+<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.
+
+## Next
+
+- Commit with configured convention: /source-control:commit.
+- Open or manage a PR: /source-control:pull-request.
+- Run fleet PR pass with babysit config: /source-control:babysit-prs.
 
 ## Gotchas
 
@@ -439,7 +437,7 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
 - Enforce the convention at commit time, a project's own `commit-msg` hook (when one exists) remains
   the authoritative gate; this config only tells the plugin's skills what shape to draft and
   pre-check against.
-- Write the consumer's `.gitignore`, except the one recursive `.claude/**/*.local.*` line at
+- Write the consumer's `.gitignore`, except the one recursive `docs/conventions/**/*.local.*` line at
   team-layer bind / `apply`. That line must exist before any personal override is written,
   so `apply` appends it when missing and announces the edit. Everything else in
   `.gitignore` stays the consumer's.

@@ -3,6 +3,157 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.18] - 2026-12-03
+
+### Fixed
+
+- The eval harness's `run-cell.sh` passes its tool list to `--allowedTools` as one comma-separated value, the documented form, and stops with exit 2 when a tool rule holds a comma, which would split it. Claude Code 2.1.333 stops the launch on some lists given as several values.
+
+## [0.6.17] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [0.6.16] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.6.15] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+- Lint and editorconfig exclusions under this plugin carry a linked reason, and too-broad ones are narrowed to the files that need them.
+
+## [0.6.14] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.6.13] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.6.12] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.6.11] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.6.10] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.6.9] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.6.8] - 2026-11-24
+
+### Changed
+
+- References to the failing-test skill name `/testing:fix-failing`.
+
+## [0.6.7] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.6.6] - 2026-11-24
+
+### Changed
+
+- `/developer-experience:audit-tools` and `/developer-experience:build-cli` gain a `## Related`
+  section for links that apply only in some runs.
+
+## [0.6.5] - 2026-11-18
+
+### Changed
+
+- `build-cli` states its usage-exit-code rule with its reason and points to sysexits(3) live
+  instead of glossing its codes; `audit-tools` no longer restates the status of `.claude/commands`
+  files and points to the skills page for it.
+
+## [0.6.4] - 2026-11-18
+
+### Changed
+
+- `setup` states as its own rule that a non-zero `chezmoi source-path` exit means an unmanaged file,
+  and points at the chezmoi page, to read only for a result that rule does not cover, without an
+  as-of stamp or a quoted probe output.
+
+## [0.6.3] - 2026-11-18
+
+### Removed
+
+- The `build-cli` CLI contract no longer cites the GitHub CLI, Azure CLI, Terraform, Docker, Kubernetes, Ansible, .NET System.CommandLine, PowerShell, Node.js, Python or Win32 API documentation. Each rule's Count column now counts only the sources that remain, and a count of 0 marks a rule the plugin holds on its own. The three options whose only source was one of those pages are gone from the single-source options table ([#16780](https://github.com/melodic-software/claude-code-plugins/issues/16780)).
+- `audit-tools` no longer lists example task runners (Makefile, `package.json`, `pyproject`, justfile, taskfile) in its scope. It still inventories every task-runner entry as its own item ([#16780](https://github.com/melodic-software/claude-code-plugins/issues/16780)).
+
+## [0.6.2] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract. The fallback says the plugin is not enabled and prints `claude plugin enable`, with `claude plugin install` first only when it is not installed.
+
+## [0.6.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.6.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.5.5] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.5.4] - 2026-11-11
+
+### Changed
+
+- The setup skill no longer restates allowlist matching or when Claude Code reads `AGENTS.md`; it cites the pointers it already carries. The CLI contract's rules 11 to 15 cite section-anchored Node, Python and Claude Code pages instead of quoting them. No behavior change.
+
+## [0.5.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.5.2] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.5.1] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
 ## [0.5.0] - 2026-11-06
 
 ### Added

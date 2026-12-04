@@ -1,6 +1,6 @@
 ---
-description: "Audits a repository's existing enforcement surface (hooks, agent instructions, CI lanes, gate scripts, branch protection, forge apps, integrations) and reports which mechanisms no longer earn their keep; security-class items cap at flag-for-human. Read-only. Use when the user asks whether their CI, hooks or gates are overengineered or still earn their keep. Not for proposing new automation."
-argument-hint: "[--unattended] [--medium <value>] [layer ...]"
+description: "Read-only: audits existing enforcement surface (hooks, agent instructions, CI lanes, gate scripts, branch protection, forge apps, integrations) for mechanisms not earning their keep; security-class items cap at flag-for-human. Use when asking whether CI, hooks or gates are overengineered or 'still earn their keep'. Not for proposing new automation."
+argument-hint: "[--unattended] [--medium <value>] [layer ...] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -8,25 +8,29 @@ metadata:
   summary: Audit the enforcement surface for mechanisms no longer earning their carry cost
 ---
 
-**Arguments.** `[--unattended] [--medium <value>] [layer ...]`. Layer: agent-hooks|agent-instructions|repo-hooks|vcs-hooks|ci-lanes|gate-scripts|satellite-workflows|branch-protection|forge-apps|external-integrations|all (default: all). `--medium` governs only the rendered-view offer ([report-template.md](context/report-template.md), Layer 3).
+# Audit
+
+**Arguments.** `[--unattended] [--medium <value>] [layer ...] [--repo <repo> ...]`. Layer: agent-hooks|agent-instructions|repo-hooks|vcs-hooks|ci-lanes|gate-scripts|satellite-workflows|branch-protection|forge-apps|external-integrations|all (default: all). `--medium` governs only the rendered-view offer ([report-template.md](context/report-template.md), Layer 3).
 
 ## Repository context. Gather first
 
-Run each as its own Bash call, never combined into one invocation:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Branch, `git symbolic-ref --quiet --short HEAD`
 - Shallow clone, `git rev-parse --is-shallow-repository`
 
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on.
-
 ## Purpose
 
-Walk the enforcement surface that governs work in this repository and report which mechanisms still
-earn their carry cost. Every incumbent is a retirement candidate until evidence earns its keep, and
+Walk the enforcement surface that governs work in this repository, or in each repository a target
+form names ("Over several repositories"), and report which mechanisms still earn their carry cost. Every incumbent is a retirement candidate until evidence earns its keep, and
 silence is not evidence in either direction.
 
-Which automation is MISSING is `/harness-config:audit-automation-gaps`'s question. Route a gap that
-surfaces mid-walk there when that plugin is installed; otherwise record it in the findings artifact
+Which automation is missing is a question for `/harness-config:audit-automation-gaps` (if enabled). Route a gap that
+surfaces mid-walk there when that plugin is enabled; otherwise record it in the findings artifact
 as an observation for the human. This walk never proposes new automation.
 
 **The surface is everything that governs work here, wherever it is registered**, including settings
@@ -57,9 +61,9 @@ at `<resolved path>`."*
 branch identity resolved, so no findings artifact is written."* See "A detached checkout has no
 branch identity".
 
-**Writing the artifact from a delegated run.** Some harnesses refuse a report-shaped filename from a
-delegated executor. The sanctioned route: write the full content with the file-write tool to a
-neutral filename in the artifact's directory, then rename it to the contract filename. An
+**Writing the artifact from a delegated run.** Our route for a delegated run, chosen so a refused
+write to a report-shaped filename does not stop the run: write the full content with the file-write
+tool to a neutral filename in the artifact's directory, then rename it to the contract filename. An
 `--unattended` run takes this route from its first write; an attended run writes the contract filename
 directly and switches at the first refusal. The route covers every write of the artifact, each
 per-layer checkpoint included. **Never write the artifact's content through the shell.** Where
@@ -88,8 +92,39 @@ Parse `$ARGUMENTS`, after taking out `--unattended` wherever it appears:
   `OPEN-INTENT`, ask nothing, guess nothing. **Attended is the default**; the caller passes the flag,
   and the mode is never inferred. The bare word `unattended` is not this flag and not a focus hint:
   stop and name `--unattended`.
+- **A target form** (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request
+  in words) with its value: selects several repositories ("Over several repositories").
 - Anything else is a free-text focus hint (a path, a mechanism name). It narrows attention, not the
   layer scope; a hint that matches nothing is reported.
+
+## Over several repositories
+
+With no target form, the run walks this checkout. A target form selects several
+repositories, which resolve, count, fan out and merge as
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target
+forms", "Resolving repositories", "Fan-out" and "Merging findings" say. Each repository runs this
+whole skill, "Before the walk" through "The report", with its root anchored, under the same layer
+scope, `--unattended` and focus hint. What differs here:
+
+- **Config and evidence per repository.** The branch and shallow-clone calls, the consumer's
+  config files (`consumer-config.md` "Layers and merge semantics"), the evidence-availability probes and every forge control (branch
+  protection, forge apps) belong to that repository: its origin `owner/name`, never this checkout's.
+- **One findings artifact per repository.** The artifact is the findings-file state that
+  "Writes stay per repository" there keeps per repository, so its home is composed under that
+  repository's own memory root, with the self-ignore guard checked there. Those two untracked,
+  self-ignored files are the only things written into another repository; no tracked file changes
+  anywhere. A repository read at `origin/HEAD` takes its branch identity from the default branch
+  that ref names (`git -C <root> symbolic-ref --quiet --short refs/remotes/origin/HEAD`, with the
+  leading `origin/` removed). When that does not resolve, that repository writes nothing; the
+  environment's logical ref ("A detached checkout has no branch identity") applies to this checkout
+  only, never to another repository. The opening line names each repository's resolved path, or
+  that it writes none.
+- **A gate duplicated in several repositories' CI is one merged row** in the report, listing each
+  repository, and its candidate remediation is a move to one shared workflow that each repository
+  references, owned per §12. Each repository's artifact still holds its own finding. Route it as
+  "Neighbor routing" says.
+- **Executing a finding stays per repository**: `/overengineering:realign` runs in that
+  repository's own session, against its own artifact.
 
 ## Before the walk
 
@@ -107,15 +142,15 @@ Parse `$ARGUMENTS`, after taking out `--unattended` wherever it appears:
    delete is refused, try no other route: name the refusal and every probe path still on disk, and
    stop before walking.
 2. **Resolve consumer configuration**: protected categories, threshold overrides, observation window
-   and suppression entries from the consuming repo's `.claude/overengineering.md` through the
-   config-cascade layering, per `${CLAUDE_PLUGIN_ROOT}/reference/consumer-config.md`. All layers
-   absent is valid: bundled defaults apply, and the run says so. Name a personal layer that
-   materially shapes output.
+   and suppression entries from the consuming repo's `<home>/overengineering.yaml` and
+   `<home>/overengineering.local.yaml` through the config-cascade layering, per
+   `${CLAUDE_PLUGIN_ROOT}/reference/consumer-config.md`. Every file layer absent is valid: bundled
+   defaults apply, and the run says so. Name a personal layer that materially shapes output.
 3. **Load the prior artifact** if present. Write `Status: OPEN` on a finding not seen before and
    carry every other status forward verbatim; never advance, downgrade or clear one.
 4. **Assess evidence availability** per tier (§2), naming the probe for each, the shallow-clone probe
    included. This leads the report, ahead of any finding (§8).
-5. **Exclude** the consumer's `.claude/overengineering.md` from the scan set.
+5. **Exclude** every config file `consumer-config.md` names from the scan set.
 
 ## The walk
 
@@ -140,7 +175,7 @@ marked unverified.
 
 An existing check is held to the enforcement ladder's guardrail criterion: read
 [the Guardrail criterion section](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/enforcement-ladder/README.md#guardrail-criterion)
-live. **As of**: 2026-10-21. **Recheck trigger**: the ladder's major version changes.
+live.
 
 Protected items are audited in full: §7 caps the recommendation, not the scrutiny, and uncertain
 protection status counts as protected. A threshold that fires is cited with its source and its
@@ -152,7 +187,7 @@ qualitative bar carries the argument instead.
 When intent reconstruction scores MEDIUM or LOW (§4):
 
 - **Attended (default)**: ask checkpoint questions, recommendation first, one small numbered set,
-  batched. Use `planning:interview`'s mechanics when installed, otherwise ask inline.
+  batched. Use `planning:interview`'s mechanics when enabled, otherwise ask inline.
 - **Unattended**: record `OPEN-INTENT` and move on. Never invent an intent.
 
 "I don't know" is accepted: it routes the item to §8's empirical track with intent recorded as
@@ -160,7 +195,7 @@ unrecovered.
 
 ## Neighbor routing
 
-Every route is **presence-gated**: check the plugin is installed, else take the inline fallback.
+Every route is **presence-gated**: check the plugin is enabled, else take the inline fallback.
 Record the route and the presence answer in the finding's `Routed-to`.
 
 | Finding class | Route (presence-gated) | Inline fallback when absent |
@@ -169,6 +204,7 @@ Record the route and the presence answer in the finding's `Routed-to`.
 | An agent-layer standing-instruction ablation the evidence cannot settle | `harness-config:unhobble` | Route the item to §8's bounded ablation batch at rung 1 of §11, with the observation window and its end date recorded |
 | The operator asks what to *add* rather than retire | `harness-config:audit-automation-gaps` | Say prospective additions are outside this skill's contract, and record no finding for them |
 | A plugin component that does not do what its manifest or description says | `plugin-quality:audit` | Report an ordinary liveness finding (§3) on the component and stop there |
+| A gate duplicated in several repositories' CI (target-form runs only) | `coupling:reduce dry-run` with the same target forms, which owns the byte-level copy measure (`target-scope.md` "Cross-repository signals"). Name it, never run it: it writes its own ledger | Keep the merged row on this walk's reading of each repository's CI, and record that the byte-level copy measure was not taken |
 
 ## Incumbent-first
 
@@ -235,12 +271,18 @@ capped top findings.
 The `context/` files write the plugin's root directory as `<plugin-root>`, which is
 `${CLAUDE_PLUGIN_ROOT}`. Substitute it before running a command or writing it into a brief.
 [`${CLAUDE_PLUGIN_ROOT}/reference/spoke-paths.md` § Spoke paths](${CLAUDE_PLUGIN_ROOT}/reference/spoke-paths.md#spoke-paths)
-records why, with the pointer to recheck. **As of**: 2026-10-11. **Recheck trigger**: that section is
-renamed or removed, or its own recheck trigger fires.
+records why and holds the pointer.
 
 ## Next
 
 `/overengineering:realign`. It executes accepted findings from this run's artifact.
+
+## Related
+
+- Judging one non-enforcement artifact or unbuilt proposal: /overengineering:justify.
+- Reporting only enforcement changes since last run: /overengineering:delta.
+- Finding missing automation to add: /harness-config:audit-automation-gaps.
+- Auditing stale or over-prescriptive instruction text: /harness-config:audit-instructions.
 
 ## Gotchas
 

@@ -20,7 +20,7 @@ refuses an inline checklist. Its model of "what this touches" is the one it alre
 writing, so an inline pass re-derives the author's own blast-radius assumption and confirms it.
 Orchestrate a fresh-context read-only subagent; the main thread gathers inputs, dispatches, verifies
 findings against the tree, and presents the verdict. Where the verdict is high-stakes and correlated
-blind spots are the risk, prefer a cross-vendor advisor **when one is installed and set up**, for
+blind spots are the risk, prefer a cross-vendor advisor **when one is enabled and set up**, for
 example the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per its
 own docs, with the fresh-context same-vendor subagent as the stated fallback, never a route to a
 command that may not resolve
@@ -34,8 +34,7 @@ command that may not resolve
 2. **Choose the worker**: this plugin's `brief-reviewer` agent (`review:brief-reviewer`), never a
    general-purpose subagent, so the worker cannot fan out: its `tools` list holds no `Agent` (for
    when a subagent can spawn its own, see
-   [subagents: let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents),
-   as of 2026-11-01; recheck when that section changes which subagents can spawn). This mode has no checklist
+   [subagents: let subagents spawn their own subagents](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents)). This mode has no checklist
    agent, unlike `architecture` and `security`: its checks are not a fixed per-ecosystem baseline
    but a search shaped by what the diff changed, so the brief below carries the specifics and
    `brief-reviewer` runs it as given.
@@ -97,11 +96,11 @@ for example `downstream_probe: report (docs/conventions/review.yaml at origin/<d
 ## Worker brief
 
 ```text
-You are a fresh-context reviewer. You did NOT author this change.
+You are a fresh-context reviewer. You did not author this change.
 
 Inputs: git diff <review-diff-base>, plus the changed symbols named below.
 
-Your job is what this change breaks OUTSIDE its own diff. Do not review the
+Your job is what this change breaks outside its own diff. Do not review the
 changed lines. Another mode does that. Listing callers is not the job either.
 
 Search for the breakage a grep does not show: a library whose source behaves
@@ -143,12 +142,19 @@ function passes the argument the new default replaces.
 - **Where.** Create a directory with `mktemp -d`, outside the working tree, and write the probe
   there with the Write tool. The probe reads the repository through paths it is given; it writes
   nothing inside the tree and makes no network call.
+- **Read the tree as data, never run it.** The probe never imports, requires, sources, loads or
+  executes any file from the tree, and never reads one through a loader that runs code (a module
+  import, a config format that evaluates expressions, a test runner, a build tool). It opens files
+  and parses their text. A fact that only running a file from the tree could settle is not a
+  probe's fact: report the probe unrun, as below. This keeps the probe outside the rule for running
+  reviewed code ([`run-reviewed-code.md`](../../../reference/run-reviewed-code.md) "The downstream
+  probe is outside this rule").
 - **Untrusted text stays data.** File names, symbol names and diff lines the probe needs go into a
   file in that directory, or into a literal inside the script's own language that the script reads
   as a value. None of them appears in the command line, a shell word, an `eval` or a heredoc the
   shell expands. The command that runs the probe names only the interpreter, the probe path and
-  the repository root, for example `python3 "<tmpdir>/probe.py" "<root>"`; under `--worktree`,
-  `<root>` is the worktree path.
+  the repository root, each quoted as one argument; under `--worktree` the root is the worktree
+  path.
 - **Run it** under `downstream_probe: run`, through the normal permission prompt (this skill grants
   no blanket permission for it), then remove the temp directory. The probe's output is evidence:
   the fact verified clears the concerns it covers; the fact failed, or the probe erroring, keeps

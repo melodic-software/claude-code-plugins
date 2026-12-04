@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/status.md <<'MD'
+cat >docs/status.md <<'MD'
 # Project status
 
 The indexer rewrite landed in October. It cut the nightly build from 40 minutes to 11.

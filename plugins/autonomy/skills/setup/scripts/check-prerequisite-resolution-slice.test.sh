@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Tests for the prerequisite-resolution setup slice wrappers.
 # test-scope: plugins/autonomy/skills/setup/scripts/fixtures/prerequisite-resolution/*
 set -uo pipefail
 
@@ -28,7 +27,6 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# --- bare-repo check: every identity negative/unknown, no error -------------
 if out="$(node "$CHECK" --repo "$FIXTURES/bare-repo/repo" --surface ci-cron 2>"$tmp/err")"; then
   node -e '
     const o = JSON.parse(process.argv[1]);
@@ -49,8 +47,6 @@ else
   fail "bare_repo_check: check exited non-zero: $(cat "$tmp/err")"
 fi
 
-# --- reconcile finding: declaration vs ran-negative probe -------------------
-# Reuse probe-negative-caps fixture (declaration asserts tracker present; absent).
 if out="$(node "$APPLY" --repo "$FIXTURES/probe-negative-caps/repo" --surface ci-cron --non-interactive 2>"$tmp/err")"; then
   node -e '
     const o = JSON.parse(process.argv[1]);
@@ -71,7 +67,6 @@ else
   fail "reconcile_finding: apply exited non-zero: $(cat "$tmp/err")"
 fi
 
-# --- ratify writes section without surfaces map; envelope check passes ------
 mkdir -p "$tmp/repo/.claude/autonomy"
 cat >"$tmp/repo/.claude/autonomy/binding.json" <<'EOF'
 {
@@ -130,7 +125,63 @@ else
   fail "ratify: apply --ratify failed: $(cat "$tmp/err")"
 fi
 
-# Envelope conformance against the fixture binding carrying the new section.
+cat >"$tmp/proposal-replace.json" <<'EOF'
+{
+  "schema_version": "1.0",
+  "surface_refs": ["ci-cron"],
+  "declarations": [
+    {
+      "surface": "ci-cron",
+      "identity": "issue-triage-sweep",
+      "need": "tracker",
+      "state": "present",
+      "rung": "repo-local"
+    },
+    {
+      "surface": "ci-cron",
+      "identity": "issue-triage-sweep",
+      "need": "ci_config",
+      "state": "present",
+      "rung": "repo-local"
+    }
+  ]
+}
+EOF
+if node "$APPLY" --repo "$tmp/repo" --ratify --proposal "$tmp/proposal-replace.json" >/dev/null 2>"$tmp/err"; then
+  node -e '
+    const s = require(process.argv[1]).prerequisite_resolution;
+    const d = s?.declarations ?? [];
+    if (d.length !== 2) process.exit(2);
+    if (d[0].need !== "tracker" || d[0].state !== "present") process.exit(3);
+    if (d[1].need !== "ci_config") process.exit(4);
+    if (JSON.stringify(s.surface_refs) !== JSON.stringify(["ci-cron"])) process.exit(5);
+  ' "$tmp/repo/.claude/autonomy/binding.json"
+  code=$?
+  if [[ $code -eq 0 ]]; then
+    ok "ratify_replace: matching declaration replaced in place, new need appended"
+  else
+    fail "ratify_replace: binding shape exit $code"
+  fi
+else
+  fail "ratify_replace: apply --ratify failed: $(cat "$tmp/err")"
+fi
+
+if out="$(node "$CHECK" --repo "$tmp/repo" 2>"$tmp/err")"; then
+  node -e '
+    const o = JSON.parse(process.argv[1]);
+    const ids = (o.surfaces ?? []).map((report) => report.surface);
+    if (JSON.stringify(ids) !== JSON.stringify(["ci-cron"])) process.exit(2);
+  ' "$out"
+  code=$?
+  if [[ $code -eq 0 ]]; then
+    ok "binding_surfaces: check without --surface reports the binding's ci-cron surface"
+  else
+    fail "binding_surfaces: assertion exit $code"
+  fi
+else
+  fail "binding_surfaces: check exited non-zero: $(cat "$tmp/err")"
+fi
+
 cat >"$tmp/envelope.md" <<'EOF'
 <!-- autonomy:signal:v1 -->
 ```json
@@ -148,8 +199,6 @@ cat >"$tmp/envelope.md" <<'EOF'
 }
 ```
 EOF
-# Enable the routine so the envelope can cite it; prerequisite_resolution section
-# must still not introduce a surfaces map (envelope merges surfaces across sections).
 node -e '
 const fs = require("node:fs");
 const p = process.argv[1];
@@ -163,8 +212,6 @@ else
   fail "envelope: $(cat "$tmp/env.err")"
 fi
 
-# executor_class is deprecated and optional: a security binding without it
-# passes the envelope checker's structural gate.
 if node "$ENVELOPE" "$tmp/envelope.md" --binding "$tmp/repo/.claude/autonomy/binding.json" \
   --security-binding "$SELF_DIR/../evals/fixtures/security-binding/executor-class-absent.json" >/dev/null 2>"$tmp/env.err"; then
   ok "envelope: security binding without executor_class passes the gate"

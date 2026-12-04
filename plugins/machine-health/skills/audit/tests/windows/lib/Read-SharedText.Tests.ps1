@@ -1,14 +1,8 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Read-SharedText.ps1 -- the shared-open text read
-behind Get-ApprovalState and Get-MuteState.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Read-SharedText.ps1'
-    # Non-ASCII, so a read that ignored the UTF-8 encoding would garble it.
     $script:text = '{"a":"' + [char]0xE9 + 't' + [char]0xE9 + '"}'
 }
 

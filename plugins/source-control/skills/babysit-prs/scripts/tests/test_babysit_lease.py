@@ -1,10 +1,3 @@
-"""Lease library: repo-scoped keying, snapshot pairing, steal-stale, reap.
-
-Ports the lease and reap coverage onto `babysit_lease`. Uses a real temp
-state dir; time-dependent staleness is driven with explicit `updated_at`
-timestamps rather than sleeping.
-"""
-
 from __future__ import annotations
 
 import pathlib
@@ -47,8 +40,9 @@ class ScopeKeyingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lease.lease_path(state_dir, "worker", None)
             with self.assertRaises(ValueError):
-                lease.lease_path(state_dir, "worker", "owner/repo#1",
-                                 repos=("owner/repo",))
+                lease.lease_path(
+                    state_dir, "worker", "owner/repo#1", repos=("owner/repo",)
+                )
 
     def test_worker_lease_path_is_owner_and_pr_scoped(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
@@ -63,8 +57,10 @@ class SnapshotScopePairingTests(unittest.TestCase):
             lease.validate_snapshot_scope(state_dir, ("owner/repo",))
 
     def test_absent_lease_with_token_fails_closed(self) -> None:
-        with tempfile.TemporaryDirectory() as state_dir, \
-                self.assertRaises(RuntimeError):
+        with (
+            tempfile.TemporaryDirectory() as state_dir,
+            self.assertRaises(RuntimeError),
+        ):
             lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")
 
     def test_matching_scope_passes(self) -> None:
@@ -76,8 +72,9 @@ class SnapshotScopePairingTests(unittest.TestCase):
     def test_scope_mismatch_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
             path = lease.lease_path(state_dir, "queue", None, repos=("owner/repo",))
-            record = lease.acquire(path, "queue", "tok", "run", 3600,
-                                   repos=("owner/repo",))
+            record = lease.acquire(
+                path, "queue", "tok", "run", 3600, repos=("owner/repo",)
+            )
             record_lease = lease.load_lease(path)
             assert record_lease is not None
             record_lease["repos"] = ["owner/other"]
@@ -112,23 +109,38 @@ class AcquireReleaseTests(unittest.TestCase):
 
 
 class StealStaleTests(unittest.TestCase):
-    def _write_dead_lease(self, path: pathlib.Path, *, interval: int,
-                          idle_seconds: int) -> None:
+    def _write_dead_lease(
+        self, path: pathlib.Path, *, interval: int, idle_seconds: int
+    ) -> None:
         now = datetime.now(UTC)
-        lease.write_lease(path, {
-            "version": 1, "scope": "queue", "repos": [], "token": "dead-token",
-            "run_id": "dead", "started_at": (now - timedelta(hours=2)).isoformat(),
-            "updated_at": (now - timedelta(seconds=idle_seconds)).isoformat(),
-            "expires_at": (now + timedelta(seconds=600)).isoformat(),
-            "heartbeat_interval_seconds": interval,
-        })
+        lease.write_lease(
+            path,
+            {
+                "version": 1,
+                "scope": "queue",
+                "repos": [],
+                "token": "dead-token",
+                "run_id": "dead",
+                "started_at": (now - timedelta(hours=2)).isoformat(),
+                "updated_at": (now - timedelta(seconds=idle_seconds)).isoformat(),
+                "expires_at": (now + timedelta(seconds=600)).isoformat(),
+                "heartbeat_interval_seconds": interval,
+            },
+        )
 
     def test_steal_reclaims_dead_holder_and_fences_it(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
             path = lease.lease_path(state_dir, "queue", None)
             self._write_dead_lease(path, interval=300, idle_seconds=1200)
-            reclaimed = lease.acquire(path, "queue", None, "new", 3600,
-                                      steal_stale=True, stale_after_seconds=900)
+            reclaimed = lease.acquire(
+                path,
+                "queue",
+                None,
+                "new",
+                3600,
+                steal_stale=True,
+                stale_after_seconds=900,
+            )
             self.assertTrue(reclaimed["reclaimed_stale"])
             self.assertNotEqual(reclaimed["token"], "dead-token")
 
@@ -137,8 +149,16 @@ class StealStaleTests(unittest.TestCase):
             path = lease.lease_path(state_dir, "queue", None)
             self._write_dead_lease(path, interval=900, idle_seconds=1200)
             with self.assertRaises(lease.LeaseHeldError):
-                lease.acquire(path, "queue", None, "new", 3600, steal_stale=True,
-                              stale_after_seconds=900, heartbeat_interval_seconds=900)
+                lease.acquire(
+                    path,
+                    "queue",
+                    None,
+                    "new",
+                    3600,
+                    steal_stale=True,
+                    stale_after_seconds=900,
+                    heartbeat_interval_seconds=900,
+                )
 
     def test_stale_needs_parsable_updated_at(self) -> None:
         now = datetime.now(UTC)
@@ -151,10 +171,16 @@ class ReapTests(unittest.TestCase):
     def _write_worker_lease(self, state_dir: str, expires_delta: int) -> pathlib.Path:
         path = lease.lease_path(state_dir, "worker", "owner/repo#9")
         now = datetime.now(UTC)
-        lease.write_lease(path, {
-            "version": 1, "scope": "worker", "token": "t", "run_id": "r",
-            "expires_at": (now + timedelta(seconds=expires_delta)).isoformat(),
-        })
+        lease.write_lease(
+            path,
+            {
+                "version": 1,
+                "scope": "worker",
+                "token": "t",
+                "run_id": "r",
+                "expires_at": (now + timedelta(seconds=expires_delta)).isoformat(),
+            },
+        )
         return path
 
     def test_dry_run_reports_without_deleting(self) -> None:
@@ -185,8 +211,9 @@ class ReapTests(unittest.TestCase):
     def test_malformed_expiry_is_left_for_a_human(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
             path = lease.lease_path(state_dir, "worker", "owner/repo#9")
-            lease.write_lease(path, {"version": 1, "scope": "worker",
-                                     "expires_at": "not-a-timestamp"})
+            lease.write_lease(
+                path, {"version": 1, "scope": "worker", "expires_at": "not-a-timestamp"}
+            )
             results = lease.reap(state_dir, apply=True)
             self.assertFalse(results[0]["reaped"])
             self.assertEqual(results[0]["reason"], "invalid expires_at")

@@ -2,8 +2,8 @@
 
 - Status: accepted
 - Date: 2026-10-15
-- Related: [ADR 0003](0003-verification-guards-earn-default-on-by-measured-precision.md) (guard
-  defaults by measured precision), [ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md)
+- Related: [guard defaults by measured precision](../plugin-philosophy.md#classifying-a-hook),
+  ADR 0019
   (vendored shared code), [ADR 0048](0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md) (changelog
   fragments). The rubric, the registration contract and the duration budgets are in
   [`docs/contracts/check-placement/README.md`](../contracts/check-placement/README.md).
@@ -41,7 +41,7 @@ docs show per-edit lint and test hooks as well.
    hook to act before a tool call or change files in session; a git hook to cover every author;
    `pre-commit` within the commit budget, `pre-push` up to 60 s, CI beyond. Report-only findings
    never reach the model per edit. Each report-only check runs in exactly one local place
-   (formatters excepted; the typos-format pilot left the end-of-turn check opt-in, off by default)
+   (formatters excepted; the spelling pilot left the end-of-turn check opt-in, off by default)
    and CI re-runs it on the change only; CI never skips a check because a
    hook passed; the twice-daily full-tree CI run stays.
 2. **Formatters** rewrite once per batch in session from `PostToolBatch`, with no model-facing
@@ -106,7 +106,7 @@ run, local-to-shared migration, which install command to run, and acting on drif
 ## Consequences
 
 - Check plugins replace their per-edit report rows with git-hook entries, after a measured
-  typos-format pilot; formatters move to one `PostToolBatch` row per plugin or to `pre-commit` only.
+  spelling pilot; formatters move to one `PostToolBatch` row per plugin or to `pre-commit` only.
 - Consumer repositories gain installed hook copies: local scope under the git hooks directory or
   `lefthook-local.yml`, shared scope under a committed `.githooks/`.
 - A consumer without a CI job that re-runs a check should not use the skip, since nothing then
@@ -114,10 +114,162 @@ run, local-to-shared migration, which install command to run, and acting on drif
 - Consumer-facing audit skills stop recommending per-edit report-only hooks and flag existing ones
   with the rubric's placement.
 
-Recheck when a Claude Code release changes `PostToolBatch`, the "hook modified <file>" note, `if`
+Recheck when a Claude Code release changes `PostToolBatch`, the "hook modified `<file>`" note, `if`
 matching, or hook `ask` handling in auto mode.
 
 Recheck the rubric's rule 4 (report-only findings never reach the model per edit;
 [check-placement](../contracts/check-placement/README.md#the-rubric)) when sessions move off Sonnet
-5.5: its evidence is the Sonnet 5.5 probes in Context and the typos-format pilot, which also ran on
+5.5: its evidence is the Sonnet 5.5 probes in Context and the spelling pilot, which also ran on
 Sonnet ([2026-10-25 decision record](https://github.com/melodic-software/claude-code-plugins/issues/7642#issuecomment-6402548080)).
+
+## Addendum (2026-11-22): 3 s git-hook budgets and a pre-PR check
+
+Owner decision. This replaces Decision item 1's "`pre-push` up to 60 s":
+
+- **Budgets.** `pre-commit` gets 3 s, measured on a 10-file commit, and `pre-push` gets 3 s. Basis:
+  a course instructor's guidance to keep git hooks to about three seconds and leave slow checks
+  to CI, and the measured timings: the 11 shipped `pre-commit`
+  entries took 1.91 s on 10 files, and `pre-push-content` took 0.17 s.
+- **Over budget.** A check over its hook's budget runs in the pre-PR check or in CI, never in a
+  git hook.
+- **Pre-push keeps one entry:** guardrails `pre-push-content`, the secrets and machine-path scan
+  of the pushed commits. It is the only check whose failure cannot be undone once the commits
+  reach a public repository.
+- **The pre-PR check.** `/source-control:pull-request` runs one quick check of the changed files
+  once per head before the pull request opens: the repository's affected-files check without its
+  test suites, plus guardrails `reference-verify` and bash-format `lint-full` where the
+  repository has them. Both left `pre-push` for it and also run in CI over the whole pull
+  request. CI runs the test suites.
+
+## Addendum (2026-11-24): a changelog-fragment entry in pre-push
+
+Owner decision
+(retired `melodic-software/architecture` `docs/owner-decisions.md` L412).
+This replaces the 2026-11-22 addendum's "Pre-push keeps one entry":
+
+- **Second entry.** This repository's `lefthook.yml` adds `branch-checks`
+  (`scripts/pre-push-branch-checks.sh`): `check-changelog-fragments.sh --check` and
+  `--check-required` against the remote's default branch, for a pushed branch whose tip is HEAD.
+  On 2026-11-24 missing or malformed fragments caused 406 of the 962 PR-minutes that Check Plugins
+  and Check Catalog spent red, all on causes these two gates catch.
+- **Budget unchanged.** The entry stays under the 3 s `pre-push` budget; its time is checked by
+  the hook budget gate (`scripts/check-git-hook-time-budget.sh`).
+  The rest of the affected-files check (about 7.6 s plus 0.25 s per changed file, measured on 29
+  red heads) stays in the pre-PR check and CI. A further gate joins `pre-push` only when it runs
+  in 3 s.
+- **Over budget: optimize first, then move**
+  (retired `melodic-software/architecture` `docs/owner-decisions.md` L413).
+  When the hook budget gate trips, the first response is an optimization item for the slow check.
+  The check leaves the hook for CI only when it cannot be brought under 3 s. One over-run on an
+  unusually large change is a signal to look at, not by itself a removal. The check that grows
+  with the repository is `validate-plugin-contracts.mjs`.
+- **Seven whole-branch checks**
+  (retired `melodic-software/architecture` `docs/owner-decisions.md` L413).
+  After the fragment checks the same job runs, in parallel against the same base, the four
+  changelog-parity modes, `sync-plugin-options-docs.py --check`, `validate-plugin-contracts.mjs`
+  (a warning fails), and the marketplace, catalog and cheat-sheet generators in `--check` mode.
+  They read the working tree, so a dirty tree leaves them to CI. On native Windows (MINGW, MSYS,
+  Cygwin) only the fragment checks run until the job is timed there.
+
+## Addendum (2026-11-24): CI times the git hooks
+
+Owner decision. For git hooks only, this amends Decision item 3's "CI enforces counts, not
+durations": CI installs every hook tool and times every shipped `pre-commit` entry on a
+10-file staged fixture and every `pre-push` entry on a shared clone of the real checkout, one
+fixture commit past HEAD pushed as a new branch: pre-push cost grows with the repository, which
+the clone keeps, and the fixed one-commit range keeps a large pull request's own diff out of the
+timing (`scripts/check-git-hook-time-budget.sh`).
+A piped group counts as one unit. It runs when a change touches a hook config or a script an
+entry calls, or adds or removes a plugin, and on the scheduled full run of main, so growth
+alone can trip it. Each run times four reference parts that run no hook code and do not
+grow with the repository: a pwsh start compiling a one-line type with Add-Type, bare starts
+of python3, node, bash and git, a fixed git and node file part, and one short process
+spawn. Each hook's budget is 3 s x its reference ratio: each part's time / its time on the
+desk that set the budget (Linux on WSL2, 2026-11-24; under Windows Git Bash, a Windows 11
+desk, 2026-12-03), weighted by the share of that hook's
+time the same kind of work takes. The Windows desk keeps Windows' costlier process starts from
+widening the budget. An informational `windows-2025` job in `pr-test-platforms.yml` times the
+hooks there too and becomes required once both hooks pass on Windows. Required once: #20945.
+pre-commit is about a quarter pwsh; pre-push runs none
+and is mostly short process spawns, so one reference cannot track both. A slower runner therefore does not flake; each run also prints the hooks'
+own ratio to that desk, and CI warns when the two ratios differ by more than 30%. It fails a
+hook over that budget, an entry whose tool is missing, and a pre-push entry that skips a check
+or exits non-zero. A local run skips a missing tool (item 4's skip). Nothing kills a hook at
+run time, except the `branch-checks` deadline in the 2026-11-28 addendum below.
+
+**Over or near budget** (near: within 10% of it, a judgment threshold). In order: measure it on
+the fixture; confirm every entry reads only the staged files (`pre-commit`) or the pushed range
+(`pre-push`), never the whole tree; optimize it (fewer process starts, one tool run instead of
+two); only if it still risks the budget, move the check to CI and remove it from the hook.
+
+## Addendum (2026-11-28): a run-time deadline for the branch checks
+
+Owner decision, given 2026-11-28 at about 23:40 UTC in the optimization session in reply to
+the recommended option (a): "go w/ recommendations". This amends the 2026-11-24 addenda's
+"Budget unchanged" and "Nothing kills a hook at run time" for `branch-checks` only:
+
+- **Optimize first.** `check-changelog-fragments.sh --check` reads every fragment in one awk
+  pass (548 process starts to 6 on 135 fragments), and `validate-plugin-contracts.mjs` indexes
+  the plugin file list by directory once.
+- **Deadline.** The whole-branch checks share one deadline that starts with the hook, 3 s
+  (`hook_budget_ms` in `scripts/pre-push-branch-checks.sh`). A check still running at it is
+  killed with its process group and reported as left to CI (over the 3 s hook budget), the same
+  way a check whose tool is missing is left to CI; CI runs every one of these checks anyway. A
+  check that finished with a failure still blocks the push.
+- **Fragment checks stay outside the deadline.** They run first and still block, as the
+  2026-11-24 addendum places them.
+- **CI raises the deadline.** The hook budget gate sets `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS` to
+  its scaled budget, so a slower runner still times every check and fails only past that budget.
+- **Evidence.** The job costs 2.0 to 2.4 CPU-s over 297 process starts, so its wall time follows
+  the CPU share it gets: under `systemd-run --user --scope -p CPUQuota=` it took 8,216 ms at 25%
+  and 24,607 ms at 10%, matching real pushes of 24,870 ms and 21,202 ms (16 pushes over budget on
+  2026-11-28). With the cuts and the deadline, base against head: 7,911 ms to 3,265 ms at 25%
+  and 19,981 ms to 4,069 ms at 10%, where the fragment checks alone took 3,028 ms.
+
+## Addendum (2026-12-03): the push budget is a fixed 3 s
+
+This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
+([issue #20780](https://github.com/melodic-software/claude-code-plugins/issues/20780)):
+
+- **Fixed budget.** The push-time warning and the deadline are both 3000 ms on every host, and
+  the push times no host reference. The owner's rule of 2026-12-03 is "pre push hooks should be
+  rare, and if we do have them, they need to be under 3 seconds (MAX)". A budget scaled by the
+  host was capped at 3 s, so scaling could only shrink it, which on a fast host left checks to CI
+  sooner for no gain. Timing the reference ran before the deadline's watchdog with no bound, so a
+  push that re-timed it could pass 3 s on its own (a measured re-timing push took 1,998 ms
+  against its 1,980 ms scaled budget).
+- **The timing test scales only itself.** `scripts/pre-push-timing.test.sh` times the reference
+  workload in `scripts/lib/host-reference.sh` to size its own expected time, so a slower host is
+  not held to the desk host's numbers. Where it checks the hook's deadline, it reads the time the
+  hook reports from its own start and allows 3 s plus the whole-branch time the hook reports when
+  its checks are stopped at once, the cost of starting and stopping them. Windows runs no
+  deadline and only the fragment checks, so on a slower Windows host the time the hook reports
+  must itself be within 3 s.
+- **A push that runs no check prints no warning.** A push from a dirty tree or on Windows runs
+  no deadline and warns past 3 s.
+- **An override replaces it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
+  sets to its own scaled budget, sets both the warning threshold and the deadline.
+
+## Addendum (2026-12-04): every change size, and one exempt scan
+
+Owner decisions recorded on
+[issue #20945](https://github.com/melodic-software/claude-code-plugins/issues/20945). This
+amends the 2026-11-22 addendum's "Budgets" and "Over budget":
+
+- **A ceiling for every size.** "Git pre-commit hooks: 3-second max", proven "with a variety of
+  large file sizes" ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7393906786)).
+  The hook budget gate (`scripts/check-git-hook-time-budget.sh`) runs each hook at 120, 2,000 and
+  10,000 lines per file of a 10-file change and fails a hook over budget at any of them.
+- **Over budget moves to CI here.** A pre-commit job that does not fit leaves the local hook
+  through the root `lefthook.yml` `exclude_tags`, and `scripts/check-excluded-hook-jobs.sh` runs
+  every excluded job in CI on each pull request's diff. Pre-push `branch-checks` does not fit
+  beside the content scan on Windows only, so there it leaves every check to Check Plugins and
+  Check Catalog; elsewhere it runs them.
+- **One exemption, at the largest size only.** The guardrails content scan (secrets and
+  machine-specific paths, pre-commit and pre-push) stays in the hook even past 3 s on very large
+  changes: at the gate's largest size it runs outside the hook's total
+  (`scripts/git-hook-budget-exempt.txt`), and at every smaller size it counts toward it: a leaked secret cannot be taken back once pushed, and a
+  faster secret scanner alone does not fit, since the scan's largest costs are the changed-line
+  work its machine-path checks share ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7398359436)).
+  [Issue #20992](https://github.com/melodic-software/claude-code-plugins/issues/20992) moves both
+  checks to one gitleaks pass and ends the exemption.

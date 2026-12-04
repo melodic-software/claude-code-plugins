@@ -1,5 +1,5 @@
 ---
-description: "C4 system context of one software system from tracked configuration: operator-stated actors and external systems named by connection strings, base URLs, and broker namespaces, credentials redacted. Use when 'context diagram', 'what does this system talk to', 'who uses this system'. Skip for many repositories (map-landscape) or module depth (improve)."
+description: "C4 system context of one system from tracked config: actors and external systems from connection strings, base URLs, and broker namespaces (credentials redacted). Use for 'context diagram', 'what does this system talk to', 'who uses this system'. Not for repos (/architecture:map-landscape) or module depth (/architecture:improve)."
 argument-hint: "[system] [--actors <file>] [--focal <name>] [--dialect likec4|c4-plantuml] [--out <dir>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,10 +9,12 @@ metadata:
   summary: Chart one software system's C4 system context from tracked configuration
 ---
 
+# Map context
+
 ## Repository context
 
-The current repository is both the CONSUMER, whose convention home declares where artifacts land,
-and the DEFAULT SUBJECT, the repository whose tracked configuration names external systems.
+The current repository is both the consumer, whose convention home declares where artifacts land,
+and the default subject, the repository whose tracked configuration names external systems.
 
 Collect with an **individual** Bash call, one command per call: the project root,
 `git rev-parse --show-toplevel`. Treat a failure (not a repository, git unavailable) as an unknown
@@ -31,14 +33,9 @@ Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. This skill writes into `
 It does not read `landscape_dialect` and it does not add a dialect key. The diagram dialect is
 `diagram_dialect.system` from the authoring-formats topic doc.
 
-Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"` and
-follow the exit code. Never parse the root instruction file yourself. Exit 0 means read
-`<home>/architecture/README.md` for `architecture_dir`. Exit 1, 2, and 3 mean there is no declared
-home to read.
-
-In order: `--out <dir>` wins for this run alone, then a declared `architecture_dir`, then one
-question. `architecture_dir` has NO default. An undeclared and unconfirmed home, including every
-non-interactive run, STOPS and points at `/architecture:setup`.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
+and resolve `architecture_dir` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Where the config lives" and
+"Resolution order, per key"; never parse the root instruction file yourself.
 
 Resolve `diagram_dialect.system` by restating this ladder, then running the resolver rather than
 parsing the topic doc yourself. The ladder is a resolution order, not a task list:
@@ -52,7 +49,7 @@ parsing the topic doc yourself. The ladder is a resolution order, not a task lis
    `<root>/<home>/authoring-formats/README.md` to the resolver.
 4. Layer order is one layer deep: an explicit `--dialect` argument, then the team convention doc.
    There is no personal override.
-5. `diagram_dialect.system` has NO default. Allowed values are `likec4` and `c4-plantuml`. When it
+5. `diagram_dialect.system` has no default. Allowed values are `likec4` and `c4-plantuml`. When it
    is unset, write `context.json` and `context.md` with the tables, and draw no diagram block.
 6. Degrade soft, and say so. No pointer, no doc, no key, or an unrecognized value (mermaid
    included, which the convention refuses) each resolve to emitting no view. The resolver names
@@ -97,8 +94,7 @@ skip on stderr. Reword the line without the credential and pass it again.
 Add `--focal "<system>"` when the invocation named one. Add `--actors "<file>"` only for
 operator-stated rows. Keep the `${CLAUDE_SKILL_DIR}` anchor;
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md` § Script paths](${CLAUDE_PLUGIN_ROOT}/reference/config.md#script-paths)
-says why. **As of**: 2026-10-11. **Recheck trigger**: that section is renamed or removed, or its
-own recheck trigger fires.
+says why.
 
 The collector creates the parent directory of `--out`. Exit 1 means the record could not be written
 and nothing was: report the message and stop before rendering.
@@ -174,10 +170,11 @@ End every run with this block, in this order, filled from the record and the scr
 After the report, offer an interactive view of `context.json` in one sentence. The markdown and the record
 stay authoritative. Build it only with `${CLAUDE_PLUGIN_ROOT}/scripts/build-view.mjs context`, never
 hand-written; the shared medium resolver decides the destination, with this plugin's `medium` option
-`${user_config.medium}`, and its report line is printed. Procedure:
+`${user_config.medium}`, or `""` when that reads empty or unsubstituted (never put a
+`${user_config.*}` string in a shell command), and its report line is printed. Procedure:
 [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Invent an actor, or treat CODEOWNERS, commit authors, or prose as people.
 - Execute configuration, or interpolate a value into a shell command.
@@ -192,37 +189,41 @@ hand-written; the shared medium resolver decides the destination, with this plug
 ## Next
 
 - The question is which systems exist across repositories: `/architecture:map-landscape`.
-- The context settles a dependency decision worth keeping: `/architecture:record-decision`.
+- The context settles a dependency decision worth keeping: `/architecture:adr`.
 - One repository on the context needs its own module-level pass: `/architecture:improve`.
 - The context opens a new external contract or integration to decide: `/planning:design integration`.
 
+## Related
+
+- Deployables inside this system: /architecture:map-containers.
+
 ## Gotchas
 
-- **Scope is one software system.** A system context diagram draws that system in the center,
-  with people and the other software systems directly connected to it. Primary element: the
-  software system in scope. Supporting elements: people and those other software systems. Basis:
-  <https://c4model.com/diagrams/system-context>. As of: 2026-09-29. Recheck when that page changes
-  the scope, the primary element, or the supporting elements.
-- **C4-PlantUML context syntax: read against the README, never run.** Claim: the `plantuml`
-  block uses `!include <C4/C4_Context>`, `Person(alias, label, ?descr, ...)`,
-  `System(alias, label, ?descr, ...)`, `System_Ext(alias, label, ?descr, ...)`, and
-  `Rel(from, to, label, ...)`. Basis:
-  <https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md>, which shows the stdlib
-  include only for `C4_Container` and says the released `C4_...` files ship in the stdlib, so the
-  `C4_Context` stdlib name is inferred. As of: 2026-09-29. Recheck when that README changes those
-  signatures or the include path, or when a host with Java can run PlantUML over a rendered
-  block. No PlantUML run has parsed this output.
-- **LikeC4 context syntax: parsed by the CLI.** Claim: the `likec4` block declares `person` (with
-  `style { shape person }`), `softwareSystem`, and `externalSystem` (with `style { color muted }`)
-  kinds, three elements assigned as `name = kind "title" "description"`, relationships
-  `a -> b "label"`, and a `views` block with `view context` holding `title` and `include *`.
-  Basis: <https://likec4.dev/dsl/specification/>, <https://likec4.dev/dsl/model/>,
-  <https://likec4.dev/dsl/views/>, and <https://likec4.dev/dsl/styling/>, plus `likec4@1.59.4
-  validate` exiting 0 on the golden block in `${CLAUDE_PLUGIN_ROOT}/lib/likec4-golden/`
-  (`context.c4`), which `render-context.test.sh` diffs against. As of: 2026-09-29. Recheck when any of those pages changes that syntax or a newer
-  `likec4` release ships: set `LIKEC4_VALIDATE=1` when running the test to re-run the CLI.
-- **Actors are not derived.** The system-context page lists people as supporting elements and does
-  not describe reading them from configuration. This skill records an actor only from an
+- **Scope is one software system.** The view centers that one system and draws the people and
+  systems connected to it. Pointer: when checking a context view's scope or elements, fetch
+  [C4 system context diagram § Scope](https://c4model.com/diagrams/system-context#scope),
+  [§ Primary elements](https://c4model.com/diagrams/system-context#primary-elements) and
+  [§ Supporting elements](https://c4model.com/diagrams/system-context#supporting-elements) live.
+- **C4-PlantUML context syntax: read against the README, never run.** The renderer writes the
+  macros. The `C4_Context` include name is our inference from the README's container example.
+  No PlantUML run has parsed this output. Pointer: when checking the macros or the include the
+  renderer writes, fetch
+  [C4-PlantUML README § System Context & System Landscape diagrams](https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md#system-context--system-landscape-diagrams)
+  and
+  [§ Including the C4-PlantUML library](https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md#including-the-c4-plantuml-library)
+  live.
+- **LikeC4 context syntax: parsed by the CLI.** The record is a probe: `likec4@1.59.4 validate`
+  exits 0 on the golden block in `${CLAUDE_PLUGIN_ROOT}/lib/likec4-golden/` (`context.c4`),
+  which `render-context.test.sh` diffs against. Pointer: when checking the syntax the renderer
+  writes, fetch
+  [LikeC4 specification § Element kind](https://likec4.dev/dsl/specification/#element-kind),
+  [model § Element](https://likec4.dev/dsl/model/#element),
+  [views § View definition](https://likec4.dev/dsl/views/#view-definition) and
+  [styling § Shape](https://likec4.dev/dsl/styling/#shape) live. As of: 2026-11-10. Recheck
+  trigger: any of those sections changes that syntax, or a newer `likec4` release ships: set
+  `LIKEC4_VALIDATE=1` when running the test to re-run the CLI.
+- **Actors are not derived.** Tracked configuration does not say who uses a system (CODEOWNERS
+  and commit authors name maintainers, not users), so any actor drawn from it would be a guess. This skill records an actor only from an
   operator-stated `--actors` file. A non-interactive run passes no file, and the artifact says so.
 - **The dialect key is `diagram_dialect.system`, and it has no default.** Every C4 view of the code reads the key
   the authoring-formats convention assigns to

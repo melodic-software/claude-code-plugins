@@ -14,8 +14,6 @@ at the engines' documentation for the rest:
 - What runs on the compositor beyond transform and opacity: Chrome for Developers, "Hardware
   accelerated animations", <https://developer.chrome.com/blog/hardware-accelerated-animations>,
   and the equivalent notes of each engine the project targets.
-- As of 2026-10-11. Recheck when one of these pages changes its property list, or the project's
-  browser target adds an engine.
 
 A rule that ends in **Audit:** gives the severity `/user-interface:audit` uses for a finding against
 it. A component that re-renders every frame because of a state update in a scroll, drag or frame
@@ -74,8 +72,8 @@ every frame.
 `height: auto` isn't animatable. Measure and animate the pixel value once, animate
 `grid-template-rows: 0fr → 1fr`, or clip an inner element. Animating `height` to expand panels
 triggers layout every frame; animate `transform: scaleY()` or use a clip, or measure and animate
-once. A sidebar that opens forty times a session and animates `width` is a blocker; a rarely opened
-settings accordion animating `height` is a should-fix. The measured accordion in `catalog.md`
+once. A sidebar that opens forty times a session and animates `width` is Blocking; a rarely opened
+settings accordion animating `height` is Important. The measured accordion in `catalog.md`
 ("Properties") is the sanctioned exception, not a finding.
 
 **Audit: Blocking.** A layout property (`width`, `height`, `margin`, `padding`, `top`, `left`,
@@ -87,11 +85,11 @@ accordion animating `height` outside the measured-height exception.
 
 ## No `transition: all`: `transition-all`
 
-**Transition only what changes: never `transition: all`.** With `transition: all` (or Tailwind's
-bare `transition` class, which compiles to a broad property list in disguise), every style change
+**Transition only what changes: never `transition: all`.** With `transition: all` (or a utility
+class that compiles to a broad property list in disguise), every style change
 becomes a candidate animation: the browser must track the entire style object, properties you never
 meant to tween (padding, shadow, colors) start tweening whenever they change, and the engine loses
-the optimizations a narrow, known property list allows. `transition: all 0.3s` is a bug factory: it
+the optimizations a narrow, known property list allows. `transition: all 0.3s` causes bugs: it
 silently animates width, height, and color, triggering layout recalculation, and a theme switch
 then animates every color at a different timing. List the properties:
 `transition: opacity 0.3s, transform 0.3s`.
@@ -112,27 +110,12 @@ Illustration (CSS):
 }
 ```
 
-Illustration (Tailwind):
+In a utility-class system, read in its own documentation which properties each transition class
+covers in the project's version, and use one whose list names only the properties that move, or the
+system's arbitrary-value form where none does.
 
-```tsx
-// Do: the property list is explicit
-<a className="transition-[translate,opacity] duration-100 ease-out">
-
-// Don't: bare `transition` is a broad property list in disguise
-<a className="transition duration-100 ease-out">
-```
-
-Tailwind note: reach for `transition-transform` when only transforms move, after checking in the
-pointer below which properties it covers in the project's version. Mixing in non-transform
-properties? Use the arbitrary-value form, e.g. `transition-[opacity,filter,scale]`.
-
-- **Pointer**: Tailwind CSS, "transition-property", "Quick reference" (what `transition`,
-  `transition-transform` and `transition-all` compile to),
-  <https://tailwindcss.com/docs/transition-property#quick-reference>.
-- **As of**: 2026-10-29.
-- **Recheck trigger**: Tailwind changes the property list of `transition` or `transition-transform`.
-
-**Audit: Important.** `transition: all`, `transition-all`, or Tailwind's bare `transition` class.
+**Audit: Important.** `transition: all`, or a utility class that compiles to it or to a broad
+property list in disguise.
 
 ## Where it runs: `where-it-runs`
 
@@ -157,11 +140,6 @@ properties? Use the arbitrary-value form, e.g. `transition-[opacity,filter,scale
 - Keep percent-based translates for elements of unknown size even where an engine declines to
   accelerate them: correctness beats a best-effort optimization.
 
-- **Pointer**: Motion, "Performance", "Hardware acceleration", "Independent transforms",
-  <https://motion.dev/docs/performance#independent-transforms>.
-- **As of**: 2026-11-02.
-- **Recheck trigger**: that section changes which values it says are hardware accelerated.
-
 **Audit: Important.** Motion that plays while the page is busy and is driven frame by frame from
 script: a navigation element (an active tab indicator, a page transition) animated by a library on
 the main thread, or an animation started in the same tick as a fetch or a route change.
@@ -170,33 +148,11 @@ the main thread, or an animation started in the same tick as a fetch or a route 
 
 A hand-rolled animation that updates component state every frame makes a component framework
 re-render every frame, and the render alone can exceed the budget. State updates per frame are a
-re-render storm. Never drive per-frame animation through React state: a re-render per frame drops
-frames. Animate outside the render cycle: refs + direct style writes, WAAPI, or a library's
-animation loop. The same holds in any component framework, and a library's own animated-value
-mechanism counts as its loop. Look for state updates inside frame callbacks and pointer, scroll or
-drag handlers.
-
-Illustration (React):
-
-```jsx
-// Bad: causes re-render on every frame
-const [position, setPosition] = useState(0);
-
-// Good: refs + direct DOM manipulation
-const elementRef = useRef(null);
-const offset = useRef(0);
-
-useEffect(() => {
-  let frame;
-  function animate() {
-    offset.current += 2;
-    elementRef.current.style.transform = `translateX(${offset.current}px)`;
-    frame = requestAnimationFrame(animate);
-  }
-  frame = requestAnimationFrame(animate);
-  return () => cancelAnimationFrame(frame);
-}, []);
-```
+re-render storm. Never drive per-frame animation through component state: a re-render per frame
+drops frames. Animate outside the render cycle: a reference to the element and direct style writes
+from a `requestAnimationFrame` loop, WAAPI, or a library's animation loop. A library's own
+animated-value mechanism counts as its loop. Look for state updates inside frame callbacks and
+pointer, scroll or drag handlers.
 
 ## Inherited values: `inherited-values`
 
@@ -206,20 +162,16 @@ content grows. An animated CSS variable on a parent recalculates styles for ever
 every frame. A drag that gets slower as the list grows is this. Set the transform on the moving
 element directly. Suspect this whenever a transform animation degrades as a list gets longer.
 
-**Audit: Important.** `style.setProperty("--…")` or `style={{ "--x": … }}` updated per frame on a
-container whose children read the variable in `transform`.
+**Audit: Important.** `style.setProperty("--…")`, or a framework's inline style binding of a custom
+property, updated per frame on a container whose children read the variable in `transform`.
 
 ## Blur: `blur`
 
-Animated blur gets expensive fast, and its cost grows with the radius and the blurred area; some
-engines are slower than others. A small radius is enough to soften a crossfade. Measure a large or
-full-screen blur on the slowest target device before shipping it.
-
-`filter: blur()` cost explodes past ~20px, in some engines more than others. 2-5px masks a
-crossfade; anything larger on an animating or full-screen element is a frame-rate problem. Keep
-blurs subtle and off frequently-animating elements. The 20px line is a heuristic, not a measured
-limit: no engine documents a radius limit, so the resolved `animation.blur_max_px` holds it as a
-default and a project may move it.
+Animated blur gets expensive fast: its cost grows with the radius and the blurred area, explodes
+past `animation.blur_max_px`, and is higher in some engines than others. `animation.blur_px.soften`
+is enough to mask a crossfade; keep blurs that small and off frequently-animating elements, and
+measure a large or full-screen blur on the slowest target device before shipping it. No engine
+documents a radius limit, so `animation.blur_max_px` is a default a project may move.
 
 **Audit: Important.** `blur(` over `animation.blur_max_px` on an animated element;
 `backdrop-filter: blur()` on a full-viewport overlay or on a sticky header over a long scrolling
@@ -259,8 +211,8 @@ compositor owns; declaring it for layout-bound properties is a no-op.
 - Add it last, only after seeing the shift or measuring dropped frames. Browsers already promote
   elements animating transform or opacity, and every promoted layer costs GPU memory. Browsers have
   gotten good at managing layers themselves, so treat this as a targeted fix: reach for it after
-  you've observed a first-frame hiccup (some engines more often than others), never as routine
-  seasoning. A page peppered with `will-change` pays real cost for stutters it never had.
+  you've observed a first-frame hiccup (some engines more often than others), never by
+  default. A page peppered with `will-change` pays real cost for stutters it never had.
 - Put it on the element that animates, never on every element or on large containers. Add it only
   to an element that visibly hitches on its first frame, only for compositor properties
   (`transform`, `opacity`, `filter`, `clip-path`), and keep that layer small.
@@ -292,8 +244,6 @@ animation capture.
 
 - **Pointer**: Chrome DevTools, "Inspect animations", Overview (which animations the panel lists),
   <https://developer.chrome.com/docs/devtools/css/animations#overview>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the Overview changes which animation kinds the panel supports.
 
 ## Report: `report`
 

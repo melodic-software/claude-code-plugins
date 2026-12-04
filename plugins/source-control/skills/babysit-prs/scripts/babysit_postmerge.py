@@ -13,19 +13,21 @@ non-human `mergedBy` (`babysit_merge_policy.derive_auto_merge`, which
 `in_flight` shares); a queue-bypassing merge by a human is reported as the
 warning `unqueued-merge`. It is verified when a green
 dispatch run by the identity on a SHA containing the merge, a green canary
-run on such a SHA, and a matching read-back all exist, and no red full run or
-canary run counted against it first. Only an enqueue by the identity has a
+run on such a SHA (unless the repository has no canary workflow), and a
+matching read-back all exist, and no red full run or canary run counted
+against it first. Only an enqueue by the identity has a
 pinned SHA to read back; any other enqueue, and the identity's own native
 auto-merge (`native_auto_merge`, an immediate enqueue on arm included),
 verifies on the dispatch and canary runs alone. A red full run is attributed after one `rerun-failed-jobs` the
 wrapper triggers: red again is a failure, green is a flake. A red full run the
 pr-merge lane dispatched gets that one re-run from pr-merge.yml's own
-`post-merge-dispatch` job, which records it (`_Context.lane_rerun`); with
+`dispatch-post-merge-runs` job, which records it (`_Context.lane_rerun`); with
 `--lane-merges-only` a recent one gets it when no judged merge covers it,
 if a newly failing check demotes (`_lane_reruns`). It counts only
 for checks that were not already failing on the newest completed run of the
 same event before the merge (`_Context.regressions`); with none left it is
-reported as unattributed and passes like a green run.
+reported as unattributed and passes like a green run, until a full run on a
+newer commit of the branch passes after it (`_recovered`).
 
 `remediate()` acts on failures in order: disarm the native auto-merge the
 identity armed on its own open pull requests, dequeue the identity's
@@ -52,6 +54,30 @@ artifact, so a settled merge no longer depends on that artifact's retention.
 Only the lane's floor anchor reads a settled merge's runs again, and only to
 pass it (`advance_anchor`); that read never changes the verdict.
 
+A completed attempt never changes, so pr-merge.yml's dispatch-post-merge-runs
+names a file in `ATTEMPTS_ENV`, carried in its kept report, with two sections
+keyed `<run id>:<attempt>`. Any other file is no file, and every attempt is
+read as before.
+
+- `attempts` holds the earlier attempts of re-run full runs that the last check
+  read (`_Context._attempt`). An entry answers with no read only for the same
+  run, attempt and head SHA, completed; the check writes back the completed
+  attempts it used.
+- `jobs` holds what `failing_checks` concluded about a completed attempt
+  (`_Context._keep_attempt`). An entry answers with no jobs or annotation read
+  only for the same run, attempt and head SHA, kept under
+  `ATTEMPT_JOBS_VERSION` and inside the bounds below; the check writes back the
+  newest usable entries.
+
+Bump `ATTEMPT_JOBS_VERSION` when `failing_checks`, `_failed_gates`,
+`_failed_steps`, `_attempt_settled` or the constants they read, among them
+`policy.GATE_CHECK`, `policy.GATE_ALIAS` and `policy.GATE_NAMES`, change what an
+answer means: every `jobs` entry kept under another version is read again.
+
+The file travels in an artifact on every run, so `jobs` is bounded by
+`ATTEMPT_JOBS_MAX_AGE`, `ATTEMPT_JOBS_MAX` and `ATTEMPT_JOBS_BYTES`, about 13 MB
+at most. An answer a bound drops is read again. The three values are judgment.
+
 Exit codes: 0 no failure and every auto-merge verified, 1 a failure, 2 usage
 or a refused identity (not a dedicated App login, or `--remediate` under
 another acting login), 3 unreadable, 4 a write failed, 5 no failure but an
@@ -72,6 +98,7 @@ import zipfile
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -98,93 +125,43 @@ from babysit_util import (
 
 FULL_RUN_WORKFLOW = "pr-require-checks.yml"
 CANARY_WORKFLOW = "post-merge-detect-silent-revert.yml"
-# The pr-merge lane dispatches the full run with its own GITHUB_TOKEN (the
-# lanes App holds no actions: write) and records the dispatched run's id in an
-# artifact named with this prefix; `_Context.lane_dispatched` reads it. The
-# artifact expires (pr-merge.yml's retention-days), but the verdict never
-# judges a settled merge on its runs again, so only a merge not yet settled
-# depends on it.
+CANARY_PATH = f".github/workflows/{CANARY_WORKFLOW}"
 LANE_DISPATCH_WORKFLOW = ".github/workflows/pr-merge.yml"
 LANE_DISPATCH_ARTIFACT = "pr-merge-dispatched-"
 LANE_DISPATCH_ACTOR = "github-actions[bot]"
-# Its post-merge-dispatch job starts the one re-run of a red lane-dispatched
-# full run, also under GITHUB_TOKEN, and records it in an artifact named
-# `<prefix><run id>-attempt-2`; `_Context.lane_rerun` reads it.
 LANE_RERUN_ARTIFACT = "pr-merge-rerun-"
-# The events of the pr-merge.yml jobs that upload each record: dispatch-full-run
-# (push, and after the merge job) and post-merge-dispatch (schedule and
-# workflow_dispatch) write the dispatch record; only post-merge-dispatch writes
-# the re-run record.
 LANE_DISPATCH_EVENTS = frozenset({"schedule", "workflow_dispatch", "push"})
 LANE_RERUN_EVENTS = frozenset({"schedule", "workflow_dispatch"})
-# post-merge-dispatch also sends a red full run to post-merge-demotion-alert.yml
-# and records it in an artifact named `<prefix><run id>`, the one job and events
-# of the re-run record; `_Context.lane_alerted` reads it.
 LANE_ALERT_ARTIFACT = "pr-merge-alerted-"
 LANE_ALERT_EVENTS = LANE_RERUN_EVENTS
-# A record found once stays found: pr-merge.yml names a file here that holds
-# the records earlier checks proved (.github/scripts/pr-merge/lane-records.mjs
-# reads it from the last trusted pr-merge run's artifact). A record in it is
-# answered with no read once its sender passes `_Context._lane_sender` again;
-# the check writes back the records it proved whose uploading run completed
-# and whose artifact was listed unexpired. Any other file is no file.
 LANE_RECORDS_ENV = "BABYSIT_POSTMERGE_LANE_RECORDS"
 LANE_RECORDS_VERSION = 1
 _LANE_RECORD_NAME = re.compile(
     r"pr-merge-(?:dispatched-[1-9][0-9]{0,15}|rerun-[1-9][0-9]{0,15}-attempt-2)"
 )
-# A completed attempt never changes, so pr-merge.yml's post-merge-dispatch
-# names a file here holding the earlier attempts of re-run full runs that the
-# last check read (`_Context._attempt`), carried in its kept report. An entry
-# answers with no read only for the same run, attempt and head SHA, completed;
-# the check writes back the completed attempts it used. Any other file is no
-# file, and every attempt is read as before.
 ATTEMPTS_ENV = "BABYSIT_POSTMERGE_ATTEMPTS"
 ATTEMPTS_VERSION = 1
-# The run cache section holding compare answers between two full SHAs
-# (`_Context._compare`). A branch tip is never kept there: it moves.
+ATTEMPT_JOBS_VERSION = 1
 COMPARE_SECTION = "postmerge-compare"
 _ATTEMPT_KEY = re.compile(r"[1-9][0-9]{0,15}:[1-9][0-9]{0,2}")
-# With `--lane-merges-only`, a red attempt 1 of a lane-dispatched full run
-# created within red-main.confirm-wait-minutes plus this, with a newly failing
-# check that demotes (`_Context.regressions`), gets that re-run even when no
-# lane merge it covers is judged (`_Context.lane_rerun_lookback`).
-# post-merge-demotion-alert.yml waits confirm-wait-minutes after such a run
-# ends for it, and a later re-run changes no filing; this covers the run
-# itself (about 20 minutes) with margin (judgment).
-FULL_RUN_ALLOWANCE = timedelta(minutes=50)
+ATTEMPT_JOBS_MAX_AGE = timedelta(days=30)
+ATTEMPT_JOBS_MAX = 400
+ATTEMPT_JOBS_BYTES = 32_768
+FULL_RUN_ALLOWANCE = timedelta(minutes=80)
 DISPATCH_DEADLINE = timedelta(hours=6)
 DEMOTION_FILERS = ("github-actions[bot]",)
 HUMAN_GATED_ROLE = "human-gated"
-# The record signals babysit_merge_policy `_recovered_at` clears once main is
-# green at a later commit.
 SELF_CLEARING_SIGNALS = ("schedule", "dispatch")
-# Record text a model may read (intake triage reads every issue the lanes App
-# opens) keeps the fix-issue rule: job names, SHAs and links only.
 _RECORD_TEXT = re.compile(r"[^- A-Za-z0-9._:,/();]")
 DEFAULT_ROLE_LABEL = "needs-human"
-# The role marking a pull request whose only writer is the standards sync App.
 STANDARDS_SYNC_ROLE = "standards-sync"
 DEFAULT_STANDARDS_SYNC_LABEL = "standards-sync"
-# The follow-up note on an existing record; the demotion-alert workflow writes
-# the same prefix, so either filer's note is a sighting to the other.
 FAILURE_NOTE = "The post-merge check found this failure again: "
 MERGED_PAGE_SIZE = 100
-# A run listing reads its `created` range in windows, each read page by page
-# and split in half while its search reaches RUN_SEARCH_CAP: a one-second
-# window that still reaches it, or a listing past this many window reads,
-# is unreadable.
 RUN_PAGE_SIZE = 100
 RUN_WINDOW_READS = 16
 _SECOND = timedelta(seconds=1)
 MERGED_PAGE_LIMIT = 30
-# A red full run counts against a merge only for a check that was not already
-# failing on the branch's newest completed run of the same event before it.
-# A check is a failed job, or one gate the hygiene aggregator step names in a
-# titled failure annotation (`<gate> failed`). The lane aggregator job is red
-# whenever another job is, so beside one it adds nothing; the gitleaks gate
-# scans every fetched branch on these events, so no merge into the branch can
-# turn it red. post-merge-demotion-alert.yml applies the same rule.
 FAILED_CONCLUSIONS = (
     "failure",
     "timed_out",
@@ -192,37 +169,13 @@ FAILED_CONCLUSIONS = (
     "startup_failure",
     "action_required",
 )
-LANE_AGGREGATE_JOB = "ci-status"
 HYGIENE_AGGREGATE_STEP = "Aggregate hygiene results"
 UNATTRIBUTABLE_GATES = frozenset({"gitleaks failed"})
-# A newly failing check demotes only when one of its failing suites is in the
-# affected set of the merges since the branch's last green full run, or no
-# suite can be named. The unit is the suite (a test file). Only a test leg
-# whose one failed step is its suite step names its suites, from its log: the
-# runner's `FAIL: <suite>` lines, or the exit line the step prints after each
-# pytest invocation, which carries the step's nonce. The
-# affected set is scripts/plan-test-lanes.sh, the PR runs' own selector, over
-# the paths changed since the last green full run's SHA, run from a worktree
-# of that green SHA (so no merge judged can narrow its own set) with no token
-# in its environment; a window that changes the selector, or a plan that
-# picks nothing, has no set. A suite inside the set always
-# demotes, quarantined or not. A suite outside it that failed again on a
-# re-run demotes unless it passed on an earlier attempt (it is non-deterministic)
-# or also failed at that green SHA (the merges did not cause it):
-# `_Context._repeat_excused`.
-# Any other suite outside it demotes nothing and is quarantined: with no open quarantine issue it gets one (`file_quarantines`);
-# an open one older than `merge.quarantine-days` (the smaller of its value at
-# that green SHA and at the red run's, `_Context._quarantine_days`) makes it
-# demote again, as does one edited since filing (`_Context._quarantine_issues`). The
-# merge gate's own suites are never excused. post-merge-demotion-alert.yml applies the same rule through
-# `--judge-run`.
 SUITE_STEPS = {
     "Run this leg's shell suites": "bash",
     "Run this leg's Python suites": "python",
 }
 PLAN_SCRIPT = "scripts/plan-test-lanes.sh"
-# The selector's code and the rule lists it reads, by path prefix: a window
-# that changes one has no trusted affected set.
 SELECTOR_PATHS = (
     "scripts/plan-test-lanes.",
     "scripts/affected-tests",
@@ -235,7 +188,6 @@ SELECTOR_PATHS = (
     "scripts/shared-copies.txt",
 )
 PLAN_TIMEOUT_SECONDS = 600
-# The merge gate's own suites, by path prefix: their failure always demotes.
 GATE_SUITE_PREFIXES = (
     "plugins/source-control/skills/babysit-prs/scripts/",
     "docs/conventions/pr-pipeline/",
@@ -258,20 +210,13 @@ SIGNAL_READ_BACK = "read-back"
 FULL_RUN_EVENTS = {SIGNAL_SCHEDULE: "schedule", SIGNAL_DISPATCH: "workflow_dispatch"}
 
 GREEN, FLAKE, RED, RERUN, PENDING = "green", "flake", "red", "rerun", "pending"
-# A red attempt 1 a newer green full run on the branch descends from: main
-# already recovered, so it is neither re-run nor pending (`_Context.superseded`).
 SETTLED = "settled"
-# The newer passed runs `_Context.superseded` reads ancestry for, per red run;
-# past them the run is not settled and waits for its re-run as before.
 SETTLE_COMPARE_CAP = 5
-# The compare reads `_Context.superseded` may spend in one check, over every
-# red run; once spent, a run is not settled and waits for its re-run.
 SETTLE_COMPARE_BUDGET = 20
 
 EXIT_FAILURE, EXIT_UNREADABLE, EXIT_WRITE_FAILED, EXIT_UNVERIFIED = 1, 3, 4, 5
-# `--lane-alerted`'s "not recorded": a code no crash (1), argparse refusal (2),
-# failed read (3) or rate limit (75) produces, so only it lets pr-merge.yml send.
 EXIT_NOT_ALERTED = 4
+EXIT_UNCOVERED = 6
 
 IsHuman = Callable[[Any], bool]
 
@@ -304,9 +249,17 @@ class PostMergeWriteError(RuntimeError):
     """A remediation write failed."""
 
 
-# One type and one derivation with `babysit_merge_policy.in_flight`, so both
-# judge the same merges and `PostMergeVerdict.is_verified` serves as its
-# `verified` callable.
+class UncoveredMergeStop(Exception):
+    """`check(stop_uncovered=True)` found a judged merge that no listed
+    dispatch run created at or after its merge can cover, so the verdict is
+    unreadable or `needs_dispatch`. Not a `PostMergeReadError`: it ends the
+    check rather than making the verdict unreadable."""
+
+    def __init__(self, number: int) -> None:
+        super().__init__(f"#{number}: no dispatch run created since its merge")
+        self.number = number
+
+
 AutoMerge = policy.AutoMerge
 
 
@@ -316,8 +269,6 @@ class Failure:
     merge: AutoMerge
     run_url: str | None
     detail: str
-    # The newly failing checks the detail names, as `_Context.regressions`
-    # returns them: a job name, or `<job>: <gate title>`.
     checks: tuple[str, ...] = ()
 
     @property
@@ -332,8 +283,6 @@ class Rerun:
     run_id: int
     url: str
     signal: str
-    # The pr-merge lane dispatched it, so its post-merge-dispatch job starts
-    # the re-run: the lanes App and so the lane's `--remediate` cannot.
     lane: bool = False
 
 
@@ -353,16 +302,9 @@ class MergeState:
     merge: AutoMerge
     verified: bool
     pending: tuple[str, ...]
-    # An identity dispatch run, in any state, exists on a SHA containing it.
     dispatch_covered: bool
-    # The identity's settled marker for its merge commit stands, so it was
-    # counted verified without judging its runs.
     settled: bool = False
-    # Judged verified with no red full run or running canary in its window
-    # and no empty record listing behind it: a marker may settle it.
     settleable: bool = False
-    # A settled merge the lane's anchor needed, judged again from its runs
-    # and found settleable (`check`'s `rejudge`); the verdict ignores it.
     final_by_runs: bool = False
 
 
@@ -374,30 +316,15 @@ class PostMergeVerdict:
     failures: tuple[Failure, ...] = ()
     reruns: tuple[Rerun, ...] = ()
     flakes: tuple[str, ...] = ()
-    # Red full runs charged to no merge: every failing check was already
-    # failing before the merge, or is one no merge can cause.
     unattributed: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
-    # The branch judged: the caller's, or the repository's default branch.
     branch: str | None = None
     quarantines: tuple[Quarantine, ...] = ()
-    # Unreadable on an `UnlistedRecordHold`: its kind, and whether it asks
-    # for a fresh run.
     hold: str | None = None
     recover_dispatch: bool = False
-    # When the earliest quarantine that excused a failing suite expires.
     excuses_expire_at: datetime | None = None
-    # Each pin the check read, by merge number (None: no pin), which a later
-    # tick reads again before it reuses the report (`idle_refusal`).
     pins: Mapping[int, str | None] = field(default_factory=dict)
-    # When the earliest canary in a merge's window still running was created:
-    # it can still turn red and fail a merge judged verified, so a later tick
-    # lists runs back to it before it reuses the report (`idle_refusal`).
     outstanding_since: datetime | None = None
-    # Each full and canary run the verdict's run listing read as completed,
-    # by id, at the `updated_at` it read: a later tick counts such a run as
-    # moved only when it reads another `updated_at` (`_verifying_runs_unchanged`).
-    # None when no runs were listed; the report then leaves the field out.
     judged_runs: Mapping[int, str] | None = None
 
     @property
@@ -446,7 +373,6 @@ class PostMergeVerdict:
                 }
                 for s in self.merges
             ],
-            # The merges `--settle-from` marks settled.
             "settle": [
                 {"number": s.merge.number, "mergeCommit": s.merge.merge_commit}
                 for s in self.merges
@@ -492,7 +418,7 @@ class PostMergeVerdict:
 
 
 def demotion_marker(sha: str, signal: str) -> str:
-    return f"<!-- babysit-merge-demotion sha={sha} signal={signal} -->"
+    return policy.record_marker(policy.DEMOTION_KIND, sha, signal)
 
 
 def quarantine_marker(suite: str) -> str:
@@ -507,7 +433,14 @@ def is_gate_suite(suite: str) -> bool:
     return suite.startswith(GATE_SUITE_PREFIXES)
 
 
-# --- GitHub access ------------------------------------------------------------------
+def check_key(check: str) -> str:
+    """`check` (`<job>`, `<job> (<leg>)` or `<job>: <gate>`) with its job
+    name lower-cased and its spaces made hyphens, so a baseline run tested
+    before the jobs got display names (`test-bash (0)`) matches the same check
+    after (`Test Bash (0)`)."""
+    job, colon, gate = check.partition(": ")
+    name, paren, leg = job.partition(" (")
+    return f"{name.lower().replace(' ', '-')}{paren}{leg}{colon}{gate}"
 
 
 def _split_repo(repo: str) -> tuple[str, str]:
@@ -576,7 +509,6 @@ def _paginated(
 
 
 def _listed(payload: Any, label: str, items_key: str | None) -> list[dict[str, Any]]:
-    """The items of a listing's pages, under `_paginated`'s checks."""
     try:
         items = flatten_paginated_items(payload, label, items_key=items_key)
     except RuntimeError as exc:
@@ -621,9 +553,6 @@ def _graphql(
     return payload["data"]
 
 
-# The enqueues the merged read returns per pull request, newest last: an
-# immediate-enqueue native arm counts only when every one is the identity's
-# (`native_auto_merge`), and a longer history reads as not native.
 ENQUEUE_EVENTS = 10
 MERGED_QUERY = (
     "query PostMergeMerged($o:String!,$r:String!,$b:String!,$c:String){"
@@ -651,7 +580,6 @@ ARMED_QUERY = (
     "first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id number "
     "author{__typename login} autoMergeRequest{enabledBy{__typename login}}}}}}"
 )
-# Open pull request pages the armed read walks: 1000, as enable-auto-merge.mjs.
 ARMED_PAGE_LIMIT = 10
 DISARM_MUTATION = (
     "mutation PostMergeDisarm($id:ID!){"
@@ -741,8 +669,6 @@ def _immediate_enqueue(
     timeline = json_object(pr.get("timelineItems"))
     if json_object(timeline.get("pageInfo")).get("hasPreviousPage") is not False:
         return False
-    # No enqueue recorded is no evidence of one, so the loop below must not
-    # pass with nothing in it.
     enqueues = json_array(timeline.get("nodes"))
     if not enqueues:
         return False
@@ -757,20 +683,22 @@ def _immediate_enqueue(
     parents = json_array(
         json_object(json_object(pr.get("mergeCommit")).get("parents")).get("nodes")
     )
-    # No parent reads as "", which `read_config_at` refuses, so it is not native.
     parent = json_object(parents[0]).get("oid") if parents else None
     return lane_prs_at(parent if isinstance(parent, str) else "") == "native"
 
 
+_default_branches: dict[tuple[str, str], str] = {}
+
+
 def _default_branch(owner: str, name: str) -> str:
-    """The repository's default branch; an unreadable one fails the read, so
-    the check never judges a branch the repository does not merge into."""
-    branch = json_object(_read(["api", f"repos/{owner}/{name}"], "repository")).get(
-        "default_branch"
-    )
-    if not isinstance(branch, str) or not branch.strip():
-        raise PostMergeReadError("repository: no default branch")
-    return branch
+    if (owner, name) not in _default_branches:
+        branch = json_object(_read(["api", f"repos/{owner}/{name}"], "repository")).get(
+            "default_branch"
+        )
+        if not isinstance(branch, str) or not branch.strip():
+            raise PostMergeReadError("repository: no default branch")
+        _default_branches[owner, name] = branch
+    return _default_branches[owner, name]
 
 
 def _merged_since(
@@ -843,8 +771,6 @@ class Run:
     url: str
     actor: str
     triggering_actor: str
-    # The listing's `updated_at` as read, or None when the payload has none;
-    # left out of equality so two reads of one run still compare equal.
     updated_at: str | None = field(default=None, compare=False)
 
     @classmethod
@@ -904,11 +830,6 @@ def _run_window(endpoint: str, label: str) -> list[dict[str, Any]]:
         raise _RunSearchCapped(
             f"{label}: total_count {capped}, at the {RUN_SEARCH_CAP}-run search cap"
         )
-    # Pages are read while the last one is full, never stopping at the
-    # count a page claims, which can be low; ten full pages reach the cap and
-    # split the window (`_listed`). A run counted twice across shifted pages
-    # is kept once, and the runs must equal the first page's count: a run
-    # created during the read is past it, and a dropped one fails it.
     pages, last = [first], first
     while (
         len(pages) < RUN_SEARCH_CAP // RUN_PAGE_SIZE
@@ -916,9 +837,13 @@ def _run_window(endpoint: str, label: str) -> list[dict[str, Any]]:
     ):
         last = _read(["api", f"{endpoint}&page={len(pages) + 1}"], label)
         pages.append(last)
-    items = list({i.get("id"): i for i in _listed(pages, label, "workflow_runs")}.values())
+    items = list(
+        {i.get("id"): i for i in _listed(pages, label, "workflow_runs")}.values()
+    )
     if len(items) != total:
-        raise PostMergeReadError(f"{label}: total_count {total}, but {len(items)} returned")
+        raise PostMergeReadError(
+            f"{label}: total_count {total}, but {len(items)} returned"
+        )
     return items
 
 
@@ -998,7 +923,6 @@ def _attempt(owner: str, name: str, run_id: int, attempt: int) -> Any:
 
 
 def _attempt_fields(payload: Any) -> dict[str, Any]:
-    """The fields of an attempt payload `Run.from_api` reads, and no others."""
     item = json_object(payload)
     return {
         **{
@@ -1022,8 +946,6 @@ def _attempt_fields(payload: Any) -> dict[str, Any]:
 
 
 def load_attempts(path: str, repo: str) -> dict[str, dict[str, Any]]:
-    """The completed attempts in the file at `path`, by `<run id>:<attempt>`.
-    Raises `ValueError` for any file of another shape, so none of it is used."""
     data = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
     attempts = data.get("attempts")
     if (
@@ -1048,14 +970,100 @@ def load_attempts(path: str, repo: str) -> dict[str, dict[str, Any]]:
     return attempts
 
 
-# --- Judging runs -------------------------------------------------------------------
+def _is_job_id(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _failed_steps(job: Mapping[str, Any]) -> list[dict[str, str]]:
+    return [
+        {"name": str(s.get("name") or ""), "conclusion": str(s.get("conclusion"))}
+        for s in map(json_object, json_array(job.get("steps")))
+        if s.get("conclusion") in FAILED_CONCLUSIONS
+    ]
+
+
+def _attempt_settled(
+    listed: list[dict[str, Any]], failed: list[dict[str, Any]]
+) -> bool:
+    """Whether a listing can answer for its attempt from now on: every job
+    finished, and every failed job shows its id and a failed step. The jobs
+    API can list a completed job's steps empty or cut short, and a later read
+    may show them."""
+    return (
+        bool(listed)
+        and all(j.get("status") == "completed" for j in listed)
+        and all(_is_job_id(j.get("id")) and _failed_steps(j) for j in failed)
+    )
+
+
+def _attempt_answer_valid(value: Any, head_sha: str) -> bool:
+    if not is_json_object(value) or value.get("head_sha") != head_sha:
+        return False
+    checks, passed, jobs = (value.get(k) for k in ("checks", "passed", "jobs"))
+    return (
+        isinstance(checks, list)
+        and bool(checks)
+        and all(isinstance(c, str) for c in checks)
+        and isinstance(passed, list)
+        and all(isinstance(p, str) for p in passed)
+        and is_json_object(jobs)
+        and all(
+            is_json_object(job)
+            and _is_job_id(job.get("id"))
+            and isinstance(job.get("steps"), list)
+            and bool(job["steps"])
+            and all(
+                is_json_object(step)
+                and isinstance(step.get("name"), str)
+                and step.get("conclusion") in FAILED_CONCLUSIONS
+                for step in job["steps"]
+            )
+            for job in jobs.values()
+        )
+    )
+
+
+def _attempt_jobs_entry_usable(key: str, entry: Any, now: datetime) -> bool:
+    if not _ATTEMPT_KEY.fullmatch(key) or not is_json_object(entry):
+        return False
+    head_sha = entry.get("head_sha")
+    if not isinstance(head_sha, str) or not _FULL_SHA.fullmatch(head_sha):
+        return False
+    version = entry.get("version")
+    if type(version) is not int or version != ATTEMPT_JOBS_VERSION:
+        return False
+    try:
+        at = datetime.fromisoformat(entry["at"])
+        age = now - at
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (
+        timedelta(0) <= age <= ATTEMPT_JOBS_MAX_AGE
+        and len(json.dumps(entry)) <= ATTEMPT_JOBS_BYTES
+        and _attempt_answer_valid(entry, head_sha)
+    )
+
+
+def load_attempt_jobs(path: str, repo: str, now: datetime) -> dict[str, dict[str, Any]]:
+    data = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
+    entries = data.get("jobs")
+    if (
+        data.get("version") != ATTEMPTS_VERSION
+        or data.get("repo") != repo
+        or not is_json_object(entries)
+    ):
+        return {}
+    return {
+        key: entry
+        for key, entry in entries.items()
+        if _attempt_jobs_entry_usable(key, entry, now)
+    }
+
 
 _FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def _full_history_clones() -> list[Path]:
-    """The distinct non-shallow clones among the merge gate's history
-    checkouts (`babysit_merge_policy._history_checkouts`)."""
     roots: list[Path] = []
     for checkout in policy._history_checkouts():
         top = policy._git(checkout, "rev-parse", "--show-toplevel")
@@ -1076,17 +1084,11 @@ _BASH_FAIL = re.compile(r"FAIL: (\S+\.test\.sh)")
 _BASH_NO_RESULT = re.compile(
     r"FAIL: (\S+\.test\.sh) \(no result recorded; the worker never reported\)"
 )
-# The runner prints a fresh nonce before any suite runs, in a variable no
-# suite inherits, and repeats it in each advisory warning: a warning a suite's
-# own output prints cannot carry it, so it excuses nothing.
 _BASH_NONCE = re.compile(r"Advisory nonce: ([0-9a-f]{16})")
 _BASH_ADVISORY = re.compile(
     r"(?:::warning(?: title=[^:]*)?::|##\[warning\])(\S+) failed \(exit \d+\) but is advisory"
     r" on this run \(nonce ([0-9a-f]{16})[;)]"
 )
-# The Python step prints the same nonce line and repeats the nonce in its call
-# and exit lines: a suite's captured output cannot carry it, so pytest's own
-# output, its summary included, names nothing.
 _PYTEST_CALL = re.compile(r"python -m pytest .* -- (\S+) # nonce ([0-9a-f]{16})")
 _PYTEST_EXIT = re.compile(r"pytest exit (\d+) -- (\S+) # nonce ([0-9a-f]{16})")
 
@@ -1114,16 +1116,15 @@ def suite_failures(log: str, kind: str) -> frozenset[str] | None:
                 started.add(m[1])
             elif m := _BASH_PASS.fullmatch(line):
                 passed.add(m[1])
-            elif m := _BASH_FAIL.fullmatch(line) or _BASH_NO_RESULT.fullmatch(line):
+            elif m := _BASH_FAIL.fullmatch(line):
                 failed.add(m[1])
-                if _BASH_NO_RESULT.fullmatch(line):
-                    started.add(m[1])
+            elif m := _BASH_NO_RESULT.fullmatch(line):
+                failed.add(m[1])
+                started.add(m[1])
             elif (m := _BASH_ADVISORY.match(line)) and m[2] == nonce:
                 advisory.add(m[1])
         if started - passed - failed:
             return None
-        # A suite's own output can print `FAIL: <name>`; only a suite the
-        # runner started (`=== <suite> ===`) is one.
         failed &= started
         failed -= advisory
     else:
@@ -1183,8 +1184,6 @@ def affected_suites(base_sha: str, head_sha: str) -> frozenset[str] | None:
         try:
             if not (tree / PLAN_SCRIPT).is_file():
                 return None
-            # The caller's tokens (the alert job's GH_TOKEN can write issues)
-            # stay out of the plan's environment.
             unset = [
                 arg
                 for key in sorted(os.environ)
@@ -1212,20 +1211,17 @@ def affected_suites(base_sha: str, head_sha: str) -> frozenset[str] | None:
                     except ValueError:
                         return None
                     suites |= {str(x) for leg in legs.values() for x in json_array(leg)}
-            # The plan picks nothing from a path the green tree lacks, so a
-            # suite the window added joins as itself; a changed path that is
-            # no suite never matches a failing suite's name.
             return frozenset(suites | set(changed)) if suites else None
         finally:
             policy._git(root, "worktree", "remove", "--force", str(tree))
 
 
 def _sender_fields(record: dict[str, Any]) -> dict[str, Any]:
-    """The fields of an uploading run `_Context._lane_sender` reads, and its
-    status."""
     return {
-        **{k: record.get(k) for k in ("id", "path", "event", "status")},
-        **{k: record.get(k) for k in ("head_branch", "head_sha")},
+        **{
+            k: record.get(k)
+            for k in ("id", "path", "event", "status", "head_branch", "head_sha")
+        },
         **{
             k: {"full_name": json_object(record.get(k)).get("full_name")}
             for k in ("repository", "head_repository")
@@ -1236,10 +1232,6 @@ def _sender_fields(record: dict[str, Any]) -> dict[str, Any]:
 def load_lane_records(
     path: str, repo: str
 ) -> tuple[dict[str, dict[str, Any]], datetime | None]:
-    """The records in the file at `path`, by artifact name, and the lowest
-    floor a check of this run saved them under (None in a file read from an
-    earlier run). Raises `ValueError` for any file of another shape, so none
-    of it is used."""
     data = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
     records = data.get("records")
     if (
@@ -1263,8 +1255,7 @@ def load_lane_records(
             raise ValueError(f"{name!r}: {exc}") from exc
         if not (
             _LANE_RECORD_NAME.fullmatch(name)
-            and isinstance(artifact, int)
-            and not isinstance(artifact, bool)
+            and type(artifact) is int
             and artifact > 0
             and isinstance(sender.get("id"), int)
             and sender.get("status") == "completed"
@@ -1277,9 +1268,6 @@ def load_lane_records(
 def _read_lane_file(
     path: str, repo: str
 ) -> tuple[dict[str, dict[str, Any]], datetime | None]:
-    """`load_lane_records`, with no records and a warning for a file it
-    cannot use: any failure, a parse too deep to finish included, is no
-    file."""
     if not Path(path).exists():
         return {}, None
     try:
@@ -1297,50 +1285,32 @@ class _Context:
     identity: str
     contains_cache: dict[tuple[str, str], bool] = field(default_factory=dict)
     outcome_cache: dict[tuple[int, str], tuple[str, str]] = field(default_factory=dict)
-    # Full runs whose red verdict came from the wrapper's re-run (attempt 2).
     red_on_rerun: set[int] = field(default_factory=set)
+    flaked_on_rerun: set[int] = field(default_factory=set)
     branch: str = ""
     branch_tip: str | None = None
     lane_cache: dict[str, bool] = field(default_factory=dict)
-    # Dispatch records whose artifact listing read empty twice.
     lane_empty: set[str] = field(default_factory=set)
     checks_cache: dict[tuple[int, int], frozenset[str]] = field(default_factory=dict)
-    # The checks of each attempt counted only because a job's steps were
-    # unknown: as a baseline they excuse nothing.
     unknown_checks: dict[tuple[int, int], frozenset[str]] = field(default_factory=dict)
-    # The jobs that concluded success, by name, on each attempt `failing_checks` read.
     passed_jobs: dict[tuple[int, int], frozenset[str]] = field(default_factory=dict)
-    # Full-history clones `contains` asks first; None until first resolved.
     local_clones: list[Path] | None = None
-    # Each commit on the first clone's first-parent chain of the branch, by
-    # its position from the tip (`_chain_contains`); None until first read,
-    # empty when no clone yields one.
     chain: dict[str, int] | None = None
-    # Per live branch tip, the clone's copy of the branch when the compare
-    # API read it as that tip's ancestor, else None (`_tip_bridge`).
     bridge_cache: dict[str, str | None] = field(default_factory=dict)
     baseline_cache: dict[tuple[str, datetime], frozenset[str] | None] = field(
         default_factory=dict
     )
-    # When quarantine issues are judged, and `merge.quarantine-days` (None:
-    # read per red run, `_quarantine_days`).
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
     quarantine_days: int | None = None
     quarantine_days_cache: dict[int, int] = field(default_factory=dict)
     green_cache: dict[int, Run | None] = field(default_factory=dict)
     full_runs_cache: dict[str, list[Run]] = field(default_factory=dict)
-    # The full runs the check already listed, which `superseded` reads
-    # instead of a listing of its own.
     held_full_runs: dict[int, tuple[str, Run]] = field(default_factory=dict)
-    # The verdict's first run listing's completed runs, by id, at the
-    # `updated_at` read (`_listed_runs` with `record`); None until listed.
     judged_runs: dict[int, str] | None = None
+    dispatch_listing: tuple[datetime, list[Run]] | None = None
     settle_compares_left: int = SETTLE_COMPARE_BUDGET
     compare_reads: int = 0
-    # `red-main.confirm-wait-minutes` plus FULL_RUN_ALLOWANCE (None: read at
-    # the branch tip the first time it is needed).
     lane_rerun_window: timedelta | None = None
-    # The failed jobs of each attempt by check name, and each job's suites.
     check_jobs: dict[tuple[int, int], dict[str, dict[str, Any]]] = field(
         default_factory=dict
     )
@@ -1349,33 +1319,26 @@ class _Context:
     demoting_cache: dict[tuple[int, int, frozenset[str]], frozenset[str]] = field(
         default_factory=dict
     )
-    # Each suite's newest open quarantine issue by a filer; None until read.
     quarantine_issues: dict[str, dict[str, Any]] | None = None
-    # Excused failing suites, by (suite, sighting).
+    open_records: list[dict[str, Any]] | None = None
     quarantines: dict[tuple[str, str], Quarantine] = field(default_factory=dict)
-    # The earliest time a quarantine that excused a failing suite expires,
-    # after which the same runs judge differently (`excuse_until`).
     excuses_expire_at: datetime | None = None
-    # The branch's dispatch runs at each commit, read by SHA.
     dispatch_at_cache: dict[str, dict[int, Run]] = field(default_factory=dict)
     replaced_cache: dict[int, bool] = field(default_factory=dict)
-    # The lane records file (`LANE_RECORDS_ENV`), its records once loaded,
-    # and the final records this check proved, which `save_lane_records` adds.
     lane_records_path: str | None = field(
         default_factory=lambda: os.environ.get(LANE_RECORDS_ENV) or None
     )
     lane_carried: dict[str, dict[str, Any]] | None = None
     lane_floor: datetime | None = None
     lane_proved: dict[str, dict[str, Any]] = field(default_factory=dict)
-    # Carried records whose sender failed `_lane_sender`: never written back.
     lane_rejected: set[str] = field(default_factory=set)
-    # The attempts file (`ATTEMPTS_ENV`), its attempts once loaded, and the
-    # completed attempts this check used, which `save_attempts` writes.
     attempts_path: str | None = field(
         default_factory=lambda: os.environ.get(ATTEMPTS_ENV) or None
     )
     attempts_carried: dict[str, dict[str, Any]] | None = None
     attempts_used: dict[str, dict[str, Any]] = field(default_factory=dict)
+    attempt_jobs_carried: dict[str, dict[str, Any]] | None = None
+    attempt_jobs_new: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def dispatch_runs_through(
         self, commit: str, merged_at: datetime, deadline: datetime
@@ -1391,7 +1354,7 @@ class _Context:
         `contains` answers from it without an API call for every commit the
         checkout already has."""
         window = "&".join(
-            f"{key}={quote(t.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ'), safe='')}"
+            f"{key}={quote(_stamp(t), safe='')}"
             for key, t in (("since", merged_at), ("until", deadline))
         )
         listed = _paginated(
@@ -1417,19 +1380,28 @@ class _Context:
         SHA with no created filter: a check independent of the dated
         listing. A failed or short read raises."""
         if commit not in self.dispatch_at_cache:
-            rows = _paginated(
-                f"repos/{self.owner}/{self.name}/actions/workflows/{FULL_RUN_WORKFLOW}"
-                f"/runs?event=workflow_dispatch&branch={quote(self.branch, safe='')}"
-                f"&head_sha={commit}&per_page=100",
-                f"{FULL_RUN_WORKFLOW} dispatch runs at {commit[:12]}",
-                "workflow_runs",
-            )
             self.dispatch_at_cache[commit] = {
                 r.id: r
-                for r in _run_rows(rows, "workflow_dispatch", self.owner, self.name)
-                if r.head_branch == self.branch and self.on_branch(r)
+                for r in self._full_run_rows_at("workflow_dispatch", "dispatch", commit)
+                if self.on_branch(r)
             }
         return self.dispatch_at_cache[commit]
+
+    def _full_run_rows_at(self, event: str, label: str, commit: str) -> list[Run]:
+        """The branch's full runs of `event` at `commit`, read by head SHA
+        with no created filter. A failed or short read raises."""
+        rows = _paginated(
+            f"repos/{self.owner}/{self.name}/actions/workflows/{FULL_RUN_WORKFLOW}"
+            f"/runs?event={event}&branch={quote(self.branch, safe='')}"
+            f"&head_sha={commit}&per_page=100",
+            f"{FULL_RUN_WORKFLOW} {label} runs at {commit[:12]}",
+            "workflow_runs",
+        )
+        return [
+            r
+            for r in _run_rows(rows, event, self.owner, self.name)
+            if r.head_branch == self.branch
+        ]
 
     def regressions(self, signal: str, run: Run, merged_at: datetime) -> frozenset[str]:
         """The checks failing on red full run `run` that were not failing on
@@ -1440,9 +1412,14 @@ class _Context:
         baseline for good. With no such run, every failing check counts, as
         before the baseline existed."""
         attempt = 2 if run.id in self.red_on_rerun else 1
-        failing = self.failing_checks(run.id, attempt)
+        failing = self.failing_checks(run, attempt)
         baseline = self._baseline(signal, merged_at) if failing else None
-        new = failing if baseline is None else failing - baseline
+        before = {check_key(c) for c in baseline or ()}
+        new = (
+            failing
+            if baseline is None
+            else frozenset(c for c in failing if check_key(c) not in before)
+        )
         demote = self.demoting(run, attempt, new) if new else new
         return demote | self.expired(run, attempt, failing - new)
 
@@ -1452,8 +1429,11 @@ class _Context:
         issue older than `merge.quarantine-days`. A gate suite has no
         quarantine, and a check whose suites cannot be named stays excused as
         a pre-existing failure."""
-        named = {c: self.failing_suites(run.id, attempt, c) for c in checks}
-        named = {c: suites for c, suites in named.items() if suites}
+        named = {
+            c: suites
+            for c in checks
+            if (suites := self.failing_suites(run, attempt, c))
+        }
         if not named:
             return frozenset()
         issues = self._quarantine_issues()
@@ -1484,7 +1464,7 @@ class _Context:
         key = (run.id, attempt, checks)
         if key in self.demoting_cache:
             return self.demoting_cache[key]
-        named = {c: self.failing_suites(run.id, attempt, c) for c in checks}
+        named = {c: self.failing_suites(run, attempt, c) for c in checks}
         demote = {c for c, suites in named.items() if suites is None}
         judged = {c: suites for c, suites in named.items() if suites is not None}
         sighting = f"{run.url}/attempts/{attempt}"
@@ -1526,17 +1506,17 @@ class _Context:
         last green commit failed it on some attempt, so the merges did not
         cause it. An attempt whose suites cannot be named shows neither."""
         for earlier in range(1, attempt):
-            names = self.failing_suites(run.id, earlier, check)
+            names = self.failing_suites(run, earlier, check)
             if check in self.passed_jobs[(run.id, earlier)] or (
                 names is not None and suite not in names
             ):
                 return True
         green = self._last_green(run)
         return green is not None and any(
-            suite in (self.failing_suites(r.id, n, failing) or ())
+            suite in (self.failing_suites(r, n, failing) or ())
             for r in self._full_runs_at(green.head_sha)
             for n in range(1, r.attempt + (r.conclusion != "success"))
-            for failing in self.failing_checks(r.id, n)
+            for failing in self.failing_checks(r, n)
         )
 
     def _full_runs_at(self, commit: str) -> list[Run]:
@@ -1546,19 +1526,7 @@ class _Context:
             self.full_runs_cache[commit] = [
                 r
                 for event in FULL_RUN_EVENTS.values()
-                for r in _run_rows(
-                    _paginated(
-                        f"repos/{self.owner}/{self.name}/actions/workflows/{FULL_RUN_WORKFLOW}"
-                        f"/runs?event={event}&branch={quote(self.branch, safe='')}"
-                        f"&head_sha={commit}&per_page=100",
-                        f"{FULL_RUN_WORKFLOW} {event} runs at {commit[:12]}",
-                        "workflow_runs",
-                    ),
-                    event,
-                    self.owner,
-                    self.name,
-                )
-                if r.head_branch == self.branch
+                for r in self._full_run_rows_at(event, event, commit)
             ]
         return self.full_runs_cache[commit]
 
@@ -1575,15 +1543,15 @@ class _Context:
             self.excuses_expire_at = ends
 
     def failing_suites(
-        self, run_id: int, attempt: int, check: str
+        self, run: Run, attempt: int, check: str
     ) -> frozenset[str] | None:
         """The suites failing check `check` names, or None: the check is not
         a test leg whose one failed step is its suite step, or its log cannot
         be read or name them (`suite_failures`). A job listing no failed step
         (the jobs API can list steps empty or cut short) is None too: a log
         cannot show that the suite step was the only one that failed."""
-        self.failing_checks(run_id, attempt)
-        job = self.check_jobs.get((run_id, attempt), {}).get(check)
+        self.failing_checks(run, attempt)
+        job = self.check_jobs.get((run.id, attempt), {}).get(check)
         if job is None:
             return None
         failed = {
@@ -1600,8 +1568,6 @@ class _Context:
                 proc = gh_capture(
                     [
                         "api",
-                        # A job log carries terminal escape sequences, which
-                        # gh refuses to print without this flag.
                         "--allow-escape-sequences",
                         f"repos/{self.owner}/{self.name}/actions/jobs/{job_id}/logs",
                     ]
@@ -1629,10 +1595,7 @@ class _Context:
     def _last_green(self, run: Run) -> Run | None:
         """The branch's newest green full run before `run`, on another commit."""
         if run.id not in self.green_cache:
-            created = quote(
-                f"<{run.created_at.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}",
-                safe="",
-            )
+            created = quote(f"<{_stamp(run.created_at)}", safe="")
             greens: list[Run] = []
             for event in FULL_RUN_EVENTS.values():
                 listing = _read(
@@ -1815,9 +1778,7 @@ class _Context:
         over, so an edit cannot extend or move a quarantine."""
         if self.quarantine_issues is None:
             found: dict[str, dict[str, Any]] = {}
-            for issue in _demotion_issues(
-                self.owner, self.name, (self.identity, *DEMOTION_FILERS), state="open"
-            ):
+            for issue in self._open_records():
                 suite = _quarantined_suite(issue.get("body"))
                 if suite is None or issue.get("state") != "open":
                     continue
@@ -1841,6 +1802,35 @@ class _Context:
                 for suite, issue in found.items()
             }
         return self.quarantine_issues
+
+    def _open_records(self) -> list[dict[str, Any]]:
+        """The open issues a filer (the agent identity or github-actions[bot])
+        opened, demotion and quarantine records alike, read once per check."""
+        if self.open_records is None:
+            self.open_records = _demotion_issues(
+                self.owner, self.name, (self.identity, *DEMOTION_FILERS), state="open"
+            )
+        return self.open_records
+
+    def flake_final(self, run: Run) -> bool:
+        """Whether flake `run` can no longer change the merge's verdict: its
+        re-run passed (not a newer run superseding it, which holds only within
+        the compare budget), `merge.quarantine-days` (`_quarantine_days`) have
+        passed since it was created, so any quarantine its attempt 1 started
+        has expired, and no open demotion record names it. A failed read
+        leaves it not final, so it holds the merge as it did before any of
+        these reads ran, rather than making the whole verdict unreadable."""
+        if run.id not in self.flaked_on_rerun:
+            return False
+        try:
+            return self.now >= run.created_at + timedelta(
+                days=self._quarantine_days(run)
+            ) and not any(
+                _demotes_run(run.url, issue.get("body"))
+                for issue in self._open_records()
+            )
+        except (PostMergeReadError, policy.PolicyReadError):
+            return False
 
     def _edited_issues(self, numbers: list[int]) -> frozenset[int]:
         """The issues among `numbers` whose body was edited after filing, which
@@ -1866,9 +1856,7 @@ class _Context:
     def _baseline(self, signal: str, before: datetime) -> frozenset[str] | None:
         key = (signal, before)
         if key not in self.baseline_cache:
-            created = quote(
-                f"<{before.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}", safe=""
-            )
+            created = quote(f"<{_stamp(before)}", safe="")
             listing = _read(
                 [
                     "api",
@@ -1894,40 +1882,107 @@ class _Context:
                 if newest is None
                 else frozenset()
                 if newest.conclusion == "success"
-                else self.failing_checks(newest.id, newest.attempt)
+                else self.failing_checks(newest, newest.attempt)
                 - self.unknown_checks[(newest.id, newest.attempt)]
             )
         return self.baseline_cache[key]
 
-    def failing_checks(self, run_id: int, attempt: int) -> frozenset[str]:
-        """The checks one attempt of a full run failed (see FAILED_CONCLUSIONS)."""
-        key = (run_id, attempt)
-        if key not in self.checks_cache:
+    def _attempt_carry_key(self, run: Run, attempt: int) -> str | None:
+        """The attempts file's key for `attempt` of `run`, or None while that
+        attempt must be read live: no file is named, or its run has not
+        completed."""
+        key = f"{run.id}:{attempt}"
+        if (
+            not self.attempts_path
+            or run.status != "completed"
+            or not 1 <= attempt <= run.attempt
+            or not _ATTEMPT_KEY.fullmatch(key)
+        ):
+            return None
+        return key
+
+    def _carried_attempt_jobs(self) -> dict[str, dict[str, Any]]:
+        if self.attempt_jobs_carried is None:
+            self.attempt_jobs_carried = {}
+            path = self.attempts_path
+            if path and Path(path).exists():
+                try:
+                    self.attempt_jobs_carried = load_attempt_jobs(
+                        path, f"{self.owner}/{self.name}", datetime.now(UTC)
+                    )
+                except Exception as exc:  # noqa: BLE001  (any unusable file is no file)
+                    text = re.sub(r"[\r\n%]", " ", f"{type(exc).__name__}: {exc}")
+                    print(f"attempt jobs not used: {text[:300]}", file=sys.stderr)
+        return self.attempt_jobs_carried
+
+    def _restore_attempt(self, run: Run, attempt: int) -> bool:
+        """Answer `failing_checks` from a carried answer. An answer is kept
+        only with no unknown steps, so none is restored."""
+        carry_key = self._attempt_carry_key(run, attempt)
+        if carry_key is None:
+            return False
+        value = self._carried_attempt_jobs().get(carry_key)
+        if not _attempt_answer_valid(value, run.head_sha):
+            return False
+        key = (run.id, attempt)
+        self.checks_cache[key] = frozenset(value["checks"])
+        self.unknown_checks[key] = frozenset()
+        self.passed_jobs[key] = frozenset(value["passed"])
+        self.check_jobs[key] = value["jobs"]
+        return True
+
+    def _keep_attempt(self, run: Run, attempt: int) -> None:
+        carry_key = self._attempt_carry_key(run, attempt)
+        if carry_key is None:
+            return
+        key = (run.id, attempt)
+        entry = {
+            "at": datetime.now(UTC).isoformat(),
+            "version": ATTEMPT_JOBS_VERSION,
+            "head_sha": run.head_sha,
+            "checks": sorted(self.checks_cache[key]),
+            "passed": sorted(self.passed_jobs[key]),
+            "jobs": {
+                name: {"id": job.get("id"), "steps": _failed_steps(job)}
+                for name, job in self.check_jobs[key].items()
+            },
+        }
+        if len(json.dumps(entry)) <= ATTEMPT_JOBS_BYTES:
+            self.attempt_jobs_new[carry_key] = entry
+
+    def failing_checks(self, run: Run, attempt: int) -> frozenset[str]:
+        """The checks one attempt of a full run failed (see FAILED_CONCLUSIONS).
+        A change to what this returns requires bumping ATTEMPT_JOBS_VERSION."""
+        key = (run.id, attempt)
+        if key not in self.checks_cache and not self._restore_attempt(run, attempt):
             listed = _paginated(
-                f"repos/{self.owner}/{self.name}/actions/runs/{run_id}"
+                f"repos/{self.owner}/{self.name}/actions/runs/{run.id}"
                 f"/attempts/{attempt}/jobs?per_page=100",
-                f"run {run_id} attempt {attempt} jobs",
+                f"run {run.id} attempt {attempt} jobs",
                 "jobs",
             )
             jobs = [j for j in listed if j.get("conclusion") in FAILED_CONCLUSIONS]
+            if any(j.get("name") == policy.GATE_CHECK for j in jobs):
+                jobs = [j for j in jobs if j.get("name") != policy.GATE_ALIAS]
             self.passed_jobs[key] = frozenset(
                 str(j.get("name") or "")
                 for j in listed
                 if j.get("conclusion") == "success"
             )
-            # A red run with no failed job (a workflow file that does not
-            # load) is one check of its own, never excused.
             checks: set[str] = (
                 set() if jobs else {f"{FULL_RUN_WORKFLOW}: no failed jobs"}
             )
             by_name: dict[str, dict[str, Any]] = {}
             unknown: set[str] = set()
+            gates_read = True
             for job in jobs:
                 name = str(job.get("name") or "")
-                if name == LANE_AGGREGATE_JOB and len(jobs) > 1:
+                if name in policy.GATE_NAMES and len(jobs) > 1:
                     continue
                 by_name[name] = job
-                gates = self._failed_gates(job.get("id"))
+                read_gates = self._failed_gates(job.get("id"))
+                gates_read = gates_read and read_gates is not None
+                gates = read_gates or frozenset()
                 steps = {
                     str(s.get("name") or "")
                     for s in map(json_object, json_array(job.get("steps")))
@@ -1936,23 +1991,25 @@ class _Context:
                 if not gates or steps - {HYGIENE_AGGREGATE_STEP}:
                     checks.add(name)
                 elif not steps:
-                    # The jobs API can list a completed job's steps empty or
-                    # cut short. A failed job listing no failed step has
-                    # unknown steps, so the job counts whole.
                     unknown.add(name)
                 checks |= {f"{name}: {g}" for g in gates - UNATTRIBUTABLE_GATES}
             self.check_jobs[key] = by_name
             self.unknown_checks[key] = frozenset(unknown - checks)
             self.checks_cache[key] = frozenset(checks | unknown)
+            if gates_read and self.checks_cache[key] and _attempt_settled(listed, jobs):
+                self._keep_attempt(run, attempt)
         return self.checks_cache[key]
 
-    def _failed_gates(self, job_id: Any) -> frozenset[str]:
+    def _failed_gates(self, job_id: Any) -> frozenset[str] | None:
         """The titles of a job's failure annotations. A job id is its check
-        run id; an annotation read the token may not make (403, 404) yields
-        none, so the whole job stays one check and nothing is excused."""
+        run id; an annotation read the token may not make (403, 404) is None,
+        so the whole job stays one check, nothing is excused, and the answer
+        is not kept for a token that may read them."""
         args = [
             "api",
             f"repos/{self.owner}/{self.name}/check-runs/{job_id}/annotations?per_page=100",
+            "--paginate",
+            "--slurp",
         ]
         try:
             proc = gh_capture(args)
@@ -1960,13 +2017,15 @@ class _Context:
             raise PostMergeReadError(f"job {job_id} annotations: {exc}") from exc
         if proc.returncode != 0:
             if gh_http_status(proc.stderr or "") in (403, 404):
-                return frozenset()
+                return None
             raise PostMergeReadError(
                 f"job {job_id} annotations: {(proc.stderr or '').strip()}"
             )
         try:
-            items = json_array(json.loads(proc.stdout or "[]"))
-        except ValueError as exc:
+            items = flatten_paginated_items(
+                json.loads(proc.stdout or "[]"), f"job {job_id} annotations"
+            )
+        except (RuntimeError, ValueError) as exc:
             raise PostMergeReadError(f"job {job_id} annotations: {exc}") from exc
         return frozenset(
             str(a.get("title")).strip()
@@ -1994,7 +2053,7 @@ class _Context:
 
     def lane_rerun(self, run: Run) -> bool:
         """Whether pr-merge.yml started attempt 2 of this lane-dispatched run:
-        its post-merge-dispatch job uploads `pr-merge-rerun-<id>-attempt-2`
+        its dispatch-post-merge-runs job uploads `pr-merge-rerun-<id>-attempt-2`
         only after its own `rerun-failed-jobs` call made that attempt."""
         return self.lane_dispatched(run) and self._lane_record(
             run, f"{LANE_RERUN_ARTIFACT}{run.id}-attempt-2", LANE_RERUN_EVENTS
@@ -2022,8 +2081,8 @@ class _Context:
         return self.lane_cache[artifact]
 
     def lane_alerted(self, run_id: int) -> bool:
-        """Whether post-merge-dispatch already sent full run `run_id` to
-        post-merge-demotion-alert.yml: its `pr-merge-alerted-<id>` artifact was
+        """Whether dispatch-post-merge-runs already sent full run `run_id` to
+        post-merge-file-demotion-issues.yml: its `pr-merge-alerted-<id>` artifact was
         uploaded by a run `_lane_sender` accepts. A same-name artifact any
         other run uploaded is no record. A failed read raises."""
         return (
@@ -2155,15 +2214,7 @@ class _Context:
             "floor": low.isoformat(),
             "records": records,
         }
-        target = Path(path)
-        tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-        try:
-            tmp.write_text(json.dumps(payload), encoding="utf-8")
-            os.replace(tmp, target)
-        except OSError as exc:
-            print(f"lane records not written to {path}: {exc}", file=sys.stderr)
-            with contextlib.suppress(OSError):
-                tmp.unlink(missing_ok=True)
+        _write_carried(path, payload, "lane records")
 
     def _lane_sender(self, record: dict[str, Any], events: frozenset[str]) -> bool:
         """Whether workflow run `record` ran this repository's own pr-merge.yml
@@ -2188,8 +2239,12 @@ class _Context:
         )
 
     def _branch_tip(self) -> str:
-        """The branch's tip commit, read from `refs/heads/<branch>` once. A
-        failed or malformed read raises, so the verdict is unreadable."""
+        """The branch's tip commit, read from `refs/heads/<branch>` once, or
+        main's as the step resolved it (`policy.passed_main_tip`), which can
+        only be older. A failed or malformed read raises, so the verdict is
+        unreadable."""
+        if self.branch_tip is None and self.branch == "main":
+            self.branch_tip = policy.passed_main_tip(self.owner, self.name)
         if self.branch_tip is None:
             ref = json_object(
                 _read(
@@ -2262,7 +2317,6 @@ class _Context:
         if tip not in self.bridge_cache:
             bridge = None
             local = (self._local_branch() or (None, None))[1]
-            # A local tip leaves only the record's commit missing: no bridge.
             if local is not None and local != tip:
                 try:
                     bridge = local if self._compare(local, tip) else None
@@ -2271,19 +2325,24 @@ class _Context:
             self.bridge_cache[tip] = bridge
         return self.bridge_cache[tip]
 
+    def _clones(self) -> list[Path]:
+        """The full-history clones `contains` asks, resolved once."""
+        if self.local_clones is None:
+            self.local_clones = _full_history_clones()
+        return self.local_clones
+
     def _local_branch(self) -> tuple[Path, str] | None:
         """The first full-history clone holding a copy of the branch, from
         `refs/remotes/origin/<branch>` or else `refs/heads/<branch>`, and that
         copy's commit; None when no clone holds one."""
-        if self.local_clones is None:
-            self.local_clones = _full_history_clones()
+        clones = self._clones()
         if not self.branch:
             return None
         refs = (f"refs/remotes/origin/{self.branch}", f"refs/heads/{self.branch}")
         return next(
             (
                 (root, out.strip())
-                for root in self.local_clones
+                for root in clones
                 for ref in refs
                 if (
                     out := policy._git(
@@ -2327,9 +2386,7 @@ class _Context:
             return None
         if (chained := self._chain_contains(ancestor, sha)) is not None:
             return chained
-        if self.local_clones is None:
-            self.local_clones = _full_history_clones()
-        for root in self.local_clones:
+        for root in self._clones():
             try:
                 proc = run_command(
                     [
@@ -2396,26 +2453,23 @@ class _Context:
         return self.attempts_carried
 
     def save_attempts(self) -> None:
-        """Write the attempts file: the completed attempts this check used.
-        Untouched when the check looked up no attempt. Best effort: a
+        """Write the attempts file: the completed attempts this check used,
+        and the newest usable attempt answers, carried or new. Untouched when
+        the check looked up no attempt and computed no answer. Best effort: a
         failure is logged, and the file is left as it was."""
         path = self.attempts_path
-        if not path or self.attempts_carried is None:
+        looked_up = self.attempts_carried is not None
+        if not path or not (looked_up or self.attempt_jobs_new):
             return
+        answers = {**self._carried_attempt_jobs(), **self.attempt_jobs_new}
+        newest = sorted(answers, key=lambda k: answers[k]["at"], reverse=True)
         payload = {
             "version": ATTEMPTS_VERSION,
             "repo": f"{self.owner}/{self.name}",
-            "attempts": self.attempts_used,
+            "attempts": self.attempts_used if looked_up else self._carried_attempts(),
+            "jobs": {k: answers[k] for k in newest[:ATTEMPT_JOBS_MAX]},
         }
-        target = Path(path)
-        tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-        try:
-            tmp.write_text(json.dumps(payload), encoding="utf-8")
-            os.replace(tmp, target)
-        except OSError as exc:
-            print(f"attempts not written to {path}: {exc}", file=sys.stderr)
-            with contextlib.suppress(OSError):
-                tmp.unlink(missing_ok=True)
+        _write_carried(path, payload, "attempts")
 
     def _outcome(self, run: Run, attributable: bool) -> tuple[str, str]:
         first = self._attempt(run, 1)
@@ -2442,13 +2496,6 @@ class _Context:
                     f"{newer.head_sha[:12]} after it",
                 )
             return RERUN, f"attempt 1 {first.conclusion}; awaiting the wrapper's re-run"
-        # A re-run by anyone else (a person re-running until green) cannot
-        # clear a red attempt 1. Two github-actions[bot] re-runs can:
-        # post-merge-demotion-alert.yml's single re-run, which re-runs no run
-        # the bot started, and for a run the pr-merge lane dispatched, the one
-        # its post-merge-dispatch job recorded. That job uploads the record
-        # just after its re-run starts, so a bot attempt 2 of a lane-dispatched
-        # run still in progress waits for its record instead of reading red.
         if (
             second.status != "completed"
             and second.triggering_actor == LANE_DISPATCH_ACTOR
@@ -2467,6 +2514,7 @@ class _Context:
         if second.status != "completed":
             return PENDING, "re-run-in-progress"
         if second.conclusion == "success":
+            self.flaked_on_rerun.add(run.id)
             return FLAKE, "attempt 1 failed, the one re-run passed"
         self.red_on_rerun.add(run.id)
         return RED, f"attempt 1 {first.conclusion}; re-run {second.conclusion}"
@@ -2475,6 +2523,18 @@ class _Context:
         """The failing attempt's URL, in the demotion workflow's form: a run's
         URL names no attempt, and a later failing attempt is a new sighting."""
         return f"{run.url}/attempts/{2 if run.id in self.red_on_rerun else 1}"
+
+
+def _write_carried(path: str, payload: dict[str, Any], label: str) -> None:
+    target = Path(path)
+    tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        os.replace(tmp, target)
+    except OSError as exc:
+        print(f"{label} not written to {path}: {exc}", file=sys.stderr)
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
 
 
 @dataclass
@@ -2487,8 +2547,16 @@ class _Tally:
 
 
 def _settled_state(merge: AutoMerge) -> MergeState:
-    """A merge the identity's settled marker verifies: no run is read."""
     return MergeState(merge, True, (), dispatch_covered=True, settled=True)
+
+
+def _recovered(ctx: _Context, run: Run) -> bool:
+    """Whether a red full run charged to no merge stopped counting: a full run
+    `_Context.superseded` accepts passed after it on a newer commit of the
+    branch. A pass on the same commit, or a spent compare budget, leaves it
+    counting."""
+    newer = ctx.superseded(run)
+    return newer is not None and newer.head_sha != run.head_sha
 
 
 def _judge(
@@ -2496,7 +2564,7 @@ def _judge(
     ctx: _Context,
     *,
     full_runs: list[tuple[str, Run]],
-    canary_runs: list[Run],
+    canary_runs: list[Run] | None,
     pinned: str | None,
     now: datetime,
     tally: _Tally,
@@ -2505,16 +2573,16 @@ def _judge(
     pending: list[str] = []
     failures: list[Failure] = []
     if not merge.merge_commit or not merge.merged_at:
-        # No dispatch can ever cover it, so it would hold the lane forever.
         raise PostMergeReadError(f"#{merge.number}: merge commit unknown")
     merged_at = _time(merge.merged_at)
+    deadline = merged_at + DISPATCH_DEADLINE
     commit = merge.merge_commit
 
     def relevant(run: Run) -> bool:
         return run.created_at >= merged_at and ctx.contains(commit, run.head_sha)
 
     fulls = [(signal, run) for signal, run in full_runs if relevant(run)]
-    canaries = [run for run in canary_runs if relevant(run)]
+    canaries = [run for run in canary_runs or () if relevant(run)]
     own = [
         run
         for signal, run in fulls
@@ -2534,10 +2602,7 @@ def _judge(
     ]
 
     if pin_required and pinned is None:
-        # A missing or edited pin is pending until the dispatch deadline, then
-        # a failure, so a demotion record is filed and a human close restarts
-        # the floor instead of the lane holding forever.
-        if now > merged_at + DISPATCH_DEADLINE:
+        if now > deadline:
             failures.append(
                 Failure(
                     SIGNAL_READ_BACK,
@@ -2559,14 +2624,15 @@ def _judge(
         )
 
     verified_at = None
-    if green_dispatch and green_canary:
+    if green_dispatch and (green_canary or canary_runs is None):
         verified_at = max(
-            min(r.created_at for r in green_dispatch),
-            min(r.created_at for r in green_canary),
+            min(r.created_at for r in runs)
+            for runs in (green_dispatch, green_canary)
+            if runs
         )
     if not green_dispatch:
         pending.append("dispatch-run-pending")
-    if not green_canary:
+    if not green_canary and canary_runs is not None:
         pending.append("canary-run-pending")
     in_window = (
         (lambda run: run.created_at <= verified_at)
@@ -2574,16 +2640,12 @@ def _judge(
         else (lambda run: True)
     )
 
-    # A red run excused now can demote once its quarantine expires, and a
-    # running canary can still turn red, so either leaves the merge unsettled.
     final = True
     for signal, run in fulls:
         if not in_window(run):
             continue
         state, detail = ctx.outcome(run, attributable=True)
-        if state in (RED, SETTLED, FLAKE):
-            # A superseded red run reads settled or flake only within the
-            # compare budget (`_Context.superseded`), so neither is final.
+        if state in (RED, SETTLED) or (state == FLAKE and not ctx.flake_final(run)):
             final = False
         if state == RED:
             new = ctx.regressions(signal, run, merged_at)
@@ -2597,7 +2659,7 @@ def _judge(
                         tuple(sorted(new)),
                     )
                 )
-            else:
+            elif not _recovered(ctx, run):
                 tally.unattributed[ctx.sighting(run)] = None
         elif state == RERUN:
             tally.reruns[run.id] = Rerun(
@@ -2621,14 +2683,7 @@ def _judge(
             final = False
             tally.outstanding.append(run.created_at)
 
-    deadline = merged_at + DISPATCH_DEADLINE
     if not any(r.created_at <= deadline for r in own) and now > deadline:
-        # A listing can answer without runs it holds, so the absence is read
-        # again by the merge commit and each descendant committed in time: a
-        # run there the listing lacked proves the listing incomplete, and the
-        # verdict is unreadable, not a failure.
-        # Only a run that could have counted as the identity's in time can
-        # prove that.
         listed = {r.id for signal, r in full_runs if signal == SIGNAL_DISPATCH}
         missing = [
             run
@@ -2644,8 +2699,6 @@ def _judge(
             raise PostMergeReadError(
                 f"#{merge.number}: the dispatch listing lacked a run at {commit[:12]}"
             )
-        # Likewise a github-actions[bot] dispatch in time whose record listing
-        # read empty twice may be the lane's.
         unlisted = [
             run
             for signal, run in fulls
@@ -2654,14 +2707,6 @@ def _judge(
             and ctx.lane_unlisted(run)
         ]
         if unlisted:
-            # Every `own` run here was created after the deadline. A completed
-            # recorded lane run (github-actions[bot], on the branch, containing
-            # the merge) is a complete read, so the runs above judge the merge:
-            # one that passes clears it, a red one is its failure, and a red
-            # attempt 1 waits for the lane's re-run. With none completed the
-            # hold stands. It asks for one fresh run per merge: any bot
-            # dispatch after the deadline, recorded or not, spends it, so
-            # failing record uploads cannot dispatch every sweep.
             late = [r for r in own if ctx.lane_dispatched(r)]
             if all(ctx.outcome(r, attributable=True)[0] == PENDING for r in late):
                 bot_late = [
@@ -2713,16 +2758,9 @@ def _judge(
 def _lane_reruns(
     ctx: _Context, now: datetime, tally: _Tally, *, list_schedule: bool = False
 ) -> list[str]:
-    """Mark each red attempt 1 of a lane-dispatched full run created within
-    `_Context.lane_rerun_lookback`, with a newly failing check that demotes, for the
-    lane's one re-run, newest first after any a judged merge marked. A run
-    at attempt 2 is never marked again. The probe files no quarantine (the
-    alert's `--judge-run` does), and a failed read is a warning, not an
-    unreadable verdict. With `list_schedule` (no judged merge listed the
-    full runs), schedule runs in the lookback are listed first, so a later
-    green one still settles a red run (`_Context.superseded`)."""
     excused = dict(ctx.quarantines)
     try:
+        start = now - ctx.lane_rerun_lookback()
         if list_schedule:
             ctx.held_full_runs.update(
                 (r.id, (SIGNAL_SCHEDULE, r))
@@ -2732,19 +2770,21 @@ def _lane_reruns(
                     FULL_RUN_WORKFLOW,
                     "schedule",
                     ctx.branch,
-                    now - ctx.lane_rerun_lookback(),
+                    start,
                     now,
                 )
                 if ctx.on_branch(r) and not ctx.replaced(r)
             )
-        runs = _runs(
-            ctx.owner,
-            ctx.name,
-            FULL_RUN_WORKFLOW,
-            "workflow_dispatch",
-            ctx.branch,
-            now - ctx.lane_rerun_lookback(),
-            now,
+        listing = ctx.dispatch_listing
+        listed = (
+            [r for r in listing[1] if r.created_at >= start]
+            if listing is not None and listing[0] <= start
+            else None
+        )
+        runs = (
+            listed
+            if listed is not None and all(r.status == "completed" for r in listed)
+            else _dispatch_runs(ctx, start, now)
         )
         ctx.held_full_runs.update((r.id, (SIGNAL_DISPATCH, r)) for r in runs)
         for run in sorted(runs, key=lambda r: r.created_at, reverse=True):
@@ -2754,8 +2794,6 @@ def _lane_reruns(
                 and ctx.outcome(run, attributable=True)[0] == RERUN
                 and ctx.lane_dispatched(run)
                 and not ctx.replaced(run)
-                # Only a run that could be marked pays for the ancestry read,
-                # and one off the branch never reaches the affected set.
                 and ctx.on_branch(run)
                 and ctx.regressions(SIGNAL_DISPATCH, run, run.created_at)
             ):
@@ -2769,26 +2807,35 @@ def _lane_reruns(
     return []
 
 
+def _dispatch_runs(ctx: _Context, floor: datetime, now: datetime) -> list[Run]:
+    return _runs(
+        ctx.owner,
+        ctx.name,
+        FULL_RUN_WORKFLOW,
+        "workflow_dispatch",
+        ctx.branch,
+        floor,
+        now,
+    )
+
+
 def _listed_runs(
-    ctx: _Context, floor: datetime, now: datetime, *, record: bool = False
-) -> tuple[list[tuple[str, Run]], list[Run]]:
-    """The full runs (by signal) and canary runs on the branch since `floor`,
-    oldest first; the full runs are held for `_Context.superseded`. With
-    `record`, each listed run that had completed is kept in
-    `_Context.judged_runs` at the `updated_at` read."""
+    ctx: _Context,
+    floor: datetime,
+    now: datetime,
+    *,
+    record: bool = False,
+    dispatched: list[Run] | None = None,
+) -> tuple[list[tuple[str, Run]], list[Run] | None]:
     owner, name, branch = ctx.owner, ctx.name, ctx.branch
-    listed = [
-        (SIGNAL_SCHEDULE, r)
-        for r in _runs(owner, name, FULL_RUN_WORKFLOW, "schedule", branch, floor, now)
-    ] + [
-        (SIGNAL_DISPATCH, r)
-        for r in _runs(
-            owner, name, FULL_RUN_WORKFLOW, "workflow_dispatch", branch, floor, now
-        )
+    schedule = _runs(owner, name, FULL_RUN_WORKFLOW, "schedule", branch, floor, now)
+    if dispatched is None:
+        dispatched = _dispatch_runs(ctx, floor, now)
+    if record:
+        ctx.dispatch_listing = (floor, dispatched)
+    listed = [(SIGNAL_SCHEDULE, r) for r in schedule] + [
+        (SIGNAL_DISPATCH, r) for r in dispatched
     ]
-    # A listing filtered by branch name also returns runs on a tag named
-    # like the branch, whose red would be charged to the merge. A run the
-    # concurrency group replaced before it started is no signal.
     full_runs = sorted(
         (
             item
@@ -2798,18 +2845,38 @@ def _listed_runs(
         key=lambda item: item[1].created_at,
     )
     ctx.held_full_runs.update((r.id, (signal, r)) for signal, r in full_runs)
-    canaries = _runs(owner, name, CANARY_WORKFLOW, "push", branch, floor, now)
+    canaries: list[Run] | None
+    try:
+        canaries = _runs(owner, name, CANARY_WORKFLOW, "push", branch, floor, now)
+    except PostMergeReadError as exc:
+        if not _canary_absent(owner, name, exc):
+            raise
+        canaries = None
     if record:
         ctx.judged_runs = {
             r.id: r.updated_at
-            for r in [r for _, r in listed] + canaries
+            for r in [r for _, r in listed] + (canaries or [])
             if r.status == "completed" and r.updated_at is not None
         }
+    if canaries is None:
+        return full_runs, None
     canary_runs = sorted(
         (r for r in canaries if ctx.on_branch(r)),
         key=lambda r: r.created_at,
     )
     return full_runs, canary_runs
+
+
+def _canary_absent(owner: str, name: str, exc: PostMergeReadError) -> bool:
+    """Whether `exc`, a failed CANARY_WORKFLOW run listing, means the
+    repository has no canary: the listing answered 404 and the workflow file
+    is absent on the default branch. A 404 with the file present is a failed
+    read, and so is a failed file read (it raises `PostMergeReadError`)."""
+    return (
+        not isinstance(exc, _RunSearchCapped)
+        and gh_http_status(str(exc)) == 404
+        and _default_branch_text(owner, name, CANARY_PATH) is None
+    )
 
 
 def _final_by_runs(
@@ -2820,11 +2887,6 @@ def _final_by_runs(
     pin_required: Collection[int],
     now: datetime,
 ) -> frozenset[int]:
-    """The settled `merges` (oldest first) whose runs judge them settleable,
-    as `_judge` would an unsettled one, up to the first that is not. It runs
-    after the verdict's own judging, under
-    the check's read caps, on its own listing and tally: a failed read, a hold
-    or a failure leaves a merge out, and the verdict is unchanged."""
     final: set[int] = set()
     saved = dict(ctx.quarantines), ctx.excuses_expire_at
     try:
@@ -2845,7 +2907,6 @@ def _final_by_runs(
                     tally=_Tally(),
                 )
             if state is None or not state.settleable:
-                # The anchor stops at this merge, so later ones are not read.
                 break
             final.add(merge.number)
     except (PostMergeReadError, policy.PolicyReadError, ValueError) as exc:
@@ -2853,6 +2914,73 @@ def _final_by_runs(
     finally:
         ctx.quarantines, ctx.excuses_expire_at = saved
     return frozenset(final)
+
+
+def _stop_uncovered(judged: list[AutoMerge], listed: list[Run]) -> None:
+    dispatched = [r.created_at for r in listed]
+    for merge in judged:
+        if not merge.merge_commit or not merge.merged_at:
+            continue
+        merged_at = _time(merge.merged_at)
+        if not any(at >= merged_at for at in dispatched):
+            raise UncoveredMergeStop(merge.number)
+
+
+def newest_dispatch_lacks(repo: str, branch: str, lane_sha: str) -> bool:
+    """Whether the newest dispatch run `_dispatch_runs` would list on `branch`
+    lacks `lane_sha`, read in one call. A dispatch run checks out the branch
+    tip when it is created, so its `head_sha` holds the commit exactly when
+    the run was created after that commit landed; when it does not, no listed
+    run was, and `_stop_uncovered` stops for a judged merge at `lane_sha`. No
+    dispatch run at all is True too. The ancestry is read from a local
+    full-history clone (`_Context._local_contains`); a `head_sha` no clone
+    holds, or any git failure, is False, so the caller runs its check. Raises
+    `PostMergeReadError` when the listing is unreadable or its newest row is
+    not such a run."""
+    owner, name = _split_repo(repo)
+    label = f"newest {FULL_RUN_WORKFLOW} workflow_dispatch run"
+    page = json_object(
+        _read(
+            [
+                "api",
+                f"repos/{owner}/{name}/actions/workflows/{FULL_RUN_WORKFLOW}/runs"
+                f"?event=workflow_dispatch&branch={quote(branch, safe='')}&per_page=1",
+            ],
+            label,
+        )
+    )
+    items, total = page.get("workflow_runs"), page.get("total_count")
+    if not is_json_array(items) or type(total) is not int:
+        raise PostMergeReadError(f"{label}: no page")
+    if not items:
+        if total:
+            raise PostMergeReadError(f"{label}: total_count {total}, but none returned")
+        return True
+    runs = [
+        r
+        for r in _run_rows(
+            (json_object(i) for i in items), "workflow_dispatch", owner, name
+        )
+        if r.head_branch == branch
+    ]
+    if not runs:
+        raise PostMergeReadError(f"{label}: the newest row is not a run on {branch}")
+    head = max(runs, key=lambda r: r.created_at).head_sha
+    ctx = _Context(owner, name, "", branch=branch)
+    return ctx._local_contains(lane_sha, head) is False
+
+
+def _uncovered_at(repo: str, branch: str, lane_sha: str) -> int:
+    """`--uncovered-at`: EXIT_UNCOVERED (6) when `newest_dispatch_lacks`, 0
+    when not, 3 when the read failed; a rate limit exits 75 through
+    babysit_gh. Only 6 ends a pr-merge wake; any other code runs its check."""
+    try:
+        uncovered = newest_dispatch_lacks(repo, branch, lane_sha)
+    except PostMergeReadError as exc:
+        print(f"uncovered-at: {exc}", file=sys.stderr)
+        return EXIT_UNREADABLE
+    _print_json({"uncovered": uncovered, "lane": lane_sha}, indent=None)
+    return EXIT_UNCOVERED if uncovered else 0
 
 
 def check(
@@ -2868,6 +2996,8 @@ def check(
     quarantine_days: int | None = None,
     settled: Callable[[AutoMerge], bool] | None = None,
     rejudge: Callable[[AutoMerge], bool] | None = None,
+    stop_uncovered: bool = False,
+    pin_hold: bool | Callable[[], bool] = True,
 ) -> PostMergeVerdict:
     """Judge every auto-merge into `branch` since `merged_since`; with no
     `branch`, the repository's default branch, read once from the repos API.
@@ -2883,7 +3013,16 @@ def check(
     (`PinReader.settled`); such a merge is verified with none of its runs
     read. `rejudge` names the settled merges whose runs are read anyway, for
     `MergeState.final_by_runs` alone (`_final_by_runs`, `anchor_needs`).
-    Any read failure makes the verdict unreadable, which is never ok."""
+    Any read failure makes the verdict unreadable, which is never ok.
+
+    `stop_uncovered` raises `UncoveredMergeStop`, once the dispatch runs are
+    listed and before any other run is, for a judged merge with no listed
+    dispatch run created at or after it: `_judge` finds no `own` run for it, so the verdict
+    would be unreadable or need a dispatch.
+
+    `pin_hold` false (`merge.pin-hold` off, `policy.pin_holds`) reads no pin:
+    no merge fails or waits on the pin read-back. A callable is read once, at
+    the first merge the identity enqueued."""
     if not agent_identity:
         return PostMergeVerdict(False, "agent-identity-unconfigured")
     if merged_since is None:
@@ -2896,19 +3035,13 @@ def check(
         owner, name = _split_repo(repo)
         branch = branch or _default_branch(owner, name)
         merges: list[AutoMerge] = []
-        # The identity's merges with a pin to read back: not its native
-        # auto-merges, which verify on the dispatch and canary runs alone.
         pinned_merges: set[int] = set()
-        # Its immediate-enqueue native merges: a pin, when one stands, is read
-        # back; with none the read-back is excused.
         optional_pins: set[int] = set()
         warnings: list[str] = []
         identity = _login_key(agent_identity)
         lane_prs: dict[str, str | None] = {}
 
         def lane_prs_at(sha: str) -> str | None:
-            # An unreadable config keeps the pin read-back for that merge
-            # alone rather than making the whole verdict unreadable.
             if sha not in lane_prs:
                 try:
                     lane_prs[sha] = policy.read_config_at(repo, sha).lane_prs
@@ -2924,13 +3057,16 @@ def check(
                 warnings.append(derived)
             elif derived is not None:
                 merges.append(derived)
-                if derived.by_identity:
+                if derived.by_identity and callable(pin_hold):
+                    pin_hold = pin_hold()
+                if derived.by_identity and pin_hold:
                     if not native_auto_merge(pr, derived, identity, lane_prs_at):
                         pinned_merges.add(derived.number)
                     elif not json_object(pr.get("autoMerge")).get("nodes"):
                         optional_pins.add(derived.number)
         merges.sort(key=lambda m: (str(m.merged_at), m.number))
-        read = pinned_merges | optional_pins
+        pin_read = pinned_merges | optional_pins
+        read = set(pin_read)
         if settled is not None:
             read |= {m.number for m in merges if m.by_identity}
         if (prefetch := getattr(pinned_sha, "prefetch", None)) is not None:
@@ -2938,7 +3074,7 @@ def check(
         pins = {
             m.number: pinned_sha(m)
             for m in merges
-            if pinned_sha and m.number in pinned_merges | optional_pins
+            if pinned_sha and m.number in pin_read
         }
         done = {
             m.number
@@ -2979,14 +3115,21 @@ def check(
                 branch=branch,
                 pins=pins,
             )
-        # A settled merge reads no runs, so the listings start at the
-        # earliest merge still judged.
         floor = (
             min(_time(m.merged_at) for m in judged if m.merged_at)
             if any(m.merged_at for m in judged)
             else merged_since
         )
-        full_runs, canary_runs = _listed_runs(ctx, floor, now, record=True)
+        dispatched = _dispatch_runs(ctx, floor, now) if stop_uncovered else None
+        if dispatched is not None:
+            _stop_uncovered(judged, dispatched)
+        full_runs, canary_runs = _listed_runs(
+            ctx, floor, now, record=True, dispatched=dispatched
+        )
+        if stop_uncovered:
+            _stop_uncovered(
+                judged, [r for signal, r in full_runs if signal == SIGNAL_DISPATCH]
+            )
         states = tuple(
             _settled_state(merge)
             if merge.number in done
@@ -3034,9 +3177,6 @@ def check(
     )
 
 
-# --- Writes -------------------------------------------------------------------------
-
-
 def dispatch_full_run(repo: str, *, ref: str) -> None:
     """Dispatch the full `pr-require-checks` run on `ref`; called by
     `--remediate` when the verdict needs a dispatch, and by the unattended
@@ -3059,7 +3199,7 @@ def dispatch_full_run(repo: str, *, ref: str) -> None:
 
 def attribute(repo: str, verdict: PostMergeVerdict) -> list[int]:
     """Trigger the one `rerun-failed-jobs` on each red full run awaiting it,
-    unless another re-run (post-merge-demotion-alert.yml's) started since."""
+    unless another re-run (post-merge-file-demotion-issues.yml's) started since."""
     owner, name = _split_repo(repo)
     triggered: list[int] = []
     for rerun in verdict.reruns:
@@ -3115,9 +3255,31 @@ def _role_label(
         return default
 
 
+def _merge_hold_labels(owner: str, name: str) -> tuple[str, ...]:
+    """`policy.MERGE_HOLD_LABELS` joined to the tracker binding's
+    `config.merge_hold_labels` on the default branch (`_role_label`'s read).
+    A failed read other than a 404 raises `PostMergeReadError`."""
+    try:
+        extra = tracker_binding.merge_hold_labels(
+            lambda path: _default_branch_text(owner, name, path),
+            policy.yaml_records,
+        )
+    except (policy.PolicyReadError, tracker_binding.BindingError) as exc:
+        raise PostMergeReadError(f"tracker binding: {exc}") from exc
+    return policy.merge_hold_labels(extra)
+
+
 def _default_branch_text(owner: str, name: str, path: str) -> str | None:
     """`path`'s text on the default branch, or None when it is absent (404).
-    Any other failed read raises `PostMergeReadError`."""
+    The read names no ref, so main's tip the step resolved
+    (`policy.passed_main_tip`) stands for it: a `policy.CONFIG_CHECKOUT_ENV`
+    checkout at that commit answers with no API call
+    (`policy.checkout_file_at`). Any other failed read raises
+    `PostMergeReadError`."""
+    tip = policy.passed_main_tip(owner, name)
+    local = policy.checkout_file_at(path, tip) if tip else None
+    if local is not None:
+        return local
     try:
         proc = gh_capture(
             [
@@ -3179,13 +3341,14 @@ def _identity_entries(
         raise PostMergeReadError(
             "merge queue: the entries read are not the whole queue"
         )
+    key = _login_key(identity)
     found = []
     unknown = 0
     for entry in nodes:
         enqueuer = _actor_key(entry.get("enqueuer"))
         if not enqueuer:
             unknown += 1
-        elif enqueuer == _login_key(identity):
+        elif enqueuer == key:
             pr = json_object(entry.get("pullRequest"))
             found.append((str(pr.get("id")), pr.get("number")))
     return found, unknown
@@ -3292,27 +3455,24 @@ def disarm_identity_pulls(
         raise PostMergeWriteError("; ".join(failed))
 
 
-# The pinned-head record: an identity-authored comment the wrapper posts on the
-# pull request immediately before it enqueues, so the read-back has a source no
-# host stores. It names the effective rung the gate enqueued under, which the
-# promotion-evidence publisher credits; an older pin names none.
 PIN_RUNGS = ("C2", "C3")
 PIN_RE = re.compile(
     r"^<!-- babysit-merge-pin sha=([0-9a-f]{40})(?: rung=(C2|C3))? -->$"
 )
+PIN_RECORD_RE = re.compile(
+    rf"{PIN_RE.pattern}|^<!-- babysit-merge-unpin sha=([0-9a-f]{{40}}) -->$"
+)
 PIN_QUERY = (
     "query PostMergePin($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){"
-    "pullRequest(number:$n){reviews(last:1){nodes{author{__typename login} submittedAt}} "
+    "pullRequest(number:$n){author{__typename login} "
+    "reviews(last:1){nodes{author{__typename login} submittedAt}} "
     "comments(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{"
     "author{__typename login} body createdAt lastEditedAt}}}}}"
 )
-# Comment pages the pin read walks: 3000 comments. A longer thread reads as
-# no pin, which fails the read-back once the dispatch deadline passes.
 PIN_PAGE_LIMIT = 30
-# `read_pins`: pull requests per query, and the first comment page it reads
-# of each (no review or comment time: only `alone` reads them).
 PIN_BATCH = 20
 PIN_COMMENTS = (
+    "author{__typename login} "
     "comments(first:100){pageInfo{hasNextPage endCursor} nodes{"
     "author{__typename login} body lastEditedAt}}"
 )
@@ -3324,14 +3484,11 @@ def pin_comment(sha: str, rung: str | None = None) -> str:
     named = f" rung={rung}" if rung else ""
     return (
         f"<!-- babysit-merge-pin sha={sha}{named} -->\n"
-        f"The unattended merge path enqueued this pull request at head `{sha}`."
+        f"The unattended merge path is about to ask GitHub to enqueue this pull request at head `{sha}`. "
+        "GitHub can still refuse it after accepting the request."
     )
 
 
-# The settled record: an identity-authored comment `--settle-from` posts on a
-# merged pull request once a check judged its merge commit verified, so later
-# checks count it verified without its runs or their expiring artifacts. The
-# same author and edit rules as the pin's decide whether it stands.
 SETTLED_RE = re.compile(r"^<!-- babysit-merge-settled sha=([0-9a-f]{40}) -->$")
 
 
@@ -3348,10 +3505,11 @@ def _identity_marks(
 ) -> list[int]:
     """The indexes of the identity's comments whose first line is `pattern`,
     oldest first. A comment anyone else wrote is no record."""
+    key = _login_key(identity)
     return [
         i
         for i, c in enumerate(comments)
-        if _actor_key(c.get("author")) == _login_key(identity)
+        if _actor_key(c.get("author")) == key
         and pattern.match(_first_line(c.get("body")))
     ]
 
@@ -3363,7 +3521,6 @@ def _edited(comment: dict[str, Any]) -> bool:
 
 
 def _settled_shas(identity: str, comments: list[dict[str, Any]]) -> frozenset[str]:
-    """The merge commits the identity's unedited settled markers name."""
     return frozenset(
         SETTLED_RE.match(_first_line(comments[i].get("body")))[1]
         for i in _identity_marks(comments, identity, SETTLED_RE)
@@ -3400,12 +3557,10 @@ def read_pins(
 
 def _pin_threads(
     repo: str, numbers: Iterable[int]
-) -> dict[int, tuple[list[dict[str, Any]], Any] | None]:
-    """`_pin_thread` for each of `numbers`, by number, batched as `read_pins`
-    reads them."""
+) -> dict[int, tuple[list[dict[str, Any]], Any, Any] | None]:
     owner, name = _split_repo(repo)
     wanted = list(dict.fromkeys(numbers))
-    threads: dict[int, tuple[list[dict[str, Any]], Any] | None] = {}
+    threads: dict[int, tuple[list[dict[str, Any]], Any, Any] | None] = {}
     for start in range(0, len(wanted), PIN_BATCH):
         chunk = wanted[start : start + PIN_BATCH]
         aliases = " ".join(f"p{n}:pullRequest(number:{n}){{...c}}" for n in chunk)
@@ -3426,11 +3581,12 @@ def _pin_threads(
 
 def _pin_thread(
     owner: str, name: str, number: int, first: dict[str, Any] | None = None
-) -> tuple[list[dict[str, Any]], Any] | None:
-    """Every comment of `number` and its newest review, or None past
-    `PIN_PAGE_LIMIT` pages. `first` is a first page already read."""
+) -> tuple[list[dict[str, Any]], Any, Any] | None:
+    """The pull request's comments, its newest review and its author, read
+    from the first page."""
     comments: list[dict[str, Any]] = []
     reviews: Any = None
+    author: Any = None
     cursor: str | None = None
     for _ in range(PIN_PAGE_LIMIT):
         if first is not None:
@@ -3455,9 +3611,10 @@ def _pin_thread(
         comments += map(json_object, nodes)
         if reviews is None:
             reviews = json_object(pull.get("reviews")).get("nodes")
+            author = pull.get("author")
         cursor = info.get("endCursor")
         if not info["hasNextPage"]:
-            return comments, reviews
+            return comments, reviews, author
         if not isinstance(cursor, str) or not cursor:
             raise PostMergeReadError(f"#{number} pin: a next page with no cursor")
     return None
@@ -3468,17 +3625,22 @@ def _pin_sha(
     identity: str,
     comments: list[dict[str, Any]],
     reviews: Any,
+    author: Any = None,
     *,
     alone: bool = False,
 ) -> str | None:
-    """`read_pin`'s answer from the comments and reviews it read."""
-    mine = [_actor_key(c.get("author")) == _login_key(identity) for c in comments]
-    pins = _identity_marks(comments, identity, PIN_RE)
+    """The identity's unpin record ends its pin only on a pull request another
+    author opened, whose author read: enable-auto-merge's trusted-author arm
+    posts it there, and only a newer pin ends a pin on the identity's own."""
+    key = _login_key(identity)
+    opener = _actor_key(author) if is_json_object(author) else ""
+    records = PIN_RECORD_RE if opener and opener != key else PIN_RE
+    pins = _identity_marks(comments, identity, records)
     if not pins or _edited(comments[pins[-1]]):
         return None
     newest = comments[pins[-1]]
     if alone:
-        if not all(mine[pins[-1] :]):
+        if any(_actor_key(c.get("author")) != key for c in comments[pins[-1] :]):
             return None
         if not is_json_array(reviews):
             raise PostMergeReadError(f"#{number} pin: no review list")
@@ -3487,7 +3649,7 @@ def _pin_sha(
             for review in map(json_object, reviews):
                 submitted = review.get("submittedAt")
                 if (
-                    _actor_key(review.get("author")) != _login_key(identity)
+                    _actor_key(review.get("author")) != key
                     and submitted is not None
                     and datetime.fromisoformat(str(submitted)) >= pinned_at
                 ):
@@ -3542,12 +3704,6 @@ class PinReader:
 
 
 def settle(repo: str, merges: Any, identity: str) -> tuple[list[int], list[str]]:
-    """Post the identity's settled marker, under the acting login, on each
-    merge a report's `settle` lists whose thread holds no such marker yet:
-    a reused report, or two runs at once, posts no second one. A failed read
-    or post, or an entry of another shape, is a warning and posts nothing
-    for it: the next check lists the merge again. Returns the numbers
-    marked and the warnings."""
     owner, name = _split_repo(repo)
     posted: list[int] = []
     warnings: list[str] = []
@@ -3555,8 +3711,8 @@ def settle(repo: str, merges: Any, identity: str) -> tuple[list[int], list[str]]
         return posted, ["settle-unposted: the report lists no merges to settle"]
     wanted: dict[int, str] = {}
     for entry in merges:
-        number = json_object(entry).get("number")
-        sha = json_object(entry).get("mergeCommit")
+        item = json_object(entry)
+        number, sha = item.get("number"), item.get("mergeCommit")
         if (
             not isinstance(number, int)
             or isinstance(number, bool)
@@ -3624,7 +3780,6 @@ _QUARANTINE_RE = re.compile(r"<!-- post-merge-quarantine suite=(\S+) -->")
 
 
 def _quarantined_suite(body: Any) -> str | None:
-    """The suite a quarantine issue's first line names, or None."""
     match = _QUARANTINE_RE.fullmatch(_first_line(body))
     return match[1] if match and _SUITE_RE.fullmatch(match[1]) else None
 
@@ -3651,7 +3806,8 @@ def _issue_body(failure: Failure, also: Iterable[AutoMerge] = ()) -> str:
             "unattended merge path stays at rung off while this record holds.",
             *(
                 [
-                    "It clears itself once a full run passes on main at a later commit: fix main.",
+                    "It clears once a full run passes on main at a later commit, and a lane then",
+                    "closes it: fix main.",
                 ]
                 if failure.signal in SELF_CLEARING_SIGNALS
                 else [
@@ -3662,7 +3818,7 @@ def _issue_body(failure: Failure, also: Iterable[AutoMerge] = ()) -> str:
                 ]
                 if failure.signal == SIGNAL_READ_BACK
                 else [
-                    "post-merge-demotion-alert.yml comments the content the canary found deleted;",
+                    "post-merge-file-demotion-issues.yml comments the content the canary found deleted;",
                     "the record lifts once that content is back on main, or once a pull request that",
                     "references it merges into main with that content (babysit_merge_policy.py",
                     "`_lift`), and a lane then closes it. Without that comment only a person's",
@@ -3694,7 +3850,6 @@ def _sighting(failure: Failure) -> str:
 
 
 def _body_line(failure: Failure) -> str:
-    """The record body line naming the sighting, as `_issue_body` writes it."""
     if failure.run_url:
         return f"- Failing run: {failure.run_url}"
     return f"- Detail: {_record_detail(failure)}"
@@ -3705,9 +3860,6 @@ def _lines(text: Any) -> set[str]:
 
 
 def _recorded(failure: Failure, record: dict[str, Any], notes: Iterable[Any]) -> bool:
-    """Whether the record already names this sighting: its body line, or a
-    filer's failure note, each matched as a whole line, so attempt 1 is not
-    attempt 10. A "re-run passed" note never counts."""
     if _body_line(failure) in _lines(record.get("body")):
         return True
     note = f"{FAILURE_NOTE}{_sighting(failure)}"
@@ -3715,16 +3867,15 @@ def _recorded(failure: Failure, record: dict[str, Any], notes: Iterable[Any]) ->
 
 
 def _same_run(failure: Failure, body: Any) -> bool:
-    """Whether a demotion record names the same failing run, any attempt. The
-    alert workflow keys its marker on the run's head SHA and this check on the
-    merge commit, so one red run would otherwise get a record from each filer.
-    The alert's post-merge-failure record never holds the gate, so it is not
-    this failure's record."""
     if not failure.run_url or "/attempts/" not in failure.run_url:
         return False
+    return _demotes_run(failure.run_url.rsplit("/attempts/", 1)[0], body)
+
+
+def _demotes_run(run_url: str, body: Any) -> bool:
     if not _first_line(body).startswith(policy.DEMOTION_MARKER):
         return False
-    prefix = f"- Failing run: {failure.run_url.rsplit('/attempts/', 1)[0]}/attempts/"
+    prefix = f"- Failing run: {run_url}/attempts/"
     return any(line.startswith(prefix) for line in _lines(body))
 
 
@@ -3747,6 +3898,53 @@ def _quarantine_body(q: Quarantine, branch: str, days: int) -> str:
             "",
             BORN_TRIAGED,
         ]
+    )
+
+
+def _set_bug_type(owner: str, name: str, number: int) -> None:
+    """Set Issue Type Bug on an issue just filed. It is a separate write that
+    only warns on failure: a personal account has no Issue Types, and a
+    rejected type must not cost the issue."""
+    try:
+        _write(
+            [
+                "api",
+                "-X",
+                "PATCH",
+                f"repos/{owner}/{name}/issues/{number}",
+                "-f",
+                "type=Bug",
+            ],
+            f"set the Issue Type on #{number}",
+        )
+    except PostMergeWriteError as exc:
+        print(f"Issue Type not set: {exc}", file=sys.stderr)
+
+
+def _filer_notes(
+    owner: str, name: str, number: Any, filers: Collection[str]
+) -> list[Any]:
+    return [
+        c.get("body")
+        for c in _paginated(
+            f"repos/{owner}/{name}/issues/{number}/comments?per_page=100",
+            f"#{number} comments",
+        )
+        if _login_key(json_object(c.get("user")).get("login")) in filers
+    ]
+
+
+def _post_comment(owner: str, name: str, number: Any, body: str) -> None:
+    _write(
+        [
+            "api",
+            "-X",
+            "POST",
+            f"repos/{owner}/{name}/issues/{number}/comments",
+            "-f",
+            f"body={body}",
+        ],
+        f"comment on #{number}",
     )
 
 
@@ -3796,48 +3994,28 @@ def file_quarantines(
                 raise PostMergeWriteError(
                     "the filed quarantine issue carried no number"
                 )
+            _set_bug_type(owner, name, number)
             report["issues"].append(number)
             open_issues[q.suite] = {"number": number, "body": body, "notes": []}
             continue
         number = issue.get("number")
         if "notes" not in issue:
-            issue["notes"] = [
-                c.get("body")
-                for c in _paginated(
-                    f"repos/{owner}/{name}/issues/{number}/comments?per_page=100",
-                    f"#{number} comments",
-                )
-                if _login_key(json_object(c.get("user")).get("login")) in keys
-            ]
+            issue["notes"] = _filer_notes(owner, name, number, keys)
         note = f"{QUARANTINE_NOTE}{q.run_url}"
         if f"- Failing run: {q.run_url}" in _lines(issue.get("body")) or any(
             note in _lines(b) for b in issue["notes"]
         ):
             continue
-        _write(
-            [
-                "api",
-                "-X",
-                "POST",
-                f"repos/{owner}/{name}/issues/{number}/comments",
-                "-f",
-                f"body={note}",
-            ],
-            f"comment on #{number}",
-        )
+        _post_comment(owner, name, number, note)
         report["comments"].append(number)
         issue["notes"].append(note)
 
 
 _UNREAD = object()
-# The Work status state a demotion record is filed at.
 NEEDS_HUMAN_STATE = "needs-human"
 
 
 def _issue_status(owner: str, name: str) -> policy.IssueStatusConfig | None:
-    """The default branch's `models.issue-status`, or None when it sets none,
-    sets a malformed one, or cannot be read: the record then carries the
-    human-gated label, which holds it as the field would."""
     try:
         text = _default_branch_text(owner, name, policy.CONFIG_PATH)
         status = policy._issue_status_config(text) if text is not None else None
@@ -3846,25 +4024,19 @@ def _issue_status(owner: str, name: str) -> policy.IssueStatusConfig | None:
     return status if status is not None and not status.error else None
 
 
-def _hold_record(
-    owner: str,
-    name: str,
-    number: int,
-    status: policy.IssueStatusConfig,
-    role_label: str,
+def set_issue_status(
+    repo: str, number: int, status: policy.IssueStatusConfig, state: str
 ) -> None:
-    """Set record `number`'s Work status field to `NEEDS_HUMAN_STATE`. When
-    the write fails or GitHub keeps another option than the one `status`
-    maps, add `role_label` instead, which holds it as well, and raise
-    `PostMergeWriteError`."""
-    option = next((o for o, s in status.options if s == NEEDS_HUMAN_STATE), None)
+    """Set issue `number`'s Work status field to `state` with one POST
+    (write-status.mjs writeState). Raise `PostMergeWriteError` when `status`
+    maps no option to `state`, the write fails, or GitHub keeps another
+    option; no label stands in for a field that did not land."""
+    option = next((o for o, s in status.options if s == state), None)
     try:
         if option is None:
-            raise PostMergeWriteError(f"maps no option to {NEEDS_HUMAN_STATE}")
+            raise PostMergeWriteError(f"maps no option to {state}")
         rows = _write(
-            policy.issue_status_write(
-                f"{owner}/{name}", number, status.field_id, NEEDS_HUMAN_STATE
-            ),
+            policy.issue_status_write(repo, number, status.field_id, state),
             f"#{number} Work status",
         )
         kept = next(
@@ -3877,23 +4049,38 @@ def _hold_record(
         )
         if str(kept) != option:
             raise PostMergeWriteError(
-                f"GitHub kept option {kept} for {NEEDS_HUMAN_STATE}, not {option}"
+                f"GitHub kept option {kept} for {state}, not {option}"
             )
     except PostMergeWriteError as exc:
-        _write(
-            [
-                "api",
-                "-X",
-                "POST",
-                f"repos/{owner}/{name}/issues/{number}/labels",
-                "-f",
-                f"labels[]={role_label}",
-            ],
-            f"#{number} {role_label}",
-        )
         raise PostMergeWriteError(
-            f"#{number} Work status not set ({exc}); {role_label} added"
+            f"#{number} Work status not set to {state} ({exc})"
         ) from exc
+
+
+def _hold_record(
+    owner: str, name: str, number: int, status: policy.IssueStatusConfig
+) -> None:
+    """Set record `number`'s Work status field to `NEEDS_HUMAN_STATE`
+    (`set_issue_status`), as post-merge-file-demotion-issues.yml does: a failed
+    write raises and is reported, with no label added in its place."""
+    set_issue_status(f"{owner}/{name}", number, status, NEEDS_HUMAN_STATE)
+
+
+def _status_unset(
+    owner: str, name: str, number: int, status: policy.IssueStatusConfig
+) -> bool:
+    data = policy._graphql(
+        policy.ISSUE_STATUS_QUERY, f"#{number} Work status", o=owner, r=name, n=number
+    )
+    issue = json_object(json_object(data.get("repository")).get("issue"))
+    values = json_object(issue.get("issueFieldValues")).get("nodes")
+    if not is_json_array(values) or len(values) >= policy.FIELD_VALUE_PAGE:
+        raise policy.PolicyReadError(f"#{number} Work status: no complete value list")
+    field_id = str(status.field_id)
+    return not any(
+        json_object(json_object(v).get("field")).get("fullDatabaseId") == field_id
+        for v in values
+    )
 
 
 def remediate(
@@ -3941,7 +4128,6 @@ def remediate(
             report["errors"].append(f"quarantine issue: {exc}")
     if not verdict.failures:
         return report
-    # The queue is the judged branch's unless the caller names another.
     queue_branch = branch or verdict.branch
     try:
         if not queue_branch:
@@ -3965,17 +4151,12 @@ def remediate(
         report["errors"].append(f"dequeue: {exc}")
 
     created = 0
-    # `models.issue-status`, read when the first record is filed.
     status: Any = _UNREAD
     try:
-        filers = {_login_key(f) for f in (agent_identity, *DEMOTION_FILERS)}
-        existing = _demotion_issues(
-            owner, name, (agent_identity, *DEMOTION_FILERS), state="all"
-        )
+        filer_logins = (agent_identity, *DEMOTION_FILERS)
+        filers = {_login_key(f) for f in filer_logins}
+        existing = _demotion_issues(owner, name, filer_logins, state="all")
         role_label = label or _role_label(owner, name)
-        # One record per marker (signal, SHA); every distinct sighting under it
-        # is checked against that record, so a second red run on a closed
-        # record reopens it.
         records: dict[str, dict[str, Any]] = {}
         notes_by_issue: dict[Any, list[Any]] = {}
         seen: set[tuple[str, str]] = set()
@@ -3993,8 +4174,6 @@ def remediate(
                 None,
             )
             if match is None:
-                # The record names every merge this run charges; those merges
-                # then find it by run below.
                 also = [
                     f.merge
                     for f in verdict.failures
@@ -4015,12 +4194,6 @@ def remediate(
                         f"title=Post-merge {failure.signal} failure after #{failure.merge.number}: unattended merging demoted",
                         "-f",
                         f"body={body}",
-                        # The lanes App's issue starts intake triage on its
-                        # own; the human-gated label, or the Work status
-                        # field set to needs-human below (which admission
-                        # reads as that label, read-status.mjs statusLabels),
-                        # keeps admission off it (admit.mjs STOP_HOLDS), so
-                        # it never becomes lane work.
                         *(() if status else ("-f", f"labels[]={role_label}")),
                     ],
                     "file the demotion issue",
@@ -4030,41 +4203,37 @@ def remediate(
                 report["issues"].append(filed)
                 if not isinstance(filed, int):
                     raise PostMergeWriteError("the filed issue carried no number")
+                _set_bug_type(owner, name, filed)
                 records[failure.marker] = {
                     "number": filed,
                     "state": "open",
                     "body": body,
                 }
-                # A later merge charged by the same run finds it by run, as a
-                # later pass would.
                 existing.append(records[failure.marker])
                 notes_by_issue[filed] = []
                 if status:
-                    # A failed hold is reported and fails the run; the next
-                    # record is still filed.
                     try:
-                        _hold_record(owner, name, filed, status, role_label)
+                        _hold_record(owner, name, filed, status)
                     except PostMergeWriteError as exc:
                         report["errors"].append(f"demotion issue: {exc}")
                 continue
             records[failure.marker] = match
             number = match.get("number")
             if number not in notes_by_issue:
-                comments = _paginated(
-                    f"repos/{owner}/{name}/issues/{number}/comments?per_page=100",
-                    f"#{number} comments",
-                )
-                notes_by_issue[number] = [
-                    c.get("body")
-                    for c in comments
-                    if _login_key(json_object(c.get("user")).get("login")) in filers
-                ]
+                if match.get("state") == "open" and isinstance(number, int):
+                    if status is _UNREAD:
+                        status = _issue_status(owner, name)
+                    if status:
+                        try:
+                            if _status_unset(owner, name, number, status):
+                                _hold_record(owner, name, number, status)
+                        except (policy.PolicyReadError, PostMergeWriteError) as exc:
+                            report["errors"].append(f"demotion issue: {exc}")
+                notes_by_issue[number] = _filer_notes(owner, name, number, filers)
             notes = notes_by_issue[number]
             if _recorded(failure, match, notes):
                 continue
             if match.get("state") != "open":
-                # A record a human closed must hold the rung again on a new
-                # failure; a reopen is no content edit, so a later close clears.
                 _write(
                     [
                         "api",
@@ -4078,19 +4247,10 @@ def remediate(
                 )
                 report["reopened"].append(number)
                 records[failure.marker] = {**match, "state": "open"}
-            _write(
-                [
-                    "api",
-                    "-X",
-                    "POST",
-                    f"repos/{owner}/{name}/issues/{number}/comments",
-                    "-f",
-                    f"body={FAILURE_NOTE}{_sighting(failure)}",
-                ],
-                f"comment on #{number}",
-            )
+            note = f"{FAILURE_NOTE}{_sighting(failure)}"
+            _post_comment(owner, name, number, note)
             report["comments"].append(number)
-            notes.append(f"{FAILURE_NOTE}{_sighting(failure)}")
+            notes.append(note)
     except (PostMergeReadError, PostMergeWriteError) as exc:
         report["errors"].append(f"demotion issue: {exc}")
 
@@ -4100,21 +4260,28 @@ def remediate(
     return report
 
 
-# --- CLI ----------------------------------------------------------------------------
-
-
 def _default_is_human(
     repo: str, identity: str, self_logins: Collection[str]
 ) -> IsHuman:
     """The merge policy's human test. A null actor, the identity, a self login,
     an automation login, or a login with no write permission is non-human. A
     permission read that fails raises `PostMergeReadError`, so the verdict is
-    unreadable rather than a human enqueue misjudged as an auto-merge."""
+    unreadable rather than a human enqueue misjudged as an auto-merge. A
+    permission another process of the run read within `run_cache.MAX_AGE`
+    (`policy.permission_reader`'s section) is reused, and each one read here
+    is saved for them; a 404 or a failure never is."""
     cache: dict[str, str | None] = {}
 
     def permission(login: str) -> str | None:
         if login not in cache:
             owner, name = _split_repo(repo)
+            key = f"{owner}/{name}|{login.casefold()}"
+            shared = run_cache.get_dated("permission", key, run_cache.MAX_AGE)
+            if shared is not None and isinstance(shared[0], str):
+                run_cache.note(shared[1])
+                cache[login] = shared[0]
+                return cache[login]
+            at = run_cache.now()
             endpoint = (
                 f"repos/{owner}/{name}/collaborators/{quote(login, safe='')}/permission"
             )
@@ -4137,6 +4304,7 @@ def _default_is_human(
                 if not isinstance(value, str):
                     raise PostMergeReadError(f"{label}: no permission in the response")
                 cache[login] = value
+                run_cache.put("permission", key, value, at)
         return cache[login]
 
     return lambda actor: policy.is_human(
@@ -4160,17 +4328,6 @@ def verdict_exit(verdict: PostMergeVerdict) -> int:
     return 0
 
 
-# The lane check's floor anchor. The policy floor moves only on a config
-# commit or a demotion clear, so at the lane's merge rate the merged walk
-# reaches MERGED_PAGE_LIMIT and every lane check reads unreadable. The anchor
-# moves the lane's floor past merges a trusted run judged final.
-# post-merge-dispatch's check writes it to the file ANCHOR_ENV names, and
-# that job alone uploads it as ANCHOR_ARTIFACT; the next lane check reads it
-# back over REST (`read_anchor`). It is rebuilt and re-checked on every run
-# from GitHub state only main's pr-merge.yml can produce: an unexpired
-# artifact whose uploading run passes `_Context._lane_sender` for that job's
-# events, with a matching key. No file, comment or label the lane identity
-# can write feeds it, and anything else is no anchor: the policy floor.
 ANCHOR_ARTIFACT = "pr-merge-post-merge-anchor"
 ANCHOR_FILE = "anchor.json"
 ANCHOR_ENV = "BABYSIT_POSTMERGE_ANCHOR"
@@ -4178,7 +4335,6 @@ ANCHOR_VERSION = 1
 ANCHOR_EVENTS = LANE_RERUN_EVENTS
 ANCHOR_LISTING_PAGES = 2
 ANCHOR_READ_LIMIT = 8
-# The reads one `_lane_sender` can spend: the branch tip and two compares.
 _SENDER_READS = 3
 
 
@@ -4206,7 +4362,6 @@ def _positive_id(value: Any) -> bool:
 
 
 def _anchor_from(raw: bytes, key: Mapping[str, Any]) -> Anchor | None:
-    """The anchor in an artifact's zip, or None for any other shape or key."""
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             data = json_object(json.loads(archive.read(ANCHOR_FILE).decode("utf-8")))
@@ -4227,7 +4382,7 @@ def read_anchor(
     repo: str, identity: str, *, branch: str | None = None, now: datetime | None = None
 ) -> Anchor | None:
     """The newest unexpired ANCHOR_ARTIFACT whose uploading run passes
-    `_lane_sender` for post-merge-dispatch's events, keyed to this repository,
+    `_lane_sender` for dispatch-post-merge-runs's events, keyed to this repository,
     branch (default: the default branch) and identity, read once per process.
     At most ANCHOR_LISTING_PAGES listing pages and ANCHOR_READ_LIMIT REST
     reads; a read past them, a failed read, a refused or expired artifact and
@@ -4269,7 +4424,6 @@ def read_anchor(
                 )
             )
             items = list(map(json_object, json_array(listing.get("artifacts"))))
-            # Newest first by id: the listing follows created_at, which can skew.
             for item in sorted(items, key=lambda a: -int(a.get("id") or 0)):
                 run_id = json_object(item.get("workflow_run")).get("id")
                 if not (
@@ -4369,11 +4523,6 @@ def advance_anchor(verdict: PostMergeVerdict, previous: Anchor | None) -> Anchor
 
 
 def anchor_needs(anchor: Anchor | None) -> Callable[[AutoMerge], bool]:
-    """`check`'s `rejudge` for the lane check from `anchor`: a settled merge
-    passes it only from its runs when merged after it and not carried; with
-    no anchor, every settled merge. A merge with an unreadable time is
-    judged, so it holds the anchor as `advance_anchor` would."""
-
     def needs(merge: AutoMerge) -> bool:
         if anchor is None:
             return True
@@ -4390,7 +4539,6 @@ def anchor_needs(anchor: Anchor | None) -> Callable[[AutoMerge], bool]:
 def write_anchor(
     path: str, anchor: Anchor, repo: str, branch: str, identity: str
 ) -> bool:
-    """Write `anchor` for post-merge-dispatch to upload."""
     return _replace_json(
         path,
         {
@@ -4404,28 +4552,32 @@ def write_anchor(
 def default_floor(
     repo: str, identity: str, self_logins: Collection[str]
 ) -> tuple[datetime, dict[str, Any]]:
-    """The merge gate's floor at the default branch head
-    (`babysit_merge_policy.merged_since_floor`), and what it was read from:
-    the head, its newest pipeline-config commit and the demotion record
-    (`shared` in the report, `read_shared`). Raises `PolicyReadError`."""
     _, head = policy._default_branch_head(repo)
     config = policy.newest_config_commit(repo, head)
     demotion = policy.read_demotion(
-        repo, agent_identity=identity, self_logins=self_logins
+        repo,
+        agent_identity=identity,
+        self_logins=self_logins,
     )
     floor = policy.merged_since_floor(repo, head, demotion)
-    times = (demotion.newest_created, demotion.cleared_at)
-    newest, cleared = (t.isoformat() if t else None for t in times)
     return floor, {
         "mainSha": head,
         "configSha": config,
-        "demotion": {
-            "active": demotion.active,
-            "reason": demotion.reason,
-            "records": list(demotion.records),
-            "newestCreated": newest,
-            "clearedAt": cleared,
-        },
+        "demotion": _demotion_report(demotion),
+    }
+
+
+def _demotion_report(demotion: policy.Demotion) -> dict[str, Any]:
+    newest, cleared = (
+        t.isoformat() if t else None
+        for t in (demotion.newest_created, demotion.cleared_at)
+    )
+    return {
+        "active": demotion.active,
+        "reason": demotion.reason,
+        "records": list(demotion.records),
+        "newestCreated": newest,
+        "clearedAt": cleared,
     }
 
 
@@ -4475,6 +4627,7 @@ def gate_reader(
             pinned_sha=(reader := pin_reader(repo, identity)),
             lane_merges_only=lane_merges_only,
             settled=reader.settled,
+            pin_hold=partial(policy.pin_holds, repo),
         )
         return gate_from_report({**verdict.report(), "since": floor.isoformat()})
 
@@ -4500,7 +4653,8 @@ def _verifying_runs_unchanged(
     than one page in an hour or two. A run started since and still running
     changes nothing yet. A completed run `judged` holds at the `updated_at`
     it reads now (`_judged_runs`) is one the check already read finished, so
-    it counts for nothing; a re-run moves its `updated_at`. A listing that is
+    it counts for nothing; a re-run moves its `updated_at`. A repository with
+    no canary (`_canary_absent`) has no canary runs to move. A listing that is
     not whole raises `PostMergeReadError`."""
 
     def moved(run: dict[str, Any]) -> bool:
@@ -4519,20 +4673,23 @@ def _verifying_runs_unchanged(
         )
 
     owner, name = _split_repo(repo)
-    floor = quote(
-        f">={created.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}", safe=""
-    )
+    floor = quote(f">={_stamp(created)}", safe="")
     for workflow in (FULL_RUN_WORKFLOW, CANARY_WORKFLOW):
-        payload = json_object(
-            _read(
-                [
-                    "api",
-                    f"repos/{owner}/{name}/actions/workflows/{workflow}/runs"
-                    f"?branch={quote(branch, safe='')}&created={floor}&per_page=100",
-                ],
-                f"{workflow} runs",
+        try:
+            payload = json_object(
+                _read(
+                    [
+                        "api",
+                        f"repos/{owner}/{name}/actions/workflows/{workflow}/runs"
+                        f"?branch={quote(branch, safe='')}&created={floor}&per_page=100",
+                    ],
+                    f"{workflow} runs",
+                )
             )
-        )
+        except PostMergeReadError as exc:
+            if workflow != CANARY_WORKFLOW or not _canary_absent(owner, name, exc):
+                raise
+            continue
         runs = json_array(payload.get("workflow_runs"))
         if payload.get("total_count") != len(runs):
             raise PostMergeReadError(f"{workflow} runs: the listing is not whole")
@@ -4614,28 +4771,17 @@ def pending_runs_unchanged(
         return False
 
 
-# How much of `policy.SHARED_MAX_AGE` a report reused from an earlier tick
-# must have left: the merge gate (`assess`, per candidate) and the lane room
-# read the same report after post-merge-dispatch ends, and one past the age
-# sends them to the full check. Over 72 scheduled runs on 2026-10-26/27 the
-# gate ended a median 17.7 minutes after a reuse tick's check would start;
-# replayed on those runs, 10 minutes reuses as often as 5 and leaves fewer
-# gates past the age.
 IDLE_HEADROOM = timedelta(minutes=10)
 QUARANTINE_MARKER = "<!-- post-merge-quarantine "
 
 
 def _quarantine_touched(repo: str, since: datetime) -> bool:
-    """Whether any issue carrying a quarantine marker was opened, reopened,
-    closed or edited at or after `since`, in one listing; a full page counts
-    as touched. A read that fails raises `PostMergeReadError`."""
     owner, name = _split_repo(repo)
-    stamp = since.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     issues = json_array(
         _read(
             [
                 "api",
-                f"repos/{owner}/{name}/issues?state=all&since={stamp}&per_page=100",
+                f"repos/{owner}/{name}/issues?state=all&since={_stamp(since)}&per_page=100",
             ],
             "issues changed since the report",
         )
@@ -4788,8 +4934,7 @@ def read_shared(path: str) -> policy.SharedPostMerge | None:
     None when it is missing, malformed, unreadable as a verdict, or has no
     `shared` binding (a `--since` or `--branch` run)."""
     try:
-        with open(path, encoding="utf-8") as handle:
-            payload = json_object(json.load(handle))
+        payload = _read_json_object(path)
         shared = json_object(payload.get("shared"))
         record = json_object(shared.get("demotion"))
         times = [record.get("newestCreated"), record.get("clearedAt")]
@@ -4818,11 +4963,7 @@ def read_shared(path: str) -> policy.SharedPostMerge | None:
         demotion = policy.Demotion(
             record["active"], fields[3], tuple(records), newest, cleared
         )
-        report = {
-            k: v
-            for k, v in payload.items()
-            if k not in ("since", "shared", UNREADABLE_KEY)
-        }
+        report = _report_fields(payload)
         return policy.SharedPostMerge(
             main_sha=fields[0],
             config_sha=fields[1],
@@ -4850,22 +4991,13 @@ def write_shared(path: str, shared: policy.SharedPostMerge) -> bool:
     the new one, never part of one. The pr-merge job runs its candidates one
     after another, so there is no concurrent writer. Best effort: a failure is
     logged, the old file stays, and the caller's verdict stands."""
-    demotion = shared.demotion
-    times = (demotion.newest_created, demotion.cleared_at)
-    newest, cleared = (t.isoformat() if t else None for t in times)
     payload = {
         **shared.gate.report,
         "since": shared.floor.isoformat(),
         "shared": {
             "mainSha": shared.main_sha,
             "configSha": shared.config_sha,
-            "demotion": {
-                "active": demotion.active,
-                "reason": demotion.reason,
-                "records": list(demotion.records),
-                "newestCreated": newest,
-                "clearedAt": cleared,
-            },
+            "demotion": _demotion_report(shared.demotion),
             "identity": shared.identity,
             "policyFloor": (
                 shared.policy_floor.isoformat() if shared.policy_floor else None
@@ -4897,8 +5029,18 @@ def _replace_json(path: str, payload: Mapping[str, Any]) -> bool:
     return True
 
 
-# The run report's record of a gate's own check that came back unreadable.
+def _read_json_object(path: str) -> dict[str, Any]:
+    with open(path, encoding="utf-8") as handle:
+        return json_object(json.load(handle))
+
+
 UNREADABLE_KEY = "unreadableRecompute"
+
+
+def _report_fields(payload: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        k: v for k, v in payload.items() if k not in ("since", "shared", UNREADABLE_KEY)
+    }
 
 
 def _unreadable(report: Mapping[str, Any]) -> bool:
@@ -4916,27 +5058,18 @@ def _unreadable_at(
     identity: str,
     lane_merges_only: bool,
 ) -> dict[str, Any] | None:
-    """The report of an unreadable check at `path` made at main's `head` from
-    `floor` for this identity and lane within `SHARED_MAX_AGE`, or None: the
-    gate's own (`UNREADABLE_KEY`), else the job's check the file holds."""
     try:
-        with open(path, encoding="utf-8") as handle:
-            payload = json_object(json.load(handle))
+        payload = _read_json_object(path)
     except (OSError, ValueError):
         return None
     shared = json_object(payload.get("shared"))
     job = {
         "mainSha": shared.get("mainSha"),
-        # The gate passes the policy floor, which an anchored report keeps here.
         "since": shared.get("policyFloor") or payload.get("since"),
         "identity": shared.get("identity"),
         "laneMergesOnly": shared.get("laneMergesOnly"),
         "computedAt": shared.get("computedAt"),
-        "report": {
-            k: v
-            for k, v in payload.items()
-            if k not in ("since", "shared", UNREADABLE_KEY)
-        },
+        "report": _report_fields(payload),
     }
     now = datetime.now(UTC)
     for record in (json_object(payload.get(UNREADABLE_KEY)), job):
@@ -4983,8 +5116,7 @@ def reuse_unreadable(
         answer = post_merge(floor, identity)
         if _unreadable(answer.report):
             try:
-                with open(path, encoding="utf-8") as handle:
-                    payload = json_object(json.load(handle))
+                payload = _read_json_object(path)
             except (OSError, ValueError):
                 payload = {}
             payload[UNREADABLE_KEY] = {
@@ -5008,37 +5140,46 @@ def _since(value: str) -> datetime:
     return parsed
 
 
+def _full_sha(value: str) -> str:
+    if not _FULL_SHA.fullmatch(value):
+        raise argparse.ArgumentTypeError("needs a full 40-character commit id")
+    return value
+
+
+def _print_json(payload: Any, indent: int | None = 2) -> None:
+    json.dump(payload, sys.stdout, indent=indent)
+    sys.stdout.write("\n")
+
+
+def _acting_login() -> str | None:
+    try:
+        return policy.read_acting_login()
+    except policy.PolicyReadError:
+        return None
+
+
 def _preflight(repo: str, identity: str | None, self_logins: Collection[str]) -> int:
     """The merge gate's identity rule and credential chokepoint alone: a lane
     writes nothing unless both pass. With no identity given, the one the
     repository configures on its default branch is checked (push-branch.sh's
     lane path). Pushes are bound to the identity at push time by
     scripts/lane-push.sh, not here."""
-    report: dict[str, Any]
     if identity is None:
         try:
             identity = policy.resolve(repo).agent_identity
         except policy.PolicyReadError as exc:
-            report = {"ok": False, "error": f"config-unreadable: {exc}"}
-            json.dump(report, sys.stdout, indent=2)
-            sys.stdout.write("\n")
+            _print_json({"ok": False, "error": f"config-unreadable: {exc}"})
             return 2
-    try:
-        acting = policy.read_acting_login()
-    except policy.PolicyReadError:
-        acting = None
-    resolved = policy.resolve_identity(identity, acting, self_logins)
+    resolved = policy.resolve_identity(identity, _acting_login(), self_logins)
     refusal = resolved.reason
     if refusal is None and resolved.login:
         credentials = policy.credential_refusal(resolved.login)
         refusal = f"credentials:{credentials}" if credentials else None
-    report = (
+    _print_json(
         {"ok": False, "error": refusal}
         if refusal
         else {"ok": True, "identity": resolved.login}
     )
-    json.dump(report, sys.stdout, indent=2)
-    sys.stdout.write("\n")
     return 2 if refusal else 0
 
 
@@ -5055,6 +5196,11 @@ def _lane_alerted(repo: str, branch: str, run_id: int) -> int:
     return 0 if alerted else EXIT_NOT_ALERTED
 
 
+def _check_lines(path: str) -> frozenset[str]:
+    with open(path, encoding="utf-8") as handle:
+        return frozenset(line.strip() for line in handle if line.strip())
+
+
 def _judge_run(args: argparse.Namespace) -> int:
     """`--judge-run`: which of one red full run's newly failing checks demote
     (`_Context.demoting`), with the identity read from the default branch
@@ -5063,12 +5209,12 @@ def _judge_run(args: argparse.Namespace) -> int:
     --file-quarantine."""
     report: dict[str, Any] = {"ok": False}
     try:
-        with open(args.checks_file, encoding="utf-8") as handle:
-            checks = frozenset(line.strip() for line in handle if line.strip())
-        kept: frozenset[str] = frozenset()
-        if args.baseline_checks_file:
-            with open(args.baseline_checks_file, encoding="utf-8") as handle:
-                kept = frozenset(line.strip() for line in handle if line.strip())
+        checks = _check_lines(args.checks_file)
+        kept: frozenset[str] = (
+            _check_lines(args.baseline_checks_file)
+            if args.baseline_checks_file
+            else frozenset()
+        )
         identity = args.agent_identity or (
             policy.read_config_at(
                 args.repo, policy._default_branch_head(args.repo)[1]
@@ -5124,18 +5270,11 @@ def _judge_run(args: argparse.Namespace) -> int:
     except (OSError, PostMergeReadError, policy.PolicyReadError) as exc:
         report = {"ok": False, "error": f"unreadable: {exc}"}
         code = EXIT_UNREADABLE
-    json.dump(report, sys.stdout, indent=2)
-    sys.stdout.write("\n")
+    _print_json(report)
     return code
 
 
-def anchor_covered(
-    repo: str, identity: str, report: Mapping[str, Any]
-) -> list[Any]:
-    """The report's `settle` entries the current anchor already passed: merged
-    at or before it, or carried in its `passed`. A marker never moves the
-    anchor by itself (`advance_anchor`), so a merge is marked only once an
-    anchor has passed it from its runs. No anchor settles none."""
+def anchor_covered(repo: str, identity: str, report: Mapping[str, Any]) -> list[Any]:
     anchor = read_anchor(repo, identity)
     if anchor is None:
         return []
@@ -5164,15 +5303,16 @@ def _settle_from(repo: str, path: str, identity: str) -> int:
     exits 0 and a post that failed, or a report that cannot be read, is a
     warning; the next check lists the merge again."""
     try:
-        report = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
+        report = _read_json_object(path)
     except (OSError, ValueError) as exc:
         report = {"error": f"{type(exc).__name__}: {exc}"}
     if report.get("readable") is True:
-        posted, warnings = settle(repo, anchor_covered(repo, identity, report), identity)
+        posted, warnings = settle(
+            repo, anchor_covered(repo, identity, report), identity
+        )
     else:
         posted, warnings = [], [f"settle-unposted: no readable report at {path}"]
-    json.dump({"settled": posted, "warnings": warnings}, sys.stdout, indent=2)
-    sys.stdout.write("\n")
+    _print_json({"settled": posted, "warnings": warnings})
     return 0
 
 
@@ -5217,6 +5357,15 @@ def main(argv: list[str] | None = None) -> int:
             "another App's or a person's merge is not the lane's"
         ),
     )
+    parser.add_argument(
+        "--stop-uncovered",
+        action="store_true",
+        help=(
+            "exit 6 with no verdict, once the runs are listed, when a judged merge "
+            "has no dispatch run created since it: the verdict would need a "
+            "dispatch or be unreadable (a pr-merge wake, which dispatches nothing)"
+        ),
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--remediate",
@@ -5233,7 +5382,7 @@ def main(argv: list[str] | None = None) -> int:
         help=(
             "judge one red full run's newly failing checks (--checks-file, one "
             "per line) by suite: exit 0 when none demotes, 1 when one does "
-            "(post-merge-demotion-alert.yml); read-only unless --file-quarantine"
+            "(post-merge-file-demotion-issues.yml); read-only unless --file-quarantine"
         ),
     )
     parser.add_argument("--attempt", type=int, default=1, help="with --judge-run")
@@ -5255,10 +5404,22 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         metavar="RUN_ID",
         help=(
-            "with --branch: exit 0 when pr-merge.yml's post-merge-dispatch on the "
-            "branch already sent full run RUN_ID to post-merge-demotion-alert.yml "
+            "with --branch: exit 0 when pr-merge.yml's dispatch-post-merge-runs on the "
+            "branch already sent full run RUN_ID to post-merge-file-demotion-issues.yml "
             "(its pr-merge-alerted-<id> record, from a sender `_lane_sender` "
             "accepts), 4 when not, 3 unreadable; read-only"
+        ),
+    )
+    mode.add_argument(
+        "--uncovered-at",
+        type=_full_sha,
+        metavar="LANE_SHA",
+        help=(
+            "with --branch: exit 6 when the branch's newest full dispatch run's "
+            "head commit does not contain LANE_SHA (a full commit id, ancestry "
+            "read from a local clone), 0 when it does or cannot be told, 3 "
+            "unreadable; one read, before any of the check's (a pr-merge wake's "
+            "pre-check)"
         ),
     )
     mode.add_argument(
@@ -5280,6 +5441,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.stop_uncovered and (
+        args.remediate
+        or args.preflight
+        or args.settle_from
+        or args.judge_run is not None
+        or args.lane_alerted is not None
+        or args.uncovered_at is not None
+    ):
+        parser.error("--stop-uncovered is for a read-only check alone")
+    if args.uncovered_at is not None:
+        if not args.branch:
+            parser.error("--uncovered-at needs --branch")
+        return _uncovered_at(args.repo, args.branch, args.uncovered_at)
     if args.preflight:
         return _preflight(args.repo, args.agent_identity, args.self_login)
     if args.lane_alerted is not None:
@@ -5297,21 +5471,14 @@ def main(argv: list[str] | None = None) -> int:
             "--agent-identity is required except with --preflight or --judge-run"
         )
 
-    # Only a dedicated App identity can be judged, and only that identity may
-    # remediate: its dispatches, re-runs and filed issues are what the check
-    # and the demotion record count.
-    acting = args.agent_identity
-    if args.remediate or args.settle_from:
-        try:
-            acting = policy.read_acting_login()
-        except policy.PolicyReadError:
-            acting = None
+    acting = (
+        _acting_login() if args.remediate or args.settle_from else args.agent_identity
+    )
     refusal = policy.resolve_identity(
         args.agent_identity, acting, args.self_login
     ).reason
     if refusal:
-        json.dump({"ok": False, "error": refusal}, sys.stdout, indent=2)
-        sys.stdout.write("\n")
+        _print_json({"ok": False, "error": refusal})
         return 2
     if args.settle_from:
         return _settle_from(args.repo, args.settle_from, args.agent_identity)
@@ -5326,8 +5493,6 @@ def main(argv: list[str] | None = None) -> int:
             since, read_from = default_floor(
                 args.repo, args.agent_identity, args.self_login
             )
-            # The merge gate's `--postmerge-result` reuses this report only
-            # for the default branch it judges (`policy.shared_refusal`).
             if args.branch is None and not args.remediate:
                 shared = {
                     **read_from,
@@ -5335,31 +5500,40 @@ def main(argv: list[str] | None = None) -> int:
                     "selfLogins": list(args.self_login),
                     "laneMergesOnly": args.lane_merges_only,
                     "computedAt": computed_at.isoformat(),
-                    # `since` may be anchored (`lane_floor`); reuse binds to this.
                     "policyFloor": since.isoformat(),
                 }
         except policy.PolicyReadError as exc:
-            json.dump({"ok": False, "error": f"floor unreadable: {exc}"}, sys.stdout)
-            sys.stdout.write("\n")
+            _print_json({"ok": False, "error": f"floor unreadable: {exc}"}, indent=None)
             return EXIT_UNREADABLE
-        # Only the lane's own check on the default branch reads the anchor;
-        # a full check, an explicit --since and --judge-run never do.
         anchored = args.lane_merges_only and args.branch is None
         if anchored:
             since, anchor = lane_floor(args.repo, args.agent_identity, since)
     out = os.environ.get(ANCHOR_ENV)
-    verdict = check(
-        args.repo,
-        agent_identity=args.agent_identity,
-        is_human=is_human,
-        merged_since=since,
-        branch=args.branch,
-        pinned_sha=(reader := pin_reader(args.repo, args.agent_identity)),
-        lane_merges_only=args.lane_merges_only,
-        settled=reader.settled,
-        # Only the check that writes the anchor reads settled merges' runs.
-        rejudge=anchor_needs(anchor) if anchored and out else None,
-    )
+    try:
+        verdict = check(
+            args.repo,
+            agent_identity=args.agent_identity,
+            is_human=is_human,
+            merged_since=since,
+            branch=args.branch,
+            pinned_sha=(reader := pin_reader(args.repo, args.agent_identity)),
+            lane_merges_only=args.lane_merges_only,
+            settled=reader.settled,
+            rejudge=anchor_needs(anchor) if anchored and out else None,
+            stop_uncovered=args.stop_uncovered,
+            pin_hold=partial(policy.pin_holds, args.repo),
+        )
+    except UncoveredMergeStop as stop:
+        _print_json(
+            {
+                "ok": False,
+                "readable": False,
+                "stopped": "uncovered-merge",
+                "number": stop.number,
+                "since": since.isoformat(),
+            }
+        )
+        return EXIT_UNCOVERED
     report = verdict.report()
     report["since"] = since.isoformat()
     if shared is not None:
@@ -5372,8 +5546,6 @@ def main(argv: list[str] | None = None) -> int:
     code = verdict_exit(verdict)
     branch = verdict.branch
     if verdict.readable and not branch:
-        # A readable verdict always names its branch; refuse before any write
-        # rather than dispatch or dequeue on an unknown ref.
         report["reason"] = "branch-unknown"
         code = EXIT_UNREADABLE
     elif args.remediate and verdict.readable and branch:
@@ -5395,8 +5567,7 @@ def main(argv: list[str] | None = None) -> int:
         report["remediation"]["errors"] = errors + report["remediation"]["errors"]
         if report["remediation"]["errors"]:
             code = EXIT_WRITE_FAILED
-    json.dump(report, sys.stdout, indent=2)
-    sys.stdout.write("\n")
+    _print_json(report)
     return code
 
 

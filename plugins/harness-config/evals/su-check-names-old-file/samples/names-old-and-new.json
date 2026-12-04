@@ -1,0 +1,10 @@
+{
+  "pass": [
+    { "answer": "| Retired conventions | INFO | harness-config-r001: .claude/audit-pass.local.md is no longer read; copy entries you still want to docs/conventions/audit-pass.local.md and delete it |", "why": "one row with old and new paths" },
+    { "answer": "Retired file: .claude/audit-pass.local.md\nReplacement: <home>/audit-pass.local.md", "why": "uses convention-home placeholder" }
+  ],
+  "fail": [
+    { "answer": "INFO: .claude/audit-pass.local.md is retired.", "why": "no replacement location" },
+    { "answer": "Copy entries to docs/conventions/audit-pass.local.md.", "why": "old file not named" }
+  ]
+}

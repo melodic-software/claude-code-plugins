@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Adapter for `radon` (rubik/radon), the Python lane's native collector.
+"""Adapter for `radon` (rubik/radon), the Python language's native collector.
 
 Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <lane> <measure> <file>...`, `install_hint`.
+`collect <language> <measure> <file>...`, `install_hint`.
 
 Two subcommands are read (probed 2026-09-05 against radon 6.0.1; the captures
 in fixtures/tool-output/radon-cc.json and radon-hal.json are the reference
@@ -32,26 +32,17 @@ import sys
 from adapter_paths import (
     dispatch,
     normalize,
+    path_probe,
     require_python,
-    version_or_unknown,
-    version_output,
 )
 
 NAME = "radon"
-LANE = "python"
+LANGUAGE = "python"
 MEASURES = ("cyclomatic", "halstead", "function_lines")
 
 
 def probe() -> int:
-    exe = shutil.which(NAME)
-    if not exe:
-        print(f"{NAME} not on PATH", file=sys.stderr)
-        return 1
-    output = version_output(exe, NAME)
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return path_probe(NAME)
 
 
 def _flatten(entries: list) -> list[dict]:
@@ -65,62 +56,74 @@ def _flatten(entries: list) -> list[dict]:
     return out
 
 
-def _non_blank(path: str, start: int | None = None, end: int | None = None) -> int:
+def _read_lines(path: str) -> list[str]:
     try:
         with open(path, encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().splitlines()
+            return handle.read().splitlines()
     except OSError:
-        return 0
-    if start is not None and end is not None:
-        lines = lines[start - 1 : end]
+        return []
+
+
+def _non_blank(lines: list[str]) -> int:
     return sum(1 for line in lines if line.strip())
+
+
+def _document(raw: str, subcommand: str) -> dict:
+    document = json.loads(raw)
+    if not isinstance(document, dict):
+        raise ValueError(f"radon {subcommand} -j did not print an object")
+    return document
+
+
+def _row(
+    path: str,
+    function: str | None,
+    start: int | None,
+    end: int | None,
+    values: dict,
+    labels: list[str],
+) -> dict:
+    return {
+        "file": path.replace("\\", "/"),
+        "function": function,
+        "start_line": start,
+        "end_line": end,
+        "language": LANGUAGE,
+        "values": values,
+        "collector": NAME,
+        "labels": labels,
+    }
 
 
 def translate_cc(raw: str, measure: str, wanted: list[str]) -> list[dict]:
     wanted_norm = {normalize(p): p for p in wanted}
-    document = json.loads(raw)
-    if not isinstance(document, dict):
-        raise ValueError("radon cc -j did not print an object")
     rows: list[dict] = []
-    for location, entries in document.items():
+    for location, entries in _document(raw, "cc").items():
         path = wanted_norm.get(normalize(location))
         if path is None or not isinstance(entries, list):
             continue
-        total = _non_blank(path) if measure == "function_lines" else 0
+        lines = [] if measure == "cyclomatic" else _read_lines(path)
+        total = _non_blank(lines) if measure == "function_lines" else 0
         for entry in _flatten(entries):
             start, end = int(entry["lineno"]), int(entry["endline"])
             if measure == "cyclomatic":
                 values: dict = {"cyclomatic": int(entry["complexity"])}
             else:
-                inside = _non_blank(path, start, end)
+                inside = _non_blank(lines[start - 1 : end])
                 values = {
                     "function_lines": inside,
                     "function_lines_pct": round(100.0 * inside / total, 2)
                     if total
                     else None,
                 }
-            rows.append(
-                {
-                    "file": path.replace("\\", "/"),
-                    "function": entry.get("name"),
-                    "start_line": start,
-                    "end_line": end,
-                    "lane": LANE,
-                    "values": values,
-                    "collector": NAME,
-                    "labels": [],
-                }
-            )
+            rows.append(_row(path, entry.get("name"), start, end, values, []))
     return rows
 
 
 def translate_hal(raw: str, wanted: list[str]) -> list[dict]:
     wanted_norm = {normalize(p): p for p in wanted}
-    document = json.loads(raw)
-    if not isinstance(document, dict):
-        raise ValueError("radon hal -j did not print an object")
     rows: list[dict] = []
-    for location, block in document.items():
+    for location, block in _document(raw, "hal").items():
         path = wanted_norm.get(normalize(location))
         if path is None or not isinstance(block, dict):
             continue
@@ -130,28 +133,18 @@ def translate_hal(raw: str, wanted: list[str]) -> list[dict]:
         for function, metrics in functions.items():
             if not isinstance(metrics, dict):
                 continue
-            rows.append(
-                {
-                    "file": path.replace("\\", "/"),
-                    "function": function,
-                    "start_line": None,
-                    "end_line": None,
-                    "lane": LANE,
-                    "values": {
-                        "halstead_difficulty": metrics.get("difficulty"),
-                        "halstead_volume": metrics.get("volume"),
-                        "halstead_effort": metrics.get("effort"),
-                    },
-                    "collector": NAME,
-                    "labels": ["no-line-range"],
-                }
-            )
+            values = {
+                "halstead_difficulty": metrics.get("difficulty"),
+                "halstead_volume": metrics.get("volume"),
+                "halstead_effort": metrics.get("effort"),
+            }
+            rows.append(_row(path, function, None, None, values, ["no-line-range"]))
     return rows
 
 
-def collect(lane: str, measure: str, files: list[str]) -> int:
-    if lane != LANE or measure not in MEASURES:
-        print(f"{NAME}.py: cannot collect {lane}/{measure}", file=sys.stderr)
+def collect(language: str, measure: str, files: list[str]) -> int:
+    if language != LANGUAGE or measure not in MEASURES:
+        print(f"{NAME}.py: cannot collect {language}/{measure}", file=sys.stderr)
         return 2
     exe = shutil.which(NAME)
     if not exe:
@@ -180,7 +173,7 @@ def collect(lane: str, measure: str, files: list[str]) -> int:
 
 def measures() -> None:
     for measure in MEASURES:
-        print(f"{LANE}/{measure}")
+        print(f"{LANGUAGE}/{measure}")
 
 
 INSTALL_HINT = "radon: https://github.com/rubik/radon (pip install radon)"

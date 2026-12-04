@@ -1,5 +1,304 @@
 # Changelog
 
+## [0.22.8] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+## [0.22.7] - 2026-12-02
+
+### Changed
+
+- The persist-findings adapter cites the detector-findings contract for the destination instead of restating it.
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+
+## [0.22.6] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.22.5] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.22.4] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.22.3] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.22.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.22.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [0.22.0] - 2026-11-28
+
+### Removed
+
+- Stop reading retired `~/.claude/ai-slop.json` in `detect.sh` and remove the `/ai-slop:setup` old-file migration path.
+
+## [0.21.11] - 2026-11-28
+
+### Changed
+
+- Trimmed skill frontmatter descriptions (`audit`: 1,018 -> 343 chars, `setup`: 472 -> 139 chars; total 1,490 -> 482 chars, saving 1,008 chars) while preserving read-only default, guarded fix mode, AI-writing tell categories, triggers, and code-comment exclusion.
+
+## [0.21.10] - 2026-11-27
+
+### Changed
+
+- Synced shared `reference/detector-findings.md` with `portability-ok` annotations from `docs/contracts/detector-findings/README.md` and annotated surviving ecosystem specifics under ADR 0101 (#17746); no behavior change.
+
+## [0.21.9] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.21.8] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.21.7] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+- Shared detector-findings contract synced where this plugin carries it: it registers `code-tidying/remove-comments/rule-glossary-candidate`; no other change to this plugin.
+
+## [0.21.6] - 2026-11-25
+
+### Changed
+
+- The detector-findings reference links the organization's `REVIEW.md` on melodic-software/standards main as the live severity-crosswalk instance.
+
+## [0.21.5] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.21.4] - 2026-11-23
+
+### Changed
+
+- `audit` gains a `## Related` section per the accepted skill-link table.
+
+## [0.21.3] - 2026-11-23
+
+### Changed
+
+- The audit skill's emit-findings.sh and emit-fix-record.sh name themselves through one variable in their messages, as the other audit scripts do; the printed text is unchanged.
+
+## [0.21.2] - 2026-11-23
+
+### Changed
+
+- `/ai-slop:audit` no longer gather repository context that no step read.
+
+## [0.21.1] - 2026-11-23
+
+### Changed
+
+- The audit scripts take their option-value guard from the shared `lib/opt-value.sh`; what they accept and print is unchanged.
+
+## [0.21.0] - 2026-11-22
+
+### Added
+
+- `/ai-slop:setup apply` moves an old `~/.claude/ai-slop.json` into the personal override `<home>/ai-slop.local.yaml`. It refuses until the override path is gitignored. It previews the merged file and asks for a yes. Where both files set a key, the existing override's value wins, and the preview names that key. After writing, it re-runs `--show-config` to confirm each moved key resolves from the override, and only then deletes the old file. `setup check` names the old file and whether it is read ([#18004](https://github.com/melodic-software/claude-code-plugins/issues/18004)).
+
+### Changed
+
+- The detector reads the config-cascade layers: the team file, then the personal override. Every ai-slop key is a convention for the repository's own markdown, so there is no `userConfig` option. While the repository has no personal override, the old `~/.claude/ai-slop.json` is still read in the personal layer's place, so its values now win over the team file's. With an override present, the old file is not read. Each run prints one warning naming the old file, its new location and `/ai-slop:setup apply`. The warning goes to stderr, or into the `--show-config` output beside the layers ([#18004](https://github.com/melodic-software/claude-code-plugins/issues/18004)).
+
+## [0.20.2] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [0.20.1] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.20.0] - 2026-11-19
+
+### Added
+
+- **Several repositories in one run.** `/ai-slop:audit` takes the target-scope forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`) and runs `audit` or `fix` once per repository, each script anchored at that repository's tree so its own config and tracked markdown apply. Findings carry their `owner/name`, the findings file stays per repository, and `fix` opens one pull request per repository. With no target form the skill behaves as before. The plugin now ships `reference/target-scope.md`, a generated copy of the contract.
+
+## [0.19.12] - 2026-11-19
+
+### Fixed
+
+- `/ai-slop:audit` reads the detector-findings contract from the copy bundled at
+  `reference/detector-findings.md` before writing a findings file, instead of fetching it from the
+  publisher's repository, so persisting works offline.
+
+## [0.19.11] - 2026-11-18
+
+### Removed
+
+- `audit` no longer names a language, tool or placeholder syntax in two spots: the TypeScript example in the rewrite guide's copulative row and the two placeholder examples in the interface-copy step ([#16778](https://github.com/melodic-software/claude-code-plugins/issues/16778)).
+
+## [0.19.10] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.19.9] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.19.8] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.19.7] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.19.6] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.19.5] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.19.4] - 2026-11-15
+
+### Changed
+
+- The audit skill drops capital-letter emphasis and dated recheck logs.
+- The rewrite guide collapses a triad only under its entailment condition, and a fix writes a
+  figure only when the text or its sources already state it.
+
+## [0.19.3] - 2026-11-15
+
+### Added
+
+An eval case checks that a fix for a figure for fact leaves plain idioms and field terms in other sentences unchanged.
+
+### Changed
+
+The audit now reports an abstraction given a living thing's act as a figure for fact, and a fix for that tell leaves no figure in the rewritten sentence while keeping its subject.
+
+## [0.19.2] - 2026-11-15
+
+### Added
+
+- Eval case `audit-fix-keeps-referent`: an explicit fix of a figurative parenthetical must keep naming the thing the sentence is about, and fails when it swaps in a different noun from the next paragraph. Deterministic graders only.
+
+## [0.19.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.19.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.18.9] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.18.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.18.7] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.18.6] - 2026-11-11
+
+### Changed
+
+- The setup skill's pre-computed context keeps its fallback for a row showing the `disableSkillShellExecution` placeholder and adds a pointer record to the skills docs' "Inject dynamic context" section, where that placeholder text is documented.
+
+## [0.18.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.18.4] - 2026-11-11
+
+### Changed
+
+- The `audit` skill's `user-scope` notes no longer restate the `.claude` directory and auto
+  memory docs: they keep the surface list and link the exact sections to read live, with an
+  as-of date and a recheck trigger. No behavior change.
+
+- The `audit` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [0.18.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Internal simplification, no behavior change.
+
+## [0.18.2] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.18.1] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
 ## [0.18.0] - 2026-11-06
 
 ### Added
@@ -174,7 +473,7 @@
   off, so a target repository's own config cannot make an audit run a program. A probe of the
   fix-docs lane showed a nested repository's `core.fsmonitor` running under
   `detect.sh --list-targets`
-  ([run 39782588972](https://github.com/melodic-software/claude-code-plugins/actions/runs/39782588972)).
+  (run 39782588972).
 
 ## [0.14.4] - 2026-10-20
 

@@ -1,6 +1,6 @@
 ---
-description: "Claude Code changelog ingestion into the current repo: fetch (read-only display), diff (impact analysis over a release range, no edits), status (read marker, default range, replay cap), and apply (one PR per owner plugin, larger decisions handed off as work items, explicit user intent only). Use when: 'new cc version', 'what changed in claude code', a new CC release is mentioned, or the user pastes changelog text."
-argument-hint: "<fetch|diff|status|apply> [--ci] [vA..vB|vX|text]"
+description: "Claude Code changelog ingestion in this repo: fetch (read-only), diff (impact over a release range, no edits), status (read marker, default range, replay cap), apply (one PR per owner plugin, larger decisions as work items, explicit user intent only). Use when 'new cc version', 'what changed in claude code', CC release, or user pastes changelog."
+argument-hint: "<fetch|diff|status|apply> [--ci] [--unattended] [vA..vB|vX|text]"
 user-invocable: true
 disable-model-invocation: false
 shell: bash
@@ -9,7 +9,9 @@ metadata:
   summary: Ingest a Claude Code release changelog and integrate its changes into the repo
 ---
 
-**Arguments.** `<fetch|diff|status|apply> [--ci] [vA..vB|vX|text]`. Full form: <action> [--ci] [vA..vB|vX|text]. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only
+# Changelog
+
+**Arguments.** `<fetch|diff|status|apply> [--ci] [--unattended] [vA..vB|vX|text]`. Full form: `<action> [--ci] [--unattended] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and the range or text, never read it as either, and under it make no `/release-notes` suggestion. The bare word `unattended` is not this flag
 
 ## Pre-computed context
 
@@ -53,9 +55,9 @@ On every `apply` or `diff` invocation, compare the newest release in the range a
 One line in the repository's upstream ledger for Claude Code releases (default
 `docs/upstream/claude-code.md`, override `HARNESS_OPS_CHANGELOG_LEDGER`) records the newest release
 the repository has been read against. `status` reads that line; with no ledger it falls back to the
-highest version named in a Conventional Commits SUBJECT of the form
+highest version named in a Conventional Commits subject of the form
 `chore(<scope>): address Claude Code v<A>..<B> changelog`, and it never reads commit bodies, because
-a body's "verified against Claude Code v<X>" is a doc's recency stamp, not an apply.
+a body's "verified against Claude Code `v<X>`" is a doc's recency stamp, not an apply.
 
 A range wider than ten releases or 300 core items exceeds the replay cap. `diff` and `apply` then
 stop and recommend a docs-conformance recheck of the components against the current docs, followed
@@ -108,7 +110,7 @@ file instead.
 Resolve the range, check the cap, and check version alignment:
 
 1. **Resolve the range** (first match wins):
-   - Changelog text already in conversation → the releases its release markers or version headings name ARE the range; pass them as `--range <lowest>..<highest>` so the cap is judged on the pasted releases and never on the repository's default feed. Pasted text with no version at all skips the cap
+   - Changelog text already in conversation → the releases its release markers or version headings name are the range; pass them as `--range <lowest>..<highest>` so the cap is judged on the pasted releases and never on the repository's default feed. Pasted text with no version at all skips the cap
    - A range or version was given → `--range` as given
    - Otherwise → no `--range`; the default range from the read marker applies
 2. **Run the status script** with that `--range`. If `cap` reads `exceeded`, stop and relay the `recommend` line; the hand-off does not run past the cap. Relay any `warn` line per "Version awareness" above
@@ -118,9 +120,9 @@ Resolve the range, check the cap, and check version alignment:
 
 ### Phase 1. Explore
 
-Orient on repo impact for EACH changelog item. Run `bash "${CLAUDE_SKILL_DIR}/scripts/discover-surfaces.sh"` first: its output is the surface list, and `context/repo-surfaces.md` gives per-class examples and scoped grep patterns:
+Orient on repo impact for each changelog item. Run `bash "${CLAUDE_SKILL_DIR}/scripts/discover-surfaces.sh"` first: its output is the surface list, and `context/repo-surfaces.md` gives per-class examples and scoped grep patterns:
 
-1. Grep/Glob each feature name, setting name, hook event, CLI flag across ALL surface classes the script printed
+1. Grep/Glob each feature name, setting name, hook event, CLI flag across all surface classes the script printed
 2. Classify each item per `context/classification-rubric.md` into one action lens per owner surface it touches: **correct**, **replace**, **adopt**, **note**, or **skip**
 3. Group by owner surface and write each correct, replace and adopt row with its required sentence. A skip item leaves no row
 
@@ -132,7 +134,7 @@ work fans out by release cluster with no Workflow script; see "Fan-out shape" th
 For rows needing enrichment (correct rows with behavioral changes, adopt rows with unclear scope):
 
 1. Spawn **parallel research subagents**. One per feature cluster, each receiving the explorers' questions (use a Claude Code documentation-focused agent type when available)
-2. Instruct each subagent to ground every claim in the page itself (a docs page through `bash "${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh" --cache --out <dir> <slug>`, a changelog entry or GitHub issue by `curl`) and to return citations with each claim. Treat any uncited subagent claim as unverified and re-verify it against official docs before acting on it. A local verifier then checks the repo-side facts. Before dispatching it, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-ops --skill changelog` and copy its line into the output ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`, and `off`, which acts as `light` here, dispatch no local verifier, here or in `apply`'s re-check of saved rows, and never check those facts yourself in its place: mark each row it would have checked `unverified` and write `verification: skipped (<level>)`
+2. Instruct each subagent to ground every claim in the page itself (a docs page through `bash "${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh" --cache --out <dir> <slug>`, a changelog entry through `bash "${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh" --cache --profile generic --out <dir> <changelog-url>`, a GitHub issue by `curl`) and to return citations with each claim. Treat any uncited subagent claim as unverified and re-verify it against official docs before acting on it. A local verifier then checks the repo-side facts. Before dispatching it, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-ops --skill changelog` and copy its line into the output ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`, and `off`, which acts as `light` here, dispatch no local verifier, here or in `apply`'s re-check of saved rows, and never check those facts yourself in its place: mark each row it would have checked `unverified` and write `verification: skipped (<level>)`
 
 3. Research targets per item type:
    - New frontmatter field → exact syntax, interaction with existing fields, docs gap
@@ -166,15 +168,14 @@ finish and verify. Show the sort with the rows and let the user move a row acros
 ### Phase 4. Hand off
 
 1. **Rows that fit**: work them in this session's branch, one branch and PR per owner plugin. Use
-   `/planning:plan` for the edit plan (if the planning plugin is installed), `/implementation:implement`
-   for the edits (if the implementation plugin is installed) and `/verification:confirm` for the
-   check (if the verification plugin is installed). A stage whose plugin is missing is not done by
-   hand here: report the rows that needed it as not executed, naming the missing plugin. A
+   `/planning:plan` (if enabled) for the edit plan, `/implementation:implement` (if enabled)
+   for the edits and `/verification:confirm` (if enabled) for the
+   check. A stage whose plugin is not enabled is not done by
+   hand here: report the rows that needed it as not executed, naming the plugin to enable. A
    `replace` row is never edited: nominate it into `/harness-ops:audit-native-overlap`
-2. **Rows too large**: file one issue per row through `/work-items:track` (if the work-items plugin
-   is installed), carrying the owner surface, lens, required sentence, item ids and range. That
+2. **Rows too large**: file one issue per row through `/work-items:track` (if enabled), carrying the owner surface, lens, required sentence, item ids and range. That
    issue is worked later in its own PR, behind an interview-style human gate before any edit. When
-   `/work-items:track` is not installed, report the row and file nothing. List the rows to file and
+   the `work-items` plugin is not enabled, report the row and file nothing. List the rows to file and
    file them only after the user confirms that batch; a row the user does not confirm is reported, not
    filed
 3. **Docs lag**: hand the docs-lag pairs to `/harness-ops:known-issues`. They are never a decision row
@@ -194,14 +195,14 @@ Re-read what Claude Code ships and file what moved. Run the inventory self-check
 store's recheck triggers. Report surface changes (added, removed, renamed, reclassified),
 invocability and marker changes, docs cross-check changes, and new overlap candidates. File one
 work item per new candidate, fired trigger, and degraded or broken self-check through
-`/work-items:track`, deduped by a `native-drift:<kind>:<surface>:<component>` key; a self-check
+`/work-items:track` (if enabled), deduped by a `native-drift:<kind>:<surface>:<component>` key; a self-check
 degraded only by a CLI version past the validated build proposes revalidation instead. A repository
 with no overlap store is report-only: report, file nothing, keep the baseline. Commands,
 the summary's location, items, dedupe and approval: [context/native-drift.md](context/native-drift.md).
 Its commands write this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`; put that
 path in place of the placeholder before running one.
 
-When the harness-config plugin is installed, also run its effort-pin drift check directly, with
+When the harness-config plugin is enabled, also run its effort-pin drift check directly, with
 that plugin's install directory in place of the placeholder:
 
 ```bash
@@ -210,7 +211,7 @@ bash <harness-config plugin root>/skills/audit/scripts/check-effort-pins.sh
 
 Report its lines with the native-drift report. Exit 1 means model-config's effort tables or
 per-model defaults moved, or a pin names a level the page does not list: each flagged pin waits on
-a person to re-decide it and rebaseline, as the `/harness-config:audit` `effort-pins` scope
+a person to re-decide it and rebaseline, as the `/harness-config:audit` (if enabled) `effort-pins` scope
 documents. Exit 3 means the page was unread or reshaped, so the check made no claim; say so.
 Without the harness-config plugin, report that the effort-pin check was not run.
 
@@ -225,8 +226,8 @@ report. Rerunning them live costs model runs, so offer `/harness-ops:behavior-pr
 cases and run nothing until the user agrees.
 
 End the run with a report that leads with what waits on the user (rows left out of scope, rows
-filed or reported unfiled, stages skipped for a missing plugin), then the PRs opened and what each
-changed, what `/verification:confirm` showed, the docs-lag pairs handed off, and the Phase 5 drift
+filed or reported unfiled, stages skipped for a plugin not enabled), then the PRs opened and what each
+changed, what `/verification:confirm` (if enabled) showed, the docs-lag pairs handed off, and the Phase 5 drift
 report with the items filed or skipped.
 
 ---
@@ -237,9 +238,29 @@ The three read-only actions stop short of any edit. **Full steps in [context/rea
 Its fetch command writes this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`; put
 that path in place of the placeholder before running it.
 
-- **`fetch`**. Read the raw changelog through the plugin's `fetch-changelog.sh`, which picks the source and writes the `.md` to a file; slice releases locally with the plugin's `changelog-releases.sh --blocks`) and display a version, a range, or the newest release. No edits
+- **`fetch`**. Read the raw changelog through the plugin's `fetch-changelog.sh`, which picks the source and writes the `.md` to a file; slice releases locally with the plugin's `changelog-releases.sh --blocks`) and display a version, a range, or the newest release. No edits. End with the `/release-notes` suggest sentence in **Boundary, the built-in `/release-notes` command** below
 - **`diff`**. Run the status script; stop at an exceeded cap with its recommendation; otherwise Phase 0 (ingest) + Phase 1 (explore) + Phase 2 (research) over the releases in range, stopping before the scope gate. Emits decision rows grouped by owner surface, each with its lens and required sentence, plus a docs-lag section, and saves its working set for `apply`. Answers "is this range worth an `apply`?"
 - **`status`**. Run the status script and relay: the read marker and its source (ledger line or commit subject, never a commit body), installed vs newest release, the default range, and the cap verdict with its recommendation
+
+## Boundary, the built-in `/release-notes` command
+
+Both surfaces show Claude Code release notes, so "what changed in Claude Code" can mean either.
+
+- **`/release-notes` (built-in command)**: shows release notes in the session. It is reserved for
+  the person to run; the model does not invoke it. Records:
+  [reference/native-release-notes.md](reference/native-release-notes.md).
+- **This skill (marketplace plugin).** Reads the changelog into a file, reports a range's impact on
+  this repository (`diff`, `status`), and integrates it (`apply`).
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
+
+**Routing.** At the end of `fetch`, relay this sentence to the person and do not run `/release-notes`
+yourself: If /release-notes is available in your session (gate basis: not gated in our extraction of Claude Code 2.1.333, though a host may lack it) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it to only read a release's notes yourself. Keep `diff`, `status` and `apply` here.
+When the caller passes `--unattended`, omit the sentence and write
+`Withheld suggestion (unattended): /release-notes` in the output.
+
+**Mutation gate.** This skill never runs `/release-notes`; of this skill's actions only `apply`
+edits the repository, on explicit intent.
 
 ---
 
@@ -249,6 +270,11 @@ that path in place of the placeholder before running it.
 - Items filed as raw intake, and rows filed by Phase 4: `/work-items:triage`.
 - A revalidation item: `/harness-ops:inventory`.
 - Behavior probes the range touches: `/harness-ops:behavior-probes live`.
+
+## Related
+
+- Tracking Claude Code bugs and docs lag: /harness-ops:known-issues.
+- Effort-pin drift checks: /harness-config:audit.
 
 ## Reference index. Load on demand
 
@@ -261,4 +287,5 @@ that path in place of the placeholder before running it.
 | `context/classification-rubric.md` | Assigning a lens (correct, replace, adopt, note, skip) to an item, and defending a skip. |
 | `context/ci-mode.md` | Running `apply --ci`: the branch rule, handoff kinds, branches, and the `ci-plan.json` format. |
 | `context/native-drift.md` | Running `apply` Phase 5: the extraction commands, the previous-run summary, the drift report, and filing its items. |
+| `reference/native-release-notes.md` | Describing `/release-notes` to the person, or rechecking the decisions behind its Boundary section. |
 | `scripts/native_drift.py` | Phase 5's summary, diff and trigger evaluation. Covered by `scripts/test_native_drift.py`. |

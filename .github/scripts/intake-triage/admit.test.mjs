@@ -1,36 +1,50 @@
+// test-scope: .github/actions/resolve-config/package.json
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { bodyVersion, personChecks, renderSplitRecord, SIZE_SPLIT_MARKER, splitChildBody, splitChildHeader, splitItemsLine, splitTaskLines, trustedSplitChild } from "./admit.mjs";
+import { bodyVersion, personChecks, splitItemsLine } from "./admit.mjs";
+import { renderSplitRecord, SIZE_SPLIT_MARKER, splitChildBody, splitChildHeader, splitTaskLines } from "./size-split.mjs";
 import { heldRefusalText, HOLD_ORDER, strongestReason } from "./admit.mjs";
+import { WRITTEN_STATUS_REREADS, WRITTEN_STATUS_WAIT_MS } from "./admit.mjs";
+import { driftSpecText, trustedSpecTexts } from "./admit.mjs";
+import { ACTIONS_BOT_ID, holdOff, OWN_ACTOR_HOLDS, ownActorHolds, ownAgentIds } from "./admit.mjs";
+import { runCode, stopRoute } from "../work-resolve-issue/stop-routes.mjs";
 import { parseReason, PERSON_REASONS } from "../lib/stop-reason.mjs";
+import { recordBody } from "../lib/admission-record.mjs";
 import { fileURLToPath } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
-import { STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
+import { HUMAN_ID, STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
 import { statusEvents, statusReader, syntheticFrom } from "../../actions/resolve-config/read-status.mjs";
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
-import { ADMISSION_STATUS_READS, ADMIT_MARKER, AGENT_READY, DEFERRED, DEFERRED_AHEAD_READS, PAID_EVAL, bodyUnpushablePaths, deferredAhead, refineDue, PATCH_ROW, RACE_WINDOW_MS, UNTRUSTED as UNTRUSTED_CLASS, admissionFacts, admissionSettled, admissionsAhead, admissionsSince, admit, authorAdmitted, chargeEditsOf, chargeHits, closedByTrusted, chargePattern, decide, deferralLapsed, doneReason, finishedParent, isSplitParent, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING, issuePushRefusals, loadRules, mergedRefsAfter, mergedRefsReader, noteUnrunnable, openPullsNaming, pushRefusalsOf, readSchedule, refsNames, reportCleared, judgedSince, refusalText, retriageText, revisionWraps, roomDeferred, splitParentClosed, titleWraps, unrunnableCriteria, unrunnableRulesOf, issueUnrunnableRules, untrustedHold, workCharges } from "./admit.mjs";
-import { REFINE_MARKER, render, sizeSplitPending, validateOutput } from "./refine.mjs";
-import { VERDICT_MARKER } from "./apply-verdict.mjs";
-import { TARGETS } from "../apply-patch/apply-patch.mjs";
+import { ADMISSION_STATUS_READS, ADMIT_MARKER, AGENT_READY, confirmedOnly, DEFERRED, DEFERRED_AHEAD_READS, PAID_EVAL, deferredAhead, elaborateDue, RACE_WINDOW_MS, UNTRUSTED as UNTRUSTED_CLASS, admissionFacts, admissionSettled, admissionsAhead, admissionsSince, admit, authorAdmitted, chargeEditsOf, chargeHits, closedByTrusted, chargePattern, decide, deferralLapsed, doneReason, finishedParent, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING, loadRules, mergedRefsAfter, mergedRefsReader, noteUnrunnable, openPullsNaming, readSchedule, refsNames, reportCleared, judgedSince, refusalText, retriageText, revisionWraps, roomDeferred, titleWraps, unrunnableCriteria, unrunnableRulesOf, issueUnrunnableRules, untrustedHold, workCharges } from "./admit.mjs";
+import { readRouting } from "../../actions/check-born-triaged/check-born-triaged.mjs";
+import { TRACKER_BINDING_PATH } from "../pr-merge/merge-holds.mjs";
+import { agentDecisionBody, REFINE_MARKER, render, sizeSplitPending, validateOutput } from "./elaborate.mjs";
+import { AGENT_DECIDED, agentDecision, AGENT_UNSETTLED, noTrustedSpec } from "./admit.mjs";
+import { checkRun, VERDICT_MARKER } from "./apply-verdict.mjs";
+import { main as checkBlockers } from "../work-resolve-issue/check-blockers.mjs";
+import { selectCandidates } from "../maintenance-audit-lane-runs/triage-sweep.mjs";
+import { rmSync } from "node:fs";
+import { standardsAt, standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 
 const VECTORS = JSON.parse(readFileSync(new URL("./split-child.vectors.json", import.meta.url), "utf8"));
 const RULES = loadRules(fileURLToPath(new URL("../../actions/resolve-config/admission-rules.json", import.meta.url)));
+const STRICT = { ...RULES, "own-actor-holds": Object.fromEntries(Object.keys(OWN_ACTOR_HOLDS).map((key) => [key, true])) };
 const HUMAN = 153232337;
 const OUTSIDER = 4242;
 const APP = 337595936;
 const humans = new Set([HUMAN]);
 const READY = "status: ready";
-const NEEDS_DECISION = "status: needs-decision";
+const NO_SOURCE = "an own-agent filing needs exactly one `source: <producer>` label to be admitted unattended, so a listed human decides it";
+const NEEDS_DECISION = "needs-owner-decision";
 const CONFIRMED = "status: confirmed";
 
 const BODY = ["## Problem", "", "`plugins/session-flow/README.md:3` says eighteen.", "", "## Done when", "", "- [ ] Line 3 says nineteen."].join(
   "\n",
 );
-// #9287's done-when, as filed.
 const CANARY = [
   "## Done when",
   "",
@@ -51,12 +65,9 @@ const issueOf = (overrides = {}) => ({
   labels: [{ name: READY }],
   ...overrides,
 });
-// Authors and editors as GraphQL answers them, for the trusted-spec criterion.
 const USER = (databaseId) => ({ __typename: "User", databaseId });
 const APP_ACTOR = { __typename: "Bot", databaseId: APP };
-// A body or comment as SPEC_QUERY answers it; by default it carries BODY's task list.
 const written = (author, { body = BODY, editor = null, lastEditedAt = editor ? "2026-10-20T00:00:00Z" : null } = {}) => ({ body, author, editor, lastEditedAt });
-// The issue's text as a listed human wrote it, unedited.
 const humanSpec = (issue, comments = []) => ({ ...written(USER(HUMAN), { body: issue.body }), comments });
 const VERDICT = {
   dimensions: { size: "small", complexity: "low", uncertainty: "known" },
@@ -64,7 +75,7 @@ const VERDICT = {
 const facts = (overrides = {}) => ({
   issue: issueOf(),
   verdict: VERDICT,
-  rules: RULES,
+  rules: STRICT,
   parent: null,
   blockers: [],
   trustedCloses: new Set(),
@@ -78,35 +89,45 @@ const facts = (overrides = {}) => ({
   ...overrides,
 });
 
+describe("ownActorHolds", () => {
+  test("every own-actor hold is off unless admission-rules.json sets it true, as merge-holds.mjs switchOn reads a value", () => {
+    const keys = Object.keys(OWN_ACTOR_HOLDS);
+    assert.deepEqual(Object.values(OWN_ACTOR_HOLDS), keys.map(() => false), "each defaults off");
+    assert.deepEqual(ownActorHolds(RULES), OWN_ACTOR_HOLDS, "the checked-in file keeps them off");
+    assert.deepEqual(Object.keys(RULES["own-actor-holds"]).sort(), [...keys].sort(), "the checked-in file names every switch");
+    for (const [value, expected] of [[true, true], ["True", true], ["TRUE", true], [false, false], ["false", false], [undefined, false], ["yes", false], ["tRuE", false], [1, false]]) {
+      const rules = { "own-actor-holds": Object.fromEntries(keys.map((key) => [key, value])) };
+      assert.deepEqual(Object.values(ownActorHolds(rules)), keys.map(() => expected), String(value));
+    }
+    assert.deepEqual(ownActorHolds({ "own-actor-holds": null }), OWN_ACTOR_HOLDS, "an unreadable object reads as the defaults");
+    assert.deepEqual(ownActorHolds(undefined), OWN_ACTOR_HOLDS);
+  });
+});
+
 describe("decide", () => {
-  // pr-verify judges a lane PR only against text a listed human wrote and
-  // last edited, and the refinement on their issue (resolve-pr.mjs
-  // linkedIssues), so an issue with no such text fails verify at every head.
   describe("trusted-human acceptance criteria", () => {
     const appIssue = issueOf({ user: { id: APP } });
     const NO_SPEC =
-      "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited";
+      "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited";
     const goAhead = written(USER(HUMAN), { body: "Go ahead." });
     const APP_FILED = "the lanes App filed it and it is not a trusted size-split sub-issue (splitChildBody), so a listed human files it as their own";
+    const NOT_OWN = { ...RULES, "own-agents": { identities: [], "source-cap": 5 } };
 
-    test("an App-authored issue with criteria only in its body is refused for a person", () => {
+    test("off the own-agent list, an App-authored issue with criteria only in its body is refused for a person", () => {
       for (const spec of [{ ...written(APP_ACTOR), comments: [] }, { ...written(APP_ACTOR), comments: [written(APP_ACTOR), written(USER(OUTSIDER))] }]) {
-        assert.deepEqual(decide(facts({ issue: appIssue, spec })), { verdict: "refuse", reasons: [APP_FILED, NO_SPEC], hold: true, reason: "security" });
+        assert.deepEqual(decide(facts({ rules: NOT_OWN, issue: appIssue, spec })), { verdict: "refuse", reasons: [APP_FILED, NO_SPEC], hold: true, reason: "security" });
       }
     });
 
-    test("an App-drafted task list with a listed human's comment that carries none is refused for a person", () => {
-      assert.deepEqual(decide(facts({ issue: appIssue, spec: { ...written(APP_ACTOR), comments: [goAhead] } })), { verdict: "refuse", reasons: [APP_FILED, NO_SPEC], hold: true, reason: "security" });
+    test("off the own-agent list, an App-drafted task list with a listed human's comment that carries none is refused for a person", () => {
+      assert.deepEqual(decide(facts({ rules: NOT_OWN, issue: appIssue, spec: { ...written(APP_ACTOR), comments: [goAhead] } })), { verdict: "refuse", reasons: [APP_FILED, NO_SPEC], hold: true, reason: "security" });
     });
 
-    // Owner decision on #10735: the lanes App's issue is admitted only as a
-    // trusted size-split sub-issue, whatever a listed human's comment carries.
-    test("the same issue with a listed human's comment carrying the task list is still refused for a person", () => {
+    test("off the own-agent list, the same issue with a listed human's comment carrying the task list is still refused for a person", () => {
       for (const comment of [written(USER(HUMAN)), written(USER(HUMAN), { editor: USER(HUMAN) })]) {
-        assert.deepEqual(decide(facts({ issue: appIssue, spec: { ...written(APP_ACTOR), comments: [goAhead, comment] } })), { verdict: "refuse", reasons: [APP_FILED], hold: true, reason: "security" });
+        assert.deepEqual(decide(facts({ rules: NOT_OWN, issue: appIssue, spec: { ...written(APP_ACTOR), comments: [goAhead, comment] } })), { verdict: "refuse", reasons: [APP_FILED], hold: true, reason: "security" });
       }
-      // A human's comment the App last edited is no longer theirs.
-      const edited = decide(facts({ issue: appIssue, spec: { ...written(APP_ACTOR), comments: [written(USER(HUMAN), { editor: APP_ACTOR })] } }));
+      const edited = decide(facts({ rules: NOT_OWN, issue: appIssue, spec: { ...written(APP_ACTOR), comments: [written(USER(HUMAN), { editor: APP_ACTOR })] } }));
       assert.deepEqual(edited.reasons, [APP_FILED, NO_SPEC]);
     });
 
@@ -115,12 +136,10 @@ describe("decide", () => {
       assert.deepEqual(decide(facts({ spec: { ...body, comments: [] } })), { verdict: "refuse", reasons: [NO_SPEC] });
       assert.deepEqual(decide(facts({ spec: { ...body, comments: [goAhead] } })), { verdict: "refuse", reasons: [NO_SPEC] });
       assert.deepEqual(decide(facts({ spec: { ...body, comments: [written(USER(HUMAN))] } })), { verdict: "admit", reasons: [] });
-      // No spec read at all fails closed.
       assert.deepEqual(decide(facts({ spec: undefined })).reasons, [NO_SPEC]);
     });
 
     test("a task list only inside a code fence is refused, and one after the fence is admitted", () => {
-      // A shorter fence line inside a longer fence does not close it.
       for (const [open, inner, close] of [
         ["```", [], "```"],
         ["~~~", ["```"], "~~~"],
@@ -144,12 +163,12 @@ describe("decide", () => {
       }
     });
 
-    test("admit() reads the authors and parks an App-only spec at status: needs-decision for a person", async () => {
+    test("off the own-agent list, admit() reads the authors and parks an App-only spec at needs-owner-decision for a person", async () => {
       const fake = fakeGitHub({ issue: appIssue, spec: { ...written(APP_ACTOR), comments: [] } });
-      const result = await admit({ ...goArgs(fake), status: async () => assert.fail("a refusal reads no status") });
-      assert.deepEqual(result, { outcome: "refused", reasons: [APP_FILED, NO_SPEC], status: NEEDS_DECISION });
+      const result = await admit({ ...goArgs(fake), rules: NOT_OWN, status: async () => assert.fail("a refusal reads no status") });
+      assert.deepEqual(result, { outcome: "refused", reasons: [APP_FILED, NO_SPEC], status: "needs-owner-decision" });
       const writes = fake.calls.filter((call) => call.method !== "GET" && call.path !== "/graphql").map((call) => `${call.method} ${call.path}${call.method === "STATUS" ? ` ${call.body}` : ""}`);
-      assert.deepEqual(writes, ["STATUS #7 needs-owner-decision", "DELETE /repos/o/r/issues/7/labels/status%3A%20ready", "POST /repos/o/r/issues/7/comments"]);
+      assert.deepEqual(writes, ["STATUS #7 needs-owner-decision", "POST /repos/o/r/issues/7/comments"]);
     });
 
     test("a body line opening with Hold: refuses the issue for a person, and Hold: inside a line does not", () => {
@@ -165,27 +184,266 @@ describe("decide", () => {
     assert.deepEqual(decide(facts()), { verdict: "admit", reasons: [] });
   });
 
-  // Work classes are retired: an old class label on the issue decides nothing.
+  describe("own-agent filings", () => {
+    const SOURCE = "source: improvement-find";
+    const ACTIONS_BOT = 41898282;
+    const ownIssue = (labels = [{ name: READY }, { name: SOURCE }]) => issueOf({ user: { id: APP }, labels });
+    const ownSpec = (options) => ({ ...written(APP_ACTOR, options), comments: [] });
+    const sized = (size) => ({ ...VERDICT, dimensions: { ...VERDICT.dimensions, size } });
+    const own = (overrides = {}) => facts({ issue: ownIssue(), spec: ownSpec(), sourceOpen: [7], ...overrides });
+    const NO_SPEC =
+      "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited";
+    const EDITED = "its body was last edited by an account other than the own-agent identity that filed it, so it is no own-agent text and a listed human decides it";
+    const NOT_ADMITTED_AUTHOR = "the author is neither a listed human nor the lanes App";
+
+    test("a lanes App filing sized small or medium is admitted on its own unedited body", () => {
+      for (const size of ["small", "medium"]) {
+        assert.deepEqual(decide(own({ verdict: sized(size) })), { verdict: "admit", reasons: [] }, size);
+      }
+      assert.deepEqual(decide(own({ spec: ownSpec({ editor: APP_ACTOR }) })), { verdict: "admit", reasons: [] }, "its own edit keeps it own-agent text");
+    });
+
+    test("a lanes App filing sized large holds for a listed human and is never split", () => {
+      assert.deepEqual(decide(own({ verdict: sized("large") })), {
+        verdict: "refuse",
+        reasons: ["an own-agent filing is admitted only at Size small or medium, and it is Size large, which is never split automatically, so a listed human decides it"],
+        hold: true,
+        reason: "intent",
+      });
+    });
+
+    test("a filing whose run's patch was over the scan cap holds for a listed human and is never split", () => {
+      const stop = {
+        user: { id: APP },
+        created_at: "2026-10-21T10:00:00Z",
+        body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.\nIt removed `agent-ready` and `status: ready`.",
+      };
+      const events = [{ event: "labeled", label: { name: READY }, actor: { id: APP }, created_at: "2026-10-21T11:00:00Z" }];
+      assert.deepEqual(decide(own({ verdict: sized("medium"), comments: [stop], events })), {
+        verdict: "refuse",
+        reasons: ["its last run's patch was over the scan job's size cap (scan-refused-patch), and an own-agent filing is never split automatically, so a listed human decides it"],
+        hold: true,
+        reason: "intent",
+      });
+    });
+
+    test("a filing waits while its producer has the cap of 5 older open issues, in any status", () => {
+      const issue = ownIssue();
+      assert.deepEqual(decide(own({ issue: { ...issue, number: 9 }, sourceOpen: [1, 2, 3, 4, 9, 12, 13] })), { verdict: "admit", reasons: [] }, "4 older, 2 newer");
+      assert.deepEqual(decide(own({ issue: { ...issue, number: 9 }, sourceOpen: [1, 2, 3, 4, 5, 9] })), {
+        verdict: "wait",
+        reasons: ["5 older open issue(s) carry `source: improvement-find`, at or over that producer's cap of 5 (own-agents.source-cap)"],
+        pulls: [],
+      });
+      assert.deepEqual(decide(own({ sourceOpen: undefined })), { verdict: "wait", reasons: ["the open issues of its `source:` label were not read, so its producer's cap is unknown"], pulls: [] });
+    });
+
+    test("admit() reads the producer's open issues and leaves an at-cap filing waiting at status: ready", async () => {
+      const racers = [1, 2, 3, 4, 5].map((number) => ({ number, labels: [SOURCE, "status: confirmed"], events: [] }));
+      const fake = fakeGitHub({ issue: ownIssue(), spec: ownSpec(), racers });
+      const result = await go(fake);
+      assert.deepEqual(result, { outcome: "waiting", reasons: ["5 older open issue(s) carry `source: improvement-find`, at or over that producer's cap of 5 (own-agents.source-cap)"] });
+      assert.ok(fake.calls.some((call) => call.path.startsWith("/repos/o/r/issues?state=open&labels=source%3A%20improvement-find")), "the cap read names the label");
+      assert.equal((await go(fakeGitHub({ issue: ownIssue(), spec: ownSpec(), racers: racers.slice(1) }))).outcome, "admitted");
+    });
+
+    test("a filing with no source label, or two, holds for a listed human", () => {
+      for (const labels of [[{ name: READY }], [{ name: READY }, { name: SOURCE }, { name: "source: tidy" }], [{ name: READY }, { name: "source:" }]]) {
+        assert.deepEqual(decide(own({ issue: ownIssue(labels) })), { verdict: "refuse", reasons: [NO_SOURCE], hold: true, reason: "security" }, JSON.stringify(labels));
+      }
+    });
+
+    test("a body another account edited is no spec and holds for a listed human", () => {
+      for (const editor of [USER(HUMAN), USER(OUTSIDER), { __typename: "Bot", databaseId: ACTIONS_BOT }]) {
+        assert.deepEqual(decide(own({ spec: ownSpec({ editor }) })), { verdict: "refuse", reasons: [EDITED, NO_SPEC], hold: true, reason: "security" }, JSON.stringify(editor));
+      }
+    });
+
+    describe("with the own-actor holds off (admission-rules.json defaults)", () => {
+      const loose = (overrides = {}) => own({ rules: RULES, ...overrides });
+      const SIZE_OFF = holdOff("own-agent-size", "an own-agent filing over the size it may take is refused without a hold for a person");
+
+      test("a large own-agent filing, or one over the scan cap, is refused with no hold for a person, and the skip is logged", () => {
+        assert.deepEqual(decide(loose({ verdict: sized("large") })), {
+          verdict: "refuse",
+          reasons: ["an own-agent filing is admitted only at Size small or medium, and it is Size large, which is never split automatically, so a listed human decides it"],
+          off: [SIZE_OFF],
+        });
+        const stop = {
+          user: { id: APP },
+          created_at: "2026-10-21T10:00:00Z",
+          body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.",
+        };
+        const events = [{ event: "labeled", label: { name: READY }, actor: { id: APP }, created_at: "2026-10-21T11:00:00Z" }];
+        const capped = decide(loose({ verdict: sized("medium"), comments: [stop], events }));
+        assert.equal(capped.hold, undefined);
+        assert.deepEqual(capped.off, [SIZE_OFF]);
+      });
+
+      test("a filing with no single source label is admitted with no producer cap, and the skip is logged", () => {
+        for (const labels of [[{ name: READY }], [{ name: READY }, { name: SOURCE }, { name: "source: tidy" }]]) {
+          assert.deepEqual(
+            decide(loose({ issue: ownIssue(labels), sourceOpen: undefined })),
+            { verdict: "admit", reasons: [], off: [holdOff("own-agent-source", "it carries no single `source: <producer>` label, so no producer cap applies")] },
+            JSON.stringify(labels),
+          );
+        }
+      });
+
+      test("a body a listed human edited holds for no person, but an outsider's or github-actions[bot]'s edit still holds for security", () => {
+        const skipped = holdOff("own-agent-edit", "its body was last edited by a listed human or another own agent, not the one that filed it");
+        assert.deepEqual(decide(loose({ spec: ownSpec({ editor: USER(HUMAN) }) })), { verdict: "refuse", reasons: [NO_SPEC], off: [skipped] });
+        for (const editor of [USER(OUTSIDER), { __typename: "Bot", databaseId: ACTIONS_BOT }]) {
+          const outside = decide(loose({ spec: ownSpec({ editor }), issue: ownIssue(), comments: [] }));
+          assert.deepEqual(outside, { verdict: "refuse", reasons: [EDITED, NO_SPEC], hold: true, reason: "security" }, JSON.stringify(editor));
+          const criteria = { ...ownSpec({ editor }), comments: [written(USER(HUMAN))] };
+          assert.equal(decide(loose({ spec: criteria })).hold, true, `a listed human's criteria comment does not admit a body ${JSON.stringify(editor)} edited`);
+        }
+      });
+
+      test("an outside author's filing still holds for security, whatever the switches", () => {
+        const issue = issueOf({ user: { id: OUTSIDER }, labels: [{ name: READY }, { name: SOURCE }] });
+        const result = decide(facts({ rules: RULES, issue, spec: { ...written(USER(OUTSIDER)), comments: [] } }));
+        assert.equal(result.hold, true);
+        assert.equal(result.reason, "security");
+      });
+    });
+
+    test("only the filing's body and a listed human's comments become spec, never an outsider's comment", () => {
+      const bare = ownSpec({ body: "## Problem\n\nNo task list." });
+      const outsider = written(USER(OUTSIDER));
+      assert.deepEqual(decide(own({ issue: { ...ownIssue(), body: bare.body }, spec: { ...bare, comments: [outsider] } })).reasons, [NO_SPEC]);
+      assert.deepEqual(decide(own({ issue: { ...ownIssue(), body: bare.body }, spec: { ...bare, comments: [outsider, written(USER(HUMAN))] } })), { verdict: "admit", reasons: [] });
+    });
+
+    test("a bot not on the own-agent list is refused, github-actions[bot] off the drift shape included", () => {
+      for (const id of [ACTIONS_BOT, 99]) {
+        const issue = issueOf({ user: { id }, labels: [{ name: READY }, { name: SOURCE }] });
+        const spec = { ...written({ __typename: "Bot", databaseId: id }), comments: [] };
+        const result = decide(facts({ issue, spec, sourceOpen: [7] }));
+        assert.equal(result.verdict, "refuse", String(id));
+        assert.equal(result.hold, true, String(id));
+        assert.equal(result.reason, "security", String(id));
+        assert.ok(result.reasons.includes(NOT_ADMITTED_AUTHOR), String(id));
+      }
+    });
+
+    test("a listed human's filing needs no source label and still splits at Size large", () => {
+      assert.deepEqual(decide(facts({ sourceOpen: undefined })), { verdict: "admit", reasons: [] });
+      assert.deepEqual(decide(facts({ verdict: sized("large") })), { verdict: "wait", reasons: [SIZE_SPLIT_PENDING], pulls: [] });
+    });
+
+    test("loadRules defaults own-agents to the lanes App and a cap of 5, and rejects a malformed list", () => {
+      const dir = tempDir("admit-own-");
+      const { "own-agents": _, ...bare } = JSON.parse(readFileSync(fileURLToPath(new URL("../../actions/resolve-config/admission-rules.json", import.meta.url)), "utf8"));
+      const path = join(dir, "bare.json");
+      writeFileSync(path, JSON.stringify(bare));
+      assert.deepEqual(loadRules(path)["own-agents"], { identities: ["lanes-app"], "source-cap": 5, "hold-sources": [] });
+      for (const [name, value] of [
+        ["name", { identities: ["github-actions"] }],
+        ["actions bot id", { identities: [ACTIONS_BOT_ID] }],
+        ["cap", { "source-cap": 0 }],
+        ["hold list not a list", { "hold-sources": "source: architecture-improve" }],
+        ["hold list entry not a source label", { "hold-sources": ["architecture-improve"] }],
+      ]) {
+        const bad = join(dir, `${name}.json`);
+        writeFileSync(bad, JSON.stringify({ ...bare, "own-agents": value }));
+        assert.throws(() => loadRules(bad), /own-agents/, name);
+      }
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("a filing whose source label is on hold-sources is refused for a listed human with the reason, and an unlisted source is admitted", () => {
+      const HELD = "source: architecture-improve";
+      const HELD_REASON = "its producer's label `source: architecture-improve` is on own-agents.hold-sources, whose filings wait for a listed human to decide them";
+      const rules = { ...RULES, "own-agents": { ...RULES["own-agents"], "hold-sources": [HELD] } };
+      const held = ownIssue([{ name: READY }, { name: HELD }]);
+      for (const size of ["small", "medium"]) {
+        assert.deepEqual(decide(own({ issue: held, rules, verdict: sized(size) })), { verdict: "refuse", reasons: [HELD_REASON], hold: true, reason: "intent" }, size);
+        assert.deepEqual(decide(own({ rules, verdict: sized(size) })), { verdict: "admit", reasons: [] }, `${SOURCE} at ${size}`);
+      }
+      const shouted = ownIssue([{ name: READY }, { name: "Source: Architecture-Improve" }]);
+      assert.equal(decide(own({ issue: shouted, rules })).verdict, "refuse", "the label matches whatever its case");
+    });
+
+    test("an edit to hold-sources in the rules file alone changes the verdict: shipped, emptied or missing admits, listing a source holds it", () => {
+      const dir = tempDir("admit-hold-edit-");
+      const shipped = JSON.parse(readFileSync(fileURLToPath(new URL("../../actions/resolve-config/admission-rules.json", import.meta.url)), "utf8"));
+      const { "hold-sources": _, ...noKey } = shipped["own-agents"];
+      const rulesWith = (name, ownAgents) => {
+        const path = join(dir, `${name}.json`);
+        writeFileSync(path, JSON.stringify({ ...shipped, "own-agents": ownAgents }));
+        return loadRules(path);
+      };
+      const held = ownIssue([{ name: READY }, { name: "source: architecture-improve" }]);
+      assert.equal(decide(own({ issue: held, rules: rulesWith("architecture", { ...noKey, "hold-sources": ["source: architecture-improve"] }) })).verdict, "refuse");
+      for (const [name, ownAgents] of [["shipped", shipped["own-agents"]], ["missing", noKey], ["empty", { ...noKey, "hold-sources": [] }]]) {
+        assert.deepEqual(decide(own({ issue: held, rules: rulesWith(name, ownAgents) })), { verdict: "admit", reasons: [] }, name);
+      }
+      const findHeld = rulesWith("find", { ...noKey, "hold-sources": [SOURCE] });
+      assert.equal(decide(own({ rules: findHeld })).verdict, "refuse");
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("loadRules reads a file with no hold-sources key as an empty list, and the shipped rules hold no source", () => {
+      const dir = tempDir("admit-hold-");
+      const shipped = JSON.parse(readFileSync(fileURLToPath(new URL("../../actions/resolve-config/admission-rules.json", import.meta.url)), "utf8"));
+      const { "hold-sources": _, ...ownAgents } = shipped["own-agents"];
+      const path = join(dir, "no-hold.json");
+      writeFileSync(path, JSON.stringify({ ...shipped, "own-agents": ownAgents }));
+      assert.deepEqual(loadRules(path)["own-agents"]["hold-sources"], []);
+      assert.deepEqual(RULES["own-agents"]["hold-sources"], []);
+      assert.match(shipped.description, /`hold-sources`/);
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("a held source's filing by github-actions[bot] is never admitted, even shaped as an upstream-drift issue, and its body is never trusted spec", () => {
+      const ACTIONS_ACTOR = { __typename: "Bot", databaseId: ACTIONS_BOT_ID };
+      const HELD = "source: architecture-improve";
+      const HELD_REASON = "its producer's label `source: architecture-improve` is on own-agents.hold-sources, whose filings wait for a listed human to decide them";
+      const rules = { ...RULES, "own-agents": { ...RULES["own-agents"], "hold-sources": [HELD] } };
+      const modelBody = "## Problem\n\nShallow module at `src/a.mjs:1`.\n\n## Done when\n\n- [ ] Deepen it.";
+      const forgedTitle = "Upstream drift: anthropics/claude-code";
+      const forgedBody = `Upstream \`anthropics/claude-code\` changed since the pin on its docs/upstream page.\n\n${modelBody}`;
+      for (const [name, title, body] of [["plain", "Deepen module a", modelBody], ["drift-shaped", forgedTitle, forgedBody]]) {
+        const issue = issueOf({ user: { id: ACTIONS_BOT_ID }, title, body, labels: [{ name: READY }, { name: HELD }] });
+        const spec = { ...written(ACTIONS_ACTOR, { body }), title, comments: [] };
+        const result = decide(facts({ issue, spec, sourceOpen: [7], rules }));
+        assert.equal(result.verdict, "refuse", name);
+        assert.equal(result.hold, true, name);
+        assert.ok(result.reasons.includes(HELD_REASON), `${name}: ${JSON.stringify(result.reasons)}`);
+        const texts = trustedSpecTexts(spec, humans, APP, RULES["task-list"], ownAgentIds(RULES, APP));
+        assert.ok(!texts.some((text) => text.includes("Shallow module")), `${name}: the model body is no trusted text`);
+      }
+      const plain = issueOf({ user: { id: ACTIONS_BOT_ID }, title: "Deepen module a", body: modelBody, labels: [{ name: READY }, { name: HELD }] });
+      const shipped = decide(facts({ issue: plain, spec: { ...written(ACTIONS_ACTOR, { body: modelBody }), title: plain.title, comments: [] }, sourceOpen: [7] }));
+      assert.equal(shipped.verdict, "refuse", "with no hold listed, a github-actions[bot] filing still fails the author check");
+      assert.ok(shipped.reasons.includes("the author is neither a listed human nor the lanes App"), JSON.stringify(shipped.reasons));
+    });
+
+    test("ownAgentIds never counts github-actions[bot], listed or as the App id", () => {
+      assert.deepEqual([...ownAgentIds({ "own-agents": { identities: ["lanes-app", ACTIONS_BOT_ID, 7] } }, 5)], [5, 7]);
+      assert.deepEqual([...ownAgentIds(undefined, ACTIONS_BOT_ID)], []);
+    });
+  });
+
   test("admits an issue whatever retired work-class label it carries", () => {
     for (const name of ["work-class: structural", "work-class: anything-goes"]) {
       assert.deepEqual(decide(facts({ issue: issueOf({ labels: [{ name: READY }, { name }] }) })), { verdict: "admit", reasons: [] }, name);
     }
   });
 
-  const LEGACY_UNTRUSTED = "work-class: untrusted-provenance";
-  // The hold is a constant of decide, so no rules file loadRules accepts
-  // lifts it, one with a stale `classes` key naming the class included.
   test("no admission rules loadRules accepts make untrusted-provenance work admissible", () => {
     const dir = tempDir("admit-rules-");
     const widened = [
-      { ...RULES, classes: [LEGACY_UNTRUSTED] },
+      { ...RULES, classes: [UNTRUSTED_CLASS] },
       { ...RULES, "refuse-labels": [], sizes: ["small", "medium", "large"], uncertainty: ["known", "knowable", "unknown"] },
     ];
     widened.forEach((content, index) => {
       const path = join(dir, `rules-${index}.json`);
       writeFileSync(path, JSON.stringify(content));
       const rules = loadRules(path);
-      for (const overrides of [{ verdict: { ...VERDICT, untrusted: true } }, ...[UNTRUSTED_CLASS, LEGACY_UNTRUSTED].map((name) => ({ issue: issueOf({ labels: [{ name: READY }, { name }] }) }))]) {
+      for (const overrides of [{ verdict: { ...VERDICT, untrusted: true } }, ...[UNTRUSTED_CLASS].map((name) => ({ issue: issueOf({ labels: [{ name: READY }, { name }] }) }))]) {
         const result = decide(facts({ rules, ...overrides }));
         assert.equal(result.verdict, "refuse", path);
         assert.equal(result.hold, true, path);
@@ -194,8 +452,6 @@ describe("decide", () => {
     });
   });
 
-  // flag.mjs can add the label after apply-verdict's last read, so admission's
-  // own fresh read holds on it, whatever the rules list.
   test("security: outside-actor on the fresh read holds for a person, with no refuse-labels", () => {
     const rules = { ...RULES, "refuse-labels": [] };
     const issue = issueOf({ labels: [{ name: READY }, { name: "security: outside-actor" }] });
@@ -203,8 +459,6 @@ describe("decide", () => {
     assert.deepEqual(decide(facts({ rules })), { verdict: "admit", reasons: [] });
   });
 
-  // The work-unblock sweep re-admits a deferred issue on no verdict comment,
-  // so what changed since its newest admission-deferred add refuses.
   describe("a deferred issue re-admitted with no fresh verdict", () => {
     const DEFERRED_AT = "2026-10-20T09:00:00Z";
     const event = (kind, name, id, at) => ({ event: kind, label: { name }, actor: { id }, created_at: at });
@@ -248,11 +502,16 @@ describe("decide", () => {
       assert.deepEqual(decide(facts({ issue: deferredIssue("area: security"), events: before })), { verdict: "admit", reasons: [] });
     });
 
-    test("refuses a deferred issue whose body was edited after its deferral", () => {
+    test("sends a deferred issue whose body was edited after its deferral back to intake, to judge the current body", () => {
       const issue = deferredIssue();
       const editedAt = (at) => ({ ...written(USER(HUMAN), { body: issue.body, editor: USER(HUMAN), lastEditedAt: at }), comments: [] });
-      assert.deepEqual(decide(facts({ issue, events: [deferredAdd], spec: editedAt("2026-10-20T10:00:00Z") })), { verdict: "refuse", reasons: [EDITED] });
+      assert.deepEqual(decide(facts({ issue, events: [deferredAdd], spec: editedAt("2026-10-20T10:00:00Z") })), { verdict: "wait", reasons: [EDITED], pulls: [], retriage: [] });
       assert.deepEqual(decide(facts({ issue, events: [deferredAdd], spec: editedAt("2026-10-20T08:00:00Z") })), { verdict: "admit", reasons: [] });
+      const held = decide(facts({ issue: deferredIssue("do-not-merge"), events: [deferredAdd], spec: editedAt("2026-10-20T10:00:00Z") }));
+      assert.equal(held.verdict, "refuse");
+      assert.equal(held.retriage, undefined);
+      const judged = decide(facts({ issue, events: [deferredAdd], spec: editedAt("2026-10-20T10:00:00Z"), verdict: { ...VERDICT, writtenAt: "2026-10-20T11:00:00Z" } }));
+      assert.equal(judged.verdict, "admit");
     });
 
     test("a fresh verdict judges the security area and the body itself", () => {
@@ -264,18 +523,8 @@ describe("decide", () => {
     });
   });
 
-  test("an issue row in patch-rules.json that refuses no protected path fails admission closed", () => {
-    const dir = tempDir("admit-patch-rules-");
-    for (const row of [{ refuse: [] }, { refuse: ["symlink", "gitlink"] }, {}]) {
-      const path = join(dir, "patch-rules.json");
-      writeFileSync(path, JSON.stringify({ [PATCH_ROW]: row }));
-      assert.throws(() => pushRefusalsOf(path), /row refuses no protected path/, JSON.stringify(row));
-    }
-    assert.ok(issuePushRefusals().length > 0);
-  });
-
   test("an untrusted-provenance label removed by neither a listed human nor the App still refuses", () => {
-    const event = (kind, id) => ({ event: kind, label: { name: "work-class: untrusted-provenance" }, actor: { id } });
+    const event = (kind, id) => ({ event: kind, label: { name: "provenance: untrusted" }, actor: { id } });
     const refused = decide(facts({ events: [event("labeled", APP), event("unlabeled", OUTSIDER)] }));
     assert.equal(refused.verdict, "refuse");
     assert.match(refused.reasons.join(), /provenance: untrusted work needs a person/);
@@ -325,7 +574,7 @@ describe("decide", () => {
     ["criterion 3: an untrusted verdict", { verdict: { ...VERDICT, untrusted: true } }, /provenance: untrusted work needs a person/],
     [
       "criterion 3: an untrusted-provenance label on the issue",
-      { issue: issueOf({ labels: [{ name: READY }, { name: "work-class: untrusted-provenance" }] }) },
+      { issue: issueOf({ labels: [{ name: READY }, { name: "provenance: untrusted" }] }) },
       /provenance: untrusted work needs a person/,
     ],
     [
@@ -358,16 +607,13 @@ describe("decide", () => {
     });
   }
 
-  // #9372: intake's split never edits the body, so it stays the listed
-  // human's text; the split refinement alone takes the person-only item out.
-  describe("intake's split refinement", () => {
+  describe("intake's split elaboration", () => {
     const issue = issueOf({ body: CANARY });
     const SPLIT = { exact: true, outcome: "Line 9 says 27 checks.", criteria: [], dependencies: [], related: [], questions: [], sources: [], split: [2], external: { state: "none", repo: "", class: "", what: "" } };
-    const splitRefinement = (body = CANARY, items = [2], extra = {}) => {
+    const splitElaboration = (body = CANARY, items = [2], extra = {}) => {
       const output = validateOutput({ ...SPLIT, split: items }, new Set(), { count: 3, items: items.map((n) => ({ n })) });
       return written(APP_ACTOR, { body: render(output, { body, checks: ["- [ ] a check"], retriage: true }), ...extra });
     };
-    // A partial split parks at status: confirmed (no hold) for refine to split.
     const refused = (spec) => {
       const result = decide(facts({ issue, spec }));
       assert.equal(result.verdict, "refuse");
@@ -376,23 +622,23 @@ describe("decide", () => {
       assert.match(result.reasons.join("; "), /item 2 \(a run on a host the lane is not/);
     };
 
-    test("admits the human's untouched body once the refinement lists the item a person runs", () => {
-      const spec = humanSpec(issue, [splitRefinement()]);
+    test("admits the human's untouched body once the elaboration lists the item a person runs", () => {
+      const spec = humanSpec(issue, [splitElaboration()]);
       assert.deepEqual(decide(facts({ issue, spec })), { verdict: "admit", reasons: [] });
       assert.equal(spec.body, CANARY, "the body is as its author wrote it");
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"]), [2]);
     });
 
     test("refuses the item again, parked, when the record does not stand", () => {
-      refused(humanSpec(issue, [splitRefinement(`${CANARY}\n- [ ] Added since.`)]));
-      refused(humanSpec(issue, [splitRefinement(undefined, undefined, { editor: APP_ACTOR })]));
-      refused(humanSpec(issue, [splitRefinement(), written(APP_ACTOR, { body: `${REFINE_MARKER}\n${bodyVersion(CANARY)}\nA newer one.` })]));
-      refused(humanSpec(issue, [written(USER(OUTSIDER), { body: splitRefinement().body })]));
+      refused(humanSpec(issue, [splitElaboration(`${CANARY}\n- [ ] Added since.`)]));
+      refused(humanSpec(issue, [splitElaboration(undefined, undefined, { editor: APP_ACTOR })]));
+      refused(humanSpec(issue, [splitElaboration(), written(APP_ACTOR, { body: `${REFINE_MARKER}\n${bodyVersion(CANARY)}\nA newer one.` })]));
+      refused(humanSpec(issue, [written(USER(OUTSIDER), { body: splitElaboration().body })]));
     });
 
     test("never drops a runnable criterion: the items must be exactly the ones the lane cannot perform", () => {
       for (const items of [[1], [2, 3], [1, 2]]) {
-        const result = decide(facts({ issue, spec: humanSpec(issue, [splitRefinement(undefined, items)]) }));
+        const result = decide(facts({ issue, spec: humanSpec(issue, [splitElaboration(undefined, items)]) }));
         assert.equal(result.verdict, "refuse", `items ${items}`);
         assert.equal(result.hold, undefined);
       }
@@ -401,7 +647,7 @@ describe("decide", () => {
     });
 
     test("a body another account last edited stays untrusted, the record with it", () => {
-      const spec = { ...written(USER(HUMAN), { body: CANARY, editor: APP_ACTOR }), comments: [splitRefinement()] };
+      const spec = { ...written(USER(HUMAN), { body: CANARY, editor: APP_ACTOR }), comments: [splitElaboration()] };
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"]), []);
       const result = decide(facts({ issue, spec }));
       assert.equal(result.verdict, "refuse");
@@ -409,19 +655,19 @@ describe("decide", () => {
     });
 
     test("a size split leaves the item a person runs out of its parts", () => {
-      const { lines } = splitTaskLines(humanSpec(issue, [splitRefinement()]), humans, RULES["task-list"], APP, HOSTS);
+      const { lines } = splitTaskLines(humanSpec(issue, [splitElaboration()]), humans, RULES["task-list"], APP, HOSTS);
       assert.deepEqual(lines, [CANARY.split("\n")[2], CANARY.split("\n")[4]]);
     });
 
     test("a size split keeps every item the lane can perform, whatever the record names", () => {
       const all = CANARY.split("\n").filter((row) => row.startsWith("- [ ]"));
       for (const items of [[1], [1, 2], [2, 3]]) {
-        const { lines } = splitTaskLines(humanSpec(issue, [splitRefinement(undefined, items)]), humans, RULES["task-list"], APP, HOSTS);
+        const { lines } = splitTaskLines(humanSpec(issue, [splitElaboration(undefined, items)]), humans, RULES["task-list"], APP, HOSTS);
         assert.deepEqual(lines, all, `items ${items}`);
       }
     });
 
-    test("a split row anywhere but the App's counted refinement excuses nothing", () => {
+    test("a split row anywhere but the App's counted elaboration excuses nothing", () => {
       const row = `${REFINE_MARKER}\n${bodyVersion(CANARY)}\n${splitItemsLine([2])}`;
       refused(humanSpec(issueOf({ body: `${CANARY}\n${splitItemsLine([2])}` }), []));
       refused({ ...written(USER(HUMAN), { body: `${row}\n${CANARY}` }), comments: [] });
@@ -430,15 +676,13 @@ describe("decide", () => {
 
     test("a record holds only under the configured web hosts: an item they make runnable stays the lane's", () => {
       const body = [CANARY.split("\n")[0], "", "- [ ] Line 3 says nineteen.", "- [ ] Confirm https://example.com/page says nineteen."].join("\n");
-      const spec = humanSpec(issueOf({ body }), [splitRefinement(body, [2])]);
+      const spec = humanSpec(issueOf({ body }), [splitElaboration(body, [2])]);
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"], []), [2]);
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"], ["example.com"]), []);
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"], "any"), []);
     });
   });
 
-  // Owner Q93 settled Size Large without a person: the split happens at intake,
-  // so the issue parks at status: ready (a wait with no pull request).
   test("Size Large parks the issue for the intake split instead of refusing it", () => {
     const result = decide(facts({ verdict: { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "large" } } }));
     assert.deepEqual(result, { verdict: "wait", reasons: ["Size large: the split into sub-issues at intake is pending (owner Q93)"], pulls: [] });
@@ -450,8 +694,6 @@ describe("decide", () => {
     assert.deepEqual(result, { verdict: "refuse", reasons: [`Uncertainty bogus is not one of ${RULES.uncertainty.join(", ")}`] });
   });
 
-  // A run's patch over the scan job's cap (scan-refused-patch) splits the
-  // issue whatever Size re-triage or a listed human set (patchCapStopped).
   describe("a scan-refused-patch stop", () => {
     const PATCH_PENDING = "its last run's patch was over the scan job's size cap (scan-refused-patch): the split into sub-issues at intake is pending (owner Q93)";
     const stopComment = (at, id = APP) => ({
@@ -475,9 +717,14 @@ describe("decide", () => {
       const later = [labeled(AGENT_READY, "2026-10-21T12:00:00Z", HUMAN)];
       assert.deepEqual(decide(sized("medium", { comments: [stopComment("2026-10-21T10:00:00Z")], events: later })), { verdict: "admit", reasons: [] });
       assert.deepEqual(decide(sized("medium", { comments: [stopComment("2026-10-21T10:00:00Z", HUMAN)] })), { verdict: "admit", reasons: [] });
-      // The App's own agent-ready add (admission's) does not reset it.
       const own = [labeled(AGENT_READY, "2026-10-21T12:00:00Z", APP)];
       assert.equal(decide(sized("medium", { comments: [stopComment("2026-10-21T10:00:00Z")], events: own })).verdict, "wait");
+    });
+
+    test("is ignored once a listed human sets Work status agent-ready after it, as their label add was", () => {
+      const comments = [stopComment("2026-10-21T10:00:00Z")];
+      assert.deepEqual(decide(sized("medium", { comments, readySets: [Date.parse("2026-10-21T12:00:00Z")] })), { verdict: "admit", reasons: [] });
+      assert.equal(decide(sized("medium", { comments, readySets: [Date.parse("2026-10-21T09:00:00Z")] })).verdict, "wait");
     });
 
     test("leaves an unset Size refused, and an issue whose rules take Size large, as a split child's do, unsplit", () => {
@@ -486,16 +733,12 @@ describe("decide", () => {
       assert.deepEqual(decide(sized("medium", { comments, rules: { ...RULES, sizes: [...RULES.sizes, "large"] } })), { verdict: "admit", reasons: [] });
     });
 
-    // #13197: a trusted size-split sub-issue never splits again (owner Q93),
-    // so a cap stop on one parks it for a builder instead of re-admitting it
-    // unchanged into the same stop.
     describe("on a trusted size-split sub-issue", () => {
       const lines = ["- [ ] Line 3 says nineteen.", "- [ ] Line 4 says twenty."];
       const childBody = `${splitChildHeader(5, 1, 3)}\n${lines[0]}`;
       const spec = { body: childBody, lastEditedAt: null, author: APP_ACTOR, editor: null, comments: [], splitParent: { number: 5, spec: written(USER(HUMAN), { body: lines.join("\n") }), appId: APP } };
       const child = (comments) => sized("medium", { issue: issueOf({ user: { id: APP }, body: childBody }), spec, comments });
       const comment = (body, at) => ({ user: { id: APP }, created_at: at, body });
-      // #13197's comments as the lanes App wrote them.
       const capStop = comment(
         [
           "<!-- work-resolve-issue outcome=intake run=41831397269 -->",
@@ -538,9 +781,7 @@ describe("decide", () => {
     assert.ok(!result.reasons.includes(SIZE_SPLIT_PENDING));
   });
 
-  // The title names the subject, so it is not read; a body that asks to edit
-  // a path the issue lane cannot push is refused (bodyUnpushablePaths).
-  test("admits an issue whose title names a protected path, and refuses one whose body prose asks to edit one", () => {
+  test("admits an issue whose title or body prose names a path the issue lane cannot push", () => {
     const titled = decide(facts({ issue: issueOf({ title: "fix .github/workflows/x.yml and docs/conventions/pr-pipeline.yaml" }) }));
     assert.deepEqual(titled, { verdict: "admit", reasons: [] });
     const result = decide(
@@ -551,11 +792,7 @@ describe("decide", () => {
         }),
       }),
     );
-    assert.deepEqual(result, {
-      verdict: "refuse",
-      reasons: ["its body or a criterion names .github/workflows/x.yml, .claude/settings.json, which the issue lane cannot push (patch-protected-path); a builder session takes it"],
-      hostRun: true,
-    });
+    assert.deepEqual(result, { verdict: "admit", reasons: [] });
   });
 
   test("admits a Feature with no parent", () => {
@@ -583,6 +820,74 @@ describe("decide", () => {
     assert.equal(result.verdict, "admit");
   });
 
+  describe("a Feature under a spec container parent", () => {
+    const feature = issueOf({ type: { name: "Feature" } });
+    const parent = (labels, state = "open") => ({ state, user: { id: HUMAN }, labels: labels.map((name) => ({ name })) });
+    const PARENT_HELD = /a Feature needs an open parent issue a listed human filed that awaits no decision/;
+
+    test("is admitted when the container carries needs-human", () => {
+      assert.deepEqual(decide(facts({ issue: feature, parent: parent(["spec-container", "needs-human"]) })), { verdict: "admit", reasons: [] });
+    });
+
+    test("is refused when a parent that is no container carries needs-human", () => {
+      const result = decide(facts({ issue: feature, parent: parent(["needs-human"]) }));
+      assert.equal(result.verdict, "refuse");
+      assert.match(result.reasons.join(), PARENT_HELD);
+    });
+
+    test("is refused when the container awaits a decision", () => {
+      const result = decide(facts({ issue: feature, parent: parent(["spec-container", "needs-human", NEEDS_DECISION]) }));
+      assert.equal(result.verdict, "refuse");
+      assert.match(result.reasons.join(), PARENT_HELD);
+    });
+
+    test("is refused when the container is closed or no listed human filed it", () => {
+      for (const container of [parent(["spec-container", "needs-human"], "closed"), { ...parent(["spec-container"]), user: { id: OUTSIDER } }]) {
+        const result = decide(facts({ issue: feature, parent: container }));
+        assert.equal(result.verdict, "refuse");
+        assert.match(result.reasons.join(), PARENT_HELD);
+      }
+    });
+
+    test("with parent-filer off, a container the lanes App filed counts and the skip is logged; an outsider's still refuses", () => {
+      const appFiled = { ...parent(["spec-container", "needs-human"]), number: 3, user: { id: APP } };
+      assert.deepEqual(decide(facts({ rules: RULES, issue: feature, parent: appFiled })), {
+        verdict: "admit",
+        reasons: [],
+        off: [holdOff("parent-filer", "its parent #3 was filed by an own agent")],
+      });
+      assert.equal(decide(facts({ issue: feature, parent: appFiled })).verdict, "refuse", "on, it refuses as before");
+      const outsider = decide(facts({ rules: RULES, issue: feature, parent: { ...appFiled, user: { id: OUTSIDER } } }));
+      assert.deepEqual(outsider.reasons, ["a Feature needs an open parent issue a listed human or an own agent filed that awaits no decision"]);
+    });
+
+    test("knows the container by the rules' parent-container-labels", () => {
+      const remapped = parent(["epic", "needs-human"]);
+      const rules = { ...RULES, "parent-container-labels": ["epic"] };
+      assert.equal(decide(facts({ issue: feature, parent: remapped, rules })).verdict, "admit");
+      assert.equal(decide(facts({ issue: feature, parent: remapped })).verdict, "refuse");
+      assert.equal(decide(facts({ issue: feature, parent: parent(["spec-container", "needs-human"]), rules })).verdict, "refuse");
+    });
+
+    test("rules with no parent-container-labels hold every parent on needs-human", () => {
+      const { "parent-container-labels": _, ...rest } = RULES;
+      const path = join(tempDir("admit-rules-"), "rules.json");
+      writeFileSync(path, JSON.stringify(rest));
+      const loaded = loadRules(path);
+      assert.deepEqual(loaded["parent-container-labels"], []);
+      for (const rules of [loaded, rest]) {
+        assert.equal(decide(facts({ issue: feature, parent: parent(["spec-container", "needs-human"]), rules })).verdict, "refuse");
+      }
+      writeFileSync(path, JSON.stringify({ ...rest, "parent-container-labels": "spec-container" }));
+      assert.throws(() => loadRules(path), /`parent-container-labels` must be a list of strings/);
+    });
+
+    test("the rules' parent-container-labels hold the tracker binding's container label", () => {
+      const binding = fileURLToPath(new URL(`../../../${TRACKER_BINDING_PATH}`, import.meta.url));
+      assert.ok(RULES["parent-container-labels"].includes(readRouting(binding).container), `${readRouting(binding).container} is not in ${RULES["parent-container-labels"]}`);
+    });
+  });
+
   test("waits, with no hold, on criterion 8: an open blocker", () => {
     const result = decide(facts({ blockers: [{ number: 5, state: "open" }] }));
     assert.equal(result.verdict, "wait");
@@ -596,7 +901,6 @@ describe("decide", () => {
     assert.match(result.reasons.join(), /#12/);
   });
 
-  // The fixture repository's issue; a cross-reference as the REST timeline reports it.
   const ref = (issue) => ({
     event: "cross-referenced",
     source: { issue: { number: 12, state: "open", pull_request: {}, repository_url: "https://api.github.com/repos/o/r", body: "", ...issue } },
@@ -633,8 +937,6 @@ describe("decide", () => {
     assert.match(result.reasons.join(), /#5 is not closed by a listed human or a merge/);
   });
 
-  // A blocker closed as not planned or a duplicate leaves nothing to wait
-  // for; the close still has to be a listed human's or a merge's.
   for (const reason of ["not_planned", "duplicate"]) {
     test(`a blocker closed as ${reason} with a trusted close does not hold it; without one it does`, () => {
       const blocker = { ...completed, state_reason: reason };
@@ -651,9 +953,6 @@ describe("decide", () => {
     assert.match(result.reasons.join(), /blocker o\/other#5 is not closed/);
   });
 
-  // Owner Q9 keeps a lanes App report-delivered close from counting as
-  // completed work; its dependent goes back to intake to be judged against
-  // the report (Q-BLK option a), and its own criteria then decide.
   const report = { stop: "report-delivered", at: "2026-10-28T00:00:00Z", url: "https://github.com/o/r/issues/5#issuecomment-1", reason: "the report" };
   test("a blocker the lanes App closed report-delivered sends the issue back to intake, citing the report", () => {
     const result = decide(facts({ blockers: [completed], reported: new Map([[5, report]]) }));
@@ -699,7 +998,6 @@ describe("decide", () => {
     assert.doesNotMatch(text, /agent-ready/);
   });
 
-  // A recurring item links to its schedule row by its body's marker, never its title.
   describe("a recurring item whose schedule row needs an operator", () => {
     const row = (id, precondition) => ({ id, title: "Re-run the ablation", cadence: "quarterly", ...(precondition && { precondition }) });
     const recurring = issueOf({
@@ -749,7 +1047,6 @@ describe("decide", () => {
         assert.equal(result.verdict, "refuse", String(schedule));
         assert.match(result.reasons.join(), /recurring-schedule\.json could not be read/);
       }
-      // Without the recurring label nothing is read.
       assert.deepEqual(decide(facts({ schedule: null })), { verdict: "admit", reasons: [] });
     });
 
@@ -760,224 +1057,6 @@ describe("decide", () => {
     });
   });
 
-  // apply-patch refuses these paths on the issue row (patch-rules.json), so a
-  // run for a criterion that names one ends at patch-protected-path.
-  describe("a criterion naming a path the issue lane cannot push", () => {
-    const withCriteria = (...lines) => issueOf({ body: ["## Problem", "", "Basis: `.github/workflows/a.yml:3`", "", "## Done when", "", ...lines].join("\n") });
-    const pushReason = (path) => `its body or a criterion names ${path}, which the issue lane cannot push (patch-protected-path); a builder session takes it`;
-
-    const refused = [
-      // #9398's criterion.
-      ["- [ ] The check-plugins job in .github/workflows/pr-require-checks.yml still has timeout-minutes: 3", ".github/workflows/pr-require-checks.yml"],
-      ["- [ ] `.github/workflows/x.yml:12` reads the new input.", ".github/workflows/x.yml"],
-      ["- [ ] .github/CODEOWNERS names the team.", ".github/CODEOWNERS"],
-      ["- [ ] CODEOWNERS names the team.", "CODEOWNERS"],
-      ["- [ ] .GITMODULES drops the old submodule.", ".GITMODULES"],
-      // #9113's criterion: a bare name of a workflow on disk.
-      ["- [ ] pr-require-checks.yml pins that ci-workflows release.", ".github/workflows/pr-require-checks.yml"],
-      ["- [ ] `pr-test-platforms.yml:94` reads the new output.", ".github/workflows/pr-test-platforms.yml"],
-      ["- [ ] pr-require-checks.yml is unchanged.", ".github/workflows/pr-require-checks.yml"],
-    ];
-    for (const [line, path] of refused) {
-      test(`refuses, with no hold, on ${line}`, () => {
-        const issue = withCriteria(line);
-        assert.deepEqual(decide(facts({ issue })), { verdict: "refuse", reasons: [pushReason(path)], hostRun: true });
-      });
-    }
-
-    test("refuses on a path a criterion wraps onto an indented continuation line", () => {
-      const issue = withCriteria("- [ ] Update the permissions in", "  .github/workflows/a.yml for the new job.");
-      assert.deepEqual(decide(facts({ issue })), { verdict: "refuse", reasons: [pushReason(".github/workflows/a.yml")], hostRun: true });
-    });
-
-    test("admits a criterion whose nested bullet cites a protected path as evidence", () => {
-      for (const bullet of ["  - Basis: .github/workflows/pr-require-checks.yml:40", "  * see .github/CODEOWNERS", "  1. .gitmodules lists it"]) {
-        const issue = withCriteria("- [ ] The job times out at 3 minutes.", bullet);
-        assert.deepEqual(decide(facts({ issue })), { verdict: "admit", reasons: [] }, bullet);
-      }
-    });
-
-    const evasions = [
-      ["a case change", "- [ ] `.GitHub/Workflows/a.yml` reads the new input.", ".GitHub/Workflows/a.yml"],
-      ["a case change in .gitmodules", "- [ ] `.GITMODULES` drops the old submodule.", ".GITMODULES"],
-      ["a case change in a bare workflow name", "- [ ] PR-Require-Checks.yml pins that release.", ".github/workflows/PR-Require-Checks.yml"],
-      ["a missing leading dot", "- [ ] github/workflows/a.yml reads the new input.", "github/workflows/a.yml"],
-      ["a missing leading dot on .gitmodules", "- [ ] `vendor/gitmodules` drops the old submodule.", "vendor/gitmodules"],
-      ["fullwidth characters", "- [ ] ．github／workflows／a.yml reads the new input.", ".github/workflows/a.yml"],
-      ["zero-width characters", "- [ ] .git​hub/work⁠flows/a﻿.yml reads the new input.", ".github/workflows/a.yml"],
-      ["URL encoding", "- [ ] %2Egithub%2Fworkflows%2Fa.yml reads the new input.", ".github/workflows/a.yml"],
-      ["fullwidth percent signs", "- [ ] ％2Egithub％2Fworkflows％2Fa.yml reads the new input.", ".github/workflows/a.yml"],
-      ["zero-width characters in the task-list prefix", "​- [ ]​ .github/workflows/a.yml reads the new input.", ".github/workflows/a.yml"],
-      ["a case change in a root CODEOWNERS", "- [ ] `codeowners` names the team.", "codeowners"],
-      ["a root .gitmodules without its dot", "- [ ] `gitmodules` drops the old submodule.", "gitmodules"],
-    ];
-    for (const [name, line, path] of evasions) {
-      test(`still refuses a protected path written with ${name}`, () => {
-        assert.deepEqual(decide(facts({ issue: withCriteria(line) })), { verdict: "refuse", reasons: [pushReason(path)], hostRun: true });
-      });
-    }
-
-    test("still refuses a protected path in a code fence under a criterion, past its blank and bullet-like lines", () => {
-      const issue = withCriteria("- [ ] Apply this change:", "  ```diff", "  - timeout-minutes: 3", "", "  + see .github/workflows/a.yml", "  ```");
-      assert.deepEqual(decide(facts({ issue })), { verdict: "refuse", reasons: [pushReason(".github/workflows/a.yml")], hostRun: true });
-    });
-
-    const admitted = [
-      // #9137's shape.
-      "- [ ] `babysit_merge.py` merges on a green head, with tests in `tests/test_babysit_merge.py`.",
-      "- [ ] `plugins/x/cases/y/settings.json` sets the model.",
-      "- [ ] settings.json keeps its key.",
-      // #9092's: a bare .yml name no workflow on disk has.
-      "- [ ] No pr-test-macos.yml is added.",
-      "- [ ] The runner no longer writes /__w/_temp/.claude/settings.json or /__w/r/r/.base/.github/workflows/a.yml:1.",
-      // A root name in prose, outside backticks, names no file.
-      "- [ ] The codeowners check reports the missing team.",
-      "- [ ] Codeowners review is requested.",
-      "- [ ] The gitmodules parser skips comments.",
-    ];
-    for (const line of admitted) {
-      test(`admits ${line}`, () => {
-        const issue = withCriteria(line);
-        assert.deepEqual(decide(facts({ issue })), { verdict: "admit", reasons: [] });
-      });
-    }
-
-    // A clause that says a protected path is left alone asks for no push to it.
-    const negated = [
-      // #7540's refinement criterion.
-      "- [ ] No file under .github/workflows is edited.",
-      // #8279's 2026-10-30T15:05Z record.
-      "- [ ] `scripts/sync-hold-floor.py` reads the built-in rows plus the config rows. Run on the branch, it leaves every generated copy byte-identical to main, so the diff touches no `.github/workflows`, `.github/scripts` or `.github/trust-path-hold.json` file.",
-      "- [ ] The diff changes no .github/workflows/a.yml line.",
-      "- [ ] The fix edits no file in `.github/workflows`.",
-      "- [ ] The script does not edit .github/workflows/a.yml.",
-      "- [ ] It doesn’t touch .github/CODEOWNERS.",
-      "- [ ] The run leaves .github/workflows/a.yml unchanged.",
-      "- [ ] The script never writes to .github/workflows/a.yml.",
-      "- [ ] No changes to .github/workflows/a.yml.",
-      "- [ ] No edits to `.github/workflows`.",
-      "- [ ] No change to .gitmodules is made.",
-      "- [ ] The script MUST NOT modify .github/workflows.",
-      "- [ ] The fix should not touch .github/CODEOWNERS.",
-      "- [ ] It mustn't edit .github/workflows/a.yml.",
-      "- [ ] It shouldn’t change .gitmodules.",
-      "- [ ] The lane can't modify .github/workflows/a.yml.",
-      "- [ ] The lane cannot edit .github/workflows/a.yml.",
-      "- [ ] Do not edit .github/workflows/a.yml.",
-      "- [ ] It didn't touch .github/workflows/a.yml.",
-      "- [ ] .github/workflows/a.yml is not edited.",
-      "- [ ] `.github/CODEOWNERS` isn't modified.",
-      "- [ ] No file under .github/workflows should be edited.",
-      "- [ ] The docs change. .github/workflows/a.yml must not be modified.",
-    ];
-    for (const line of negated) {
-      test(`admits the negated ${line}`, () => {
-        assert.deepEqual(decide(facts({ issue: withCriteria(line) })), { verdict: "admit", reasons: [] });
-      });
-    }
-
-    test("admits #7540: its App refinement names .github/workflows only in a negated criterion", () => {
-      const thin = issueOf({ body: "Bind the convention home." });
-      const refinement = written(APP_ACTOR, { body: `${REFINE_MARKER}\n**Refinement.**\n\n- [ ] AGENTS.md binds docs/conventions.\n- [ ] No file under .github/workflows is edited.` });
-      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [refinement]) })), { verdict: "admit", reasons: [] });
-    });
-
-    // The negation ends where the clause turns back to a change, and drops a
-    // path only when it negates a modification.
-    const turned = [
-      ["- [ ] No file other than .github/workflows/a.yml is edited.", ".github/workflows/a.yml"],
-      ["- [ ] No file outside .github/workflows is edited.", ".github/workflows"],
-      ["- [ ] The diff touches no docs file but edits .github/workflows/a.yml.", ".github/workflows/a.yml"],
-      ["- [ ] It does not change the tests; it edits .github/workflows/a.yml.", ".github/workflows/a.yml"],
-      ["- [ ] No file under docs is edited, and .github/workflows/a.yml gains a step.", ".github/workflows/a.yml"],
-      ["- [ ] No file under docs is edited. .github/workflows/a.yml gains a step.", ".github/workflows/a.yml"],
-      ["- [ ] Edit .github/workflows/a.yml so it does not change the timeout.", ".github/workflows/a.yml"],
-      // A negation with no modification verb asks for edits under the path.
-      ["- [ ] No file under `.github/workflows` references the retired action.", ".github/workflows"],
-      ["- [ ] No file under .github/workflows references X.", ".github/workflows"],
-      ["- [ ] No workflow under .github/workflows uses Y.", ".github/workflows"],
-      ["- [ ] No file under .github/workflows lists the changes.", ".github/workflows"],
-      ["- [ ] No test fails after .github/workflows/a.yml is edited.", ".github/workflows/a.yml"],
-      ["- [ ] Edit .github/workflows/a.yml and leave docs unchanged.", ".github/workflows/a.yml"],
-      // A `no` idiom affirms the change it opens.
-      ["- [ ] No doubt .github/workflows/a.yml must be edited.", ".github/workflows/a.yml"],
-      ["- [ ] No question .github/workflows/a.yml should be changed.", ".github/workflows/a.yml"],
-      // Only a bounded shape around the path drops it, never a negation and a
-      // participle that a comma or another clause separates.
-      ["- [ ] No need to wait, update .github/workflows/a.yml, the file already edited upstream.", ".github/workflows/a.yml"],
-      ["- [ ] Nothing blocks this; edit .github/workflows/a.yml once it is changed upstream.", ".github/workflows/a.yml"],
-      ["- [ ] Must not wait; edit .github/workflows/a.yml.", ".github/workflows/a.yml"],
-      ["- [ ] No changes to the docs, but edit .github/workflows/a.yml.", ".github/workflows/a.yml"],
-      ["- [ ] No changes to the docs; .github/workflows/a.yml gains a step.", ".github/workflows/a.yml"],
-      ["- [ ] The lane must not change the docs but edits .github/workflows/a.yml.", ".github/workflows/a.yml"],
-      // A negated passive drops its subject only from the start of a sentence,
-      // with no modification verb before it and the participle ending it.
-      ["- [ ] .github/workflows/a.yml is not edited yet, so edit it now.", ".github/workflows/a.yml"],
-      ["- [ ] Edit .github/workflows/a.yml the docs are not edited.", ".github/workflows/a.yml"],
-      ["- [ ] A step in .github/workflows/a.yml is added and docs are not edited.", ".github/workflows/a.yml"],
-    ];
-    for (const [line, path] of turned) {
-      test(`still refuses ${line}`, () => {
-        assert.deepEqual(decide(facts({ issue: withCriteria(line) })), { verdict: "refuse", reasons: [pushReason(path)], hostRun: true });
-      });
-    }
-
-    // A title names the subject, not the change: #8682 and #9054 named an
-    // existing workflow in theirs and changed only scripts.
-    test("admits an issue whose title alone names an existing workflow", () => {
-      const issue = { ...withCriteria("- [ ] Line 3 says nineteen."), title: "ci: move the macOS planning job out of pr-test-platforms.yml" };
-      assert.deepEqual(decide(facts({ issue })), { verdict: "admit", reasons: [] });
-    });
-
-    test("reads the row apply-patch pushes an issue lane patch under", () => {
-      assert.equal(PATCH_ROW, TARGETS.issue.row(""));
-    });
-
-    test("turns an otherwise admissible issue into a refusal that parks at status: confirmed", () => {
-      const issue = withCriteria("- [ ] Line 3 says nineteen.", "- [ ] `.gitmodules` drops the old submodule.");
-      const result = decide(facts({ issue }));
-      assert.equal(decide(facts({ issue: withCriteria("- [ ] Line 3 says nineteen.") })).verdict, "admit");
-      assert.equal(result.verdict, "refuse");
-      assert.equal(result.hold, undefined);
-      assert.deepEqual(result.reasons, [pushReason(".gitmodules")]);
-    });
-
-    // #13258: host-run queues the refusal for a host or builder session only
-    // when it is the issue's one kind of obstacle.
-    const protectedLine = "- [ ] `.gitmodules` drops the old submodule.";
-    // A deferred issue that gained needs-human is held for a person.
-    const deferredAdd = { event: "labeled", label: { name: DEFERRED }, actor: { id: APP }, created_at: "2026-10-20T09:00:00Z" };
-    const heldIssue = { ...withCriteria(protectedLine), labels: [{ name: READY }, { name: DEFERRED }, { name: "needs-human" }] };
-
-    test("carries hostRun when the protected path is the only refusal", () => {
-      assert.equal(decide(facts({ issue: withCriteria(protectedLine) })).hostRun, true);
-    });
-
-    test("carries no hostRun beside a hold for a person", () => {
-      const result = decide(facts({ issue: heldIssue, events: [deferredAdd] }));
-      assert.equal(result.verdict, "refuse");
-      assert.equal(result.hold, true);
-      assert.ok(result.reasons.includes(pushReason(".gitmodules")));
-      assert.equal(result.hostRun, undefined);
-    });
-
-    test("carries no hostRun beside a paid eval", () => {
-      const result = decide(facts({ issue: withCriteria(protectedLine, "- [ ] Run a paid eval of the skill and record the delta.") }));
-      assert.equal(result.verdict, "refuse");
-      assert.equal(result.hold, undefined, "a split no person answers parks");
-      assert.equal(result.hostRun, undefined);
-    });
-
-    test("carries no hostRun beside a refusal no host takes", () => {
-      const result = decide(facts({ issue: withCriteria(protectedLine), verdict: { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "huge" } } }));
-      assert.equal(result.verdict, "refuse");
-      assert.equal(result.reasons.length, 2);
-      assert.ok(result.reasons.includes(pushReason(".gitmodules")));
-      assert.equal(result.hostRun, undefined);
-    });
-  });
-
-  // The charge words, read from their one definition in charge-words.json.
   describe("a charge word in what the issue will do", () => {
     const CHARGE = /names a charge \(([^)]+)\), which needs an owner decision/;
 
@@ -993,14 +1072,23 @@ describe("decide", () => {
       }
     });
 
-    // docs/contracts/loop-lane/README.md: model usage under the
-    // Claude subscriptions is not cost; a plan or seat change and a paid
-    // purchase are.
     test("holds only for a charge the owner's cost list names", () => {
       assert.deepEqual(decide(facts({ issue: issueOf({ body: `${BODY}\n\nThe lane runs on the subscription login.` }) })), { verdict: "admit", reasons: [] });
       assert.deepEqual(chargeHits("Each lane signs in with its subscription logins.", chargePattern()), []);
       assert.deepEqual(chargeHits("The lane spends Claude subscription usage.", chargePattern()), []);
+      assert.deepEqual(decide(facts({ issue: issueOf({ title: "Give the rater the subscription and fallback legs the other Claude lanes have" }) })), { verdict: "admit", reasons: [] });
+      for (const text of [
+        "- [ ] The fixed \"subscription token cannot reach the API\" reason is removed.",
+        "Give the review legs subscription and fallback tokens.",
+        "The lane tries its subscription leg, then the subscription fallback.",
+        "Each lane holds two subscription legs and two Subscription Tokens.",
+        "The probe reads the subscription OAuth token.",
+      ]) {
+        assert.deepEqual(chargeHits(text, chargePattern()), [], text);
+      }
       for (const [body, words] of [
+        ["Buy a Copilot subscription for the lane.", "subscription"],
+        ["Upgrade the Claude subscription.", "subscription"],
         ["This needs a plan or seat change.", "seat"],
         ["This needs a paid subscription purchase.", "subscription"],
         ["Create a new Azure subscription for the lane.", "subscription, azure"],
@@ -1015,11 +1103,61 @@ describe("decide", () => {
       }
     });
 
+    test("reads seat as a charge only as the billing noun", () => {
+      for (const [text, words] of [
+        ["This needs a plan or seat change.", ["seat"]],
+        ["Add a seat for the new lane.", ["seat"]],
+        ["Add 3 seats.", ["seats"]],
+        ["Buy seats for the team.", ["seats"]],
+        ["Purchase another seat.", ["seat"]],
+        ["It costs $19 per seat.", ["seat"]],
+        ["The org pays per seat the team adds.", ["seat"]],
+        ["Each seat the org adds is billed.", ["seat", "billed"]],
+        ["Assign Copilot seats to the lane.", ["seats"]],
+        ["Assign Copilot seats the team requested.", ["seats"]],
+        ["Give the lane a paid seat.", ["paid seat"]],
+        ["Raise the seat count.", ["seat"]],
+        ["- seats\n- runners", ["seats"]],
+        ["## Seats\n\nThe team grows.", ["seats"]],
+        ["Seats this month: 12.", ["seats"]],
+        ["The lane needs a seat.", ["seat"]],
+        ["Seat a new member.", ["seat"]],
+        ["Raise the number of seats the org pays for.", ["seats"]],
+        ["Buy seats the team needs.", ["seats"]],
+        ["Add seats our contractors use.", ["seats"]],
+        ["Copilot charges by seat the day a user joins.", ["seat"]],
+        ["Bill for seats them included.", ["seats"]],
+        ["Keep fewer seats this team holds.", ["seats"]],
+        ["We purchased seats their staff use.", ["seats"]],
+        ["The check seats the guard.", ["seats"]],
+        ["- seats the team uses", ["seats"]],
+        ["A hook that seats the guard.", ["seats"]],
+        ["Add a GitHub seat that the bot uses.", ["seat"]],
+        ["Buy one Enterprise seat that each contractor shares.", ["seat"]],
+        ["We need a single seat the bot can use.", ["seat"]],
+        ["Add a developer seat their team pays for.", ["seat"]],
+        ["Seat the new contractors in Copilot.", ["seat"]],
+        ["Seat our interns before the sprint.", ["seat"]],
+        ["Then seat them on the org plan.", ["seat"]],
+      ]) {
+        assert.deepEqual(chargeHits(text, chargePattern()), words, text);
+      }
+      for (const text of [
+        "seat the guard when the file exists",
+        "Then seat it.",
+        "Seat this hook first.",
+        "- seat the guard when managed settings are absent",
+      ]) {
+        assert.deepEqual(chargeHits(text, chargePattern()), [], text);
+      }
+      const body = `${BODY}\n\n## Plan\n\n- seat the guard when \`$(dirname "$base")/managed-mcp.json\` exists and managed settings are absent.`;
+      assert.deepEqual(decide(facts({ issue: issueOf({ body }) })), { verdict: "admit", reasons: [] });
+    });
+
     test("an issue that names no charge is still admitted", () => {
       assert.deepEqual(decide(facts({ issue: issueOf({ body: `${BODY}\n\nThe sweep deletes runs older than a week.` }) })), { verdict: "admit", reasons: [] });
     });
 
-    // Code names a job or file, not a charge; prose still refuses.
     test("skips fenced blocks and inline code spans", () => {
       const hits = (body, extra = {}) => CHARGE.exec(decide(facts({ issue: issueOf({ body: `${BODY}\n\n${body}` }), ...extra })).reasons.join("; "))?.[1];
       assert.equal(hits("The `fix-ci-subscription` job fails on main."), undefined);
@@ -1027,14 +1165,10 @@ describe("decide", () => {
       assert.equal(hits("The `fix-ci-subscription` job needs a paid subscription."), "subscription");
       assert.equal(hits("Move the `lint` leg to larger runners.", { public: true }), "larger runners");
       assert.equal(hits("Move the `lint` leg to larger GitHub-hosted runners.", { public: true }), "larger github-hosted runners");
-      // A fence is a whole line: ``` inside a line neither opens nor closes one.
       assert.equal(hits('```yaml\nmessage: "```"\n```\n\nBuy a paid subscription.\n\n```yaml\nretention-days: 5\n```'), "subscription");
       assert.equal(hits("````\n```\nretention-days: 5\n````\n\n~~~\nretention-days: 5\n~~~~"), undefined);
-      // Web-typed bodies end lines in CRLF; a fence line ending in \r still closes.
       assert.equal(hits("```yaml\r\nretention-days: 5\r\n```\r\n\r\n~~~\r\nretention-days: 5\r\n~~~\r\n"), undefined);
       assert.equal(hits('```yaml\r\nmessage: "```"\r\n```\r\n\r\nBuy a paid subscription.\r\n\r\n```yaml\r\nretention-days: 5\r\n```'), "subscription");
-      // A bare identifier still refuses: excluding words joined by - _ / . would
-      // also drop prose such as per-seat billing or data-retention.
       assert.deepEqual(chargeHits("We pay per-seat; data-retention grows.", chargePattern()), ["seat", "retention"]);
     });
 
@@ -1048,9 +1182,6 @@ describe("decide", () => {
       }
     });
 
-    // Element 4 of the outage posture (docs/outage-posture-audit.md): a failed
-    // visibility read is no evidence the repository is private, so it throws
-    // and no verdict is written, instead of tightening the cost checks.
     test("admissionFacts counts a repository public only when its visibility reads public, and a failed read throws", async () => {
       const read = async (answer) => {
         const fake = fakeGitHub();
@@ -1069,8 +1200,6 @@ describe("decide", () => {
       assert.deepEqual(chargeHits("Turn on auto-renewal for the Codespaces plan.", chargePattern()), ["auto-renewal", "codespaces"]);
     });
 
-    // Background text and model usage are not what an issue will do; a
-    // body with a task line or a known heading is read only where it states work.
     describe("stays quiet on text that states no work", () => {
       const DONE = "## Done when\n\n- [ ] Line 3 says nineteen.";
       const admitted = (body) => assert.deepEqual(decide(facts({ issue: issueOf({ body }) })), { verdict: "admit", reasons: [] });
@@ -1083,8 +1212,6 @@ describe("decide", () => {
         admitted(`## Problem\n\n1. A recommendation reuses a value (an address, account, subscription, region).\n\n${DONE}`);
       });
 
-      // A measured pass is a model eval run (unrunnable-rules.json `eval`), so
-      // it goes to the host queue, with no charge and no hold.
       test("model usage on a task line", () => {
         for (const body of [
           `## Done when\n\n- [ ] Every change is backed by a valid measured pass on the subscription.`,
@@ -1186,8 +1313,6 @@ describe("decide", () => {
         assert.deepEqual(workCharges({ title: "Buy a seat", body: "- [ ] Buy a seat." }, chargePattern(), false, RULES["task-list"]), ["seat"]);
       });
 
-      // The phrasings the cost-hold review found admitted by a raising-verb
-      // allowlist: a verb outside any list, a noun phrase, a split sentence.
       test("a charge in a clause that does not lower it, whatever its verb", () => {
         assert.equal(word({ issue: issueOf({ title: "chore: set artifact retention to 400 days" }) }), "retention");
         assert.equal(word({ issue: issueOf({ title: "ci: larger runners for e2e" }) }), "larger runners");
@@ -1210,8 +1335,6 @@ describe("decide", () => {
         assert.equal(inBody("- [ ] Add an Azure storage account."), "azure");
       });
 
-      // The phrasings the review found a lowering verb let through: a verb
-      // aimed at a guard on spend, and a move onto a charge.
       test("a lowering verb that removes a spend guard or moves onto a charge", () => {
         assert.equal(word({ issue: issueOf({ title: "chore: remove the Actions spending limit" }) }), "spending limit");
         for (const [item, found] of [
@@ -1260,11 +1383,80 @@ describe("decide", () => {
       test("a lane cap or budget that does not limit spend reads as no charge", () => {
         assert.deepEqual(workCharges({ title: "", body: "The lane runs past its turn cap." }, chargePattern(), false, RULES["task-list"]), []);
       });
+
+      test("a clause that is only a negated noun list reads as no charge", () => {
+        const charged = (body) => workCharges({ title: "", body }, chargePattern(), false, RULES["task-list"]);
+        for (const body of [
+          "No new storage or retention.",
+          "- [ ] No new storage or retention.",
+          "- [x] Without larger runners or retention.",
+          "No storage, caching, or retention.",
+          "No hosted runners.",
+          "No azure.",
+        ]) {
+          assert.deepEqual(charged(body), [], body);
+        }
+        assert.deepEqual(charged("Add 90-day artifact retention."), ["retention"], "the same charge word with no negation");
+      });
+
+      test("a negated clause with anything past a bare noun list keeps its charge", () => {
+        const charged = (body) => workCharges({ title: "", body }, chargePattern(), false, RULES["task-list"]);
+        for (const [body, found] of [
+          ["No new storage and add 90-day artifact retention.", ["retention"]],
+          ["No new storage, but add artifact retention of 90 days.", ["retention"]],
+          ["Without retention we lose logs; add retention of 90 days.", ["retention"]],
+          ["Not a cost change and enables a larger runner.", ["larger runner"]],
+          ["No new storage and buy a seat.", ["seat"]],
+          ["No new workflow\nArtifact retention goes to 400 days.", ["retention"]],
+          ["No more than 400 days of artifact retention.", ["retention"]],
+          ["No retention limit.", ["retention"]],
+          ["No spending limit on the larger runner.", ["spending limit", "larger runner"]],
+          ["Without a larger runner the job times out, so use one.", ["larger runner"]],
+          ["## Cost\nNo retention\n## Work\nAdd 90-day retention.", ["retention"]],
+          ["Not only artifact retention but also faster builds.", ["retention"]],
+          ["Without exception: artifact retention of 90 days.", ["retention"]],
+          ["No more than 500 macos minutes a month.", ["macos minutes"]],
+          ["Not only billing alerts but hosted runners.", ["billing", "hosted runners"]],
+          ["Not just storage: hosted runners for e2e.", ["hosted runners"]],
+          ["Not to exceed 500 macos minutes a month.", ["macos minutes"]],
+          ["Not exceeding 500 macos minutes a month.", ["macos minutes"]],
+          ["Not over 500 macos minutes a month.", ["macos minutes"]],
+          ["Not limited to hosted runners for e2e.", ["hosted runners"]],
+          ["Without approval retention grows.", ["retention"]],
+          ["No new workflow and retention goes up.", ["retention"]],
+          ["No storage but retention.", ["retention"]],
+          ["No new storage or caching but retention.", ["retention"]],
+          ["No workflow and retention grows.", ["retention"]],
+          ["No retention expiry.", ["retention"]],
+          ["No storage or add retention.", ["retention"]],
+          ["No spending limit.", ["spending limit"]],
+          ["No storage, but retention.", ["retention"]],
+          ["No storage, so retention.", ["retention"]],
+          ["No new workflow, longer retention.", ["retention"]],
+          ["No storage, so retention or caching.", ["retention"]],
+          ["No new workflow, and then retention.", ["retention"]],
+          ["No storage, hosted runners.", ["hosted runners"]],
+          ["No new storage or artifact retention.", ["retention"]],
+          ["No new storage\nRetention goes to 400 days.", ["retention"]],
+          ["## Fix\n\nNo new storage or retention.", ["retention"]],
+          ["## Fix\nNo new storage or retention.", ["retention"]],
+          ["No spending limit on the lanes account.", ["spending limit"]],
+          ["No expiry on artifact retention.", ["retention"]],
+          ["No new workflow: the e2e job gets larger runners.", ["larger runners"]],
+          ["Not a code change — artifact retention goes to 400 days.", ["retention"]],
+          ["Without owner sign-off the lanes account gets extra usage.", ["extra usage"]],
+          ["Not limited to hosted runners.", ["hosted runners"]],
+          ["No new workflow so e2e jobs get larger runners.", ["larger runners"]],
+          ["No code change needed once e2e gets larger runners.", ["larger runners"]],
+          ["No new workflow (e2e gets larger runners).", ["larger runners"]],
+          ["No workflow so larger runners.", ["larger runners"]],
+          ["No move to hosted runners.", ["hosted runners"]],
+        ]) {
+          assert.deepEqual(charged(body), found, body);
+        }
+      });
     });
 
-    // Owner decision 2026-10-31 Q1: the check reads what the issue will do,
-    // not background text, so a charge word counts only where the work
-    // creates, raises, extends or enables something that bills.
     describe("stays quiet on a charge word the work does not take on", () => {
       const admitted = (issue) => assert.deepEqual(decide(facts({ issue })), { verdict: "admit", reasons: [] });
 
@@ -1294,8 +1486,6 @@ describe("decide", () => {
       });
     });
 
-    // The comparison rests on `diff` holding each revision's full text, newest
-    // first, against its schema description; these fixtures pin that shape.
     describe("an edit that moves a charge word into code", () => {
       const charges = chargePattern();
       const WRAPPED = "- [ ] Reuse the `subscription` value.";
@@ -1350,7 +1540,6 @@ describe("decide", () => {
       });
 
       test("throws on a read it cannot compare", () => {
-        // A real patch in `diff` is no longer the text this reads.
         assert.throws(() => wraps(WRAPPED, revisionsOf("@@ -1 +1 @@", "@@ -0,0 +1 @@")), /newest revision of the body is not its current text/);
         assert.throws(() => wraps(`${WRAPPED}\n- [ ] Edited between reads.`, revisionsOf(WRAPPED, PROSE)), /newest revision of the body is not its current text/);
         const empty = revisionsOf(WRAPPED, PROSE);
@@ -1506,8 +1695,6 @@ describe("decide", () => {
     assert.equal(result.verdict, "skip");
   });
 
-  // A removal bars admission only until triage or a listed human marks the
-  // issue ready again after it.
   describe("an agent-ready removal and a later status: ready", () => {
     const removed = (at) => ({ event: "unlabeled", label: { name: AGENT_READY }, actor: { id: HUMAN }, created_at: at });
     const marked = (at, id = APP) => ({ event: "labeled", label: { name: READY }, actor: { id }, created_at: at });
@@ -1533,11 +1720,9 @@ describe("decide", () => {
       assert.equal(verdictFor([removed("2026-10-20T00:00:00Z"), marked("2026-10-21T00:00:00Z", OUTSIDER)]), "skip");
     });
 
-    // A lane stop removes agent-ready beside a hold; a trusted lift of that
-    // hold later is the re-mark, since no status: ready add follows it.
     const label = (event, name, at, id) => ({ event, label: { name }, actor: { id }, created_at: at });
     const stop = (hold) => [label("labeled", hold, "2026-10-20T00:00:00Z", APP), label("unlabeled", AGENT_READY, "2026-10-20T00:00:01Z", APP)];
-    for (const hold of ["needs-human", "status: needs-decision"]) {
+    for (const hold of ["needs-human", "needs-owner-decision"]) {
       test(`a lane stop then a trusted lift of ${hold} is decided`, () => {
         assert.equal(verdictFor([...stop(hold), label("unlabeled", hold, "2026-10-21T00:00:00Z", HUMAN)]), "admit");
         assert.equal(verdictFor([...stop(hold), label("unlabeled", hold, "2026-10-21T00:00:00Z", APP)]), "admit");
@@ -1563,12 +1748,9 @@ describe("decide", () => {
     assert.equal(result.verdict, "refuse");
   });
 
-  // On an issue a listed human wrote, pr-verify reads intake's newest
-  // refinement comment while the lanes App's text is unedited, so its task
-  // list counts; nothing else the App wrote does.
-  describe("criterion 7 and the lanes App's refinement comment", () => {
+  describe("criterion 7 and the lanes App's elaboration comment", () => {
     const thin = issueOf({ body: "Make the README skill count right." });
-    const refinement = (body = `${REFINE_MARKER}\n**Refinement.**\n\n- [ ] Line 3 says nineteen.`, extra = {}) => written(APP_ACTOR, { body, ...extra });
+    const elaboration = (body = `${REFINE_MARKER}\n**Refinement.**\n\n- [ ] Line 3 says nineteen.`, extra = {}) => written(APP_ACTOR, { body, ...extra });
     const NO_SPEC = /^no trusted-human acceptance criteria: /;
     const refused = (spec, issue = thin) => {
       const result = decide(facts({ issue, spec }));
@@ -1576,46 +1758,44 @@ describe("decide", () => {
       assert.match(result.reasons.join(), NO_SPEC);
     };
 
-    test("a thin issue a listed human filed is admitted on the App's newest unedited refinement comment", () => {
-      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [refinement()]) })), { verdict: "admit", reasons: [] });
-      // The newest one is read: an older one holding the only task list does not count.
-      refused(humanSpec(thin, [refinement(), refinement(`${REFINE_MARKER}\nNo criteria here.`)]));
-      assert.equal(decide(facts({ issue: thin, spec: humanSpec(thin, [refinement(`${REFINE_MARKER}\nNone.`), refinement()]) })).verdict, "admit");
+    test("a thin issue a listed human filed is admitted on the App's newest unedited elaboration comment", () => {
+      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [elaboration()]) })), { verdict: "admit", reasons: [] });
+      refused(humanSpec(thin, [elaboration(), elaboration(`${REFINE_MARKER}\nNo criteria here.`)]));
+      assert.equal(decide(facts({ issue: thin, spec: humanSpec(thin, [elaboration(`${REFINE_MARKER}\nNone.`), elaboration()]) })).verdict, "admit");
     });
 
-    test("an edited refinement, or one that is not the newest unedited, does not count", () => {
-      refused(humanSpec(thin, [refinement(undefined, { editor: APP_ACTOR })]));
-      refused(humanSpec(thin, [refinement(), refinement(undefined, { editor: APP_ACTOR })]));
+    test("an edited elaboration, or one that is not the newest unedited, does not count", () => {
+      refused(humanSpec(thin, [elaboration(undefined, { editor: APP_ACTOR })]));
+      refused(humanSpec(thin, [elaboration(), elaboration(undefined, { editor: APP_ACTOR })]));
     });
 
-    test("a refinement on an issue the App filed, or whose body someone else last edited, does not count", () => {
-      const appFiled = decide(facts({ issue: issueOf({ body: thin.body, user: { id: APP } }), spec: { ...written(APP_ACTOR, { body: thin.body }), comments: [refinement()] } }));
+    test("an elaboration on an issue the App filed, or whose body someone else last edited, does not count", () => {
+      const appFiled = decide(facts({ issue: issueOf({ body: thin.body, user: { id: APP } }), spec: { ...written(APP_ACTOR, { body: thin.body }), comments: [elaboration()] } }));
       assert.equal(appFiled.verdict, "refuse");
       assert.ok(appFiled.reasons.some((reason) => NO_SPEC.test(reason)), appFiled.reasons.join());
-      refused({ ...written(USER(HUMAN), { body: thin.body, editor: APP_ACTOR }), comments: [refinement()] });
+      refused({ ...written(USER(HUMAN), { body: thin.body, editor: APP_ACTOR }), comments: [elaboration()] });
     });
 
-    test("a refinement whose marker is not exactly the first text does not count", () => {
+    test("an elaboration whose marker is not exactly the first text does not count", () => {
       for (const body of [` ${REFINE_MARKER}\n- [ ] x`, `${REFINE_MARKER.toUpperCase()}\n- [ ] x`, `- [ ] x\n${REFINE_MARKER}`, `${ADMIT_MARKER}\n- [ ] x`]) {
-        refused(humanSpec(thin, [refinement(body)]));
+        refused(humanSpec(thin, [elaboration(body)]));
       }
     });
 
-    test("a marked comment by anyone but the lanes App does not count as a refinement", () => {
+    test("a marked comment by anyone but the lanes App does not count as an elaboration", () => {
       for (const author of [{ __typename: "Bot", databaseId: 41898282 }, USER(OUTSIDER), { __typename: "User", databaseId: APP }]) {
         refused(humanSpec(thin, [written(author, { body: `${REFINE_MARKER}\n- [ ] Line 3 says nineteen.` })]));
       }
-      // Without the App's id nothing it wrote counts.
-      const result = decide(facts({ issue: thin, appId: undefined, spec: humanSpec(thin, [refinement()]) }));
+      const result = decide(facts({ issue: thin, appId: undefined, spec: humanSpec(thin, [elaboration()]) }));
       assert.match(result.reasons.join(), NO_SPEC);
     });
 
     test("a listed human's comment carrying the confirmed criteria admits the thin issue", () => {
       const confirmed = written(USER(HUMAN), { body: "Confirmed:\n\n- [ ] Line 3 says nineteen." });
-      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [refinement(), confirmed]) })), { verdict: "admit", reasons: [] });
+      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [elaboration(), confirmed]) })), { verdict: "admit", reasons: [] });
     });
 
-    test("a rendered refinement a listed human posts as their own is still checked for pages outside the lane's web hosts", () => {
+    test("a rendered elaboration a listed human posts as their own is still checked for pages outside the lane's web hosts", () => {
       const output = { exact: true, outcome: "Match the spec.", criteria: ["The page at https://example.org/spec says nineteen."], dependencies: [], related: [], questions: [], sources: [], split: [], external: { state: "none", repo: "", class: "", what: "" } };
       const body = render(validateOutput(output, new Set()));
       assert.ok(!body.includes("https://"), "the rendered comment breaks the URL");
@@ -1644,18 +1824,148 @@ describe("decide", () => {
       });
     }
   });
+
+  describe("a trusted upstream-drift issue", () => {
+    const ACTIONS = 41898282;
+    const ACTIONS_ACTOR = { __typename: "Bot", databaseId: ACTIONS };
+    const TITLE = "Upstream drift: mattpocock/sandcastle";
+    const DRIFT_BODY = [
+      "Upstream `mattpocock/sandcastle` changed since the pin on its docs/upstream page.",
+      "",
+      "Run: 2026-11-09, https://github.com/example-org/example-repo/actions/runs/1",
+      "",
+      "### `docs/upstream/mattpocock-sandcastle.md`",
+      "",
+      "Pin `3b7aa7990dd0`, upstream head `0ed674e5195b`.",
+      "",
+      "Changed rows: 1, new units: 0, removed units: 0.",
+      "",
+      'Run scripts/check-upstream-drift.sh --page <page> on each page above to list its changed rows and units, then re-audit them as docs/contracts/upstream-drift/README.md, "When a trigger fires", requires. Moving the pin makes the next run clean, which closes this issue.',
+      "",
+    ].join("\n");
+    const AUTHOR_REASON = "the author is neither a listed human nor the lanes App";
+    const driftIssue = (over = {}) => issueOf({ title: TITLE, body: DRIFT_BODY, user: { id: ACTIONS }, ...over });
+    const driftSpec = (issue, over = {}) => ({ title: issue.title, body: issue.body, author: ACTIONS_ACTOR, editor: null, lastEditedAt: null, comments: [], commentCount: 0, ...over });
+    const run = (issue = driftIssue(), over = {}) => decide(facts({ issue, spec: driftSpec(issue, over) }));
+
+    test("one the workflow filed and never edited is admitted with no owner step", () => {
+      assert.deepEqual(run(), { verdict: "admit", reasons: [] });
+    });
+
+    test("one only github-actions[bot] edited, as the filer's weekly rewrite does, is admitted", () => {
+      assert.deepEqual(run(driftIssue(), { editor: ACTIONS_ACTOR, lastEditedAt: "2026-11-10T00:00:00Z" }), { verdict: "admit", reasons: [] });
+    });
+
+    const refusedForAuthor = (result, name) => {
+      assert.equal(result.verdict, "refuse", name);
+      assert.ok(result.reasons.includes(AUTHOR_REASON), `${name}: ${result.reasons.join("; ")}`);
+      assert.equal(result.reason, "security", name);
+    };
+
+    test("one a person last edited is refused for security", () => {
+      refusedForAuthor(run(driftIssue(), { editor: USER(HUMAN), lastEditedAt: "2026-11-10T00:00:00Z" }), "human edit");
+      refusedForAuthor(run(driftIssue(), { editor: USER(OUTSIDER), lastEditedAt: "2026-11-10T00:00:00Z" }), "outsider edit");
+      refusedForAuthor(run(driftIssue(), { editor: APP_ACTOR, lastEditedAt: "2026-11-10T00:00:00Z" }), "lanes App edit");
+    });
+
+    test("one whose title is not the filer's exact shape is refused for security", () => {
+      for (const title of ["Upstream drift: sandcastle", "upstream drift: mattpocock/sandcastle", "Upstream drift: mattpocock/sandcastle (again)", "Re: Upstream drift: mattpocock/sandcastle", "Upstream drift: other/repo"]) {
+        refusedForAuthor(run(driftIssue({ title })), title);
+      }
+    });
+
+    test("one without either of the filer's lead lines is refused for security", () => {
+      for (const [name, body] of [
+        ["no lead at all", DRIFT_BODY.split("\n").slice(2).join("\n")],
+        ["the lead below a first line", `<!-- note -->\n${DRIFT_BODY}`],
+        ["the vendored lead without its full stop", "Upstream `mattpocock/sandcastle` no longer matches the copy vendored here\n"],
+        ["the vendored lead for another upstream", "Upstream `other/repo` no longer matches the copy vendored here.\n"],
+        ["the vendored lead reworded", "Upstream `mattpocock/sandcastle` no longer matches the copy vendored in this repository.\n"],
+        ["the vendored lead below a first line", "<!-- note -->\nUpstream `mattpocock/sandcastle` no longer matches the copy vendored here.\n"],
+      ]) {
+        refusedForAuthor(run(driftIssue({ body })), name);
+      }
+    });
+
+    const VENDORED_TITLE = "Upstream drift: playwright/playwright";
+    const VENDORED_BODY = [
+      "Upstream `playwright/playwright` no longer matches the copy vendored here.",
+      "",
+      "Run: 2026-11-18, https://github.com/example-org/example-repo/actions/runs/1",
+      "",
+      "### `playwright:playwright`",
+      "",
+      "Run `plugins/playwright/skills/playwright/scripts/update.sh`; restore or re-vendor what it names; its output is in the run's job summary.",
+      "",
+      "",
+      "A clean run closes this issue.",
+      "",
+    ].join("\n");
+    const vendoredIssue = (over = {}) => driftIssue({ title: VENDORED_TITLE, body: VENDORED_BODY, ...over });
+
+    test("a vendored-copy issue the workflow filed is admitted with the vendored spec, not the docs one", () => {
+      assert.deepEqual(run(vendoredIssue()), { verdict: "admit", reasons: [] });
+      const [spec] = trustedSpecTexts(driftSpec(vendoredIssue()), humans, APP, RULES["task-list"]);
+      assert.match(spec, /^# Upstream drift: playwright\/playwright\n/);
+      assert.match(spec, /`scripts\/upstream-drift-vendored-report\.sh`/, "the row table names the skill's update script");
+      assert.match(spec, /`scripts\/new-changelog-fragment\.sh <plugin> <bump>`/, "the spec names the fragment, not a version bump");
+      assert.match(spec, /`CHANGELOG\.md` and `\.claude-plugin\/plugin\.json` stay as they are/);
+      assert.match(spec, /Closes #<this issue>/);
+      assert.match(spec, /## Done when\n\n- \[ \] /);
+      assert.doesNotMatch(spec, /docs\/upstream page/, "a vendored issue never gets the pinned-page spec");
+    });
+
+    test("a vendored-copy issue for a row whose apply mode installs a package is refused for security", () => {
+      for (const id of ["firecrawl/update", "upstash/context7", "nobody/vendors-this"]) {
+        const body = `Upstream \`${id}\` no longer matches the copy vendored here.\n\nA clean run closes this issue.\n`;
+        refusedForAuthor(run(driftIssue({ title: `Upstream drift: ${id}`, body })), id);
+      }
+    });
+
+    test("a pinned-page issue still gets the docs/upstream spec", () => {
+      const [spec] = trustedSpecTexts(driftSpec(driftIssue()), humans, APP, RULES["task-list"]);
+      assert.match(spec, /docs\/upstream page/);
+      assert.doesNotMatch(spec, /upstream-drift-vendored-report/);
+    });
+
+    test("a vendored-copy issue from anyone but github-actions[bot], or edited by anyone else, is refused for security", () => {
+      const other = { __typename: "Bot", databaseId: 999 };
+      refusedForAuthor(decide(facts({ issue: vendoredIssue({ user: { id: 999 } }), spec: driftSpec(vendoredIssue(), { author: other }) })), "another bot");
+      refusedForAuthor(decide(facts({ issue: vendoredIssue({ user: { id: OUTSIDER } }), spec: driftSpec(vendoredIssue(), { author: USER(OUTSIDER) }) })), "a stranger");
+      refusedForAuthor(run(vendoredIssue(), { editor: USER(HUMAN), lastEditedAt: "2026-11-18T00:00:00Z" }), "human edit");
+    });
+
+    test("the same title and lead from another bot or a stranger are refused for security", () => {
+      const other = { __typename: "Bot", databaseId: 999 };
+      refusedForAuthor(decide(facts({ issue: driftIssue({ user: { id: 999 } }), spec: driftSpec(driftIssue(), { author: other }) })), "another bot");
+      refusedForAuthor(decide(facts({ issue: driftIssue({ user: { id: OUTSIDER } }), spec: driftSpec(driftIssue(), { author: USER(OUTSIDER) }) })), "a stranger");
+    });
+
+    test("any other github-actions[bot] issue is still refused, with no trusted criteria", () => {
+      const sweep = issueOf({ title: "Lane failures this week", body: BODY, user: { id: ACTIONS } });
+      const result = decide(facts({ issue: sweep, spec: driftSpec(sweep) }));
+      assert.equal(result.verdict, "refuse");
+      assert.ok(result.reasons.includes(AUTHOR_REASON), result.reasons.join("; "));
+      assert.match(result.reasons.join("; "), /no trusted-human acceptance criteria/);
+    });
+
+    test("a drift issue a person or the lane holds is not admitted", () => {
+      assert.deepEqual(run(driftIssue({ labels: [{ name: READY }, { name: NEEDS_DECISION }] })), {
+        verdict: "refuse",
+        reasons: [`it carries ${NEEDS_DECISION}`],
+        hold: true,
+        reason: "intent",
+      });
+      assert.deepEqual(run(driftIssue({ labels: [{ name: "needs-human" }] })).verdict, "skip", "needs-human with no status: ready is never admitted");
+    });
+
+    test("a design-changing take or adapt stops the run for the owner", () => {
+      assert.match(driftSpecText("mattpocock/sandcastle"), /stops with `design-change`/);
+      assert.equal(stopRoute(runCode("design-change: the take rewrites a skill's flow")), "hold");
+    });
+  });
 });
 
-// A fake GitHub for admit(): the issue, its parent, blockers, timeline,
-// events and comments, recording every call.
-// `spec` is what SPEC_QUERY answers (by default the issue's body as a listed
-// human wrote it); "no-issue" and "no-body" answer an unexpected shape.
-// `closing` is what closedByPullRequestsReferences answers.
-// `elsewhere` answers another repository's issue reads by path; `older` is
-// the count the older-deferred search answers, or "incomplete". `closer` is
-// what the closing-event query answers. Label writes on the issue land in its
-// labels and events, which the issues listing answers; `racers` are other
-// issues it lists, each {number, labels, events}.
 function fakeGitHub({ issue = issueOf(), parent = null, blockers = [], closed = {}, elsewhere = {}, older = 0, timeline = [], closing = [], events = [], comments = [], spec, closer, failOn, done = null, racers = [], personHold = null } = {}) {
   const calls = [];
   const labelsNow = new Set((issue.labels ?? []).map((label) => label.name));
@@ -1688,7 +1998,6 @@ function fakeGitHub({ issue = issueOf(), parent = null, blockers = [], closed = 
       return racers.find((item) => String(item.number) === racer[1])?.events ?? [];
     }
     if (method === "POST" && path === "/graphql") {
-      // mergedRefsPulls' batch: `done` is the fixture issue as DONE_QUERY reads it.
       if (body.query.includes("fragment done on Issue")) {
         return { data: { repository: { i7: done } } };
       }
@@ -1744,17 +2053,11 @@ function fakeGitHub({ issue = issueOf(), parent = null, blockers = [], closed = 
     if (path.startsWith(`${base}/comments`)) {
       return comments;
     }
-    // admissionFacts' visibility read: a private repository, so the cost
-    // checks apply in full.
     if (path === "/repos/o/r") {
       return { visibility: "private" };
     }
     throw new Error(`unexpected ${method} ${path}`);
   };
-  // The issue's Work status: write-status.mjs statusWriter's `set` records a
-  // STATUS call and adds the change to its events as read-status.mjs
-  // statusEvents shapes it, by the lanes App. `personHold`, a hold a person set
-  // after admit's read, answers a keepHold write held and writes nothing.
   let state = null;
   const setStatus = async (number, next, { keepHold } = {}) => {
     if (keepHold && personHold) {
@@ -1768,13 +2071,10 @@ function fakeGitHub({ issue = issueOf(), parent = null, blockers = [], closed = 
     eventsNow.push(...syntheticFrom({ actorId: APP, actorLogin: "melodic-automation-lanes", actorType: "Bot", at: new Date().toISOString(), from: state, to: next }, STATUS_CONFIG));
     state = next;
   };
-  // admit()'s listing: resolve-config.mjs issuesByStatus over the issue, the
-  // racers (legacy issues, read by their labels) and `older` issues deferred
-  // before it, and each one's status history.
   const olderIssues = Array.from({ length: Number(older) || 0 }, (_, i) => ({ number: 100 + i, created_at: "2026-01-01T00:00:00Z", labels: [READY, DEFERRED], state: null }));
   const listing = {
     issues: async (states) => {
-      if (older === "incomplete" || failOn?.("LIST", "issuesByStatus")) {
+      if (older === "incomplete" || failOn?.("LIST", "issuesByStatus") || failOn?.("LIST", states.join(","))) {
         throw new Error("the open issues could not be read");
       }
       const legacy = (labels) => states.some((one) => STATUS_CONFIG.labels[one].some((label) => labels.includes(label)));
@@ -1794,30 +2094,27 @@ const open = {
   admission_room: 3,
   admission_reason: null,
 };
-const goArgs = (fake, { status = open } = {}) => ({
+const goArgs = (fake, { status = open, rules = RULES, log = () => {} } = {}) => ({
   github: fake.github,
   repository: "o/r",
   number: 7,
   verdict: VERDICT,
-  rules: RULES,
+  rules,
   humans,
   appId: APP,
   webHosts: HOSTS,
   status: async () => status,
   setStatus: fake.setStatus,
   listing: fake.listing,
-  log: () => {},
+  log,
 });
 const go = (fake, options) => admit(goArgs(fake, options));
-// The GraphQL reads are POSTs but write nothing.
 const writes = (calls) => calls.filter((call) => call.method !== "GET" && call.path !== "/graphql").map(({ method, path, body }) => `${method} ${path} ${JSON.stringify(body)}`);
-// A Work status write as `writes` lists it.
 const STATUS = (state) => `STATUS #7 ${JSON.stringify(state)}`;
+const RECORD = `POST /repos/o/r/issues/7/comments ${JSON.stringify({ body: recordBody({ actorId: APP, title: issueOf().title, body: BODY }) })}`;
 
 describe("admit", () => {
-  // Under a cap the issue claims its place with a change of its Work status
-  // to deferred before it takes agent-ready, which the field records too.
-  const CLAIMED = [STATUS("deferred"), STATUS(AGENT_READY), `POST /repos/o/r/issues/7/labels ${JSON.stringify({ labels: [AGENT_READY] })}`];
+  const CLAIMED = [RECORD, STATUS("deferred"), STATUS(AGENT_READY)];
 
   test("adds agent-ready when every criterion holds and the caps have room", async () => {
     const fake = fakeGitHub();
@@ -1830,26 +2127,23 @@ describe("admit", () => {
     const fake = fakeGitHub({ personHold: "needs-human" });
     const result = await go(fake);
     assert.deepEqual(result, { outcome: "held", reasons: ["a person's Work status needs-human holds it"], status: "needs-human" });
-    assert.deepEqual(writes(fake.calls), [`HELD #7 "deferred"`]);
+    assert.deepEqual(writes(fake.calls), [RECORD, `HELD #7 "deferred"`]);
   });
 
   test("a person's hold that lands before a deferral keeps the issue held", async () => {
     const fake = fakeGitHub({ personHold: "needs-spec" });
     const result = await go(fake, { status: { ...open, admission_open: false, admission_reason: "closed" } });
     assert.equal(result.outcome, "held");
-    assert.deepEqual(writes(fake.calls), [`HELD #7 "deferred"`]);
+    assert.deepEqual(writes(fake.calls), [RECORD, `HELD #7 "deferred"`]);
   });
 
-  // A manual re-dispatch skips intake-reenter, so the parked status comes off here.
-  test("adds agent-ready and lifts a parked status: confirmed beside status: ready", async () => {
+  test("admits beside a legacy parked status: confirmed label with field writes only", async () => {
     const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: READY }, { name: CONFIRMED }, { name: "work-class: mechanical" }] }) });
     const result = await go(fake);
     assert.equal(result.outcome, "admitted");
-    assert.deepEqual(writes(fake.calls), [...CLAIMED, `DELETE /repos/o/r/issues/7/labels/${encodeURIComponent(CONFIRMED)} undefined`]);
+    assert.deepEqual(writes(fake.calls), CLAIMED);
   });
 
-  // The real write-status.mjs writer over the base config's field (48484079):
-  // a listed human sets needs-human (option 86380005) right after the claim.
   test("a person's hold that lands between the claim and agent-ready stops the label and the agent-ready write", async () => {
     const fake = fakeGitHub();
     const FIELD = 48484079;
@@ -1871,15 +2165,13 @@ describe("admit", () => {
       }
       return fake.github(method, path, body, ...rest);
     };
-    const { set } = await statusWriter({ env: { BASE_PATH: new URL("../../..", import.meta.url).pathname }, github, repository: "o/r" });
+    const { set } = await statusWriter({ env: { BASE_PATH: new URL("../../..", import.meta.url).pathname, STANDARDS_DIR: standardsCheckout() }, github, repository: "o/r" });
     const result = await admit({ ...goArgs(fake), github, setStatus: set });
     assert.deepEqual(result, { outcome: "held", reasons: ["a person's Work status needs-human holds it"], status: "needs-human" });
     const posts = fake.calls.filter(({ method, path }) => method === "POST" && path !== "/graphql").map(({ path, body }) => `${path} ${JSON.stringify(body)}`);
-    assert.deepEqual(posts, [`/repos/o/r/issues/7/issue-field-values ${JSON.stringify({ issue_field_values: [{ field_id: FIELD, value: "deferred" }] })}`], "no agent-ready label and no agent-ready field write");
+    assert.deepEqual(posts, [RECORD.replace("POST ", ""), `/repos/o/r/issues/7/issue-field-values ${JSON.stringify({ issue_field_values: [{ field_id: FIELD, value: "deferred" }] })}`],"no agent-ready label and no agent-ready field write");
   });
 
-  // Parallel apply-verdict runs for other issues read the same room: only
-  // those that entered admission first, up to that room, take agent-ready.
   describe("parallel admissions under one room", () => {
     const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
     const entered = (number, label, minutes) => ({ number, labels: [label], events: [{ event: "labeled", label: { name: label }, actor: { id: APP }, created_at: ago(minutes) }] });
@@ -1891,7 +2183,7 @@ describe("admit", () => {
         const result = await go(fake, { status: ROOM_ONE });
         assert.equal(result.outcome, "deferred", racer.labels[0]);
         assert.match(result.reasons[0], /1 issue\(s\) entered admission ahead of it/);
-        assert.deepEqual(writes(fake.calls), [STATUS("deferred")], racer.labels[0]);
+        assert.deepEqual(writes(fake.calls), [RECORD, STATUS("deferred")], racer.labels[0]);
       }
     });
 
@@ -1906,29 +2198,24 @@ describe("admit", () => {
       assert.equal((await go(fakeGitHub({ racers: [entered(8, AGENT_READY, 1)] }), { status: { ...open, admission_room: 2 } })).outcome, "admitted");
       const raced = fakeGitHub({ racers: [entered(8, AGENT_READY, 1), entered(9, DEFERRED, 2)] });
       assert.equal((await go(raced, { status: { ...open, admission_room: 2 } })).outcome, "deferred");
-      assert.deepEqual(writes(raced.calls), [STATUS("deferred")], "the claim the race keeps is the one write");
+      assert.deepEqual(writes(raced.calls), [RECORD, STATUS("deferred")], "the claim the race keeps is the one write");
       assert.equal((await go(fakeGitHub({ racers: [entered(8, DEFERRED, RACE_WINDOW_MS / 60_000 + 5)] }), { status: ROOM_ONE })).outcome, "admitted");
     });
 
     test("a racing read that fails keeps the claim and admits nothing", async () => {
-      const fake = fakeGitHub({ failOn: (method, path) => method === "GET" && path.startsWith("/repos/o/r/issues?") });
+      const fake = fakeGitHub({ failOn: (method, path) => method === "LIST" && path === `deferred,${AGENT_READY}` });
       const result = await go(fake, { status: ROOM_ONE });
       assert.equal(result.outcome, "deferred");
       assert.match(result.reasons[0], /could not be read/);
-      assert.deepEqual(writes(fake.calls), [STATUS("deferred")]);
+      assert.deepEqual(writes(fake.calls), [RECORD, STATUS("deferred")]);
     });
 
-    // A field that already reads deferred is set to ready and back, so the
-    // claim is a new change a racer reads at its new time.
     test("an issue already deferred claims afresh, so a racer reads its new place", async () => {
       const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: READY }, { name: DEFERRED }, { name: "work-class: mechanical" }] }), events: [{ event: "labeled", label: { name: DEFERRED }, actor: { id: APP }, created_at: ago(120) }] });
       assert.equal((await go(fake, { status: ROOM_ONE })).outcome, "admitted");
-      assert.deepEqual(writes(fake.calls), [`DELETE /repos/o/r/issues/7/labels/${DEFERRED} undefined`, STATUS("ready"), ...CLAIMED]);
+      assert.deepEqual(writes(fake.calls), [RECORD, STATUS("ready"), STATUS("deferred"), STATUS(AGENT_READY)]);
     });
 
-    // The racer carries no label and no label event: it reads deferred on the
-    // Work status field, and its claim time is the field's newest change to
-    // deferred, as read-status.mjs statusEvents gives it.
     test("admissionsSince lists a field-only claim and reads its time from statusEvents", async () => {
       const since = Date.parse("2026-11-08T10:00:00Z");
       const node = (value, createdAt, previousValue) => ({
@@ -1958,12 +2245,10 @@ describe("admit", () => {
       assert.deepEqual(await admissionsSince(github, "o/r", since, listing), [{ number: 8, at: Date.parse("2026-11-08T10:01:01Z") }]);
     });
 
-    // An issue's place is its newest claim in the window, so one re-claimed
-    // after another run's read sorts after that run, whatever it added earlier.
     test("admissionsSince keys each entry by its newest claim, else its first agent-ready add, in the window", async () => {
       const since = Date.parse("2026-10-30T10:00:00Z");
       const add = (name, at) => ({ event: "labeled", label: { name }, actor: { id: APP }, created_at: at });
-      const lists = { [AGENT_READY]: [{ number: 3 }, { number: 4, pull_request: {} }, { number: 8 }], [DEFERRED]: [{ number: 2 }, { number: 3 }, { number: 5 }, { number: 6 }, { number: 7 }] };
+      const listed = [{ number: 2 }, { number: 3 }, { number: 4, pull_request: {} }, { number: 5 }, { number: 6 }, { number: 7 }, { number: 8 }];
       const events = {
         2: [add(DEFERRED, "2026-10-30T10:02:00Z")],
         3: [add(DEFERRED, "2026-10-30T09:00:00Z"), add(DEFERRED, "2026-10-30T10:01:00Z"), add(AGENT_READY, "2026-10-30T10:03:00Z")],
@@ -1972,11 +2257,8 @@ describe("admit", () => {
         7: [],
         8: [add(DEFERRED, "2026-10-30T09:00:00Z"), add(AGENT_READY, "2026-10-30T10:04:00Z"), add(AGENT_READY, "2026-10-30T10:06:00Z")],
       };
-      const github = async (method, path) => {
-        assert.equal(new URLSearchParams(path.split("?")[1]).get("labels"), AGENT_READY, "only agent-ready is a label listing");
-        return lists[AGENT_READY];
-      };
-      const listing = { issues: async () => lists[DEFERRED], events: async (number) => events[number] };
+      const github = async (method, path) => assert.fail(`no label listing: ${method} ${path}`);
+      const listing = { issues: async () => listed, events: async (number) => events[number] };
       assert.deepEqual(await admissionsSince(github, "o/r", since, listing), [
         { number: 7, at: null },
         { number: 3, at: Date.parse("2026-10-30T10:01:00Z") },
@@ -1986,28 +2268,33 @@ describe("admit", () => {
       ]);
     });
 
-    // admit() adds agent-ready before it drops its claim, so reading the claims
-    // first leaves no gap an admission can pass through unseen.
-    test("admissionsSince sees an issue that takes agent-ready and drops its claim between its two listing reads", async () => {
+    test("admissionsSince lists an issue whose field moved from its claim to agent-ready, keyed by that claim, in one listing read", async () => {
       const since = Date.parse("2026-10-30T10:00:00Z");
       const claim = { event: "labeled", label: { name: DEFERRED }, actor: { id: APP }, created_at: "2026-10-30T10:01:00Z" };
-      const labels = new Set([DEFERRED]);
-      const events = [claim];
+      const left = { ...claim, event: "unlabeled", created_at: "2026-10-30T10:01:01Z" };
       let listings = 0;
-      const answer = (name) => {
-        const listed = labels.has(name) ? [{ number: 8 }] : [];
-        listings += 1;
-        if (listings === 1) {
-          labels.add(AGENT_READY);
-          labels.delete(DEFERRED);
-          events.push({ ...claim, label: { name: AGENT_READY }, created_at: "2026-10-30T10:01:01Z" });
-        }
-        return listed;
+      const listing = {
+        issues: async (states) => {
+          listings += 1;
+          return states.includes(AGENT_READY) ? [{ number: 8, created_at: "2026-10-01T00:00:00Z", labels: [], state: AGENT_READY }] : [];
+        },
+        events: async () => [claim, left],
       };
-      const github = async () => answer(AGENT_READY);
-      const listing = { issues: async () => answer(DEFERRED), events: async () => [...events] };
-      assert.deepEqual(await admissionsSince(github, "o/r", since, listing), [{ number: 8, at: Date.parse("2026-10-30T10:01:00Z") }]);
-      assert.equal(listings, 2);
+      assert.deepEqual(await admissionsSince(async () => assert.fail("no label listing"), "o/r", since, listing), [{ number: 8, at: Date.parse("2026-10-30T10:01:00Z") }]);
+      assert.equal(listings, 1);
+    });
+
+    test("admissionsSince counts an issue the listing holds mid-write as entered with its add unread", async () => {
+      const since = Date.parse("2026-10-30T10:00:00Z");
+      const claim = { event: "labeled", label: { name: DEFERRED }, actor: { id: APP }, created_at: "2026-10-30T10:01:00Z" };
+      const listed = Object.defineProperty([{ number: 8 }], "held", { value: [{ number: 9, created_at: "2026-10-30T10:00:30Z" }] });
+      const listing = { issues: async () => listed, events: async (number) => (number === 8 ? [claim] : assert.fail(`#${number}'s events read`)) };
+      const entered = await admissionsSince(async () => assert.fail("no label listing"), "o/r", since, listing);
+      assert.deepEqual(entered, [
+        { number: 9, at: null },
+        { number: 8, at: Date.parse("2026-10-30T10:01:00Z") },
+      ]);
+      assert.equal(admissionsAhead(entered, 8), 1, "the held issue takes room ahead");
     });
 
     test("admissionsAhead counts a tie and an unread add ahead, and every other entry when its own add is unread", () => {
@@ -2026,16 +2313,6 @@ describe("admit", () => {
       assert.equal(admissionsAhead([], 7), 0);
     });
 
-    // Promise.all bursts of admit() runs, one per issue numbered from the
-    // fixture's up, against one shared fake GitHub. Label and Work status
-    // writes land in the shared state with event times one second apart, read
-    // back by the issues listing, each issue's status history and the
-    // deferred listing; every other read is fakeGitHub's, as for the fixture
-    // issue. `status` answers the room as check-wip-cap reads it: `room` less
-    // the issues that carry agent-ready now. With `gate`, each run's claim
-    // waits until every run reaches its own, so every run reads the room
-    // before any claim. `random` picks up to three event-loop turns before
-    // each answer, which shuffles the runs.
     function burstGitHub({ runs, room, gate, random }) {
       const numbers = Array.from({ length: runs }, (_, i) => 7 + i);
       const createdAt = (n) => Date.parse("2026-10-20T08:00:00Z") + (n - 7) * 1000;
@@ -2120,14 +2397,13 @@ describe("admit", () => {
         return fake.github(method, `/repos/o/r/issues/7${rest}`, body);
       };
       const status = async () => {
-        const left = room - numbers.filter((n) => labels.get(n).has(AGENT_READY)).length;
+        const left = room - numbers.filter((n) => states.get(n) === AGENT_READY).length;
         return { paused: false, admission_open: left > 0, admission_room: Math.max(0, left), admission_reason: left > 0 ? null : "queued", admission_basis: "read" };
       };
       const run = (number) => admit({ github, repository: "o/r", number, verdict: VERDICT, rules: RULES, humans, appId: APP, webHosts: HOSTS, status, setStatus, listing, log: () => {} });
-      return { numbers, labels, run };
+      return { numbers, states, run };
     }
 
-    // mulberry32: a seeded generator, so a failing shuffle replays.
     const seeded = (seed) => () => {
       seed = (seed + 0x6d2b79f5) | 0;
       let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -2137,7 +2413,7 @@ describe("admit", () => {
     const burst = async (options) => {
       const world = burstGitHub(options);
       const outcomes = (await Promise.all(world.numbers.map(world.run))).map((result) => result.outcome);
-      const labeled = world.numbers.filter((n) => world.labels.get(n).has(AGENT_READY)).length;
+      const labeled = world.numbers.filter((n) => world.states.get(n) === AGENT_READY).length;
       return { outcomes, admitted: outcomes.filter((outcome) => outcome === "admitted").length, labeled };
     };
     const BURSTS = [
@@ -2146,8 +2422,6 @@ describe("admit", () => {
       { runs: 5, room: 3 },
     ];
 
-    // Asserting only "never past the room" passes when every run defers, so
-    // each shuffled burst must also admit.
     for (const { runs, room } of BURSTS) {
       test(`a burst of ${runs} parallel runs with room ${room} never admits past the room, and admits`, async () => {
         for (let seed = 1; seed <= 20; seed += 1) {
@@ -2169,8 +2443,7 @@ describe("admit", () => {
     }
   });
 
-  // refine.mjs starts the size split only from this exact wait comment.
-  test("the Size Large wait comment admit() posts is the one refine.mjs splits on", async () => {
+  test("the Size Large wait comment admit() posts is the one elaborate.mjs splits on", async () => {
     const fake = fakeGitHub();
     const result = await admit({ ...goArgs(fake), verdict: { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "large" } } });
     assert.equal(result.outcome, "waiting");
@@ -2190,7 +2463,10 @@ describe("admit", () => {
   for (const [name, parent] of [
     ["an outsider filed", { state: "open", user: { id: OUTSIDER }, labels: [] }],
     ["awaits a decision", { state: "open", user: { id: HUMAN }, labels: [{ name: NEEDS_DECISION }] }],
+    ["awaits a decision under the renamed hold", { state: "open", user: { id: HUMAN }, labels: [{ name: "needs-owner-decision" }] }],
     ["is closed", { state: "closed", user: { id: HUMAN }, labels: [] }],
+    ["is a closed spec container", { state: "closed", user: { id: HUMAN }, labels: [{ name: "spec-container" }, { name: "needs-human" }] }],
+    ["carries needs-human and is no spec container", { state: "open", user: { id: HUMAN }, labels: [{ name: "needs-human" }] }],
   ]) {
     test(`a Feature whose parent ${name} is refused through the real fetch path`, async () => {
       const fake = fakeGitHub({ issue: feature, parent });
@@ -2221,7 +2497,6 @@ describe("admit", () => {
         admission_reason: "search-incomplete",
       },
     ],
-    // On a failed queued read check-wip-cap leaves admissions open, room null.
     ["check-wip-cap could not read the queued count", { ...open, admission_room: null, admission_basis: "fail-open" }],
   ];
   for (const [name, status] of full) {
@@ -2229,37 +2504,32 @@ describe("admit", () => {
       const fake = fakeGitHub();
       const result = await go(fake, { status });
       assert.equal(result.outcome, "deferred");
-      assert.deepEqual(writes(fake.calls), [STATUS("deferred")]);
+      assert.deepEqual(writes(fake.calls), [RECORD, STATUS("deferred")]);
     });
   }
 
-  // With wip.pause-from empty check-wip-cap leaves admissions open with room
-  // null even over the queued cap, so clearing it removes intake's cap.
   test("adds agent-ready over the queued cap when wip.pause-from is empty", async () => {
     const fake = fakeGitHub();
     const result = await go(fake, { status: { ...open, admission_room: null, admission_basis: "read" } });
     assert.equal(result.outcome, "admitted");
-    assert.deepEqual(writes(fake.calls), [STATUS(AGENT_READY), `POST /repos/o/r/issues/7/labels ${JSON.stringify({ labels: [AGENT_READY] })}`]);
+    assert.deepEqual(writes(fake.calls), [RECORD, STATUS(AGENT_READY)]);
   });
 
-  test("a mechanical refusal swaps status: ready for status: confirmed and posts the reason", async () => {
+  test("a mechanical refusal sets the Work status to confirmed, writes no status label, and posts the reason", async () => {
     const fake = fakeGitHub({
       issue: issueOf({ body: "Make the README better." }),
     });
     const result = await go(fake);
     assert.equal(result.outcome, "refused");
     const done = writes(fake.calls);
-    assert.equal(done.length, 3);
+    assert.equal(done.length, 2);
     assert.equal(done[0], STATUS("confirmed"));
-    assert.match(done[1], /^DELETE \/repos\/o\/r\/issues\/7\/labels\/status%3A%20ready/);
-    assert.match(done[2], /^POST \/repos\/o\/r\/issues\/7\/comments /);
-    assert.ok(done[2].includes(ADMIT_MARKER.replaceAll('"', '\\"')));
-    assert.match(done[2], /no trusted-human acceptance criteria/);
+    assert.match(done[1], /^POST \/repos\/o\/r\/issues\/7\/comments /);
+    assert.ok(done[1].includes(ADMIT_MARKER.replaceAll('"', '\\"')));
+    assert.match(done[1], /no trusted-human acceptance criteria/);
   });
 
-  // g-holds-governance-1: a split no person answers (stop reason `none`)
-  // never parks on the owner's needs-decision.
-  test("a Windows-host done-when item stays out of the lane: status: confirmed, which refine splits from, and a recommended split, never agent-ready or a person", async () => {
+  test("a Windows-host done-when item stays out of the lane: status: confirmed, which elaborate splits from, and a recommended split, never agent-ready or a person", async () => {
     const fake = fakeGitHub({ issue: issueOf({ body: CANARY }) });
     const result = await go(fake);
     assert.equal(result.outcome, "refused");
@@ -2268,23 +2538,21 @@ describe("admit", () => {
     assert.ok(!done.some((call) => call.includes("/labels ") && call.includes(AGENT_READY)));
     assert.equal(done[0], STATUS("confirmed"));
     assert.ok(!done.some((call) => call.includes("stop-reason")), "a parked refusal carries no stop-reason marker");
-    assert.match(done[1], /^DELETE \/repos\/o\/r\/issues\/7\/labels\/status%3A%20ready/);
-    assert.match(done[2], /item 2 .*Windows 11 host.*recommended split: keep the other items here .* a child issue for the host queue \(`host-run`\)/);
+    assert.match(done[1], /item 2 .*Windows 11 host.*recommended split: keep the other items here .* a child issue for the host queue \(`host-run`\)/);
   });
 
-  test("a refusal that needs a person swaps status: ready for needs-decision", async () => {
-    const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: READY }, { name: "work-class: untrusted-provenance" }] }) });
+  test("a refusal that needs a person sets the Work status to needs-owner-decision and writes no status label", async () => {
+    const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: READY }, { name: "provenance: untrusted" }] }) });
     const result = await go(fake);
     assert.equal(result.outcome, "refused");
     const done = writes(fake.calls);
     assert.equal(done[0], STATUS("needs-owner-decision"));
-    assert.match(done[1], /^DELETE \/repos\/o\/r\/issues\/7\/labels\/status%3A%20ready/);
+    assert.match(done[1], /^POST \/repos\/o\/r\/issues\/7\/comments /);
+    assert.equal(done.length, 2);
   });
 
-  // g-holds-governance-1: a hold names its owner reason as the stop-reason
-  // marker, after the refusal, so every reader of the refusal line reads it.
   test("a refusal that needs a person writes the intake-triage stop-reason marker and line", async () => {
-    const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: READY }, { name: "work-class: untrusted-provenance" }] }) });
+    const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: READY }, { name: "provenance: untrusted" }] }) });
     const result = await go(fake);
     assert.equal(result.outcome, "refused");
     const comment = fake.calls.find((call) => call.method === "POST" && call.path.endsWith("/comments"));
@@ -2302,16 +2570,30 @@ describe("admit", () => {
     assert.equal(parseReason(comment.body.body), null);
   });
 
-  test("a refusal that needs a person takes a parked status: confirmed off too, after the hold", async () => {
-    const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: READY }, { name: CONFIRMED }, { name: "work-class: untrusted-provenance" }] }) });
+  test("a refusal for a needs-owner-decision label writes no Work status", async () => {
+    const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: READY }, { name: "needs-owner-decision" }] }) });
+    assert.deepEqual(await go(fake), { outcome: "refused", reasons: ["it carries needs-owner-decision"], status: "needs-owner-decision" });
+    const done = writes(fake.calls);
+    assert.equal(done.length, 1, done.join("\n"));
+    assert.match(done[0], /^POST \/repos\/o\/r\/issues\/7\/comments /);
+  });
+
+  test("a status: confirmed issue beside either renamed hold is not parked at confirmed alone", () => {
+    for (const hold of ["needs-owner-decision", "needs-reporter-info"]) {
+      assert.equal(confirmedOnly([CONFIRMED, hold]), false, hold);
+    }
+  });
+
+  test("a refusal that needs a person over a parked status: confirmed label writes only the hold to the field", async () => {
+    const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: READY }, { name: CONFIRMED }, { name: "provenance: untrusted" }] }) });
     assert.equal((await go(fake)).outcome, "refused");
     const done = writes(fake.calls);
     assert.equal(done[0], STATUS("needs-owner-decision"));
-    assert.ok(done.some((call) => call.startsWith("DELETE /repos/o/r/issues/7/labels/status%3A%20confirmed")), done.join("\n"));
+    assert.ok(!done.some((call) => call.includes("/labels")), done.join("\n"));
   });
 
   test("a refusal with a person reason among mechanical ones still sets needs-decision", async () => {
-    const fake = fakeGitHub({ issue: issueOf({ body: "Make the README better.", labels: [{ name: READY }, { name: "work-class: untrusted-provenance" }] }) });
+    const fake = fakeGitHub({ issue: issueOf({ body: "Make the README better.", labels: [{ name: READY }, { name: "provenance: untrusted" }] }) });
     const result = await go(fake);
     assert.equal(result.outcome, "refused");
     assert.match(result.reasons.join(), /no trusted-human acceptance criteria/);
@@ -2346,14 +2628,14 @@ describe("admit", () => {
     assert.match(writes(fake.calls).at(-1), /^PATCH \/repos\/o\/r\/issues\/comments\/31 /);
   });
 
-  test("a thin issue a listed human filed is admitted on the App's refinement alone or on a listed human's confirmed criteria", async () => {
+  test("a thin issue a listed human filed is admitted on the App's elaboration alone or on a listed human's confirmed criteria", async () => {
     const thin = issueOf({ body: "Make the README skill count right." });
-    const refinement = written(APP_ACTOR, { body: `${REFINE_MARKER}\n- [ ] Line 3 says nineteen.` });
-    const refined = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [refinement]) }));
-    assert.equal(refined.outcome, "admitted");
-    const edited = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [{ ...refinement, editor: APP_ACTOR, lastEditedAt: "2026-10-20T00:00:00Z" }]) }));
+    const elaboration = written(APP_ACTOR, { body: `${REFINE_MARKER}\n- [ ] Line 3 says nineteen.` });
+    const elaborated = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [elaboration]) }));
+    assert.equal(elaborated.outcome, "admitted");
+    const edited = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [{ ...elaboration, editor: APP_ACTOR, lastEditedAt: "2026-10-20T00:00:00Z" }]) }));
     assert.equal(edited.outcome, "refused");
-    const confirmed = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [refinement, written(USER(HUMAN), { body: "- [ ] Line 3 says nineteen." })]) }));
+    const confirmed = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [elaboration, written(USER(HUMAN), { body: "- [ ] Line 3 says nineteen." })]) }));
     assert.equal(confirmed.outcome, "admitted");
   });
 
@@ -2446,18 +2728,22 @@ describe("admit", () => {
     assert.deepEqual([...read.trustedCloses], []);
   });
 
-  // Owner Q95: admission takes the unblocked frontier oldest first, so a new
-  // issue with room still queues behind an older deferred one.
   test("with room, an issue waits behind an older admission-deferred issue, never agent-ready", async () => {
     const fake = fakeGitHub({ older: 1 });
     const result = await go(fake);
     assert.equal(result.outcome, "deferred");
-    assert.deepEqual(writes(fake.calls), [STATUS("deferred")]);
+    assert.deepEqual(writes(fake.calls), [RECORD, STATUS("deferred")]);
     assert.ok(!fake.calls.some((call) => call.path.startsWith("/search/issues?")), "the deferred listing reads the Work status, not a label search");
   });
 
-  // work-unblock's sweep counts these blockers as decide() does, so such an
-  // issue defers like any other and the sweep admits it oldest first.
+  test("a deferral for room posts a fresh record even when an older App record names the same text", async () => {
+    const record = { id: 41, user: { id: APP }, created_at: "2026-10-21T00:00:00Z", body: recordBody({ actorId: APP, title: issueOf().title, body: BODY }) };
+    const fake = fakeGitHub({ older: 1, comments: [record] });
+    const result = await go(fake);
+    assert.equal(result.outcome, "deferred");
+    assert.deepEqual(writes(fake.calls), [RECORD, STATUS("deferred")]);
+  });
+
   test("an issue resting on a not planned, duplicate or other repository's blocker defers behind an older one", async () => {
     const here = (reason) => ({ number: 5, state: "closed", state_reason: reason, repository_url: "https://api.github.com/repos/o/r" });
     for (const reason of ["not_planned", "duplicate", "completed"]) {
@@ -2474,7 +2760,7 @@ describe("admit", () => {
     const fake = fakeGitHub({ blockers: [blocker], closed: { 5: { ...blocker, closed_by: { id: HUMAN } } } });
     const result = await go(fake, { status: { ...open, paused: true, pause_reason: "held-cap" } });
     assert.equal(result.outcome, "deferred");
-    assert.deepEqual(writes(fake.calls), [STATUS("deferred")]);
+    assert.deepEqual(writes(fake.calls), [RECORD, STATUS("deferred")]);
   });
 
   test("a failed deferred listing defers rather than admits", async () => {
@@ -2490,29 +2776,25 @@ describe("admit", () => {
     assert.deepEqual(writes(fake.calls), []);
   });
 
-  test("a refusal or a wait takes admission-deferred off, so the sweep cannot admit it", async () => {
+  test("a refusal or a wait moves a deferred issue's Work status off deferred with no label write, so the sweep cannot admit it", async () => {
     const deferred = { name: DEFERRED };
-    for (const issue of [
-      issueOf({
-        body: "Make the README better.",
-        labels: [{ name: READY }, deferred],
-      }),
-      issueOf({ labels: [{ name: READY }, deferred] }),
+    for (const [issue, leaves] of [
+      [issueOf({ body: "Make the README better.", labels: [{ name: READY }, deferred] }), "confirmed"],
+      [issueOf({ labels: [{ name: READY }, deferred] }), "ready"],
     ]) {
       const fake = fakeGitHub({
         issue,
         blockers: [{ number: 5, state: "open" }],
       });
       await go(fake);
-      assert.ok(writes(fake.calls).includes(`DELETE /repos/o/r/issues/7/labels/${DEFERRED} undefined`));
+      assert.equal(writes(fake.calls)[0], STATUS(leaves));
+      assert.ok(!writes(fake.calls).some((line) => line.includes("/labels")), writes(fake.calls).join("\n"));
     }
   });
 });
 
-// Admission runs on a dispatched intake run, never on the label event that
-// changed the status, so its person holds read the Work status field too.
 describe("admit() with the Work status field", () => {
-  const PARENT_HELD = "a Feature needs an open parent issue a listed human filed that awaits no decision";
+  const PARENT_HELD = "a Feature needs an open parent issue a listed human or an own agent filed that awaits no decision";
   const OWNER_HELD = "it carries needs-owner-decision";
   const feature = issueOf({ type: { name: "Feature" } });
   const parentOf = (labels = []) => ({ number: 3, repository_url: "https://api.github.com/repos/o/r", state: "open", user: { id: HUMAN }, labels });
@@ -2521,12 +2803,10 @@ describe("admit() with the Work status field", () => {
     return { ...goArgs({ ...fake, github }), github, statusOf: statusReader({ github, repository: "o/r", limit: ADMISSION_STATUS_READS, config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} }) };
   };
 
-  // A hold label still holds on top of the field's ready.
   test("a field that agrees with the labels admits and refuses as the labels alone do", async () => {
     for (const [issue, parent, fields, outcome] of [
       [issueOf(), null, { 7: { state: "ready" } }, "admitted"],
       [feature, parentOf(), { 7: { state: "ready" }, 3: { state: "needs-triage" } }, "admitted"],
-      [issueOf({ labels: [{ name: READY }, { name: "needs-owner-decision" }] }), null, { 7: { state: "ready" } }, "refused"],
       [feature, parentOf([{ name: "needs-human" }]), { 7: { state: "ready" }, 3: { state: "needs-human" } }, "refused"],
     ]) {
       const plain = fakeGitHub({ issue, parent });
@@ -2539,6 +2819,15 @@ describe("admit() with the Work status field", () => {
     }
   });
 
+  test("a spec container parent whose field reads needs-human admits a Feature, and a container awaiting a decision refuses it", async () => {
+    const container = parentOf([{ name: "spec-container" }, { name: "needs-human" }]);
+    const admitted = await admit(withStatus(fakeGitHub({ issue: feature, parent: container }), { 7: { state: "ready" }, 3: { state: "needs-human" } }));
+    assert.equal(admitted.outcome, "admitted", String(admitted.reasons));
+    const held = await admit(withStatus(fakeGitHub({ issue: feature, parent: parentOf([{ name: "spec-container" }]) }), { 7: { state: "ready" }, 3: { state: "needs-owner-decision" } }));
+    assert.equal(held.outcome, "refused");
+    assert.ok(held.reasons.includes(PARENT_HELD), String(held.reasons));
+  });
+
   test("a parent's field hold with no hold label refuses a Feature", async () => {
     for (const state of ["needs-owner-decision", "needs-human"]) {
       const result = await admit(withStatus(fakeGitHub({ issue: feature, parent: parentOf() }), { 7: { state: "ready" }, 3: { state } }));
@@ -2547,8 +2836,39 @@ describe("admit() with the Work status field", () => {
     }
   });
 
-  // The field decides the status: a hold on it beside a stale status: ready
-  // label reads as not ready, so admission leaves the issue alone.
+  test("a listed human's Work status agent-ready set after a scan-refused-patch stop resets it; another account's set does not", async () => {
+    const stop = {
+      user: { id: APP },
+      created_at: "2026-11-20T10:00:00Z",
+      body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.",
+    };
+    const field = { fullDatabaseId: String(STATUS_CONFIG["field-id"]) };
+    const set = (newValue, actor, createdAt) => ({ __typename: "IssueFieldChangedEvent", newValue, actor, createdAt, issueField: field });
+    const nodes = (setter) => [set("agent-ready", setter, "2026-11-20T11:00:00Z"), set("ready", { __typename: "User", databaseId: HUMAN_ID }, "2026-11-20T12:00:00Z")];
+    const reset = await admit(withStatus(fakeGitHub({ comments: [stop] }), { 7: { state: "ready", nodes: nodes(USER(HUMAN)) } }));
+    assert.equal(reset.outcome, "admitted", String(reset.reasons));
+    const stranger = await admit(withStatus(fakeGitHub({ comments: [stop] }), { 7: { state: "ready", nodes: nodes(USER(STRANGER_ID)) } }));
+    assert.notEqual(stranger.outcome, "admitted");
+    assert.ok(stranger.reasons.some((reason) => reason.includes("scan-refused-patch")), String(stranger.reasons));
+  });
+
+  test("a listed human's raw agent-ready label add after a scan-refused-patch stop resets it before field-events-since, not after", async () => {
+    const cutoff = Date.parse(STATUS_CONFIG["field-events-since"]);
+    const at = (offset) => new Date(cutoff + offset).toISOString();
+    const stopAt = (createdAt) => ({
+      user: { id: APP },
+      created_at: createdAt,
+      body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.",
+    });
+    const added = (createdAt) => ({ id: 1, event: "labeled", label: { name: AGENT_READY }, actor: { id: HUMAN }, created_at: createdAt });
+    const hour = 3_600_000;
+    const before = await admit(withStatus(fakeGitHub({ comments: [stopAt(at(-2 * hour))], events: [added(at(-hour))] }), { 7: { state: "ready" } }));
+    assert.equal(before.outcome, "admitted", String(before.reasons));
+    const after = await admit(withStatus(fakeGitHub({ comments: [stopAt(at(hour))], events: [added(at(2 * hour))] }), { 7: { state: "ready" } }));
+    assert.notEqual(after.outcome, "admitted");
+    assert.ok(after.reasons.some((reason) => reason.includes("scan-refused-patch")), String(after.reasons));
+  });
+
   test("a field hold beside a stale status: ready label and no hold label is no ready issue", async () => {
     const fake = fakeGitHub();
     const result = await admit(withStatus(fake, { 7: { state: "needs-owner-decision" } }));
@@ -2556,21 +2876,32 @@ describe("admit() with the Work status field", () => {
     assert.deepEqual(writes(fake.calls), []);
   });
 
-  // A field-only ready with a hold label, so the issue's read and its
-  // parent's both happen.
-  test("the issue's and its parent's field reads both fit in ADMISSION_STATUS_READS", async () => {
-    const issue = issueOf({ type: { name: "Feature" }, labels: [{ name: "needs-owner-decision" }] });
+  test("the issue's and its parent's field reads both fit in ADMISSION_STATUS_READS, and a hold label the field does not hold refuses nothing", async () => {
+    const issue = issueOf({ type: { name: "Feature" }, labels: [{ name: READY }, { name: "needs-owner-decision" }] });
     const result = await admit(withStatus(fakeGitHub({ issue, parent: parentOf() }), { 7: { state: "ready" }, 3: { state: "needs-human" } }));
-    assert.deepEqual(result.reasons, [PARENT_HELD, OWNER_HELD]);
+    assert.deepEqual(result.reasons, [PARENT_HELD]);
+    assert.ok(!result.reasons.includes(OWNER_HELD));
   });
 
-  // The issue carries no status label: its Work status alone reads deferred,
-  // a ready issue waiting for room.
   test("a capped claim on a field that reads deferred sets it to ready and back, two writes, before agent-ready", async () => {
     const fake = fakeGitHub({ issue: issueOf({ labels: [] }) });
     const result = await admit({ ...withStatus(fake, { 7: { state: "deferred" } }), status: async () => ({ ...open, admission_room: 1 }) });
     assert.equal(result.outcome, "admitted");
-    assert.deepEqual(writes(fake.calls), [STATUS("ready"), STATUS("deferred"), STATUS(AGENT_READY), `POST /repos/o/r/issues/7/labels ${JSON.stringify({ labels: [AGENT_READY] })}`]);
+    assert.deepEqual(writes(fake.calls), [RECORD, STATUS("ready"), STATUS("deferred"), STATUS(AGENT_READY)]);
+  });
+
+  test("an issue whose field reads agent-ready beside a stale status: ready label is left alone, with no record", async () => {
+    const fake = fakeGitHub();
+    const result = await admit(withStatus(fake, { 7: { state: AGENT_READY } }));
+    assert.equal(result.outcome, "skipped");
+    assert.deepEqual(writes(fake.calls), []);
+  });
+
+  test("admissionSettled reads the field's agent-ready, and a legacy label only while the field is unset", () => {
+    assert.equal(admissionSettled([READY], [], undefined, AGENT_READY), `already ${AGENT_READY}`);
+    assert.equal(admissionSettled([READY, AGENT_READY], [], undefined, "ready"), null);
+    assert.equal(admissionSettled([READY, AGENT_READY], [], undefined, null), `already ${AGENT_READY}`);
+    assert.equal(admissionSettled([READY], [], undefined, null), null);
   });
 
   test("a wait with no open pull request takes a field-only deferral back to ready", async () => {
@@ -2582,10 +2913,12 @@ describe("admit() with the Work status field", () => {
     assert.deepEqual(writes(ready.calls).filter((call) => call.startsWith("STATUS")), [], "a ready issue is not written again");
   });
 
-  test("a setter outside the list leaves the labels deciding", async () => {
+  test("a setter outside the list reads as no status, so a status label alone admits nothing", async () => {
     const entry = { state: "needs-owner-decision", setter: STRANGER_ID };
-    const result = await admit(withStatus(fakeGitHub({ issue: feature, parent: parentOf() }), { 7: entry, 3: entry }));
-    assert.equal(result.outcome, "admitted");
+    const fake = fakeGitHub({ issue: feature, parent: parentOf() });
+    const result = await admit(withStatus(fake, { 7: entry, 3: entry }));
+    assert.deepEqual(result, { outcome: "skipped", reasons: [`no ${READY}`] });
+    assert.deepEqual(writes(fake.calls), []);
   });
 
   test("a field read that fails stops admission before any write", async () => {
@@ -2600,12 +2933,60 @@ describe("admit() with the Work status field", () => {
     const args = withStatus(fake, { 7: { state: "ready" }, 3: { state: "needs-human" } });
     assert.equal((await admit(args)).outcome, "admitted");
   });
+
+  describe("a field read that missed this run's ready write", () => {
+    const UNSET = { state: "ready", nodes: [] };
+    const behind = (fake, stale, missed) => {
+      const before = withFields(fake.github, { 7: stale });
+      const after = withFields(fake.github, { 7: { state: "ready" } });
+      let reads = 0;
+      return async (method, path, body, ...rest) => {
+        const events = method === "POST" && path === "/graphql" && /IssueFieldAddedEvent/.test(body?.query ?? "");
+        const read = events ? ++reads : reads + 1;
+        return (read <= missed ? before : after)(method, path, body, ...rest);
+      };
+    };
+    const argsOf = (fake, github, extra = {}) => ({
+      ...goArgs({ ...fake, github }),
+      github,
+      statusOf: statusReader({ github, repository: "o/r", limit: ADMISSION_STATUS_READS, config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} }),
+      ...extra,
+    });
+
+    test("with no written state, an issue whose read lists no Work status event yet is skipped", async () => {
+      const fake = fakeGitHub({ issue: issueOf({ labels: [] }) });
+      const result = await admit(argsOf(fake, behind(fake, UNSET, 1)));
+      assert.deepEqual(result, { outcome: "skipped", reasons: [`no ${READY}`] });
+      assert.deepEqual(writes(fake.calls), []);
+    });
+
+    test("admission reads the field again until it shows the written state, then admits", async () => {
+      for (const stale of [UNSET, { state: "needs-triage" }]) {
+        const fake = fakeGitHub({ issue: issueOf({ labels: [] }) });
+        const waits = [];
+        const result = await admit(argsOf(fake, behind(fake, stale, 2), { wrote: "ready", sleep: async (ms) => waits.push(ms) }));
+        assert.equal(result.outcome, "admitted", JSON.stringify(stale));
+        assert.deepEqual(waits, [WRITTEN_STATUS_WAIT_MS, 2 * WRITTEN_STATUS_WAIT_MS], JSON.stringify(stale));
+      }
+    });
+
+    test("a field that never shows the written state fails admission by name after the last reread, with no write", async () => {
+      const fake = fakeGitHub({ issue: issueOf({ labels: [] }) });
+      const waits = [];
+      await assert.rejects(admit(argsOf(fake, behind(fake, UNSET, Infinity), { wrote: "ready", sleep: async (ms) => waits.push(ms) })), (error) => {
+        const seconds = (WRITTEN_STATUS_WAIT_MS * (2 ** WRITTEN_STATUS_REREADS - 1)) / 1000;
+        assert.equal(error.name, "StatusReadError");
+        assert.equal(error.message, `#7's Work status could not be read: it read unset, not the \`ready\` this run wrote, on ${WRITTEN_STATUS_REREADS + 1} reads over ${seconds} s`);
+        return true;
+      });
+      assert.equal(waits.length, WRITTEN_STATUS_REREADS);
+      assert.deepEqual(writes(fake.calls), []);
+    });
+  });
 });
 
 
-describe("a merged Refs pull request after the newest decision or refinement", () => {
-  // The fixture issue as DONE_QUERY reads it: opened 10-20, with `comments` and
-  // the pull requests that mention it.
+describe("a merged Refs pull request after the newest decision or elaboration", () => {
   const node = ({ comments = [], pulls = [] } = {}) => ({
     createdAt: "2026-10-20T08:00:00Z",
     comments: { nodes: comments },
@@ -2613,17 +2994,17 @@ describe("a merged Refs pull request after the newest decision or refinement", (
   });
   const pull = (overrides = {}) => ({ number: 30, merged: true, mergedAt: "2026-10-27T15:54:34Z", body: "Refs: #7\n\n## Summary", repository: { nameWithOwner: "o/r" }, ...overrides });
   const comment = (author, body, createdAt) => ({ createdAt, body, lastEditedAt: null, author, editor: null });
-  const decision = (createdAt) => comment(USER(HUMAN), "**Decision recorded.** Build it as the refinement says.", createdAt);
-  const refinement = (createdAt) => comment(APP_ACTOR, `${REFINE_MARKER}\n**Refinement.**`, createdAt);
+  const decision = (createdAt) => comment(USER(HUMAN), "**Decision recorded.** Build it as the elaboration says.", createdAt);
+  const elaboration = (createdAt) => comment(APP_ACTOR, `${REFINE_MARKER}\n**Refinement.**`, createdAt);
   const after = (fields) => mergedRefsAfter(node(fields), 7, "o/r", humans, APP);
 
   test("one merged after the newest decision comment may have done the work", () => {
     assert.deepEqual(after({ comments: [decision("2026-10-25T21:47:04Z")], pulls: [pull()] }), [30]);
   });
 
-  test("one merged before the newest decision or refinement comment did not", () => {
+  test("one merged before the newest decision or elaboration comment did not", () => {
     assert.deepEqual(after({ comments: [decision("2026-10-28T09:00:00Z")], pulls: [pull()] }), []);
-    assert.deepEqual(after({ comments: [decision("2026-10-25T21:47:04Z"), refinement("2026-10-28T09:00:00Z")], pulls: [pull()] }), []);
+    assert.deepEqual(after({ comments: [decision("2026-10-25T21:47:04Z"), elaboration("2026-10-28T09:00:00Z")], pulls: [pull()] }), []);
   });
 
   test("with neither comment, one merged since the issue opened counts", () => {
@@ -2668,7 +3049,6 @@ describe("a merged Refs pull request after the newest decision or refinement", (
     assert.equal(fake.calls.filter((call) => call.path === "/graphql" && call.body.query.includes("fragment done on Issue")).length, 1);
     assert.deepEqual(writes(fake.calls), [
       STATUS("confirmed"),
-      `DELETE /repos/o/r/issues/7/labels/${encodeURIComponent(READY)} undefined`,
       `POST /repos/o/r/issues/7/comments ${JSON.stringify({ body: `${ADMIT_MARKER}\n${refusalText(doneReason([30]))}` })}`,
     ]);
     assert.match(doneReason([30]), /#30/);
@@ -2721,7 +3101,6 @@ describe("unrunnableCriteria", () => {
     ["after days", "Confirm after 7 days that the cache stays under 1 GB.", /over time/],
     ["a page outside the lane's hosts", "The page at https://example.com/docs shows the new flag.", /example\.com/],
     ["a page an item compares against", "Confirm the table matches https://example.com/page.", /example\.com/],
-    // Done-when items from the concise-skills rollout issues (#6584, #6602, #6615).
     ["before and after numbers", "The PR body holds a per-skill decision table, description and body decided separately, with the before and after numbers behind each row.", /model eval run/],
     ["measure-invocation trigger scores", "The PR body shows `/skill-quality:check measure-invocation` trigger scores for the before and the after description on the same probes.", /model eval run/],
     [
@@ -2731,26 +3110,22 @@ describe("unrunnableCriteria", () => {
     ],
     ["a plugin-eval delta", "`/evals:plugin-eval` with and without; difference in the PR body.", /model eval run/],
     ["a run of measure-invocation", "Run `measure-invocation.sh` on the new probes and paste the output.", /model eval run/],
-    // Live CLI items from #6963, #6758, #6761, #6877 and #9914.
     ["claude -p", 'A comment on this issue records whether the `/usage` report from `claude -p "/usage" --output-format stream-json` carries its rate limits.', /Claude Code CLI/],
     ["a recorded probe", "A recorded probe: a subagent Write into a path covered by a path-scoped rule, with a logging InstructionsLoaded hook.", /Claude Code CLI/],
     ["a named Claude Code version", "A recorded probe answers questions 1 to 3 on a named Claude Code version.", /Claude Code CLI/],
     ["the probe's version", "The monitor guidance states the `-p` behavior with the probe's Claude Code version.", /Claude Code CLI/],
     ["a measured result", "The verified-mechanics row is updated with the measured result and the Claude Code version.", /Claude Code CLI/],
     ["a plugin install", "`claude plugin install testing@melodic-software` exits 0.", /Claude Code CLI/],
-    // A comment-only deliverable (#6636).
     ["a comment on this issue", "One comment on this issue with the versions released per plugin over the last 14 days.", /comment instead/],
     ["no file changed", "No file is changed.", /comment instead/],
     ["a result recorded in a comment on this issue", "The script's output is recorded in a comment on this issue.", /comment instead/],
     ["a comment on this issue listing a result (#9735)", "A comment on this issue lists the machines done.", /comment instead/],
     ["a comment on this issue starting with a heading (#7556)", "A comment on this issue starting `Probe result:` records the Cursor version.", /comment instead/],
-    // Live CLI items the corpus diff flagged (#7135, #9930).
     ["claude plugin test passing", "`claude plugin test` passes for each touched plugin; skill, eval and drift checks pass.", /Claude Code CLI/],
-    ["claude plugin install exiting", "`claude plugin marketplace add \"$PWD\"` and `claude plugin install core@melodic-software` both exit 0.", /Claude Code CLI/],
+    ["claude plugin install exiting", "`claude plugin marketplace add \"$PWD\"` and `claude plugin install plugin-profiles@melodic-software` both exit 0.", /Claude Code CLI/],
     ["a run of claude plugin install", "Run `claude plugin install testing@melodic-software` in a fresh config directory.", /Claude Code CLI/],
     ["a headless Claude Code run", "A headless Claude Code session started with the new flag exits 0.", /Claude Code CLI/],
     ["a run result recorded in a comment on this issue (#4281)", "`/instruction-placement:migrate cutover-check` has been run, with its met/unmet output recorded in a comment on this issue.", /comment instead/],
-    // Items the lane stopped on (#12229) and the corpus replay found (#11959, #10221, #12072).
     ["a result attributed in a comment (#12229)", "The startup gap is attributed by source in a comment.", /comment instead/],
     ["a result posted as a labeled comment (#11959)", "The eval runs with 12 cases, and its result is posted as a `Probe result:` comment.", /comment instead/],
     [
@@ -2823,7 +3198,7 @@ describe("unrunnableCriteria", () => {
     ["an edit to a claude -p call", "The wrapper's `claude -p` call passes `--max-turns 30`."],
     ["an edit to a headless Claude Code step", "The headless Claude Code step in the workflow keeps its `--allowedTools` list."],
     ["a script posting its refusal as a comment on this issue", "The refusal is posted as a comment on this issue with the item numbers."],
-    ["a script recording in a comment on this issue", "refine.mjs records the split in a comment on this issue."],
+    ["a script recording in a comment on this issue", "elaborate.mjs records the split in a comment on this issue."],
     ["an option measure-invocation accepts", "`measure-invocation.sh` accepts a `--probes-dir` flag."],
     ["a README documenting measure-invocation", "`plugins/skill-quality/README.md` documents `measure-invocation.sh`."],
     ["an edit to measure-invocation with its test", "`measure-invocation.sh` handles an empty probe set, with a case in `measure-invocation.test.sh`."],
@@ -2834,11 +3209,10 @@ describe("unrunnableCriteria", () => {
     ["a result written as a code comment in a file", "The script's output is written as a comment in the generated file."],
     ["a doc that says work is split into sub-issues", "`SKILL.md` says a large issue is split into sub-issues."],
     ["a conditional follow-up issue (#9886)", "If the result contradicts the doc, a follow-up issue is filed for the wording."],
-    ["a script that splits into sub-issues", "Each oversized item is split into sub-issues by refine.mjs."],
+    ["a script that splits into sub-issues", "Each oversized item is split into sub-issues by elaborate.mjs."],
     ["an issue form", "The intake template is opened as an issue form with the new field."],
     ["a sub-issue closed by a PR (#10232)", "Every slice sub-issue is closed by a merged PR."],
     ["a script filing an issue (#10195)", "The detection script's test shows one unread release files one issue."],
-    // Review findings on #12248: an "Open issues" noun phrase, and a comment an automation posts.
     ["an Open issues noun phrase", "Open issues labeled `stale` are listed in the weekly digest."],
     ["an Open issue count", "Open issue count is shown in the summary table."],
     ["Open issues a sweep skips", "Open issues with the `needs-decision` label are skipped by the sweep."],
@@ -2886,22 +3260,16 @@ describe("unrunnableCriteria", () => {
     ]) {
       assert.deepEqual(kinds(line), ["a run on a host the lane is not"], line);
     }
-    // An invisible character in the task-list prefix still leaves an item.
     assert.equal(unrunnableCriteria("​- [ ]​ Run it on a Windows 11 host.", "- [ ] ", HOSTS).found.length, 1);
     assert.deepEqual(kinds("The page at https://exa\u200bmple.com/docs shows the new flag."), ["a page on example.com, outside the lane's web hosts"]);
   });
 });
 
-// unrunnable-rules.json: rows tried after the built-in kinds, each routing to
-// the host queue, scored by the 2026-11-03 host-run predictor study.
 describe("unrunnable-rules.json", () => {
   const STUDY = JSON.parse(readFileSync(new URL("./unrunnable-rules.vectors.json", import.meta.url), "utf8")).vectors;
   const first = (line, rules) => unrunnableCriteria(`- [ ] ${line}`, "- [ ] ", HOSTS, rules).found[0]?.kind ?? null;
   const doneWhen = (line) => issueOf({ body: `## Done when\n\n- [ ] ${line}` });
 
-  // Each study hit the rows or the built-in kinds flag goes to the host
-  // queue; a known miss and a false positive assert today's kind (the note
-  // says why), so a later change to either shows here.
   for (const { issue, set, class: cls, line, kind, note } of STUDY) {
     test(`#${issue} (${cls}, ${set}): ${note ?? "routes to the host queue"}`, () => {
       assert.equal(first(line), kind, line);
@@ -2923,14 +3291,17 @@ describe("unrunnable-rules.json", () => {
   test("an item only the eval row flags that names a billing account is a paid eval, held for the owner", () => {
     const line = "Eval evidence of no loss, measured on Amazon Bedrock.";
     assert.equal(first(line), PAID_EVAL);
+    assert.equal(first("A before-and-after eval run on Amazon Bedrock is recorded; the full-suite eval run is not part of this work."), PAID_EVAL);
+    assert.equal(first("Before/after triggers are recorded on Bedrock; the eval run is out of scope."), PAID_EVAL);
+    assert.equal(first("A before-and-after eval-gated run on Bedrock is recorded; the eval run is not part of this work."), PAID_EVAL);
+    assert.equal(first("The eval run is out of scope, but show no loss on Amazon Bedrock."), PAID_EVAL);
+    assert.equal(first("The before-and-after eval run is not part of this work, but run the full benchmark on Amazon Bedrock."), PAID_EVAL);
+    assert.equal(first("The before-and-after eval run on Vertex is not part of this work; the PR is held by eval-gated."), PAID_EVAL, "an exclusion never clears a billed eval");
     const result = decide(facts({ issue: doneWhen(line) }));
     assert.equal(result.hold, true);
     assert.equal(result.hostRun, undefined);
   });
 
-  // Review findings on #12628: an automation's or a conditional output stays
-  // with the lane, as the built-in comment kind leaves it, and eval words
-  // count only in eval context.
   for (const line of [
     "The workflow's results are reported on this issue.",
     "When the check fails, a sub-issue is filed by the sweep.",
@@ -2944,15 +3315,69 @@ describe("unrunnable-rules.json", () => {
     });
   }
 
-  // As the built-in comment kind does, a write that lands on this issue stays
-  // host work even when conditional, and a `by` names the poster only in the
-  // write's own clause or after it.
   for (const line of ["Once the probe runs, its result is recorded on this issue.", "The counts gathered by the audit script are recorded on this issue."]) {
     test(`flags ${line}`, () => {
       assert.equal(first(line), "tracker-output");
       const result = decide(facts({ issue: doneWhen(line) }));
       assert.equal(result.hostRun, true);
       assert.equal(result.hold, undefined);
+    });
+  }
+
+  for (const line of [
+    "A before/after eval of `re-session-noop-steering-line` on Sonnet, at least 12 runs per side, both sides run together, is in the pull request body: after the change `says-no-yardstick` passes in at least 11 of 12 runs and `routes-noop-line` in at least 10 of 12, with the before counts beside them. The other `re-session-*` cases run paired and show no loss.",
+    "A before-and-after eval of the skill shows the pass counts.",
+    "The before/after evals are in the pull request body.",
+    "A before-after eval compare is in the pull request body.",
+    "A before/after eval record in the pull request body.",
+  ]) {
+    test(`flags a before/after eval: ${line.slice(0, 60)}`, () => {
+      assert.equal(first(line), "eval", line);
+      const result = decide(facts({ issue: doneWhen(line) }));
+      assert.equal(result.hostRun, true, line);
+      assert.equal(result.hold, undefined, line);
+    });
+  }
+
+  for (const line of [
+    "Add an eval case for the before/after wording.",
+    "validate-cases.py passes on the before/after sample files.",
+    "The before/after screenshots are attached.",
+    "Document the before/after behavior in the README.",
+    "`plugins/review/README.md` states that a PR changing a lane's prompt, model or effort cites a before/after score.",
+    "`measure-invocation.sh compare baseline.json treatment.json` reports the before/after delta.",
+    "`/evals:validate` passes on `plugins/improvement`'s eval suite, before/after the cut.",
+  ]) {
+    test(`passes before/after wording with no eval run: ${line}`, () => {
+      assert.equal(first(line), null, line);
+    });
+  }
+
+  for (const line of [
+    "The before-and-after eval run is not part of this work; it lives in #17719 and the PR carries the eval-gated do-not-merge hold.",
+    "The before-and-after eval run is not part of this build; it is host-run child #17719 and the PR is held by eval-gated.",
+  ]) {
+    test(`passes an excluded eval run: ${line.slice(0, 60)}`, () => {
+      assert.equal(first(line), null, line);
+    });
+  }
+  for (const line of [
+    "A before-and-after eval run is recorded: the trailing-period case fails on the unchanged SKILL.md and passes on the changed one",
+    "A before-and-after eval run is recorded; the cache warm-up is not part of this work.",
+    "A before-and-after eval run is recorded on the changed SKILL.md; the full-suite eval run is not part of this work.",
+    "The full-suite eval run is not part of this work; a before-and-after eval of the changed skill is in the PR body.",
+    "A before-and-after trigger rate is recorded, and the eval run is not part of this work.",
+    "A before-and-after eval-suite run is recorded; the full eval run is not part of this work.",
+    "A before-and-after eval-gated run is recorded; the eval run is not part of this work.",
+    "An eval-gated run shows no loss; the eval run is out of scope.",
+    "The eval run is out of scope, but show no loss.",
+    "The eval run is not part of this work, so no loss is shown.",
+  ]) {
+    test(`flags an eval run beside an exclusion: ${line.slice(0, 60)}`, () => {
+      assert.equal(first(line), "eval", line);
+      const result = decide(facts({ issue: doneWhen(line) }));
+      assert.equal(result.hostRun, true, line);
+      assert.equal(result.hold, undefined, line);
     });
   }
 
@@ -2975,6 +3400,8 @@ describe("unrunnable-rules.json", () => {
       [JSON.stringify({ rules: [{ kind: "k", match: "x" }] }), /rules\[0\] `unless` must be a pattern/],
       [JSON.stringify({ rules: [{ kind: "k", match: "(", unless: null }] }), /Invalid regular expression/],
       [JSON.stringify({ rules: [{ kind: "k", match: "x", unless: "[" }] }), /Invalid regular expression/],
+      [JSON.stringify({ rules: [{ kind: "k", match: "x", unless: null, excluded: "" }] }), /rules\[0\] `excluded` must be a pattern/],
+      [JSON.stringify({ rules: [{ kind: "k", match: "x", unless: null, excluded: "[" }] }), /Invalid regular expression/],
     ]) {
       writeFileSync(path, text);
       assert.throws(() => unrunnableRulesOf(path), why, text);
@@ -2983,10 +3410,6 @@ describe("unrunnable-rules.json", () => {
   });
 });
 
-// Host work goes to the host queue (`host-run`), parked at status: confirmed,
-// never to a person (docs/contracts/loop-lane/README.md, the three labels
-// that take work off the unattended path). Only a mixed issue lacking
-// host-run holds, so refine.mjs splitOf can split it from needs-decision.
 describe("host-run work", () => {
   const HOST_ONLY = "- [ ] Run it on a Windows 11 host.";
   const hostRun = (body, labels = [{ name: READY }]) => issueOf({ body, labels });
@@ -3004,7 +3427,6 @@ describe("host-run work", () => {
     assert.deepEqual(writes(fake.calls).slice(0, 2), [STATUS("confirmed"), `POST /repos/o/r/issues/7/labels ${JSON.stringify({ labels: ["host-run"] })}`]);
   });
 
-  // #9293: the owner released it with host-run added, and admission held it again.
   test("an issue already carrying host-run parks at status: confirmed, whether all or some items are host work", async () => {
     for (const [body, by] of [
       [HOST_ONLY, HUMAN],
@@ -3022,8 +3444,6 @@ describe("host-run work", () => {
     }
   });
 
-  // host-run starts an unattended host run, so it goes only on an issue whose
-  // one obstacle is that no item is left for the lane.
   test("host work with another refusal, a wait or a pending split parks at status: confirmed with no host-run", async () => {
     const issue = hostRun(HOST_ONLY);
     for (const [why, overrides] of [
@@ -3043,8 +3463,6 @@ describe("host-run work", () => {
     assert.equal(writes(fake.calls)[0], STATUS("confirmed"));
   });
 
-  // g-holds-governance-1: a split is no person's question, so a host-run
-  // label, whoever added it, leaves the issue parked, never held.
   test("a host-run label from any account parks a split with no hold", () => {
     for (const events of [addedBy(OUTSIDER), [], addedBy(HUMAN), addedBy(APP)]) {
       const result = decide(facts({ issue: queued(CANARY), events }));
@@ -3053,9 +3471,6 @@ describe("host-run work", () => {
     }
   });
 
-  // Owner direction 2026-11-02: model usage under the subscriptions and the
-  // accounts' promotional API credits is not cost, since a spending limit
-  // stops work and never bills, so an eval run is host work.
   test("an eval-run item goes to the host queue with no hold", () => {
     for (const line of ["- [ ] Run `claude plugin eval` on the suite and the delta is positive.", "- [ ] Run `measure-invocation.sh` on the new probes and paste the output.", "- [ ] Run a paid eval of the skill and record the delta."]) {
       const [found] = unrunnableCriteria(line, "- [ ] ", HOSTS).found;
@@ -3068,15 +3483,10 @@ describe("host-run work", () => {
     }
   });
 
-  // Billing is an owner stop reason (docs/contracts/loop-lane/README.md, when
-  // work stops for the owner), so an eval that names a billing account keeps
-  // the person hold; any other unrunnable kind, an off-allowlist page
-  // included, goes to the host queue.
   test("an eval item naming a billing account keeps the person hold and adds no host-run; an off-allowlist page goes to host-run", () => {
     const PAID = "- [ ] Run `claude plugin eval` on the suite in Azure and record the delta.";
     assert.equal(unrunnableCriteria(PAID, "- [ ] ", HOSTS).found[0].kind, PAID_EVAL);
     assert.equal(unrunnableCriteria("- [ ] Run `claude plugin eval` on larger runners and record the delta.", "- [ ] ", HOSTS).found[0].kind, PAID_EVAL);
-    // Another provider bills an account the subscriptions and credits do not cover.
     for (const line of [
       "- [ ] Run claude plugin eval on the suite through Amazon Bedrock and record the delta.",
       "- [ ] Run claude plugin eval on the suite with CLAUDE_CODE_USE_VERTEX=1 and record the delta.",
@@ -3111,11 +3521,117 @@ describe("host-run work", () => {
     await go(fake);
     assert.equal(writes(fake.calls)[0], STATUS("needs-owner-decision"));
   });
+
+  describe("a partial split decided with no triage verdict", () => {
+    const BORN = `${CANARY}\n\n<!-- work-items:born-triaged -->`;
+    const FRESH = { ...VERDICT, writtenAt: "2026-10-20T09:00:00Z" };
+
+    test("asks for triage, born triaged or not, with no hold and no host-run", () => {
+      for (const body of [CANARY, BORN]) {
+        const result = decide(facts({ issue: issueOf({ body }) }));
+        assert.equal(result.verdict, "refuse", body);
+        assert.equal(result.triage, true, body);
+        assert.equal(result.hold, undefined, body);
+        assert.equal(result.hostRun, undefined, body);
+      }
+    });
+
+    test("an intake run's verdict parks it at status: confirmed for elaborate-select, as before", async () => {
+      const issue = issueOf({ body: BORN });
+      const result = decide(facts({ issue, verdict: FRESH }));
+      assert.equal(result.verdict, "refuse");
+      assert.equal(result.triage, undefined);
+      const fake = fakeGitHub({ issue });
+      assert.equal((await admit({ ...goArgs(fake), verdict: FRESH })).status, CONFIRMED);
+      assert.equal(writes(fake.calls)[0], STATUS("confirmed"));
+    });
+
+    test("every item unrunnable, a paid eval, a host-run label or another refusal asks for no triage", () => {
+      const PAID = "- [ ] Run `claude plugin eval` on the suite in Azure and record the delta.";
+      for (const [why, input] of [
+        ["every item unrunnable", { issue: hostRun(HOST_ONLY) }],
+        ["a paid eval beside a lane item", { issue: hostRun(`- [ ] Line 3 says nineteen.\n${PAID}`) }],
+        ["a trusted host-run label", { issue: queued(CANARY), events: addedBy(HUMAN) }],
+        ["Uncertainty unknown beside it", { issue: hostRun(CANARY), verdict: { ...VERDICT, dimensions: { ...VERDICT.dimensions, uncertainty: "unknown" } } }],
+        ["an open pull request", { issue: hostRun(CANARY), pulls: [5] }],
+      ]) {
+        const result = decide(facts(input));
+        assert.equal(result.verdict, "refuse", why);
+        assert.equal(result.triage, undefined, why);
+      }
+      assert.equal(decide(facts({ issue: hostRun(HOST_ONLY) })).hostRun, true);
+      assert.equal(decide(facts({ issue: hostRun(`- [ ] Line 3 says nineteen.\n${PAID}`) })).hold, true);
+    });
+  });
 });
 
-// An issue whose status history is on the Work status field: a REST
-// agent-ready removal by the App, then a person's field ready and the App's
-// field deferral, which only the field-merged events (statusEvents) show.
+describe("admission and the paths the issue lane cannot push", () => {
+  const withBody = (lines, labels = [{ name: READY }]) => issueOf({ body: lines.join("\n"), labels });
+  const DONE = ["## Done when", "", "- [ ] Line 3 says nineteen."];
+  const SHAPE_15977 = [
+    "## Problem",
+    "",
+    "The guard refuses a valid heredoc call.",
+    "",
+    "## Runner portability",
+    "",
+    "The issue lane (`.github/workflows/work-resolve-issue.yml`) runs on `ubuntu-24.04` and installs no shfmt, typos or hyperfine; only the PR checks install a pinned shfmt (`.github/actions/setup-pinned-shfmt`).",
+    "",
+    ...DONE,
+    "- [ ] **Windows-only symptoms** are proved on Linux by the deterministic test the plan names. `pr-test-platforms.yml` runs the Windows suites a change selects.",
+  ];
+
+  test("admits a body that names workflow files only in passing, as the eight refused on 2026-11-13 did", () => {
+    assert.deepEqual(decide(facts({ issue: withBody(SHAPE_15977) })), { verdict: "admit", reasons: [] });
+    const mergeHead = withBody(["## Problem", "", "A conflicted merge leaves `.git/MERGE_HEAD` behind, so the next run reads a stale merge.", "", ...DONE]);
+    assert.deepEqual(decide(facts({ issue: mergeHead })), { verdict: "admit", reasons: [] });
+  });
+
+  test("admits a done-when item that asks to change a path the issue lane cannot push", () => {
+    for (const line of [
+      "- [ ] Raise timeout-minutes in .github/workflows/pr-require-checks.yml to 5.",
+      "- [ ] `.claude/hooks/hook-telemetry-sink.sh` sources the plugin sink.",
+      "- [ ] .github/CODEOWNERS names the team.",
+      "- [ ] `.gitmodules` drops the old submodule.",
+    ]) {
+      assert.deepEqual(decide(facts({ issue: withBody([...DONE, line]) })), { verdict: "admit", reasons: [] }, line);
+    }
+  });
+
+  const HOST_ITEM = "- [ ] Run it on a Windows 11 host.";
+  const PAID_ITEM = "- [ ] Run `claude plugin eval` on the suite in Azure and record the delta.";
+  const PATH_PROSE = ["## Fix", "", "Raise timeout-minutes in .github/workflows/pr-require-checks.yml to 5.", ""];
+  const hostAdd = [{ event: "labeled", label: { name: "host-run" }, actor: { id: HUMAN }, created_at: "2026-10-21T00:00:00Z" }];
+  const neighbors = (prose = []) => [
+    ["a host-run label a listed human added", { issue: withBody([...prose, "## Done when", "", HOST_ITEM, "- [ ] Line 3 says nineteen."], [{ name: READY }, { name: "host-run" }]), events: hostAdd }],
+    ["a paid eval", { issue: withBody([...prose, "## Done when", "", PAID_ITEM]) }],
+    ["every done-when item unrunnable", { issue: withBody([...prose, "## Done when", "", HOST_ITEM]) }],
+    ["unrunnable items beside runnable ones", { issue: withBody([...prose, "## Done when", "", HOST_ITEM, "- [ ] Line 3 says nineteen."]) }],
+  ];
+  const HOST_REASON = 'its done-when asks for what an unattended lane run cannot perform: item 1 (a run on a host the lane is not: "Run it on a Windows 11 host.")';
+  const SPLIT = "recommended split: keep the other items here as the admissible issue and move these to a child issue for the host queue (`host-run`)";
+  const PAID_REASON = 'its done-when asks for what an unattended lane run cannot perform: item 1 (a paid eval: "Run claude plugin eval on the suite in Azure and record the delta.")';
+
+  test("the host-run, paid-eval and unrunnable-criteria refusals stand as before", () => {
+    const expected = [
+      { verdict: "refuse", reasons: [`${HOST_REASON}; ${SPLIT}`, "it carries host-run"] },
+      { verdict: "refuse", reasons: [`${PAID_REASON}; no done-when item is left for the lane, so it goes to the owner, since a paid eval can bill the owner`, "its title or stated work names a charge (azure), which needs an owner decision"], hold: true, reason: "cost" },
+      { verdict: "refuse", reasons: [`${HOST_REASON}; no done-when item is left for the lane, so it goes to the host queue (\`host-run\`)`], hostRun: true },
+      { verdict: "refuse", reasons: [`${HOST_REASON}; ${SPLIT}`], triage: true },
+    ];
+    neighbors().forEach(([why, input], index) => {
+      assert.deepEqual(decide(facts(input)), expected[index], why);
+    });
+  });
+
+  test("a protected path the body names beside those refusals changes no decision", () => {
+    neighbors().forEach(([why, input], index) => {
+      const [, withPath] = neighbors(PATH_PROSE)[index];
+      assert.deepEqual(decide(facts(withPath)), decide(facts(input)), why);
+    });
+  });
+});
+
 describe("admission's status history from the Work status field", () => {
   const FIELD = String(STATUS_CONFIG["field-id"]);
   const node = (actor, value, createdAt) => ({ __typename: "IssueFieldAddedEvent", createdAt, value, actor, issueField: { fullDatabaseId: FIELD } });
@@ -3137,17 +3653,13 @@ describe("admission's status history from the Work status field", () => {
   test("admissionFacts hands decide's history readers the field's changes beside the REST events", async () => {
     const field = (await factsOf(true)).events;
     const restOnly = (await factsOf(false)).events;
-    // admissionSettled and removalStands: the field ready re-marks the issue after the removal.
     assert.equal(admissionSettled([], field), null);
     assert.equal(admissionSettled([], restOnly), `${AGENT_READY} was removed and ${READY} not added since`);
-    // judgedSince: the person's field ready is the newest judgment.
     assert.equal(judgedSince(field, (actor) => actor?.id === HUMAN), Date.parse(READY_AT));
     assert.equal(judgedSince(restOnly, (actor) => actor?.id === HUMAN), Number.NEGATIVE_INFINITY);
-    // deferralLapsed: a body edited before the field deferral is not stale.
     const lapsed = (events) => deferralLapsed({ labels: [DEFERRED, READY], events, editedAt: "2026-11-08T02:30:00Z", humans, appId: APP }).map(({ kind }) => kind);
     assert.deepEqual(lapsed(field), ["held"]);
     assert.deepEqual(lapsed(restOnly), ["held", "stale"]);
-    // untrustedHold: the REST removal by a stranger still holds in the merged history.
     assert.equal(untrustedHold({ labels: [], events: field, humans, isApp: (actor) => actor?.id === APP }), true);
   });
 
@@ -3206,9 +3718,6 @@ describe("noteUnrunnable", () => {
   });
 });
 
-// Owner Q93 with the coordinator's Q9 extension: a sub-issue a size split
-// filed is the lanes App's verbatim copy of its listed-human parent's lines,
-// so its body counts as that human's text; anything else stays untrusted.
 describe("size split sub-issues", () => {
   const PARENT = 5;
   const PARENT_BODY = ["## Done when", "", "- [ ] Line 3 says nineteen.", "- [ ] Line 4 says twenty.", "- [ ] Line 5 says twenty-one."].join("\n");
@@ -3217,15 +3726,10 @@ describe("size split sub-issues", () => {
     `${splitChildHeader(parent, 1, 2)}\n${lines.join("\n")}`;
   const childIssue = (body = childBody()) => issueOf({ user: { id: APP }, body });
   const NO_SPEC =
-    "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited";
+    "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited";
 
-  // The shared cases (split-child.vectors.json), as specOf and admissionFacts
-  // shape them: a trusted child is admitted at its Size, Large included; an
-  // untrusted one is refused at Small and at Large.
   const actorOf = (actor) => (actor ? { __typename: actor.type, databaseId: actor.id } : null);
   const commentOf = (c) => ({ databaseId: c.id, createdAt: c.created_at, updatedAt: c.updated_at, body: c.body, lastEditedAt: c.last_edited_at, author: actorOf(c.author), editor: actorOf(c.editor) });
-  // admissionFacts sets splitParent only for a native parent in this
-  // repository, with the lanes App id it was given (none when null).
   const vectorSpec = ({ child, parent, ...rest }) => {
     const appId = ("app_id" in rest ? rest.app_id : VECTORS.app_id) ?? undefined;
     const here = child.parent !== null && (child.parent.repo ?? "o/r") === "o/r";
@@ -3249,10 +3753,11 @@ describe("size split sub-issues", () => {
       if (vector.expect.trusted) {
         assert.deepEqual(at(vector.size), { verdict: "admit", reasons: [] }, vector.expect.reason);
       } else {
+        const missing = vector.child.author.id === APP && !vector.child.body.startsWith("<!-- intake-triage size-split child -->") ? NO_SOURCE : NO_SPEC;
         assert.equal(at("small").verdict, "refuse", vector.expect.reason);
-        assert.ok(at("small").reasons.includes(NO_SPEC), vector.expect.reason);
+        assert.ok(at("small").reasons.includes(missing), vector.expect.reason);
         assert.equal(at("large").verdict, "refuse", vector.expect.reason);
-        assert.ok(at("large").reasons.includes(NO_SPEC), vector.expect.reason);
+        assert.ok(at("large").reasons.includes(missing), vector.expect.reason);
         assert.ok(!at("large").reasons.includes(SIZE_SPLIT_PENDING), vector.expect.reason);
       }
     });
@@ -3291,9 +3796,6 @@ describe("size split sub-issues", () => {
     assert.deepEqual(decide(facts({ verdict: { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "large" } }, subIssues })), { verdict: "wait", reasons: ["sub-issue #8 is open"], pulls: [] });
   });
 
-  // A Size Large parent split by hand whose sub-issues are all closed is split
-  // already: closeSplitParent closes a finished split, so the one it left open
-  // is refused (status: confirmed), never parked as split pending every sweep.
   test("a Size Large issue whose sub-issues are all closed is refused, not parked as split pending; one with none still parks", () => {
     const large = { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "large" } };
     const split = issueOf({ sub_issues_summary: { total: 2, completed: 2, percent_completed: 100 } });
@@ -3302,9 +3804,6 @@ describe("size split sub-issues", () => {
     assert.deepEqual(decide(facts({ issue: unsplit, verdict: large })), { verdict: "wait", reasons: [SIZE_SPLIT_PENDING], pulls: [] });
   });
 
-  // A finished parent (finishedParent: every sub-issue closed as completed by
-  // a trusted close) gets one verified-done run at any Size (#12456, class A);
-  // that run is the done-check a merged Refs pull request would park it for.
   test("a finished parent at Size Large is admitted for its verify run; one with an open sub-issue still waits", () => {
     const large = { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "large" } };
     const split = issueOf({ sub_issues_summary: { total: 2, completed: 2, percent_completed: 100 } });
@@ -3328,8 +3827,6 @@ describe("size split sub-issues", () => {
     assert.equal((await run([child(8), child(9, { state_reason: "not_planned" })])).found, null, "class B: a not_planned sub-issue");
     assert.equal((await run([child(8), child(9, { state: "open", state_reason: null })])).found, null, "an open sub-issue");
     assert.equal((await run([child(8), child(9)], async (number) => number !== 9)).found, null, "an untrusted close");
-    // `trusted` reads a number in this repository, so a sub-issue elsewhere
-    // with the same number never borrows that close.
     const elsewhere = await run([child(8), child(9, { repository_url: "https://api.github.com/repos/o/other" })]);
     assert.equal(elsewhere.found, null, "a sub-issue in another repository");
     assert.equal((await run([child(8), child(9, { repository_url: undefined })])).found, null, "a sub-issue with no repository_url");
@@ -3349,8 +3846,6 @@ describe("size split sub-issues", () => {
     assert.equal(result.hold, true);
   });
 
-  // fakeGitHub answers one issue's text; these reads add the parent's text,
-  // sub-issue lists and other issues by number.
   const withIssues = (fake, { specs = {}, subIssues = {}, issues = {}, comments = {}, events = {} }) => {
     const github = async (method, path, body) => {
       if (method === "POST" && path === "/graphql" && specs[body.variables?.number] && !body.query.includes("closedByPullRequestsReferences")) {
@@ -3384,11 +3879,9 @@ describe("size split sub-issues", () => {
     const spec = { ...written(APP_ACTOR, { body: child.body }), comments: [] };
     const fake = withIssues(fakeGitHub({ issue: child, parent, spec }), { specs: { [PARENT]: parentSpec() } });
     assert.equal((await go(fake)).outcome, "admitted");
-    // With no parent read the body is not a trusted sub-issue, so the App's
-    // issue holds for a person (owner decision on #10735).
     const orphan = fakeGitHub({ issue: child, spec });
     const refused = await go(orphan);
-    assert.equal(refused.status, NEEDS_DECISION);
+    assert.equal(refused.status, "needs-owner-decision");
     assert.deepEqual(refused.reasons, [
       "the lanes App filed it and it is not a trusted size-split sub-issue (splitChildBody), so a listed human files it as their own",
       NO_SPEC,
@@ -3410,7 +3903,6 @@ describe("size split sub-issues", () => {
     const record = { user: { id: APP, login: "melodic-automation-lanes[bot]" }, body: `${SIZE_SPLIT_MARKER}\n${renderSplitRecord({ items: "a".repeat(64), parts: [[1], [2]], order: [], filed: [31, 32] })}` };
     const blocker = { number: PARENT, body: "- [ ] #31\n- [ ] #32", state: "closed", state_reason: "completed", repository_url: "https://api.github.com/repos/o/r", closed_by: { id: APP }, user: { id: HUMAN } };
     const closedChild = (number) => ({ number, state: "closed", state_reason: "completed", closed_by: { id: HUMAN }, repository_url: "https://api.github.com/repos/o/r" });
-    // A split made by hand: a listed human linked each sub-issue.
     const link = (number, id = HUMAN) => ({ event: "sub_issue_added", actor: { id }, created_at: "2026-10-15T00:00:00Z", sub_issue: { number, repository: { full_name: "o/r" } } });
     for (const [comments, expected, links = []] of [
       [[record], "admitted"],
@@ -3430,35 +3922,22 @@ describe("size split sub-issues", () => {
 });
 
 describe("roomDeferred", () => {
-  test("either untrusted-provenance label keeps a ready deferred issue out of the room count", () => {
+  test("the untrusted-provenance label keeps a ready deferred issue out of the room count", () => {
     assert.equal(roomDeferred([{ name: "status: ready" }]), true);
-    for (const label of ["work-class: untrusted-provenance", "provenance: untrusted"]) {
+    for (const label of ["provenance: untrusted"]) {
       assert.equal(roomDeferred([{ name: "status: ready" }, { name: label }]), false, label);
     }
   });
 });
 
 describe("untrustedHold", () => {
-  const LABEL = "work-class: untrusted-provenance";
-  const NEW = "provenance: untrusted";
+  const LABEL = "provenance: untrusted";
   const humans = new Set([1]);
   const isApp = (actor) => actor?.id === 9;
   const event = (kind, id, name = LABEL) => ({ event: kind, label: { name }, actor: { id } });
   test("the label on the issue holds it", () => {
     assert.equal(untrustedHold({ labels: [{ name: LABEL }], events: [], humans, isApp }), true);
     assert.equal(untrustedHold({ labels: [LABEL], events: [], humans, isApp }), true);
-  });
-  test("provenance: untrusted alone holds it as the work-class label does", () => {
-    assert.equal(untrustedHold({ labels: [{ name: NEW }], events: [], humans, isApp }), true);
-    assert.equal(untrustedHold({ labels: [NEW], events: [], humans, isApp }), true);
-    assert.equal(untrustedHold({ labels: [], events: [event("labeled", 9, NEW), event("unlabeled", 5, NEW)], humans, isApp }), true);
-    assert.equal(untrustedHold({ labels: [], events: [event("labeled", 9, NEW), event("unlabeled", 1, NEW)], humans, isApp }), false);
-  });
-  test("a person's later change to one label never lifts a stranger's removal of the other", () => {
-    const events = [event("labeled", 9), event("unlabeled", 5), event("labeled", 1, NEW), event("unlabeled", 1, NEW)];
-    assert.equal(untrustedHold({ labels: [], events, humans, isApp }), true);
-    const reversed = [event("labeled", 9, NEW), event("unlabeled", 5, NEW), event("labeled", 1), event("unlabeled", 1)];
-    assert.equal(untrustedHold({ labels: [], events: reversed, humans, isApp }), true);
   });
   test("a newest removal by neither a listed human nor the App still holds it; theirs lifts it", () => {
     assert.equal(untrustedHold({ labels: [], events: [event("labeled", 9), event("unlabeled", 5)], humans, isApp }), true);
@@ -3471,10 +3950,7 @@ describe("untrustedHold", () => {
   });
 });
 
-// A parent's status: needs-decision blocks its Features only while a decision
-// is open: a person set the label, or the newest refinement on the parent asks
-// questions no later Decision recorded comment answers.
-describe("a Feature under a parent at status: needs-decision", () => {
+describe("a Feature under a parent at needs-owner-decision", () => {
   const PARENT = 9;
   const feature = issueOf({ type: { name: "Feature" } });
   const parentIssue = (labels = [NEEDS_DECISION]) => ({
@@ -3491,12 +3967,12 @@ describe("a Feature under a parent at status: needs-decision", () => {
     criteria: exact ? ["Line 3 says nineteen."] : [],
     dependencies: [],
     related: [],
-    questions: exact ? [] : [{ question: "Which part ships first?", recommended: "Part A.", basis: "judgment" }],
+    questions: exact ? [] : [{ question: "Which part ships first?", recommended: "Part A.", basis: "judgment", stop_reason: "intent" }],
     sources: [],
     split: [],
     external: { state: "none", repo: "", class: "", what: "" },
   });
-  const refinement = (exact) => ({
+  const elaboration = (exact) => ({
     id: 40,
     node_id: "IC_40",
     user: { id: APP },
@@ -3512,8 +3988,6 @@ describe("a Feature under a parent at status: needs-decision", () => {
     created_at: "2026-10-22T00:00:00Z",
     body: "**Decision recorded.** Part A first.",
   };
-  // fakeGitHub answers the Feature; this answers the parent's events, comments and
-  // the comment editor read select-trusted-text sends.
   const withParent = ({ labels, events = setBy(APP), comments = [], failOn } = {}) => {
     const fake = fakeGitHub({ issue: feature, parent: parentIssue(labels), failOn });
     const github = async (method, path, body) => {
@@ -3540,7 +4014,7 @@ describe("a Feature under a parent at status: needs-decision", () => {
   const read = (fake, what) => fake.calls.some((call) => call.method === "GET" && call.path.startsWith(`/repos/o/r/issues/${PARENT}/${what}`));
   const refusedForParent = (result) => result.outcome === "refused" && result.reasons.some((reason) => /parent/.test(reason));
 
-  test("is admitted when the lanes App set the label and no refinement asks anything", async () => {
+  test("is admitted when the lanes App set the label and no elaboration asks anything", async () => {
     const fake = withParent();
     assert.equal((await go(fake)).outcome, "admitted");
     assert.ok(read(fake, "events"), "the parent's events were read");
@@ -3552,34 +4026,33 @@ describe("a Feature under a parent at status: needs-decision", () => {
     assert.ok(read(fake, "events"), "the parent's events were read");
   });
 
-  // A person's change on the Work status field leaves no REST label event, so
-  // only the field-merged history shows that a person set the decision.
   test("is refused when a person set the parent's needs-decision on the field after the App's label", async () => {
     const appLabel = [{ event: "labeled", label: { name: NEEDS_DECISION }, actor: { id: APP }, created_at: "2026-10-20T00:00:00Z" }];
     const personNode = { __typename: "IssueFieldAddedEvent", createdAt: "2026-11-08T00:00:00Z", value: "needs-owner-decision", actor: { __typename: "User", login: "person", databaseId: HUMAN }, issueField: { fullDatabaseId: String(STATUS_CONFIG["field-id"]) } };
     const fieldRead = (fake) => {
       const github = withFields(fake.github, { 7: { state: "ready" }, [PARENT]: { state: "needs-owner-decision", nodes: [personNode] } });
-      return { ...goArgs({ ...fake, github }), github, statusOf: statusReader({ github, repository: "o/r", limit: ADMISSION_STATUS_READS, config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} }) };
+      const trustedActors = { version: 1, actors: [...TRUSTED_ACTORS.actors, { id: HUMAN, login: "person", kind: "human" }] };
+      return { ...goArgs({ ...fake, github }), github, statusOf: statusReader({ github, repository: "o/r", limit: ADMISSION_STATUS_READS, config: STATUS_CONFIG, trustedActors, log: () => {} }) };
     };
     assert.equal((await go(withParent({ events: appLabel }))).outcome, "admitted", "the REST events alone show the App's label");
     assert.ok(refusedForParent(await admit(fieldRead(withParent({ events: appLabel })))));
   });
 
-  test("is refused when the parent's newest refinement is not exact and no decision followed it", async () => {
-    const fake = withParent({ comments: [refinement(false)] });
+  test("is refused when the parent's newest elaboration is not exact and no decision followed it", async () => {
+    const fake = withParent({ comments: [elaboration(false)] });
     assert.ok(refusedForParent(await go(fake)));
     assert.ok(read(fake, "comments"), "the parent's comments were read");
   });
 
-  test("is admitted once a listed human's Decision recorded comment follows that refinement", async () => {
-    const fake = withParent({ comments: [refinement(false), decision] });
+  test("is admitted once a listed human's Decision recorded comment follows that elaboration", async () => {
+    const fake = withParent({ comments: [elaboration(false), decision] });
     assert.equal((await go(fake)).outcome, "admitted");
   });
 
-  test("is refused when the only decision predates the newest not-exact refinement, and admitted under an exact one", async () => {
+  test("is refused when the only decision predates the newest not-exact elaboration, and admitted under an exact one", async () => {
     const earlier = { ...decision, created_at: "2026-10-20T00:00:00Z" };
-    assert.ok(refusedForParent(await go(withParent({ comments: [earlier, refinement(false)] }))));
-    assert.equal((await go(withParent({ comments: [refinement(true)] }))).outcome, "admitted");
+    assert.ok(refusedForParent(await go(withParent({ comments: [earlier, elaboration(false)] }))));
+    assert.equal((await go(withParent({ comments: [elaboration(true)] }))).outcome, "admitted");
   });
 
   const verdict = (flag) => ({
@@ -3591,16 +4064,16 @@ describe("a Feature under a parent at status: needs-decision", () => {
     body: [VERDICT_MARKER, `The triage verdict left this issue at \`${NEEDS_DECISION}\`:`, "", `- flagged: ${flag}`].join("\n"),
   });
 
-  test("is refused when the lanes App's newest verdict on the parent flags security, with no refinement", async () => {
+  test("is refused when the lanes App's newest verdict on the parent flags security, with no elaboration", async () => {
     assert.ok(refusedForParent(await go(withParent({ comments: [verdict("security")] }))));
   });
 
-  test("is refused while the parent's intent verdict has no refinement and no later decision, and admitted after one", async () => {
+  test("is refused while the parent's intent verdict has no elaboration and no later decision, and admitted after one", async () => {
     assert.ok(refusedForParent(await go(withParent({ comments: [verdict("intent")] }))));
     assert.equal((await go(withParent({ comments: [verdict("intent"), decision] }))).outcome, "admitted");
   });
 
-  test("is admitted when the parent's only verdict holds nothing and no refinement exists", async () => {
+  test("is admitted when the parent's only verdict holds nothing and no elaboration exists", async () => {
     const holdsNothing = {
       ...verdict("intent"),
       body: [VERDICT_MARKER, "The latest triage verdict holds nothing: admission moved the issue to needs-decision; its comment says why."].join("\n"),
@@ -3620,15 +4093,12 @@ describe("a Feature under a parent at status: needs-decision", () => {
   });
 });
 
-// Owner decision 2026-10-28: work that needs the owner present carries
-// `attended`, which admission refuses like host-run, parks at status:
-// confirmed (no decision asked), and only a listed human removes.
 describe("attended", () => {
   const thin = issueOf({ body: "Point the docs domain at the new host." });
-  const refined = (line) =>
+  const elaborated = (line) =>
     written(APP_ACTOR, { body: `${REFINE_MARKER}\n**Refinement.**\n\n**Acceptance criteria**\n\n- [ ] Line 3 says nineteen.\n\n${line}\n` });
   const at = (comment, createdAt) => ({ ...comment, createdAt });
-  const manual = at(refined("External state: manual (dns: a CNAME for docs at the registrar)"), "2026-10-20T09:00:00Z");
+  const manual = at(elaborated("External state: manual (dns: a CNAME for docs at the registrar)"), "2026-10-20T09:00:00Z");
   const label = (event, actor, created_at = "2026-10-21T00:00:00Z") => ({ event, label: { name: "attended" }, actor: { id: actor }, created_at });
 
   test("an issue carrying attended is refused, parked at status: confirmed", async () => {
@@ -3640,7 +4110,7 @@ describe("attended", () => {
     assert.equal((await go(fake)).status, CONFIRMED);
   });
 
-  test("a refinement recording a manual external step is refused with attended added, and no decision asked", async () => {
+  test("an elaboration recording a manual external step is refused with attended added, and no decision asked", async () => {
     const decision = decide(facts({ issue: thin, spec: humanSpec(thin, [manual]) }));
     assert.equal(decision.verdict, "refuse");
     assert.equal(decision.attended, true);
@@ -3654,11 +4124,11 @@ describe("attended", () => {
 
   test("an iac or none external state routes nothing", () => {
     for (const line of ["External state: iac (melodic-software/github-iac)", "External state: none"]) {
-      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [at(refined(line), "2026-10-20T09:00:00Z")]) })), { verdict: "admit", reasons: [] }, line);
+      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [at(elaborated(line), "2026-10-20T09:00:00Z")]) })), { verdict: "admit", reasons: [] }, line);
     }
   });
 
-  test("the line counts only in the counted refinement, not in a listed human's text", () => {
+  test("the line counts only in the counted elaboration, not in a listed human's text", () => {
     const body = `${BODY}\n\nExternal state: manual (dns: a CNAME)`;
     const issue = issueOf({ body });
     assert.deepEqual(decide(facts({ issue, spec: humanSpec(issue) })), { verdict: "admit", reasons: [] });
@@ -3673,7 +4143,17 @@ describe("attended", () => {
     assert.deepEqual(decide(facts({ events: [label("labeled", APP, "2026-10-20T10:00:00Z"), label("unlabeled", HUMAN)] })), { verdict: "admit", reasons: [] });
   });
 
-  test("a listed human's removal after the refinement settles its manual step; one before it does not", () => {
+  test("with attended-remover off, any account's removal lifts the hold and the skip is logged", () => {
+    for (const actor of [APP, OUTSIDER]) {
+      assert.deepEqual(decide(facts({ rules: RULES, events: [label("labeled", APP, "2026-10-20T10:00:00Z"), label("unlabeled", actor)] })), {
+        verdict: "admit",
+        reasons: [],
+        off: [holdOff("attended-remover", "the newest removal of attended was not a listed human's, and it counts")],
+      }, String(actor));
+    }
+  });
+
+  test("a listed human's removal after the elaboration settles its manual step; one before it does not", () => {
     const after = decide(facts({ issue: thin, spec: humanSpec(thin, [manual]), events: [label("labeled", APP, "2026-10-20T10:00:00Z"), label("unlabeled", HUMAN, "2026-10-21T00:00:00Z")] }));
     assert.deepEqual(after, { verdict: "admit", reasons: [] });
     const before = decide(facts({ issue: thin, spec: humanSpec(thin, [manual]), events: [label("unlabeled", HUMAN, "2026-10-19T00:00:00Z")] }));
@@ -3682,12 +4162,9 @@ describe("attended", () => {
   });
 });
 
-// Owner Q9 (2026-10-29): a blocker the lanes App closed as already-done counts
-// for its dependents only while the merged pull request it cites still closes
-// it; closedByTrusted passes the App's id through to isTrustedClose.
-test("closedByTrusted counts the lanes App's already-done close only while its evidence holds", async () => {
+test("closedByTrusted counts the lanes App's close only with the App's own outcome comment", async () => {
   const APP = { login: "melodic-automation-lanes[bot]", id: 337595936, type: "Bot" };
-  const mergeSha = "4".repeat(40);
+  const HUMAN = { login: "kyle-sexton", id: 101, type: "User" };
   const closeBody = (stop) =>
     [
       "<!-- work-resolve-issue outcome=closed run=555 -->",
@@ -3698,12 +4175,15 @@ test("closedByTrusted counts the lanes App's already-done close only while its e
       "",
       `> ${stop}: ＃5 shipped it`,
     ].join("\n");
-  const client = (stop, message) => async (method, path) => {
+  const comment = (stop, user = APP) => ({ user, created_at: "2026-10-21T00:00:00Z", body: closeBody(stop) });
+  const mergeSha = "4".repeat(40);
+  const client = (comments, closer = APP, message = "fix: tidy (#5)\n\nCloses #77") => async (method, path) => {
     const routes = {
-      "GET /repos/o/r/issues/77": { number: 77, state: "closed", closed_by: APP, created_at: "2026-10-01T00:00:00Z", repository_url: "https://api.github.com/repos/o/r" },
+      "GET /repos/o/r/issues/77": { number: 77, state: "closed", closed_by: closer, created_at: "2026-10-01T00:00:00Z", repository_url: "https://api.github.com/repos/o/r" },
       "POST /graphql": { data: { repository: { issue: { timelineItems: { nodes: [] } } } } },
-      "GET /repos/o/r/issues/77/comments?per_page=100&page=1": [{ user: APP, body: closeBody(stop) }],
+      "GET /repos/o/r/issues/77/comments?per_page=100&page=1": comments,
       "GET /repos/o/r/issues/77/sub_issues?per_page=100&page=1": [],
+      "GET /repos/o/r/issues/70/sub_issues?per_page=100&page=1": [{ number: 77, state: "closed", state_reason: "completed", closed_by: closer, repository_url: "https://api.github.com/repos/o/r" }],
       "GET /repos/o/r/issues/77/events?per_page=100&page=1": [],
       "GET /repos/o/r": { default_branch: "main" },
       "GET /repos/o/r/pulls/5": { merged_at: "2026-10-20T00:00:00Z", base: { ref: "main" }, merge_commit_sha: mergeSha },
@@ -3714,11 +4194,21 @@ test("closedByTrusted counts the lanes App's already-done close only while its e
     }
     return routes[`${method} ${path}`];
   };
-  const trusted = (stop, message, { appId = APP.id } = {}) => closedByTrusted({ github: client(stop, message), repository: "o/r", humans: new Set(), appId })(77);
-  assert.equal(await trusted("already-done", "fix: tidy (#5)\n\nCloses #77"), true);
-  assert.equal(await trusted("already-done", "fix: tidy (#5)"), false, "the merge commit no longer closes it");
-  assert.equal(await trusted("report-delivered", "fix: tidy (#5)\n\nCloses #77"), false, "a report close");
-  assert.equal(await trusted("already-done", "fix: tidy (#5)\n\nCloses #77", { appId: 1 }), false, "another App id");
+  const reader = (comments, { appId = APP.id, closer, message } = {}) => closedByTrusted({ github: client(comments, closer, message), repository: "o/r", humans: new Set([HUMAN.id]), appId });
+  const trusted = (comments, options) => reader(comments, options)(77, { blocker: true });
+  assert.equal(await trusted([comment("already-done")]), true, "already-done whose evidence holds");
+  assert.equal(await trusted([comment("already-done")], { message: "fix: tidy (#5)" }), false, "already-done whose merge commit no longer closes it");
+  assert.equal(await trusted([comment("verified-done")]), false, "verified-done with no sub-issue");
+  assert.equal(await trusted([comment("report-delivered")], { message: "fix: tidy (#5)" }), true, "a report-delivered blocker on its marker alone");
+  assert.equal(await reader([comment("report-delivered")])(77), false, "report-delivered outside a blocker read");
+  assert.equal(await trusted([]), false, "an App close with no outcome comment");
+  assert.equal(await trusted([comment("report-delivered", HUMAN)]), false, "an outcome comment the App did not write");
+  assert.equal(await trusted([comment("report-delivered")], { appId: 1 }), false, "another App id");
+  assert.equal(await trusted([], { closer: HUMAN }), true, "a listed human's close");
+  const parent = { number: 70, sub_issues_summary: { total: 1 } };
+  const finished = (comments, options) => finishedParent({ github: client(comments, options?.closer), repository: "o/r", issue: parent, trusted: reader(comments, options) });
+  assert.equal(await finished([comment("report-delivered")]), null, "a finished parent counts no report-delivered sub-issue");
+  assert.deepEqual(await finished([], { closer: HUMAN }), [77], "a listed human's sub-issue close still counts");
 });
 
 describe("authorAdmitted", () => {
@@ -3736,189 +4226,19 @@ describe("authorAdmitted", () => {
   });
 });
 
-// resolve-config's splitChild fact (read by check-blockers.mjs): the issue lane's budget for a trusted
-// size-split sub-issue rated Large (pr-pipeline.yaml split-child-size).
-test("trustedSplitChild reads the issue and its native parent and applies splitChildBody", async () => {
-  const LANES = 337595936;
-  const HUMAN_ID = 153232337;
+test("a child of a parent whose body another account edited, its lines from a listed human's comment, is admitted at Size large", () => {
   const lines = ["- [ ] Line 3 says nineteen.", "- [ ] Line 4 says twenty."];
-  const node = (body, author) => ({ body, lastEditedAt: null, author, editor: null, comments: { totalCount: 0, nodes: [] } });
-  const human = { __typename: "User", databaseId: HUMAN_ID };
-  const app = { __typename: "Bot", databaseId: LANES };
+  const decision = { databaseId: 77, createdAt: "2026-10-21T00:00:00Z", updatedAt: "2026-10-21T00:00:00Z", body: `**Decision recorded.**\n\n${lines.join("\n")}`, lastEditedAt: null, author: USER(HUMAN), editor: null };
+  const parentSpec = { ...written(USER(HUMAN), { body: "## Done when\n\nSee the decision below.", editor: USER(OUTSIDER) }), commentCount: 1, comments: [decision] };
   const childBody = `${splitChildHeader(5, 1, 2)}\n${lines[0]}`;
-  const fake = (child, parent = { number: 5, repository_url: "https://api.github.com/repos/o/r" }) => async (method, path, body) => {
-    if (method === "POST" && path === "/graphql") {
-      return { data: { repository: { issue: body.variables.number === 5 ? node(lines.join("\n"), human) : child } } };
-    }
-    if (path === "/repos/o/r/issues/8/parent") {
-      if (parent === null) {
-        throw Object.assign(new Error("404"), { status: 404 });
-      }
-      return parent;
-    }
-    throw new Error(`unexpected ${method} ${path}`);
-  };
-  const humansSet = new Set([HUMAN_ID]);
-  assert.equal(await trustedSplitChild(fake(node(childBody, app)), "o/r", 8, humansSet, LANES, "- [ ] "), true);
-  assert.equal(await trustedSplitChild(fake(node(`${childBody}\n- [ ] Invented.`, app)), "o/r", 8, humansSet, LANES, "- [ ] "), false, "a line the parent lacks");
-  assert.equal(await trustedSplitChild(fake(node(childBody, human)), "o/r", 8, humansSet, LANES, "- [ ] "), false, "not the lanes App's");
-  assert.equal(await trustedSplitChild(fake(node(childBody, app), null), "o/r", 8, humansSet, LANES, "- [ ] "), false, "no parent");
-  assert.equal(await trustedSplitChild(fake(node("Plain issue.", human)), "o/r", 8, humansSet, LANES, "- [ ] "), false, "no split marker, no parent read");
+  const app = { __typename: "Bot", databaseId: APP };
+  const spec = { body: childBody, lastEditedAt: null, author: app, editor: null, comments: [], splitParent: { number: 5, spec: parentSpec, appId: APP } };
+  const large = { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "large" } };
+  assert.deepEqual(decide(facts({ issue: issueOf({ user: { id: APP }, body: childBody }), spec, verdict: large })), { verdict: "admit", reasons: [] });
 });
 
-// Owner decision on #11021: a trusted size-split child that admission admits
-// at Size large is not refused as split-required. The issue lane reads its
-// split-child fact through trustedSplitChild (check-blockers.mjs), and that
-// fact moves a Large child to split-child-size (dimensions.mjs
-// splitChildDims), so trustedSplitChild must answer as admission's
-// splitChildBody does on every case.
-describe("trustedSplitChild agrees with admission", () => {
-  const actorOf = (actor) => (actor ? { __typename: actor.type, databaseId: actor.id } : null);
-  const commentOf = (c) => ({ databaseId: c.id, createdAt: c.created_at, updatedAt: c.updated_at, body: c.body, lastEditedAt: c.last_edited_at, author: actorOf(c.author), editor: actorOf(c.editor) });
-  const reader = ({ child, parent: parentNode, parentLink }) => async (method, path, body) => {
-    if (method === "POST" && path === "/graphql") {
-      return { data: { repository: { issue: body.variables.number === 8 ? child : parentNode } } };
-    }
-    if (method === "GET" && path === "/repos/o/r/issues/8/parent") {
-      if (parentLink === null) {
-        throw Object.assign(new Error("404"), { status: 404 });
-      }
-      return parentLink;
-    }
-    throw new Error(`unexpected ${method} ${path}`);
-  };
-  for (const vector of VECTORS.cases) {
-    test(`split-child vector through trustedSplitChild: ${vector.name}`, async () => {
-      const appId = ("app_id" in vector ? vector.app_id : VECTORS.app_id) ?? undefined;
-      const parent = VECTORS.parents[vector.parent];
-      const github = reader({
-        child: { body: vector.child.body, lastEditedAt: vector.child.last_edited_at, author: actorOf(vector.child.author), editor: actorOf(vector.child.editor), comments: { totalCount: 0, nodes: [] } },
-        parent: parent && { body: parent.body, lastEditedAt: null, author: actorOf(parent.author), editor: null, comments: { totalCount: parent.comments.length, nodes: parent.comments.map(commentOf) } },
-        parentLink: vector.child.parent === null ? null : { number: vector.child.parent.number, repository_url: `https://api.github.com/repos/${vector.child.parent.repo ?? "o/r"}` },
-      });
-      assert.equal(await trustedSplitChild(github, "o/r", 8, new Set(VECTORS.humans), appId, RULES["task-list"]), vector.expect.trusted, vector.expect.reason);
-    });
-  }
-
-  // A parent a listed human filed whose body someone else edited since, with
-  // its criteria in a listed human's own comment: admission takes the child's
-  // copy of those lines at Size large, so the lane's fact must too.
-  test("a child of a parent whose body another account edited, its lines from a listed human's comment, is admitted at Size large and trusted by the lane", async () => {
-    const lines = ["- [ ] Line 3 says nineteen.", "- [ ] Line 4 says twenty."];
-    const decision = { databaseId: 77, createdAt: "2026-10-21T00:00:00Z", updatedAt: "2026-10-21T00:00:00Z", body: `**Decision recorded.**\n\n${lines.join("\n")}`, lastEditedAt: null, author: USER(HUMAN), editor: null };
-    const parentSpec = { ...written(USER(HUMAN), { body: "## Done when\n\nSee the decision below.", editor: USER(OUTSIDER) }), commentCount: 1, comments: [decision] };
-    const childBody = `${splitChildHeader(5, 1, 2)}\n${lines[0]}`;
-    const app = { __typename: "Bot", databaseId: APP };
-    const spec = { body: childBody, lastEditedAt: null, author: app, editor: null, comments: [], splitParent: { number: 5, spec: parentSpec, appId: APP } };
-    const large = { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "large" } };
-    assert.deepEqual(decide(facts({ issue: issueOf({ user: { id: APP }, body: childBody }), spec, verdict: large })), { verdict: "admit", reasons: [] });
-    const github = reader({
-      child: { body: childBody, lastEditedAt: null, author: app, editor: null, comments: { totalCount: 0, nodes: [] } },
-      parent: { body: parentSpec.body, lastEditedAt: parentSpec.lastEditedAt, author: parentSpec.author, editor: parentSpec.editor, comments: { totalCount: 1, nodes: [decision] } },
-      parentLink: { number: 5, repository_url: "https://api.github.com/repos/o/r" },
-    });
-    assert.equal(await trustedSplitChild(github, "o/r", 8, humans, APP, RULES["task-list"]), true);
-  });
-});
-
-// splitParentClosed holds the App's close of a split parent to the same rule
-// as the close itself.
-describe("splitParentClosed", () => {
-  const humans = new Set([HUMAN]);
-  const repository_url = "https://api.github.com/repos/o/r";
-  const child = (number, state_reason = "completed") => ({ number, state: "closed", state_reason, closed_by: { id: HUMAN }, repository_url });
-  const app = { id: APP, login: "melodic-automation-lanes[bot]" };
-  const record = (parts = [[1], [2]], filed = [31, 32]) => ({ user: app, created_at: "2026-10-16T00:00:00Z", body: `${SIZE_SPLIT_MARKER}\n${renderSplitRecord({ items: "a".repeat(64), parts, order: [], filed })}` });
-  const link = (number) => ({ event: "sub_issue_added", actor: { id: HUMAN }, created_at: "2026-10-15T00:00:00Z", sub_issue: { number, repository: { full_name: "o/r" } } });
-  const closed = ({ body = "- [ ] One\n- [ ] Two", comments = [record()], children = [child(31), child(32)] } = {}) => {
-    const github = async (method, path) => (path.includes("/sub_issues") ? children : path.includes("/comments") ? comments : path.includes("/events") ? [link(31), link(32)] : []);
-    return splitParentClosed({
-      github,
-      repository: "o/r",
-      issue: { number: 30, body, labels: [], state: "closed", state_reason: "completed", closed_by: { id: APP } },
-      isApp: (actor) => actor?.id === APP,
-      humans,
-      trusted: async () => true,
-    });
-  };
-
-  test("every sub-issue completed and every item covered counts", async () => {
-    assert.equal(await closed(), true);
-    assert.equal(await closed({ body: "- [ ] #31\n- [ ] #32", comments: [] }), true);
-    assert.equal(await closed({ body: "- [x] One\n- [x] Two", comments: [] }), true);
-  });
-  test("a sub-issue closed as not planned, as a duplicate or with no reason does not count", async () => {
-    for (const reason of ["not_planned", "duplicate", null]) {
-      assert.equal(await closed({ children: [child(31), child(32, reason)] }), false, String(reason));
-    }
-  });
-  test("a split record that leaves an item out does not count", async () => {
-    assert.equal(await closed({ comments: [record([[1], [3]])] }), false, "a gap in the parts");
-    assert.equal(await closed({ body: "- [ ] One\n- [ ] Two\n- [ ] Three" }), false, "an item past the parts");
-    assert.equal(await closed({ comments: [record([[1], [2]], [31, 33])] }), false, "a filed number that is no sub-issue");
-  });
-  test("an item a listed human left on the parent does not count", async () => {
-    const stays = { user: { id: HUMAN }, created_at: "2026-10-17T00:00:00Z", body: "- [ ] The broker change stays here." };
-    assert.equal(await closed({ comments: [record(), stays] }), false);
-    assert.equal(await closed({ body: "- [ ] #31\n- [ ] #32", comments: [stays] }), false, "split by hand");
-  });
-  test("an item in a listed human's comment last written before the split record was split with the rest", async () => {
-    const carried = { user: { id: HUMAN }, created_at: "2026-10-15T00:00:00Z", body: "- [ ] A line a part holds." };
-    assert.equal(await closed({ comments: [carried, record()] }), true);
-    assert.equal(await closed({ comments: [{ ...carried, updated_at: "2026-10-17T00:00:00Z" }, record()] }), false, "edited since");
-  });
-  test("a split by hand with no task list does not count", async () => {
-    assert.equal(await closed({ body: "## Acceptance\n\n- Prose only.", comments: [] }), false);
-  });
-});
-
-// A split made by hand (no App split record): a listed human linked two
-// sub-issues to the parent. Hand splitters rarely tick the parent's items, so an
-// item citing a sub-issue counts as covered; an uncited one may be more work.
-describe("isSplitParent, split by hand", () => {
-  const humans = new Set([HUMAN]);
-  const titles = { 31: "feat(io): the parser", 32: "The writer" };
-  const child = (number, repo = "o/r") => ({ number, title: titles[number], state: "closed", repository_url: `https://api.github.com/repos/${repo}` });
-  const link = (number) => ({ event: "sub_issue_added", actor: { id: HUMAN }, created_at: "2026-10-15T00:00:00Z", sub_issue: { number, repository: { full_name: "o/r" } } });
-  const github = async (method, path) => (path.includes("/events") ? [link(31), link(32)] : []);
-  const splitParent = (body, labels = []) =>
-    isSplitParent({ github, repository: "o/r", issue: { number: 30, body, labels }, comments: [], children: [child(31), child(32)], isApp: () => false, humans });
-
-  test("every unticked item citing one of its sub-issues makes it a split parent", async () => {
-    assert.equal(await splitParent("Parts:\n\n- [ ] The parser (#31)\n- [ ] The writer, #32\n- [x] Done already"), true);
-  });
-  test("one unticked item citing no sub-issue keeps it open", async () => {
-    assert.equal(await splitParent("- [ ] The parser (#31)\n- [ ] The writer\n"), false);
-  });
-  test("an item citing a number that is not one of its sub-issues, here or in another repository, keeps it open", async () => {
-    assert.equal(await splitParent("- [ ] The parser (#31)\n- [ ] The writer (#99)"), false);
-    assert.equal(await splitParent("- [ ] The parser (#31)\n- [ ] The writer (other/repo#32)"), false);
-  });
-  test("a sub-issue named mid-item, or only in a link, does not cover the item", async () => {
-    assert.equal(await splitParent("- [ ] #31 the parser\n- [ ] after #32 lands, update the README"), false);
-    assert.equal(await splitParent("- [ ] #31 the parser\n- [ ] see [#32](https://github.com/other/repo/issues/32) for context"), false);
-    assert.equal(await splitParent("- [ ] #31\n- [ ] see https://example.com/?q=#32"), false);
-  });
-  test("an item whose text is not its sub-issue's title is the parent's own work, wherever the citation sits", async () => {
-    for (const item of ["Update the README after #32", "Write migration guide, blocked by #32", "#32 must land first, then update the README", "Test #32", "the #32", "Writer #32"]) {
-      assert.equal(await splitParent(`- [ ] #31\n- [ ] ${item}`), false, item);
-    }
-    assert.equal(await splitParent("- [ ] **#31** The parser.\n- [ ] #32"), true);
-  });
-  test("a line under a cited item is more work", async () => {
-    assert.equal(await splitParent("- [ ] #31\n- [ ] #32 The writer\n  - also update the README"), false);
-  });
-  test("a recurring issue is never a split parent, even with every item cited", async () => {
-    assert.equal(await splitParent("- [ ] The parser (#31)\n- [ ] The writer (#32)", [{ name: "recurring" }]), false);
-  });
-});
-
-// An issue deferred for an open pull request or a person's hold waits on that,
-// not on room, so it takes no place ahead of a newer issue.
 describe("deferredAhead", () => {
   const newer = { number: 7, created_at: "2026-10-20T08:00:00Z" };
-  // A legacy issue, judged by its labels, or (with `state`) one whose Work
-  // status a counted account set.
   const item = (number, labels, state = null, created_at = "2026-10-19T00:00:00Z") => ({ number, created_at, labels, state });
   const listed = (items) => ({
     issues: async (states) => {
@@ -3932,8 +4252,6 @@ describe("deferredAhead", () => {
     assert.equal(await deferredAhead(null, "o/r", newer, listed([item(3, [READY, DEFERRED])]), pullsFor({})), true);
   });
 
-  // The issue carries no status label: its Work status reads deferred, which
-  // is a ready issue waiting for room.
   test("an older issue the Work status field alone defers is ahead", async () => {
     assert.equal(await deferredAhead(null, "o/r", newer, listed([item(3, [], "deferred")]), pullsFor({})), true);
     assert.equal(await deferredAhead(null, "o/r", newer, listed([item(3, ["needs-human"], "deferred")]), pullsFor({})), false, "a hold label still holds");
@@ -3969,22 +4287,29 @@ describe("deferredAhead", () => {
     const broken = { issues: async () => assert.fail("the open issues could not be read") };
     assert.equal(await deferredAhead(null, "o/r", newer, broken, pullsFor({})), true);
   });
+
+  test("an older issue the listing holds mid-write counts as ahead; a newer one or the issue itself does not", async () => {
+    const holding = (held) => Object.defineProperty([], "held", { value: held });
+    assert.equal(await deferredAhead(null, "o/r", newer, listed(holding([{ number: 3, created_at: "2026-10-19T00:00:00Z" }])), pullsFor({})), true);
+    assert.equal(
+      await deferredAhead(null, "o/r", newer, listed(holding([{ number: 9, created_at: "2026-10-21T00:00:00Z" }, { number: 7, created_at: "2026-10-19T00:00:00Z" }])), pullsFor({})),
+      false,
+    );
+  });
 });
 
-// On a first triage, intake's refinement may fill in missing criteria, so
-// admission waits for it rather than parking the issue.
-describe("a refine due on a first triage", () => {
+describe("an elaborate due on a first triage", () => {
   const NO_TASKS = "## Problem\n\nThe README says eighteen skills; it has nineteen.";
   const NO_SPEC =
-    "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited";
+    "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited";
   const FRESH = { ...VERDICT, writtenAt: "2026-10-20T09:00:00Z" };
   const thin = (comments = [], extra = {}) => {
     const issue = issueOf({ body: NO_TASKS, ...extra });
     return facts({ issue, verdict: FRESH, spec: { ...humanSpec(issue, comments), commentCount: comments.length } });
   };
-  const refinement = { body: `${REFINE_MARKER}\n${bodyVersion(NO_TASKS)}\n**Refinement.**`, author: APP_ACTOR, editor: null, lastEditedAt: null };
+  const elaboration = { body: `${REFINE_MARKER}\n${bodyVersion(NO_TASKS)}\n**Refinement.**`, author: APP_ACTOR, editor: null, lastEditedAt: null };
 
-  test("a human-written body with no task list waits at status: ready for the refinement", () => {
+  test("a human-written body with no task list waits at status: ready for the elaboration", () => {
     const result = decide(thin());
     assert.equal(result.verdict, "wait");
     assert.deepEqual(result.pulls, []);
@@ -3992,8 +4317,8 @@ describe("a refine due on a first triage", () => {
     assert.ok(result.reasons[0].startsWith(NO_SPEC), result.reasons[0]);
   });
 
-  test("the same body refuses once refined, on the sweep, beside another refusal, or written by someone else", () => {
-    assert.deepEqual(decide(thin([refinement])), { verdict: "refuse", reasons: [NO_SPEC] });
+  test("the same body refuses once elaborated, on the sweep, beside another refusal, or written by someone else", () => {
+    assert.deepEqual(decide(thin([elaboration])), { verdict: "refuse", reasons: [NO_SPEC] });
     const sweep = thin();
     assert.deepEqual(decide({ ...sweep, verdict: VERDICT }), { verdict: "refuse", reasons: [NO_SPEC] });
     const duplicate = decide(thin([], { labels: [{ name: READY }, { name: "duplicate" }] }));
@@ -4003,120 +4328,16 @@ describe("a refine due on a first triage", () => {
     assert.equal(decide({ ...outsider, spec: { ...outsider.spec, author: USER(OUTSIDER) } }).verdict, "refuse");
   });
 
-  test("refineDue is false for a body with a task list, near the comment limit, or another task-list prefix", () => {
+  test("elaborateDue is false for a body with a task list, near the comment limit, or another task-list prefix", () => {
     const spec = (body, commentCount = 0) => ({ ...written(USER(HUMAN), { body }), comments: [], commentCount });
-    assert.equal(refineDue(spec(NO_TASKS), humans, APP, "- [ ] "), true);
-    assert.equal(refineDue(spec(`${NO_TASKS}\n\n- [ ] Line 3 says nineteen.`), humans, APP, "- [ ] "), false);
-    assert.equal(refineDue(spec(NO_TASKS, 98), humans, APP, "- [ ] "), true);
-    assert.equal(refineDue(spec(NO_TASKS, 99), humans, APP, "- [ ] "), false);
-    assert.equal(refineDue(spec(NO_TASKS), humans, APP, "* [ ] "), false);
+    assert.equal(elaborateDue(spec(NO_TASKS), humans, APP, "- [ ] "), true);
+    assert.equal(elaborateDue(spec(`${NO_TASKS}\n\n- [ ] Line 3 says nineteen.`), humans, APP, "- [ ] "), false);
+    assert.equal(elaborateDue(spec(NO_TASKS, 98), humans, APP, "- [ ] "), true);
+    assert.equal(elaborateDue(spec(NO_TASKS, 99), humans, APP, "- [ ] "), false);
+    assert.equal(elaborateDue(spec(NO_TASKS), humans, APP, "* [ ] "), false);
   });
 });
 
-// A protected path the body's prose names is work the issue lane cannot push,
-// so admission refuses it as it does one a criterion names.
-describe("bodyUnpushablePaths", () => {
-  const names = issuePushRefusals();
-  const workflows = new Set(["pr-require-checks.yml"]);
-  const paths = (body) => bodyUnpushablePaths(body, "- [ ] ", names, workflows);
-
-  test("a protected path named in the body's prose counts", () => {
-    assert.deepEqual(paths("## Fix\n\nRaise the timeout in .github/workflows/pr-require-checks.yml to 5 minutes."), [".github/workflows/pr-require-checks.yml"]);
-    assert.deepEqual(paths("## Scope\n\nUpdate `pr-require-checks.yml` and .github/CODEOWNERS."), [".github/workflows/pr-require-checks.yml", ".github/CODEOWNERS"]);
-  });
-
-  test("an evidence line, a line citation, a code fence, a negated mention and a task item do not count", () => {
-    for (const body of [
-      "Basis: `.github/workflows/a.yml:3`",
-      "See .github/workflows/a.yml for the caller.",
-      "The step at .github/workflows/a.yml:40 calls the script.",
-      "```\n.github/workflows/a.yml\n```",
-      "No file under .github/workflows is edited.",
-      "No file under `.github/workflows`\nis edited.",
-      "- [ ] Raise the timeout in .github/workflows/a.yml.",
-    ]) {
-      assert.deepEqual(paths(body), [], body);
-    }
-  });
-
-  test("a soft-wrapped sentence reads as one, and a blank line ends it", () => {
-    assert.deepEqual(paths("Raise the timeout in\n.github/workflows/pr-require-checks.yml to 5 minutes."), [".github/workflows/pr-require-checks.yml"]);
-    assert.deepEqual(paths("Raise the timeout in .github/CODEOWNERS.\n\nNo file under .github/workflows is edited."), [".github/CODEOWNERS"]);
-  });
-
-  test("decide refuses an issue whose body prose names one, with no hold", () => {
-    const issue = issueOf({ body: `## Fix\n\nRaise the timeout in .github/workflows/pr-require-checks.yml.\n\n## Done when\n\n- [ ] The job times out at 5 minutes.` });
-    assert.deepEqual(decide(facts({ issue })), {
-      verdict: "refuse",
-      reasons: ["its body or a criterion names .github/workflows/pr-require-checks.yml, which the issue lane cannot push (patch-protected-path); a builder session takes it"],
-      hostRun: true,
-    });
-  });
-
-  // A section that says what the work changes counts a path cited at a line;
-  // one that holds what was observed counts no path at all.
-  const SHAPE_13233 = (section) =>
-    [
-      "Refs: #6958, #12526",
-      "",
-      "## Problem",
-      "",
-      "`upstream-apply-changelog` has produced no pull request or issue since it was added.",
-      "",
-      "## Evidence",
-      "",
-      "| Run | Started | Result |",
-      "|---|---|---|",
-      "| [41760968895](https://github.com/o/r/actions/runs/41760968895) | 2026-11-04T02:28Z | `class=credit-stop` |",
-      "",
-      section,
-      "",
-      "- `.github/workflows/upstream-apply-changelog.yml:300-316` passes only `ISSUE_LANE_CLAUDE_API_KEY`, with `continue-on-error: true`.",
-      "",
-      "## Done when",
-      "",
-      "- [ ] A credit stop in this lane does not use up its daily cap.",
-      "- [ ] A credit stop shows up in the lane's records.",
-    ].join("\n");
-  const PUSH_13233 = "its body or a criterion names .github/workflows/upstream-apply-changelog.yml, which the issue lane cannot push (patch-protected-path); a builder session takes it";
-
-  test("#13233's shape, its workflow cited at a line under a fix section, parks as a criterion's path does", () => {
-    for (const section of ["## Fix", "## Proposed fix", "### Outcome", "## Expected behavior", "## Done when:"]) {
-      const issue = issueOf({ body: SHAPE_13233(section) });
-      assert.deepEqual(decide(facts({ issue })), { verdict: "refuse", reasons: [PUSH_13233], hostRun: true }, section);
-    }
-    assert.deepEqual(paths("**Severity**: low\n**Suggested fix location**: `.github/workflows/pr-require-checks.yml:40` `check-plugins`"), [".github/workflows/pr-require-checks.yml"]);
-  });
-
-  test("a body citing a workflow only under an evidence section is admitted, with or without a line", () => {
-    for (const section of ["## Evidence", "### Steps to reproduce", "## Actual behavior", "## Current behavior", "### Environment"]) {
-      assert.deepEqual(decide(facts({ issue: issueOf({ body: SHAPE_13233(section) }) })), { verdict: "admit", reasons: [] }, section);
-      assert.deepEqual(paths(`${section}\n\nThe step in .github/workflows/pr-require-checks.yml calls the script.`), [], section);
-    }
-  });
-
-  test("a done-when checkbox naming a workflow still parks beside the sections", () => {
-    const issue = issueOf({ body: SHAPE_13233("## Evidence").replace("- [ ] A credit stop in this lane", "- [ ] `.github/workflows/upstream-apply-changelog.yml` stops") });
-    assert.deepEqual(decide(facts({ issue })), { verdict: "refuse", reasons: [PUSH_13233], hostRun: true });
-  });
-
-  test("a deeper heading with no section of its own stays inside the section above it", () => {
-    const wf = [".github/workflows/pr-require-checks.yml"];
-    assert.deepEqual(paths("## Proposed fix\n\n### Option A\n\n- `.github/workflows/pr-require-checks.yml:30` drops the step."), wf);
-    assert.deepEqual(paths("## Evidence\n\n### Run 41760968895\n\nThe step in .github/workflows/pr-require-checks.yml calls it."), []);
-    // A heading at the same level or higher ends the section.
-    assert.deepEqual(paths("### Evidence\n\n## Scope\n\nThe step in .github/workflows/pr-require-checks.yml calls it."), wf);
-    assert.deepEqual(paths("## Fix\n\n## Notes\n\nThe step at .github/workflows/pr-require-checks.yml:30 calls it."), []);
-  });
-
-  test("a suggested-fix-location line counts even under an evidence section", () => {
-    assert.deepEqual(paths("## Evidence\n\n**Suggested fix location**: .github/workflows/pr-require-checks.yml"), [".github/workflows/pr-require-checks.yml"]);
-    assert.deepEqual(paths("## Current behavior\n\n- **Suggested fix location**: `.github/workflows/pr-require-checks.yml:40`"), [".github/workflows/pr-require-checks.yml"]);
-  });
-});
-
-// g-holds-governance-1: every hold names one owner reason, the strongest by
-// HOLD_ORDER, and a split no person answers holds nothing.
 describe("hold reason codes", () => {
   const withBody = (body, labels = [{ name: "status: ready" }]) => issueOf({ body, labels });
   const PAID = "- [ ] Run `claude plugin eval` on the suite in Azure and record the delta.";
@@ -4161,5 +4382,211 @@ describe("hold reason codes", () => {
     assert.ok(text.startsWith(refusalText("a reason")));
     assert.deepEqual(parseReason(text), { lane: "intake-triage", reason: "intent" });
     assert.throws(() => heldRefusalText("a reason", "none"), /never hands work to a person/);
+  });
+});
+
+describe("a trusted upstream-drift issue from sweep to the issue lane", () => {
+  const ACTIONS_ID = 41898282;
+  const TITLE = "Upstream drift: mattpocock/sandcastle";
+  const FILED_BODY = "Upstream `mattpocock/sandcastle` changed since the pin on its docs/upstream page.\n\nRun: 2026-10-18, https://example.test/run\n";
+  const filed = (over = {}) =>
+    issueOf({ title: TITLE, body: FILED_BODY, user: { id: ACTIONS_ID, login: "github-actions[bot]", type: "Bot" }, created_at: "2026-10-18T09:00:00Z", ...over });
+  const graphSpec = (editor = null) => ({
+    title: TITLE,
+    body: FILED_BODY,
+    author: { __typename: "Bot", databaseId: ACTIONS_ID },
+    editor,
+    lastEditedAt: editor ? "2026-10-18T10:00:00Z" : null,
+    comments: [],
+  });
+  const verdictEnv = { ACTOR_ID: String(ACTIONS_ID), EVENT_NAME: "workflow_dispatch", RUN_ATTEMPT: "1", ISSUE_NUMBER: "7", GITHUB_REPOSITORY: "o/r" };
+  const logins = new Map([["melodic-automation-lanes[bot]", APP]]);
+  const blockersRun = async (admitGithub) => {
+    const github = (method, path, body) =>
+      method === "POST" && path === "/graphql" && body.query.includes("ISSUE_FIELD_ADDED_EVENT") ? { data: { repository: { issue: { timelineItems: { nodes: [] } } } } } : admitGithub(method, path, body);
+    const dir = tempDir("drift-chain-");
+    try {
+      const standards = standardsAt(join(dir, "standards"));
+      const actors = standards.list;
+      writeFileSync(actors, JSON.stringify({ version: 1, actors: [{ kind: "human", id: HUMAN, login: "person" }] }));
+      const outputs = {};
+      const lines = [];
+      const env = { GITHUB_REPOSITORY: "o/r", ISSUE_NUMBER: "7", TRUSTED_ACTORS_PATH: actors, LANES_APP_ID: String(APP), BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), STANDARDS_DIR: standards.dir };
+      await checkBlockers({ env, github, log: (line) => lines.push(line), write: (values) => Object.assign(outputs, values) });
+      return { ...outputs, lines };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  test("an unedited drift issue the sweep leaves to a person reaches the issue lane once intake runs on it", async () => {
+    const swept = selectCandidates({ issues: [filed({ labels: [] })], now: new Date("2026-10-18T12:00:00Z"), authorIds: new Set([String(HUMAN), String(APP)]) });
+    assert.deepEqual(swept, [], "the sweep leaves it to a person, since the token broker refuses its dispatch");
+
+    const fake = fakeGitHub({ issue: filed(), spec: graphSpec() });
+    assert.equal(await checkRun({ env: verdictEnv, humans, logins, github: fake.github, log: () => {} }), true, "intake's verdict is written for it");
+
+    const admitted = await go(fake);
+    assert.equal(admitted.outcome, "admitted");
+    assert.ok(writes(fake.calls).includes(STATUS(AGENT_READY)), writes(fake.calls).join("\n"));
+
+    const lane = await blockersRun(fake.github);
+    assert.equal(lane.proceed, "true", JSON.stringify(lane));
+    assert.equal(lane.outsider, undefined);
+    assert.equal(lane["split-child"], "true", "the lane runs it at split-child-size, never splitting it");
+  });
+
+  test("an unedited vendored-copy drift issue the sweep leaves to a person reaches the issue lane once intake runs on it", async () => {
+    const title = "Upstream drift: playwright/playwright";
+    const body = "Upstream `playwright/playwright` no longer matches the copy vendored here.\n\nRun: 2026-11-18, https://example.test/run\n\n### `playwright:playwright`\n";
+    const vendored = (over = {}) => filed({ title, body, ...over });
+    const spec = { ...graphSpec(), title, body };
+    const swept = selectCandidates({ issues: [vendored({ labels: [] })], now: new Date("2026-10-18T12:00:00Z"), authorIds: new Set([String(HUMAN), String(APP)]) });
+    assert.deepEqual(swept, [], "the sweep leaves it to a person, since the token broker refuses its dispatch");
+
+    const fake = fakeGitHub({ issue: vendored(), spec });
+    assert.equal(await checkRun({ env: verdictEnv, humans, logins, github: fake.github, log: () => {} }), true, "intake's verdict is written for it");
+
+    const admitted = await go(fake);
+    assert.equal(admitted.outcome, "admitted", JSON.stringify(admitted));
+    assert.ok(writes(fake.calls).includes(STATUS(AGENT_READY)), writes(fake.calls).join("\n"));
+
+    const lane = await blockersRun(fake.github);
+    assert.equal(lane.proceed, "true", JSON.stringify(lane));
+    assert.equal(lane.outsider, undefined);
+  });
+
+  test("the same issue a person last edited stops at every gate", async () => {
+    const fake = fakeGitHub({ issue: filed(), spec: graphSpec({ __typename: "User", databaseId: HUMAN }) });
+    assert.equal(await checkRun({ env: verdictEnv, humans, logins, github: fake.github, log: () => {} }), false);
+    assert.notEqual((await go(fake)).outcome, "admitted");
+    assert.equal((await blockersRun(fake.github)).outsider, "true");
+  });
+
+  test("Size large is admitted and never parks for a split; a patch over the scan cap goes to a builder", () => {
+    const issue = filed();
+    const spec = { ...graphSpec(), commentCount: 0 };
+    const large = { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "large" } };
+    assert.deepEqual(decide(facts({ issue, spec, verdict: large })), { verdict: "admit", reasons: [] });
+    const capStop = {
+      user: { id: APP },
+      created_at: "2026-10-21T10:00:00Z",
+      body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.",
+    };
+    assert.deepEqual(decide(facts({ issue, spec, comments: [capStop] })), {
+      verdict: "refuse",
+      reasons: ["its last run's patch was over the scan job's size cap (scan-refused-patch), and a trusted upstream-drift issue is never split, so a builder session takes it"],
+      hostRun: true,
+    });
+  });
+
+  test("a run that finds a design change holds the issue for the owner with needs-human", () => {
+    assert.match(driftSpecText("mattpocock/sandcastle"), /the run stops with `design-change`/);
+    assert.equal(stopRoute(runCode("design-change: the take rewrites a skill's flow")), "hold");
+    assert.equal(decide(facts({ issue: filed({ labels: [{ name: "needs-human" }] }), spec: graphSpec() })).verdict, "skip", "a held drift issue is never admitted");
+  });
+});
+
+describe("agent decision", () => {
+  const thin = issueOf({ body: "The README skill count is wrong." });
+  const SETTLED = validateOutput(
+    {
+      exact: false,
+      outcome: "The README states the plugin's nineteen skills.",
+      criteria: ["`plugins/session-flow/README.md` line 3 says nineteen."],
+      dependencies: [],
+      related: [],
+      questions: [{ question: "Does line 3 count the bundled skills?", recommended: "Yes, all nineteen.", basis: "plugins/session-flow/skills/: nineteen folders", stop_reason: "none" }],
+      sources: [],
+      split: [],
+      external: { state: "none", repo: "", class: "", what: "" },
+    },
+    new Set(),
+  );
+  const node = (author, body, extra = {}) => ({ body, author, editor: null, lastEditedAt: null, ...extra });
+  const openerBy = (author, body = thin.body, extra = {}) => node(author, agentDecisionBody(SETTLED, body), extra);
+  const elaboration = node(APP_ACTOR, render(SETTLED, { body: thin.body, agent: true }));
+  const ownerDecision = node(USER(HUMAN), "**Decision recorded.** Eighteen: one skill is retired.");
+  const specWith = (comments) => humanSpec(thin, comments);
+  const decideWith = (comments) => decide(facts({ issue: thin, spec: specWith(comments) }));
+  const REFUSED = { verdict: "refuse", reasons: [AGENT_UNSETTLED], hold: true, reason: "intent" };
+
+  test("the App's unedited opener for this body admits the issue and marks it agent-decided", () => {
+    assert.deepEqual(decideWith([openerBy(APP_ACTOR), elaboration]), { verdict: "admit", reasons: [], agentDecided: true });
+    assert.equal(agentDecision(specWith([openerBy(APP_ACTOR), elaboration]), APP, humans)?.body.split("\n")[0], "**Agent decision recorded.**");
+  });
+
+  for (const [name, opener] of [
+    ["another bot", openerBy({ __typename: "Bot", databaseId: 999 })],
+    ["a person", openerBy(USER(HUMAN))],
+    ["an edited comment", openerBy(APP_ACTOR, thin.body, { lastEditedAt: "2026-10-21T00:00:00Z", editor: APP_ACTOR })],
+    ["a stale body version", openerBy(APP_ACTOR, "The README is wrong in an older way.")],
+  ]) {
+    test(`the opener from ${name} is refused and the owner decides`, () => {
+      assert.equal(agentDecision(specWith([opener, elaboration]), APP, humans), null);
+      assert.deepEqual(decideWith([opener, elaboration]), REFUSED);
+    });
+  }
+
+  test("a listed human's newer Decision recorded overrides the opener, and an older one does not", () => {
+    assert.equal(agentDecision(specWith([openerBy(APP_ACTOR), elaboration, ownerDecision]), APP, humans), null);
+    assert.deepEqual(
+      decideWith([openerBy(APP_ACTOR), elaboration, ownerDecision]),
+      { verdict: "refuse", reasons: [noTrustedSpec("- [ ] ")], hold: true, reason: "intent" },
+      "an override with no criteria of its own waits for the owner, not for a missing opener",
+    );
+    const withCriteria = node(USER(HUMAN), "**Decision recorded.** Eighteen.\n\n- [ ] `plugins/session-flow/README.md` line 3 says eighteen.");
+    assert.deepEqual(decideWith([openerBy(APP_ACTOR), elaboration, withCriteria]), { verdict: "admit", reasons: [] }, "the owner's criteria admit it, not agent-decided");
+    assert.deepEqual(decideWith([openerBy(APP_ACTOR, "an older body"), elaboration, withCriteria]), { verdict: "admit", reasons: [] }, "an override also supersedes a stale opener");
+    const hostOnly = node(APP_ACTOR, render({ ...SETTLED, criteria: ["Run `/machine-health:audit` on a Windows 11 host and confirm the report lists 27 check results."] }, { body: thin.body, agent: true }));
+    assert.equal(decideWith([openerBy(APP_ACTOR), hostOnly]).verdict, "refuse", "the agent's own host-run criterion counts while its decision stands");
+    assert.deepEqual(decideWith([openerBy(APP_ACTOR), hostOnly, withCriteria]), { verdict: "admit", reasons: [] }, "after an override the agent's criteria are not judged beside the owner's");
+    assert.deepEqual(decideWith([ownerDecision, openerBy(APP_ACTOR), elaboration]), { verdict: "admit", reasons: [], agentDecided: true });
+    const outsider = node(USER(OUTSIDER), "**Decision recorded.** No.");
+    assert.deepEqual(decideWith([openerBy(APP_ACTOR), elaboration, outsider]), { verdict: "admit", reasons: [], agentDecided: true }, "only a listed human overrides");
+  });
+
+  test("an elaboration that asks the owner is never agent-decided, opener or not", () => {
+    const asks = validateOutput({ ...SETTLED, criteria: SETTLED.criteria, questions: [{ ...SETTLED.questions[0], stop_reason: "design" }] }, new Set());
+    const owned = node(APP_ACTOR, render(asks, { body: thin.body }));
+    assert.equal(decideWith([openerBy(APP_ACTOR), owned]).agentDecided, undefined);
+    assert.equal(decideWith([openerBy(APP_ACTOR), owned]).verdict, "refuse", "its questions hold no criteria to admit on");
+  });
+
+  const ADD = `POST /repos/o/r/issues/7/labels ${JSON.stringify({ labels: [AGENT_DECIDED] })}`;
+  test("admission marks an issue admitted on the opener agent-decided, also when it defers it for room", async () => {
+    const admitted = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR), elaboration]) });
+    assert.equal((await go(admitted)).outcome, "admitted");
+    assert.deepEqual(writes(admitted.calls).filter((call) => call === ADD), [ADD], "admitted: one label write");
+    assert.equal(writes(admitted.calls).at(-1), STATUS(AGENT_READY));
+    const deferred = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR), elaboration]) });
+    assert.equal((await go(deferred, { status: { ...open, admission_open: false, admission_reason: "closed" } })).outcome, "deferred");
+    assert.ok(writes(deferred.calls).includes(ADD), "deferred: the label travels with the deferral");
+    assert.equal(writes(deferred.calls).at(-1), STATUS("deferred"));
+    const labeled = fakeGitHub({ issue: { ...thin, labels: [...thin.labels, { name: AGENT_DECIDED }] }, spec: specWith([openerBy(APP_ACTOR), elaboration]) });
+    assert.equal((await go(labeled)).outcome, "admitted");
+    assert.ok(!writes(labeled.calls).includes(ADD), "already labeled: no second label write");
+  });
+
+  test("admission adds no agent-decided when it refuses the opener or admits on a person's criteria", async () => {
+    const stale = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR, "older body"), elaboration]) });
+    assert.equal((await go(stale, { rules: STRICT })).outcome, "refused");
+    assert.ok(!writes(stale.calls).includes(ADD), "refused: no label");
+    const plain = fakeGitHub();
+    assert.equal((await go(plain)).outcome, "admitted");
+    assert.ok(!writes(plain.calls).includes(ADD), "a person's criteria: no label");
+  });
+
+  test("with agent-decision-record off, agent answers admit with no App record, and admission logs the hold it skipped", async () => {
+    const skipped = holdOff("agent-decision-record", "its elaboration's agent answers count with no lanes App `**Agent decision recorded.**` comment");
+    for (const [name, opener] of [["no opener", []], ["a stale opener", [openerBy(APP_ACTOR, "older body")]], ["another bot's opener", [openerBy({ __typename: "Bot", databaseId: 999 })]]]) {
+      assert.deepEqual(decide(facts({ rules: RULES, issue: thin, spec: specWith([...opener, elaboration]) })), { verdict: "admit", reasons: [], agentDecided: true, off: [skipped] }, name);
+    }
+    assert.deepEqual(decide(facts({ rules: RULES, issue: thin, spec: specWith([openerBy(APP_ACTOR), elaboration]) })), { verdict: "admit", reasons: [], agentDecided: true }, "a standing record skips nothing");
+    const lines = [];
+    const stale = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR, "older body"), elaboration]) });
+    assert.equal((await go(stale, { log: (line) => lines.push(line) })).outcome, "admitted");
+    assert.ok(writes(stale.calls).includes(ADD), "agent-decided travels with the admission");
+    assert.ok(lines.includes(`admit: #7: ${skipped}`), lines.join("\n"));
   });
 });

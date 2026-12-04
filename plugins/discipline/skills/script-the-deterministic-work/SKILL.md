@@ -1,5 +1,5 @@
 ---
-description: "Re-anchor: deterministic sub-work (counts, diffs, transforms, arithmetic) gets a script; reason over its output. Use when: 'script the deterministic work', 'you should have scripted that', 'don't eyeball that', 'you counted that by hand', 'compute that, don't estimate', 'diff it with a tool', 'stop hand-tallying', 'run it instead of guessing', or at conversation start on count-, diff-, transform-heavy work. Fires on drift, not a work order ('script it', 'diff these files', 'count the routes'). Mode lever-check plus a block summary: answers build-a-lever or edit-by-hand for one change repeated across sites."
+description: "Re-anchor: deterministic sub-work (count, diff, transform, arithmetic, tally) gets script/tool run, not guessing, eyeballing, counting by hand, hand-tallying; fires on drift, not work order. lever-check: build-a-lever vs edit-by-hand. Use when 'script the deterministic work', 'don't eyeball that', 'compute that, don't estimate', diff with tool."
 argument-hint: "[lever-check <block summary>]"
 user-invocable: true
 disable-model-invocation: false
@@ -73,7 +73,7 @@ for instance, already emit the scaffold with no generation cost.
 
 ## Audit. What to look for
 
-Name concrete, located findings (per the method doc's step 2, self-audit; on load-bearing work a fresh-context subagent confirms a clean result):
+Name concrete, located findings (per the method doc's step 2, self-audit; on load-bearing work a fresh-context subagent, or a review skill that runs in its own context, confirms a clean result, a declared delta: either one audits the work without this context's reasoning. Running the change's code or tests is this audit's own work and re-reading it inline is self-audit, so neither confirms):
 
 - a count, total, or tally produced by reading and adding in prose rather
   than by a command whose output was read back;
@@ -113,12 +113,17 @@ detect-then-judge flag back to a candidate the model rules on, and return
 reasoning-only work to reasoning rather than letting the script's output stand
 as the answer.
 
+Resolve the verification level once with
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill script-the-deterministic-work --file docs/conventions/discipline.yaml`
+and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries. `light` and `off` also skip the review skill that would stand in for one.
+
 ## Distinct from standing automation
 
 A **recurring** deterministic finding goes to a **standing** mechanism (a
 linter, analyzer, or commit hook that fires on every change). That is the
 territory of an automation-gaps capability
-(`/harness-config:audit-automation-gaps` when that plugin is installed; prose
+(`/harness-config:audit-automation-gaps` (if enabled); prose
 guidance otherwise).
 
 This skill owns the **one-off, session-time** need: the current task needs a
@@ -132,9 +137,9 @@ script that runs and returns real output satisfies the discipline.
 text runs the corrector above, with the text read as the request. The mode
 answers one question for a block of work that applies one change at several
 sites: build a lever (a script or tool that makes the change at every site),
-or edit each site by hand. `/implementation:implement` calls it before a
+or edit each site by hand. `/implementation:implement` (if enabled) calls it before a
 block that applies one change at three or more sites, and
-`/implementation:implement-dispatch` calls it before it fans one change out
+`/implementation:implement-dispatch` (if enabled) calls it before it fans one change out
 to workers. The block summary names the change, the sites, and how many
 there are.
 
@@ -216,6 +221,11 @@ does the work under its own cadence.
 
 - A lever-check answer goes back to its caller: /implementation:implement
 - A deterministic check that recurs needs a standing hook: /harness-config:audit-automation-gaps
+
+## Related
+
+- Fan-out worker lever-check caller: /implementation:implement-dispatch.
+- Count and prove a recurring check: /corrections:codify.
 
 ## Gotchas
 

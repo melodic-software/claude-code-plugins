@@ -1,8 +1,3 @@
-// Runs the action's `run:` script with a curl stand-in that answers the OIDC
-// request and the broker, and records the broker request body. The expected
-// body is the broker contract: `{lane, activity, pr_number?, issue_number?, dispatcher_run_id?}`,
-// numbers as JSON integers (pr-run-activity.md, run job step 6; the broker's
-// parseBody).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,7 +8,6 @@ import { tempDir } from "../../../lib/test-tmp.mjs";
 const ACTION = new URL("./action.yml", import.meta.url);
 const REPO_ID = "1277265216";
 
-// The step's `run: |` block, dedented.
 function runScript() {
   const lines = readFileSync(ACTION, "utf8").split("\n");
   const start = lines.findIndex((line) => /^\s+run: \|$/.test(line));
@@ -28,14 +22,6 @@ function runScript() {
   return body.map((l) => l.slice(indent)).join("\n");
 }
 
-// curl: the Nth broker POST (it has --data-binary) logs its body to $BODY_LOG
-// and its Authorization line to $AUTH_LOG, writes $ANSWERS/N.json to its -o
-// file and $ANSWERS/N.headers to its -D file, and prints $ANSWERS/N.status;
-// past the last answer it repeats the last one. A GET of a /compare/ URL logs
-// the URL and its Authorization line to $COMPARE_LOG and writes $COMPARE to
-// its -o file, or exits 22 (curl --fail on an HTTP error) when $COMPARE is
-// absent. The Mth OIDC GET prints token oidc-token-M; anything else (a
-// revoke) prints 204.
 const FAKE_CURL = `#!/usr/bin/env bash
 stdin=$(cat)
 out="" data="" write="" dump="" url=""
@@ -69,7 +55,6 @@ else
 fi
 `;
 
-// sleep: logs its argument and returns at once.
 const FAKE_SLEEP = `#!/usr/bin/env bash
 printf '%s\\n' "$1" >>"$SLEEP_LOG"
 `;
@@ -89,12 +74,6 @@ before(() => {
 
 after(() => rmSync(root, { recursive: true, force: true }));
 
-// Each answer makes the broker's next reply that HTTP status, with that JSON
-// body (the mint below when absent, with `mint`'s fields added) and that
-// header block; the last repeats.
-// No answer is one 200 mint.
-// A `compare` input is the GitHub compare response the action reads; absent,
-// the compare request fails.
 function request({ compare, ...inputs }, ...answers) {
   const dir = mkdtempSync(path.join(root, "run-"));
   const files = Object.fromEntries(["output", "summary"].map((name) => [name, path.join(dir, name)]));
@@ -105,7 +84,6 @@ function request({ compare, ...inputs }, ...answers) {
   const logs = Object.fromEntries(["auth", "oidc", "sleep", "compare"].map((name) => [name, path.join(dir, `${name}.log`)]));
   for (const log of Object.values(logs)) writeFileSync(log, "");
   const env = {
-    // The action's `mode` input defaults to token.
     MODE: "token",
     BROKER_URL: "https://broker.example.net/api/token",
     AUDIENCE: "melodic-lanes-token-broker",
@@ -119,6 +97,7 @@ function request({ compare, ...inputs }, ...answers) {
     PULL_REQUESTS: "read",
     ISSUES: "read",
     ACTIONS: "",
+    ACTIONS_VARIABLES: "",
     SUPERSEDED_OK: "false",
     PR_WORKFLOW_CHANGE_OK: "false",
     HEAD_SHA: "",
@@ -136,6 +115,7 @@ function request({ compare, ...inputs }, ...answers) {
       pull_requests: env.PULL_REQUESTS,
       issues: env.ISSUES,
       ...(env.ACTIONS ? { actions: env.ACTIONS } : {}),
+      ...(env.ACTIONS_VARIABLES ? { actions_variables: env.ACTIONS_VARIABLES } : {}),
     },
     lane: env.LANE,
     activity: env.ACTIVITY,
@@ -185,15 +165,11 @@ function request({ compare, ...inputs }, ...answers) {
   };
 }
 
-// The 503 run 39092207020 logged when about 40 issue lanes asked at once.
 const GITHUB_UNAVAILABLE = {
   status: "503",
   body: { error: "unavailable", reason: "github-unavailable", detail: "GET /repos/melodic-software/claude-code-plugins failed with status 403" },
 };
 const ISSUE_LANE = { LANE: "work-resolve-issue", ACTIVITY: "resolve-issue", PR_NUMBER: "", ISSUE_NUMBER: "77" };
-// The outage posture's element 1 (docs/outage-posture-audit.md): at most 3
-// requests, capped backoff with full jitter (0-20 s, then 0-40 s), and at most
-// 60 s of waiting in all.
 const BACKOFF = [20, 40];
 const JITTER = 20;
 const BUDGET = 60;
@@ -247,9 +223,6 @@ test("a Retry-After past the 1-minute budget fails red at once", () => {
   assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered 503 with reason github-unavailable/m);
 });
 
-// The broker's github-rate-limited answer (deny.mjs, http.mjs in azure-iac
-// src/lanes-token-broker): a Retry-After header of GitHub's wait, clamped to
-// 1-3600 s, and the limit, resource and retry_after in the body.
 const rateLimited = (retryAfter) => ({
   status: "503",
   body: {
@@ -263,8 +236,6 @@ const rateLimited = (retryAfter) => ({
   headers: `HTTP/2 503\r\nRetry-After: ${retryAfter}\r\ncontent-type: application/json\r\n\r\n`,
 });
 
-// GitHub: with a retry-after header, do not retry until that many seconds
-// have passed. Above the 0-20 s first backoff step, so the backoff would wait less.
 test("a 503 github-rate-limited waits its Retry-After plus jitter, not the backoff ladder", () => {
   const run = request(ISSUE_LANE, rateLimited(30), {});
   assert.equal(run.status, 0, run.stdout);
@@ -284,8 +255,6 @@ test("a 503 github-rate-limited on every attempt fails red after three requests,
   assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered 503 with reason github-rate-limited: GET \/repos/m);
 });
 
-// GitHub's guidance without a retry-after header: wait at least one minute,
-// the whole budget, so no jitter fits.
 test("a 503 github-rate-limited with no Retry-After waits a minute", () => {
   const run = request(ISSUE_LANE, { ...rateLimited(30), headers: "HTTP/2 503\r\n\r\n" }, {});
   assert.equal(run.status, 0, run.stdout);
@@ -323,8 +292,6 @@ test("a github-rate-limited Retry-After past the 1-minute budget fails at once, 
   assert.ok(reset >= before + BUDGET + 1 && reset <= afterRun + BUDGET + 1, `reset ${match[1]}`);
 });
 
-// Outage posture element 1: a wait past the budget is an unknown that holds
-// under element 2, not a sleep and, for a caller that opts in, not a red.
 test("with rate-limit-hold-ok, a github-rate-limited Retry-After past the budget holds green with a notice and no token", () => {
   const run = request({ ...ISSUE_LANE, RATE_LIMIT_HOLD_OK: "true" }, rateLimited(BUDGET + 1), {});
   assert.equal(run.status, 0, run.stdout);
@@ -375,7 +342,6 @@ test("a rate-limit-hold-ok other than true or false fails before the broker requ
   assert.match(run.stdout, /::error::rate-limit-hold-ok must be true or false/);
 });
 
-// mint-unavailable comes after the broker reserved the job's one mint.
 test("a 503 mint-unavailable is not retried and fails red saying it is final", () => {
   const run = request(ISSUE_LANE, { status: "503", body: { error: "unavailable", reason: "mint-unavailable", detail: "d" } }, {});
   assert.equal(run.status, 1);
@@ -387,8 +353,6 @@ test("a 503 mint-unavailable is not retried and fails red saying it is final", (
   );
 });
 
-// The broker reserves the job's mint before it mints, so any retry after the
-// reservation is denied already-minted. The failure keeps the 503 that started it.
 test("an already-minted after a retried github-unavailable fails red naming both", () => {
   const run = request(ISSUE_LANE, GITHUB_UNAVAILABLE, { status: "403", body: { error: "denied", reason: "already-minted", detail: "check run 1 already received its mint" } });
   assert.equal(run.status, 1);
@@ -428,8 +392,6 @@ test("check mode retries a 503 github-unavailable too", () => {
   assertBackoff(run.sleeps, 1);
 });
 
-// The 403 shape pr-merge run 39074050115 logged when pr-merge.yml changed on
-// main while it was queued.
 const SUPERSEDED = {
   status: "403",
   body: { reason: "workflow-modified", detail: ".github/workflows/pr-merge.yml differs from refs/heads/main" },
@@ -461,8 +423,6 @@ test("without superseded-ok, a 403 workflow-modified still fails red", () => {
   );
 });
 
-// The 403 pr-merge run 40747727299 logged when the breaker turned the
-// repository kill switch on after the run had read its variables.
 const KILLED = {
   status: "403",
   body: { reason: "kill-switch", detail: 'not-false: the repository CLAUDE_LANES_REPO_DISABLED is set and not exactly "false"' },
@@ -506,9 +466,53 @@ test("with kill-switch-ok, an allow still mints the token unchanged", () => {
   assert.doesNotMatch(run.output, /skip-reason/);
 });
 
-// The read file's broker-check: the broker's kill-switch refusal (run
-// 41576258964's 403) ends green as a stop with no allow, which the job reads
-// from `allowed`, never from the step's outcome.
+const ARM = { LANE: "pr-merge", ACTIVITY: "enable-auto-merge", PR_NUMBER: "19963", EFFECT: "merge-pr", CONTENTS: "write", PULL_REQUESTS: "write" };
+const notEligible = (detail) => ({ status: "403", body: { reason: "pr-not-eligible", detail } });
+const NOT_OPEN = notEligible("pull request 19963 is not open");
+
+test("with pr-not-open-ok, a 403 pr-not-eligible for this run's PR not being open ends green with skip-reason pr-not-open, as runs 46236506280 and five others should have", () => {
+  const run = request({ ...ARM, PR_NOT_OPEN_OK: "true" }, NOT_OPEN);
+  assert.equal(run.status, 0, run.stdout);
+  assert.match(run.stdout, /^::notice::lane-token-pr-closed: the broker refused the token because pull request 19963 is not open/m);
+  assert.doesNotMatch(run.stdout, /::error::/);
+  assert.equal(run.output, "skip-reason=pr-not-open\n");
+});
+
+test("with pr-not-open-ok, any other pr-not-eligible detail, another PR's number, or another reason still fails red", () => {
+  for (const answer of [
+    notEligible("pull request 19963 does not target main"),
+    notEligible("pull request 19963 is not open from a branch of this repository"),
+    notEligible("pull request 1996 is not open"),
+    { status: "403", body: { reason: "pr-not-eligible" } },
+    { status: "403", body: { reason: "untrusted-actor", detail: "pull request 19963 is not open" } },
+    { ...NOT_OPEN, status: "500" },
+  ]) {
+    const run = request({ ...ARM, PR_NOT_OPEN_OK: "true" }, answer);
+    assert.equal(run.status, 1, JSON.stringify(answer));
+    assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered /m, JSON.stringify(answer));
+    assert.doesNotMatch(run.output, /skip-reason/, JSON.stringify(answer));
+  }
+});
+
+test("with pr-not-open-ok but no pr-number, a not-open refusal still fails red", () => {
+  const run = request({ ...ARM, PR_NUMBER: "", PR_NOT_OPEN_OK: "true" }, NOT_OPEN);
+  assert.equal(run.status, 1);
+  assert.doesNotMatch(run.output, /skip-reason/);
+});
+
+test("without pr-not-open-ok, a 403 pr-not-eligible not-open refusal still fails red", () => {
+  const run = request(ARM, NOT_OPEN);
+  assert.equal(run.status, 1);
+  assert.equal(run.output, "failure-reason=lane-token-denied: the broker answered 403 with reason pr-not-eligible: pull request 19963 is not open\n");
+});
+
+test("a pr-not-open-ok other than true or false fails before the broker request", () => {
+  const run = request({ ...ARM, PR_NOT_OPEN_OK: "yes" }, NOT_OPEN);
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /::error::pr-not-open-ok must be true or false/);
+  assert.equal(run.body, null);
+});
+
 const CHECK = { MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "" };
 const CHECK_ALLOW = { body: { decision: "allow", lane: "pr-unblock", activity: "resolve-conflicts" } };
 
@@ -551,8 +555,6 @@ test("a kill-switch-ok other than true or false fails before the broker request"
   assert.equal(run.body, null);
 });
 
-// #7732: the refusal fix-docs got on #7717, a PR that changes a workflow file.
-// The detail's shape is the broker's, as SUPERSEDED above records it.
 const HEAD = "a".repeat(40);
 const REFINE_MODIFIED = {
   status: "403",
@@ -566,8 +568,6 @@ const PR_CHANGE = {
   DEFAULT_BRANCH: "main",
   API_TOKEN: "ghs_job",
 };
-// GitHub's compare response: `files[]` with `filename`, and `previous_filename`
-// on a rename (docs.github.com/en/rest/commits/commits#compare-two-commits).
 const changes = (...files) => ({ status: "ahead", files });
 const COMPARE_URL = `https://api.github.com/repos/melodic-software/claude-code-plugins/compare/main...${HEAD}`;
 
@@ -693,9 +693,9 @@ test("a dispatcher run id is sent as dispatcher_run_id, an integer", () => {
   assert.match(run.output, /^mint-id=5550001-1$/m);
 });
 
-test("an expected upstream head rides with the dispatcher run id as expected_upstream_head", () => {
+test("an expected upstream head rides with the dispatcher run id as expected_upstream_head, with no pushed_commit when nothing was pushed", () => {
   const head = "9".repeat(40);
-  const run = request({ DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: head });
+  const run = request({ DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: head, PUSHED_COMMIT: "" });
   assert.equal(run.status, 0, run.stdout);
   assert.deepEqual(JSON.parse(run.body), {
     lane: "pr-unblock",
@@ -715,8 +715,43 @@ test("an expected upstream head without a dispatcher run id, or not a SHA, fails
   }
 });
 
-// The run job maps this output, and report-check-run appends it to a failed
-// run job's check summary.
+test("a reply-job mint after a push sends the pushed commit as pushed_commit beside expected_upstream_head", () => {
+  const head = "9".repeat(40);
+  const pushed = "0123456789abcdef0123456789abcdef01234567";
+  const run = request({ ACTIVITY: "address-feedback", DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: head, PUSHED_COMMIT: pushed });
+  assert.equal(run.status, 0, run.stdout);
+  assert.deepEqual(JSON.parse(run.body), {
+    lane: "pr-unblock",
+    activity: "address-feedback",
+    pr_number: 42,
+    dispatcher_run_id: 38155572048,
+    expected_upstream_head: head,
+    pushed_commit: pushed,
+  });
+  assert.match(run.output, /^token=ghs_lane$/m);
+});
+
+for (const [name, env] of [
+  ["without an expected upstream head", { DISPATCHER_RUN_ID: "38155572048", PUSHED_COMMIT: "a".repeat(40) }],
+  ["in upper case", { DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: "9".repeat(40), PUSHED_COMMIT: "A".repeat(40) }],
+  ["one character short", { DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: "9".repeat(40), PUSHED_COMMIT: "a".repeat(39) }],
+  ["a branch name", { DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: "9".repeat(40), PUSHED_COMMIT: "main" }],
+]) {
+  test(`a pushed commit ${name} fails before the broker request`, () => {
+    const run = request(env);
+    assert.equal(run.status, 1);
+    assert.match(run.stdout, /::error::the pushed commit must be a commit SHA and ride with an expected upstream head/);
+    assert.equal(run.body, null);
+  });
+}
+
+test("check mode refuses a pushed commit before the broker request", () => {
+  const run = request({ MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "", PUSHED_COMMIT: "a".repeat(40) });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /::error::check mode takes no effect, grant, PR number, release, or dispatcher run id/);
+  assert.equal(run.body, null);
+});
+
 test("a broker denial fails red and writes its reason as the failure-reason output", () => {
   const run = request(
     {},
@@ -773,11 +808,36 @@ for (const [name, inputs] of [
   });
 }
 
-test("check mode refuses an issue number before the broker request", () => {
-  const run = request({ MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "", ISSUE_NUMBER: "77" });
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::check mode takes no effect, grant, PR or issue number, release, or dispatcher run id/);
-  assert.equal(run.body, null);
+const INTAKE_CALLER = { CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/intake-triage.yml@refs/heads/main", CALLER_EVENT: "workflow_dispatch" };
+
+test("check mode refuses an issue number from any caller but an intake-triage.yml dispatch on main", () => {
+  for (const caller of [
+    {},
+    { ...INTAKE_CALLER, CALLER_EVENT: "issues" },
+    { ...INTAKE_CALLER, CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/intake-triage.yml@refs/heads/feature" },
+    { ...INTAKE_CALLER, CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/work-resolve-issue.yml@refs/heads/main" },
+  ]) {
+    const run = request({ ...CHECK, LANE: "intake-triage", ACTIVITY: "triage-issue", ISSUE_NUMBER: "77", ...caller });
+    assert.equal(run.status, 1, JSON.stringify(caller));
+    assert.match(run.stdout, /::error::check mode sends issue_number only from an intake-triage\.yml dispatch on refs\/heads\/main/);
+    assert.equal(run.body, null);
+  }
+});
+
+test("an intake-triage.yml dispatch's check sends lane, activity and issue_number as a JSON integer, and must send it", () => {
+  const run = request({ ...CHECK, LANE: "intake-triage", ACTIVITY: "triage-issue", ISSUE_NUMBER: "77", ...INTAKE_CALLER }, { body: { decision: "allow", lane: "intake-triage", activity: "triage-issue" } });
+  assert.equal(run.status, 0, run.stdout);
+  assert.deepEqual(JSON.parse(run.body), { lane: "intake-triage", activity: "triage-issue", issue_number: 77 });
+  const missing = request({ ...CHECK, LANE: "intake-triage", ACTIVITY: "triage-issue", ISSUE_NUMBER: "", ...INTAKE_CALLER });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /::error::an intake-triage\.yml check sends the dispatched issue number as issue_number/);
+  assert.equal(missing.body, null);
+});
+
+test("any other caller's check sends only lane and activity", () => {
+  const run = request({ ...CHECK, CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-unblock-fix-ci.yml@refs/heads/main", CALLER_EVENT: "workflow_dispatch" }, CHECK_ALLOW);
+  assert.equal(run.status, 0, run.stdout);
+  assert.deepEqual(Object.keys(JSON.parse(run.body)).sort(), ["activity", "lane"]);
 });
 
 const RELEASE_LANE = { LANE: "upstream-apply-changelog", ACTIVITY: "apply-changelog-branches", PR_NUMBER: "" };
@@ -814,11 +874,10 @@ for (const [name, inputs] of [
 test("check mode refuses a release before the broker request", () => {
   const run = request({ MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "", RELEASE: "2.1.312" });
   assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::check mode takes no effect, grant, PR or issue number, release, or dispatcher run id/);
+  assert.match(run.stdout, /::error::check mode takes no effect, grant, PR number, release, or dispatcher run id/);
   assert.equal(run.body, null);
 });
 
-// An activity grant of actions read (lane-rules.json activity-grants), as no live lane sets.
 const PR_MERGE = { LANE: "pr-merge", ACTIVITY: "merge-pr", EFFECT: "merge", CONTENTS: "write", PULL_REQUESTS: "write", ISSUES: "write", PR_NUMBER: "" };
 const grantedWith = (permissions) => ({
   token: "ghs_lane",
@@ -853,8 +912,40 @@ test("an actions grant other than read or empty fails before the broker request"
   assert.equal(run.body, null);
 });
 
-// The lanes App quota the broker read at the mint: 494 of 5200 left, reset
-// 2026-10-19T17:00:00Z.
+const LEVEL = { LANE: "work-unblock", ACTIVITY: "publish-lane-level", EFFECT: "mutate-variable", CONTENTS: "read", PULL_REQUESTS: "read", ISSUES: "read", PR_NUMBER: "" };
+const levelGrant = (permissions) => ({
+  token: "ghs_lane",
+  expires_at: "2026-10-11T13:00:00Z",
+  mint_id: "5550001-1",
+  effect: "mutate-variable",
+  permissions: { contents: "read", pull_requests: "read", issues: "read", ...permissions },
+  lane: "work-unblock",
+  activity: "publish-lane-level",
+  repository_ids: [Number(REPO_ID)],
+});
+
+test("a resolved actions-variables write grant the broker matches mints the token", () => {
+  const run = request({ ...LEVEL, ACTIONS_VARIABLES: "write" });
+  assert.equal(run.status, 0, run.stdout);
+  assert.match(run.output, /^token=ghs_lane$/m);
+});
+
+test("a broker grant whose actions_variables differs from the resolved grant fails red as effect-mismatch", () => {
+  for (const [resolved, granted] of [["write", {}], ["", { actions_variables: "write" }]]) {
+    const run = request({ ...LEVEL, ACTIONS_VARIABLES: resolved }, { body: levelGrant(granted) });
+    assert.equal(run.status, 1, `${resolved} vs ${JSON.stringify(granted)}`);
+    assert.match(run.stdout, /::error::effect-mismatch: /);
+    assert.doesNotMatch(run.output, /^token=/m);
+  }
+});
+
+test("an actions-variables grant other than write or empty fails before the broker request", () => {
+  const run = request({ ...LEVEL, ACTIONS_VARIABLES: "read" });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /::error::the resolved grant's actions-variables must be write or empty/);
+  assert.equal(run.body, null);
+});
+
 const QUOTA = { rate_limit: { remaining: 494, limit: 5200, reset: 1792429200 } };
 const QUOTA_NOTICE = "::notice title=api-budget::mint lanes-app core remaining=494 used=4706 limit=5200 reset=2026-10-19T17:00:00Z";
 
@@ -889,4 +980,20 @@ test("check mode refuses an actions grant before the broker request", () => {
   assert.equal(run.status, 1);
   assert.match(run.stdout, /::error::check mode takes no effect, grant/);
   assert.equal(run.body, null);
+});
+
+test("check mode requires BROKER_URL to end in a /token path segment and rejects dispatcher or release inputs", () => {
+  const base = { MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "", ISSUE_NUMBER: "" };
+  for (const bad of ["https://token", "https://h.example", "https://h.example/api/xtoken"]) {
+    const run = request({ ...base, BROKER_URL: bad });
+    assert.equal(run.status, 1, bad);
+    assert.match(run.stdout, /does not end in a \/token path segment/, bad);
+    assert.equal(run.body, null);
+  }
+  for (const extra of [{ DISPATCHER_RUN_ID: "123" }, { RELEASE: "2.1.312" }]) {
+    const run = request({ ...base, ...extra });
+    assert.equal(run.status, 1, JSON.stringify(extra));
+    assert.match(run.stdout, /check mode takes no effect, grant, PR number, release, or dispatcher run id/);
+    assert.equal(run.body, null);
+  }
 });

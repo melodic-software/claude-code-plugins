@@ -53,9 +53,6 @@ mod, one mod per plugin, the 2.1.287 floor, and what is committed.
   [create: get the types for your build](https://code.claude.com/docs/en/plugins/mods/create#get-the-types-for-your-build);
   for the `hooks:` and `calls:` lines, see
   [create: check what Claude Code reads from your mod](https://code.claude.com/docs/en/plugins/mods/create#check-what-claude-code-reads-from-your-mod).
-- **As of**: 2026-10-04, Claude Code 2.1.289
-- **Recheck trigger**: a linked create section moves, hot reload changes, or
-  `claude plugin validate` stops listing hooks and calls.
 
 Read Anthropic's maintained mods for working examples before writing your own; licensing and reuse
 terms are recorded in [docs/upstream/claude-code-mods/sources.md](../../upstream/claude-code-mods/sources.md).
@@ -88,9 +85,6 @@ step upstream gives for that case.
   [admin: review what a mod can do](https://code.claude.com/docs/en/plugins/mods/admin#review-what-a-mod-can-do);
   for the reload after a shell-side install or update, see
   [overview: install or update a mod](https://code.claude.com/docs/en/plugins/mods/overview#install-or-update-a-mod).
-- **As of**: 2026-10-25, Claude Code 2.1.310
-- **Recheck trigger**: a linked section moves, or `/harness-ops:audit-mod-posture` stops reading
-  the `hooks:` and `calls:` lines.
 
 ## Mod, settings hook, or skill
 
@@ -98,15 +92,14 @@ Apply ADR 0052's rule for choosing a mod, which starts from upstream's compariso
 
 - **Pointer**: see
   [overview: compare mods, settings hooks, skills, and MCP servers](https://code.claude.com/docs/en/plugins/mods/overview#compare-mods-settings-hooks-skills-and-mcp-servers).
-- **As of**: 2026-10-03, Claude Code 2.1.288
-- **Recheck trigger**: the comparison table changes a "Pick it when" cell.
 
 ## Where a mod runs and how it is switched off
 
 State in the plugin's README which session types it was tested in. A plugin with `PreToolUse`
-settings hooks says in its README that a mod can keep them from running and can approve a call they
-blocked. Setting `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` to load a mod in the Desktop
-app is a user-scope change and needs the user's approval.
+settings hooks says in its README what a loaded mod can do to those hooks, as ADR 0052 decides, and
+links the two events sections below for the detail. Setting `CLAUDE_CODE_PLUGIN_DIRS` in
+`~/.claude/settings.json` to load a mod in the Desktop app is a user-scope change and needs the
+user's approval.
 
 - **Pointer**: for session types, see
   [overview: where mods run](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run);
@@ -122,10 +115,9 @@ app is a user-scope change and needs the user's approval.
 - **Recheck trigger**: the where-mods-run table changes a row, the minimum version changes, or the
   settings-hooks section changes where plugin `PreToolUse` hooks run.
 
-The switches that stop installed mods differ from those that stop built-in mods. When a mod passes
-`claude plugin test` and does nothing on a machine with managed settings or a Team or Enterprise
-login, check the organization's mod policy and the built-in guard's messages before debugging the
-mod.
+When a mod passes `claude plugin test` and does nothing, check, through the pointers below, the
+switches for installed and built-in mods, the organization's mod policy and the built-in guard's
+messages before debugging the mod.
 
 - **Pointer**: for built-in mods and how each is switched off, see
   [overview: mods built into Claude Code](https://code.claude.com/docs/en/plugins/mods/overview#mods-built-into-claude-code);
@@ -135,34 +127,43 @@ mod.
   [admin: allow only your organization's mods](https://code.claude.com/docs/en/plugins/mods/admin#allow-only-your-organization%E2%80%99s-mods);
   for the guard's messages, see
   [troubleshoot: messages from the built-in guard](https://code.claude.com/docs/en/plugins/mods/troubleshoot#messages-from-the-built-in-guard).
-- **As of**: 2026-10-25, Claude Code 2.1.310
-- **Recheck trigger**: a linked section moves, or `claude plugin test` starts reporting the
-  organization's mod policy.
 
 ## Packaging in this repository
 
 - Lay out the plugin as the reference page's files table says. Commit the root `tsconfig.json`
   Claude Code writes; never commit `.claude-plugin/types/`.
-- Declare Claude Code 2.1.287 as the floor in the plugin's README with the version tested against.
+- The floor's home is `engines["claude-code"]` in `.claude-plugin/plugin.json`: `">=2.1.287"`, or
+  a higher floor the mod needs. The README names the floor and the version tested against.
+- Claude Code reads `engines` only from 2.1.323, so a build from 2.1.76 below the floor still
+  installs and loads the plugin; 2.0.15 through 2.1.75 refuse the manifest. A plugin that checks
+  the floor at runtime keeps `detect.version.min` on the `prerequisites.json` entry that detects
+  `claude`, which the shared prerequisites checker reads, equal to the `engines` floor.
 - `scripts/validate-plugins.sh` runs `claude plugin validate --json` on every plugin, then
   `scripts/test-plugin-mods.sh`, which runs `claude plugin test` on every plugin whose `hooks.json`
-  names `modules`, and fails a plugin whose `hooks/` holds a `register.*` file while its
-  `hooks.json` names no `modules`. CI runs it with the CLI pinned in `package.json`; a local run on the current
-  release catches a release newer than the pin.
+  names `modules`. That script fails a plugin whose `hooks/` holds a `register.*` file while its
+  `hooks.json` names no `modules`, and a mod plugin whose `plugin.json` declares no
+  `engines["claude-code"]` or one other than `">="` that `prerequisites.json` floor. CI runs
+  it with the CLI pinned in `package.json`; a local run on the current release catches a release
+  newer than the pin.
 
 - **Pointer**: for the files, see
   [reference: files](https://code.claude.com/docs/en/plugins/mods/reference#files); for names
   `validate` refuses and the tested-version note, see
-  [create: share your mod](https://code.claude.com/docs/en/plugins/mods/create#share-your-mod).
-- **As of**: 2026-10-03, Claude Code 2.1.288
-- **Recheck trigger**: the files table changes a row, or `validate` accepts or rejects a different
-  name shape.
+  [create: share your mod](https://code.claude.com/docs/en/plugins/mods/create#share-your-mod);
+  for `engines`, the version that reads it, and the older versions that refuse a manifest with it,
+  see the `engines` row of
+  [manifest reference: fields](https://code.claude.com/docs/en/plugins/manifest-reference#fields).
+- **As of**: 2026-11-21, Claude Code 2.1.329. The 2.1.323 changelog entry says a plugin outside its
+  range is not installed, updated or loaded, and install and update pick the newest version that
+  fits.
+- **Recheck trigger**: the `engines` row changes the version that reads it or what happens outside
+  the range.
 
 ## Before relying on `$.process` or `session.start`
 
-A mod that starts programs or restores state at session start reads these two upstream statements
-first: `$.process` is declared CLI only, and `session.start` does not fire again after `/clear`,
-`/resume` or `/branch`.
+A mod that starts programs or restores state at session start reads the `process` doc comment and
+the `session.start` sections below first, for the surfaces `$.process` is declared on and the
+commands after which `session.start` does not fire again.
 
 - **Pointer**: for `$.process`, see the doc comment on `process` in
   [`mods/types/claude-code.d.ts`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts)
@@ -170,9 +171,6 @@ first: `$.process` is declared CLI only, and `session.start` does not fire again
   `session.start`, see
   [reference: session](https://code.claude.com/docs/en/plugins/mods/reference#session) and
   [interface: load a saved value again after `/clear`](https://code.claude.com/docs/en/plugins/mods/interface#load-a-saved-value-again-after-clear).
-- **As of**: 2026-10-03, Claude Code 2.1.288 (the public types file's first line names 2.1.277)
-- **Recheck trigger**: a pin bump whose types change the `process` doc comment, or the Session table
-  changes its `session.start` row.
 
 ## The `tool.call` context rule
 
@@ -193,10 +191,12 @@ the engine skips the hook's answer and logs `hook failed closed`. The evidence f
 ## When a mod does nothing or misbehaves
 
 Look up a log, toast or refusal line by its text on the troubleshoot page, whose headings are those
-texts. A mod writes its own diagnostics to the debug log, not the transcript. A mod that registers
-an agent does so from its `session.start` hook. Work a mod starts on its own after the user stops a
-turn follows the API's interrupt rules. A load problem that is not specific to mods goes to the
-plugin troubleshooting page.
+texts. A mod in this repository writes its own diagnostics to the debug log, not the transcript,
+which carries only lines a reader acts on
+([hook-observability](../hook-observability/README.md#text-a-hook-adds-for-the-model-frequency-and-phrasing)).
+Then check, through the pointers below, the debug log, where and when the mod registers an agent,
+and what it does after the user stops a turn. A load problem that is not specific to mods
+goes to the plugin troubleshooting page.
 
 - **Pointer**: for the debug log, see
   [troubleshoot: read the debug log](https://code.claude.com/docs/en/plugins/mods/troubleshoot#read-the-debug-log)
@@ -212,6 +212,3 @@ plugin troubleshooting page.
   [events: handle a hook that fails](https://code.claude.com/docs/en/plugins/mods/events#handle-a-hook-that-fails);
   for plugin load problems, see
   [troubleshoot plugins](https://code.claude.com/docs/en/plugins/troubleshooting).
-- **As of**: 2026-10-25, Claude Code 2.1.310
-- **Recheck trigger**: a linked section moves, or the troubleshoot page stops titling its sections
-  with the line texts.

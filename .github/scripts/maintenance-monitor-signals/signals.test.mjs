@@ -1,21 +1,15 @@
-// Each signal fires on a positive and stays quiet on a negative. Thresholds
-// come from the signal list the lane implements (over 90%, over 2 ejections a
-// day, held over 24 hours, 0 merges for 3 hours); annotation and status-page
-// shapes are copied from real pr-merge, broker and githubstatus.com output.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { GitHubError } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
+import { GitHubError } from "../lib/github-client.mjs";
 import { closing } from "../intake-triage/apply-verdict.mjs";
-import { closing as resolverClosing, HELD_STEP } from "../pr-verify/resolve-pr.mjs";
 import {
   auditFindings,
   ceilingFindings,
   detect,
   ejectionFindings,
   heldFindings,
-  holdJob,
   HOLD_LANES,
   holdRule,
   laneHoldFindings,
@@ -30,7 +24,9 @@ import {
   stalledFindings,
   throttleFindings,
   throughputFindings,
+  laneVariableFindings,
 } from "./signals.mjs";
+import { VARIABLES_CHANGED, VARIABLES_UNREAD } from "../work-unblock/publish-lane-level.mjs";
 
 const now = new Date("2026-10-19T16:41:00Z");
 const windowStart = new Date("2026-10-19T15:36:00Z");
@@ -66,7 +62,6 @@ test("parseBudget reads pr-merge's api-budget notice", () => {
 });
 
 test("signal 2: a lane reading over 90% fires, 90% exactly stays quiet", () => {
-  // 4706 of 5200 is 90.5%.
   const hot = ceilingFindings({ ...base, budgetReadings: [reading("lane", 4706, 5200)] });
   assert.deepEqual(
     hot.map((f) => f.key),
@@ -183,7 +178,7 @@ test("signal 1: main red fires per failing job from its failure-level annotation
     ...base,
     mainRun: mainRun([
       {
-        name: "test-bash (3/4)",
+        name: "Test Bash (3/4)",
         conclusion: "failure",
         annotations: [
           { level: "warning", message: "a warning is not evidence" },
@@ -206,7 +201,7 @@ test("signal 1: a timed-out job is named as the timeout flake class", () => {
     ...base,
     mainRun: mainRun([
       {
-        name: "test-python",
+        name: "Test Python",
         conclusion: "timed_out",
         annotations: [{ level: "failure", message: "The job has exceeded the maximum execution time of 30m0s" }],
       },
@@ -227,23 +222,83 @@ test("signal 1: a green main, or a red job with no failure annotation, stays qui
   assert.deepEqual(mainRedFindings({ ...base, mainRun: null }), []);
 });
 
-const ejection = (id, pr) => ({
+const ejection = (id, pr, extra = {}) => ({
   id,
   url: `https://github.com/o/r/actions/runs/${id}`,
   pr,
   workflow: "pr-require-checks",
   createdAt: "2026-10-19T15:00:00Z",
-  failedSteps: ["test-bash (1/4) / Run the suites"],
+  failedSteps: ["Test Bash (1/4) / Run the suites"],
+  killSwitch: false,
+  ...extra,
 });
+const removal = (pr, at, extra = {}) => ({ pr, at, enqueuedAt: "2026-10-19T14:58:00Z", labels: [], ...extra });
 
-test("signal 4: 3 ejections in a day fire, 2 stay quiet", () => {
-  const found = ejectionFindings({ ...base, mergeGroupFailures: [ejection(1, 8225), ejection(2, 8031), ejection(3, 8223)] });
+test("signal 4: 3 removals in a day fire, 2 stay quiet", () => {
+  const found = ejectionFindings({
+    ...base,
+    mergeQueueRemovals: [removal(8225, "2026-10-19T15:05:00Z"), removal(8031, "2026-10-19T15:15:00Z"), removal(8223, "2026-10-19T15:25:00Z")],
+    mergeGroupFailures: [ejection(1, 8225)],
+  });
   assert.deepEqual(
     found.map((f) => f.key),
     ["merge-queue-ejections"],
   );
-  assert.ok(found[0].facts.some((line) => line.includes("#8225") && line.includes("Run the suites")));
-  assert.deepEqual(ejectionFindings({ ...base, mergeGroupFailures: [ejection(1, 8225), ejection(2, 8031)] }), []);
+  assert.ok(found[0].facts.some((line) => line.includes("#8225") && line.includes("Run the suites") && line.includes("runs/1")));
+  assert.ok(found[0].facts.some((line) => line.includes("#8031") && line.includes("no failed merge-group run read")));
+  assert.deepEqual(ejectionFindings({ ...base, mergeQueueRemovals: [removal(8225, "2026-10-19T15:05:00Z"), removal(8031, "2026-10-19T15:15:00Z")] }), []);
+});
+
+test("signal 4: failed merge groups the queue rebuilt with no removal are not ejections (#15464, #15505, #16458)", () => {
+  const groups = [1, 2, 3, 4, 5, 6, 7].map((id) => ejection(id, [15464, 15505, 16458][id % 3]));
+  assert.deepEqual(ejectionFindings({ ...base, mergeGroupFailures: groups }), []);
+  assert.deepEqual(ejectionFindings({ ...base, mergeQueueRemovals: [], mergeGroupFailures: groups }), []);
+});
+
+test("signal 4: the title and summary carry the removal count, and a head queued while refused still counts (#15193)", () => {
+  const removals = ["21:51:50", "22:12:36", "22:20:26", "22:28:03"].map((t) => removal(15193, `2026-11-10T${t}Z`, { enqueuedAt: null }));
+  const [found] = ejectionFindings({ ...base, mergeQueueRemovals: removals, mergeGroupFailures: [1, 2, 3, 4, 5, 6].map((id) => ejection(id, 15193)) });
+  assert.equal(found.title, "Merge queue: 4 ejections in the last 24 hours");
+  assert.match(found.summary, /^4 merge-queue removals for failed checks in the last 24 hours, over the 2 a day this lane allows\./);
+  assert.match(found.summary, /6 merge groups failed/);
+  assert.equal(found.signal, "4 merge-queue ejections");
+});
+
+test("signal 4: a hold label added while queued is not counted; any other label is", () => {
+  const at = (n) => `2026-10-19T15:0${n}:00Z`;
+  const held = [
+    removal(16725, at(1), { labels: ["do-not-merge"] }),
+    removal(2, at(2), { labels: ["needs-human"] }),
+    removal(3, at(3), { labels: ["pr-verify-failed"] }),
+    removal(4, at(4), { labels: ["security: outside-actor"] }),
+  ];
+  assert.deepEqual(ejectionFindings({ ...base, mergeQueueRemovals: held }), []);
+  const counted = [removal(5, at(5), { labels: ["merge-path: owner-agent"] }), removal(6, at(6)), removal(7, at(7))];
+  const [found] = ejectionFindings({ ...base, mergeQueueRemovals: [...held, ...counted] });
+  assert.equal(found.title, "Merge queue: 3 ejections in the last 24 hours");
+  assert.match(found.summary, /4 removals a hold applied while queued caused are not counted/);
+  assert.ok(found.facts.some((line) => line.startsWith("not counted: #16725") && line.includes("'do-not-merge' added while queued")));
+});
+
+test("signal 4: a removal whose failed group the lanes kill switch failed is not counted", () => {
+  const enqueuedAt = "2026-10-19T15:00:00Z";
+  const removals = [1, 2, 3].map((pr) => removal(pr, "2026-10-19T15:10:00Z", { enqueuedAt }));
+  const kill = (id, pr, createdAt) => ejection(id, pr, { createdAt, killSwitch: true });
+  assert.deepEqual(ejectionFindings({ ...base, mergeQueueRemovals: removals, mergeGroupFailures: [kill(1, 1, "2026-10-19T15:01:00Z")] }), []);
+  const [found] = ejectionFindings({ ...base, mergeQueueRemovals: [...removals, removal(4, "2026-10-19T15:10:00Z", { enqueuedAt })], mergeGroupFailures: [kill(1, 1, "2026-10-19T15:01:00Z")] });
+  assert.ok(found.facts.some((line) => line.startsWith("not counted: #1") && line.includes("the lanes kill switch")));
+  const others = [kill(2, 2, "2026-10-19T14:59:00Z"), kill(3, 3, "2026-10-19T15:11:00Z"), kill(4, 99, "2026-10-19T15:05:00Z")];
+  assert.equal(ejectionFindings({ ...base, mergeQueueRemovals: removals, mergeGroupFailures: others })[0].title, "Merge queue: 3 ejections in the last 24 hours");
+  const unknownEnqueue = [removal(1, "2026-10-19T15:10:00Z", { enqueuedAt: null }), ...removals.slice(1)];
+  assert.equal(ejectionFindings({ ...base, mergeQueueRemovals: unknownEnqueue, mergeGroupFailures: [kill(1, 1, "2026-10-19T12:00:00Z")] })[0].title, "Merge queue: 3 ejections in the last 24 hours");
+});
+
+test("signal 4: the fingerprint follows the newest counted removal", () => {
+  const fp = (removals) => ejectionFindings({ ...base, mergeQueueRemovals: removals })[0].fingerprint;
+  const r = [1, 2, 3, 4].map((n) => removal(n, `2026-10-19T15:0${n}:00Z`));
+  assert.equal(fp(r), fp(r.slice(1)));
+  assert.notEqual(fp(r), fp([...r, removal(5, "2026-10-19T15:09:00Z")]));
+  assert.equal(fp(r), fp([...r, removal(6, "2026-10-19T15:09:00Z", { labels: ["do-not-merge"] })]));
 });
 
 const row = (pr, updatedAt, extra = {}) => ({
@@ -293,7 +348,7 @@ test("signal 6: a failed scheduled audit fires per workflow, a green one stays q
         run: { id: 5, url: "https://github.com/o/r/actions/runs/5", conclusion: "failure", createdAt: "2026-10-19T10:43:00Z", failedJobs: ["audit-test-selection"] },
       },
       {
-        workflow: "maintenance-check-upstream-drift",
+        workflow: "maintenance-file-upstream-drift-issues",
         run: { id: 6, url: "https://github.com/o/r/actions/runs/6", conclusion: "success", createdAt: "2026-10-13T10:29:00Z", failedJobs: [] },
       },
     ],
@@ -301,6 +356,39 @@ test("signal 6: a failed scheduled audit fires per workflow, a green one stays q
   assert.deepEqual(
     found.map((f) => f.key),
     ["audit:maintenance-audit-test-selection"],
+  );
+});
+
+test("signal 6: a failed lane run names its cause from the run's failure annotations, not as audit findings", () => {
+  const deny = "lane-token-denied: the broker answered 403 with reason event-not-allowed";
+  const [found] = auditFindings({
+    ...base,
+    audits: [
+      {
+        workflow: "maintenance-scan-architecture",
+        run: {
+          id: 46122482068,
+          url: "https://github.com/o/r/actions/runs/46122482068",
+          conclusion: "failure",
+          createdAt: "2026-11-28T07:43:00Z",
+          failedJobs: ["Scan"],
+          failures: [`Scan: ${deny}`],
+        },
+      },
+    ],
+  });
+  assert.equal(found.key, "audit:maintenance-scan-architecture");
+  assert.match(found.title, /maintenance-scan-architecture/);
+  assert.doesNotMatch(found.title, /^Audit/, "a lane is not titled as an audit");
+  assert.deepEqual(found.facts, ["failed job: Scan", `failure: Scan: ${deny}`]);
+  assert.match(found.summary, /https:\/\/github\.com\/o\/r\/actions\/runs\/46122482068/);
+});
+
+test("signal 6: a scheduled run that timed out fires like a failure", () => {
+  const run = { id: 8, url: "https://github.com/o/r/actions/runs/8", conclusion: "timed_out", createdAt: "2026-11-28T07:43:00Z", failedJobs: [] };
+  assert.deepEqual(
+    auditFindings({ ...base, audits: [{ workflow: "maintenance-tidy-code-upkeep", run }] }).map((f) => f.key),
+    ["audit:maintenance-tidy-code-upkeep"],
   );
 });
 
@@ -371,15 +459,26 @@ test("signal 8: no lane merge for 3 hours with countable PRs fires", () => {
 });
 
 test("signal 8: a recent merge, no countable PR, or a report-only lane stays quiet", () => {
-  const quiet = (sweepValue, lastMergedAt) =>
-    throughputFindings({ ...base, sweep: sweepValue, laneMerges: { lastMergedAt } });
+  const quiet = (sweepValue, lastMergedAt, extra = {}) =>
+    throughputFindings({ ...base, sweep: sweepValue, laneMerges: { lastMergedAt }, ...extra });
   assert.deepEqual(quiet(sweep([]), "2026-10-19T14:00:00Z"), []);
   assert.deepEqual(quiet(sweep([], { candidates: 0 }), "2026-10-19T10:00:00Z"), []);
   assert.deepEqual(quiet(sweep([], { live: false }), "2026-10-19T10:00:00Z"), []);
   assert.deepEqual(quiet(null, "2026-10-19T10:00:00Z"), []);
-  // A sweep over 70 minutes old means pr-merge is not running (the kill
-  // switch, say), which this signal does not judge.
   assert.deepEqual(quiet(sweep([], { startedAt: "2026-10-19T15:00:00Z" }), "2026-10-19T10:00:00Z"), []);
+  assert.deepEqual(quiet(sweep([], { candidates: 3, refusalCounts: { "ineligible:not-adopted:updated-fresh": 3 } }), "2026-10-19T10:00:00Z", { openLanePrs: 0 }), []);
+  assert.deepEqual(quiet(sweep([], { live: false }), "2026-10-19T10:00:00Z", { openLanePrs: 2 }), []);
+});
+
+test("signal 8: open unheld lane PRs fire even when pr-merge's sweep counts 0 non-lane candidates", () => {
+  const found = throughputFindings({
+    ...base,
+    sweep: sweep([], { candidates: 0 }),
+    laneMerges: { lastMergedAt: "2026-10-19T13:30:00Z" },
+    openLanePrs: 2,
+  });
+  assert.deepEqual(found.map((f) => f.key), ["throughput-zero"]);
+  assert.match(found[0].summary, /2 open unheld lane PRs wait/);
 });
 
 test("signal 8: a stall keeps its fingerprint until a merge lands", () => {
@@ -420,7 +519,6 @@ test("signal 9: the fingerprint holds for the same stops and changes on a new on
   const fp = (stops) => detect({ ...base, laneStops: stops })[0].fingerprint;
   assert.equal(fp([stop(1, "limited"), stop(2, "limited")]), fp([stop(2, "limited"), stop(1, "limited")]));
   assert.notEqual(fp([stop(1, "limited")]), fp([stop(1, "limited"), stop(2, "limited")]));
-  // A stop seen again in the next run's window overlap keeps the fingerprint.
   assert.equal(fp([stop(1, "limited"), stop(2, "limited")]), fp([stop(2, "limited")]));
 });
 
@@ -429,7 +527,7 @@ test("detect runs every signal, and empty data files nothing", () => {
   const keys = detect({
     ...base,
     budgetReadings: [reading("lane", 4706, 5200)],
-    mergeGroupFailures: [ejection(1, 1), ejection(2, 2), ejection(3, 3)],
+    mergeQueueRemovals: [removal(1, "2026-10-19T15:01:00Z"), removal(2, "2026-10-19T15:02:00Z"), removal(3, "2026-10-19T15:03:00Z")],
   }).map((f) => f.key);
   assert.deepEqual(keys.sort(), ["ceiling:lanes-app-rest", "merge-queue-ejections"]);
 });
@@ -449,8 +547,6 @@ test("every finding has a marker-safe key, a hex fingerprint, an area and inert 
   }
 });
 
-// collect.mjs hands on only stops past STALLED_HOURS with no attempt since;
-// one finding names each, and its fingerprint moves only with the set.
 test("stalled stops are one finding, a fact per PR, whose fingerprint moves with the stopped heads only", () => {
   const stop = (pr, extra = {}) => ({ pr, head: "a".repeat(40), activity: "fix-ci", reason: "ci-fix-invalid", stoppedAt: "2026-10-19T12:00:00Z", url: `https://github.com/o/r/pull/${pr}#c`, ...extra });
   assert.deepEqual(stalledFindings({ stalledStops: [] }), []);
@@ -469,9 +565,6 @@ test("stalled stops are one finding, a fact per PR, whose fingerprint moves with
   assert.ok(detect({ ...base, stalledStops: [stop(9)] }).some((x) => x.key === "stalled-lane-stop"));
 });
 
-// collect.mjs hands on the newest reports, newest first, stopping at the first
-// readable one: code is the post-merge-code file's text.
-// The reason a real exit-3 report carried (pr-merge run 41067582241, 2026-10-30).
 const CAP = "unreadable: post-merge-detect-silent-revert.yml push runs: total_count 1239, 1000 returned, at the 1000-run search cap";
 const report = (runId, code = "3", reason = CAP) => ({
   runId,
@@ -514,7 +607,6 @@ test("signal 3: a listing a rate limit held in the window counts, though its run
   assert.match(found[0].summary, /^1 occurrences across 1 runs/);
   assert.match(found[0].facts[0], /actions\/runs\/2: rate limited \(the core pool/);
   assert.deepEqual(throttleFindings({ ...base, heldSweeps: [at(2, "failed 3 times", "2026-10-19T16:30:00Z")] }), []);
-  // Before the window, as every other signal 3 source.
   assert.deepEqual(throttleFindings({ ...base, heldSweeps: [at(2, limited, "2026-10-19T12:00:00Z")] }), []);
 });
 
@@ -555,8 +647,6 @@ test("signal 11: the fingerprint holds while the cause holds, through new runs a
   assert.notEqual(fp(later), fp([report(5, "3", "pull requests: HTTP 502"), report(4), report(3), report(2)]));
 });
 
-// The three hold notices as their scripts print them (report-outcome.mjs,
-// label-unblocked.mjs reportHold, handoff-evidence.sh), title and message.
 const FAULT = ["report-outcome", "issue #812 stopped on a fault (outcome-unread), and every retry since a person last added agent-ready was one too; it keeps agent-ready and a later run tries again"];
 const LISTING = ["label-unblocked", "the closed-issue listing failed (GET /repos/o/r/issues: HTTP 502); holding, and the next sweep reads it again"];
 const HANDOFF = ["Handoff evidence hold", "handoff evidence for fix-docs still missing after 3 reads: read-failed; no fallback starts, and the next dispatcher tick sends the PR again"];
@@ -570,19 +660,14 @@ test("signal 13: each lane's hold notice parses, and other notices do not", () =
   assert.equal(parseHold(undefined, "handoff evidence for fix-docs still missing after 3 reads: x; the outputs stay empty"), null);
 });
 
-// label-unblocked.mjs failedFor's notice for one issue's faulted read.
 test("signal 13: work-unblock's held issue read parses to the issue and the status", () => {
   const issueHold = (message) => parseHold("label-unblocked", message);
   assert.deepEqual(issueHold("#20: GET /repos/o/r/issues/20 failed with status 503; holding, and the next sweep reads it again"), { item: "#20", reason: "read fault HTTP 503" });
-  // A network fault names no status.
   assert.deepEqual(issueHold("#7: fetch failed; holding, and the next sweep reads it again"), { item: "#7", reason: "read fault" });
-  // The run-ending error for the same issue, and another title, are no hold.
   assert.equal(issueHold("#20: GET /repos/o/r/issues/20 failed with status 404"), null);
   assert.equal(parseHold("report-outcome", "#20: fetch failed; holding, and the next sweep reads it again"), null);
 });
 
-// apply-verdict.mjs closing's own annotation line, split as the runner splits
-// `::notice title=<title>::<message>`, so producer and parser are one contract.
 const annotation = (line) => /^::notice title=([^:]+)::(.*)$/.exec(line).slice(1);
 const verdictHold = (closed) => parseHold(...annotation(closed.lines[0]));
 
@@ -590,20 +675,16 @@ test("signal 13: intake-triage's held verdict parses to a fixed reason with no i
   assert.deepEqual(verdictHold(closing({ error: new GitHubError(502, "GET /repos/o/r/issues/7") })), { item: null, reason: "fault HTTP 502" });
   const admission = { admission: { outcome: "error", fault: true, reasons: ["GET /repos/o/r/issues/7/timeline failed with status 503"] } };
   assert.deepEqual(verdictHold(closing({ result: admission })), { item: null, reason: "admission fault HTTP 503" });
-  // A network fault names no status.
   assert.deepEqual(verdictHold(closing({ error: new TypeError("fetch failed") })), { item: null, reason: "fault" });
-  // Its error line and another title's held: text are no hold.
   const red = closing({ error: new Error("models.issue-dimensions maps no option 7") }).lines[0];
   assert.equal(parseHold("apply-verdict", /::(.*)$/.exec(red)[1]), null);
-  assert.equal(parseHold("pr-verify-capture", "held: pr-verify-capture could not resolve the pull request: x failed with status 502"), null);
+  assert.equal(parseHold("other-lane", "held: other-lane could not resolve the pull request: x failed with status 502"), null);
   assert.equal(parseHold("apply-verdict", "apply-verdict does not apply (off); nothing written"), null);
 });
 
 test("signal 13: work-resolve-issue's WIP cap hold parses to a fixed reason per cause with no item", () => {
-  // check-wip-cap.mjs's notice template and its causes, read from the script,
-  // so producer and parser are one contract.
   const script = readFileSync(new URL("../../actions/check-wip-cap/check-wip-cap.mjs", import.meta.url), "utf8");
-  const template = /const line = `(WIP cap hold: \$\{unread\}[^`]*)`/.exec(script)[1];
+  const template = /`(WIP cap hold: \$\{unread\}[^`]*)`/.exec(script)[1];
   for (const [unread, reason] of [
     ["the base config could not be read", "WIP cap base config unread"],
     ["the open lane PRs could not be listed", "WIP cap open listing failed"],
@@ -611,110 +692,28 @@ test("signal 13: work-resolve-issue's WIP cap hold parses to a fixed reason per 
     assert.ok(script.includes(`"${unread}"`), unread);
     assert.deepEqual(parseHold("WIP cap hold", template.replace("${unread}", unread)), { item: null, reason });
   }
-  // pick-slot's step names a check that did not finish, read from the workflow itself.
-  const workflow = readFileSync(new URL("../../workflows/work-resolve-issue.yml", import.meta.url), "utf8");
-  const step = /run: echo "(::notice title=WIP cap hold::[^"]*)"/.exec(workflow)[1];
-  assert.deepEqual(parseHold(...annotation(step)), { item: null, reason: "WIP cap check unfinished" });
-  // A pause that was read is no hold.
   assert.equal(parseHold("admission paused", "admission paused: reason=wip countable=13 wip_cap=12 held=0 held_cap=10"), null);
   assert.ok(HOLD_LANES.find((l) => l.lane === "work-resolve-issue").jobs.includes("pick-slot"));
 });
 
-test("signal 13: pr-refine's unread PR head or hold parses to the PR and a fixed reason", () => {
-  // fix-docs-head-held's step, read from the workflow itself, so producer and
-  // parser are one contract.
-  const workflow = readFileSync(new URL("../../workflows/pr-refine.yml", import.meta.url), "utf8");
-  const template = /echo "(::notice title=PR head hold::[^"]*)"/.exec(workflow)[1].replace("$PR_NUMBER", "7");
-  const step = template.replace("$what", "head");
-  assert.deepEqual(parseHold(...annotation(step)), { item: "#7", reason: "PR head unread" });
-  // lane-hold.mjs's fault hold: the step names the hold, not the head.
-  assert.match(workflow, /\[\[ \$HOLD_UNREAD != true \]\] \|\| what="human-gated hold"/);
-  assert.deepEqual(parseHold(...annotation(template.replace("$what", "human-gated hold"))), { item: "#7", reason: "PR hold unread" });
-  assert.equal(parseHold("PR head hold", "no PR head SHA read for #7; fix-docs does not run"), null);
-  assert.equal(parseHold("Handoff evidence hold", annotation(step)[1]), null);
-  assert.ok(HOLD_LANES.find((l) => l.lane === "pr-refine").jobs.includes("fix-docs-head-held"));
-  // A hold notice is read at notice level only.
-  assert.equal(parseHold(...annotation(step), "warning"), null);
-  // The same job's notice for a plan that could not read the changed files.
-  const files = [...workflow.matchAll(/echo "(::notice title=PR head hold::[^"]*)"/g)].map((m) => m[1]).find((line) => line.includes("changed files"));
-  assert.deepEqual(parseHold(...annotation(files.replace("$PR_NUMBER", "9"))), { item: "#9", reason: "PR files unread" });
-});
-
-test("signal 13: pr-refine's refine-failed warning parses to the pass and its closed reason, read from record-passes on red runs too", () => {
+test("signal 13: pr-refine's refine-failed warning parses to the pass and its closed reason", () => {
   assert.deepEqual(parseHold("refine-failed", "pass=fix-docs reason=apply-docs-patch-failure", "warning"), { item: null, reason: "fix-docs failed: apply-docs-patch-failure" });
   assert.equal(parseHold("refine-failed", "pass=fix-docs reason=apply-docs-patch-failure"), null, "notice level");
   assert.equal(parseHold("refine-failed", "pass=fix-docs reason=the run said: x", "warning"), null, "free text");
-  const lane = HOLD_LANES.find((l) => l.lane === "pr-refine");
-  assert.ok(lane.jobs.includes("record-passes"));
-  assert.deepEqual(lane.statuses, ["success", "failure"]);
-  // record-passes, in the workflow, runs the script that prints the warning.
-  const workflow = readFileSync(new URL("../../workflows/pr-refine.yml", import.meta.url), "utf8");
-  assert.match(workflow, /\n {2}record-passes:\n[\s\S]*?run: node \.base\/\.github\/scripts\/pr-refine\/log-pass-records\.mjs\n/);
 });
 
-test("signal 13: pr-verify's resolver and trigger-gate holds parse to fixed reasons with no item", () => {
-  // Each from its producer: resolve-pr.mjs closing, and pr-verify.yml's
-  // `Note the hold` step after the trigger gate in each of its three jobs.
-  const resolver = resolverClosing(new GitHubError(502, "GET /repos/o/r/pulls/7"), {});
-  assert.deepEqual(parseHold(...annotation(resolver.lines[0])), { item: null, reason: "resolver fault" });
-  const workflow = readFileSync(new URL("../../workflows/pr-verify.yml", import.meta.url), "utf8");
-  const gates = [...workflow.matchAll(/echo "(::notice title=pr-verify::held: pr-verify's trigger gate[^"]*)"/g)].map((m) => m[1]);
-  assert.equal(gates.length, 3);
-  for (const line of gates) assert.deepEqual(parseHold(...annotation(line)), { item: null, reason: "trigger gate fault" });
-  // A notice that is no hold, and another lane's title, parse to nothing.
-  assert.equal(parseHold("pr-verify", "pr-verify judged #7: PASS"), null);
-  assert.equal(parseHold("intake-sweep", annotation(gates[0])[1]), null);
-  const lane = HOLD_LANES.find((l) => l.lane === "pr-verify");
-  assert.deepEqual([lane.workflow, lane.holdStep], ["pr-verify.yml", HELD_STEP]);
-  for (const job of lane.jobs) assert.match(workflow, new RegExp(`\\n  ${job}:\\n`), job);
-});
-
-test("signal 13: pr-review-main's unread file-list hold parses to a fixed reason, in every select step", () => {
-  // Each `Select a lane-source pull request` step's notice, read from the
-  // workflow itself, so producer and parser are one contract.
-  const workflow = readFileSync(new URL("../../workflows/pr-review-main.yml", import.meta.url), "utf8");
-  const notices = [...workflow.matchAll(/echo "(::notice title=pr-review-main::held: [^"]*)"/g)].map((m) => m[1].replace("$retry_call_unknown", "HTTP 502"));
-  assert.equal(notices.length, 4, "the trigger job's select step and each of three legs'");
-  for (const line of notices) assert.deepEqual(parseHold(...annotation(line)), { item: null, reason: "file list unread" });
-  // Another title's text, and a pr-review-main notice that is no hold, parse to nothing.
-  assert.equal(parseHold("pr-verify", annotation(notices[0])[1]), null);
-  assert.equal(parseHold("pr-review-main", "the file list read 12 files"), null);
-  const lane = HOLD_LANES.find((l) => l.lane === "pr-review-main");
-  assert.deepEqual([lane.workflow, lane.holdStep], ["pr-review-main.yml", "Note the hold"]);
-  for (const job of lane.jobs) assert.match(workflow, new RegExp(`\\n  ${job}:\\n`), job);
-  // A matrix leg is listed as `<job> (<values>)` and counts as that job.
-  assert.equal(holdJob(lane.jobs, "review (claude-review, claude-review)"), true);
-  assert.equal(holdJob(lane.jobs, "trigger"), true);
-  assert.equal(holdJob(lane.jobs, "review-handoffs"), false);
-  assert.equal(holdJob(lane.jobs, "record"), false);
-});
-
-test("signal 13: pr-merge's lane token hold parses to one fixed reason, for either cause, read from the action", () => {
-  // The notice the action prints, read from the action itself, so producer
-  // and parser are one contract.
+test("signal 13: lane token hold parses to one fixed reason, for either cause, read from the action", () => {
   const action = readFileSync(new URL("../../actions/request-lane-token/action.yml", import.meta.url), "utf8");
   const [, msg] = /^ +msg="(lane-token-held: [^"]*)"$/m.exec(action) ?? [];
   assert.ok(msg, "the action builds a lane-token-held message");
   assert.match(action, /^ +echo "::notice title=Lane token hold::\$msg"$/m);
-  // The budget cause appends the rate-limit clause; the 3-request cap appends nothing.
   const pastBudget = "; GitHub's secondary rate limit (core) resets at 2026-11-06T21:00:00Z, past the 1-minute retry budget";
   for (const clause of [pastBudget, ""]) {
     const line = `::notice title=Lane token hold::${msg.replace("${rate_limit}", clause)}`;
     assert.deepEqual(parseHold(...annotation(line)), { item: null, reason: "lane token rate-limited" }, clause || "attempt cap");
   }
-  // Another title's text, and the kill-switch stop's notice, parse to nothing.
   assert.equal(parseHold("pr-merge", msg), null);
   assert.equal(parseHold("Lane token hold", "lane-token-stopped: the broker refused the token because a lanes kill switch is on"), null);
-  const lane = HOLD_LANES.find((l) => l.lane === "pr-merge");
-  assert.equal(lane.workflow, "pr-merge.yml");
-  assert.equal(lane.holdStep, undefined, "no pr-merge step runs only on a hold");
-  // Each job named is one whose token step opts into the hold.
-  const workflow = readFileSync(new URL("../../workflows/pr-merge.yml", import.meta.url), "utf8");
-  for (const job of lane.jobs) {
-    const body = new RegExp(`\\n  ${job}:\\n((?: {4,}.*\\n|\\n)+)`).exec(workflow)?.[1] ?? "";
-    assert.match(body, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^\n]*\n {8}with:\n(?: {10}.*\n)*? {10}rate-limit-hold-ok: true\n/, job);
-  }
-  assert.equal([...workflow.matchAll(/^ {10}rate-limit-hold-ok: true$/gm)].length, lane.jobs.length, "every opted-in token step's job is listed");
 });
 
 const held = (lane, runId, { item = null, reason = "closed-issue listing failed", hour = 10 } = {}) => ({
@@ -750,7 +749,7 @@ test("signal 13: the default threshold counts each lane on its own, and no rule 
   const rule = holdRule({});
   assert.deepEqual(rule, { threshold: 4, windowHours: 24 });
   const three = [1, 2, 3].map((id) => held("work-unblock", id, { hour: 9 + id }));
-  const others = [4, 5].map((id) => held("pr-refine", id, { reason: "fix-docs handoff evidence missing" }));
+  const others = [4, 5].map((id) => held("intake-triage", id, { reason: "fault HTTP 502" }));
   assert.deepEqual(laneHoldFindings({ laneHolds: [...three, ...others], holdRule: rule }), []);
   const four = [...three, held("work-unblock", 9, { hour: 15 })];
   assert.deepEqual(laneHoldFindings({ laneHolds: [...four, ...others], holdRule: rule }).map((f) => [f.key, f.facts.length]), [["lane-hold:work-unblock", 4]]);
@@ -784,4 +783,34 @@ test("signal 11: a reason from the report reaches the issue inert", () => {
   });
   assert.doesNotMatch(f.summary, /`|\n/);
   for (const line of f.facts) assert.doesNotMatch(line, /`|\n/);
+});
+
+test("signal 14 fires on publish-lane-level's variable check annotations and on nothing else", () => {
+  const run = (id, annotations, failedSteps = []) => ({ id, url: `https://github.com/o/r/actions/runs/${id}`, name: "Work Unblock", event: "schedule", annotations, failedSteps });
+  const found = laneVariableFindings({
+    laneVariableRuns: [
+      run(41, [{ level: "failure", message: `${VARIABLES_CHANGED} created CLAUDE_LANES_DISABLED` }]),
+      run(42, [{ level: "failure", message: `${VARIABLES_UNREAD} the repository variables were not listed after the publish (502)` }]),
+      run(43, [{ level: "warning", message: `${VARIABLES_CHANGED} changed LANES_BROKER_URL` }, { level: "failure", message: "Process completed with exit code 1." }]),
+    ],
+  });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].key, "lane-variables");
+  assert.equal(found[0].signal, "14 lane variables");
+  assert.deepEqual(found[0].facts, [
+    "Work Unblock https://github.com/o/r/actions/runs/41: lane-variables-changed: created CLAUDE_LANES_DISABLED",
+    "Work Unblock https://github.com/o/r/actions/runs/42: lane-variables-unread: the repository variables were not listed after the publish (502)",
+  ]);
+  assert.match(found[0].summary, /^2 publish-lane-level runs/);
+  assert.deepEqual(laneVariableFindings({ laneVariableRuns: [run(43, [{ level: "failure", message: "Process completed with exit code 1." }])] }), []);
+  assert.deepEqual(laneVariableFindings({}), []);
+});
+
+test("signal 14 fires on a variable check step that timed out with no annotation", () => {
+  const [found] = laneVariableFindings({
+    laneVariableRuns: [
+      { id: 44, url: "https://github.com/o/r/actions/runs/44", name: "Work Unblock", event: "schedule", annotations: [{ level: "failure", message: "The action has timed out." }], failedSteps: ["Check no other repository variable changed: cancelled"] },
+    ],
+  });
+  assert.deepEqual(found.facts, ["Work Unblock https://github.com/o/r/actions/runs/44: Check no other repository variable changed: cancelled, with no check annotation"]);
 });

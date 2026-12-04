@@ -61,8 +61,6 @@ merge() {
     }' "${files[@]}" "$labels"
 }
 
-# rate <rater> <id> <file> <test> <note>: one line, id, label, reason; false
-# when the row failed.
 rate() {
   local r="$1" id="$2" fx="$3" test="$4" note="$5" t="$TMPD/repo" cid s n rel name ord changed prompt answer=""
   rm -rf "${t:?}" "$TMPD/out" "$TMPD/answer"
@@ -96,7 +94,7 @@ $DEFS
 Reply with one JSON object and nothing else: {\"label\": \"FLAG\", \"reason\": \"<one sentence>\"}"
   if [[ "$r" == opus ]]; then
     (cd "$t" && "$CLAUDE" -p --model opus --tools Read,Grep,Glob \
-      --allowedTools "Read($t/**)" "Grep($t/**)" "Glob($t/**)" \
+      --allowedTools "Read(/$t/**),Grep(/$t/**),Glob(/$t/**)" \
       --settings '{"disableAllHooks":true}' --setting-sources "" --strict-mcp-config \
       --disable-slash-commands --no-session-persistence --max-budget-usd 1 \
       --output-format stream-json --verbose "$prompt" </dev/null >"$TMPD/out" 2>&1)
@@ -112,7 +110,6 @@ Reply with one JSON object and nothing else: {\"label\": \"FLAG\", \"reason\": \
     printf '%s\t\tfailed: the transcript names labels.tsv, LABELS.md, the calibration directory or a case id\n' "$id"
     return 1
   fi
-  # The outermost {...} first: a reason quoting code braces defeats the flat scan.
   s="$(jq -Rrs '[(capture("(?s)(?<j>\\{.*\\})").j | fromjson?), (scan("\\{[^{}]*\\}") | fromjson?)] | map(objects | select(.label | IN("FLAG", "PASS", "UNKNOWN"))) | first
     | select(. != null) | [.label, (.reason // "" | tostring | gsub("[\t\n\r]"; " "))] | @tsv' <<<"$answer")"
   if [[ -z "$s" ]]; then
@@ -142,7 +139,6 @@ run() {
   fi
   TMPD="$(mktemp -d)" || return 2
   trap 'rm -rf "${TMPD:?}"' EXIT
-  # The guard's words: every case directory and row id.
   {
     find "$DIR/cases" -mindepth 1 -maxdepth 1 -type d -exec basename {} \;
     awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next } { print $c["id"] }' "$labels"
@@ -165,12 +161,12 @@ run() {
 
 mode=run
 case "${1:-}" in
---merge) mode=merge && shift ;;
--h | --help)
-  sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
-  exit 0
-  ;;
-*) ;;
+  --merge) mode=merge && shift ;;
+  -h | --help)
+    sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
+    exit 0
+    ;;
+  *) ;;
 esac
 labels="${1:-$HERE/labels.tsv}"
 [[ -f "$labels" ]] || {

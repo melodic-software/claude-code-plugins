@@ -1,11 +1,8 @@
-# Node packages outside the four sub-projects that already have CI steps
-# (miro, ai-briefing generate, video-digest extraction, course-digest extraction).
-# The runner executes each directory's own `npm test`. It does not guess
+# Node packages outside the sub-projects that already have CI steps
+# (scripts/node-subprojects.txt). The runner executes each directory's own `npm test`. It does not guess
 # `node --test` versus vitest. #3703
 .github/actions/check-born-triaged
 .github/actions/check-kill-switch
-.github/actions/check-signed-commits
-.github/actions/check-trusted-base
 .github/actions/check-trusted-trigger
 .github/actions/check-upstream-status
 .github/actions/check-wip-cap
@@ -14,30 +11,27 @@
 .github/actions/open-lane-output
 .github/actions/report-check-run
 .github/actions/request-lane-token
-.github/actions/scan-upload
 .github/actions/seal-lane-output
 .github/actions/select-trusted-text
-.github/actions/upload-lane-transcript
+.github/actions/setup-runner-isolation
 .github/scripts/apply-patch
 .github/scripts/branch-cleanup
-.github/scripts/intake-reenter
+.github/scripts/diff-chunking
 .github/scripts/intake-triage
-.github/scripts/lane-run-report
 .github/scripts/lib
 .github/scripts/maintenance-audit-lane-runs
 .github/scripts/maintenance-measure-skill-edit
 .github/scripts/maintenance-monitor-signals
 .github/scripts/maintenance-reconcile-lost-runs
+.github/scripts/maintenance-scan-architecture
 .github/scripts/maintenance-tidy-code-upkeep
 .github/scripts/post-merge-demotion-alert
 .github/scripts/plugin-eval
 .github/scripts/post-merge-test-mutation
 .github/scripts/pr-merge
-.github/scripts/pr-merge-risk
 .github/scripts/pr-refine
-.github/scripts/pr-review
+.github/scripts/pr-require-checks
 .github/scripts/pr-review-main
-.github/scripts/pr-run-activity-read
 .github/scripts/pr-unblock
 .github/scripts/pr-verify
 .github/scripts/recurring-schedule
@@ -45,6 +39,7 @@
 .github/scripts/upstream-apply-changelog
 .github/scripts/work-unblock
 .github/scripts/work-resolve-issue
+plugins/formal-verification/skills/chart/scripts
 plugins/knowledge/vendor/node-launcher
 plugins/knowledge/vendor/repo-analysis
 plugins/knowledge/vendor/video-digestion

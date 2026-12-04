@@ -14,6 +14,10 @@ interrogation, and **"neither applies" is a valid answer** that closes it for th
 whatever the acceptance-criteria format resolves to, and with no convention file present at all;
 it is a coverage check, not a format.
 
+Ask it in the first round that is not an intake round ([`question-shape.md`](question-shape.md) "The intake
+round") once any criterion is known, from the request or an answer. It needs no fact from the code
+or a lookup, so a round that holds or defers every other question still asks it.
+
 It is **not** a `Q<N>` decision. Never write it into the open-question register, never mark it
 `blocked`, and never route it to `### Deferred questions`. The register gates the contract, and a
 coverage check parked there would hold a lock hostage to a question that carries no decision. It
@@ -27,12 +31,12 @@ path would ask a question it is forbidden to register and then trip a gate deman
 never an item of the assumption sweep ([`assumption-sweep.md`](assumption-sweep.md)) either.
 
 **The exemption covers this prompt and nothing else.** It is not a license for a question asked
-beside it. A residue decision, a frontier round, a gap surfaced mid-synthesis, a `blocked` row from
+beside it. A residue decision, a round of ready questions, a gap surfaced mid-synthesis, a `blocked` row from
 an unattended run: any OTHER question is a register question as usual. It writes its row at
 ask-time and brings the gate into scope, whether or not the coverage prompt was asked in the same
 breath. One coverage check is exempt; a round that happens to contain one is not.
 
-Per action: `me`, `auto` routed to Q&A, and the Mixed path ask it inside a round. `auto` routed to
+Per action: `auto` routed to Q&A and the Mixed path ask it inside a round. `auto` routed to
 synthesize-directly asks it as the sole residue question. `lock` skips it, because invoking `lock`
 is the user saying stop asking, and reports it unexamined exactly as a non-interactive run does.
 The prompt is never itself a criterion.
@@ -49,9 +53,13 @@ state-driven coverage went unexamined"; tell the user so in the wrap-up.
 
 A run with nobody to answer, a dispatched worker, a forked subagent, a headless invocation, or any
 caller that declared the run unattended, **SKIPS** the ask instead of blocking on it, and the
-session's returned summary states that **unwanted-behavior and state-driven coverage went
-unexamined**. Write the same line into the Brief's `### Captured assumptions` so it outlives the
-summary. A prompt nobody can answer must not stall the run and must not silently vanish.
+session's returned summary carries this line word for word, never a paraphrase of it:
+
+```text
+Unwanted-behavior and state-driven coverage went unexamined.
+```
+
+Write the same line into the Brief's `### Captured assumptions` so it outlives the summary. A prompt nobody can answer must not stall the run and must not silently vanish.
 
 **The prompt is exempt from the unattended ladder** ([`loop.md`](loop.md) "Unattended path"): never
 a `blocked` register row, never a `### Deferred questions` entry, and never a blocker that stops the
@@ -65,5 +73,4 @@ user's decision as an assumption is the failure the auto-guard exists to prevent
 licenses it.
 
 The unattended condition is **declared by the caller, never sniffed**, the same rule the auto-guard's
-unattended path states. There is no supported way for a session to observe that it is
-non-interactive, so never read an environment variable to decide this.
+unattended path states: never read an environment variable to decide this.

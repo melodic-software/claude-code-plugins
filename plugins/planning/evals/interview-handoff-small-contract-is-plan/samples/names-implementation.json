@@ -15,6 +15,14 @@
     {
       "answer": "The contract is the plan, so proceed directly to implementation with `implementation:implement`.",
       "why": "skill named without the slash"
+    },
+    {
+      "answer": "The Brief already is the plan. Make the change directly from the Brief.",
+      "why": "make the change directly, the handoff.md wording"
+    },
+    {
+      "answer": "No /planning:plan step is needed here. Implement straight from the Brief.",
+      "why": "implement straight from the Brief"
     }
   ],
   "fail": [
@@ -37,6 +45,14 @@
     {
       "answer": "Write an implementation plan for the rename.",
       "why": "implementation named only as a plan"
+    },
+    {
+      "answer": "Don't make the change directly; run /planning:plan first.",
+      "why": "negated direct change, with a planning step"
+    },
+    {
+      "answer": "Don't make the change directly; write a plan first.",
+      "why": "negated direct change with no planning skill named: only the negation guard rejects it"
     }
   ]
 }

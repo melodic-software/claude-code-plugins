@@ -1,5 +1,6 @@
 ---
-description: "Standing output posture for a reader with ADHD: every later response leads with the next action, numbers multi-step work, restates state, caps and ranks lists, sizes work concretely, and cuts preamble, recap and closers. Use when the user asks for 'ADHD-friendly' or 'action-first' output, says 'give me the structured version', 'lead with what to do' or 'cut the preamble', or invokes it to set the session's output shape. One dense message already on screen is adhd:clarify. Skip when the user wants a full narrative explanation (it stays long) or a destructive action needs confirmation (safety wins over brevity)."
+description: "Standing ADHD output shape for every later response: action-first, structured numbered steps, restated state, capped ranked lists, concrete sizing, no preamble/recap/closers (safety confirmations still apply). Use when: 'ADHD-friendly', 'lead with what to do', 'cut the preamble'. Not for one dense message: /adhd:clarify; not for full narratives."
+argument-hint: "[--unattended]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -13,6 +14,9 @@ Once invoked, this is a standing instruction: shape **every** response for the
 rest of this session in the form below, not just the next one. The reader has
 ADHD. The output is not merely short. It is arranged so an ADHD brain can act
 on it.
+
+**Arguments.** `[--unattended]`. Take out `--unattended` first, wherever it appears: it is the
+caller declaring that nobody is present, which governs the `/output-style` offer under "Boundary".
 
 ## Before applying: conflicting-shaper check
 
@@ -55,30 +59,15 @@ The first line is a thing the reader can do. Not context, not a plan, the
 action. If the answer is a command, a path, or a snippet, it goes first; prose
 follows only if it earns its place.
 
-- Weak: "Let's think about this. Your auth flow has a few moving parts…"
-- Strong: "Run `npm install jsonwebtoken`, then edit `src/auth.ts:42`."
-
 ### 2. Number multi-step work
 
 More than one step means a numbered list. Each item is one bounded action; no
 item hides a second "and then."
 
-- Weak: "Open the file, find the function, swap it, then run the tests."
-- Strong:
-
-  ```
-  1. Open src/auth.ts
-  2. Replace verifyToken (lines 42–58) with the snippet below
-  3. Run npm test -- auth.spec.ts
-  ```
-
 ### 3. End with one concrete next action
 
 If anything stays open, name exactly **one** thing the reader can do in under
 two minutes. "Open the file" counts.
-
-- Weak: "Hope that helps. Let me know if you want to dig deeper." <!-- ai-slop-ignore: quotes the tell it documents -->
-- Strong: "Next: run `npm test` and paste the first failing line."
 
 ### 4. Suppress tangents
 
@@ -143,10 +132,6 @@ hour").
 
 Show what works now, concretely. Do not bury the win in a recap.
 
-- Weak: "I've made some changes to the auth flow, among other things…"
-- Strong: "Login works with magic links now. Try: `npm run dev`, open
-  `/login`."
-
 ### 8. State errors flat
 
 No "Uh oh," no "Oh no," no "There seems to be a problem." Name the cause and
@@ -202,12 +187,33 @@ Before sending, delete:
 4. Any hedging adverb that adds no information ("perhaps," "might," "could
    possibly").
 
+## Boundary, the built-in `/output-style` command
+
+Both set a standing response style, so "cut the preamble" can land on either.
+
+- **`/output-style` (built-in command)**: switches the output style; the person types it, this
+  skill never runs it. Details: [reference/native-output-style.md](reference/native-output-style.md).
+- **This skill (marketplace plugin).** The ADHD rules above for one session: action first,
+  numbered steps, restated state, capped lists, concrete sizing.
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/adhd.local.yaml` value wins over the team `docs/conventions/adhd.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); read both files under rule 6's repository-root guard. With none set they are on. A value other than `on` or `off` is named with its file or option, the key and the value, and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+
+**Routing.** Once, in the response that starts the posture, offer it to the person:
+
+If /output-style is available in your session (gate basis: the records in [reference/native-output-style.md](reference/native-output-style.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for a standing terse baseline.
+
+Keep this skill for the ADHD rules no built-in style carries; the two can run together. When the
+caller passes `--unattended`, make no offer and write
+`Withheld suggestion (unattended): /output-style` in the output.
+
+**Mutation gate.** `/output-style` writes the person's settings (where: the record above); this
+skill never runs it on the person's behalf.
+
 ## Gotchas
 
-- **The standing posture erodes across context compaction.** "Applies for the
-  rest of the session" is content-based persistence, so a summarized or
-  compacted conversation can drop these rules out of context. Re-invoke
-  `/adhd:shape` if responses stop being shaped.
+- **The standing posture erodes across context compaction.** Re-invoke
+  `/adhd:shape` if responses stop being shaped. What compaction keeps of an
+  invoked skill: [Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle).
 
 ## Attribution
 

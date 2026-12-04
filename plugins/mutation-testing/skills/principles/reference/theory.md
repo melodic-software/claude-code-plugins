@@ -43,14 +43,6 @@ Mutation testing is silent on all of these. A perfect mutation score is not a co
 Some mutations produce a program that is *semantically* identical to the original. No test can ever
 kill them, because there is no behavioral difference to detect.
 
-```python
-# original                          # mutant: <= becomes <
-for i in range(0, n):               for i in range(0, n):
-    if i <= n:  ...                     if i < n:  ...
-```
-
-Both guards are always true inside the loop. The mutant survives forever, and it is not a gap.
-
 Deciding whether two programs are semantically equivalent is **undecidable in general**. This is not
 a tooling deficiency that a better tool will fix; it is a property of the problem. Jia & Harman's
 survey identifies it as the dominant cost driver in the field, and it is why:
@@ -97,7 +89,7 @@ answer: can it fail at all? Recent work on LLM-written properties uses mutation 
 Vikram et al. measure property coverage with mutants (<https://arxiv.org/abs/2307.04346>, 2024),
 and PROBE generates counter-implementations that satisfy a property while being wrong
 (<https://aclanthology.org/2026.findings-acl.683/>, ACL 2026 Findings). Two independent studies,
-abstract and conference page read on 2026-10-06, so treat this as MEDIUM: mutation is one way 2024-2026
+abstract and conference page read, so treat this as MEDIUM: mutation is one way 2024-2026
 research shows a generated property can fail, not an established standard. The same limit as
 above applies, a property that restates the implementation can still kill mutants. Recheck when
 either study is revised or a mutation tool's docs address property tests.

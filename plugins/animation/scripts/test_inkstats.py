@@ -4,6 +4,7 @@
 Standard library only at module level so collection works without numpy; the tests skip, naming what is
 missing, when numpy or opencv is absent.
 """
+
 import json
 import sys
 import tempfile
@@ -44,40 +45,43 @@ def write_work(root, starts, duration, grays):
         write_png(workdir.source(root, k), g)
         drawings.append([k, t, t1])
     workdir.traces_dir(root).mkdir(parents=True, exist_ok=True)
-    json.dump({'w': 64, 'h': 48, 'duration': duration, 'drawings': drawings},
-              open(workdir.index(root), 'w', encoding='utf-8'))
+    json.dump(
+        {"w": 64, "h": 48, "duration": duration, "drawings": drawings},
+        open(workdir.index(root), "w", encoding="utf-8"),
+    )
     return root
 
 
-@unittest.skipUnless(not MISSING, f'numpy/opencv missing: {MISSING}')
+@unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
 class WorkDirFinalHold(unittest.TestCase):
     def test_last_drawing_uses_index_t1_not_one_frame(self):
-        # 3, 2, then 4 frames at 24 fps: extract.py stores the 4-frame tail as the last t1.
         starts = [0.0, 3 / FPS, 5 / FPS]
         duration = 9 / FPS
         want = [3 / FPS, 2 / FPS, 4 / FPS]
         with tempfile.TemporaryDirectory() as tmp:
-            work = write_work(Path(tmp) / 'work', starts, duration, (16, 200, 80))
+            work = write_work(Path(tmp) / "work", starts, duration, (16, 200, 80))
             got = holds_of(work)
             self.assertEqual(len(got), 3)
             for h, w in zip(got, want):
                 self.assertAlmostEqual(h, w, places=6)
             self.assertNotAlmostEqual(got[-1], 1 / FPS, places=6)
-            self.assertEqual(list(inkstats.hold_frames([{'hold': h} for h in got], FPS)), [3, 2, 4])
+            self.assertEqual(
+                list(inkstats.hold_frames([{"hold": h} for h in got], FPS)), [3, 2, 4]
+            )
             self.assertAlmostEqual(inkstats.film_end(work, starts[-1], FPS), duration)
 
     def test_lone_drawing_holds_until_index_duration(self):
         with tempfile.TemporaryDirectory() as tmp:
-            work = write_work(Path(tmp) / 'work', [0.0], 1.0, (16,))
+            work = write_work(Path(tmp) / "work", [0.0], 1.0, (16,))
             got = holds_of(work)
             self.assertEqual(len(got), 1)
             self.assertAlmostEqual(got[0], 1.0, places=6)
 
     def test_frame_folder_last_hold_is_still_one_frame(self):
         with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp) / 'frames'
+            folder = Path(tmp) / "frames"
             for i, g in enumerate((16, 200, 80)):
-                write_png(folder / f'f{i:04d}.png', g)
+                write_png(folder / f"f{i:04d}.png", g)
             got = holds_of(folder)
             self.assertEqual(len(got), 3)
             for h in got:
@@ -87,43 +91,51 @@ class WorkDirFinalHold(unittest.TestCase):
         starts = [0.0, 3 / FPS, 5 / FPS]
         duration = 9 / FPS
         with tempfile.TemporaryDirectory() as tmp:
-            work = write_work(Path(tmp) / 'work', starts, duration, (16, 200, 80))
+            work = write_work(Path(tmp) / "work", starts, duration, (16, 200, 80))
             times = [t for _, t in inkstats.drawings(work, FPS, window=(0.0, 6 / FPS))]
             self.assertAlmostEqual(times[-1], 6 / FPS, places=6)
             self.assertAlmostEqual(times[-1] - times[-2], 1 / FPS, places=6)
 
 
-@unittest.skipUnless(not MISSING, f'numpy/opencv missing: {MISSING}')
+@unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
 class Offstep(unittest.TestCase):
     """The docstring's reading: a 2 then a 4 on 3s is one on-step pair; a lone 2 or 4 counts in both its pairs."""
 
     @staticmethod
     def rows(frames):
-        return [{'hold': n / FPS} for n in frames]
+        return [{"hold": n / FPS} for n in frames]
 
     def test_a_two_then_four_pair_is_not_counted_but_its_neighbors_are(self):
-        self.assertEqual(inkstats.offstep(self.rows([3, 3, 2, 4, 3, 3]), FPS), 0.4)   # (3,2) and (4,3) of 5
+        self.assertEqual(inkstats.offstep(self.rows([3, 3, 2, 4, 3, 3]), FPS), 0.4)
 
     def test_a_lone_two_counts_in_both_of_its_pairs(self):
-        self.assertEqual(inkstats.offstep(self.rows([3, 3, 2, 3, 3]), FPS), 0.5)   # (3,2) and (2,3) of 4
+        self.assertEqual(inkstats.offstep(self.rows([3, 3, 2, 3, 3]), FPS), 0.5)
 
 
-@unittest.skipUnless(not MISSING, f'numpy/opencv missing: {MISSING}')
+@unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
 class ShotsJsonCuts(unittest.TestCase):
     def test_shots_json_t0_values_are_the_cut_list(self):
         with tempfile.TemporaryDirectory() as tmp:
-            work = write_work(Path(tmp) / 'work', [0.0, 1.0, 2.0], 3.0, (16, 200, 80))
-            shots = Path(tmp) / 'shots.json'
-            shots.write_text(json.dumps({'shots': [
-                {'t0': 0}, {'t0': 1.5},
-            ]}), encoding='utf-8')
+            work = write_work(Path(tmp) / "work", [0.0, 1.0, 2.0], 3.0, (16, 200, 80))
+            shots = Path(tmp) / "shots.json"
+            shots.write_text(
+                json.dumps(
+                    {
+                        "shots": [
+                            {"t0": 0},
+                            {"t0": 1.5},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
             cuts = inkstats.parse_cuts(str(shots))
             self.assertEqual(cuts, [0.0, 1.5])
             rows = inkstats.measure(work)
-            segments = inkstats.summary(rows, cuts)['segments']
-            self.assertEqual([round(g['t0'], 3) for g in segments], [0.0, 1.5])
-            self.assertEqual(inkstats.parse_cuts('0,1.5'), [0.0, 1.5])
+            segments = inkstats.summary(rows, cuts)["segments"]
+            self.assertEqual([round(g["t0"], 3) for g in segments], [0.0, 1.5])
+            self.assertEqual(inkstats.parse_cuts("0,1.5"), [0.0, 1.5])
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

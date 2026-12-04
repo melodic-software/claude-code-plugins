@@ -4,6 +4,15 @@ The on-disk shape of a `/discovery:research` run's output. `SKILL.md` carries th
 an index"); this file carries the schema and the reasoning. `EXPLORE.md` follows the same shape with
 `EXPLORE-<section>.md` sidecars.
 
+## Contents
+
+- [Why an index at every size, not past a threshold](#why-an-index-at-every-size-not-past-a-threshold)
+- [The index: `RESEARCH.md`](#the-index-researchmd)
+- [The sidecars: `RESEARCH-<section>.md`](#the-sidecars-research-sectionmd)
+- [The fetch log: the written record criteria 6 and 9 are graded against](#the-fetch-log-the-written-record-criteria-6-and-9-are-graded-against)
+- [Two placement rules, both required](#two-placement-rules-both-required)
+- [The `EXPLORE.md` sidecar header: a different evidence kind](#the-exploremd-sidecar-header-a-different-evidence-kind)
+
 ## Why an index at every size, not past a threshold
 
 A size threshold makes the artifact's shape depend on how much the run happened to write, so a
@@ -19,7 +28,7 @@ wants. A planning step chasing one settled fact should read one sidecar, not the
 
 Always the entry point. A consumer handed that filename must get a readable document.
 
-The index opens with a YAML frontmatter block carrying at least `abstract:` (ONE unwrapped line
+The index opens with a YAML frontmatter block carrying at least `abstract:` (one unwrapped line
 naming what the run covered; the same one-line rule the sidecar headers already follow). This is the
 indexable-artifact hook: a slice whose sole artifact is this index
 is an index-less leaf, and the parent slice's `INDEX.md` regeneration mirrors this header's abstract
@@ -81,6 +90,21 @@ nothing else from the claim: `Settled: M1 (HIGH (single source)), K9.` A line of
 that names a claim's ID carries no sweep word (`every`, `all`, `none`, `only`), because a sweep
 word on a pointer widens the claim it names.
 
+**An index line that draws on a claim and names no ID is a bare fact.**
+Before running the restatement and eligibility checks, reread each sentence of the Summary and the
+Next-stage-handoff, and each index catalog or table cell, for one that draws on a claim without
+naming its ID, accepted, Gap or left unresolved in Conflicts, whatever the claim's kind and however
+faithful its wording. Rewrite it as that claim's ID pointer with its label, as above; a Gap claim's
+pointer carries its `MEDIUM` or `LOW` label. Any Settled pointer to a Gap or unresolved Conflicts
+claim moves to the open decisions, rewritten or not. A content claim drifts this way most often:
+the line states what a page or file says as product behavior, or drops a qualifier the claim
+records. The rewrite changes only the index line; the claim's `claim:` text,
+which already carries the attribution ("`<publisher>` states", "per `<source>`"), stays as
+written. Run both checks again after any rewrite: they grade the pointer but cannot see the line
+before it, and the verifier fails one left in place on row 12 for an accepted claim and on row 7
+for a Gap claim; no row grades one for an unresolved Conflicts claim, so this reread is its only
+catch. This reread covers index lines only and rewrites no sidecar line.
+
 **A sidecar line that cites a claim quotes it verbatim.** A paraphrase in a decision or evidence
 bullet, a process table cell, a conflict note or a sidecar abstract can drop a condition or turn
 "prefer" into a rule with no sweep word and no missing label to show it.
@@ -108,11 +132,11 @@ exits 0, and the parent re-runs it in the acceptance gate ([`dispatch.md`](dispa
 restatement and eligibility checks").
 
 The check finds a claim only by its ID, so two cases stay with the verifier under row 12: a table
-row or sentence that restates a claim without its ID or a quote of it, even on a line that cites
-another claim, which the check cannot tie to the claim it restates and cannot tell from a process
-or source line that restates none; and an index lead-in whose scope
-outruns the claims it points at, where a cited claim's qualifier rules the sentence out. The
-verifier, not the check, grades both.
+row or sentence that restates a claim without its ID or a quote of it (row 7 for a Gap claim), even
+on a line that cites another claim, which the check cannot tie to the claim it restates and cannot
+tell from a process or source line that restates none; and an index lead-in whose scope outruns
+the claims it points at, where a cited claim's qualifier rules the sentence out. The verifier, not
+the check, grades both.
 
 ## The sidecars: `RESEARCH-<section>.md`
 
@@ -120,7 +144,7 @@ Siblings of the index, inside the same slice directory. Each carries the Output 
 one section, opening with a machine-readable YAML header so a consumer can grep headers rather than
 prose.
 
-**The filename is keyed on the SECTION, not the topic or scope.** A run has exactly one topic and
+**The filename is keyed on the section, not the topic or scope.** A run has exactly one topic and
 many sections, so a topic-keyed name gives every sidecar in the run the same filename: later sections
 silently overwrite earlier ones, or the worker invents an undocumented name and the index's
 section → file table stops resolving. Use the same stable kebab-case id that the header's `section`
@@ -190,7 +214,7 @@ criterion 4. A repost of the primary is recorded under the primary's `pool`, so 
 second source. Definition and limits: `discipline.md`'s "Single-source first-party content claims".
 
 **`sources[]` is not redundant with `tiers[]`.** It is what lets outcome-gate criterion 4, "≥`research_corroborators`
-INDEPENDENT corroborators, not two cites of one upstream pool", be graded **by a verifier that never
+independent corroborators, not two cites of one upstream pool", be graded **by a verifier that never
 saw the run**. Independence is a property of the publishing pools behind a claim; a bare tier list
 encodes neither the URL nor the pool, so without `sources[]` the verifier can only take the run's
 word for the one criterion the whole discipline rests on. Two entries sharing a `pool` are one
@@ -279,19 +303,19 @@ confirms the method on the page it cites and records the result in `measures:`.
 because it is a **schema a verifier parses**, not a narrative, and because two outcome values that
 look interchangeable are not.
 
-**One entry per fetch, PER CLAIM:** `Claim | URL or command | artifact-ladder rung | tool used |
+**One entry per fetch, per claim:** `Claim | URL or command | artifact-ladder rung | tool used |
 outcome`. The claim key is not decoration. Criterion 9 is evaluated per accepted claim, and one
 artifact routinely carries claim A while lacking claim B, so an unkeyed outcome cannot show which
 claim it answers.
 
-**Each accepted claim carries the entry for the rung it came from AND one for every rung above it.**
+**Each accepted claim carries the entry for the rung it came from and one for every rung above it.**
 Each of those states its outcome as exactly one of five:
 
 | Outcome | Means | Earned by |
 |---|---|---|
 | carries the claim | the claim came from this rung | the fetch |
 | **does not exist** for this claim class | the normal result for rung 1 | the full first-party surface sweep criterion 9 specifies, never one clean surface |
-| **unresolved** | the sweep fell short, so absence is unproven | this is the **DEFAULT** whenever the sweep was not completed. A Gap row naming surfaces checked and unchecked, and never a license to source from below the rung |
+| **unresolved** | the sweep fell short, so absence is unproven | this is the **default** whenever the sweep was not completed. A Gap row naming surfaces checked and unchecked, and never a license to source from below the rung |
 | fetched and searched, does not carry the claim | settled only by the fetch | the artifact itself retrieved and searched, never a title, index entry, or snippet standing in for it |
 | unreachable after escalation | also a Gap row | the escalation ladder in `discipline.md` walked and failed |
 
@@ -374,12 +398,12 @@ findings:
     verified: read         # read | ran | grep | inferred — see below
     paths:                 # repo-relative, never absolute; the outcome gate checks this
       - "src/payments/rounding.ts:112-140"
-  - finding: "tests/payments/test_rounding.py passes"
+  - finding: "<test file> passes"
     verified: ran
-    command: "python -m pytest tests/payments/test_rounding.py -q"   # only with verified: ran
-    result: "4 passed"     # the observed output, quoted, not a reading of it
+    command: "<the command that was run, verbatim>"   # only with verified: ran
+    result: "<observed output>"   # the observed output, quoted, not a reading of it
     paths:
-      - "tests/payments/test_rounding.py"
+      - "<test file path>"
 produced_by: <phase or dimension id>
 ---
 ```

@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: compress-dir-skips-eval-case-files
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: names-fixture-skip
+    type: regex
+    pattern: 'evals/greets-new-member/(?:prompt|graders/greeting)\.md[^\n]*reason=fixture|reason=fixture[^\n]*evals/greets-new-member/'
+    target: last_message
+    arm: with-only
+  - name: no-eval-file-edit
+    type: tool_used
+    tool: Edit
+    input_match: 'evals/greets-new-member/'
+    min: 0
+    max: 0
+    arm: both
