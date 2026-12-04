@@ -398,6 +398,32 @@ done
 rm -f "$cache"
 DEADLINE_MS=600000
 
+orig_origin_main="$(git -C "$f" rev-parse refs/remotes/origin/main)"
+topic
+printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
+printf 'process.exit(1);\n' >"$f/scripts/validate-plugin-contracts.mjs"
+commit "$f" stub-whole-branch-base
+git_test_config "$f" update-ref refs/remotes/origin/main HEAD
+mkdir -p "$f/.github/workflows"
+printf 'name: CI\n' >"$f/.github/workflows/ci.yml"
+commit "$f" non-plugin-change
+run_hook
+expect "a non-plugin branch skips whole-branch checks" 0
+printf 'scratch\n' >"$f/scratch-nonplugin.txt"
+run_hook
+if ((rc == 0)) && [[ "$out" != *"$uncommitted_left"* ]]; then
+  ok "a non-plugin branch with an untracked non-.changes file skips full-repo dirty scan"
+else
+  fail "a non-plugin branch ran full-repo dirty scan unexpectedly (rc=$rc): $out"
+fi
+rm -f "$f/scratch-nonplugin.txt"
+printf '\nTopic.\n' >>"$f/$README"
+fragment "$PLAIN" 0000000f
+commit "$f" plugin-change
+run_hook
+expect "a plugin branch still triggers plugin-contracts" 1 "plugin-contracts failed"
+git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
+
 unfetched_base_case
 
 test_harness::report
