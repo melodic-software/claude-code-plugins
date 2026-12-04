@@ -3,6 +3,8 @@ set -euo pipefail
 
 # shellcheck source=../../actions/log-api-budget/api-budget.bash
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
+# shellcheck source=./lib-verdict.sh
+. "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
 emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
@@ -40,8 +42,8 @@ if [[ "$event" == "workflow_run" ]]; then
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
     pr_number="$WR_PR_NUMBER"
   else
-    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" |
-      jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
+    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" \
+      | jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
     [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || skip "no open PR for $wr_head_sha"
   fi
 elif [[ "$event" == "workflow_dispatch" ]]; then
@@ -88,60 +90,28 @@ TRUSTED_FILTER='
   and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
 '
 
+wr_run_attempt="1"
 if [[ "$event" == "workflow_run" ]]; then
-  run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
-    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
+  run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" \
+    | jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
   [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted factory-pr-pipeline verification"
+  wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
   wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
 else
-  run_json="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" |
-    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
+  run_json="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" \
+    | jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
       "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}")"
+  wr_run_id="$(jq -r '.id // empty' <<<"$run_json")"
+  wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
   wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
 fi
 
-verdict_conclusion="missing"
-if [[ "$wr_suite_id" =~ ^[1-9][0-9]*$ ]]; then
-  checks_json="$(gh api "repos/$repo/check-suites/$wr_suite_id/check-runs?check_name=PR%20Pipeline%20%2F%20Publish%20Pipeline%20Verdict&per_page=20")"
-  verdict_conclusion="$(jq -r '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .status == "completed")] | sort_by(.id) | last | .conclusion // "missing"' <<<"$checks_json")"
-fi
-
-comments_json="$(gh api --paginate "repos/$repo/issues/$pr_number/comments?per_page=100")"
-comment_body="$(jq -rs '
-  [ .[] | .[]? | select(.user.login == "github-actions[bot]" and ((.body // "") | contains("<!-- factory-pr-pipeline-verdict -->"))) ]
-  | last | .body // ""' <<<"$comments_json")"
-
-head_short="${head_sha:0:7}"
-comment_outcome=""
-comment_sha=""
-if [[ "$comment_body" =~ Factory[[:space:]]PR[[:space:]]Pipeline[[:space:]]—[[:space:]]\`(pass|hold|fail)\`[[:space:]]\(\`([0-9a-f]{7})\`\) ]]; then
-  comment_outcome="${BASH_REMATCH[1]}"
-  comment_sha="${BASH_REMATCH[2]}"
-fi
-
-pipeline_outcome="fail"
+pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
 verify_hold="true"
-if [[ "$wr_conclusion" == "success" && "$verdict_conclusion" == "success" ]]; then
-  if [[ -n "$comment_body" ]]; then
-    if [[ "$comment_sha" != "$head_short" ]]; then
-      pipeline_outcome="hold"
-      verify_hold="true"
-    elif [[ "$comment_outcome" == "fail" ]]; then
-      pipeline_outcome="fail"
-      verify_hold="true"
-    elif [[ "$comment_outcome" == "hold" || "$comment_body" == *"**Hold reasons:**"* ]]; then
-      pipeline_outcome="hold"
-      verify_hold="true"
-    elif [[ "$comment_outcome" == "pass" ]]; then
-      pipeline_outcome="pass"
-      verify_hold="false"
-    fi
-  else
-    pipeline_outcome="hold"
-    verify_hold="true"
-  fi
+if [[ "$pipeline_outcome" == "pass" ]]; then
+  verify_hold="false"
 fi
 
 emit proceed true

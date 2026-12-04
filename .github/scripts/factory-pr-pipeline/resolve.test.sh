@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/factory-pr-pipeline/*.sh .github/scripts/factory-pr-pipeline/fixtures/*.json
+# test-scope: .github/scripts/factory-pr-pipeline/*.sh .github/scripts/factory-pr-pipeline/fixtures/*.json .github/scripts/factory-pr-pipeline/fixtures/*.jsonl
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -42,10 +42,12 @@ done
 case "$endpoint" in
   repos/*/commits/*/pulls*) cat "$MOCK_COMMIT_PULLS_FILE" ;;
   repos/*/pulls/*) cat "$MOCK_PR_FILE" ;;
+  repos/*/actions/runs/*/jobs*) cat "$MOCK_JOBS_FILE" ;;
+  repos/*/actions/runs/*/artifacts*) cat "$MOCK_ARTIFACTS_FILE" ;;
+  repos/*/actions/artifacts/*/zip) cat "$MOCK_ARTIFACT_ZIP_FILE" ;;
   repos/*/actions/runs/*) cat "$MOCK_RUN_FILE" ;;
   repos/*/actions/workflows/factory-pr-pipeline.yml/runs*) cat "$MOCK_RUNS_FILE" ;;
   repos/*/check-suites/*/check-runs*) cat "$MOCK_CHECKS_FILE" ;;
-  repos/*/issues/*/comments*) cat "$MOCK_COMMENTS_FILE" ;;
   *) echo "unexpected gh api endpoint: $endpoint" >&2; exit 2 ;;
 esac
 EOF
@@ -53,7 +55,6 @@ chmod +x "$TMP_ROOT/bin/gh"
 
 REPO="melodic-software/claude-code-plugins"
 SHA="$(jq -r '.head.sha' "$FIX_DIR/pr-21065.json")"
-SHORT_SHA="${SHA:0:7}"
 OLD_SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 RUN_ID="$(jq -r '.id' "$FIX_DIR/workflow-run-47405314875.json")"
 
@@ -61,6 +62,16 @@ write_json() {
   local name="$1"
   cat >"$TMP_ROOT/$name"
   printf '%s\n' "$TMP_ROOT/$name"
+}
+
+make_telemetry_zip() {
+  local src="$1" dst="$TMP_ROOT/$2" member="${3:-factory-pr-pipeline-telemetry.jsonl}"
+  python3 -c '
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as zf:
+    zf.write(sys.argv[2], sys.argv[3])
+' "$dst" "$src" "$member"
+  printf '%s\n' "$dst"
 }
 
 PR_VALID="$(write_json pr-valid.json <"$FIX_DIR/pr-21065.json")"
@@ -74,17 +85,42 @@ RUN_SPOOFED="$(jq '.referenced_workflows = [{"path":"melodic-software/ci-workflo
 RUNS_DISPATCH="$(jq '.workflow_runs[0].conclusion = "success"' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-dispatch.json)"
 RUNS_EMPTY="$(jq '.total_count = 0 | .workflow_runs = []' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-empty.json)"
 
+JOBS_PASS="$FIX_DIR/jobs-47405314875.json"
+JOBS_FAIL="$(jq '(.jobs[] | select(.name == "PR Pipeline / Publish Pipeline Verdict") | .conclusion) = "failure"' "$JOBS_PASS" | write_json jobs-fail.json)"
+
 CHECKS_PASS="$FIX_DIR/check-runs-128195815879-verdict.json"
 CHECKS_FAIL="$(jq '.check_runs[0].conclusion = "failure"' "$CHECKS_PASS" | write_json checks-fail.json)"
 
-COMMENTS_HOLD="$FIX_DIR/comments-21065.json"
-COMMENTS_NONE="$(jq '[.[] | select(.user.login != "github-actions[bot]")]' "$COMMENTS_HOLD" | write_json comments-none.json)"
-COMMENTS_PASS="$(jq 'map(if .user.login == "github-actions[bot]" then .body |= sub("`hold`"; "`pass`") else . end)' "$COMMENTS_HOLD" | write_json comments-pass.json)"
-COMMENTS_FAIL="$(jq 'map(if .user.login == "github-actions[bot]" then .body |= sub("`hold`"; "`fail`") else . end)' "$COMMENTS_HOLD" | write_json comments-fail.json)"
-COMMENTS_STALE="$(jq 'map(if .user.login == "github-actions[bot]" then .body |= sub("'"$SHORT_SHA"'"; "deadbee") else . end)' "$COMMENTS_HOLD" | write_json comments-stale.json)"
+ARTIFACTS_VALID="$FIX_DIR/artifacts-47405314875.json"
+ARTIFACTS_NONE="$(jq '.total_count = 0 | .artifacts = []' "$ARTIFACTS_VALID" | write_json artifacts-none.json)"
+ARTIFACTS_EXPIRED="$(jq '(.artifacts[] | select(.name == "factory-telemetry-pr-pipeline-21065-1") | .expired) = true' "$ARTIFACTS_VALID" | write_json artifacts-expired.json)"
+
+TELEMETRY_HOLD="$FIX_DIR/telemetry-47405314875.jsonl"
+TELEMETRY_PASS="$(jq -c '
+  if .kind == "lane-outcome" then .outcome = "success"
+  elif .resourceSpans then
+    (.resourceSpans[0].scopeSpans[0].spans[0].attributes[] | select(.key == "cicd.pipeline.task.run.result") | .value.stringValue) = "success"
+    | .resourceSpans[0].scopeSpans[0].spans[0].status.code = 1
+  else . end' "$TELEMETRY_HOLD" | write_json telemetry-pass.jsonl)"
+TELEMETRY_WRONG_RUN="$(jq -c '
+  if .kind == "lane-outcome" then .runId = 99999999999
+  elif .resourceSpans then
+    (.resourceSpans[0].scopeSpans[0].spans[0].attributes[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) = "99999999999"
+  else . end' "$TELEMETRY_PASS" | write_json telemetry-wrong-run.jsonl)"
+TELEMETRY_WRONG_PR="$(jq -c '
+  if .kind == "lane-outcome" then .entityId = "99999"
+  elif .resourceSpans then
+    (.resourceSpans[0].scopeSpans[0].spans[0].attributes[] | select(.key == "factory.entity.id") | .value.stringValue) = "99999"
+  else . end' "$TELEMETRY_PASS" | write_json telemetry-wrong-pr.jsonl)"
+
+ZIP_HOLD="$(make_telemetry_zip "$TELEMETRY_HOLD" telemetry-hold.zip)"
+ZIP_PASS="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-pass.zip)"
+ZIP_WRONG_RUN="$(make_telemetry_zip "$TELEMETRY_WRONG_RUN" telemetry-wrong-run.zip)"
+ZIP_WRONG_PR="$(make_telemetry_zip "$TELEMETRY_WRONG_PR" telemetry-wrong-pr.zip)"
+ZIP_MISSING_MEMBER="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-wrong-member.zip other.jsonl)"
 
 GQL_SAFE="$(jq '.data.repository.pullRequest.files.nodes = [{"path":"plugins/example/README.md"}]' "$FIX_DIR/gql-pr-21065.json" | write_json gql-safe.json)"
-GQL_CLEAN_PASS="$(jq '.data.repository.pullRequest.comments.nodes = [] | .data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":true}]' "$GQL_SAFE" | write_json gql-clean-pass.json)"
+GQL_CLEAN_PASS="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":true}]' "$GQL_SAFE" | write_json gql-clean-pass.json)"
 GQL_UNRESOLVED="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":false}]' "$GQL_CLEAN_PASS" | write_json gql-unresolved.json)"
 GQL_HOLD_LABEL="$(jq '.data.repository.pullRequest.labels.nodes = [{"name":"needs-human"}]' "$GQL_CLEAN_PASS" | write_json gql-hold-label.json)"
 GQL_OUTSIDER="$(jq '.data.repository.pullRequest.authorAssociation = "CONTRIBUTOR"' "$GQL_SAFE" | write_json gql-outsider.json)"
@@ -109,36 +145,49 @@ assert_has() {
   fi
 }
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_COMMENTS_FILE="$COMMENTS_NONE" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_NONE" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
-assert_has "$res" "proceed=true" "merge holds closed when no verdict comment exists"
-assert_has "$res" "pipeline-outcome=hold" "merge maps missing verdict comment to hold"
-assert_has "$res" "verify-hold=true" "merge sets verify-hold=true when comment is absent"
+assert_has "$res" "proceed=true" "merge holds closed when telemetry artifact is missing"
+assert_has "$res" "pipeline-outcome=hold" "merge maps missing telemetry artifact to hold"
+assert_has "$res" "verify-hold=true" "merge sets verify-hold=true when telemetry artifact is absent"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_COMMENTS_FILE="$COMMENTS_PASS" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_EXPIRED" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
-assert_has "$res" "pipeline-outcome=pass" "merge accepts matching pass verdict comment"
-assert_has "$res" "verify-hold=false" "merge clears verify-hold on matching pass verdict comment"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed when telemetry artifact is expired"
+assert_has "$res" "verify-hold=true" "merge sets verify-hold=true on expired artifact"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_COMMENTS_FILE="$COMMENTS_HOLD" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_MISSING_MEMBER" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
-assert_has "$res" "pipeline-outcome=hold" "merge detects hold from captured #21065 verdict comment"
-assert_has "$res" "verify-hold=true" "merge sets verify-hold=true on hold"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed when telemetry JSONL is missing from zip"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_COMMENTS_FILE="$COMMENTS_FAIL" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
-assert_has "$res" "pipeline-outcome=fail" "merge maps fail verdict comment to fail"
-assert_has "$res" "verify-hold=true" "merge sets verify-hold=true on comment fail"
+assert_has "$res" "pipeline-outcome=pass" "merge accepts verified pass telemetry artifact"
+assert_has "$res" "verify-hold=false" "merge clears verify-hold on verified pass telemetry artifact"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_COMMENTS_FILE="$COMMENTS_STALE" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_HOLD" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
-assert_has "$res" "pipeline-outcome=hold" "merge fails closed on stale verdict comment SHA"
+assert_has "$res" "pipeline-outcome=hold" "merge detects hold from captured #21065 telemetry artifact"
+assert_has "$res" "verify-hold=true" "merge sets verify-hold=true on hold telemetry"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_FAIL" MOCK_CHECKS_FILE="$CHECKS_FAIL" MOCK_COMMENTS_FILE="$COMMENTS_NONE" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_WRONG_RUN" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed on mismatched telemetry runId"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_WRONG_PR" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed on mismatched telemetry entityId"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_FAIL" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=fail" "merge maps failed Publish Pipeline Verdict job to fail"
+assert_has "$res" "verify-hold=true" "merge sets verify-hold=true when Publish Pipeline Verdict job fails"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_FAIL" MOCK_JOBS_FILE="$JOBS_FAIL" MOCK_CHECKS_FILE="$CHECKS_FAIL" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
-assert_has "$res" "pipeline-outcome=fail" "merge maps failed verdict check to pipeline-outcome=fail"
+assert_has "$res" "pipeline-outcome=fail" "merge maps failed workflow run to pipeline-outcome=fail"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_SPOOFED" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_COMMENTS_FILE="$COMMENTS_NONE" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_SPOOFED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "proceed=false" "merge rejects run with unpinned referenced_workflows"
 
@@ -151,12 +200,12 @@ assert_has "$res" "proceed=false" "merge skips draft PR"
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CLOSED" EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge skips closed PR"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUNS_FILE="$RUNS_DISPATCH" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_COMMENTS_FILE="$COMMENTS_PASS" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUNS_FILE="$RUNS_DISPATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
 assert_has "$res" "proceed=true" "merge resolves workflow_dispatch run"
 assert_has "$res" "pipeline-outcome=pass" "merge workflow_dispatch resolves pass"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUNS_FILE="$RUNS_EMPTY" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_COMMENTS_FILE="$COMMENTS_NONE" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUNS_FILE="$RUNS_EMPTY" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" \
   EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
 assert_has "$res" "pipeline-outcome=fail" "merge fails closed when workflow_dispatch has no completed pipeline run"
 
@@ -166,19 +215,19 @@ assert_has "$res" "proceed=false" "unblock skips green PR Require Checks without
 res="$(run_resolve resolve-unblock.sh env EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/untrusted.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "unblock skips spoofed workflow path"
 
-res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" \
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
-assert_has "$res" "proceed=false" "unblock skips clean Factory PR Pipeline with 0 unresolved threads"
+assert_has "$res" "proceed=false" "unblock skips clean Factory PR Pipeline with 0 unresolved threads and pass telemetry"
 
-res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_SAFE" MOCK_RUN_FILE="$RUN_PASS" \
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_HOLD" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
-assert_has "$res" "proceed=true" "unblock proceeds on hold verdict comment even when conclusion is success"
+assert_has "$res" "proceed=true" "unblock proceeds on hold telemetry artifact even when conclusion is success"
 
-res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_PASS" \
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=true" "unblock proceeds when unresolved review thread exists"
 
-res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_PAGE1_PAGINATED" MOCK_GQL_PAGE2_FILE="$GQL_PAGE2_UNRESOLVED" MOCK_RUN_FILE="$RUN_PASS" \
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_PAGE1_PAGINATED" MOCK_GQL_PAGE2_FILE="$GQL_PAGE2_UNRESOLVED" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=true" "unblock paginates reviewThreads past page 1 and detects unresolved thread on page 2"
 

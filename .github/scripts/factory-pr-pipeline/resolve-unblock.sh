@@ -3,6 +3,8 @@ set -euo pipefail
 
 # shellcheck source=../../actions/log-api-budget/api-budget.bash
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
+# shellcheck source=./lib-verdict.sh
+. "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
 emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
@@ -29,6 +31,8 @@ wr_conclusion="${WR_CONCLUSION:-}"
 wr_head_sha="${WR_HEAD_SHA:-}"
 pr_number=""
 
+wr_run_attempt="1"
+wr_suite_id=""
 if [[ "$event" == "workflow_run" ]]; then
   case "$wr_run_path" in
     .github/workflows/factory-pr-pipeline.yml | .github/workflows/pr-require-checks.yml) ;;
@@ -51,20 +55,21 @@ if [[ "$event" == "workflow_run" ]]; then
   esac
   if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
     # shellcheck disable=SC2016
-    valid_run="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -r --arg sha "$wr_head_sha" --arg repo "$repo" '
-      (.path == ".github/workflows/factory-pr-pipeline.yml"
+    run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '
+      select(.path == ".github/workflows/factory-pr-pipeline.yml"
         and .head_sha == $sha
         and .head_repository.full_name == $repo
         and (.event == "pull_request" or .event == "pull_request_target")
-        and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main"))
-      | tostring')"
-    [[ "$valid_run" == "true" ]] || skip "workflow_run $wr_run_id failed trusted factory-pr-pipeline verification"
+        and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")) // {}')"
+    [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted factory-pr-pipeline verification"
+    wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
+    wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
   fi
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
     pr_number="$WR_PR_NUMBER"
   else
-    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" |
-      jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
+    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" \
+      | jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
     [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || skip "no open PR for $wr_head_sha"
   fi
 elif [[ "$event" == "workflow_dispatch" ]]; then
@@ -94,7 +99,6 @@ query='query($owner: String!, $repo: String!, $number: Int!) {
       labels(first: 50) { pageInfo { hasNextPage } nodes { name } }
       files(first: 100) { pageInfo { hasNextPage } nodes { path } }
       reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes { isResolved } }
-      comments(last: 30) { nodes { author { login } body } }
     }
   }
 }'
@@ -116,11 +120,7 @@ readarray -t summary < <(jq -r --arg repo "$repo" '
     ([($pr.files.nodes // [])[]?.path | select(test("^(\\.factory\\.json$|\\.github/(workflows|actions|scripts)/|docs/conventions/pr-pipeline\\.yaml$)"))] | length | tostring),
     ([($pr.reviewThreads.nodes // [])[] | select(.isResolved == false)] | length | tostring),
     ($pr.reviewThreads.pageInfo.hasNextPage // false | tostring),
-    ($pr.reviewThreads.pageInfo.endCursor // ""),
-    (($pr.headRefOid // "")[0:7]) as $short |
-    ([($pr.comments.nodes // [])[] | select((.author.login == "github-actions" or .author.login == "github-actions[bot]")
-      and ((.body // "") | contains("<!-- factory-pr-pipeline-verdict -->"))
-      and ((.body // "") | test("Factory PR Pipeline — `(hold|fail)` \\(`" + $short + "`\\)")))] | length | tostring)
+    ($pr.reviewThreads.pageInfo.endCursor // "")
   ) end' <<<"$gql")
 
 [[ "${summary[0]:-MISSING}" != "MISSING" ]] || skip "PR #$pr_number not found"
@@ -136,7 +136,6 @@ protected_files="${summary[8]:-0}"
 unresolved_count="${summary[9]:-0}"
 threads_has_next="${summary[10]:-false}"
 threads_cursor="${summary[11]:-}"
-verdict_hold_count="${summary[12]:-0}"
 
 [[ "$pr_state" == "OPEN" ]] || skip "PR #$pr_number state is $pr_state"
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is a fork"
@@ -147,6 +146,8 @@ verdict_hold_count="${summary[12]:-0}"
 [[ "$files_trunc" == "false" ]] || skip "PR #$pr_number changed files list truncated"
 [[ "$protected_files" == "0" ]] || skip "PR #$pr_number touches protected workflow or factory files"
 
+wr_run_attempt="1"
+wr_suite_id=""
 if [[ "$event" == "workflow_run" ]]; then
   [[ "$head_sha" == "$wr_head_sha" ]] || skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
   if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_conclusion" == "success" ]]; then
@@ -175,8 +176,11 @@ if [[ "$event" == "workflow_run" ]]; then
       threads_has_next="${page_info[1]:-false}"
       threads_cursor="${page_info[2]:-}"
     done
-    if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$verdict_hold_count" == "0" ]]; then
-      skip "Factory PR Pipeline passed cleanly with zero unresolved threads"
+    if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" ]]; then
+      verdict_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+      if [[ "$verdict_outcome" == "pass" ]]; then
+        skip "Factory PR Pipeline passed cleanly with zero unresolved threads"
+      fi
     fi
   fi
 fi
