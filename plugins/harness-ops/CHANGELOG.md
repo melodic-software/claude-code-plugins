@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.2] - 2026-12-04
+
+### Fixed
+
+- `/harness-ops:plugins converge` Step 4 now compares the other records of an updated id on `version`, `gitCommitSha` and `installPath`, which `fleet-state.sh` reports for each installed record. It no longer asks for a per-record `lastUpdated`, which that report does not carry, and it says that a sibling record rewritten in place with those three fields unchanged cannot be seen, so that case is reported as "did not move", not as a misfire.
+
 ## [13.1.1] - 2026-12-04
 
 ### Changed
