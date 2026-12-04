@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createJsonlAuditSink } from '../../../src/adapters/audit/jsonl.mjs';
 import { RELOAD_STATE_FILE, loadConfig, projectDirOf, resolveProjectRoot } from '../../../src/adapters/config/file.mjs';
-import { createCommandSecretProvider } from '../../../src/adapters/secret/command.mjs';
+import { describeCommandRef } from '../../../src/adapters/secret/command.mjs';
 import { createEnvSecretProvider } from '../../../src/adapters/secret/env.mjs';
 import { createWindowsAcl } from '../../../src/adapters/secret/windows-acl.mjs';
 import { SECRET_CACHE_ACL_TIMEOUT_MS } from '../../../src/kernel/config/defaults.mjs';
@@ -77,7 +77,7 @@ function secretRows(name, role, auth, env) {
   return ['user', 'password'].map((field) => {
     const ref = auth[field];
     if (Array.isArray(ref?.command)) {
-      const described = createCommandSecretProvider({ env, cwd: '.', timeoutMs: 1, maxStdoutBytes: 1 }).describe(ref);
+      const described = describeCommandRef(ref);
       return { status: 'INFO', item: `secrets ${name} ${role}`, detail: `${field}: command ${ref.command[0]} with ${described.argumentCount} argument(s)${described.cacheLastKnownGood ? ', last-known-good cache on' : ''}` };
     }
     const { variable } = createEnvSecretProvider(env).describe(ref);

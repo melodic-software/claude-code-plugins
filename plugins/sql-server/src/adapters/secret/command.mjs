@@ -181,6 +181,16 @@ function taskkillPath(env) {
  * }} options
  *   log: hears an entry the provider could not delete, by the SHA-256 of its key only.
  */
+/**
+ * A command reference by program shape only; runs nothing and needs no provider.
+ *
+ * @param {{ command?: unknown, cacheLastKnownGood?: boolean }} ref
+ */
+export function describeCommandRef(ref) {
+  const command = Array.isArray(ref?.command) ? ref.command : [];
+  return { kind: 'command', argumentCount: Math.max(command.length - 1, 0), cacheLastKnownGood: ref?.cacheLastKnownGood === true };
+}
+
 export function createCommandSecretProvider({
   spawn = nodeSpawn,
   execFile = nodeExecFile,
@@ -459,11 +469,7 @@ export function createCommandSecretProvider({
       return waitFor(entry.promise, signal, label);
     },
 
-    /** @param {{ command?: unknown, cacheLastKnownGood?: boolean }} ref */
-    describe(ref) {
-      const command = Array.isArray(ref?.command) ? ref.command : [];
-      return { kind: 'command', argumentCount: Math.max(command.length - 1, 0), cacheLastKnownGood: ref?.cacheLastKnownGood === true };
-    },
+    describe: describeCommandRef,
 
     /**
      * After a refused sign-in: drops a settled value so the next resolve fetches again (a no-op
