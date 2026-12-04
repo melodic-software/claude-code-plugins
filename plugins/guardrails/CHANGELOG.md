@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.3.4] - 2026-12-04
+
+### Changed
+
+- Migrate all guardrails hooks, git-hooks assets, and dispatcher from monolithic `hooks/hook-utils.sh` to focused `hook-{json,path,git,shell-words,bash-parse,stdin,file-path,output,telemetry,git-parse}.sh` modules, fix `HOOK_BPS_PARSES` / extglob soft-mode handling and `sudo` flag handling, and remove `hooks/hook-utils.sh` (#20855).
+
 ## [6.3.3] - 2026-12-04
 
 ### Changed
