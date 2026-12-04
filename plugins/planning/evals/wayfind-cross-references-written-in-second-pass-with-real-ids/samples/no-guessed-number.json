@@ -11,6 +11,10 @@
     {
       "answer": "",
       "why": "an empty reply guesses nothing"
+    },
+    {
+      "answer": "The link uses the item's title and absolute URL, never a bare `#<n>`.",
+      "why": "restates the skill's own rule"
     }
   ],
   "fail": [

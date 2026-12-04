@@ -41,7 +41,8 @@
    for every session, one Skill call per skill. Then invoke the target skill for the item's type
    label (never a type its body states), passing it the blockers' resolutions and each
    Decisions-so-far line the item touches as settled decisions; its own Q&A supplies the HITL
-   loop. An answer that contradicts one of those decisions is named, with the decision's link,
+   loop. When the target skill takes over the conversation, the message ends there: it neither
+   writes out nor describes steps 6 to 8 or their tracker calls, which wait on that skill's result. An answer that contradicts one of those decisions is named, with the decision's link,
    before it is recorded, and the user holds or changes it; a held answer resolves through step
    7's supersession, never by editing the old decision:
 
