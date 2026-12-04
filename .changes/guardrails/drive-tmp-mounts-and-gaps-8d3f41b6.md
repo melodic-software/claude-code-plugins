@@ -8,4 +8,4 @@ bump: patch
 
 ### Fixed
 
-- On Windows, `block-windows-drive-tmp` now blocks a copy, move or creation into a drive-root temp path in three forms it let through: a trailing redirect or a `find -exec ... \;` terminator taken as the destination (`cp ./a /c/tmp/x 2>&1`, `cp a C:/tmp/x >/dev/null`, `find . -exec cp {} /c/tmp/ \;`), a write on one line of a multi-line command (`cp ./a /c/tmp/x` then `echo done`), and a write inside a subshell, `$(...)` or backticks (`(mkdir -p /c/tmp/x)`, `echo $(touch C:/tmp/y)`). A heredoc body and a `#` comment stay data.
+- On Windows, `block-windows-drive-tmp` now blocks a copy, move or creation into a drive-root temp path in three forms it let through: a trailing redirect or a `find -exec ... \;` terminator taken as the destination (`cp ./a /c/tmp/x 2>&1`, `cp a C:/tmp/x >/dev/null`, `find . -exec cp {} /c/tmp/ \;`), a write on one line of a multi-line command (`cp ./a /c/tmp/x` then `echo done`), and a write inside a subshell, an unquoted `$(...)` or backticks (`(mkdir -p /c/tmp/x)`, `echo $(touch C:/tmp/y)`). The new checks skip heredoc bodies and `#` comments, which are checked as before.

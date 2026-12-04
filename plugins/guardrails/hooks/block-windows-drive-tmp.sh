@@ -119,7 +119,7 @@ posix_tmp_maps_to_usertemp() {
     done <"$mounts"
   fi
   if ((m_found)); then
-    if [[ -n "$temp_env" ]]; then
+    if ((! m_usertemp)) && [[ -n "$temp_env" ]]; then
       if [[ "$temp_env" == /tmp || "$temp_env" == /tmp/ ]]; then
         _DRIVE_TMP_POSIX_USERTEMP=0
         return 0
@@ -262,6 +262,9 @@ segment_destination_operand_to() {
   local -i __dt_npos=0 __dt_target=0
   local __dt_strict="${3:-0}"
   local -a __dt_tokens=()
+  # The command text is tokenized, never globbed against the disk.
+  local -
+  set -f
   # Intentional word-split of the static matcher subject into tokens.
   # shellcheck disable=SC2206
   __dt_tokens=($2)
@@ -336,11 +339,15 @@ segment_destination_operand_to() {
   printf -v "$__dt_dest" '%s' "$__dt_out"
 }
 
-# Either reading of the operands names a drive-root tmp destination.
+# Either reading of the operands names a drive-root tmp destination. A finer piece gets only the
+# redirect-aware reading: a cut at `(` or a backtick can leave the source as its last word.
+_DRIVE_TMP_PIECE=0
 segment_copy_dest_is_drive_root_tmp() {
   local dest
-  segment_destination_operand_to dest "$1"
-  [[ -n "$dest" ]] && has_drive_root_tmp "$dest" && return 0
+  if ((! _DRIVE_TMP_PIECE)); then
+    segment_destination_operand_to dest "$1"
+    [[ -n "$dest" ]] && has_drive_root_tmp "$dest" && return 0
+  fi
   segment_destination_operand_to dest "$1" 1
   [[ -n "$dest" ]] && has_drive_root_tmp "$dest"
 }
@@ -566,8 +573,9 @@ command_is_one_python_run() {
 }
 
 # A finer cut than split_shell_segments_to: also at an unquoted newline, `(`, `)` and backtick,
-# never inside a redirection such as 2>&1, dropping comments and keeping a heredoc body with
-# the command that reads it. It only adds pieces to check; the coarse segments stay checked.
+# never inside a redirection such as 2>&1, dropping comments and heredoc bodies. It only adds
+# pieces to check; the coarse segments still check everything, heredoc bodies included.
+# PowerShell's backtick is its escape, never a cut.
 split_shell_pieces_to() {
   local -n __dt_pcs="$1"
   local s="$2" out="" c quote="" nex prev tag line
@@ -576,14 +584,25 @@ split_shell_pieces_to() {
   __dt_pcs=()
   while ((i < len)); do
     c="${s:i:1}"
+    nex="${s:i+1:1}"
     if [[ -n "$quote" ]]; then
+      # An escaped \" or \$ inside double quotes reaches here as /" or /$.
+      if [[ "$quote" == '"' && "$c" == / && ("$nex" == '"' || "$nex" == '$' || "$nex" == '`') ]]; then
+        out+="$c$nex"
+        i+=2
+        continue
+      fi
       [[ "$c" == "$quote" ]] && quote=""
       out+="$c"
       i+=1
       continue
     fi
     prev="${out: -1}"
-    nex="${s:i+1:1}"
+    if [[ "$c" == '`' && "$TOOL_NAME" == PowerShell ]]; then
+      out+="$c$nex"
+      i+=2
+      continue
+    fi
     case "$c" in
       "'" | '"')
         quote="$c"
@@ -600,7 +619,7 @@ split_shell_pieces_to() {
         ;;
       '<')
         if [[ "$nex" == '<' && "${s:i+2:1}" != '<' ]]; then
-          tag="${s:i+2}"
+          tag="${s:i+2:256}"
           tag="${tag#-}"
           tag="${tag#"${tag%%[![:blank:]]*}"}"
           tag="${tag%%[[:space:];|&<>()]*}"
@@ -635,7 +654,6 @@ split_shell_pieces_to() {
             j=i
             while ((j < len)) && [[ "${s:j:1}" != $'\n' ]]; do j+=1; done
             line="${s:i:j-i}"
-            out+=$'\n'"$line"
             i=$((j + 1))
             line="${line#"${line%%[!$'\t']*}"}"
             [[ "$line" == "$tag" ]] && break
@@ -666,12 +684,14 @@ has_write_utility_with_drive_root_tmp() {
     fi
   done
   split_shell_pieces_to pieces "$s"
+  _DRIVE_TMP_PIECE=1
   for piece in "${pieces[@]}"; do
     [[ -n "${piece//[[:space:]]/}" ]] || continue
     if segment_writes_drive_root_tmp "$piece"; then
       return 0
     fi
   done
+  _DRIVE_TMP_PIECE=0
   return 1
 }
 

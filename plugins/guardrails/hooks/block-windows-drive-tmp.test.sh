@@ -775,6 +775,9 @@ assert_absent "proc mounts: a /tmp command forks no cygpath when the table answe
   "$(proc_trace 'mkdir -p /tmp/x')" "cygpath -w"
 assert_absent "proc mounts: a /tmp command runs no mount when the table answers" \
   "$(proc_trace 'mkdir -p /tmp/x')" "+ mount"
+assert_absent "proc mounts: a POSIX-form TEMP forks no cygpath when the /tmp line is usertemp" \
+  "$(env OSTYPE=msys "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" TEMP=/c/Users/u/AppData/Local/Temp \
+    bash -x "$HOOK" <<<"$(msys_command_json 'mkdir -p /tmp/x')" 2>&1 >/dev/null)" "cygpath -w"
 
 # Each gap pairs a denied write into drive-root tmp with its allowed twin into ./x.
 run_win "trailing 2>&1 after cp to /c/tmp (blocked)" 'cp ./a /c/tmp/x 2>&1' 2
@@ -790,12 +793,21 @@ run_win "newline after cp to /c/tmp (blocked)" $'cp ./a /c/tmp/x\necho done' 2
 run_win "newline after cp to ./x (allowed)" $'cp ./a ./x\necho done' 0
 run_win "heredoc body naming /c/tmp stays data (allowed)" $'cat > notes.md <<EOF\ncp a /c/tmp/x\nEOF' 0
 run_win "comment line naming /c/tmp (allowed)" $'# cp a /c/tmp/x\nls' 0
+run_win "heredoc table row naming mkdir and /c/tmp (allowed)" $'cat > notes.md <<\'EOF\'\n| mkdir | /c/tmp/x |\nEOF' 0
+run_win "heredoc prose naming touch and /c/tmp (allowed)" \
+  $'cat > a.md <<\'EOF\'\nRun touch first; then look in /c/tmp/x\nEOF' 0
+run_win "escaped quote in a commit message heredoc (allowed)" \
+  $'git commit -m "$(cat <<\'EOF\'\nfix: 12\\" block\ncp ./a /c/tmp/x\nEOF\n)"' 0
+run_win_pwsh "PS: backtick continuation before -Destination .\\b (allowed)" \
+  $'Copy-Item -Path C:\\tmp\\a `\n  -Destination .\\b' 0
 run_win "subshell mkdir /c/tmp (blocked)" '(mkdir -p /c/tmp/x)' 2
 run_win "subshell mkdir ./x (allowed)" '(mkdir -p ./x)' 0
 # shellcheck disable=SC2016  # the substitutions are command text under test, never expanded
 {
   run_win "\$(touch C:/tmp/y) (blocked)" 'echo $(touch C:/tmp/y)' 2
   run_win "\$(touch ./y) (allowed)" 'echo $(touch ./y)' 0
+  run_win "cp from /c/tmp to a backtick destination (allowed)" 'cp /c/tmp/a `pwd`/b' 0
+  run_win_pwsh "PS: Copy-Item from C:\\tmp to a subexpression (allowed)" 'Copy-Item C:\tmp\a (Join-Path $PWD b)' 0
   run_win_payload "backtick tee /tmp where /tmp is not usertemp (blocked)" \
     "$(msys_command_json 'echo `tee /tmp/z </dev/null`')" 2 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN"
   run_win_payload "backtick tee ./z where /tmp is not usertemp (allowed)" \
