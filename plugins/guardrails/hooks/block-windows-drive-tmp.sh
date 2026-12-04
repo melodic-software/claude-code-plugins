@@ -255,11 +255,13 @@ split_shell_segments_to() {
 }
 
 # With a third argument of 1, redirections and their targets are not operands, a lone operand
-# after the verb is no destination, and a find -exec/-ok command ends at its `\;` terminator
-# (a lone `/` here, since norm_lower turns the backslash into a slash).
+# after the verb is no destination (except `install -d`), and a find -exec/-ok command ends at
+# its `\;` terminator (`/` or `/;` here, since norm_lower turns the backslash into a slash).
+_DRIVE_TMP_REDIR_WORD='^[0-9]*([<>]|&>)'
+_DRIVE_TMP_REDIR_OP='^[0-9]*(>>?|<<?<?|&>>?|>[|]|<>|[<>]&)$'
 segment_destination_operand_to() {
   local __dt_dest="$1" __dt_tok __dt_out="" __dt_expect=0 __dt_skip=0 __dt_exec=0 __dt_prev="" __dt_last=""
-  local -i __dt_npos=0 __dt_target=0
+  local -i __dt_npos=0 __dt_target=0 __dt_verb=0 __dt_install=0
   local __dt_strict="${3:-0}"
   local -a __dt_tokens=()
   if ((__dt_strict)); then
@@ -280,16 +282,28 @@ segment_destination_operand_to() {
         __dt_skip=0
         continue
       fi
-      if [[ "$__dt_tok" =~ ^[0-9]*(\<|\>|\&\>) ]]; then
-        [[ "$__dt_tok" =~ ^[0-9]*(\>\>?|\<\<?\<?|\&\>\>?|\>\||\<\>)$ ]] && __dt_skip=1
+      if [[ "$__dt_tok" =~ $_DRIVE_TMP_REDIR_WORD ]]; then
+        [[ "$__dt_tok" =~ $_DRIVE_TMP_REDIR_OP ]] && __dt_skip=1
         continue
       fi
       case "$__dt_tok" in
         -exec | -execdir | -ok | -okdir) __dt_exec=1 ;;
+        -d | --directory) ((__dt_install)) && __dt_target=1 ;;
         */cp | */mv | */install | */cp.exe | */mv.exe | */install.exe)
-          __dt_npos=0
+          if ((! __dt_verb)); then
+            __dt_npos=0 __dt_target=0 __dt_expect=0 __dt_verb=1
+            __dt_out=""
+            __dt_prev=""
+            [[ "$__dt_tok" == */install* ]] && __dt_install=1
+            continue
+          fi
+          ;;
+        tee | mktemp | mkdir | touch | install | cp | mv | dd | install.exe | tee.exe | \
+          copy-item | move-item | copy | move | cpi | mi)
+          __dt_npos=0 __dt_target=0 __dt_expect=0 __dt_verb=1 __dt_install=0
           __dt_out=""
           __dt_prev=""
+          [[ "$__dt_tok" == install* ]] && __dt_install=1
           continue
           ;;
         *) ;;
@@ -318,11 +332,6 @@ segment_destination_operand_to() {
       tee | mktemp | mkdir | touch | install | cp | mv | dd | install.exe | tee.exe | \
         set-content | add-content | out-file | tee-object | new-item | export-clixml | \
         export-csv | copy-item | move-item | copy | move | cpi | mi | ac | ni)
-        if ((__dt_strict)); then
-          __dt_npos=0
-          __dt_out=""
-          __dt_prev=""
-        fi
         ;;
       *)
         __dt_npos+=1
@@ -332,7 +341,7 @@ segment_destination_operand_to() {
     esac
   done
   if ((__dt_strict)); then
-    if ((__dt_exec)) && [[ "$__dt_out" == "$__dt_last" && ("$__dt_last" == / || "$__dt_last" == ';') ]]; then
+    if ((__dt_exec)) && [[ "$__dt_out" == "$__dt_last" && ("$__dt_last" == / || "$__dt_last" == ';' || "$__dt_last" == '/;') ]]; then
       __dt_out="$__dt_prev"
       __dt_npos=$((__dt_npos - 1))
     fi
@@ -341,17 +350,34 @@ segment_destination_operand_to() {
   printf -v "$__dt_dest" '%s' "$__dt_out"
 }
 
-# Either reading of the operands names a drive-root tmp destination. A finer piece gets only the
-# redirect-aware reading: a cut at `(` or a backtick can leave the source as its last word.
 _DRIVE_TMP_PIECE=0
 segment_copy_dest_is_drive_root_tmp() {
-  local dest
+  local dest words
   if ((! _DRIVE_TMP_PIECE)); then
     segment_destination_operand_to dest "$1"
     [[ -n "$dest" ]] && has_drive_root_tmp "$dest" && return 0
   fi
-  segment_destination_operand_to dest "$1" 1
+  quoted_text_to_word_to words "$1" || return 1
+  segment_destination_operand_to dest "$words" 1
   [[ -n "$dest" ]] && has_drive_root_tmp "$dest"
+}
+
+quoted_text_to_word_to() {
+  local __dt_dest="$1" __dt_rest="$2" __dt_out="" __dt_q __dt_body
+  while [[ "$__dt_rest" =~ ^([^\"\']*)([\"\']) ]]; do
+    __dt_out+="${BASH_REMATCH[1]}"
+    __dt_q="${BASH_REMATCH[2]}"
+    __dt_rest="${__dt_rest:${#BASH_REMATCH[0]}}"
+    [[ "$__dt_rest" == *"$__dt_q"* ]] || return 1
+    __dt_body="${__dt_rest%%"$__dt_q"*}"
+    __dt_rest="${__dt_rest#*"$__dt_q"}"
+    if [[ "$__dt_body" == *[[:space:]]* ]]; then
+      __dt_out+="Q"
+    else
+      __dt_out+="$__dt_q$__dt_body$__dt_q"
+    fi
+  done
+  printf -v "$__dt_dest" '%s' "$__dt_out$__dt_rest"
 }
 
 segment_downloader_output_operand_to() {
@@ -574,11 +600,6 @@ command_is_one_python_run() {
   ((ended))
 }
 
-# A finer cut than split_shell_segments_to: also at an unquoted newline, `(`, `)` and backtick,
-# never inside a redirection such as 2>&1, dropping comments and heredoc bodies. It only adds
-# pieces to check; the coarse segments still check everything, heredoc bodies included.
-# It reads the command before backslashes become slashes, so an escape is still an escape:
-# a backslash on the Bash tool, a backtick on PowerShell.
 split_shell_pieces_to() {
   local -n __dt_pcs="$1"
   local s="$2" out="" c quote="" nex prev tag line esc="\\"
@@ -590,7 +611,11 @@ split_shell_pieces_to() {
     c="${s:i:1}"
     nex="${s:i+1:1}"
     if [[ "$quote" != "'" && "$c" == "$esc" ]]; then
-      out+="$c$nex"
+      if [[ "$nex" == $'\n' ]]; then
+        out+=' '
+      else
+        out+="$c$nex"
+      fi
       i+=2
       continue
     fi
@@ -616,13 +641,16 @@ split_shell_pieces_to() {
         fi
         ;;
       '<')
-        if [[ "$nex" == '<' && "${s:i+2:1}" != '<' ]]; then
+        if [[ "$nex" == '<' && "${s:i+2:1}" == '<' ]]; then
+          out+='<<<'
+          i+=3
+        elif [[ "$nex" == '<' ]]; then
           tag="${s:i+2:256}"
           tag="${tag#-}"
           tag="${tag#"${tag%%[![:blank:]]*}"}"
           tag="${tag%%[[:space:];|&<>()]*}"
           tag="${tag//[\'\"\\]/}"
-          [[ -n "$tag" ]] && tags+=("$tag")
+          [[ -n "$tag" && "$tag" != [0-9=]* ]] && tags+=("$tag")
           out+='<<'
           i+=2
         else
@@ -670,7 +698,6 @@ split_shell_pieces_to() {
   __dt_pcs+=("$out")
 }
 
-# $1 is the normalized command, $2 the same command lowercased with its backslashes intact.
 has_write_utility_with_drive_root_tmp() {
   local s="$1" raw="$2" piece
   local -a segments=() pieces=()

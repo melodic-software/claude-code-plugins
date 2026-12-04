@@ -7,6 +7,7 @@ HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-windows-drive-tmp.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
+export GUARDRAILS_PROC_MOUNTS="$TEST_TMPDIR/no-such-mounts"
 
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
@@ -735,21 +736,28 @@ run_win_payload "mount fallback: no usertemp anywhere (blocked)" \
   "$(msys_command_json 'echo x > /tmp/x')" 2 "${MOUNT_ENV[@]}" \
   STUB_MOUNT_LINES="$MOUNT_ROOT"$'\n'"$MOUNT_TMP_PLAIN"
 
-# The mount table, when readable, decides alone: the stubs here would answer the opposite way.
 mounts_file() {
   local f
   f="$(mktemp "$TEST_TMPDIR/mounts.XXXXXX")"
   printf '%s\n' "$@" >"$f"
   printf '%s' "$f"
 }
-PROC_ROOT='C:/Program\040Files/Git / ntfs binary,noacl,auto 1 1'
-PROC_TMP_USERTEMP='C:/Users/<user>/AppData/Local/Temp /tmp ntfs binary,noacl,posix=0,usertemp 1 1'
-PROC_TMP_PLAIN='C:/tmp /tmp ntfs binary,noacl,posix=0 1 1'
-PROC_OTHER_USERTEMP='C:/Users/<user>/AppData/Local/Temp /other ntfs binary,noacl,posix=0,usertemp 1 1'
-MOUNTS_USERTEMP="$(mounts_file "$PROC_ROOT" "$PROC_TMP_USERTEMP")"
+MOUNTS_USERTEMP="$HOOK_DIR/fixtures/proc-mounts.git-bash.txt"
+PROC_ROOT=""
+PROC_TMP_USERTEMP=""
+while IFS= read -r proc_line; do
+  case "$proc_line" in
+    *' / '*) [[ -n "$PROC_ROOT" ]] || PROC_ROOT="$proc_line" ;;
+    *' /tmp '*) PROC_TMP_USERTEMP="$proc_line" ;;
+    *) ;;
+  esac
+done <"$MOUNTS_USERTEMP"
+PROC_TMP_PLAIN="C:/tmp /tmp ${PROC_TMP_USERTEMP#* /tmp }"
+PROC_TMP_PLAIN="${PROC_TMP_PLAIN/,usertemp/}"
+PROC_OTHER_USERTEMP="${PROC_TMP_USERTEMP/ \/tmp / \/other }"
 MOUNTS_PLAIN="$(mounts_file "$PROC_ROOT" "$PROC_TMP_PLAIN" "$PROC_OTHER_USERTEMP")"
 MOUNTS_NO_TMP="$(mounts_file "$PROC_ROOT")"
-MOUNTS_TEMP_SOURCE="$(mounts_file "$PROC_ROOT" 'C:/Temp\040Dir /tmp ntfs binary,noacl,posix=0 1 1')"
+MOUNTS_TEMP_SOURCE="$(mounts_file "$PROC_ROOT" "C:/Temp\\040Dir /tmp ${PROC_TMP_PLAIN#* /tmp }")"
 run_win_payload "proc mounts: usertemp /tmp line wins over a plain mount stub (allowed)" \
   "$(msys_command_json 'echo x > /tmp/x')" 0 PATH="$MOUNT_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" \
   STUB_MOUNT_LINES="$MOUNT_TMP_PLAIN"
@@ -779,7 +787,6 @@ assert_absent "proc mounts: a POSIX-form TEMP forks no cygpath when the /tmp lin
   "$(env OSTYPE=msys "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" TEMP=/c/Users/u/AppData/Local/Temp \
     bash -x "$HOOK" <<<"$(msys_command_json 'mkdir -p /tmp/x')" 2>&1 >/dev/null)" "cygpath -w"
 
-# Each gap pairs a denied write into drive-root tmp with its allowed twin into ./x.
 run_win "trailing 2>&1 after cp to /c/tmp (blocked)" 'cp ./a /c/tmp/x 2>&1' 2
 run_win "trailing 2>&1 after cp to ./x (allowed)" 'cp ./a ./x 2>&1' 0
 run_win "trailing >/dev/null after cp to C:/tmp (blocked)" 'cp a C:/tmp/x >/dev/null' 2
@@ -800,8 +807,8 @@ run_win "heredoc prose naming touch and /c/tmp (allowed)" \
   $'cat > a.md <<\'EOF\'\nRun touch first; then look in /c/tmp/x\nEOF' 0
 run_win "escaped quote in a commit message heredoc (allowed)" \
   $'git commit -m "$(cat <<\'EOF\'\nfix: 12\\" block\ncp ./a /c/tmp/x\nEOF\n)"' 0
-run_win_pwsh "PS: backtick continuation before -Destination .\\b (allowed)" \
-  $'Copy-Item -Path C:\\tmp\\a `\n  -Destination .\\b' 0
+run_win_pwsh "PS: backtick continuation before a relative -Destination (allowed)" \
+  $'Copy-Item -Path C:\\tmp\\a `\n  -Destination .\\out' 0
 run_win "subshell mkdir /c/tmp (blocked)" '(mkdir -p /c/tmp/x)' 2
 run_win "subshell mkdir ./x (allowed)" '(mkdir -p ./x)' 0
 # shellcheck disable=SC2016  # the substitutions are command text under test, never expanded
@@ -809,11 +816,23 @@ run_win "subshell mkdir ./x (allowed)" '(mkdir -p ./x)' 0
   run_win "\$(touch C:/tmp/y) (blocked)" 'echo $(touch C:/tmp/y)' 2
   run_win "\$(touch ./y) (allowed)" 'echo $(touch ./y)' 0
   run_win "cp from /c/tmp to a backtick destination (allowed)" 'cp /c/tmp/a `pwd`/b' 0
+  run_win "quoted commit text naming cp, /c/tmp and a redirect (allowed)" \
+    'git commit -m "example cp a /c/tmp/x > /dev/null"' 0
+  run_win "escaped parentheses around mkdir /c/tmp text (allowed)" 'echo \(mkdir /c/tmp/x\)' 0
+  run_win "here-string, then cp to /c/tmp on the next line (blocked)" \
+    $'grep x <<<"$y"\ncp ./a /c/tmp/x\necho done' 2
+  run_win "arithmetic shift, then cp to /c/tmp on the next line (blocked)" \
+    $'echo $((1<<2))\ncp ./a /c/tmp/x\necho done' 2
+  run_win "cp of a source named install to /c/tmp, then a line (blocked)" \
+    $'cp ./scripts/install /c/tmp/\necho done' 2
+  run_win "install -d /c/tmp in a subshell (blocked)" '(install -d /c/tmp/x)' 2
+  run_win "cp to /c/tmp with >& in a subshell (blocked)" '(cp ./a /c/tmp/x >& log)' 2
+  run_win "cp to ./x with >& in a subshell (allowed)" '(cp ./a ./x >& log)' 0
   run_win_pwsh "PS: Copy-Item from C:\\tmp to a subexpression (allowed)" 'Copy-Item C:\tmp\a (Join-Path $PWD b)' 0
   run_win_payload "backtick tee /tmp where /tmp is not usertemp (blocked)" \
-    "$(msys_command_json 'echo `tee /tmp/z </dev/null`')" 2 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN"
+    "$(msys_command_json 'echo `tee /tmp/z </dev/null`')" 2 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN" TEMP=C:/Users/u/Temp
   run_win_payload "backtick tee ./z where /tmp is not usertemp (allowed)" \
-    "$(msys_command_json 'echo `tee ./z </dev/null`')" 0 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN"
+    "$(msys_command_json 'echo `tee ./z </dev/null`')" 0 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN" TEMP=C:/Users/u/Temp
 }
 
 run_win_pwsh "PS: Copy-Item to C:\\tmp (blocked)" 'Copy-Item .\a C:\tmp\a' 2
