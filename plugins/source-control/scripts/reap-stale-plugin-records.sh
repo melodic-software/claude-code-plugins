@@ -77,7 +77,7 @@ for entries in (d.get("plugins") or {}).values():
     for e in entries:
         if e.get("scope") in ("project", "local") and e.get("projectPath"):
             print(e["scope"] + "\t" + e["projectPath"])
-' "$installed" 2>/dev/null
+' "$installed" 2>/dev/null | tr -d '\r'
   fi
   exit 0
 fi

@@ -411,6 +411,7 @@ done < <(holders_proc_targets_z "$proc_root" "$find_printf")
 declare -A plugin_records=() local_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
 while IFS=$'\t' read -r p_scope p; do
+  p="${p%$'\r'}"
   [[ -n "$p" ]] || continue
   p_canon="$(canon_dir "$p")" || p_canon="$p"
   if [[ "$p_scope" == local ]]; then
