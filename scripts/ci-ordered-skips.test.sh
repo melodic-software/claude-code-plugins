@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/actions/select-pr-unblock-activity/action.yml
+# test-scope: .github/workflows/pr-require-checks.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -74,10 +74,6 @@ expect "lint-repo does not borrow a run_repo row" 0 "success skipped success suc
 expect "a contract-only run passes every skip through" 0 "skipped skipped skipped skipped skipped skipped" \
   "$(lanes skipped "" "" "" skipped skipped skipped "" skipped | sed 's/"lint-repo":{"result":"success"/"lint-repo":{"result":"skipped"/')"
 expect "unreadable lanes fail and write no results" nonzero "" "not json"
-for result in success failure skipped cancelled; do
-  expect "prove-formatting, $result, is no lane" 0 "success success success success success success" \
-    "$(lanes success false false false skipped skipped skipped false skipped | sed "s/}}\$/},\"prove-formatting\":{\"result\":\"$result\",\"outputs\":{}}}/")"
-done
 
 check_tests() {
   printf '{"select-tests":{"result":"%s","outputs":{"run_check_tests":"%s","run_tests":"false"}},' "$1" "$2"
@@ -165,12 +161,6 @@ if [[ -n "$trace_at" && -n "$suites_at" ]] && ((trace_at < suites_at)); then
   ok "test-bash traces before its suites change the workspace"
 else
   fail "test-bash's trace step (line ${trace_at:-none}) does not come before its suites step (line ${suites_at:-none})"
-fi
-if grep -qxF -- "        pattern: selection-trace-\${{ steps.locate.outputs.run-id }}-\${{ steps.locate.outputs.run-attempt }}-*" \
-  "$ROOT/.github/actions/select-pr-unblock-activity/action.yml"; then
-  ok "pr-unblock downloads every shard's trace artifact"
-else
-  fail "pr-unblock's trace download does not match the shard artifacts"
 fi
 
 trace_step="$(awk '/^      - name: Trace the changed suites$/ { on = 1; next }

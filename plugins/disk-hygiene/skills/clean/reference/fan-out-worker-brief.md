@@ -35,6 +35,8 @@ Use the hook Python launcher the parent filled in for `<hook-python>`, not a bar
 
 Do not run `apply`, `preview`, `handoff-verify`, `handoff-apply`, `catalog`, `rm`, `del`, moves, or any
 command that mutates the target. Do not wrap the engine in compound shells (`;`, `&&`, `|`).
+Size a subtree only with the scan templates below, never a hand-written `du`, `ls -R`, `find` or
+`robocopy` walk.
 
 ## Scan invocation templates
 

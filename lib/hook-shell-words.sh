@@ -2,6 +2,7 @@
 
 [[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_SHELL_WORDS_LOADED:-}" ]] && return 0
 readonly _HOOK_SHELL_WORDS_LOADED=1
+_HOOK_SUDO_BOOL_FLAGS='ABbeEHiKklnNPsSvV'
 
 hook::extract_bash_subject() {
   local __hu_subject
@@ -16,13 +17,62 @@ hook::extract_bash_subject_to() {
     return 0
   fi
   cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-  local first_token="${cmd%%[[:space:]]*}"
-  while [[ "$first_token" == "sudo" || "$first_token" == *=* ]] &&
-    [[ -n "$cmd" && "$cmd" == *[[:space:]]* ]]; do
+  local first_token="${cmd%%[[:space:]]*}" __hu_stok=""
+  while [[ -n "$cmd" && "$cmd" == *[[:space:]]* ]]; do
     [[ "$first_token" == *[\"\']* ]] && break
-    cmd="${cmd#*[[:space:]]}"
-    cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-    first_token="${cmd%%[[:space:]]*}"
+    if [[ "$first_token" == *=* ]]; then
+      cmd="${cmd#*[[:space:]]}"
+      cmd="${cmd#"${cmd%%[![:space:]]*}"}"
+      first_token="${cmd%%[[:space:]]*}"
+      continue
+    fi
+    if [[ "${first_token##*/}" == "sudo" ]]; then
+      cmd="${cmd#*[[:space:]]}"
+      cmd="${cmd#"${cmd%%[![:space:]]*}"}"
+      first_token="${cmd%%[[:space:]]*}"
+      while [[ -n "$first_token" && "$first_token" == -* ]]; do
+        [[ "$first_token" == *[\"\']* ]] && break
+        if [[ "$first_token" == "--" ]]; then
+          if [[ "$cmd" == *[[:space:]]* ]]; then
+            cmd="${cmd#*[[:space:]]}"
+            cmd="${cmd#"${cmd%%[![:space:]]*}"}"
+            first_token="${cmd%%[[:space:]]*}"
+          else
+            cmd=""
+            first_token=""
+          fi
+          break
+        fi
+        __hu_stok="$first_token"
+        local __hu_sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS}](.+)$"
+        while [[ "$__hu_stok" =~ $__hu_sudo_re ]]; do __hu_stok="-${BASH_REMATCH[1]}"; done
+        if [[ "$cmd" != *[[:space:]]* ]]; then
+          cmd=""
+          first_token=""
+          break
+        fi
+        cmd="${cmd#*[[:space:]]}"
+        cmd="${cmd#"${cmd%%[![:space:]]*}"}"
+        case "$__hu_stok" in
+          -u | -g | -h | -p | -C | -D | -R | -T | -U | -a | -c | -r | -t | \
+            --user | --group | --host | --prompt | --close-from | --chdir | --chroot | \
+            --command-timeout | --other-user | --auth-type | --login-class | --role | --type)
+            if [[ "$cmd" == *[[:space:]]* ]]; then
+              cmd="${cmd#*[[:space:]]}"
+              cmd="${cmd#"${cmd%%[![:space:]]*}"}"
+            else
+              cmd=""
+              first_token=""
+              break
+            fi
+            ;;
+          *) ;;
+        esac
+        first_token="${cmd%%[[:space:]]*}"
+      done
+      continue
+    fi
+    break
   done
   if [[ "$first_token" != *[\"\']* && ! "$first_token" =~ ^[a-zA-Z_][a-zA-Z0-9_]*(\[.*\])?\+?= ]]; then
     first_token="${first_token##*/}"

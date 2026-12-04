@@ -14,8 +14,22 @@ if [[ -n "${CLAUDE_PLUGIN_DATA:-}" && -f "${CLAUDE_PLUGIN_DATA%/}/identity-domai
   BCD_MAP="${CLAUDE_PLUGIN_DATA%/}/identity-domains.json"
 fi
 
-# shellcheck source=hook-utils.sh
-source "$_HOOK_SELF/hook-utils.sh" || exit 70
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-path.sh
+source "$_HOOK_SELF/hook-path.sh" || exit 70
+# shellcheck source=hook-shell-words.sh
+source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+# shellcheck source=hook-bash-parse.sh
+source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
+# shellcheck source=hook-telemetry.sh
+source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+# shellcheck source=hook-git-parse.sh
+source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 

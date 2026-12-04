@@ -51,7 +51,7 @@ SKILL_REL="skills/demo-video"
 new_plugin() {
   local root="$WORK/$1"
   mkdir -p "$root/hooks" "$root/$SKILL_REL/scripts"
-  cp "$HOOK_DIR/install-python-deps.sh" "$HOOK_DIR/hook-utils.sh" "$HOOK_DIR/hook-enabled.sh" "$root/hooks/"
+  cp "$HOOK_DIR/install-python-deps.sh" "$HOOK_DIR/hook-output.sh" "$HOOK_DIR/hook-json.sh" "$HOOK_DIR/hook-telemetry.sh" "$HOOK_DIR/hook-enabled.sh" "$root/hooks/"
   cp "$PLUGIN_DIR/$SKILL_REL/scripts/pydeps.py" "$root/$SKILL_REL/scripts/"
   printf 'fakedeps==1.0 \\\n    --hash=sha256:%s\n' "$2" >"$root/$SKILL_REL/requirements.txt"
   printf '%s' "$root"

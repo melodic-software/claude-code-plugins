@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import { CDN_BUMP_PATHS, CDN_LOCK, CDN_MANIFEST, CDN_RECORD, CDN_SCRIPT, cdnPaths } from "../apply-patch/cdn-paths.mjs";
-import { unifiedDiff } from "./install-script-pin.mjs";
+import { unifiedDiff } from "../pr-require-checks/install-script-pin.mjs";
 
 const EXACT = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/;
 

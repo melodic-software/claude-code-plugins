@@ -54,17 +54,26 @@
 # against 118, 112, 94, 66 and 49 s for the parts. The -f row splits the first
 # part's 305 s main run of 2026-11-14 the same way: 88 s locally for the first
 # part, 45 s for -f.
-# The lib/hook-utils.test.sh and hook-utils-oracle-a and -b rows come from the
-# TIME lines of the split's own PR run 46180580516, 2026-11-28.
 .claude/hooks/cloud-bootstrap-author.test.sh 1
 .claude/hooks/cloud-bootstrap-plugins.test.sh 4
 lib/docs-cache.test.sh 32
 lib/exec-bash.resolver.test.sh 1
 lib/fetch-docs.test.sh 25
 lib/hook-test-sink.test.sh 1
-lib/hook-utils-oracle-a.test.sh 61
-lib/hook-utils-oracle-b.test.sh 40
-lib/hook-utils.test.sh 40
+lib/hook-bash-parse-oracle-a.test.sh 78
+lib/hook-bash-parse-oracle-b.test.sh 78
+lib/hook-bash-parse.test.sh 1
+lib/hook-file-path.test.sh 1
+lib/hook-git-helpers.test.sh 1
+lib/hook-git-parse.test.sh 1
+lib/hook-git.test.sh 1
+lib/hook-json.test.sh 1
+lib/hook-lifecycle.test.sh 1
+lib/hook-output.test.sh 1
+lib/hook-path.test.sh 1
+lib/hook-shell-words.test.sh 1
+lib/hook-stdin.test.sh 1
+lib/hook-telemetry.test.sh 1
 lib/html-escape.test.sh 1
 lib/index-regen.test.sh 1
 lib/media-render/media-render.test.sh 16
@@ -860,8 +869,6 @@ scripts/vendor-gitleaks-rules.test.sh 2
 # counts the runs that did. A package not listed counts the mean of these rows.
 .github/actions/check-born-triaged 2
 .github/actions/check-kill-switch 1
-.github/actions/check-signed-commits 1
-.github/actions/check-trusted-base 1
 .github/actions/check-trusted-trigger 4
 .github/actions/check-upstream-status 1
 .github/actions/check-wip-cap 10
@@ -876,9 +883,7 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/actions/setup-runner-isolation 5
 .github/scripts/apply-patch 73
 .github/scripts/branch-cleanup 6
-.github/scripts/intake-reenter 17
 .github/scripts/intake-triage 3
-.github/scripts/lane-run-report 1
 .github/scripts/lib 8
 .github/scripts/maintenance-audit-lane-runs 3
 .github/scripts/maintenance-measure-skill-edit 3
@@ -889,10 +894,8 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/scripts/post-merge-demotion-alert 1
 .github/scripts/post-merge-test-mutation 4
 .github/scripts/pr-merge 42
-.github/scripts/pr-merge-risk 3
 .github/scripts/pr-refine 1
 .github/scripts/pr-review-main 16
-.github/scripts/pr-run-activity-read 19
 .github/scripts/pr-unblock 51
 .github/scripts/pr-verify 60
 .github/scripts/recurring-schedule 1

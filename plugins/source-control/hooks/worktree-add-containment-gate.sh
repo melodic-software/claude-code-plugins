@@ -5,8 +5,20 @@ set -uo pipefail
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$HOOK_DIR/hook-json.sh"
+# shellcheck source=hook-git.sh
+source "$HOOK_DIR/hook-git.sh"
+# shellcheck source=hook-shell-words.sh
+source "$HOOK_DIR/hook-shell-words.sh"
+# shellcheck source=hook-bash-parse.sh
+source "$HOOK_DIR/hook-bash-parse.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
+# shellcheck source=hook-output.sh
+source "$HOOK_DIR/hook-output.sh"
+# shellcheck source=hook-git-parse.sh
+source "$HOOK_DIR/hook-git-parse.sh"
 # shellcheck source=worktree-path-lib.sh
 source "$HOOK_DIR/worktree-path-lib.sh"
 # shellcheck source=../scripts/worktree-root-resolve.sh

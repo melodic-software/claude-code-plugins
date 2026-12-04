@@ -39,9 +39,6 @@ Declared here per the cascade convention, beside the keys they govern:
   `areas: []`, an explicit empty list rather than an absent key, is an **opt-out** that drops every focus area
   inherited from earlier layers and from the bundled defaults; it is reported as an opt-out, not as a
   broken layer. When no layer declares `areas` at all, the bundled generic default focus areas apply.
-- **`filing_posture`** (deprecated here, see [Filing posture](#filing-posture)) is a scalar, resolved
-  **nearest-wins**: the last layer that declares it supplies the value; a layer that omits it keeps
-  the earlier value.
 - **`native_suggestions`** is a scalar, resolved **nearest-wins** over the `native_suggestions`
   option, the team file and the personal override; a value other than `on` or `off` is named (file,
   key, value) and that layer is skipped: a valid higher layer still wins, otherwise `on`, never a
@@ -98,20 +95,17 @@ files nothing and prints why; a standing autonomous lane must not file into this
 needs the explicit argument as well. Resolve it highest first:
 
 1. `filing_posture` in `docs/conventions/work-items.yaml`: layer `work-items`.
-2. For one release, a `filing_posture` in this plugin's layers above (nearest-wins): layer
-   `bugs (deprecated)`, and print "filing_posture read from `<file>`, which is deprecated; move it
-   to docs/conventions/work-items.yaml".
-3. The default, `manual-only`: layer `default`.
+2. The default, `manual-only`: layer `default`.
 
 A value other than `manual-only` or `allowed` is named (file, key, value) and that layer is
-skipped.
+skipped. No bugs layer is read for it: a `filing_posture` left in `docs/conventions/bugs.yaml` or
+the personal override is ignored, and `/bugs:setup check` warns about it.
 
 ## Keys
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `areas` | list of focus area entries (sub-keys below) | bundled generic default focus areas | The rotation set `/bugs:scan` walks on a bare invocation, in declaration order. Concatenating merge with an empty-list opt-out (above). |
-| `filing_posture` | `manual-only` \| `allowed` | none | Deprecated: read only as the fallback in [Filing posture](#filing-posture), for one release. Nearest-wins scalar merge. |
 | `native_suggestions` | `on` \| `off` | `on` | Whether `/bugs:write` suggests `/bug`, a Claude Code command only the person can run. Beats the `native_suggestions` option; the personal override beats it. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /bug` instead. |
 | `verification`, `verification_skills.<skill>` | `off` \| `light` \| `standard` \| `strict` | `light` | How much independent checking `/bugs:scan` runs: `light` and `off` skip the Step 4 gate and report candidates as `unverified`. Read from `docs/conventions/bugs.yaml` on the default branch only, through `lib/read-verification.sh`; no other layer sets it, and a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)). |
 

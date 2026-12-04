@@ -1,4 +1,5 @@
 import { PassThrough } from 'node:stream';
+import { createFakeAuditSink } from '../../src/adapters/audit/fake.mjs';
 import { systemClock } from '../../src/adapters/clock/system.mjs';
 import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
 import { principalKey } from '../../src/kernel/config/merge.mjs';
@@ -23,10 +24,10 @@ const environment = (name, fields) => ({
 });
 
 /**
- * The server over the fake driver, one PoolRegistry for every environment, the system clock.
- * lines holds every stderr line.
+ * The server over the fake driver, one PoolRegistry for every environment, the system clock, and
+ * an in-memory audit sink (audit: null serves none). lines holds every stderr line.
  */
-export function stack({ driver = {}, environments = { alpha: {} }, write = true, clock = systemClock } = {}) {
+export function stack({ driver = {}, environments = { alpha: {} }, write = true, clock = systemClock, audit = createFakeAuditSink(), registry: tools, stats } = {}) {
   const fake = createFakeDriver(driver);
   const lines = [];
   const log = (line) => lines.push(line);
@@ -42,12 +43,40 @@ export function stack({ driver = {}, environments = { alpha: {} }, write = true,
           binding,
           executor: createTediousExecutor(binding, { ...options, role: 'read' }),
           writeExecutor: write ? createTediousExecutor({ ...binding, auth: binding.write.auth }, { ...options, role: 'write' }) : undefined,
+          ...(audit === null ? {} : { audit }),
         },
       ];
     }),
   );
-  const server = createServer({ state: { write, environments: served }, log, clock });
+  const server = createServer({ state: { write, environments: served }, log, clock, ...(tools === undefined ? {} : { registry: tools }), ...(stats === undefined ? {} : { stats }) });
   return { fake, lines, registry, server, served };
+}
+
+/** An environment that takes scripts, local so it needs no audit sink. */
+export const SCRIPTS_ON = Object.freeze({ local: true, expect: { serverName: 'ALPHA' }, scripts: { mode: 'approve' } });
+
+/**
+ * The stack over a fake server that runs scripts: BEGIN, COMMIT and ROLLBACK move @@TRANCOUNT,
+ * every probe reads the log records the batches built in database 5, and onBatch(text, server)
+ * answers each script batch (an Error fails it; server.records counts log records).
+ */
+export function scriptStack({ onBatch = (text, server) => void (server.records += 3), environments = { alpha: SCRIPTS_ON }, driver = {}, ...rest } = {}) {
+  const server = { records: 10, batches: [] };
+  let s;
+  const answer = (sql) => {
+    const state = s.fake.state;
+    if (/^(BEGIN TRANSACTION; ?)+$/.test(sql)) state.trancount = sql.match(/BEGIN/g).length;
+    else if (sql === 'IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;' || /^(COMMIT TRANSACTION; ?)+$/.test(sql)) state.trancount = 0;
+    else if (sql.includes('dm_tran_database_transactions')) return state.trancount > 0 ? [{ database_id: 5, records: server.records, bytes: server.records * 100 }] : [];
+    else if (!sql.startsWith('IF @@TRANCOUNT > 0 ROLLBACK;') && !sql.includes('sys.sql_modules')) {
+      server.batches.push(sql);
+      return onBatch(sql, server);
+    }
+    return undefined;
+  };
+  s = stack({ driver: { ...driver, answer }, environments, ...rest });
+  s.fake.state.trancount = 0;
+  return { ...s, script: server };
 }
 
 export const call = (id, name, args, extra = {}) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args, ...extra } });

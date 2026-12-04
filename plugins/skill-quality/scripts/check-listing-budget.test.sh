@@ -356,10 +356,10 @@ UTF8_DESC='a—b…c'
   printf -- '---\n\n## Purpose\n\nFixture.\n'
 } >"$TMP/yaml-utf8-root/utf8/SKILL.md"
 out="$(run "$TMP/yaml-utf8-root" 2>&1)"
-if grep -q "aggregate: ${#UTF8_DESC} chars" <<<"$out"; then
-  pass "multibyte description measures the same as the shell's own \${#var} (${#UTF8_DESC} chars)"
+if grep -q "aggregate: 5 chars" <<<"$out"; then
+  pass "a multibyte description measures in code points (5), whatever the awk or locale"
 else
-  fail "awk length() and bash \${#var} disagree on a multibyte value (expected ${#UTF8_DESC}): $out"
+  fail "a multibyte description should measure 5 code points, not its bytes: $out"
 fi
 
 i=0
@@ -541,6 +541,201 @@ if [[ $rc -eq 2 ]] && grep -q 'could not parse settings JSON' <<<"$out"; then
   pass "malformed settings JSON exits 2"
 else
   fail "malformed settings JSON should exit 2 (rc=$rc): $out"
+fi
+
+WF_PLUGIN="$TMP/wf-plugin"
+make_skill "$WF_PLUGIN/skills" wf-skill "12345"
+mkdir -p "$WF_PLUGIN/workflows"
+cat >"$WF_PLUGIN/workflows/short-flow.js" <<'EOF'
+export const meta = {
+  name: 'short-flow',
+  description: 'it\'s 9 ch',
+  whenToUse: 'Run by /p:s',
+  phases: [{ title: 'One', detail: 'a detail the listing never shows' }],
+}
+
+log('body')
+EOF
+printf 'export function helper() {}\n' >"$WF_PLUGIN/workflows/helper.js"
+out="$(run "$WF_PLUGIN/skills" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] &&
+  grep -q 'over 1 listing-eligible skill(s)' <<<"$out" &&
+  grep -q 'workflows: 1, also counted' <<<"$out" &&
+  grep -q 'aggregate: 28 chars' <<<"$out" &&
+  ! grep -q 'WARN: workflow' <<<"$out"; then
+  pass "a workflow beside a skills root counts its meta description and whenToUse in the aggregate"
+else
+  fail "expected 1 skill (5) plus 1 workflow (9 + 3 + 11) = 28 chars, the meta-less file skipped (rc=$rc): $out"
+fi
+
+out="$(run "$WF_PLUGIN/skills" "$WF_PLUGIN/skills/" 2>&1)"
+if grep -q 'over 1 listing-eligible skill(s) across 1 root(s)' <<<"$out" &&
+  grep -q 'workflows: 1, also counted' <<<"$out" &&
+  grep -q 'aggregate: 28 chars' <<<"$out" &&
+  grep -q 'is the same directory as an earlier root' <<<"$out"; then
+  pass "one root under two spellings counts its skills and its workflows once"
+else
+  fail "the same root under two spellings should count 1 skill and 1 workflow, 28 chars: $out"
+fi
+
+out="$(cd "$TMP" && CDPATH="$TMP" bash "$SUT" wf-plugin/skills 2>&1)"
+if grep -q 'workflows: 1, also counted' <<<"$out" && grep -q 'aggregate: 28 chars' <<<"$out"; then
+  pass "an exported CDPATH does not hide the workflows beside a relative root"
+else
+  fail "CDPATH should not break workflow detection for a relative root: $out"
+fi
+
+WF_SHAPES="$TMP/wf-shapes-plugin"
+mkdir -p "$WF_SHAPES/skills" "$WF_SHAPES/workflows"
+cat >"$WF_SHAPES/workflows/next-line.js" <<'EOF'
+export const meta = {
+  name: 'next-line',
+  description:
+    'ten chars!',
+  whenToUse: 'abc ' +
+    'def',
+}
+EOF
+printf "export const meta = { name: 'one-line', description: 'ten chars!', whenToUse: 'abcdefg' }\n\nlog('x')\n" \
+  >"$WF_SHAPES/workflows/one-line.js"
+out="$(run "$WF_SHAPES/skills" 2>&1)"
+if grep -q 'workflows: 2, also counted' <<<"$out" &&
+  grep -q 'aggregate: 40 chars' <<<"$out" &&
+  ! grep -q 'Note: workflow' <<<"$out"; then
+  pass "a value on the next line, a one-line meta and a + concatenation are measured whole"
+else
+  fail "expected 2 workflows of 10 + 3 + 7 = 20 chars each, 40 in all, with no note: $out"
+fi
+
+WF_ODD="$TMP/wf-odd-plugin"
+mkdir -p "$WF_ODD/skills" "$WF_ODD/workflows"
+cat >"$WF_ODD/workflows/odd.js" <<'EOF'
+export const meta = {
+  name: 'odd',
+  description: 'ab' + CAP,
+  whenToUse: `run ${x}`,
+}
+EOF
+out="$(run "$WF_ODD/skills" 2>&1)"
+if grep -q 'Note: workflow .*odd.js: meta description is not only string literals' <<<"$out" &&
+  grep -q 'Note: workflow .*odd.js: meta whenToUse is a template literal with .{}' <<<"$out"; then
+  pass "a field the reader cannot measure whole gets a note"
+else
+  fail "a constant in a concatenation and a template with \${} should each get a note: $out"
+fi
+
+WF_UTF8="$TMP/wf-utf8-plugin"
+mkdir -p "$WF_UTF8/skills" "$WF_UTF8/workflows"
+cat >"$WF_UTF8/workflows/utf8.js" <<'EOF'
+export const meta = {
+  name: 'utf8',
+  description: 'a—b—c',
+}
+EOF
+out="$(run "$WF_UTF8/skills" 2>&1)"
+if grep -q 'aggregate: 5 chars' <<<"$out"; then
+  pass "a workflow's multibyte character and \\u escape each measure as one code point"
+else
+  fail "'a—b\\u2014c' should measure 5 code points: $out"
+fi
+
+out="$(run "$WF_PLUGIN/skills/." "$WF_PLUGIN/skills" 2>&1)"
+if grep -q 'over 1 listing-eligible skill(s) across 1 root(s)' <<<"$out" &&
+  grep -q 'workflows: 1, also counted' <<<"$out" &&
+  grep -q 'aggregate: 28 chars' <<<"$out"; then
+  pass "a repeated root spelling that names the workflows directory still finds its workflows"
+else
+  fail "skills/. then skills should count 1 skill and the workflow beside skills, 28 chars: $out"
+fi
+
+WF_LINKS="$TMP/wf-links"
+mkdir -p "$WF_LINKS"
+if ln -s "$WF_PLUGIN/skills" "$WF_LINKS/skills" 2>/dev/null &&
+  ln -s "$WF_PLUGIN/workflows" "$WF_LINKS/workflows" 2>/dev/null; then
+  out="$(run "$WF_LINKS/skills" "$WF_PLUGIN/skills" 2>&1)"
+  if grep -q 'over 1 listing-eligible skill(s) across 1 root(s)' <<<"$out" &&
+    grep -q 'workflows: 1, also counted' <<<"$out" &&
+    grep -q 'aggregate: 28 chars' <<<"$out"; then
+    pass "a root reached through symlinked skills and workflows directories counts its workflows once"
+  else
+    fail "symlinked skills and workflows beside a real root should count 1 skill and 1 workflow, 28 chars: $out"
+  fi
+fi
+
+WF_SCAN="$TMP/wf-scan-plugin"
+mkdir -p "$WF_SCAN/skills" "$WF_SCAN/workflows"
+cat >"$WF_SCAN/workflows/trailing.js" <<'EOF'
+export const meta = { name: 'trailing', whenToUse: 'abcde' } // eslint-disable-line
+
+await agent({ description: 'Review the diff thoroughly' })
+EOF
+cat >"$WF_SCAN/workflows/nested.js" <<'EOF'
+export const meta = { name: 'nested', args: {}
+  , opts: { description: 'arg' }
+  , description: 'ten chars!'
+}
+EOF
+cat >"$WF_SCAN/workflows/repeat.js" <<'EOF'
+export const meta = {
+  name: 'repeat',
+  description: 'Review ' + 'code '.repeat(3),
+}
+EOF
+out="$(run "$WF_SCAN/skills" 2>&1)"
+if grep -q 'workflows: 3, also counted' <<<"$out" &&
+  grep -q 'aggregate: 30 chars' <<<"$out" &&
+  grep -q 'Note: workflow .*trailing.js: its meta block has no description' <<<"$out" &&
+  grep -q 'Note: workflow .*repeat.js: meta description is not only string literals' <<<"$out" &&
+  ! grep -q 'Note: workflow .*nested.js' <<<"$out"; then
+  pass "the meta block ends at its closing brace, only top-level keys are read, and a method call gets a note"
+else
+  fail "expected trailing 0 + 3 + 5, nested 10, repeat 12 = 30 chars, with notes on trailing and repeat only: $out"
+fi
+
+WF_LONG="$TMP/wf-long-plugin"
+mkdir -p "$WF_LONG/skills" "$WF_LONG/workflows"
+long_wf_desc="$(printf 'w%.0s' {1..340})"
+printf "export const meta = {\n  name: 'long-flow',\n  description: '%s',\n  whenToUse: 'Run by /p:l',\n}\n" \
+  "$long_wf_desc" >"$WF_LONG/workflows/long-flow.js"
+out="$(run "$WF_LONG/skills" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] &&
+  grep -q 'WARN: workflow long-flow listing text is 354 chars (description - whenToUse), above the description_warn setting 350 from default' <<<"$out" &&
+  grep -q 'aggregate: 354 chars' <<<"$out"; then
+  pass "a workflow over description_warn WARNs, exit 0, and an empty skills root still reports"
+else
+  fail "the 354-char workflow should WARN against the default 350 and exit 0 (rc=$rc): $out"
+fi
+if awk '/^  budget:/ { b = NR } /^WARN: workflow/ { w = NR } /^CHECK-LISTING-BUDGET:/ { c = NR }
+  END { exit !(b && w > b && c > w) }' <<<"$out"; then
+  pass "the workflow WARN follows the budget rows and precedes the final verdict line"
+else
+  fail "the workflow WARN should sit after the budget rows and before CHECK-LISTING-BUDGET: $out"
+fi
+
+mkdir -p "$TMP/docs/conventions"
+printf 'description_warn: 20\n' >"$TMP/docs/conventions/skill-quality.yaml"
+out="$(cd "$TMP" && HOME="$TMP/absent-home" bash "$SUT" "$WF_PLUGIN/skills" 2>&1)"
+rc=$?
+rm -f "$TMP/docs/conventions/skill-quality.yaml"
+if [[ $rc -eq 0 ]] &&
+  grep -q 'WARN: workflow short-flow listing text is 23 chars (description - whenToUse), above the description_warn setting 20 from docs/conventions/skill-quality.yaml' <<<"$out"; then
+  pass "the workflow warning follows the team layer's description_warn"
+else
+  fail "short-flow (23 chars) should WARN at the team layer's description_warn 20 (rc=$rc): $out"
+fi
+
+printf 'description_warn: 20\nother: {a: 1}\n' >"$TMP/docs/conventions/skill-quality.yaml"
+out="$(cd "$TMP" && HOME="$TMP/absent-home" bash "$SUT" "$WF_PLUGIN/skills" 2>&1)"
+rc=$?
+rm -f "$TMP/docs/conventions/skill-quality.yaml"
+if [[ $rc -eq 0 ]] &&
+  grep -q 'Note: docs/conventions/skill-quality.yaml does not parse; that layer is dropped' <<<"$out" &&
+  ! grep -q 'WARN: workflow' <<<"$out"; then
+  pass "a settings file that does not parse is reported as a parse failure and dropped"
+else
+  fail "an unparsable team layer should get a does-not-parse note and the default 350 (rc=$rc): $out"
 fi
 
 out="$(run --bogus 2>&1)"

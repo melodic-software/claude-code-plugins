@@ -309,7 +309,7 @@ class HighReasonTests(unittest.TestCase):
             ("plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py"),
             ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py", "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py"),
             (".github/workflows/pr-require-checks.yml", ".github/workflows/pr-require-checks.yml"),
-            (".github/workflows/pr-merge.yml", ".github/workflows/pr-merge.yml"),
+            (".github/workflows/factory-pr-pipeline.yml", ".github/workflows/factory-pr-pipeline.yml"),
             ("docs/conventions/pr-pipeline.yaml", "docs/conventions/pr-pipeline.yaml"),
             ("Docs/Conventions/PR-Pipeline.yaml", "docs/conventions/pr-pipeline.yaml"),
             (".github/scripts/pr-unblock/address-feedback.mjs", ".github/scripts/pr-unblock/address-feedback.mjs"),
@@ -339,7 +339,7 @@ class HighReasonTests(unittest.TestCase):
             (".github/scripts/pr-unblock/limit-stop.mjs", ".github/scripts/pr-unblock/limit-stop.mjs"),
             (".github/scripts/pr-unblock/dispatch-record.mjs", ".github/scripts/pr-unblock/dispatch-record.mjs"),
             (".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs", ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs"),
-            (".github/workflows/pr-unblock-fix-ci.yml", ".github/workflows/pr-unblock-fix-ci.yml"),
+            (".github/workflows/factory-work.yml", ".github/workflows/factory-work.yml"),
             (".github/scripts/work-resolve-issue/stop-routes.json", ".github/scripts/work-resolve-issue/stop-routes.json"),
             (".github/scripts/work-resolve-issue/stop-routes.mjs", ".github/scripts/work-resolve-issue/stop-routes.mjs"),
         ]  # fmt: skip
@@ -1195,7 +1195,7 @@ class LanePathFloorTests(unittest.TestCase):
             "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py",
             "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py",
             ".github/workflows/pr-require-checks.yml",
-            ".github/workflows/pr-merge.yml",
+            ".github/workflows/factory-pr-pipeline.yml",
             "docs/conventions/pr-pipeline.yaml",
             ".github/scripts/pr-unblock/address-feedback.mjs",
             ".github/scripts/pr-unblock/escalation-routes.mjs",
@@ -1224,7 +1224,7 @@ class LanePathFloorTests(unittest.TestCase):
             ".github/scripts/pr-unblock/limit-stop.mjs",
             ".github/scripts/pr-unblock/dispatch-record.mjs",
             ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs",
-            ".github/workflows/pr-unblock-fix-ci.yml",
+            ".github/workflows/factory-work.yml",
             ".github/scripts/work-resolve-issue/stop-routes.json",
             ".github/scripts/work-resolve-issue/stop-routes.mjs",
         ):
@@ -2044,7 +2044,7 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
                 self.assertEqual(path in self.gate(), want)
                 result = score(_input(files=(_file(path),)))
                 self.assertEqual(f"high-path:{path}" in _codes(result), want)
-        for name in ("pr-require-checks", "intake-reenter", "pr-dispatch-feedback"):
+        for name in ("pr-require-checks", "factory-intake", "factory-pr-pipeline"):
             self.assertIn(f".github/workflows/{name}.yml", self.gate())
         self.assertLess(held_count, len(found))
 
@@ -2203,7 +2203,7 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
             )
 
     def test_dropping_a_review_workflow_from_the_class_fails_the_check(self):
-        for name in ("pr-review-hosted", "pr-review-security-hosted", "pr-review-main"):
+        for name in ("factory-pr-pipeline", "factory-work", "release-publish-plugins"):
             path = f".github/workflows/{name}.yml"
             with self.subTest(name):
                 self.assertIn(path, self.gate())
@@ -2351,7 +2351,7 @@ class ReviewClearedFloorTests(unittest.TestCase):
         import babysit_review_evidence
 
         path = B + "babysit_verify_evidence.py"
-        caller = ".github/workflows/pr-review-security-hosted.yml"
+        caller = ".github/workflows/factory-pr-pipeline.yml"
         lanes = babysit_review_evidence.bind(
             "a" * 40,
             [],
@@ -2498,8 +2498,8 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
 
     def test_the_reviews_own_surface_never_takes_the_lift(self):
         paths = (
-            ".github/workflows/pr-review-main.yml",
-            ".github/workflows/pr-merge.yml",
+            ".github/workflows/factory-pr-pipeline.yml",
+            ".github/workflows/pr-require-checks.yml",
             ".github/scripts/pr-review-main/write-verdict.mjs",
             "CLAUDE.md",
             ".claude/settings.json",
@@ -2599,7 +2599,7 @@ class PathHoldsSwitchTests(unittest.TestCase):
     a cost path and an unsafe path hold either way."""
 
     GATE = ".github/scripts/pr-merge/clear-escalations.mjs"
-    WORKFLOW = ".github/workflows/pr-merge.yml"
+    WORKFLOW = ".github/workflows/factory-pr-pipeline.yml"
     UNREVIEWED = (_lane("claude-review"), _lane("claude-security-review", bound=False))
 
     def _paths(self, result):

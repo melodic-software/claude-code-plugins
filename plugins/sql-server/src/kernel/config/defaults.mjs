@@ -16,6 +16,12 @@ export const BREAKER_MAX_BREAK_MS = 300_000;
 export const SECRET_COMMAND_TIMEOUT_MS = 8_000;
 export const SECRET_COMMAND_MAX_STDOUT_BYTES = 65_536;
 export const SECRET_CACHE_ACL_TIMEOUT_MS = 20_000;
+export const PREVIEW_TOKEN_LIFETIME_MS = 600_000;
+export const SCRIPT_MAX_BYTES = 262_144;
+export const SCRIPT_TOKEN_LIFETIME_MS = 600_000;
+export const SCRIPT_BATCH_TIMEOUT_MS = 15_000;
+export const SCRIPT_TOTAL_MS = 60_000;
+export const SCRIPT_LOCK_TIMEOUT_MS = 3_000;
 
 /** An unset lockTimeoutMs stays below a short requestTimeoutMs (half of it), so a lock wait can still end as lock-timeout. */
 export const withDefaultLimits = (limits) => {
@@ -25,6 +31,26 @@ export const withDefaultLimits = (limits) => {
   }
   return merged;
 };
+
+/**
+ * A bound environment's script settings, its own values over the server defaults; mode is off
+ * when the environment sets no scripts block.
+ *
+ * @param {import('./registration.mjs').BoundEnvironment} binding
+ */
+export function scriptSettings(binding) {
+  const scripts = binding.scripts ?? {};
+  return Object.freeze({
+    mode: scripts.mode ?? 'off',
+    maxBytes: scripts.maxBytes ?? SCRIPT_MAX_BYTES,
+    limits: Object.freeze({
+      batchTimeoutMs: SCRIPT_BATCH_TIMEOUT_MS,
+      totalMs: SCRIPT_TOTAL_MS,
+      lockTimeoutMs: SCRIPT_LOCK_TIMEOUT_MS,
+      ...scripts.limits,
+    }),
+  });
+}
 
 /**
  * Every per-call setting of a bound environment, its own values over the server defaults.

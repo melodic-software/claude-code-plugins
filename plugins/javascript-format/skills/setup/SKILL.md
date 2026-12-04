@@ -86,7 +86,7 @@ restores the FAIL semantics. A tool the git pre-commit entries need keeps the gr
 the toggle on while an entry is installed (step 8 reports it as a `tool` line beside an `ok`,
 `stale` or `modified` entry): the entries run at commit outside Claude Code and read no toggle.
 
-1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`).
+1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
 2. **`jq`.** The pre-computed `jq` row. FAIL if absent: the batch hook then does nothing,
    since it reads the file paths with `jq`.
 3. **What each concern resolves to.** From the repository root run

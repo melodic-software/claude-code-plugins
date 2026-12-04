@@ -47,32 +47,36 @@ if [[ "$rc" -eq 1 ]]; then ok "buffer_stdin_to returns 1 on empty stdin"; else f
 
 if bash -c '
   set -euo pipefail
-  source "$1/hook-utils.sh"
+  source "$1/hook-stdin.sh"
+  source "$1/hook-bash-parse.sh"
+  source "$1/hook-output.sh"
+  source "$1/hook-shell-words.sh"
+  source "$1/hook-lifecycle.sh"
   HOOK_BPS_FAIL_OPEN=1
   hook::ctx_append "kept"
   source "$1/hook-stdin.sh"
   source "$1/hook-bash-parse.sh"
   source "$1/hook-output.sh"
   source "$1/hook-shell-words.sh"
+  source "$1/hook-lifecycle.sh"
   out=""
   hook::ctx_take_to out
   [[ "$HOOK_BPS_FAIL_OPEN" == "1" && "$out" == "kept" ]]
 ' _ "$LIB_DIR"; then
-  ok "sourcing modules after hook-utils.sh preserves state and readonly vars"
+  ok "re-sourcing focused modules preserves state and readonly vars"
 else
-  fail "sourcing modules after hook-utils.sh collided or reset state"
+  fail "re-sourcing focused modules collided or reset state"
 fi
 
 if bash -c '
   set -euo pipefail
   source "$1/hook-stdin.sh"
-  source "$1/hook-lifecycle.sh"
-  source "$1/hook-utils.sh"
-  [[ "$HOOK_STDIN_READ_TIMEOUT_MIN_MICROS" == "10" ]]
+  [[ "$HOOK_STDIN_READ_TIMEOUT_MIN_MICROS" == "10" ]] &&
+    [[ "$(declare -p HOOK_STDIN_READ_TIMEOUT_MIN_MICROS)" == "declare -r "* ]]
 ' _ "$LIB_DIR"; then
-  ok "sourcing modules before hook-utils.sh succeeds without readonly collision"
+  ok "HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10 is readonly"
 else
-  fail "sourcing modules before hook-utils.sh failed"
+  fail "HOOK_STDIN_READ_TIMEOUT_MIN_MICROS readonly check failed"
 fi
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
