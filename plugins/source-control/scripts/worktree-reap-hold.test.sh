@@ -162,12 +162,14 @@ for b in feat/coll feat-coll; do
   mkdir -p "$wt/.work"
   printf '%s\n' "$b" >"$wt/.work/out.txt"
 done
-mkdir -p "$ROOT_AGE/wt-aged/.work" "$ROOT_AGE/wt-recent/.work" "$ROOT_AGE/wt-big/.work" "$ROOT_AGE/wt-dist/dist" "$ROOT_AGE/wt-dist/node_modules/x"
+mkdir -p "$ROOT_AGE/wt-aged/.work" "$ROOT_AGE/wt-recent/.work" "$ROOT_AGE/wt-big/.work" "$ROOT_AGE/wt-dist/dist" "$ROOT_AGE/wt-dist/node_modules/x" \
+  "$ROOT_AGE/wt-dist/scratch"
 printf 'aged plan\n' >"$ROOT_AGE/wt-aged/.work/PLAN.md"
 printf 'recent plan\n' >"$ROOT_AGE/wt-recent/.work/PLAN.md"
 head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-big/.work/blob.bin"
 printf 'bundle\n' >"$ROOT_AGE/wt-dist/dist/app.js"
 printf 'dep\n' >"$ROOT_AGE/wt-dist/node_modules/x/index.js"
+printf 'scratch note\n' >"$ROOT_AGE/wt-dist/scratch/note.md"
 mkdir -p "$ROOT_AGE/wt-bigdist/dist"
 head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-bigdist/dist/app.bin"
 mkdir -p "$ROOT_AGE/wt-faildist/dist"
@@ -209,7 +211,9 @@ assert_eq "recovery: the archive restores the held file byte for byte" "aged pla
 assert_contains "recovery: the manifest names the worktree's HEAD" "$(cat "$RESTORE/MANIFEST.txt")" "head	$AGED_HEAD"
 DIST_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-dist"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 assert_eq "recovery: the archive keeps build output and leaves dependency caches out" "dist/app.js" \
-  "$(tar -tzf "$DIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' | paste -sd ' ')"
+  "$(tar -tzf "$DIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' -e '^scratch/' | paste -sd ' ')"
+assert_eq "recovery: the archive keeps a folder the repository names in worktree_regenerable_folders" "scratch note" \
+  "$(tar -xzOf "$DIST_ARCHIVE" scratch/note.md 2>/dev/null)"
 BIGDIST_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-bigdist"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 assert_eq "recovery: build output that would pass the size cap is left out and the worktree is still removed" \
   "remove landed removed|" \

@@ -53,6 +53,9 @@ git -C "$ORIGIN" branch -D feat/carried-diff >/dev/null 2>&1
 printf 'edited-in-wt\n' >"$ROOT1/wt-carried/app.env"
 touch -d "@$OLD_TS" "$ROOT1/wt-carried/.git"
 
+git -C "$REPO" worktree add -q --no-track -b feat/local-record "$ROOT1/wt-local" origin/main >/dev/null 2>&1
+touch -d "@$OLD_TS" "$ROOT1/wt-local/.git"
+
 git -C "$REPO" worktree add -q --no-track -b feat/reasonless "$ROOT1/wt-reasonless" origin/main >/dev/null 2>&1
 touch -d "@$OLD_TS" "$ROOT1/wt-reasonless/.git"
 git -C "$REPO" worktree lock "$ROOT1/wt-reasonless"
@@ -70,13 +73,14 @@ GCFG="$TEST_TMPDIR/gitconfig"
 } >"$GCFG"
 
 WT1_PHYS="$(physical_dir "$ROOT1/wt-notrack-1")"
+WT_LOCAL_PHYS="$(physical_dir "$ROOT1/wt-local")"
 ROOT1_PHYS="$(physical_dir "$ROOT1")"
 cat >"$CFG/plugins/installed_plugins.json" <<EOF
 {
   "plugins": {
     "source-control@melodic-software": [
       {"scope": "project", "projectPath": "$WT1_PHYS", "installPath": "/tmp/p1"},
-      {"scope": "local", "projectPath": "$WT1_PHYS", "installPath": "/tmp/p2"}
+      {"scope": "local", "projectPath": "$WT_LOCAL_PHYS", "installPath": "/tmp/p2"}
     ],
     "kept@m": [
       {"scope": "user", "installPath": "/tmp/p3"},
@@ -113,7 +117,7 @@ REAP_LOG="$TEST_TMPDIR/reap-calls.log"
 for helper in reap-project-plugin-records.sh reap-orphaned-plugin-records.sh; do
   cat >"$WRAP_SCRIPTS/$helper" <<EOF
 #!/usr/bin/env bash
-printf '%s %s\n' "$helper" "\$*" >>"$REAP_LOG"
+printf '%s %s %s\n' "$helper" "\$*" "\$([[ -e "\${@: -1}" ]] && echo present || echo absent)" >>"$REAP_LOG"
 EOF
   chmod +x "$WRAP_SCRIPTS/$helper"
 done
@@ -131,7 +135,10 @@ assert_exit "dry-run exits 0" 0 "$?"
 RUN_DRY="$(latest_run)"
 assert_contains "dry-run discovers root1 and includeIf root2" "$OUT" "$(physical_dir "$ROOT2")"
 assert_contains "dry-run proposes --no-track FF worktree 1" "$OUT" "would remove $WT1_PHYS"
-assert_contains "dry-run counts BOTH project and local plugin records (2)" "$OUT" "leaves 2 project/local-scope plugin record(s)"
+assert_contains "dry-run counts the project-scope plugin record" "$OUT" "leaves 1 project-scope plugin record(s)"
+assert_contains "dry-run keeps a landed worktree holding a local-scope plugin record" "$OUT" "skip local-plugin-records $WT_LOCAL_PHYS"
+assert_eq "record: a local-scope plugin record keeps the worktree" "keep local-plugin-records kept" \
+  "$(row "$RUN_DRY" /root1/wt-local)"
 assert_contains "dry-run proposes worktree under includeIf root2" "$OUT" "would remove $(physical_dir "$ROOT2/wt-chez")"
 assert_contains "dry-run skips detached HEAD cleanly" "$OUT" "detached=1"
 assert_contains "dry-run skips untracked-dirty worktree" "$OUT" "skip dirty"
@@ -191,8 +198,11 @@ assert_dir_exists "live reap kept untracked-dirty worktree" "$ROOT1/wt-dirty"
 assert_dir_exists "live reap kept carried-file-diff worktree" "$ROOT1/wt-carried"
 assert_dir_exists "live reap kept reasonless-locked worktree" "$ROOT1/wt-reasonless"
 assert_contains "live reap reports 4 removed worktrees" "$OUT_LIVE" "removed 4 worktrees"
-assert_contains "live reap reaps the 2 project/local plugin records" "$OUT_LIVE" "reaped its 2 project/local-scope plugin record(s)"
-assert_contains "the records are reaped before the worktree goes" "$(cat "$REAP_LOG")" "reap-project-plugin-records.sh --worktree-path $WT1_PHYS"
+assert_dir_exists "live reap kept the worktree holding a local-scope plugin record" "$ROOT1/wt-local"
+assert_contains "live reap reaps the project-scope plugin record" "$OUT_LIVE" "reaped its 1 project-scope plugin record(s)"
+assert_not_contains "a local-scope record is never reaped from a recreated path" "$(cat "$REAP_LOG")" "$WT_LOCAL_PHYS"
+assert_contains "the records are reaped from a recreated path after the worktree goes" "$(cat "$REAP_LOG")" "reap-orphaned-plugin-records.sh --remove-on-failure $WT1_PHYS absent"
+assert_not_contains "the records are not reaped while the worktree still stands" "$(cat "$REAP_LOG")" "reap-project-plugin-records.sh"
 assert_contains "a stale record the next session start recreates is reaped" "$(cat "$REAP_LOG")" "reap-orphaned-plugin-records.sh --remove-on-failure $ROOT1_PHYS/gone-eligible"
 assert_not_contains "a plugin not held at user scope is not reaped" "$(cat "$REAP_LOG")" "gone-unheld"
 assert_contains "a plugin not held at user scope is reported" "$OUT_LIVE" "stale plugin records kept for $ROOT1_PHYS/gone-unheld"
@@ -345,7 +355,7 @@ assert_exit "directory .worktreeinclude guard exits 0" 0 "$?"
 assert_contains "directory .worktreeinclude keeps as carried-unreadable" "$OUT_CARRY" "carried-unreadable=1"
 assert_dir_exists "worktree with directory .worktreeinclude stays on disk" "$ROOT_CARRY/wt-carry-dir"
 
-assert_eq "record: dry run writes one line per examined worktree (8)" "8" "$(wt_lines "$RUN_DRY")"
+assert_eq "record: dry run writes one line per examined worktree (9)" "9" "$(wt_lines "$RUN_DRY")"
 assert_eq "record: dry run records 4 would-remove outcomes" "4" \
   "$(jq -s '[.[] | select(.outcome == "would-remove")] | length' "$RUN_DRY")"
 assert_eq "record: a carried worktree with no manifest is review" "review no-manifest kept" "$(row "$RUN_DRY" /wt-carried)"
@@ -552,13 +562,27 @@ case " \$* " in
 esac
 EOF
 chmod +x "$NO_MOVE_BIN/git"
-RUN_WIN_REFUSED="$(
-  reap_env env PATH="$NO_MOVE_BIN:$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
-    bash "$REAP" --root "$TEST_TMPDIR/root-win-lock" --no-log --no-pr-proof >/dev/null 2>&1
-  latest_run
+INSTALLED="$CFG/plugins/installed_plugins.json"
+cp -p "$INSTALLED" "$INSTALLED.bak"
+jq --arg p "$(physical_dir "$TEST_TMPDIR/root-win-lock/wt")" \
+  '.plugins["winlock@m"] = [{"scope": "project", "projectPath": $p, "installPath": "/tmp/p6"}]' \
+  "$INSTALLED.bak" >"$INSTALLED"
+OUT_WIN_LOCK_DRY="$(reap_env env PATH="$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+  bash "$REAP" --root "$TEST_TMPDIR/root-win-lock" --dry-run --no-log --no-pr-proof 2>&1)"
+assert_contains "Windows bash: the reap counts the plugin record of the worktree whose rename it will be refused" \
+  "$OUT_WIN_LOCK_DRY" "leaves 1 project-scope plugin record(s)"
+: >"$REAP_LOG"
+OUT_WIN_REFUSED="$(
+  reap_env env PATH="$NO_MOVE_BIN:$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" \
+    bash "$REAP" --root "$TEST_TMPDIR/root-win-lock" --no-log --no-pr-proof 2>&1
 )"
+RUN_WIN_REFUSED="$(latest_run)"
+mv -f "$INSTALLED.bak" "$INSTALLED"
 assert_eq "Windows bash: a refused rename keeps the worktree" "remove rename-refused kept" \
   "$(row "$RUN_WIN_REFUSED" /root-win-lock/wt)"
+assert_not_contains "Windows bash: a refused rename leaves the worktree's plugin records in place" \
+  "$(cat "$REAP_LOG")" "root-win-lock"
+assert_not_contains "Windows bash: a refused rename reports no reaped plugin record" "$OUT_WIN_REFUSED" "reaped its"
 assert_dir_exists "Windows bash: the worktree whose rename was refused stays on disk" "$TEST_TMPDIR/root-win-lock/wt"
 assert_contains "Windows bash: a refused rename restores the stale lock it lifted" \
   "$(git -C "$REPO_WIN_LOCK" worktree list --porcelain | awk -v RS= '/root-win-lock/')" "$WIN_LOCK_REASON"
