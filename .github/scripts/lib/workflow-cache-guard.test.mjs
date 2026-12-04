@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/ .github/actions/
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
