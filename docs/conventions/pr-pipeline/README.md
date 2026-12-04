@@ -12,7 +12,17 @@ Vertical-slice pointer hub for CI and factory lanes (`#20855`, `#20856`, `contro
 
 ## Lanes
 
-Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.json`. Surviving config-backed lanes live in [`lane-rules.json`](../../../.github/actions/resolve-config/lane-rules.json): `pr-require-checks`, `pr-run-plugin-evals`, `maintenance-measure-skill-edit`, `maintenance-scan-architecture`, `maintenance-tidy-code-upkeep`, `post-merge-test-mutation`, `upstream-apply-changelog`.
+Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.json`. Surviving config-backed lanes ([`lane-rules.json`](../../../.github/actions/resolve-config/lane-rules.json)):
+
+| Lane | Starts on |
+|---|---|
+| `pr-require-checks` | PR/MQ |
+| `pr-run-plugin-evals` | Dispatch |
+| `maintenance-measure-skill-edit` | Dispatch |
+| `maintenance-scan-architecture` | Daily |
+| `maintenance-tidy-code-upkeep` | Weekly |
+| `post-merge-test-mutation` | Post-merge |
+| `upstream-apply-changelog` | Schedule |
 
 ## Claude Code CLI releases
 
