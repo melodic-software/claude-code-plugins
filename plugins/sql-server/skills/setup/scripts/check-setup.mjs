@@ -265,13 +265,7 @@ export function effectiveLines({ configPath, environments, projectDir }) {
   return names.map((name) => {
     let described;
     try {
-      let binding;
-      try {
-        binding = bindRegistration(config, name, { write: config.environments[name]?.write !== undefined });
-      } catch (error) {
-        if (!(error instanceof ConfigError)) throw error;
-        binding = bindRegistration(config, name);
-      }
+      const binding = bindRegistration(config, name, { write: config.environments[name]?.write !== undefined });
       const base = describeEnvironment(binding);
       described = {
         ...base,

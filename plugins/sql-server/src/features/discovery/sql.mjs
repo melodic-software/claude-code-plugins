@@ -6,7 +6,7 @@ export const LIST_DATABASES = `SELECT name AS [name]
 FROM sys.databases
 ORDER BY name;`;
 
-export const LIST_SCHEMAS =`SELECT SCHEMA_NAME AS [schema]
+export const LIST_SCHEMAS = `SELECT SCHEMA_NAME AS [schema]
 FROM INFORMATION_SCHEMA.SCHEMATA
 WHERE @schema IS NULL OR SCHEMA_NAME = @schema
 ORDER BY SCHEMA_NAME;`;
