@@ -1881,8 +1881,6 @@ jobs:
       pull-requests: read
     outputs:
       queued-pr-waited: ${{ steps.queued_pr.outputs.waited }}
-    env:
-      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -2255,15 +2253,11 @@ jobs:
         if: needs.select-tests.outputs.run_tests == 'true'
         id: standards
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
       - name: Install and verify the pinned ShellCheck for the CI replay
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
           files: scripts/check-excluded-hook-jobs.sh
-          rcfile: .shellcheckrc
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
       - name: Run the pre-commit jobs lefthook.yml leaves to CI
         if: needs.select-tests.outputs.run_tests == 'true'
         env:
