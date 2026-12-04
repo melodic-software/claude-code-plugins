@@ -94,37 +94,43 @@ expect "check-plugins does not borrow a row" 0 "success skipped success" \
 
 audit() {
   printf '{"select-tests":{"result":"%s","outputs":{%s}},"lint-repo":{"result":"%s","outputs":{}},' "$1" "$2" "${4-success}"
-  printf '"pr-audit-workflows":{"result":"%s","outputs":{}},"test-bash":{"result":"%s","outputs":{}}}' "$3" "${5-success}"
+  printf '"pr-audit-workflows":{"result":"%s","outputs":{}},"test-bash":{"result":"%s","outputs":{}},"verify-test-scope":{"result":"%s","outputs":{}}}' "$3" "${5-success}" "${6-success}"
 }
-expect "pr-audit-workflows skipped where workflows did not change passes" 0 "success success success success" \
+expect "pr-audit-workflows skipped where workflows did not change passes" 0 "success success success success success" \
   "$(audit success '"run_workflows":"false"' skipped)"
-expect "pr-audit-workflows skipped where workflows changed stays skipped" 0 "success success skipped success" \
+expect "pr-audit-workflows skipped where workflows changed stays skipped" 0 "success success skipped success success" \
   "$(audit success '"run_workflows":"true"' skipped)"
 for result in failure cancelled; do
-  expect "pr-audit-workflows keeps its $result" 0 "success success $result success" \
+  expect "pr-audit-workflows keeps its $result" 0 "success success $result success success" \
     "$(audit success '"run_workflows":"false"' "$result")"
 done
-expect "pr-audit-workflows with an empty row stays skipped" 0 "success success skipped success" \
+expect "pr-audit-workflows with an empty row stays skipped" 0 "success success skipped success success" \
   "$(audit success '"run_workflows":""' skipped)"
-expect "pr-audit-workflows with no row stays skipped" 0 "success success skipped success" \
+expect "pr-audit-workflows with no row stays skipped" 0 "success success skipped success success" \
   "$(audit success '' skipped)"
 for result in failure cancelled; do
-  expect "pr-audit-workflows skipped behind a $result scope stays skipped" 0 "$result success skipped success" \
+  expect "pr-audit-workflows skipped behind a $result scope stays skipped" 0 "$result success skipped success success" \
     "$(audit "$result" '"run_workflows":"false"' skipped)"
 done
-expect "lint-repo does not borrow run_workflows" 0 "success skipped success success" \
+expect "lint-repo does not borrow run_workflows" 0 "success skipped success success success" \
   "$(audit success '"run_workflows":"false"' success skipped)"
-expect "test-bash keeps its run_bash row beside pr-audit-workflows" 0 "success success success success" \
+expect "test-bash keeps its run_bash row beside pr-audit-workflows" 0 "success success success success success" \
   "$(audit success '"run_workflows":"false","run_bash":"false"' skipped success skipped)"
-expect "test-bash does not borrow run_workflows" 0 "success success success skipped" \
+expect "test-bash does not borrow run_workflows" 0 "success success success skipped success" \
   "$(audit success '"run_workflows":"false","run_bash":"true"' skipped success skipped)"
+expect "verify-test-scope skipped where run_selection is false passes" 0 "success success success success success" \
+  "$(audit success '"run_workflows":"false","run_selection":"false"' skipped success success skipped)"
+expect "verify-test-scope skipped where run_selection is true stays skipped" 0 "success success success success skipped" \
+  "$(audit success '"run_workflows":"false","run_selection":"true"' skipped success success skipped)"
+expect "verify-test-scope does not borrow run_workflows" 0 "success success success success skipped" \
+  "$(audit success '"run_workflows":"false"' skipped success success skipped)"
 
 # shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
 for line in "      run_check_tests: \${{ steps.base.outputs.ref == '' }}" \
   "&& needs.select-tests.outputs.run_check_tests == 'true' }}" \
   "&& needs.select-tests.outputs.run_workflows == 'true' }}" \
-  "        if: needs.select-tests.outputs.run_selection == 'true'" \
-  'scripts/plan-test-lanes.sh ${DIFF_BASE:+--base "$DIFF_BASE"} --trace-legs "$trace_legs"'; do
+  "&& needs.select-tests.outputs.run_selection == 'true' }}" \
+  'scripts/plan-test-lanes.sh ${DIFF_BASE:+--base "$DIFF_BASE"}'; do
   if grep -qF -- "$line" "$WORKFLOW"; then ok "the workflow carries '$line'"; else fail "the workflow lost '$line'"; fi
 done
 
@@ -151,16 +157,17 @@ else
   fail "the shard step planned [$shard_plan], want [$want_plan]"
 fi
 for line in "      TRACE_SHARDS: \${{ needs.select-tests.outputs.selection_shards }}" \
-  "          name: selection-trace-\${{ github.run_id }}-\${{ github.run_attempt }}-\${{ strategy.job-index }}" \
-  "        if: \${{ !cancelled() && (success() || steps.trace.outcome == 'failure') }}"; do
-  if grep -qxF -- "$line" "$WORKFLOW"; then ok "test-bash carries '$line'"; else fail "test-bash lost '$line'"; fi
+  "        shard: \${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}" \
+  "          name: selection-trace-\${{ github.run_id }}-\${{ github.run_attempt }}-\${{ strategy.job-index }}"; do
+  if grep -qxF -- "$line" "$WORKFLOW"; then ok "verify-test-scope carries '$line'"; else fail "verify-test-scope lost '$line'"; fi
 done
+verify_at="$(grep -nxF "  verify-test-scope:" "$WORKFLOW" | cut -d: -f1)"
 trace_at="$(grep -nxF "      - name: Trace the changed suites" "$WORKFLOW" | cut -d: -f1)"
-suites_at="$(grep -nxF "      - name: Run this leg's shell suites" "$WORKFLOW" | cut -d: -f1)"
-if [[ -n "$trace_at" && -n "$suites_at" ]] && ((trace_at < suites_at)); then
-  ok "test-bash traces before its suites change the workspace"
+bash_end="$(awk '/^  test-bash:/ { on = 1; next } on && /^  [a-z0-9_-]+:/ { print NR; exit }' "$WORKFLOW")"
+if [[ -n "$verify_at" && -n "$trace_at" && -n "$bash_end" ]] && ((trace_at > verify_at && trace_at > bash_end)); then
+  ok "Trace the changed suites lives inside verify-test-scope, outside test-bash"
 else
-  fail "test-bash's trace step (line ${trace_at:-none}) does not come before its suites step (line ${suites_at:-none})"
+  fail "Trace the changed suites (line ${trace_at:-none}) is not inside verify-test-scope (line ${verify_at:-none}) past test-bash (end ${bash_end:-none})"
 fi
 if grep -qxF -- "        pattern: selection-trace-\${{ steps.locate.outputs.run-id }}-\${{ steps.locate.outputs.run-attempt }}-*" \
   "$ROOT/.github/actions/select-pr-unblock-activity/action.yml"; then
@@ -173,12 +180,12 @@ trace_step="$(awk '/^      - name: Trace the changed suites$/ { on = 1; next }
   on && /^      - / { exit }
   on { print }' "$WORKFLOW")"
 # shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
-if grep -qE 'selection-audit\.sh trace --strict --shard "\$LEG/\$SHARDS" .*--budget [0-9]+' <<<"$trace_step" &&
+if grep -qE 'selection-audit\.sh trace --strict --shard "\$SHARD/\$shards" .*--budget [0-9]+' <<<"$trace_step" &&
   [[ "$(grep -v '^[[:space:]]*$' <<<"$trace_step" | tail -n1)" == "          exit \"\$rc\"" ]] &&
   ! grep -qE 'exit 0|\|\| true' <<<"$trace_step"; then
-  ok "test-bash traces its shard with --strict and a --budget, and exits with the trace's own status"
+  ok "verify-test-scope traces its shard with --strict and a --budget, and exits with the trace's own status"
 else
-  fail "test-bash's trace step lost --strict, --shard, its --budget or its closing exit \"\$rc\": [$trace_step]"
+  fail "verify-test-scope's trace step lost --strict, --shard, its --budget or its closing exit \"\$rc\": [$trace_step]"
 fi
 
 test_harness::report

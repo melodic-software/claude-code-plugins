@@ -926,12 +926,12 @@ jobs:
           DOCS_ONLY: ${{ steps.detect.outputs.docs_only }}
         run: |
           if ! scripts/selection-audit.sh changed --base "$DIFF_BASE" >"$RUNNER_TEMP/changed-suites.txt"; then
-            echo "::error::scripts/selection-audit.sh changed failed; Test Bash cannot know what to trace."
+            echo "::error::scripts/selection-audit.sh changed failed; Verify Test Scope cannot know what to trace."
             exit 1
           fi
           cat "$RUNNER_TEMP/changed-suites.txt"
           if [ -s "$RUNNER_TEMP/changed-suites.txt" ] && [ "$DOCS_ONLY" = true ]; then
-            echo "::error::a docs-only diff changes suites, and the selection trace runs on Test Bash legs, which a docs-only diff skips."
+            echo "::error::a docs-only diff changes suites, and Verify Test Scope runs the selection trace, which a docs-only diff skips."
             exit 1
           fi
           if [ -s "$RUNNER_TEMP/changed-suites.txt" ]; then echo "any=true"; else echo "any=false"; fi >>"$GITHUB_OUTPUT"
@@ -953,11 +953,8 @@ jobs:
         if: github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
         env:
           DIFF_BASE: ${{ steps.base.outputs.ref }}
-          SHARDS: ${{ steps.shards.outputs.list }}
         run: |
-          # Test Bash leg k also traces selection shard k, so each shard needs a leg.
-          trace_legs=$(jq length <<<"${SHARDS:-[]}")
-          if ! scripts/plan-test-lanes.sh ${DIFF_BASE:+--base "$DIFF_BASE"} --trace-legs "$trace_legs" >"$RUNNER_TEMP/plan.txt"; then
+          if ! scripts/plan-test-lanes.sh ${DIFF_BASE:+--base "$DIFF_BASE"} >"$RUNNER_TEMP/plan.txt"; then
             echo "::error::scripts/plan-test-lanes.sh failed; no test lane can run without its plan."
             exit 1
           fi
@@ -2696,8 +2693,6 @@ jobs:
       PLAN: ${{ needs.select-tests.outputs.bash_plan }}
       LEG_PLAN: ${{ needs.select-tests.outputs.bash_needs }}
       BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
-      SUITES: ${{ needs.select-tests.outputs.selection_suites }}
-      TRACE_SHARDS: ${{ needs.select-tests.outputs.selection_shards }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -2895,72 +2890,7 @@ jobs:
         with:
           path: ~/.cache/ci-tools
           key: ${{ steps.tools_cache.outputs.cache-primary-key }}
-      - name: Make sure strace is present
-        id: strace
-        if: needs.select-tests.outputs.run_selection == 'true'
-        timeout-minutes: 3
-        run: |
-          shards=$(jq length <<<"${TRACE_SHARDS:-[]}")
-          ((shards > 0)) || { echo "::error::select-tests lists suites to trace but gave no trace shard."; exit 1; }
-          if ((LEG < shards)); then
-            command -v strace >/dev/null || sudo apt-get install -y --no-install-recommends strace ||
-              { echo "::error::strace is missing and could not be installed; the selection trace cannot run."; exit 1; }
-            strace -V | head -n1
-          else
-            echo "Leg $LEG is past the $shards trace shard(s), so it traces none."
-          fi
-          echo "shards=$shards" >>"$GITHUB_OUTPUT"
-      - name: Trace the changed suites
-        id: trace
-        if: needs.select-tests.outputs.run_selection == 'true'
-        timeout-minutes: 15
-        env:
-          SHARDS: ${{ steps.strace.outputs.shards }}
-        run: |
-          rc=0
-          if ((LEG < SHARDS)); then
-            mapfile -t suites < <(jq -r '.[]' <<<"$SUITES")
-            if [ "${#suites[@]}" -eq 0 ]; then
-              echo "::error::select-tests gave this job no suites; it runs only to trace some."
-              exit 1
-            fi
-            scripts/selection-audit.sh trace --strict --shard "$LEG/$SHARDS" --jobs 3 --budget 720 \
-              --out "$RUNNER_TEMP/selection-audit" "${suites[@]}" || rc=$?
-            case "$rc" in
-            0) ;;
-            1)
-              awk -F'\t' '
-                !($1 in reads) { order[++n] = $1 }
-                { reads[$1] = reads[$1] (count[$1]++ ? ", " : "") $2 " (" $3 ")" }
-                END {
-                  for (i = 1; i <= n; i++) {
-                    s = order[i]
-                    printf "::error file=%s,title=Undeclared suite reads::%s reads %d file(s) whose change does not select it: %s. Declare each in a test-scope line of the suite (rule R8, docs/ci-runner-routing.md#selection-rules).\n", s, s, count[s], reads[s]
-                  }
-                }' "$RUNNER_TEMP/selection-audit/gaps.tsv"
-              awk -F'\t' '$2 == "not-traced" { printf "::error file=%s,title=Suite not traced::%s was not traced inside the budget, so it is not checked.\n", $1, $1 }' \
-                "$RUNNER_TEMP/selection-audit/suites.tsv"
-              grep -q $'\tnot checked' "$RUNNER_TEMP/selection-audit/verdicts.tsv" &&
-                echo "::error::some files the suites read were not checked against the selector; see the job summary."
-              ;;
-            *) echo "::error::scripts/selection-audit.sh could not run the trace (exit $rc); see the log above." ;;
-            esac
-          else
-            echo "Leg $LEG is past the $SHARDS trace shard(s), so it traces none."
-          fi
-          exit "$rc"
-      - name: Upload the trace report
-        if: ${{ failure() && steps.trace.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: selection-trace-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
-          path: |
-            ${{ runner.temp }}/selection-audit/*.md
-            ${{ runner.temp }}/selection-audit/*.tsv
-            ${{ runner.temp }}/selection-audit/logs/
-          retention-days: 7
       - name: Run this leg's shell suites
-        if: ${{ !cancelled() && (success() || steps.trace.outcome == 'failure') }}
         env:
           ANIMATION_REQUIRE_DEPS: '1'
           SPEECH_REQUIRE_DEPS: '1'
@@ -2974,18 +2904,113 @@ jobs:
           GUARDRAILS_REQUIRE_LEFTHOOK: '1'
           LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
           PLUGIN_TEST_ADVISORY: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
-          TRACED: ${{ steps.trace.outcome != 'skipped' && steps.strace.outputs.shards || '0' }}
         run: |
           jq -r --arg leg "$LEG" '.[$leg] // [] | .[]' <<<"$PLAN" >"$RUNNER_TEMP/leg-suites.txt"
           if [ ! -s "$RUNNER_TEMP/leg-suites.txt" ]; then
-            if ((LEG < TRACED)); then
-              echo "Leg $LEG exists to trace shard $LEG; the plan gives it no suites."
-              exit 0
-            fi
-            echo "::error::the plan gives leg $LEG no suites and no trace shard; a leg exists only to run or trace some."
+            echo "::error::the plan gives leg $LEG no suites; a leg exists only to run some."
             exit 1
           fi
           scripts/run-plugin-tests.sh --jobs 3 --suites-from "$RUNNER_TEMP/leg-suites.txt"
+      - name: Log the API budget at the end
+        if: always()
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
+
+  verify-test-scope:
+    name: Verify Test Scope
+    needs: [select-tests]
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}
+    env:
+      SHARD: ${{ strategy.job-index }}
+      SUITES: ${{ needs.select-tests.outputs.selection_suites }}
+      TRACE_SHARDS: ${{ needs.select-tests.outputs.selection_shards }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch base
+        uses: $/.github/actions/download-full-history
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Restore the npm cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - name: Restore the pip cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
+      - name: Install strace and dependencies
+        timeout-minutes: 5
+        run: |
+          command -v strace >/dev/null || sudo apt-get install -y --no-install-recommends strace ||
+            { echo "::error::strace is missing and could not be installed; the selection trace cannot run."; exit 1; }
+          npm ci
+          npm ci --prefix scripts/ci-deps
+          python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt
+          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Trace the changed suites
+        id: trace
+        timeout-minutes: 15
+        run: |
+          shards=$(jq length <<<"${TRACE_SHARDS:-[]}")
+          ((shards > 0)) || { echo "::error::select-tests lists suites to trace but gave no trace shard."; exit 1; }
+          mapfile -t suites < <(jq -r '.[]' <<<"$SUITES")
+          if [ "${#suites[@]}" -eq 0 ]; then
+            echo "::error::select-tests gave this job no suites; it runs only to trace some."
+            exit 1
+          fi
+          rc=0
+          scripts/selection-audit.sh trace --strict --shard "$SHARD/$shards" --jobs 3 --budget 720 \
+            --out "$RUNNER_TEMP/selection-audit" "${suites[@]}" || rc=$?
+          case "$rc" in
+          0) ;;
+          1)
+            awk -F'\t' '
+              !($1 in reads) { order[++n] = $1 }
+              { reads[$1] = reads[$1] (count[$1]++ ? ", " : "") $2 " (" $3 ")" }
+              END {
+                for (i = 1; i <= n; i++) {
+                  s = order[i]
+                  printf "::error file=%s,title=Undeclared suite reads::%s reads %d file(s) whose change does not select it: %s. Declare each in a test-scope line of the suite (rule R8, docs/ci-runner-routing.md#selection-rules).\n", s, s, count[s], reads[s]
+                }
+              }' "$RUNNER_TEMP/selection-audit/gaps.tsv"
+            awk -F'\t' '$2 == "not-traced" { printf "::error file=%s,title=Suite not traced::%s was not traced inside the budget, so it is not checked.\n", $1, $1 }' \
+              "$RUNNER_TEMP/selection-audit/suites.tsv"
+            grep -q $'\tnot checked' "$RUNNER_TEMP/selection-audit/verdicts.tsv" &&
+              echo "::error::some files the suites read were not checked against the selector; see the job summary."
+            ;;
+          *) echo "::error::scripts/selection-audit.sh could not run the trace (exit $rc); see the log above." ;;
+          esac
+          exit "$rc"
+      - name: Upload the trace report
+        if: ${{ failure() && steps.trace.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: selection-trace-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/selection-audit/*.md
+            ${{ runner.temp }}/selection-audit/*.tsv
+            ${{ runner.temp }}/selection-audit/logs/
+          retention-days: 7
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
@@ -3432,6 +3457,7 @@ jobs:
       - check-catalog
       - check-skills
       - test-bash
+      - verify-test-scope
       - test-python
       - test-node
       - check-tests
@@ -4765,6 +4791,7 @@ jobs:
             | to_entries
             | map(.key as $lane | .value.result as $r
                 | (if $lane == "pr-audit-workflows" then "workflows"
+                    elif $lane == "verify-test-scope" then "selection"
                     elif ($lane | test("^(test-[a-z]+|lint-shell|check-tests)$")) then $lane | sub("^(test|lint)-"; "") | gsub("-"; "_")
                     else null end) as $row
                 | if $r == "skipped" and $s.result == "success" and $row != null

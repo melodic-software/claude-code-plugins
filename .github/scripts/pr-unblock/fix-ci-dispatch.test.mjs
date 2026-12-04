@@ -1483,7 +1483,7 @@ test("adoption leaves out Dependabot and the release and standards-sync Apps, wh
   assert.ok(adopted.includes(APP));
 });
 
-const TRACE_RUN = { run: { conclusion: "failure" }, jobs: [{ name: "Test Bash", conclusion: "failure", steps: [{ name: "Check out", conclusion: "success" }, { name: "Trace the changed suites", conclusion: "failure" }] }] };
+const TRACE_RUN = { run: { conclusion: "failure" }, jobs: [{ name: "Verify Test Scope", conclusion: "failure", steps: [{ name: "Check out", conclusion: "success" }, { name: "Trace the changed suites", conclusion: "failure" }] }] };
 const SCOPE_OWNER = 1000;
 const scopePr = (number, overrides = {}) => pr(number, { author: { login: "someone", databaseId: SCOPE_OWNER }, updatedAt: new Date(NOW).toISOString(), ...overrides });
 
