@@ -65,8 +65,7 @@ SKILL_UNTIL=$(jq -cn '{hook_event_name:"PreSkillShellCommand",tool_name:"Bash",t
 for via in direct dispatched; do
   guard_invoke --via "$via" --payload "$SKILL_UNTIL"
   assert_exit "an injected skill command's until loop ($via)" 2 "$GUARD_RC"
-  assert_contains "an injected skill command's until loop ($via): reason" "$GUARD_ERR" "and read the result when it finishes."
-  assert_absent "an injected skill command's until loop ($via): no Bash timeout advice" "$GUARD_ERR" "longer Bash timeout"
+  assert_contains "an injected skill command's until loop ($via): the same reason as a Bash call" "$GUARD_ERR" "$REASON_UNTIL"
 done
 
 BG_UNTIL=$(payload 'until test -f x; do sleep 1; done' true)

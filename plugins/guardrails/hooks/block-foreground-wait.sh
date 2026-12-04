@@ -134,8 +134,6 @@ fi
 # shellcheck disable=SC2016  # the backticks are literal text in the reason
 FWG_WHAT='`until` loop'
 FWG_TAIL=" To wait on a background task's output file, put the same loop in a Monitor command and do not start the task again. To wait on a build that has not started, run it in the foreground with a longer Bash timeout. A loop moved into a script file still waits in the foreground."
-hook::jq_fields "$INPUT" '.hook_event_name' || HOOK_JQ_FIELDS=()
-[[ "${HOOK_JQ_FIELDS[0]:-PreToolUse}" == PreToolUse ]] || FWG_TAIL=""
 if [[ "$FWG_HIT" == watch ]]; then
   # shellcheck disable=SC2016
   FWG_WHAT='`--watch` command'
