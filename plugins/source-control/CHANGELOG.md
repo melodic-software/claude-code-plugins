@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.1.6] - 2026-12-04
+
+### Fixed
+
+- The convention resolver run in a linked worktree with no personal convention file of its own now reads `docs/conventions/source-control.local.yaml` from the repository's main checkout, and `--layer` reports that file's absolute path. A worktree's own entry at that path still wins (a symlink or other non-regular entry disables enforcement with its diagnostic instead of falling back), the main checkout is the one `core.worktree` names when it is set (its ignore rules are checked against its repository even when it has no `.git` entry of its own), a repository reached only through `GIT_DIR` and `GIT_WORK_TREE` still reads its own personal file, and a bare repository's worktree reads no fallback ([#20548](https://github.com/melodic-software/claude-code-plugins/issues/20548)).
+
 ## [19.1.5] - 2026-12-04
 
 ### Changed
