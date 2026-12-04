@@ -81,7 +81,7 @@ describe('check-setup.mjs', () => {
     assert.ok(!/\breader\b/.test(result.stdout.replaceAll('read:', '').replaceAll('READER', '')), 'a variable value reached the output');
   });
 
-  it('describes a command credential by program and argument count without running it', () => {
+  it('describes a command credential by program and argument count', () => {
     const config = {
       schemaVersion: 1,
       environments: {
@@ -93,7 +93,8 @@ describe('check-setup.mjs', () => {
       },
     };
     const result = check('--config', writeConfig('command-secret.json', JSON.stringify(config)));
-    assert.match(result.stdout, /^INFO {2}secrets alpha read: password: command \/opt\/helper\/fetch with 2 argument\(s\), last-known-good cache on$/m, result.stdout + result.stderr);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /^INFO {2}secrets alpha read: password: command \/opt\/helper\/fetch with 2 argument\(s\), last-known-good cache requested \(on only when the server has a data dir\)$/m);
   });
 
   it('offers a registration from init that forwards only the names a command ref lists, and spawns nothing', () => {

@@ -78,7 +78,7 @@ function secretRows(name, role, auth, env) {
     const ref = auth[field];
     if (Array.isArray(ref?.command)) {
       const described = describeCommandRef(ref);
-      return { status: 'INFO', item: `secrets ${name} ${role}`, detail: `${field}: command ${ref.command[0]} with ${described.argumentCount} argument(s)${described.cacheLastKnownGood ? ', last-known-good cache on' : ''}` };
+      return { status: 'INFO', item: `secrets ${name} ${role}`, detail: `${field}: command ${ref.command[0]} with ${described.argumentCount} argument(s)${described.cacheLastKnownGood ? ', last-known-good cache requested (on only when the server has a data dir)' : ''}` };
     }
     const { variable } = createEnvSecretProvider(env).describe(ref);
     const set = typeof env[variable] === 'string' && env[variable] !== '';
