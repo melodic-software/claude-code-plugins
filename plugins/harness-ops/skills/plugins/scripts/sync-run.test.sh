@@ -1319,7 +1319,8 @@ contract_keys() {
     "run extra: \(diff($d; $c[0].run)) missing: \(diff($c[0].run; $d))",
     "run verdict extra: \(diff($d.verdict; $c[0].run.verdict)) missing: \(diff($c[0].run.verdict; $d.verdict))",
     ($d.marketplaces[] | "block extra: \(diff(.; $c[0].marketplace)) missing: \(diff($c[0].marketplace; .))",
-      "block verdict extra: \(diff(.verdict; $c[0].marketplace.verdict)) missing: \(diff($c[0].marketplace.verdict; .verdict))")'
+      "block verdict extra: \(diff(.verdict; $c[0].marketplace.verdict)) missing: \(diff($c[0].marketplace.verdict; .verdict))")' |
+    tr -d '\r'
 }
 contract_clean=$'run extra: [] missing: []\nrun verdict extra: [] missing: []\nblock extra: [] missing: []\nblock verdict extra: [] missing: []'
 assert_eq "digest contract: a sync run's run, block and verdict keys are the contract's, both ways" \
@@ -1929,7 +1930,7 @@ needs_check "audit would install" audit '{"install_gap":["b@m"],"installed":[{"i
 needs_check "audit would enable" audit '{"enable_gap":["b@m"],"enabled":[{"id":"b@m","scope":"user","label":"claude plugin enable b@m -s user","rc":null,"predicted":true}]}' \
   "would run: claude plugin enable b@m -s user" row
 needs_policy=none
-field_render() { needs_digest "$1" "{\"normalize\":$2}" | jq -r -f "$SCRIPT_DIR/render-report.jq"; }
+field_render() { needs_digest "$1" "{\"normalize\":$2}" | jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r'; }
 norm_missing='{"output":"","status":"missing-file","moved":null,"keys":0}'
 assert_eq "normalize render: a missing file is no user settings file" "skipped, no user settings file" \
   "$(row_value "$(field_render sync "$norm_missing")" normalize)"
@@ -1957,7 +1958,7 @@ assert_contains "stale render: a sync run with no list file says it was not writ
   "$(needs_digest sync "$stale_unwritten" | jq -r -f "$SCRIPT_DIR/render-report.jq")" "    full per-path list: not written this run"
 stale_local_only='{"stale_project_records":{"total":2,"paths":1,"project":0,"local":2,"by_parent":[{"parent":"/g/","count":2,"paths":1}],"more_parents":0,"list_file":null}}'
 assert_contains "stale render: local-scope records only still get the gated reap" \
-  "$(needs_digest sync "$stale_local_only" | jq -r -f "$SCRIPT_DIR/render-report.jq")" \
+  "$(needs_digest sync "$stale_local_only" | jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')" \
   $'    2 local-scope record(s)\n      remedy: /source-control:worktree audit (if enabled) offers a gated reap for each path whose folder is gone'
 assert_contains "user-home render: the records get a row of their own" \
   "$(needs_digest sync '{"user_home_records":{"total":1,"paths":["/mnt/c/Users/someone"]}}' | jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')" \
@@ -2019,7 +2020,7 @@ div_by_path='{"post":19,"pre_existing":19,"new_total":0,"new_by_interval":{"in_r
              {"path":"/w/longer-path","class":"worktree","count":1,"ids":["a@m"],"more":0},
              {"path":"/w/d","class":"actionable","count":1,"ids":["a@m"],"more":0}],
   "blocked_paths":{"paths":2,"records":4}}'
-div_text=$(needs_digest sync "{\"divergences\": $div_by_path}" | jq -r -f "$SCRIPT_DIR/render-report.jq")
+div_text=$(needs_digest sync "{\"divergences\": $div_by_path}" | jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')
 assert_golden "divergence by path, no project root: the report matches the golden" divergence-by-path-no-root.txt "$div_text"
 assert_eq "divergence by path: three paths print as columns of path, right-aligned count and the first ids" \
   "$(printf '      %-32s  %2s  %s\n' /w/a 5 'a@m, b@m, c@m, +2 more' /w/bb 12 'a@m, f@m, g@m, +9 more' \
@@ -2060,7 +2061,8 @@ assert_eq "alignment: nor does one with every section" "0" \
 
 home_patch='{"source_checkout":{"path":"/h/u/src","state":"tracking","branch":"main","upstream":"origin/main","ahead":0,"behind":1,"dirty":false},
   "stale_project_records":{"total":2,"paths":2,"project":0,"local":0,"by_parent":[{"parent":"/h/u/x/","count":1,"paths":1},{"parent":"/h/ux/","count":1,"paths":1}],"more_parents":0,"list_file":"/h/u/r/s.json"}}'
-abbrev=$(needs_digest sync "$home_patch" | jq -c '.home = "/h/u" | .run_dir = "/h/u/r" | .cwd = "/h/u"' | jq -r -f "$SCRIPT_DIR/render-report.jq")
+abbrev=$(needs_digest sync "$home_patch" | jq -c '.home = "/h/u" | .run_dir = "/h/u/r" | .cwd = "/h/u"' |
+  jq -r -f "$SCRIPT_DIR/render-report.jq" | tr -d '\r')
 # shellcheck disable=SC2088  # the literal ~ is the rendered text under test
 assert_eq "home: a path under the digest's home prints from ~, the home itself as ~" \
   "~/r|skipped, no project context resolved from ~|directory ~/src" \
@@ -3740,11 +3742,20 @@ assert_contains "reuse: a read during which an old-mtime input is moved into pla
 assert_eq "reuse: and the post report sees the moved-in scope" "false" \
   "$(jq -r '.enabled["alpha@market1"]' "$run_dir/post.market1.json")"
 
-reuse_case
-reuse_run CLAUDE_STUB_REFRESH_TOUCH="$case_dir/user_settings.json" \
-  CLAUDE_STUB_REFRESH_CHMOD="$case_dir/installed_plugins.json" SYNC_FLEET_STATE_STORE_MARGIN_S= \
-  CLAUDE_STUB_REFRESH_PAUSE=3
-assert_contains "reuse: a read of an input whose ctime is under 2 s old is not stored" "$(pre_stored)" "not stored"
+ctime_label="reuse: a read of an input whose ctime is under 2 s old is not stored"
+ctime_probe="$TEST_TMPDIR/ctime-probe.json"
+printf '{}' >"$ctime_probe"
+ctime_probe_x_before=$(find "$ctime_probe" -perm -u+x)
+chmod u+x "$ctime_probe"
+if [[ -z "$ctime_probe_x_before" && -n "$(find "$ctime_probe" -perm -u+x)" ]]; then
+  reuse_case
+  reuse_run CLAUDE_STUB_REFRESH_TOUCH="$case_dir/user_settings.json" \
+    CLAUDE_STUB_REFRESH_CHMOD="$case_dir/installed_plugins.json" SYNC_FLEET_STATE_STORE_MARGIN_S= \
+    CLAUDE_STUB_REFRESH_PAUSE=3
+  assert_contains "$ctime_label" "$(pre_stored)" "not stored"
+else
+  printf 'SKIP: %s (chmod u+x does not turn on the owner execute bit on this host, so the stub cannot move a ctime alone)\n' "$ctime_label"
+fi
 
 RUN_RECORD_DECL="$SCRIPT_DIR/run-record.json"
 record_case_a() {
