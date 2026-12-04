@@ -8117,9 +8117,47 @@ test("a carried budget-stop wait whose span opens before the next sweep's decisi
   assert.equal(await sweep({ github: shut.github, actions: shut.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:29:59Z") }, { VERDICTS_IN: join(dir, "1.json"), VERDICTS_OUT: join(dir, "2.json") }), 0);
   assert.deepEqual(writes(shut.calls), [], "the carried wait still stands a second before 12:30");
   assert.deepEqual(issueReads(shut.calls), [], "a standing carried wait is not decided again");
+  const waitIn = (name) => JSON.parse(readFileSync(join(dir, name), "utf8")).decided["30"]?.wait;
+  assert.equal(waitIn("2.json")?.due, Date.parse("2026-10-16T12:30:00Z"), "the second sweep carries the wait forward with its 12:30 due");
+  assert.deepEqual(waitIn("2.json"), waitIn("1.json"));
   const opened = carried();
-  assert.equal(await sweep({ github: opened.github, actions: opened.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:30:00Z") }, { VERDICTS_IN: join(dir, "1.json"), VERDICTS_OUT: join(dir, "3.json") }), 0);
+  assert.equal(await sweep({ github: opened.github, actions: opened.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:30:00Z") }, { VERDICTS_IN: join(dir, "2.json"), VERDICTS_OUT: join(dir, "3.json") }), 0);
   budgeted(opened.calls);
+});
+
+test("a floor stop whose span opens after the sweep starts but before its decision re-fires; one still shut at the decision does not", async () => {
+  const started = Date.parse("2026-10-16T11:49:00Z");
+  const opened = floorRun();
+  assert.equal(await sweep({ github: opened.github, actions: opened.actions, now: started, clock: () => Date.parse(FLOOR_RESET) }), 0);
+  floorFired(opened.calls);
+  const shut = floorRun();
+  assert.equal(await sweep({ github: shut.github, actions: shut.actions, now: started, clock: () => Date.parse(FLOOR_RESET) - 1000 }), 0);
+  assert.deepEqual(writes(shut.calls), [], "the floor span opens at 11:50:00, a second after the decision");
+});
+
+test("a stranded wait or a backoff that ends after the sweep starts but before its decision re-fires; one still running at the decision does not", async () => {
+  const stranded = (clock) => {
+    const run = floorRun(THREE_FLOOR_RECORDS);
+    return { run, args: { github: run.github, actions: run.actions, now: Date.parse("2026-10-16T13:04:00Z"), clock: () => Date.parse(clock) } };
+  };
+  const strandedDue = stranded("2026-10-16T13:05:00Z");
+  assert.equal(await sweep(strandedDue.args), 0);
+  assert.deepEqual(writes(strandedDue.run.calls), [`POST /repos/${REPO}/issues/30/comments ${JSON.stringify({ body: refireComment(KEY, FAILED_AGAIN_CAUSE) })}`, ...restarted(30)], "3 hours from the run's 10:05 end");
+  const strandedEarly = stranded("2026-10-16T13:04:59Z");
+  assert.equal(await sweep(strandedEarly.args), 0);
+  assert.deepEqual(writes(strandedEarly.run.calls), []);
+  const jobs = PRE_MODEL_LIMITED.admit;
+  const logs = { [LIMIT_ID]: limitLog(STOP_LINES["hit the limit"].replace(RESET, "2026-10-16T10:51:58Z")) };
+  const backoff = (clock) => {
+    const run = stalledRun({ jobs, logs, ...earlierPumps(3) });
+    return { run, args: { github: run.github, actions: run.actions, now: Date.parse("2026-10-17T10:04:00Z"), clock: () => Date.parse(clock) } };
+  };
+  const backoffDue = backoff("2026-10-17T10:05:00Z");
+  assert.equal(await sweep(backoffDue.args), 0);
+  assert.deepEqual(writes(backoffDue.run.calls), [`POST /repos/${REPO}/issues/30/comments ${JSON.stringify({ body: infraComment(KEY, limitCause("2026-10-16T10:51:58Z"), 4) })}`, ...restarted(30)]);
+  const backoffEarly = backoff("2026-10-17T10:04:59Z");
+  assert.equal(await sweep(backoffEarly.args), 0);
+  assert.deepEqual(writes(backoffEarly.run.calls), []);
 });
 
 test("a failed read of the window's floor records re-fires no floor stop this pass and leaves other restarts alone", async (t) => {

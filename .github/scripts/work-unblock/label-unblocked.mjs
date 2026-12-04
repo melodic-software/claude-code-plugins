@@ -1684,7 +1684,7 @@ async function refireRefusal({ github, actions, jobLog, carry, repo, number, iss
     const trips = new Set(markers.filter((marker) => marker.breaker).map((marker) => adds.find((event) => Date.parse(event.created_at) >= marker.at)));
     const refires = adds.filter((event) => Date.parse(event.created_at) >= first && !trips.has(event)).length;
     const due = backoffDue(since, refires, hours);
-    if (now < due) {
+    if (clock() < due) {
       return { reason: `re-fired ${refires} time(s) on workflow files ${key}; it is re-fired again after ${new Date(due).toISOString()}`, due };
     }
     const own = comments.filter((comment) => comment.user?.login === bot && INFRA.test(String(comment.body ?? ""))).at(-1);
@@ -1692,7 +1692,7 @@ async function refireRefusal({ github, actions, jobLog, carry, repo, number, iss
   };
   const stranded = async (since, why, cause) => {
     const hours = hoursFor[cause];
-    if (now - since < hours * HOUR_MS) {
+    if (clock() - since < hours * HOUR_MS) {
       return { reason: why, due: since + hours * HOUR_MS };
     }
     const open = (await lanePulls({ github, repo, number, bot })).find((item) => item.state === "open");
