@@ -18,6 +18,7 @@ import { gunzipSync } from "node:zlib";
 import Ajv2020 from "ajv/dist/2020.js";
 import { parse } from "yaml";
 
+import { cdnPinsFrom } from "../../scripts/apply-patch/apply-patch.mjs";
 import { retryFetch } from "../../scripts/lib/retry-fetch.mjs";
 import { DEFAULTS as CI_FIX_DEFAULTS, skipReason } from "../../scripts/pr-unblock/fix-ci-dispatch.mjs";
 import { VERDICTS } from "../../scripts/pr-unblock/review-dependency.mjs";
@@ -5416,14 +5417,59 @@ test("pr-run-activity-write.yml: pushed-commit leaves only from the base script 
   assert.deepEqual(readers, ["gate", "lane-token"], "no other step reads the pushed commit");
 });
 
+test("pr-run-activity-write.yml: the apply-patch base holds the base CDN registry and script for a cdn-pins-sync patch, and only then", () => {
+  const script = workflow("pr-run-activity-write.yml").jobs.run.steps.find((s) => s.name === "Copy the apply-patch base files").run;
+  const copy = (prepare, { cdn = true } = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), "apply-base-"));
+    const base = join(dir, ".base");
+    for (const sub of [".github/actions/resolve-config", ".github/scripts/lib", ".github/scripts/pr-unblock", ".github/scripts/pr-merge", "lib/cdn-pins"]) {
+      mkdirSync(join(base, sub), { recursive: true });
+    }
+    for (const file of ["lib/retry-fetch.mjs", "lib/run-main.mjs", "lib/lane-branch.mjs", "pr-unblock/thread-scope.mjs", "pr-unblock/test-scope.mjs", "pr-unblock/dependency-classify.mjs", "pr-unblock/escalation-routes.mjs", "pr-unblock/escalation-routes.json", "pr-merge/merge-holds.mjs"]) {
+      writeFileSync(join(base, ".github/scripts", file), "");
+    }
+    writeFileSync(join(base, ".github/actions/resolve-config/patch-rules.json"), "{}");
+    if (cdn) {
+      writeFileSync(join(base, "lib/cdn-pins/pins.json"), JSON.stringify({ targets: [{ path: "docs/view.md", packages: ["x"] }] }));
+      writeFileSync(join(base, "lib/cdn-pins/sync.mjs"), "export function check() { return []; }\n");
+    }
+    const temp = join(dir, "temp");
+    mkdirSync(temp);
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", script], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, RULES: ".github/actions/resolve-config/patch-rules.json", DEST: join(temp, "apply-patch-base"), PATCH_PREPARE: prepare, MERGE_BASE_SHA: "", RUNNER_TEMP: temp, GITHUB_OUTPUT: join(dir, "out") },
+      encoding: "utf8",
+    });
+    return { dir, dest: join(temp, "apply-patch-base"), status: result.status, stderr: result.stderr };
+  };
+  const dirs = [];
+  try {
+    const synced = copy("cdn-pins-sync");
+    dirs.push(synced.dir);
+    assert.equal(synced.status, 0, synced.stderr);
+    assert.deepEqual([...cdnPinsFrom(synced.dest)].sort((a, b) => a.localeCompare(b)), ["docs/view.md", "lib/cdn-pins/pins.json"]);
+    assert.equal(readFileSync(join(synced.dest, "lib/cdn-pins/sync.mjs"), "utf8"), "export function check() { return []; }\n");
+    const other = copy("dependency-relock");
+    dirs.push(other.dir);
+    assert.equal(other.status, 0, other.stderr);
+    assert.equal(cdnPinsFrom(other.dest), null, "no other row reads the CDN registry");
+    const absent = copy("cdn-pins-sync", { cdn: false });
+    dirs.push(absent.dir);
+    assert.equal(absent.status, 0, absent.stderr);
+    assert.equal(cdnPinsFrom(absent.dest), null, "a base without the registry copies nothing, so the class allows nothing");
+  } finally {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("pr-run-activity-read.yml: a pr-dispatch-feedback.yml dispatch passes the trigger gate on the same terms as the write runner's", () => {
   const gateOf = (file) => workflow(file).jobs.run.steps.find((s) => s.id === "gate").with;
   const read = gateOf("pr-run-activity-read.yml");
   const write = gateOf("pr-run-activity-write.yml");
-  for (const input of ["dispatcher-run-id", "dispatcher-workflow", "dispatched-workflow"]) {
+  for (const input of ["dispatcher-run-id", "dispatched-workflow"]) {
     assert.equal(read[input], write[input], input);
   }
-  for (const input of ["run-dispatcher-workflow", "run-dispatcher-upstreams", "run-dispatcher-relay"]) {
+  for (const input of ["dispatcher-workflow", "run-dispatcher-workflow", "run-dispatcher-upstreams", "run-dispatcher-relay"]) {
     assert.equal(read[input], undefined, input);
     assert.equal(write[input], undefined, input);
   }

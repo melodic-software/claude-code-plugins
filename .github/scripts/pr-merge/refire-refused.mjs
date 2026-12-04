@@ -27,9 +27,37 @@ const startsOf = (activity) =>
         : DISPATCHED_START(`the ${activity} run`)
   }.`;
 const RETIRED_WRITE_CALLERS = {
+  "pr-unblock-resolve-conflicts.yml": [
+    { id: "apply-conflict-patch / run", name: "Apply Conflict Patch / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
   "pr-unblock-address-feedback.yml": [
-    { id: "apply-feedback-patch", name: "Apply Feedback Patch / Run" },
+    { id: "apply-feedback-patch / run", name: "Apply Feedback Patch / Run" },
     { id: "publish-feedback / run", name: "Publish Feedback / Run" },
+    { id: "resolve-feedback-threads / run", name: "Resolve Feedback Threads / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+  "pr-unblock-review-dependency.yml": [
+    { id: "apply-dependency-patch / run", name: "Apply Dependency Patch / Run" },
+    { id: "apply-dependency-verdict / run", name: "Apply Dependency Verdict / Run" },
+    { id: "apply-dependency-pin / run", name: "Apply Dependency Pin / Run" },
+    { id: "apply-dependency-relock / run", name: "Apply Dependency Relock / Run" },
+    { id: "apply-cdn-pins-sync / run", name: "Apply CDN Pins Sync / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+  "pr-unblock-fix-ci.yml": [
+    { id: "apply-patch / run", name: "Apply Patch / Run" },
+    { id: "apply-patch-rung-up / run", name: "Apply Patch Rung Up / Run" },
+    { id: "apply-base-merge / run", name: "Apply Base Merge / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+  "pr-unblock-sync-shared-copies.yml": [
+    { id: "apply-shared-copies / run", name: "Apply Shared Copies / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+  "pr-unblock-fix-test-scope.yml": [
+    { id: "apply-test-scope / run", name: "Apply Test Scope / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
   ],
 };
 const unblockLane = (file, activity) => {
