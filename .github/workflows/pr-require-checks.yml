@@ -2257,6 +2257,13 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}
+      - name: Install and verify the pinned ShellCheck for the CI replay
+        if: needs.select-tests.outputs.run_tests == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
+        with:
+          files: scripts/check-excluded-hook-jobs.sh
+          rcfile: .shellcheckrc
+          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
       - name: Run the pre-commit jobs lefthook.yml leaves to CI
         if: needs.select-tests.outputs.run_tests == 'true'
         env:
