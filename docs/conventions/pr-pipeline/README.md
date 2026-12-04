@@ -197,9 +197,7 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | Lane | Starts on |
 |---|---|
 | `pr-require-checks` | pull_request and merge_group checks |
-| `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; sets Work status `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; that write starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
-| `work-prototype-issue` | a Work status field change by a listed human or the lanes App (intake's `needs-prototype` verdict), past its no-model gate job, which builds only while the issue's counted Work status is `needs-prototype` ([the prototype lane](#the-prototype-lane)) |
 
 Every lane id in `lane-rules.json` has a `lanes:` section (`lane-ids.test.mjs` fails on one
 without), since check-kill-switch's lane gate stops a lane whose section it cannot read. A gate

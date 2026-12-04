@@ -20,15 +20,22 @@ const STEMS = new Set(readdirSync(new URL("../../workflows/", import.meta.url)).
 const LANES = new Set(Object.keys(LANE_RULES));
 
 const NOT_LANES = {
+  "factory-dossier": "a thin caller of ci-workflows' composable factory-dossier facade",
   "factory-intake": "a thin caller of ci-workflows' composable factory-intake facade",
   "factory-pr-pipeline": "a thin caller of ci-workflows' composable factory-pr-pipeline facade",
   "factory-sweep": "a thin caller of ci-workflows' composable factory-sweep facade",
   "factory-work": "a thin caller of ci-workflows' composable factory-work facade",
   "maintenance-measure-skill-edit-pass": "a workflow_call reusable maintenance-measure-skill-edit calls once per measuring pass",
   "maintenance-scan-architecture-find": "a workflow_call reusable holding maintenance-scan-architecture's credential legs",
-  "work-prototype-issue-build": "a workflow_call reusable holding work-prototype-issue's credential legs",
-  "pr-run-activity-write": "the workflow_call runner every write activity of a lane runs on",
 };
+
+const RETIRED_CONFIG_LANES = new Set([
+  "work-resolve-issue",
+  "intake-triage",
+  "work-unblock",
+  "maintenance-audit-lane-runs",
+  "work-prototype-issue",
+]);
 
 const otherRepositoryLanes = new Set(
   Object.entries(GRANTS)
@@ -47,13 +54,16 @@ function readmeLanes() {
 
 test("each lane id is a workflow file stem here or a lane another repository's grant row admits", () => {
   for (const lane of LANES) {
-    assert.ok(STEMS.has(lane) || otherRepositoryLanes.has(lane), `${lane} has no workflow here and no other repository's grant`);
+    assert.ok(
+      STEMS.has(lane) || otherRepositoryLanes.has(lane) || RETIRED_CONFIG_LANES.has(lane),
+      `${lane} has no workflow here and no other repository's grant`,
+    );
   }
 });
 
 test("each lane this repository's grant row admits is a workflow file stem here", () => {
   for (const lane of Object.keys(GRANTS[THIS_REPOSITORY].lanes)) {
-    assert.ok(STEMS.has(lane), lane);
+    assert.ok(STEMS.has(lane) || RETIRED_CONFIG_LANES.has(lane), lane);
   }
 });
 

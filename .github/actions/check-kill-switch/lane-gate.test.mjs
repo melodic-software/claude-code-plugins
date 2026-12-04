@@ -147,31 +147,6 @@ test("a gate with no lane reads no block and writes no lane outputs", async () =
 const workflow = (file) => parse(readFileSync(path.join(WORKFLOWS, file), "utf8"));
 const killStep = (job) => job.steps.find((step) => /actions\/check-kill-switch$/.test(step.uses ?? ""));
 
-test("the read runner's first gate reads the caller's lane block, after installing resolve-config's packages, for its pull-request and issue lanes", () => {
-  const steps = workflow("pr-run-activity-read.yml").jobs["check-broker"].steps;
-  const kill = killStep({ steps });
-  assert.deepEqual([kill.with.lane, kill.with["standards-path"]], ["${{ inputs.lane }}", "${{ steps.standards.outputs.path }}"]);
-  const install = steps.findIndex((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? ""));
-  assert.ok(install !== -1 && install < steps.indexOf(kill) && steps[install].if === undefined, "the packages are always installed before the gate");
-  const callers = new Set();
-  for (const file of ["intake-triage.yml", "work-resolve-issue.yml"]) {
-    for (const job of Object.values(workflow(file).jobs)) if (job.uses === "./.github/workflows/pr-run-activity-read.yml") callers.add(job.with.lane);
-  }
-  assert.ok(callers.has(KINDS.issue), [...callers].join(", "));
-  for (const lane of callers) assert.ok(Object.hasOwn(CONFIG.lanes, lane), `${lane} has a lanes block`);
-});
-
-test("a lane stop in the read runner's first gate skips its Run job as a kill-switch stop, so the run ends neutral", () => {
-  const { jobs } = workflow("pr-run-activity-read.yml");
-  const skip = (cause) => value(jobs["check-broker"].outputs["skip-reason"], { "steps.kill.outputs.cause": cause, "steps.broker.outputs.skip-reason": "" });
-  for (const cause of ["lane-off", "at-cap", "not-due", "switch"]) {
-    const reason = skip(cause);
-    assert.equal(reason, cause === "switch" ? "" : "kill-switch", cause);
-    assert.equal(runs(jobs.run.if, { "github.event_name": "workflow_call", "needs.check-broker.outputs.skip-reason": reason, "needs.check-broker.outputs.skip-run": "false" }), cause === "switch", cause);
-  }
-  assert.equal(skip("budget"), "budget");
-});
-
 test("the scheduled scan's gate reads its own lane block", () => {
   const kill = killStep(workflow("maintenance-scan-architecture.yml").jobs.gate);
   assert.equal(kill.with.lane, KINDS.scheduled);
@@ -203,21 +178,16 @@ test("every job whose gate reads a lane block installs resolve-config's packages
 });
 
 const LANE_GATES = {
-  "maintenance-audit-lane-runs.yml collect": "maintenance-audit-lane-runs",
   "maintenance-measure-skill-edit.yml check-inputs": "maintenance-measure-skill-edit",
   "maintenance-scan-architecture.yml gate": "maintenance-scan-architecture",
   "maintenance-tidy-code-upkeep.yml select-areas": "maintenance-tidy-code-upkeep",
   "post-merge-test-mutation.yml check-range": "post-merge-test-mutation",
-  "pr-run-activity-read.yml check-broker": "${{ inputs.lane }}",
   "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
   "pr-run-plugin-evals.yml check-trigger": "pr-run-plugin-evals",
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
   "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
-  "work-prototype-issue.yml gate": "work-prototype-issue",
-  "work-unblock.yml label-unblocked": "work-unblock",
-  "work-unblock.yml publish-lane-level": "work-unblock",
 };
-const READ_RUNNER_LANES = ["intake-triage", "work-resolve-issue"];
+const READ_RUNNER_LANES = [];
 const UNWIRED = {
   "pr-require-checks": "it runs no model and has no kill-switch gate: CI Status is a required check, and stopping it would block every merge",
 };

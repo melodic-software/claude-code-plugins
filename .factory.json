@@ -30,7 +30,7 @@
   "stages": {
     "checks": { "enabled": true },
     "intake": { "enabled": true },
-    "dossier": { "enabled": false },
+    "dossier": { "enabled": true },
     "work": { "enabled": true },
     "code-review": { "enabled": true },
     "security-review": { "enabled": true },
@@ -103,12 +103,12 @@
       }
     },
     "factory-dossier": {
-      "enabled": false,
-      "allowedEffects": ["read"],
+      "enabled": true,
+      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
       "activities": {
-        "explore": { "enabled": false, "effect": "mutate-branch" },
-        "research": { "enabled": false, "effect": "mutate-branch" },
-        "prototype": { "enabled": false, "effect": "mutate-branch" }
+        "explore": { "enabled": true, "effect": "mutate-branch" },
+        "research": { "enabled": true, "effect": "mutate-branch" },
+        "prototype": { "enabled": true, "effect": "mutate-branch" }
       }
     },
     "factory-work": {
@@ -133,10 +133,10 @@
     },
     "factory-sweep": {
       "enabled": true,
-      "allowedEffects": ["read", "mutate-branch"],
+      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
       "activities": {
         "simplify": { "enabled": true, "effect": "mutate-branch" },
-        "replenish": { "enabled": false, "effect": "mutate-issue" }
+        "replenish": { "enabled": true, "effect": "mutate-issue" }
       }
     }
   },
@@ -147,8 +147,8 @@
       "bypassLabels": ["main-red", "upstream-changelog"]
     },
     "dossier": {
-      "enabled": false,
-      "branchPrefix": "factory-dossier/"
+      "enabled": true,
+      "branchPrefix": "dossier/issue-"
     },
     "postMergeSimplifyEvery": 15
   },
