@@ -46,9 +46,9 @@ Marks: **concurrency** (a workflow `concurrency:` group), **claim** (another ato
 | Lane | External writes | Mark |
 |---|---|---|
 | `work-loop` | claims, PRs, comments | claim: the tracker seam `claim` verb (assignee plus lease comment; a foreign earlier lease backs off, per the work-items tracker `CONTRACT.md` "Lease protocol") |
-| `attend-queue` | comments, labels | claim: the marker partition and the lane-instance suffix (§4 "Lane-instance identity"), so a lane edits only its own comment |
-| `babysit-loop` | PR comments, labels | claim: the PR's worker lease (§1) |
-| Telemetry comment (every loop lane) | one comment per instance, edited in place | claim: the `<lane-marker>@<lane_instance>` marker names the writer; a racing instance never edits another's comment (§4) |
-| Escalation record and marker (§2) | record file, marker comment | not atomic across runs by design: a stop between the two writes re-escalates the next cycle, a duplicate a person can discard |
+| `attend-queue` | comments, labels | claim: the marker partition ([invariants-telemetry-collision.md](invariants-telemetry-collision.md)) and the lane-instance suffix ([invariants-telemetry-comment.md](invariants-telemetry-comment.md)), so a lane edits only its own comment |
+| `babysit-loop` | PR comments, labels | claim: the PR's worker lease ([topology-autonomy-ladder-exceptions.md](topology-autonomy-ladder-exceptions.md)) |
+| Telemetry comment (every loop lane) | one comment per instance, edited in place | claim: the `<lane-marker>@<lane_instance>` marker names the writer; a racing instance never edits another's comment ([invariants-telemetry-comment.md](invariants-telemetry-comment.md)) |
+| Escalation record and marker ([escalation-record-write-contract.md](escalation-record-write-contract.md)) | record file, marker comment | not atomic across runs by design: a stop between the two writes re-escalates the next cycle, a duplicate a person can discard |
 
 No follow-up issue is filed, because each uncovered row above states why overlap cannot do harm.
