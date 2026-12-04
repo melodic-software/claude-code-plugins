@@ -8101,13 +8101,14 @@ test("a budget-stop span that opens after the sweep starts but before its decisi
   assert.deepEqual(writes(shut.calls), [], "the span opens at 12:30:00, a second after the decision");
 });
 
-const carriedBudgetStop = (jobs = OPENS_1230) => {
+const carriedStop = ({ jobs = OPENS_1230, logs = {}, conclusion = "success" } = {}) => {
   const fake = world({
     openReady: [{ ...ready(30), updated_at: UPDATED }],
     comments: { 30: [note()] },
     events: { 30: [added(LABELED_AT, OWNER)] },
-    runs: [{ ...laneRun({ number: 30, conclusion: "success" }), updated_at: "2026-10-16T11:58:00Z" }],
+    runs: [{ ...laneRun({ number: 30, conclusion }), updated_at: "2026-10-16T11:58:00Z" }],
     jobs: { 5030: jobs },
+    logs,
     openLanePrs: 10,
     blobs: BLOBS,
   });
@@ -8116,7 +8117,7 @@ const carriedBudgetStop = (jobs = OPENS_1230) => {
 
 test("a carried budget-stop wait whose span opens before the next sweep's decision is decided again and re-fires", async () => {
   const dir = tempDir("verdict-carry-span-");
-  const carried = () => carriedBudgetStop();
+  const carried = () => carriedStop();
   const first = carried();
   assert.equal(await sweep({ github: first.github, actions: first.actions }, { VERDICTS_OUT: join(dir, "1.json") }), 0);
   assert.deepEqual(writes(first.calls), [], "at 12:00 the span has not opened");
@@ -8134,7 +8135,7 @@ test("a carried budget-stop wait whose span opens before the next sweep's decisi
 
 test("a budget-stop decision made after its span closed waits for the next span instead of being dropped from this one", async (t) => {
   const dir = tempDir("verdict-carry-closed-span-");
-  const fake = carriedBudgetStop(budgetStopped(budgetStep(`Stop on a low GITHUB_TOKEN budget until ${epoch("2026-10-16T11:30:00Z")}`)));
+  const fake = carriedStop({ jobs: budgetStopped(budgetStep(`Stop on a low GITHUB_TOKEN budget until ${epoch("2026-10-16T11:30:00Z")}`)) });
   const { code, lines } = await printedBy(t, () =>
     sweep({ github: fake.github, actions: fake.actions, now: Date.parse("2026-10-16T12:49:00Z"), clock: () => Date.parse("2026-10-16T12:51:00Z") }, { VERDICTS_OUT: join(dir, "1.json") }),
   );
@@ -8143,6 +8144,30 @@ test("a budget-stop decision made after its span closed waits for the next span 
   assert.ok(!lines.some((line) => line.includes("left for the next window")), lines.join("\n"));
   const wait = JSON.parse(readFileSync(join(dir, "1.json"), "utf8")).decided["30"]?.wait;
   assert.equal(wait?.due, Date.parse("2026-10-16T13:30:00Z"), "the 12:30-12:50 span closed a minute before the decision, so the 13:30 span is next");
+});
+
+test("a floor-stop decision made after its span closed waits for the next span instead of being dropped from this one", async (t) => {
+  const dir = tempDir("verdict-carry-closed-floor-");
+  const fake = carriedStop({ jobs: floorStopped(), logs: floorLogs(), conclusion: "failure" });
+  const { code, lines } = await printedBy(t, () =>
+    sweep({ github: fake.github, actions: fake.actions, now: Date.parse("2026-10-16T12:09:00Z"), clock: () => Date.parse("2026-10-16T12:11:00Z") }, { VERDICTS_OUT: join(dir, "1.json") }),
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(writes(fake.calls), []);
+  assert.ok(!lines.some((line) => line.includes("left for the next window")), lines.join("\n"));
+  const wait = JSON.parse(readFileSync(join(dir, "1.json"), "utf8")).decided["30"]?.wait;
+  assert.equal(wait?.due, Date.parse("2026-10-16T12:50:00Z"), "the 11:50-12:10 span closed a minute before the decision, so the 12:50 span is next");
+});
+
+test("a floor stop whose failed log was not read waits an hour from its run's end, judged at the decision", async () => {
+  const unread = () => floorRun({ logs: {} });
+  const started = Date.parse("2026-10-16T11:04:00Z");
+  const waiting = unread();
+  assert.equal(await sweep({ github: waiting.github, actions: waiting.actions, now: started, clock: () => Date.parse("2026-10-16T11:04:59Z") }), 0);
+  assert.deepEqual(writes(waiting.calls), [], "the run ended at 10:05, so the hour runs to 11:05:00");
+  const past = unread();
+  assert.equal(await sweep({ github: past.github, actions: past.actions, now: started, clock: () => Date.parse("2026-10-16T11:05:00Z") }), 0);
+  assert.deepEqual(writes(past.calls), refired(30), "past the hour the stop is decided as an ordinary failed run");
 });
 
 test("a limit stop whose reset passes after the sweep starts but before its decision restarts; one still waiting at the decision does not", async () => {
