@@ -1,6 +1,7 @@
 import { effectiveSettings, scriptSettings } from '../../kernel/config/defaults.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
-import { DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
+import { CallCancelled } from '../../kernel/session/pool-registry.mjs';
+import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
 
@@ -83,6 +84,24 @@ export const DESCRIBE_ENVIRONMENTS = {
 export const DISCOVERY_TOOLS = [
   {
     definition: {
+      name: 'list_databases',
+      title: 'List databases',
+      description: 'Lists the allowed databases on its server.',
+      inputSchema: { type: 'object', additionalProperties: false, properties: { environment: environmentProperty } },
+      annotations: { readOnlyHint: true },
+    },
+    statementClass: 'read',
+    handler: async ({ executor, binding, database, signal, startedAt }) => {
+      const { names, complete, reason } = await executor.listDatabases({ database }, { signal, startedAt });
+      return {
+        databases: names.filter((name) => binding.allows(name)).sort(),
+        complete,
+        ...(reason === undefined ? {} : { reason }),
+      };
+    },
+  },
+  {
+    definition: {
       name: 'list_objects',
       title: 'List schemas, tables and views',
       description:
@@ -142,8 +161,42 @@ const anyTruncated = (sets) => sets.some((set) => set.truncated);
 const notVisible = (message) => Object.assign(new Error(message), { outcome: 'server-error' });
 const displayName = (schema, name) => (schema === undefined ? name : `${schema}.${name}`);
 
+const AZURE_SQL_DATABASE = 5;
+/**
+ * Where an Azure SQL Database server lists its databases: a user database's sys.databases shows
+ * only itself and master. A fixed name, never caller input, so the allow-list never needs to admit it.
+ */
+const SERVER_CATALOG = 'master';
+const ROW_CAP_REASON = 'sys.databases holds more rows than limits.rowCap, so the list stops there';
+
 /** @param {import('../../kernel/session/session.mjs').Session} session */
 export const discoveryOperations = (session) => ({
+  /**
+   * Every database name sys.databases shows the read login, unfiltered: the caller applies the
+   * allow-list. complete is false, with a reason, when the server may hold names it did not show.
+   */
+  async listDatabases({ database }, { signal, startedAt } = {}) {
+    const [scope, local] = padSets(await session.run(database, [{ sql: DATABASE_SCOPE }, { sql: LIST_DATABASES }], { signal, startedAt }), 2);
+    const [engineEdition, viewAnyDatabase] = scope.rows[0] ?? [];
+    const shown = { names: toObjects(local).map((row) => row.name), truncated: anyTruncated([scope, local]) };
+    const partial = (reason) => ({ names: shown.names, complete: false, reason });
+    if (engineEdition !== AZURE_SQL_DATABASE) {
+      if (shown.truncated) return partial(ROW_CAP_REASON);
+      if (viewAnyDatabase !== 1) return partial('the read login lacks VIEW ANY DATABASE, so sys.databases shows only databases it owns or is in');
+      return { names: shown.names, complete: true };
+    }
+    let server;
+    try {
+      [server] = padSets(await session.run(SERVER_CATALOG, [{ sql: LIST_DATABASES }], { signal, startedAt, refusalExpected: true }), 1);
+    } catch (error) {
+      if (error instanceof CallCancelled) throw error;
+      const code = error?.outcome ?? error?.code ?? 'internal';
+      return partial(`the read login cannot read master (${code}), so only what the default database shows is listed`);
+    }
+    const names = toObjects(server).map((row) => row.name);
+    return server.truncated ? { names, complete: false, reason: ROW_CAP_REASON } : { names, complete: true };
+  },
+
   async listObjects({ database, schema }, { signal, startedAt } = {}) {
     const params = { schema };
     const sets = await session.run(database, [

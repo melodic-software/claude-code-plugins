@@ -22,6 +22,6 @@ describe('tools/list', () => {
     }
     assert.equal(new Set(lists).size, 1);
     assert.ok(Buffer.byteLength(JSON.stringify(pinned)) <= 15_683, `${Buffer.byteLength(JSON.stringify(pinned))} bytes`);
-    assert.equal(pinned.length, 9);
+    assert.equal(pinned.length, 10);
   });
 });

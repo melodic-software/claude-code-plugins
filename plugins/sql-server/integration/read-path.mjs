@@ -466,6 +466,13 @@ async function main() {
       const names = listed.data.objects.map((object) => object.name);
       if (!names.includes('items') || names.includes('ledger')) failures.S5.push(`list_objects returned ${names.join(', ')}`);
     }
+    const databases = await call('list_databases', {});
+    if (databases.isError) {
+      failures.S5.push(`list_databases failed: ${databases.text}`);
+    } else {
+      if (JSON.stringify(databases.data.databases) !== JSON.stringify(['app'])) failures.S5.push(`list_databases returned ${databases.data.databases.join(', ')}, not only app`);
+      if (local && databases.data.complete !== true) failures.S5.push(`list_databases called a box server's list incomplete: ${databases.data.reason}`);
+    }
     const unique = await call('describe_object', { name: 'invoices' });
     if (unique.isError || unique.data.columns.length !== 2) failures.S5.push(`describe_object found no unique invoices outside the default schema: ${unique.text}`);
     const ambiguous = await call('describe_object', { name: 'notes' });
@@ -475,7 +482,7 @@ async function main() {
     const afterScope = await fingerprint(admin, tedious, target);
     for (const change of changed(before, afterScope)) failures.S5.push(`the database changed: ${change}`);
     passes.S5 = 'the registration confined to app was refused the second database by the allow-list on every tool, ' +
-      `and by ${outOfScope.by} on three-part names; describe_object without a schema found a name held by one other schema and refused one held by two, naming both`;
+      `and by ${outOfScope.by} on three-part names; list_databases named app alone; describe_object without a schema found a name held by one other schema and refused one held by two, naming both`;
 
     await writeCases({
       admin, tedious, target, local, call, startClient, stopClient, client: () => client, rowsOf, checkNoOpenTransaction, failures, passes,

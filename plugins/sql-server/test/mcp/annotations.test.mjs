@@ -19,7 +19,7 @@ async function listed(state = { environments: new Map() }, { modern = true } = {
 const byName = (tools) => new Map(tools.map((tool) => [tool.name, tool]));
 
 describe('tool annotations', () => {
-  it('mark the five tools that reach no write read-only and write, the script tools and apply_config destructive, in both revisions', async () => {
+  it('mark the six tools that reach no write read-only and write, the script tools and apply_config destructive, in both revisions', async () => {
     for (const modern of [true, false]) {
       const annotations = Object.fromEntries((await listed(undefined, { modern })).map((tool) => [tool.name, tool.annotations]));
       assert.deepEqual(
@@ -27,6 +27,7 @@ describe('tool annotations', () => {
         {
           describe_environments: { readOnlyHint: true },
           query: { readOnlyHint: true },
+          list_databases: { readOnlyHint: true },
           list_objects: { readOnlyHint: true },
           describe_object: { readOnlyHint: true },
           preview_write: { readOnlyHint: true },

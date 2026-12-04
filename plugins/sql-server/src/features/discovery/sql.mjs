@@ -1,4 +1,12 @@
-export const LIST_SCHEMAS = `SELECT SCHEMA_NAME AS [schema]
+/** The engine edition (5 is Azure SQL Database) and whether sys.databases shows this login every database. */
+export const DATABASE_SCOPE = `SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS [engineEdition],
+  HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') AS [viewAnyDatabase];`;
+
+export const LIST_DATABASES = `SELECT name AS [name]
+FROM sys.databases
+ORDER BY name;`;
+
+export const LIST_SCHEMAS =`SELECT SCHEMA_NAME AS [schema]
 FROM INFORMATION_SCHEMA.SCHEMATA
 WHERE @schema IS NULL OR SCHEMA_NAME = @schema
 ORDER BY SCHEMA_NAME;`;

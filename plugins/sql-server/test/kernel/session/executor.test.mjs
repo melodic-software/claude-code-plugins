@@ -350,6 +350,33 @@ describe('the request timeout and the row cap', () => {
   });
 });
 
+describe('list_databases', () => {
+  /** A server reporting edition, whose sys.databases shows each database the names listed for it. */
+  const server = (edition, shows) =>
+    fakeTedious({
+      answer: (request, connection) => {
+        if (/SERVERPROPERTY\('EngineEdition'\)/.test(request.sql)) connection.respond([{ engineEdition: edition, viewAnyDatabase: 1 }]);
+        else connection.respond(shows[connection.config.options.database].map((name) => ({ name })));
+      },
+    });
+  const databasesOf = (state) => state.connections.map((connection) => connection.config.options.database);
+
+  it('reads sys.databases in the default database on SQL Server, inside the same guards, and opens nothing else', async () => {
+    const { executor, state } = setup({ fake: server(3, { app: ['app', 'master', 'reporting', 'tempdb'] }) });
+    assert.deepEqual(await executor.listDatabases({ database: 'app' }), { names: ['app', 'master', 'reporting', 'tempdb'], complete: true });
+    assert.deepEqual(databasesOf(state), ['app']);
+    const { log } = state.connections[0];
+    assert.match(log[0].sql, /^IF @@TRANCOUNT > 0 ROLLBACK;/);
+    assert.equal(log.at(-1).sql, TRANCOUNT_CHECK);
+  });
+
+  it('reads sys.databases in master on Azure SQL Database (engine edition 5)', async () => {
+    const { executor, state } = setup({ fake: server(5, { app: ['app', 'master'], master: ['app', 'master', 'reporting'] }) });
+    assert.deepEqual(await executor.listDatabases({ database: 'app' }), { names: ['app', 'master', 'reporting'], complete: true });
+    assert.deepEqual(databasesOf(state), ['app', 'master']);
+  });
+});
+
 describe('list_objects and describe_object', () => {
   it('list_objects passes the schema as a parameter and runs inside the same guards', async () => {
     const fake = fakeTedious({

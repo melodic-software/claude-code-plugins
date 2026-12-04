@@ -4,7 +4,7 @@ Read-only access to SQL Server-family databases (a local SQL Server container, A
 for agents. The design is [ADR 0086](../../docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md).
 
 This release ships the versioned config schema, its loader, the single-statement reject list, the
-stdio MCP server with its nine tools, the executor that runs each call on SQL Server through
+stdio MCP server with its ten tools, the executor that runs each call on SQL Server through
 `tedious`, the `setup` skill that checks a config and registers its environments, and four
 usage skills (`choose-environment`, `query-safely`, `write-rows` and `run-scripts`), which the
 server also serves over MCP as `skill://` resources. A registration is read-only unless it opts in
@@ -83,7 +83,7 @@ relative path is a usage error. `--no-approval` removes the approval flag from `
 `script_dry_run` and `script_commit` only when the registration passes `--write` and every allowed
 environment that takes writes declares `local: true` in the config in force at start; otherwise the
 flag stays, and one stderr line names each reason. It never removes the flag from `apply_config`.
-Every registration exposes the same nine tools, whatever its allow-list and whether or not it passes
+Every registration exposes the same ten tools, whatever its allow-list and whether or not it passes
 `--write`, `--no-approval` or `--data-dir`, and `tools/list` returns the same list every time, a
 config reload included; only a valid `--no-approval` changes the `_meta` of `write`,
 `script_dry_run` and `script_commit`. The `tools` capability declares `listChanged` false.
@@ -92,6 +92,7 @@ config reload included; only a valid `--no-approval` changes the `_meta` of `wri
 | --- | --- | --- |
 | `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; and the `fingerprint` of the config in force |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
+| `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more (the login lacks `VIEW ANY DATABASE`, the row cap stopped the list, or, on Azure SQL Database, where it reads `master`, the login cannot read `master`). It runs in the default database, so an environment without one refuses it |
 | `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
 | `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
 | `preview_write` | `name`, `schema`, `environment`, `database`, and `sql` with `expectedRows` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches; given `sql` and `expectedRows`, a `previewToken` when `write.confirmAbove` asks for one |

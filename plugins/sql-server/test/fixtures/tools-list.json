@@ -48,6 +48,25 @@
     }
   },
   {
+    "name": "list_databases",
+    "title": "List databases",
+    "description": "Lists the allowed databases on its server.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
     "name": "list_objects",
     "title": "List schemas, tables and views",
     "description": "Lists the schemas, tables and views in one database, or in one schema when schema is given, as far as this registration's read login can see. Returns schemas (names) and objects (schema, name, type), with truncated true when a list stopped at the registration row cap. It returns no columns; describe_object gives those.",
