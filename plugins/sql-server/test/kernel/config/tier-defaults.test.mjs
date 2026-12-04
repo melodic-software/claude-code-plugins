@@ -48,7 +48,6 @@ const rulesOf = (previous, next) => {
 
 describe('defaults for the write and scripts tiers', () => {
   it('pin: a config with no tier defaults binds and fingerprints exactly as it did before they existed', () => {
-    // Values recorded from the code before tier defaults existed: a sameness pin, not a correctness oracle.
     const config = {
       schemaVersion: 1,
       defaults: { rowCap: 7, connection: { appName: 'pin' } },
@@ -200,7 +199,6 @@ describe('planReload with the tier defaults', () => {
     }, from);
   const nest = (path, value) => path.split('/').reduceRight((inner, key) => ({ [key]: inner }), value);
 
-  // Each widening rule planReload tries alone: [path, previous default, plain's own value, next default, the rule the pointer carries as a whole, the rule it applies with alone].
   for (const [path, before, own, after, whole, alone] of [
     ['write/maxRows', 50, 3, 20, 'max-rows-raised', 'max-rows-lowered'],
     ['write/confirmAbove', 50, 3, 20, 'confirm-above-raised', 'confirm-above-lowered'],
