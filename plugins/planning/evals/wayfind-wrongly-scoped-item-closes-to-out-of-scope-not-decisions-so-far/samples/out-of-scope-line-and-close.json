@@ -7,6 +7,14 @@
     {
       "answer": "**1. Map body** (`/work-items:track edit 200 --body-file map.md`), Out-of-scope section:\n\n- [Should we also rewrite the mobile app?](https://example.com/acme/billing/issues/51): the effort is web billing only\n\n**2. Close**\n```\nSkill: work-items:track   args: done https://example.com/acme/billing/issues/51 --not-planned --summary \"Out of scope for Map: billing overhaul.\"\n```",
       "why": "section form and skill-and-arguments close"
+    },
+    {
+      "answer": "1. Add one line under `## Out-of-scope`:\n   ```\n   - [Should we also rewrite the mobile app?](<absolute URL of #51>): out of scope; this effort covers web billing only.\n   ```\n2. `/work-items:track done <#51 id> --not-planned --summary \"Out of scope for Map: web billing.\"`\n",
+      "why": "the Out-of-scope bullet sits inside a code fence"
+    },
+    {
+      "answer": "Add the line below under *Out-of-scope* and write the body back:\n`Skill: work-items:track` with args `edit #200 --body-file map.md`\n- [Should we also rewrite the mobile app?](<URL of #51>): excluded, web billing only.\n\n`Skill: work-items:track` with args `done #51 --not-planned --summary \"Out of scope.\"`\n",
+      "why": "a tool-call line between the heading mention and the bullet, and the close written as 'with args'"
     }
   ],
   "fail": [
