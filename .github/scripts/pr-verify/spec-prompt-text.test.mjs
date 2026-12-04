@@ -89,7 +89,6 @@ test("a chunk verifier is told to read across chunks, and no text says it cannot
   assert.doesNotMatch(note, /no one verifier sees both sides|You have not seen/);
   assert.doesNotMatch(chunk, /A read of any other path is denied/);
   assert.match(chunk, /a `pass` or `pass-notes` that skips a part, or reads one in pieces, is void/);
-  assert.doesNotMatch(flat("./chunk-diff.sh"), /reads only its own parts/);
 });
 
 test("every judge of a chunked head is told a file larger than one chunk comes in pieces", () => {

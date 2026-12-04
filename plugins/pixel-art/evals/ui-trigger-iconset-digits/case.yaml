@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: ui-trigger-iconset-digits
+graders:
+  - name: ui-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?ui"'
+    min: 1
+    arm: 'with-only'
+  - name: iconset-columns
+    type: llm
+    criteria: 'Legacy ui 2: "Uses the IconSet column count from engine-layouts.md". PASS when the icon sheet has 16 columns of 32x32 icons. FAIL on another column count or size.'
+    focus: trace
+  - name: icon-zero-kept
+    type: llm
+    criteria: 'Legacy ui 2: "Does not shift the grid to skip icon 0". PASS when the first icon sits in cell 0 (column 0, row 0). FAIL when cell 0 is left empty and the icons start at 1.'
+    focus: trace
+  - name: digits-glyph-grid
+    type: llm
+    criteria: 'Legacy ui 2: "Authors the digits as a glyph grid rather than a system font". PASS when the digits are pixel glyphs in a uniform grid, one cell per digit. FAIL when they come from a system or TTF font, or are anti-aliased.'
+    focus: trace

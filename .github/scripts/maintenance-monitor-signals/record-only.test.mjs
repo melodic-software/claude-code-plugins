@@ -26,7 +26,7 @@ const LANE_HOLDS = "13 lane holds";
 const THROTTLING = "3 throttling";
 const runUrl = "https://github.com/o/r/actions/runs/900";
 const runLink = (id) => `https://github.com/o/r/actions/runs/${id}`;
-const verifyHold = (at, i) => ({ lane: "pr-verify", runId: 5000 + i, url: runLink(5000 + i), item: null, reason: "trigger gate fault", at: new Date(at).toISOString() });
+const verifyHold = (at, i) => ({ lane: "work-resolve-issue", runId: 5000 + i, url: runLink(5000 + i), item: null, reason: "fault read", at: new Date(at).toISOString() });
 const stateOf = (summary, signal) => new RegExp(`^- \\*\\*${signal}\\*\\*: (.*)$`, "m").exec(summary)?.[1];
 
 const hourly = (from, runs) => Array.from({ length: runs }, (_, n) => Date.parse(from) + n * HOUR);

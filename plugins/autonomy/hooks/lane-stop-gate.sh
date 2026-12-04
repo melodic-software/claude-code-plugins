@@ -43,8 +43,12 @@ gate_file_mentions() {
 }
 gate_maybe_configured || exit 0
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-git.sh
+source "$HOOK_DIR/hook-git.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
+# shellcheck source=hook-output.sh
+source "$HOOK_DIR/hook-output.sh"
 # shellcheck source=lane-notify.sh
 source "$HOOK_DIR/lane-notify.sh"
 # shellcheck source=lane-stop-gate-lib.sh

@@ -87,6 +87,15 @@ through `/plugin`, not editing its frontmatter. A never-invoked count also measu
 history, so it is not evidence that a skill is operator-only. A skill whose timing or side effects
 really are the human's call already fits class (i) on those grounds, and cost plays no part.
 
+Return-contract skills that agent definitions preload through `skills:` (`discovery:report`,
+`implementation:report`, `plugin-quality:report`) and plugin workflows stay model-invocable too: a
+`true` skill cannot be preloaded ("You can't preload skills that set `disable-model-invocation:
+true`", <https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents>), and a
+workflow's `meta` has no field that keeps it out of the listing
+(<https://code.claude.com/docs/en/workflows#edit-a-saved-script>; both read 2026-12-04). Their
+listing cost is cut at the source instead: `check-listing-budget.sh` counts each workflow's
+`description` and `whenToUse` and warns above `description_warn`.
+
 Verification record. Claim: overflow keeps every name and sheds a never-invoked skill's description
 first, by the scorer recovered from the binary, whose order differs from the skills page's
 sentence on drop order; plugin skills ignore `skillOverrides`; `/skill-doctor` routes plugin skills

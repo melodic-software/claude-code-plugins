@@ -376,12 +376,13 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
           if (trial) breakerFor(environment, settings).trial = false;
           throw error;
         }
-        if (raw?.kind === 'login' && raw.number === LOGIN_FAILED && (await loginHook(environment, role)) && mayRetry()) {
+        const refused = request.refusalExpected === true && raw?.kind === 'login';
+        if (!refused && raw?.kind === 'login' && raw.number === LOGIN_FAILED && (await loginHook(environment, role)) && mayRetry()) {
           authentication = await signIn();
           continue;
         }
         const left = deadline - clock.monotonic();
-        if (transient(raw) && mayRetry()) {
+        if (!refused && transient(raw) && mayRetry()) {
           const floor = raw.number === THROTTLED ? Math.max(settings.retry.baseDelayMs, THROTTLED_FLOOR_MS) : settings.retry.baseDelayMs;
           const delay = Math.min(floor + floor * JITTER * random(), settings.retry.maxDelayMs);
           if (left - delay > 0) {
@@ -398,7 +399,11 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
             continue;
           }
         }
-        recordConnect(environment, settings, trial, countsForBreaker(error) ? 'failure' : 'reachable');
+        if (refused) {
+          if (trial) breakerFor(environment, settings).trial = false;
+        } else {
+          recordConnect(environment, settings, trial, countsForBreaker(error) ? 'failure' : 'reachable');
+        }
         throw error;
       }
     }
@@ -458,6 +463,8 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
      * @param {string} request.appName
      * @param {number} request.deadline The budget's end, on the clock's monotonic scale.
      * @param {AbortSignal} [request.signal]
+     * @param {boolean} [request.refusalExpected] The login may lack access to this database, so a refused sign-in
+     *   is an answer: it neither invalidates the principal's credential nor retries.
      */
     async checkout(request) {
       const { binding, role, settings, database, deadline, signal } = request;

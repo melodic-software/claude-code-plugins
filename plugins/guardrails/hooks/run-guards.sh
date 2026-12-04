@@ -10,8 +10,26 @@ if [[ "${1-}" == --batch ]]; then
   [[ -d "${2-}" ]] || exit 70
   _RG_BATCH=$2
   shift 2
-  # shellcheck source=hook-utils.sh
-  source "$_RG_DIR/hook-utils.sh" || exit 70
+  # shellcheck source=hook-json.sh
+  source "$_RG_DIR/hook-json.sh" || exit 70
+  # shellcheck source=hook-path.sh
+  source "$_RG_DIR/hook-path.sh" || exit 70
+  # shellcheck source=hook-git.sh
+  source "$_RG_DIR/hook-git.sh" || exit 70
+  # shellcheck source=hook-shell-words.sh
+  source "$_RG_DIR/hook-shell-words.sh" || exit 70
+  # shellcheck source=hook-bash-parse.sh
+  source "$_RG_DIR/hook-bash-parse.sh" || exit 70
+  # shellcheck source=hook-stdin.sh
+  source "$_RG_DIR/hook-stdin.sh" || exit 70
+  # shellcheck source=hook-file-path.sh
+  source "$_RG_DIR/hook-file-path.sh" || exit 70
+  # shellcheck source=hook-output.sh
+  source "$_RG_DIR/hook-output.sh" || exit 70
+  # shellcheck source=hook-telemetry.sh
+  source "$_RG_DIR/hook-telemetry.sh" || exit 70
+  # shellcheck source=hook-git-parse.sh
+  source "$_RG_DIR/hook-git-parse.sh" || exit 70
   for ((_RG_I = 1; ; _RG_I++)); do
     [[ -f "$_RG_BATCH/$_RG_I.in" ]] || break
     # shellcheck source=/dev/null  # this script itself; following it would recurse
@@ -24,8 +42,26 @@ fi
 # https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control
 guard::abort_boundary run-guards PreToolUse open 0 2
 [[ -z "${EXEC_BASH_VERDICT_FILE-}" ]] || guard::abort_boundary run-guards PreToolUse closed 0 2
-# shellcheck source=hook-utils.sh
-source "$_RG_DIR/hook-utils.sh" || exit 70
+# shellcheck source=hook-json.sh
+source "$_RG_DIR/hook-json.sh" || exit 70
+# shellcheck source=hook-path.sh
+source "$_RG_DIR/hook-path.sh" || exit 70
+# shellcheck source=hook-git.sh
+source "$_RG_DIR/hook-git.sh" || exit 70
+# shellcheck source=hook-shell-words.sh
+source "$_RG_DIR/hook-shell-words.sh" || exit 70
+# shellcheck source=hook-bash-parse.sh
+source "$_RG_DIR/hook-bash-parse.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_RG_DIR/hook-stdin.sh" || exit 70
+# shellcheck source=hook-file-path.sh
+source "$_RG_DIR/hook-file-path.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_RG_DIR/hook-output.sh" || exit 70
+# shellcheck source=hook-telemetry.sh
+source "$_RG_DIR/hook-telemetry.sh" || exit 70
+# shellcheck source=hook-git-parse.sh
+source "$_RG_DIR/hook-git-parse.sh" || exit 70
 HOOK_BPS_MEMO=1
 hash jq 2>/dev/null
 

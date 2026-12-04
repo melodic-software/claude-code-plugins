@@ -4,7 +4,7 @@ Read-only access to SQL Server-family databases (a local SQL Server container, A
 for agents. The design is [ADR 0086](../../docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md).
 
 This release ships the versioned config schema, its loader, the single-statement reject list, the
-stdio MCP server with its nine tools, the executor that runs each call on SQL Server through
+stdio MCP server with its ten tools, the executor that runs each call on SQL Server through
 `tedious`, the `setup` skill that checks a config and registers its environments, and four
 usage skills (`choose-environment`, `query-safely`, `write-rows` and `run-scripts`), which the
 server also serves over MCP as `skill://` resources. A registration is read-only unless it opts in
@@ -39,7 +39,7 @@ The setup actions are one script you can run on its own. From a checkout of this
 
 ```bash
 node plugins/sql-server/skills/setup/scripts/check-setup.mjs --help
-node plugins/sql-server/skills/setup/scripts/check-setup.mjs check --config <path> [--environment <name>] [--data-dir <dir>] [--connect] [--strict]
+node plugins/sql-server/skills/setup/scripts/check-setup.mjs check --config <path> [--environment <name>] [--data-dir <dir>] [--connect] [--effective] [--strict]
 ```
 
 `check` prints one PASS, FAIL, WARN or INFO row for the registration and the node it runs, the
@@ -50,6 +50,13 @@ a row fails, as it does for a config with a literal password, and changes nothin
 fails on a WARN. `--connect` signs in to each environment as each principal with read statements
 only, and fails a read principal that can change data or any principal that can open a database
 outside the allow-list.
+
+`--effective` adds, after the rows, one line per environment, `EFFECTIVE  <env>: <json>`, holding
+its settings after `defaults` are merged: server and port, databases and default database, `local`,
+read mode and validation, `expect`, write mode and ceilings, script mode and limits, accepted
+clients, audit text flags, every limit and the connection settings. A secret reference is never
+printed and `caFile` shows only as set or not. Each line is one JSON object, so two configs diff
+with `grep '^EFFECTIVE'` over each output.
 
 A change to the config of a registered server goes through the `apply_config` tool: `diff` shows
 it, `apply`, `add-environment`, `edit-environment` and `remove-environment` print the tool's
@@ -83,7 +90,7 @@ relative path is a usage error. `--no-approval` removes the approval flag from `
 `script_dry_run` and `script_commit` only when the registration passes `--write` and every allowed
 environment that takes writes declares `local: true` in the config in force at start; otherwise the
 flag stays, and one stderr line names each reason. It never removes the flag from `apply_config`.
-Every registration exposes the same nine tools, whatever its allow-list and whether or not it passes
+Every registration exposes the same ten tools, whatever its allow-list and whether or not it passes
 `--write`, `--no-approval` or `--data-dir`, and `tools/list` returns the same list every time, a
 config reload included; only a valid `--no-approval` changes the `_meta` of `write`,
 `script_dry_run` and `script_commit`. The `tools` capability declares `listChanged` false.
@@ -92,6 +99,7 @@ config reload included; only a valid `--no-approval` changes the `_meta` of `wri
 | --- | --- | --- |
 | `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; and the `fingerprint` of the config in force |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
+| `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more: the row cap stopped the list; off Azure SQL Database, the login holds none of `ALTER ANY DATABASE`, `VIEW ANY DATABASE` or `CREATE DATABASE` in `master`; on Azure SQL Database, where it reads `master`, the login cannot sign in to `master`, or there it is not `dbo` (as the server admin and the Microsoft Entra admin are), holds no `CREATE DATABASE`, and is not a direct member of `##MS_DatabaseManager##` or `##MS_DefinitionReader##`. It runs in the default database, so an environment without one refuses it |
 | `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
 | `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
 | `preview_write` | `name`, `schema`, `environment`, `database`, and `sql` with `expectedRows` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches; given `sql` and `expectedRows`, a `previewToken` when `write.confirmAbove` asks for one |
@@ -103,7 +111,10 @@ every tool refuses a call that leaves it out, naming the allowed set, so what a 
 names where it runs. `database` is optional for reads, which run in the environment's default
 database; `write` must name it when the environment allows more than one database (a pattern
 counts as more than one). An environment or database outside the allow-list is refused before
-any connection opens, and a call cannot name a server. A refusal or a failed call comes back as a
+any connection opens, and a call cannot name a server. The one connection to a database the
+allow-list need not name is `list_databases` on Azure SQL Database, which reads `sys.databases` in
+`master` with fixed SQL that takes no caller input. Under `impersonated-reader` that read runs as
+`read.reader` too, so the call fails when that user does not exist in `master`. A refusal or a failed call comes back as a
 tool error (`isError: true`) whose text is the reason, then one JSON line holding a stable `code`
 from the table below, the `environment` when one was resolved, the `phase` for `busy`, `timeout`
 and `unreachable`, and a `next` step. `structuredContent` holds the same fields and the reason as
@@ -221,6 +232,16 @@ databases and limits it is never wider than the file either:
   while raising it in another in the same edit waits. A limit key that raises some environment
   against the file still applies when, with the held keys kept, it raises none: a lowered default
   whose only raise comes from another environment's removed override, which waits.
+- The write and script settings `defaults` can carry are judged the same way, on what each
+  environment that takes them gets after the merge: a raised `maxRows`, `confirmAbove`,
+  `scripts.maxBytes` or script limit, an added client in `acceptedClients` or a removed list, and
+  `keepText` turned on each widen; the opposite narrows. A default change reaches only the
+  environments with that tier's block that do not set the key themselves, and a default lowered
+  in the same edit that removes an environment's own lower value applies while that removal waits.
+  When an applied change turns an environment's `audit.keepText` or `audit.scripts.keepText` off,
+  the audit directory gets one `text-dropped` line naming the environment, the flag and the
+  fingerprint of the config now in force, never statement text; with no audit directory, or one
+  that cannot record, a stderr line (`event=audit-text-dropped-not-recorded`) says so.
 - Leaving a local-only relaxation narrows: `local: true` removed, `read.validate: false` turned
   back on, and `connection.encrypt: optional` replaced, each judged on what the environment gets
   after the defaults merge. Entering one widens, and so does any other `encrypt` change.
@@ -445,7 +466,10 @@ rule covers the script's own text only.
 `scripts-not-opted-in`, a token code, or `refused` for the module check and the linked-server
 guard). Once any batch is sent, every failure is `unknown`, a dry run's included: read the database
 before running the script again. A dry run that finishes returns `rolled-back` and a token; a commit
-returns `committed`, or `rolled-back-signature-mismatch` with both signatures.
+returns `committed`, or `rolled-back-signature-mismatch` with both signatures. On Azure SQL
+Database, the first dry run of a schema change has logged more records than the commit after it, so
+the commit rolled back with `rolled-back-signature-mismatch`; run a fresh `script_dry_run` right
+before `script_commit`.
 
 **The token.** It binds SHA-256 of the exact script, the environment, the database, the server
 `expect` names, the write login and the environment's config in force. It is good once, consumed
@@ -722,7 +746,12 @@ is 5000 or half of `requestTimeoutMs`, whichever is smaller), `rowCap`,
 `wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
 `maxQueue` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
 `limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
-wins. Values neither sets take the chosen row of
+wins. `defaults` also takes the write and script settings an environment would otherwise repeat:
+`write.maxRows`, `write.confirmAbove`, `acceptedClients` and `audit.keepText` reach each
+environment that has its own `write` block, and `scripts.maxBytes`, `scripts.limits` and
+`audit.scripts.keepText` each one that has its own `scripts` block. No default turns a tier on:
+`defaults` refuses `write.mode`, `write.auth`, `write.previewTokenLifetimeMs` and `scripts.mode`,
+and an environment without the block takes none of them. Values neither sets take the chosen row of
 [reference/read-safety-measurement.md](reference/read-safety-measurement.md#chosen-defaults). An
 environment may
 add `"write": { "auth": { ... } }`, the write principal a `--write` registration's `write` tool

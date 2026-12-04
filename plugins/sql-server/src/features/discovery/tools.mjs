@@ -1,59 +1,8 @@
-import { effectiveSettings, scriptSettings } from '../../kernel/config/defaults.mjs';
+import { describeEnvironment } from '../../kernel/config/describe.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
-import { DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
+import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, LIST_OBJECTS, LIST_SCHEMAS, MASTER_SCOPE } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
-
-/** @param {import('../../kernel/config/registration.mjs').BoundEnvironment} binding */
-const describeEnvironment = (binding) => ({
-  environment: binding.environment,
-  databases: [...binding.databases],
-  defaultDatabase: binding.defaultDatabase ?? null,
-  readMode: binding.readMode,
-  local: binding.local,
-  expect: binding.expect === undefined ? null : { serverName: binding.expect.serverName ?? null, engineEdition: binding.expect.engineEdition ?? null },
-  read: { validate: binding.read.validate, ...(binding.read.reader === undefined ? {} : { reader: binding.read.reader }) },
-  write: {
-    enabled: binding.write !== undefined && binding.write.mode !== 'off',
-    mode: binding.write?.mode ?? null,
-    maxRows: binding.write?.maxRows ?? null,
-  },
-  scripts: describeScripts(binding),
-  ...describeSettings(effectiveSettings(binding)),
-});
-
-/** The script mode in force, with the size cap and limits a script run gets when it is on. */
-function describeScripts(binding) {
-  const { mode, maxBytes, limits } = scriptSettings(binding);
-  return mode === 'approve' ? { mode, maxBytes, limits: { ...limits } } : { mode };
-}
-
-/** The limits and connection settings in force; caFile is reported as set or not, never as a path. */
-function describeSettings({ limits, connection }) {
-  return {
-    limits: {
-      requestTimeoutMs: limits.requestTimeoutMs,
-      wallClockMs: limits.wallClockMs,
-      lockTimeoutMs: limits.lockTimeoutMs,
-      rowCap: limits.rowCap,
-      maxResultChars: limits.maxResultChars,
-      deadlockPriority: limits.deadlockPriority,
-      maxDop: limits.maxDop ?? null,
-      maxGrantPercent: limits.maxGrantPercent ?? null,
-      maxQueue: limits.maxQueue ?? null,
-    },
-    connection: {
-      encrypt: connection.encrypt,
-      trustServerCertificate: connection.trustServerCertificate,
-      hostNameInCertificate: connection.hostNameInCertificate ?? null,
-      caFile: connection.caFile !== undefined,
-      connectTimeoutMs: connection.connectTimeoutMs,
-      poolMax: connection.poolMax,
-      idleTimeoutMs: connection.idleTimeoutMs,
-      maxLifetimeMs: connection.maxLifetimeMs,
-    },
-  };
-}
 
 /** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry} */
 export const DESCRIBE_ENVIRONMENTS = {
@@ -83,6 +32,24 @@ export const DESCRIBE_ENVIRONMENTS = {
 export const DISCOVERY_TOOLS = [
   {
     definition: {
+      name: 'list_databases',
+      title: 'List databases',
+      description: 'Lists the allowed databases on its server.',
+      inputSchema: { type: 'object', additionalProperties: false, properties: { environment: environmentProperty } },
+      annotations: { readOnlyHint: true },
+    },
+    statementClass: 'read',
+    handler: async ({ executor, binding, database, signal, startedAt }) => {
+      const { names, complete, reason } = await executor.listDatabases({ database }, { signal, startedAt });
+      return {
+        databases: names.filter((name) => binding.allows(name)).sort(),
+        complete,
+        ...(reason === undefined ? {} : { reason }),
+      };
+    },
+  },
+  {
+    definition: {
       name: 'list_objects',
       title: 'List schemas, tables and views',
       description:
@@ -109,7 +76,8 @@ export const DISCOVERY_TOOLS = [
       name: 'describe_object',
       title: 'Describe a table or view',
       description:
-        "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema. " +
+        "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema, " +
+        'then in the one schema holding the name; a name in several schemas is an error naming them. ' +
         'Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; ' +
         "a table or view this registration's read login cannot see is an error.",
       inputSchema: {
@@ -141,8 +109,54 @@ const anyTruncated = (sets) => sets.some((set) => set.truncated);
 const notVisible = (message) => Object.assign(new Error(message), { outcome: 'server-error' });
 const displayName = (schema, name) => (schema === undefined ? name : `${schema}.${name}`);
 
+const AZURE_SQL_DATABASE = 5;
+/**
+ * Where an Azure SQL Database server lists its databases: a user database's sys.databases shows
+ * only itself and master. A fixed name, never caller input, so the allow-list never needs to admit it.
+ */
+const SERVER_CATALOG = 'master';
+const ROW_CAP_REASON = 'sys.databases holds more rows than limits.rowCap, so the list stops there';
+const LACKS_VIEW_REASON =
+  'the read login holds none of ALTER ANY DATABASE, VIEW ANY DATABASE or CREATE DATABASE in master, so sys.databases shows only databases it owns or is connected to';
+const LACKS_MASTER_REASON =
+  'the read login is not dbo in master and holds neither CREATE DATABASE there nor ##MS_DatabaseManager## or ##MS_DefinitionReader## directly, so the list may leave some out';
+
+/**
+ * Who may see a database's row in sys.databases:
+ * https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#permissions
+ */
+const judged = ({ names, truncated }, seesEvery, lacking) => {
+  if (truncated) return { names, complete: false, reason: ROW_CAP_REASON };
+  return seesEvery === 1 ? { names, complete: true } : { names, complete: false, reason: lacking };
+};
+
+/** The server refused the login to the database: a sign-in failure while connecting, as against any other failure. */
+const refusedSignIn = (error) => error?.phase === 'connect' && error?.cause?.kind === 'login';
+
 /** @param {import('../../kernel/session/session.mjs').Session} session */
 export const discoveryOperations = (session) => ({
+  /**
+   * Every database name sys.databases shows the read login, unfiltered: the caller applies the
+   * allow-list. complete is false, with a reason, when the server may hold names it did not show.
+   */
+  async listDatabases({ database }, { signal, startedAt } = {}) {
+    const [scope, local] = padSets(await session.run(database, [{ sql: DATABASE_SCOPE }, { sql: LIST_DATABASES }], { signal, startedAt }), 2);
+    const [engineEdition, seesEvery] = scope.rows[0] ?? [];
+    const shown = { names: toObjects(local).map((row) => row.name), truncated: anyTruncated([scope, local]) };
+    if (engineEdition !== AZURE_SQL_DATABASE) return judged(shown, seesEvery, LACKS_VIEW_REASON);
+    let sets;
+    try {
+      sets = await session.run(SERVER_CATALOG, [{ sql: MASTER_SCOPE }, { sql: LIST_DATABASES }], { signal, startedAt, refusalExpected: true });
+    } catch (error) {
+      if (!refusedSignIn(error)) throw error;
+      return { names: shown.names, complete: false, reason: 'the read login cannot sign in to master, so only what the default database shows is listed' };
+    }
+    const [masterScope, server] = padSets(sets, 2);
+    const names = { names: toObjects(server).map((row) => row.name), truncated: anyTruncated([masterScope, server]) };
+    const masterSeesEvery = (masterScope.rows[0] ?? []).some((grant) => grant === 1) ? 1 : 0;
+    return judged(names, masterSeesEvery, LACKS_MASTER_REASON);
+  },
+
   async listObjects({ database, schema }, { signal, startedAt } = {}) {
     const params = { schema };
     const sets = await session.run(database, [
@@ -163,9 +177,12 @@ export const discoveryOperations = (session) => ({
       { sql: DESCRIBE_COLUMNS, params },
       { sql: DESCRIBE_KEYS, params },
       { sql: DESCRIBE_INDEXES, params },
+      { sql: DESCRIBE_CANDIDATES, params },
     ], { signal, startedAt });
-    const [columns, keys, indexes] = padSets(sets, 3);
+    const [columns, keys, indexes, candidates] = padSets(sets, 4);
     if (columns.rows.length === 0) {
+      const schemas = toObjects(candidates).map((row) => row.schema);
+      if (schemas.length > 1) throw notVisible(`${database} has a table or view named ${name} in schemas ${schemas.join(', ')}; pass schema`);
       throw notVisible(`${database} has no table or view named ${displayName(schema, name)} that this login can see`);
     }
     return {

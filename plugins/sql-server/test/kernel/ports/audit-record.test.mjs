@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AuditUnavailableError, outcomeRecord, pendingRecord } from '../../../src/kernel/ports/audit-record.mjs';
+import { AuditUnavailableError, outcomeRecord, pendingRecord, textDroppedRecord } from '../../../src/kernel/ports/audit-record.mjs';
+
+describe('text-dropped record', () => {
+  const FINGERPRINT = `sha256:${'a'.repeat(64)}`;
+  it('takes the environment, one of the two flags and the config fingerprint, and nothing else', () => {
+    assert.deepEqual(textDroppedRecord({ environment: 'alpha', flag: 'scripts.keepText', configFingerprint: FINGERPRINT }), {
+      environment: 'alpha',
+      flag: 'scripts.keepText',
+      configFingerprint: FINGERPRINT,
+    });
+    assert.throws(() => textDroppedRecord({ environment: 'alpha', flag: 'readMode', configFingerprint: FINGERPRINT }), TypeError);
+    assert.throws(() => textDroppedRecord({ environment: 'alpha', flag: 'keepText', configFingerprint: 'abc' }), TypeError);
+    assert.throws(() => textDroppedRecord({ environment: 'alpha', flag: 'keepText', configFingerprint: FINGERPRINT, statementText: 'x' }), TypeError);
+  });
+});
 
 const SENTINEL = 'zq-sentinel-7731';
 

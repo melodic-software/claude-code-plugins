@@ -1,6 +1,6 @@
 # test-scope: scripts/sync-hold-floor.py docs/conventions/pr-pipeline.yaml .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py lib/prerequisites.mjs lib/publish-gate.mjs plugins/evals/skills/plugin-eval/scripts/noise-report.py plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/harness-ops/skills/inventory/scripts/parser_reader.py plugins/performance/scripts/ratchet.py plugins/work-items/scripts/charge-words.json scripts/check-declared-prerequisites.mjs scripts/validate-plugin-contracts.mjs
-# test-scope: lib/merge-hold-labels.json lib/carry-refuses.json plugins/source-control/.claude-plugin/plugin.json lib/cli-version-check.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs scripts/check-read-caller-keys.mjs scripts/credential-legs/*.mjs scripts/sync-credential-legs.mjs plugins/work-items/skills/triage/schemas/ci-verdict.schema.json plugins/work-items/skills/triage/scripts/check-ci-verdict.mjs
+# test-scope: lib/merge-hold-labels.json lib/carry-refuses.json plugins/source-control/.claude-plugin/plugin.json lib/cli-version-check.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs scripts/credential-legs/*.mjs scripts/sync-credential-legs.mjs plugins/work-items/skills/triage/schemas/ci-verdict.schema.json plugins/work-items/skills/triage/scripts/check-ci-verdict.mjs
 """The native auto-merge holds (`.github/scripts/pr-merge/merge-holds.mjs`,
 run here under node) cover the merge gate's cost paths, so a lane pull
 request native auto-merge merges cannot skip them. The gate's other cost
@@ -85,7 +85,6 @@ FLOOR_ENTRIES = (
     ".github/actions/resolve-config/resolve-config.mjs",
     ".github/scripts/pr-merge/merge-holds.mjs",
     ".github/scripts/pr-merge/enable-auto-merge.mjs",
-    ".github/scripts/pr-merge/superseded.mjs",
     ".github/scripts/pr-merge/clear-escalations.mjs",
     ".github/scripts/pr-merge/refire-refused.mjs",
 )
@@ -412,20 +411,8 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 )
 
     def test_the_floor_holds_the_code_that_acts_on_a_stop_route(self) -> None:
-        files = import_closure(ROUTE_ENTRIES)
+        files = sorted(import_closure(ROUTE_ENTRIES))
         self.assertIn(".github/scripts/apply-patch/protected-paths.mjs", files)
-        unblock = [
-            f".github/workflows/pr-unblock{suffix}.yml"
-            for suffix in (
-                "-resolve-conflicts",
-                "-address-feedback",
-                "-review-dependency",
-                "-fix-ci",
-                "-sync-shared-copies",
-                "-fix-test-scope",
-            )
-        ]
-        files = sorted({*files, *unblock})
         answer = module(files)
         for path, held in zip(files, answer["held"], strict=True):
             with self.subTest(path):
@@ -444,7 +431,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
             and ".test." not in f.name
             and ".fixture." not in f.name
         )
-        self.assertIn(".github/scripts/pr-merge/who.mjs", scripts)
+        self.assertIn(".github/scripts/pr-merge/rotation.mjs", scripts)
         held = {g for g, kind in FLOOR.classes if kind in risk.PERSON_CLASSES}
         for path in scripts:
             with self.subTest(path):
@@ -533,13 +520,6 @@ class TheCopiesAreGenerated(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
-def _hold_paths(workflow: str) -> list[str]:
-    text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
-    block = re.search(r"^      hold-paths: \|\n((?:        \S.*\n)+)", text, re.M)
-    assert block, workflow
-    return block[1].split()
-
-
 def _sync_hold_floor() -> Any:
     spec = importlib.util.spec_from_file_location(
         "sync_hold_floor", ROOT / "scripts/sync-hold-floor.py"
@@ -593,13 +573,11 @@ class TheScrutinyListsNameTheFloor(unittest.TestCase):
 
     def test_each_list_covers_every_floor_entry(self) -> None:
         lists = {
-            workflow: (_hold_paths(workflow), risk.glob_match)
-            for workflow in ("pr-review-hosted.yml", "pr-review-security-hosted.yml")
+            "hold_patterns": (
+                _hold_patterns(),
+                lambda pattern, entry: fnmatch.fnmatchcase(entry, pattern),
+            ),
         }
-        lists["hold_patterns"] = (
-            _hold_patterns(),
-            lambda pattern, entry: fnmatch.fnmatchcase(entry, pattern),
-        )
         for name, (patterns, match) in lists.items():
             self.assertTrue(patterns, name)
             for entry in FLOOR.all:

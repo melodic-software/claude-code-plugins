@@ -44,15 +44,15 @@ code, exit 2 included, and size it under the cap in
 output, see <https://code.claude.com/docs/en/hooks#exit-code-2>. As of: 2026-09-27. Recheck
 trigger: that section changes whether JSON output is read on exit 2. Composed via
 `hook::emit_channels` / `hook::emit_skip_notice`
-(`lib/hook-utils.sh`) alongside `additionalContext` in one JSON document: a hook with both
+(`lib/hook-output.sh`) alongside `additionalContext` in one JSON document: a hook with both
 agent-channel content and a pending notice composes them there and never prints two objects.
 Pointer: for how stdout is parsed as JSON, see <https://code.claude.com/docs/en/hooks#exit-code-0>.
 As of: 2026-10-01. Recheck trigger: that section changes how a multi-object stdout is read.
 
 **Scope, required for exactly one situation:** a missing runtime prerequisite (binary, config
 file, `jq`) causes the hook to silently no-op instead of performing its check. Doctrine
-(`lib/hook-utils.sh`, its `Prerequisite visibility` section): *"a missing runtime prerequisite must surface to BOTH the agent
-(additionalContext) and the user (systemMessage) — a silently skipped feature is a defect."* <!-- ai-slop-ignore: verbatim quotation of the `lib/hook-utils.sh` Prerequisite visibility doctrine -->
+(`lib/hook-output.sh`, its prerequisite-visibility helpers): *"a missing runtime prerequisite must surface to BOTH the agent
+(additionalContext) and the user (systemMessage) — a silently skipped feature is a defect."* <!-- ai-slop-ignore: verbatim quotation of the `lib/hook-output.sh` Prerequisite visibility doctrine -->
 
 This is the doctrine that fleet hook scripts cite in comments as the **"dim-9 doctrine"**. The
 label names *this* visible-skip rule and nothing more, and this section is its authoritative
@@ -198,7 +198,7 @@ Three cap decisions, each with the section that owns the figure.
 ### 3. OTel-style telemetry envelope
 
 Every wired producer hook emits one envelope per meaningful-outcome run via `hook::emit_telemetry`
-(`lib/hook-utils.sh`) to the consumer-opted-in `HOOK_TELEMETRY_SINK`. Full schema and adoption
+(`lib/hook-telemetry.sh`) to the consumer-opted-in `HOOK_TELEMETRY_SINK`. Full schema and adoption
 list: [`docs/contracts/hook-telemetry/`](../hook-telemetry/README.md). This doc does not
 restate that shape, only the adoption requirement: **every hook wired in a plugin's `hooks.json`
 emits it for each meaningful outcome it produces** (a check that ran and returned ok / blocked /

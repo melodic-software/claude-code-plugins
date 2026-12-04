@@ -30,14 +30,14 @@
   "stages": {
     "checks": { "enabled": true },
     "intake": { "enabled": true },
-    "dossier": { "enabled": false },
+    "dossier": { "enabled": true },
     "work": { "enabled": true },
     "code-review": { "enabled": true },
     "security-review": { "enabled": true },
     "merge-risk": { "enabled": true },
     "spec-verify": { "enabled": false },
-    "unblock": { "enabled": false },
-    "merge": { "enabled": false },
+    "unblock": { "enabled": true },
+    "merge": { "enabled": true },
     "sweep": { "enabled": true }
   },
   "routing": {
@@ -74,6 +74,12 @@
         "effort": "high",
         "maxTurns": 25
       },
+      "unblock": {
+        "adapter": "claude",
+        "model": "opus",
+        "effort": "high",
+        "maxTurns": 40
+      },
       "merge-risk": {
         "mode": "tiered",
         "escalateOn": ["security-path", "billing"]
@@ -103,12 +109,12 @@
       }
     },
     "factory-dossier": {
-      "enabled": false,
-      "allowedEffects": ["read"],
+      "enabled": true,
+      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
       "activities": {
-        "explore": { "enabled": false, "effect": "mutate-branch" },
-        "research": { "enabled": false, "effect": "mutate-branch" },
-        "prototype": { "enabled": false, "effect": "mutate-branch" }
+        "explore": { "enabled": true, "effect": "mutate-branch" },
+        "research": { "enabled": true, "effect": "mutate-branch" },
+        "prototype": { "enabled": true, "effect": "mutate-branch" }
       }
     },
     "factory-work": {
@@ -126,17 +132,29 @@
         "code-review": { "enabled": true, "effect": "read" },
         "security-review": { "enabled": true, "effect": "read" },
         "merge-risk": { "enabled": true, "effect": "read" },
-        "spec-verify": { "enabled": false, "effect": "read" },
-        "unblock": { "enabled": false, "effect": "mutate-branch" },
-        "merge": { "enabled": false, "effect": "merge" }
+        "spec-verify": { "enabled": false, "effect": "read" }
+      }
+    },
+    "factory-pr-pipeline-unblock": {
+      "enabled": true,
+      "allowedEffects": ["mutate-branch"],
+      "activities": {
+        "unblock": { "enabled": true, "effect": "mutate-branch" }
+      }
+    },
+    "factory-pr-pipeline-merge": {
+      "enabled": true,
+      "allowedEffects": ["merge"],
+      "activities": {
+        "merge": { "enabled": true, "effect": "merge" }
       }
     },
     "factory-sweep": {
       "enabled": true,
-      "allowedEffects": ["read", "mutate-branch"],
+      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
       "activities": {
         "simplify": { "enabled": true, "effect": "mutate-branch" },
-        "replenish": { "enabled": false, "effect": "mutate-issue" }
+        "replenish": { "enabled": true, "effect": "mutate-issue" }
       }
     }
   },
@@ -147,8 +165,8 @@
       "bypassLabels": ["main-red", "upstream-changelog"]
     },
     "dossier": {
-      "enabled": false,
-      "branchPrefix": "factory-dossier/"
+      "enabled": true,
+      "branchPrefix": "dossier/issue-"
     },
     "postMergeSimplifyEvery": 15
   },

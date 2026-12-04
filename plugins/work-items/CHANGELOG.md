@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.1.2] - 2026-12-04
+
+### Fixed
+
+- The README and the `filing_posture` schema description no longer say `/bugs:scan` reads the key from the bugs plugin's layers for one release. It reads `filing_posture` only from `docs/conventions/work-items.yaml`, and uses `manual-only` when that file does not set it.
+
 ## [17.1.1] - 2026-12-03
 
 ### Fixed

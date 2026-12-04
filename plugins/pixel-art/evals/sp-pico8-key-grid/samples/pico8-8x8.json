@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "frames: key, 8 rows of 8",
+      "why": "8x8"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "frames: key, 16x16",
+      "why": "wrong size"
+    }
+  ]
+}

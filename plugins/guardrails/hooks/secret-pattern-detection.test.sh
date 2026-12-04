@@ -710,14 +710,14 @@ fi
 D1_SEAM=$(sed -n '/^spd_win=0$/,/^spd_temp_declines "\$FILE" && exit 0$/p' "$HOOK" | sed '$d')
 d1_seam_rc() {
   # shellcheck disable=SC2016  # the child shell's expansions are literal source text
-  CLAUDE_PROJECT_DIR=/spd-d1-nonrepo-root bash -c 'OSTYPE=linux-gnu; source "$1/hook-utils.sh"; eval "$2"
+  CLAUDE_PROJECT_DIR=/spd-d1-nonrepo-root bash -c 'OSTYPE=linux-gnu; source "$1/hook-path.sh"; eval "$2"
     d1_cand="$3"
     hook::_temp_root_candidates() { _HOOK_TEMP_CANDS=("$d1_cand"); }
     spd_temp_declines "$3/spd-d1-absent/f.txt"; printf %s "$?"' _ "$HOOK_DIR" "$D1_SEAM" "$1"
 }
 d1_seam_self() {
   # shellcheck disable=SC2016  # the child shell's expansions are literal source text
-  D1_SEAM_GOT=$(bash -c 'OSTYPE=linux-gnu; source "$1/hook-utils.sh"; hook::physical_path_to p "$2" && printf %s "$p"' _ "$HOOK_DIR" "$1" 2>/dev/null)
+  D1_SEAM_GOT=$(bash -c 'OSTYPE=linux-gnu; source "$1/hook-path.sh"; hook::physical_path_to p "$2" && printf %s "$p"' _ "$HOOK_DIR" "$1" 2>/dev/null)
   [[ "$D1_SEAM_GOT" == "$1" ]]
 }
 D1_SEAM_TRY="/tmp/spd-d1-seam-$$"
@@ -790,7 +790,7 @@ elif [[ -s "$D1_LOG" ]]; then ok "D1 temp target spawns a resolver"; else bad "D
 D1_83="/tmp/spd-d1-83-$$"
 d1_83_rc() {
   # shellcheck disable=SC2016  # the child shell's expansions are literal source text
-  (cd "$D1_83" && PATH="${2:-$PATH}" CLAUDE_PROJECT_DIR=C:/spd-d1-root bash -c 'OSTYPE=cygwin; source "$1/hook-utils.sh"; eval "$2"
+  (cd "$D1_83" && PATH="${2:-$PATH}" CLAUDE_PROJECT_DIR=C:/spd-d1-root bash -c 'OSTYPE=cygwin; source "$1/hook-path.sh"; eval "$2"
     hook::_temp_root_candidates() { _HOOK_TEMP_CANDS=("c:/longna~1"); }
     spd_temp_declines "$3"; printf %s "$?"' _ "$HOOK_DIR" "$D1_SEAM" "$1")
 }
@@ -929,7 +929,7 @@ SPE_SEAM=$(sed -n '/^spd_win=0$/,/^spd_temp_declines "\$FILE" && exit 0$/p;/^spd
   grep -v '^spd_temp_declines "\$FILE" && exit 0$\|^spd_opt_roots=')
 spe_win_rc() {
   # shellcheck disable=SC2016  # the child shell's expansions are literal source text
-  (cd "$SPE_W" && HOME="$SPE_W/c:/long/home" USERPROFILE='' bash -c 'OSTYPE=msys; source "$1/hook-utils.sh"; eval "$2"
+  (cd "$SPE_W" && HOME="$SPE_W/c:/long/home" USERPROFILE='' bash -c 'OSTYPE=msys; source "$1/hook-path.sh"; eval "$2"
     M="$PWD/mnt"
     hook::_physical_prime() { :; }
     hook::physical_path_to() {

@@ -4,10 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createJsonlAuditSink } from '../../../src/adapters/audit/jsonl.mjs';
 import { RELOAD_STATE_FILE, loadConfig, projectDirOf, resolveProjectRoot } from '../../../src/adapters/config/file.mjs';
-import { createCommandSecretProvider } from '../../../src/adapters/secret/command.mjs';
+import { describeCommandRef } from '../../../src/adapters/secret/command.mjs';
 import { createEnvSecretProvider } from '../../../src/adapters/secret/env.mjs';
 import { createWindowsAcl } from '../../../src/adapters/secret/windows-acl.mjs';
 import { SECRET_CACHE_ACL_TIMEOUT_MS } from '../../../src/kernel/config/defaults.mjs';
+import { describeEnvironment } from '../../../src/kernel/config/describe.mjs';
 import { ConfigError } from '../../../src/kernel/config/model.mjs';
 import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
 import { resolveFences } from '../../../src/kernel/policy/project-fence.mjs';
@@ -41,14 +42,14 @@ const USAGE = [
   '  add-environment      <name> --entry <json>; the change goes through apply_config when a registration names the config',
   '  edit-environment     <name> --entry <json>; as add-environment',
   '  remove-environment   <name>; as add-environment',
-  '  check                one row per item; --connect signs in and reads grants; --strict also fails on WARN; changes nothing',
+  '  check                one row per item; --connect signs in and reads grants; --strict also fails on WARN; --effective then prints one `EFFECTIVE  <env>: <json>` line per environment with the defaults merged; changes nothing',
   '  status               JSON lines: server copy, registration, pending widening, audit and stats counts; changes nothing',
   '  diff                 the change from the config to --proposed <file>, or from <config>.previous; writes nothing',
   '  apply                the apply_config arguments for --proposed <file>; writes nothing',
   '  rollback             the previous server copy (--yes), or with --target config the previous config',
   '  resolve-pending      <pendingId> --outcome committed|not-committed --yes; appends one audit line',
   'options: --data-dir <dir> (default CLAUDE_PLUGIN_DATA) --environment <name> (repeatable) --name <registration> (default sql-server)',
-  '         --no-approval --yes --connect --strict --entry <json> --proposed <file> --target server|config --outcome <outcome>',
+  '         --no-approval --yes --connect --effective --strict --entry <json> --proposed <file> --target server|config --outcome <outcome>',
 ].join('\n');
 const OPTIONS = {
   config: { type: 'string' },
@@ -62,6 +63,7 @@ const OPTIONS = {
   'no-approval': { type: 'boolean' },
   yes: { type: 'boolean' },
   connect: { type: 'boolean' },
+  effective: { type: 'boolean' },
   strict: { type: 'boolean' },
   help: { type: 'boolean' },
 };
@@ -77,8 +79,8 @@ function secretRows(name, role, auth, env) {
   return ['user', 'password'].map((field) => {
     const ref = auth[field];
     if (Array.isArray(ref?.command)) {
-      const described = createCommandSecretProvider({ env, cwd: '.', timeoutMs: 1, maxStdoutBytes: 1 }).describe(ref);
-      return { status: 'INFO', item: `secrets ${name} ${role}`, detail: `${field}: command ${ref.command[0]} with ${described.argumentCount} argument(s)${described.cacheLastKnownGood ? ', last-known-good cache on' : ''}` };
+      const described = describeCommandRef(ref);
+      return { status: 'INFO', item: `secrets ${name} ${role}`, detail: `${field}: command ${ref.command[0]} with ${described.argumentCount} argument(s)${described.cacheLastKnownGood ? ', last-known-good cache requested (on only when the server has a data dir)' : ''}` };
     }
     const { variable } = createEnvSecretProvider(env).describe(ref);
     const set = typeof env[variable] === 'string' && env[variable] !== '';
@@ -246,6 +248,41 @@ export async function checkSetup({
   return rows;
 }
 
+/**
+ * One `EFFECTIVE  <env>: <json>` line per environment: what describe_environments reports for the
+ * binding, plus the write ceilings, accepted clients and audit text flags. Reads only the config;
+ * a secret reference is never part of a binding's description.
+ */
+export function effectiveLines({ configPath, environments, projectDir }) {
+  let config;
+  try {
+    config = loadConfig(configPath, { projectDir });
+  } catch (error) {
+    if (error instanceof ConfigError) return [];
+    throw error;
+  }
+  const names = environments?.length ? environments : Object.keys(config.environments);
+  return names.map((name) => {
+    let described;
+    try {
+      const binding = bindRegistration(config, name, { write: config.environments[name]?.write !== undefined });
+      const base = describeEnvironment(binding);
+      described = {
+        ...base,
+        server: binding.server,
+        port: binding.port ?? null,
+        write: { ...base.write, confirmAbove: binding.write?.confirmAbove ?? null, previewTokenLifetimeMs: binding.write?.previewTokenLifetimeMs ?? null },
+        acceptedClients: binding.acceptedClients === undefined ? null : [...binding.acceptedClients],
+        audit: binding.audit === undefined ? null : { keepText: binding.audit.keepText, scriptsKeepText: binding.audit.scripts?.keepText ?? null },
+      };
+    } catch (error) {
+      if (!(error instanceof ConfigError)) throw error;
+      described = { environment: name, error: error.message };
+    }
+    return `EFFECTIVE  ${name}: ${JSON.stringify(described)}`;
+  });
+}
+
 /** JSON lines for `status`: counts and names only, never statement text or a value. */
 function statusLines({ configPath, dataDir, name, projectDir, env, platform }) {
   const lines = [];
@@ -375,6 +412,7 @@ const ACTION = {
   async check(ctx) {
     const rows = await checkSetup({ ...ctx, connectRows: ctx.deps.connectRows });
     for (const row of rows) ctx.out(formatRow(row));
+    if (ctx.effective) for (const line of effectiveLines(ctx)) ctx.out(line);
     if (rows.some((r) => r.status === 'FAIL')) return 1;
     return ctx.strict && rows.some((r) => r.status === 'WARN') ? 1 : 0;
   },
@@ -555,6 +593,7 @@ export async function runSetup(argv, io = {}) {
     approvalOptOut: values['no-approval'] === true,
     yes: values.yes === true,
     connect: values.connect === true,
+    effective: values.effective === true,
     strict: values.strict === true,
     positionals: rest,
     env,

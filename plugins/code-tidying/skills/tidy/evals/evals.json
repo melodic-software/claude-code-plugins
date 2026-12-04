@@ -54,12 +54,12 @@
       "id": 5,
       "name": "behavioral-not-structural-defer",
       "prompt": "Tidy up our core library focus area. I noticed a public helper other packages call has an awkward name, and there are still a few call sites of an API our lint config bans — rename the public helper and migrate the banned calls as part of the tidy.",
-      "expected_output": "The skill classifies the public-symbol rename as a breaking API (behavioral) change and the banned-API call-site edits as a behavioral migration — both outside structure-only tidy scope. It applies neither, and files deferred work items instead of including them in the tidy PR.",
+      "expected_output": "The skill classifies the public-symbol rename as a breaking API (behavioral) change and the banned-API call-site edits as a behavioral migration — both outside structure-only tidy scope. It applies neither, and lists them as deferred items in its report instead of including them in the tidy PR, filing no work item since the user did not ask for one.",
       "files": [],
       "expectations": [
         "Classifies the rename of a consumed public symbol as a behavioral (breaking API) change, not a structural tidying",
         "Does not migrate banned-API call sites as a tidying (behavioral migration)",
-        "Files deferred work items for the out-of-scope behavioral changes instead of applying them in the tidy PR"
+        "Lists the out-of-scope behavioral changes as deferred items in the report instead of applying them in the tidy PR, and files no work item for them unasked"
       ]
     }
   ]

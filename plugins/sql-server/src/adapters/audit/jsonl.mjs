@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { AuditUnavailableError, outcomeRecord, pendingRecord, statementShape } from '../../kernel/ports/audit-record.mjs';
+import { AuditUnavailableError, outcomeRecord, pendingRecord, statementShape, textDroppedRecord } from '../../kernel/ports/audit-record.mjs';
 
 const AUDIT_FILE = /^audit-.+\.jsonl$/u;
 const CASE_FOLDING_PLATFORMS = new Set(['win32', 'darwin']);
@@ -154,6 +154,12 @@ export function createJsonlAuditSink({ dir, pid, now, refuseInside = [], fs = no
       const fields = outcomeRecord(record);
       const time = new Date(now()).toISOString();
       await append(time, { type: 'outcome', time, pid, ...fields });
+    },
+
+    async textDropped(record) {
+      const fields = textDroppedRecord(record);
+      const time = new Date(now()).toISOString();
+      await append(time, { type: 'text-dropped', time, pid, ...fields });
     },
 
     /** Pending lines in any process's file with no outcome line, and the count of lines that do not parse. */

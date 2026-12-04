@@ -4,6 +4,19 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.12] - 2026-12-04
+
+### Changed
+
+- **Bump playwright from 1.65.1 to 1.65.2 in /plugins/knowledge/skills/course-digest/extraction in the npm-minor-patch group** (#21076).
+  - `playwright` 1.65.1→1.65.2
+
+## [3.7.11] - 2026-12-04
+
+### Changed
+
+- Shortened the `docpage-digest-batch` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in the Batch path's launch call.
+
 ## [3.7.10] - 2026-12-03
 
 ### Changed

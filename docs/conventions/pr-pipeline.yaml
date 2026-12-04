@@ -2,184 +2,6 @@
 version: 2
 
 activities:
-  fix-docs:
-    skill: ai-slop:audit
-    args: fix
-    stage: refine
-    order: 10
-    group: docs
-    effect: read
-    applied-by:
-      patch: apply-patch
-    gating: advisory
-    reads-untrusted: true
-    inputs: [changed-paths]
-    applies-when:
-      paths: ["**/*.md"]
-      paths-ignore: [".changes/**"]
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  resolve-conflicts:
-    skill: source-control:pull-request
-    args: conflicts --ci --unattended
-    prepare: merge-base
-    effect: read
-    applied-by:
-      patch: apply-conflict-patch
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, base-sha, head-sha]
-    applies-when:
-      mergeable: [conflicting, clean]
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  apply-conflict-patch:
-    script: .github/scripts/apply-patch/apply-patch.mjs
-    prepare: apply-patch
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha, base-sha]
-    applies-when:
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  address-feedback:
-    skill: source-control:pull-request
-    args: comments --ci --unattended
-    prepare: review-threads
-    self-checks: ["scripts/check-affected.sh --uncommitted"]
-    effect: read
-    applied-by:
-      patch: apply-feedback-patch
-      feedback-replies: publish-feedback
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-    applies-when:
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  apply-feedback-patch:
-    script: .github/scripts/apply-patch/apply-patch.mjs
-    prepare: apply-patch
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-    applies-when:
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  publish-feedback:
-    script: .github/scripts/pr-unblock/publish-feedback.mjs
-    effect: publish-artifact
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-  resolve-feedback-threads:
-    script: .github/scripts/pr-unblock/resolve-threads.mjs
-    effect: mutate-branch
-    checkout: base
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr]
-    applies-when:
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  review-dependency:
-    skill: source-control:pull-request
-    args: dependency --ci --unattended
-    prepare: dependency-review
-    web-access:
-      enabled: true
-      domains: [github.com, raw.githubusercontent.com, www.npmjs.com, registry.npmjs.org, pypi.org]
-    effect: read
-    applied-by:
-      patch: apply-dependency-patch
-      dependency-verdict: apply-dependency-verdict
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-    applies-when:
-      labels-absent: [do-not-merge, needs-human, needs-session, "security: outside-actor"]
-      draft: [false]
-  apply-dependency-patch:
-    script: .github/scripts/apply-patch/apply-patch.mjs
-    prepare: apply-patch
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-    applies-when:
-      labels-absent: [do-not-merge, needs-human, needs-session, "security: outside-actor"]
-      draft: [false]
-  apply-dependency-verdict:
-    script: .github/scripts/pr-unblock/apply-dependency-verdict.mjs
-    effect: publish-artifact
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-  fix-ci:
-    skill: source-control:pull-request
-    args: ci --ci --unattended
-    prepare: ci-context
-    self-checks: ["scripts/check-affected.sh --uncommitted"]
-    effect: read
-    applied-by:
-      patch: apply-patch
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-    applies-when:
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  apply-patch:
-    script: .github/scripts/apply-patch/apply-patch.mjs
-    prepare: apply-patch
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-    applies-when:
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  sync-shared-copies:
-    script: .github/scripts/pr-unblock/sync-shared-copies.sh
-    effect: read
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, base-sha, head-sha]
-    applies-when:
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  apply-shared-copies:
-    script: .github/scripts/apply-patch/apply-patch.mjs
-    prepare: apply-patch
-    effect: mutate-branch
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha, base-sha]
-    applies-when:
-      labels-absent: [do-not-merge, "security: outside-actor"]
-      draft: [false]
-  fix-test-scope:
-    script: .github/scripts/pr-unblock/declare-test-scope.mjs
-    effect: read
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-    applies-when:
-      labels-absent: [do-not-merge, needs-session, "security: outside-actor"]
-      draft: [false]
-  apply-test-scope:
-    script: .github/scripts/apply-patch/apply-patch.mjs
-    prepare: apply-patch
-    effect: mutate-branch
-    checkout: base
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-    applies-when:
-      labels-absent: [do-not-merge, needs-session, "security: outside-actor"]
-      draft: [false]
   resolve-issue:
     skill: work-items:work
     args: --ci
@@ -251,25 +73,6 @@ activities:
     gating: advisory
     reads-untrusted: false
     inputs: [issue]
-  report-escalation:
-    script: .github/scripts/pr-unblock/report-escalation.sh
-    effect: publish-artifact
-    gating: advisory
-    reads-untrusted: false
-    inputs: [pr, head-sha]
-  merge-pr:
-    script: plugins/source-control/scripts/source-control-babysit-merge
-    args: --unattended --authority pr-merge --merge
-    effect: merge
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
-  enable-auto-merge:
-    script: .github/scripts/pr-merge/enable-auto-merge.mjs
-    effect: merge
-    gating: advisory
-    reads-untrusted: true
-    inputs: [pr, head-sha]
   label-unblocked:
     script: .github/scripts/work-unblock/label-unblocked.mjs
     effect: mutate-tracker
@@ -396,69 +199,6 @@ lanes:
           - apply-issue-patch
   pr-refine:
     stage: refine
-    slots:
-      - activity: fix-docs
-      - activity: apply-patch
-        needs: [fix-docs]
-  pr-unblock-resolve-conflicts:
-    stage: fix
-    slots:
-      - activity: resolve-conflicts
-      - activity: apply-conflict-patch
-        needs: [resolve-conflicts]
-      - activity: report-escalation
-        needs: [resolve-conflicts, apply-conflict-patch]
-  pr-unblock-address-feedback:
-    stage: fix
-    slots:
-      - activity: address-feedback
-      - activity: apply-feedback-patch
-        needs: [address-feedback]
-      - activity: publish-feedback
-        needs: [address-feedback, apply-feedback-patch]
-      - activity: resolve-feedback-threads
-        needs: [publish-feedback]
-      - activity: report-escalation
-        needs: [address-feedback, publish-feedback]
-  pr-unblock-review-dependency:
-    stage: fix
-    slots:
-      - activity: review-dependency
-      - activity: apply-dependency-patch
-        needs: [review-dependency]
-      - activity: apply-dependency-verdict
-        needs: [review-dependency, apply-dependency-patch]
-      - activity: report-escalation
-        needs: [review-dependency, apply-dependency-verdict]
-  pr-unblock-fix-ci:
-    stage: fix
-    slots:
-      - activity: fix-ci
-      - activity: apply-patch
-        needs: [fix-ci]
-      - activity: report-escalation
-        needs: [fix-ci, apply-patch]
-  pr-unblock-sync-shared-copies:
-    stage: fix
-    slots:
-      - activity: sync-shared-copies
-      - activity: apply-shared-copies
-        needs: [sync-shared-copies]
-      - activity: report-escalation
-        needs: [sync-shared-copies, apply-shared-copies]
-  pr-unblock-fix-test-scope:
-    stage: fix
-    slots:
-      - activity: fix-test-scope
-      - activity: apply-test-scope
-        needs: [fix-test-scope]
-      - activity: report-escalation
-        needs: [fix-test-scope, apply-test-scope]
-  pr-merge:
-    stage: merge
-    slots:
-      - activity: merge-pr
-      - activity: enable-auto-merge
   work-unblock:
     stage: admit
     slots:
@@ -515,26 +255,18 @@ lanes:
     stage: post-merge
   pr-explain:
     stage: verify
-  pr-rate-merge-risk:
-    stage: verify
+  pr-merge:
+    stage: merge
   pr-require-checks:
     stage: verify
   pr-review:
     stage: verify
-  pr-review-hosted:
-    stage: review
-  pr-review-main:
-    stage: review
-  pr-review-security-hosted:
-    stage: review
   pr-run-checks:
     stage: verify
   pr-run-plugin-evals:
     stage: verify
   pr-unblock:
     stage: fix
-  pr-verify:
-    stage: verify
   work-prototype-issue:
     stage: build
     slots:
@@ -591,11 +323,6 @@ models:
       max-turns: 40
   default-profile: standard
   routes:
-    resolve-conflicts: code-fix
-    address-feedback: code-fix
-    review-dependency: review
-    fix-ci: code-fix
-    fix-docs: docs-fix
     verify-pr: review
     merge-risk: merge-risk
     review-code: pr-review
@@ -917,11 +644,7 @@ merge:
         class: trust
       - glob: ".github/scripts/pr-merge/enable-auto-merge.mjs"
         class: trust
-      - glob: ".github/scripts/pr-merge/dequeue-failed.mjs"
-        class: trust
       - glob: ".github/scripts/lib/lane-vocabulary.mjs"
-        class: trust
-      - glob: ".github/scripts/pr-merge/superseded.mjs"
         class: trust
       - glob: ".github/scripts/pr-merge/clear-escalations.mjs"
         class: trust
@@ -931,33 +654,17 @@ merge:
         class: trust
       - glob: ".github/scripts/pr-merge/carry-run-cache.mjs"
         class: gate
-      - glob: ".github/scripts/pr-merge/gate-check.mjs"
-        class: trust
       - glob: ".github/scripts/pr-merge/head-ref-map.mjs"
         class: trust
       - glob: ".github/scripts/pr-merge/lane-records.mjs"
         class: gate
-      - glob: ".github/scripts/pr-merge/last-report.mjs"
+      - glob: ".github/scripts/pr-require-checks/rate-stop.bash"
         class: gate
-      - glob: ".github/scripts/pr-merge/rate-stop.bash"
-        class: gate
-      - glob: ".github/scripts/pr-merge/retry-call.bash"
-        class: gate
-      - glob: ".github/scripts/pr-merge/wake-pr-merge.bash"
+      - glob: ".github/scripts/pr-require-checks/retry-call.bash"
         class: gate
       - glob: ".github/scripts/pr-merge/refire-refused.mjs"
         class: gate
       - glob: ".github/scripts/pr-merge/rotation.mjs"
-        class: gate
-      - glob: ".github/scripts/pr-merge/sweep-summary.mjs"
-        class: gate
-      - glob: ".github/scripts/pr-merge/who.mjs"
-        class: gate
-      - glob: ".github/scripts/pr-merge/post-unarmed-status.mjs"
-        class: gate
-      - glob: ".github/scripts/pr-merge/cancel-orphaned-runs.mjs"
-        class: gate
-      - glob: ".github/scripts/pr-merge/verify-answers.mjs"
         class: gate
       - glob: ".github/scripts/lib/run-title.mjs"
         class: gate
@@ -969,13 +676,7 @@ merge:
         class: gate
       - glob: ".github/scripts/pr-merge/merge-risk-line.mjs"
         class: gate
-      - glob: ".github/scripts/pr-merge-risk/input.mjs"
-        class: gate
-      - glob: ".github/scripts/pr-merge-risk/write-rating.mjs"
-        class: gate
       - glob: ".github/actions/report-check-run/posting-run.mjs"
-        class: gate
-      - glob: ".github/scripts/pr-dispatch-feedback/rerun-ci-status.sh"
         class: gate
       - glob: ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh"
         class: gate
@@ -1046,20 +747,6 @@ merge:
       - glob: ".github/scripts/maintenance-scan-architecture/prepare-working-tree.sh"
         class: enforcement
       - glob: ".github/scripts/maintenance-scan-architecture/prompt.md"
-        class: enforcement
-      - glob: ".github/scripts/work-prototype-issue/gate.mjs"
-        class: enforcement
-      - glob: ".github/scripts/work-prototype-issue/lane.mjs"
-        class: enforcement
-      - glob: ".github/scripts/work-prototype-issue/model-tools.json"
-        class: enforcement
-      - glob: ".github/scripts/work-prototype-issue/prepare-working-tree.sh"
-        class: enforcement
-      - glob: ".github/scripts/work-prototype-issue/prompt.md"
-        class: enforcement
-      - glob: ".github/scripts/work-prototype-issue/prototype.schema.json"
-        class: enforcement
-      - glob: ".github/scripts/work-prototype-issue/publish.mjs"
         class: enforcement
       - glob: "plugins/improvement/lib/state-key.sh"
         class: enforcement
@@ -1140,9 +827,6 @@ merge:
       - glob: ".github/scripts/pr-review-main/**"
         class: gate
         author-lift: false
-      - glob: ".github/scripts/diff-chunking/**"
-        class: gate
-        author-lift: false
       - glob: "docs/conventions/instruction-exception-register/**"
         class: gate
         author-lift: false
@@ -1174,7 +858,13 @@ merge:
         class: gate
         author-lift: false
       # BEGIN hold-floor GATE_WORKFLOWS: generated by scripts/sync-hold-floor.py
+      - glob: ".github/workflows/factory-dossier.yml"
+        class: gate
       - glob: ".github/workflows/factory-intake.yml"
+        class: gate
+      - glob: ".github/workflows/factory-pr-pipeline-merge.yml"
+        class: gate
+      - glob: ".github/workflows/factory-pr-pipeline-unblock.yml"
         class: gate
       - glob: ".github/workflows/factory-pr-pipeline.yml"
         class: gate
@@ -1182,19 +872,9 @@ merge:
         class: gate
       - glob: ".github/workflows/factory-work.yml"
         class: gate
-      - glob: ".github/workflows/intake-reenter.yml"
-        class: gate
-      - glob: ".github/workflows/intake-triage-elaborate-leg.yml"
-        class: gate
-      - glob: ".github/workflows/intake-triage.yml"
-        class: gate
-      - glob: ".github/workflows/maintenance-audit-lane-runs.yml"
-        class: gate
       - glob: ".github/workflows/maintenance-measure-skill-edit-pass.yml"
         class: gate
       - glob: ".github/workflows/maintenance-measure-skill-edit.yml"
-        class: gate
-      - glob: ".github/workflows/maintenance-reconcile-lost-runs.yml"
         class: gate
       - glob: ".github/workflows/maintenance-scan-architecture-find-leg.yml"
         class: gate
@@ -1210,68 +890,16 @@ merge:
         class: gate
       - glob: ".github/workflows/post-merge-test-mutation.yml"
         class: gate
-      - glob: ".github/workflows/pr-dispatch-feedback.yml"
-        class: gate
-      - glob: ".github/workflows/pr-merge.yml"
-        class: gate
-      - glob: ".github/workflows/pr-rate-merge-risk-leg.yml"
-        class: gate
-      - glob: ".github/workflows/pr-rate-merge-risk.yml"
-        class: gate
-      - glob: ".github/workflows/pr-refine.yml"
-        class: gate
       - glob: ".github/workflows/pr-require-checks.yml"
-        class: gate
-      - glob: ".github/workflows/pr-review-approved.yml"
-        class: gate
-      - glob: ".github/workflows/pr-review-comment-relay.yml"
-        class: gate
-      - glob: ".github/workflows/pr-review-hosted.yml"
-        class: gate
-      - glob: ".github/workflows/pr-review-main-leg.yml"
-        class: gate
-      - glob: ".github/workflows/pr-review-main.yml"
-        class: gate
-      - glob: ".github/workflows/pr-review-security-hosted.yml"
-        class: gate
-      - glob: ".github/workflows/pr-run-activity-read.yml"
-        class: gate
-      - glob: ".github/workflows/pr-run-activity-write.yml"
         class: gate
       - glob: ".github/workflows/pr-run-plugin-evals-leg.yml"
         class: gate
       - glob: ".github/workflows/pr-run-plugin-evals.yml"
-        class: gate
-      - glob: ".github/workflows/pr-unblock-address-feedback.yml"
-        class: gate
-      - glob: ".github/workflows/pr-unblock-dispatch.yml"
-        class: gate
-      - glob: ".github/workflows/pr-unblock-fix-ci.yml"
-        class: gate
-      - glob: ".github/workflows/pr-unblock-fix-test-scope.yml"
-        class: gate
-      - glob: ".github/workflows/pr-unblock-handoff.yml"
-        class: gate
-      - glob: ".github/workflows/pr-unblock-resolve-conflicts.yml"
-        class: gate
-      - glob: ".github/workflows/pr-unblock-review-dependency.yml"
-        class: gate
-      - glob: ".github/workflows/pr-unblock-sync-shared-copies.yml"
-        class: gate
-      - glob: ".github/workflows/pr-verify.yml"
         class: gate
       - glob: ".github/workflows/release-generate-dependabot-changelog-fragments.yml"
         class: gate
       - glob: ".github/workflows/release-publish-plugins.yml"
         class: gate
       - glob: ".github/workflows/upstream-apply-changelog.yml"
-        class: gate
-      - glob: ".github/workflows/work-prototype-issue-build.yml"
-        class: gate
-      - glob: ".github/workflows/work-prototype-issue.yml"
-        class: gate
-      - glob: ".github/workflows/work-resolve-issue.yml"
-        class: gate
-      - glob: ".github/workflows/work-unblock.yml"
         class: gate
       # END hold-floor GATE_WORKFLOWS

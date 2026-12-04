@@ -342,7 +342,7 @@ out of scope until such a signal exists.
   holding an assignment (`# $env:LEFTHOOK=0`) beside a commit still blocks,
   because comments are not stripped.
 - **Argv-grammar-faithful matching (and its residual).** `block-no-verify` and
-  `block-dangerous-git` share one parser (in the bundled hook-utils library)
+  `block-dangerous-git` share one parser (in `hooks/hook-bash-parse.sh`, `hooks/hook-shell-words.sh`, and `hooks/hook-git-parse.sh`)
   that parses the command the way the shell builds argv, segmenting on
   unquoted operators and tokenizing each segment honoring `'…'`, `"…"`, `$'…'`
   (ANSI-C), and backslash escapes. Flags and pathspecs are matched on parsed
@@ -449,7 +449,7 @@ out of scope until such a signal exists.
   (`hooks/abort-boundary.sh`, #3528) right after their first line. It passes
   the statuses the hook chooses through untouched and turns any other exit (an
   unbound variable under `set -u`, a helper that stopped existing, a
-  `hook-utils.sh` that failed to load) into a one-line "guard did not run"
+  `hook-*.sh` library module that failed to load) into a one-line "guard did not run"
   notice naming the hook and the status, on stderr and as a `systemMessage`
   for the user (the model cannot fix a hook), then exits with the posture
   the hook declares beside its install. Every hook currently declares

@@ -1,15 +1,13 @@
 // test-scope: .github/workflows/*.yml
-// test-scope: .github/scripts/pr-unblock/check-pr-head.sh .github/scripts/pr-run-activity-read/report-pr-head.sh plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
+// test-scope: .github/scripts/pr-unblock/check-pr-head.sh plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import zlib from "node:zlib";
 import { test } from "node:test";
 import { readingLine, recordReading, routeOf } from "./api-budget.mjs";
 import { apiLimits, createRateLimitLatch, FALLBACK_NOTE, PLACEHOLDERS, poolOf, REST_PATH_WORDS, routeOk } from "./rate-guard.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { workflowText } from "../../scripts/lib/workflow-text.mjs";
 
 const ROOT = process.getuid?.() === 0;
 const LIB = new URL("./api-budget.bash", import.meta.url).pathname;
@@ -1232,30 +1230,9 @@ test("with two tokens, many counters and a content write, every counting line is
 
 test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-budget step", () => {
   const jobs = {
-    "intake-triage.yml": { "check-born-triaged": "github-token", "apply-verdict": ["lanes-app", "lanes-app github-token"], "elaborate-select": "github-token", "apply-elaboration": "lanes-app" },
-    "work-resolve-issue.yml": { "check-admission": "github-token", "pick-slot": "github-token", "report-statuses": "github-token" },
-    "pr-verify.yml": { "check-intent": "github-token", "check-intent-subscription": "github-token", "check-intent-fallback": "github-token" },
-    "work-unblock.yml": { "label-unblocked": ["lanes-app", "lanes-app github-token"] },
-    "pr-merge.yml": { "dispatch-post-merge-runs": "github-token" },
-    "intake-reenter.yml": { reenter: "github-token" },
     "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },
-    "pr-dispatch-feedback.yml": { "post-verify-notes": "github-token", dispatch: "github-token", "rerun-ci-status": "github-token" },
     "post-merge-test-mutation.yml": { report: "github-token" },
-    "pr-refine.yml": { "select-passes": "github-token" },
     "post-merge-file-demotion-issues.yml": { "file-demotion-issue": "github-token", "report-red-main": "github-token" },
-    "pr-unblock-handoff.yml": { handoff: "github-token" },
-    "pr-unblock-not-run.yml": { "not-run": "github-token" },
-    "pr-unblock-select.yml": { select: "github-token" },
-    "pr-unblock-subscription-handoff.yml": { handoff: "github-token" },
-    "pr-unblock-resolve-conflicts.yml": { "check-conflict-scan-refusal": "github-token", "report-stop-status": "github-token" },
-    "pr-unblock-fix-ci.yml": { "fix-ci-unreported": "github-token", "report-stop-status": "github-token" },
-    ...Object.fromEntries(
-      ["address-feedback", "review-dependency", "sync-shared-copies", "fix-test-scope"].map((activity) => [`pr-unblock-${activity}.yml`, { "report-stop-status": "github-token" }]),
-    ),
-    "pr-review-hosted.yml": { "check-kill-switch": "github-token" },
-    "pr-review-security-hosted.yml": { "check-kill-switch": "github-token" },
-    "pr-run-activity-read.yml": { "check-broker": "github-token", "check-issue-fields": "github-token", "generate-reuse-summary": "github-token", report: "github-token" },
-    "pr-run-activity-write.yml": { report: "github-token" },
     "maintenance-tidy-code-upkeep.yml": {
       "select-areas": "github-token",
       scan: "github-token",
@@ -1309,122 +1286,6 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
   const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
   const at = script.indexOf(selfWrap);
   assert.ok(at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m), `${filer} wraps gh before its first call`);
-});
-
-test("the PR-head scripts wrap gh before they source read-pr-head.bash and call read_pr_fields", () => {
-  const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
-  const helper = ". .base/.github/scripts/pr-unblock/read-pr-head.bash";
-  for (const [caller, script] of [
-    ["actions/select-pr-unblock-activity/action.yml", ".github/scripts/pr-unblock/check-pr-head.sh"],
-    ["workflows/pr-run-activity-read.yml", ".github/scripts/pr-run-activity-read/report-pr-head.sh"],
-  ]) {
-    assert.ok(readFileSync(new URL(`../../${caller}`, import.meta.url), "utf8").includes(`run: bash .base/${script}`), `${caller} runs ${script}`);
-    const text = readFileSync(new URL(`../../../${script}`, import.meta.url), "utf8");
-    const at = text.indexOf(wrap);
-    const sourced = text.indexOf(helper);
-    const called = text.search(/^[^#\n]*\bread_pr_fields\b/m);
-    assert.ok(at > 0, `${script} wraps gh with api_budget_wrap_gh`);
-    assert.ok(sourced > at, `${script} sources read-pr-head.bash after the wrap`);
-    assert.ok(called > sourced, `${script} calls read_pr_fields after sourcing it`);
-  }
-});
-
-test("pr-review-main's report-review-counts job ends with its own api-calls notice in the emitter's shape", () =>
-  withDir((dir) => {
-    const text = readFileSync(new URL("../../workflows/pr-review-main.yml", import.meta.url), "utf8");
-    const block = /\n  report-review-counts:\n([\s\S]*?)(?=\n  [a-z0-9-]+:\n|$)/.exec(text)?.[1] ?? "";
-    const last = block.split(/\n {6}- name: /).at(-1);
-    assert.match(last, /^Log the API calls at the end\n {8}if: always\(\)\n/);
-    const run = /\n {8}run: \|\n((?: {10}[^\n]*\n?)+)/.exec(last)?.[1].replace(/^ {10}/gm, "");
-    assert.ok(run, "the step has a run block");
-    const lib = new URL("api-budget.bash", import.meta.url).pathname;
-    const emitted = (count) => {
-      if (count !== undefined) writeFileSync(join(dir, "pr-review-main-calls"), `${count}\n`);
-      return execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: dir, TMPDIR: dir } });
-    };
-    const shape = execFileSync("bash", ["-c", `. "${lib}"; api_budget_emit_calls github-token`], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: dir, TMPDIR: dir } });
-    assert.equal(emitted(), shape, "no count file is 0, as the emitter writes with no reading");
-    assert.equal(emitted(2), shape.replace("github-token=0", "github-token=2"));
-    assert.equal(emitted("2; rm"), shape, "anything but a count is 0");
-    writeFileSync(join(dir, "pr-review-main-stop-calls"), "1\n");
-    assert.equal(emitted("02"), shape.replace("github-token=0", "github-token=3"), "a count with a leading 0 is decimal");
-  }));
-
-const lastRun = (file, job, env, extra = {}) => {
-  const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-  const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
-  const last = block.split(/\n {6}- name: /).at(-1);
-  assert.match(last, /^Log the API calls at the end\n {8}if: always\(\)\n/, `${file} ${job} ends with its notice step`);
-  const run = /\n {8}run: \|\n((?: {10}[^\n]*\n?)+)/.exec(last)?.[1].replace(/^ {10}/gm, "");
-  assert.ok(run, `${file} ${job}'s notice step has a run block`);
-  return execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], { encoding: "utf8", env: { PATH: process.env.PATH, ...env, ...extra } });
-};
-
-test("intake-triage's dispatch jobs end with their own api-calls notice in the emitter's shape", () =>
-  withDir((dir) => {
-    const shape = execFileSync("bash", ["-c", `. "${LIB}"; api_budget_emit_calls github-token`], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: dir, TMPDIR: dir } });
-    const env = { RUNNER_TEMP: dir, TMPDIR: dir };
-    for (const job of ["dispatch-elaborated-triage", "triage-split-children"]) {
-      rmSync(join(dir, "intake-dispatch-calls"), { force: true });
-      assert.equal(lastRun("intake-triage.yml", job, env), shape, `${job}: no count file is 0`);
-      writeFileSync(join(dir, "intake-dispatch-calls"), "3\n");
-      assert.equal(lastRun("intake-triage.yml", job, env), shape.replace("github-token=0", "github-token=3"), job);
-      writeFileSync(join(dir, "intake-dispatch-calls"), "x\n");
-      assert.equal(lastRun("intake-triage.yml", job, env), shape, `${job}: anything but a count is 0`);
-    }
-    const text = readFileSync(new URL("../../workflows/intake-triage.yml", import.meta.url), "utf8");
-    const bin = join(dir, "bin");
-    mkdirSync(bin);
-    for (const [job, step, extra, sent, gh] of [
-      ["dispatch-elaborated-triage", "Triage the elaborated issue again", { ISSUE_NUMBER: "7" }, "1", "exit 0"],
-      ["triage-split-children", "Triage each sub-issue", { CHILDREN: "4 5 6" }, "3", "exit 0"],
-      ["triage-split-children", "Triage each sub-issue", { CHILDREN: "4 5 6" }, "1", "exit 1"],
-    ]) {
-      writeFileSync(join(bin, "gh"), `#!/bin/sh\n${gh}\n`);
-      chmodSync(join(bin, "gh"), 0o755);
-      rmSync(join(dir, "intake-dispatch-calls"), { force: true });
-      const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
-      const found = block.split(/\n {6}- name: /).find((s) => s.startsWith(`${step}\n`));
-      const run = /\n {8}run: \|\n((?: {10}[^\n]*\n?|\n)+)/.exec(found)?.[1].replace(/^ {10}/gm, "");
-      spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_REPOSITORY: "o/r", ...extra } });
-      assert.equal(readFileSync(join(dir, "intake-dispatch-calls"), "utf8"), `${sent}\n`, `${job} with gh ${gh}`);
-    }
-  }));
-
-test("pr-run-activity-read's scan job ends with its own api-calls notice in the emitter's shape", () =>
-  withDir((dir) => {
-    const env = { RUNNER_TEMP: dir, TMPDIR: dir };
-    const shape = execFileSync("bash", ["-c", `. "${LIB}"; api_budget_emit_calls github-token`], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
-    const emitted = (stage, leak) => {
-      for (const [file, count] of [["scan-stage-calls", stage], ["scan-leak-calls", leak]]) {
-        rmSync(join(dir, file), { force: true });
-        if (count !== undefined) writeFileSync(join(dir, file), `${count}\n`);
-      }
-      return lastRun("pr-run-activity-read.yml", "scan", env);
-    };
-    assert.equal(emitted(), shape, "no count file is 0, as the emitter writes with no reading");
-    assert.equal(emitted(3), shape.replace("github-token=0", "github-token=3"), "a scan that stopped before its leak scan");
-    assert.equal(emitted(3, 2), shape.replace("github-token=0", "github-token=5"));
-    assert.equal(emitted("02", 2), shape.replace("github-token=0", "github-token=4"), "a count with a leading 0 is decimal");
-    assert.equal(emitted("3; rm", 2), shape.replace("github-token=0", "github-token=2"), "anything but a count is 0");
-  }));
-
-test("each activity run job logs its budget right before the head checkout and never after it", () => {
-  for (const file of ["pr-run-activity-read.yml", "pr-run-activity-write.yml"]) {
-    const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-    const jobs = text.slice(text.indexOf("\njobs:\n"));
-    const block = /\n  run:\n([\s\S]*?)(?=\n  [a-z0-9-]+:\n|$)/.exec(jobs)?.[1] ?? "";
-    const steps = block.split(/\n {6}- name: /);
-    const checkout = steps.findIndex((s) => s.startsWith("Check out the PR head\n"));
-    assert.ok(checkout > 0, `${file} run has a head checkout`);
-    const log = steps[checkout - 1].replace(/(\n *(#[^\n]*)?)+$/, "");
-    assert.match(
-      log,
-      /^Log the API budget before the head checkout\n {8}id: api-budget\n {8}if: always\(\)\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n {8}uses: \.\/\.base\/\.github\/actions\/log-api-budget # zizmor: ignore\[self-repository\] see docs\/conventions\/pr-pipeline\/README\.md#zizmor-self-repository-ignores\n {8}with:\n {10}tokens: github-token\n {10}outside: >-\n/,
-      `${file} run logs right before its head checkout`,
-    );
-    assert.ok(!steps.slice(checkout).some((s) => /log-api-budget/.test(s)), `${file} run loads no log action after its head checkout`);
-  }
 });
 
 test("post-merge-test-mutation's check-range job ends with the log step, naming the range download", () => {
@@ -1500,7 +1361,7 @@ test("every path list naming rate-guard.mjs also names rate-limits.json", () => 
       );
     });
   }
-  assert.ok(lists >= 3, `found ${lists} lists naming rate-guard.mjs`);
+  assert.ok(lists >= 1, `found ${lists} lists naming rate-guard.mjs`);
 });
 
 test("ci-status and mark-lanes carry api-budget.bash less its full-line comments in their API_BUDGET_SH env", () => {
@@ -1558,142 +1419,6 @@ test("mark-lanes still fails, and still reports its calls, when every attempt fa
 test("ci-status emits the api-calls notice beside its api-budget notice", () => {
   assert.match(CI, /api_budget_emit github-token; api_budget_emit_calls github-token; /);
 });
-
-const FEEDBACK = new URL("../../workflows/pr-dispatch-feedback.yml", import.meta.url);
-
-const jobText = (job) => workflowText(readFileSync(FEEDBACK, "utf8")).job(job);
-
-test("pr-dispatch-feedback.yml: each job that calls the API ends by logging its github-token readings", () => {
-  for (const job of ["post-verify-notes", "dispatch", "rerun-ci-status"]) {
-    const steps = jobText(job).split("\n      - name: ");
-    assert.equal(
-      steps.at(-1).split("\n").filter((line, i) => i === 0 || line.startsWith("        ")).join("\n"),
-      "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
-        "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token",
-      job,
-    );
-  }
-});
-
-test("pr-dispatch-feedback.yml: the wrapper setup keeps the step's stderr for an unrecorded stop's errors", { skip: ROOT && "root writes past any file mode" }, () =>
-  withDir((dir) => {
-    const setups = readFileSync(FEEDBACK, "utf8")
-      .split("\n")
-      .filter((line) => line.includes("api_budget_wrap_gh github-token"))
-      .map((line) => line.trim());
-    assert.ok(setups.length > 0);
-    mkdirSync(join(dir, ".base/.github/actions/log-api-budget"), { recursive: true });
-    copyFileSync(LIB, join(dir, ".base/.github/actions/log-api-budget/api-budget.bash"));
-    stubGh(dir);
-    for (const setup of new Set(setups)) {
-      writeFileSync(join(dir, "answers"), '403 0 - {"message":"API rate limit exceeded"}\n200 4000 - {}\n');
-      writeFileSync(join(dir, "calls"), "");
-      unlock(dir);
-      mkdirSync(join(dir, "api-budget"));
-      chmodSync(join(dir, "api-budget"), 0o555);
-      const result = spawnSync("bash", ["-c", `${setup}\nx=$(gh api repos/o/r) || true\ngh api repos/o/r >/dev/null || true\necho reached`], {
-        cwd: dir,
-        encoding: "utf8",
-        env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, TMPDIR: dir },
-      });
-      assert.equal(readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean).length, 1, setup);
-      assert.doesNotMatch(result.stdout, /reached/, setup);
-      assert.match(result.stderr, /::error::'gh api repos\/o\/r' hit GitHub's core API rate limit[^\n]*\n(?:.*\n)*::error::GitHub's core API stop could not be recorded/, setup);
-    }
-    unlock(dir);
-  }));
-
-function storedZip(name, text, link = false) {
-  const file = Buffer.from(name);
-  const data = Buffer.from(text);
-  const local = Buffer.alloc(30);
-  local.writeUInt32LE(0x04034b50, 0);
-  const central = Buffer.alloc(46);
-  central.writeUInt32LE(0x02014b50, 0);
-  central.writeUInt16LE(link ? 0x031e : 20, 4);
-  if (link) central.writeUInt32LE(0o120777 * 0x10000, 38);
-  for (const [header, at] of [
-    [local, 4],
-    [central, 6],
-  ]) {
-    header.writeUInt16LE(20, at);
-    header.writeUInt16LE(0x21, at + 8);
-    header.writeUInt32LE(zlib.crc32(data), at + 10);
-    header.writeUInt32LE(data.length, at + 14);
-    header.writeUInt32LE(data.length, at + 18);
-    header.writeUInt16LE(file.length, at + 22);
-  }
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(1, 8);
-  end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(central.length + file.length, 12);
-  end.writeUInt32LE(local.length + file.length + data.length, 16);
-  return Buffer.concat([local, file, data, central, file, end]);
-}
-
-function downloadStep(dir, answers) {
-  const steps = jobText("post-verify-notes").split("\n      - name: ");
-  const body = (name) => /\n {8}run: \|\n((?: {10}[^\n]*\n|\n)+)/.exec(`${steps.find((text) => text.startsWith(name))}\n`)[1].replace(/^ {10}/gm, "");
-  for (const sub of [".base/.github/actions/log-api-budget", "bin", "rt", "answers"]) {
-    mkdirSync(join(dir, sub), { recursive: true });
-  }
-  copyFileSync(LIB, join(dir, ".base/.github/actions/log-api-budget/api-budget.bash"));
-  const cases = Object.entries(answers).map(([route, answer], i) => {
-    writeFileSync(join(dir, "answers", String(i)), Buffer.concat([Buffer.from(head({ used: 41 + i })), Buffer.from(answer)]));
-    return `[[ $# == 3 && $1 == api && $2 == -i && $3 == '${route}' ]] && exec cat '${join(dir, "answers", String(i))}'\n`;
-  });
-  writeFileSync(join(dir, "bin/gh"), `#!/usr/bin/env bash\n${cases.join("")}echo "args: $*" >&2\nexit 9\n`);
-  chmodSync(join(dir, "bin/gh"), 0o755);
-  const env = { PATH: `${join(dir, "bin")}:${process.env.PATH}`, RUNNER_TEMP: join(dir, "rt"), TMPDIR: dir, GITHUB_REPOSITORY: "o/r" };
-  writeFileSync(join(dir, "listed"), "");
-  const listed = spawnSync("bash", ["-e", "-c", body("List the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, RUN_ID: "77", GITHUB_OUTPUT: join(dir, "listed") } });
-  const outputs = Object.fromEntries([...readFileSync(join(dir, "listed"), "utf8").matchAll(/^([a-z]+)=(.*)$/gm)].map((m) => [m[1], m[2]]));
-  if (listed.status !== 0 || !outputs.name) return listed;
-  return spawnSync("bash", ["-e", "-c", body("Download the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, ARTIFACT_ID: outputs.id, NAME: outputs.name, GITHUB_OUTPUT: join(dir, "out") } });
-}
-
-const LISTING = "repos/o/r/actions/runs/77/artifacts?per_page=100";
-
-test("pr-dispatch-feedback.yml: post-verify-notes keeps the reading of its artifact listing and decides as before", () =>
-  withDir((dir) => {
-    const result = downloadStep(dir, { [LISTING]: JSON.stringify({ artifacts: [{ id: 5, name: "pr-verify-data", expired: false }] }) });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, "::notice::run 77 uploaded no verdict; nothing to post\n");
-    assert.equal(state(join(dir, "rt"), "github-token"), "200 5000 4959 41 1792748042 core repos/{repo}/actions/runs/{n}/artifacts\n");
-  }));
-
-test("pr-dispatch-feedback.yml: post-verify-notes downloads the listed verdict by its id, with no second listing", () =>
-  withDir((dir) => {
-    const name = `pr-verify-42-${"a".repeat(40)}-pass`;
-    const verdict = '{"verdict":"pass"}\n';
-    const captured = JSON.parse(readFileSync(new URL("../../../plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json", import.meta.url), "utf8"));
-    const listedVerdict = captured.artifacts.find((artifact) => /^pr-verify-[0-9]+-[0-9a-f]{40}-fail/.test(artifact.name));
-    const others = captured.artifacts.filter((artifact) => artifact !== listedVerdict);
-    const artifacts = [{ ...listedVerdict, id: 556, name, expired: true }, ...others, { ...listedVerdict, id: 555, name }];
-    const listing = { ...captured, total_count: artifacts.length, artifacts };
-    const result = downloadStep(dir, { [LISTING]: JSON.stringify(listing), "repos/o/r/actions/artifacts/555/zip": storedZip("verdict.json", verdict) });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(readFileSync(join(dir, "rt/verdict/verdict.json"), "utf8"), verdict);
-    assert.equal(readFileSync(join(dir, "out"), "utf8"), `name=${name}\npr=42\nhead=${"a".repeat(40)}\n`, "the verdict, its pull request and its head");
-    assert.equal(
-      state(join(dir, "rt"), "github-token"),
-      "200 5000 4959 41 1792748042 core repos/{repo}/actions/runs/{n}/artifacts\n200 5000 4958 42 1792748042 core repos/{repo}/actions/artifacts/{n}/{x}\n",
-    );
-  }));
-
-test("pr-dispatch-feedback.yml: post-verify-notes writes a symlink verdict member as a regular file holding the link text", () =>
-  withDir((dir) => {
-    const name = `pr-verify-42-${"a".repeat(40)}-pass`;
-    const secret = join(dir, "secret.txt");
-    writeFileSync(secret, "SECRET\n");
-    const listing = { artifacts: [{ id: 555, name, expired: false }] };
-    const result = downloadStep(dir, { [LISTING]: JSON.stringify(listing), "repos/o/r/actions/artifacts/555/zip": storedZip("verdict.json", secret, true) });
-    assert.equal(result.status, 0, result.stderr);
-    const out = join(dir, "rt/verdict/verdict.json");
-    assert.equal(lstatSync(out).isFile(), true);
-    assert.equal(readFileSync(out, "utf8"), secret);
-  }));
 
 test("the gh wrapper routes each traced request by its URL", () =>
   withDir((dir) => {

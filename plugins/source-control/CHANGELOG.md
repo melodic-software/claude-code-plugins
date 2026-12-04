@@ -3,6 +3,24 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.1.6] - 2026-12-04
+
+### Fixed
+
+- The convention resolver run in a linked worktree with no personal convention file of its own now reads `docs/conventions/source-control.local.yaml` from the repository's main checkout, and `--layer` reports that file's absolute path. A worktree's own entry at that path still wins (a symlink or other non-regular entry disables enforcement with its diagnostic instead of falling back), the main checkout is the one `core.worktree` names when it is set (its ignore rules are checked against its repository even when it has no `.git` entry of its own), a repository reached only through `GIT_DIR` and `GIT_WORK_TREE` still reads its own personal file, and a bare repository's worktree reads no fallback ([#20548](https://github.com/melodic-software/claude-code-plugins/issues/20548)).
+
+## [19.1.5] - 2026-12-04
+
+### Changed
+
+- Migrate all source-control hooks and helper scripts from monolithic `hooks/hook-utils.sh` to focused `hook-{json,git,shell-words,bash-parse,stdin,output,telemetry,git-parse}.sh` modules, pick up `sudo`, `hook-stdin.sh` readonly, and soft-mode fixes, and remove `hooks/hook-utils.sh` (#20855).
+
+## [19.1.4] - 2026-12-04
+
+### Removed
+
+- **babysit-loop: delete `promotion-evidence-implementation-plan.md`.** It was the phased plan for [#4588](https://github.com/melodic-software/claude-code-plugins/issues/4588), which closed as superseded on 2026-10-17. `promotion-evidence-resolution.md` no longer links to the plan, and it now says the issue closed instead of calling it the tracker for remaining work.
+
 ## [19.1.3] - 2026-12-04
 
 ### Fixed

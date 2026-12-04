@@ -392,7 +392,14 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
                 2,
             )
         outcome = collect_source(data_dir, entry, since.strftime("%Y-%m-%d"), args)
-        sources.append({"source": source, "name": entry.name, **outcome})
+        sources.append(
+            {
+                "source": source,
+                "projects_root": str(Path(entry.config_dir) / "projects"),
+                "name": entry.name,
+                **outcome,
+            }
+        )
         if outcome["status"] != "pass":
             warnings.append(f"source {source}: {outcome['summary']}")
     try:
@@ -401,7 +408,7 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         return emit(MINE_SCHEMA, "error", str(exc), {"data_dir": str(data_dir)}, 2)
     roots = stored_roots(records, {s["name"] for s in sources})
     roots += [
-        {"root": s["source"], "via": "--source"}
+        {"root": s["projects_root"], "via": "--source"}
         for s in sources
         if s["status"] != "error"
     ]

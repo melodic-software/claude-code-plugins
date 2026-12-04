@@ -43,18 +43,12 @@ on:
         default: false
       allow-tools:
         description: >-
-          Optional, comma-separated. The run grants every tool beyond the
-          read-only set that a selected case declares in allowed_tools
-          (case.yaml or prompt.md), plus these. A value that leaves out a
-          declared tool fails the run before any agent runs.
+          Optional comma-separated tools added beyond read-only and declared allowed_tools.
         required: false
         type: string
         default: ""
       allow-real-servers:
-        description: >-
-          Start the real MCP servers of the plugins under test that have no
-          mock (--allow-real-servers). They run outside the eval's sandbox;
-          grant their tools by name in allow-tools.
+        description: Start real MCP servers for plugins under test without a mock (--allow-real-servers).
         required: false
         type: boolean
         default: false
@@ -69,38 +63,22 @@ on:
         type: boolean
         default: false
       env-scrub:
-        description: >-
-          Strip credentials from Bash subprocesses in the eval
-          (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB). Turning it off lets Bash
-          subprocesses in the eval see the Claude credentials; turn it off only
-          for cases whose allowed tools cannot exfiltrate, such as Bash(echo *).
-          What those tools print lands in the public results artifact and, with
-          debug-errors, the public job log.
+        description: Strip Claude credentials from Bash subprocesses (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).
         required: false
         type: boolean
         default: true
       model:
-        description: >-
-          Optional --model override for suite runs (full model ID such as
-          claude-opus-5-5). Empty uses EVAL_MODEL from pr-run-plugin-evals-leg.yml
-          (claude-sonnet-5-5).
+        description: Optional --model override for suite runs (empty uses EVAL_MODEL).
         required: false
         type: string
         default: ""
       effort:
-        description: >-
-          Optional CLAUDE_CODE_EFFORT_LEVEL for suite runs (low, medium, high,
-          xhigh, or max). Empty leaves the model's default effort unset.
+        description: Optional CLAUDE_CODE_EFFORT_LEVEL for suite runs (low, medium, high, xhigh, or max).
         required: false
         type: string
         default: ""
       mode:
-        description: >-
-          suite runs the target's suite as above. compare runs the target's
-          deterministic cases that case, cases or tag selects (one is required) on pull request pr's
-          merge base and on head-sha, each as plugin text on this branch's
-          harness, with-plugin arm only, and posts the eval-pair record on a
-          PASS; runs, allow-tools and the inputs after them do not apply.
+        description: suite runs the target suite; compare evaluates deterministic selected cases before vs after on pr.
         required: false
         type: choice
         options: [suite, compare]
@@ -121,10 +99,7 @@ on:
         type: string
         default: ""
       advisory:
-        description: >-
-          Compare mode only. When true (default), stochastic LOSS or VOID verdicts
-          emit a warning and write the step summary without failing Compare Verdict
-          red; set false to enforce a blocking failure exit.
+        description: Compare and workflow_dispatch suite modes; when true, LOSS, VOID, or suite FAIL warns and exits 0.
         required: false
         type: boolean
         default: true
@@ -341,6 +316,7 @@ jobs:
       env-scrub: ${{ github.event_name == 'workflow_run' || inputs.env-scrub == true }}
       model: ${{ inputs.model }}
       effort: ${{ inputs.effort }}
+      advisory: ${{ github.event_name == 'workflow_dispatch' && inputs.advisory == true }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -377,6 +353,7 @@ jobs:
       env-scrub: ${{ inputs.env-scrub == true }}
       model: ${{ inputs.model }}
       effort: ${{ inputs.effort }}
+      advisory: ${{ github.event_name == 'workflow_dispatch' && inputs.advisory == true }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
 

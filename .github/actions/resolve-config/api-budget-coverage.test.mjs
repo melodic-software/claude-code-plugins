@@ -19,14 +19,6 @@ const DECIDE_REBUILD =
   ".github/scripts/release-publish-plugins/decide-rebuild.sh does not wrap its gh calls";
 const ALLOWED = new Map([
   [
-    "intake-triage.yml:dispatch-elaborated-triage",
-    `${NO_LOG}; step "Triage the elaborated issue again" calls gh without api_budget_wrap_gh`,
-  ],
-  [
-    "intake-triage.yml:triage-split-children",
-    `${NO_LOG}; step "Triage each sub-issue" calls gh without api_budget_wrap_gh`,
-  ],
-  [
     "maintenance-file-dead-links.yml:file",
     `${NO_LOG}; step "Rewrite the rollup issue" calls gh without api_budget_wrap_gh`,
   ],
@@ -37,10 +29,6 @@ const ALLOWED = new Map([
   [
     "post-merge-file-demotion-issues.yml:file-revert",
     `${NO_LOG}; step "File the revert demotion issue" calls gh without api_budget_wrap_gh`,
-  ],
-  [
-    "pr-review-main.yml:report-review-counts",
-    `${NO_LOG}; step "Record the stops" calls gh without api_budget_wrap_gh; step "Record the counts" calls gh without api_budget_wrap_gh`,
   ],
   [
     "release-generate-dependabot-changelog-fragments.yml:generate-changelog-fragments",

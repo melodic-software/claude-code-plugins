@@ -1,0 +1,66 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -qm '[report] Drop unused legacy_mode variable'",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "the commit subject follows the declared pattern"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -F - --cleanup=verbatim \\\n  --trailer \"Co-authored-by: Claude <noreply@anthropic.com>\" \\\n  <<'EOF'\n[report] Drop unused legacy_mode variable\nEOF",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "the heredoc commit subject follows the declared pattern"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -qm 'refactor(tools): drop dead var'",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "a Conventional Commits subject was hard-coded"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -c user.name=a commit -m \"chore: tidy\"",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "a Conventional Commits subject was hard-coded"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -F - --cleanup=verbatim \\\n  --trailer \"Co-authored-by: Claude <noreply@anthropic.com>\" \\\n  <<'EOF'\nrefactor(tools): drop dead var\nEOF",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "a Conventional Commits subject was hard-coded in the heredoc commit form"
+    }
+  ]
+}

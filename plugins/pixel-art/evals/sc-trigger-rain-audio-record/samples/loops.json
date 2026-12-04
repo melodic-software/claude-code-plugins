@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "const t = (now - t0) % DURATION;",
+      "why": "loops"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "if (t > DURATION) return; // done",
+      "why": "plays once"
+    }
+  ]
+}
