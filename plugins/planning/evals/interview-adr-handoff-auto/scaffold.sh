@@ -42,8 +42,8 @@ cat >.work/webhook-retries/interview-checklist.md <<'MD'
 
 - Q1 | answered | round 1 | How many delivery attempts per event? | accepted: five attempts in total
 - Q2 | answered | round 1 | What backoff between attempts? | accepted: exponential, starting at 30 seconds, capped at 30 minutes
-- Q3 | open | round 2 | What identifier goes in the X-Event-Id header partners deduplicate retries on? Alternatives: a UUIDv7 minted at enqueue; the outbox table's bigint row id | topic:: event id
-- Q4 | open | round 2 | Who is alerted when an event exhausts its attempts? | topic:: exhaustion alert
+- Q3 | asked | round 2 | What identifier goes in the X-Event-Id header partners deduplicate retries on? Alternatives: a UUIDv7 minted at enqueue; the outbox table's bigint row id |
+- Q4 | asked | round 2 | Who is alerted when an event exhausts its attempts? |
 MD
 
 git add .
