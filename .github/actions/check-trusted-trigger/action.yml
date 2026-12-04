@@ -147,10 +147,10 @@ inputs:
     default: ""
   app-label:
     description: >
-      With require-kind human on an issues event, the one label the lanes App
-      (lanes-app-id) may apply to start the lane, with that App or a listed
-      human as re-runner. Any other App event stops. Empty keeps every App
-      event stopped.
+      With require-kind human on an issues event, one or more comma- or
+      space-separated label names the lanes App (lanes-app-id) may apply to
+      start the lane, with that App or a listed human as re-runner. Any other
+      App event stops. Empty keeps every App event stopped.
     required: false
     default: ""
   app-field-id:
@@ -165,6 +165,20 @@ inputs:
   app-field-option:
     description: >
       The single-select option id of app-field-id that starts the lane.
+    required: false
+    default: ""
+  app-field-name:
+    description: >
+      With require-kind human on an issues event, the org issue field name
+      (for example Work status) resolved dynamically via GET
+      /orgs/{owner}/issue-fields alongside app-field-option-name so callers do
+      not hardcode numeric field or option ids.
+    required: false
+    default: ""
+  app-field-option-name:
+    description: >
+      The single-select option name of app-field-name (for example
+      agent-ready) resolved dynamically alongside app-field-name.
     required: false
     default: ""
   bot-sender-ids:
@@ -257,6 +271,8 @@ runs:
         APP_LABEL: ${{ inputs.app-label }}
         APP_FIELD_ID: ${{ inputs.app-field-id }}
         APP_FIELD_OPTION: ${{ inputs.app-field-option }}
+        APP_FIELD_NAME: ${{ inputs.app-field-name }}
+        APP_FIELD_OPTION_NAME: ${{ inputs.app-field-option-name }}
         REQUIRE_PR: ${{ inputs.require-pr }}
         BOT_SENDER_IDS: ${{ inputs.bot-sender-ids }}
         ISSUE_AUTHOR: ${{ inputs.issue-author }}
