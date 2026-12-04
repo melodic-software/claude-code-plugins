@@ -143,6 +143,8 @@ recorded again.
 - **`ask_when: stop-list`:** an item off the stop list (SKILL.md's first Gate) is decided,
   never written `open`: its row takes that Gate's decided shape and reaches the user as its own
   line in the confirmation's Decided part.
+- **After "wrap up":** an item that would be `open` is written `deferred` with **arbiter:
+  USER-RESERVED** and its question in the Brief's `### Deferred questions`; no round asks it.
 - **Unattended:** an item that is the user's decision is `blocked` with **arbiter:
   USER-RESERVED**, per loop.md "Unattended path".
 
