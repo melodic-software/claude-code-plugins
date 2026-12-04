@@ -118,8 +118,8 @@ const SERVER_CATALOG = 'master';
 const ROW_CAP_REASON = 'sys.databases holds more rows than limits.rowCap, so the list stops there';
 const LACKS_VIEW_REASON =
   'the read login holds none of ALTER ANY DATABASE, VIEW ANY DATABASE or CREATE DATABASE in master, so sys.databases shows only databases it owns or is connected to';
-const LACKS_CREATE_REASON =
-  'the read login does not hold CREATE DATABASE in master, the one permission that shows every database Azure SQL Database lets the plugin check, so the list may leave some out';
+const LACKS_MASTER_REASON =
+  'the read login is not dbo in master and holds neither CREATE DATABASE there nor ##MS_DatabaseManager## or ##MS_DefinitionReader## directly, so the list may leave some out';
 
 /**
  * Who may see a database's row in sys.databases:
@@ -153,7 +153,8 @@ export const discoveryOperations = (session) => ({
     }
     const [masterScope, server] = padSets(sets, 2);
     const names = { names: toObjects(server).map((row) => row.name), truncated: anyTruncated([masterScope, server]) };
-    return judged(names, masterScope.rows[0]?.[0], LACKS_CREATE_REASON);
+    const masterSeesEvery = (masterScope.rows[0] ?? []).some((grant) => grant === 1) ? 1 : 0;
+    return judged(names, masterSeesEvery, LACKS_MASTER_REASON);
   },
 
   async listObjects({ database, schema }, { signal, startedAt } = {}) {

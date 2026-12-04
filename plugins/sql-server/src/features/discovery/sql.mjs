@@ -12,8 +12,24 @@ ELSE
       OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1
       OR HAS_PERMS_BY_NAME(N'master', N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [seesEvery];`;
 
-/** Run in master on Azure SQL Database: whether the login holds CREATE DATABASE there. */
-export const MASTER_SCOPE = `SELECT CASE WHEN HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [seesEvery];`;
+const ownServerRole = (role) => `SELECT 1 FROM sys.server_role_members AS m
+    JOIN sys.server_principals AS r ON r.principal_id = m.role_principal_id
+    WHERE r.name = N'${role}' AND m.member_principal_id IN (
+      SELECT principal_id FROM sys.server_principals WHERE sid = SUSER_SID()
+      UNION ALL SELECT principal_id FROM sys.sql_logins WHERE sid = SUSER_SID())`;
+
+/**
+ * Run in master on Azure SQL Database, each column 1 when it holds: CREATE DATABASE in master; the
+ * session is dbo there, as the server admin and the Microsoft Entra admin are; the login is a direct
+ * member of ##MS_DatabaseManager## (ALTER ANY DATABASE) or ##MS_DefinitionReader## (VIEW ANY DATABASE).
+ * IS_SRVROLEMEMBER is not supported in master, and SQL logins appear in sys.sql_logins, not
+ * sys.server_principals: https://learn.microsoft.com/en-us/azure/azure-sql/database/security-server-roles#limitations-of-server-level-roles
+ */
+export const MASTER_SCOPE = `SELECT
+  CASE WHEN HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [createDatabase],
+  CASE WHEN USER_NAME() = N'dbo' THEN 1 ELSE 0 END AS [dbo],
+  CASE WHEN EXISTS (${ownServerRole('##MS_DatabaseManager##')}) THEN 1 ELSE 0 END AS [databaseManager],
+  CASE WHEN EXISTS (${ownServerRole('##MS_DefinitionReader##')}) THEN 1 ELSE 0 END AS [definitionReader];`;
 
 export const LIST_DATABASES = `SELECT name AS [name]
 FROM sys.databases
