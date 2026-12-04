@@ -15,7 +15,8 @@ node scripts/measure-read-safety.mjs --old-ref <commit> [--image <tag>] [--doc <
 ```
 
 `--old-ref` is required: the commit whose server the per-call overhead row runs as its old arm,
-such as the commit just before the change being measured. The script extracts that commit's
+such as the commit just before the change being measured. That commit must already have the
+`src/main.mjs` and `src/kernel/config/registration.mjs` layout, which the old arm imports. The script extracts that commit's
 `plugins/sql-server` source with `git archive` into a temporary directory and installs its
 dependencies there; `--old-root` names a directory already holding that extraction instead.
 
@@ -55,7 +56,13 @@ schema refuses, can serve as the no-control baseline.
 | `BREAKER_MAX_BREAK_MS` | 300000 | The default for `breaker.maxBreakMs` (judgment) |
 | `SECRET_COMMAND_TIMEOUT_MS` | 8000 | The default `timeoutMs` of a `command` secret reference: the bound the server the plugin replaces put on a secret store fetch (judgment from its observed behavior) |
 | `SECRET_CACHE_ACL_TIMEOUT_MS` | 20000 | On Windows, how long each `icacls` or PowerShell step that sets or checks the secret cache's owner-only access may run: PowerShell alone took up to about a second to start on the machine the cache was built on, so the bound only stops a hung step (judgment) |
+| `PREVIEW_TOKEN_LIFETIME_MS` | 600000 | The default `write.previewTokenLifetimeMs`: how long a token from `preview_write` stays good, the lifetime the server the plugin replaces gave its preview tokens (judgment from its observed behavior) |
 | `SECRET_COMMAND_MAX_STDOUT_BYTES` | 65536 | The default `maxStdoutBytes` of a `command` secret reference: far above a password or token, still a small bound on what one helper can make the server hold (judgment) |
+| `SCRIPT_MAX_BYTES` | 262144 | The default `scripts.maxBytes`, in UTF-8 bytes: the size cap of the script tier the plugin replaces, about six times the largest script it ran (judgment from its observed behavior) |
+| `SCRIPT_TOKEN_LIFETIME_MS` | 600000 | How long a `script_dry_run` token stays good, the lifetime the script tier the plugin replaces gave its tokens (judgment from its observed behavior) |
+| `SCRIPT_BATCH_TIMEOUT_MS` | 15000 | The default `scripts.limits.batchTimeoutMs`: the per-batch bound of the script tier the plugin replaces (judgment from its observed behavior). Measured on 2026-12-02 in the SQL Server 2022 container over four runs of the S102 case (`integration/read-path.mjs`): a batch past a 1500 ms timeout ended its call 48 to 74 ms late, cancel and probes included. The case checks the call ends within the timeout plus the time a one-statement dry run takes in the same run plus 500 ms |
+| `SCRIPT_TOTAL_MS` | 60000 | The default `scripts.limits.totalMs`: the whole-run bound of the script tier the plugin replaces (judgment from its observed behavior). Measured in the same four runs: a run needing longer than a 4000 ms bound ended 27 to 37 ms past it, checked against the same slack |
+| `SCRIPT_LOCK_TIMEOUT_MS` | 3000 | The default `scripts.limits.lockTimeoutMs`: the lock wait of the script tier the plugin replaces, shorter than the read default because a dry run holds its locks until it rolls back (judgment). Measured in the same four runs: a blocked UPDATE under a 500 ms lock timeout ended with error 1222 after 548 to 568 ms |
 
 The basis above cites the tables in Results by name rather than by figure, so a rerun that moves the
 numbers leaves it accurate. If a rerun breaks one of these statements, revisit the chosen row.

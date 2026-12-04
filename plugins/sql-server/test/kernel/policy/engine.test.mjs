@@ -139,6 +139,27 @@ describe('the write block of an environment bound with --write', () => {
   });
 });
 
+describe('an environment a config change closed', () => {
+  const config = { environments: { alpha: { server: 'localhost', databases: ['app'], auth: READER }, beta: { server: 'localhost', databases: ['app'], auth: READER } } };
+  const closed = new Map([['beta', 'a config reload closed it']]);
+  const state = { environments: new Map([['alpha', bindRegistration(config, 'alpha')]]), closed };
+
+  it('refuses every class of call naming it with environment-closed, the reason and the restart, while another environment decides as before', () => {
+    for (const statementClass of ['read', 'write']) {
+      assert.throws(
+        () => decide({ ...state, write: true }, statementClass, { environment: 'beta', database: 'app' }),
+        (error) => error.code === 'environment-closed' && error.environment === 'beta' && error.message === 'environment beta refuses every call until the next server start (an /mcp reconnect): a config reload closed it',
+      );
+    }
+    assert.deepEqual(decide(state, 'read', { environment: 'alpha' }), { environment: 'alpha', database: 'app' });
+  });
+
+  it('stays in the allow-list: a call naming none lists it, and one serving only it refuses with its reason', () => {
+    assert.throws(() => decide(state, 'read', {}), (error) => error.code === 'environment-required' && /must name one: alpha, beta$/.test(error.message));
+    assert.throws(() => decide({ environments: new Map(), closed }, 'read', {}), (error) => error.code === 'environment-closed' && error.environment === 'beta');
+  });
+});
+
 describe('a requested database name that ends in a space', () => {
   const state = { environments: new Map([['alpha', bindRegistration({ environments: { alpha: { server: 'localhost', databases: ['tenant?'], auth: READER } } }, 'alpha')]]) };
 

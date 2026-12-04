@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadConfig } from '../../../src/adapters/config/file.mjs';
+import { createFileConfigSource, loadConfig } from '../../../src/adapters/config/file.mjs';
 import { ConfigError } from '../../../src/kernel/config/model.mjs';
 import { compileSchema } from '../../../src/kernel/config/schema-validate.mjs';
 
@@ -64,6 +64,28 @@ describe('loadConfig refuses', () => {
       () => loadConfig(inside, { projectDir }),
       (e) => e instanceof ConfigError && /inside the project directory/.test(e.message),
     );
+  });
+
+  it('a config file source re-resolves its real path on every read and replace: a link repointed into the project is refused', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'sql-server-config-link-'));
+    after(() => rmSync(outside, { recursive: true, force: true }));
+    const real = join(outside, 'real');
+    mkdirSync(real);
+    copyFileSync(fixture('valid-sql-login.json'), join(real, 'sql-server.json'));
+    const planted = join(projectDir, 'planted');
+    mkdirSync(planted);
+    copyFileSync(fixture('valid-write.json'), join(planted, 'sql-server.json'));
+    const link = join(outside, 'link');
+    symlinkSync(real, link, 'junction');
+    const source = createFileConfigSource(join(link, 'sql-server.json'), { projectDir });
+    assert.deepEqual(source.read(), readFileSync(join(real, 'sql-server.json')));
+    symlinkSync(planted, join(outside, 'next'), 'junction');
+    renameSync(link, join(outside, 'old'));
+    renameSync(join(outside, 'next'), link);
+    const inside = (e) => e instanceof ConfigError && /inside the project directory/.test(e.message);
+    assert.throws(() => source.read(), inside);
+    assert.throws(() => source.replace(Buffer.from('{}')), inside);
+    assert.deepEqual(readFileSync(join(planted, 'sql-server.json')), readFileSync(fixture('valid-write.json')), 'replace wrote nothing');
   });
 
   it('a --config path that is the project directory itself', () => {
