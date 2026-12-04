@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.14] - 2026-12-04
+
+### Changed
+
+- Shortened the `drift-audit` and `registry-audit` workflows' `meta` `description` and `whenToUse` to under 350 characters combined; the argument lists stay in `audit-defaults`' launch calls.
+
 ## [6.0.13] - 2026-12-03
 
 ### Changed
