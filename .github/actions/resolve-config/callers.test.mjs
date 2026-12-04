@@ -6552,8 +6552,8 @@ test("pr-run-activity-read.yml: a pr-dispatch-feedback.yml dispatch passes the t
     assert.equal(read[input], write[input], input);
   }
   for (const input of ["run-dispatcher-workflow", "run-dispatcher-upstreams", "run-dispatcher-relay"]) {
-    const value = String(write[input]).trim().split(/\s+/).join(" ");
-    assert.equal(read[input], `\${{ inputs.feedback-context-sha256 != '' && '${value}' || '' }}`, input);
+    assert.equal(read[input], undefined, input);
+    assert.equal(write[input], undefined, input);
   }
   const appId = (issue, dispatcher) =>
     evaluate(read["lanes-app-id"], { "inputs.issue-number": issue, "inputs.dispatcher-run-id": dispatcher, "vars.AUTOMATION_LANES_APP_SENDER_ID": "337595936" });
