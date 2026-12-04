@@ -58,6 +58,12 @@ ensure_convention_patterns() {
     "$REPO_ROOT/docs/conventions/source-control/commit-convention.yml"
     "$REPO_ROOT/docs/conventions/source-control.local.yaml"
   )
+  if [[ -f "$REPO_ROOT/.git" ]]; then
+    local conv_common=""
+    { conv_common=$(hook::git_untrusted -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir); } 2>/dev/null
+    [[ "$conv_common" == ?*/.git ]] &&
+      CONV_DEPS+=("${conv_common%/.git}/docs/conventions/source-control.local.yaml")
+  fi
 
   CONV_CACHE=""
   [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]] &&
