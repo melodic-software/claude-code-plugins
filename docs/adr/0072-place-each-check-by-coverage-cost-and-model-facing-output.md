@@ -260,10 +260,11 @@ amends the 2026-11-22 addendum's "Budgets" and "Over budget":
   large file sizes" ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7393906786)).
   The hook budget gate (`scripts/check-git-hook-time-budget.sh`) runs each hook at 120, 2,000 and
   10,000 lines per file of a 10-file change and fails a hook over budget at any of them.
-- **Over budget moves to CI here.** A job that does not fit leaves the local hook through the
-  root `lefthook.yml` `exclude_tags`. `scripts/check-excluded-hook-jobs.sh` runs every excluded
-  pre-commit job in CI on each pull request's diff; the excluded pre-push `branch-checks` job's
-  checks already run in Check Plugins and Check Catalog.
+- **Over budget moves to CI here.** A pre-commit job that does not fit leaves the local hook
+  through the root `lefthook.yml` `exclude_tags`, and `scripts/check-excluded-hook-jobs.sh` runs
+  every excluded job in CI on each pull request's diff. Pre-push `branch-checks` does not fit
+  beside the content scan on Windows only, so there it leaves every check to Check Plugins and
+  Check Catalog; elsewhere it runs them.
 - **One exemption, at the largest size only.** The guardrails content scan (secrets and
   machine-specific paths, pre-commit and pre-push) stays in the hook even past 3 s on very large
   changes: at the gate's largest size it runs outside the hook's total
