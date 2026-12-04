@@ -2,7 +2,7 @@
 
 Read this when a term the interview asks about, or a term the user uses, may clash with a concept
 the project already names (SKILL.md "Clashing terms, prototypes and fact lookups"). It extends
-the glossary challenge in "Domain-aware behaviors".
+the glossary challenge in SKILL.md "Domain-aware behaviors".
 
 ## What counts as a clash
 
