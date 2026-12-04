@@ -4479,6 +4479,8 @@ jobs:
             /plugins/formal-verification/lib/yaml-subset.mjs
             /plugins/formal-verification/defaults.json
             /plugins/formal-verification/schemas/formal-verification.schema.json
+            /.factory.json
+            /.github/scripts/factory-pr-pipeline/dependabot-policy.mjs
           sparse-checkout-cone-mode: false
       - name: Write the source-control trust settings
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.tip.outputs.sha != '' && hashFiles('.base/.github/source-control-settings.json') != '' }}
@@ -4525,7 +4527,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Check out the run's standards commit
         id: standards
-        if: ${{ !cancelled() && github.event_name == 'merge_group' }}
+        if: ${{ !cancelled() && (github.event_name == 'merge_group' || github.event.pull_request.user.login == 'dependabot[bot]') }}
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}
@@ -4803,6 +4805,8 @@ jobs:
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          BASE_DIR: ${{ github.workspace }}/.base
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           if [ "$EVENT_NAME" = merge_group ]; then
@@ -4838,6 +4842,7 @@ jobs:
             echo "::error::head SHA '$head_sha' is not a 40-hex commit SHA; refusing fail-closed."
             exit 1
           fi
+          dependabot_auto=false
           if [ "$pr_author" = "dependabot[bot]" ]; then
             if [[ ! $changed_files =~ ^[0-9]+$ ]] || [ "$changed_files" -eq 0 ]; then
               echo "::error::#$pr by dependabot[bot] has invalid changed_files count '$changed_files'; refusing fail-closed."
@@ -4863,21 +4868,31 @@ jobs:
               echo "::error::#$pr by dependabot[bot] returned $seen_files file(s) vs changed_files=$changed_files (truncated); refusing fail-closed."
               exit 1
             fi
-            rc=0
-            jq -e 'any(.[]; (.filename // "", .previous_filename // "") | test("^(\\.github/|(.*/)?CODEOWNERS$|(.*/)?\\.gitmodules$|\\.factory\\.json$)"))' <<<"$all_files" >/dev/null || rc=$?
-            if [ "$rc" -gt 1 ]; then
-              echo "::error::#$pr by dependabot[bot] failed protected-path evaluation (jq rc=$rc); refusing fail-closed."
-              exit 1
+            classifier="${BASE_DIR:-}/.github/scripts/factory-pr-pipeline/dependabot-policy.mjs"
+            policy_file="${STANDARDS_DIR:-}/components/dependabot-policy/policy.json"
+            if [ -s "$classifier" ] && [ -s "$policy_file" ]; then
+              pr_detail=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr") || { echo "::error::could not read Dependabot PR #$pr details; refusing fail-closed."; exit 1; }
+              commits_pages=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/commits?per_page=100" --paginate) || { echo "::error::could not read commits of Dependabot PR #$pr; refusing fail-closed."; exit 1; }
+              all_commits=$(jq -sc 'if all(.[]; type == "array") then add // [] else error("non-array page") end' <<<"$commits_pages") || { echo "::error::could not parse commits of Dependabot PR #$pr; refusing fail-closed."; exit 1; }
+              tier_json=$(jq -cn --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --arg policy "$policy_file" --arg cfg "${BASE_DIR:-}/.factory.json" \
+                --argjson pr "$pr_detail" --argjson commits "$all_commits" --argjson files "$all_files" \
+                '{repository:$repo,pr:{authorLogin:($pr.user.login // ""),authorId:($pr.user.id // null),title:($pr.title // ""),body:($pr.body // ""),headSha:$sha,headRef:($pr.head.ref // "")},commits:$commits,commitsTruncated:(($commits|length)!=($pr.commits // -1)),files:$files,filesTruncated:false,policyFile:$policy,factoryConfigFile:$cfg}' \
+                | node "$classifier") || { echo "::error::#$pr by dependabot[bot] failed policy tier evaluation; refusing fail-closed."; exit 1; }
+              tier=$(jq -r '.tier // "review"' <<<"$tier_json")
+              tier_reasons=$(jq -r '(.reasons // []) | join(", ")' <<<"$tier_json")
+              if [ "$tier" = auto ]; then
+                dependabot_auto=true
+                echo "#$pr by dependabot[bot] verified auto-tier ($seen_files file(s) checked); AI review is not required."
+              else
+                echo "#$pr by dependabot[bot] classified review-tier (${tier_reasons:-policy}); requiring Factory PR Pipeline verdict."
+              fi
+            else
+              echo "#$pr by dependabot[bot] has no local policy checkout; requiring Factory PR Pipeline verdict."
             fi
-            if [ "$rc" -eq 1 ]; then
-              echo "#$pr by dependabot[bot] changes no workflow or trust-root paths ($seen_files file(s) checked); exempt from Factory PR Pipeline secret lane."
-              exit 0
-            fi
-            echo "#$pr by dependabot[bot] modifies protected paths; requiring Factory PR Pipeline verdict."
           fi
           runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
           max_attempts=1
-          if [ "$EVENT_NAME" = pull_request ]; then
+          if [ "$EVENT_NAME" = pull_request ] && [ "$dependabot_auto" != true ]; then
             max_attempts=18
           fi
           attempt=0
@@ -4887,7 +4902,7 @@ jobs:
               echo "::error::could not read Factory PR Pipeline workflow runs for $head_sha; re-run this run."
               exit 1
             }
-            latest=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
+            matched=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
               [.workflow_runs // [] | .[] | select(
                 .path == ".github/workflows/factory-pr-pipeline.yml"
                 and .head_sha == $sha
@@ -4895,7 +4910,8 @@ jobs:
                 and (.event == "pull_request" or .event == "pull_request_target")
                 and any(.pull_requests // [] | .[]; .number == $pr)
                 and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
-              )] | sort_by(.id) | last // empty' <<<"$runs")
+              )]' <<<"$runs")
+            latest=$(jq -c '([.[] | select(.conclusion != "skipped")] | sort_by(.id) | last) // (sort_by(.id) | last) // empty' <<<"$matched")
             if [ -n "$latest" ]; then
               status=$(jq -r '.status // ""' <<<"$latest")
               conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
@@ -4920,11 +4936,22 @@ jobs:
                 echo "::error::$head_sha: Factory PR Pipeline run ($url) did not execute a passing 'PR Pipeline / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
                 exit 1
               fi
+              if [ "$status" = completed ] && [ "$conclusion" = skipped ] && [ "$dependabot_auto" = true ]; then
+                echo "$head_sha: #$pr is verified Dependabot auto-tier; accepting skipped .github/workflows/factory-pr-pipeline.yml run ($url)."
+                exit 0
+              fi
               if [ "$status" = completed ]; then
                 echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml completed with conclusion '$conclusion' ($url); refusing merge."
                 exit 1
               fi
+              if [ "$dependabot_auto" = true ]; then
+                echo "$head_sha: #$pr is verified Dependabot auto-tier; not blocking on in-progress .github/workflows/factory-pr-pipeline.yml ($url)."
+                exit 0
+              fi
               echo "Attempt $attempt/$max_attempts: .github/workflows/factory-pr-pipeline.yml is $status on $head_sha ($url)."
+            elif [ "$dependabot_auto" = true ]; then
+              echo "$head_sha: #$pr is verified Dependabot auto-tier; exempt from Factory PR Pipeline AI review."
+              exit 0
             elif [ "$EVENT_NAME" = pull_request ] && [ "$attempt" -ge 3 ]; then
               echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head (fork PR or review kill switch active); refusing merge."
               exit 1

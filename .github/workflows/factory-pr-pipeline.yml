@@ -3,6 +3,9 @@ name: Factory PR Pipeline
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
+  # pull_request_target runs main's workflow so Dependabot PRs get read-only review secrets.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, synchronize, ready_for_review, reopened]
 
 permissions:
   contents: read
@@ -16,12 +19,15 @@ jobs:
     name: PR Pipeline
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.id == github.repository_id &&
       !github.event.pull_request.draft &&
       vars.CLAUDE_LANES_DISABLED == 'false' &&
       vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
       vars.CLAUDE_REVIEW_DISABLED != 'true' &&
-      vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true'
+      vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true' &&
+      ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) ||
+      (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333))
+    cache-mode: none
     permissions:
       contents: read
       pull-requests: write
