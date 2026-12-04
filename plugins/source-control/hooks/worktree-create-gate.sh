@@ -7,8 +7,8 @@ case "$_WT_DIR" in
   /* | ?:[/\\]*) HOOK_DIR="$_WT_DIR" ;;
   *) HOOK_DIR="$(cd "$_WT_DIR" && pwd)" ;;
 esac
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
 
 gate::refuse() {
   local remedy="$1"

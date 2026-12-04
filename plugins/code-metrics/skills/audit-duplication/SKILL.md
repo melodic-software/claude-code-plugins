@@ -160,8 +160,7 @@ overrides are validated against the ladder file and an unknown name is dropped w
 
 - It does not run tests, edit files, remove a clone, or install a detector; when none resolves the
   run table says so and prints the install hint.
-- It does not judge. No duplication figure here is a bar, and no `check` gate exists in this
-  version.
+- It does not judge. No duplication figure here is a bar, and no `check` gate exists.
 - It does not find cross-language clones. Every detector here is token-based within one language
   (`jscpd` groups JavaScript with TypeScript and nothing wider), so a C# method reimplemented in <!-- portability-ok: R6 kept-adapter operation - PMD CPD language coverage -->
   Python is invisible to it.

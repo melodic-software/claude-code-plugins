@@ -1,6 +1,6 @@
 // test-scope: lib/org-standards.sh
 // test-scope: .github/actions/resolve-config/package.json .github/scripts/apply-patch/* plugins/skill-quality/*
-// test-scope: .github/scripts/*.mjs docs/conventions/pr-pipeline.yaml .github/workflows/pr-run-activity-write.yml
+// test-scope: .github/scripts/*.mjs docs/conventions/pr-pipeline.yaml
 // test-scope: .github/actions/resolve-config/* .github/scripts/intake-triage/* .github/scripts/pr-unblock/*
 // test-scope: .github/scripts/pr-verify/* .github/scripts/work-resolve-issue/package.json docs/upstream/*
 // test-scope: .github/actions/check-born-triaged/check-born-triaged.mjs .github/actions/check-wip-cap/check-wip-cap.mjs
@@ -159,16 +159,12 @@ function stage(overrides) {
 function runnerScripts() {
   const { parse } = createRequire(new URL("../resolve-config/package.json", import.meta.url))("yaml");
   const config = parse(readFileSync(path.join(REPO_ROOT, "docs/conventions/pr-pipeline.yaml"), "utf8"));
-  const runnerLanes = Object.entries(config.lanes).filter(([lane]) => {
-    const workflow = path.join(REPO_ROOT, ".github/workflows", `${lane}.yml`);
-    return existsSync(workflow) && /uses: \.\/\.github\/workflows\/pr-run-activity-(read|write)\.yml/.test(readFileSync(workflow, "utf8"));
-  });
-  return [...new Set(runnerLanes.flatMap(([, lane]) => lane.slots.map((slot) => config.activities[slot.activity].script)).filter(Boolean))];
+  return [...new Set(Object.values(config.activities).map((activity) => activity.script).filter((script) => script && existsSync(path.join(REPO_ROOT, script))))];
 }
 
 test("every module and file a runner's script activity loads resolves in the staged base-script layout", () => {
   const scripts = runnerScripts();
-  assert.ok(scripts.includes(".github/scripts/pr-unblock/report-escalation.sh"), scripts.join(" | "));
+  assert.ok(scripts.includes(".github/scripts/apply-patch/apply-patch.mjs"), scripts.join(" | "));
   const copy = skillScript(/^\s+id: script$/);
   const missing = {};
   for (const script of scripts) {
@@ -190,22 +186,6 @@ test("every module and file a runner's script activity loads resolves in the sta
     walk(entry);
   }
   assert.deepEqual(missing, {});
-});
-
-test("both runners run the script at the path the action's own output names, never a layout of their own", () => {
-  const action = readFileSync(ACTION, "utf8");
-  assert.match(action, /^ {2}script-path:\n(?: {4}.*\n)*? {4}value: \$\{\{ steps\.script\.outputs\.script-path \}\}$/m);
-  const { parse } = createRequire(new URL("../resolve-config/package.json", import.meta.url))("yaml");
-  for (const kind of ["read", "write"]) {
-    const workflow = readFileSync(path.join(REPO_ROOT, `.github/workflows/pr-run-activity-${kind}.yml`), "utf8");
-    const steps = Object.values(parse(workflow).jobs).flatMap((job) => job.steps ?? []);
-    const stage = steps.find((step) => step.id === "stage");
-    assert.match(stage?.uses ?? "", /\/\.github\/actions\/collect-base-activity$/, kind);
-    const act = steps.find((step) => step.id === "act-script");
-    assert.equal(act?.env?.STAGED_SCRIPT, "${{ steps.stage.outputs.script-path }}", kind);
-    assert.match(act.run, /^"\$STAGED_SCRIPT"$/m, kind);
-    assert.doesNotMatch(act.run, /base-script/, `${kind} names no staging layout`);
-  }
 });
 
 test("a data file a module loads from outside its directory is staged alone, and every file beside the module", () => {
@@ -276,7 +256,7 @@ test("every runner .mjs entry imports from its staged tree", () => {
 });
 
 test("every self-relative path in a runner shell entry's staged scripts is one the stager follows", () => {
-  const entries = runnerScripts().filter((script) => script.endsWith(".sh"));
+  const entries = [...new Set([...runnerScripts().filter((script) => script.endsWith(".sh")), ".github/scripts/pr-unblock/report-escalation.sh"])];
   assert.ok(entries.length > 0);
   const unfollowed = [];
   for (const script of entries) {

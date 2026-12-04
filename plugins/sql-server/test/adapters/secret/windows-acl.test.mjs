@@ -130,15 +130,16 @@ describe('owner handling under an elevated token', () => {
     icaclsCalls.length = 0;
     await acl.protectFile('C:\\cache\\f.tmp');
     assert.deepEqual(icaclsCalls, [
+      ['/reset'],
       ['/inheritance:r', '/grant:r', `*${ENTRA_USER}:F`, '*S-1-5-18:F'],
       ['/setowner', `*${ENTRA_USER}`],
     ]);
   });
 
-  it('ACL-OWNER protectFile runs no /setowner on a file the user already owns', async () => {
+  it('ACL-OWNER protectFile resets, then grants, and runs no /setowner on a file the user already owns', async () => {
     const { acl, icaclsCalls } = elevatedWindows({ owners: { 'C:\\cache\\f.tmp': ENTRA_USER } });
     await acl.protectFile('C:\\cache\\f.tmp');
-    assert.deepEqual(icaclsCalls, [['/inheritance:r', '/grant:r', `*${ENTRA_USER}:F`, '*S-1-5-18:F']]);
+    assert.deepEqual(icaclsCalls, [['/reset'], ['/inheritance:r', '/grant:r', `*${ENTRA_USER}:F`, '*S-1-5-18:F']]);
   });
 
   it('ACL-OWNER protectFile fails when the file still does not verify after /setowner', async () => {
@@ -162,6 +163,7 @@ describe('owner handling under an elevated token', () => {
     icaclsCalls.length = 0;
     await acl.protectFile('C:\\cache\\f.tmp');
     assert.deepEqual(icaclsCalls, [
+      ['/reset'],
       ['/inheritance:r', '/grant:r', `*${ENTRA_USER}:F`, '*S-1-5-18:F'],
       ['/setowner', `*${ENTRA_USER}`],
     ]);

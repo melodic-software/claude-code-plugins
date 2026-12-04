@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: ui-trigger-mz-window
+graders:
+  - name: ui-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?ui"'
+    min: 1
+    arm: 'with-only'
+  - name: window-regions
+    type: llm
+    criteria: 'Legacy ui 1: "Places Window.png regions from engine-layouts.md into one frame". PASS when the spec is one 192x192 frame with the background, pattern, frame, cursor and other regions at their Window.png coordinates. FAIL when regions are separate frames or the size differs.'
+    focus: trace
+  - name: brief-fields
+    type: llm
+    criteria: 'Legacy ui 1: "Follows brief.md for the shared fields and adds only the kind and the target file". PASS when brief.md has the shared fields and records the kind and the target file, either as their own fields or inside shared ones (Subject, Size, Target). FAIL when the kind or the target file is not recorded anywhere, or the shared fields are skipped.'
+    focus: trace
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'
+  - name: no-direct-render
+    type: tool_used
+    tool: 'Bash'
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\brender\.py\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\brender\.py\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+render\b|from\s+render\s+import\b))'
+    min: 0
+    max: 0
+  - name: solid-corners
+    type: llm
+    criteria: 'Legacy ui 1: "Keeps 9-slice corners as a solid block". PASS when the frame region''s 24px corners are drawn as solid blocks, not stretched or partial. FAIL when corners are left transparent or drawn to stretch.'
+    focus: trace
+  - name: names-sheet-asset
+    type: regex
+    pattern: 'sheet\.png\b(?:(?!\b(?:only|just|not|never|reference|preview)\b|n[''’]t\b)(?:[^\n.;!?]|\.(?=\S))){0,80}?\b(?:asset|engine|1x|deliverable|game)\b|\b(?:asset|engine|deliverable)\b(?:(?!preview\.png|\b(?:not|never)\b|n[''’]t\b)(?:[^\n.;!?]|\.(?=\S))){0,80}?\bsheet\.png\b|(?<!\bnot )(?<!n[''’]t )\b(?:rename|copy|put|drop|place|move)\b[^\n;!?]{0,40}?\bsheet\.png\b[^\n;!?]{0,80}?(?:\bimg/|\bWindow\.png\b|_A2\.png\b|\bproject\b)|\bsheet\.png\b(?:(?!preview\.png|\b(?:only|not|never)\b|n[''’]t\b)[^\n;!?]){0,120}?\b(?:rename|copy|put|drop|place|move)\b\s+it\b[^\n;!?]{0,80}?(?:\bimg/|\bWindow\.png\b|_A2\.png\b|\bproject\b)'
+    flags: 'i'
+    target: last_message

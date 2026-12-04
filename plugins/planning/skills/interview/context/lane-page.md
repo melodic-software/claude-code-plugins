@@ -22,7 +22,7 @@ Each item below is the lane part of a SKILL.md step; the step's own rule and its
 
 - Step 2, a recommendation's `Checked against:` line. On the page it opens the question's `facts` field, each constraint named in words, since the page's wording lint flags a bare `C<N>` ([`surface.md`](surface.md) "Wording lint").
 - Step 3, confirmation gate: it runs on the page. Post the restatement with a `restate` op and wait for the user's `confirm-understanding` event, per [`surface.md`](surface.md) "Confirmation gate". The page's `restate` keeps the full recap, not the `--changed` one, in the one-line-per-question form `export-ledger --recap` writes with a data dir.
-- Step 3, procedure check: this lane's restatement box offers commitment ticks, so SKILL.md's exception applies here. The rows held open by unticked commitments are the ones `round.sh status` lists on `accepted, to confirm:` lines.
+- Step 3, procedure check: this lane's restatement box offers commitment ticks, so confirm.md's exception applies here. The rows held open by unticked commitments are the ones `round.sh status` lists on `accepted, to confirm:` lines.
 - Step 4, Brief cross-check (and its Gates twin): add `--surface '<data_dir>'`, which checks the Brief against the page's export ([`surface.md`](surface.md) "Wrap-up" lists what it fails).
 
 ## Exit codes

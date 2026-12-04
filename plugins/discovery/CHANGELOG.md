@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.1.6] - 2026-12-04
+
+### Changed
+
+- Shortened the `research-sweep` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in the deep tier's launch call.
+
 ## [4.1.5] - 2026-12-04
 
 ### Changed

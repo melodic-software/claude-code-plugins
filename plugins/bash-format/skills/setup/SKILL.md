@@ -87,7 +87,7 @@ the grade it gets with the toggle on while those entries are installed (step 10 
 `tool` line beside an `ok`, `stale` or `modified` entry): the entries run at commit outside Claude
 Code and read no toggle.
 
-1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`).
+1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
 2. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row launches through
    `node hooks/exec-bash.mjs`, so without `node` the hook does not launch and no shell edit is
    formatted in the session (`${CLAUDE_PLUGIN_ROOT}/README.md` Requirements).
@@ -145,7 +145,7 @@ Code and read no toggle.
    repository gitignores (`git check-ignore`) is silently skipped: no lint, no format, no
    notice. A tracked file that matches an ignore pattern stays in scope, and when git cannot
    decide (git absent, no repository, an error) the hook acts as before
-   (`hook::gitignored_out_of_scope` in `${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`). Report the item 6
+   (`hook::gitignored_out_of_scope` in `${CLAUDE_PLUGIN_ROOT}/hooks/hook-git.sh`). Report the item 6
    value beside this.
 10. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
     from the repository. It lists `format` and `lint`. Each line is `<state>\t<entry>[\t<detail>]`:
@@ -247,7 +247,7 @@ That reply states the words "already configured" as written here, beside any sum
 - **`ENAMETOOLONG` when grepping the plugin cache.** Installed plugins run from a
   long, nested cache path (its layout:
   [find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)).
-  Piping a `grep`/`rg` over the long absolute path to `hooks/hook-utils.sh` (or another bundled file) can spawn-fail with
+  Piping a `grep`/`rg` over the long absolute path to `hooks/hook-file-path.sh` (or another bundled file) can spawn-fail with
   `ENAMETOOLONG` on some hosts. Read the file directly rather than passing the full
   cache path on the command line.
 - **`check` PASS ≠ every shell edit is covered.** When `CLAUDE_PROJECT_DIR` is set

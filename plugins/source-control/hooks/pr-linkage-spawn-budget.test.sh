@@ -151,7 +151,7 @@ verdict "mcp gate still allows the compliant body" "$MCP_GATE" "$WORK/p-mcp-allo
 
 MUT="$WORK/mut"
 mkdir -p "$MUT"
-cp "$HOOK_DIR"/hook-utils.sh "$HOOK_DIR"/pr-linkage-validator.sh "$HOOK_DIR"/pr-linkage-scope.sh "$MUT/"
+cp "$HOOK_DIR"/hook-*.sh "$HOOK_DIR"/pr-linkage-validator.sh "$HOOK_DIR"/pr-linkage-scope.sh "$MUT/"
 mkdir -p "$WORK/lib"
 cp "$HOOK_DIR"/../lib/yaml-subset.awk "$WORK/lib/"
 

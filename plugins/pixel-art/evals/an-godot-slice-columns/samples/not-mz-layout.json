@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "32x32 frames, 4 per direction",
+      "why": "not MZ"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "48x48 frames, 3 patterns per direction ($ sheet)",
+      "why": "MZ layout"
+    }
+  ]
+}

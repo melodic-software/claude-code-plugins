@@ -60,7 +60,7 @@ worktree_path_resolve_against() {
   printf '%s/%s' "${base%/}" "$p"
 }
 
-# shellcheck disable=SC2154,SC2034  # HOOK_SHELL_C_OPERAND / HOOK_GITINV_* are hook-utils.sh result globals; WORKTREE_ADD_BASE is read by the sourcing guard
+# shellcheck disable=SC2154,SC2034  # HOOK_SHELL_C_OPERAND / HOOK_GITINV_* are hook-shell-words.sh / hook-git-parse.sh result globals; WORKTREE_ADD_BASE is read by the sourcing guard
 worktree_add_target_to() {
   local __wt_dest="$1" __wt_cb="$2" __wt_base="$3"
   shift 3

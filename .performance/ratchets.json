@@ -170,15 +170,15 @@
       "name": "github-workflows-loc",
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "workflows",
-      "goal": "Total lines across tracked .github/workflows/*.yml and *.yaml files stay at or below this ceiling as Wave 2.3 migrates monolithic workflows to thin factory-*.yml callers (#20855). Temporary +224 Slice 1 ceiling bump (44377 -> 44601) covers the 4 thin callers and .factory.json hold-floor lines while legacy workflows stay live; Wave 2.3 Slice 4 drops the ceiling below 44377 once monolithic workflows retire.",
-      "ceiling": 44601
+      "goal": "Total lines across tracked .github/workflows/*.yml and *.yaml files stay at or below this ceiling (#20855).",
+      "ceiling": 17090
     },
     {
       "name": "github-actions-loc",
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "actions",
-      "goal": "Total lines across tracked .github/actions/**/action.{yml,yaml} files stay at or below this ceiling (#20855).",
-      "ceiling": 4646
+      "goal": "Total lines across tracked .github/actions/**/action.{yml,yaml} files stay at or below this ceiling (#20855). Slice 4d drops the ceiling from 4646 to 3463 by deleting 5 orphaned legacy composite actions.",
+      "ceiling": 3463
     }
   ],
   "break_glass": false

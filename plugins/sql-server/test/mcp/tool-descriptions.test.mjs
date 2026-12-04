@@ -37,7 +37,7 @@ describe('tool and schema descriptions in tools/list', () => {
   });
 
   it('are read from every tool, and checked against the defaults module', async () => {
-    assert.equal((await listedTools()).length, 6);
+    assert.equal((await listedTools()).length, 10);
     assert.ok(defaultNumbers.includes(defaults.DEFAULT_LIMITS.rowCap));
     assert.ok(defaultNumbers.includes(defaults.DEFAULT_LIMITS.requestTimeoutMs));
   });

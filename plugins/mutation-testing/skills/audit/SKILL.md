@@ -119,8 +119,21 @@ Under `--exercised`, run them in the order [The exercised scope](#the-exercised-
   adapter, refuse to run it and offer `tool: manual`, never an install. **Tool unavailable** → name
   the install command and offer `tool: manual`; refuse only when the user declines both. Read
   [`context/config-fallback.md`](context/config-fallback.md) before resolving the config: it owns the merge, the `Config:` line, the fallback defaults, the
-  no-adapter rule, and the rule that **the test command is never guessed**, so an unattended run
-  with no test command stops and asks for one.
+  no-adapter rule, and the rule that **the test command is never guessed**. When that rule stops a
+  run is the next bullet's.
+- **No test command → ask, then stop.** Check this right after **Config** resolves, tool
+  availability included. When the resolved runner is the manual protocol, whether a layer sets
+  `tool: manual`, no layer sets `tool` so it falls back to `manual`, or the run switches to it
+  ([`context/config-fallback.md`](context/config-fallback.md)), and no layer sets `test-command`,
+  ask the user for one, or propose one and wait for them to confirm it, before any Bash test or
+  baseline run. Never guess it and never run a test runner to find out: no `pytest`, `unittest`,
+  `npm test` or other test invocation before the command is confirmed. This is a hard stop, and it
+  binds unattended runs too: end the turn with the question, applying no mutant and reporting no
+  mutation score or survivor. Two exceptions. `--phase generate` and `--phase classify` run no
+  test, so the stop does not apply to them ([`context/split-runs.md`](context/split-runs.md)).
+  Under a target form the stop fails only that repository, naming the question and its
+  remediation, and the other repositories carry on
+  ([`context/several-repositories.md`](context/several-repositories.md)).
 - **Working tree dirty in a file about to be mutated** → stop. A mutation harness reverts by
   restoring a known state; uncommitted edits in the target make "revert" ambiguous and risk
   discarding the user's work. Ask them to commit or stash first. This is a hard stop, not a warning.
@@ -221,16 +234,25 @@ Every surviving mutant is one of three things, and the difference is a judgment:
 | **Equivalent** | Semantically identical to the original; no test can kill it | **Not** a suppression, the check is wrong for that node |
 | **Arid** | Killable, but killing it would not improve the suite | Propose a complete suppression entry. Its `claim` binding a node kind from the vocabulary, its `reason` naming the unasserted behavior. Without that, the verdict is *unclassified*, not arid |
 
-**This judgment is delegated to a fresh-context (non-fork) subagent, mandatorily.** It is the
+**Under `light` or `off` verification, no subagent is dispatched.** `off` acts as `light` here.
+Report each survivor *unclassified* with the token `verification: skipped (<level>)`, and do not
+classify the survivors in this context instead; every survivor stays in the report. The level is the
+line `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml`
+prints: run it first in this phase and copy its line into the report
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+`standard` and `strict` run the rest of this phase as written.
+
+**Under `standard` or `strict`, this judgment is delegated to a fresh-context (non-fork) subagent, mandatorily.** It is the
 `self-grade` bias class: a context that generated the mutants and ran them is the weakest place to
 decide whether its own findings are worth reporting, and a fork inherits that reasoning rather than
 removing it ([what a fork inherits](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents)).
 Hand over the artifact, the mutated line, its surrounding code, and the tests that covered it, never the reasoning
 that produced the mutant. The brief says it is done when every handed-over survivor has one of the three verdicts
-or is marked unclassified, and that it returns early rather than guess when the handed-over code is not enough to decide. Before dispatching it, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml` and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)); `standard` and `strict` are this phase as written. Survivor classification is this audit's product, so `light`, and `off`, which acts as `light` here, keep every survivor but label it: dispatch no classification subagent, never classify in this context instead, and report each survivor *unclassified* with the reason `verification: skipped (<level>)`, which withholds none.
+or is marked unclassified, and that it returns early rather than guess when the handed-over code is not enough to decide.
 
-**Every productive survivor also gets a cause**, assigned in the same brief, in both scopes, with a
-quoted line as its evidence:
+**Under `standard` or `strict`, every productive survivor also gets a cause**, assigned in the same
+brief, in both scopes, with a quoted line as its evidence. Under `light` or `off` this step is
+skipped too: no brief is sent, so no survivor is called productive and none gets a cause.
 
 | Cause | Meaning | Evidence to quote |
 |---|---|---|

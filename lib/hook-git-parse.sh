@@ -124,8 +124,13 @@ hook::git_resolve_index() {
         local sudo_ci=-1 stok
         while ((i < n)) && [[ "${w[i]}" == -* ]]; do
           stok="${w[i]}"
-          while [[ "$stok" =~ ^-[ABbeEHKklnPsSvV](.+)$ ]]; do stok="-${BASH_REMATCH[1]}"; done
+          local sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS:-ABbeEHiKklnNPsSvV}](.+)$"
+          while [[ "$stok" =~ $sudo_re ]]; do stok="-${BASH_REMATCH[1]}"; done
           case "$stok" in
+            --)
+              ((i++))
+              break
+              ;;
             -D | --chdir)
               ((i + 1 < n)) && hook::wrapper_chdir_record sudo_ci "${w[i + 1]}"
               ((i += 2))
@@ -138,7 +143,9 @@ hook::git_resolve_index() {
               hook::wrapper_chdir_record sudo_ci "${stok#-D}"
               ((i++))
               ;;
-            -u | -g | -h | -p | -C | -R | -T | --user | --group) ((i += 2)) ;;
+            -u | -g | -h | -p | -C | -R | -T | -U | -a | -c | -r | -t | \
+              --user | --group | --host | --prompt | --close-from | --chroot | \
+              --command-timeout | --other-user | --auth-type | --login-class | --role | --type) ((i += 2)) ;;
             *) ((i++)) ;;
           esac
         done

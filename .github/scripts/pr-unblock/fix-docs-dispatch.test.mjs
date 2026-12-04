@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -15,7 +16,24 @@ const RELEASE_APP = 337859524;
 const STANDARDS_SYNC_APP = 300666570;
 const LANES_APP = 337595936;
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const baseDoc = () => structuredClone(configFromBase({ BASE_PATH: REPO_ROOT, STANDARDS_DIR: STANDARDS_FIXTURE }));
+const baseDoc = () => {
+  const doc = structuredClone(configFromBase({ BASE_PATH: REPO_ROOT, STANDARDS_DIR: STANDARDS_FIXTURE }));
+  doc.activities["fix-docs"] = {
+    skill: "ai-slop:audit",
+    args: "fix",
+    stage: "refine",
+    order: 10,
+    group: "docs",
+    effect: "read",
+    "applied-by": { patch: "apply-patch" },
+    gating: "advisory",
+    "reads-untrusted": true,
+    inputs: ["changed-paths"],
+    "applies-when": { paths: ["**/*.md"], "paths-ignore": [".changes/**"], "labels-absent": ["do-not-merge", "security: outside-actor"], draft: [false] },
+  };
+  doc.lanes["pr-refine"] = { stage: "refine", slots: [{ activity: "fix-docs" }] };
+  return doc;
+};
 
 const checkRun = (name, app = ACTIONS) => ({ __typename: "CheckRun", name, checkSuite: { app: { databaseId: app } } });
 
@@ -145,7 +163,9 @@ test("a run listing that cannot be read, rate-limited or not, defers with a warn
 });
 
 test("a PR is dispatched only when pr-refine's planner would plan its fix-docs pass; a file list cut off at 100 leaves it to the lane", async () => {
-  const plansDocsFix = await loadBaseDocsPlan({ BASE_PATH: REPO_ROOT, STANDARDS_DIR: STANDARDS_FIXTURE });
+  const plansDocsFix = await docsPlanFrom(baseDoc(), readFileSync(new URL("../../../.github/CODEOWNERS", import.meta.url), "utf8"), () => {});
+  const retired = await loadBaseDocsPlan({ BASE_PATH: REPO_ROOT, STANDARDS_DIR: STANDARDS_FIXTURE }, () => {});
+  assert.equal(retired(["docs/guide.md"]), false, "the live config retired pr-refine's fix-docs slot");
   const dispatched = async (paths, more = false) => numbers((await run({ pages: [[pr(6, { paths, more })]] }, { plansDocsFix })).api);
   for (const paths of [["src/a.js", "README.txt", "notes.mdx"], [".changes/x/f.md"], ["plugins/x/skills/y/SKILL.md"], ["docs/conventions/pr-pipeline/README.md"]]) {
     assert.equal(plansDocsFix(paths), false, paths.join());

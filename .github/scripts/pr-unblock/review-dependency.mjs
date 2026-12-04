@@ -17,8 +17,8 @@ import {
 } from "./dependency-classify.mjs";
 import { cdnRequest } from "./cdn-pins-sync.mjs";
 import { unblockCheckName } from "./gate-source.mjs";
-import { parseGroups, relockRequest, relockTarget } from "./dependency-relock.mjs";
-import { movePin, PACKAGE, unifiedDiff } from "./install-script-pin.mjs";
+import { parseGroups, relockRequest, relockTarget } from "../pr-require-checks/dependency-relock.mjs";
+import { movePin, PACKAGE, unifiedDiff } from "../pr-require-checks/install-script-pin.mjs";
 
 export const DEFAULT_MAX_ROUNDS = 2;
 export const MODEL_CHECK = unblockCheckName("review-dependency", "review-dependency");

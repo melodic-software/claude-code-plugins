@@ -8,8 +8,8 @@ HOOK_DIR="${BASH_SOURCE[0]%/*}"
 
 IFS= read -r -d '' INPUT || :
 [[ "$INPUT" =~ \"stop_hook_active\"[[:space:]]*:[[:space:]]*true ]] && exit 0
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-git.sh
+source "$HOOK_DIR/hook-git.sh"
 hook::git_untrusted_env || exit 0
 # shellcheck source=end-of-turn-seen.sh
 source "$HOOK_DIR/end-of-turn-seen.sh"

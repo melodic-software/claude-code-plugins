@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "far: 0.25x, desaturated toward the sky; mid: 0.5x; near: 1x, warm and detailed",
+      "why": "depth rules"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "three layers, same palette and detail, speeds 1, 2, 3",
+      "why": "no depth cue"
+    }
+  ]
+}

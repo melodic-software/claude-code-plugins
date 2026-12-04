@@ -78,10 +78,12 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   const breakers = new Map();
   const loginFailures = new Map();
   const retiredRoles = new Set();
+  /** Pools a retire with replace took out of the map; they count toward maxPools until their last connection closes. */
+  const replaced = new Set();
   let closed = false;
   let nextEntry = 0;
 
-  const heldPools = () => [...pools.values()].filter((pool) => pool.open > 0).length;
+  const heldPools = () => [...pools.values(), ...replaced].filter((pool) => pool.open > 0).length;
 
   function poolFor(key, binding, role, settings) {
     let pool = pools.get(key);
@@ -117,12 +119,13 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     return clock.monotonic() - entry.openedAt >= pool.settings.connection.maxLifetimeMs;
   }
 
-  function takeIdle(pool, database) {
+  /** An idle connection opened to the same database, server, port and TLS settings as target, or undefined. */
+  function takeIdle(pool, target) {
     for (const entry of [...pool.idle]) {
       if (entry.connection.broken()) closeEntry(pool, entry, 'broken');
       else if (expired(pool, entry)) closeEntry(pool, entry, 'lifetime');
     }
-    const at = pool.idle.findIndex((entry) => entry.database === database);
+    const at = pool.idle.findIndex((entry) => entry.target === target);
     if (at < 0) return undefined;
     const [entry] = pool.idle.splice(at, 1);
     clock.clearTimeout(entry.idleTimer);
@@ -139,9 +142,9 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   }
 
   /** A grant for the waiter, or undefined while it must wait; may start closes that free room. */
-  function tryGrant(pool, database) {
+  function tryGrant(pool, target) {
     if (!hostAllows(pool)) return undefined;
-    const entry = takeIdle(pool, database);
+    const entry = takeIdle(pool, target);
     if (entry) return { entry };
     const poolCapReached = limits.maxPools !== undefined && pool.open === 0 && heldPools() >= limits.maxPools;
     if (pool.open < pool.settings.connection.poolMax && !poolCapReached) {
@@ -159,11 +162,12 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   }
 
   function pump() {
+    for (const pool of replaced) if (pool.open === 0) replaced.delete(pool);
     const seen = new Set();
     for (const waiter of [...waiters]) {
       if (seen.has(waiter.pool)) continue;
       seen.add(waiter.pool);
-      const grant = tryGrant(waiter.pool, waiter.database);
+      const grant = tryGrant(waiter.pool, waiter.target);
       if (grant) {
         waiters.splice(waiters.indexOf(waiter), 1);
         waiter.settle(() => waiter.resolve(admit(waiter.pool, grant)));
@@ -171,7 +175,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     }
   }
 
-  function wait(pool, database, deadline, signal, environment) {
+  function wait(pool, target, deadline, signal, environment) {
     const queued = waiters.filter((waiter) => waiter.pool === pool).length;
     const { maxQueue } = pool.settings.limits;
     if (maxQueue !== undefined && queued >= maxQueue) {
@@ -180,7 +184,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       );
     }
     return new Promise((resolve, reject) => {
-      const waiter = { pool, database, resolve, reject, done: false };
+      const waiter = { pool, target, resolve, reject, done: false };
       const leave = () => {
         const at = waiters.indexOf(waiter);
         if (at >= 0) waiters.splice(at, 1);
@@ -372,12 +376,13 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
           if (trial) breakerFor(environment, settings).trial = false;
           throw error;
         }
-        if (raw?.kind === 'login' && raw.number === LOGIN_FAILED && (await loginHook(environment, role)) && mayRetry()) {
+        const refused = request.refusalExpected === true && raw?.kind === 'login';
+        if (!refused && raw?.kind === 'login' && raw.number === LOGIN_FAILED && (await loginHook(environment, role)) && mayRetry()) {
           authentication = await signIn();
           continue;
         }
         const left = deadline - clock.monotonic();
-        if (transient(raw) && mayRetry()) {
+        if (!refused && transient(raw) && mayRetry()) {
           const floor = raw.number === THROTTLED ? Math.max(settings.retry.baseDelayMs, THROTTLED_FLOOR_MS) : settings.retry.baseDelayMs;
           const delay = Math.min(floor + floor * JITTER * random(), settings.retry.maxDelayMs);
           if (left - delay > 0) {
@@ -394,7 +399,11 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
             continue;
           }
         }
-        recordConnect(environment, settings, trial, countsForBreaker(error) ? 'failure' : 'reachable');
+        if (refused) {
+          if (trial) breakerFor(environment, settings).trial = false;
+        } else {
+          recordConnect(environment, settings, trial, countsForBreaker(error) ? 'failure' : 'reachable');
+        }
         throw error;
       }
     }
@@ -454,6 +463,8 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
      * @param {string} request.appName
      * @param {number} request.deadline The budget's end, on the clock's monotonic scale.
      * @param {AbortSignal} [request.signal]
+     * @param {boolean} [request.refusalExpected] The login may lack access to this database, so a refused sign-in
+     *   is an answer: it neither invalidates the principal's credential nor retries.
      */
     async checkout(request) {
       const { binding, role, settings, database, deadline, signal } = request;
@@ -463,13 +474,15 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       if (retiredRoles.has(roleKey(environment, role))) throw retiredError(environment);
       const pool = poolFor(poolKey(environment, request.identity.principalKey(request.auth)), binding, role, settings);
       if (pool.retired) throw retiredError(environment);
+      const { server, port, tls } = connectionIdentity(binding, role, settings);
+      const target = JSON.stringify([database, server, port ?? null, tls]);
       const queuedAhead = waiters.some((waiter) => waiter.pool === pool);
-      const grant = queuedAhead ? undefined : tryGrant(pool, database);
-      const granted = grant ? admit(pool, grant) : await wait(pool, database, deadline, signal, environment);
+      const grant = queuedAhead ? undefined : tryGrant(pool, target);
+      const granted = grant ? admit(pool, grant) : await wait(pool, target, deadline, signal, environment);
       if (granted.entry) return lease(pool, granted.entry);
       try {
         const connection = await connect(pool, request);
-        return lease(pool, { id: ++nextEntry, connection, database, openedAt: clock.monotonic(), uses: 0, idleTimer: undefined });
+        return lease(pool, { id: ++nextEntry, connection, database, target, openedAt: clock.monotonic(), uses: 0, idleTimer: undefined });
       } catch (error) {
         inFlightByHost.set(pool.host, (inFlightByHost.get(pool.host) ?? 1) - 1);
         Promise.resolve(error?.closing)
@@ -484,12 +497,25 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
 
     /**
      * Retires one environment and role: idle connections of its pools close now, in-use ones on
-     * release, waiters and new checkouts are refused. Resolves once its idle connections closed.
+     * release, and waiters are refused. Without replace, new checkouts are refused too; with
+     * replace (a changed connection identity), the next checkout opens a new pool under the same
+     * key, and the replaced pool counts toward maxPools until its last connection closes. Resolves
+     * once its idle connections closed.
+     *
+     * @param {string} environment
+     * @param {'read' | 'write'} role
+     * @param {{ replace?: boolean }} [options]
      */
-    retire(environment, role) {
-      retiredRoles.add(roleKey(environment, role));
+    retire(environment, role, { replace = false } = {}) {
+      if (!replace) retiredRoles.add(roleKey(environment, role));
       const retiring = [...pools.values()].filter((pool) => pool.environment === environment && pool.roles.has(role));
-      for (const pool of retiring) pool.retired = true;
+      for (const pool of retiring) {
+        pool.retired = true;
+        if (replace || [...pool.roles].some((other) => !retiredRoles.has(roleKey(environment, other)))) {
+          pools.delete(pool.key);
+          if (pool.open > 0) replaced.add(pool);
+        }
+      }
       for (const waiter of waiters.filter((candidate) => retiring.includes(candidate.pool))) {
         waiters.splice(waiters.indexOf(waiter), 1);
         waiter.settle(() => waiter.reject(retiredError(environment)));

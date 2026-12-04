@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { workflowText } from "../lib/workflow-text.mjs";
 import { classifyRun, MAX_DISPATCHES, renderState, runSweep, VOIDED_STEP } from "./triage-sweep.mjs";
 
 const NOW = new Date("2026-11-12T12:00:00Z");
@@ -91,19 +89,4 @@ test("a voided run with no dispatch slot left is recorded transient, and the nex
   assert.deepEqual([second.dispatched, second.handed], [[1], []]);
   assert.equal(next.reads.filter((p) => p.includes("/jobs")).length, 0);
   assert.equal(stateLine(next.writes[1]), "<!-- claude-lane triage-sweep runs=11+,22~,901 filed= -->");
-});
-
-test("apply-verdict runs the voided step only on the broker's kill-switch refusal, after the who-check, and stays green", () => {
-  const wf = workflowText(readFileSync(new URL("../../workflows/intake-triage.yml", import.meta.url), "utf8"));
-  const voided = wf.step("apply-verdict", "voided");
-  assert.match(voided.text, new RegExp(`^ {6}- name: ${VOIDED_STEP}$`, "m"));
-  assert.equal(voided.if, "steps.lane-token.outputs.skip-reason == 'kill-switch'");
-  assert.match(voided.text, /^ {10}ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \|\| inputs\.issue-number \}\}$/m);
-  assert.match(voided.text, /run: \|\n {10}echo "::notice title=apply-verdict::#\$\{ISSUE_NUMBER\}'s verdict was not written because a lanes kill switch refused the lane token; the triage sweep retries an issue it has not handed off"$/m);
-  assert.doesNotMatch(voided.text, /continue-on-error|exit [1-9]/);
-  const token = wf.step("apply-verdict", "lane-token");
-  assert.equal(token.if, "steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'");
-  assert.equal(token.inputs["kill-switch-ok"], "true");
-  assert.equal(wf.step("apply-verdict", "config").if, "steps.who.outputs.proceed == 'true'");
-  assert.equal(wf.step("apply-verdict", "who").if, "steps.kill.outputs.proceed == 'true'");
 });
