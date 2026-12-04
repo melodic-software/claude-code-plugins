@@ -156,11 +156,13 @@ describes; the fields are additive, and a reader ignores keys it does not know.
   null, see <https://code.claude.com/docs/en/statusline#available-data>.
 - `context_window.used_percentage`: the module computes it from token counts, never from the
   percentage the mods API reports: `total_input_tokens` over `auto_compact_window` as a whole
-  percentage, rounded and capped at 100, the status line's meaning. `null` when
+  percentage, rounded and capped at 100: the status line's meaning from Claude Code 2.1.336 on,
+  whatever build writes the snapshot. `null` when
   `total_input_tokens` is absent. `remaining_percentage` is 100 minus it.
 - `context_window.auto_compact_window`: the window `used_percentage` is measured against, in
   tokens: the window the engine settled on (see "The module follows the effective window"),
-  equal to `context_window_size` when auto-compact is off or not lowered. Absent when the engine
+  `context_window_size` when the breakdown reports auto-compact off, and equal to it when the
+  window is not lowered. Absent when the engine
   reports no window, a non-positive one, or one above `context_window_size`; `used_percentage`
   is then of `context_window_size`. A reader that labels the percentage names this window.
 

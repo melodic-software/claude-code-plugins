@@ -364,7 +364,7 @@ async function refresh($: EngineInterface, st: State) {
   ])
   const c = usage.context
   const api = c.breakdown?.apiUsage ?? null
-  const compactWindow = compactWindowOf(c.window, c.breakdown?.rawMaxTokens)
+  const compactWindow = compactWindowOf(c.window, c.breakdown?.isAutoCompactEnabled === false ? c.window : c.breakdown?.rawMaxTokens)
   const percent = usedPercent(c.tokens, c.window, compactWindow)
   const body: Snapshot = {
     captured_at: isoSeconds(now),

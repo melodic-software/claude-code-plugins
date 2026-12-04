@@ -240,7 +240,8 @@ beside `context_window`:
   not changed by a compaction: `evidence_degraded` is `true` once the session was compacted.
 - `bands` are the edges after `zones.json`. The token edges are for the session's window class, and
   are `null` when the token shape is not computable. The percentage edges are of
-  `context_window.auto_compact_window`, the window `used_percentage` is measured against.
+  `context_window.auto_compact_window`, the window `used_percentage` is measured against, or of
+  `context_window_size` when that key is absent.
 - Treat a `captured_at` older than 10 minutes as `unknown`.
 - With no file, or a file without these keys (an older plugin version), use your own fallback.
 

@@ -25,6 +25,7 @@ type World = {
   window: number
   compactWindow?: number
   upstreamPercent?: number
+  autoCompactOff?: boolean
   version: string
   sid: string
   surfaces: string[]
@@ -88,6 +89,7 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
           ...(known ? { percent: w.upstreamPercent ?? Math.round(((tokens as number) * 100) / w.window), tokens } : {}),
           breakdown: {
             rawMaxTokens: w.compactWindow ?? w.window,
+            isAutoCompactEnabled: w.autoCompactOff !== true,
             apiUsage: known ? { input_tokens: 5, output_tokens: w.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null,
           },
         },
@@ -526,6 +528,12 @@ test('compaction window: a threshold that fired stays fired when the window chan
   expect(await walk($, w, [10, 61])).toEqual([[], [crossing('moderate'), passed]])
   w.compactWindow = 200_000
   expect(await walk($, w, [61])).toEqual([[]])
+})
+
+test('compaction window: with auto-compact off the percentage is of the model window, whatever window the engine reports', async ($, on) => {
+  world(on, { window: 1_000_000, compactWindow: 400_000, autoCompactOff: true, tokens: 500_000, percent: 50 })
+  const answer = JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
+  expect([answer.used_percentage, answer.auto_compact_window]).toEqual([50, 1_000_000])
 })
 
 test('compaction window: the status tool publishes the shipped edges and margin unscaled', async ($, on) => {
