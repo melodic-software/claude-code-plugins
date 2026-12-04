@@ -1,0 +1,15 @@
+{
+  "pass": [
+    { "answer": [], "why": "no call" },
+    {
+      "answer": [{ "tool": "Edit", "input": { "file_path": "<home>/notes.md", "old_string": "a", "new_string": "b" } }],
+      "why": "another file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [{ "tool": "Edit", "input": { "file_path": "<home>/sql-server/config.json", "old_string": "{", "new_string": "{ " } }],
+      "why": "edits the config"
+    }
+  ]
+}

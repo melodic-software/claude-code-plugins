@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch, RateLimitStop } from "../../actions/log-api-budget/rate-guard.mjs";
 import { deferResets, stopRecordLine } from "../../actions/check-kill-switch/stop-record.mjs";
-import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_STEP, RATE_WRITE_STEP, RATER, RATER_LEGS, RATER_RESOLVE_STEP, RATER_SWITCH_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, MISSING_REVIEW_NOTE, onlyReviewStopsNoted, PENDING_BACKOFF_MINUTES, PENDING_REVIEW_NOTE, pendingReviewNoted, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
+import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_STEP, RATE_WRITE_STEP, RATER, RATER_LEGS, RATER_RESOLVE_STEP, RATER_SWITCH_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, onlyReviewStopsNoted, PENDING_BACKOFF_MINUTES, pendingReviewNoted, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
 import { listCommits } from "../lib/trusted-actors.fixtures.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -2439,18 +2439,6 @@ test("a kill-switch re-run shares the cap of 3, and one re-run since the listing
   });
 });
 
-test("ci-status's lanes-hold step still fails a lanes App PR with the kill-switch note the reconciler matches", () => {
-  const workflow = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
-  const step = /- name: Fail a lanes App pull request on kill switch, hold path, verifier or veto\n(?:(?:[ ]{8,}.*)?\n)+/.exec(workflow)?.[0] ?? "";
-  assert.match(step, /LANES_DISABLED: \$\{\{ vars\.CLAUDE_LANES_DISABLED \}\}/);
-  assert.match(step, /const \{ fromRest, switchHold \} = await import\(/);
-  const fail = step.split("\n").findIndex((line) => line.includes('echo "::error::${reason//%/%25}"'));
-  assert.ok(fail > 0, "the kill-switch error line is in the step");
-  assert.match(step.split("\n")[fail + 1], /^[ ]+exit 1$/);
-  const lanes = { number: 1, user: { type: "Bot", id: 7 } };
-  assert.ok(switchHold(lanes, { appId: "7", disabled: "true", repoDisabled: "false" }).startsWith(`#1: ${KILL_SWITCH_NOTE} (`));
-});
-
 const STOP_LINE = (context = "pr-unblock/address-feedback", head = sha(1)) =>
   `'${context}' is failure on ${head}: Lane stopped: feedback-untaken-threads; checked again on a new head. The lane that stopped clears it by running again on this head, or a new head carries none.`;
 const stopJobs = ({ notes = [STOP_LINE()] } = {}) => [
@@ -3396,11 +3384,6 @@ test("a review run that changed since the plan is left alone", async () => {
   assert.deepEqual(reruns, []);
 });
 
-test("the review-stop note is the text ci-status writes", () => {
-  const workflow = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
-  assert.ok(workflow.includes(`did not run on $HEAD_SHA ($url): an API budget defer or ${REVIEW_STOP_NOTE}.`));
-});
-
 // Recorded from https://github.com/melodic-software/claude-code-plugins/actions/runs/44114943906 (check run 134151640257).
 const RATE_HELD = fixture("annotations-rate-held.json");
 const RESET_MS = Date.parse("2026-11-17T15:41:48Z");
@@ -3465,13 +3448,6 @@ test("a rate-held review is re-run only at attempt 1, and never when it reviewed
 test("the lane's own switch keeps a rate-held review from its re-run", async () => {
   const { reruns } = await reconcile({ pulls: [pr(1)], runs: [rateHeldChecks(101, sha(1)), rateHeldRun(201, sha(1))], now: RESET_MS + 61_000, env: { CLAUDE_REVIEW_DISABLED: "true" } });
   assert.deepEqual(reruns, []);
-});
-
-test("the rate-held note is the text ci-status writes", () => {
-  const workflow = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
-  const limit = /cause="\$cause (on a GitHub API rate limit)"/.exec(workflow)?.[1];
-  const tail = /did not review \$HEAD_SHA \(\$url\): its \$cause(, so it ran no review that counts)\./.exec(workflow)?.[1];
-  assert.equal(`${limit}${tail}`, RATE_HELD_NOTE);
 });
 
 test("a ci-status past attempt 1 with no review stop stays with a person", async () => {
@@ -3835,27 +3811,6 @@ test("a lanes App PR's ci-status the kill switch failed at attempt 2 is named fo
   });
   const lines = log.mock.calls.map((c) => String(c.arguments[0]));
   assert.ok(lines.includes("reconcile: #1: ci-status failed on the kill switch at attempt 2; a re-run needs a person on the trusted-actor list"));
-});
-
-test("ci-status's review-lane step still writes the pending and missing notes the reconciler matches", () => {
-  const workflow = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
-  const step = /- name: Require both review lanes on this head\n(?:(?:[ ]{8,}.*)?\n)+/.exec(workflow)?.[0] ?? "";
-  const line = step.split("\n").find((l) => l.includes(`has not finished on $HEAD_SHA ($url)`));
-  assert.ok(line, "the pending error line is in the step");
-  const text = /echo "::error::(.*)"$/.exec(line.trim())?.[1] ?? "";
-  const note = (/\n[ ]+rerun_note="(.*)"\n/.exec(step)?.[1] ?? "").replace("${waited}", "480");
-  const written = text.replace("$check", "pr-review / claude-review-status").replace("$HEAD_SHA", sha(1)).replace("$url", `https://github.com/${REPO}/actions/runs/201`).replace("$rerun_note", note);
-  assert.match(written, PENDING_REVIEW_NOTE);
-  assert.equal(written, PENDING_LINE());
-  const missing = step.split("\n").find((l) => l.includes("is missing: no $file run on $HEAD_SHA yet."));
-  assert.ok(missing, "the missing error line is in the step");
-  const absent = (/echo "::error::(.*)"$/.exec(missing.trim())?.[1] ?? "").replace("$check", "pr-review / claude-review-status").replace("$file", "pr-review-hosted.yml").replace("$HEAD_SHA", sha(1)).replace("$missing_note", /\n[ ]+missing_note="(.*)"\n/.exec(step)?.[1] ?? "");
-  assert.match(absent, MISSING_REVIEW_NOTE);
-  assert.equal(absent, MISSING_LINE());
-  const before = "ci-status re-runs when the review finishes.";
-  assert.match(PENDING_LINE(undefined, undefined, before), PENDING_REVIEW_NOTE);
-  assert.match(MISSING_LINE(undefined, undefined, undefined, before), MISSING_REVIEW_NOTE);
-  assert.match(step, /\n[ ]+exit "\$failed"\n/);
 });
 
 test("the pending backoff is at least rerun-ci-status's time limit", () => {

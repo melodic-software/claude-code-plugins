@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.7.10] - 2026-12-04
+
+### Fixed
+
+- `comment-lint-ci.sh` no longer changes the caller's checkout when a git hook or the caller's shell sets a repository-local `GIT_*` variable. With `GIT_DIR` set, it moved the caller's branch to the merge base and overwrote the caller's index. With `GIT_INDEX_FILE` set, it overwrote the caller's index. With `GIT_WORK_TREE` set, it wrote the base's settings files into the caller's files and linted the caller's staged diff. The script now clears those variables, keeping `git -c` settings, before it runs git.
+
 ## [2.7.9] - 2026-12-03
 
 ### Changed

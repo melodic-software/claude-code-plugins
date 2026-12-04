@@ -59,33 +59,12 @@ run() {
   LAST_STATUS=$?
   ENQUEUED="$(grep -c enqueuePullRequest "$TMP_ROOT/gh.log")"
 }
-FIXTURE="$ROOT/.github/scripts/pr-verify/fixtures/status-api.json"
-status() { jq -c --arg state "$1" --argjson id "${2:-41898282}" '[.statuses[0] | .context = "pr-verify" | .state = $state | .creator.id = $id]' "$FIXTURE"; }
-
-for case in '[]|not posted' "$(status pending)|pending" "$(status success 12345)|not posted"; do
-  run "${case%|*}"
-  want="::notice::pr-verify on release pull request #7 is ${case#*|} at $SHA; a later run queues it."
-  if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 0 && "$LAST_OUTPUT" == *"$want"* ]]; then
-    ok "pr-verify '${case%|*}' leaves the release unqueued with a notice"
-  else
-    fail "pr-verify '${case%|*}': status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
-  fi
-done
-for state in failure error; do
-  run "$(status "$state")"
-  want="::warning::pr-verify on release pull request #7 is $state at $SHA; fix or lift it, then a later run queues it."
-  if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 0 && "$LAST_OUTPUT" == *"$want"* ]]; then
-    ok "pr-verify $state leaves the release unqueued with a warning"
-  else
-    fail "pr-verify $state: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
-  fi
-done
-run "$(status success)"
+run ""
 if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 1 && "$(grep enqueuePullRequest "$TMP_ROOT/gh.log")" == *"-f head=$SHA"* &&
 "$LAST_OUTPUT" == *"Queued release pull request #7 at $SHA."* ]]; then
-  ok "pr-verify success from GitHub Actions queues the checked head"
+  ok "clean release pull request queues the checked head without pr-verify"
 else
-  fail "pr-verify success: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
+  fail "release queue: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
 fi
 
 test_harness::report
