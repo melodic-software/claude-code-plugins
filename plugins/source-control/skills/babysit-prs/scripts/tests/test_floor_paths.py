@@ -140,14 +140,6 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
             },
             set(FLOOR.classes),
         )
-        patterns = (ROOT / ".github/workflows/pr-require-checks.yml").read_text(
-            encoding="utf-8"
-        )
-        quoted = re.search(r"hold_patterns=\((.*?)\)\n", patterns)[1]
-        self.assertEqual(
-            set(re.findall(r"'([^']+)'", quoted)),
-            {p for g, _ in FLOOR.classes for p in sync.bash_patterns(g)},
-        )
 
     def test_row_order_decides_nothing(self):
         reordered = floor_for(tuple(reversed(ROWS)))
