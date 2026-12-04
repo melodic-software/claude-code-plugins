@@ -1230,6 +1230,7 @@ test("with two tokens, many counters and a content write, every counting line is
 
 test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-budget step", () => {
   const jobs = {
+    "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },
     "post-merge-test-mutation.yml": { report: "github-token" },
     "post-merge-file-demotion-issues.yml": { "file-demotion-issue": "github-token", "report-red-main": "github-token" },
     "maintenance-tidy-code-upkeep.yml": {

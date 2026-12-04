@@ -41,6 +41,7 @@ jobs:
           path: .base
           persist-credentials: false
           sparse-checkout: |
+            /.github/actions/check-kill-switch/
             /.github/actions/check-trusted-trigger/
             /.github/actions/log-api-budget/
             /.github/scripts/lib/

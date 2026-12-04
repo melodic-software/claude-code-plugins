@@ -59,6 +59,7 @@ So the table has only the step and what it produces.
 
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
+| Flag outside-actor activity (`intake-label-outside-actor-activity.yml`) | own run | tracker | no | `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` and `pull_request_target` events | event payload; trusted-actor list on main | `security: outside-actor` label; Work status `needs-human` or the PR's `needs-human` label; one comment per outside actor | 2500+ runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Factory intake (`factory-intake.yml`) | own run | tracker | yes | `issues` opened, reopened, labeled; `workflow_dispatch` | `.factory.json`; issue and comments | `needs-triage` floor label; allowed triage labels; job summary and OTel telemetry artifact | no runs yet | `factory-intake` in `melodic-software/ci-workflows` |
 | Factory dossier (`factory-dossier.yml`) | own run | git host | yes | `issues` labeled (`needs-exploration`, `needs-research`, `needs-prototype`), closed; `workflow_dispatch` | `.factory.json`; issue and repository files | exploration/research dossier branch (`dossier/issue-<n>`) and prune on close; OTel telemetry artifact | no runs yet | `factory-dossier` in `melodic-software/ci-workflows` |
 
