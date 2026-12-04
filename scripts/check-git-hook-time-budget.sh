@@ -34,7 +34,8 @@ exclude_tags still runs and prints its time, so the plugin's other consumers see
 stays outside the hook's total, since lefthook skips it here: a missing tool or a pre-push
 skip on it only prints, while a script that cannot start (exit 126 or 127) still fails.
 An entry named in the root's scripts/git-hook-budget-exempt.txt (one name a line, # comments)
-still runs and is judged like any other, but stays outside its hook's total.
+still runs and is judged like any other, but stays outside its hook's total at the largest
+--sizes size only; at every smaller size it counts like any other entry.
 
 The budget is calibrated per hook, so a slower runner does not flake: four reference
 parts that run none of the hooks' code and do not grow with the repository are timed in
@@ -490,7 +491,7 @@ time_hook() {
       judge_entry "$k" "$name" "$ev" "$ex"
       if ((ex)); then
         echo "    outside the total: lefthook.yml exclude_tags skips it here; only a script that cannot start fails the hook"
-      elif [[ -n "${exempt[$name]:-}" ]]; then
+      elif [[ -n "${exempt[$name]:-}" && "$size_now" == "$size_max" ]]; then
         ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then
         parts+=("$fx/.git/m$k.us")
@@ -537,7 +538,10 @@ p() { git -C "$pp/repo" -c user.name=fixture -c user.email=fixture@example.inval
 head_sha="$(git -C "$ROOT" rev-parse HEAD)" || exit 2
 git clone -q --shared --no-checkout "$ROOT" "$pp/repo" && p checkout -q --detach "$head_sha" || exit 2
 p update-ref refs/remotes/origin/main "$head_sha" && p symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main || exit 2
+size_max=0
+for n in $sizes; do ((n > size_max)) && size_max=$n; done
 for n in $sizes; do
+  size_now=$n
   write_fixture "$fx" "$n"
   g add -A
   time_hook pre-commit "10 staged files of $n lines each on the fixture" "$fx"

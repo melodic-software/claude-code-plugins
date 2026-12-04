@@ -191,6 +191,13 @@ if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
 else
   fail "the exempt slow entry should stay outside the total: $out"
 fi
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) --sizes "120 200" 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"10 staged files of 120 lines each"*"FAIL: pre-commit took"* ]]; then
+  ok "an exempt entry still counts toward its hook's total at every size but the largest"
+else
+  fail "the exempt entry should count at the smaller size (exit $rc): $out"
+fi
 
 r="$TMP/sized"
 # shellcheck disable=SC2016
