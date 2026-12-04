@@ -65,14 +65,14 @@ PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$
   GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=false \
   bash -c 'cd "$1" && bash "$2" "$3"' _ "$TMP/repo" "$SCRIPT" "animation inventory duckdb visualcheck browser lefthook demovideo mediarender" >/dev/null
 rc=$?
-if [[ "$rc" -eq 0 ]] \
-  && grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt --requirement plugins/animation/requirements.txt --requirement plugins/playwright/skills/demo-video/requirements.txt --requirement lib/media-render/requirements.txt' "$TMP/calls.log" \
-  && grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log" \
-  && grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" \
-  && grep -qF 'install-ffmpeg' "$TMP/calls.log" \
-  && grep -qF 'install-lefthook' "$TMP/calls.log" \
-  && grep -qF 'install-visualcheck install --deps-dir .work' "$TMP/calls.log" \
-  && grep -qF "$TMP/rt/duckdb" "$TMP/ghpath"; then
+if [[ "$rc" -eq 0 ]] &&
+  grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt --requirement plugins/animation/requirements.txt --requirement plugins/playwright/skills/demo-video/requirements.txt --requirement lib/media-render/requirements.txt' "$TMP/calls.log" &&
+  grep -qF 'node node_modules/playwright/cli.js install --only-shell chromium' "$TMP/calls.log" &&
+  grep -qF 'python -m playwright install --only-shell chromium' "$TMP/calls.log" &&
+  grep -qF 'install-ffmpeg' "$TMP/calls.log" &&
+  grep -qF 'install-lefthook' "$TMP/calls.log" &&
+  grep -qF 'install-visualcheck install --deps-dir .work' "$TMP/calls.log" &&
+  grep -qF "$TMP/rt/duckdb" "$TMP/ghpath"; then
   ok "installs every requested toolchain and updates GITHUB_PATH"
 else
   bad "installs every requested toolchain and updates GITHUB_PATH" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"
@@ -84,9 +84,9 @@ PATH="$TMP/bin:$PATH" HOME="$TMP/home" RUNNER_TEMP="$TMP/rt" GITHUB_WORKSPACE="$
   GITHUB_PATH="$TMP/ghpath" PLAYWRIGHT_CACHE_HIT=true \
   bash -c 'cd "$1" && bash "$2" ""' _ "$TMP/repo" "$SCRIPT" >/dev/null
 rc=$?
-if [[ "$rc" -eq 0 ]] \
-  && grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt' "$TMP/calls.log" \
-  && ! grep -qE 'install-(ffmpeg|lefthook|visualcheck)|node_modules/playwright/cli\.js|duckdb' "$TMP/calls.log"; then
+if [[ "$rc" -eq 0 ]] &&
+  grep -qF 'python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt' "$TMP/calls.log" &&
+  ! grep -qE 'install-(ffmpeg|lefthook|visualcheck)|node_modules/playwright/cli\.js|duckdb' "$TMP/calls.log"; then
   ok "base-only invocation skips conditional toolchains"
 else
   bad "base-only invocation skips conditional toolchains" "rc=$rc log=$(tr '\n' '|' <"$TMP/calls.log")"

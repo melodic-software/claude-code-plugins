@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/actions/select-pr-unblock-activity/action.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/shard-toolchains.sh .github/actions/select-pr-unblock-activity/action.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

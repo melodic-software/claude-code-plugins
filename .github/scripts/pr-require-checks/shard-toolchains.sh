@@ -21,15 +21,15 @@ else
   list=$(jq -nc --argjson n "$shards" '[range($n)]')
 
   if [[ -f "$SECONDS_LIST" ]]; then
-    sorted=$(jq -r '.[]' <<<"$SUITES" \
-      | awk 'NR == FNR { if (!/^#/) s[$1] = $2; next } { print ($0 in s ? s[$0] : 0) "\t" $0 }' "$SECONDS_LIST" - \
-      | sort -s -t $'\t' -k1,1nr | cut -f2-)
+    sorted=$(jq -r '.[]' <<<"$SUITES" |
+      awk 'NR == FNR { if (!/^#/) s[$1] = $2; next } { print ($0 in s ? s[$0] : 0) "\t" $0 }' "$SECONDS_LIST" - |
+      sort -s -t $'\t' -k1,1nr | cut -f2-)
   else
     sorted=$(jq -r '.[]' <<<"$SUITES")
   fi
 
-  needs=$(suite_toolchains::map_stream <<<"$sorted" \
-    | awk -F '\t' -v shards="$shards" -v order="$SUITE_TOOLCHAIN_ORDER" '
+  needs=$(suite_toolchains::map_stream <<<"$sorted" |
+    awk -F '\t' -v shards="$shards" -v order="$SUITE_TOOLCHAIN_ORDER" '
       BEGIN { nt = split(order, tc, " ") }
       NF {
         sh = (NR - 1) % shards
