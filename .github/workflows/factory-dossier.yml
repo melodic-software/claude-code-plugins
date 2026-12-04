@@ -64,7 +64,6 @@ jobs:
           require-pr: "false"
           require-kind: human
           lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-          bot-sender-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -78,7 +77,7 @@ jobs:
     needs: [gate]
     if: >-
       needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
-      (github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && (github.event.action == 'closed' ||
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'issues' && (github.event.action == 'closed' ||
       (github.event.action == 'labeled' && contains(fromJSON('["needs-exploration","needs-research","needs-prototype"]'), github.event.label.name)))))
     cache-mode: none
     permissions:
