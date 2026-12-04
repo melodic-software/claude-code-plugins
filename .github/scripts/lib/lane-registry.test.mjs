@@ -1,3 +1,4 @@
+// test-scope: .github/workflows/intake-triage.yml .github/workflows/pr-rate-merge-risk-leg.yml .github/workflows/pr-refine.yml .github/workflows/pr-run-activity-write.yml .github/workflows/work-unblock.yml
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
