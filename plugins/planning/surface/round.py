@@ -2808,7 +2808,7 @@ def edit_ledger(a, edit):
 
 
 OWNER_HEADING = "## Owner session"
-OWNER_LINE = re.compile(r"^- (.+?) \| (\S+) \| (\S+)\s*$")
+OWNER_LINE = re.compile(r"^- ([^\s|=]+) \| ([^\s|=]+) \| (\S+)\s*$")
 TEMPLATE = HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
 
 
@@ -2911,13 +2911,13 @@ def create_exclusive(path, text):
 
 
 def cmd_init(d, a):
-    if not re.fullmatch(r"[^\s|]+", a.session):
+    if not re.fullmatch(r"[^\s|=]+", a.session):
         print(
-            "refused: --session must be one token with no spaces or |", file=sys.stderr
+            "refused: --session must be one token with no spaces, | or =", file=sys.stderr
         )
         sys.exit(2)
     path = Path(a.ledger)
-    host = platform.node() or "unknown-host"
+    host = re.sub(r"[^A-Za-z0-9._-]", "-", platform.node()) or "unknown-host"
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     owner = f"- {host} | {a.session} | {started}"
     try:
@@ -3911,7 +3911,10 @@ def sidecar_lock(d, seconds=None, name=LOCK_NAME):
     Held once per command: never nest it (a second lock from the same process would wait on itself)."""
     seconds = lock_seconds() if seconds is None else seconds
     path = d / name
-    with open(path, "a+b") as f:
+    if path.is_symlink():
+        sys.exit(f"refused: lock file {path} is a symlink")
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(path, flags, 0o600), "a+b") as f:
         deadline = time.monotonic() + seconds
         while True:
             try:

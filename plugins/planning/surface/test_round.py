@@ -7150,6 +7150,7 @@ class TestInit(LedgerCase):
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         self.addCleanup(holder.wait, 30)
+        self.addCleanup(holder.stdout.close)
         self.assertEqual(holder.stdout.readline().strip(), "locked")
         p = subprocess.run(
             [
@@ -7204,6 +7205,7 @@ class TestInit(LedgerCase):
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         self.addCleanup(holder.wait, 30)
+        self.addCleanup(holder.stdout.close)
         self.assertEqual(holder.stdout.readline().strip(), "locked")
         with (
             mock.patch.dict(os.environ, {"ROUND_LOCK_TIMEOUT": "1"}),
@@ -7248,6 +7250,19 @@ class TestInit(LedgerCase):
             self.skipTest("symlinks unavailable")
         rc, out, err = self.init("s-two")
         self.assertEqual(rc, 2, out + err)
+
+    def test_a_symlinked_lock_file_is_refused_and_its_target_left_unchanged(self):
+        target = self.tmp / "elsewhere.lock"
+        target.write_text("keep", encoding="utf-8")
+        try:
+            (self.ledger.parent / f".{self.ledger.name}.lock").symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.init("s-one")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("is a symlink", err)
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep")
 
     def test_a_symlinked_ledger_is_refused_and_its_target_left_unchanged(self):
         target = self.tmp / "elsewhere.md"
