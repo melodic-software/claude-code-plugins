@@ -2252,6 +2252,12 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}
+      - name: Install the pinned actionlint for the CI replay
+        if: needs.select-tests.outputs.run_tests == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+        with:
+          paths: .github/workflows/factory-pr-pipeline.yml
+          color: 'false'
       - name: Install and verify the pinned ShellCheck for the CI replay
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
