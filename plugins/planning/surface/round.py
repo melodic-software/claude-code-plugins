@@ -2913,7 +2913,8 @@ def create_exclusive(path, text):
 def cmd_init(d, a):
     if not re.fullmatch(r"[^\s|=]+", a.session):
         print(
-            "refused: --session must be one token with no spaces, | or =", file=sys.stderr
+            "refused: --session must be one token with no spaces, | or =",
+            file=sys.stderr,
         )
         sys.exit(2)
     path = Path(a.ledger)
@@ -3913,7 +3914,12 @@ def sidecar_lock(d, seconds=None, name=LOCK_NAME):
     path = d / name
     if path.is_symlink():
         sys.exit(f"refused: lock file {path} is a symlink")
-    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    flags = (
+        os.O_RDWR
+        | os.O_CREAT
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_BINARY", 0)
+    )
     with os.fdopen(os.open(path, flags, 0o600), "a+b") as f:
         deadline = time.monotonic() + seconds
         while True:
