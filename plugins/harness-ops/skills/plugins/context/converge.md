@@ -293,7 +293,10 @@ update a sibling worktree's record of the same id instead of the cwd's
 2. Re-run `fleet-state.sh` and read the record for `(id, scope, projectPath)`. Its `version` must equal
    the version the update was expected to install (the catalog version). Also compare every other record
    of that id in the report's `installed` list with the read taken just before this mutation, and name
-   any whose `version`, `gitCommitSha` or `installPath` changed.
+   any whose `version`, `gitCommitSha` or `installPath` changed. `fleet-state.sh` reports no
+   `lastUpdated`, so a sibling record the CLI rewrote in place with all three unchanged (same version,
+   no git SHA, same cache directory) cannot be seen: that case is reported as "did not move", never as
+   a misfire.
 3. Report a misfire as its own row, never as success, and do not retry the same command (it can hit the
    same sibling again):
 
