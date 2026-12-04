@@ -629,15 +629,14 @@ test("a floor path no configured glob names is commented on and labeled human-ga
     "vendor/.gitmodules",
     ".github/scripts/pr-merge/merge-holds.mjs",
     ".github/scripts/pr-merge/enable-auto-merge.mjs",
-    ".github/scripts/pr-merge/superseded.mjs",
     ".github/scripts/pr-merge/clear-escalations.mjs",
     ".github/scripts/pr-merge/verifier.mjs",
-    ".github/scripts/pr-merge/gate-check.mjs",
-    ".github/scripts/pr-merge/who.mjs",
+    ".github/scripts/pr-merge/head-ref-map.mjs",
+    ".github/scripts/pr-merge/rotation.mjs",
     "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py",
     "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py",
     "docs/conventions/pr-pipeline.yaml",
-    ".github/workflows/pr-merge.yml",
+    ".github/workflows/factory-pr-pipeline.yml",
     ".github/workflows/pr-require-checks.yml",
   ];
   const { code, writes, notes } = await run([
@@ -3592,7 +3591,7 @@ function pathHoldsOff() {
   return { RESOLVED_CONFIG: join(dir, "resolved.json") };
 }
 const GATE_SCRIPT = [{ filename: ".github/scripts/pr-merge/clear-escalations.mjs" }];
-const REVIEW_WORKFLOW = [{ filename: ".github/workflows/pr-review-main.yml" }];
+const REVIEW_WORKFLOW = [{ filename: ".github/workflows/factory-pr-pipeline.yml" }];
 
 test("with path holds on, a gate script or a floor workflow change is not armed", async () => {
   const { writes } = await run([pull(60, { files: GATE_SCRIPT }), pull(61, { files: REVIEW_WORKFLOW })]);

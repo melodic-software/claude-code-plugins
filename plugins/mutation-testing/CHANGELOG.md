@@ -3,6 +3,21 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.8] - 2026-12-04
+
+### Changed
+
+- 18 new `evals/` cases cover the audit `evals.json` cases that need no `testing` plugin stand-in ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)), and `au-dirty-target-stops` gains a grader for the one it already covered. `evals.json` stays until the stand-in cases land.
+  - The cases seed a repository from scripts under `evals/fixtures/`.
+  - `evals.json` case 13 no longer says the findings file is written when no checkout is found, so it matches the `au-persist-shared-memory-dir` grader that quotes it.
+
+## [0.25.7] - 2026-12-04
+
+### Fixed
+
+- `/mutation-testing:audit` Phase 0 adds a hard stop right after the config resolves: when the runner is the manual protocol (set, fallen back to, or switched to) and no layer sets a test command, it asks for one, or proposes one and waits for confirmation, before any test or baseline run, unattended runs included. `--phase generate` and `--phase classify` are exempt, and under a target form the stop fails only that repository.
+- `/mutation-testing:audit` Phase 4 states the `light`/`off` rule first, as its own paragraph: no classification subagent is dispatched, no cause is assigned, and each survivor is reported unclassified with `verification: skipped (<level>)`.
+
 ## [0.25.6] - 2026-12-03
 
 ### Changed

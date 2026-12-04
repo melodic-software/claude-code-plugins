@@ -45,31 +45,31 @@ function traceDir(t, { gaps, suites, verdicts = "" }) {
 const job = (name, conclusion, steps = []) => ({ name, conclusion, steps: steps.map(([stepName, stepConclusion]) => ({ name: stepName, conclusion: stepConclusion })) });
 const SETUP = [["Check out", "success"], ["Install", "success"]];
 
-test("traceOnlyFailure takes a run whose one failed job is Test Bash, failed first at the trace step", () => {
+test("traceOnlyFailure takes a run whose one failed job is Verify Test Scope, failed first at the trace step", () => {
   const run = { conclusion: "failure" };
-  const trace = job("Test Bash", "failure", [...SETUP, ["Trace the changed suites", "failure"], ["Upload the trace report", "success"]]);
+  const trace = job("Verify Test Scope", "failure", [...SETUP, ["Trace the changed suites", "failure"], ["Upload the trace report", "success"]]);
   assert.equal(traceOnlyFailure({ run, jobs: [job("Lint", "success"), trace, job("CI Status", "failure")] }), true);
   assert.equal(traceOnlyFailure({ run, jobs: [job("Lint", "failure"), trace] }), false, "another lane failed too");
-  assert.equal(traceOnlyFailure({ run, jobs: [job("Test Bash", "failure", [["Check out", "success"], ["Install", "failure"], ["Trace the changed suites", "failure"]])] }), false, "an earlier step failed");
-  assert.equal(traceOnlyFailure({ run, jobs: [job("Test Bash", "cancelled", [...SETUP, ["Trace the changed suites", "failure"]])] }), false, "cancelled, not failed");
+  assert.equal(traceOnlyFailure({ run, jobs: [job("Verify Test Scope", "failure", [["Check out", "success"], ["Install", "failure"], ["Trace the changed suites", "failure"]])] }), false, "an earlier step failed");
+  assert.equal(traceOnlyFailure({ run, jobs: [job("Verify Test Scope", "cancelled", [...SETUP, ["Trace the changed suites", "failure"]])] }), false, "cancelled, not failed");
   assert.equal(traceOnlyFailure({ run: { conclusion: "success" }, jobs: [trace] }), false);
 });
 
-test("traceOnlyFailure takes a Test Bash leg whose suites passed after its failed trace, and refuses one whose suites failed too", () => {
+test("traceOnlyFailure takes a Verify Test Scope shard whose later steps passed after its failed trace, and refuses one with a later failure", () => {
   const run = { conclusion: "failure" };
-  const leg = (suites) => job("Test Bash (0)", "failure", [...SETUP, ["Trace the changed suites", "failure"], ["Upload the trace report", "success"], ["Run this leg's shell suites", suites]]);
-  assert.equal(traceOnlyFailure({ run, jobs: [leg("success"), job("Test Bash (1)", "success")] }), true);
-  assert.equal(traceOnlyFailure({ run, jobs: [leg("failure")] }), false, "the leg's suites failed as well as its trace");
-  assert.equal(traceOnlyFailure({ run, jobs: [job("Test Bash (1)", "failure", [...SETUP, ["Trace the changed suites", "success"], ["Run this leg's shell suites", "failure"]])] }), false, "a suite failure on a leg whose trace passed");
+  const shard = (budget) => job("Verify Test Scope (0)", "failure", [...SETUP, ["Trace the changed suites", "failure"], ["Upload the trace report", "success"], ["Log the API budget at the end", budget]]);
+  assert.equal(traceOnlyFailure({ run, jobs: [shard("success"), job("Verify Test Scope (1)", "success")] }), true);
+  assert.equal(traceOnlyFailure({ run, jobs: [shard("failure")] }), false, "a later step failed as well as the trace");
+  assert.equal(traceOnlyFailure({ run, jobs: [job("Verify Test Scope (1)", "failure", [...SETUP, ["Trace the changed suites", "success"], ["Log the API budget at the end", "failure"]])] }), false, "a failure on a shard whose trace passed");
 });
 
 test("traceOnlyFailure takes trace matrix shards that each failed first at the trace step, and no other failed job", () => {
   const run = { conclusion: "failure" };
-  const shard = (index, steps = [...SETUP, ["Trace the changed suites", "failure"]]) => job(`Test Bash (${index})`, "failure", steps);
-  assert.equal(traceOnlyFailure({ run, jobs: [shard(0), job("Test Bash (1)", "success"), shard(2), job("CI Status", "failure")] }), true);
+  const shard = (index, steps = [...SETUP, ["Trace the changed suites", "failure"]]) => job(`Verify Test Scope (${index})`, "failure", steps);
+  assert.equal(traceOnlyFailure({ run, jobs: [shard(0), job("Verify Test Scope (1)", "success"), shard(2), job("CI Status", "failure")] }), true);
   assert.equal(traceOnlyFailure({ run, jobs: [shard(0), shard(1, [["Check out", "success"], ["Install", "failure"]])] }), false, "one shard failed before the trace");
   assert.equal(traceOnlyFailure({ run, jobs: [shard(0), job("Lint", "failure")] }), false, "another lane failed too");
-  assert.equal(traceOnlyFailure({ run, jobs: [job("Test Bash (x)", "failure", [...SETUP, ["Trace the changed suites", "failure"]])] }), false, "not a shard index");
+  assert.equal(traceOnlyFailure({ run, jobs: [job("Verify Test Scope (x)", "failure", [...SETUP, ["Trace the changed suites", "failure"]])] }), false, "not a shard index");
 });
 
 test("readTrace joins the shard directories a multi-artifact download writes, and refuses a download with none", (t) => {
@@ -262,7 +262,7 @@ test("build refuses a deleted verdict and writes no patch: a stop with test-scop
 
 const HEAD = "a".repeat(40);
 const TRACED_RUN = { id: 9, run_attempt: 2, path: ".github/workflows/pr-require-checks.yml", status: "completed", conclusion: "failure", created_at: "2026-11-23T00:00:00Z", head_repository: { full_name: "o/r" } };
-const TRACED_JOBS = [job("Test Bash", "failure", [...SETUP, ["Trace the changed suites", "failure"]])];
+const TRACED_JOBS = [job("Verify Test Scope", "failure", [...SETUP, ["Trace the changed suites", "failure"]])];
 
 function locateApi({ pull = {}, commits = [{ commit: { message: "feat: x" } }], runs = [TRACED_RUN], jobs = TRACED_JOBS } = {}) {
   return async (method, path) => {
@@ -283,9 +283,9 @@ function locateApi({ pull = {}, commits = [{ commit: { message: "feat: x" } }], 
   };
 }
 
-test("locate reads a run's jobs past three pages, as a wide test-bash matrix lists them", async (t) => {
-  const shards = Array.from({ length: 349 }, (_, index) => job(`Test Bash (${index})`, "success"));
-  const jobs = [...shards, job("Test Bash (349)", "failure", [...SETUP, ["Trace the changed suites", "failure"]])];
+test("locate reads a run's jobs past three pages, as a wide verify-test-scope matrix lists them", async (t) => {
+  const shards = Array.from({ length: 349 }, (_, index) => job(`Verify Test Scope (${index})`, "success"));
+  const jobs = [...shards, job("Verify Test Scope (349)", "failure", [...SETUP, ["Trace the changed suites", "failure"]])];
   assert.equal(await locateWith(t, locateApi({ jobs })), "run-id=9\nrun-attempt=2\n");
 });
 

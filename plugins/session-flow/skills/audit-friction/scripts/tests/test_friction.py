@@ -473,6 +473,22 @@ def test_mine_after_a_clean_collect_has_no_header(store):
     assert len(data["projects_roots"]) == 1
 
 
+def test_mine_source_config_dir_reports_projects_subdir(store, tmp_path):
+    cfg = tmp_path / "extra-claude"
+    (cfg / "projects" / "demo").mkdir(parents=True)
+    data = data_of(
+        friction(
+            "mine",
+            "--data-dir",
+            str(store),
+            "--source",
+            str(cfg),
+            *WINDOW,
+        )
+    )
+    assert {"root": str(cfg / "projects"), "via": "--source"} in data["projects_roots"]
+
+
 def test_wsl_automount_root_reads_wsl_conf(tmp_path):
     conf = tmp_path / "wsl.conf"
     conf.write_text('[automount]\nroot = "/win/"\n', encoding="utf-8")

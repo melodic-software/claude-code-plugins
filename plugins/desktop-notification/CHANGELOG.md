@@ -3,6 +3,18 @@
 All notable changes to the `desktop-notification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.6] - 2026-12-04
+
+### Changed
+
+- Sync `hooks/hook-stdin.sh` to restore `readonly HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10` after removing `lib/hook-utils.sh` coexistence (#20855).
+
+## [2.0.5] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-git.sh`, `hook-stdin.sh`, and `hook-telemetry.sh` shared modules in `hooks/desktop-notification.sh` (#20855). No runtime behavior change.
+
 ## [2.0.4] - 2026-12-03
 
 ### Changed

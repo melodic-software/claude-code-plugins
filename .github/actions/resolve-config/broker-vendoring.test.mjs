@@ -98,7 +98,7 @@ test("every package resolve.mjs loads is one the broker provides and package.jso
 test("the broker's calls resolve this tree's config from the TRUST_FILES it reads, and nothing more", () => {
   const files = brokerFiles();
   const doc = loadConfig(files, { configPath: LISTS.binding.config });
-  assert.deepEqual(resolveGrant(files, { lane: "pr-unblock-fix-ci", activity: "apply-patch", configPath: LISTS.binding.config }).effect, "mutate-branch");
+  assert.deepEqual(resolveGrant(files, { lane: "work-resolve-issue", activity: "apply-issue-patch", configPath: LISTS.binding.config }).effect, "mutate-branch");
   assert.ok(Object.keys(doc.lanes).length > 0);
 });
 

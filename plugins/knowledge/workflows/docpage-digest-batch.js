@@ -1,7 +1,7 @@
 export const meta = {
   name: 'docpage-digest-batch',
-  description: 'Digest several documentation pages: per page, set up the slice, run one digest agent per section, pin and run the standing gates, run both verifier arms as separate agents, and write the interview handoff',
-  whenToUse: 'Run by /knowledge:docpage-digest (Batch path) and /knowledge:map-corpus, which resolve args: pages (required), workRoot (required), skillDir (required), date (required), roles, maxConcurrent. Invoked with no args (a bare slash command), do not call Workflow: tell the user to run /knowledge:map-corpus or /knowledge:docpage-digest.',
+  description: 'Digest several documentation pages: section digests, standing gates, both verifier arms and an interview handoff per page',
+  whenToUse: 'Run by /knowledge:docpage-digest (Batch path) and /knowledge:map-corpus. Invoked with no args, do not call Workflow: tell the user to run /knowledge:map-corpus or /knowledge:docpage-digest.',
   phases: [
     { title: 'Setup', detail: 'one agent per page: work root, checklist, fetch, SOURCES.md' },
     { title: 'Digest', detail: 'one agent per digest unit' },

@@ -6,8 +6,14 @@ set -uo pipefail
 
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$HOOK_DIR/hook-json.sh"
+# shellcheck source=hook-git.sh
+source "$HOOK_DIR/hook-git.sh"
+# shellcheck source=hook-output.sh
+source "$HOOK_DIR/hook-output.sh"
+# shellcheck source=hook-lifecycle.sh
+source "$HOOK_DIR/hook-lifecycle.sh"
 # shellcheck source=rewrite-guard.sh
 source "$HOOK_DIR/rewrite-guard.sh"
 # shellcheck source=scanner-run.sh

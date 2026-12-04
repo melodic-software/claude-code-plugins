@@ -310,7 +310,6 @@ updates:
   - package-ecosystem: pip
     directories:
       - /.github
-      - /.github/scripts/diff-chunking
     labels:
       - dependencies
     schedule:

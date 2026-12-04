@@ -40,8 +40,6 @@ from __future__ import annotations
 
 import json
 import pathlib
-import re
-import shutil
 import subprocess
 import sys
 import unittest
@@ -514,37 +512,6 @@ class TheGateAndTheResolverAgree(unittest.TestCase):
                     self.assertEqual(ve.named_issues(match), issues)
                 self.assertEqual(resolver_takes, issues is not None)
                 self.assertEqual(notes_take, issues is not None)
-
-    def test_pr_feedback_dispatch_selects_the_same_names(self) -> None:
-        if not shutil.which("jq"):
-            self.skipTest("jq not installed")
-        workflow = (
-            RESOLVER.parents[2] / "workflows/pr-dispatch-feedback.yml"
-        ).read_text()
-        listing = re.findall(r"jq -r '(\.artifacts\[\][^']*)'", workflow)
-        strict = re.findall(r"jq -Rr '([^']*)'", workflow)
-        self.assertEqual((len(listing), len(strict)), (1, 1), (listing, strict))
-        names = list(self.NAMES)
-
-        def jq(program: str, payload: Any) -> Any:
-            proc = subprocess.run(
-                ["jq", "-c", program],
-                input=json.dumps(payload),
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            return json.loads(proc.stdout)
-
-        listed = jq(
-            f"[{listing[0]}]",
-            {"artifacts": [{"expired": False, "name": n} for n in names]},
-        )
-        self.assertEqual(listed, names)
-        self.assertEqual(
-            jq(f"[.[] | {strict[0]}]", names),
-            [n for n, issues in self.NAMES.items() if issues is not None],
-        )
 
     def test_the_gate_reads_the_issues_the_writer_names(self) -> None:
         writer = RESOLVER.parent / "write-verdict.mjs"

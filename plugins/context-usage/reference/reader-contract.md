@@ -85,13 +85,14 @@ nothing is written and readers read `unknown`, as with no file.
 
 ```json
 {
-  "captured_at": "2026-07-24T05:32:48Z",
+  "captured_at": "2026-12-04T05:32:48Z",
   "session_id": "abc123",
-  "cli_version": "2.1.218",
+  "cli_version": "2.1.337",
   "context_window": {
     "total_input_tokens": 42000,
     "total_output_tokens": 3100,
     "context_window_size": 200000,
+    "auto_compact_window": 200000,
     "used_percentage": 21,
     "remaining_percentage": 79,
     "current_usage": {
@@ -130,10 +131,9 @@ describes; the fields are additive, and a reader ignores keys it does not know.
 - `bands`: the edges in force after `zones.json`: `light_max_used_percentage` and
   `moderate_max_used_percentage` always; `light_max_tokens` and `moderate_max_tokens` for
   the session's window class, `null` when the token shape is not computable (see "Version
-  floor"); and `auto_compact_window` only when the auto-compact window is smaller than
-  `context_window_size`, in which case the percentage edges are already scaled to it (see "The
-  module follows the effective window" below). A reader running its own lookup scales its
-  percentage edges by `auto_compact_window / context_window_size` to reach the same `zone`.
+  floor"). The percentage edges are as `zones.json` sets them, of the window
+  `context_window.auto_compact_window` names, so a reader running its own lookup compares
+  `used_percentage` with them unscaled.
 - They are written whenever the snapshot is, whatever the `model_notices` option says.
 
 - `captured_at`: ISO-8601 UTC write time; always present. Drives the staleness rule. A write
@@ -148,11 +148,37 @@ describes; the fields are additive, and a reader ignores keys it does not know.
 - `context_window`: always present, built from the session's live usage in the status line's field
   names and meanings: `total_input_tokens` and `total_output_tokens` (absent before the session's
   first response), `context_window_size`, `used_percentage`, `remaining_percentage` and
-  `current_usage`. A field the status line adds later does not appear here until the module maps
-  it. A null `used_percentage`, `remaining_percentage`, or `current_usage` is a normal
+  `current_usage`, plus `auto_compact_window`, the one field the status line does not carry. A
+  field the status line adds later does not appear here until the module maps it. A null
+  `used_percentage`, `remaining_percentage`, or `current_usage` is a normal
   state, not a defect; the capability table below says what each one does to the zone. A body
   with null figures never replaces a file that has them. Pointer: for the field meanings and when each field is
   null, see <https://code.claude.com/docs/en/statusline#available-data>.
+- `context_window.used_percentage`: the module computes it from token counts, never from the
+  percentage the mods API reports: `total_input_tokens` over `auto_compact_window` as a whole
+  percentage, rounded and capped at 100: the status line's meaning from Claude Code 2.1.336 on,
+  whatever build writes the snapshot. `null` when
+  `total_input_tokens` is absent. `remaining_percentage` is 100 minus it.
+- `context_window.auto_compact_window`: the window `used_percentage` is measured against, in
+  tokens: the window the engine settled on (see "The module follows the effective window"),
+  `context_window_size` when the breakdown reports auto-compact off, and equal to it when the
+  window is not lowered. Absent when the engine
+  reports no window, a non-positive one, or one above `context_window_size`; `used_percentage`
+  is then of `context_window_size`. A reader that labels the percentage names this window.
+
+> **Why the module computes the percentage.** The status line's `used_percentage` changed basis
+> in Claude Code 2.1.336, from `context_window_size` to the auto-compact window, while on
+> 2.1.337 the mods API's `$.session.usage()` `percent` still reads against the model's window. A
+> percentage computed from the counts and published beside its window keeps the snapshot's
+> meaning fixed whichever basis an upstream percentage moves to.
+>
+> - **Pointer**: when deciding what the status line's percentage is measured against, fetch
+>   [status line: context window fields](https://code.claude.com/docs/en/statusline#context-window-fields)
+>   live; for the mods API's `percent`, the per-build mod types (`SessionContextUsage`).
+> - **As of**: 2026-12-04, Claude Code 2.1.337
+> - **Recheck trigger**: a release note touches the status line's `context_window` fields or
+>   `$.session.usage()`.
+>
 - **File modes and siblings.** The snapshot file is owner-only (`0600`) and the directory `0700`
   where POSIX modes work. For each write the writer creates a lock file,
   `.<session_id>.json.lock`, and removes it when the write ends; one is left behind only when that
@@ -466,7 +492,7 @@ precedence.
 
 | Surface | Kind | What this plugin relies on | Pointer |
 |---|---|---|---|
-| `autoCompactWindow` | settings key (top level or per model) | A token count that moves the trigger for the model it applies to. Unset, the default is the docs' default-thresholds section (pointer above). Set, the module reads the window the engine settled on and, when it is smaller than the model's window, publishes it as `bands.auto_compact_window`, which the shell resolver reads too (below). Normalize it into the percentage shape before comparing (below). | [settings-reference: `autoCompactWindow`](https://code.claude.com/docs/en/settings-reference#autocompactwindow); [settings-reference: `modelSettings`](https://code.claude.com/docs/en/settings-reference#modelsettings); [model-config: Set the auto-compact window](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) |
+| `autoCompactWindow` | settings key (top level or per model) | A token count that moves the trigger for the model it applies to. Unset, the default is the docs' default-thresholds section (pointer above). Set, the module reads the window the engine settled on, measures `used_percentage` against it and publishes it as `context_window.auto_compact_window` (below). Normalize it into the percentage shape before comparing (below). | [settings-reference: `autoCompactWindow`](https://code.claude.com/docs/en/settings-reference#autocompactwindow); [settings-reference: `modelSettings`](https://code.claude.com/docs/en/settings-reference#modelsettings); [model-config: Set the auto-compact window](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window) |
 | `autoCompactWindow` | subagent frontmatter | A subagent can carry its own window. The snapshot cannot see that window, and the surface is not probed, so we never assume a subagent shares the session's trigger. | [sub-agents: Subagent auto-compact window](https://code.claude.com/docs/en/sub-agents#subagent-auto-compact-window) |
 | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | environment variable | Read as the effective window ahead of the setting, the command, and the flag, unless Claude Code ignores its value. | [env-vars: Variables](https://code.claude.com/docs/en/env-vars#variables); [model-config: values and warnings](https://code.claude.com/docs/en/model-config#claude_code_auto_compact_window-values) |
 | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | environment variable | Read as able only to move the trigger earlier, never later. | [env-vars: Variables](https://code.claude.com/docs/en/env-vars#variables) |
@@ -486,21 +512,19 @@ nothing.
 **The module follows the effective window.** It never reads a configured window or resolves
 precedence itself: it reads the window the engine settled on, the `rawMaxTokens` of
 `$.session.usage({ breakdown })` (the `/context` breakdown), whose `autocompactSource` says
-which surface set it (`env`, `settings`, the model's default, and the rest). When that window is
-smaller than `context_window_size`, it scales the percentage edges, the `thresholds` and the
-approach margin by their ratio, so `zones.json` percentages are of the auto-compact window, and it
-publishes the scaled edges with `bands.auto_compact_window`. Token bands are not scaled. Without a
-breakdown, or with a window at or above the model's, the edges stay as set. A probe on Claude Code
+which surface set it (`env`, `settings`, the model's default, and the rest). It measures
+`used_percentage` against that window and publishes it as `context_window.auto_compact_window`,
+so the `zones.json` percentage edges, `thresholds` and approach margin apply to the auto-compact
+window as written, with no rescaling. Token bands measure occupancy and do not move. Without a
+breakdown, or with a window above the model's, the percentage is of `context_window_size`. A probe on Claude Code
 2.1.317 (2026-11-03, one `claude -p` turn on a 1000000-token model) read `rawMaxTokens` 400000 with
 source `env` under `CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000`, 300000 with source `settings` under a
 top-level `autoCompactWindow`, and 250000 under a per-model `modelSettings` value, where a
 `$.settings.read` of the top-level key returned nothing.
 
-The shell resolver (`scripts/context-zone.sh`) and its copies read `bands.auto_compact_window`
-from the snapshot and scale the percentage edges from `zones.json` by the same ratio, so under a
-lowered window they reach the module's `zone`. Absent, or not a number above 0 and below
-`context_window_size`, the edges stay as set. The shared fixture holds both a lowered and a
-default window.
+The shell resolver (`scripts/context-zone.sh`) and its copies compare the snapshot's
+`used_percentage` with the `zones.json` edges unscaled, so under a lowered window they reach the
+module's `zone`. The shared fixture holds both a lowered and a default window.
 
 - **Pointer**: when a decision depends on where the window is stored or which value wins for the
   active model, fetch
@@ -533,10 +557,9 @@ is input-token-based and answers *distance to compaction*, while the token bands
 A configured window is a fill threshold, so compare it against the percentage shape and let the
 occupancy bands move independently.
 
-We read `used_percentage` as a share of the
-whole window the model offers, so after the auto-compact window is lowered, **we never read the
-percentage as a forecast of when compaction will run**. A consumer reading only the percentage
-will not see the trigger coming. Pointer: for the `CLAUDE_CODE_AUTO_COMPACT_WINDOW` row, see
+We read `used_percentage` as a share of the auto-compact window, and compaction runs a little
+before that window's cap, so **we never read the percentage as a forecast of when compaction will
+run**. Pointer: for the `CLAUDE_CODE_AUTO_COMPACT_WINDOW` row, see
 <https://code.claude.com/docs/en/env-vars#variables>.
 
 **Tune bands below the effective trigger, never above it.** Whatever the trigger resolves to on a
@@ -544,17 +567,15 @@ machine, the `heavy` band should be reached first. A zone reading exists so the 
 boundary decision while that decision is still being made deliberately, through the operator menu
 above. If auto-compact fires first, the harness has already made a lossy choice
 on the session's behalf and the boundary was reached too late. We read a firing diagnostically,
-as **a missed boundary**, not as a sign that the window was managed. Lowering the window moves the trigger, and the module moves the percentage
-bands with it. A 400000-token window on a 1M-class model caps the window at **40% of the full
-window**, and compaction runs a little before that cap (the `auto` default on many current 1M
-models is this window already: see
-<https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds>); with the shipped bands the module's edges become 20 and 30 points of the full window
-(50 and 75 of 400000), so the percentage shape reaches `heavy` before auto-compact fires. Without
-that scaling the percentage shape would still read light at the trigger, inside the shipped
-`light` band (≤ 50). The window is never compared against the token bands' occupancy edges, which
-measure a different quantity. The shell resolver scales the same way from the published
-`bands.auto_compact_window`; pulling `zones.json` under the trigger by hand would now scale twice,
-in the module and in the shell resolver.
+as **a missed boundary**, not as a sign that the window was managed. Lowering the window moves the trigger, and the percentage
+moves with it, since it is measured against that window. A 400000-token window on a 1M-class model
+caps the window at **40% of the full window**, and compaction runs a little before that cap (the
+`auto` default on many current 1M models is this window already: see
+<https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds>); with the shipped
+bands the edges sit at 50 and 75 percent of 400000, so the percentage shape reaches `heavy` before
+auto-compact fires. The window is never compared against the token bands' occupancy edges, which
+measure a different quantity. Pulling `zones.json` edges down by hand for a lowered window would
+count the window twice.
 Pointer: for what a hook can do before an automatic compaction, see
 <https://code.claude.com/docs/en/hooks#precompact>.
 

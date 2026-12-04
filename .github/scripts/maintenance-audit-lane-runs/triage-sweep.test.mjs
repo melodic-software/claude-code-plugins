@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { readRouting } from "../../actions/check-born-triaged/check-born-triaged.mjs";
-import { ADMIT_MARKER, retriageNote } from "../intake-triage/admit.mjs";
-import { splitHandBack } from "../work-unblock/label-unblocked.mjs";
+import { ADMIT_MARKER, bodyVersion, retriageNote } from "../intake-triage/admit.mjs";
+const UNPARKED_MARKER = "<!-- work-unblock unparked triage -->";
+const splitHandBack = (body) =>
+  `${UNPARKED_MARKER}\n${bodyVersion(body)}\nAdmission refused this issue only for done-when items a lane run cannot perform beside items it can, which intake's refine step splits off only in an intake run, so work-unblock set its Work status to needs-triage, and the hourly triage sweep sends it back to intake triage.`;
 import { HUMAN_ID, mirroredStatusOf, OPTION, STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
 import { statusReader } from "../../actions/resolve-config/read-status.mjs";
 import { issuesByStatus } from "../../actions/resolve-config/resolve-config.mjs";

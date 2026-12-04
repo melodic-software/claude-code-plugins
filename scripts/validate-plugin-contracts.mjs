@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import process from "node:process";
 
 const root = process.cwd();
 const failures = [];
 const warnings = [];
+const readCache = new Map();
 
 const ORG_AGNOSTICISM_CLASSES = Object.freeze([
   "fleet-id",
@@ -74,8 +75,37 @@ function filesUnder(directory) {
   return files;
 }
 
+function gitFilesUnder(subdir) {
+  if (process.env.VALIDATE_CONTRACTS_CLEAN_TREE !== "1") return null;
+  try {
+    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (!top || realpathSync(top) !== realpathSync(root)) return null;
+    const out = execFileSync("git", ["ls-files", "-z", "--", subdir], {
+      cwd: root,
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return out
+      .toString("utf8")
+      .split("\0")
+      .filter(Boolean)
+      .map((rel) => join(root, ...rel.split("/")));
+  } catch {
+    return null;
+  }
+}
+
 function read(path) {
-  return readFileSync(path, "utf8");
+  let content = readCache.get(path);
+  if (content === undefined) {
+    content = readFileSync(path, "utf8");
+    readCache.set(path, content);
+  }
+  return content;
 }
 
 function fail(path, message) {
@@ -95,23 +125,33 @@ function afterFrontmatter(content) {
 }
 
 const pluginRoot = join(root, "plugins");
-const pluginFiles = filesUnder(pluginRoot);
+const pluginFiles = gitFilesUnder("plugins") ?? filesUnder(pluginRoot);
+const pluginFileSet = new Set(pluginFiles);
+const pluginPrefix = pluginRoot + sep;
 
-const filesByDirectory = new Map();
+const filesByPlugin = new Map();
 for (const path of pluginFiles) {
-  for (let end = path.lastIndexOf(sep); end >= pluginRoot.length; end = path.lastIndexOf(sep, end - 1)) {
-    const directory = path.slice(0, end);
-    let files = filesByDirectory.get(directory);
-    if (!files) filesByDirectory.set(directory, (files = []));
-    files.push(path);
-  }
+  const rel = path.startsWith(pluginPrefix) ? path.slice(pluginPrefix.length) : relative(pluginRoot, path);
+  const slash = rel.indexOf(sep);
+  if (slash === -1) continue;
+  const plugin = rel.slice(0, slash);
+  let bucket = filesByPlugin.get(plugin);
+  if (!bucket) filesByPlugin.set(plugin, (bucket = []));
+  bucket.push(path);
 }
 
 function filesIn(directory) {
-  return filesByDirectory.get(directory) ?? [];
+  if (!directory.startsWith(pluginPrefix)) return [];
+  const rel = directory.slice(pluginPrefix.length);
+  const slash = rel.indexOf(sep);
+  const plugin = slash === -1 ? rel : rel.slice(0, slash);
+  const bucket = filesByPlugin.get(plugin);
+  if (!bucket) return [];
+  if (slash === -1) return bucket;
+  const prefix = directory + sep;
+  return bucket.filter((path) => path.startsWith(prefix));
 }
 
-const pluginPrefix = pluginRoot + sep;
 const pathParts = new Map();
 function pluginPathParts(path) {
   let parts = pathParts.get(path);
@@ -280,7 +320,7 @@ for (const path of pluginFiles.filter((path) => path.endsWith(".schema.json"))) 
 
 for (const plugin of ["discovery", "planning", "implementation"]) {
   const manifest = join(pluginRoot, plugin, ".claude-plugin", "plugin.json");
-  if (existsSync(manifest) && /"notes_dir"\s*:/.test(read(manifest))) {
+  if (pluginFileSet.has(manifest) && /"notes_dir"\s*:/.test(read(manifest))) {
     fail(manifest, "shared project artifact locations cannot use personal userConfig");
   }
   for (const path of filesIn(join(pluginRoot, plugin, "skills"))) {
@@ -320,7 +360,7 @@ for (const path of lifecycleProtocolCopies) {
 
 const aiBriefingRoot = join(pluginRoot, "ai-briefing");
 const legacyScriptsPath = join(aiBriefingRoot, "skills", "generate", "scripts");
-const legacyScriptsExtras = filesUnder(legacyScriptsPath).filter(
+const legacyScriptsExtras = filesIn(legacyScriptsPath).filter(
   (path) => relative(legacyScriptsPath, path) !== "run-tests.sh",
 );
 if (legacyScriptsExtras.length > 0) {
@@ -330,7 +370,7 @@ if (legacyScriptsExtras.length > 0) {
   );
 }
 const legacySeedPath = join(aiBriefingRoot, "skills", "generate", "seed");
-if (filesUnder(legacySeedPath).length > 0) {
+if (filesIn(legacySeedPath).length > 0) {
   fail(legacySeedPath, "legacy automated-X collectors must not be shipped");
 }
 
@@ -808,7 +848,12 @@ function validateRetirementRecords(manifestPath, plugin, records) {
 }
 
 function gitText(args) {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  return execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
 }
 
 const requestedBaseRef = process.env.VALIDATE_CONTRACTS_BASE_REF?.trim() || null;
@@ -913,20 +958,20 @@ for (const manifestPath of retirementManifests) {
   }
 
   const helperCopy = join(pluginRoot, plugin, "lib", RETIREMENTS_HELPER);
-  if (!existsSync(helperCopy)) {
+  if (!pluginFileSet.has(helperCopy)) {
     fail(helperCopy, "missing; a plugin shipping retirements.yaml must carry the synced helper");
   } else if (canonicalHelperContent !== null && read(helperCopy) !== canonicalHelperContent) {
     fail(helperCopy, "must remain byte-identical to plugins/harness-config/lib/check-retirements.sh");
   }
   const setupSkill = join(pluginRoot, plugin, "skills", "setup", "SKILL.md");
-  if (!existsSync(setupSkill) || !read(setupSkill).includes(RETIREMENTS_HELPER)) {
+  if (!pluginFileSet.has(setupSkill) || !read(setupSkill).includes(RETIREMENTS_HELPER)) {
     fail(setupSkill, "must reference check-retirements.sh when the plugin ships retirements.yaml");
   }
 
   const evalsPath = join(pluginRoot, plugin, "skills", "setup", "evals", "evals.json");
   const suiteRoot = join(pluginRoot, plugin, "evals");
   const haystacks = [];
-  if (existsSync(evalsPath)) {
+  if (pluginFileSet.has(evalsPath)) {
     try {
       for (const c of [JSON.parse(read(evalsPath)).evals ?? []].flat()) {
         haystacks.push(
@@ -1002,7 +1047,7 @@ for (const path of pluginFiles) {
     const targetPlugin = colon === -1 ? ownPlugin : entry.slice(0, colon);
     const targetSkill = colon === -1 ? entry : entry.slice(colon + 1);
     const target = join(pluginRoot, targetPlugin, "skills", targetSkill, "SKILL.md");
-    if (!targetSkill || !existsSync(target)) {
+    if (!targetSkill || !pluginFileSet.has(target)) {
       fail(
         path,
         `\`skills:\` entry ${entry} resolves to no SKILL.md (looked for plugins/${targetPlugin}/skills/${targetSkill}/SKILL.md)`,

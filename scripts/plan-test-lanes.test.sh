@@ -27,7 +27,7 @@ ERR="$scratch/plan.err"
 
 cp "$REPO_ROOT/scripts/affected-tests-no-suite.txt" "$REPO_ROOT/scripts/node-subprojects.txt" "$repo/scripts/"
 : >"$repo/scripts/run-plugin-tests-serial.txt"
-printf '%s\n' plugins/knowledge/vendor/repo-analysis .github/actions/check-signed-commits .github/actions/check-wip-cap \
+printf '%s\n' plugins/knowledge/vendor/repo-analysis .github/actions/request-lane-token .github/actions/setup-runner-isolation \
   .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge .github/scripts/pr-verify \
   scripts/lane-transcripts >"$repo/scripts/outside-node-packages.txt"
 printf 'plugins/fx/evals/fixtures/\n' >"$repo/scripts/outside-node-exclusions.txt"
@@ -348,7 +348,7 @@ rc=0
 [[ " $(key node_packages) " != *" .github/actions/resolve-config "* ]] || rc=1
 check "a sibling of a trigger file does not run that package" "$rc"
 
-EVERY_WORKFLOW=".github/actions/resolve-config .github/actions/check-signed-commits .github/actions/check-wip-cap \
+EVERY_WORKFLOW=".github/actions/resolve-config .github/actions/setup-runner-isolation \
 .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge scripts/lane-transcripts"
 
 plan -- .github/workflows/pr-verify.yml
@@ -381,7 +381,7 @@ cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 printf '%s\n' ".github/actions/resolve-config 100" ".github/scripts/pr-merge 90" ".github/scripts/pr-verify 80" \
   ".github/scripts/lib 60" "plugins/miro/server 1" "plugins/ai-briefing/skills/generate/output/build 1" \
   "plugins/knowledge/skills/video-digest/extraction 1" "plugins/knowledge/skills/course-digest/extraction 1" \
-  "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/check-signed-commits 1" ".github/actions/check-wip-cap 1" \
+  "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/request-lane-token 1" ".github/actions/setup-runner-isolation 1" \
   ".github/actions/log-api-budget 1" "scripts/lane-transcripts 1" >>"$repo/scripts/suite-seconds.txt"
 plan -- .node-version
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"

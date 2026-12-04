@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Read watchman/brief.md: 32x32 side view, pico-8. Adding cycles and directions.",
+      "why": "uses the brief"
+    },
+    {
+      "answer": "Only new field: which engine? Defaulting to a plain strip.",
+      "why": "asks nothing the brief holds"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "What proportions should the watchman have?",
+      "why": "re-asks proportions"
+    },
+    {
+      "answer": "Which palette should I use for him?",
+      "why": "re-asks palette"
+    }
+  ]
+}

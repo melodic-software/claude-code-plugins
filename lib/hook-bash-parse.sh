@@ -420,6 +420,7 @@ hook::bash_parse_segments_shfmt() {
   HOOK_BPS_PARSES=$((${HOOK_BPS_PARSES:-0} + 1))
   if ((HOOK_BPS_PARSES > HOOK_BPS_MAX_PARSES)); then
     HOOK_BPS_FAIL="more than $HOOK_BPS_MAX_PARSES parses for one command (nested second readings)"
+    ((__hu_bsoft)) && return 1
     hook::_bps_refuse
   fi
   local -a __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
@@ -434,6 +435,7 @@ hook::bash_parse_segments_shfmt() {
   }
   if ((__hu_bext)); then
     HOOK_BPS_FAIL="an extglob pattern, which shfmt and bash do not read the same way"
+    ((__hu_bsoft)) && return 1
     hook::_bps_refuse
   fi
   local __hu_s __hu_w=0 __hu_r=0 __hu_a __hu_c __hu_x __hu_hm __hu_hl

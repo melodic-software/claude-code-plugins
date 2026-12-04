@@ -62,13 +62,13 @@ test("the gate run as its action runs it, with a lane, reads the block and exits
   const dir = tempDir("lane-gate-cli-");
   try {
     const doc = structuredClone(CONFIG);
-    doc.lanes["pr-review-hosted"].enabled = false;
+    doc.lanes["pr-refine"].enabled = false;
     mkdirSync(path.join(dir, "docs/conventions/pr-pipeline"), { recursive: true });
     writeFileSync(path.join(dir, "docs/conventions/pr-pipeline.yaml"), stringify(doc));
     writeFileSync(path.join(dir, "docs/conventions/pr-pipeline/pr-pipeline.schema.json"), SCHEMA);
     const output = path.join(dir, "output");
     writeFileSync(output, "");
-    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...OFF, LANE: "pr-review-hosted", BASE_PATH: dir, STANDARDS_DIR: STANDARDS_FIXTURE };
+    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...OFF, LANE: "pr-refine", BASE_PATH: dir, STANDARDS_DIR: STANDARDS_FIXTURE };
     const result = spawnSync(process.execPath, [fileURLToPath(new URL("./check-kill-switch.mjs", import.meta.url))], { env, encoding: "utf8", timeout: 30_000 });
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual([readOutputs(readFileSync(output, "utf8")).cause, result.stdout.includes("cause=lane-off")], ["lane-off", true]);
@@ -147,44 +147,9 @@ test("a gate with no lane reads no block and writes no lane outputs", async () =
 const workflow = (file) => parse(readFileSync(path.join(WORKFLOWS, file), "utf8"));
 const killStep = (job) => job.steps.find((step) => /actions\/check-kill-switch$/.test(step.uses ?? ""));
 
-test("the read runner's first gate reads the caller's lane block, after installing resolve-config's packages, for its pull-request and issue lanes", () => {
-  const steps = workflow("pr-run-activity-read.yml").jobs["check-broker"].steps;
-  const kill = killStep({ steps });
-  assert.deepEqual([kill.with.lane, kill.with["standards-path"]], ["${{ inputs.lane }}", "${{ steps.standards.outputs.path }}"]);
-  const install = steps.findIndex((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? ""));
-  assert.ok(install !== -1 && install < steps.indexOf(kill) && steps[install].if === undefined, "the packages are always installed before the gate");
-  const callers = new Set();
-  for (const file of ["pr-refine.yml", ...PR_UNBLOCK_MODEL_LANES.map((lane) => `${lane}.yml`), "intake-triage.yml", "work-resolve-issue.yml"]) {
-    for (const job of Object.values(workflow(file).jobs)) if (job.uses === "./.github/workflows/pr-run-activity-read.yml") callers.add(job.with.lane);
-  }
-  assert.ok(callers.has(KINDS["pull-request"]) && callers.has(KINDS.issue), [...callers].join(", "));
-  for (const lane of callers) assert.ok(Object.hasOwn(CONFIG.lanes, lane), `${lane} has a lanes block`);
-});
-
-test("a lane stop in the read runner's first gate skips its Run job as a kill-switch stop, so the run ends neutral", () => {
-  const { jobs } = workflow("pr-run-activity-read.yml");
-  const skip = (cause) => value(jobs["check-broker"].outputs["skip-reason"], { "steps.kill.outputs.cause": cause, "steps.broker.outputs.skip-reason": "" });
-  for (const cause of ["lane-off", "at-cap", "not-due", "switch"]) {
-    const reason = skip(cause);
-    assert.equal(reason, cause === "switch" ? "" : "kill-switch", cause);
-    assert.equal(runs(jobs.run.if, { "github.event_name": "workflow_call", "needs.check-broker.outputs.skip-reason": reason, "needs.check-broker.outputs.skip-run": "false" }), cause === "switch", cause);
-  }
-  assert.equal(skip("budget"), "budget");
-});
-
 test("the scheduled scan's gate reads its own lane block", () => {
   const kill = killStep(workflow("maintenance-scan-architecture.yml").jobs.gate);
   assert.equal(kill.with.lane, KINDS.scheduled);
-});
-
-const LANE_VARIABLES = { "pr-review-hosted.yml": "CLAUDE_REVIEW_DISABLED", "pr-review-security-hosted.yml": "CLAUDE_SECURITY_REVIEW_DISABLED" };
-
-test("a hosted review lane stops when either its repository variable or its lanes block turns it off", () => {
-  for (const [file, variable] of Object.entries(LANE_VARIABLES)) {
-    const job = workflow(file).jobs["check-kill-switch"];
-    assert.equal(killStep(job).with.lane, file.replace(/\.yml$/, ""), file);
-    assert.match(job.outputs.proceed, new RegExp(`^\\$\\{\\{ steps\\.kill\\.outputs\\.proceed == 'true' && .*vars\\.${variable} != 'true' && 'true' \\|\\| 'false' \\}\\}$`), `${file}: both must let the lane through`);
-  }
 });
 
 const LANE_PATHS = [".github/actions/resolve-config/", ".github/scripts/lib/github-client.mjs", "docs/conventions/pr-pipeline.yaml", "docs/conventions/pr-pipeline/pr-pipeline.schema.json"];
@@ -213,36 +178,17 @@ test("every job whose gate reads a lane block installs resolve-config's packages
 });
 
 const LANE_GATES = {
-  "maintenance-audit-lane-runs.yml collect": "maintenance-audit-lane-runs",
   "maintenance-measure-skill-edit.yml check-inputs": "maintenance-measure-skill-edit",
   "maintenance-scan-architecture.yml gate": "maintenance-scan-architecture",
   "maintenance-tidy-code-upkeep.yml select-areas": "maintenance-tidy-code-upkeep",
   "post-merge-test-mutation.yml check-range": "post-merge-test-mutation",
-  "pr-merge.yml dispatch-post-merge-runs": "pr-merge",
-  "pr-merge.yml enable-auto-merge": "pr-merge",
-  "pr-merge.yml merge": "pr-merge",
-  "pr-rate-merge-risk-leg.yml rate": "pr-rate-merge-risk",
-  "pr-review-hosted.yml check-kill-switch": "pr-review-hosted",
-  "pr-review-main.yml check-trigger": "pr-review-main",
-  "pr-review-security-hosted.yml check-kill-switch": "pr-review-security-hosted",
-  "pr-run-activity-read.yml check-broker": "${{ inputs.lane }}",
   "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
   "pr-run-plugin-evals.yml check-trigger": "pr-run-plugin-evals",
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
-  "pr-verify.yml check-intent": "pr-verify",
-  "pr-verify.yml check-intent-fallback": "pr-verify",
-  "pr-verify.yml check-intent-subscription": "pr-verify",
   "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
-  "work-prototype-issue.yml gate": "work-prototype-issue",
-  "work-unblock.yml label-unblocked": "work-unblock",
-  "work-unblock.yml publish-lane-level": "work-unblock",
 };
-const PR_UNBLOCK_MODEL_LANES = ["pr-unblock-resolve-conflicts", "pr-unblock-address-feedback", "pr-unblock-review-dependency", "pr-unblock-fix-ci"];
-const PR_UNBLOCK_SCRIPT_LANES = ["pr-unblock-sync-shared-copies", "pr-unblock-fix-test-scope"];
-const PR_UNBLOCK_LANES = [...PR_UNBLOCK_MODEL_LANES, ...PR_UNBLOCK_SCRIPT_LANES];
-const READ_RUNNER_LANES = ["intake-triage", "pr-refine", ...PR_UNBLOCK_MODEL_LANES, "work-resolve-issue"];
+const READ_RUNNER_LANES = [];
 const UNWIRED = {
-  ...Object.fromEntries(PR_UNBLOCK_SCRIPT_LANES.map((lane) => [lane, "it runs no model and calls no read runner: its select job reads only the global lane switches"])),
   "pr-require-checks": "it runs no model and has no kill-switch gate: CI Status is a required check, and stopping it would block every merge",
 };
 
@@ -274,7 +220,7 @@ test("the shipped lanes: every block is on, and parked needs-human items do not 
   assert.deepEqual(capped, {});
 });
 
-for (const lane of ["pr-unblock-fix-ci", "post-merge-test-mutation"]) {
+for (const lane of ["pr-refine", "post-merge-test-mutation"]) {
   test(`${lane} proceeds even when many needs-human items are open, and still honors an explicit max-open block`, async () => {
     const uncapped = await runLane(lane, { fake: forge({ open: 20, pulls: 20 }) });
     assert.deepEqual([uncapped.outputs.proceed, uncapped.outputs.cause, uncapped.calls], ["true", "ok", []]);
@@ -289,18 +235,18 @@ for (const lane of ["pr-unblock-fix-ci", "post-merge-test-mutation"]) {
   });
 }
 
-test("a pr-unblock-<activity> lane's own block stops only that lane", async () => {
+test("a lane's own block stops only that lane", async () => {
   const withBlocks = (blocks) => {
     const doc = structuredClone(CONFIG);
     for (const [lane, block] of Object.entries(blocks)) doc.lanes[lane] = { ...doc.lanes[lane], ...block };
     return stringify(doc);
   };
   const quiet = () => forge({ open: 0 });
-  const memberOff = withBlocks({ "pr-unblock-fix-ci": { enabled: false } });
-  const member = await runLane("pr-unblock-fix-ci", { config: memberOff, fake: quiet() });
-  assert.ok(member.lines.includes("::notice title=lane-gate::lanes.pr-unblock-fix-ci.enabled is false, so the lane stops (cause lane-off)"), member.lines.join("\n"));
+  const memberOff = withBlocks({ "pr-refine": { enabled: false } });
+  const member = await runLane("pr-refine", { config: memberOff, fake: quiet() });
+  assert.ok(member.lines.includes("::notice title=lane-gate::lanes.pr-refine.enabled is false, so the lane stops (cause lane-off)"), member.lines.join("\n"));
   assert.deepEqual([member.outputs.proceed, member.outputs.cause, member.outputs.enabled, member.calls], ["false", "lane-off", "false", []]);
-  assert.equal((await runLane("pr-unblock-resolve-conflicts", { config: memberOff, fake: quiet() })).outputs.cause, "ok");
+  assert.equal((await runLane("post-merge-test-mutation", { config: memberOff, fake: quiet() })).outputs.cause, "ok");
 });
 
 test("the mutation lane's cap is read before its first model step: every model job needs Check Range to proceed", () => {
@@ -312,14 +258,6 @@ test("the mutation lane's cap is read before its first model step: every model j
     assert.match(jobs[id].if, /needs\.check-range\.outputs\.proceed == 'true'/, id);
   }
   for (const id of ["triage", "triage-subscription", "triage-fallback"]) assert.ok([jobs[id].needs].flat().includes("run-mutants"), id);
-});
-
-test("each pr-unblock model lane's cap is read before its first model step: each read-runner call in its workflow passes its own lane to the gate", () => {
-  for (const lane of PR_UNBLOCK_MODEL_LANES) {
-    const calls = Object.entries(workflow(`${lane}.yml`).jobs).filter(([, job]) => job.uses === "./.github/workflows/pr-run-activity-read.yml");
-    assert.ok(calls.length > 0, lane);
-    for (const [id, job] of calls) assert.equal(job.with.lane, lane, `${lane} ${id}`);
-  }
 });
 
 test("a gate counting open-kind all holds pull-requests read, since the issues listing returns a pull request only to a token that may read it", () => {

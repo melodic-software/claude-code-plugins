@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/bugs/schemas/bugs.schema.json",
   "title": "bugs team config",
-  "description": "Schema for a repository's docs/conventions/bugs.yaml, the team layer of the bugs plugin's settings, read by /bugs:scan for its rotation focus areas and filing posture and written by /bugs:setup apply. Keys, layers and merge semantics: plugins/bugs/reference/config.md. Contract: docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md.",
+  "description": "Schema for a repository's docs/conventions/bugs.yaml, the team layer of the bugs plugin's settings, read by /bugs:scan for its rotation focus areas and written by /bugs:setup apply. Keys, layers and merge semantics: plugins/bugs/reference/config.md. Contract: docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -31,7 +31,7 @@
     "filing_posture": {
       "enum": ["manual-only", "allowed"],
       "deprecated": true,
-      "description": "Deprecated: set filing_posture in docs/conventions/work-items.yaml instead (plugins/work-items/schemas/work-items.schema.json). /bugs:scan reads this key for one more release, with a notice, only when the work-items file does not set it. manual-only files nothing; allowed permits --track to file."
+      "description": "Ignored: /bugs:scan does not read this key. Set filing_posture in docs/conventions/work-items.yaml instead (plugins/work-items/schemas/work-items.schema.json); /bugs:setup check warns when this file still sets it."
     },
     "native_suggestions": {
       "enum": ["on", "off"],

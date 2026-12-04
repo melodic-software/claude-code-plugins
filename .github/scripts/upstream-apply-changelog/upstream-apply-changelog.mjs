@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "../apply-patch/apply-patch.mjs";
-import { LANES_APP_LOGIN, matchesHoldPath } from "../pr-merge/merge-holds.mjs";
+import { HOLD_PATH_CLASSES, LANES_APP_LOGIN, matchesHoldPath } from "../pr-merge/merge-holds.mjs";
 
 export const RELEASE = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$/;
 const PLUGIN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -384,18 +384,12 @@ export function checkRawLog(raw, plugin, index = 0) {
   });
 }
 
-export const HOLD_PATHS_FILE = new URL("../../workflows/pr-review-security-hosted.yml", import.meta.url);
-export function readHoldPaths(text) {
-  const lines = text.split("\n");
-  const at = (word) => lines.findIndex((l) => l.trimStart().startsWith(`# ${word} hold-floor hold-paths`));
-  const [begin, end] = [at("BEGIN"), at("END")];
-  if (begin < 0 || end < begin || lines[begin + 1]?.trim() !== "hold-paths: |") throw new Error("the hold-paths block was not found");
-  const globs = lines.slice(begin + 2, end).map((l) => l.trim()).filter(Boolean);
-  if (!globs.length) throw new Error("the hold-paths block lists no path");
-  return globs;
-}
+const SCRUTINY_HOLD_PATHS = Object.freeze([
+  "plugins/review/skills/security-review/**",
+  "plugins/review/evals/security-review-*/**",
+]);
 let holdPaths;
-export const loadHoldPaths = () => (holdPaths ??= readHoldPaths(readFileSync(HOLD_PATHS_FILE, "utf8")));
+export const loadHoldPaths = () => (holdPaths ??= [...HOLD_PATH_CLASSES.map(([glob]) => glob), ...SCRUTINY_HOLD_PATHS]);
 
 export const changesHoldPath = (raw, globs = loadHoldPaths()) =>
   rawLines(raw).some((line) => line.split("\t").slice(1).some((p) => globs.some((g) => matchesHoldPath(p, g))));

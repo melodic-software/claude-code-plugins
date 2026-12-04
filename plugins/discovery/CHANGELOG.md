@@ -1,5 +1,17 @@
 # Changelog: discovery plugin
 
+## [4.1.6] - 2026-12-04
+
+### Changed
+
+- Shortened the `research-sweep` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in the deep tier's launch call.
+
+## [4.1.5] - 2026-12-04
+
+### Changed
+
+- Research index: before the write-time checks, the researcher, an inline run and the deep tier reread each Summary and handoff sentence and each index catalog or table cell. One that restates a claim with no ID, accepted, Gap or unresolved Conflicts, becomes that claim's ID pointer with its label, never a bare fact; a Gap's pointer carries its `MEDIUM` or `LOW` label, and any Settled pointer to a Gap or unresolved Conflicts claim moves to the open decisions, rewritten or not. Sidecar lines are not reread. Neither check can see such a sentence, so before this the verifier was the first to catch it, on row 12 for an accepted claim or row 7 for a Gap. A new research eval case covers it.
+
 ## [4.1.4] - 2026-12-03
 
 ### Changed

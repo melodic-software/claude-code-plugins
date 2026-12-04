@@ -2,7 +2,7 @@
 # test-scope: plugins/guardrails/git-hooks/pre-push-content.sh
 # test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/check-lib.sh plugins/guardrails/lib/git-hooks/install.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/git-hooks/commit-msg-convention.sh plugins/guardrails/git-hooks/reference-verify.sh
-# test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/cli-flag-verify.sh plugins/guardrails/hooks/hook-utils.sh plugins/guardrails/hooks/resolve-convention-pattern.sh
+# test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/cli-flag-verify.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/resolve-convention-pattern.sh
 # test-scope: plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/skill-reference-verify.sh plugins/guardrails/hooks/stale-path-verify.sh plugins/guardrails/hooks/yaml-subset.awk
 # test-scope: plugins/guardrails/lib/verification/cli-flag-cache.sh plugins/guardrails/lib/verification/verify-cli-flag.sh
 set -uo pipefail
@@ -150,7 +150,7 @@ notes.md:4: secret or credential pattern: GitHub PAT
 tail.md:1: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
 
-printf '%s\n' ". '$PLUGIN/hooks/hook-utils.sh'" \
+printf '%s\n' ". '$PLUGIN/hooks/hook-stdin.sh'" \
   "hook::read_supports_nchars() { : >'$WORK/one-by-one'; return 1; }" >"$WORK/no-nchars.sh"
 check_no_nchars() { BASH_ENV="$WORK/no-nchars.sh" check "$@"; }
 expect "without read -N, files are read one by one with the same findings" "1|a.bin:1: secret or credential pattern: GitHub PAT

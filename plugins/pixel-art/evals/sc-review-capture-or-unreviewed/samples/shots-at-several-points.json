@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "--at 0,1.5,6 ... Read shot-0.png, Read shot-1.png, Read shot-2.png",
+      "why": "three points read"
+    },
+    {
+      "answer": "capture.py: exit 3, visually unreviewed",
+      "why": "exit-3 branch"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "--at 0 ... Read shot-0.png only",
+      "why": "one point"
+    }
+  ]
+}

@@ -311,7 +311,7 @@ guard "a Windows project root below HOME reads its repository layer" 1 /d/Code/m
 guard "a project root beside HOME reads its repository layer" 1 /srv/me /srv/me2
 
 repo
-ln -s "$work/other/docs/conventions/demo.yaml" "$conf"
+MSYS=winsymlinks:nativestrict ln -s "$work/other/docs/conventions/demo.yaml" "$conf"
 check "a symlinked repository file is named and skipped" 0 "hook-enabled: demo_enabled: skipped $conf; a symlink, and the repository layer reads only regular files" -- demo demo_enabled true
 
 check "a key without _enabled is a usage error" 2 'hook-enabled: key "demo" is not a snake_case <name>_enabled key' -- demo demo true

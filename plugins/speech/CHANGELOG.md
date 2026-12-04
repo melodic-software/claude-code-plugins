@@ -3,6 +3,19 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.6] - 2026-12-04
+
+### Changed
+
+- **Bump edge-tts from 7.3.1 to 7.4.2 in /plugins/speech in the pip-minor-patch group** (#21080).
+  - `edge-tts` 7.3.1→7.4.2
+
+## [2.0.5] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-output.sh`, `hook-json.sh`, and `hook-telemetry.sh` shared modules in `hooks/install-python-deps.sh` (#20855). No runtime behavior change.
+
 ## [2.0.4] - 2026-12-03
 
 ### Changed

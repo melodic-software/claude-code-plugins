@@ -1,3 +1,40 @@
+/**
+ * The engine edition (5 is Azure SQL Database) and, off Azure SQL Database, whether the login holds a
+ * permission that lets sys.databases show it every database: ALTER ANY DATABASE, VIEW ANY DATABASE, or
+ * CREATE DATABASE in master. Azure SQL Database accepts no server-level class in HAS_PERMS_BY_NAME, so
+ * there it reports no answer and the check runs in master (MASTER_SCOPE).
+ */
+export const DATABASE_SCOPE = `IF CAST(SERVERPROPERTY('EngineEdition') AS int) = 5
+  SELECT 5 AS [engineEdition], CAST(NULL AS int) AS [seesEvery];
+ELSE
+  SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS [engineEdition],
+    CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1
+      OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1
+      OR HAS_PERMS_BY_NAME(N'master', N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [seesEvery];`;
+
+const ownServerRole = (role) => `SELECT 1 FROM sys.server_role_members AS m
+    JOIN sys.server_principals AS r ON r.principal_id = m.role_principal_id
+    WHERE r.name = N'${role}' AND m.member_principal_id IN (
+      SELECT principal_id FROM sys.server_principals WHERE sid = SUSER_SID()
+      UNION ALL SELECT principal_id FROM sys.sql_logins WHERE sid = SUSER_SID())`;
+
+/**
+ * Run in master on Azure SQL Database, each column 1 when it holds: CREATE DATABASE in master; the
+ * session is dbo there, as the server admin and the Microsoft Entra admin are; the login is a direct
+ * member of ##MS_DatabaseManager## (ALTER ANY DATABASE) or ##MS_DefinitionReader## (VIEW ANY DATABASE).
+ * IS_SRVROLEMEMBER is not supported in master, and SQL logins appear in sys.sql_logins, not
+ * sys.server_principals: https://learn.microsoft.com/en-us/azure/azure-sql/database/security-server-roles#limitations-of-server-level-roles
+ */
+export const MASTER_SCOPE = `SELECT
+  CASE WHEN HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [createDatabase],
+  CASE WHEN USER_NAME() = N'dbo' THEN 1 ELSE 0 END AS [dbo],
+  CASE WHEN EXISTS (${ownServerRole('##MS_DatabaseManager##')}) THEN 1 ELSE 0 END AS [databaseManager],
+  CASE WHEN EXISTS (${ownServerRole('##MS_DefinitionReader##')}) THEN 1 ELSE 0 END AS [definitionReader];`;
+
+export const LIST_DATABASES = `SELECT name AS [name]
+FROM sys.databases
+ORDER BY name;`;
+
 export const LIST_SCHEMAS = `SELECT SCHEMA_NAME AS [schema]
 FROM INFORMATION_SCHEMA.SCHEMATA
 WHERE @schema IS NULL OR SCHEMA_NAME = @schema
@@ -8,7 +45,19 @@ FROM INFORMATION_SCHEMA.TABLES
 WHERE @schema IS NULL OR TABLE_SCHEMA = @schema
 ORDER BY TABLE_SCHEMA, TABLE_NAME;`;
 
-const OBJECT_SCHEMA = 'COALESCE(@schema, SCHEMA_NAME())';
+/**
+ * The named schema; without one, the login's default schema when it holds the name, else the one
+ * schema that does. Several candidates and no default match resolve to NULL, so nothing is described.
+ */
+const OBJECT_SCHEMA = `COALESCE(@schema,
+  (SELECT TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = SCHEMA_NAME() AND TABLE_NAME = @name),
+  (SELECT MIN(TABLE_SCHEMA) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = @name HAVING COUNT(*) = 1))`;
+
+/** Every schema holding the name, read only when no schema was given. */
+export const DESCRIBE_CANDIDATES = `SELECT TABLE_SCHEMA AS [schema]
+FROM INFORMATION_SCHEMA.TABLES
+WHERE @schema IS NULL AND TABLE_NAME = @name
+ORDER BY TABLE_SCHEMA;`;
 
 export const DESCRIBE_COLUMNS = `SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CHARACTER_MAXIMUM_LENGTH AS [maxLength],
   NUMERIC_PRECISION AS [precision], NUMERIC_SCALE AS [scale], IS_NULLABLE AS [nullable], COLUMN_DEFAULT AS [default]
@@ -30,30 +79,3 @@ JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.i
 JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
 WHERE i.object_id = OBJECT_ID(QUOTENAME(${OBJECT_SCHEMA}) + N'.' + QUOTENAME(@name))
 ORDER BY i.name, ic.is_included_column, ic.key_ordinal, ic.index_column_id;`;
-
-const CASCADE_REACH = `WITH reached AS (
-  SELECT t.object_id AS object_id, CAST(NULL AS int) AS fk_id, 0 AS depth
-  FROM sys.tables AS t
-  WHERE t.object_id = OBJECT_ID(QUOTENAME(${OBJECT_SCHEMA}) + N'.' + QUOTENAME(@name))
-  UNION ALL
-  SELECT fk.parent_object_id, fk.object_id, r.depth + 1
-  FROM reached AS r
-  JOIN sys.foreign_keys AS fk ON fk.referenced_object_id = r.object_id
-  WHERE (fk.delete_referential_action <> 0 OR fk.update_referential_action <> 0) AND r.depth < 32
-)`;
-
-export const PREVIEW_CASCADES = `${CASCADE_REACH}
-SELECT r.depth AS [depth], OBJECT_SCHEMA_NAME(r.object_id) + N'.' + OBJECT_NAME(r.object_id) AS [table],
-  fk.name AS [foreignKey], OBJECT_SCHEMA_NAME(fk.referenced_object_id) + N'.' + OBJECT_NAME(fk.referenced_object_id) AS [references],
-  fk.delete_referential_action_desc AS [onDelete], fk.update_referential_action_desc AS [onUpdate]
-FROM reached AS r
-LEFT JOIN sys.foreign_keys AS fk ON fk.object_id = r.fk_id
-ORDER BY r.depth, [table], [foreignKey];`;
-
-export const PREVIEW_TRIGGERS = `${CASCADE_REACH}
-SELECT OBJECT_SCHEMA_NAME(tr.parent_id) + N'.' + OBJECT_NAME(tr.parent_id) AS [table], tr.name AS [name],
-  te.type_desc AS [event], tr.is_instead_of_trigger AS [insteadOf], tr.is_disabled AS [disabled]
-FROM sys.triggers AS tr
-JOIN sys.trigger_events AS te ON te.object_id = tr.object_id
-WHERE tr.parent_id IN (SELECT object_id FROM reached)
-ORDER BY [table], [name], [event];`;
