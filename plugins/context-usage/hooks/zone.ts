@@ -132,24 +132,12 @@ export const zoneOfWindow = (w: Json, cliVersion: unknown, bands: Bands): Zone |
   return pz && tz ? worse(pz, tz) : (pz ?? tz)
 }
 
-export const ofWindow = (percent: number, window: number, compactWindow: number | undefined) =>
-  compactWindow !== undefined && window > 0 && compactWindow > 0 && compactWindow < window ? (percent * compactWindow) / window : percent
+export const compactWindowOf = (window: number, raw: number | undefined): number | undefined =>
+  isNumber(raw) && raw > 0 && raw <= window ? raw : undefined
 
-export const followWindow = (bands: Bands, window: number, compactWindow: number | undefined): Bands => ({
-  ...bands,
-  light: ofWindow(bands.light, window, compactWindow),
-  moderate: ofWindow(bands.moderate, window, compactWindow),
-})
-
-const windowSize = (w: Json) => {
-  const size = orNull(w.context_window_size)
-  return isNumber(size) ? size : 0
-}
-
-const publishedWindow = (s: Json) => {
-  const b = orNull(s.bands)
-  const acw = isObject(b) ? orNull(b.auto_compact_window) : null
-  return isNumber(acw) ? acw : undefined
+export const usedPercent = (tokens: number | undefined, window: number, compactWindow: number | undefined): number | undefined => {
+  const basis = compactWindowOf(window, compactWindow) ?? window
+  return isNumber(tokens) && tokens >= 0 && basis > 0 ? Math.min(100, Math.round((tokens * 100) / basis)) : undefined
 }
 
 export const resolveZone = (args: {
@@ -157,11 +145,10 @@ export const resolveZone = (args: {
   snapshot: string | null
   zones: string | null
   nowSec: number
-  follow?: (bands: Bands) => Bands
 }): { word: Word; notices: string[] } => {
   const unknown = (notices: string[] = []) => ({ word: 'unknown' as const, notices })
   if (!/^[A-Za-z0-9_-]+$/.test(args.sid) || args.snapshot === null) return unknown()
-  const { bands: read, notices } = readBands(args.zones)
+  const { bands, notices } = readBands(args.zones)
   const parsed = parse(args.snapshot)
   if (!parsed.ok || !isObject(parsed.value)) return unknown(notices)
   const s = parsed.value
@@ -173,7 +160,6 @@ export const resolveZone = (args: {
   if (at === undefined) return unknown(notices)
   const age = args.nowSec - at
   if (age < -60 || age > STALENESS_SECONDS) return unknown(notices)
-  const bands = args.follow ? args.follow(read) : followWindow(read, windowSize(w), publishedWindow(s))
   const zone = zoneOfWindow(w, s.cli_version, bands)
   return zone === undefined ? unknown(notices) : { word: zone, notices }
 }

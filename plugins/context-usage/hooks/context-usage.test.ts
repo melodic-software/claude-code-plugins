@@ -24,6 +24,7 @@ type World = {
   output: number
   window: number
   compactWindow?: number
+  upstreamPercent?: number
   version: string
   sid: string
   surfaces: string[]
@@ -76,14 +77,15 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
   mock.env(stub, env)
   on('session.usage', () => {
     const known = w.percent !== undefined
-    const tokens = w.tokens ?? (known ? Math.round(((w.percent as number) * w.window) / 100) : undefined)
+    const basis = w.compactWindow !== undefined && w.compactWindow < w.window ? w.compactWindow : w.window
+    const tokens = w.tokens ?? (known ? Math.round(((w.percent as number) * basis) / 100) : undefined)
     return {
       value: {
         startedAt: 0,
         rateLimits: [],
         context: {
           window: w.window,
-          ...(known ? { percent: w.percent, tokens } : {}),
+          ...(known ? { percent: w.upstreamPercent ?? Math.round(((tokens as number) * 100) / w.window), tokens } : {}),
           breakdown: {
             rawMaxTokens: w.compactWindow ?? w.window,
             apiUsage: known ? { input_tokens: 5, output_tokens: w.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null,
@@ -485,9 +487,22 @@ test('shipped bands, 1000000 window: 26% used announces moderate, never heavy; 5
   expect(await walk($, w, [5, 26, 51])).toEqual([[], [crossing('moderate')], [crossing('heavy')]])
 })
 
-test('compaction window: a lowered window pulls the percentage edges toward it', async ($, on) => {
+test('compaction window: the shipped edges apply unscaled to the percentage of a lowered window', async ($, on) => {
   const { w } = world(on, { compactWindow: 100_000 })
-  expect(await walk($, w, [10, 30, 40])).toEqual([[], [crossing('moderate')], [crossing('heavy')]])
+  expect(await walk($, w, [40, 51, 76])).toEqual([[], [crossing('moderate')], [crossing('heavy')]])
+})
+
+test('compaction window: the upstream percent, whatever its basis, never moves the zone', async ($, on) => {
+  const { w } = world(on, { window: 1_000_000, compactWindow: 400_000, upstreamPercent: 90 })
+  expect(await walk($, w, [10, 51])).toEqual([[], [crossing('moderate')]])
+  w.upstreamPercent = 5
+  expect(await walk($, w, [76])).toEqual([[crossing('heavy')]])
+})
+
+test('compaction window: the status tool reports input tokens over the auto-compact window and names that window', async ($, on) => {
+  world(on, { window: 1_000_000, compactWindow: 400_000, tokens: 81_287, percent: 8, upstreamPercent: 8 })
+  const answer = JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
+  expect([answer.zone, answer.used_percentage, answer.context_window_size, answer.auto_compact_window]).toEqual(['light', 20, 1_000_000, 400_000])
 })
 
 test('compaction window: one equal to the model window, or above it, leaves the edges as they are', async ($, on) => {
@@ -497,30 +512,30 @@ test('compaction window: one equal to the model window, or above it, leaves the 
   expect(await walk($, w, [10, 30, 40])).toEqual([[], [], []])
 })
 
-test('compaction window: a zones.json threshold follows it too', async ($, on) => {
+test('compaction window: a zones.json threshold reads against the percentage of the lowered window', async ($, on) => {
   const { w } = world(on, { compactWindow: 100_000 })
   zonesFile(w, { thresholds: [{ at_percent: 60, action: 'handoff' }] })
   const passed = `context-usage: moderate zone (2 of 3), past an operator threshold. context-usage (operator setting for a threshold): handoff.`
-  expect(await walk($, w, [10, 31])).toEqual([[], [crossing('moderate'), passed]])
+  expect(await walk($, w, [10, 54, 61])).toEqual([[], [crossing('moderate')], [passed]])
 })
 
 test('compaction window: a threshold that fired stays fired when the window changes mid-cycle', async ($, on) => {
   const { w } = world(on, { compactWindow: 100_000 })
   zonesFile(w, { thresholds: [{ at_percent: 60, action: 'handoff' }] })
   const passed = `context-usage: moderate zone (2 of 3), past an operator threshold. context-usage (operator setting for a threshold): handoff.`
-  expect(await walk($, w, [10, 31])).toEqual([[], [crossing('moderate'), passed]])
+  expect(await walk($, w, [10, 61])).toEqual([[], [crossing('moderate'), passed]])
   w.compactWindow = 200_000
   expect(await walk($, w, [61])).toEqual([[]])
 })
 
-test('compaction window: the status tool publishes the edges in force and the window they follow', async ($, on) => {
+test('compaction window: the status tool publishes the shipped edges and margin unscaled', async ($, on) => {
   world(on, { window: 1_000_000, compactWindow: 400_000, percent: 9 })
   const answer = JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
   expect([answer.zone, answer.used_percentage, answer.bands, answer.approach_margin]).toEqual([
     'light',
     9,
-    { light_max_used_percentage: 20, moderate_max_used_percentage: 30, light_max_tokens: 128_000, moderate_max_tokens: 500_000, auto_compact_window: 400_000 },
-    2,
+    { light_max_used_percentage: 50, moderate_max_used_percentage: 75, light_max_tokens: 128_000, moderate_max_tokens: 500_000 },
+    5,
   ])
 })
 
@@ -653,6 +668,11 @@ test('line data: percent, tokens and window are carried when configured', { opti
   expect((await walk($, w, [30, 60])).flat()).toEqual([
     `context-usage: moderate zone (2 of 3), 60% of the window used, 120000 tokens in context, a 200000-token window.`,
   ])
+})
+
+test('line data: a percentage of a lowered window says it is of the auto-compact window', { options: { zone_line_data: 'percent, tokens' } }, async ($, on) => {
+  const { w } = world(on, { compactWindow: 100_000 })
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the auto-compact window used, 60000 tokens in context.`])
 })
 
 for (const data of ['', 'bogus', 'zone']) {
@@ -1511,6 +1531,7 @@ test('pull tool: the latest figures and zone, with no line attached, whatever th
     total_input_tokens: 120_000,
     total_output_tokens: 900,
     context_window_size: 200_000,
+    auto_compact_window: 200_000,
     bands: { light_max_used_percentage: 50, moderate_max_used_percentage: 75, light_max_tokens: 100_000, moderate_max_tokens: 150_000 },
     approach_margin: 5,
   })
@@ -1630,6 +1651,7 @@ test('snapshot: the snapshot body the helper reads on stdin, the per-session tar
         total_input_tokens: 60_000,
         total_output_tokens: 0,
         context_window_size: 200_000,
+        auto_compact_window: 200_000,
         used_percentage: 30,
         remaining_percentage: 70,
         current_usage: { input_tokens: 5, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
@@ -1668,7 +1690,7 @@ kitTest('snapshot: a compaction whose reading has no figures still publishes deg
 test('snapshot: before the first response the body carries the nulls the status line does', async ($, on) => {
   const { w } = world(on, { percent: undefined })
   await bash($)
-  expect(bodies(w)[0].context_window).toEqual({ context_window_size: 200_000, used_percentage: null, remaining_percentage: null, current_usage: null })
+  expect(bodies(w)[0].context_window).toEqual({ context_window_size: 200_000, auto_compact_window: 200_000, used_percentage: null, remaining_percentage: null, current_usage: null })
 })
 
 test('floor: an unchanged body is not rewritten within 60 s, then is, floor-bound; a changed one writes at once', async ($, on) => {

@@ -239,8 +239,8 @@ beside `context_window`:
 - `zone` is `light`, `moderate`, `heavy` or `unknown`. It is computed from the bands below, and is
   not changed by a compaction: `evidence_degraded` is `true` once the session was compacted.
 - `bands` are the edges after `zones.json`. The token edges are for the session's window class, and
-  are `null` when the token shape is not computable. Under a lowered auto-compact window `bands`
-  also holds `auto_compact_window`, and the percentage edges are already scaled to it.
+  are `null` when the token shape is not computable. The percentage edges are of
+  `context_window.auto_compact_window`, the window `used_percentage` is measured against.
 - Treat a `captured_at` older than 10 minutes as `unknown`.
 - With no file, or a file without these keys (an older plugin version), use your own fallback.
 
@@ -284,18 +284,18 @@ its event through unchanged.
   [model config: default auto-compact thresholds](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds)
   live. The trigger itself is
   operator-tunable, per model as well as globally; the reader contract's tunable
-  table records which surfaces we rely on and where to read the rest. The module's percentage
-  bands follow it: it reads the window the engine settled on (the `/context` breakdown's
-  `rawMaxTokens`, whichever of the variable, a setting or a per-model value set it), and when that
-  window is smaller than the model's it scales the percentage edges, the `thresholds` and the
-  approach margin by the ratio, so `zones.json` percentages are of the auto-compact window. The
-  token bands measure occupancy and stay as set. No hand retune of `zones.json` is needed for a
-  lowered window; undo one made before this release, or it applies twice. The fallback resolver
-  `scripts/context-zone.sh` reads the snapshot's `bands.auto_compact_window` and scales its
-  percentage edges the same way, so it reaches the module's zone. After the auto-compact window is
-  lowered, we never read `used_percentage` as a forecast of when compaction will run. **Pointer**:
-  when deciding what the percentage is measured against, fetch
-  [environment variables: variables](https://code.claude.com/docs/en/env-vars#variables) live.
+  table records which surfaces we rely on and where to read the rest. The module computes its own
+  percentage from token counts: input tokens over the window the engine settled on (the `/context`
+  breakdown's `rawMaxTokens`, whichever of the variable, a setting or a per-model value set it), or
+  over the model's window when that is unknown, and never takes the upstream percentage. It
+  publishes that window as `context_window.auto_compact_window`, so `used_percentage` keeps the
+  status line's meaning and the `zones.json` percentages, `thresholds` and approach margin are of
+  the auto-compact window as written. The token bands measure occupancy and stay as set. The
+  fallback resolver `scripts/context-zone.sh` reads `used_percentage` against the same edges,
+  unscaled. We never read `used_percentage` as a forecast of when compaction will run.
+  **Pointer**: when deciding what the status line's percentage is measured against, fetch
+  [status line: context window fields](https://code.claude.com/docs/en/statusline#context-window-fields)
+  live.
   The reader contract owns those surfaces, their
   verification dates, and the rationale.
 - **Integrity boundary.** The snapshot directory is owner-only where POSIX
