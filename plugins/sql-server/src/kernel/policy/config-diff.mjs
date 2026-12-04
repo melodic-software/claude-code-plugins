@@ -215,6 +215,43 @@ function acceptedClients(before, after) {
   return [WIDENING, 'accepted-clients-added'];
 }
 
+/** Keeping the text widens what an audit line holds; dropping it narrows. An absent keepText is off. @type {DirectionRule} */
+function keepText(before, after) {
+  if ((before === true) === (after === true)) return undefined;
+  return after === true ? [WIDENING, 'audit-text-changed'] : [NARROWING, 'audit-text-dropped'];
+}
+
+/**
+ * A value an environment may take from the defaults (write, scripts, acceptedClients, audit),
+ * judged by `direction` on what each environment it reaches gets after the defaults merge. An
+ * environment pointer reaches its own environment. A defaults pointer reaches each shared
+ * environment that has its own `tier` block on both sides, since adding or removing that block is
+ * judged on its own, and that takes the value from the defaults on either side. Any reached
+ * environment widened widens the pointer; otherwise a change narrows.
+ *
+ * @param {'write' | 'scripts'} tier
+ * @param {DirectionRule} direction
+ * @returns {DirectionRule}
+ */
+const inherited = (tier, direction) => (_before, _after, context) => {
+  const { previous, next, segments } = context;
+  const fromDefaults = segments[0] === 'defaults';
+  const path = fromDefaults ? segments.slice(1) : segments.slice(2);
+  const reached = fromDefaults
+    ? sharedEnvironments(context).filter(
+        (name) =>
+          [previous, next].every((config) => config.environments[name][tier] !== undefined) &&
+          [previous, next].some((config) => valueAt(config.environments[name], path) === undefined),
+      )
+    : [segments[1]];
+  const directions = reached
+    .map((name) => [valueAt(merged(previous, name), path), valueAt(merged(next, name), path)])
+    .filter(([before, after]) => !deepEqual(before, after))
+    .map(([before, after]) => direction(before, after, context))
+    .filter((found) => found !== undefined);
+  return directions.find(([side]) => side === WIDENING) ?? directions[0];
+};
+
 const OTHER_LIMIT_KEYS = ['deadlockPriority', 'maxDop', 'maxGrantPercent', 'maxQueue', 'maxResultChars'];
 const CONNECTION_KEYS = ['encrypt', 'hostNameInCertificate', 'caFile', 'connectTimeoutMs', 'appName', 'poolMax', 'idleTimeoutMs', 'maxLifetimeMs'];
 const SECRET_REF_KEYS = ['env', 'command', 'timeoutMs', 'maxStdoutBytes', 'allowedEnv', 'cacheLastKnownGood', 'maxAgeMs'];
@@ -240,6 +277,34 @@ const connectionRows = (prefix) => ({
 const retryRows = (prefix) => blockRows(prefix, ['maxRetries', 'baseDelayMs', 'maxDelayMs']);
 const breakerRows = (prefix) => blockRows(prefix, ['failureThreshold', 'breakMs', 'maxBreakMs']);
 
+/** The keys an environment may take from the defaults, at the same paths under both. */
+const tierRows = (prefix) => ({
+  [`${prefix}/write/maxRows`]: inherited('write', maxRows),
+  [`${prefix}/write/confirmAbove`]: inherited('write', confirmAbove),
+  [`${prefix}/acceptedClients`]: inherited('write', acceptedClients),
+  [`${prefix}/audit`]: LEAVES,
+  [`${prefix}/audit/keepText`]: inherited('write', keepText),
+  [`${prefix}/audit/scripts`]: LEAVES,
+  [`${prefix}/audit/scripts/keepText`]: inherited('scripts', keepText),
+  [`${prefix}/scripts`]: LEAVES,
+  [`${prefix}/scripts/maxBytes`]: inherited('scripts', lowerNarrows(SCRIPT_MAX_BYTES, 'script-max-bytes')),
+  [`${prefix}/scripts/limits`]: LEAVES,
+  [`${prefix}/scripts/limits/batchTimeoutMs`]: inherited('scripts', lowerNarrows(SCRIPT_BATCH_TIMEOUT_MS, 'script-batch-timeout')),
+  [`${prefix}/scripts/limits/totalMs`]: inherited('scripts', lowerNarrows(SCRIPT_TOTAL_MS, 'script-total')),
+  [`${prefix}/scripts/limits/lockTimeoutMs`]: inherited('scripts', lowerNarrows(SCRIPT_LOCK_TIMEOUT_MS, 'script-lock-timeout')),
+});
+
+/** Widening rules a pointer may still apply alone: judged per environment, one held key can be what raises an environment. */
+const TRIED_ALONE = new Set([
+  'limit-raised',
+  'max-rows-raised',
+  'confirm-above-raised',
+  'accepted-clients-added',
+  'accepted-clients-removed',
+  'audit-text-changed',
+  ...['script-max-bytes', 'script-batch-timeout', 'script-total', 'script-lock-timeout'].map((name) => `${name}-raised`),
+]);
+
 const ENVIRONMENT = '/environments/*';
 
 /**
@@ -260,6 +325,8 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   ...connectionRows('/defaults/connection'),
   ...retryRows('/defaults/retry'),
   ...breakerRows('/defaults/breaker'),
+  '/defaults/write': LEAVES,
+  ...tierRows('/defaults'),
   ...blockRows('/limits', ['maxPools', 'maxInFlightPerHost']),
   '/audit': block([WIDENING, 'audit-added'], [WIDENING, 'audit-removed']),
   '/audit/dir': widening('audit-moved'),
@@ -290,21 +357,9 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   [`${ENVIRONMENT}/write`]: block([WIDENING, 'write-block-added'], [NARROWING, 'write-block-removed']),
   ...authRows(`${ENVIRONMENT}/write/auth`),
   [`${ENVIRONMENT}/write/mode`]: writeMode,
-  [`${ENVIRONMENT}/write/maxRows`]: maxRows,
-  [`${ENVIRONMENT}/write/confirmAbove`]: confirmAbove,
   [`${ENVIRONMENT}/write/previewTokenLifetimeMs`]: tokenLifetime,
-  [`${ENVIRONMENT}/acceptedClients`]: acceptedClients,
-  [`${ENVIRONMENT}/audit`]: LEAVES,
-  [`${ENVIRONMENT}/audit/keepText`]: widening('audit-text-changed'),
-  [`${ENVIRONMENT}/audit/scripts`]: LEAVES,
-  [`${ENVIRONMENT}/audit/scripts/keepText`]: widening('audit-text-changed'),
-  [`${ENVIRONMENT}/scripts`]: LEAVES,
+  ...tierRows(ENVIRONMENT),
   [`${ENVIRONMENT}/scripts/mode`]: scriptsMode,
-  [`${ENVIRONMENT}/scripts/maxBytes`]: lowerNarrows(SCRIPT_MAX_BYTES, 'script-max-bytes'),
-  [`${ENVIRONMENT}/scripts/limits`]: LEAVES,
-  [`${ENVIRONMENT}/scripts/limits/batchTimeoutMs`]: lowerNarrows(SCRIPT_BATCH_TIMEOUT_MS, 'script-batch-timeout'),
-  [`${ENVIRONMENT}/scripts/limits/totalMs`]: lowerNarrows(SCRIPT_TOTAL_MS, 'script-total'),
-  [`${ENVIRONMENT}/scripts/limits/lockTimeoutMs`]: lowerNarrows(SCRIPT_LOCK_TIMEOUT_MS, 'script-lock-timeout'),
 });
 
 function deepEqual(a, b) {
@@ -433,8 +488,9 @@ const NONE = Object.freeze([]);
  * the next call and every widening key waits for the next server start. The config built is the
  * config in force with each narrowing pointer set from `next`, one at a time, and a pointer is
  * kept only while the result still widens nothing against `previous`; a narrowing that widens
- * once a held key is left out is held with it. A raised limit is tried the same way, since it
- * may raise only an environment whose own held value still overrides it. A removal that would
+ * once a held key is left out is held with it. A widening a default can feed (TRIED_ALONE) is
+ * tried the same way, since it may raise only an environment whose own held value still overrides
+ * it, or that newly takes the default only because its own value's removal is held. A removal that would
  * leave nothing to serve (a databases list that keeps no name already listed, or every
  * environment replaced) applies by closing its environment: the config keeps its value in force
  * there, and the environment is named in `closed` with an `environment-closed` change. When the
@@ -452,7 +508,7 @@ export function planReload(previous, next, validate) {
   if (diff.widening.length === 0) return Object.freeze({ config: next, applied: diff.narrowing, widening: diff.widening, held: NONE, closed: NONE });
   const holdAll = (reason) =>
     Object.freeze({ config: previous, applied: NONE, widening: diff.widening, held: diff.narrowing, closed: NONE, ...(diff.narrowing.length === 0 ? {} : { reason }) });
-  let rest = [...diff.narrowing, ...diff.widening.filter(({ rule }) => rule === 'limit-raised')];
+  let rest = [...diff.narrowing, ...diff.widening.filter(({ rule }) => TRIED_ALONE.has(rule))];
   if (rest.length === 0) return holdAll();
   let config = previous;
   const applied = [];

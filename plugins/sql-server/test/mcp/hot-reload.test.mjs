@@ -410,6 +410,21 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
     await t.stop();
   });
 
+  it('a default write ceiling every write environment inherits: raising it waits and apply_config refuses it, lowering it applies on the next call', async () => {
+    const before = edited((c) => (c.defaults = { write: { maxRows: 50 } }));
+    const s = start({ config: before });
+    const maxRowsOf = async () => dataOf(await s.call('describe_environments')).environments.map(({ environment, write }) => [environment, write.maxRows]);
+    assert.deepEqual(await maxRowsOf(), [['alpha', 50], ['beta', null]]);
+    const fingerprint = dataOf(await s.call('describe_environments')).fingerprint;
+    await refusedAsWidening(s, edited((c) => (c.defaults.write.maxRows = 100), before), fingerprint, [['/defaults/write/maxRows', 'max-rows-raised']]);
+    s.source.set(edited((c) => (c.defaults.write.maxRows = 100), before));
+    assert.deepEqual(await maxRowsOf(), [['alpha', 50], ['beta', null]]);
+    assert.deepEqual(dataOf(await s.call('describe_environments')).pendingWidening, ['/defaults/write/maxRows']);
+    s.source.set(edited((c) => (c.defaults.write.maxRows = 20), before));
+    assert.deepEqual(await maxRowsOf(), [['alpha', 20], ['beta', null]]);
+    await s.stop();
+  });
+
   it('holds the whole change when its narrowing keys alone break a cross-key rule, naming the problem, and apply_config reports the same', async () => {
     const before = edited((c) => {
       c.defaults = { limits: { requestTimeoutMs: 10_000 } };

@@ -222,6 +222,12 @@ databases and limits it is never wider than the file either:
   while raising it in another in the same edit waits. A limit key that raises some environment
   against the file still applies when, with the held keys kept, it raises none: a lowered default
   whose only raise comes from another environment's removed override, which waits.
+- The write and script settings `defaults` can carry are judged the same way, on what each
+  environment that takes them gets after the merge: a raised `maxRows`, `confirmAbove`,
+  `scripts.maxBytes` or script limit, an added client in `acceptedClients` or a removed list, and
+  `keepText` turned on each widen; the opposite narrows. A default change reaches only the
+  environments with that tier's block that do not set the key themselves, and a default lowered
+  in the same edit that removes an environment's own lower value applies while that removal waits.
 - Leaving a local-only relaxation narrows: `local: true` removed, `read.validate: false` turned
   back on, and `connection.encrypt: optional` replaced, each judged on what the environment gets
   after the defaults merge. Entering one widens, and so does any other `encrypt` change.
@@ -723,7 +729,12 @@ is 5000 or half of `requestTimeoutMs`, whichever is smaller), `rowCap`,
 `wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
 `maxQueue` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
 `limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
-wins. Values neither sets take the chosen row of
+wins. `defaults` also takes the write and script settings an environment would otherwise repeat:
+`write.maxRows`, `write.confirmAbove`, `acceptedClients` and `audit.keepText` reach each
+environment that has its own `write` block, and `scripts.maxBytes`, `scripts.limits` and
+`audit.scripts.keepText` each one that has its own `scripts` block. No default turns a tier on:
+`defaults` refuses `write.mode`, `write.auth`, `write.previewTokenLifetimeMs` and `scripts.mode`,
+and an environment without the block takes none of them. Values neither sets take the chosen row of
 [reference/read-safety-measurement.md](reference/read-safety-measurement.md#chosen-defaults). An
 environment may
 add `"write": { "auth": { ... } }`, the write principal a `--write` registration's `write` tool

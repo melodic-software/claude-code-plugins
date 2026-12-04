@@ -29,8 +29,10 @@ import { ConfigError } from './model.mjs';
  * @property {readonly string[]} [allowedProjectRoots] The roots a session's project directory must lie inside: the
  *   environment's own list, else the top-level one; absent when neither is set.
  * @property {readonly string[]} [acceptedClients] The client names a write is taken from; a heuristic.
- * @property {{ keepText: boolean, scripts?: { keepText: boolean } }} [audit] Present only when the environment sets its audit block.
+ * @property {{ keepText: boolean, scripts?: { keepText: boolean } }} [audit] Present only when the environment sets its audit block
+ *   or takes an audit default.
  * @property {{ mode?: string, maxBytes?: number, limits?: object }} [scripts] Present only when bound with --write and set.
+ *   write, scripts, acceptedClients and audit hold the values after the defaults merge.
  */
 
 /**
@@ -49,7 +51,7 @@ export function bindRegistration(config, environment, { write = false } = {}) {
     );
   }
   const entry = config.environments[environment];
-  const { limits, readMode, read, connection, retry, breaker } = mergeDefaults(config.defaults, entry);
+  const { limits, readMode, read, connection, retry, breaker, write: writeBlock, scripts, acceptedClients, audit } = mergeDefaults(config.defaults, entry);
   if (write && entry.write === undefined) {
     throw new ConfigError(`--write needs a write principal: environments.${environment}.write.auth is not in the config`);
   }
@@ -77,12 +79,12 @@ export function bindRegistration(config, environment, { write = false } = {}) {
     connection: Object.freeze(connection),
     ...(retry === undefined ? {} : { retry: Object.freeze(retry) }),
     ...(breaker === undefined ? {} : { breaker: Object.freeze(breaker) }),
-    ...(entry.acceptedClients === undefined ? {} : { acceptedClients: Object.freeze([...entry.acceptedClients]) }),
-    ...(entry.audit === undefined
+    ...(acceptedClients === undefined ? {} : { acceptedClients: Object.freeze([...acceptedClients]) }),
+    ...(audit === undefined
       ? {}
-      : { audit: Object.freeze({ keepText: entry.audit.keepText === true, ...(entry.audit.scripts === undefined ? {} : { scripts: Object.freeze({ keepText: entry.audit.scripts.keepText === true }) }) }) }),
-    ...(write ? { write: Object.freeze(boundWrite(entry.write)) } : {}),
-    ...(write && entry.scripts !== undefined ? { scripts: deepFrozen(entry.scripts) } : {}),
+      : { audit: Object.freeze({ keepText: audit.keepText === true, ...(audit.scripts === undefined ? {} : { scripts: Object.freeze({ keepText: audit.scripts.keepText === true }) }) }) }),
+    ...(write ? { write: Object.freeze(boundWrite(writeBlock)) } : {}),
+    ...(write && scripts !== undefined ? { scripts: deepFrozen(scripts) } : {}),
   });
 }
 
