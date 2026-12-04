@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -16,9 +15,7 @@ import {
 } from "./run-title.mjs";
 
 const HEAD = "a".repeat(40);
-const runName = (workflow) => /^run-name: (.*)$/m.exec(readFileSync(new URL(`../../workflows/${workflow}`, import.meta.url), "utf8"))?.[1];
 
-const UNBLOCK_ACTIVITIES = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"];
 const UNBLOCK_SPLIT = [
   "pr-unblock-resolve-conflicts.yml",
   "pr-unblock-address-feedback.yml",
@@ -36,21 +33,6 @@ test("each prefix is letters, spaces and dashes, so it reads as itself inside a 
   assert.equal(new Set(all).size, all.length);
   assert.equal(PREFIXES["pr-unblock.yml"], undefined, "the retired pr-unblock.yml has no prefix");
   for (const workflow of UNBLOCK_SPLIT) assert.deepEqual(PREFIXES[workflow], ["PR Unblock"], workflow);
-});
-
-test("each pr-unblock activity file's run-name is the title prUnblockTitle builds for that activity", () => {
-  UNBLOCK_ACTIVITIES.forEach((activity, i) => {
-    assert.equal(runName(UNBLOCK_SPLIT[i]), `"${prUnblockTitle(activity, "${{ inputs.pr-number }}")}"`);
-    assert.deepEqual(PR_UNBLOCK_TITLE.exec(prUnblockTitle(activity, 7923))?.slice(1), [activity, "7923"]);
-  });
-});
-
-test("each workflow's run-name writes what its builder builds", () => {
-  assert.equal(
-    runName("pr-rate-merge-risk.yml"),
-    `"${mergeRiskTitle("${{ github.event.workflow_run.pull_requests[0].number || 'none' }}", "${{ github.event.workflow_run.head_sha }}")}"`,
-  );
-  assert.equal(runName("pr-refine.yml"), `"${prRefineTitle("${{ inputs.activity }}", "${{ inputs.pr-number }}")}"`);
 });
 
 test("pr-merge.yml: the capture is the input as given, and a near miss reads as no dispatch", () => {

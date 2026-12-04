@@ -583,12 +583,8 @@ const GATES = {
   "maintenance-tidy-code-upkeep.yml": { "select-areas": "start", "sweep-areas": "switch", "sweep-areas-subscription": "switch", "sweep-areas-fallback": "switch", "push-branches": "switch", publish: "switch" },
   "post-merge-file-demotion-issues.yml": { "report-red-main": "switch" },
   "post-merge-test-mutation.yml": { "check-range": "start" },
-  "pr-rate-merge-risk-leg.yml": { rate: "switch" },
   "pr-run-activity-read.yml": { "check-broker": "first-call", run: "switch" },
   "pr-run-activity-write.yml": { run: "switch" },
-  "pr-unblock-address-feedback.yml": { "adjudicate-feedback": "switch" },
-  "pr-unblock-dispatch.yml": { dispatch: "switch", refine: "switch" },
-  "pr-unblock-select.yml": { select: "switch" },
   "upstream-apply-changelog.yml": {
     "select-release": "start",
     "apply-changelog": "switch",

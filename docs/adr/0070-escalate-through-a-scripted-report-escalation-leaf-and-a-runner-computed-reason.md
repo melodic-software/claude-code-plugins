@@ -27,7 +27,7 @@ point 4).
    runs it as its own job after `resolve-conflicts`, only when that job set a reason and was not
    cancelled. Basis: [`pr-pipeline.yaml:33-39`](../conventions/pr-pipeline.yaml);
    [`activity-rules.json:5-8`](../../.github/actions/resolve-config/activity-rules.json);
-   [`pr-unblock-resolve-conflicts.yml`](../../.github/workflows/pr-unblock-resolve-conflicts.yml), job `report-escalation`.
+   `pr-unblock-resolve-conflicts.yml` (retired in Slice 4b-1), job `report-escalation`.
 2. **The reason comes from runner steps only.** The write runner's `escalation-reason` output is
    one of `protected-path-conflict`, `workflow-staged`, `repeat-cap` or `unresolved-conflict`, set
    by `prepare.sh` before any model turn or by `post.sh` after it, never from model text. The

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-unblock-*.yml .github/workflows/pr-run-activity-read.yml .github/workflows/pr-run-activity-write.yml scripts/ci-deps/package.json
+# test-scope: .github/workflows/pr-run-activity-read.yml .github/workflows/pr-run-activity-write.yml scripts/ci-deps/package.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,20 +23,6 @@ for (const file of ["pr-run-activity-read.yml", "pr-run-activity-write.yml"]) {
     `${file}: trusted-base is an optional string input that defaults to pr-base`);
   const step = wf.jobs.run.steps.find((s) => s.id === "trusted-base")?.with ?? {};
   say(step.mode === "${{ inputs.trusted-base }}", `${file}: check-trusted-base receives the trusted-base input as its mode`);
-}
-
-const RUNNERS = new Set([
-  "./.github/workflows/pr-run-activity-read.yml",
-  "./.github/workflows/pr-run-activity-write.yml",
-]);
-say(Object.entries(load("pr-unblock-fix-ci.yml").jobs).some(([name, job]) => name === "fix-ci" && RUNNERS.has(job.uses)), "pr-unblock-fix-ci.yml runs fix-ci through a runner");
-const ACTIVITIES = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"];
-for (const file of ACTIVITIES.map((activity) => `pr-unblock-${activity}.yml`)) {
-  const callers = Object.entries(load(file).jobs).filter(([, job]) => RUNNERS.has(job.uses));
-  say(callers.length > 0, `${file} calls a runner`);
-  for (const [name, job] of callers) {
-    say(job.with?.["trusted-base"] === "default-tip", `${file} job ${name} passes trusted-base: default-tip`);
-  }
 }
 EOF
 )

@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/intake-triage.yml .github/workflows/pr-rate-merge-risk-leg.yml .github/workflows/pr-refine.yml .github/workflows/pr-run-activity-write.yml .github/workflows/work-unblock.yml
+// test-scope: .github/workflows/intake-triage.yml .github/workflows/pr-run-activity-write.yml .github/workflows/work-unblock.yml
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -89,13 +89,6 @@ test("a workflow names every job that calls a local workflow one of its named jo
   const localCalls = (jobs) => new Set(Object.values(jobs).flatMap(({ calls }) => (calls?.startsWith("./") ? [calls] : [])));
   const callingWorkflows = Object.entries(REGISTRY.workflows).filter(([, { jobs }]) => localCalls(jobs).size > 0);
   assert.deepEqual(callingWorkflows.map(([file]) => file), [
-    "pr-rate-merge-risk.yml",
-    "pr-unblock-address-feedback.yml",
-    "pr-unblock-fix-ci.yml",
-    "pr-unblock-fix-test-scope.yml",
-    "pr-unblock-resolve-conflicts.yml",
-    "pr-unblock-review-dependency.yml",
-    "pr-unblock-sync-shared-copies.yml",
     "work-resolve-issue.yml",
   ]);
   for (const [file, { jobs }] of callingWorkflows) {

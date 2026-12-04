@@ -258,19 +258,12 @@ function assertMarker(file, steps, work, clean, chain) {
 }
 
 test("each paced timer lane reads the pacer before its work and gates every spending step on it", () => {
-  const dispatch = "Dispatch pr-unblock for conflicting, review-tier Dependabot and failing lanes App PRs";
   const lanes = {
     "maintenance-reconcile-lost-runs.yml": {
       job: "reconcile",
       gated: ["Find lost runs", "Re-run lost runs"],
       clean: "steps.plan.outputs.clean == 'true'",
       chain: [["Find lost runs"]],
-    },
-    "pr-unblock-dispatch.yml": {
-      job: "dispatch",
-      gated: ["Install resolve-config's dependencies", "Restore the dispatch record", dispatch],
-      clean: "steps.dispatch.outputs.listed == 'true'",
-      chain: [[dispatch]],
     },
     "work-unblock.yml": {
       job: "label-unblocked",

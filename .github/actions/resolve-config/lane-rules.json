@@ -30,12 +30,6 @@
     "forbidden-effects": ["mutate-branch", "merge"],
     "never": "Pushes fixes"
   },
-  "pr-rate-merge-risk": {
-    "stage": "verify",
-    "forbidden-effects": ["mutate-branch", "mutate-tracker", "publish-artifact", "merge"],
-    "forbidden-gating": ["gate"],
-    "never": "Gates; it only uploads a rating"
-  },
   "pr-run-plugin-evals": {
     "stage": "verify",
     "forbidden-effects": ["mutate-branch", "mutate-tracker", "merge"],
@@ -58,36 +52,6 @@
     "never": "Runs work; it only produces `ci-status`"
   },
   "pr-unblock": {
-    "stage": "fix",
-    "forbidden-effects": ["merge"],
-    "never": "Merges"
-  },
-  "pr-unblock-resolve-conflicts": {
-    "stage": "fix",
-    "forbidden-effects": ["merge"],
-    "never": "Merges"
-  },
-  "pr-unblock-address-feedback": {
-    "stage": "fix",
-    "forbidden-effects": ["merge"],
-    "never": "Merges"
-  },
-  "pr-unblock-review-dependency": {
-    "stage": "fix",
-    "forbidden-effects": ["merge"],
-    "never": "Merges"
-  },
-  "pr-unblock-fix-ci": {
-    "stage": "fix",
-    "forbidden-effects": ["merge"],
-    "never": "Merges"
-  },
-  "pr-unblock-sync-shared-copies": {
-    "stage": "fix",
-    "forbidden-effects": ["merge"],
-    "never": "Merges"
-  },
-  "pr-unblock-fix-test-scope": {
     "stage": "fix",
     "forbidden-effects": ["merge"],
     "never": "Merges"

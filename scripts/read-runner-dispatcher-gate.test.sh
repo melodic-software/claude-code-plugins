@@ -23,8 +23,8 @@ say(input.type === "string" && input.required === false && input.default === "",
 const steps = wf.jobs.run.steps;
 const gate = steps.find((s) => s.id === "gate")?.with ?? {};
 say(gate["dispatcher-run-id"] === "${{ inputs.dispatcher-run-id }}", "the trigger gate receives the dispatcher-run-id input");
-say(gate["dispatcher-workflow"] === ".github/workflows/pr-unblock-dispatch.yml",
-  "the gate trusts only a pr-unblock-dispatch.yml dispatcher run");
+say(!("dispatcher-workflow" in gate),
+  "the gate passes no retired dispatcher-workflow");
 // Each lane named here is admitted as its own workflow file; any other lane,
 // such as work-resolve-issue, gets an empty path, which stops every
 // dispatcher-sent run. A bare format of the lane would let every runner
@@ -32,6 +32,7 @@ say(gate["dispatcher-workflow"] === ".github/workflows/pr-unblock-dispatch.yml",
 const dispatched = "${{ contains(fromJSON('[\"pr-refine\",\"pr-unblock-resolve-conflicts\",\"pr-unblock-address-feedback\",\"pr-unblock-review-dependency\",\"pr-unblock-fix-ci\",\"pr-unblock-sync-shared-copies\",\"pr-unblock-fix-test-scope\"]'), inputs.lane) && format('.github/workflows/{0}.yml', inputs.lane) || '' }}";
 const writeWf = YAML.parse(readFileSync(".github/workflows/pr-run-activity-write.yml", "utf8"));
 const writeGate = Object.values(writeWf.jobs).flatMap((job) => job.steps ?? []).find((s) => s.with?.["dispatched-workflow"] !== undefined)?.with ?? {};
+say(!("dispatcher-workflow" in writeGate), "the write runner's gate passes no retired dispatcher-workflow");
 for (const [name, value] of [["read", gate["dispatched-workflow"]], ["write", writeGate["dispatched-workflow"]]]) {
   say(value === dispatched, `the ${name} runner's gate admits a dispatcher-sent run only as the workflow file of one of the seven pr-refine and pr-unblock-<activity> lanes, else no dispatcher-sent run`);
 }

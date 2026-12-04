@@ -3749,7 +3749,7 @@ test("cdn-pins-sync checks the patched blobs and unchanged targets with the base
   }
 });
 
-test("pr-unblock-review-dependency.yml's CDN route end to end: the real sync script, the patch CLI and the cdn-pins-sync row push a commit both merge gates admit", async (t) => {
+test("CDN pins sync end to end: the real sync script, the patch CLI and the cdn-pins-sync row push a commit both merge gates admit", async (t) => {
   const sri = (body) => `sha256-${createHash("sha256").update(body).digest("base64")}`;
   const cdn = "https://cdn.jsdelivr.net/npm/";
   const bodies = { [`${cdn}x@1.0.0/view.js`]: "x one", [`${cdn}x@2.0.0/view.js`]: "x two", [`${cdn}y@1.0.0/view.js`]: "y one" };
@@ -3810,22 +3810,14 @@ test("pr-unblock-review-dependency.yml's CDN route end to end: the real sync scr
   const text = readFileSync(patchFile, "utf8");
   assert.doesNotMatch(text, /unchanged\.md/);
 
-  const workflow = readFileSync(join(REPO_ROOT, ".github/workflows/pr-unblock-review-dependency.yml"), "utf8");
-  const syncJob = workflow.split("\n  review-cdn-pins-sync:\n")[1].split(/\n {2}\S/)[0];
-  for (const [path, key] of [["package.json", "manifest"], ["package-lock.json", "lock"], ["sync.mjs", "script"]]) {
-    assert.match(syncJob, new RegExp(`^ {12}"lib/cdn-pins/${path.replace(".", "\\.")}": request\\.${key},$`, "m"));
-  }
-  const job = workflow.split("\n  apply-cdn-pins-sync:\n")[1].split(/\n {2}\S/)[0];
-  const [lane, activity] = [/^ {6}lane: (\S+)$/m, /^ {6}patch-activity: (\S+)$/m].map((pattern) => job.match(pattern)[1]);
-  assert.match(job, /^ {6}patch-prepare: cdn-pins-sync$/m);
   const headRef = "dependabot/npm_and_yarn/lib/cdn-pins/x-2.0.0";
   const api = fakeApi(fix.repo, fix.head);
   const pushed = await pushWith({ ...fix, patchFile, sum: sha256(text) }, api, {
     row: row("cdn-pins-sync"),
     context: { baseDir, cdnPins: cdnPinsFrom(baseDir) },
     headRef,
-    lane,
-    activity,
+    lane: "pr-unblock-review-dependency",
+    activity: "review-dependency",
   });
   assert.equal(pushed.outcome, "pushed");
   const { createCommit } = api.calls.find((call) => call.createCommit);

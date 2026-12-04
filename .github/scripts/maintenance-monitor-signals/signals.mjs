@@ -432,13 +432,6 @@ const holdJobs = (workflow, entries) => {
 export const HOLD_LANES = [
   { lane: "work-resolve-issue", ...holdJobs("work-resolve-issue.yml", [["report-outcome", "run"], "pick-slot"]), area: "Issue lane (work-resolve-issue)" },
   { lane: "work-unblock", ...holdJobs("work-unblock.yml", ["label-unblocked"]), area: "Unblock lane (work-unblock)", holdRuns: 20 },
-  {
-    lane: "pr-refine",
-    ...holdJobs("pr-refine.yml", ["fix-docs-head-held", "fix-docs-handoff", "fix-docs-subscription-handoff", "record-passes"]),
-    area: "PR refine lane (pr-refine fix-docs)",
-    holdRuns: 12,
-    statuses: ["success", "failure"],
-  },
   { lane: "intake-triage", ...holdJobs("intake-triage.yml", ["apply-verdict"]), area: "Intake lane (intake-triage apply-verdict)", holdRuns: 40 },
 ];
 

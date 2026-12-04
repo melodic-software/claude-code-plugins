@@ -1,12 +1,8 @@
-// test-scope: .github/workflows/pr-unblock-resolve-conflicts.yml .github/workflows/pr-unblock-address-feedback.yml .github/workflows/pr-unblock-review-dependency.yml .github/workflows/pr-unblock-fix-ci.yml
+// test-scope: .github/workflows/pr-run-activity-read.yml
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
 import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
@@ -332,51 +328,6 @@ test("with the key leg's run and report skipped, the jobs after them skip as the
   assert.equal(runs(wf.jobIf("record-broker-allow"), { "needs.check-broker.outputs.allowed": "true" }), true, "record-broker-allow still records the allow");
 });
 
-const EVIDENCE = fileURLToPath(new URL("../lib/handoff-evidence.sh", import.meta.url));
-function evidence(jobs, calls, facts) {
-  const dir = tempDir("skip-run-evidence-");
-  const bin = join(dir, "bin");
-  mkdirSync(bin);
-  writeFileSync(join(dir, "answer"), ["HTTP/2.0 200", 'etag: "e"', "", JSON.stringify({ total_count: jobs.length, jobs })].join("\r\n"));
-  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\ncat "${dir}/answer"\n`);
-  chmodSync(join(bin, "gh"), 0o755);
-  const output = join(dir, "output");
-  writeFileSync(output, "");
-  const result = spawnSync("bash", [EVIDENCE, ...facts], {
-    encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: "", GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "7", GITHUB_OUTPUT: output, CALLS: calls, HANDOFF_EVIDENCE_DELAYS: "0" },
-  });
-  assert.equal(result.status, 0, result.stderr + result.stdout);
-  return Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").map((line) => line.split("=")));
-}
-
-test("each pr-unblock-<activity> lane starts each subscription call on a skipped key-leg run exactly as on the run job's handoff", () => {
-  for (const [activity, want] of [["resolve-conflicts", ["resolve-conflicts"]], ["address-feedback", ["address-feedback"]], ["review-dependency", ["review-dependency"]], ["fix-ci", ["fix-ci", "fix-ci-rung-up"]]]) {
-  const UNBLOCK = readFileSync(new URL(`../../workflows/pr-unblock-${activity}.yml`, import.meta.url), "utf8");
-  const unblock = workflowText(UNBLOCK.slice(UNBLOCK.indexOf("\njobs:\n")));
-  const legs = [...UNBLOCK.matchAll(/^ {2}([a-z0-9-]+):\n(?:(?! {2}\S).*\n)*? {6}key-credit-job: \1\n/gm)].map((m) => m[1]);
-  assert.deepEqual(legs, want, activity);
-  for (const leg of legs) {
-    assert.doesNotMatch(unblock.job(leg), /post-decline/, `${leg} posts its declines`);
-    const named = leg.replace(/[a-z0-9]+/g, (w) => (w === "ci" ? "CI" : w[0].toUpperCase() + w.slice(1))).replaceAll("-", " ");
-    const job = (callee, conclusion, steps = []) => ({ name: `${named} / ${callee}`, conclusion, steps });
-    const common = [job("Check Broker", "success", [{ name: "Ask the broker whether the lane may run", conclusion: "success" }]), job("Record Broker Allow", "success")];
-    const handoff = evidence([...common, job("Run", "success", [{ name: "Mark a key credit stop", conclusion: "skipped" }]), job("Scan", "skipped"), job("Report", "skipped")], leg, ["posted", "allowed", "credit-stop"]);
-    const skippedRun = evidence([...common, job("Run", "skipped"), job("Scan", "skipped"), job("Report", "skipped")], leg, ["posted", "allowed", "credit-stop"]);
-    assert.deepEqual(skippedRun, { posted: "false", allowed: "true", "credit-stop": "false" }, leg);
-    assert.deepEqual(skippedRun, handoff, `${leg}: the same facts as the run job's handoff`);
-    const ctx = {
-      [`needs.${leg}-select.outputs.proceed`]: "true",
-      "needs.fix-ci-context.outputs.proceed": "true",
-      [`needs.${leg}.result`]: "success",
-      [`needs.${leg}-handoff.outputs.posted`]: skippedRun.posted,
-    };
-    assert.equal(runs(unblock.jobIf(`${leg}-handoff`), ctx), true, `${leg}-handoff`);
-    assert.equal(runs(unblock.jobIf(`${leg}-subscription`), ctx), true, `${leg}-subscription`);
-  }
-  }
-});
-
 test("every leg turns the sandbox off for ci-context alone", () => {
   assert.doesNotMatch(TEXT, /^ +sandbox: "false"$/m);
   for (const id of Object.values(ACT)) {
@@ -386,13 +337,4 @@ test("every leg turns the sandbox off for ci-context alone", () => {
       assert.equal(value(sandbox, { "steps.config.outputs.prepare": prepare }), want, `${id}, prepare "${prepare}"`);
     }
   }
-});
-
-test("pr-refine's fix-docs, which posts no decline, keeps its run job on a skipped key", () => {
-  const REFINE = readFileSync(new URL("../../workflows/pr-refine.yml", import.meta.url), "utf8");
-  const fixDocs = workflowText(REFINE.slice(REFINE.indexOf("\njobs:\n"))).job("fix-docs");
-  assert.match(fixDocs, /^ {6}key-credit-job: fix-docs$/m);
-  assert.match(fixDocs, /^ {6}post-decline: false$/m);
-  const ctx = { "inputs.issue-number": "", "inputs.post-decline": false, "steps.credit.outputs.skip-key": "true" };
-  assert.equal(value(SKIP_RUN, ctx), "false");
 });

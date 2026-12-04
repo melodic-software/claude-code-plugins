@@ -412,20 +412,8 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 )
 
     def test_the_floor_holds_the_code_that_acts_on_a_stop_route(self) -> None:
-        files = import_closure(ROUTE_ENTRIES)
+        files = sorted(import_closure(ROUTE_ENTRIES))
         self.assertIn(".github/scripts/apply-patch/protected-paths.mjs", files)
-        unblock = [
-            f".github/workflows/pr-unblock{suffix}.yml"
-            for suffix in (
-                "-resolve-conflicts",
-                "-address-feedback",
-                "-review-dependency",
-                "-fix-ci",
-                "-sync-shared-copies",
-                "-fix-test-scope",
-            )
-        ]
-        files = sorted({*files, *unblock})
         answer = module(files)
         for path, held in zip(files, answer["held"], strict=True):
             with self.subTest(path):

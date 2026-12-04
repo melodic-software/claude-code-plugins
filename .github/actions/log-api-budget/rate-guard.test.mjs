@@ -993,10 +993,6 @@ test("work-resolve-issue's, intake-triage's and pr-refine's waits after the mode
   for (const id of ["intake-triage", "intake-triage-subscription", "intake-triage-fallback"]) {
     assert.deepEqual(setting(jobOf(intake, id), "rate-limit-wait-seconds"), [most], id);
   }
-  const refine = workflow("pr-refine.yml");
-  for (const id of ["fix-docs", "fix-docs-subscription", "fix-docs-fallback"]) {
-    assert.deepEqual(setting(jobOf(refine, id), "rate-limit-wait-seconds"), [most], id);
-  }
   const read = workflow("pr-run-activity-read.yml");
   assert.deepEqual([...read.matchAll(/Number\(WAIT_SECONDS\) : 0, ([0-9]+)\) \* 1000/g)].map((match) => Number(match[1])), [most, most], "stage-scanner and leak-scan cap their waits at it");
   assert.match(read, /core\.setOutput\('wait-left', String\(Math\.floor\(waitLeft \/ 1000\)\)\)/, "stage-scanner passes remaining wait budget to leak-scan");

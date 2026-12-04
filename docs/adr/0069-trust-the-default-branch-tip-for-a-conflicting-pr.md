@@ -36,7 +36,7 @@ The write runner takes a caller input `trusted-base`, `pr-base` by default or `d
    job `run`: its `base-sha` output and the `Assert the base is on the default branch` step.
 3. Both pr-unblock jobs pass `trusted-base: default-tip`; no other caller passes the input, so
    every other lane keeps the `pr-base` default. Basis:
-   [`pr-unblock-resolve-conflicts.yml`](../../.github/workflows/pr-unblock-resolve-conflicts.yml), the `trusted-base: default-tip`
+   `pr-unblock-resolve-conflicts.yml` (retired in Slice 4b-1), the `trusted-base: default-tip`
    input of each job that calls a runner; `pr-run-activity.md:61`.
 
 ## Alternatives considered

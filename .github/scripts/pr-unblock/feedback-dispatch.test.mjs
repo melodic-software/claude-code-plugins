@@ -16,14 +16,10 @@ import { budgetedFetch } from "./request-budget.mjs";
 import { verifyReader } from "./verify-cap.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
+import { prUnblockTitle } from "../lib/run-title.mjs";
 
 function pr_unblockTitle(activity, number) {
-  const workflow = readFileSync(new URL(`../../workflows/pr-unblock-${activity}.yml`, import.meta.url), "utf8");
-  const raw = /^run-name:[ \t]*(.*)$/m.exec(workflow)?.[1] ?? "";
-  const value = raw.startsWith('"') ? JSON.parse(raw.slice(0, raw.lastIndexOf('"') + 1)) : raw.split(/[ \t]#/)[0].trim();
-  return value
-    .replaceAll("${{ inputs.activity }}", activity)
-    .replaceAll("${{ inputs.pr-number }}", String(number));
+  return prUnblockTitle(activity, number);
 }
 const TITLE_42 = pr_unblockTitle("address-feedback", 42);
 

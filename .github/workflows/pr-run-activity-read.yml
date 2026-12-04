@@ -577,7 +577,6 @@ jobs:
           pr-number: ${{ inputs.pr-number }}
           triggering-actor: ${{ github.triggering_actor }}
           dispatcher-run-id: ${{ inputs.dispatcher-run-id }}
-          dispatcher-workflow: .github/workflows/pr-unblock-dispatch.yml
           reconciler-workflow: >-
             ${{ github.event_name == 'workflow_dispatch'
             && github.event.sender.login == 'github-actions[bot]'

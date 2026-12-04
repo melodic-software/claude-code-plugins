@@ -168,7 +168,7 @@ function runnerScripts() {
 
 test("every module and file a runner's script activity loads resolves in the staged base-script layout", () => {
   const scripts = runnerScripts();
-  assert.ok(scripts.includes(".github/scripts/pr-unblock/report-escalation.sh"), scripts.join(" | "));
+  assert.ok(scripts.includes(".github/scripts/apply-patch/apply-patch.mjs"), scripts.join(" | "));
   const copy = skillScript(/^\s+id: script$/);
   const missing = {};
   for (const script of scripts) {
@@ -276,7 +276,7 @@ test("every runner .mjs entry imports from its staged tree", () => {
 });
 
 test("every self-relative path in a runner shell entry's staged scripts is one the stager follows", () => {
-  const entries = runnerScripts().filter((script) => script.endsWith(".sh"));
+  const entries = [...new Set([...runnerScripts().filter((script) => script.endsWith(".sh")), ".github/scripts/pr-unblock/report-escalation.sh"])];
   assert.ok(entries.length > 0);
   const unfollowed = [];
   for (const script of entries) {
