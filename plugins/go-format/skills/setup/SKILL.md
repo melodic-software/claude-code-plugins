@@ -85,7 +85,7 @@ pre-commit entry needs keeps the grade it gets with the toggle on while that ent
 (step 10 reports it as a `tool` line beside an `ok`, `stale` or `modified` entry): the entry runs at
 commit outside Claude Code and reads no toggle.
 
-1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`).
+1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
 2. **`jq`.** The pre-computed `jq` row. FAIL if absent: the batch hook then does nothing,
    since it reads the file paths with `jq`.
 3. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row launches through
