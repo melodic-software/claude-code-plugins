@@ -110,7 +110,6 @@ if ((changes_dirty)); then
   exit "$blocked"
 fi
 
-# Indices match the parallel check table `names=(...)` below.
 IDX_PARITY=0
 IDX_OPTIONS_DOCS=1
 IDX_CONTRACTS=2
@@ -167,7 +166,7 @@ mark_checks() {
 
 need_any=0
 diff_file="$(mktemp "${TMPDIR:-/tmp}/pre-push-diff.XXXXXX")" || diff_file=""
-if [[ -n "$diff_file" ]] && git diff --name-only -z "$default"...HEAD >"$diff_file" 2>/dev/null; then
+if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HEAD >"$diff_file" 2>/dev/null; then
   while IFS= read -r -d '' p; do
     mark_checks "$p"
   done <"$diff_file"
