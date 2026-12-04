@@ -1,8 +1,8 @@
 # Qualified names for clashing terms
 
 Read this when a term the interview asks about, or a term the user uses, may clash with a concept
-the project already names ([`domain.md`](domain.md) "A term that clashes with an existing concept"). It extends
-the glossary challenge in [`domain.md`](domain.md) "Probes during the rounds".
+the project already names (SKILL.md "Clashing terms, prototypes and fact lookups"). It extends
+the glossary challenge in SKILL.md "Domain-aware behaviors".
 
 ## What counts as a clash
 
@@ -37,12 +37,12 @@ registered question in the whole question layout:
 
 Add the qualified name to the ledger's `## Terminology matrix` as a `proposed` row in the same
 round, citing the clash as its source; it becomes `agreed` once the user confirms its
-restatement ([`domain.md`](domain.md) "Agree a term where it first appears"). Until then, no other question uses
+restatement (SKILL.md "Agree a term where it first appears"). Until then, no other question uses
 the qualified name as settled.
 
 ## Write the agreed name
 
-Once it is `agreed`, write it with the other agreed terms, through the route [`domain.md`](domain.md) names for
+Once it is `agreed`, write it with the other agreed terms, through the route SKILL.md names for
 an agreed term, the inline vocabulary update (`/domain-driven-design:ubiquitous-language curate`
 when that plugin is enabled; otherwise the ledger's `## Terminology matrix` keeps it), under the
 resolved `domain_docs` value: `auto` writes it, `ask` asks once before

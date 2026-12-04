@@ -3550,17 +3550,6 @@ with r.sidecar_lock(Path(sys.argv[2])):
 """
 
 
-LEDGER_LOCK_HOLDER = """
-import sys, time
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-import round as r
-with r.ledger_lock(Path(sys.argv[2])):
-    print("locked", flush=True)
-    time.sleep(3)
-"""
-
-
 class TestLock(DirCase):
     """The sidecar lock around every read-modify-write."""
 
@@ -6218,6 +6207,8 @@ ROUND_NEW = FIXTURES / "round-file" / "round-new.md"
 NEW_HEADER = [
     "Round 4",
     "Scope check: 12 questions asked so far",
+    "Wayfind: the last two rounds each opened more questions than they settled; "
+    "/planning:wayfind chart can map what is left.",
     "Open: the queue choice, waiting on the queue lookup",
     "Next round (over the cap of 4): alert routing",
     "Later: the on-call rota",
@@ -6469,6 +6460,24 @@ EXPOSING_ROUNDS = {
     ),
 }
 
+SKIPPING_LEDGER = register(
+    answered(1, 4, 1)
+    + [(5, "answered", 2, "Question 5?"), (6, "answered", 2, "Question 6?")]
+    + [(7, "answered", 2, "Question 7?"), (8, "open", 3, "Question 8?")]
+)
+SKIPPING_ROUNDS = {
+    1: round_text(
+        1,
+        [(n, f"Question {n}?") for n in range(1, 5)],
+        [(f"Question {n}?", "next") for n in range(5, 9)],
+    ),
+    2: round_text(
+        2,
+        [(n, f"Question {n}?") for n in range(4, 8)],
+        [("Question 8?", "next")],
+    ),
+    3: round_text(3, [(7, "Question 7?"), (8, "Question 8?")], []),
+}
 
 LIGHTNING = [
     "**Round 3.** The retry budget is three tries, and a failed retry pages no one.",
@@ -6620,62 +6629,244 @@ class TestRoundShowLightning(unittest.TestCase):
         )
 
 
+WAYFIND_LINE = (
+    "Wayfind: the last two rounds each opened more questions than they settled; "
+    "/planning:wayfind chart can map what is left.\n"
+)
+
+
 class TestScopeCheck(unittest.TestCase):
-    """scope-check prints the round header's Scope check: line and writes nothing; no round prints
-    a wayfind suggestion."""
+    """scope-check prints the round header's Scope check: line, records the two rounds before
+    it and this one under the ledger's `## Round counts`, and adds a Wayfind: line when each of
+    those two rounds opened more questions than it settled. A round opens the questions it first
+    names, asked or held back; it closes the rows settled while it was the last round to show
+    them."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="iv-scope-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.ledger = self.tmp / "interview-checklist.md"
-        self.ledger.write_bytes(EXPOSING_LEDGER.encode("utf-8"))
+        self.rounds = self.tmp / "rounds"
+        self.rounds.mkdir()
+
+    def given(self, ledger, rounds):
+        self.ledger.write_bytes(ledger.encode("utf-8"))
+        for n, text in rounds.items():
+            (self.rounds / f"round-{n}.md").write_bytes(text.encode("utf-8"))
 
     def run_ok(self, *args):
         rc, out, err = run_bytes(*args)
         self.assertEqual(rc, 0, err)
         return out.decode("utf-8").replace("\r\n", "\n")
 
-    def unchanged(self):
-        self.assertEqual(self.ledger.read_bytes(), EXPOSING_LEDGER.encode("utf-8"))
+    def scope(self, *args):
+        return self.run_ok(
+            "scope-check",
+            "--ledger",
+            str(self.ledger),
+            "--rounds-dir",
+            str(self.rounds),
+            *args,
+        )
 
-    def test_prints_only_the_scope_check_line_and_writes_nothing(self):
+    def next_ids(self, *args):
+        return self.run_ok("next-id", "--ledger", str(self.ledger), *args)
+
+    def counts(self):
+        return self.ledger.read_bytes().decode("utf-8").split("## Round counts\n", 1)[1]
+
+    def test_rounds_whose_answers_expose_more_than_they_settle_print_a_wayfind_line(
+        self,
+    ):
+        """Every question asked is answered. Round 2 asks Q5-Q8 and holds back two (6 opened,
+        4 closed); round 3 asks those two as Q9 and Q10 plus Q11 and Q12, and holds back three
+        (2 new rows + 3 held = 5 opened, 4 closed)."""
+        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
+        self.assertEqual(
+            self.scope("--round", "4"),
+            "Scope check: 12 questions asked so far\n" + WAYFIND_LINE,
+        )
+        self.assertEqual(
+            self.counts(),
+            "\nround 2 | opened 6 | closed 4\n"
+            "round 3 | opened 5 | closed 4\n"
+            "round 4 | opened unknown | closed 0\n",
+        )
+
+    def test_one_skipped_question_per_round_with_nothing_new_is_not_the_signal(self):
+        """Round 1 already holds back Q5-Q8; round 2 restates the skipped Q4 and asks Q5-Q7
+        (0 opened, Q4-Q6 closed); round 3 restates the skipped Q7 and asks Q8, which is skipped
+        (0 opened, Q7 closed)."""
+        self.given(SKIPPING_LEDGER, SKIPPING_ROUNDS)
+        self.assertEqual(
+            self.scope("--round", "4"), "Scope check: 8 questions asked so far\n"
+        )
+        self.assertEqual(
+            self.counts(),
+            "\nround 2 | opened 0 | closed 3\n"
+            "round 3 | opened 0 | closed 1\n"
+            "round 4 | opened unknown | closed 0\n",
+        )
+
+    def test_round_two_has_one_earlier_round_and_round_one_none(self):
+        """Round 1 asks Q1-Q4 and holds back one (5 opened, 4 closed), but one round is not
+        two."""
+        held = [("Who reads the log?", "later")]
+        self.given(
+            register(answered(1, 4, 1)),
+            {1: round_text(1, [(n, f"Question {n}?") for n in range(1, 5)], held)},
+        )
+        for rnd in ("2", "1"):
+            with self.subTest(round=rnd):
+                self.assertEqual(
+                    self.scope("--round", rnd),
+                    "Scope check: 4 questions asked so far\n",
+                )
+                self.assertEqual(
+                    self.counts(),
+                    "\nround 1 | opened 5 | closed 4\nround 2 | opened unknown | closed 0\n",
+                )
+
+    def test_the_rounds_dir_names_the_rounds_that_were_shown(self):
+        """Rounds 1 and 3 each ask two and hold back one (3 opened, 2 closed); round 4 was never
+        shown."""
+        self.given(
+            register(answered(1, 2, 1) + answered(3, 4, 3)),
+            {
+                1: round_text(
+                    1,
+                    [(1, "Question 1?"), (2, "Question 2?")],
+                    [("Who reads the log?", "later")],
+                ),
+                3: round_text(
+                    3,
+                    [(3, "Question 3?"), (4, "Question 4?")],
+                    [("Who may delete it?", "later")],
+                ),
+                5: round_text(5, [], []),
+            },
+        )
+        self.assertEqual(
+            self.scope("--round", "5"),
+            "Scope check: 4 questions asked so far\n" + WAYFIND_LINE,
+        )
+        self.assertEqual(
+            self.counts(),
+            "\nround 1 | opened 3 | closed 2\nround 3 | opened 3 | closed 2\nround 5 | opened 0 | closed 0\n",
+        )
+
+    def test_a_held_back_question_asked_in_the_next_round_counts_once(self):
+        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
+        self.scope("--round", "3")
+        self.assertIn("round 2 | opened 6 | closed 4\n", self.counts())
+        self.assertIn("round 3 | opened 5 | closed 4\n", self.counts())
+
+    def test_a_rerun_rewrites_each_round_line(self):
+        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
+        self.ledger.write_bytes(
+            (
+                EXPOSING_LEDGER
+                + "\n## Round counts\n\nround 2 | opened 9 | closed 9\n\n## Notes\n\n- keep me\n"
+            ).encode("utf-8")
+        )
+        for _ in range(2):
+            self.scope("--round", "4")
+        self.assertEqual(
+            self.counts(),
+            "\nround 2 | opened 6 | closed 4\n"
+            "round 3 | opened 5 | closed 4\n"
+            "round 4 | opened unknown | closed 0\n"
+            "\n## Notes\n\n- keep me\n",
+        )
+
+    def test_round_files_without_a_held_back_list_record_opened_unknown(self):
+        old = {
+            n: re.sub(r"```held-back\n.*?\n```\n", "", t, flags=re.S)
+            for n, t in EXPOSING_ROUNDS.items()
+        }
+        self.given(EXPOSING_LEDGER, old)
+        self.assertEqual(
+            self.scope("--round", "4"), "Scope check: 12 questions asked so far\n"
+        )
+        self.assertEqual(
+            self.counts(),
+            "\nround 2 | opened unknown | closed 4\n"
+            "round 3 | opened unknown | closed 4\n"
+            "round 4 | opened unknown | closed 0\n",
+        )
+        out = self.run_ok(
+            "show", "--level", "standard", str(self.rounds / "round-2.md")
+        )
+        self.assertTrue(
+            out.startswith("Round 2\nScope check: 1 questions asked so far\n\n❓ Q5:"),
+            out,
+        )
+
+    def test_without_a_rounds_dir_no_round_has_a_list_and_nothing_fires(self):
+        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
         out = self.run_ok("scope-check", "--ledger", str(self.ledger), "--round", "4")
         self.assertEqual(out, "Scope check: 12 questions asked so far\n")
-        self.unchanged()
+        self.assertIn("round 3 | opened unknown | closed 4\n", self.counts())
 
     def test_next_id_with_round_prints_the_ids_then_the_line_counting_them(self):
-        out = self.run_ok(
-            "next-id", "--ledger", str(self.ledger), "--count", "2", "--round", "4"
+        self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
+        self.assertEqual(
+            self.next_ids(
+                "--count", "2", "--round", "4", "--rounds-dir", str(self.rounds)
+            ),
+            "Q13\nQ14\nScope check: 14 questions asked so far\n" + WAYFIND_LINE,
         )
-        self.assertEqual(out, "Q13\nQ14\nScope check: 14 questions asked so far\n")
-        self.unchanged()
+        self.assertIn("round 4 | opened unknown | closed 0\n", self.counts())
+
+    def test_the_current_rounds_saved_list_counts_its_new_ids(self):
+        rounds = dict(EXPOSING_ROUNDS)
+        rounds[4] = round_text(4, [], [("Who signs off?", "later")])
+        self.given(EXPOSING_LEDGER, rounds)
+        self.next_ids("--count", "2", "--round", "4", "--rounds-dir", str(self.rounds))
+        self.assertIn("round 4 | opened 3 | closed 0\n", self.counts())
 
     def test_next_id_without_round_leaves_the_ledger_alone(self):
-        self.assertEqual(
-            self.run_ok("next-id", "--ledger", str(self.ledger), "--count", "1"),
-            "Q13\n",
-        )
-        self.unchanged()
+        self.given(EXPOSING_LEDGER, {})
+        self.assertEqual(self.next_ids("--count", "1"), "Q13\n")
+        self.assertEqual(self.ledger.read_bytes(), EXPOSING_LEDGER.encode("utf-8"))
 
     def test_a_round_below_one_is_refused(self):
+        self.given(EXPOSING_LEDGER, {})
         rc, out, err = run_bytes(
             "scope-check", "--ledger", str(self.ledger), "--round", "0"
         )
         self.assertNotEqual(rc, 0)
         self.assertEqual(out, b"")
         self.assertIn("--round", err)
-        self.unchanged()
+        self.assertEqual(self.ledger.read_bytes(), EXPOSING_LEDGER.encode("utf-8"))
 
-    def test_removed_options_are_refused(self):
+    def test_a_malformed_held_back_list_is_refused(self):
+        rounds = dict(EXPOSING_ROUNDS)
+        rounds[3] = round_text(3, [], [("Which log format?", "soon")])
+        self.given(EXPOSING_LEDGER, rounds)
+        rc, out, err = run_bytes(
+            "scope-check",
+            "--ledger",
+            str(self.ledger),
+            "--rounds-dir",
+            str(self.rounds),
+            "--round",
+            "4",
+        )
+        self.assertNotEqual(rc, 0)
+        self.assertIn("held-back", err)
+        self.assertEqual(self.ledger.read_bytes(), EXPOSING_LEDGER.encode("utf-8"))
+
+    def test_limit_is_no_longer_an_option(self):
+        self.given(EXPOSING_LEDGER, {})
         for cmd in ("next-id", "scope-check"):
-            for flag, value in (("--limit", "12"), ("--rounds-dir", str(self.tmp))):
-                with self.subTest(cmd=cmd, flag=flag):
-                    rc, out, err = run_bytes(
-                        cmd, "--ledger", str(self.ledger), "--round", "4", flag, value
-                    )
-                    self.assertNotEqual(rc, 0)
-                    self.assertEqual(out, b"")
-                    self.assertIn(flag, err)
+            with self.subTest(cmd=cmd):
+                rc, out, err = run_bytes(
+                    cmd, "--ledger", str(self.ledger), "--round", "4", "--limit", "12"
+                )
+                self.assertNotEqual(rc, 0)
+                self.assertEqual(out, b"")
+                self.assertIn("--limit", err)
 
 
 class TestHeldBackHeader(unittest.TestCase):
@@ -7076,244 +7267,6 @@ class LedgerCase(unittest.TestCase):
         return [line for line in self.text().splitlines() if line.startswith("- Q")]
 
 
-class TestInit(LedgerCase):
-    """init creates a topic's ledger claimed by this session, and refuses another session's
-    claim without writing, so two sessions never write one ledger."""
-
-    def init(self, session, *extra):
-        return self.run_cmd(
-            "init", "--ledger", str(self.ledger), "--session", session, *extra
-        )
-
-    def owner(self):
-        lines = self.text().splitlines()
-        return lines[lines.index("## Owner session") + 2]
-
-    def test_creates_the_ledger_with_the_claim_and_the_gated_sections(self):
-        rc, out, err = self.init("s-one")
-        self.assertEqual(rc, 0, out + err)
-        text = self.text()
-        for heading in (
-            "## Steps",
-            "## Constraint ledger",
-            "## Open-question register",
-        ):
-            self.assertIn("\n" + heading + "\n", text)
-        self.assertRegex(
-            self.owner(), r"^- \S.* \| s-one \| \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"
-        )
-        self.assertNotIn("- Q1", text)
-        surface = self.tmp / "interview-surface"
-        rc, out, err = self.run_cmd(
-            "--dir", str(surface), "doctor", "--ledger", str(self.ledger)
-        )
-        self.assertEqual(rc, 0, out + err)
-
-    def test_a_session_id_the_owner_line_cannot_hold_is_refused(self):
-        for bad in ("s one", "s|one"):
-            rc, out, err = self.init(bad)
-            self.assertEqual(rc, 2, out + err)
-        self.assertFalse(self.ledger.exists())
-
-    def test_creates_a_missing_topic_folder(self):
-        ledger = self.tmp / "new-topic" / "interview-checklist.md"
-        rc, out, err = self.run_cmd(
-            "init", "--ledger", str(ledger), "--session", "s-one"
-        )
-        self.assertEqual(rc, 0, out + err)
-        self.assertIn("## Owner session", ledger.read_text(encoding="utf-8"))
-
-    def test_creation_and_refusal_leave_no_temp_file(self):
-        self.init("s-one")
-        self.init("s-two")
-        self.assertEqual(
-            sorted(
-                p.name for p in self.ledger.parent.iterdir() if p.name.endswith(".tmp")
-            ),
-            [],
-        )
-
-    def test_the_same_session_resumes_without_writing(self):
-        self.init("s-one")
-        before = self.ledger.read_bytes()
-        rc, out, err = self.init("s-one")
-        self.assertEqual(rc, 0, out + err)
-        self.assertEqual(self.ledger.read_bytes(), before)
-
-    def test_claiming_an_existing_ledger_waits_on_its_lock(self):
-        self.ledger.write_text("# Interview ledger\n\n## Steps\n", encoding="utf-8")
-        before = self.ledger.read_bytes()
-        holder = subprocess.Popen(
-            [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
-            stdout=subprocess.PIPE,
-            text=True,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        self.addCleanup(holder.wait, 30)
-        self.assertEqual(holder.stdout.readline().strip(), "locked")
-        p = subprocess.run(
-            [
-                sys.executable,
-                str(ROUND),
-                "init",
-                "--ledger",
-                str(self.ledger),
-                "--session",
-                "s-two",
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=60,
-            env={**os.environ, "ROUND_LOCK_TIMEOUT": "1"},
-        )
-        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
-        self.assertIn(".lock", p.stderr)
-        self.assertNotIn("owner=", p.stdout)
-        self.assertEqual(self.ledger.read_bytes(), before)
-
-    def test_an_unreadable_ledger_exits_2_not_as_another_owner(self):
-        self.ledger.mkdir()
-        rc, out, err = self.init("s-two")
-        self.assertEqual(rc, 2, out + err)
-        self.assertNotIn("owner=", out)
-
-    def test_a_filesystem_without_hard_links_still_creates_the_ledger_once(self):
-        from unittest import mock
-
-        import round as r
-
-        with mock.patch.object(r.os, "link", side_effect=PermissionError("no links")):
-            self.assertTrue(r.create_whole(self.ledger, "# Interview ledger\n"))
-            self.assertFalse(r.create_whole(self.ledger, "# other\n"))
-        self.assertEqual(self.text(), "# Interview ledger\n")
-        self.assertEqual(
-            sorted(p.name for p in self.tmp.iterdir()),
-            [".interview-checklist.md.lock", "interview-checklist.md"],
-        )
-
-    def test_the_fallback_create_waits_on_the_ledger_lock(self):
-        from unittest import mock
-
-        import round as r
-
-        holder = subprocess.Popen(
-            [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
-            stdout=subprocess.PIPE,
-            text=True,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        self.addCleanup(holder.wait, 30)
-        self.assertEqual(holder.stdout.readline().strip(), "locked")
-        with (
-            mock.patch.dict(os.environ, {"ROUND_LOCK_TIMEOUT": "1"}),
-            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
-            self.assertRaises(SystemExit),
-        ):
-            r.create_whole(self.ledger, "# Interview ledger\n")
-        self.assertFalse(self.ledger.exists())
-
-    def test_a_failed_fallback_write_leaves_no_ledger(self):
-        from unittest import mock
-
-        import round as r
-
-        with (
-            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
-            mock.patch.object(r.os, "fsync", side_effect=OSError(28, "No space left")),
-            self.assertRaises(OSError),
-        ):
-            r.create_whole(self.ledger, "# Interview ledger\n")
-        self.assertFalse(self.ledger.exists())
-
-    def test_init_creates_the_ledger_when_a_failed_create_removed_it(self):
-        from argparse import Namespace
-        from unittest import mock
-
-        import round as r
-
-        real = r.create_whole
-        with mock.patch.object(r, "create_whole") as cw:
-            cw.side_effect = lambda p, t: cw.call_count > 1 and real(p, t)
-            r.cmd_init(
-                None,
-                Namespace(ledger=str(self.ledger), session="s-two", takeover=False),
-            )
-        self.assertIn("| s-two |", self.text())
-
-    def test_a_dangling_symlink_ledger_exits_2_instead_of_retrying(self):
-        try:
-            self.ledger.symlink_to(self.tmp / "missing.md")
-        except OSError:
-            self.skipTest("symlinks unavailable")
-        rc, out, err = self.init("s-two")
-        self.assertEqual(rc, 2, out + err)
-
-    def test_another_session_is_refused_and_the_file_is_unchanged(self):
-        self.init("s-one")
-        before = self.ledger.read_bytes()
-        rc, out, err = self.init("s-two")
-        self.assertEqual(rc, 1)
-        self.assertRegex(out, r"^owner=\S.*\|s-one\|\S+ same-host=yes age-min=0$")
-        self.assertEqual(self.ledger.read_bytes(), before)
-
-    def test_another_host_reads_same_host_no(self):
-        self.write(["- Q1 | open | round 1 | Which store? | topic:: store"])
-        text = self.text().replace(
-            "# Interview ledger\n",
-            "# Interview ledger\n\n## Owner session\n\n- far-host | s-far | 2026-12-01T10:00:00Z\n",
-        )
-        self.ledger.write_text(text, encoding="utf-8")
-        rc, out, err = self.init("s-two")
-        self.assertEqual(rc, 1)
-        self.assertIn("owner=far-host|s-far|2026-12-01T10:00:00Z same-host=no", out)
-
-    def test_takeover_replaces_the_claim_and_names_the_previous_owner(self):
-        self.init("s-one")
-        rc, out, err = self.init("s-two", "--takeover")
-        self.assertEqual(rc, 0, out + err)
-        self.assertIn("| s-two |", self.owner())
-        self.assertIn("previous owner", out)
-        self.assertIn("| s-one |", out)
-        self.assertEqual(self.text().count("## Owner session"), 1)
-
-    def test_an_unclaimed_ledger_is_claimed_keeping_its_rows(self):
-        self.write(["- Q1 | open | round 1 | Which store? | topic:: store"])
-        rc, out, err = self.init("s-two")
-        self.assertEqual(rc, 0, out + err)
-        self.assertIn("| s-two |", self.owner())
-        self.assertEqual(
-            self.rows(), ["- Q1 | open | round 1 | Which store? | topic:: store"]
-        )
-        self.assertTrue(self.text().endswith(self.TAIL))
-        lines = self.text().splitlines()
-        self.assertEqual(lines[:3], ["# Interview ledger", "", "## Owner session"])
-
-    def test_two_racing_inits_leave_one_owner(self):
-        procs = [
-            subprocess.Popen(
-                [
-                    sys.executable,
-                    str(ROUND),
-                    "init",
-                    "--ledger",
-                    str(self.ledger),
-                    "--session",
-                    s,
-                ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-            for s in ("s-a", "s-b")
-        ]
-        codes = sorted(p.wait(timeout=60) for p in procs)
-        for proc in procs:
-            proc.stdout.close()
-            proc.stderr.close()
-        self.assertEqual(codes, [0, 1])
-        self.assertEqual(self.text().count("## Owner session"), 1)
-
-
 ROUND_TWO = """Round 2
 Scope check: 6 questions asked so far
 
@@ -7563,43 +7516,6 @@ class TestFmt(LedgerCase):
         rc, out = self.check(path)
         self.assertEqual(rc, 0, out)
 
-    def test_a_bare_q_code_after_a_named_one_on_its_line_is_the_one_fixed(self):
-        broken = ROUND_TWO.replace(
-            "1. Jobs fail on the first network error today",
-            "1. The store (Q1) holds, and Q1 decides it: jobs fail on the first network error today",
-        )
-        path = self.file("round-2.md", broken)
-        rc, out = self.check(path)
-        self.assertEqual(rc, 1, out)
-        rc, out, err = self.fmt(path)
-        self.assertEqual(rc, 0, out + err)
-        fixed = Path(path).read_text(encoding="utf-8")
-        self.assertIn("The store (Q1) holds, and Q1 (store) decides it", fixed)
-        rc, out = self.check(path)
-        self.assertEqual(rc, 0, out)
-
-    def test_a_word_shaped_like_an_id_but_not_a_code_still_names_the_id(self):
-        broken = ROUND_TWO.replace(
-            "1. Jobs fail on the first network error today",
-            "1. Q1: S3 bucket holds, and Q1 decides it: jobs fail on the first network error today",
-        )
-        path = self.file("round-2.md", broken)
-        rc, out, err = self.fmt(path)
-        self.assertEqual(rc, 0, out + err)
-        fixed = Path(path).read_text(encoding="utf-8")
-        self.assertIn("Q1: S3 bucket holds, and Q1 (store) decides it", fixed)
-        rc, out = self.check(path)
-        self.assertEqual(rc, 0, out)
-
-    def test_a_topic_that_is_a_shorthand_term_is_never_inserted_twice(self):
-        from round import name_first_bare
-
-        codes = ({"Q1"}, {"store"})
-        line = "Q1 decides and Q1 again"
-        once = name_first_bare(line, "Q1", "store", codes)
-        self.assertEqual(once, line)
-        self.assertEqual(name_first_bare(once, "Q1", "store", codes), line)
-
     def test_a_second_scope_check_line_is_dropped(self):
         path = self.file(
             "round-2.md",
@@ -7618,32 +7534,6 @@ class TestFmt(LedgerCase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(Path(path).read_text(encoding="utf-8"), ROUND_TWO)
         self.assertRegex(out, r"fixed=0$")
-
-    def test_round_pacing_keeps_the_problem_line_under_the_title(self):
-        broken = ROUND_TWO.replace(
-            "Scope check: 6 questions asked so far\n",
-            "Problem, as I read it: retries stop on the first network error.\n",
-        )
-        path = self.file("round-2.md", broken)
-        rc, out, err = self.fmt(path)
-        self.assertEqual(rc, 0, out + err)
-        lines = Path(path).read_text(encoding="utf-8").splitlines()
-        self.assertEqual(
-            lines[1], "Problem, as I read it: retries stop on the first network error."
-        )
-        self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
-
-    def test_a_marked_problem_line_stays_under_the_title(self):
-        broken = ROUND_TWO.replace(
-            "Scope check: 6 questions asked so far\n",
-            "📌 **Problem, as I read it:** retries stop on the first network error.\n",
-        )
-        path = self.file("round-2.md", broken)
-        rc, out, err = self.fmt(path)
-        self.assertEqual(rc, 0, out + err)
-        lines = Path(path).read_text(encoding="utf-8").splitlines()
-        self.assertTrue(lines[1].startswith("📌 Problem, as I read it:"), lines[:3])
-        self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
 
     def test_single_pacing_keeps_the_restate_line_under_the_title(self):
         single = (

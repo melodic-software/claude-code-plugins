@@ -57,7 +57,7 @@ register row.
 ## Register rows
 
 Each question in the document is a register row in the topic's ledger, written the moment the
-document is written, as [`lane-terminal.md`](lane-terminal.md) "Write, check, register, send" requires of a round:
+document is written, as SKILL.md "Register at ask-time" requires:
 `- Q<N> | open | round <N> | <question> | awaiting <recipient role>: <document path>`. The
 recipient role is the row's arbiter: nobody else's answer resolves it. A question the document
 carries from a row that already exists (a deferred row in a locked Brief) keeps that row's `Q<N>`
@@ -105,9 +105,8 @@ otherwise the interview goes on from SKILL.md Step 2 with the next round's ready
 
 Each item below is the lane part of a SKILL.md step; the step's own rule and its halts still hold.
 
-- Step 2: the document is the round. Its questions take ids as [`question-shape.md`](question-shape.md) "Ids and
-  the scope check" says, and rows from earlier rounds keep their ids. The inline layout rules ([`question-shape.md`](question-shape.md)
-  "Keep the layout whole", [`lane-terminal.md`](lane-terminal.md) "Detail levels") do not apply: the
-  document follows its template.
+- Step 2: the document is the round. Its questions take ids as [`question-shape.md`](question-shape.md)'s
+  `id` row says, and rows from earlier rounds keep their ids. The terminal layout rules (SKILL.md
+  "Keep the layout whole", the detail levels) do not apply: the document follows its template.
 - Step 3: the confirmation gate runs with the user in this conversation, after the answers are
   read back, never inside the document.
