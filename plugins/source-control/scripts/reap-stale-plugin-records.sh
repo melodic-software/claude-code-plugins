@@ -14,8 +14,8 @@ Usage:
 
   A record path is reaped when it does not exist, sits under a <root> that does, and every record
   at that path is project scope for a plugin also installed at user scope. Any other stale path
-  under a root is reported and kept. --list-paths prints the path of every project- and
-  local-scope record, one line per record, and reaps nothing.
+  under a root is reported and kept. --list-paths prints the scope and path of every project- and
+  local-scope record, tab-separated, one line per record, and reaps nothing.
 
 Exit codes:
   0  nothing to reap, or every eligible path was reaped
@@ -68,7 +68,7 @@ if $list_paths; then
     jq -r '.plugins // {} | .[]? | .[]?
       | select((.scope == "project" or .scope == "local")
         and (.projectPath | type == "string") and (.projectPath | length > 0))
-      | .projectPath' "$installed" 2>/dev/null | tr -d '\r'
+      | "\(.scope)\t\(.projectPath)"' "$installed" 2>/dev/null | tr -d '\r'
   elif command -v python3 >/dev/null 2>&1; then
     python3 -I -c '
 import json, sys
@@ -76,7 +76,7 @@ d = json.load(open(sys.argv[1]))
 for entries in (d.get("plugins") or {}).values():
     for e in entries:
         if e.get("scope") in ("project", "local") and e.get("projectPath"):
-            print(e["projectPath"])
+            print(e["scope"] + "\t" + e["projectPath"])
 ' "$installed" 2>/dev/null
   fi
   exit 0

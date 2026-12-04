@@ -408,11 +408,16 @@ while IFS= read -r -d '' target; do
   done
 done < <(holders_proc_targets_z "$proc_root" "$find_printf")
 
-declare -A plugin_records=()
+declare -A plugin_records=() local_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
-while IFS= read -r p; do
+while IFS=$'\t' read -r p_scope p; do
+  [[ -n "$p" ]] || continue
   p_canon="$(canon_dir "$p")" || p_canon="$p"
-  plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
+  if [[ "$p_scope" == local ]]; then
+    local_records["$p_canon"]=$((${local_records["$p_canon"]:-0} + 1))
+  else
+    plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
+  fi
 done < <(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "$installed_plugins")
 
 declare -A repos=()
@@ -799,6 +804,11 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       continue
     fi
+    if ((${local_records[$path]:-0})); then
+      DETAIL["$path"]="${local_records[$path]} local-scope plugin record(s); run claude plugin uninstall <id> -s local --keep-data inside it first"
+      emit_record "$path" "$repo" "$branch" "$head" keep local-plugin-records kept
+      continue
+    fi
     if [[ "${cand_locked[$path]:-no}" == "yes" ]]; then
       printf '  stale lock %s: %s\n' "$path" "${stale_note[$path]}"
     fi
@@ -807,7 +817,7 @@ for repo in "${repo_list[@]}"; do
     records="${plugin_records[$path]:-0}"
     if $dry_run; then
       printf '  would remove %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
-      ((records)) && printf '    leaves %s project/local-scope plugin record(s)\n' "$records"
+      ((records)) && printf '    leaves %s project-scope plugin record(s)\n' "$records"
       would=$((would + 1))
       would_kib=$((would_kib + kib))
       emit_record "$path" "$repo" "$branch" "$head" remove "${DECISION#* }" would-remove
@@ -905,17 +915,17 @@ for repo in "${repo_list[@]}"; do
     printf '  removed %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
     if ((records)); then
       if [[ "$outcome" == husk ]]; then
-        printf '    leaves %s project/local-scope plugin record(s): a husk remains\n' "$records"
+        printf '    leaves %s project-scope plugin record(s): a husk remains\n' "$records"
       elif reap_out="$(bash "$scripts/reap-orphaned-plugin-records.sh" --remove-on-failure "$path" 2>&1)" &&
         ! grep -q 'nothing to reap' <<<"$reap_out"; then
-        printf '    reaped its %s project/local-scope plugin record(s)\n' "$records"
+        printf '    reaped its %s project-scope plugin record(s)\n' "$records"
       else
         reap_why="$(printf '%s\n' "$reap_out" | grep -m 1 '^error: \[')" || reap_why=''
         if [[ -z "$reap_why" ]] && grep -q 'nothing to reap' <<<"$reap_out"; then
           reap_why="the helper matched no record to the recreated path's spelling"
         fi
         [[ -n "$reap_why" ]] || reap_why="$(printf '%s\n' "$reap_out" | tail -n 1)"
-        printf '    leaves %s project/local-scope plugin record(s): %s\n' "$records" "${reap_why:-the helper gave no reason}"
+        printf '    leaves %s project-scope plugin record(s): %s\n' "$records" "${reap_why:-the helper gave no reason}"
       fi
     fi
     removed=$((removed + 1))
