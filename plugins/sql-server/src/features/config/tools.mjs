@@ -15,7 +15,7 @@ export const APPLY_CONFIG = {
       "(a result's configHeld or configInvalid note carries it while one is present; otherwise describe_environments reports it). configText must parse and pass the config schema and its rules first; otherwise " +
       'nothing is written. A change that widens the config in force is refused (config-widening) and nothing is written: a person makes it in the file by hand and restarts. ' +
       'A person approves every call. Returns each changed key by pointer, never a value: the narrowing keys, which apply on the next call, ' +
-      'any narrowing key held with a hand edit\'s widening keys and why, pendingWidening; and the new fingerprint.',
+      'any environment the change closes until restart, and the new fingerprint.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
