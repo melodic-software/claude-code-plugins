@@ -54,13 +54,14 @@ test("a budget-stopped pull's successor starts listing at the name it stopped on
   const sink = sinkDir();
   seedState(sink, { last_success_at: iso(NOW - 86400_000) });
   const listedNames = (deps) => listings(deps).map((c) => /name=([^&]+)&/.exec(c)[1]);
-  const budget = RUN_WORKFLOWS.length + 50;
+  const half = Math.ceil(TRANSCRIPT_NAMES.length / 2) + 2;
+  const budget = RUN_WORKFLOWS.length + half;
   const first = { ...fakeDeps([]), ghCallBudget: budget };
   run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps: first });
   const second = { ...fakeDeps([]), ghCallBudget: budget };
   run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps: second });
-  assert.ok(50 < TRANSCRIPT_NAMES.length && 120 > TRANSCRIPT_NAMES.length, "one pull lists only part of the names");
-  assert.equal(listedNames(second)[0], TRANSCRIPT_NAMES[50], "the second pull starts where the first stopped");
+  assert.ok(half < TRANSCRIPT_NAMES.length && 2 * half >= TRANSCRIPT_NAMES.length, "one pull lists only part of the names");
+  assert.equal(listedNames(second)[0], TRANSCRIPT_NAMES[half], "the second pull starts where the first stopped");
   assert.deepEqual(new Set([...listedNames(first), ...listedNames(second)]), new Set(TRANSCRIPT_NAMES));
 });
 

@@ -23,6 +23,7 @@ const NOT_LANES = {
   "factory-dossier": "a thin caller of ci-workflows' composable factory-dossier facade",
   "factory-intake": "a thin caller of ci-workflows' composable factory-intake facade",
   "factory-pr-pipeline": "a thin caller of ci-workflows' composable factory-pr-pipeline facade",
+  "factory-pr-pipeline-unblock": "a thin caller of ci-workflows' composable factory-pr-pipeline-unblock facade",
   "factory-sweep": "a thin caller of ci-workflows' composable factory-sweep facade",
   "factory-work": "a thin caller of ci-workflows' composable factory-work facade",
   "maintenance-measure-skill-edit-pass": "a workflow_call reusable maintenance-measure-skill-edit calls once per measuring pass",

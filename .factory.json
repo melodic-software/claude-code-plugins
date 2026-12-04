@@ -36,8 +36,8 @@
     "security-review": { "enabled": true },
     "merge-risk": { "enabled": true },
     "spec-verify": { "enabled": false },
-    "unblock": { "enabled": false },
-    "merge": { "enabled": false },
+    "unblock": { "enabled": true },
+    "merge": { "enabled": true },
     "sweep": { "enabled": true }
   },
   "routing": {
@@ -73,6 +73,12 @@
         "model": "opus",
         "effort": "high",
         "maxTurns": 25
+      },
+      "unblock": {
+        "adapter": "claude",
+        "model": "opus",
+        "effort": "high",
+        "maxTurns": 40
       },
       "merge-risk": {
         "mode": "tiered",
@@ -126,9 +132,21 @@
         "code-review": { "enabled": true, "effect": "read" },
         "security-review": { "enabled": true, "effect": "read" },
         "merge-risk": { "enabled": true, "effect": "read" },
-        "spec-verify": { "enabled": false, "effect": "read" },
-        "unblock": { "enabled": false, "effect": "mutate-branch" },
-        "merge": { "enabled": false, "effect": "merge" }
+        "spec-verify": { "enabled": false, "effect": "read" }
+      }
+    },
+    "factory-pr-pipeline-unblock": {
+      "enabled": true,
+      "allowedEffects": ["mutate-branch"],
+      "activities": {
+        "unblock": { "enabled": true, "effect": "mutate-branch" }
+      }
+    },
+    "factory-pr-pipeline-merge": {
+      "enabled": true,
+      "allowedEffects": ["merge"],
+      "activities": {
+        "merge": { "enabled": true, "effect": "merge" }
       }
     },
     "factory-sweep": {

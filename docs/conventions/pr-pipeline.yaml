@@ -905,6 +905,10 @@ merge:
         class: gate
       - glob: ".github/workflows/factory-intake.yml"
         class: gate
+      - glob: ".github/workflows/factory-pr-pipeline-merge.yml"
+        class: gate
+      - glob: ".github/workflows/factory-pr-pipeline-unblock.yml"
+        class: gate
       - glob: ".github/workflows/factory-pr-pipeline.yml"
         class: gate
       - glob: ".github/workflows/factory-sweep.yml"
