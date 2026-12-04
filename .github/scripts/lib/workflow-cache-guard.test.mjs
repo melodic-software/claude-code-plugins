@@ -6,6 +6,18 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { evaluate as evaluateIn } from "./gate-expression.mjs";
+
+const evaluate = (expression, context) =>
+  evaluateIn(expression, (path) => {
+    let cur = context;
+    for (const part of path.split(".")) {
+      if (cur == null || !Object.hasOwn(cur, part)) return "";
+      cur = cur[part];
+    }
+    return cur ?? "";
+  });
+
 const root = new URL("../../../", import.meta.url);
 const workflowsDir = new URL(".github/workflows/", root);
 
@@ -115,4 +127,56 @@ test("a token grant is found at any indentation", () => {
       grant,
     );
   }
+});
+
+const checksConcurrency = () => {
+  const checks = readFileSync(new URL("pr-require-checks.yml", workflowsDir), "utf8");
+  const block = /\nconcurrency:\n {2}group: >-\n([\s\S]*?)\n {2}cancel-in-progress: (.*)\n(?=\S|\n)/.exec(checks);
+  assert.ok(block, "a workflow-level concurrency block");
+  return { checks, block, group: (github) => evaluate(block[1], { github }), cancel: (github) => evaluate(block[2], { github }) };
+};
+
+const prEvent = (action, number = 5) => ({
+  event_name: "pull_request",
+  ref: `refs/pull/${number}/merge`,
+  repository: "o/r",
+  workflow: "PR Require Checks",
+  run_id: 900 + number,
+  event: { action, pull_request: { number, head: { repo: { full_name: "o/r" } } }, changes: {} },
+});
+
+test("pr-require-checks.yml holds main's dispatches in one group that cancels nothing", () => {
+  const { checks, block, group, cancel } = checksConcurrency();
+  const on = checks.slice(checks.indexOf("\non:\n"), checks.indexOf("\npermissions:\n"));
+  assert.doesNotMatch(on, /\n {2}push:/);
+  assert.doesNotMatch(block[0], /queue:/);
+  const main = (run_id, run_attempt = 1) => ({
+    event_name: "workflow_dispatch",
+    ref: "refs/heads/main",
+    workflow: "PR Require Checks",
+    run_id,
+    run_attempt,
+    event: { pull_request: { head: { repo: {} } }, changes: {} },
+  });
+  assert.equal(group(main(1)), group(main(2)));
+  assert.equal(cancel(main(1)), false);
+  assert.equal(group(main(3, 2)), "PR Require Checks-3");
+  assert.equal(cancel(main(3, 2)), true);
+});
+
+test("pr-require-checks.yml keeps every other run's group and cancel", () => {
+  const { group, cancel } = checksConcurrency();
+  const none = { pull_request: { head: { repo: {} } }, changes: {} };
+  const other = [
+    { event_name: "workflow_dispatch", ref: "refs/heads/feat/x", workflow: "PR Require Checks", run_id: 7, event: none },
+    { event_name: "schedule", ref: "refs/heads/main", workflow: "PR Require Checks", run_id: 8, event: none },
+    { event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/main/pr-1", workflow: "PR Require Checks", run_id: 9, event: none },
+  ];
+  for (const github of other) {
+    assert.equal(group(github), `PR Require Checks-${github.run_id}`, github.event_name);
+    assert.equal(cancel(github), true, github.event_name);
+  }
+  assert.equal(group(prEvent("synchronize")), "PR Require Checks-5");
+  assert.equal(group(prEvent("labeled")), "ci-contract-5-905");
+  assert.equal(cancel(prEvent("synchronize")), true);
 });
