@@ -417,7 +417,10 @@ def classify_pr(
     review_evidence: list[dict[str, str]] | None = None,
     reaction_signals: list[dict[str, str]] | None = None,
     config: ClassifyConfig = DEFAULT_CLASSIFY_CONFIG,
+    *,
+    checks: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """`checks` is `classify_checks` of the PR's rollup when the caller already ran it."""
     quiet_recheck_seconds = validated_max_quiet_recheck_seconds(
         config.max_quiet_recheck_seconds
     )
@@ -427,7 +430,11 @@ def classify_pr(
     repo = pr["repo"]
     number = int(pr["number"])
     key = f"{repo}#{number}"
-    checks = classify_checks(pr.get("statusCheckRollup"))
+    checks = (
+        {**checks}
+        if checks is not None
+        else classify_checks(pr.get("statusCheckRollup"))
+    )
     gate = review_gate_state(checks, config.review_trigger)
     prev = previous or {}
     dispositions = dict(prev.get("feedback_dispositions") or {})

@@ -8,7 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/check-all.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-unset SOURCE_CONTROL_GH "${!GHX_@}" GH_TOKEN GITHUB_TOKEN GH_HOST
+unset "${!GHX_@}" GH_TOKEN GITHUB_TOKEN GH_HOST
+export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
 # shellcheck source=../../../lib/test-helpers.sh
@@ -129,8 +130,8 @@ assert_contains "rate limit on row 2 → log names the row" "$(cat "$CASE_RL2/ch
 CASE_COOL="$TEST_TMPDIR/case-cool-down"
 make_case "$CASE_COOL" $'1\texample-org/example-repo\topen\n2\texample-org/example-repo\topen\n3\texample-org/example-repo\topen\n' open
 mkdir -p "$CASE_COOL/state/source-control"
-printf '%s test\n' "$(($(date -u +%s) + 600))" >"$CASE_COOL/state/source-control/cooldown"
-(cd "$CASE_COOL" && SOURCE_CONTROL_GH=reads XDG_STATE_HOME="$CASE_COOL/state" CHECK_ALL_OUTPUT_DIR="$CASE_COOL/check-all-output" \
+for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$CASE_COOL/state/source-control/cooldown-$p"; done
+(cd "$CASE_COOL" && env -u RUNNER_TEMP XDG_STATE_HOME="$CASE_COOL/state" CHECK_ALL_OUTPUT_DIR="$CASE_COOL/check-all-output" \
   PATH="$CASE_COOL/path-stub:$PATH" bash "$SCRIPT") >/dev/null 2>&1
 RC=$?
 assert_exit "honors-cool-down: an active cool-down → exit 3" 3 "$RC"

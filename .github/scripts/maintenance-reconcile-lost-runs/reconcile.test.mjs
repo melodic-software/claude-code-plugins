@@ -879,6 +879,17 @@ test("a verify run the kill switch stopped past the lookback is re-run within th
   assert.ok(calls.some((c) => c.includes("/workflows/pr-verify.yml/runs?created=%3E%3D2026-10-18T20%3A00%3A00Z&status=failure&")), "the lookback's failures are listed as before");
 });
 
+test("the older verify listing starts from the time a head's checks started pr-verify, not from a later checks run on that head", async () => {
+  const later = run(111, sha(1), { conclusion: "cancelled", created: "2026-10-11T11:50:00Z", updated: "2026-10-11T12:00:00Z" });
+  const { code, reruns, calls } = await reconcile({
+    pulls: [pr(1)],
+    runs: [checksAt(101, 1, "2026-10-10T12:00:00Z"), later, oldVerify(201, "2026-10-10T12:00:30Z", switchStopped())],
+  });
+  assert.equal(code, 0);
+  assert.ok(reruns.includes(201), "the stopped verify run head 1's checks started is listed and re-run");
+  assert.ok(calls.some((c) => c.includes("/workflows/pr-verify.yml/runs?created=2026-10-10T11%3A59%3A00Z..2026-10-18T20%3A00%3A00Z&status=failure&")), "the listing starts a minute before the start, not before the cancelled run");
+});
+
 test("a verify listing of older failures past its page cap drops only the older runs", async () => {
   const dir = tempDir("reconcile-summary-");
   try {
@@ -3085,6 +3096,10 @@ const deferredVerify = (id, reset = RESET_S) => ({
     },
   ],
 });
+const JUDGED_DONE = "2026-10-19T19:49:00Z";
+const judgedChecks = (n) => run(500 + n, sha(n), { conclusion: "success", updated: JUDGED_DONE });
+const judgedVerify = (id) => ({ ...deferredVerify(id), created_at: "2026-10-19T19:50:00Z" });
+const judgedHeads = (count) => Array.from({ length: count }, (_, i) => 20 + i);
 
 test("a deferred verify run waits until RATE_RESET_GRACE_MS past the reset its notice names, then is re-run once, recorded", async (t) => {
   const log = t.mock.method(console, "log", () => {});
@@ -3148,24 +3163,117 @@ test("a deferred verify run whose notice names no reset is read again next pass,
 
 test("a deferred verify run takes the defer band, so it goes beside a full set of re-run places", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  const runs = [windowsLost(1), windowsLost(2), windowsLost(3), deferredVerify(371)];
-  const { code, reruns, outputs } = await reconcile({ pulls: [1, 2, 3].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  const [judged] = judgedHeads(1);
+  const runs = [windowsLost(1), windowsLost(2), windowsLost(3), judgedChecks(judged), judgedVerify(371)];
+  const { code, reruns, outputs } = await reconcile({ pulls: [1, 2, 3, judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
   assert.equal(code, 0);
-  assert.deepEqual(reruns, [401, 402, 403, 371]);
+  assert.deepEqual(reruns, [371, 401, 402, 403], "the deferred verify run is placed before the re-run places");
   assert.ok(Object.values(outputs).includes(`reconcile-rerun-371-2-${MAIN_TIP}`), "its record is named");
   assert.ok(!log.mock.calls.some((c) => String(c.arguments[0]).includes("lane run 371 (.github/workflows/pr-verify.yml): deferred")));
 });
 
-test("a deferred verify run shares DEFER_MAX with deferred reviews, and waits with no clean when the band is full", async (t) => {
+test("a deferred verify run that pairs with no open pull request's checks run is not placed first and keeps its old place after the re-run places", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const runs = [windowsLost(1), windowsLost(2), windowsLost(3), deferredVerify(371)];
+  const { code, reruns, outputs } = await reconcile({ pulls: [1, 2, 3].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [401, 402, 403, 371], "no open head's checks run completed near it, so it judges no known head and follows the re-run places");
+  assert.ok(Object.values(outputs).includes(`reconcile-rerun-371-2-${MAIN_TIP}`), "it is still re-run, with its record named");
+  assert.ok(
+    log.mock.calls.some((c) => c.arguments[0] === "reconcile: lane run 371 (.github/workflows/pr-verify.yml): deferred, but no open pull request's checks run completed near it, so it keeps its place after the review re-runs"),
+    "the pass says why it is not placed first",
+  );
+});
+
+test("a deferred verify run that pairs nearest a head with no waiting reviews is not placed first while another head in its window has deferred reviews waiting", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const [judged] = judgedHeads(1);
+  const near = run(500 + judged, sha(judged), { conclusion: "success", updated: "2026-10-19T19:30:40Z" });
+  const verify = { ...deferredVerify(371), created_at: "2026-10-19T19:30:45Z" };
+  const { code, reruns } = await reconcile({ pulls: [1, judged].map((n) => pr(n)), runs: [...bothDeferred(1), near, verify], env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [201, 301, 371], "#1's checks finished 45 s before the run and the other head's 5 s before, so either head could own it and #1's reviews go first");
+});
+
+test("a deferred verify run pairs by the time its head's checks started it, not by a later checks run on that head", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const [judged] = judgedHeads(1);
+  const later = run(600 + judged, sha(judged), { conclusion: "cancelled", created: "2026-10-19T20:05:00Z", updated: "2026-10-19T20:10:00Z" });
+  const runs = [windowsLost(1), judgedChecks(judged), later, judgedVerify(371)];
+  const { code, reruns } = await reconcile({ pulls: [1, judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  assert.equal(reruns[0], 371, "a cancelled checks run 20 min later does not move the time the verify run is paired from");
+});
+
+test("a deferred verify run shares DEFER_MAX with deferred reviews and takes its place first, so the last review head waits with no clean", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const heads = Array.from({ length: DEFER_MAX / 2 }, (_, i) => i + 1);
-  const runs = [...heads.flatMap((n) => bothDeferred(n)), deferredVerify(371)];
-  const { code, reruns, outputs } = await reconcile({ pulls: heads.map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  const [judged] = judgedHeads(1);
+  const runs = [...heads.flatMap((n) => bothDeferred(n)), judgedChecks(judged), judgedVerify(371)];
+  const { code, reruns, outputs } = await reconcile({ pulls: [...heads, judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
   assert.equal(code, 0);
-  assert.equal(reruns.length, DEFER_MAX);
-  assert.ok(!reruns.includes(371));
+  assert.equal(reruns.length, DEFER_MAX - 1, "the verify run and five heads' two reviews");
+  assert.equal(reruns[0], 371);
+  assert.ok(!reruns.includes(200 + DEFER_MAX / 2) && !reruns.includes(300 + DEFER_MAX / 2), "the last head's reviews wait together");
   assert.equal(outputs.clean, "");
-  assert.ok(log.mock.calls.some((c) => c.arguments[0] === `reconcile: lane run 371 (.github/workflows/pr-verify.yml): its deferred run waits, only 0 of ${DEFER_MAX} recovery places left this pass`));
+  assert.ok(log.mock.calls.some((c) => c.arguments[0] === `reconcile: #${DEFER_MAX / 2}: its deferred reviews wait, only 1 of ${DEFER_MAX} recovery places left this pass`));
+});
+
+test("a deferred verify run is recovered even when more deferred reviews wait than DEFER_MAX, and the reviews past the cap overflow as before", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const heads = Array.from({ length: DEFER_MAX / 2 + 1 }, (_, i) => i + 1);
+  const [judged] = judgedHeads(1);
+  const runs = [...heads.flatMap((n) => bothDeferred(n)), judgedChecks(judged), judgedVerify(371)];
+  const { code, reruns, outputs } = await reconcile({ pulls: [...heads, judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  const placed = heads.slice(0, DEFER_MAX / 2 - 1);
+  assert.deepEqual(reruns, [371, ...placed.flatMap((n) => [200 + n, 300 + n])], `the verify run takes 1 of the ${DEFER_MAX} places, ${placed.length} review heads the next ${DEFER_MAX - 2}`);
+  assert.ok(Object.values(outputs).includes(`reconcile-rerun-371-2-${MAIN_TIP}`), "the verify run's record is named");
+  assert.equal(outputs.clean, "");
+  const said = log.mock.calls.map((c) => c.arguments[0]);
+  for (const n of heads.slice(placed.length)) {
+    assert.ok(said.includes(`reconcile: #${n}: its deferred reviews wait, only 1 of ${DEFER_MAX} recovery places left this pass`), `#${n}'s reviews overflow`);
+  }
+  assert.ok(!said.some((line) => String(line).includes("lane run 371 (.github/workflows/pr-verify.yml): its deferred run waits")), "the verify run never waits behind the reviews");
+});
+
+const HALF = Math.floor(DEFER_MAX / 2);
+const verifyIds = (count) => Array.from({ length: count }, (_, i) => 371 + i);
+
+test("at most half of DEFER_MAX deferred verify runs go first; the rest follow the re-run places as before", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const ids = verifyIds(HALF + 2);
+  const judged = judgedHeads(ids.length);
+  const runs = [windowsLost(1), ...judged.map(judgedChecks), ...ids.map((id) => judgedVerify(id))];
+  const { code, reruns } = await reconcile({ pulls: [1, ...judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [...ids.slice(0, HALF), 401, ...ids.slice(HALF)], `${HALF} verify runs, then the lost Windows run, then the other 2 verify runs`);
+});
+
+test("a deferred verify run on a head whose deferred reviews wait is not placed first, so the reviews go before it", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const [judged] = judgedHeads(1);
+  const judgesFirst = { ...deferredVerify(371), created_at: "2026-10-19T19:31:00Z" };
+  assert.equal(judgesFirst.head_sha, MAIN_TIP, "a verify run is a workflow_run on main, so its head is the main tip, never #1's head");
+  const runs = [...bothDeferred(1), judgesFirst, judgedChecks(judged), judgedVerify(372)];
+  const { code, reruns } = await reconcile({ pulls: [1, judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [372, 201, 301, 371], "the verify run on a head with no waiting reviews first, then #1's reviews, then #1's verify run");
+});
+
+test("with more deferred verify runs than DEFER_MAX, deferred review sets still get recovery places", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const ids = verifyIds(DEFER_MAX + 2);
+  const heads = Array.from({ length: Math.floor((DEFER_MAX - HALF) / 2) }, (_, i) => i + 1);
+  const judged = judgedHeads(ids.length);
+  const runs = [...heads.flatMap((n) => bothDeferred(n)), ...judged.map(judgedChecks), ...ids.map((id) => judgedVerify(id))];
+  const { code, reruns } = await reconcile({ pulls: [...heads, ...judged].map((n) => pr(n)), runs, env: SWITCHES_OFF, now: RESET_S * 1000 + 61_000 });
+  assert.equal(code, 0);
+  const left = DEFER_MAX - HALF - 2 * heads.length;
+  assert.deepEqual(reruns, [...ids.slice(0, HALF), ...heads.flatMap((n) => [200 + n, 300 + n]), ...ids.slice(HALF, HALF + left)], `${HALF} verify runs, then every review head's two reviews`);
+  const said = log.mock.calls.map((c) => c.arguments[0]);
+  assert.ok(!said.some((line) => /^reconcile: #\d+: its deferred reviews wait/.test(String(line))), "no review set waits");
+  assert.ok(said.includes(`reconcile: lane run ${ids.at(-1)} (.github/workflows/pr-verify.yml): its deferred run waits, only 0 of ${DEFER_MAX} recovery places left this pass`), "the verify runs past the band wait");
 });
 
 test("pr-verify's deferral step prints the notice the reconciler reads, and runs only on a defer stop", () => {
@@ -3654,7 +3762,7 @@ test("a job read that is not whole and final, or is empty, is not carried", asyn
   }
 });
 
-const RERUN_NOTE = "ci-status waited 480s for it; pr-dispatch-feedback re-runs ci-status a few minutes after the review finishes, so no manual re-run is needed.";
+const RERUN_NOTE = "ci-status re-runs when the review finishes.";
 const PENDING_LINE = (check = "pr-review / claude-review-status", head = sha(1), tail = RERUN_NOTE) =>
   `'${check}' has not finished on ${head} (https://github.com/${REPO}/actions/runs/201). ${tail}`;
 const MISSING_NOTE = "ci-status does not wait for a lane with no run; pr-dispatch-feedback re-runs ci-status a few minutes after the review finishes, so no manual re-run is needed.";

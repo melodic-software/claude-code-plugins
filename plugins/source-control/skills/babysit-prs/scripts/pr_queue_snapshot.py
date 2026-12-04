@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -197,19 +198,48 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
                 owners=_csv_list(args.owners), authors=authors, limit=args.limit
             )
 
-    prs: list[dict[str, Any]] = []
-    pr_error_keys: list[str] = []
+    fetched: list[
+        tuple[delta.ClassifyConfig, dict[str, Any], list[dict[str, Any]]] | Exception
+    ] = []
     for repo, number in targets:
-        key = f"{repo}#{number}"
         try:
             pr_config = repo_classify_config(config, args, repo)
-            trigger_config = pr_config.review_trigger
             pr = gh.view_pr(repo, number)
             pr["comments"] = gh.fetch_issue_comments(repo, number)
             pr["_issue_comments_complete"] = True
             gh.rest_hydrate_reviews(pr, repo, number)
             inline_comments = gh.fetch_unresolved_review_comments(repo, number)
-            checks = checks_engine.classify_checks(pr.get("statusCheckRollup"))
+            fetched.append((pr_config, pr, inline_comments))
+        except Exception as exc:
+            fetched.append(exc)
+    batch: Iterator[dict[str, Any]] | None
+    try:
+        batch = iter(
+            checks_engine.classify_many(
+                [
+                    item[1].get("statusCheckRollup")
+                    for item in fetched
+                    if not isinstance(item, Exception)
+                ]
+            )
+        )
+    except Exception:
+        batch = None
+
+    prs: list[dict[str, Any]] = []
+    pr_error_keys: list[str] = []
+    for (repo, number), item in zip(targets, fetched, strict=True):
+        key = f"{repo}#{number}"
+        try:
+            if isinstance(item, Exception):
+                raise item
+            pr_config, pr, inline_comments = item
+            checks = (
+                next(batch)
+                if batch is not None
+                else checks_engine.classify_checks(pr.get("statusCheckRollup"))
+            )
+            trigger_config = pr_config.review_trigger
             gate_state = trigger.review_gate_state(checks, trigger_config)
             review_evidence: list[dict[str, str]] | None = None
             reaction_signals: list[dict[str, str]] | None = None
@@ -245,6 +275,7 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
                     review_evidence,
                     reaction_signals,
                     pr_config,
+                    checks=checks,
                 )
             )
         except Exception as exc:

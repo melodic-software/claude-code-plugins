@@ -1,0 +1,41 @@
+name: Factory Sweep
+
+on:
+  workflow_dispatch:
+    inputs:
+      sweep-kind:
+        description: Sweep mode (simplify only while replenish is disabled in .factory.json).
+        required: false
+        type: choice
+        options: [simplify]
+        default: simplify
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Sweep
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false'
+    cache-mode: none
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-sweep.yml@main
+    with:
+      runner: ubuntu-24.04
+      role: automations
+      sweep-kind: ${{ inputs.sweep-kind || 'simplify' }}
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

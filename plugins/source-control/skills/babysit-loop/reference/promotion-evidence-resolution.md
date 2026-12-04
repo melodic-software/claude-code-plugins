@@ -65,8 +65,8 @@ option name. The implementation checklist and phased plan are in
 [`promotion-evidence-implementation-plan.md`](promotion-evidence-implementation-plan.md).
 Whether the
 repository's evidence predicates
-([`loop-lane-prompts.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/prompts/loops/loop-lane-prompts.md)
-merge-lane copy-blocks) are met is not settled here; the fail-closed table below applies this
+([`loop-lane-prompts.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/prompts/loops/loop-lane-prompts.md),
+`prompts/loops/merge-lane.md` copy-block) are met is not settled here; the fail-closed table below applies this
 paragraph.
 
 ## Deletion

@@ -19,10 +19,12 @@ exclude plugins/work-items/tools/work-item-tracker/conformance/bindings/linear.s
 .github/scripts/pr-unblock/feedback-dispatch.mjs 1 REQUEST_HISTORY_QUERY is imported from address-feedback.mjs, checked there
 .github/scripts/pr-unblock/fix-ci-context.mjs 1 graphql(false) makes a client; its operations are resolve-pr.mjs's, checked there
 .github/scripts/pr-unblock/report-escalation.sh 2 QUEUE_ENTRY_QUERY and DEQUEUE_MUTATION are read from address-feedback.mjs, checked there
+plugins/guardrails/hooks/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/harness-ops/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh 4 two query{ prefixes are a [[ ]] pattern, not operations; two queries gain one alias per branch in a shell loop
 plugins/source-control/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/work-items/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/source-control/skills/babysit-loop/scripts/lane-snapshot.mjs 1 the connection name is interpolated
+plugins/source-control/skills/pull-request/scripts/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py 1 _lift_query() joins PolicyRecordLift with + around a conditional variable and local strings
 plugins/work-items/skills/morning-brief/scripts/morning-brief.sh 2 STATUS_QUERY and TOUCH_QUERY splice the shared field-event selection and status fragment in from shell variables

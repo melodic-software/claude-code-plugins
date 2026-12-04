@@ -9,7 +9,8 @@ disable-model-invocation: true
 
 ## What this sets up
 
-A registration is one stdio server bound to one environment of one config file (design:
+A registration is one stdio server that serves, from one config file, the allow-list of
+environments its repeated `--environment` arguments name (design:
 [ADR 0086](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md)).
 The plugin ships no server in its own `.mcp.json`; this skill installs a copy of the server into
 `${CLAUDE_PLUGIN_DATA}/server` (why that directory: "Upstream record" below), and registers it
@@ -22,7 +23,7 @@ config file; it checks the ones you made. Config shape and examples:
 `${CLAUDE_PLUGIN_ROOT}/reference/azure-sql-database.md`.
 
 Arguments: the action (`check` when absent), `--config <path>` (required; ask for it once when
-missing), and `--environment <name>` to limit the run to one environment. Every action is safe to
+missing), and `--environment <name>` to check only the named environment of the config. Every action is safe to
 rerun. When the user asks for project scope, refuse it in your first reply, before any step, with
 the reason `apply` step 3 gives, so a run that stops early still answers it.
 

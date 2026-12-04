@@ -440,7 +440,7 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   who installed from a Git-hosted marketplace receives a change only after the plugin's semver
   `version` increases. The version is the update cache key, so an unreleased change never delivers,
   even when its files changed (see
-  [ADR 0019](adr/0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md)).
+  [ADR 0048](adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md) and "Which marketplaces and plugins auto-update" below).
 - **A pull request records the release in a changelog fragment, not in the version.** For a plugin
   listed in `scripts/fragment-plugins.txt`, a pull request adds
   `.changes/<plugin>/<branch-slug>-<8 hex>.md` with `scripts/new-changelog-fragment.sh <plugin>
@@ -740,7 +740,8 @@ For each skill/hook/agent being migrated:
 
 **Foundations first** (Fowler's Branch by Abstraction). Establish the shared foundations, meaning the
 conventions in this playbook, the shared `lib/` source of truth
-([ADR 0019](adr/0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md)), and
+(`scripts/shared-copies.txt`, transitioning to `@factory/core` under
+[ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)), and
 the persistence/config pattern above, in one small sequential PR *before* fanning out. Everything
 downstream builds on those conventions.
 
@@ -1088,8 +1089,9 @@ in-repo server**, picking one:
 
 - Don't pre-build cross-plugin `dependencies` graphs until two plugins genuinely share a need.
 - Don't abstract a shared library before a second consumer exists (Rule of Three); at the threshold,
-  [ADR 0019](adr/0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md) is the settled
-  shape, so extend it rather than re-deciding.
+  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or `@factory/core` for
+  factory code ([ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)) rather
+  than adding unmaintained copies.
 - Don't rely on any mechanism not confirmed from current docs this session. If a customization need has
   no proven native path yet, record it here as a gap and keep the workaround in the consumer's repo until
   the native mechanism is verified.
@@ -1100,8 +1102,8 @@ Decisions that shaped this playbook live in [`adr/`](adr/), one file each, and a
 here. Read the record when you are about to reopen the decision it settled, not while following the
 playbook:
 
-- [ADR 0019](adr/0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md), sharing code
-  across plugins (2026-07-04).
+- [ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md), composable
+  `ci-workflows` factory architecture (retiring ADR 0019's vendored-copy model).
 - [ADR 0022](adr/0022-consume-the-knowledge-corpus-from-a-separate-repository.md), knowledge-corpus
   consuming repo and integration flow (2026-07-13).
 - [ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md), the MCP carry verdicts for

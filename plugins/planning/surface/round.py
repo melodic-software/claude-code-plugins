@@ -41,6 +41,12 @@ ops, and supersede and resolve read their text from a file.
                   meta.ledgerSync for the page header and logs
                   an Activity line when the rows that disagree change; exit 6 when any does
                   (session-bridge.conf runs it after each apply, AFTER_APPLY)
+  init            create --ledger F from the checklist template claimed by --session S, or claim
+                  an F with no owner (--takeover replaces another's); needs no data dir. Exit 0
+                  created, claimed or already S's; 1 another owner, printing
+                  owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>; 2 a bad
+                  --session or a lock or read failure. Leaves a .<F name>.lock sidecar; the claim
+                  is advisory (no other writer checks it)
   supersede       set an answered register row of --ledger F to superseded-by-plan with the proposal
                   read from --proposes-file P (needs no data dir): the row's resolution becomes `was`,
                   escaped as the exporter does
@@ -2837,7 +2843,8 @@ def owner_of(text):
 
 
 def with_owner(text, owner):
-    """`text` with its owner line set to `owner`, adding the section after the version line."""
+    """`text` with its owner line set to `owner`, adding the section after the version line,
+    else after the `# ` title, else at the top."""
     lines = text.splitlines(keepends=True)
     eol = "\r\n" if "\r\n" in text else "\n"
     for i, line in enumerate(lines):
@@ -2850,16 +2857,20 @@ def with_owner(text, owner):
                     return "".join(lines)
             lines.insert(i + 1, eol + owner + eol)
             return "".join(lines)
-    at = next(
-        (i + 1 for i, x in enumerate(lines) if x.startswith("Planning version:")), 0
-    )
-    lines[at:at] = [eol, OWNER_HEADING + eol, eol, owner + eol]
+    after = [
+        next((i + 1 for i, x in enumerate(lines) if x.startswith(p)), None)
+        for p in ("Planning version:", "# ")
+    ]
+    at = next((i for i in after if i is not None), 0)
+    section = [OWNER_HEADING + eol, eol, owner + eol]
+    lines[at:at] = [eol, *section] if at else [*section, eol]
     return "".join(lines)
 
 
 def create_whole(path, text):
     """Create `path` holding `text`, or return False when it exists. The text is written to a
-    sibling temp file and hard-linked into place, so no reader ever sees the file partly written."""
+    sibling temp file and hard-linked into place, so no reader ever sees the file partly written;
+    a filesystem without hard links gets an exclusive create instead."""
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(text, encoding="utf-8", newline="")
@@ -2868,8 +2879,31 @@ def create_whole(path, text):
         return True
     except FileExistsError:
         return False
+    except OSError:
+        return create_exclusive(path, text)
     finally:
         tmp.unlink()
+
+
+def create_exclusive(path, text):
+    """Create `path` holding `text` under the ledger lock, so a racing claim never reads it half
+    written; a failed write removes the file."""
+    with ledger_lock(path):
+        try:
+            fd = os.open(
+                path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+            )
+        except FileExistsError:
+            return False
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(text.encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return True
 
 
 def cmd_init(d, a):
@@ -2882,11 +2916,22 @@ def cmd_init(d, a):
     host = platform.node() or "unknown-host"
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     owner = f"- {host} | {a.session} | {started}"
-    if create_whole(path, ledger_skeleton(owner)):
+    try:
+        skeleton = ledger_skeleton(owner)
+        while not create_whole(path, skeleton):
+            with ledger_lock(path):
+                if path.is_symlink() or path.exists():
+                    claim_existing(path, a, host, owner)
+                    return
         print(f"created {path}; owner {host} | {a.session}")
-        return
-    with ledger_lock(path):
-        claim_existing(path, a, host, owner)
+    except (OSError, SystemExit) as e:
+        if isinstance(e, SystemExit) and not isinstance(e.code, str):
+            raise
+        print(
+            e.code if isinstance(e, SystemExit) else f"init failed: {e}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
 
 
 def claim_existing(path, a, host, owner):
@@ -3260,7 +3305,10 @@ def cmd_fmt(d, a):
             )
             count = len(exporters.parse_register(ledger)) + new
             heads = [i for i in range(first) if lines[i].strip()]
-            keep = 2 if a.pacing == "single" else 1
+            restated = len(heads) > 1 and lines[heads[1]].lstrip().startswith(
+                "Problem, as I read it"
+            )
+            keep = 2 if a.pacing == "single" or restated else 1
             pos = heads[min(keep, len(heads)) - 1] + 1 if heads else 0
             lines.insert(pos, f"Scope check: {count} questions asked so far")
             fixed.append(f"fixed={pos + 1}:scope-check")
@@ -4411,8 +4459,8 @@ def main(argv=None):
     s = sub.add_parser(
         "init",
         help="create a topic's ledger claimed by this session, or check its claim: exit 1 "
-        "with owner=, same-host= and age-min= when another session holds it "
-        "(no data dir needed)",
+        "with owner=, same-host= and age-min= when another session holds it, exit 2 on a bad "
+        "--session or a lock or read failure (no data dir needed)",
         allow_abbrev=False,
     )
     s.add_argument("--ledger", required=True, help="ledger markdown file")

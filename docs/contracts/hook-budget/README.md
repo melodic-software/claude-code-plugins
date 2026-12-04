@@ -327,7 +327,7 @@ These rows do not set `block`:
 | Row | Why not |
 | --- | --- |
 | Every `SessionStart` row, the shell-form node-notice row included | `SessionStart` cannot block: exit 2 only shows stderr to the user, so the key changes nothing. The node-notice row has to stay a notice so that it can report a missing `node` |
-| `Stop` rows, such as disk-hygiene's guard-launch monitor and the gated end-of-turn checks, and rows with `async` or `asyncRewake`, such as harness-ops' hook-failure audit | The hooks page lists `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` and background hooks as ignoring the key |
+| `Stop` rows, such as disk-hygiene's guard-launch monitor, autonomy's lane-stop gate and toolchain's `enforce` result gate, and rows with `async` or `asyncRewake`, such as the go-format and powershell-format end-of-turn checks, and plugin-diagnostics' hook-failure audit | The hooks page lists `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` and background hooks as ignoring the key |
 | Advisory rows: guardrails `Workflow`, discovery's `PostToolUse` `WebFetch` truncation note, disk-hygiene's `PreToolUse` `Skill` marker row, and disk-hygiene's `UserPromptExpansion` engine-context row | These rows judge nothing. With `block`, a row that only adds context or writes a marker would deny the call or expansion it was meant to annotate. The `Skill` row matches every Skill call. The engine-context row hands the skill its interpreter, and the `hygiene.py` rows above deny the engine call |
 | guardrails `PreToolUse` `Monitor`, the PR-poller row | It guards the GitHub API budget, not a security boundary, and the guard fails open by design. With `block`, a launch failure would deny every Monitor call |
 | disk-hygiene `PreToolUse` `PowerShell(*python*$*)` and `PowerShell(*& $*)` | These rows match commands that do not name the engine. With no Python, the launcher lets such a call go ahead with a notice, because denying every `& $` call on a host without Python stops work. `block` would deny them on every launch failure |
@@ -399,32 +399,76 @@ guardrails dispatcher denies with its own `jq is not on PATH` verdict, and that 
 
 ## Gated Stop rows at the exec-form floor
 
-A Stop row whose launcher gate is closed sits at its shape's floor, k = 1: `node` starts,
-`exec-bash.mjs` finds the gate closed and exits 0 before it reads stdin or starts bash. One process
-is the fewest such a row can cost, so it has no overage for Rule 2 to hold against it. Three gate
-shapes cover the Stop rows this applies to:
+A Stop row that cannot block the stop either leaves the turn-end wait or is removed
+([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550#issuecomment-7368791255)),
+unless its output is a person-facing safety alert:
 
-- the default-off end-of-turn checks of actionlint, bash-format, go-format, javascript-format,
-  powershell-format, python-format and spelling (`--require-true <PLUGIN>_END_OF_TURN`,
-  manifest default false), and markdown-format's once its option is `false`
-  (`--run-if-unset-or-true MARKDOWN_FORMAT_END_OF_TURN`; unset, its default, runs the check);
+- **Removed:** the end-of-turn rows of actionlint, bash-format, javascript-format, python-format,
+  spelling and markdown-format, and their `<plugin>_end_of_turn` options. Each plugin's git
+  `pre-commit` entry, once `/<plugin>:setup apply install-git-hooks` installs it, runs the same
+  lint (markdown-format's `format` entry carries its lint), so a turn end starts no process for
+  them.
+- **Background:** go-format's and powershell-format's end-of-turn rows run with `async` and
+  `asyncRewake`: a finding still exits 2 and wakes Claude, once per distinct set of findings in
+  a session: the hooks docs do not say whether a rewake turn carries `stop_hook_active`, so each
+  script records
+  a hash of the findings it last reported per session (`lib/end-of-turn-seen.sh`, in
+  `CLAUDE_PLUGIN_DATA` or else the git dir) and exits 0 on a repeat, so a finding Claude cannot
+  fix does not wake it at every turn end. A clean check clears the record, so a finding that
+  comes back wakes Claude again, and a run that skipped a missing tool leaves it. Two known
+  limits, kept because ordering runs by time broke more than it fixed (wrong wakes and hidden
+  findings on bash 3.2 and when the clock moves): runs are not serialized, so a late, older clean
+  run can clear a newer record, which costs at most one repeat wake for the same findings; a slow
+  older run can wake Claude once about findings a newer run already saw fixed, or overwrite a
+  newer run's record of other findings, so those wake Claude a second time; after such a stale
+  wake, a Stop row that exits early on `stop_hook_active` never reaches the clear, so the next
+  return of those exact findings stays quiet until a clean check clears the record; and a
+  hook cannot see whether its wake was delivered, so a wake lost at a `-p` teardown or a session
+  exit still counts as reported, and resuming that session does not repeat it until the findings
+  change or a clean check clears the record. Neither plugin has a `pre-commit` lint entry: go-format's
+  row reports a file `goimports` cannot parse before it is committed, and powershell-format's
+  whole-file analysis exceeds the 3 s git-hook budget. plugin-diagnostics' hook-failure audit and
+  toolchain's `advisory` result gate run with `async: true`.
+- **Synchronous:** autonomy's lane-stop gate (a lane's Stop decision must block), toolchain's
+  `enforce` result gate (it blocks once on a recorded `FAIL`), session-flow's step-away row, and
+  disk-hygiene's guard-launch monitor: its `systemMessage` tells the person that the destructive
+  guard failed to run (`plugins/disk-hygiene/skills/clean/reference/safety-model.md`), and an
+  async hook's `systemMessage` reaches only Claude and is lost in `-p` mode, so moving it off the
+  wait would loosen a safety control.
+
+A synchronous Stop row whose gate is closed sits at its shape's floor, k = 1: `node` starts, finds
+the gate closed and exits 0 before it starts anything else. One process is the fewest such a row
+can cost, so it has no overage for Rule 2 to hold against it. Three gate shapes cover these rows:
+
 - autonomy's lane-stop gate (`--run-if-any-set` or `--run-if-settings-mention`, one any-of gate);
+- toolchain's `enforce` row: `result-gate.mjs enforce` reads `turn_end_result_gate` from user or
+  managed settings and exits unless it is `enforce`. A launcher flag cannot gate it: the
+  `CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE` mirror can come from a repository, which must not
+  turn `enforce` off (`plugins/toolchain/README.md`, Configuration);
 - session-flow's step-away Stop row (its UserPromptSubmit, PermissionRequest and Elicitation rows
   share the gate): `hooks/away-gate.mjs` runs ahead of the launcher and exits when the plugin data
   directory has no `away/`, or has one without `<session>/state.json`. Where `away/` exists it
   reads stdin with no idle bound and passes the same bytes to the launcher, so an away session's
   decisions never depend on a stall; that session pays one more node start.
 
-These rows stay synchronous Stop hooks. Stop has no matcher support and a hook with `if` set on a
-non-tool event never runs, so neither field can skip them. A shared dispatcher would cross plugin
-boundaries, since each plugin registers its own `hooks.json`. `async: true` would take an enabled
-check's findings off the turn they belong to.
+Stop has no matcher support and a hook with `if` set on a non-tool event never runs, so neither
+field can skip a row, and a shared dispatcher would cross plugin boundaries, since each plugin
+registers its own `hooks.json`.
 
-- **Basis:** "When an event fires, its matching hooks run in parallel"
+- **Basis:** the hooks docs, "Run hooks in the background"
+  ([hooks docs](https://code.claude.com/docs/en/hooks#run-hooks-in-the-background), read
+  2026-12-03): async hooks "can't block or control Claude's behavior"; `asyncRewake` "runs in the
+  background and wakes Claude on exit code 2", showing its stderr to Claude; an async hook's
+  `systemMessage` reaches Claude on the next turn and is not shown to the user; and in `-p` mode
+  Claude Code kills any async hook still running at teardown, so a headless run gets no
+  background finding (CI and the git hooks remain its gate). The owner's measurement for the
+  decision: under load (16 sessions, CPU 85 to 92%) the Stop wait measured about 1.0 s p50 and 1
+  to 3 s per turn end, on 12 process starts.
+- **Basis (closed gates):** "When an event fires, its matching hooks run in parallel"
   ([hooks docs](https://code.claude.com/docs/en/hooks)), so a closed-gate row adds one node start
   that runs beside the other Stop hooks, not after them. A 2026-10-20 `/performance:go-faster` run
-  on a loaded Windows host (5 to 10 concurrent sessions) timed 104 Stop samples per hook: these
-  rows cost 283 to 378 ms p50 and 991 to 1,472 ms p95 each, which is a node cold start under
+  on a loaded Windows host (5 to 10 concurrent sessions) timed 104 Stop samples per hook: the
+  closed-gate end-of-turn rows it timed cost 283 to 378 ms p50 and 991 to 1,472 ms p95 each, which is a node cold start under
   contention. The run captured no S, so these figures have no S conversion. The same run's 125
   Stops measured the wall at p50 576 ms and p95 2,072 ms. The run attributes the p95 to two rows
   that did real work, disk-hygiene's destructive-guard audit
@@ -434,11 +478,13 @@ check's findings off the turn they belong to.
   per-Stop breakdown, so a gated row's tail may still set the wall on some Stops. That tail is the
   shared cost of concurrent node cold starts on a loaded host, which no change to one row below
   its floor removes.
-- **Scope:** a row only while its gate is closed. A consumer who enables an end-of-turn option
-  pays that check's own work on every Stop, and Rule 1 applies to that work.
-- **Recheck trigger:** the hooks docs stop running an event's matching hooks in parallel, or a
-  gated Stop row starts a process before its gate, or a per-Stop breakdown shows gated rows
-  setting the wall.
+- **Scope:** a synchronous row only while its gate is closed. A consumer who sets
+  `turn_end_result_gate` to `enforce` pays that check's own work on every Stop, and Rule 1
+  applies to that work; go-format's and powershell-format's enabled checks run in the
+  background.
+- **Recheck trigger:** the hooks docs stop running an event's matching hooks in parallel, change
+  what `async` or `asyncRewake` deliver, or let a Stop row's `if` field run; or a gated Stop row
+  starts a process before its gate, or a per-Stop breakdown shows gated rows setting the wall.
 
 ## The hook-enablement helper
 

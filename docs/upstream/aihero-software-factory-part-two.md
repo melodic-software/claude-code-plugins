@@ -11,7 +11,7 @@ producers to a long unattended build of a whole spec. Our counterparts are the
 [`/planning:interview`](../../plugins/planning/skills/interview/SKILL.md), and the lane rules in
 [ADR 0049](../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md),
 [ADR 0062](../adr/0062-allow-api-keys-from-the-operator-s-own-linked-console-orgs.md),
-[ADR 0085](../adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md),
+ADR 0085,
 [branch-update criteria](../../plugins/source-control/reference/branch-update-criteria.md) and
 [ADR 0111](../adr/0111-admit-own-agent-filings-sized-small-or-medium-under-a-per-producer-cap.md).
 Rows hold our decisions and our own descriptions of each idea, under the upstream-drift

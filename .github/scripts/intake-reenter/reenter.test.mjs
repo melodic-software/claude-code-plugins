@@ -630,7 +630,7 @@ test("the workflow runs on a Work status field change and reads no label", () =>
   assert.doesNotMatch(workflow, /github\.event\.label\.name|github\.event\.issue\.labels/);
 });
 
-function reenterGate({ event, labels, label = null, comment = null, sender = null, action = event === "issues" ? "unlabeled" : "created", fieldId = null, author = OWNER.id }) {
+function reenterGate({ event, labels, label = null, comment = null, sender = null, action = event === "issues" ? "unlabeled" : "created", fieldId = null, optionId = null, author = OWNER.id }) {
   const workflow = readFileSync(new URL("../../workflows/intake-reenter.yml", import.meta.url), "utf8");
   const block = /\n {2}reenter:\n(?: {4}#.*\n)*(?: {4}name: .*\n)? {4}if: >-\n((?: {6}.*\n)+)/.exec(workflow)?.[1];
   assert.ok(block, "the reenter job has a folded if:");
@@ -654,6 +654,7 @@ function reenterGate({ event, labels, label = null, comment = null, sender = nul
     "github.event.comment.user.id": comment?.id ?? null,
     "github.event.action": action,
     "github.event.issue_field.id": fieldId,
+    "github.event.issue_field_value.option.id": optionId,
     "github.event.issue.pull_request": null,
     "github.event.issue.state": "open",
     "github.event.issue.user.id": author,
@@ -903,14 +904,16 @@ test("a field change with no action reads as a label removal, whose history hold
   expectDispatched(w);
 });
 
-test("the job starts on a person's Work status field change only, on that field only", () => {
-  const field = (action, fieldId, sender) => reenterGate({ event: "issues", action, fieldId, sender, labels: [] });
-  assert.equal(field("field_added", 48484079, "User"), true);
-  assert.equal(field("field_removed", 48484079, "User"), true);
-  assert.equal(field("field_added", 48484079, "Bot"), false, "a bot's field write");
-  assert.equal(field("field_removed", 48484079, "Bot"), false, "a bot's field removal");
-  assert.equal(field("field_added", 15462270, "User"), false, "another field");
-  assert.equal(reenterGate({ event: "issues", action: "field_added", fieldId: 48484079, sender: "User", labels: [], comment: null, label: null }), true);
+test("the job starts on a person's Work status field removal or move to needs-triage only, on that field only", () => {
+  const field = (action, fieldId, sender, optionId = 84879216) => reenterGate({ event: "issues", action, fieldId, optionId, sender, labels: [] });
+  assert.equal(field("field_added", 48484079, "User", 84879216), true, "needs-triage option");
+  assert.equal(field("field_added", 48484079, "User", 84879220), false, "agent-ready option skips");
+  assert.equal(field("field_added", 48484079, "User", 86380005), false, "needs-human option skips");
+  assert.equal(field("field_removed", 48484079, "User", null), true);
+  assert.equal(field("field_added", 48484079, "Bot", 84879216), false, "a bot's field write");
+  assert.equal(field("field_removed", 48484079, "Bot", null), false, "a bot's field removal");
+  assert.equal(field("field_added", 15462270, "User", 84879216), false, "another field");
+  assert.equal(reenterGate({ event: "issues", action: "field_added", fieldId: 48484079, optionId: 84879216, sender: "User", labels: [], comment: null, label: null }), true);
 });
 
 test("the job hands the script the field change's sender", () => {

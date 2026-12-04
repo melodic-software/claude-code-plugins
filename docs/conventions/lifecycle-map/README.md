@@ -8,7 +8,7 @@ until a production repository exists (ledger Q1023). The rules each lane follows
 in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-11-29, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-03, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity; triggers,
@@ -67,6 +67,7 @@ So the table has only the step and what it produces.
 | Elaboration (`intake-triage-elaborate-leg.yml`) | step in `intake-triage.yml` | tracker | yes | a thin issue, or done-when items admission parked | issue body | elaboration comment; a re-triage dispatch | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | 131 transcripts: no skill or subagent call |
 | Size split | step in `intake-triage.yml` | tracker | yes | an issue with Size Large | issue done-when items | sub-issues, each dispatched to triage, or a comment declining the split | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | no transcript of its own: the elaborate-issue run decides the split, so the Elaboration row carries it |
 | Hourly triage sweep | step in `maintenance-audit-lane-runs.yml` | tracker | no | schedule, hourly | issues waiting for intake | `needs-triage` and a comment; `intake-triage.yml` dispatches | no record of its own; the whole `maintenance-audit-lane-runs.yml` run: 176 runs, median 0.6 min per run | none: no model |
+| Factory intake (`factory-intake.yml`) | own run | tracker | yes | `workflow_dispatch` | `.factory.json`; issue and comments | allowed triage labels; job summary and OTel telemetry artifact | no runs yet | `factory-intake` in `melodic-software/ci-workflows` |
 
 ## Work on an issue
 
@@ -77,6 +78,7 @@ So the table has only the step and what it produces.
 | Clear a closed issue's queue labels | step in `work-unblock.yml` | tracker | no | `issues` closed | the closed issue's labels | `agent-ready`, `status: ready` and `admission-deferred` removed | no record of its own; the whole `work-unblock.yml` run: 2500+ runs, median 0.2 min per run | none: no model |
 | Sync status labels to Work status | step in `work-unblock.yml` | tracker | no | `issues` labeled or unlabeled | the status label a listed human added | Work status field set to match | no record of its own; the whole `work-unblock.yml` run: 2500+ runs, median 0.2 min per run | none: no model |
 | Publish the issue lane's concurrency level | step in `work-unblock.yml` | orchestrator | no | schedule, hourly | the sweep's lanes App readings; runs in progress; the last decision | one repository variable, `<level>@<valid-until>` | no record of its own; the whole `work-unblock.yml` run: 2500+ runs, median 0.2 min per run | none: no model |
+| Factory work (`factory-work.yml`) | own run | git host | yes | `workflow_dispatch` | `.factory.json`; issue and open PRs | draft PR on `factory/issue-<n>` after pre-push `tidy-diff`; OTel telemetry artifact | no runs yet | `factory-work` in `melodic-software/ci-workflows` |
 
 ## Pull request checks and reviews
 
@@ -95,6 +97,7 @@ So the table has only the step and what it produces.
 | One skill-edit eval pass (`maintenance-measure-skill-edit-pass.yml`) | step in `maintenance-measure-skill-edit.yml` or `pr-run-plugin-evals.yml` | runner | yes | called by those workflows | main checkout; an edit patch artifact | pass artifact with scores and verdicts | no runs of its own: it runs inside its callers' runs, so their rows carry it | no source: the eval legs upload no lane transcript |
 | Run a lane read activity (`pr-run-activity-read.yml`) | step in `pr-refine.yml`, the four model `pr-unblock-<activity>.yml` files or `work-resolve-issue.yml` | runner | yes | called by those workflows | lane, activity, PR or issue, PR head | `<lane> / <activity>` check run; patch and transcript artifacts | no runs of its own: it runs inside its callers' runs, so their rows carry it | no transcripts of its own: its transcripts count under its callers' rows |
 | Run a lane write activity (`pr-run-activity-write.yml`) | step in `pr-refine.yml`, the six `pr-unblock-<activity>.yml` files or `work-resolve-issue.yml` | git host | no | called by those workflows | lane, activity, patch artifacts | the activity's write (push, PR, comment or label); a check run | no runs of its own: it runs inside its callers' runs, so their rows carry it | none: no model |
+| Factory PR pipeline (`factory-pr-pipeline.yml`) | own run | runner | yes | `workflow_dispatch` | `.factory.json`; PR diff and review threads | deterministic merge-risk summary; code and security review summaries; bot thread auto-resolve; OTel telemetry artifact | no runs yet | `factory-pr-pipeline` in `melodic-software/ci-workflows` |
 
 ## Unblocking pull requests
 
@@ -121,7 +124,7 @@ So the table has only the step and what it produces.
 
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
-| Merge sweep (`pr-merge.yml`) | own run | git host | no | schedule, every 30 minutes; `pull_request_target` unlabeled; `workflow_dispatch` with no `pr` | open lanes App and Dependabot PRs; gate evidence; verify artifacts | merge-queue enqueues; `pr-merge/unarmed` status; `pr-merge / gate` check runs | 2154 runs, median 2.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Merge sweep (`pr-merge.yml`) | own run | git host | no | schedule, every hour; `pull_request_target` unlabeled; `workflow_dispatch` with no `pr` | open lanes App and Dependabot PRs; gate evidence; verify artifacts | merge-queue enqueues; `pr-merge/unarmed` status; `pr-merge / gate` check runs | 2154 runs, median 2.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Arm auto-merge | step in `pr-merge.yml` | git host | no | the sweep's triggers; `workflow_dispatch` with `pr`, which `pr-verify.yml` sends on a pass | each PR's gate evidence | native auto-merge armed | no record of its own; the whole `pr-merge.yml` run: 2154 runs, median 2.1 min per run | none: no model |
 | Start a full CI run of main | step in `pr-merge.yml` | orchestrator | no | push to main; a sweep that asks for one | main's head | a `pr-require-checks.yml` dispatch on main | no record of its own; the whole `pr-merge.yml` run: 2154 runs, median 2.1 min per run | none: no model |
 | Dispatch post-merge records | step in `pr-merge.yml` | orchestrator | no | schedule; `workflow_dispatch` with no `pr` | red full runs it started | `post-merge-file-demotion-issues.yml` dispatches; one re-run per red run | no record of its own; the whole `pr-merge.yml` run: 2154 runs, median 2.1 min per run | none: no model |
@@ -167,6 +170,7 @@ So the table has only the step and what it produces.
 | Gate a prototype run | step in `work-prototype-issue.yml` | orchestrator | no | Work status field set | the event's sender; the issue's counted Work status; its listed humans' comments; its dossier branch | run or a named stop reason; the context artifact | no runs in window | none: no model |
 | Build or update a prototype | step in `work-prototype-issue-build.yml`, called by `work-prototype-issue.yml` | git host | yes | the gate says run: the status is `needs-prototype`, set by a listed human or intake | the issue; its listed humans' comments; the current prototype | the prototype's files in the issue's folder on its dossier branch, then one comment linking them | no runs in window | needs the attended local run ([command](#filling-the-columns)) |
 | Measure a skill edit (`maintenance-measure-skill-edit.yml`) | own run | git host | yes | `workflow_dispatch` by a listed human | plugin and skill names; the skill's eval suite | draft PR when the edit scores better than the merged skill | no runs in window | no transcripts in window |
+| Factory sweep (`factory-sweep.yml`) | own run | git host | yes | `workflow_dispatch` | `.factory.json`; main merge window; open issues | periodic `chore/sweep-simplify` PR when threshold reached; OTel telemetry artifact | no runs yet | `factory-sweep` in `melodic-software/ci-workflows` |
 
 ## Plugins
 
@@ -207,7 +211,7 @@ on their own change, which runs the `bash-format`, `code-metrics`, `code-tidying
 | `playbooks` | File upstream drift runs the `boris` and `skill-authoring` skills' `update.sh --check` |
 | `playwright` | File upstream drift runs its `playwright` skill's `update.sh --check` |
 | `rate-limits` | Required CI's loop-lane floor drift check reads its `reference/reader-contract.md` as the source the copies in other plugins must match |
-| `review` | Code review and Security review load `review:code-review` and `review:security-review`; Review from main reads those skills' files as its criteria; Rate merge risk loads `review:merge-risk` |
+| `review` | Security review loads `review:security-review`; Code review runs bundled `/code-review` and loads `review:code-review` only as its fallback; Review from main reads those skills' files as its criteria; Rate merge risk loads `review:merge-risk` |
 | `session-flow` | Required CI's `check-next-graph.py` reads its `workflow` skill's `reference/stages.yaml` as the stage map every skill's `## Next` must follow, and its `context/steps.md` stage headings as the order that map must match |
 | `skill-quality` | Required CI runs its `check-skill.sh`, `check-evals-quality.sh`, `measure-invocation.sh` and `check-listing-budget.sh`; Resolve an issue runs `check-skill.sh` through its changed-skills check and may run `check-evals-quality.sh` |
 | `source-control` | Resolve merge conflicts, Address review feedback, Review a dependency update and Fix failing CI load `source-control:pull-request`; `pr-merge.yml`, `post-merge-file-demotion-issues.yml`, `pr-review-main.yml`, `pr-unblock-dispatch.yml`, `pr-dispatch-feedback.yml` and Required CI's `ci-status` job run its `babysit-prs` scripts; Run a lane read activity and Run a lane write activity run its `resolve-version-bump-conflict.sh` |

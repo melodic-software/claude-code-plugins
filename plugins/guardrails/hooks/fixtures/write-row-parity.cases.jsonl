@@ -151,7 +151,7 @@
 {"id":151,"tool":"Write","path":"@REPO@/notes.txt","repo":"wt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
 {"id":152,"tool":"Write","path":"@REPO@/notes.txt","repo":"feat","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
 {"id":153,"tool":"Write","path":"@REPO@/.git","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"x\n"}
-{"id":154,"tool":"Edit","path":"@ABSENT@/a.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
+{"id":154,"tool":"Edit","path":"@REPO@/absent/a.txt","repo":"feat","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"b"}
 {"id":155,"tool":"Write","path":"@TMP@/x.txt","env":{"CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED":"true"},"text":"hello\n"}
 {"id":156,"tool":"Write","path":"","text":["k = ","AK","IA",{"rep":"Q","n":16}]}
 {"id":157,"tool":"Edit","path":"@REPO@/src","text":"hello"}

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+
+LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-shell-words.sh
+source "$LIB_DIR/hook-shell-words.sh"
+
+PASS=0
+FAIL=0
+ok() {
+  PASS=$((PASS + 1))
+  printf 'ok: %s\n' "$1"
+}
+fail() {
+  FAIL=$((FAIL + 1))
+  printf 'FAIL: %s\n' "$*" >&2
+}
+
+subj=$(hook::extract_bash_subject Bash "FOO=1 sudo /usr/bin/git status")
+if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject strips env assignments and sudo"; else fail "extract_bash_subject: $subj"; fi
+
+hook::env_s_split "FOO='a b' \"c\\ d\" --flag"
+if [[ "${#HOOK_ENV_S_WORDS[@]}" -eq 3 && "${HOOK_ENV_S_WORDS[0]}" == "FOO=a b" && "${HOOK_ENV_S_WORDS[2]}" == "--flag" ]]; then
+  ok "env_s_split parses quoted env -S tokens"
+else
+  fail "env_s_split: ${HOOK_ENV_S_WORDS[*]}"
+fi
+
+if hook::shell_c_operand bash -eu -c 'git status' && [[ "$HOOK_SHELL_C_OPERAND" == "git status" ]]; then
+  ok "shell_c_operand extracts bash -c operand"
+else
+  fail "shell_c_operand failed: ${HOOK_SHELL_C_OPERAND:-}"
+fi
+
+if hook::wsl_operand -d Ubuntu --exec git push --force && [[ "$HOOK_SHELL_C_OPERAND" == "git push --force" ]]; then
+  ok "wsl_operand extracts wsl --exec command"
+else
+  fail "wsl_operand failed: ${HOOK_SHELL_C_OPERAND:-}"
+fi
+
+hook::shell_vars_note FOO=bar
+# shellcheck disable=SC2016  # literal $(evil) string is the command input under test
+hook::shell_vars_note BAZ='$(evil)'
+if [[ "${HOOK_SHELL_VARS[FOO]}" == "bar" && "${HOOK_SHELL_VARS[BAZ]}" == '$' ]]; then
+  ok "shell_vars_note tracks literal vs dynamic values"
+else
+  fail "shell_vars_note failed"
+fi
+
+printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+((FAIL == 0))

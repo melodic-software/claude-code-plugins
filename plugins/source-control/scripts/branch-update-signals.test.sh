@@ -449,9 +449,9 @@ printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM_PATH/gh"
 chmod +x "$SEAM_PATH/gh"
 cp -p "$SHIM/gh" "$WORKDIR/gh-on-seam"
 reset_fake "$SHA"
-SOURCE_CONTROL_GH="$WORKDIR/gh-on-seam" PATH="$SEAM_PATH:$PATH" LABEL="SOURCE_CONTROL_GH" run "$WC" --pr 7 --repo example-org/app
-assert_contains "SOURCE_CONTROL_GH: the named gh read the pull request" "$(cat "$FAKE/calls")" "api repos/example-org/app/pulls/7"
-expect "SOURCE_CONTROL_GH: head_sha read while the gh on PATH fails" head_sha "$SHA"
+GHX_BIN="$WORKDIR/gh-on-seam" PATH="$SEAM_PATH:$PATH" LABEL="GHX_BIN" run "$WC" --pr 7 --repo example-org/app
+assert_contains "GHX_BIN: the named gh read the pull request" "$(cat "$FAKE/calls")" "api repos/example-org/app/pulls/7"
+expect "GHX_BIN: head_sha read while the gh on PATH fails" head_sha "$SHA"
 
 reset_fake "$SHA"
 LABEL="--dir" run "$WORKDIR" --pr 7 --dir "$WC"

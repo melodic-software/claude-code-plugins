@@ -7167,9 +7167,87 @@ class TestInit(LedgerCase):
             timeout=60,
             env={**os.environ, "ROUND_LOCK_TIMEOUT": "1"},
         )
-        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
-        self.assertIn(".lock", p.stdout + p.stderr)
+        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+        self.assertIn(".lock", p.stderr)
+        self.assertNotIn("owner=", p.stdout)
         self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_an_unreadable_ledger_exits_2_not_as_another_owner(self):
+        self.ledger.mkdir()
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertNotIn("owner=", out)
+
+    def test_a_filesystem_without_hard_links_still_creates_the_ledger_once(self):
+        from unittest import mock
+
+        import round as r
+
+        with mock.patch.object(r.os, "link", side_effect=PermissionError("no links")):
+            self.assertTrue(r.create_whole(self.ledger, "# Interview ledger\n"))
+            self.assertFalse(r.create_whole(self.ledger, "# other\n"))
+        self.assertEqual(self.text(), "# Interview ledger\n")
+        self.assertEqual(
+            sorted(p.name for p in self.tmp.iterdir()),
+            [".interview-checklist.md.lock", "interview-checklist.md"],
+        )
+
+    def test_the_fallback_create_waits_on_the_ledger_lock(self):
+        from unittest import mock
+
+        import round as r
+
+        holder = subprocess.Popen(
+            [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
+            stdout=subprocess.PIPE,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        self.addCleanup(holder.wait, 30)
+        self.assertEqual(holder.stdout.readline().strip(), "locked")
+        with (
+            mock.patch.dict(os.environ, {"ROUND_LOCK_TIMEOUT": "1"}),
+            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
+            self.assertRaises(SystemExit),
+        ):
+            r.create_whole(self.ledger, "# Interview ledger\n")
+        self.assertFalse(self.ledger.exists())
+
+    def test_a_failed_fallback_write_leaves_no_ledger(self):
+        from unittest import mock
+
+        import round as r
+
+        with (
+            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
+            mock.patch.object(r.os, "fsync", side_effect=OSError(28, "No space left")),
+            self.assertRaises(OSError),
+        ):
+            r.create_whole(self.ledger, "# Interview ledger\n")
+        self.assertFalse(self.ledger.exists())
+
+    def test_init_creates_the_ledger_when_a_failed_create_removed_it(self):
+        from argparse import Namespace
+        from unittest import mock
+
+        import round as r
+
+        real = r.create_whole
+        with mock.patch.object(r, "create_whole") as cw:
+            cw.side_effect = lambda p, t: cw.call_count > 1 and real(p, t)
+            r.cmd_init(
+                None,
+                Namespace(ledger=str(self.ledger), session="s-two", takeover=False),
+            )
+        self.assertIn("| s-two |", self.text())
+
+    def test_a_dangling_symlink_ledger_exits_2_instead_of_retrying(self):
+        try:
+            self.ledger.symlink_to(self.tmp / "missing.md")
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
 
     def test_another_session_is_refused_and_the_file_is_unchanged(self):
         self.init("s-one")
@@ -7208,6 +7286,8 @@ class TestInit(LedgerCase):
             self.rows(), ["- Q1 | open | round 1 | Which store? | topic:: store"]
         )
         self.assertTrue(self.text().endswith(self.TAIL))
+        lines = self.text().splitlines()
+        self.assertEqual(lines[:3], ["# Interview ledger", "", "## Owner session"])
 
     def test_two_racing_inits_leave_one_owner(self):
         procs = [
@@ -7501,6 +7581,20 @@ class TestFmt(LedgerCase):
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(Path(path).read_text(encoding="utf-8"), ROUND_TWO)
         self.assertRegex(out, r"fixed=0$")
+
+    def test_round_pacing_keeps_the_problem_line_under_the_title(self):
+        broken = ROUND_TWO.replace(
+            "Scope check: 6 questions asked so far\n",
+            "Problem, as I read it: retries stop on the first network error.\n",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            lines[1], "Problem, as I read it: retries stop on the first network error."
+        )
+        self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
 
     def test_single_pacing_keeps_the_restate_line_under_the_title(self):
         single = (

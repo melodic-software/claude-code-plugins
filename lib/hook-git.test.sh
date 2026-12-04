@@ -5,10 +5,7 @@
 # test-scope: plugins/bash-format/git-hooks/adapters.sh plugins/javascript-format/git-hooks/adapters.sh
 # test-scope: plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/git-hooks/markdown-gates.sh
 # test-scope: plugins/python-format/git-hooks/adapters.sh
-# test-scope: plugins/actionlint/hooks/actionlint-check.sh plugins/bash-format/hooks/bash-format.sh
-# test-scope: plugins/go-format/hooks/go-format.sh plugins/javascript-format/hooks/javascript-format.sh
-# test-scope: plugins/markdown-format/hooks/markdown-format.sh plugins/powershell-format/hooks/powershell-format.sh
-# test-scope: plugins/python-format/hooks/python-format.sh plugins/spelling/hooks/spelling.sh
+# test-scope: plugins/go-format/hooks/go-format.sh plugins/powershell-format/hooks/powershell-format.sh
 # test-scope: lib/worktree-root-resolve.sh plugins/source-control/hooks/worktree-add-containment-gate.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_CONFIG CLAUDE_PROJECT_DIR
@@ -128,24 +125,21 @@ not_run "reap-project-plugin-records settings state"
 expect "reap-project-plugin-records: reaches the survivor check past the settings state (rc $rc: $out)" test "$rc" = 1
 
 E="$T/eot"
-mkdir -p "$E/.github/workflows"
-for f in a.sh a.go a.js a.md a.py a.ps1 a.txt .github/workflows/ci.yml; do printf 'x\n' >"$E/$f"; done
+mkdir -p "$E"
+for f in a.go a.ps1; do printf 'x\n' >"$E/$f"; done
 g init -q "$E"
 g -C "$E" add .
 g -C "$E" commit -q -m init
-for f in a.sh a.go a.js a.md a.py a.ps1 a.txt .github/workflows/ci.yml; do printf 'y\n' >>"$E/$f"; done
+for f in a.go a.ps1; do printf 'y\n' >>"$E/$f"; done
 g -C "$E" config core.fsmonitor "$T/fsmonitor.sh"
-for tool in actionlint shfmt shellcheck gofmt biome markdownlint-cli2 ruff pwsh typos; do
+for tool in gofmt pwsh; do
   printf '#!/bin/sh\nexit 0\n' >"$T/bin/$tool"
   chmod +x "$T/bin/$tool"
 done
 mkdir -p "$T/gitbin"
 printf '#!/bin/sh\necho "\044GIT_CONFIG_COUNT" >>"%s"\nexec "%s" "\044@"\n' "$T/git-calls" "$(command -v git)" >"$T/gitbin/git"
 chmod +x "$T/gitbin/git"
-for hook in actionlint/hooks/actionlint-check.sh:lint bash-format/hooks/bash-format.sh:lint \
-  go-format/hooks/go-format.sh:format javascript-format/hooks/javascript-format.sh:lint \
-  markdown-format/hooks/markdown-format.sh:markdown-lint powershell-format/hooks/powershell-format.sh:lint \
-  python-format/hooks/python-format.sh:lint spelling/hooks/spelling.sh:lint; do
+for hook in go-format/hooks/go-format.sh:format powershell-format/hooks/powershell-format.sh:lint; do
   script="${hook%:*}" entry="${script%%/*}/git-hooks/${hook##*:}.sh"
   rm -f "$MARK"
   (cd "$E" && PATH="$T/bin:$PATH" bash "$PLUGINS/$entry" --worktree) </dev/null >/dev/null 2>&1
@@ -163,10 +157,8 @@ for hook in actionlint/hooks/actionlint-check.sh:lint bash-format/hooks/bash-for
   rc=$?
   ran=no
   [[ -e "$T/git-calls" ]] && ran=yes
-  want=0
-  [[ "$script" == actionlint/* ]] && want=2
-  expect "$script --end-of-turn, GIT_CONFIG_COUNT=x: exit $want, one stderr line, no git (rc $rc, git $ran, stderr [$err])" \
-    test "$rc|$ran|$err" = "$want|no|${script##*/}: cannot run the end-of-turn check: GIT_CONFIG_COUNT is not a number"
+  expect "$script --end-of-turn, GIT_CONFIG_COUNT=x: exit 0, one stderr line, no git (rc $rc, git $ran, stderr [$err])" \
+    test "$rc|$ran|$err" = "0|no|${script##*/}: cannot run the end-of-turn check: GIT_CONFIG_COUNT is not a number"
 done
 
 mkdir -p "$T/argbin"

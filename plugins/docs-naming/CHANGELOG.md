@@ -3,6 +3,12 @@
 All notable changes to the `docs-naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.7] - 2026-12-03
+
+### Fixed
+
+- `/docs-naming:audit-file-names` places the `docs-naming/file-names` worktree a multi-repository run adds under the root the `worktreeroot.path` git key names, in a directory named `<owner>-<name>-docs-naming-file-names` for each repository so the repositories sharing one root never collide. With the key unset, the repository gate failing, or the root inside a working tree, it keeps that repository's own convention, and an existing worktree on that branch is still reused wherever it is.
+
 ## [0.10.6] - 2026-12-03
 
 ### Changed

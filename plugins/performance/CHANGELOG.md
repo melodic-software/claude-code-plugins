@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.15] - 2026-12-03
+
+### Fixed
+
+- `/performance:climb` places its two worktrees under the root the `worktreeroot.path` git key names, or under the system temp directory when the key is unset, and never inside your checkout. It no longer offers a directory your `.gitignore` ignores, which the source-control plugin's `worktree-add-containment-gate.sh` hook blocks. Each run gets its own directory under that root, so two runs never share a path, and the run stops before creating anything when the root sits inside a repository, even a root not created yet. When the baseline worktree add fails, the run removes the climb worktree and branch it already made. When the climb add fails, it deletes nothing, since a concurrent run may own `climb/<goal-slug>`, and reports the branch with the commands to remove it. Its clean-up removes only its own two worktrees and no longer runs `git worktree prune`.
+
 ## [0.17.14] - 2026-12-02
 
 ### Fixed

@@ -3,6 +3,23 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.1] - 2026-12-03
+
+### Changed
+
+- `ci-health.mjs` reads GitHub Actions run history through a pool of at most 12 concurrent requests with `exclude_pull_requests=true`, retrying a page once after a server error or a dropped connection but never after an HTTP 4xx, so the default four weekly windows return in about one page's latency instead of up to twelve sequential pages (32s to 3-4s on this repository). Every run now reads all 3 pages of each window, 12 run-history calls by default, where a quiet repository used to need as few as 4 (#20701).
+
+## [1.3.0] - 2026-12-03
+
+### Added
+
+- Standalone, zero-dependency, read-only Stage 1 scripts `ci-health.mjs`, `disconnected.mjs`, and `dependency-staleness.mjs` under `skills/find/scripts/` emitting schema-valid `candidate-handoff/v1` JSON (`--repo`, `--json`, `--unattended`), with unit tests covering bounded CI date windows, unchanged-SHA retries, doc-only trigger waste, unpinned tags, dark and permanently-on stale flags (excluding ops kill-switches), dead config/env keys without secret leakage, and high-signal EOL/advisory/major-lag dependency rot (#20701).
+- Vendored shared docs lookup and cache scripts (`fetch-docs.sh`, `fetch-docs-generic.sh`, `docs-cache.sh`, `docs-cache-notes.sh`, `html2md.py`) and `reference/docs-lookup-procedure.md` registered in `scripts/shared-copies.txt` (#20701).
+
+### Changed
+
+- Updated `skills/find/context/ci-health.md` and `skills/find/context/disconnected.md` to invoke the new Stage 1 scripts and replaced stale `"Repo as parameter"` references with `SKILL.md` "Repositories" (#20701).
+
 ## [1.2.0] - 2026-12-03
 
 ### Added

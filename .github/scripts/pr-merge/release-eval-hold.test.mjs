@@ -718,8 +718,10 @@ test("a compare run list cut off before the hold's start releases nothing", asyn
   assert.ok(lines.includes("release-eval-hold: #7 kept: no-record"));
 });
 
-test("verdictFailed reads a failed Compare Verdict, and counts an unreadable or partial answer", () => {
+test("verdictFailed reads a failed Compare Verdict, an advisory non-PASS without Compare Record, and counts an unreadable or partial answer", () => {
   assert.equal(verdictFailed(lossJobs()), true);
+  assert.equal(verdictFailed({ total_count: 2, jobs: [{ name: "Compare Verdict", status: "completed", conclusion: "success" }, { name: "Compare Record", status: "completed", conclusion: "skipped" }] }), true);
+  assert.equal(verdictFailed({ total_count: 2, jobs: [{ name: "Compare Verdict", status: "completed", conclusion: "success" }, { name: "Compare Record", status: "completed", conclusion: "success" }] }), false);
   assert.equal(verdictFailed({ ...lossJobs(), total_count: 101 }), true);
   assert.equal(verdictFailed({}), true);
   assert.equal(verdictFailed(CAPTURED_JOBS), false, "a run whose arms never started measured nothing");
@@ -727,8 +729,10 @@ test("verdictFailed reads a failed Compare Verdict, and counts an unreadable or 
 });
 
 test("an older run at the head that measured a loss keeps the hold a newer cannot-start run would lift", async () => {
+  const advisoryLossJobs = { total_count: 2, jobs: [{ name: "Compare Verdict", status: "completed", conclusion: "success" }, { name: "Compare Record", status: "completed", conclusion: "skipped" }] };
   const cases = {
     "an older run whose Compare Verdict failed": { listed: [listedRun(), lossRun()], jobs: { [CANNOT_RUN_ID]: cannotStartJobs(), [LOSS_RUN_ID]: lossJobs() } },
+    "an older advisory LOSS run (Compare Verdict success, Compare Record skipped)": { listed: [listedRun(), lossRun({ conclusion: "success" })], jobs: { [CANNOT_RUN_ID]: cannotStartJobs(), [LOSS_RUN_ID]: advisoryLossJobs } },
     "an older run still going": { listed: [listedRun(), lossRun({ status: "in_progress", conclusion: null })] },
     "an older run re-run": { listed: [listedRun(), lossRun({ conclusion: "success", run_attempt: 2 })] },
     "an older failed run whose jobs answer is unreadable": { listed: [listedRun(), lossRun()], jobs: { [CANNOT_RUN_ID]: cannotStartJobs(), [LOSS_RUN_ID]: {} } },

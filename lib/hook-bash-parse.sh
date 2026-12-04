@@ -1,0 +1,481 @@
+# shellcheck shell=bash
+
+[[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_BASH_PARSE_LOADED:-}" ]] && return 0
+readonly _HOOK_BASH_PARSE_LOADED=1
+
+if ! declare -F hook::_c_locale >/dev/null 2>&1; then
+  hook::_c_locale() {
+    local __hu_lc_set=${LC_ALL+x} __hu_lc=${LC_ALL-} __hu_lc_rc=0
+    LC_ALL=C
+    "$@" || __hu_lc_rc=$?
+    if [[ -n "$__hu_lc_set" ]]; then LC_ALL=$__hu_lc; else unset LC_ALL; fi
+    return "$__hu_lc_rc"
+  }
+fi
+
+hook::ansi_c_decode_to() {
+  local __hu_acd_b="${2//%/%%}"
+  # shellcheck disable=SC2059  # the body IS the format — that is how ANSI-C escapes decode; %-escaped above so it cannot inject a specifier
+  printf -v "$1" -- "$__hu_acd_b" 2>/dev/null || printf -v "$1" '%s' ""
+}
+
+hook::_bps_chars() {
+  [[ "${LC_ALL-}" == C ]] || {
+    hook::_c_locale hook::_bps_chars "$@"
+    return
+  }
+  local __hu_s="$1" __hu_n=${#1} __hu_o1 __hu_o2 __hu_j __hu_big __hu_bn __hu_blk __hu_bl
+  chars=()
+  for ((__hu_o1 = 0; __hu_o1 < __hu_n; __hu_o1 += 4096)); do
+    __hu_big=${__hu_s:__hu_o1:4096}
+    __hu_bn=${#__hu_big}
+    for ((__hu_o2 = 0; __hu_o2 < __hu_bn; __hu_o2 += 64)); do
+      __hu_blk=${__hu_big:__hu_o2:64}
+      __hu_bl=${#__hu_blk}
+      for ((__hu_j = 0; __hu_j < __hu_bl; __hu_j++)); do
+        chars+=("${__hu_blk:__hu_j:1}")
+      done
+    done
+  done
+}
+
+hook::bash_parse_segments() {
+  hook::bash_parse_segments_uncached "$@"
+}
+
+hook::bash_parse_segments_uncached() {
+  hook::bash_parse_segments_shfmt "$1" "$2"
+}
+
+# shellcheck disable=SC2016  # jq program, not a shell expansion
+HOOK_BPS_JQ='
+def q: @sh | gsub("\n"; "\u0027$\u0027\\n\u0027\u0027") | gsub("\r"; "\u0027$\u0027\\r\u0027\u0027");
+def span: ["S", "\(.Pos.Offset):\(.End.Offset)"];
+def lit_text: gsub("\\\\\n"; "") | gsub("(?s)\\\\(?<c>.)"; "\(.c)");
+def dq_text: gsub("\\\\\n"; "") | gsub("\\\\(?<c>[\"\\\\$`])"; "\(.c)");
+def pieces:
+  [.Parts[]? |
+    if .Type == "Lit" then ["L", (.Value | lit_text)]
+    elif .Type == "SglQuoted" then (if .Dollar then ["A", (.Value // "")] else ["L", (.Value // "")] end)
+    elif .Type == "DblQuoted" then
+      (.Parts[]? | if .Type == "Lit" then ["L", (.Value | dq_text)] else span end)
+    else span end];
+# shfmt drops a backslash-newline from Value, so a span longer than its text held one.
+def has_esc: any(.Parts[]?; .Type == "Lit" and ((.Value | contains("\\")) or (.End.Offset - .Pos.Offset) != (.Value | utf8bytelength)));
+def has_plain: any(.Parts[]?; .Type != "SglQuoted" and .Type != "DblQuoted");
+def has_quoted: any(.Parts[]?; .Type == "SglQuoted" or .Type == "DblQuoted");
+def prov: if (has_quoted or has_esc) then (if (has_quoted and (has_plain | not)) then 2 else 1 end) else 0 end;
+def emit($q; $ps): [$q, ($ps | length)] + ($ps | add // []);
+def word: emit(prov; pieces);
+def textword($s): emit(0; [["L", $s]]);
+def spanword: emit(0; [span]);
+def assign:
+  if .Array != null then spanword
+  elif .Naked then
+    (if .Name then textword(.Name.Value) elif .Value then (.Value | word) else spanword end)
+  else
+    (.Value // {Parts: []}) as $v
+    | emit(($v | prov); [["S", "\(.Pos.Offset):\((.Value.Pos.Offset // .End.Offset))"]] + ($v | pieces))
+  end;
+def closer:
+  {Block: "}", Subshell: ")", IfClause: "fi", WhileClause: "done", ForClause: "done", CaseClause: "esac"}[.Type] // ")";
+def argv:
+  if . == null then []
+  elif .Type == "CallExpr" then
+    [((.Assigns // [])[] | {o: .Pos.Offset, w: assign}), ((.Args // [])[] | {o: .Pos.Offset, w: word})]
+    | sort_by(.o) | map(.w)
+  elif .Type == "DeclClause" then [textword(.Variant.Value)] + [(.Args // [])[] | assign]
+  elif .Type == "LetClause" then [textword("let")] + [(.Exprs // [])[] | spanword]
+  elif .Type == "TestClause" then [textword("[["), (.X | spanword), textword("]]")]
+  elif .Type == "ForClause" and .Loop.Type == "WordIter" then
+    [textword("for"), textword(.Loop.Name.Value), textword("in")] + [(.Loop.Items // [])[] | word]
+  elif .Type == "CaseClause" then [textword("case"), (.Word | word), textword("in")]
+  else [] end;
+def op: if . == "&>" then ">" elif . == "&>>" then ">>" else . end;
+def opaque: if (.Parts | length) == 1 and .Parts[0].Type == "ProcSubst" then 1 else 0 end;
+def redir: [(.Op | op), (.N.Value // ""), (.Word | prov), (.Word | opaque)] + (.Word | word);
+def stmt:
+  (.Cmd | argv) as $a
+  | (.Redirs // []) as $r
+  | (if ($a | length) > 0 then $a
+     elif (.Cmd != null and ($r | length) > 0) then [textword(.Cmd | closer)]
+     else [] end) as $w
+  | if ($w | length) == 0 then empty
+    else {o: .Pos.Offset, t: (["G", ($w | length), ($r | length)] + ($w | add) + ([$r[] | redir] | add // []))} end;
+def strip_q: [.Parts[]? |
+    if .Type == "Lit" then (.Value | lit_text)
+    else (.Value // ([.Parts[]?.Value] | join(""))) end] | join("");
+[.. | objects] as $all
+| [$all[] | select(.Hdoc.Pos? != null) | [.Hdoc.Pos.Offset, .Hdoc.End.Offset]] as $hb
+# A command inside a here-doc body comes after the top-level ones, so a callback
+# that reads the segment before (a pipe into a shell) still reads the top-level one.
+| ([$all[] | select(has("Cmd") or has("Redirs")) | select(has("Type") | not) | stmt
+    | .k = (.o as $o | if any($hb[]; $o >= .[0] and $o < .[1]) then 1 else 0 end)]
+   | sort_by([.k, .o]) | map(.t) | add // [])
+  + ([$all[] | select(.Op == "<<" or .Op == "<<-")
+     | {o: .OpPos.Offset,
+        t: ["H", (.Hdoc.Pos.Offset // -1), .OpPos.Offset,
+            (if (.Word | has_quoted or has_esc) then 1 else 0 end),
+            (if .Op == "<<-" then 1 else 0 end), (.Word | strip_q)]}]
+     | sort_by(.o) | map(.t) | add // [])
+  + (if any($all[]; .Type == "ExtGlob") then ["E"] else [] end)
+  + ([$all[] | select(.Array != null) | ["Y", .End.Offset]] | sort_by(.[1]) | add // [])
+  + ([$all[] | select(.Type == "CmdSubst" and .Backquotes)
+      | ["B", .Pos.Offset, .End.Offset,
+         (if any(.. | objects; .Op == "<<" or .Op == "<<-") then 1 else 0 end)]] | add // [])
+| map(tostring | q) | join(" ")'
+
+HOOK_BPS_TIMEOUT=5
+
+HOOK_BPS_MAX_PARSES=64
+
+HOOK_BPS_FAIL_OPEN=0
+
+HOOK_BPS_MEMO=0
+HOOK_BPS_MEMO_KEY=()
+HOOK_BPS_MEMO_VAL=()
+# shellcheck disable=SC2030,SC2031  # pipefail belongs to this subshell
+hook::_bps_shfmt_to() {
+  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_ms=unknown
+  HOOK_BPS_FAIL=""
+  if ((HOOK_BPS_MEMO)); then
+    for ((__hu_bs_i = 0; __hu_bs_i < ${#HOOK_BPS_MEMO_KEY[@]}; __hu_bs_i++)); do
+      if [[ "${HOOK_BPS_MEMO_KEY[__hu_bs_i]}" == "$2" ]]; then
+        printf -v "$1" '%s' "${HOOK_BPS_MEMO_VAL[__hu_bs_i]}"
+        return 0
+      fi
+    done
+  fi
+  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || {
+    HOOK_BPS_FAIL="shfmt is not on PATH"
+    hook::_bps_install_note
+    return 1
+  }
+  hash jq 2>/dev/null || {
+    HOOK_BPS_FAIL="jq is not on PATH"
+    return 1
+  }
+  __hu_bs_t0=${EPOCHREALTIME:-}
+  __hu_bs_out=$(
+    set -o pipefail
+    {
+      printf '%s' "$2" | {
+        shfmt -ln bash --to-json <&0 2>/dev/null >&3 &
+        printf '%s\n' "$!"
+        wait "$!"
+        printf '%s\n' "$?"
+      } 2>/dev/null | {
+        read -r __hu_bs_p
+        read -r -t "${HOOK_BPS_TIMEOUT:-5}" __hu_bs_rc && exit "$__hu_bs_rc"
+        __hu_bs_rr=$?
+        kill "$__hu_bs_p" 2>/dev/null
+        ((__hu_bs_rr > 128)) && exit 142
+        exit 254
+      }
+    } 3>&1 | jq -j "$HOOK_BPS_JQ" 2>/dev/null
+  ) || {
+    __hu_bs_st=$?
+    if [[ -n "$__hu_bs_t0" && -n "${EPOCHREALTIME:-}" ]]; then
+      __hu_bs_ms=$(((10#${EPOCHREALTIME//[!0-9]/} - 10#${__hu_bs_t0//[!0-9]/}) / 1000))
+    fi
+    if ((__hu_bs_st == 142)); then
+      HOOK_BPS_FAIL="shfmt ran past ${HOOK_BPS_TIMEOUT:-5} s (status 142 after $__hu_bs_ms ms)"
+    elif ((__hu_bs_st == 254)); then
+      HOOK_BPS_FAIL="shfmt's exit status never reached its reader, which hit end of input after $__hu_bs_ms ms, inside the ${HOOK_BPS_TIMEOUT:-5} s bound (status 254)"
+    elif ((__hu_bs_st > 128)); then
+      HOOK_BPS_FAIL="shfmt or jq ended on signal $((__hu_bs_st - 128)) after $__hu_bs_ms ms, not on the ${HOOK_BPS_TIMEOUT:-5} s bound (status $__hu_bs_st)"
+    else
+      __hu_bs_out=$(printf '%s' "$2" | shfmt -ln bash 2>&1 >/dev/null)
+      __hu_bs_out=${__hu_bs_out%%$'\n'*}
+      if [[ -n "$__hu_bs_out" ]]; then
+        HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
+      else
+        HOOK_BPS_FAIL="shfmt or jq failed (status $__hu_bs_st after $__hu_bs_ms ms)"
+      fi
+    fi
+    return 1
+  }
+  __hu_bs_out=${__hu_bs_out%$'\r'}
+  if ((HOOK_BPS_MEMO)); then
+    HOOK_BPS_MEMO_KEY+=("$2")
+    HOOK_BPS_MEMO_VAL+=("$__hu_bs_out")
+  fi
+  printf -v "$1" '%s' "$__hu_bs_out"
+}
+
+HOOK_BPS_INSTALL_NOTE='.local/state/claude-guardrails/shfmt-install-failed'
+
+hook::_bps_install_note() {
+  local __hu_bn_l=""
+  [[ -r "${HOME:-}/$HOOK_BPS_INSTALL_NOTE" ]] || return 0
+  IFS= read -r __hu_bn_l <"$HOME/$HOOK_BPS_INSTALL_NOTE" || [[ -n "$__hu_bn_l" ]]
+  [[ -n "$__hu_bn_l" ]] && HOOK_BPS_FAIL+="; the session's shfmt install failed: $__hu_bn_l"
+  return 0
+}
+
+# shellcheck disable=SC2154  # __hu_bcmd and __hu_bspan are hook::bash_parse_segments_shfmt's
+hook::_bps_refuse() {
+  ((${HOOK_BPS_FAIL_OPEN:-0})) && exit 0
+  local __hu_br_m="BLOCKED: the guard reads a command through shfmt and got no parse (${HOOK_BPS_FAIL:-no reason recorded}), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."
+  local __hu_br_k=shfmt-unparsable __hu_br_x __hu_br_s=${HOOK_BPS_SPAN:-}
+  if [[ -n "${__hu_bspan:-}" ]]; then
+    if [[ -n "$__hu_br_s" ]]; then
+      __hu_br_s+=", read again as $__hu_bspan"
+    else
+      __hu_br_s="hook-utils: $__hu_bspan"
+    fi
+  fi
+  if [[ -n "$__hu_br_s" ]]; then
+    __hu_br_x=${__hu_bcmd:0:256}
+    __hu_br_x=${__hu_br_x//$'\n'/ }
+    __hu_br_x=${__hu_br_x//[[:cntrl:]]/}
+    ((${#__hu_br_x} > 60)) && __hu_br_x="${__hu_br_x:0:60}..."
+    __hu_br_m="BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse (${HOOK_BPS_FAIL:-no reason recorded}), so it cannot check this call. Lifted text: $__hu_br_s. A line:col in that reason counts from the start of that text, not of the command; the text begins: \"$__hu_br_x\". Fix the syntax there, or install shfmt and jq, then reissue the call."
+    __hu_br_k=shfmt-unparsable-span
+  fi
+  if declare -F guard::say_once >/dev/null; then
+    guard::say_once "$__hu_br_k" "$__hu_br_m"
+  else
+    printf '%s\n' "$__hu_br_m" >&2
+  fi
+  exit 2
+}
+
+# shellcheck disable=SC2154  # __hu_bt, __hu_bi and __hu_bcmd are hook::_bps_tree_decode's
+hook::_bps_tree_word() {
+  local __hu_bn __hu_bv __hu_btag __hu_bansi
+  __hu_bq=${__hu_bt[__hu_bi++]}
+  __hu_bn=${__hu_bt[__hu_bi++]}
+  __hu_bw=""
+  while ((__hu_bn-- > 0)); do
+    __hu_btag=${__hu_bt[__hu_bi++]}
+    __hu_bv=${__hu_bt[__hu_bi++]}
+    case "$__hu_btag" in
+      L) __hu_bw+=$__hu_bv ;;
+      A)
+        hook::ansi_c_decode_to __hu_bansi "$__hu_bv"
+        __hu_bw+=$__hu_bansi
+        ;;
+      *) __hu_bw+=${__hu_bcmd:${__hu_bv%:*}:$((${__hu_bv#*:} - ${__hu_bv%:*}))} ;;
+    esac
+  done
+}
+
+# shellcheck disable=SC2154,SC2034  # the __hu_b* names are hook::bash_parse_segments_shfmt's
+hook::_bps_tree_decode() {
+  local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bstrip __hu_bquoted
+  local __hu_bcn=${#__hu_bcmd}
+  __hu_bp=0
+  while ((__hu_bi < __hu_bn)); do
+    case "${__hu_bt[__hu_bi++]}" in
+      G)
+        __hu_bk=${__hu_bt[__hu_bi++]}
+        __hu_br=${__hu_bt[__hu_bi++]}
+        __hu_ac+=("$__hu_bk")
+        __hu_rc+=("$__hu_br")
+        for ((__hu_bj = 0; __hu_bj < __hu_bk; __hu_bj++)); do
+          hook::_bps_tree_word
+          __hu_wd+=("$__hu_bw")
+          __hu_wq+=("$__hu_bq")
+        done
+        for ((__hu_bj = 0; __hu_bj < __hu_br; __hu_bj++)); do
+          __hu_rop+=("${__hu_bt[__hu_bi++]}")
+          __hu_rfd+=("${__hu_bt[__hu_bi++]}")
+          __hu_bs=${__hu_bt[__hu_bi++]}
+          __hu_ro+=("${__hu_bt[__hu_bi++]}")
+          hook::_bps_tree_word
+          __hu_rtg+=("$__hu_bw")
+          ((__hu_bs)) && __hu_bs=1
+          __hu_rq+=("$__hu_bs")
+        done
+        ;;
+      H)
+        __hu_bs=${__hu_bt[__hu_bi++]}
+        __hu_bo=${__hu_bt[__hu_bi++]}
+        __hu_bquoted=${__hu_bt[__hu_bi++]}
+        __hu_bstrip=${__hu_bt[__hu_bi++]}
+        __hu_bd=${__hu_bt[__hu_bi++]}
+        if ((__hu_bs < 0)); then
+          __hu_be=${__hu_bcmd:__hu_bo}
+          __hu_be=${__hu_be%%$'\n'*}
+          __hu_bs=$((__hu_bo + ${#__hu_be} + 1))
+          ((__hu_bp > __hu_bs)) && __hu_bs=$__hu_bp
+        fi
+        __hu_be=$__hu_bs
+        __hu_bc=0
+        while ((__hu_be < __hu_bcn)); do
+          __hu_bl=${__hu_bcmd:__hu_be}
+          __hu_bl=${__hu_bl%%$'\n'*}
+          __hu_be=$((__hu_be + ${#__hu_bl} + 1))
+          if ((__hu_bstrip)); then
+            while [[ "$__hu_bl" == $'\t'* ]]; do __hu_bl=${__hu_bl#?}; done
+          fi
+          if [[ "$__hu_bl" == "$__hu_bd" ]]; then
+            __hu_bc=1
+            break
+          fi
+        done
+        ((__hu_be > __hu_bcn)) && __hu_be=$__hu_bcn
+        __hu_bp=$__hu_be
+        __hu_hs+=("$__hu_bs")
+        __hu_hb+=("$__hu_bs $__hu_be $__hu_bquoted $__hu_bc $__hu_bd")
+        if ((! __hu_bquoted)); then
+          __hu_bl=${__hu_bcmd:__hu_bs:__hu_be-__hu_bs}
+          if [[ "$__hu_bl" == *$'\\\n'* ]]; then
+            ((__hu_bstrip)) && __hu_bq='<<-' || __hu_bq='<<'
+            __hu_bt_more+=(": $__hu_bq$__hu_bd"$'\n'"${__hu_bl//$'\\\n'/}")
+          fi
+        fi
+        ;;
+      B)
+        __hu_bs=${__hu_bt[__hu_bi++]}
+        __hu_be=${__hu_bt[__hu_bi++]}
+        __hu_bc=${__hu_bt[__hu_bi++]}
+        if ((__hu_bc)); then
+          HOOK_BPS_FAIL="a here-doc opened inside backticks, which bash reads differently"
+          return 1
+        fi
+        for __hu_bj in ${__hu_hs[@]+"${__hu_hs[@]}"}; do
+          if ((__hu_bj > __hu_bs && __hu_bj < __hu_be)); then
+            HOOK_BPS_FAIL="a here-doc body that starts inside backticks, which bash reads differently"
+            return 1
+          fi
+        done
+        __hu_bl=${__hu_bcmd:__hu_bs+1:__hu_be-__hu_bs-2}
+        __hu_bd=${__hu_bl//\\\\/}
+        __hu_bd=${__hu_bd//\\\`/}
+        if [[ "$__hu_bd" == *\`* ]]; then
+          HOOK_BPS_FAIL="backticks bash would end at a different backtick"
+          return 1
+        fi
+        if [[ "$__hu_bl" == *\\\`* ]]; then
+          __hu_bl=${__hu_bl//\\\\/$'\x01'}
+          __hu_bl=${__hu_bl//\\\`/\`}
+          __hu_bl=${__hu_bl//\\\$/\$}
+          __hu_bt_more+=("${__hu_bl//$'\x01'/\\}")
+        fi
+        ;;
+      E) __hu_bext=1 ;;
+      Y)
+        __hu_bs=${__hu_bt[__hu_bi++]}
+        if [[ "${__hu_bcmd:__hu_bs:1}" == '#' ]]; then
+          __hu_sp=${__hu_sp:-$__hu_bcmd}
+          __hu_sp=${__hu_sp:0:__hu_bs+__hu_bsshift}';_'${__hu_sp:__hu_bs+__hu_bsshift+1}
+          __hu_spins+=($((__hu_bs + __hu_bsshift)))
+          ((__hu_bsshift += 1))
+        fi
+        ;;
+      *)
+        HOOK_BPS_FAIL="a parse tree entry the reader does not know"
+        return 1
+        ;;
+    esac
+  done
+}
+
+hook::_bps_hd_check() {
+  local __hu_km=$1 __hu_ke __hu_kh __hu_ks __hu_kn __hu_ki __hu_kc __hu_kf=0 __hu_kb=0
+  shift 2
+  for __hu_ke in ${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}; do
+    __hu_kb=$((__hu_kb + 1))
+    [[ "$__hu_km" == joined ]] && ((__hu_kb == 1)) && continue
+    [[ "$__hu_km" == map ]] || {
+      __hu_kf=0
+      break
+    }
+    __hu_ks=${__hu_ke%% *}
+    __hu_ke=${__hu_ke#* }
+    __hu_kn=${__hu_ke%% *}
+    __hu_kc=0
+    for __hu_ki in "$@"; do ((__hu_ki < __hu_ks)) && __hu_kc=$((__hu_kc + 1)); done
+    __hu_ks=$((__hu_ks - __hu_kc))
+    __hu_kc=0
+    for __hu_ki in "$@"; do ((__hu_ki < __hu_kn)) && __hu_kc=$((__hu_kc + 1)); done
+    __hu_kn=$((__hu_kn - __hu_kc))
+    __hu_kf=0
+    for __hu_kh in ${__hu_hb[@]+"${__hu_hb[@]}"}; do
+      [[ "$__hu_kh" == "$__hu_ks $__hu_kn "* ]] && {
+        __hu_kf=1
+        break
+      }
+    done
+    ((__hu_kf)) || break
+  done
+  ((__hu_kb == 0 || __hu_kf)) && return 0
+  [[ "$__hu_km" == joined ]] && ((__hu_kb == 1)) && return 0
+  HOOK_BPS_FAIL="a here-doc only a second reading of the command sees"
+  ((__hu_bsoft)) && return 1
+  hook::_bps_refuse
+}
+
+# shellcheck disable=SC2034  # HOOK_SEG_* are read by the callback's caller
+hook::bash_parse_segments_shfmt() {
+  local __hu_bcmd=$1 __hu_bcb=$2 __hu_bsoft=${3:-0} __hu_bspan=${4:-} __hu_bout=""
+  local __hu_sp="" __hu_bsshift=0 __hu_bext=0
+  local -a __hu_spins=()
+  if [[ -z "${__hu_bps_in:-}" ]]; then
+    local __hu_bps_in=1
+    HOOK_BPS_PARSES=0
+  fi
+  HOOK_BPS_PARSES=$((${HOOK_BPS_PARSES:-0} + 1))
+  if ((HOOK_BPS_PARSES > HOOK_BPS_MAX_PARSES)); then
+    HOOK_BPS_FAIL="more than $HOOK_BPS_MAX_PARSES parses for one command (nested second readings)"
+    hook::_bps_refuse
+  fi
+  local -a __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
+  if ! hook::_bps_shfmt_to __hu_bout "$__hu_bcmd"; then
+    ((__hu_bsoft)) && return 1
+    hook::_bps_refuse
+  fi
+  eval "__hu_bt=($__hu_bout)"
+  hook::_c_locale hook::_bps_tree_decode || {
+    ((__hu_bsoft)) && return 1
+    hook::_bps_refuse
+  }
+  if ((__hu_bext)); then
+    HOOK_BPS_FAIL="an extglob pattern, which shfmt and bash do not read the same way"
+    hook::_bps_refuse
+  fi
+  local __hu_s __hu_w=0 __hu_r=0 __hu_a __hu_c __hu_x __hu_hm __hu_hl
+  local -a __hu_argv=()
+  for ((__hu_s = 0; __hu_s < ${#__hu_ac[@]}; __hu_s++)); do
+    __hu_a=${__hu_ac[__hu_s]}
+    __hu_c=${__hu_rc[__hu_s]}
+    __hu_argv=("${__hu_wd[@]:__hu_w:__hu_a}")
+    HOOK_SEG_WORD_QUOTED=("${__hu_wq[@]:__hu_w:__hu_a}")
+    HOOK_SEG_REDIR_OP=(${__hu_rop[@]+"${__hu_rop[@]:__hu_r:__hu_c}"})
+    HOOK_SEG_REDIR_FD=(${__hu_rfd[@]+"${__hu_rfd[@]:__hu_r:__hu_c}"})
+    HOOK_SEG_REDIR_TARGET=(${__hu_rtg[@]+"${__hu_rtg[@]:__hu_r:__hu_c}"})
+    HOOK_SEG_REDIR_QUOTED=(${__hu_rq[@]+"${__hu_rq[@]:__hu_r:__hu_c}"})
+    HOOK_SEG_REDIR_OPAQUE=(${__hu_ro[@]+"${__hu_ro[@]:__hu_r:__hu_c}"})
+    __hu_w=$((__hu_w + __hu_a))
+    __hu_r=$((__hu_r + __hu_c))
+    "$__hu_bcb" "${__hu_argv[@]}"
+  done
+  HOOK_SEG_WORD_QUOTED=()
+  HOOK_SEG_REDIR_OP=()
+  HOOK_SEG_REDIR_FD=()
+  HOOK_SEG_REDIR_TARGET=()
+  HOOK_SEG_REDIR_QUOTED=()
+  HOOK_SEG_REDIR_OPAQUE=()
+  if [[ -n "$__hu_sp" ]]; then
+    HOOK_HEREDOC_BODIES=()
+    hook::bash_parse_segments_shfmt "$__hu_sp" "$__hu_bcb" "$__hu_bsoft" "$__hu_bspan" || return 1
+    hook::_bps_hd_check map "$__hu_sp" ${__hu_spins[@]+"${__hu_spins[@]}"} || return 1
+  fi
+  for __hu_x in ${__hu_bt_more[@]+"${__hu_bt_more[@]}"}; do
+    HOOK_HEREDOC_BODIES=()
+    __hu_hm=none
+    __hu_hl="the text inside backticks, its escaped backticks, dollars and backslashes unescaped"
+    if [[ "$__hu_x" == ': <<'* ]]; then
+      __hu_hm=joined
+      __hu_hl="an unquoted here-doc body, its backslash-newlines joined, after a \`: <<DELIMITER\` first line"
+    fi
+    hook::bash_parse_segments_shfmt "$__hu_x" "$__hu_bcb" "$__hu_bsoft" "$__hu_hl" || return 1
+    hook::_bps_hd_check "$__hu_hm" "$__hu_x" || return 1
+  done
+  # Set last: a callback's own parse would overwrite it.
+  # shellcheck disable=SC2034  # result global is consumed by the sourcing guard
+  HOOK_HEREDOC_BODIES=(${__hu_hb[@]+"${__hu_hb[@]}"})
+  return 0
+}

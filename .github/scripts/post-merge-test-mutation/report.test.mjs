@@ -244,10 +244,10 @@ const legJob = () => jobsOf(LEG).leg;
 
 test("only the model-free report job writes, the model jobs read contents only, and the mutants run in a job with no secret", () => {
   const jobs = jobsOf(LANE);
-  assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", "generate", "generate-handoff", "generate-subscription", "generate-fallback", "run-mutants", "triage", "triage-handoff", "triage-subscription", "triage-fallback", "report"]);
+  assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", "generate", "generate-handoff", "generate-subscription", "generate-fallback", "build-shards", "run-mutant-shards", "run-mutants", "triage", "triage-handoff", "triage-subscription", "triage-fallback", "report"]);
   assert.deepEqual(Object.keys(jobsOf(LEG)), ["leg"]);
   const leg = legJob();
-  for (const block of [...Object.values(jobsOf(GATE)), jobs["check-range"], jobs["check-key-credit"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
+  for (const block of [...Object.values(jobsOf(GATE)), jobs["check-range"], jobs["check-key-credit"], jobs["build-shards"], jobs["run-mutant-shards"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
     assert.ok(Object.values(permissionsOf(block)).every((value) => value === "read"), block.split("\n")[0]);
   }
   for (const id of MODEL_JOBS) {
@@ -264,10 +264,13 @@ test("only the model-free report job writes, the model jobs read contents only, 
   assert.match(leg, /run-claude-cli@main\b/);
   assert.match(leg, /\n {10}permission-mode: dontAsk\n/);
   assert.doesNotMatch(leg.replace(/^\s*#.*$/gm, ""), /run-covering-tests|execute\.mjs|setup-env\.sh/, "the leg runs no test and no head install");
-  assert.deepEqual(permissionsOf(jobs["run-mutants"]), { contents: "read" });
-  assert.doesNotMatch(jobs["run-mutants"], /secrets\.|github\.token|run-claude-cli/, "the run-mutants job holds no secret and runs no model");
-  assert.match(jobs["run-mutants"], /post-merge-test-mutation\/execute\.mjs "\$GENERATION"/);
-  assert.match(jobs["run-mutants"], /\n {10}install-subprocess-isolation: true\n/);
+  for (const id of ["build-shards", "run-mutant-shards", "run-mutants"]) {
+    assert.deepEqual(permissionsOf(jobs[id]), { contents: "read" }, id);
+    assert.doesNotMatch(jobs[id], /secrets\.|github\.token|run-claude-cli/, `${id} holds no secret and runs no model`);
+  }
+  assert.match(jobs["run-mutant-shards"], /post-merge-test-mutation\/execute\.mjs "\$GENERATION"/);
+  assert.match(jobs["run-mutant-shards"], /\n {10}install-subprocess-isolation: true\n/);
+  assert.match(jobs["run-mutants"], /post-merge-test-mutation\/execute\.mjs merge "\$GENERATION"/);
   assert.deepEqual(permissionsOf(jobs.report), { contents: "read", "pull-requests": "write" });
   assert.doesNotMatch(jobs.report, /claude-code-action|run-claude-cli|secrets\./, "the writing job runs no model and holds no secret");
   assert.doesNotMatch(`${LANE}${LEG}`, /anthropics\/claude-code-action@/);
@@ -316,13 +319,14 @@ test("the stop step passes a usage or capacity limit and fails every other class
   assert.equal(field(stepOf(legJob(), "stop"), "if"), "always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'");
 });
 
-test("the run-mutants job applies mutants under the config's mutate globs and checks the tree it leaves", () => {
+test("the run-mutants jobs apply mutants under the config's mutate globs across shards and check the tree left behind", () => {
   const jobs = jobsOf(LANE);
-  const execute = stepOf(jobs["run-mutants"], "execute");
+  const execute = stepOf(jobs["run-mutant-shards"], "execute");
   assert.match(execute, /CONFIG=docs\/conventions\/mutation-testing\.yaml/);
   assert.match(execute, /cp -R scripts "\$HARNESS\/"\n\s*chmod -R a-w "\$HARNESS"/, "a mutant of the harness cannot break the harness");
-  assert.match(stepOf(jobs["run-mutants"], "restored"), /git diff --quiet HEAD/);
-  assert.match(field(stepOf(jobs["run-mutants"], "mutants"), "WANT"), /needs\.generate-fallback\.outputs\.sha256/);
+  assert.match(stepOf(jobs["run-mutant-shards"], "restored"), /git diff --quiet HEAD/);
+  assert.match(field(stepOf(jobs["run-mutant-shards"], "mutants"), "WANT"), /needs\.generate-fallback\.outputs\.sha256/);
+  assert.match(field(stepOf(jobs["run-mutants"], "execute"), "WANT"), /needs\.generate-fallback\.outputs\.sha256/);
   assert.equal(field(stepOf(legJob(), "Check the executed mutants"), "WANT"), "${{ inputs.executed-sha256 }}");
   for (const id of ["triage", "triage-subscription", "triage-fallback"]) {
     assert.equal(callInput(jobs[id], "executed-sha256"), "${{ needs.run-mutants.outputs.sha256 }}", id);

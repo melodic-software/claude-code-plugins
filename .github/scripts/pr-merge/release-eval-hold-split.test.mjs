@@ -133,6 +133,14 @@ test("a run a compare record already vouched for is not read back again", async 
   assert.deepEqual(vouchedCalls.filter(isWrite).map((call) => call.method), ["POST", "DELETE"]);
 });
 
+test("an advisory LOSS run (conclusion success, Compare Record skipped) keeps the split hold", async () => {
+  const advisoryLoss = passRun(5003, { created_at: "2026-11-06T10:45:00Z" });
+  const advisoryLossJobs = { total_count: 2, jobs: [{ name: "Compare Verdict", status: "completed", conclusion: "success" }, { name: "Compare Record", status: "completed", conclusion: "skipped" }] };
+  const { writes, lines } = await splitMain({ listed: [...SPLIT_RUNS, advisoryLoss], jobs: { 5003: advisoryLossJobs } });
+  assert.deepEqual(writes, []);
+  assert.ok(lines.includes("release-eval-hold: #7 kept: split-run-unread"));
+});
+
 test("a missing affected case keeps the split hold and names the reason and the case", async () => {
   const { writes, lines } = await splitMain({ listed: SPLIT_RUNS.slice(0, 1) });
   assert.deepEqual(writes, []);

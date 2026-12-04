@@ -297,6 +297,7 @@ jobs:
         .github/scripts/lib/admission-comment.mjs
         .github/scripts/lib/admission-record.mjs
         .github/scripts/lib/done-evidence.mjs
+        .factory.json
         .github/scripts/pr-review-main/**
         .github/scripts/diff-chunking/**
         docs/conventions/instruction-exception-register/**
@@ -309,6 +310,10 @@ jobs:
         .github/scripts/pr-unblock/test-scope.mjs
         .github/scripts/pr-unblock/declare-test-scope.mjs
         plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py
+        .github/workflows/factory-intake.yml
+        .github/workflows/factory-pr-pipeline.yml
+        .github/workflows/factory-sweep.yml
+        .github/workflows/factory-work.yml
         .github/workflows/intake-reenter.yml
         .github/workflows/intake-triage-elaborate-leg.yml
         .github/workflows/intake-triage.yml

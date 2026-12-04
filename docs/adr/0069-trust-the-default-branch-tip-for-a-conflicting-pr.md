@@ -2,8 +2,8 @@
 
 - Status: accepted
 - Date: 2026-10-12
-- Amends: [ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md),
-  point 1, for callers that pass `trusted-base: default-tip`
+- Amends: [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6
+  (formerly ADR 0053 point 1), for callers that pass `trusted-base: default-tip`
 - Superseded in part by `.github/workflows/pr-refine.yml` and
   `.github/workflows/work-resolve-issue.yml`, which also pass `trusted-base: default-tip`:
   Decision 3's "no other caller passes the input".
@@ -11,7 +11,7 @@
 ## Context
 
 A write activity reads its config, actions and trusted-actor list from the PR's base SHA, which
-must be on the default branch (ADR 0053 point 1; `check-trusted-base`). A PR in merge conflict
+must be on the default branch ([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053 point 1; `check-trusted-base`). A PR in merge conflict
 keeps a stale base SHA: on pr-pipeline-sandbox, a dispatch for a conflicting PR whose `base.sha`
 was still an old main commit failed with `lane pr-refine has 0 slots for activity
 test-workflow-push`, because that commit's config lacked the probe's activity (run

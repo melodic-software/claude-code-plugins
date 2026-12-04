@@ -1,0 +1,144 @@
+{
+  "input": {
+    "columns": [
+      "id",
+      "name",
+      "amount",
+      "big",
+      "blob",
+      "note",
+      "flag",
+      "unicode"
+    ],
+    "rows": [
+      [
+        1,
+        "alpha",
+        12.5,
+        {
+          "bigint": "9007199254740993"
+        },
+        {
+          "hex": "00ff10"
+        },
+        null,
+        true,
+        "café ✓"
+      ],
+      [
+        2,
+        "beta \"quoted\"",
+        -0.25,
+        {
+          "bigint": "-42"
+        },
+        {
+          "hex": ""
+        },
+        "line\nbreak",
+        false,
+        "日本"
+      ],
+      [
+        3,
+        "",
+        0,
+        {
+          "bigint": "0"
+        },
+        {
+          "hex": "deadbeef"
+        },
+        "tab\there",
+        true,
+        "\u0000x"
+      ]
+    ]
+  },
+  "config": {
+    "schemaVersion": 1,
+    "environments": {
+      "alpha": {
+        "server": "localhost",
+        "port": 1433,
+        "databases": [
+          "app"
+        ],
+        "auth": {
+          "type": "sql-login",
+          "user": {
+            "env": "TEST_USER"
+          },
+          "password": {
+            "env": "TEST_PASSWORD"
+          }
+        },
+        "limits": {
+          "rowCap": 10
+        }
+      }
+    }
+  },
+  "request": {
+    "sql": "SELECT id, name, amount, big, blob, note, flag, unicode FROM shop_orders"
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"columns\":[\"id\",\"name\",\"amount\",\"big\",\"blob\",\"note\",\"flag\",\"unicode\"],\"rows\":[[1,\"alpha\",12.5,\"9007199254740993\",\"0x00ff10\",null,true,\"café ✓\"],[2,\"beta \\\"quoted\\\"\",-0.25,\"-42\",\"0x\",\"line\\nbreak\",false,\"日本\"],[3,\"\",0,\"0\",\"0xdeadbeef\",\"tab\\there\",true,\"\\u0000x\"]],\"rowCount\":3,\"truncated\":false}"
+        }
+      ],
+      "isError": false,
+      "structuredContent": {
+        "columns": [
+          "id",
+          "name",
+          "amount",
+          "big",
+          "blob",
+          "note",
+          "flag",
+          "unicode"
+        ],
+        "rows": [
+          [
+            1,
+            "alpha",
+            12.5,
+            "9007199254740993",
+            "0x00ff10",
+            null,
+            true,
+            "café ✓"
+          ],
+          [
+            2,
+            "beta \"quoted\"",
+            -0.25,
+            "-42",
+            "0x",
+            "line\nbreak",
+            false,
+            "日本"
+          ],
+          [
+            3,
+            "",
+            0,
+            "0",
+            "0xdeadbeef",
+            "tab\there",
+            true,
+            "\u0000x"
+          ]
+        ],
+        "rowCount": 3,
+        "truncated": false
+      }
+    }
+  }
+}

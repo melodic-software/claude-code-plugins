@@ -46,13 +46,13 @@ Drive every unknown an underspecified task depends on to a decision or a named a
 
 ## Emit checklist
 
-Before the first round goes out, or the first register row is written, claim the topic's ledger (one per topic, in the memory slice: the project's `.work/` by default):
+Before the first round goes out, or the first register row is written, claim the topic's ledger (one per topic, in the project's `.work/` by default, never Claude's auto-memory folder):
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/surface/round.sh" init --ledger <memory_dir>/<topic-slug>/interview-checklist.md --session ${CLAUDE_SESSION_ID}
 ```
 
-Exit 1 means another session owns it; stdout is `owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>`. Owner live in ListAgents: defer to it. Not listed and `same-host=yes`: rerun with `--takeover`. Not listed, `same-host=no`, `age-min` under 120: defer, in one line naming the host and session and saying "take it over" runs `--takeover`. Not listed, `age-min` 120 or more: `--takeover`. Without ListAgents, the `same-host` and age rules alone. Add other sections at their first entry, shaped as [`templates/checklist.md`](templates/checklist.md) lists; tick each step as it completes; a re-interview appends `## Resolved (<round>, <date>)`. A run that asks nothing writes no ledger; the acceptance-criteria coverage prompt alone is not asking.
+Exit 1: another session owns it, stdout `owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>`; exit 2 is an error, not a claim. Owner live in ListAgents, or `age-min` under 120 on either host: defer, in one line naming the host and session and saying "take it over" runs `--takeover`. Otherwise `--takeover`. The claim is advisory: no other writer checks it. Add other sections at their first entry, shaped as [`templates/checklist.md`](templates/checklist.md) lists; tick each step as it completes; a re-interview appends `## Resolved (<round>, <date>)`. A run that asks nothing writes no ledger; the acceptance-criteria coverage prompt alone is not asking.
 
 ## Gates
 
@@ -87,7 +87,7 @@ Unknown actions route to `auto`; surface the unrecognized request as a one-line 
 
 **Question lanes.** The surface registry picks the lane; this skill names none. After the settings resolve, run `node "${CLAUDE_PLUGIN_ROOT}/surfaces/registry.mjs" resolve --surface '${user_config.surface}' --pacing '<resolved pacing>' --ledger '<memory_dir>/<topic-slug>/interview-checklist.md' --data-dir "${CLAUDE_PLUGIN_DATA}"`, adding `--argument '<word>'` when the user asks for or names a surface (`share` passes `share`) and `--unattended` when the caller declared the run unattended. It prints one JSON line (`surface`, `decidedBy`, `available`, `alternatives`, `read`, `handle`, `line`, `planners`, `offers`, `notices`).
 
-**Print `line` exactly as given.** When `line` is not null, its text, character for character, each line on its own line, opens the message asking round 1, once; never wait for a surface choice; print each notice in one line. On a yes to an offer, run its `offers[].install` command, then tell the user to run `/reload-plugins`; nothing it names is required. Read every `read` path under `${CLAUDE_PLUGIN_ROOT}` now, nothing of another lane, and follow `handle.rules`; another surface asked for later reruns the resolver. No node or Bash: say so in one line and read the inline lane's files ("Spoke paths").
+**Print `line` exactly as given.** When `line` is not null, its text, each line on its own line, opens the message asking round 1, once; never wait for a surface choice; print each notice in one line. On a yes to an offer, run its `offers[].install` command, then tell the user to run `/reload-plugins`; nothing it names is required. Read every `read` path under `${CLAUDE_PLUGIN_ROOT}` now, nothing of another lane, and follow `handle.rules`; another surface asked for later reruns the resolver. No node or Bash: say so in one line and read the inline lane's files ("Spoke paths").
 
 ## Stance: supportive, depth-first, opinionated
 
@@ -109,7 +109,7 @@ Step 1 runs every action; Step 1.5 on `auto` only; Step 2 on `auto` routed to Q&
 4. **Classify the domain**: *engineering* (a build or behavior change, or a technical subject yielding a build artifact) or *general* (no build surface). The task decides, never the working directory alone; an undecidable task in a code repo leans engineering. Honor a user override.
 5. **Engineering:** read [`context/loop.md`](context/loop.md) "Engineering defaults" now. A prior PLAN.md Brief: ask **resume**, **revise** or **start fresh** (a dated scope-change note atop the Brief, its only history). On resume, resolve the surface again through `${CLAUDE_PLUGIN_ROOT}` and run `round.sh --dir '<memory_dir>/<topic-slug>/interview-surface' doctor --ledger <ledger>`. **General:** read [`context/session-config.md`](context/session-config.md) now.
 
-Then route per action.
+Then route per action. **Every action reads as Step 2 says before its first question (`lock`'s problem question and the Mixed residue round too), numbered reads included:** a question's shape is only in those files.
 
 ### Step 1.5. Auto-detect (default action only)
 
@@ -117,7 +117,7 @@ For `auto`, classify intent: clear when the request or conversation states a goa
 
 - **Synthesize directly** (clear) → skip Step 2; proceed to Step 3 (confirmation gate), then Step 4 (Persist)
 - **Q&A loop** (fuzzy) → continue to Step 2
-- **Mixed** → ask the residue (one round. The few open questions together), then synthesize; proceed to Step 3, then Step 4
+- **Mixed** → ask the residue (one round of the few open questions), then synthesize; proceed to Step 3, then Step 4
 
 Every action restates the problem first: under `lock` in one registered confirmation question ([`problem-framing.md`](../../context/problem-framing.md) "Restate and confirm").
 
@@ -130,15 +130,15 @@ For `lock`: skip Step 1.5 AND Step 2, synthesize directly. If a gap surfaces mid
 
 ### Step 2. Drive the rounds of ready questions
 
-Before any round's first question, round 1 or later, resolve the lane ("Question lanes") once and read its files and [`context/question-shape.md`](context/question-shape.md). Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks. Read each file at its point, not before:
+Before the first question, resolve the lane ("Question lanes") once and read its files and [`context/question-shape.md`](context/question-shape.md). Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks, to the ledger and, in an engineering session other than `scope`, to its PLAN.md Brief section. Read each file at its point, not before:
 
 1. Read [`context/domain.md`](context/domain.md) now, before the first question that relies on a domain term.
 2. Read [`context/lookups.md`](context/lookups.md) now, when the first lookup starts.
-3. Read [`context/replies.md`](context/replies.md) now, before recording the first reply or resuming a ledger.
+3. Read [`context/replies.md`](context/replies.md) now, before handling the first reply, a correction included, or resuming a ledger.
 4. **Acceptance-criteria capture.** Read [`context/coverage-prompt.md`](context/coverage-prompt.md) and [`context/ears.md`](context/ears.md) now, once the first acceptance criterion is known; `<project-root>` there is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty: unset).
 5. Read [`context/prototype-questions.md`](context/prototype-questions.md) once the bar is a throwaway prototype or the next step builds one, and [`context/term-clash.md`](context/term-clash.md) when a term clashes with one the code or glossary names.
 
-A spoke that shows the confirmation elsewhere says where; the gates are unchanged. Loop until no consequential question is open.
+A spoke that shows the confirmation elsewhere says where; the gates stay. Loop until no consequential question is open.
 
 ### Step 3. Recognize the stop condition
 

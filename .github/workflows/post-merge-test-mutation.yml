@@ -276,22 +276,84 @@ jobs:
     secrets:
       credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
-  run-mutants:
-    name: Run Mutants
+  build-shards:
+    name: Build Mutant Shards
     needs: [check-range, generate, generate-subscription, generate-fallback]
     if: >-
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
       && (needs.generate-fallback.outputs.artifact-id || needs.generate-subscription.outputs.artifact-id || needs.generate.outputs.artifact-id) != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
     cache-mode: read
     permissions:
       contents: read
     outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      sha256: ${{ steps.execute.outputs.sha256 }}
-      survivors: ${{ steps.execute.outputs.survivors }}
-      restored: ${{ steps.restored.outputs.restored }}
+      shards: ${{ steps.plan.outputs.shards }}
+      shard-count: ${{ steps.plan.outputs.shard-count }}
+      sharded: ${{ steps.plan.outputs.sharded }}
+      has-artifact: ${{ steps.plan.outputs.has-artifact }}
+    steps:
+      - name: Check out main's tools
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/scripts/post-merge-test-mutation/
+            /.node-version
+          sparse-checkout-cone-mode: false
+
+      - name: Download the mutants
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.generate-fallback.outputs.artifact-id || needs.generate-subscription.outputs.artifact-id || needs.generate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/generate
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Plan per-run mutant shards
+        id: plan
+        env:
+          FILE: ${{ runner.temp }}/generate/generate.json
+          WANT: ${{ needs.generate-fallback.outputs.sha256 || needs.generate-subscription.outputs.sha256 || needs.generate.outputs.sha256 }}
+        run: |
+          if [ -L "$FILE" ] || [ ! -f "$FILE" ]; then
+            echo "::error::the generate artifact holds no generate.json"
+            exit 1
+          fi
+          sum=$(sha256sum <"$FILE")
+          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
+            echo "::error::generate.json does not match the SHA-256 its leg recorded"
+            exit 1
+          fi
+          shards=$(node .base/.github/scripts/post-merge-test-mutation/execute.mjs plan "$FILE")
+          count=$(jq 'length' <<<"$shards")
+          {
+            echo "shards=$shards"
+            echo "shard-count=$count"
+            echo "sharded=$([ "$count" -gt 0 ] && echo true || echo false)"
+            echo "has-artifact=true"
+          } >>"$GITHUB_OUTPUT"
+
+  run-mutant-shards:
+    name: Run Mutant Shards (${{ matrix.shard.index }})
+    needs: [check-range, generate, generate-subscription, generate-fallback, build-shards]
+    if: >-
+      ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
+      && needs.build-shards.outputs.sharded == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.build-shards.outputs.shards) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    cache-mode: read
+    permissions:
+      contents: read
     env:
       npm_config_audit: "false"
       npm_config_fetch_timeout: "60000"
@@ -334,7 +396,6 @@ jobs:
             exit 1
           fi
           printf '.base/\n.lane-trusted/\n' >>.git/info/exclude
-          echo "generated=$(jq -r 'if .outcome == "generated" and (.mutants | length) > 0 then "true" else "false" end' "$FILE")" >>"$GITHUB_OUTPUT"
 
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
@@ -342,14 +403,12 @@ jobs:
           node-version-file: .base/.node-version
 
       - name: Set up Python
-        if: steps.mutants.outputs.generated == 'true'
         uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
 
       - name: Install the test dependencies
-        if: steps.mutants.outputs.generated == 'true'
-        timeout-minutes: 20
+        timeout-minutes: 10
         run: |
           bash scripts/setup-env.sh
           npm ci --ignore-scripts --no-audit --no-fund --prefix .github/actions/resolve-config
@@ -359,53 +418,188 @@ jobs:
         with:
           install-subprocess-isolation: true
 
-      - name: Run the mutants
+      - name: Run this shard's mutants
         id: execute
         env:
           GENERATION: ${{ runner.temp }}/generate/generate.json
           HARNESS: ${{ runner.temp }}/mutation-harness
           OUT: ${{ runner.temp }}/executed
+          SHARD_INDICES: ${{ toJSON(matrix.shard.indices) }}
+          MAX_WALL_MS: "420000"
         run: |
           mkdir -p "$HARNESS" "$OUT"
           cp -R scripts "$HARNESS/"
           chmod -R a-w "$HARNESS"
           ROOT=$GITHUB_WORKSPACE COVERING_TESTS="$HARNESS/scripts/run-covering-tests.sh" CONFIG=docs/conventions/mutation-testing.yaml \
-            node .base/.github/scripts/post-merge-test-mutation/execute.mjs "$GENERATION" "$OUT/executed.json"
-          sum=$(sha256sum <"$OUT/executed.json")
-          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-          echo "survivors=$(jq '[.mutants[] | select(.state == "survived")] | length' "$OUT/executed.json")" >>"$GITHUB_OUTPUT"
+            node .base/.github/scripts/post-merge-test-mutation/execute.mjs "$GENERATION" "$OUT/shard-${{ matrix.shard.index }}.json"
 
       - name: Check the checkout is restored
         id: restored
         if: always() && steps.execute.outcome != 'skipped'
+        env:
+          OUT: ${{ runner.temp }}/executed
         run: |
+          mkdir -p "$OUT"
           if git diff --quiet HEAD; then
             echo "restored=true" >>"$GITHUB_OUTPUT"
+            printf '{"restored":true}\n' >"$OUT/restored-${{ matrix.shard.index }}.json"
           else
             git diff --stat HEAD | tail -20
             echo "restored=false" >>"$GITHUB_OUTPUT"
+            printf '{"restored":false}\n' >"$OUT/restored-${{ matrix.shard.index }}.json"
             echo "::error::the checkout differs from the pushed head after the mutants ran"
-            exit 1
           fi
 
       - name: Clear the trusted checkout path
-        if: steps.execute.outcome == 'success'
+        if: always() && steps.execute.outcome == 'success'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
       - name: Check out main for the scanner
-        if: steps.execute.outcome == 'success'
+        if: always() && steps.execute.outcome == 'success'
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: .lane-trusted
           persist-credentials: false
 
+      - name: Scan the shard result for credentials
+        id: scan-upload
+        if: always() && steps.execute.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/executed
+
+      - name: Upload the shard result
+        id: upload
+        if: (always() && steps.execute.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: post-merge-test-mutation-shard-${{ github.run_id }}-${{ matrix.shard.index }}
+          path: ${{ runner.temp }}/executed
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Fail if the checkout was not restored
+        if: always() && steps.restored.outputs.restored == 'false'
+        run: exit 1
+
+  run-mutants:
+    name: Run Mutants
+    needs: [check-range, generate, generate-subscription, generate-fallback, build-shards, run-mutant-shards]
+    if: >-
+      ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
+      && needs.build-shards.outputs.has-artifact == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    cache-mode: read
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.execute.outputs.sha256 }}
+      survivors: ${{ steps.execute.outputs.survivors }}
+      restored: ${{ steps.restored.outputs.restored }}
+    steps:
+      - name: Check out main's tools
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/scripts/post-merge-test-mutation/
+            /lib/publish-gate.mjs
+            /.node-version
+          sparse-checkout-cone-mode: false
+
+      - name: Download the mutants
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.generate-fallback.outputs.artifact-id || needs.generate-subscription.outputs.artifact-id || needs.generate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/generate
+
+      - name: Download the shard results
+        if: needs.build-shards.outputs.sharded == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: post-merge-test-mutation-shard-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/shards
+          merge-multiple: true
+
+      - name: Record shard restoration
+        id: restored
+        env:
+          SHARDS_DIR: ${{ runner.temp }}/shards
+        run: |
+          mkdir -p "$SHARDS_DIR"
+          shopt -s nullglob
+          dirty=0
+          for f in "$SHARDS_DIR"/restored-*.json; do
+            if [ "$(jq -r '.restored' "$f")" != true ]; then
+              dirty=1
+            fi
+          done
+          if [ "$dirty" -ne 0 ]; then
+            echo "restored=false" >>"$GITHUB_OUTPUT"
+            echo "::error::a shard checkout differed from the pushed head after its mutants ran"
+            exit 1
+          fi
+          echo "restored=true" >>"$GITHUB_OUTPUT"
+
+      - name: Verify every mutant shard completed
+        if: needs.build-shards.outputs.sharded == 'true'
+        env:
+          SHARDS_DIR: ${{ runner.temp }}/shards
+          SHARD_COUNT: ${{ needs.build-shards.outputs.shard-count }}
+          SHARD_RESULT: ${{ needs.run-mutant-shards.result }}
+        run: |
+          shopt -s nullglob
+          shard_files=("$SHARDS_DIR"/shard-*.json)
+          restored_files=("$SHARDS_DIR"/restored-*.json)
+          if [ "$SHARD_RESULT" != success ] || [ "${#shard_files[@]}" -lt "$SHARD_COUNT" ] || [ "${#restored_files[@]}" -lt "$SHARD_COUNT" ]; then
+            echo "::error::mutant shard execution was incomplete (result=$SHARD_RESULT, shards=${#shard_files[@]}/$SHARD_COUNT, restored=${#restored_files[@]}/$SHARD_COUNT)"
+            exit 1
+          fi
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Merge the executed shards
+        id: execute
+        env:
+          GENERATION: ${{ runner.temp }}/generate/generate.json
+          WANT: ${{ needs.generate-fallback.outputs.sha256 || needs.generate-subscription.outputs.sha256 || needs.generate.outputs.sha256 }}
+          SHARDS_DIR: ${{ runner.temp }}/shards
+          SHARD_COUNT: ${{ needs.build-shards.outputs.shard-count }}
+          SHARD_RESULT: ${{ needs.run-mutant-shards.result }}
+          OUT: ${{ runner.temp }}/executed
+        run: |
+          if [ -L "$GENERATION" ] || [ ! -f "$GENERATION" ]; then
+            echo "::error::the generate artifact holds no generate.json"
+            exit 1
+          fi
+          sum=$(sha256sum <"$GENERATION")
+          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
+            echo "::error::generate.json does not match the SHA-256 its leg recorded"
+            exit 1
+          fi
+          mkdir -p "$OUT" "$SHARDS_DIR"
+          shopt -s nullglob
+          shard_files=("$SHARDS_DIR"/shard-*.json)
+          node .base/.github/scripts/post-merge-test-mutation/execute.mjs merge "$GENERATION" "$OUT/executed.json" "${shard_files[@]}"
+          sum=$(sha256sum <"$OUT/executed.json")
+          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
+          echo "survivors=$(jq '[.mutants[] | select(.state == "survived")] | length' "$OUT/executed.json")" >>"$GITHUB_OUTPUT"
+
       - name: Scan the executed mutants for credentials
         id: scan-upload
         if: steps.execute.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
+          gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/executed/executed.json
 
       - name: Upload the executed mutants
@@ -579,7 +773,13 @@ jobs:
           if pinned "$EXECUTED" "$EXECUTED_SUM"; then
             triage=()
             if pinned "$TRIAGE" "$TRIAGE_SUM"; then triage=("$TRIAGE"); fi
-            if result=$(node "$tool/assemble.mjs" "$EXECUTED" "${triage[@]}"); then audit=success; fi
+            if result=$(node "$tool/assemble.mjs" "$EXECUTED" "${triage[@]}"); then
+              if [ -z "$MUTATE_RESULT" ] || [ "$MUTATE_RESULT" = success ]; then
+                audit=success
+              else
+                audit=$MUTATE_RESULT
+              fi
+            fi
           elif [ -f "$EXECUTED" ]; then
             echo "::error::executed.json does not match the SHA-256 the run-mutants job recorded"
           elif [ -n "$MUTATE_RESULT" ]; then

@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import math
+import ntpath
 import os
 import random
 import re
@@ -428,7 +429,12 @@ def _send_once(
         env["GH_DEBUG"] = "1"
     if seam:
         env["GHX_TAG"] = os.environ.get("GHX_TAG") or "babysit"
-    argv = [*(seam or ["gh"]), *(["api", "-i", *args[1:]] if include else args)]
+        if os.environ.get("GHX_BIN"):
+            env["GHX_BIN"] = _seam_path(_ghx_bin())
+    argv = [
+        *(seam or [_ghx_bin()]),
+        *(["api", "-i", *args[1:]] if include else args),
+    ]
     proc = run_command(
         argv,
         allowed_executables=(argv[0],),
@@ -463,19 +469,31 @@ _WINDOWS = os.name == "nt"
 
 
 def _seam_argv() -> list[str] | None:
-    """`[bash, gh-reads.sh]` when an agent-side read goes through the seam,
-    by lib/gh.sh's rule (GHX_READ_WRAPPER, else SOURCE_CONTROL_GH, is
-    `reads`); None in CI, where RUNNER_TEMP's stop file is the contract."""
-    wrapper = os.environ.get("GHX_READ_WRAPPER") or os.environ.get("SOURCE_CONTROL_GH")
-    if (
-        os.environ.get("RUNNER_TEMP")
-        or wrapper != "reads"
-        or _SEAM is None
-        or not _SEAM.is_file()
-    ):
+    """`[bash, gh-reads.sh]` for every agent-side call, by lib/gh.sh's rule;
+    None in CI, where RUNNER_TEMP's stop file is the contract."""
+    if os.environ.get("RUNNER_TEMP") or _SEAM is None or not _SEAM.is_file():
         return None
     bash = _seam_bash()
-    return None if bash is None else [bash, str(_SEAM)]
+    return None if bash is None else [bash, _seam_path(str(_SEAM))]
+
+
+def _ghx_bin(cwd: str | None = None) -> str:
+    """GHX_BIN against the starting directory. POSIX follows lib/gh.sh: a relative
+    path gets the directory in front, unnormalized; a rooted one stays as given.
+    Windows resolves it as Windows does (drive-less, drive-relative and UNC forms),
+    and keeps a Git Bash `/c/...` value as given, as lib/gh-run.mjs does."""
+    name = os.environ.get("GHX_BIN") or "gh"
+    cwd = cwd or os.getcwd()
+    if not _WINDOWS:
+        return f"{cwd}/{name}" if "/" in name and not name.startswith("/") else name
+    if not re.search(r"[\\/]", name) or name.startswith("/"):
+        return name
+    return ntpath.abspath(ntpath.join(cwd, name))
+
+
+def _seam_path(path: str) -> str:
+    """A path for Git Bash, which splits only at `/`: forward slashes on Windows."""
+    return path.replace("\\", "/") if _WINDOWS else path
 
 
 def _seam_bash() -> str | None:
@@ -1940,23 +1958,27 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
     in lower case where GraphQL spells them upper; `normalize_check` upper-cases
     them itself, so the raw strings pass through unchanged.
 
-    REST check-runs carry no workflow name or event, and `dedupe_latest_checks`
-    keys on both so that neither two workflows exposing the same job name nor a
-    push and a pull_request run of one workflow can hide each other's result.
-    They are recovered best-effort from the commit's workflow runs, keyed by
-    check-suite id; when that lookup is unavailable (Actions disabled, a
-    permission gap) they are left empty, as for any rollup entry GitHub reports
-    without them.
+    REST check-runs carry no workflow name or event, and the check rollup rule
+    (`lib/check-rollup.jq`, run by `babysit_checks.classify_checks`) keys on
+    both, and on the app, so that neither two workflows exposing the same job
+    name, nor a push and a pull_request run of one workflow, nor two apps
+    posting one check name can hide each other's result. Workflow and event
+    are recovered best-effort from every page of the commit's workflow runs,
+    keyed by check-suite id; when that lookup is unavailable (Actions disabled,
+    a permission gap) they are left empty, as for any rollup entry GitHub
+    reports without them.
     """
     workflow_names: dict[int, str] = {}
     workflow_events: dict[int, str] = {}
     try:
-        runs = gh_json(
-            ["api", f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100"]
+        runs = fetch_paginated_api(
+            f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100",
+            f"{repo}@{head_sha} workflow runs",
+            items_key="workflow_runs",
         )
     except (RuntimeError, json.JSONDecodeError):
-        runs = None
-    for run in json_array(json_object(runs).get("workflow_runs")):
+        runs = []
+    for run in runs:
         if not is_json_object(run):
             continue
         suite_id = run.get("check_suite_id")
@@ -1982,6 +2004,7 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
                 "startedAt": str(run.get("started_at") or ""),
                 "completedAt": str(run.get("completed_at") or ""),
                 "detailsUrl": str(run.get("details_url") or ""),
+                "app": str(dig(run, "app", "slug") or ""),
                 "workflowName": workflow_names.get(suite_key, ""),
                 "event": workflow_events.get(suite_key, ""),
             }

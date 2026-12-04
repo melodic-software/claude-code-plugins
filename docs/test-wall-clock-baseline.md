@@ -120,4 +120,3 @@ it overlapped other load on the host and is not a baseline). `audit-fleet.test.s
 | `plugins/skill-quality/scripts/check-listing-budget.test.sh` | 1 | 28 |
 | `plugins/source-control/hooks/pr-body-linkage-gate.test.sh` | 13 | 60 |
 | `plugins/testing/skills/audit/scripts/cant-fail-scan.test.sh` | 128 | 1069 |
-| `plugins/spelling/hooks/spelling.test.sh` | 2 | 11 |

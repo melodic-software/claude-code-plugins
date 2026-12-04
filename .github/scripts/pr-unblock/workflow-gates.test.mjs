@@ -201,6 +201,8 @@ test("pr-dispatch-feedback.yml sweeps only after a scheduled pr-unblock-dispatch
     });
   assert.equal(runs(), true);
   assert.equal(runs({ "github.event.workflow_run.conclusion": "failure" }), true, "a failed tick still sweeps");
+  assert.equal(runs({ "github.event.workflow_run.conclusion": "skipped" }), false, "a skipped tick starts no runner");
+  assert.equal(runs({ "github.event.workflow_run.conclusion": "cancelled" }), false, "a cancelled tick starts no runner");
   for (const [label, overrides] of [
     ["a push to main", { "github.event.workflow_run.event": "push" }],
     ["a hand-started tick", { "github.event.workflow_run.event": "workflow_dispatch" }],
@@ -347,7 +349,8 @@ test("pr-dispatch-feedback.yml posts verifier notes only for a pr-verify run of 
   assert.equal(runs({ "github.event.workflow_run.head_branch": "feat/x" }), false);
   assert.equal(runs({ "github.event.workflow_run.head_repository.full_name": "fork/repo" }), false);
   assert.equal(runs({ "github.event.workflow_run.conclusion": "skipped" }), false);
-  for (const conclusion of ["success", "failure", "cancelled"]) {
+  assert.equal(runs({ "github.event.workflow_run.conclusion": "cancelled" }), false);
+  for (const conclusion of ["success", "failure"]) {
     assert.equal(runs({ "github.event.workflow_run.conclusion": conclusion }), true, conclusion);
   }
 });
@@ -369,10 +372,11 @@ test("pr-dispatch-feedback.yml re-runs ci-status for a completed review run of a
     });
   assert.equal(runs(), true);
   assert.equal(runs({ "github.event.workflow_run.path": ".github/workflows/pr-review-security-hosted.yml" }), true);
-  for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+  for (const conclusion of ["failure", "timed_out"]) {
     assert.equal(runs({ "github.event.workflow_run.conclusion": conclusion }), true, conclusion);
   }
   assert.equal(runs({ "github.event.workflow_run.conclusion": "skipped" }), false);
+  assert.equal(runs({ "github.event.workflow_run.conclusion": "cancelled" }), false);
   assert.equal(runs({ "github.event.workflow_run.path": ".github/workflows/pr-verify.yml" }), false);
   assert.equal(runs({ "github.event.workflow_run.event": "workflow_dispatch" }), false);
   assert.equal(runs({ "github.event.workflow_run.event": "push" }), false);

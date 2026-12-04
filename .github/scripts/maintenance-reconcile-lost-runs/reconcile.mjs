@@ -439,22 +439,20 @@ const followsNoOpenHead = (run, openChecks) => {
   return starts.length > 0 && !starts.some((t) => created >= t - MATCH_BEFORE_MS && created <= t + OWNED_AFTER_MS);
 };
 
+const headsNear = (lane, openChecks) =>
+  openChecks.flatMap(({ head, done, starts }) => {
+    const gap = Date.parse(lane.created_at) - (starts?.get(lane.path) ?? done);
+    return gap >= -MATCH_BEFORE_MS && gap <= MATCH_AFTER_MS ? [{ head, distance: Math.abs(gap) }] : [];
+  });
+
 function pairOwned(lanes, openChecks) {
-  const pairs = [];
-  for (const lane of lanes) {
-    for (const { head, done } of openChecks) {
-      const gap = Date.parse(lane.created_at) - done;
-      if (gap >= -MATCH_BEFORE_MS && gap <= MATCH_AFTER_MS) {
-        pairs.push({ lane, key: `${head} ${lane.path}`, distance: Math.abs(gap) });
-      }
-    }
-  }
+  const pairs = lanes.flatMap((lane) => headsNear(lane, openChecks).map(({ head, distance }) => ({ lane, head, key: `${head} ${lane.path}`, distance })));
   pairs.sort((a, b) => a.distance - b.distance || a.lane.id - b.lane.id);
-  const matched = new Set();
+  const matched = new Map();
   const taken = new Set();
-  for (const { lane, key } of pairs) {
+  for (const { lane, head, key } of pairs) {
     if (!matched.has(lane) && !taken.has(key)) {
-      matched.add(lane);
+      matched.set(lane, head);
       taken.add(key);
     }
   }
@@ -466,7 +464,7 @@ function laneOrder(lanes, openChecks, drop) {
   const superseded = drop ? lanes.filter((l) => l.kind === "lane" && followsNoOpenHead(l, openChecks)) : [];
   const rest = lanes.filter((l) => !matched.has(l) && !superseded.includes(l));
   const owned = lanes.filter((l) => matched.has(l)).sort(byAge);
-  return { order: [...owned.filter((l) => l.kind === "fault-held"), ...owned.filter((l) => l.kind !== "fault-held"), ...rest.sort(byAge)], superseded };
+  return { order: [...owned.filter((l) => l.kind === "fault-held"), ...owned.filter((l) => l.kind !== "fault-held"), ...rest.sort(byAge)], superseded, judged: matched };
 }
 
 export const withAnnotations = (call, repo, jobs, wanted = () => true) =>
@@ -1122,13 +1120,13 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
       }
     }
   }
-  const stoppedSince = Math.max(now - RERUN_WINDOW_DAYS * 86_400_000, Math.min(...openChecks.map((c) => c.done)) - MATCH_BEFORE_MS);
+  const stoppedSince = Math.max(now - RERUN_WINDOW_DAYS * 86_400_000, Math.min(...openChecks.map((c) => c.starts.get(VERIFY) ?? c.done)) - MATCH_BEFORE_MS);
   const oldStops = new Set();
   if (stoppedSince < since && !laneFailures.has(VERIFY)) {
     const span = `${isoSecond(stoppedSince)}..${isoSecond(since)}`;
     try {
       const older = await paginate(runsPage, `/repos/${repo}/actions/workflows/${workflowFile(VERIFY)}/runs?created=${encodeURIComponent(span)}&status=failure`, LANE_RUN_PAGES);
-      for (const r of pairOwned(older.filter((run) => run?.path === VERIFY && isLostLane(run, stoppedSince) && Date.parse(run.created_at) < since), openChecks)) {
+      for (const r of pairOwned(older.filter((run) => run?.path === VERIFY && isLostLane(run, stoppedSince) && Date.parse(run.created_at) < since), openChecks).keys()) {
         oldStops.add(r.id);
         laneRuns.get(VERIFY).set(r.id, r);
       }
@@ -1373,14 +1371,25 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     }
   };
   const flakeOnly = (set) => set.every((item) => item.kind === "flake");
-  for (const set of ready.filter((s) => !flakeOnly(s))) {
-    place(`#${set[0].pr}`, set);
-  }
-  const { order, superseded } = laneOrder(lanes, openChecks, everyHeadRead);
+  const { order, superseded, judged } = laneOrder(lanes, openChecks, everyHeadRead);
   for (const lane of superseded) {
     say(`lane run ${lane.id} (${lane.path}) ended ${lane.conclusion}; it follows no open pull request's newest checks run, so it judges no open head (its PR closed, its head moved, or its head's checks completed again since); not re-run`);
   }
-  for (const lane of order) {
+  const reviewsWait = new Set(ready.flatMap((set) => set.filter((item) => isReview(item) && item.conclusion === DEFERRED).map((item) => item.head)));
+  const deferredVerify = order.filter((lane) => lane.kind === "fault-held" && lane.path === VERIFY && lane.conclusion === DEFERRED);
+  for (const lane of deferredVerify.filter((l) => !judged.has(l))) {
+    say(`lane run ${lane.id} (${lane.path}): deferred, but no open pull request's checks run completed near it, so it keeps its place after the review re-runs`);
+  }
+  const verifyFirst = deferredVerify
+    .filter((lane) => judged.has(lane) && !headsNear(lane, openChecks).some(({ head }) => reviewsWait.has(head)))
+    .slice(0, Math.floor(DEFER_MAX / 2));
+  for (const lane of verifyFirst) {
+    place(`lane run ${lane.id} (${lane.path})`, [lane]);
+  }
+  for (const set of ready.filter((s) => !flakeOnly(s))) {
+    place(`#${set[0].pr}`, set);
+  }
+  for (const lane of order.filter((l) => !verifyFirst.includes(l))) {
     place(`lane run ${lane.id} (${lane.path})`, [lane]);
   }
   for (const set of ready.filter(flakeOnly)) {

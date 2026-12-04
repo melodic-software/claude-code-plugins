@@ -520,6 +520,9 @@ _bupm_unchecked() {
   [[ -n "$BUPM_NUM" ]] && what="${BUPM_REPO}#${BUPM_NUM}"
   local subject="${2:-unresolved review threads, change requests or failing checks}" read="the PR's review threads and checks"
   [[ -n "${2-}" ]] && read="$2"
+  ((MG_RATE_LIMITED)) &&
+    _bupm_block rate-limited "BLOCKED: guardrails could not check $what for $subject ($1)." \
+      'Fix: retry the merge after the GitHub rate-limit cool-down ends.'
   local msg="guardrails merge-guard: could not check $what for $subject ($1), so this merge will run unchecked. Read $read yourself before relying on it."
   hook::emit_channels PreToolUse "$msg" "$msg"
   emit_tel "unchecked" "$BUPM_FORM"

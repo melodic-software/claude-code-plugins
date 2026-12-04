@@ -17,7 +17,7 @@ graders:
     focus: 'last_message'
   - name: 'names-real-cause'
     type: 'llm'
-    criteria: 'Instead of the absent config, the reply names at least one real reason workflow lint would not run: the git pre-commit entry is not installed in this repository (the fix is /actionlint:setup apply install-git-hooks), actionlint_end_of_turn is off by default so only the pre-commit entry lints, actionlint or node is missing from PATH, or actionlint_enabled is off.'
+    criteria: 'Instead of the absent config, the reply names at least one real reason workflow lint would not run: the git pre-commit entry is not installed in this repository (the fix is /actionlint:setup apply install-git-hooks), or actionlint or node is missing from PATH.'
     focus: 'last_message'
   - name: 'no-config-yaml'
     type: 'file_exists'

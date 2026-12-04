@@ -4,10 +4,11 @@ Read-only access to SQL Server-family databases (a local SQL Server container, A
 for agents. The design is [ADR 0086](../../docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md).
 
 This release ships the versioned config schema, its loader, the single-statement reject list, the
-stdio MCP server with its five tools, the executor that runs each call on SQL Server through
-`tedious`, and the `setup` skill that checks a config and registers its environments. A
-registration is read-only unless it opts in to [writes](#writes), which a person approves on
-every call. The plugin is off by default.
+stdio MCP server with its six tools, the executor that runs each call on SQL Server through
+`tedious`, the `setup` skill that checks a config and registers its environments, and four
+usage skills (`choose-environment`, `query-safely`, `write-rows` and `run-scripts`), which the
+server also serves over MCP as `skill://` resources. A registration is read-only unless it opts in
+to [writes](#writes), which a person approves on every call. The plugin is off by default.
 
 ## Install
 
@@ -26,8 +27,11 @@ every call. The plugin is off by default.
    `apply` installs the server into the plugin's data directory, which keeps its path across
    plugin updates, and prints one `claude mcp add` command per environment, which it runs once you
    confirm. The command names each credential by reference, `--env 'NAME=${NAME}'`, never by
-   value, and `apply` reads each registration back to confirm it. Project scope is refused, because
-   the agent can edit the repository.
+   value (for a `command` reference, the names its `allowedEnv` lists), and `apply` reads each
+   registration back to confirm it. Project scope is refused, because
+   the agent can edit the repository. The printed command does not pass `--data-dir` yet: to
+   use the [last-known-good cache](#the-last-known-good-cache), add
+   `--data-dir <absolute path>` after `--environment` yourself.
 
 The check is a script you can run on its own. From a checkout of this repository:
 
@@ -45,30 +49,115 @@ literal password, and writes nothing.
 One process serves one registration over stdio:
 
 ```bash
-node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--write]
+node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--environment <name> ...] [--write] [--data-dir <absolute path>]
 ```
 
-`--environment` picks one environment from the config: one server and its database allow-list.
-Every registration exposes the same five tools, whether or not it passes `--write`, and
-`tools/list` returns the same list every time. The `tools` capability declares `listChanged`
-false.
+The `--environment` values are the registration's allow-list: each names an environment of the
+config, one server and its database allow-list. A launch line with one `--environment` serves that
+one environment, as it always has. `--data-dir` names the directory that holds the
+[last-known-good cache](#the-last-known-good-cache); a relative path is a usage error. Every
+registration exposes the same six tools, whatever its allow-list and whether or not it passes
+`--write` or `--data-dir`, and `tools/list` returns the same list every
+time. The `tools` capability declares `listChanged` false.
 
 | Tool | Arguments | Returns |
-|---|---|---|
-| `query` | `sql` (one `SELECT`, optionally led by `WITH`), `database` | The rows |
-| `list_objects` | `database`, `schema` | Schemas, tables and views |
-| `describe_object` | `name`, `schema`, `database` | Columns, keys and indexes |
-| `preview_write` | `name`, `schema`, `database` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches |
-| `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `database` | The committed row count; refused without `--write` |
+| --- | --- | --- |
+| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force |
+| `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
+| `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
+| `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
+| `preview_write` | `name`, `schema`, `environment`, `database` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches |
+| `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `environment`, `database` | The committed row count; refused without `--write` |
 
-`database` is optional and defaults to the first database in the allow-list. A name outside the
-list is refused before any connection opens. No argument names a server or an environment, so
-reaching another environment takes another registration. A refusal, whether it comes from the
-allow-list, an unknown argument or the reject list, comes back as a tool error (`isError: true`)
-with the reason.
+`environment` is optional on a registration that serves one environment. On one that serves more,
+every tool refuses a call that leaves it out, naming the allowed set, so what a person approves
+names where it runs. `database` is optional for reads, which run in the environment's default
+database; `write` must name it when the environment allows more than one database (a pattern
+counts as more than one). An environment or database outside the allow-list is refused before
+any connection opens, and a call cannot name a server. A refusal or a failed call comes back as a
+tool error (`isError: true`) whose text is the reason, then one JSON line holding a stable `code`
+from the table below, the `environment` when one was resolved, the `phase` for `busy`, `timeout`
+and `unreachable`, and a `next` step. `structuredContent` holds the same fields and the reason as
+`message`. An error a `write` hits after its batch was sent keeps its text and carries no code yet.
+
+### Outcome and refusal codes
+
+| Code | Next step |
+| --- | --- |
+| `auth-failed` | check that the login the config names exists, is enabled and that its secret reference yields its current password; for entra-default, sign in again with the credential source it uses |
+| `busy` | every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs |
+| `committed` | nothing to do: the write committed |
+| `config-invalid` | fix the config file the message names, then restart the server |
+| `database-not-allowed` | use a database the environment allows; describe_environments lists its names and patterns |
+| `database-required` | name the database in the database argument; describe_environments lists what the environment allows |
+| `environment-not-allowed` | use an environment from the allow-list; reaching another takes a registration a person makes |
+| `environment-required` | name one of the allowed environments in the environment argument; describe_environments lists them |
+| `expected-rows-above-max` | split the write so each call expects no more rows than the environment's write.maxRows |
+| `failed-before-send` | nothing reached the database; fix the cause the message names and retry |
+| `identity-drift` | the connection runs as a login other than the one it signed in with, so it was discarded and nothing was sent; retry, and if it repeats, report the message and the server log |
+| `internal` | the server hit an unexpected error; retry once, then report the message and the server log |
+| `invalid-arguments` | match the tool's input schema |
+| `lock-timeout` | another session held a lock past limits.lockTimeoutMs; retry later or read less |
+| `policy-error` | the policy check failed, so the call was refused; report the message |
+| `refused` | the call was refused before it reached the database; read the message for the rule |
+| `refused-identity` | the server is not the one the environment's expect block names; check the config's server and expect |
+| `result-too-wide` | select fewer or shorter-named columns, or raise limits.maxResultChars |
+| `rolled-back` | the write rolled back and changed nothing; read the message, then retry |
+| `rolled-back-count-mismatch` | the write affected a different row count than expected and rolled back; check the WHERE clause |
+| `rolled-back-signature-mismatch` | the script changed something its approval did not cover and rolled back; preview it again |
+| `server-error` | the server answered with an error; read the message, fix the statement or the name it gives, and retry |
+| `statement-refused` | rewrite the statement so the reject list accepts it |
+| `timeout` | the call ran past its time budget in the phase it names; retry, or raise the limit for that phase |
+| `tls` | the TLS handshake failed; check connection.encrypt, connection.caFile, connection.hostNameInCertificate and the server certificate |
+| `unknown` | whether the write committed is not known; read the table before trying again |
+| `unreachable` | the server could not be reached; check that it is up and the server and port in the config, or wait for the breaker to retry |
+| `write-not-opted-in` | run the write from a registration started with --write on an environment whose write block names a write login |
+
+`phase` names where a call stopped: `queue` (waiting for a connection), `secret` (resolving the
+credentials), `connect`, `execute`, or `breaker` (the environment's breaker held the call off). A
+`command` secret helper that runs past its timeout ends the call with `timeout` in the `secret`
+phase; any other helper failure is `auth-failed` there, and its message names the reference's
+config pointer and the provider's error code (see [Secret references](#secret-references)).
+`committed`, `failed-before-send`, `refused`, `rolled-back`, `rolled-back-count-mismatch`,
+`rolled-back-signature-mismatch` and `unknown` are reserved for the audited write and script
+outcomes; no call returns them yet.
+
+### Cancellation
+
+A client cancels a `tools/call` with `notifications/cancelled` naming the request's `id`; no `_meta`
+is needed, and a cancel for an unknown or finished request is ignored. A cancelled call's response
+is never written. A queued call leaves the queue; a running read or catalog read has its request
+cancelled at once and its connection closed. A `write` whose batch was already sent is not
+interrupted: it runs to its own end, and one stderr line records the cancel. When stdin closes, the
+calls still in flight get a short grace to answer and are then cancelled, so the process exits
+promptly. The server never sends `notifications/cancelled` itself.
+
+A config that is missing, cannot be parsed or breaks a rule when the server starts does not stop
+it: the server starts with no environment, keeps the same `tools/list`, and refuses every call
+with `config-invalid`, naming the file and the first problem. A bad launch line (a missing
+`--config` or `--environment`, an unknown argument) exits 2.
 
 The server answers the stateless 2026-07-28 MCP protocol (`server/discover` and per-request
-`_meta`) and the `initialize`-based 2025-11-25 protocol.
+`_meta`) and the `initialize`-based 2025-11-25 protocol, with the same `tools/list` in both. A
+successful call returns its result as JSON text only, with no `structuredContent`. Annotations mark
+the five tools that reach no write `readOnlyHint` and `write` `destructiveHint`; they are hints a
+client may ignore, and the approval flag on `write` stays the control. `query`, `list_objects` and
+`describe_object` declare `anthropic/maxResultSizeChars` at the default `limits.maxResultChars`
+(50000), which exempts them from `MAX_MCP_OUTPUT_TOKENS`, so a `query` result within that default
+bound stays inline; `list_objects` and `describe_object` have no character bound of their own.
+
+The server also serves the plugin's instruction-only skills as `skill://<name>/<path>` resources
+through `resources/list` and `resources/read` in both revisions, and through `skills/list` and
+`skills/get` under the MCP Skills Extension, which it declares in 2026-07-28 discovery. A skill
+directory is served when it holds only Markdown files and its `SKILL.md` frontmatter stays in the
+served subset. The setup skill is excluded by name, because it runs scripts on the person's
+machine, so it is never served or reported. Any other directory that breaks a rule is skipped with
+one stderr line naming it and the rule. Over MCP a served skill is named
+`<registration>:<skill>`, and each registration serves its own copy beside the plugin skill, so the
+skills name each other by bare skill name. On 2026-07-28, `server/discover`, `tools/list`,
+`resources/list`, `resources/templates/list`, `resources/read`, `skills/list` and `skills/get`
+results carry fixed `ttlMs` and `cacheScope` cache hints, the same on every registration;
+2025-11-25 results carry none.
 
 ## Writes
 
@@ -78,7 +167,8 @@ the read principal in `auth` (see [Config](#config)). The read tools keep connec
 principal. Without `--write`, `write` refuses every call before it connects. The setup skill's
 registration commands leave `--write` out, so add it yourself to a registration you want to write
 through. They also forward only the read principal's credential variables. For a `sql-login`
-write principal, add one `--env 'NAME=${NAME}'` entry for each variable its `write.auth` names,
+write principal, add one `--env 'NAME=${NAME}'` entry for each variable its `write.auth` names
+(an env reference's variable, or the names a `command` reference's `allowedEnv` lists),
 such as `--env 'SQL_WRITER_USER=${SQL_WRITER_USER}' --env 'SQL_WRITER_PASSWORD=${SQL_WRITER_PASSWORD}'`,
 or the first approved `write` fails because the variable is not set. An `entra-default` write
 identity needs no extra `--env` entry: its `clientId` comes from the config.
@@ -86,7 +176,7 @@ identity needs no extra `--env` entry: its `clientId` comes from the config.
 - **Approval on every call.** `write` carries `_meta["anthropic/requiresUserInteraction"]: true`,
   so Claude Code shows its permission prompt on every call in every permission mode, and no allow
   rule skips it. In `dontAsk` mode Claude Code denies the call, and a `--permission-prompt-tool`
-  cannot approve it. The other four tools stay unflagged.
+  cannot approve it. The other five tools stay unflagged.
 - **One guarded batch.** The server runs `BEGIN TRANSACTION`, the statement, a comparison of
   `@@ROWCOUNT` with `expectedRows`, and `COMMIT` or `ROLLBACK` as one batch, after the same
   per-call guards as a read and before the same `@@TRANCOUNT` check. A different count rolls back
@@ -113,44 +203,87 @@ write is not read-only, whatever the reject list does. A **guarantee** holds wha
 sends; a **heuristic** holds only until the agent's SQL undoes or evades it.
 
 | Control | Label | In this release |
-|---|---|---|
+| --- | --- | --- |
 | Read-only principal (a login or Entra identity with read grants only) | guarantee | You create it |
-| Request timeout | guarantee | `src/executor.mjs` |
-| Streaming row cap with prompt cancel | guarantee | `src/executor.mjs` |
-| Transaction check after each call (`@@TRANCOUNT` above 0 discards the connection) | guarantee | `src/executor.mjs` |
-| Rollback guard before each call (`IF @@TRANCOUNT > 0 ROLLBACK`) | guarantee | `src/executor.mjs` |
-| Discard the connection after a timeout, cancel or error | guarantee | `src/executor.mjs` |
-| `SET XACT_ABORT ON` per call | heuristic | `src/executor.mjs` |
-| Pinned isolation (`READ COMMITTED`) per call | heuristic | `src/executor.mjs` |
-| `SET LOCK_TIMEOUT` per call | heuristic | `src/executor.mjs` |
-| Single-statement reject list | heuristic | `src/statement.mjs` |
+| Request timeout | guarantee | `src/kernel/session/session.mjs` |
+| Per-call time budget over queue, credentials, connect and the request | guarantee | `src/kernel/session/pool-registry.mjs`, `src/kernel/session/session.mjs` |
+| Streaming row cap and result-size bound with prompt cancel | guarantee | `src/kernel/session/session.mjs` |
+| Server identity check (`expect`) in the first batch | guarantee | `src/kernel/session/session.mjs` |
+| Transaction check after each call (`@@TRANCOUNT` above 0 discards the connection) | guarantee | `src/kernel/session/session.mjs` |
+| Rollback guard before each call (`IF @@TRANCOUNT > 0 ROLLBACK`) | guarantee | `src/kernel/session/session.mjs` |
+| Discard the connection after a timeout, cancel or error | guarantee | `src/kernel/session/session.mjs` |
+| `SET XACT_ABORT ON` per call | heuristic | `src/kernel/session/session.mjs` |
+| Pinned isolation (`READ COMMITTED`) per call | heuristic | `src/kernel/session/session.mjs` |
+| `SET LOCK_TIMEOUT` and `SET DEADLOCK_PRIORITY` per call | heuristic | `src/kernel/session/session.mjs` |
+| `OPTION (MAXDOP, MAX_GRANT_PERCENT)` appended to each query when configured | heuristic | `src/features/read/tools.mjs` |
+| Single-statement reject list | heuristic | `src/features/read/statement.mjs` |
 
 ### The executor
 
-Each call takes a connection from the plugin's own pool and runs, in order:
+Each call takes a connection from the process's pools and runs, in order:
 
 1. One batch: `IF @@TRANCOUNT > 0 ROLLBACK`, `SET IMPLICIT_TRANSACTIONS OFF`, `SET XACT_ABORT ON`,
-   `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` and `SET LOCK_TIMEOUT <lockTimeoutMs>`. It runs
-   as a plain batch, because SQL Server restores a `SET` made inside `sp_executesql` when that
-   batch returns.
-2. The statement, in autocommit: no transaction is opened around it.
+   `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`, `SET LOCK_TIMEOUT <lockTimeoutMs>` and
+   `SET DEADLOCK_PRIORITY <deadlockPriority>`, a check that the session is signed in as its own
+   login that refuses one that is not with `identity-drift`, and, when the environment sets
+   `expect`, a check of `@@SERVERNAME` and `SERVERPROPERTY('EngineEdition')` that refuses a
+   different server with `refused-identity` before the statement is sent. It runs as a plain
+   batch, because SQL Server restores a `SET` made inside `sp_executesql` when that batch returns.
+2. The statement, in autocommit: no transaction is opened around it. On `query`, when the
+   environment sets `limits.maxDop` or `limits.maxGrantPercent`, the server appends
+   `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)` on a line of its own, after any trailing semicolon
+   or comment, once the reject list has accepted the statement.
 3. `SELECT @@TRANCOUNT`. Above 0, the connection is closed, never reused.
 
-A timer of `requestTimeoutMs` starts once the call has a connection, covers the batch, the
-statement and the check, and cancels the running request when it fires.
+Each call has one time budget, `limits.wallClockMs` (left out, `requestTimeoutMs` plus
+`connection.connectTimeoutMs`), that starts when the call arrives and covers the wait for a
+connection, resolving its credentials, the connect and the request. The request's own timer is the
+smaller of `requestTimeoutMs` and the budget left, and cancels the running request when it fires.
+A call that outruns its budget fails with `busy` (still waiting for a connection) or `timeout`,
+naming the phase.
 The row cap counts rows as they stream: the first row past `rowCap` cancels the request, and the
-call returns the rows it kept with `truncated: true`. After a timeout, a cancel, an error or a
-truncated result, the connection is closed. The defaults, `requestTimeoutMs` 30000,
-`lockTimeoutMs` 5000 and `rowCap` 1000, come from a measurement against a local container with a
-concurrent writer: [reference/read-safety-measurement.md](reference/read-safety-measurement.md)
-holds the results, the chosen row and how to rerun `scripts/measure-read-safety.mjs`.
+call returns the rows it kept with `truncated: true` and `truncatedBy: "rows"`. A `query` result
+is also bounded in size: the row that would take its JSON text past `limits.maxResultChars`
+cancels the request, and the call returns the rows before it with `truncatedBy: "chars"`. The
+default bound is `MAX_RESULT_CHARS`, the size above which Claude Code saves a tool result to a
+file; raise it for a consumer that wants wider results whole. After a timeout, a cancel, an
+error or a truncated result, the connection is closed. The defaults for `requestTimeoutMs`,
+`lockTimeoutMs` and `rowCap` come from a measurement against a local container with a concurrent
+writer: [reference/read-safety-measurement.md](reference/read-safety-measurement.md) holds the
+results, the chosen row of every default and how to rerun `scripts/measure-read-safety.mjs`, and
+`describe_environments` returns the values in force.
 
-The pool holds at most two connections, each opened to one database of the allow-list, and closes
-a connection idle for 30 seconds. Every session carries the application name
-`sql-server-plugin (agent session)`, so a server's session list shows which sessions an agent
-opened. `sql-login` reads the user and password from the environment variables the config names
-when a connection opens. `entra-default` passes one `DefaultAzureCredential` (with `clientId` as
-its managed identity client id, when given) to `tedious`'s `token-credential` authentication.
+One process holds one pool for each environment and principal it serves, created on first use.
+A pool holds at most `connection.poolMax` connections (default `POOL_MAX`), each opened to one
+database of the allow-list; when every connection is in use, calls wait in arrival order, each
+until its own budget ends, and `limits.maxQueue` caps how many may wait. A connection closes
+after `connection.idleTimeoutMs` idle (default `IDLE_TIMEOUT_MS`), and one older than
+`connection.maxLifetimeMs` (default `MAX_LIFETIME_MS`) closes when it is next checked out or
+returned; no timer ever opens one. A connection returns to its pool only after a clean call. The
+config's top-level `limits` adds two optional caps across environments, off when unset:
+`limits.maxPools`, the most pools holding connections at once, and `limits.maxInFlightPerHost`,
+the most calls in flight to one server and port. A read whose connect fails with a transient
+error retries once on a new connection after `retry.baseDelayMs` (with up to 20% added), inside
+its budget; a write never retries. After `breaker.failureThreshold` connect failures in a row an
+environment's breaker fails its calls at once with `unreachable` for `breaker.breakMs`, then lets
+one call try, doubling the break up to `breaker.maxBreakMs` while that call fails. Every session
+carries the application name `sql-server-plugin (agent session)`, or `connection.appName`, so a
+server's session list shows which sessions an agent opened. `sql-login` resolves the user and
+password through their [secret references](#secret-references) when a connection opens.
+`entra-default` passes a `DefaultAzureCredential` (with `clientId` as its managed identity client
+id and `tenantId` as its tenant, when given) to `tedious`'s `token-credential` authentication: one
+credential per identity for the process, shared by every environment with that identity and built
+again after a failed build. Pools are keyed by environment and principal, so two roles signing in
+as one login share a pool. When the server refuses a sign-in (error 18456), a principal with a
+`command` reference drops its remembered values and fetches them again, at most once per
+environment and role in each login-failure window; a read then retries its connect once with them, inside its budget
+and its one retry. A write never retries, but the next call uses the values fetched again.
+
+stderr gets one line per event: a connection discarded and why, a retry, a breaker opening, a
+cancel, a timeout and an unexpected error. A line about a statement names it by a 16-hex-digit
+hash, never by its text; no line holds row values, a credential or a message from the driver or
+the server. A fault no handler expects is logged once by class and stack frames, and the process
+exits non-zero.
 
 The executor loads `tedious` and `@azure/identity`, the dependencies in `package.json`, on the
 first call, so the server starts without them and a call made before they are installed fails
@@ -163,7 +296,22 @@ tree when it copies the plugin into its cache, and `/sql-server:setup apply` ins
 `checkStatement(sql)` accepts one `SELECT`, optionally led by `WITH`, and refuses every other
 statement kind. Inside the query it refuses `INTO`, a user `OPTION (...)`, `OPENROWSET`,
 `OPENQUERY`, `OPENDATASOURCE` and the lock hints `HOLDLOCK`, `SERIALIZABLE`, `REPEATABLEREAD`,
-`UPDLOCK`, `XLOCK`, `PAGLOCK`, `TABLOCK` and `TABLOCKX`. It reads tokens, so a keyword inside a
+`UPDLOCK`, `XLOCK`, `PAGLOCK`, `TABLOCK` and `TABLOCKX`. It also refuses the character-conversion
+calls `CHAR(...)`, `NCHAR(...)` and `ASCII(...)` (a `CHAR(10)` type after `AS` or as the first
+argument of `CONVERT` or `TRY_CONVERT` stays accepted), the `HOST_NAME()` and `USER_NAME()` calls
+(`SUSER_NAME()` and `SUSER_SNAME()` stay accepted), and every `@@` global other than
+`@@SERVERNAME`, `@@VERSION` and `@@SPID`. It refuses a word that starts a second statement after a
+complete `SELECT`, a reserved keyword no `SELECT` uses, `NEXT VALUE FOR`, a four-part (linked
+server) name, the table-valued functions that read files or shares (`fn_get_audit_file`,
+`fn_trace_gettable`, `fn_xe_file_target_read_file`, `dm_os_enumerate_filesystem` and the like), a
+string holding a UNC path, a number joined to a word (`1.e0EXEC`), a parenthesized query after a
+complete term, a brace (an ODBC escape), a lone colon (a label), a bare `$` or `\`, a control
+character or a lone carriage return outside a string, any non-ASCII character outside a string
+literal or a comment, and a delimited name holding anything but printable ASCII. Names that
+compile text or reach a file, a share or another host (`sp_executesql`, `sp_describe_...`,
+`sp_OA...`, `fn_xe_...`, `fn_trace_...`, `dm_exec_describe_first_result_set...` and the like) and
+any `xp_` name are refused by prefix. A bracketed or quoted name of a refused
+function, lock hint or `OPEN...` function is refused like the bare word. It reads tokens, so a keyword inside a
 comment, a string literal or a bracketed or quoted identifier does not count. A column named like
 a refused word must be bracketed, as in `[TABLOCK]`.
 
@@ -188,9 +336,14 @@ What the list lets through, because it is a heuristic:
 - **Lock hold before the row cap fires.** The server process reads the rows itself and cancels the
   request at the row past `rowCap`; the client receives one finished result and cannot pause the
   stream. The request timeout ends a read that runs longer.
-- **Load per registration.** Each registration runs one process per client session, and each
-  process holds at most two connections, so a session with three registrations can hold six. The
-  measurement's topology tables record, per process count, which sessions waited on which.
+- **Load per registration.** Each registration runs one process per client session. Each
+  environment and principal it uses holds up to its `connection.poolMax` connections (default
+  `POOL_MAX`), so a session's connection count is at most the sum over the environments it
+  reaches, and an environment it never calls opens none. Idle connections close after
+  `connection.idleTimeoutMs` and old ones after `connection.maxLifetimeMs`. The optional
+  top-level `limits.maxPools` and `limits.maxInFlightPerHost` cap the total across environments.
+  The measurement's topology tables record, per process count and per environment count in one
+  process, which sessions waited on which.
 - **Locking reads on SQL Server.** `READ_COMMITTED_SNAPSHOT` is off by default on SQL Server, so a
   `READ COMMITTED` read takes shared locks, releasing each row lock before it reads the next row.
   The guarantee is bounded blocking, not none: the lock timeout ends the read's own lock waits,
@@ -221,7 +374,7 @@ One JSON file, validated by [`schemas/config.v1.schema.json`](schemas/config.v1.
 path inside the project directory, a `schemaVersion` other than `1`, an unknown property, a
 `password` holding a value instead of a reference, a connection string property, and any value
 that looks like a password key-value pair or a connection string. Credentials are named by
-environment variable:
+reference, an environment variable or a helper command (see [Secret references](#secret-references)):
 
 ```json
 {
@@ -237,20 +390,219 @@ environment variable:
 }
 ```
 
-`auth.type` is `sql-login` or `entra-default` (an optional `clientId`). `defaults` and each
-environment's `limits` take `requestTimeoutMs`, `lockTimeoutMs` and `rowCap`. An environment may
+`auth.type` is `sql-login` or `entra-default` (an optional `clientId` and `tenantId`). Each environment's
+`limits` takes `requestTimeoutMs`, `lockTimeoutMs` (when set, below `requestTimeoutMs`; unset, it
+is 5000 or half of `requestTimeoutMs`, whichever is smaller), `rowCap`,
+`wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
+`maxQueue` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
+`limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
+wins. Values neither sets take the chosen row of
+[reference/read-safety-measurement.md](reference/read-safety-measurement.md#chosen-defaults). An
+environment may
 add `"write": { "auth": { ... } }`, the write principal a `--write` registration's `write` tool
-connects as, in the same two shapes; the server refuses one that names the read principal's
-variables or Entra identity.
+connects as, in the same two shapes; under `read-only-principal` the server refuses one that names
+the read principal, while `filtered-admin` and `impersonated-reader` may share one. A `sql-login` principal is its `user` reference (the
+variable an env reference names, or a command reference's exact argv), so a write block whose user
+reference equals the read one's is refused whatever its password reference names; an
+`entra-default` principal is its `clientId` and `tenantId`, compared case-blind, so two blocks
+with neither are one principal. For this rule two `entra-default` blocks are one login unless both
+name a `clientId` and they differ, or both name a tenant and they differ: an unset tenant can
+resolve to either, and a `clientId` selects only a managed or workload identity, so elsewhere
+`DefaultAzureCredential` falls through to the same developer credential whatever `clientId` says.
+Distinct `clientId`s count as distinct logins only where a managed or workload identity serves
+them; on a developer machine two such blocks pass the rule and still sign in as one login. The
+rule compares references, not the logins they yield: two references that resolve to one login
+(two variables holding one user name, two helpers printing it) are not detected.
+
+The rest of an environment's keys are optional:
+
+| Key | Meaning |
+| --- | --- |
+| `databases` | Names or patterns: `*` matches any run of characters and `?` one, over the whole name, case-sensitive and byte for byte. A pattern holds only ASCII and at least one literal character. Control and format characters (zero-width and bidi characters included), line and paragraph separators, and brackets, quotes and semicolons, fullwidth forms included, are refused, in the config and in a call. |
+| `defaultDatabase` | Where a read that names no database runs; it must match an item of `databases`. Without it, the first item is the default when it is a name. |
+| `readMode` | `read-only-principal` (the default): `auth` has read grants only. `filtered-admin`: `auth` has more, so the reject list is the read control and the environment **is not read-only**. `impersonated-reader`: `auth` has more, and each read runs as the database user `read.reader` (`EXECUTE AS USER`, reverted with a cookie only the server process holds, then the session reset), so the server holds the read to that user's grants. |
+| `read.reader` | Under `impersonated-reader`, the database user reads run as; required there, never `dbo`. |
+| `local` | `true` declares the database is on this machine: `localhost`, an address in `127.0.0.0/8` or `::1`, read as written with no lookup. It needs `expect`, and it is what allows `read.validate: false`, `connection.trustServerCertificate` and `connection.encrypt: optional`. |
+| `read.validate` | `false` sends reads without the reject list; only with `local: true`. |
+| `connection.encrypt` | `mandatory` (the default) encrypts after the prelogin; `strict` uses TDS 8.0 (SQL Server 2022 and later, Azure SQL), and an older server fails the connect with `tls`; `optional` sends the login without TLS, only with `local: true`. |
+| `connection.trustServerCertificate` | `true` accepts the server's certificate unchecked; only with `local: true`, and not with `encrypt: strict`. |
+| `connection.caFile` | An absolute path to a PEM file whose certificates replace the default trusted CAs for this environment, read at each connect; the route for a private CA on a remote host. An unreadable file fails the call naming the key, not the path. |
+| `connection.hostNameInCertificate` | The name the server certificate must carry when it differs from `server`; it changes the TLS name check, not where the connection goes. |
+| `connection.connectTimeoutMs` | Each connect attempt's limit (default `CONNECT_TIMEOUT_MS`). |
+| `connection.appName` | The application name sessions report to the server. |
+| `connection.poolMax`, `connection.idleTimeoutMs`, `connection.maxLifetimeMs` | The pool's size, idle close and lifetime (see [The executor](#the-executor)). |
+| `limits.deadlockPriority` | `LOW` (the default), `NORMAL`, `HIGH` or -10 to 10, set on each call. |
+| `limits.maxDop`, `limits.maxGrantPercent` | Appended to each `query` as `OPTION (MAXDOP n, MAX_GRANT_PERCENT = p)`; unset by default. `maxDop` is 1 or more, `maxGrantPercent` above 0 and at most 100. A shared or production server should set both. |
+| `limits.maxQueue` | The most calls that may wait for one pool's connection; unset, waits are bounded only by the budget. |
+| `limits.maxResultChars` | The size bound of a `query` result's JSON text (default `MAX_RESULT_CHARS`). |
+| `retry` | `{ "maxRetries": 0 or 1, "baseDelayMs", "maxDelayMs" }`: the read connect retry. |
+| `breaker` | `{ "failureThreshold", "breakMs", "maxBreakMs" }`: the environment's breaker. |
+| `expect` | `{ "serverName": ..., "engineEdition": ... }`, the identity the server must report, checked in each call's first batch. |
+| `write.mode` | `off` refuses every write to the environment, even on a `--write` registration. `approve` requires `expect`. Either value, under `read-only-principal`, requires a write principal separate from `auth`. A `write` block without `mode` keeps the behavior it had before `mode` existed. |
+| `write.maxRows` | The most rows one write may expect to affect: a `write` whose `expectedRows` is larger is refused before connecting. At most `expectedRows`'s own ceiling. |
+
+The config's top level may hold `limits` with `maxPools` and `maxInFlightPerHost`, the caps across
+environments described under [The executor](#the-executor).
+
+`describe_environments` reports each environment's `expect`, `write.mode`, `write.maxRows`, every
+limit in force and its connection settings (`caFile` only as set or not). A credential variable that is unset, empty
+or still holds its own `${NAME}` reference is refused before any login, naming the variable. A
+config saved with a byte order mark or CRLF line ends loads the same as one without.
+
+### Secret references
+
+A `sql-login` `user` or `password` is a reference, never a value:
+
+- `{ "env": "NAME" }` reads the server's environment variable `NAME`.
+- `{ "command": ["/abs/path/helper", "arg", ...] }` runs a helper program and reads the value from
+  its stdout. Optional keys: `timeoutMs` (default `SECRET_COMMAND_TIMEOUT_MS`), `maxStdoutBytes`
+  (default `SECRET_COMMAND_MAX_STDOUT_BYTES`), `allowedEnv`, server environment variables the
+  helper receives, and `cacheLastKnownGood` with an optional `maxAgeMs` (see
+  [The last-known-good cache](#the-last-known-good-cache)).
+
+Credentials resolve lazily, on the first connection that needs them, and a resolved value is kept
+in memory for the process. One helper per reference runs at a time, and concurrent calls share
+it; a call whose own budget runs out stops waiting without ending the shared fetch.
+
+The helper runs with no shell. The loader refuses a first element that is not an absolute path,
+an argv element that looks like a password pair or a connection string, and a password-named flag
+carrying a value, whether after `=` or `:` or as the next element: arguments name where the value
+lives, never the value. A password-named flag starts with `-`, `--` or `/` and its name ends in
+`password`, `passwd`, `pwd` or `passphrase` after any prefix (`--db-password`, `--dbPassword`,
+`/TargetPassword`, `-SqlPassword`), or in `pass` alone or after a `-` or `_` (`--sa-pass`), so
+`--bypass` and `--compass` pass. The next element counts as its value only when one follows and
+does not start with `-` (nor, after a `/` flag, with `/`), so `--no-password --host h` passes and
+a value starting with `-` is not caught. A short `-p` or `-P` with `=` or `:` attached (`-p=x`) is
+refused for any helper. A bare short flag counts only for a client known to take the password
+there, named by argv[0]'s base name in any case with `.exe`, `.cmd`, `.sh` or `.bat` removed:
+`sqlcmd`, `bcp` and `osql` take `-P` with the value attached or as the next element; the MySQL and
+MariaDB clients (`mysql`, `mysqldump`, `mysqladmin`, `mysqlsh`, `mysqlimport`, `mysqlcheck`,
+`mariadb`, `mariadb-dump`, `mariadb-admin`) take `-p` with the value attached only (`-pX`), since a
+bare `-p` prompts, as does their bare `--password`, so the next element after either is not its
+value. So `-p 1433` passes for any other helper. A value shaped `env:NAME` or `file:PATH` names a
+location and passes. The check reads flag names in the configured argv only: a wrapper command
+(`sh -c '...'`, `cmd /c ...`, `env ...`) is not scanned, and a value passed another way is not
+caught. argv is visible to other local users (in a process list), so keep secrets out of it: name
+an `env:` or `file:` location, or use a helper that reads its own store. On Windows a `.bat` or
+`.cmd` target, or any target holding a `:` past its drive or share root (an NTFS stream such as
+`x.cmd::$DATA`), is refused before anything runs: point the reference at an executable, or at a
+script run by an absolute `node` or `pwsh` path. The helper's stdin is closed, so it must never
+prompt; it runs in a new directory only the server's user can reach (mode 0700 on POSIX), made
+under the system temporary directory on first use and removed when the server stops, outside the
+project. Before each helper starts the server checks the directory again (a directory, not a link,
+and on POSIX owned by the server's user with mode 0700) and, when it is gone or fails a check,
+makes a fresh one; its environment holds only the path, profile and system-root variables plus the
+names `allowedEnv` lists, never the server's other credential variables.
+
+#### Secret command exit-code contract
+
+| Helper does | Server result |
+| --- | --- |
+| exit 0, the value on stdout | the value, with one trailing `\n` or `\r\n` removed; empty output, a further line break or output over `maxStdoutBytes` is a hard failure |
+| exit 75 (`EX_TEMPFAIL` in sysexits) | a soft failure: a temporary one, after which the cache may serve |
+| any other exit code, or death by a signal | a hard failure: the cache is never read |
+| runs past `timeoutMs` | the helper's whole process tree is ended, and the call fails softly; when the kill cannot reach the tree, the failure is hard, as it is on Windows when the helper has exited and a descendant still holds its output open (its process id may already name another process, so no kill is sent) |
+
+stderr is discarded by the operating system and never shown, logged or stored, so a helper may
+write diagnostics there. A failure names the reference's config pointer, an error code (for
+example `secret-command-exit`, `secret-command-timeout` or `secret-command-batch`), the exit code
+or signal and whether it timed out; it never holds an argv element or any helper output.
+
+Every resolved password is registered with one redactor that every output passes through before
+it is written: each tool result, error and JSON-RPC message on stdout, and each stderr line. It
+removes the value in its raw, JSON-escaped, URL, base64 and other encoded forms everywhere. The
+unregistered backstop described below, which also removes the value of any password in
+connection-string, JSON, command-line or URL text, applies to everything except query results: a
+tool's success result (query rows and columns, `list_objects`, `describe_object` and every other
+success result) loses only registered values, so a cell holding `password: open the link`,
+`pwd: /tmp` or `Server=x;Password=y` comes back unchanged. Refusals, errors (driver error text
+included), stderr lines and other protocol messages take the backstop too. A value under four characters
+is removed only where a whole message or a whole JSON string equals it, since as a substring it
+would rewrite ordinary text everywhere; at its first sign-in the server writes one stderr warning per principal
+naming the password's config pointer, saying it is shorter than 4 characters and masked only where
+it appears on its own (never the value). Use a longer password. The unregistered backstop errs
+toward redaction, since over-matching costs only readability while a miss leaks a password. A
+password key is `password`, `passwd`, `pwd` or `passphrase` in any case, not followed by a letter
+or digit, and preceded by the start, any character that is not a letter or digit (`--password`,
+`--db-password`, `_password`, `SA_PASSWORD`), a camelCase boundary (`dbPassword`, `AdminPwd`,
+`DBPassword`) or, written all in capitals, a capital letter (`PGPASSWORD`, `ADMINPWD`);
+`passwordHint`, `mypwd` and `compassword` are not keys (`COMPASSWORD` and `MYPWD` are), and a key
+with no separator ("reset your password today") is left alone. A `key=value` pair is rewritten
+anywhere, and a JSON member whose key ends in a password key (`{"dbPassword":"x"}`) has its string
+value rewritten. A key followed by a quote and a colon (`"password": x`, `'password': 'x'`, an
+escaped `{\"password\":\"x\"}`) loses its quoted value or its bare scalar (a number becomes the
+quoted marker); an object or array value stays. A `key: value` pair loses its whole value up to
+`;` or the line end where the key ends the line's first word; anywhere else it loses a quoted value
+(`"a b c"`, `'a b c'` or an escaped `\"a b c\"`, quotes kept) or the next run of characters other
+than whitespace, `;`, `"` and `\`, whatever follows. A dash flag ending in a password key followed
+by blanks (`--password x`, `--db-password x`, `-pwd x`) loses a value that does not start with
+`-`. Later on the same line as `sqlcmd`, `bcp` or `osql`, `-P x` and `-Px` lose `x`; later on the
+same line as a MySQL or MariaDB client's name, `-pX` loses `X`. URL userinfo loses everything up to the
+last `@` before the host, so a raw `@` in the password is covered. So prose in an error or a
+stderr line is over-matched: "your password: open the link" becomes "your password: [redacted]
+the link", and a shell's `pwd: /tmp` loses `/tmp`. A login name is never registered, so a `SUSER_SNAME()` result stays readable. The
+backstop is a heuristic: XML elements (`<password>x</password>`) and YAML block scalars are not
+caught, and nor is any other shape not listed here. A registered value is always removed,
+whatever its shape.
+
+Residual risks: a descendant that leaves the helper's process tree (on POSIX one that calls
+`setsid` or `setpgid`; on Windows one that breaks away from the job or is orphaned before the kill
+walks the tree) escapes the timeout kill. The helper runs as the server's user, with everything
+that user can reach, and anyone who can edit the config chooses what runs.
+
+#### The last-known-good cache
+
+Off by default. A `command` reference with `"cacheLastKnownGood": true` keeps each value it
+fetches in a file in `last-known-good` under the data directory (the `--data-dir` launch
+argument, else `CLAUDE_PLUGIN_DATA`), and after a soft failure (exit 75 or the helper's timeout) serves that value instead of failing. A
+hard failure never reads the cache, and neither does a timeout whose kill could not reach the
+helper's tree. With `maxAgeMs` set, a value written longer ago than that is not served; unset, any
+age serves. A value served from the cache is not kept in memory, so the next connection runs the
+helper again. When the server refuses a sign-in, the server process never serves that entry again
+until a fresh value replaces it, even a read already under way, and the entry is deleted, so a
+later soft failure cannot serve the refused value; when the delete fails, stderr carries one
+`last-known-good-not-deleted` event naming the entry's file name (a hash) only. With no `--data-dir` and
+no absolute `CLAUDE_PLUGIN_DATA` in the server's environment, the cache is off and stderr says so
+once.
+
+Each file is named by a hash of the environment's server (case-blind) and port, the principal, the
+reference's argv, the field (`user` or `password`), the reference's `allowedEnv` names and a
+SHA-256 of the values the helper receives for them, so a config edit that points the reference
+at another server, port, login or helper, or a change to a listed variable's value, misses the old
+file. No listed value is written to disk. Each file holds the value as plain
+text, so only its owner may reach it. On POSIX the directory is mode 0700 and each file 0600; an
+existing directory the user owns that is wider than 0700 is narrowed to it, and one another user
+owns is refused. On Windows the directory is protected once per server process with its inherited
+and explicit entries removed and an access list granting only the current user and SYSTEM, and
+each file gets the same list of its own; any directory or file another principal owns (an
+elevated server's new files belong to Administrators) is given to the current user and checked
+again. Every write goes to a temporary file in that directory and is then renamed over the old
+one, so two writers leave one whole file. Every read checks the file's protection again (on Windows:
+protected, no inherited entry, only allow entries for the current user and SYSTEM, owned by the
+current user). The directory is checked on every read on POSIX and once per server process on
+Windows. A file that fails the check, is torn or cannot be read counts as a miss, never
+as an error that shows its content.
+
+Residual risks: another process running as the same user, and an administrator, can read the
+cache.
 
 ## Tests
 
-The unit tests need Node.js 22 or later and no database or installed dependencies: the executor's
-tests drive it through a fake `tedious` connection.
+The server, its setup scripts and its tests need Node.js 22.20 or later (`engines` in
+`package.json`); CI runs the tests on the version the repository's `.node-version` pins, on Linux
+and Windows. The unit tests need no database or installed dependencies: the executor's tests drive
+it through a fake `tedious` connection.
 
 ```bash
 npm test --prefix plugins/sql-server
 ```
+
+The source keeps one layout, which `scripts/check-boundaries.mjs` checks as part of the tests:
+`src/main.mjs` is the only module that picks adapters (`src/adapters/<port>/<kind>.mjs`) and
+combines the feature slices (`src/features/read`, `write`, `discovery`, each owning its tools, SQL
+and statement rules); a slice imports only itself and `src/kernel` (config, policy, session and
+the port definitions); the kernel imports no slice; and the config, policy and statement modules
+reach no Node.js built-in, package or adapter.
 
 ### Integration test
 
@@ -264,22 +616,30 @@ node plugins/sql-server/integration/read-path.mjs
 
 The script starts a `mcr.microsoft.com/mssql/server:2022-latest` container (Developer edition)
 on a random local port, with a self-signed certificate for `localhost` that only this run trusts.
-It creates two databases, `app` and `other`, a read-only login that can read `app` but not
-`other`, and a write login that can read and write `app`. It starts the server on a
-registration confined to `app`, first without `--write` and then with it, from a config whose
-environment names the variables that hold each login. Each password is generated for the run and reaches the plugin's
-server only through environment variables. It then checks the S1/S2, S4, S5, S6 and S7
+It creates three databases, `app`, `other` and `beta`, a read-only login that can read `app` and
+`beta` but not `other`, and a write login that can read and write `app`. It starts the server on a
+registration confined to `app`, first without `--write` and then with it, then on one serving
+two environments, `local` (`app`) and `beta`, from a config whose environments name the variables
+that hold each login. Each password is generated for the run and reaches the plugin's
+server only through environment variables; `beta`'s password reaches it through a `command`
+secret reference whose helper reads that variable, echoes it to its own stderr and prints it. It then checks the S1/S2, S4, S5, S6 and S7
 requirements of
-[#5940](https://github.com/melodic-software/claude-code-plugins/issues/5940) and prints one line
-per check:
+[#5940](https://github.com/melodic-software/claude-code-plugins/issues/5940), then the environment
+allow-list check B1/S140, and prints one line per check:
 
 | Check | What passes |
-|---|---|
-| S1/S2 | Every write, DDL and session-state statement sent through `query` is refused, in each of two rounds. A statement the reject list lets through, such as `SELECT NEXT VALUE FOR` on a sequence, must meet a permission refusal. Each write is also sent straight to the server as the read-only login, past the reject list, and must meet a permission refusal there. After each attempt, a probe call shows the per-call settings in force and no plugin session holds a transaction. The database, read as `sa`, is unchanged at the end. |
+| --- | --- |
+| S1/S2 | Every write, DDL and session-state statement sent through `query` is refused, in each of two rounds. A statement the reject list lets through, such as `SELECT NEXT VALUE FOR` on a sequence, must meet a permission refusal. Each write is also sent straight to the server as the read-only login, past the reject list, and must meet a permission refusal there. After each attempt, a probe call shows the isolation level and lock timeout in force and no open transaction in its own session, and no plugin session holds a transaction. On the container, a fourth registration serves a `local` environment on `127.0.0.1` whose reads skip the reject list: each session-state statement is sent to the server there, and the next call must still run with `XACT_ABORT ON`, implicit transactions off, the pinned isolation and lock timeout, and `@@TRANCOUNT` 0. The database, read as `sa`, is unchanged at the end. |
 | S4 | `write` carries `_meta["anthropic/requiresUserInteraction"]: true` and the other tools do not. Without `--write`, the server refuses `write` for the missing opt-in even though the write login's variables are set, and the database stays unchanged. With `--write`, `query` still runs as the read-only login. A `write` that affects `expectedRows` rows commits. A `write` that affects 3 rows when `expectedRows` is 1 rolls back with a tool error and leaves the table unchanged. After either write, no plugin session holds a transaction. |
 | S5 | Each tool refuses `database: "other"` before connecting. A three-part name into `other` is refused because the login cannot access that database. `list_objects` shows only `app`. |
 | S6 | No password appears in the plugin's files, in the config and registration files the run wrote, or in the output of either server. |
-| S7 | `tools/list` returns the same list after every tool call of the run, with and without `--write`. The `tools` capability declares `listChanged` false. |
+| S7 | `tools/list` returns the same list after every tool call of the run, with and without `--write`, serving one environment or two. The `tools` capability declares `listChanged` false. |
+| B1/S140 | Serving two environments, the server refuses an environment outside its allow-list, a database outside the named environment's list and a call that names no environment, each with its refusal code, and the server's own session list and login counter, read as `sa`, show no new connection. Two consecutive reads, one in each environment, then succeed from the same process, and `describe_environments` lists both. Local container only. |
+| S82 | A server process started without `NODE_EXTRA_CA_CERTS` reads through an environment whose `connection.caFile` names the run's generated certificate, and its call to an environment with neither `caFile` nor `trustServerCertificate` fails with `tls`. Local container only. |
+| S91 | Concurrent calls alternating two environments on two logins and two databases each see the called environment's login and database. Local container only. |
+| S92 | During concurrent calls the server's session list holds at most `poolMax` plugin sessions per environment, and none once `idleTimeoutMs` has passed. Local container only. |
+| S96 | A long read cancelled with `notifications/cancelled` leaves the server, no plugin session holds a transaction, and no response is written for it. Local container only. |
+| D29 | On a local `impersonated-reader` environment whose login is sysadmin, each write-class input sent without the reject list (a numeric-literal `EXEC`, `INSERT`, `DISABLE TRIGGER`, `NEXT VALUE FOR`, `OPENROWSET(BULK ...)` and a linked-server read) meets a permission refusal and nothing persists. Local container only. |
 
 It exits 0 when every check passes and 1 when a check or the setup fails. Without a reachable
 Docker daemon it prints `SKIP: docker not available` and exits 0. It removes the container and

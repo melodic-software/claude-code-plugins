@@ -1,0 +1,201 @@
+[
+  {
+    "name": "describe_environments",
+    "title": "Describe the environments this registration serves",
+    "description": "Lists each environment in this registration's allow-list with its database names and patterns, its default database, its read mode, whether it is local and its reads are checked by the reject list, its write and script modes, and the limits in force. It reaches no database. Pass one of these names as environment to the other tools.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "query",
+    "title": "Run one read query",
+    "description": "Runs one read statement: a single SELECT, optionally led by WITH. Any other statement, a batch, SELECT ... INTO, an OPTION clause, OPENROWSET, OPENQUERY, OPENDATASOURCE, lock-holding table hints, character-conversion calls (CHAR, NCHAR and ASCII outside a type), the HOST_NAME and USER_NAME calls, and @@ globals other than @@SERVERNAME, @@VERSION and @@SPID are refused. Returns columns, rows, rowCount and truncated: rows stop at the environment's row cap with truncated true, and a call that runs past the environment's request timeout is cancelled and returns an error. describe_environments gives the limits in force.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sql"
+      ],
+      "properties": {
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The SELECT statement to run."
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment."
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "_meta": {
+      "anthropic/maxResultSizeChars": 50000
+    }
+  },
+  {
+    "name": "list_objects",
+    "title": "List schemas, tables and views",
+    "description": "Lists the schemas, tables and views in one database, or in one schema when schema is given, as far as this registration's read login can see. Returns schemas (names) and objects (schema, name, type), with truncated true when a list stopped at the registration row cap. It returns no columns; describe_object gives those.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment."
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
+        },
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "description": "List only objects in this schema."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "_meta": {
+      "anthropic/maxResultSizeChars": 50000
+    }
+  },
+  {
+    "name": "describe_object",
+    "title": "Describe a table or view",
+    "description": "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema. Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; a table or view this registration's read login cannot see is an error.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment."
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
+        },
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A schema name, such as dbo."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The table or view name."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "_meta": {
+      "anthropic/maxResultSizeChars": 50000
+    }
+  },
+  {
+    "name": "preview_write",
+    "title": "Preview what a write to a table sets off",
+    "description": "Lists the triggers on one table and the foreign keys whose ON DELETE or ON UPDATE action cascades from it, with the triggers on each table a cascade reaches. Run it before write and show it to the person approving: the write's row-count check counts only the target table's rows. It lists only what this registration's read login can see.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment."
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
+        },
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A schema name, such as dbo."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The table the write targets."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "write",
+    "title": "Run one approved write",
+    "description": "Runs one INSERT, UPDATE, DELETE or MERGE, optionally led by WITH, in one batch that commits only when the statement affects exactly expectedRows rows and rolls back otherwise. A person approves every call. Refused unless this registration was started with --write and a write login. Returns committed and rowCount; a rollback on a row-count mismatch is an error naming both counts. An OUTPUT clause, a batch and SELECT ... INTO are refused. After a timeout, or when a trigger returns more rows than the row cap, whether it committed is not known: read the table before trying again.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sql",
+        "expectedRows"
+      ],
+      "properties": {
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The write statement to run."
+        },
+        "expectedRows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "description": "How many rows of the target table the statement must affect for the batch to commit."
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment."
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
+        }
+      }
+    },
+    "annotations": {
+      "destructiveHint": true
+    },
+    "_meta": {
+      "anthropic/requiresUserInteraction": true
+    }
+  }
+]

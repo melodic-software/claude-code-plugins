@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "3.5.5",
+  "version": "3.5.6",
   "license": "MIT",
   "keywords": [
     "toolchain",
@@ -33,7 +33,7 @@
     "turn_end_result_gate": {
       "type": "string",
       "title": "Turn-end result gate",
-      "description": "What a turn end does when the tree's recorded check or lint result is not a pass: advisory (default) warns and blocks nothing, enforce also blocks once on a recorded FAIL, off stays silent. Honored from user or managed settings only.",
+      "description": "What a turn end does when the tree's recorded check or lint result is not a pass: advisory (default) tells Claude on its next turn, in the background; enforce warns you before the turn ends and blocks once on a recorded FAIL; off stays silent. Honored from user or managed settings only.",
       "default": "advisory"
     },
     "ratchet_break_glass": {

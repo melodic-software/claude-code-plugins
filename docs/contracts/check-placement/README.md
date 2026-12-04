@@ -42,12 +42,11 @@ and what reaches the model.
    to the model each edit is still misplaced; a silent check that costs seconds per edit is too.
 6. **One local place per report-only check.** Each report-only check runs in exactly one local
    place, and CI re-runs it on the change only. Formatters are the one exception: they run once
-   per batch in session (when within the ceiling below) and again at `pre-commit`. The opt-in
-   end-of-turn hand-back is not an exception, because the
-   [spelling pilot](#spelling-pilot-2026-10-15) left it off by default. markdown-format's
-   default end-of-turn report is the one stated exception
-   ([#11502](https://github.com/melodic-software/claude-code-plugins/issues/11502)): its lint
-   runs at turn end and again at `pre-commit`, and the turn-end findings go to the user only.
+   per batch in session (when within the ceiling below) and again at `pre-commit`. go-format's
+   opt-in end-of-turn row is a second exception: go-format has no lint, and the row runs its
+   `format` entry over uncommitted files so a file `goimports` cannot parse is reported before
+   the commit. powershell-format's row has no `pre-commit` counterpart, so it is not an
+   exception.
 
    Blocking guards that stop a tool call are a separate class and are not counted here.
 7. **CI never skips a check because a local hook reported a pass.** A hook can be missing,
@@ -84,22 +83,22 @@ see the [hooks reference](https://code.claude.com/docs/en/hooks). As of 2026-10-
 
 - The `pre-commit` gate blocks only on findings in changed lines, and only once setup installed
   it. A finding on a line the commit did not touch never blocks.
-- **End-of-turn report mode (opt-in).** The same check script runs with `--worktree` (changed
-  lines in the uncommitted diff against `HEAD`) from a `Stop` row behind a
-  `<plugin>_end_of_turn` userConfig boolean, default `false`. Its findings exit 2, so the model
-  fixes them before the turn ends; the row honors `stop_hook_active` and blocks at most once per
-  turn. The hand-back stays off by default for every report-only plugin, per the
-  [spelling pilot](#spelling-pilot-2026-10-15).
-- **markdown-format reports at turn end by default.** Its `markdown_format_end_of_turn` has no
-  default: unset, the `Stop` row exits 0 with the findings in a `systemMessage`, which the user
-  sees and the model does not, and the turn ends. `true` is the hand-back above; `false` runs
-  no check.
+- **End-of-turn report mode, only where no lint runs at pre-commit.** A plugin whose `pre-commit`
+  hook runs its lint, from a `lint` entry or a `format` entry that carries it (markdown-format),
+  has no `Stop` row
+  ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550#issuecomment-7368791255)).
+  go-format (no lint at all; its row reports a file `goimports` cannot parse before it is
+  committed) and powershell-format (its lint is too slow for the git-hook duration budget) keep
+  one, behind a `<plugin>_end_of_turn` userConfig boolean, default `false`. The check script runs
+  with `--worktree` (changed lines in the uncommitted diff against `HEAD`) in the background
+  (`asyncRewake`), and a finding exits 2 and wakes the model. It does not wake it again for the
+  same findings in that session until a clean check clears the record (`lib/end-of-turn-seen.sh`).
 
 ### Where verification blocks
 
 No `TaskCompleted` gate is used. In-session blocking verification, where a plugin has it, runs
-from `Stop`; for report-only checks the `pre-commit` gate stays the default blocking point, and
-their `Stop` row stays opt-in as stated above. Reason: in the
+from `Stop`; for report-only checks the `pre-commit` gate stays the blocking point, and the two
+remaining `Stop` rows stay opt-in and in the background as stated above. Reason: in the
 [spelling pilot](#spelling-pilot-2026-10-15) the end-of-turn check never fired, because
 the `pre-commit` hook caught every finding first, so a per-task gate has no measured catch to earn
 its cost. Revisit when a finding reaches a commit that no hook caught.
@@ -136,7 +135,7 @@ runs `verify`. Setup:
 - migrates local to shared on request, as an agent decision (D1).
 
 The rollout ships the installer as the vendored `lib/git-hooks/install.mjs` (canonical in `lib/`,
-copied into each check plugin per ADR 0019) and the check helpers as the vendored
+copied into each check plugin per [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0019) and the check helpers as the vendored
 `lib/git-hooks/check-lib.sh`; this section is the contract they implement. The check lib also
 provides the partly-staged refusal helper: every rewriting check calls it before it
 rewrites, so a file with unstaged changes fails with the Rewrites message below and is left alone.

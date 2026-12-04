@@ -18,3 +18,13 @@ extend-ignore-re = ['"(?:[a-z_]*id|obfuscation)": "[A-Za-z0-9_-]+"']
 [type.github-commits-capture]
 extend-glob = ["until_per_page_1.json"]
 extend-ignore-re = ['"node_id":"[A-Za-z0-9_=-]+"']
+# reader: the Windows ACL tests read SDDL's two-letter SID aliases such as BA:
+# https://learn.microsoft.com/en-us/windows/win32/secauthz/sid-strings
+[type.windows-acl-sddl]
+extend-glob = ["windows-acl.test.mjs"]
+extend-ignore-re = ['\bBA\b']
+# reader: the Windows ACL helper passes whoami its /fo output-format flag:
+# https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/whoami
+[type.windows-acl-whoami]
+extend-glob = ["windows-acl.mjs"]
+extend-ignore-re = ["'/fo'"]

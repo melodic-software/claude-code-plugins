@@ -2,7 +2,7 @@
 // edit the canonical source, then rerun the script.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export class RateLimited extends Error {}
@@ -10,11 +10,12 @@ export class RateLimited extends Error {}
 const SEAM = fileURLToPath(new URL("./gh-reads.sh", import.meta.url));
 const COOL_DOWN_EXIT = 75;
 
-/** Git Bash on Windows, found beside git, never System32's WSL bash; elsewhere bash. */
+/** Git Bash on Windows, found beside git, never System32's WSL bash; elsewhere the bash on PATH; null without one. */
 export function seamBash(env = process.env, platform = process.platform) {
-  if (platform !== "win32") return "bash";
-  for (const dir of (env.PATH ?? env.Path ?? "").split(delimiter)) {
-    if (dir && existsSync(join(dir, "git.exe"))) {
+  const dirs = (env.PATH ?? env.Path ?? "").split(delimiter).filter(Boolean);
+  if (platform !== "win32") return dirs.some((dir) => existsSync(join(dir, "bash"))) ? "bash" : null;
+  for (const dir of dirs) {
+    if (existsSync(join(dir, "git.exe"))) {
       const bash = join(dirname(dir), "bin", "bash.exe");
       return existsSync(bash) ? bash : null;
     }
@@ -22,11 +23,31 @@ export function seamBash(env = process.env, platform = process.platform) {
   return null;
 }
 
-/** The argv prefix for one gh call: lib/gh-reads.sh by lib/gh.sh's rule, never in CI. */
-export function ghCommand(env = process.env) {
-  const wrapper = env.GHX_READ_WRAPPER || env.SOURCE_CONTROL_GH;
-  const bash = !env.RUNNER_TEMP && wrapper === "reads" && existsSync(SEAM) ? seamBash(env) : null;
-  return bash ? [bash, SEAM] : ["gh"];
+/**
+ * GHX_BIN against the starting directory, so a cwd option keeps it. POSIX follows lib/gh.sh: a relative
+ * path gets the directory in front, unnormalized; a rooted one stays as given. Windows resolves it as
+ * Windows does (drive-less, drive-relative and UNC forms), and keeps a Git Bash `/c/...` value as given.
+ */
+export function ghxBin(env = process.env, platform = process.platform, cwd = process.cwd()) {
+  const bin = env.GHX_BIN || "gh";
+  if (platform !== "win32") return bin.includes("/") && !bin.startsWith("/") ? `${cwd}/${bin}` : bin;
+  return !/[\\/]/.test(bin) || bin.startsWith("/") ? bin : win32.resolve(cwd, bin);
+}
+
+/** A path for Git Bash, which splits only at `/`: forward slashes on Windows. */
+export function seamPath(path, platform = process.platform) {
+  return platform === "win32" ? path.replaceAll("\\", "/") : path;
+}
+
+/** ghxBin as the seam reads it. */
+export function seamGhxBin(env = process.env, platform = process.platform, cwd = process.cwd()) {
+  return seamPath(ghxBin(env, platform, cwd), platform);
+}
+
+/** The argv prefix for one gh call: lib/gh-reads.sh by lib/gh.sh's rule, never in CI; GHX_BIN names the CLI. */
+export function ghCommand(env = process.env, platform = process.platform) {
+  const bash = !env.RUNNER_TEMP && existsSync(SEAM) ? seamBash(env, platform) : null;
+  return bash ? [bash, seamPath(SEAM, platform)] : [ghxBin(env, platform)];
 }
 
 /** Run gh once; a rate-limit answer or the seam's cool-down throws RateLimited. */
@@ -38,7 +59,7 @@ export function runGh(args, { encoding = "utf8", cwd, maxBuffer = 1 << 30, env =
       encoding,
       maxBuffer,
       stdio: ["ignore", "pipe", "pipe"],
-      env: pre.length ? { ...env, GHX_TAG: env.GHX_TAG || tag } : env,
+      env: pre.length ? { ...env, GHX_TAG: env.GHX_TAG || tag, ...(env.GHX_BIN && { GHX_BIN: seamGhxBin(env) }) } : env,
     });
   } catch (error) {
     const output = `${error.stderr ?? ""}${error.stdout ?? ""}`;

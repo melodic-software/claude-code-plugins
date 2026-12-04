@@ -45,6 +45,36 @@ export function fixtureBatches(target, { reader, readerPassword, writer, writerP
   ];
 }
 
+/** A third database that a registration serves as a second environment, through a second login. */
+export const SECOND_ENVIRONMENT_DATABASE = 'beta';
+
+export function secondEnvironmentBatches({ secondReader, secondReaderPassword }) {
+  return [
+    `CREATE LOGIN [${secondReader}] WITH PASSWORD = N'${secondReaderPassword}';`,
+    `CREATE DATABASE [${SECOND_ENVIRONMENT_DATABASE}];`,
+    `USE [${SECOND_ENVIRONMENT_DATABASE}];`,
+    'CREATE TABLE dbo.notes (id int NOT NULL PRIMARY KEY, body nvarchar(50) NOT NULL);',
+    "INSERT INTO dbo.notes (id, body) VALUES (1, N'beta');",
+    `CREATE USER [${secondReader}] FOR LOGIN [${secondReader}];`,
+    `ALTER ROLE db_datareader ADD MEMBER [${secondReader}];`,
+    'USE [master];',
+  ];
+}
+
+/** A database user with no login, in app's db_datareader alone, for reads run under EXECUTE AS USER. */
+export function impersonatedReaderBatches({ labReader }) {
+  return [
+    'USE [app];',
+    `CREATE USER [${labReader}] WITHOUT LOGIN;`,
+    `ALTER ROLE db_datareader ADD MEMBER [${labReader}];`,
+    'USE [master];',
+  ];
+}
+
+/** Every login the server accepted since it started; the counter named Logins/sec is cumulative. */
+export const LOGIN_COUNT = `SELECT cntr_value FROM sys.dm_os_performance_counters
+WHERE counter_name = N'Logins/sec' AND object_name LIKE N'%General Statistics%';`;
+
 export function fingerprintQuery(target) {
   const app = [
     '(SELECT COUNT(*) FROM app.sys.objects WHERE is_ms_shipped = 0) AS appObjects',

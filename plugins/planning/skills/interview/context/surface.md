@@ -260,7 +260,7 @@ Rules R-A to R-K:
 | # | Rule | Enforced by |
 |---|---|---|
 | R-A | Readiness gating: prerequisites first; write later questions after the answers that shape them | skill, group gating on the page |
-| R-B | Size, not a count, signals decomposition: growth in branching or open items prompts, mid-session, the routing [`question-shape.md`](question-shape.md) "Wayfind in round 1" and SKILL.md Step 5 give | skill |
+| R-B | Size, not a count, signals decomposition: the triggers in [`routing.md`](routing.md) "Bigger than you thought?" | skill |
 | R-C | Decomposition runs locally: a split-level session, then one smaller interview per piece; tracker writes only when the user says so | skill |
 | R-D | Read back an answer per [`loop.md`](loop.md) "Drift check". On the page, post the read-back as a `reply` carrying the answer's `seq`, its text opening `Understood as:`. The page shows it under that answer with Confirm reading, which sends `confirm-reading`; a new answer corrects it | skill, page |
 | R-E | Flag a note that ends mid-sentence and ask the user to finish it | skill, finished-screen loose ends |

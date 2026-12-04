@@ -1,7 +1,15 @@
 # PR pipeline convention
 
+## Shared factory glossary
+
+Look up cross-repo factory terms (`Activity`, `Conveyor`, `Reconciler`, `Slot`, `Token broker`,
+`Trust root`, `Unblock`, `Upkeep`, `Verifier`) on demand before naming workflows, labels, or
+sections:
+[Shared factory glossary](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md).
+
 ## Contents
 
+- [Shared factory glossary](#shared-factory-glossary)
 - [Files](#files)
 - [Stages](#stages)
 - [Lanes](#lanes)
@@ -220,11 +228,10 @@ the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`,
 `pr-run-plugin-evals` reads its section beside `CLAUDE_EVALS_DISABLED` at its trigger and compare
 gates and, through the eval leg's `lane-block` input, before each eval leg's model.
 `pr-require-checks` runs no model and keeps no gate; `lane-gate.test.mjs` records why.
-`pr-unblock`, its four model lanes and `post-merge-test-mutation`, the model lanes a merge starts
-that pass no WIP cap,
-cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`; their `open-kind:
-all` counts pull requests as well as issues, since pr-unblock puts `needs-human` on the pull
-request it escalates (`open-kind` defaults to `issues`).
+`pr-unblock` activity lanes and `post-merge-test-mutation` do not pause globally on `needs-human`
+items (`wip.held-cap` is alert-only, so parked escalations emit warnings without freezing unrelated
+PR unblock or mutation runs). A lane block may still set `max-open` explicitly (`open-kind` defaults
+to `issues`; `open-kind: all` counts pull requests as well as issues).
 `maintenance-scan-architecture` is on. It runs `/improvement:find` once and files under each entry
 of its `scans` list, each a source `label`, a `max-open` cap and a one-line `select` rule naming the
 candidates the entry takes: `source: architecture-improve` takes find's verified `Strong`
@@ -950,7 +957,7 @@ Every lane:
 - Never holds `checks: write` or `workflows` permission in a job that runs the model. `ci-status`
   and the `<lane> / <activity>` check runs are written by scripted jobs with no model step, and
   branch protection pins `ci-status` to the source that writes it
-  ([ADR 0053](../../adr/0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md)).
+  ([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053).
   A base merge escalates to a human instead of being pushed when a path under
   `.github/workflows/` is left conflicted by the merge (before any model turn), or when the model
   staged a change under `.github/workflows/` (after it). A workflow change that comes cleanly from
@@ -1302,8 +1309,8 @@ token has no `workflows` permission), `CODEOWNERS` at the root, in `.github/` or
 ([`lane-grants.json`](../../../.github/actions/resolve-config/lane-grants.json)) and the
 trusted-actor list (`.github/standards/trusted-actors/trusted-actors.json`) in any case and through
 any `..` segment (`lane-grants`: they decide what every admitted repository's lanes may mint and
-who may start them, [ADR 0085](../../adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md)
-Decision 6), a symbolic link, a gitlink, and a rename into any of those.
+who may start them, [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md)
+Decision 6, formerly ADR 0085 Decision 6), a symbolic link, a gitlink, and a rename into any of those.
 The rest of `.github/`, `.claude/` and `.mcp.json` (outside the `issue` row, below), plugin hooks,
 `.claude-plugin/`, `lib/`, `scripts/`, `CLAUDE.md`, `AGENTS.md` and an executable bit reach review,
 and merge on it: only the
@@ -2460,7 +2467,7 @@ re-run. Before those reads, one listing read ends the wake with nothing armed wh
 full dispatch run's head commit lacks the newest commit the lanes App authored on main
 (`babysit_postmerge.py --uncovered-at`), where the fresh check would stop at exit 6; any other
 answer runs the path above. Its `api-calls` totals, which report the room came from (`report=last`, `fresh` or `none`) and
-the outcome land in one `pr-merge-wake` notice. The 30-minute schedule is the backstop that arms
+the outcome land in one `pr-merge-wake` notice. The hourly schedule is the backstop that arms
 what a wake missed and disarms what the events missed; a listed human's unlabel wakes it too. A
 `do-not-merge` label added after arming fails `ci-status` on that `labeled` event, on the pull
 request and in the merge queue, and the next scheduled run disarms. The issue lane finishing does not wake it:
@@ -2713,8 +2720,8 @@ scope: an issue read that does not answer refuses `verify:unreadable`, which hol
 In the merge queue another author pr-verify judges holds on a pr-verify FAIL only (owner decision
 2026-11-04, "Hold on FAIL only (Recommended)"), since an owner's credentials can queue a pull
 request pr-verify failed. The step judges the author as `resolve-pr.mjs` does: not a dependency
-manager's, and `merge.verify-authors` in the hold config's `pr-pipeline.yaml` (`lane-or-owner`
-there: a `User` or `Bot` whose id the trusted-actor list holds). For such an author it runs the
+manager's, and `merge.verify-authors` in the hold config's `pr-pipeline.yaml` (`lane`
+there: only the lanes App's pull requests; `lane-or-owner` covers a `User` or `Bot` whose id the trusted-actor list holds). For such an author it runs the
 same verdict reader and holds when it reports `verify:fail`, `verify:earlier-fail` or the
 `merge.max-verify-fails` cap's `verify:repeated-fail` for the head (the base module's
 `judgedAuthorHolds`; owner decision 2026-11-28, Q1 (B), holds the cap like any FAIL). A base
@@ -2910,7 +2917,7 @@ The class is `babysit_dependabot.py` beside the wrapper. Auto-merge armed with `
 entry such an arm makes never gets its `ci-status` run and never lands (#6717, #7512).
 
 `.github/workflows/pr-merge.yml` runs the lane's `merge-pr` activity with no model and no head
-checkout. A label coming off a PR, a manual dispatch and a schedule every 30 minutes each only
+checkout. A label coming off a PR, a manual dispatch and an hourly schedule each only
 wake it; it lists the candidates from the API and runs the gate on each under the lanes App token
 the broker mints for that file on `main`. A body or ready change on a PR, or a finished `ci-status`
 or review run, is picked up by the next scheduled run, not by a wake-up of its own: runs are
@@ -4225,7 +4232,7 @@ Which GitHub identity each workflow in `.github/workflows/` writes as. GitHub's 
 
 | Identity | Workflows | Why |
 |---|---|---|
-| `GITHUB_TOKEN` (`github-actions[bot]`) | every workflow not named below, and the reads and check runs of those that are | Its writes start no workflow run, except a dispatch and a pull request it opens or pushes to, whose `pull_request` runs wait for approval ([GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow)); the lane sweep's digest and the monitoring lane rely on this so their own issues start no lane; it has its own per-repository API quota ([ADR 0085](../../adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md)) |
+| `GITHUB_TOKEN` (`github-actions[bot]`) | every workflow not named below, and the reads and check runs of those that are | Its writes start no workflow run, except a dispatch and a pull request it opens or pushes to, whose `pull_request` runs wait for approval ([GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow)); the lane sweep's digest and the monitoring lane rely on this so their own issues start no lane; it has its own per-repository API quota (ADR 0085) |
 | Lanes App `melodic-automation-lanes`, minted per job by the broker (`.github/actions/request-lane-token`) | `pr-merge.yml`, `pr-run-activity-write.yml` (which the write jobs of `pr-unblock`, `pr-refine` and `work-resolve-issue` call), `intake-triage.yml`, `work-unblock.yml`, `upstream-apply-changelog.yml`, `maintenance-tidy-code-upkeep.yml`, `maintenance-measure-skill-edit.yml` | Its pushes, labels and auto-merge arms must start the next lane's runs unattended, which a `GITHUB_TOKEN` write does not (its pull request pushes start runs only after approval); one App identity also lets the person tests tell a lane from a person ([lane write identity](../loop-lane/README.md#lane-write-identity)) |
 | Release App `melodic-release` (`PLUGIN_RELEASE_APP_PRIVATE_KEY`, `actions/create-github-app-token`) | `release-publish-plugins.yml`, `release-generate-dependabot-changelog-fragments.yml` | A pull request `GITHUB_TOKEN` opens or updates gets its `pull_request` runs only after approval, and these pull requests need theirs unattended |
 | Owner token | none | Only the owner's own sessions use it; the babysit scripts count its calls as the `owner-token` API pool |
@@ -4558,16 +4565,16 @@ label (`needs-human`, `needs-owner-decision`, `needs-reporter-info`).
 | `min-cap` | 1 | Floor under the computed WIP cap, so a day with few merges cannot shrink the cap until the lane stalls. This repository's value is in `docs/conventions/pr-pipeline.yaml` `wip`. |
 | `merge-rate-window-hours` | 24 | Rolling window for the merged and opened counts. |
 | `opened-to-merged-ratio` | 0.8 | Lane PRs opened in the window may be at most this share of those merged in it. Not `limits.admission-factor`, which sizes the queued cap. |
-| `held-cap` | 60 | Held lane PRs at or above which the held buffer is over its cap; on or after `pause-from` the lane pauses there. This repository sets 10. |
+| `held-cap` | 60 | Held lane PRs at or above which the held buffer raises a warning alert (does not pause admission). This repository sets 10. |
 | `held-alarm-hours` | 24 | Age past which a held lane PR raises the alarm. |
-| `pause-from` | empty | UTC date or date-time from which runs pause over the WIP cap or the held cap, and new admissions over the queued cap; empty never pauses, so intake admission has no queued cap. This repository sets 2026-10-22. |
+| `pause-from` | empty | UTC date or date-time from which runs pause over the WIP cap, and new admissions over the queued cap; empty never pauses, so intake admission has no queued cap. This repository sets 2026-10-22. |
 
 A held lane PR carries `needs-human` or `do-not-merge` in any case. Held PRs never count against the WIP cap; countable PRs are the open
 lane PRs that are not held. Over the WIP cap (countable at or above it), over the held cap, over
 the admission share, at or over the queued cap, or with a held PR past the alarm age, the check
-writes a warning annotation. Over the WIP cap or the held cap on or after `pause-from` it pauses runs: work-resolve-issue
+writes a warning annotation. Over the WIP cap on or after `pause-from` it pauses runs: work-resolve-issue
 starts no run, work-unblock re-fires none, and the log and step summary carry one line
-`admission paused: reason=<wip|held-cap|wip,held-cap> countable=<n> wip_cap=<n> held=<n> held_cap=<n>`
+`admission paused: reason=wip countable=<n> wip_cap=<n> held=<n> held_cap=<n>`
 (a `::notice` annotation titled `admission paused`). When the open listing or
 the base config cannot be read, or a search answers `incomplete_results: true`, the pause is
 unknown and the run holds ([outage posture](#outage-posture) elements 2 and 3):
@@ -4699,7 +4706,7 @@ open listing and the merged count, and leaves the admission fields null with `ad
 | `wip_over`, `held_over`, `admission_over`, `queued_over`, `held_alarm` | Which limit is crossed. |
 | `alert` | Any of the five. |
 | `pause_from`, `paused` | The pause date and whether the lane pauses now. |
-| `pause_reason` | `wip`, `held-cap` or `wip,held-cap` while paused; null otherwise. |
+| `pause_reason` | `wip` while paused; null otherwise. |
 | `pause_basis` | `read` from this run's reads; `unknown` when a read the pause depends on failed, so the run holds. |
 | `admission_open`, `admission_reason`, `admission_room` | Whether new admissions are open; `queued`, `search-incomplete` or `config-unreadable` while paused, null otherwise; admissions left before the cap, null when nothing gates them. |
 | `admission_basis` | `read`; `fail-open` when the queued count could not be read; `search-incomplete` when a search answered `incomplete_results: true`; `config-unreadable` when the base config could not be read; otherwise `not-read` under `reads: pause`. |
@@ -4914,7 +4921,7 @@ and only for attempt 1 of a red `pr-require-checks.yml` run on this repository's
 on a time-budget overrun files its record and fix issues too; only a `failure` reaches this
 report (rule 1). A red run gets its one re-run from pr-merge's `dispatch-post-merge-runs` job when it
 is inside a lane merge's attribution window, or was created within `confirm-wait-minutes` plus
-50 minutes (90 by default) and demotes by the affected-set rule; any other red run gets none. Both jobs
+80 minutes (135 by default) and demotes by the affected-set rule; any other red run gets none. Both jobs
 wait for a re-run for up to `confirm-wait-minutes`, so the record, its fix issues and this report
 follow the merge instead of the next scheduled run. A dispatched red, whether its re-run failed or
 never finished within that wait, files nothing once a newer `pr-require-checks` run on this

@@ -28,15 +28,19 @@ mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
 cp -p "$SRC" "$SCRIPT_DIR/../skills/pull-request/scripts/target-repo.sh" \
   "$SCRIPT_DIR/../skills/pull-request/scripts/pr-verify-run.jq" "$PLUGIN/skills/pull-request/scripts/"
 export MP_FIXTURES="$SCRIPT_DIR/fixtures/monitor-poll"
-cp -p "$SCRIPT_DIR/../lib/github-remote.sh" "$SCRIPT_DIR/../lib/gh.sh" "$PLUGIN/lib/"
+cp -p "$SCRIPT_DIR/../lib/github-remote.sh" "$SCRIPT_DIR/../lib/gh.sh" \
+  "$SCRIPT_DIR/../lib/gh-reads-checks.sh" "$SCRIPT_DIR/../lib/check-rollup.jq" "$PLUGIN/lib/"
 POLL="$PLUGIN/skills/pull-request/scripts/monitor-poll.sh"
+S7=7777777777777777777777777777777777777777
+S8=8888888888888888888888888888888888888888
 
 cat >"$BIN/gh" <<'STUB'
 #!/usr/bin/env bash
 # Stub gh. $FX holds poll (the counter), checks.<n> (JSON, or FAIL) per poll,
 # merged_at (the poll number at which the PR reports MERGED), and optionally
 # statuses.<n> (JSON) and comment_at (the poll from which one issue comment exists).
-# Each answer is logged to $FX/calls as "<poll> <status> <path>".
+# Each conditional (-i) answer is logged to $FX/calls as "<poll> <status> <path>"; the check
+# reads of lib/gh-reads-checks.sh are --paginate reads, answered in full and not logged.
 set -u
 args="$*"
 inm="" prev=""
@@ -64,20 +68,40 @@ reply() {
 }
 case "$args" in
   "repo set-default --view"*) echo "No default remote repository has been set." >&2 ;;
+  "api --paginate "*)
+    # gh api --paginate prints every page's body, one after another.
+    n=$(cat "$FX/poll")
+    case "$args" in
+      *"/actions/runs?head_sha="*)
+        [ "$(cat "$FX/fault.$n" 2>/dev/null)" = actions ] && { echo "boom: transient" >&2; exit 1; }
+        echo '{"workflow_runs":[]}' ;;
+      *"/check-runs?"*)
+        [ "$(cat "$FX/fault.$n" 2>/dev/null)" = ratelimit ] && { echo "API rate limit exceeded" >&2; exit 1; }
+        # checks8.<n>: PR 8's check runs, read at its head.
+        case "$args" in */commits/8888888888888888888888888888888888888888/*) cat "$FX/checks8.$n"; exit 0 ;; *) ;; esac
+        if [ "$(cat "$FX/checks.$n")" = FAIL ]; then echo "boom: transient" >&2; exit 1; fi
+        # checks.<n>.p2, when present, is a second page.
+        cat "$FX/checks.$n"
+        if [ -e "$FX/checks.$n.p2" ]; then cat "$FX/checks.$n.p2"; fi ;;
+      *"/status?"*)
+        [ "$(cat "$FX/fault.$n" 2>/dev/null)" = status ] && { echo "boom: transient" >&2; exit 1; }
+        cat "$FX/statuses.$n" 2>/dev/null || echo '{"statuses":[]}' ;;
+      *) exit 1 ;;
+    esac ;;
   *"/pulls/7")
     n=$(($(cat "$FX/poll" 2>/dev/null || echo 0) + 1))
     echo "$n" >"$FX/poll"
     if [ "$n" -ge "$(cat "$FX/merged_at")" ]; then state=closed merged=true; else state=open merged=false; fi
-    # head.<n>: the head SHA from that poll on (the newest such file at or below n); sha1 without one.
-    sha=sha1
+    # head.<n>: the head SHA from that poll on (the newest such file at or below n); 7777... (S7) without one.
+    sha=7777777777777777777777777777777777777777
     for f in "$FX"/head.*; do [ -e "$f" ] && [ "${f##*.}" -le "$n" ] && sha=$(cat "$f"); done
     reply "{\"state\":\"$state\",\"merged\":$merged,\"head\":{\"sha\":\"$sha\",\"ref\":\"feature\"},\"base\":{\"ref\":\"main\",\"repo\":{\"default_branch\":\"main\",\"full_name\":\"owner/repo\"}}}" ;;
   *"/pulls/8")
-    # A second PR, read after PR 7 in each poll, so it shares the poll counter; head sha8.
+    # A second PR, read after PR 7 in each poll, so it shares the poll counter; head 8888... (S8).
     # closed8_at: the poll number at which it reports CLOSED (never without the file).
     state=open
     [ -e "$FX/closed8_at" ] && [ "$(cat "$FX/poll")" -ge "$(cat "$FX/closed8_at")" ] && state=closed
-    reply "{\"state\":\"$state\",\"merged\":false,\"head\":{\"sha\":\"sha8\",\"ref\":\"other\"},\"base\":{\"ref\":\"main\",\"repo\":{\"default_branch\":\"main\",\"full_name\":\"owner/repo\"}}}" ;;
+    reply "{\"state\":\"$state\",\"merged\":false,\"head\":{\"sha\":\"8888888888888888888888888888888888888888\",\"ref\":\"other\"},\"base\":{\"ref\":\"main\",\"repo\":{\"default_branch\":\"main\",\"full_name\":\"owner/repo\"}}}" ;;
   *"/contents/.github/workflows/pr-verify.yml"*)
     # no-verify: the base branch has no pr-verify workflow.
     if [ -e "$FX/no-verify" ]; then
@@ -106,26 +130,6 @@ case "$args" in
     id=${args##*/}
     reply "$(jq -c --argjson id "$id" "(.id = \$id | .repository.full_name = \"owner/repo\" | .head_repository.full_name = \"owner/repo\") | $(cat "$FX/run.$id" 2>/dev/null || echo .)" \
       "$MP_FIXTURES/run-pr-verify.json")" ;;
-  *"/actions/runs"*)
-    n=$(cat "$FX/poll")
-    [ "$(cat "$FX/fault.$n" 2>/dev/null)" = actions ] && { echo "boom: transient" >&2; exit 1; }
-    reply '{"workflow_runs":[]}' ;;
-  *"/check-runs"*)
-    n=$(cat "$FX/poll")
-    [ "$(cat "$FX/fault.$n" 2>/dev/null)" = ratelimit ] && { echo "API rate limit exceeded" >&2; exit 1; }
-    # checks8.<n>: PR 8's check runs, read at its head sha8.
-    case "$args" in */commits/sha8/*) reply "$(cat "$FX/checks8.$n")" ;; *) ;; esac
-    if [ "$(cat "$FX/checks.$n")" = FAIL ]; then echo "boom: transient" >&2; exit 1; fi
-    # checks.<n>.p2, when present, is a second page the first page's Link header names.
-    case "$args" in
-      *"&page=2") reply "$(cat "$FX/checks.$n.p2")" ;;
-      *) [ -e "$FX/checks.$n.p2" ] && reply "$(cat "$FX/checks.$n")" "https://api.github.com/repos/owner/repo/commits/sha1/check-runs?per_page=100&page=2"
-         reply "$(cat "$FX/checks.$n")" ;;
-    esac ;;
-  *"/status"*)
-    n=$(cat "$FX/poll")
-    [ "$(cat "$FX/fault.$n" 2>/dev/null)" = status ] && { echo "boom: transient" >&2; exit 1; }
-    reply "$(cat "$FX/statuses.$n" 2>/dev/null || echo '{"statuses":[]}')" ;;
   *"/issues/7/comments"*)
     n=$(cat "$FX/poll")
     [ "$(cat "$FX/fault.$n" 2>/dev/null)" = comments-ratelimit ] && { echo "API rate limit exceeded" >&2; exit 1; }
@@ -219,11 +223,11 @@ echo 2 >"$FX8/comment_at"
 echo 5 >"$FX8/merged_at"
 out8="$(run_poll "$FX8")"
 assert_eq "304 replay: a status finishing beside unchanged check runs is emitted once" "1" "$(grep -c '^ci/x: pass$' <<<"$out8")"
-assert_not_contains "304 replay: the replayed baseline check a is not emitted" "$out8" "a: pass"
+assert_not_contains "304 replay: the unchanged baseline check a is not emitted" "$out8" "a: pass"
 assert_eq "304 replay: the new comment is emitted once, not again from the replayed body" "1" \
   "$(grep -c '^COMMENT bot: hello$' <<<"$out8")"
-assert_eq "304 replay: no read in the unchanged poll 3 got a full answer" "" "$(awk '$1 == 3 && $2 != 304' "$FX8/calls")"
-assert_contains "304 replay: poll 3 reads were answered 304" "$(awk '$1 == 3 { print $2 }' "$FX8/calls")" "304"
+assert_eq "304 replay: no conditional read in the unchanged poll 3 got a full answer" "" "$(awk '$1 == 3 && $2 != 304' "$FX8/calls")"
+assert_contains "304 replay: poll 3 conditional reads were answered 304" "$(awk '$1 == 3 { print $2 }' "$FX8/calls")" "304"
 assert_contains "304 replay: the watch completes" "$out8" "PR #7 MERGED — watch complete"
 
 FX9="$TEST_TMPDIR/fx9"
@@ -334,7 +338,7 @@ runs_json a >"$FXMV/checks.1"
 runs_json x >"$FXMV/checks8.1"
 echo 9 >"$FXMV/merged_at"
 assert_eq "two PRs, --verdict: one line per PR, each under its number" \
-  $'PR #7 PR-VERIFY none sha1\nPR #8 PR-VERIFY none sha8' "$(run_poll "$FXMV" --pr 8 --verdict)"
+  "PR #7 PR-VERIFY none $S7"$'\n'"PR #8 PR-VERIFY none $S8" "$(run_poll "$FXMV" --pr 8 --verdict)"
 
 for fault in actions status; do
   FXF="$TEST_TMPDIR/fx-$fault"
@@ -359,6 +363,7 @@ out4="$(run_poll "$FX4")"
 rc4=$?
 assert_eq "rate limit: exit status" "2" "$rc4"
 assert_contains "rate limit: RATE-LIMITED line" "$out4" "RATE-LIMITED"
+assert_eq "rate limit: no comment or review read after the refused checks read" "" "$(grep -E 'comments|reviews' "$FX4/calls")"
 
 FX6="$TEST_TMPDIR/fx6"
 mkdir -p "$FX6"
@@ -531,11 +536,11 @@ printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM/path/gh"
 chmod +x "$SEAM/path/gh"
 runs_json a >"$SEAM/fx/checks.1"
 echo 9 >"$SEAM/fx/merged_at"
-(cd "$TEST_TMPDIR" && FX="$SEAM/fx" TMPDIR="$POLL_TMP" PATH="$SEAM/path:$PATH" SOURCE_CONTROL_GH="$SEAM/gh-on-seam" \
+(cd "$TEST_TMPDIR" && FX="$SEAM/fx" TMPDIR="$POLL_TMP" PATH="$SEAM/path:$PATH" GHX_BIN="$SEAM/gh-on-seam" \
   timeout 60 bash "$POLL" --pr 7 --repo owner/repo --snapshot "$SEAM/snap" >/dev/null 2>&1)
-assert_exit "SOURCE_CONTROL_GH: the snapshot is read while the gh on PATH fails" 0 "$?"
-assert_contains "SOURCE_CONTROL_GH: the named gh answered the PR read" "$(cat "$SEAM/fx/calls" 2>/dev/null)" "repos/owner/repo/pulls/7"
-assert_contains "SOURCE_CONTROL_GH: the snapshot holds the named gh's check" "$(cat "$SEAM/snap" 2>/dev/null)" "a: pass"
+assert_exit "GHX_BIN: the snapshot is read while the gh on PATH fails" 0 "$?"
+assert_contains "GHX_BIN: the named gh answered the PR read" "$(cat "$SEAM/fx/calls" 2>/dev/null)" "repos/owner/repo/pulls/7"
+assert_contains "GHX_BIN: the snapshot holds the named gh's check" "$(cat "$SEAM/snap" 2>/dev/null)" "a: pass"
 
 FX5="$TEST_TMPDIR/fx5"
 mkdir -p "$FX5"
@@ -582,13 +587,15 @@ assert_eq "cache, restart: the snapshot replayed from the cache matches the one 
   "$(cat "$TEST_TMPDIR/snap-c1")" "$(cat "$TEST_TMPDIR/snap-c2" 2>/dev/null)"
 
 printf 'tampered' >>"$PR_CACHE/pulls_7"
-head -n 2 "$PR_CACHE/commits_sha1_check-runs_per_page_100" >"$TEST_TMPDIR/truncated"
-mv "$TEST_TMPDIR/truncated" "$PR_CACHE/commits_sha1_check-runs_per_page_100"
+assert_eq "cache, truncated file: the pr-verify workflow read has an entry to truncate" "present" \
+  "$([[ -s "$PR_CACHE/contents_.github_workflows_pr-verify.yml_ref_main" ]] && echo present || echo absent)"
+head -n 2 "$PR_CACHE/contents_.github_workflows_pr-verify.yml_ref_main" >"$TEST_TMPDIR/truncated"
+mv "$TEST_TMPDIR/truncated" "$PR_CACHE/contents_.github_workflows_pr-verify.yml_ref_main"
 err_c=$( (cd "$TEST_TMPDIR" && FX="$FXC" TMPDIR="$POLL_TMP" PATH="$BIN:$PATH" timeout 60 bash "$POLL" --pr 7 --interval 0 \
   --checkout "$CHECKOUT" --snapshot "$TEST_TMPDIR/snap-c3" --cache-dir "$CACHE" 2>&1 >/dev/null))
 assert_contains "cache, corrupt body: the PR read falls back to a full answer" "$(awk '$1 == 3 { print $2, $3 }' "$FXC/calls")" "200 repos/owner/repo/pulls/7"
-assert_contains "cache, truncated file: the checks read falls back to a full answer" "$(awk '$1 == 3 { print $2, $3 }' "$FXC/calls")" \
-  "200 repos/owner/repo/commits/sha1/check-runs?per_page=100"
+assert_contains "cache, truncated file: the pr-verify workflow read falls back to a full answer" "$(awk '$1 == 3 { print $2, $3 }' "$FXC/calls")" \
+  "200 repos/owner/repo/contents/.github/workflows/pr-verify.yml?ref=main"
 assert_contains "cache, corrupt entry: stderr names the file read unconditionally" "$err_c" "$PR_CACHE/pulls_7"
 assert_eq "cache, corrupt entry: the snapshot still matches the one read in full" \
   "$(cat "$TEST_TMPDIR/snap-c1")" "$(cat "$TEST_TMPDIR/snap-c3" 2>/dev/null)"

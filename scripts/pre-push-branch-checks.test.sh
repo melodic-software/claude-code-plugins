@@ -334,6 +334,78 @@ DEADLINE_MS=600000
 TMP_OVERRIDE=""
 unset STUB_PIDS
 
+topic
+DEADLINE_MS=""
+awk 'NR == 2 { print "sleep 2" } { print }' "$f/scripts/check-changelog-fragments.sh" >"$f/.git/gate.tmp" &&
+  cat "$f/.git/gate.tmp" >"$f/scripts/check-changelog-fragments.sh"
+commit "$f" slow-fragment-gate
+printf 'scratch\n' >"$f/scratch.txt"
+run_hook
+rm -f "$f/scratch.txt"
+if [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
+  ok "a dirty-tree push with 4 s of fragment checks warns past the 3000 ms hook budget"
+else
+  fail "a dirty-tree push with 4 s of fragment checks did not warn past 3000 ms: $out"
+fi
+topic
+printf 'scratch\n' >"$f/scripts/deadline-scratch.txt"
+commit "$f" deadline
+DEADLINE_MS=5s
+run_hook
+expect "a deadline that is not a whole number of ms is ignored with a notice" 0 \
+  "PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=5s is not a whole number of ms, so it is ignored"
+if [[ "$out" != *"syntax error"* && "$out" != *"value too great"* ]]; then
+  ok "a deadline that is not a whole number of ms causes no arithmetic error"
+else
+  fail "a deadline of 5s caused an arithmetic error: $out"
+fi
+DEADLINE_MS=08
+run_hook
+if [[ "$out" != *"value too great"* && "$out" != *"syntax error"* ]]; then
+  ok "a deadline with a leading zero reads as decimal, with no arithmetic error"
+else
+  fail "a deadline of 08 caused an arithmetic error: $out"
+fi
+
+slow_git="$f/.git/slow-git"
+mkdir -p "$slow_git"
+printf '#!/bin/sh\nsleep 1.2\nexec %s "$@"\n' "$(command -v git)" >"$slow_git/git"
+chmod +x "$slow_git/git"
+PATH_OVERRIDE="$slow_git:$PATH"
+DEADLINE_MS=""
+run_hook "(delete) $ZERO refs/heads/topic $(git -C "$f" rev-parse HEAD)"
+PATH_OVERRIDE=""
+if [[ "$out" != *"over the"* ]]; then
+  ok "a push that checks nothing prints no budget warning, however slow its git calls"
+else
+  fail "a push that checked nothing warned: $out"
+fi
+
+printf 'setTimeout(() => {}, 3500);\n' >"$f/scripts/generate-cheatsheet.mjs"
+commit "$f" check-over-3s
+here="${HOSTNAME:-}/${OSTYPE:-}"
+cache="$f/.git/pre-push-host-reference.${here//[^A-Za-z0-9._-]/_}"
+for state in missing stale fresh; do
+  rm -f "$f/.git/pre-push-host-reference"*
+  case "$state" in
+    stale) printf '10 0 %s\n' "$here" >"$cache" ;;
+    fresh) printf '10 %s %s\n' "$(date +%s)" "$here" >"$cache" ;;
+    *) ;;
+  esac
+  before="$(cat "$cache" 2>/dev/null)"
+  run_hook
+  expect "a 3.5 s check is left to CI past the fixed 3000 ms budget with a $state 10 ms host reference cache" 0 \
+    "cheatsheet is left to CI (over the 3000 ms hook budget)" "over the 3000 ms hook budget (owner-decisions L413)"
+  after="$(cat "$cache" 2>/dev/null)"
+  if [[ "$after" == "$before" ]] && { [[ "$state" != missing ]] || ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; }; then
+    ok "a push with a $state host reference cache writes no cache file"
+  else
+    fail "a push with a $state host reference cache changed it from '$before' to '$after': $(compgen -G "$f/.git/pre-push-host-reference*")"
+  fi
+done
+rm -f "$cache"
+DEADLINE_MS=600000
+
 unfetched_base_case
 
 test_harness::report

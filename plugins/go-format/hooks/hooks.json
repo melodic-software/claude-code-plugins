@@ -1,5 +1,5 @@
 {
-  "description": "Formats Go with goimports once per batch of tool calls (formatting and import ordering only), optionally checks the uncommitted changes parse when a turn ends; harness-ops reports a missing goimports or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Formats Go with goimports once per batch of tool calls (formatting and import ordering only), optionally checks in the background that the uncommitted changes parse when a turn ends; harness-ops reports a missing goimports or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
     "PostToolBatch": [
       {
@@ -35,6 +35,8 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh",
               "--end-of-turn"
             ],
+            "async": true,
+            "asyncRewake": true,
             "timeout": 30,
             "statusMessage": "Checking Go in uncommitted changes..."
           }

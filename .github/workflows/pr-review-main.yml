@@ -6,7 +6,7 @@ on:
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [PR Require Checks]
     types: [completed]
-    branches-ignore: [main, 'gh-readonly-queue/**']
+    branches-ignore: [main, 'gh-readonly-queue/**', 'dependabot/**', 'release/**']
 
 permissions: {}
 
