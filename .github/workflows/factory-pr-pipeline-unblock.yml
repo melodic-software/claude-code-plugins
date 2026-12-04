@@ -83,6 +83,7 @@ jobs:
       (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository))
     cache-mode: none
     permissions:
+      checks: read
       contents: write
       issues: write
       pull-requests: write
