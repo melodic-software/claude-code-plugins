@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+unset CDPATH
 
 usage() {
   cat <<'EOF'
@@ -16,7 +17,9 @@ Usage:
   <skills-root>                        pooled into one aggregate; with none, one root resolves as check-skill.sh does.
                                        A root named skills also counts the workflows/*.js beside it, each
                                        as its meta description and whenToUse, and warns on one whose
-                                       combined text is over the description_warn setting (default 350)
+                                       combined text is over the description_warn setting (default 350).
+                                       A root given twice, under any spelling, is counted once.
+                                       Lengths are in code points, as check-skill.sh measures them
   CHECK_SKILL_LISTING_BUDGET_CHARS     fixed aggregate budget in characters (default 8000)
   CHECK_SKILL_LISTING_CONTEXT_TOKENS   context window to derive the budget from
   CHECK_SKILL_LISTING_BUDGET_FRACTION  budget fraction (default 0.01)
@@ -191,6 +194,7 @@ trap 'rm -f "$CONTRIB_FILE" "$FILE_LIST" "$WORKFLOW_FILE"' EXIT
 
 FOUND_ROOTS=0
 SKILL_ENTRIES=()
+SEEN_ROOTS=$'\n'
 SEEN_WORKFLOW_DIRS=$'\n'
 for root in "${ROOTS[@]}"; do
   if [[ ! -d "$root" ]]; then
@@ -200,12 +204,19 @@ for root in "${ROOTS[@]}"; do
     fi
     continue
   fi
+  root_phys="$(cd -- "$root" && pwd -P)" || root_phys="$root"
+  if [[ "$SEEN_ROOTS" == *$'\n'"$root_phys"$'\n'* ]]; then
+    printf 'Note: %s is the same directory as an earlier root; it is counted once\n' "$root" >&2
+    continue
+  fi
+  SEEN_ROOTS+="$root_phys"$'\n'
   FOUND_ROOTS=$((FOUND_ROOTS + 1))
   for skill_md in "$root"/*/SKILL.md; do
     [[ -f "$skill_md" ]] || continue
     SKILL_ENTRIES+=("$root"$'\t'"$skill_md")
   done
-  root_dir="${root%/}"
+  root_dir="${root//\\//}"
+  root_dir="${root_dir%/}"
   [[ "$root_dir" == skills || "$root_dir" == */skills ]] || continue
   workflow_dir="$(cd "$(dirname "$root_dir")" && pwd -P)/workflows"
   [[ -d "$workflow_dir" && "$SEEN_WORKFLOW_DIRS" != *$'\n'"$workflow_dir"$'\n'* ]] || continue
@@ -219,11 +230,28 @@ if ((${#SKILL_ENTRIES[@]} > 0)); then
   printf '%s\n' "${SKILL_ENTRIES[@]}" >"$FILE_LIST"
 fi
 
-if ! AWK_RESULT="$(awk -F'\t' \
+if ! AWK_RESULT="$(LC_ALL=C awk -F'\t' \
   -v max="$MAX_DESC_CHARS" -v joiner_chars="$JOINER_CHARS" -v out="$CONTRIB_FILE" \
   -v wf_out="$WORKFLOW_FILE" '
   BEGIN { FM_TRUE["true"]; FM_TRUE["yes"]; FM_TRUE["on"]; FM_TRUE["1"] }
+  # Code points of a UTF-8 string, the unit check-skill.sh measures in. The
+  # program runs under LC_ALL=C, so length() counts bytes in every awk (mawk
+  # always does), and each continuation byte is taken back off.
+  function cp_len(s,   t) {
+    t = s
+    return length(s) - gsub(/[\200-\277]/, "", t)
+  }
+  function skip_ws(s) {
+    sub(/^[[:space:]]+/, "", s)
+    return s
+  }
+  # One JS string literal at the start of s. Sets JS_END to the index just past
+  # its closing quote, 0 when s does not open with a complete literal, and
+  # JS_TEMPLATE when it is a template literal holding ${}. Only the measured
+  # length matters, so an escape naming one character (\xXX, \uXXXX, \u{...})
+  # reads as one placeholder and a backslash-newline continuation as nothing.
   function js_string(s,   q, n, i, ch, acc) {
+    JS_END = 0; JS_TEMPLATE = 0
     q = substr(s, 1, 1)
     if (q != "\"" && q != "\047" && q != "`") return ""
     n = length(s); acc = ""
@@ -232,25 +260,67 @@ if ! AWK_RESULT="$(awk -F'\t' \
       if (ch == "\\") {
         i++
         ch = substr(s, i, 1)
+        if (ch == "\n") continue
         if (ch == "n") ch = "\n"
         else if (ch == "t") ch = "\t"
+        else if (ch == "x") { i += 2; ch = "?" }
+        else if (ch == "u") {
+          if (substr(s, i + 1, 1) == "{") {
+            while (i < n && substr(s, i, 1) != "}") i++
+          } else i += 4
+          ch = "?"
+        }
         acc = acc ch
         continue
       }
-      if (ch == q) return acc
+      if (q == "`" && ch == "$" && substr(s, i + 1, 1) == "{") JS_TEMPLATE = 1
+      if (ch == q) { JS_END = i + 1; return acc }
       acc = acc ch
     }
     return ""
   }
+  # A JS string value: whitespace and newlines before it are skipped, and
+  # `"a " + "b"` concatenation is followed across lines. JS_PARTIAL is set when
+  # a part is not a string literal (a constant, a call), which ends the read;
+  # JS_TPL when any part is a template literal holding ${}.
+  function js_value(s,   acc, part) {
+    JS_PARTIAL = 0; JS_TPL = 0
+    s = skip_ws(s)
+    acc = js_string(s)
+    while (1) {
+      if (!JS_END) { JS_PARTIAL = 1; break }
+      if (JS_TEMPLATE) JS_TPL = 1
+      s = skip_ws(substr(s, JS_END))
+      if (substr(s, 1, 1) != "+") break
+      s = skip_ws(substr(s, 2))
+      part = js_string(s)
+      if (JS_END) acc = acc part
+    }
+    return acc
+  }
+  # The first `k:` in the meta block, at a line start or after `{`, `,` or
+  # whitespace, so a one-line meta is read too. JS_FOUND says whether it is there.
   function js_field(k,   i, j, s) {
+    JS_FOUND = 0; JS_PARTIAL = 0; JS_TPL = 0
     for (i = 1; i <= WN; i++) {
-      if (match(WL[i], "^[[:space:]]*" k "[[:space:]]*:[[:space:]]*")) {
-        s = substr(WL[i], RLENGTH + 1)
+      if (match(WL[i], "^" k "[[:space:]]*:") || match(WL[i], "[{,[:space:]]" k "[[:space:]]*:")) {
+        JS_FOUND = 1
+        s = substr(WL[i], RSTART + RLENGTH)
         for (j = i + 1; j <= WN; j++) s = s "\n" WL[j]
-        return js_string(s)
+        return js_value(s)
       }
     }
     return ""
+  }
+  # Say so when a field could not be measured whole, so an under-count is never silent.
+  function wf_note(path, k, v) {
+    if (!JS_FOUND) {
+      if (k == "description") printf "Note: workflow %s: its meta block has no description; it measures as 0 chars\n", path > "/dev/stderr"
+      return
+    }
+    if (JS_PARTIAL) printf "Note: workflow %s: meta %s is not only string literals; only its leading literal parts are counted\n", path, k > "/dev/stderr"
+    else if (v == "") printf "Note: workflow %s: meta %s reads as empty\n", path, k > "/dev/stderr"
+    if (JS_TPL) printf "Note: workflow %s: meta %s is a template literal with ${}; its source text is counted\n", path, k > "/dev/stderr"
   }
   function measure_workflow(root, path,   ln, found, wname, desc, wtu, raw, entry_len) {
     WN = 0; found = 0
@@ -260,6 +330,8 @@ if ! AWK_RESULT="$(awk -F'\t' \
           found = 1
           sub(/^.*export[[:space:]]+const[[:space:]]+meta[[:space:]]*=[[:space:]]*\{/, "", ln)
           WL[++WN] = ln
+          # A one-line meta closes on its own line.
+          if (ln ~ /\}[[:space:]]*;?[[:space:]]*$/) break
         }
         continue
       }
@@ -268,13 +340,15 @@ if ! AWK_RESULT="$(awk -F'\t' \
     }
     close(path)
     if (!found) return
-    desc = js_field("description"); wtu = js_field("whenToUse"); wname = js_field("name")
+    desc = js_field("description"); wf_note(path, "description", desc)
+    wtu = js_field("whenToUse"); wf_note(path, "whenToUse", wtu)
+    wname = js_field("name")
     if (wname == "") {
       wname = path
       sub(/^.*\//, "", wname)
       sub(/\.js$/, "", wname)
     }
-    raw = length(desc) + (length(wtu) > 0 ? joiner_chars : 0) + length(wtu)
+    raw = cp_len(desc) + (wtu != "" ? joiner_chars : 0) + cp_len(wtu)
     entry_len = (raw > max) ? max : raw
     total += entry_len; workflows++
     printf "%d\t%s (workflow)\t%s\n", entry_len, wname, root > out
@@ -387,7 +461,7 @@ if ! AWK_RESULT="$(awk -F'\t' \
     if (normalize_bool(fm_field("disable-model-invocation")) in FM_TRUE) next
     desc = strip_quotes(strip_trailing_nl(fm_field("description")))
     wtu = strip_quotes(strip_trailing_nl(fm_field("when_to_use")))
-    desc_len = length(desc); wtu_len = length(wtu)
+    desc_len = cp_len(desc); wtu_len = cp_len(wtu)
     entry_len = desc_len + (wtu_len > 0 ? joiner_chars : 0) + wtu_len
     # The harness truncates each entry to the per-skill cap BEFORE the shared
     # budget ever sees it — mirror that here so an already-oversized single
@@ -421,7 +495,7 @@ fi
 DESC_WARN_DEFAULT=350
 DESC_FIELD_CAP=1024
 resolve_desc_warn() {
-  local lib="$SCRIPT_DIR/../lib" home rel value layers=()
+  local lib="$SCRIPT_DIR/../lib" home rel value status layers=()
   DESC_WARN="$DESC_WARN_DEFAULT"
   DESC_WARN_LAYER="default"
   ((HAVE_GIT)) || return 0
@@ -437,33 +511,45 @@ resolve_desc_warn() {
   esac
   for rel in "${layers[@]}"; do
     [[ -f "$REPO_ROOT/$rel" ]] || continue
-    if value="$(bash "$lib/parse-concern-value.sh" --strict "$REPO_ROOT/$rel" description_warn 2>/dev/null)"; then
-      value="${value//$'\r'/}"
-      [[ -z "$value" ]] && continue
-      if [[ "$value" =~ ^[1-9][0-9]{0,3}$ ]] && ((value <= DESC_FIELD_CAP)); then
-        DESC_WARN="$value"
-        DESC_WARN_LAYER="$rel"
-        continue
-      fi
+    value="$(bash "$lib/parse-concern-value.sh" --strict "$REPO_ROOT/$rel" description_warn 2>/dev/null)"
+    status=$?
+    value="${value//$'\r'/}"
+    if ((status != 0)); then
+      printf 'Note: %s does not parse; that layer is dropped and description_warn resolves to %d unless a later layer sets it\n' \
+        "$rel" "$DESC_WARN_DEFAULT" >&2
+    elif [[ -z "$value" ]]; then
+      continue
+    elif [[ "$value" =~ ^[1-9][0-9]{0,3}$ ]] && ((value <= DESC_FIELD_CAP)); then
+      DESC_WARN="$value"
+      DESC_WARN_LAYER="$rel"
+      continue
+    else
+      printf "Note: %s: description_warn is '%s', not a whole number from 1 to %d; that layer is dropped and description_warn resolves to %d unless a later layer sets it\n" \
+        "$rel" "$value" "$DESC_FIELD_CAP" "$DESC_WARN_DEFAULT" >&2
     fi
-    printf 'Note: %s does not give description_warn as a whole number from 1 to %d; that layer is dropped\n' \
-      "$rel" "$DESC_FIELD_CAP" >&2
     DESC_WARN="$DESC_WARN_DEFAULT"
     DESC_WARN_LAYER="default"
   done
 }
 
-printf 'Shared listing-budget estimate over %d listing-eligible skill(s) across %d root(s):\n' "$ENTRY_COUNT" "$FOUND_ROOTS"
-((WORKFLOW_COUNT > 0)) && printf '  workflows: %d, also counted (description - whenToUse)\n' "$WORKFLOW_COUNT"
-printf '  aggregate: %d chars\n' "$TOTAL"
+WORKFLOW_WARNS=()
 if ((WORKFLOW_COUNT > 0)); then
   resolve_desc_warn
   while IFS=$'\t' read -r len wname wpath; do
     ((len > DESC_WARN)) || continue
-    printf 'WARN: workflow %s listing text is %d chars (description - whenToUse), above the description_warn setting %d from %s: %s\n' \
+    printf -v warn_line 'WARN: workflow %s listing text is %d chars (description - whenToUse), above the description_warn setting %d from %s: %s' \
       "$wname" "$len" "$DESC_WARN" "$DESC_WARN_LAYER" "$wpath"
+    WORKFLOW_WARNS+=("$warn_line")
   done <"$WORKFLOW_FILE"
 fi
+print_workflow_warns() {
+  ((${#WORKFLOW_WARNS[@]} > 0)) || return 0
+  printf '%s\n' "${WORKFLOW_WARNS[@]}"
+}
+
+printf 'Shared listing-budget estimate over %d listing-eligible skill(s) across %d root(s):\n' "$ENTRY_COUNT" "$FOUND_ROOTS"
+((WORKFLOW_COUNT > 0)) && printf '  workflows: %d, also counted (description - whenToUse)\n' "$WORKFLOW_COUNT"
+printf '  aggregate: %d chars\n' "$TOTAL"
 BAND=0
 ((${#BUDGETS[@]} > 1)) && BAND=1
 if ((BAND || FROM_SETTINGS)) && [[ -n "$FRACTION_SOURCE" ]]; then
@@ -500,6 +586,7 @@ if ((TOTAL > BUDGET_CHARS)); then
   sort -t $'\t' -k1,1nr "$CONTRIB_FILE" | head -10 | while IFS=$'\t' read -r len name root; do
     printf '        %6d  %s  (%s)\n' "$len" "$name" "$root"
   done
+  print_workflow_warns
   if ((BAND)); then
     printf '\nCHECK-LISTING-BUDGET: WARN — aggregate %d chars over %d of %d budgets at the %s fraction %s (smallest %d chars, over by %d).\n' \
       "$TOTAL" "$OVER_ROWS" "${#BUDGETS[@]}" "$BASIS" "$FRACTION" "$BUDGET_CHARS" "$OVERFLOW"
@@ -511,8 +598,10 @@ if ((TOTAL > BUDGET_CHARS)); then
   # shellcheck disable=SC2016  # single quotes deliberate: the backticks are literal, not shell expansion
   printf '`/doctor` in a live session for the authoritative resolved cost and contributors.\n'
 elif ((BAND)); then
+  print_workflow_warns
   printf 'CHECK-LISTING-BUDGET: OK — aggregate %d chars within every budget (smallest %d chars).\n' "$TOTAL" "$BUDGET_CHARS"
 else
+  print_workflow_warns
   printf 'CHECK-LISTING-BUDGET: OK — aggregate %d/%d chars within budget.\n' "$TOTAL" "$BUDGET_CHARS"
 fi
 

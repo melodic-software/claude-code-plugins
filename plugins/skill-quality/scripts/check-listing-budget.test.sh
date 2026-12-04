@@ -356,10 +356,10 @@ UTF8_DESC='a—b…c'
   printf -- '---\n\n## Purpose\n\nFixture.\n'
 } >"$TMP/yaml-utf8-root/utf8/SKILL.md"
 out="$(run "$TMP/yaml-utf8-root" 2>&1)"
-if grep -q "aggregate: ${#UTF8_DESC} chars" <<<"$out"; then
-  pass "multibyte description measures the same as the shell's own \${#var} (${#UTF8_DESC} chars)"
+if grep -q "aggregate: 5 chars" <<<"$out"; then
+  pass "a multibyte description measures in code points (5), whatever the awk or locale"
 else
-  fail "awk length() and bash \${#var} disagree on a multibyte value (expected ${#UTF8_DESC}): $out"
+  fail "a multibyte description should measure 5 code points, not its bytes: $out"
 fi
 
 i=0
@@ -570,10 +570,74 @@ else
 fi
 
 out="$(run "$WF_PLUGIN/skills" "$WF_PLUGIN/skills/" 2>&1)"
-if grep -q 'workflows: 1, also counted' <<<"$out"; then
-  pass "a workflows directory reached through two spellings of one root is counted once"
+if grep -q 'over 1 listing-eligible skill(s) across 1 root(s)' <<<"$out" &&
+  grep -q 'workflows: 1, also counted' <<<"$out" &&
+  grep -q 'aggregate: 28 chars' <<<"$out" &&
+  grep -q 'is the same directory as an earlier root' <<<"$out"; then
+  pass "one root under two spellings counts its skills and its workflows once"
 else
-  fail "the same workflows directory should count once: $out"
+  fail "the same root under two spellings should count 1 skill and 1 workflow, 28 chars: $out"
+fi
+
+out="$(cd "$TMP" && CDPATH="$TMP" bash "$SUT" wf-plugin/skills 2>&1)"
+if grep -q 'workflows: 1, also counted' <<<"$out" && grep -q 'aggregate: 28 chars' <<<"$out"; then
+  pass "an exported CDPATH does not hide the workflows beside a relative root"
+else
+  fail "CDPATH should not break workflow detection for a relative root: $out"
+fi
+
+WF_SHAPES="$TMP/wf-shapes-plugin"
+mkdir -p "$WF_SHAPES/skills" "$WF_SHAPES/workflows"
+cat >"$WF_SHAPES/workflows/next-line.js" <<'EOF'
+export const meta = {
+  name: 'next-line',
+  description:
+    'ten chars!',
+  whenToUse: 'abc ' +
+    'def',
+}
+EOF
+printf "export const meta = { name: 'one-line', description: 'ten chars!', whenToUse: 'abcdefg' }\n\nlog('x')\n" \
+  >"$WF_SHAPES/workflows/one-line.js"
+out="$(run "$WF_SHAPES/skills" 2>&1)"
+if grep -q 'workflows: 2, also counted' <<<"$out" &&
+  grep -q 'aggregate: 40 chars' <<<"$out" &&
+  ! grep -q 'Note: workflow' <<<"$out"; then
+  pass "a value on the next line, a one-line meta and a + concatenation are measured whole"
+else
+  fail "expected 2 workflows of 10 + 3 + 7 = 20 chars each, 40 in all, with no note: $out"
+fi
+
+WF_ODD="$TMP/wf-odd-plugin"
+mkdir -p "$WF_ODD/skills" "$WF_ODD/workflows"
+cat >"$WF_ODD/workflows/odd.js" <<'EOF'
+export const meta = {
+  name: 'odd',
+  description: 'ab' + CAP,
+  whenToUse: `run ${x}`,
+}
+EOF
+out="$(run "$WF_ODD/skills" 2>&1)"
+if grep -q 'Note: workflow .*odd.js: meta description is not only string literals' <<<"$out" &&
+  grep -q 'Note: workflow .*odd.js: meta whenToUse is a template literal with .{}' <<<"$out"; then
+  pass "a field the reader cannot measure whole gets a note"
+else
+  fail "a constant in a concatenation and a template with \${} should each get a note: $out"
+fi
+
+WF_UTF8="$TMP/wf-utf8-plugin"
+mkdir -p "$WF_UTF8/skills" "$WF_UTF8/workflows"
+cat >"$WF_UTF8/workflows/utf8.js" <<'EOF'
+export const meta = {
+  name: 'utf8',
+  description: 'a—b—c',
+}
+EOF
+out="$(run "$WF_UTF8/skills" 2>&1)"
+if grep -q 'aggregate: 5 chars' <<<"$out"; then
+  pass "a workflow's multibyte character and \\u escape each measure as one code point"
+else
+  fail "'a—b\\u2014c' should measure 5 code points: $out"
 fi
 
 WF_LONG="$TMP/wf-long-plugin"
@@ -590,6 +654,12 @@ if [[ $rc -eq 0 ]] &&
 else
   fail "the 354-char workflow should WARN against the default 350 and exit 0 (rc=$rc): $out"
 fi
+if awk '/^  budget:/ { b = NR } /^WARN: workflow/ { w = NR } /^CHECK-LISTING-BUDGET:/ { c = NR }
+  END { exit !(b && w > b && c > w) }' <<<"$out"; then
+  pass "the workflow WARN follows the budget rows and precedes the final verdict line"
+else
+  fail "the workflow WARN should sit after the budget rows and before CHECK-LISTING-BUDGET: $out"
+fi
 
 mkdir -p "$TMP/docs/conventions"
 printf 'description_warn: 20\n' >"$TMP/docs/conventions/skill-quality.yaml"
@@ -601,6 +671,18 @@ if [[ $rc -eq 0 ]] &&
   pass "the workflow warning follows the team layer's description_warn"
 else
   fail "short-flow (23 chars) should WARN at the team layer's description_warn 20 (rc=$rc): $out"
+fi
+
+printf 'description_warn: 20\nother: {a: 1}\n' >"$TMP/docs/conventions/skill-quality.yaml"
+out="$(cd "$TMP" && HOME="$TMP/absent-home" bash "$SUT" "$WF_PLUGIN/skills" 2>&1)"
+rc=$?
+rm -f "$TMP/docs/conventions/skill-quality.yaml"
+if [[ $rc -eq 0 ]] &&
+  grep -q 'Note: docs/conventions/skill-quality.yaml does not parse; that layer is dropped' <<<"$out" &&
+  ! grep -q 'WARN: workflow' <<<"$out"; then
+  pass "a settings file that does not parse is reported as a parse failure and dropped"
+else
+  fail "an unparseable team layer should get a does-not-parse note and the default 350 (rc=$rc): $out"
 fi
 
 out="$(run --bogus 2>&1)"
