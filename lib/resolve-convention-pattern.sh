@@ -371,7 +371,8 @@ read_personal() {
   fi
   ignore_rc=0
   if [ "$file_root" != "$repo_root" ]; then
-    rcp_git_clean -C "$file_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
+    rcp_git_clean -C "$file_root" --git-dir="$mc_common" --work-tree="$file_root" \
+      check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
   else
     rcp_git -C "$file_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
   fi

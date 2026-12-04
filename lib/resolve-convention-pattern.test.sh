@@ -628,6 +628,11 @@ wt="$(newworktree "$m")"
 assert_eq "worktree: the core.worktree fixture worktree was created" yes "$(wt_made "$wt")"
 assert_eq "worktree: core.worktree names the main checkout, not the common dir's parent" \
   '^PERSONAL-[0-9]+: .+' "$(run "$wt" 2>/dev/null)"
+rm -f "$m/.git"
+out="$(run "$wt" 2>"$TEST_TMPDIR/personal.err")"
+rc=$?
+assert_eq "worktree: a core.worktree main checkout with no .git entry is still read" \
+  "0|^PERSONAL-[0-9]+: .+|" "$rc|$out|$(<"$TEST_TMPDIR/personal.err")"
 
 r="$(newrepo "")"
 addpersonal "$r" "$P_BODY"

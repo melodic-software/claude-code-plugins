@@ -507,6 +507,40 @@ touch -d '1 minute ago' "$r7/docs/conventions/source-control.local.yaml"
 cache_run "$r7" "$pd7" "$VIOLATING"
 assert_exit "cache: personal file appeared -> its pattern now governs (violating subject blocked)" 2 "$CACHE_RC"
 
+r8="$(newrepo "")"
+pd8="$TEST_TMPDIR/pdata-main-personal"
+wt8="$TEST_TMPDIR/wt-main-personal"
+rm -rf "$pd8" "$wt8"
+git -C "$r8" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
+git -C "$r8" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init
+mkdir -p "$r8/.git/info" "$r8/docs/conventions"
+printf '%s\n' "/docs/conventions/source-control.local.yaml" >>"$r8/.git/info/exclude"
+printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$r8/docs/conventions/source-control.local.yaml"
+git -C "$r8" worktree add -q "$wt8" 2>/dev/null
+touch -d '1 minute ago' "$r8/.git/info/exclude" "$r8/docs/conventions/source-control.local.yaml"
+[[ ! -e "$r8/.git/index" ]] || touch -d '1 minute ago' "$r8/.git/index"
+if [[ -f "$wt8/.git" ]]; then
+  cache_run "$wt8" "$pd8" "$VIOLATING"
+  assert_exit "cache: a worktree enforces the main checkout's personal pattern" 2 "$CACHE_RC"
+  mkdir -p "$wt8/docs/conventions"
+  ln -s "$TEST_TMPDIR/no-such-personal.yaml" "$wt8/docs/conventions/source-control.local.yaml" 2>/dev/null
+  if [[ -L "$wt8/docs/conventions/source-control.local.yaml" ]]; then
+    cache_run "$wt8" "$pd8" "$VIOLATING"
+    assert_exit "cache: a dangling own personal symlink is not served from the cache" 0 "$CACHE_RC"
+    rm -f "$wt8/docs/conventions/source-control.local.yaml"
+  else
+    echo "SKIP: dangling personal symlink (ln -s unavailable on this filesystem)"
+  fi
+  cache_run "$wt8" "$pd8" "$VIOLATING"
+  assert_exit "cache: the main checkout's pattern governs again once the symlink is gone" 2 "$CACHE_RC"
+  find "$pd8/convention-pattern" -type f -exec touch -d '30 seconds ago' {} + 2>/dev/null
+  : >"$r8/.git/info/exclude"
+  cache_run "$wt8" "$pd8" "$VIOLATING"
+  assert_exit "cache: the main checkout's ignore rule removed -> the cached pattern is not served" 0 "$CACHE_RC"
+else
+  echo "SKIP: main-checkout personal cache (git worktree add failed)"
+fi
+
 STUB_HOOKS="$TEST_TMPDIR/stub-hooks"
 mkdir -p "$STUB_HOOKS"
 cp "$HOOK_DIR"/*.sh "$STUB_HOOKS/"

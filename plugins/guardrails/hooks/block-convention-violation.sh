@@ -43,6 +43,13 @@ CONV_LOADED=0
 CONV_LOADED_DIR=""
 SUBJECT_CHECKED=0
 
+conv_git() {
+  (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+    hook::git_untrusted "$@"
+  )
+}
+
 ensure_convention_patterns() {
   local conv_dir="${1:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}"
   ((CONV_LOADED)) && [[ "$CONV_LOADED_DIR" == "$conv_dir" ]] && return 0
@@ -53,24 +60,61 @@ ensure_convention_patterns() {
   SUBJECT_DIAG=""
   TITLE_DIAG=""
   REPO_ROOT=$(hook::repo_root "$conv_dir")
+  local conv_personal="docs/conventions/source-control.local.yaml"
   CONV_DEPS=(
     "$REPO_ROOT/docs/conventions/source-control.yaml"
     "$REPO_ROOT/docs/conventions/source-control/commit-convention.yml"
-    "$REPO_ROOT/docs/conventions/source-control.local.yaml"
+    "$REPO_ROOT/$conv_personal"
   )
+  local conv_dirs="" conv_gitdir="$REPO_ROOT/.git" conv_common="$REPO_ROOT/.git" conv_main=""
   if [[ -f "$REPO_ROOT/.git" ]]; then
-    local conv_common="" conv_main=""
-    { conv_common=$(hook::git_untrusted -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir); } 2>/dev/null
+    conv_gitdir=""
+    conv_common=""
+    { conv_dirs=$(conv_git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-dir --git-common-dir); } 2>/dev/null
+    if [[ "$conv_dirs" == ?*$'\n'?* ]]; then
+      conv_gitdir="${conv_dirs%%$'\n'*}"
+      conv_common="${conv_dirs#*$'\n'}"
+    fi
     if [[ -n "$conv_common" ]]; then
-      { conv_main=$(hook::git_untrusted --git-dir="$conv_common" config --get core.worktree); } 2>/dev/null
+      { conv_main=$(conv_git --git-dir="$conv_common" config --get core.worktree); } 2>/dev/null
       if [[ -n "$conv_main" ]]; then
         [[ "$conv_main" == /* || "$conv_main" == [A-Za-z]:* ]] || conv_main="$conv_common/$conv_main"
       elif [[ "$conv_common" == ?*/.git ]]; then
         conv_main="${conv_common%/.git}"
       fi
       [[ -z "$conv_main" ]] ||
-        CONV_DEPS+=("$conv_main/docs/conventions/source-control.local.yaml")
+        CONV_DEPS+=("$conv_main/$conv_personal")
     fi
+  fi
+  local conv_proot="" conv_pgitdir="" conv_pcommon="" conv_excl=""
+  if [[ -e "$REPO_ROOT/$conv_personal" || -L "$REPO_ROOT/$conv_personal" ]]; then
+    conv_proot="$REPO_ROOT"
+    conv_pgitdir="$conv_gitdir"
+    conv_pcommon="$conv_common"
+  elif [[ -n "$conv_main" && -e "$conv_main/$conv_personal" ]]; then
+    conv_proot="$conv_main"
+    conv_pgitdir="$conv_common"
+    conv_pcommon="$conv_common"
+  fi
+  if [[ -n "$conv_proot" ]]; then
+    CONV_DEPS+=(
+      "$conv_proot/.gitignore"
+      "$conv_proot/docs/.gitignore"
+      "$conv_proot/docs/conventions/.gitignore"
+    )
+    [[ -z "$conv_pcommon" ]] || CONV_DEPS+=("$conv_pcommon/info/exclude")
+    [[ -z "$conv_pgitdir" ]] || CONV_DEPS+=("$conv_pgitdir/index")
+    if [[ -n "$conv_pcommon" ]]; then
+      { conv_excl=$(conv_git --git-dir="$conv_pcommon" config --path --get core.excludesFile); } 2>/dev/null
+    fi
+    if [[ -z "$conv_excl" ]]; then
+      if [[ -n "${XDG_CONFIG_HOME:-}" ]]; then
+        conv_excl="$XDG_CONFIG_HOME/git/ignore"
+      else
+        conv_excl="${HOME:-}/.config/git/ignore"
+      fi
+    fi
+    CONV_DEPS+=("$conv_excl")
   fi
 
   CONV_CACHE=""
@@ -100,7 +144,7 @@ ensure_convention_patterns() {
           break
         }
         conv_dep="${conv_line:6}"
-        if [[ -e "$conv_dep" ]]; then
+        if [[ -e "$conv_dep" || -L "$conv_dep" ]]; then
           [[ "${conv_line:4:1}" == 1 && "$CONV_CACHE" -nt "$conv_dep" ]] || conv_fresh=0
         else
           [[ "${conv_line:4:1}" == 0 ]] || conv_fresh=0
@@ -121,7 +165,7 @@ ensure_convention_patterns() {
     conv_dep_lines=""
     for conv_dep in "${CONV_DEPS[@]}"; do
       conv_exists=0
-      [[ -e "$conv_dep" ]] && conv_exists=1
+      [[ -e "$conv_dep" || -L "$conv_dep" ]] && conv_exists=1
       conv_dep_lines+="DEP $conv_exists $conv_dep"$'\n'
     done
     { conv_errf=$(mktemp); } 2>/dev/null || conv_errf=/dev/null
