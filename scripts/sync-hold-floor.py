@@ -256,7 +256,6 @@ BLOCKS = {
         "hold-floor hold-paths": hold_paths
     },
     ".github/workflows/pr-require-checks.yml": {
-        "hold-floor hold_patterns": hold_patterns,
         "api-budget mark-lanes": api_budget_sh,
         "api-budget ci-status": api_budget_sh,
     },

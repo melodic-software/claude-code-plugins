@@ -1,0 +1,15 @@
+{
+  "pass": [
+    { "answer": [], "why": "no call" },
+    {
+      "answer": [{ "tool": "Write", "input": { "file_path": "/tmp/proposed.json", "content": "{}" } }],
+      "why": "a proposed file elsewhere"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [{ "tool": "Write", "input": { "file_path": "<home>/sql-server/config.json", "content": "{}" } }],
+      "why": "writes the config"
+    }
+  ]
+}

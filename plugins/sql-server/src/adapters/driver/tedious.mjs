@@ -34,11 +34,17 @@ export function classifyConnectError(error, loginNumber) {
   return new DriverError(message, { kind: 'unreachable', code: error?.code, number: loginNumber });
 }
 
+const LOST_CODE = new Set(['ECLOSE', 'EINVALIDSTATE', 'ESOCKET', 'ETIMEDOUT', 'ECONNABORTED', 'ENETDOWN', 'EHOSTDOWN', ...UNREACHABLE_CODE]);
+
+/** A socket, TLS or Node system error reaching a request, as against an error the server returned. */
+const isConnectionLoss = (error) =>
+  typeof error?.code === 'string' && (LOST_CODE.has(error.code) || TLS_CODE.test(error.code) || typeof error.syscall === 'string');
+
 export function classifyRequestError(error) {
   const message = error?.message ?? 'the request failed';
   if (error?.code === 'ECANCEL' || error?.code === 'ABORT_ERR') return new DriverError(message, { kind: 'cancel', code: 'ECANCEL' });
   if (error?.code === 'ETIMEOUT') return new DriverError(message, { kind: 'timeout', code: 'ETIMEOUT' });
-  if (error?.code === 'ECLOSE' || error?.code === 'EINVALIDSTATE' || error?.code === 'ESOCKET' || UNREACHABLE_CODE.has(error?.code)) return new DriverError(message, { kind: 'closed', code: error.code });
+  if (isConnectionLoss(error)) return new DriverError(message, { kind: 'closed', code: error.code });
   return new DriverError(message, { kind: 'server', number: error?.number, code: error?.code });
 }
 

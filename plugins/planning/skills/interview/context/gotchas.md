@@ -30,19 +30,19 @@ Failure patterns from real sessions. Loaded on demand from `/planning:interview`
 
 - **Assuming an answer because nobody was there to give one:** unattended, a genuine user decision becomes a named `blocked` row and a `USER-RESERVED` deferred question, never a quietly captured assumption. The caller declares an unattended run; the skill never guesses it.
 
-- **A bundled recommendation locked by accepting its headline:** a design that also picks a platform, a runtime, and a credential reads as one answer, so a "yes" records one row and locks every part the user never saw. List each part under `Commits you to:` with its own row; a part left unlisted is not decided ([`question-shape.md`](question-shape.md) "A recommendation that fixes more than one decision lists every part").
+- **A bundled recommendation locked by accepting its headline:** a design that also picks a platform, a runtime, and a credential reads as one answer, so a "yes" records one row and locks every part the user never saw. List each part under `Commits you to:` with its own row; a part left unlisted is not decided (SKILL.md "A recommendation that fixes more than one decision lists every part").
 
-- **A hedged reply read as accept-all:** "yes?" or "I think so" signals doubt, so it cannot lock a bundle or a round ([`replies.md`](replies.md) "A hedged reply resolves only the headline").
+- **A hedged reply read as accept-all:** "yes?" or "I think so" signals doubt, so it cannot lock a bundle or a round (SKILL.md "A hedged reply resolves only the headline").
 
-- **An upstream Brief treated as binding:** a prior Brief locked "as a starting point" reads as settled, so its constraints steer every recommendation without the user confirming them for this topic. Record them as `inherited` and ask the ones the Brief relies on ([`question-shape.md`](question-shape.md) "Keep a running constraint ledger").
+- **An upstream Brief treated as binding:** a prior Brief locked "as a starting point" reads as settled, so its constraints steer every recommendation without the user confirming them for this topic. Record them as `inherited` and ask the ones the Brief relies on (SKILL.md "Keep a running constraint ledger").
 
-- **A research design recommended as found:** explore or research output, or an existing implementation, arrives with a recommended design that was never checked against this interview's constraints. It is a candidate until re-derived against the constraint ledger ([`question-shape.md`](question-shape.md) "Composed artifacts are candidates").
+- **A research design recommended as found:** explore or research output, or an existing implementation, arrives with a recommended design that was never checked against this interview's constraints. It is a candidate until re-derived against the constraint ledger (SKILL.md "Composed artifacts are candidates").
 
-- **Drifting from what to how:** recommendations slide into per-step platforms and token scopes with nothing stopping them. The first question that names a mechanism triggers one question: settle mechanisms now, or at planning ([`question-shape.md`](question-shape.md) "What, not how: the mechanism tripwire").
+- **Drifting from what to how:** recommendations slide into per-step platforms and token scopes with nothing stopping them. The first question that names a mechanism triggers one question: settle mechanisms now, or at planning (SKILL.md "What, not how: the mechanism tripwire").
 
-- **Past evidence read as the target:** months of metrics describe the old process, not the one the user just changed to. Label each finding past, current, or intended, and never recommend the intended process from past-only evidence ([`question-shape.md`](question-shape.md) "Label evidence by when it was true").
+- **Past evidence read as the target:** months of metrics describe the old process, not the one the user just changed to. Label each finding past, current, or intended, and never recommend the intended process from past-only evidence (SKILL.md "Label evidence by when it was true").
 
-- **A clean register over unasked assumptions:** the register tracks only questions that were asked, so it grades clean while the draft still rests on hidden defaults and contradictions. Sweep before the confirmation gate ([`confirm.md`](confirm.md) "Sweep for assumptions before Step 3").
+- **A clean register over unasked assumptions:** the register tracks only questions that were asked, so it grades clean while the draft still rests on hidden defaults and contradictions. Sweep before the confirmation gate (SKILL.md "Sweep for assumptions before Step 3").
 
 ## Page surface
 
@@ -84,4 +84,4 @@ Failure patterns from real sessions. Loaded on demand from `/planning:interview`
 
 - **Interviewing a quick change:** a diff that is quick to review and cheap to retry skips the interview per skill policy, behavior change or not; align on the diff after it is built. Work that fails either test is interview-first.
 
-- **Interview used as the execution container for bulk work:** a corpus application yields one small contested-decision set plus an execution contract naming the per-unit loop, never one decision row per source unit with its own adoption ceremony. The tell is the count: candidate questions scaling with the number of source units instead of with genuine forks. Collapse ([`routing.md`](routing.md) "Bulk application work is not a decision set").
+- **Interview used as the execution container for bulk work:** a corpus application yields one small contested-decision set plus an execution contract naming the per-unit loop, never one decision row per source unit with its own adoption ceremony. The tell is the count: candidate questions scaling with the number of source units instead of with genuine forks. Collapse (SKILL.md "Bulk application work is not a decision set").

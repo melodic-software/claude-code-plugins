@@ -1,14 +1,6 @@
-import { effectiveSettings } from '../../kernel/config/defaults.mjs';
+import { effectiveSettings, scriptSettings } from '../../kernel/config/defaults.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
-import {
-  DESCRIBE_COLUMNS,
-  DESCRIBE_INDEXES,
-  DESCRIBE_KEYS,
-  LIST_OBJECTS,
-  LIST_SCHEMAS,
-  PREVIEW_CASCADES,
-  PREVIEW_TRIGGERS,
-} from './sql.mjs';
+import { DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
 
@@ -19,16 +11,22 @@ const describeEnvironment = (binding) => ({
   defaultDatabase: binding.defaultDatabase ?? null,
   readMode: binding.readMode,
   local: binding.local,
-  expect: binding.expect === undefined ? null : { serverName: binding.expect.serverName, engineEdition: binding.expect.engineEdition ?? null },
+  expect: binding.expect === undefined ? null : { serverName: binding.expect.serverName ?? null, engineEdition: binding.expect.engineEdition ?? null },
   read: { validate: binding.read.validate, ...(binding.read.reader === undefined ? {} : { reader: binding.read.reader }) },
   write: {
     enabled: binding.write !== undefined && binding.write.mode !== 'off',
     mode: binding.write?.mode ?? null,
     maxRows: binding.write?.maxRows ?? null,
   },
-  scripts: { mode: 'off' },
+  scripts: describeScripts(binding),
   ...describeSettings(effectiveSettings(binding)),
 });
+
+/** The script mode in force, with the size cap and limits a script run gets when it is on. */
+function describeScripts(binding) {
+  const { mode, maxBytes, limits } = scriptSettings(binding);
+  return mode === 'approve' ? { mode, maxBytes, limits: { ...limits } } : { mode };
+}
 
 /** The limits and connection settings in force; caFile is reported as set or not, never as a path. */
 function describeSettings({ limits, connection }) {
@@ -65,14 +63,20 @@ export const DESCRIBE_ENVIRONMENTS = {
     description:
       'Lists each environment in this registration\'s allow-list with its database names and patterns, its default database, ' +
       'its read mode, whether it is local and its reads are checked by the reject list, its write and script modes, ' +
-      'and the limits in force. It reaches no database. Pass one of these names as environment to the other tools.',
+      'and the limits in force, with the fingerprint of the config in force, which apply_config takes unless a configHeld or configInvalid note names another. ' +
+      'It reaches no database. Pass one of these names as environment to the other tools.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     annotations: { readOnlyHint: true },
   },
   statementClass: 'registration',
-  handler: async ({ environments }) => ({
-    environments: [...environments.values()].map(({ binding }) => describeEnvironment(binding)),
-  }),
+  handler: async ({ environments, closed = new Map(), config }) => {
+    const fingerprint = config?.fingerprint();
+    return {
+      environments: [...environments.values()].map(({ binding }) => describeEnvironment(binding)),
+      ...(closed.size === 0 ? {} : { closed: [...closed].map(([environment, reason]) => ({ environment, reason })) }),
+      ...(fingerprint === undefined ? {} : { fingerprint }),
+    };
+  },
 };
 
 /** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry[]} */
@@ -126,31 +130,6 @@ export const DISCOVERY_TOOLS = [
     handler: async ({ executor, database, args, signal, startedAt }) =>
       executor.describeObject(withSchema({ database, name: args.name }, args.schema), { signal, startedAt }),
   },
-  {
-    definition: {
-      name: 'preview_write',
-      title: 'Preview what a write to a table sets off',
-      description:
-        'Lists the triggers on one table and the foreign keys whose ON DELETE or ON UPDATE action cascades from it, ' +
-        'with the triggers on each table a cascade reaches. Run it before write and show it to the person approving: ' +
-        "the write's row-count check counts only the target table's rows. It lists only what this registration's read login can see.",
-      inputSchema: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['name'],
-        properties: {
-          environment: environmentProperty,
-          database: databaseProperty,
-          schema: schemaProperty,
-          name: nonEmptyString('The table the write targets.'),
-        },
-      },
-      annotations: { readOnlyHint: true },
-    },
-    statementClass: 'read',
-    handler: async ({ executor, database, args, signal, startedAt }) =>
-      executor.previewWrite(withSchema({ database, name: args.name }, args.schema), { signal, startedAt }),
-  },
 ];
 
 const toObjects = ({ columns, rows }) => rows.map((row) => Object.fromEntries(columns.map((column, i) => [column, row[i]])));
@@ -193,26 +172,6 @@ export const discoveryOperations = (session) => ({
       columns: toObjects(columns),
       keys: toObjects(keys),
       indexes: toObjects(indexes),
-      truncated: anyTruncated(sets),
-    };
-  },
-
-  async previewWrite({ database, schema, name }, { signal, startedAt } = {}) {
-    const params = { schema, name };
-    const sets = await session.run(database, [
-      { sql: PREVIEW_CASCADES, params },
-      { sql: PREVIEW_TRIGGERS, params },
-    ], { signal, startedAt });
-    const [reached, triggers] = padSets(sets, 2);
-    const tables = toObjects(reached);
-    const target = tables.find((row) => row.depth === 0);
-    if (target === undefined) {
-      throw notVisible(`${database} has no table named ${displayName(schema, name)} that this login can see`);
-    }
-    return {
-      table: target.table,
-      cascades: tables.filter((row) => row.depth > 0),
-      triggers: toObjects(triggers),
       truncated: anyTruncated(sets),
     };
   },
