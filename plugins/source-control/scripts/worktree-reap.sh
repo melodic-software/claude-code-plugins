@@ -920,7 +920,7 @@ for repo in "${repo_list[@]}"; do
         ! grep -q 'nothing to reap' <<<"$reap_out"; then
         printf '    reaped its %s project-scope plugin record(s)\n' "$records"
       else
-        reap_why="$(printf '%s\n' "$reap_out" | grep -m 1 '^error: \[')" || reap_why=''
+        reap_why="$(grep -m 1 '^error: \[' <<<"$reap_out")" || reap_why=''
         if [[ -z "$reap_why" ]] && grep -q 'nothing to reap' <<<"$reap_out"; then
           reap_why="the helper matched no record to the recreated path's spelling"
         fi
