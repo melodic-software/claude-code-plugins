@@ -21,8 +21,9 @@ topic doc `<home>/architecture/README.md`, and nothing else.
 
 **Arguments.** `[check|apply] [home=<dir>] [<architecture_dir|landscape_dialect|component_layers>=<value> ...]`.
 Full form of the key slots: `architecture_dir=<repo-relative path>`,
-`landscape_dialect=<structurizr|mermaid>`, `component_layers=<outer,...,inner>`. Each key is
-given at most once; `apply` refuses a repeated key (see step 2).
+`landscape_dialect=<structurizr|mermaid>`, `component_layers=<outer,...,inner>`. Each key,
+`home=` included, is given at most once; `apply` refuses a repeated key before any step runs (see
+the argument check at the start of `apply`).
 
 Action routing: no argument or `check` runs the check.
 
@@ -62,7 +63,11 @@ inside.
 
 ## `apply` (writes the pointer region + topic doc, on explicit request)
 
-Converge, in order:
+**Check the arguments first.** Before step 1 runs, refuse an argument list that passes any key
+more than once (`home=`, `architecture_dir=`, `landscape_dialect=` or `component_layers=`), naming
+the key. Nothing is written, the pointer region included, and neither value wins.
+
+Then converge, in order:
 
 1. **Bind the convention home.** Run the resolver as in `check`. Exit 0 uses the resolved home.
    Exit 1 proposes a home inferred from repository evidence (an existing `docs/conventions/`, or
@@ -81,9 +86,7 @@ Converge, in order:
 
 2. **Converge the topic doc** `<home>/architecture/README.md` from the arguments
    (`architecture_dir=…`, `landscape_dialect=…`, optional `component_layers=…`) or, absent
-   arguments, a short interview. A key passed more than once (`home=` included) is refused,
-   naming the key, before anything is written: neither value wins. Validate against the key
-   reference before writing: an
+   arguments, a short interview. Validate against the key reference before writing: an
    `architecture_dir` that is absolute, escapes the repository, or is empty is refused with the
    reason; a `landscape_dialect` other than `structurizr` or `mermaid` is refused with the accepted set;
    a `component_layers` value that is not a comma-separated list of layer names is refused with
