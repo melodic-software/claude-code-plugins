@@ -44,8 +44,8 @@ skill's chain), stop and report that charting needs an interactive session. Do n
      the offer ends on its questions (the offer with what it would preload, step 2's destination
      question, and any glossary offer) and waits: its last line is one of those questions. It
      shows no proposed map and neither writes out nor describes what chart does after those
-     answers (labels, items, tracker calls, the map to come), since nothing after the interview
-     is known yet.
+     answers (labels, items, tracker calls, the proposed map's contents), since nothing after
+     the interview is known yet.
 2. **Ask what done looks like, then propose the whole map.** Nothing is created on the tracker
    before the second yes.
    - **Destination.** Chart's first question to the user is what finishing the map produces,
