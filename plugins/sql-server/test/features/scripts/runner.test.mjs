@@ -19,8 +19,8 @@ const CLOCK = { monotonic: () => 0 };
  * onBatch(text, state) answers a script batch: an Error to fail with, or nothing. definitions are
  * the triggers' definitions; modules maps an upper-cased called name to its [type, definition].
  */
-function fakeSession({ onBatch = () => {}, definitions = [], modules = {}, precheckError, leaseError } = {}) {
-  const state = { trancount: 0, lowest: Infinity, records: 10, requests: [], released: 0, aborted: 0 };
+function fakeSession({ onBatch = () => {}, definitions = [], modules = {}, precheckError, leaseError, endsAt = 0, omitTrancountAfterBatch = false } = {}) {
+  const state = { trancount: 0, lowest: Infinity, records: 10, requests: [], released: 0, aborted: 0, batchesSent: 0 };
   const lease = {
     async request(sql, { onColumns, onRow, params = {} } = {}) {
       state.requests.push(sql);
@@ -38,15 +38,16 @@ function fakeSession({ onBatch = () => {}, definitions = [], modules = {}, prech
       }
       if (sql.startsWith('SET XACT_ABORT ON;')) {
         onColumns?.(['trancount']);
-        onRow?.([state.trancount]);
+        if (!(omitTrancountAfterBatch && state.batchesSent > 0)) onRow?.([state.trancount]);
         onColumns?.(['database_id', 'records', 'bytes']);
         if (state.trancount > 0) onRow?.([5, state.records, state.records * 100]);
         return;
       }
       if (sql === 'IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;' || /^(COMMIT TRANSACTION; ?)+$/.test(sql)) {
-        state.trancount = 0;
+        state.trancount = endsAt;
         return;
       }
+      state.batchesSent += 1;
       const failure = onBatch(sql, state);
       state.lowest = Math.min(state.lowest, state.trancount);
       if (failure instanceof Error) throw failure;
@@ -157,6 +158,28 @@ describe('the script runner', () => {
     });
     await assert.rejects(run(ops, ['ROLLBACK;', 'PRINT 1;']), (error) => error.code === 'unknown' && /below the runner/.test(error.message));
     assert.equal(state.requests.includes('PRINT 1;'), false);
+  });
+
+  it('a script that leaves a transaction open above the runner levels is unknown and is never rolled back as a clean run', async () => {
+    const { state, ops } = fakeSession({
+      onBatch: (text, s) => {
+        s.trancount += 1;
+      },
+    });
+    await assert.rejects(run(ops, ['BEGIN TRAN; UPDATE dbo.t SET a = 1;']), (error) => error.code === 'unknown' && /the script left @@TRANCOUNT at 3, not the runner's 2 levels/.test(error.message));
+    assert.equal(state.aborted, 1);
+  });
+
+  it('a probe after a batch that returns no @@TRANCOUNT row stops the run at that batch', async () => {
+    const { state, ops } = fakeSession({ omitTrancountAfterBatch: true });
+    await assert.rejects(run(ops, ['PRINT 1;', 'PRINT 2;']), (error) => error.code === 'unknown' && /batch 1 left @@TRANCOUNT at undefined/.test(error.message));
+    assert.equal(state.requests.includes('PRINT 2;'), false);
+  });
+
+  it('a ROLLBACK or COMMIT that leaves a transaction open is unknown', async () => {
+    await assert.rejects(run(fakeSession({ endsAt: 1 }).ops, ['PRINT 1;']), (error) => error.code === 'unknown' && /ROLLBACK left @@TRANCOUNT at 1/.test(error.message));
+    const dry = await run(fakeSession().ops, ['PRINT 1;']);
+    await assert.rejects(run(fakeSession({ endsAt: 1 }).ops, ['PRINT 1;'], { dry: dry.signature }), (error) => error.code === 'unknown' && /COMMIT left @@TRANCOUNT at 1/.test(error.message));
   });
 
   it('a batch past its time limit is unknown and carries timedOut', async () => {
