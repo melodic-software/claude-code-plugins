@@ -9,14 +9,20 @@ disable-model-invocation: true
 
 ## Purpose
 
-Setup for the `map-*` skills' team configuration (`architecture_dir`, `landscape_dialect`,
-`component_layers`), which lives as a convention doc at the consumer's convention home per the
-consuming marketplace's config-cascade expression doctrine. Every `map-*` skill reads
-`architecture_dir`; the key reference names the readers of the other two keys.
+Setup for the architecture plugin's topic-doc configuration (`architecture_dir`,
+`landscape_dialect`, `component_layers`), which lives as a convention doc at the consumer's
+convention home per the consuming marketplace's config-cascade expression doctrine. Every `map-*`
+skill reads `architecture_dir`; the key reference's Keys table names the readers of the other two
+keys, including the `improve` skills that read `component_layers`.
 
 `check` inspects and reports PASS/FAIL/INFO with one remediation line per FAIL; `apply` converges
 exactly two consumer artifacts, the marked pointer-line region in the root instruction file and the
 topic doc `<home>/architecture/README.md`, and nothing else.
+
+**Arguments.** `[check|apply] [home=<dir>] [<architecture_dir|landscape_dialect|component_layers>=<value> ...]`.
+Full form of the key slots: `architecture_dir=<repo-relative path>`,
+`landscape_dialect=<structurizr|mermaid>`, `component_layers=<outer,...,inner>`. Each key is
+given at most once; `apply` refuses a repeated key (see step 2).
 
 Action routing: no argument or `check` runs the check.
 
@@ -47,8 +53,8 @@ Detail`, with a remediation line under it for every FAIL row. The rows to cover:
 
 `architecture_dir` has no documented default, so an absent declaration is a FAIL here rather than an
 INFO: every `map-*` skill stops without it and points at this skill. `landscape_dialect` absent is a
-PASS reported with its default, `mermaid`. `component_layers` absent is a PASS: it is optional, it
-has no default, and only `/architecture:map-components --group-by layer` reads it. A present value
+PASS reported with its default, `mermaid`. `component_layers` absent is a PASS: it is optional and
+has no default; the key reference names the skills that read it. A present value
 is a comma-separated list of layer names (letters, digits, `.`, `_`, `-`), ordered from outside to
 inside.
 
@@ -75,7 +81,9 @@ Converge, in order:
 
 2. **Converge the topic doc** `<home>/architecture/README.md` from the arguments
    (`architecture_dir=…`, `landscape_dialect=…`, optional `component_layers=…`) or, absent
-   arguments, a short interview. Validate against the key reference before writing: an
+   arguments, a short interview. A key passed more than once (`home=` included) is refused,
+   naming the key, before anything is written: neither value wins. Validate against the key
+   reference before writing: an
    `architecture_dir` that is absolute, escapes the repository, or is empty is refused with the
    reason; a `landscape_dialect` other than `structurizr` or `mermaid` is refused with the accepted set;
    a `component_layers` value that is not a comma-separated list of layer names is refused with
@@ -103,6 +111,8 @@ Converge, in order:
 - Run a map. Landscape is `/architecture:map-landscape`. The rungs below it are their own skills.
 - Write anything except the pointer-line region and the topic doc.
 - Edit `settings.json`, any `.claude/architecture*` file, or any machine-scope file.
+- Read or migrate values from any other architecture config file, `.claude/architecture*`
+  included: the topic doc has no retired layer, so nothing is carried into it from elsewhere.
 - Create, modify, or inspect any repository outside the consumer repository.
 
 ## Next
