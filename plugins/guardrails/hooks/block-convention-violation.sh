@@ -57,6 +57,13 @@ CONV_LOADED=0
 CONV_LOADED_DIR=""
 SUBJECT_CHECKED=0
 
+conv_git() {
+  (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+    hook::git_untrusted "$@"
+  )
+}
+
 ensure_convention_patterns() {
   local conv_dir="${1:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}"
   ((CONV_LOADED)) && [[ "$CONV_LOADED_DIR" == "$conv_dir" ]] && return 0
@@ -67,11 +74,66 @@ ensure_convention_patterns() {
   SUBJECT_DIAG=""
   TITLE_DIAG=""
   REPO_ROOT=$(hook::repo_root "$conv_dir")
+  local conv_personal="docs/conventions/source-control.local.yaml"
   CONV_DEPS=(
     "$REPO_ROOT/docs/conventions/source-control.yaml"
     "$REPO_ROOT/docs/conventions/source-control/commit-convention.yml"
-    "$REPO_ROOT/docs/conventions/source-control.local.yaml"
+    "$REPO_ROOT/$conv_personal"
   )
+  local conv_dirs="" conv_common="" conv_main=""
+  if [[ -f "$REPO_ROOT/.git" ]]; then
+    { conv_dirs=$(conv_git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-dir --git-common-dir); } 2>/dev/null
+    conv_dirs="${conv_dirs//$'\r'/}"
+    [[ "$conv_dirs" == ?*$'\n'?* ]] && conv_common="${conv_dirs#*$'\n'}"
+    if [[ -n "$conv_common" ]]; then
+      { conv_main=$(conv_git --git-dir="$conv_common" config --get core.worktree); } 2>/dev/null
+      conv_main="${conv_main//$'\r'/}"
+      if [[ -n "$conv_main" ]]; then
+        [[ "$conv_main" == /* || "$conv_main" == [A-Za-z]:* ]] || conv_main="$conv_common/$conv_main"
+      elif [[ "$conv_common" == ?*/.git ]]; then
+        conv_main="${conv_common%/.git}"
+      fi
+      [[ -z "$conv_main" ]] ||
+        CONV_DEPS+=("$conv_main/$conv_personal")
+    fi
+  fi
+  local conv_proot="" conv_pindex="" conv_pexclude="" conv_ppaths="" conv_excl=""
+  if [[ -e "$REPO_ROOT/$conv_personal" || -L "$REPO_ROOT/$conv_personal" ]]; then
+    conv_proot="$REPO_ROOT"
+    { conv_ppaths=$(hook::git_untrusted -C "$REPO_ROOT" rev-parse --path-format=absolute \
+      --git-path index --git-path info/exclude); } 2>/dev/null
+    conv_ppaths="${conv_ppaths//$'\r'/}"
+    if [[ "$conv_ppaths" == ?*$'\n'?* ]]; then
+      conv_pindex="${conv_ppaths%%$'\n'*}"
+      conv_pexclude="${conv_ppaths#*$'\n'}"
+    fi
+    { conv_excl=$(hook::git_untrusted -C "$REPO_ROOT" config --path --get core.excludesFile); } 2>/dev/null
+  elif [[ -n "$conv_main" && -e "$conv_main/$conv_personal" ]]; then
+    conv_proot="$conv_main"
+    conv_pindex="$conv_common/index"
+    conv_pexclude="$conv_common/info/exclude"
+    { conv_excl=$(conv_git --git-dir="$conv_common" config --path --get core.excludesFile); } 2>/dev/null
+  fi
+  conv_excl="${conv_excl//$'\r'/}"
+  if [[ -n "$conv_proot" ]]; then
+    CONV_DEPS+=(
+      "$conv_proot/.gitignore"
+      "$conv_proot/docs/.gitignore"
+      "$conv_proot/docs/conventions/.gitignore"
+    )
+    [[ -z "$conv_pexclude" ]] || CONV_DEPS+=("$conv_pexclude")
+    [[ -z "$conv_pindex" ]] || CONV_DEPS+=("$conv_pindex")
+    [[ -z "$conv_excl" || "$conv_excl" == /* || "$conv_excl" == [A-Za-z]:* ]] ||
+      conv_excl="$conv_proot/$conv_excl"
+    if [[ -z "$conv_excl" ]]; then
+      if [[ -n "${XDG_CONFIG_HOME:-}" ]]; then
+        conv_excl="$XDG_CONFIG_HOME/git/ignore"
+      else
+        conv_excl="${HOME:-}/.config/git/ignore"
+      fi
+    fi
+    CONV_DEPS+=("$conv_excl")
+  fi
 
   CONV_CACHE=""
   [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]] &&
@@ -100,7 +162,7 @@ ensure_convention_patterns() {
           break
         }
         conv_dep="${conv_line:6}"
-        if [[ -e "$conv_dep" ]]; then
+        if [[ -e "$conv_dep" || -L "$conv_dep" ]]; then
           [[ "${conv_line:4:1}" == 1 && "$CONV_CACHE" -nt "$conv_dep" ]] || conv_fresh=0
         else
           [[ "${conv_line:4:1}" == 0 ]] || conv_fresh=0
@@ -121,7 +183,7 @@ ensure_convention_patterns() {
     conv_dep_lines=""
     for conv_dep in "${CONV_DEPS[@]}"; do
       conv_exists=0
-      [[ -e "$conv_dep" ]] && conv_exists=1
+      [[ -e "$conv_dep" || -L "$conv_dep" ]] && conv_exists=1
       conv_dep_lines+="DEP $conv_exists $conv_dep"$'\n'
     done
     { conv_errf=$(mktemp); } 2>/dev/null || conv_errf=/dev/null
@@ -258,6 +320,7 @@ block_title() {
 sequencer_in_progress() {
   local dir repo="$1" f
   { dir=$(hook::git_untrusted -C "$repo" rev-parse --absolute-git-dir); } 2>/dev/null || return 1
+  dir="${dir//$'\r'/}"
   [[ -n "$dir" ]] || return 1
   for f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
     [[ -e "$dir/$f" ]] && return 0
