@@ -1990,9 +1990,9 @@ jobs:
           # shellcheck source=/dev/null
           ! . .github/actions/log-api-budget/api-budget.bash || api_budget_wrap_gh github-token
           # shellcheck source=/dev/null
-          . .github/scripts/pr-merge/rate-stop.bash
+          . .github/scripts/pr-require-checks/rate-stop.bash
           # shellcheck source=/dev/null
-          . .github/scripts/pr-merge/retry-call.bash
+          . .github/scripts/pr-require-checks/retry-call.bash
           if [[ ! "$QUEUE_HEAD_REF" =~ /pr-([0-9]+)-[0-9a-f]{40}$ ]]; then
             echo "::error::Cannot read a pull request number from the merge group's head ref '$QUEUE_HEAD_REF'."
             exit 1
@@ -2361,7 +2361,7 @@ jobs:
 
       - name: Check the claude-code install-script pin matches the lockfile
         if: needs.select-tests.outputs.run_tests == 'true'
-        run: node .github/scripts/pr-unblock/install-script-pin.mjs check
+        run: node .github/scripts/pr-require-checks/install-script-pin.mjs check
 
       - name: Check rendered-view HTML assets
         if: needs.select-tests.outputs.run_tests == 'true'
@@ -2784,7 +2784,7 @@ jobs:
           pins=$(grep -hoE '^playwright==[^ ]+' lib/media-render/requirements.in plugins/explainer-video/requirements.in | sort -u)
           [ "$(wc -l <<<"$pins")" -eq 1 ] || { echo "::error::lib/media-render and plugins/explainer-video pin different playwright versions: $(paste -sd ' ' <<<"$pins")"; exit 1; }
           # Every dependabot.yml dependency-name group the pr-unblock relock reads agrees too.
-          node .github/scripts/pr-unblock/dependency-relock.mjs check
+          node .github/scripts/pr-require-checks/dependency-relock.mjs check
           leg_needs=$(jq -er --arg leg "$LEG" '.[$leg]' <<<"$LEG_PLAN") ||
             { echo "::error::the plan names no toolchains for leg $LEG"; exit 1; }
           echo "This leg installs: ${leg_needs:-the base toolchains only}"

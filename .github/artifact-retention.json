@@ -134,7 +134,7 @@
     "dependency-relock-request-*": {
       "retention-days": 1,
       "readers": [
-        ".github/scripts/pr-unblock/dependency-relock.mjs same run context"
+        ".github/scripts/pr-require-checks/dependency-relock.mjs same run context"
       ],
       "reason": "The relock request review-dependency-select writes from the head; 1 day, the minimum, is enough.",
       "scan": "upload"
@@ -158,7 +158,7 @@
     "patch-pr-unblock-review-dependency-review-dependency-*": {
       "retention-days": 1,
       "readers": [
-        ".github/scripts/pr-unblock/dependency-relock.mjs apply-dependency-pin / relock / cdn-pins patch, same run",
+        ".github/scripts/pr-require-checks/dependency-relock.mjs apply-dependency-pin / relock / cdn-pins patch, same run",
         ".github/scripts/pr-unblock/cdn-pins-sync.mjs apply-cdn-pins-sync, same run"
       ],
       "reason": "select-pr-unblock-activity's install-script pin, relock or CDN pins patch; 1 day is enough.",

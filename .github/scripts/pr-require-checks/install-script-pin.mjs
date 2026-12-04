@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { INSTALL_SCRIPT_PINS, installScriptPinRefusal } from "./dependency-classify.mjs";
+import { INSTALL_SCRIPT_PINS, installScriptPinRefusal } from "../pr-unblock/dependency-classify.mjs";
 
 export const PACKAGE = INSTALL_SCRIPT_PINS[0];
 

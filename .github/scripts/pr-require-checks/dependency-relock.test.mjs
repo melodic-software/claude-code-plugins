@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { fixContentRefusal } from "./dependency-classify.mjs";
+import { fixContentRefusal } from "../pr-unblock/dependency-classify.mjs";
 import { COMPILE_COMMAND, main, movePipPin, parseGroups, relockPatch, relockRequest, relockTarget } from "./dependency-relock.mjs";
 import { unifiedDiff } from "./install-script-pin.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -230,7 +230,7 @@ test("relock-requirements.sh runs the flags of the command relockRequest require
   mkdirSync(work);
   writeFileSync(join(work, "requirements.in"), IN("1.65.2"));
   writeFileSync(join(work, "requirements.txt"), TXT("1.65.1"));
-  execFileSync("bash", [join(HERE, "relock-requirements.sh"), work], { env: { PATH: process.env.PATH, RELOCK_UV: uv } });
+  execFileSync("bash", [join(HERE, "../pr-unblock/relock-requirements.sh"), work], { env: { PATH: process.env.PATH, RELOCK_UV: uv } });
   const args = readFileSync(join(dir, "args"), "utf8").trim().split("\n");
   assert.deepEqual(args, ["pip", "compile", "--quiet", "--no-config", "--directory", work, ...COMMAND.split(" ").slice(3), "--custom-compile-command", COMMAND]);
 });

@@ -379,7 +379,7 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
   assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: ISSUE_LANE_CLAUDE_API_KEY$/m);
   assert.match(probe, /^ {10}permission-mode: dontAsk$/m);
   assert.match(probe, /^ {8}continue-on-error: true$/m);
-  assert.deepEqual(/^ {10}allowed-tools: \|\n((?: {12}.*\n)+)/m.exec(probe)[1].trim().split("\n").map((line) => line.trim()), ["Bash(node .base/.github/scripts/pr-verify/capture-probe.mjs)"]);
+  assert.deepEqual(/^ {10}allowed-tools: \|\n((?: {12}.*\n)+)/m.exec(probe)[1].trim().split("\n").map((line) => line.trim()), ["Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)"]);
   for (const rule of ["Read(//proc/**)", "Read(/${{ runner.temp }}/**)", "Edit", "Write", "Agent"]) {
     assert.ok(probe.includes(`            ${rule}\n`), rule);
   }
@@ -400,9 +400,9 @@ test("the check names the release and hit names on every failure, never a value,
   const run = stepIn(PROBE_JOB, CHECK_STEP).split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
   const dir = mkdtempSync(join(tmpdir(), "scrub-probe-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const scripts = join(dir, ".base/.github/scripts/pr-verify");
+  const scripts = join(dir, ".base/.github/scripts/upstream-apply-changelog");
   mkdirSync(scripts, { recursive: true });
-  writeFileSync(join(scripts, "capture-probe.mjs"), readFileSync(new URL("../pr-verify/capture-probe.mjs", import.meta.url)));
+  writeFileSync(join(scripts, "capture-probe.mjs"), readFileSync(new URL("./capture-probe.mjs", import.meta.url)));
   const RESULT = join(dir, "capture-probe.json");
   const EXECUTION_FILE = join(dir, "execution.json");
   const GITHUB_STEP_SUMMARY = join(dir, "summary");

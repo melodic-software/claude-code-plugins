@@ -40,8 +40,8 @@ const run = ({ args, failures, failure = "HTTP 502: Bad Gateway", stop, unreadab
     if (unreadableStop) mkdirSync(join(dir, "api-budget/stop"), { recursive: true });
     const script =
       `. ${join(root, ".github/actions/log-api-budget/api-budget.bash")}\n` +
-      `. ${join(root, ".github/scripts/pr-merge/rate-stop.bash")}\n` +
-      `. ${join(root, ".github/scripts/pr-merge/retry-call.bash")}\n` +
+      `. ${join(root, ".github/scripts/pr-require-checks/rate-stop.bash")}\n` +
+      `. ${join(root, ".github/scripts/pr-require-checks/retry-call.bash")}\n` +
       `set -euo pipefail\nrc=0\nretry_call ${args} call || rc=$?\necho "rc=$rc"\necho "unknown=\${retry_call_unknown:-}"\necho "waited=\${retry_call_waited-unset}"\n`;
     const result = spawnSync("bash", ["-c", script], {
       encoding: "utf8",

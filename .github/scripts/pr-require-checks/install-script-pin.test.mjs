@@ -1,10 +1,11 @@
+// test-scope: package-lock.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { allowScriptsRefusal, installScriptPinRefusal, packageJsonRefusal } from "./dependency-classify.mjs";
+import { allowScriptsRefusal, installScriptPinRefusal, packageJsonRefusal } from "../pr-unblock/dependency-classify.mjs";
 import { lockedVersion, main, movePin, unifiedDiff } from "./install-script-pin.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";

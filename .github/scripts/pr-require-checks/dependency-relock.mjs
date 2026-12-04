@@ -22,7 +22,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { fixContentRefusal } from "./dependency-classify.mjs";
+import { fixContentRefusal } from "../pr-unblock/dependency-classify.mjs";
 import { unifiedDiff } from "./install-script-pin.mjs";
 
 const ENTRY = /^(\s*)-\s+package-ecosystem:\s*["']?([A-Za-z0-9_-]+)/;

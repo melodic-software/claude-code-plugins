@@ -169,6 +169,7 @@ declare -A OUTSIDE_TRIGGERS=(
   [.github/actions/setup-runner-isolation]=".github/workflows/"
   [.github/scripts/lib]=".github/workflows/"
   [.github/scripts/pr-merge]=".github/workflows/"
+  [.github/scripts/pr-require-checks]=".github/workflows/pr-require-checks.yml .github/scripts/pr-unblock/dependency-classify.mjs .github/scripts/lib/"
   [.github/scripts/pr-verify]=".github/workflows/pr-verify.yml .github/scripts/lib/"
   [.github/scripts/lane-run-report]=".github/workflows/pr-run-activity-read.yml .github/workflows/pr-run-activity-write.yml .github/scripts/lib/"
   [.github/scripts/pr-run-activity-read]=".github/workflows/pr-run-activity-read.yml .github/scripts/lib/"
