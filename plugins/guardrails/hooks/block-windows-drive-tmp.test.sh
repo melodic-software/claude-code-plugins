@@ -793,6 +793,8 @@ run_win "newline after cp to /c/tmp (blocked)" $'cp ./a /c/tmp/x\necho done' 2
 run_win "newline after cp to ./x (allowed)" $'cp ./a ./x\necho done' 0
 run_win "heredoc body naming /c/tmp stays data (allowed)" $'cat > notes.md <<EOF\ncp a /c/tmp/x\nEOF' 0
 run_win "comment line naming /c/tmp (allowed)" $'# cp a /c/tmp/x\nls' 0
+run_win "trailing slash before a closing quote, then touch and a /c/tmp read (allowed)" \
+  'ls "C:/x/" && touch ./a.txt && cat /c/tmp/log' 0
 run_win "heredoc table row naming mkdir and /c/tmp (allowed)" $'cat > notes.md <<\'EOF\'\n| mkdir | /c/tmp/x |\nEOF' 0
 run_win "heredoc prose naming touch and /c/tmp (allowed)" \
   $'cat > a.md <<\'EOF\'\nRun touch first; then look in /c/tmp/x\nEOF' 0

@@ -262,9 +262,11 @@ segment_destination_operand_to() {
   local -i __dt_npos=0 __dt_target=0
   local __dt_strict="${3:-0}"
   local -a __dt_tokens=()
-  # The command text is tokenized, never globbed against the disk.
-  local -
-  set -f
+  if ((__dt_strict)); then
+    # The redirect-aware reading never globs the command text against the disk.
+    local -
+    set -f
+  fi
   # Intentional word-split of the static matcher subject into tokens.
   # shellcheck disable=SC2206
   __dt_tokens=($2)
@@ -575,34 +577,30 @@ command_is_one_python_run() {
 # A finer cut than split_shell_segments_to: also at an unquoted newline, `(`, `)` and backtick,
 # never inside a redirection such as 2>&1, dropping comments and heredoc bodies. It only adds
 # pieces to check; the coarse segments still check everything, heredoc bodies included.
-# PowerShell's backtick is its escape, never a cut.
+# It reads the command before backslashes become slashes, so an escape is still an escape:
+# a backslash on the Bash tool, a backtick on PowerShell.
 split_shell_pieces_to() {
   local -n __dt_pcs="$1"
-  local s="$2" out="" c quote="" nex prev tag line
+  local s="$2" out="" c quote="" nex prev tag line esc="\\"
+  [[ "$TOOL_NAME" == PowerShell ]] && esc='`'
   local -i i=0 len=${#s} j
   local -a tags=()
   __dt_pcs=()
   while ((i < len)); do
     c="${s:i:1}"
     nex="${s:i+1:1}"
+    if [[ "$quote" != "'" && "$c" == "$esc" ]]; then
+      out+="$c$nex"
+      i+=2
+      continue
+    fi
     if [[ -n "$quote" ]]; then
-      # An escaped \" or \$ inside double quotes reaches here as /" or /$.
-      if [[ "$quote" == '"' && "$c" == / && ("$nex" == '"' || "$nex" == '$' || "$nex" == '`') ]]; then
-        out+="$c$nex"
-        i+=2
-        continue
-      fi
       [[ "$c" == "$quote" ]] && quote=""
       out+="$c"
       i+=1
       continue
     fi
     prev="${out: -1}"
-    if [[ "$c" == '`' && "$TOOL_NAME" == PowerShell ]]; then
-      out+="$c$nex"
-      i+=2
-      continue
-    fi
     case "$c" in
       "'" | '"')
         quote="$c"
@@ -623,7 +621,7 @@ split_shell_pieces_to() {
           tag="${tag#-}"
           tag="${tag#"${tag%%[![:blank:]]*}"}"
           tag="${tag%%[[:space:];|&<>()]*}"
-          tag="${tag//[\'\"]/}"
+          tag="${tag//[\'\"\\]/}"
           [[ -n "$tag" ]] && tags+=("$tag")
           out+='<<'
           i+=2
@@ -672,8 +670,9 @@ split_shell_pieces_to() {
   __dt_pcs+=("$out")
 }
 
+# $1 is the normalized command, $2 the same command lowercased with its backslashes intact.
 has_write_utility_with_drive_root_tmp() {
-  local s="$1" piece
+  local s="$1" raw="$2" piece
   local -a segments=() pieces=()
   has_drive_root_tmp "$s" || [[ "$s" == *'/tmp'* ]] || return 1
   split_shell_segments_to segments "$s"
@@ -683,11 +682,12 @@ has_write_utility_with_drive_root_tmp() {
       return 0
     fi
   done
-  split_shell_pieces_to pieces "$s"
+  split_shell_pieces_to pieces "$raw"
   _DRIVE_TMP_PIECE=1
   for piece in "${pieces[@]}"; do
     [[ -n "${piece//[[:space:]]/}" ]] || continue
-    if segment_writes_drive_root_tmp "$piece"; then
+    norm_lower "$piece"
+    if segment_writes_drive_root_tmp "$NORM_OUT"; then
       return 0
     fi
   done
@@ -706,9 +706,9 @@ if [[ -n "$COMMAND" ]]; then
   _DRIVE_TMP_SKIP_POSIX=0
   _DRIVE_TMP_OPEN_RC=""
   _DRIVE_TMP_CODE_RC=""
+  _dt_lc="${COMMAND,,}"
   if [[ "$TOOL_NAME" == "Bash" && "$NORM" == *tmp* ]] && posix_tmp_maps_to_usertemp; then
     _DRIVE_TMP_SKIP_POSIX=1
-    _dt_lc="${COMMAND,,}"
     if [[ "$_dt_lc" == *'\tmp'* ]]; then
       backslash_tmp_to_msys_root_to _dt_lc "$_dt_lc"
       norm_lower "$_dt_lc"
@@ -719,7 +719,7 @@ if [[ -n "$COMMAND" ]]; then
     block "redirect"
   fi
 
-  if has_write_utility_with_drive_root_tmp "$NORM"; then
+  if has_write_utility_with_drive_root_tmp "$NORM" "$_dt_lc"; then
     block "write-utility"
   fi
 fi
