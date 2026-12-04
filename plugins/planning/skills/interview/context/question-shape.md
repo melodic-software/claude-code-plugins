@@ -164,7 +164,7 @@ questions are drafted, take its ids and header line in one call:
 a held question takes its id only in the round that asks it, an evidence-settled decision none. The
 first `<n>` lines are the ids, assigned in display order; the next is
 `Scope check: <n> questions asked so far`, pasted into the header as printed. A round adding no row
-gets the line from `round.sh scope-check --round <N>`. Never pick, reuse, fill or renumber an id by
+gets the line from `round.sh scope-check --ledger <memory_dir>/<topic-slug>/interview-checklist.md --round <N>`. Never pick, reuse, fill or renumber an id by
 hand; with no Bash, count on from the highest of the register's rows and its `- gap |` lines, and
 write the scope-check line yourself.
 

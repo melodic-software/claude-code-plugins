@@ -49,10 +49,10 @@ Drive every unknown an underspecified task depends on to a decision or a named a
 Before the first round goes out, or the first register row is written, claim the topic's ledger (one per topic, in the project's `.work/` by default, never Claude's auto-memory folder):
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/surface/round.sh" init --ledger <memory_dir>/<topic-slug>/interview-checklist.md --session ${CLAUDE_SESSION_ID}
+bash "${CLAUDE_PLUGIN_ROOT}/surface/round.sh" init --ledger <memory_dir>/<topic-slug>/interview-checklist.md --session "${CLAUDE_SESSION_ID}"
 ```
 
-Exit 1: another session owns it, stdout `owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>`; exit 2 is an error, not a claim. Owner live in ListAgents, or `age-min` under 120 on either host: defer, in one line naming the host and session and saying "take it over" runs `--takeover`. Otherwise `--takeover`. The claim is advisory: no other writer checks it. Add other sections at their first entry, shaped as [`templates/checklist.md`](templates/checklist.md) lists; tick each step as it completes; a re-interview appends `## Resolved (<round>, <date>)`. A run that asks nothing writes no ledger; the acceptance-criteria coverage prompt alone is not asking.
+Exit 1: another session owns it, stdout `owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>`; exit 2: name the error in one line. Owner live in ListAgents, or `age-min` under 120 on either host: defer, in one line naming the host and session and saying "take it over" runs `--takeover`. Otherwise `--takeover`. The claim is advisory: no other writer checks it. Add other sections at their first entry, shaped as [`templates/checklist.md`](templates/checklist.md) lists; tick each step as it completes; a re-interview appends `## Resolved (<round>, <date>)`. A run that asks nothing writes no ledger; the acceptance-criteria coverage prompt alone is not asking.
 
 ## Gates
 
@@ -137,6 +137,7 @@ Before the first question, resolve the lane ("Question lanes") once and read its
 3. Read [`context/replies.md`](context/replies.md) now, before handling the first reply, a correction included, or resuming a ledger.
 4. **Acceptance-criteria capture.** Read [`context/coverage-prompt.md`](context/coverage-prompt.md) and [`context/ears.md`](context/ears.md) now, once the first acceptance criterion is known; `<project-root>` there is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty: unset).
 5. Read [`context/prototype-questions.md`](context/prototype-questions.md) once the bar is a throwaway prototype or the next step builds one, and [`context/term-clash.md`](context/term-clash.md) when a term clashes with one the code or glossary names.
+6. Read [`context/routing.md`](context/routing.md) now, before round 1 and at each round boundary.
 
 A spoke that shows the confirmation elsewhere says where; the gates stay. Loop until no consequential question is open.
 
@@ -167,7 +168,7 @@ Read [`context/handoff.md`](context/handoff.md) now, before recommending a next 
 - Shared understanding confirmed, product intent (users, success measures) still unsettled: /planning:prd.
 - Shared understanding confirmed on an engineering task: the design stage (/planning:design), which records a one-line early exit when no design question is open.
 - Quickly accepted answers want a fresh-context check: /planning:audit-answers.
-- The interview outgrew one session and the effort is still foggy: /planning:wayfind chart.
+- Topics left at the confirmation: /planning:wayfind chart.
 
 ## Related
 
@@ -176,4 +177,4 @@ Read [`context/handoff.md`](context/handoff.md) now, before recommending a next 
 
 ## Spoke paths
 
-Spokes write the plugin root as `<plugin-root>`: substitute `${CLAUDE_PLUGIN_ROOT}` before running a command or writing a brief ([where variables resolve](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)). Inline lane: [`context/lane-terminal.md`](context/lane-terminal.md). Wayfind handoff, ship-it, bulk work: [`context/routing.md`](context/routing.md). Register, Brief template, unattended ladder: [`context/loop.md`](context/loop.md). Failure patterns: [`context/gotchas.md`](context/gotchas.md). Skills this one hands to: [`context/composition.md`](context/composition.md).
+Spokes write the plugin root as `<plugin-root>`: substitute `${CLAUDE_PLUGIN_ROOT}` before running a command or writing a brief ([where variables resolve](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)). Inline lane: [`context/lane-terminal.md`](context/lane-terminal.md). Register, Brief template, unattended ladder: [`context/loop.md`](context/loop.md). Failure patterns: [`context/gotchas.md`](context/gotchas.md). Skills this one hands to: [`context/composition.md`](context/composition.md).

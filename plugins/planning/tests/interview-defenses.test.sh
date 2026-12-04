@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/surfaces/entries/*.mjs
+# test-scope: plugins/planning/surfaces/entries/*.mjs plugins/planning/skills/interview/context/*.md
 # shellcheck disable=SC2016  # single quotes are deliberate throughout
 set -uo pipefail
 
@@ -32,6 +32,10 @@ ok() {
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "FAIL: jq is required to grade $EVALS — this suite has no meaningful subset without it" >&2
+  exit 1
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "FAIL: node is required to read the lane entries in surfaces/entries/" >&2
   exit 1
 fi
 
@@ -281,7 +285,7 @@ pin "question-shape.md: every recommendation names the constraints it was checke
 pin "lane-page.md: on the page the citation opens the question's facts field" "$LANE_PAGE" \
   "On the page it opens the question's \`facts\` field, each constraint named in words"
 pin "lane-page.md: the page is the lane whose restatement box offers commitment ticks" "$LANE_PAGE" \
-  "this lane's restatement box offers commitment ticks, so SKILL.md's exception applies here"
+  "this lane's restatement box offers commitment ticks, so confirm.md's exception applies here"
 pin "lane-page.md: the page's Brief cross-check adds --surface" "$LANE_PAGE" \
   "Step 4, Brief cross-check (and its Gates twin): add \`--surface '<data_dir>'\`"
 pin "question-shape.md: a question citing a constraint is never asked on a card" "$QSHAPE" \
@@ -534,12 +538,14 @@ entry_reads="$(node -e '
 if [[ -z "$entry_reads" ]]; then
   fail "could not read the lane entries' read lists from surfaces/entries/ (node's error is printed above)"
 else
+  missing_reads=0
   while IFS=$'\t' read -r entry rel; do
     if [[ ! -f "$PLUGIN_DIR/$rel" ]]; then
       fail "surfaces/entries/$entry names a read path that does not exist: $rel"
+      missing_reads=$((missing_reads + 1))
     fi
   done <<<"$entry_reads"
-  ok "every lane entry's read paths exist"
+  [[ "$missing_reads" -gt 0 ]] || ok "every lane entry's read paths exist"
 fi
 terminal_read="$(node -e '
   const r = require("node:path").join(process.argv[1], "surfaces", "entries", "terminal.mjs")

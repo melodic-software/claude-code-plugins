@@ -25,9 +25,10 @@ restate. Any `open` row it adds returns the run to Step 2, and the next sweep co
 new answers changed; Step 3 is reached when a sweep adds no `open` row; under `ask_when: stop-list`
 only a stop-list item becomes `open`, so one sweep is the norm. A run that asked no question skips
 it, and so does `lock`; unattended, an item that is the user's decision is `blocked`. The
-acceptance-criteria coverage prompt is never a sweep item. After the user says "wrap up", no sweep
-item opens a round: each one that would be `open` is written `deferred`, **arbiter:
-USER-RESERVED**, so the confirmation lists it under "Needs your eye", and is sent in full. Scope, item shape, disposition and the sweep-round
+acceptance-criteria coverage prompt is never a sweep item. After the user says "wrap up", nothing
+opens a round: each row still `open` and each sweep item that would be `open` is written
+`deferred`, **arbiter: USER-RESERVED**, so the confirmation lists it under "Needs your eye", and is
+sent in full. Scope, item shape, disposition and the sweep-round
 label: [`assumption-sweep.md`](assumption-sweep.md).
 
 ## Step 3. The stop condition

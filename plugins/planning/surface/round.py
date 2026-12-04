@@ -2832,7 +2832,7 @@ def owner_of(text):
     """The ledger's owner line, or None when it has no Owner session section."""
     lines = text.splitlines()
     for i, line in enumerate(lines):
-        if line.strip() == OWNER_HEADING:
+        if line.strip().lower() == OWNER_HEADING.lower():
             for nxt in lines[i + 1 :]:
                 if nxt.startswith("## "):
                     return None
@@ -2848,7 +2848,7 @@ def with_owner(text, owner):
     lines = text.splitlines(keepends=True)
     eol = "\r\n" if "\r\n" in text else "\n"
     for i, line in enumerate(lines):
-        if line.strip() == OWNER_HEADING:
+        if line.strip().lower() == OWNER_HEADING.lower():
             for j in range(i + 1, len(lines)):
                 if lines[j].startswith("## "):
                     break
@@ -2873,8 +2873,11 @@ def create_whole(path, text):
     a filesystem without hard links gets an exclusive create instead."""
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp.write_text(text, encoding="utf-8", newline="")
     try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
         os.link(tmp, path)
         return True
     except FileExistsError:
@@ -2882,7 +2885,8 @@ def create_whole(path, text):
     except OSError:
         return create_exclusive(path, text)
     finally:
-        tmp.unlink()
+        with contextlib.suppress(FileNotFoundError):
+            tmp.unlink()
 
 
 def create_exclusive(path, text):
@@ -2954,7 +2958,8 @@ def claim_existing(path, a, host, owner):
         if not a.takeover and now and now.group(2) != a.session:
             same = "yes" if now.group(1) == host else "no"
             print(
-                f"owner={now.group(1)}|{now.group(2)}|{now.group(3)} same-host={same} age-min=0"
+                f"owner={now.group(1)}|{now.group(2)}|{now.group(3)} same-host={same} "
+                f"age-min={int((time.time() - path.stat().st_mtime) // 60)}"
             )
             sys.exit(1)
         return with_owner(t, owner)
@@ -3261,8 +3266,7 @@ def cmd_fmt(d, a):
             and what in topics
             and no <= len(lines)
         ):
-            code = re.compile(rf"\b{what}\b(?! \(|[:,(])")
-            new = code.sub(f"{what} ({topics[what]})", lines[no - 1], count=1)
+            new = name_first_bare(lines[no - 1], what, topics[what])
             if new != lines[no - 1]:
                 lines[no - 1] = new
                 fixed.append(f"fixed={no}:bare:{what}")
@@ -3304,8 +3308,8 @@ def cmd_fmt(d, a):
                 if e[0] not in {f"Q{n}" for n, *_ in exporters.parse_register(ledger)}
             )
             heads = [i for i in range(first) if lines[i].strip()]
-            restated = len(heads) > 1 and lines[heads[1]].lstrip().startswith(
-                "Problem, as I read it"
+            restated = len(heads) > 1 and bool(
+                re.match(r"[^A-Za-z0-9]*Problem, as I read it", lines[heads[1]])
             )
             keep = 2 if a.pacing == "single" or restated else 1
             pos = heads[min(keep, len(heads)) - 1] + 1 if heads else 0
@@ -3316,6 +3320,48 @@ def cmd_fmt(d, a):
             path, eol.join(lines) + (eol if text.endswith(("\n", "\r")) else ""), "fmt"
         )
     print("\n".join([*fixed, f"fixed={len(fixed)}"]))
+
+
+NAMED_AFTER = re.compile(
+    r"[ \t]*(?::|\(|,|[ \t]-|–|—)[ \t`*_\"]*([A-Za-z][A-Za-z0-9_]*)"
+)
+CONNECTIVES = {
+    "and",
+    "or",
+    "but",
+    "so",
+    "then",
+    "which",
+    "that",
+    "since",
+    "because",
+    "while",
+    "as",
+}
+
+
+def is_named(line, start, end):
+    """Whether the id at line[start:end] is named, by check-round-codes.sh's `named()` rule."""
+    after = line[end:].lstrip('`*_"')
+    m = NAMED_AFTER.match(after)
+    connective = (
+        m and after.lstrip(" \t").startswith(",") and m.group(1).lower() in CONNECTIVES
+    )
+    if m and not connective and not re.fullmatch(r"[A-Z]+[0-9]+", m.group(1)):
+        return True
+    before = line[:start].rstrip('`*_"')
+    return bool(
+        re.search(r"[A-Za-z][^()]*\([ \t]*$", before)
+        and re.match(r"[ \t]*[),;]", after)
+    )
+
+
+def name_first_bare(line, qid, topic):
+    """line with its first bare use of qid named as `qid (topic)`."""
+    for m in re.finditer(rf"\b{qid}\b", line):
+        if not is_named(line, m.start(), m.end()):
+            return f"{line[: m.start()]}{qid} ({topic}){line[m.end() :]}"
+    return line
 
 
 LEVELS = ("full", "standard", "lightning")

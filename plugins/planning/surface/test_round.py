@@ -7563,6 +7563,21 @@ class TestFmt(LedgerCase):
         rc, out = self.check(path)
         self.assertEqual(rc, 0, out)
 
+    def test_a_bare_q_code_after_a_named_one_on_its_line_is_the_one_fixed(self):
+        broken = ROUND_TWO.replace(
+            "1. Jobs fail on the first network error today",
+            "1. The store (Q1) holds, and Q1 decides it: jobs fail on the first network error today",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 1, out)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        fixed = Path(path).read_text(encoding="utf-8")
+        self.assertIn("The store (Q1) holds, and Q1 (store) decides it", fixed)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 0, out)
+
     def test_a_second_scope_check_line_is_dropped(self):
         path = self.file(
             "round-2.md",
@@ -7594,6 +7609,18 @@ class TestFmt(LedgerCase):
         self.assertEqual(
             lines[1], "Problem, as I read it: retries stop on the first network error."
         )
+        self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
+
+    def test_a_marked_problem_line_stays_under_the_title(self):
+        broken = ROUND_TWO.replace(
+            "Scope check: 6 questions asked so far\n",
+            "📌 **Problem, as I read it:** retries stop on the first network error.\n",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        self.assertTrue(lines[1].startswith("📌 Problem, as I read it:"), lines[:3])
         self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
 
     def test_single_pacing_keeps_the_restate_line_under_the_title(self):

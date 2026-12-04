@@ -144,7 +144,8 @@ recorded again.
   never written `open`: its row takes that Gate's decided shape and reaches the user as its own
   line in the confirmation's Decided part.
 - **After "wrap up":** an item that would be `open` is written `deferred` with **arbiter:
-  USER-RESERVED** and its question in the Brief's `### Deferred questions`; no round asks it.
+  USER-RESERVED**; no round asks it. In an engineering session other than `scope` its question
+  goes in the Brief's `### Deferred questions`; under `scope` it is returned as a `Deferred:` line.
 - **Unattended:** an item that is the user's decision is `blocked` with **arbiter:
   USER-RESERVED**, per loop.md "Unattended path".
 
