@@ -66,15 +66,10 @@ ensure_convention_patterns() {
     "$REPO_ROOT/docs/conventions/source-control/commit-convention.yml"
     "$REPO_ROOT/$conv_personal"
   )
-  local conv_dirs="" conv_gitdir="$REPO_ROOT/.git" conv_common="$REPO_ROOT/.git" conv_main=""
+  local conv_dirs="" conv_common="" conv_main=""
   if [[ -f "$REPO_ROOT/.git" ]]; then
-    conv_gitdir=""
-    conv_common=""
     { conv_dirs=$(conv_git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-dir --git-common-dir); } 2>/dev/null
-    if [[ "$conv_dirs" == ?*$'\n'?* ]]; then
-      conv_gitdir="${conv_dirs%%$'\n'*}"
-      conv_common="${conv_dirs#*$'\n'}"
-    fi
+    [[ "$conv_dirs" == ?*$'\n'?* ]] && conv_common="${conv_dirs#*$'\n'}"
     if [[ -n "$conv_common" ]]; then
       { conv_main=$(conv_git --git-dir="$conv_common" config --get core.worktree); } 2>/dev/null
       if [[ -n "$conv_main" ]]; then
@@ -86,15 +81,21 @@ ensure_convention_patterns() {
         CONV_DEPS+=("$conv_main/$conv_personal")
     fi
   fi
-  local conv_proot="" conv_pgitdir="" conv_pcommon="" conv_excl=""
+  local conv_proot="" conv_pindex="" conv_pexclude="" conv_ppaths="" conv_excl=""
   if [[ -e "$REPO_ROOT/$conv_personal" || -L "$REPO_ROOT/$conv_personal" ]]; then
     conv_proot="$REPO_ROOT"
-    conv_pgitdir="$conv_gitdir"
-    conv_pcommon="$conv_common"
+    { conv_ppaths=$(hook::git_untrusted -C "$REPO_ROOT" rev-parse --path-format=absolute \
+      --git-path index --git-path info/exclude); } 2>/dev/null
+    if [[ "$conv_ppaths" == ?*$'\n'?* ]]; then
+      conv_pindex="${conv_ppaths%%$'\n'*}"
+      conv_pexclude="${conv_ppaths#*$'\n'}"
+    fi
+    { conv_excl=$(hook::git_untrusted -C "$REPO_ROOT" config --path --get core.excludesFile); } 2>/dev/null
   elif [[ -n "$conv_main" && -e "$conv_main/$conv_personal" ]]; then
     conv_proot="$conv_main"
-    conv_pgitdir="$conv_common"
-    conv_pcommon="$conv_common"
+    conv_pindex="$conv_common/index"
+    conv_pexclude="$conv_common/info/exclude"
+    { conv_excl=$(conv_git --git-dir="$conv_common" config --path --get core.excludesFile); } 2>/dev/null
   fi
   if [[ -n "$conv_proot" ]]; then
     CONV_DEPS+=(
@@ -102,11 +103,10 @@ ensure_convention_patterns() {
       "$conv_proot/docs/.gitignore"
       "$conv_proot/docs/conventions/.gitignore"
     )
-    [[ -z "$conv_pcommon" ]] || CONV_DEPS+=("$conv_pcommon/info/exclude")
-    [[ -z "$conv_pgitdir" ]] || CONV_DEPS+=("$conv_pgitdir/index")
-    if [[ -n "$conv_pcommon" ]]; then
-      { conv_excl=$(conv_git --git-dir="$conv_pcommon" config --path --get core.excludesFile); } 2>/dev/null
-    fi
+    [[ -z "$conv_pexclude" ]] || CONV_DEPS+=("$conv_pexclude")
+    [[ -z "$conv_pindex" ]] || CONV_DEPS+=("$conv_pindex")
+    [[ -z "$conv_excl" || "$conv_excl" == /* || "$conv_excl" == [A-Za-z]:* ]] ||
+      conv_excl="$conv_proot/$conv_excl"
     if [[ -z "$conv_excl" ]]; then
       if [[ -n "${XDG_CONFIG_HOME:-}" ]]; then
         conv_excl="$XDG_CONFIG_HOME/git/ignore"

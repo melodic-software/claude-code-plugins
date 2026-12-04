@@ -541,6 +541,53 @@ else
   echo "SKIP: main-checkout personal cache (git worktree add failed)"
 fi
 
+r9="$(newrepo "")"
+pd9="$TEST_TMPDIR/pdata-wt-config"
+wt9="$TEST_TMPDIR/wt-own-personal"
+ig9="$TEST_TMPDIR/wt9-ignore"
+rm -rf "$pd9" "$wt9"
+git -C "$r9" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
+git -C "$r9" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init
+git -C "$r9" worktree add -q "$wt9" 2>/dev/null
+if [[ -f "$wt9/.git" ]]; then
+  git -C "$r9" config core.repositoryformatversion 1
+  git -C "$r9" config extensions.worktreeConfig true
+  git -C "$wt9" config --worktree core.excludesFile "$ig9"
+  printf '%s\n' "/docs/conventions/source-control.local.yaml" >"$ig9"
+  mkdir -p "$wt9/docs/conventions"
+  printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$wt9/docs/conventions/source-control.local.yaml"
+  touch -d '1 minute ago' "$ig9" "$wt9/docs/conventions/source-control.local.yaml"
+  wt9_index="$(git -C "$wt9" rev-parse --path-format=absolute --git-path index | tr -d '\r')"
+  [[ ! -e "$wt9_index" ]] || touch -d '1 minute ago' "$wt9_index"
+  cache_run "$wt9" "$pd9" "$VIOLATING"
+  assert_exit "cache: a worktree's own personal file, ignored by its config.worktree excludesFile, governs" 2 "$CACHE_RC"
+  find "$pd9/convention-pattern" -type f -exec touch -d '30 seconds ago' {} + 2>/dev/null
+  : >"$ig9"
+  cache_run "$wt9" "$pd9" "$VIOLATING"
+  assert_exit "cache: the worktree's config.worktree ignore rule removed -> the cached pattern is not served" 0 "$CACHE_RC"
+else
+  echo "SKIP: worktree-config personal cache (git worktree add failed)"
+fi
+
+dh10="$TEST_TMPDIR/dot-home"
+dc10="$TEST_TMPDIR/dot-cfg"
+pd10="$TEST_TMPDIR/pdata-git-dir"
+rm -rf "$dh10" "$dc10" "$pd10"
+git init -q --bare "$dc10"
+git --git-dir="$dc10" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
+mkdir -p "$dc10/info" "$dh10/docs/conventions"
+printf '%s\n' "/docs/conventions/source-control.local.yaml" >"$dc10/info/exclude"
+printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$dh10/docs/conventions/source-control.local.yaml"
+touch -d '1 minute ago' "$dc10/info/exclude" "$dh10/docs/conventions/source-control.local.yaml"
+guard_invoke --command "$VIOLATING" --cwd "$dh10" \
+  -- "CLAUDE_PROJECT_DIR=$dh10" "CLAUDE_PLUGIN_DATA=$pd10" "GIT_DIR=$dc10" "GIT_WORK_TREE=$dh10"
+assert_exit "cache: a GIT_DIR repository's own personal file governs" 2 "$GUARD_RC"
+find "$pd10/convention-pattern" -type f -exec touch -d '30 seconds ago' {} + 2>/dev/null
+: >"$dc10/info/exclude"
+guard_invoke --command "$VIOLATING" --cwd "$dh10" \
+  -- "CLAUDE_PROJECT_DIR=$dh10" "CLAUDE_PLUGIN_DATA=$pd10" "GIT_DIR=$dc10" "GIT_WORK_TREE=$dh10"
+assert_exit "cache: the GIT_DIR's info/exclude rule removed -> the cached pattern is not served" 0 "$GUARD_RC"
+
 STUB_HOOKS="$TEST_TMPDIR/stub-hooks"
 mkdir -p "$STUB_HOOKS"
 cp "$HOOK_DIR"/*.sh "$STUB_HOOKS/"
