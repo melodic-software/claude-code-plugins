@@ -1,6 +1,6 @@
 # guardrails
 
-A Claude Code plugin bundling 24 toggleable **safety guards** that catch risky agent
+A Claude Code plugin bundling 25 toggleable **safety guards** that catch risky agent
 actions the moment they happen, before a write lands or a bash command runs, and
 four git-hook checks that cover every commit and push. Each guard has its own kill
 switch, listed under [Per-hook kill switches](#per-hook-kill-switches).
@@ -119,12 +119,13 @@ In a session that loads a mod, don't rely on this plugin's `PreToolUse` hooks al
 | **block-noncanonical-commit** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | `git commit -m` whose message holds a `$` or a backtick the shell expands before git sees it: double-quoted or unquoted in Bash (`$x`, `$(...)`, backticks), double-quoted in PowerShell (`$x`, and a backtick escape such as `` `f ``), and a PowerShell `@"` here-string. A newline alone is no hazard, so a plain message passes, multi-line included, and so do single quotes, fully escaped double quotes, Bash `"$(cat <<'EOF' ... EOF)"` and a PowerShell `@'` here-string; `-F -` / `--file -` is always safe. Exempt: `--amend`, `-C`/`-c`/`--reuse-message`/`--reedit-message`, `--fixup`/`--squash`, `-F <path>`, and any commit taken while a merge/rebase/cherry-pick/revert is in progress. Resolves `bash -lc` wrappers and git aliases (inline `-c` and persisted config alike). |
 | **block-convention-violation** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | A commit subject or `gh pr create --title` that violates the team-tracked convention pattern declared in `docs/conventions/source-control.yaml`, else the folder-form `docs/conventions/source-control/commit-convention.yml`. Where the team tracks no `subject_pattern`, commit subjects are checked against the operator's own in a git-ignored `docs/conventions/source-control.local.yaml`, never merged with a team pattern; PR titles never read it. No tracked or personal pattern means no enforcement. Same exemptions as `block-noncanonical-commit`. |
 | **flag-commit-pr-skill-bypass** | PreToolUse · Bash \| PowerShell | **Advisory** (exit 0) | Any `gh pr create`, bypassing this marketplace's own `/source-control:pull-request` skill. Only fires when the `source-control` plugin is enabled for the session at user, project or local scope (see Skill-availability gating under Consumer seams), and is silent otherwise. Surfaces via `additionalContext` once per session and agent, never blocks. **Opt-in. Default off since 0.20.0** (behavioral-class injector config-disabled per #2021; set `flag_commit_pr_skill_bypass_enabled=true` to enable). |
+| **warn-plugin-cache-walk** | PreToolUse · Bash \| PowerShell; PreSkillShellCommand | **Advisory** (exit 0, `additionalContext`, no permission decision) | A recursive search that walks the whole plugin cache: `grep`, `egrep` or `fgrep` with `-r`, `-R` or `--recursive`, `rg`, `find`, or `du`, as the command word (after `timeout`, `nice`, `env` and similar wrappers), with a path operand (for `grep` and `rg` not the pattern, for `find` only a start point) that is the `.claude/plugins` directory, its `cache`, or a marketplace or plugin directory in the cache, rather than a `<marketplace>/<plugin>/<version>` directory (a glob in one of those three places counts as unscoped). The path also matches as `$CLAUDE_CONFIG_DIR/plugins`, with backslashes, and in any case. A `find` with `-maxdepth` 4 or less passes. The warning points at the Grep or Glob tool rooted at the plugin's `installPath` and at `timeout` on shell walks: an audit's subagents running such walks left grep processes with no parent on a Windows host when the Bash tool timed out. The cache layout is internal and undocumented, so the match is loose, and the warning says so. Pure bash string tests, no process started. Not matched: a walk after `cd` into the cache, a path built in a variable, and a walker behind a launcher it does not know. Kill switch: `warn_plugin_cache_walk_enabled`, on by default. |
 | **skill-reference-verify** | pre-PR check, `reference-verify` script, on `.md` | **Fails the check** (exit 1) | A `` `/plugin:skill` `` reference in markdown that does not resolve. Only fires inside a marketplace repo (a `plugins/*/` holding a `.claude-plugin/`, `.codex-plugin/` or `.cursor-plugin/` manifest), and only for a plugin that repo's own manifests own. A reference to another marketplace is left alone. Resolves through manifest and frontmatter `name`, so a renamed directory still matches. |
 | **stale-path-verify** | pre-PR check, `reference-verify` script, on `.md` | **Advisory**: printed, the check passes (exit 0), since a citation can be correct as written (a deletion record) | A repo-relative path cited in a markdown inline code span that this repo's own history shows was **deleted** and that is gone from the branch tip's tree. The gate is provenance, not absence: the exact path must appear in `git log HEAD --no-renames --diff-filter=D --name-only`, so a path belonging to a consuming project's tree, an example, or a plan is never adjudicated. Names the surviving file when exactly one tracked path now carries that basename. Link destinations are out of scope. |
 
 The blocking guards feed their stderr message back to Claude as
-actionable fix guidance. The two advisory PreToolUse guards
-(`workflow-resilience-check`, `flag-commit-pr-skill-bypass`) surface their findings
+actionable fix guidance. The three advisory PreToolUse guards
+(`workflow-resilience-check`, `flag-commit-pr-skill-bypass`, `warn-plugin-cache-walk`) surface their findings
 through `additionalContext` and always allow the operation; `stale-path-verify` prints
 its findings on stderr in the pre-PR check and lets it pass. `block-cross-domain` blocks through a PreToolUse
 `deny` decision on stdout and exits 0, so Claude reads its reason from that decision,
@@ -554,7 +555,7 @@ out of scope until such a signal exists.
   runtime and passed by a tool this guard does not match, either an MCP file-write
   tool or a Bash form the command lane's own residuals already allow.
 - **`block-windows-drive-tmp`'s file-path lane shipped blocking in 0.30.0
-  (2026-08-31) on a measured sweep: a default-on guard earns its place by measured precision.**
+  (2026-08-31) after a sweep measured its precision, which a default-on guard must show first.**
   Corpus: 259 distinct `file_path` / `notebook_path` values that a real `Write`,
   `Edit`, `MultiEdit` or `NotebookEdit` actually carried across 227 local Claude
   Code session transcripts on a Windows host, covering absolute Windows and MSYS paths,
@@ -1587,6 +1588,7 @@ Claude Code, so they have no switch here: a clone turns one off by declining its
 | connected-page-gate | `connected_page_guard_enabled` |
 | workflow-resilience-check | `workflow_resilience_check_enabled` |
 | flag-commit-pr-skill-bypass | `flag_commit_pr_skill_bypass_enabled` |
+| warn-plugin-cache-walk | `warn_plugin_cache_walk_enabled` |
 
 Set them interactively with `/plugin configure guardrails@<marketplace>`, or headless on the
 install command:
@@ -1997,6 +1999,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `git_hooks_notice_enabled` | boolean | `true` | At session start, names /guardrails:setup apply install-git-hooks once when this clone lacks a guardrails git-hook entry or holds a drifted one; a declined entry stays quiet. Turning it off also silences the session-start notice that jq is missing. On by default. |
 | `workflow_resilience_check_enabled` | boolean | `false` | Advises on Workflow fan-out with no wave cap of its own; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on. |
 | `flag_commit_pr_skill_bypass_enabled` | boolean | `false` | Advises when a direct gh pr create bypasses the source-control pull-request skill; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on. |
+| `warn_plugin_cache_walk_enabled` | boolean | `true` | Warns, never blocks, when a Bash or PowerShell grep -r, rg, find or du walks the whole plugin cache (the plugins directory, its cache, or a marketplace or plugin directory in it) instead of one installed version, pointing at Grep or Glob rooted there. On by default. |
 | `settings_write_ask_enabled` | boolean | `true` | Runs the PreToolUse hook that asks before Write, Edit, and NotebookEdit calls aimed at a Claude Code settings file. On by default. Shell writes and files rendered into place are outside its matcher. |
 | `connected_page_guard_enabled` | boolean | `true` | Runs the PreToolUse hook that denies an Artifact publish of an HTML page whose content security policy names a loopback connect-src. On by default. Turn off to allow publishing such a page. |
 | `stdin_read_timeout` | number, *min 1* | `2` | Idle bound on reading the hook payload from stdin: how long a silent pipe is tolerated before a blocking guard fails closed. Default 2. Only a JSON payload the pipe closed on mid-document is allowed with a notice; a stalled pipe stays a block. |

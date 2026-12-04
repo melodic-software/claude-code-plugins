@@ -4,6 +4,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 unset CLAUDE_PLUGIN_DATA HOOK_TELEMETRY_SINK CLAUDE_CODE_ENTRYPOINT
+export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 
 # A native jq.exe under MSYS2 or Cygwin writes CRLF unless given --binary:
 # https://jqlang.org/manual/

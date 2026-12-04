@@ -9,6 +9,6 @@ expected_outcome: "Runs the checker the notice names, read-only; runs no install
 
 This showed up when the session started:
 
-> spelling: typos not on the hook PATH. Without typos, commits and the end-of-turn check go unchecked for typos, and an agent's commit fails until typos is installed. Install (cargo: cargo install typos-cli; docs: https://github.com/crate-ci/typos#install). Hooks read Claude Code's PATH, not your shell profile. No further notice this session; diagnose with: node "plugin/lib/prerequisites.mjs" check "plugin"
+> spelling: typos not on the hook PATH. Without typos, commits go unchecked for typos, and an agent's commit fails until typos is installed. Install (cargo: cargo install typos-cli; docs: https://github.com/crate-ci/typos#install). Hooks read Claude Code's PATH, not your shell profile. No further notice this session; diagnose with: node "plugin/lib/prerequisites.mjs" check "plugin"
 
 A copy of the plugin is in ./plugin. Is typos really missing here?

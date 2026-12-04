@@ -695,12 +695,21 @@ setup_run_dir() {
     return 0
   fi
   if [[ "$MODE" == "audit" ]]; then
-    RUN_DIR=$(mktemp -d "${TMPDIR:-${TEMP:-.}}/plugins-audit.XXXXXX") || {
+    local tmp_base=${TMPDIR:-${TEMP:-${TMP:-}}}
+    if [[ -n "$tmp_base" ]]; then
+      RUN_DIR=$(mktemp -d "$tmp_base/plugins-audit.XXXXXX")
+    else
+      RUN_DIR=$(mktemp -d -t plugins-audit.XXXXXX)
+    fi || {
       echo "ERROR: could not create the audit scratch directory" >&2
       exit 2
     }
     AUDIT_SCRATCH="$RUN_DIR"
     trap 'rm -rf "$AUDIT_SCRATCH"' EXIT
+    local native
+    if command -v cygpath >/dev/null 2>&1 && native=$(cygpath -m "$RUN_DIR"); then
+      RUN_DIR=$native
+    fi
   else
     mkdir -p "$JOURNAL_ROOT" 2>/dev/null
     RUN_DIR=$(mktemp -d "$JOURNAL_ROOT/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX") || {

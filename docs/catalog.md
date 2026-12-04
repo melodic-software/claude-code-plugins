@@ -1,6 +1,6 @@
 # Plugin catalog
 
-The generated per-category plugin catalog: the block between the markers below is generated from the
+This is the generated per-category plugin catalog. The block between the markers below is generated from the
 plugin manifests and kept in sync by CI. Never hand-edit it; the category vocabulary is owned by
 [`docs/catalog-taxonomy.md`](catalog-taxonomy.md).
 
@@ -28,15 +28,15 @@ plugin manifests and kept in sync by CI. Never hand-edit it; the category vocabu
 
 ## Development
 
-- [`markdown-format`](../plugins/markdown-format): Formats Markdown with markdownlint-cli2 once per batch of tool calls and at git pre-commit, where the same run also blocks on lint findings in added lines, and reports lint findings at each turn end unless markdown_format_end_of_turn is false, only where a markdownlint config governs the file; hooks never run an ecosystem record's command.
+- [`markdown-format`](../plugins/markdown-format): Formats Markdown with markdownlint-cli2 once per batch of tool calls and at git pre-commit, where the same run also blocks on lint findings in added lines, only where a markdownlint config governs the file; hooks never run an ecosystem record's command.
 - [`bash-format`](../plugins/bash-format): Format shell scripts with shfmt once per batch of tool calls and again at git pre-commit where the repo's .editorconfig opts in, and lint them with ShellCheck at commit, as two separate git-hook entries.
 - [`javascript-format`](../plugins/javascript-format): Formats JavaScript, TypeScript, JSX and JSON with Biome once per batch of tool calls and at git pre-commit, and reports Biome lint findings at commit, only where a biome.json governs the file; formatting and linting are separate, no lint fix runs, and hooks never run an ecosystem record's command.
 - [`python-format`](../plugins/python-format): Formats Python with Ruff once per batch of tool calls and at git pre-commit, and reports Ruff lint findings at commit, only where a Ruff config governs the file; formatting and linting are separate, no lint autofix runs, and hooks never run an ecosystem record's command.
-- [`spelling`](../plugins/spelling): Spell-check at commit time via typos-cli: a git pre-commit lint entry that blocks only on typos in the lines a commit adds, with an opt-in end-of-turn check, honoring the consuming repo's own typos configuration; hooks never run an ecosystem record's command.
+- [`spelling`](../plugins/spelling): Spell-check at commit time via typos-cli: a git pre-commit lint entry that blocks only on typos in the lines a commit adds, honoring the consuming repo's own typos configuration; hooks never run an ecosystem record's command.
 - [`go-format`](../plugins/go-format): Formats Go with goimports once per batch of tool calls and at git pre-commit, skipping generated files, with no consumer-config gate; formatting and import ordering only, no import added or removed, and hooks never run an ecosystem record's command.
 - [`eol-normalizer`](../plugins/eol-normalizer): Normalize the line endings of the files a batch of tool calls wrote to their .gitattributes eol value in the working tree, once per batch; silent and never blocking.
 - [`powershell-format`](../plugins/powershell-format): Formats the lines a commit adds to PowerShell files with Invoke-Formatter at git pre-commit, only where a PSScriptAnalyzerSettings.psd1 governs the file; PSScriptAnalyzer linting runs in CI and, optionally, on uncommitted changes when a turn ends. No lint autofix runs, and hooks never run an ecosystem record's command.
-- [`actionlint`](../plugins/actionlint): Lint GitHub Actions workflows with actionlint at git pre-commit, on changed lines, for every author; optionally check uncommitted workflow changes when a turn ends.
+- [`actionlint`](../plugins/actionlint): Lint GitHub Actions workflows with actionlint at git pre-commit, on changed lines, for every author.
 - [`source-control`](../plugins/source-control): Git and GitHub delivery: /commit (convention-checked subject, Co-authored-by trailer, surgical staging), /pull-request (prep, create, conflict resolution, CI monitoring, review triage, merge, CI logs), /babysit-prs (safe-by-default PR fleet loop, opt-in worker and autopilot tiers), /babysit-loop (merge lane; merge is human until the repo adopts it), /worktree, /check, and /setup (layered source-control convention config; Conventional Commits by default).
 - [`implementation`](../plugins/implementation): Disciplined implementation stage: execute approved plans inline (`/implementation:implement`) or via orchestrated worker subagents (`/implementation:implement-dispatch`) with incremental validation, TDD-by-default cadence, green-checkpoint commits, scope-fence drift detection, and divergence detection that routes back to planning. Build/test/lint, testing, and outcome verification live in the companion `toolchain`, `testing`, and `verification` plugins, invoked when installed.
 - [`toolchain`](../plugins/toolchain): Repo-agnostic polyglot verification toolchain: build + test + lint for changed files across .NET, Python, TypeScript, Bash, PowerShell, Markdown, Go, YAML, and cross-cutting surfaces (`/toolchain:check`, `/toolchain:lint` with format-only `--fix` and gated `--code-fix`), `/toolchain:setup` for the per-ecosystem command config, `/toolchain:ratchet` for a CI ceiling on a count, and a turn-end Stop hook that warns when the recorded check or lint result is not a pass.
@@ -110,7 +110,7 @@ plugin manifests and kept in sync by CI. Never hand-edit it; the category vocabu
 
 ## Security
 
-- [`guardrails`](../plugins/guardrails): 24 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive-root /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-convention titles, loopback Artifacts; opt-in, credential reads, main-checkout edits. Asks: settings writes. Warns: Workflow fan-out, bare gh pr create. Git hooks: commits, secrets, paths, CLI flags, skill and path refs.
+- [`guardrails`](../plugins/guardrails): 25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive-root /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks, Workflow fan-out, gh pr create. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.
 
 ## Workflow
 

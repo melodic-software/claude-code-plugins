@@ -1,0 +1,698 @@
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
+// test-scope: plugins/sql-server/skills/**
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { after, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { loadConfig } from '../../src/adapters/config/file.mjs';
+import { ConfigError } from '../../src/kernel/config/model.mjs';
+import { bindRegistration } from '../../src/kernel/config/registration.mjs';
+import { REFUSALS, WRITE_NOT_OPTED_IN } from '../../src/kernel/policy/refusals.mjs';
+import { REQUIRES_USER_INTERACTION } from '../../src/kernel/policy/tool-registry.mjs';
+import { createServer, main } from '../../src/main.mjs';
+import { UsageError, parseRegistrationArgs } from '../../src/mcp/launch-args.mjs';
+import { ERROR_CODES, LEGACY_PROTOCOL_VERSION, PROTOCOL_VERSION, serveStdio } from '../../src/mcp/server.mjs';
+
+const FIXED_TOOLS = ['describe_environments', 'query', 'list_objects', 'describe_object', 'preview_write', 'write'];
+const DATA_TOOLS = FIXED_TOOLS.filter((name) => name !== 'describe_environments');
+const DATABASES = ['app', 'reporting'];
+const READER = { type: 'sql-login', user: { env: 'SQL_READER_USER' }, password: { env: 'SQL_READER_PASSWORD' } };
+const WRITER = { type: 'sql-login', user: { env: 'SQL_WRITER_USER' }, password: { env: 'SQL_WRITER_PASSWORD' } };
+
+/** A one-environment server state, as main builds it from a legacy single --environment launch. */
+function oneEnvironment({ executor, writeExecutor }) {
+  const config = {
+    environments: { local: { server: 'localhost', databases: DATABASES, auth: READER, ...(writeExecutor ? { write: { auth: WRITER } } : {}) } },
+  };
+  const binding = bindRegistration(config, 'local', { write: writeExecutor !== undefined });
+  return { write: writeExecutor !== undefined, environments: new Map([['local', { binding, executor, writeExecutor }]]) };
+}
+
+function fakeExecutor() {
+  const calls = [];
+  const record = (method) => async (request) => {
+    calls.push({ method, request });
+    return { rows: [] };
+  };
+  return {
+    calls,
+    query: record('query'),
+    listObjects: record('listObjects'),
+    describeObject: record('describeObject'),
+    previewWrite: record('previewWrite'),
+    write: record('write'),
+  };
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+const modernMeta = { 'io.modelcontextprotocol/protocolVersion': PROTOCOL_VERSION, 'io.modelcontextprotocol/clientCapabilities': {} };
+
+function setup({ writeExecutor } = {}) {
+  const executor = fakeExecutor();
+  const server = createServer({ state: oneEnvironment({ executor, writeExecutor }) });
+  let nextId = 1;
+  const request = (method, params, { modern = true } = {}) =>
+    server.handle({ jsonrpc: '2.0', id: nextId++, method, params: modern ? { ...params, _meta: modernMeta } : params });
+  const call = async (name, args, options) => (await request('tools/call', { name, arguments: args }, options)).result;
+  return { executor, server, request, call };
+}
+
+describe('tools/list', () => {
+  for (const modern of [true, false]) {
+    it(`returns exactly the six fixed tools (${modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION})`, async () => {
+      const { request } = setup();
+      const { result } = await request('tools/list', {}, { modern });
+      assert.deepEqual(
+        result.tools.map((tool) => tool.name),
+        FIXED_TOOLS,
+      );
+    });
+  }
+
+  it('returns the same list on repeated calls, before and after a tool call', async () => {
+    const { request, call } = setup();
+    const first = (await request('tools/list', {})).result.tools;
+    await call('query', { sql: 'SELECT 1 AS one' });
+    await call('query', { sql: 'DROP TABLE t' });
+    const second = (await request('tools/list', {})).result.tools;
+    const third = (await request('tools/list', {}, { modern: false })).result.tools;
+    assert.deepEqual(second, first);
+    assert.deepEqual(third, first);
+  });
+
+  it('gives every tool an object input schema that refuses unknown arguments', async () => {
+    const { request } = setup();
+    for (const tool of (await request('tools/list', {})).result.tools) {
+      assert.equal(tool.inputSchema.type, 'object');
+      assert.equal(tool.inputSchema.additionalProperties, false);
+    }
+  });
+
+  it('gives every data tool an optional environment and database argument, each a plain non-empty string with no enum', async () => {
+    const { request } = setup();
+    const tools = (await request('tools/list', {})).result.tools.filter((tool) => DATA_TOOLS.includes(tool.name));
+    assert.equal(tools.length, DATA_TOOLS.length);
+    for (const tool of tools) {
+      for (const name of ['environment', 'database']) {
+        const property = tool.inputSchema.properties[name];
+        assert.equal(property.type, 'string', `${tool.name} ${name}`);
+        assert.equal(property.minLength, 1, `${tool.name} ${name}`);
+        assert.equal(property.enum, undefined, `${tool.name} ${name}`);
+        assert.equal((tool.inputSchema.required ?? []).includes(name), false, `${tool.name} ${name} is optional`);
+      }
+    }
+  });
+
+  it('marks describe_environments read-only and gives it no arguments', async () => {
+    const { request } = setup();
+    const tool = (await request('tools/list', {})).result.tools.find((candidate) => candidate.name === 'describe_environments');
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.deepEqual(tool.inputSchema.properties, {});
+  });
+
+  it('lists the same tools whether or not the registration opted in to writes', async () => {
+    const readOnly = (await setup().request('tools/list', {})).result.tools;
+    const optedIn = (await setup({ writeExecutor: fakeExecutor() }).request('tools/list', {})).result.tools;
+    assert.deepEqual(optedIn, readOnly);
+  });
+});
+
+describe('the per-call approval flag', () => {
+  const listed = async () => (await setup().request('tools/list', {})).result.tools;
+
+  it('marks the write tool requiresUserInteraction with the JSON Boolean true', async () => {
+    const write = (await listed()).find((tool) => tool.name === 'write');
+    assert.equal(write._meta[REQUIRES_USER_INTERACTION], true);
+  });
+
+  for (const name of ['query', 'list_objects', 'describe_object', 'preview_write']) {
+    it(`leaves the read tool ${name} unflagged`, async () => {
+      const tool = (await listed()).find((candidate) => candidate.name === name);
+      assert.equal(tool._meta?.[REQUIRES_USER_INTERACTION], undefined);
+    });
+  }
+});
+
+describe('the write tool', () => {
+  it('is refused without opt-in, before any executor is called', async () => {
+    const { executor, call } = setup();
+    for (const modern of [true, false]) {
+      const result = await call('write', { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1 }, { modern });
+      assert.equal(result.isError, true);
+      assert.equal(result.content[0].text.split('\n')[0], WRITE_NOT_OPTED_IN);
+    }
+    assert.deepEqual(executor.calls, []);
+  });
+
+  it('is refused without opt-in even when its arguments are wrong', async () => {
+    const { call } = setup();
+    const result = await call('write', { sql: 'DROP TABLE orders' });
+    assert.equal(result.content[0].text.split('\n')[0], WRITE_NOT_OPTED_IN);
+  });
+
+  it('runs on the write executor, never the read one, with a terminated statement', async () => {
+    const writeExecutor = fakeExecutor();
+    const { executor, call } = setup({ writeExecutor });
+    const result = await call('write', { sql: 'UPDATE orders SET status = 1 WHERE id = 7', expectedRows: 1, database: 'reporting' });
+    assert.equal(result.isError, false);
+    assert.deepEqual(executor.calls, []);
+    assert.deepEqual(writeExecutor.calls, [
+      { method: 'write', request: { database: 'reporting', sql: 'UPDATE orders SET status = 1 WHERE id = 7\n;', expectedRows: 1 } },
+    ]);
+  });
+
+  it('passes a statement that already ends in a semicolon through unchanged', async () => {
+    const writeExecutor = fakeExecutor();
+    const { call } = setup({ writeExecutor });
+    await call('write', { sql: 'DELETE FROM orders WHERE id = 7;', expectedRows: 0, database: 'app' });
+    assert.equal(writeExecutor.calls[0].request.sql, 'DELETE FROM orders WHERE id = 7;');
+  });
+
+  for (const sql of ['SELECT 1 AS one', 'DELETE FROM a; DELETE FROM b', 'UPDATE t SET a = 1 COMMIT', 'TRUNCATE TABLE orders']) {
+    it(`refuses through the write reject list: ${sql}`, async () => {
+      const writeExecutor = fakeExecutor();
+      const { call } = setup({ writeExecutor });
+      const result = await call('write', { sql, expectedRows: 1, database: 'app' });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /^the write reject list refused the statement: \S/);
+      assert.equal(result.structuredContent.code, 'statement-refused');
+      assert.deepEqual(writeExecutor.calls, []);
+    });
+  }
+
+  for (const expectedRows of [-1, 1.5, '1', 2_147_483_648]) {
+    it(`refuses expectedRows ${JSON.stringify(expectedRows)}`, async () => {
+      const writeExecutor = fakeExecutor();
+      const { call } = setup({ writeExecutor });
+      const result = await call('write', { sql: 'DELETE FROM orders', expectedRows });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /expectedRows must be a non-negative integer/);
+      assert.deepEqual(writeExecutor.calls, []);
+    });
+  }
+
+  it('refuses a database outside the allow-list', async () => {
+    const writeExecutor = fakeExecutor();
+    const { call } = setup({ writeExecutor });
+    const result = await call('write', { sql: 'DELETE FROM orders', expectedRows: 1, database: 'master' });
+    assert.match(result.content[0].text, /"master" is not in this registration's allow-list/);
+    assert.deepEqual(writeExecutor.calls, []);
+  });
+
+  it('reports a rolled-back batch as a tool error', async () => {
+    const writeExecutor = fakeExecutor();
+    writeExecutor.write = async () => {
+      throw new Error('rolled back: the statement affected 3 rows, not the expected 1');
+    };
+    const { call } = setup({ writeExecutor });
+    const result = await call('write', { sql: 'DELETE FROM orders', expectedRows: 1, database: 'app' });
+    assert.equal(result.isError, true);
+    assert.equal(result.content[0].text.split('\n')[0], 'the write call failed: rolled back: the statement affected 3 rows, not the expected 1');
+  });
+
+  it('refuses a write that names no database when the environment allows more than one, before the executor is called', async () => {
+    const writeExecutor = fakeExecutor();
+    const { call } = setup({ writeExecutor });
+    const result = await call('write', { sql: 'DELETE FROM orders WHERE id = 7', expectedRows: 1 });
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent.code, 'database-required');
+    assert.match(result.content[0].text, /a write must name it: app, reporting/);
+    assert.deepEqual(writeExecutor.calls, []);
+  });
+});
+
+describe('the preview_write tool', () => {
+  it('runs on the read executor, opted in or not', async () => {
+    const { executor, call } = setup();
+    const result = await call('preview_write', { schema: 'sales', name: 'orders' });
+    assert.equal(result.isError, false);
+    assert.deepEqual(executor.calls, [{ method: 'previewWrite', request: { database: 'app', schema: 'sales', name: 'orders' } }]);
+  });
+});
+
+describe('the tools capability', () => {
+  it('declares listChanged false in server/discover', async () => {
+    const { request } = setup();
+    const { result } = await request('server/discover', {});
+    assert.equal(result.resultType, 'complete');
+    assert.deepEqual(result.capabilities.tools, { listChanged: false });
+    assert.ok(result.supportedVersions.includes(PROTOCOL_VERSION));
+    assert.deepEqual(result.capabilities, { tools: { listChanged: false }, resources: {}, extensions: { 'io.modelcontextprotocol/skills': {} } });
+    assert.deepEqual(result.supportedVersions, [PROTOCOL_VERSION]);
+  });
+
+  it('declares listChanged false in the legacy initialize result', async () => {
+    const { request } = setup();
+    const { result } = await request('initialize', { protocolVersion: LEGACY_PROTOCOL_VERSION, capabilities: {} }, { modern: false });
+    assert.equal(result.protocolVersion, LEGACY_PROTOCOL_VERSION);
+    assert.deepEqual(result.capabilities.tools, { listChanged: false });
+    assert.deepEqual(result.capabilities, { tools: { listChanged: false }, resources: {} });
+  });
+
+  it('declares the same capabilities whatever the registration serves', async () => {
+    const invalid = createServer({ state: { failure: 'the config is not in force', environments: new Map() } });
+    const answers = [];
+    for (const server of [setup().server, setup({ writeExecutor: fakeExecutor() }).server, invalid]) {
+      const discover = await server.handle({ jsonrpc: '2.0', id: 1, method: 'server/discover', params: { _meta: modernMeta } });
+      const initialize = await server.handle({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: LEGACY_PROTOCOL_VERSION } });
+      answers.push(JSON.stringify([discover.result.capabilities, initialize.result.capabilities]));
+    }
+    assert.deepEqual(answers, [answers[0], answers[0], answers[0]]);
+  });
+});
+
+describe('the database allow-list', () => {
+  const calls = [
+    ['query', { sql: 'SELECT 1 AS one' }],
+    ['list_objects', {}],
+    ['describe_object', { name: 'orders' }],
+  ];
+
+  for (const [name, args] of calls) {
+    it(`refuses a database outside the list before the executor is called (${name})`, async () => {
+      const { executor, call } = setup();
+      const result = await call(name, { ...args, database: 'master' });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /"master" is not in this registration's allow-list/);
+      assert.deepEqual(executor.calls, []);
+    });
+
+    it(`uses the first allowed database when database is omitted (${name})`, async () => {
+      const { executor, call } = setup();
+      const result = await call(name, args);
+      assert.equal(result.isError, false);
+      assert.equal(executor.calls.length, 1);
+      assert.equal(executor.calls[0].request.database, 'app');
+    });
+  }
+
+  it('passes an allowed database through', async () => {
+    const { executor, call } = setup();
+    await call('describe_object', { database: 'reporting', schema: 'sales', name: 'orders' });
+    assert.deepEqual(executor.calls, [
+      { method: 'describeObject', request: { database: 'reporting', schema: 'sales', name: 'orders' } },
+    ]);
+  });
+});
+
+describe('the reject list on query', () => {
+  for (const sql of ['DELETE FROM orders', 'SELECT 1 AS a; SELECT 2 AS b', 'SELECT * INTO copy FROM orders', 'SELECT * FROM t WITH (TABLOCKX)']) {
+    it(`reaches the client as a tool error: ${sql}`, async () => {
+      const { executor, call } = setup();
+      const result = await call('query', { sql });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /^the reject list refused the statement: \S/);
+      assert.deepEqual(executor.calls, []);
+    });
+  }
+
+  it('reaches a legacy client as a tool error too', async () => {
+    const { call } = setup();
+    const result = await call('query', { sql: 'EXEC sp_who' }, { modern: false });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /EXEC is not allowed|only a SELECT/);
+  });
+
+  it('lets one SELECT through to the executor and returns its result', async () => {
+    const { executor, call } = setup();
+    const result = await call('query', { sql: 'WITH c AS (SELECT 1 AS n) SELECT n FROM c' });
+    assert.equal(result.resultType, 'complete');
+    assert.equal(result.isError, false);
+    assert.equal(Object.hasOwn(result, 'structuredContent'), false);
+    assert.deepEqual(JSON.parse(result.content[0].text), { rows: [] });
+    assert.deepEqual(executor.calls, [{ method: 'query', request: { database: 'app', sql: 'WITH c AS (SELECT 1 AS n) SELECT n FROM c' } }]);
+  });
+});
+
+describe('tool argument and protocol errors', () => {
+  it('refuses an unknown tool as a protocol error', async () => {
+    const { request } = setup();
+    const response = await request('tools/call', { name: 'connect', arguments: {} });
+    assert.equal(response.error.code, ERROR_CODES.invalidParams);
+    assert.match(response.error.message, /Unknown tool: connect/);
+  });
+
+  it('refuses an argument no tool declares, such as a server name', async () => {
+    const { executor, call } = setup();
+    const result = await call('query', { sql: 'SELECT 1 AS one', server: 'other-host' });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /takes no argument named server/);
+    assert.deepEqual(executor.calls, []);
+  });
+
+  it('refuses a missing required argument', async () => {
+    const { call } = setup();
+    const result = await call('describe_object', {});
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /needs the name argument/);
+  });
+
+  it('reports an executor failure as a tool error', async () => {
+    const executor = fakeExecutor();
+    executor.query = async () => {
+      throw new Error('login failed');
+    };
+    const server = createServer({ state: oneEnvironment({ executor }) });
+    const { result } = await server.handle({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'query', arguments: { sql: 'SELECT 1 AS one' }, _meta: modernMeta },
+    });
+    assert.equal(result.isError, true);
+    assert.equal(result.content[0].text.split('\n')[0], 'the query call failed: login failed');
+  });
+
+  it('answers an unsupported protocol version with the versions it supports', async () => {
+    const { server } = setup();
+    const response = await server.handle({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/list',
+      params: { _meta: { ...modernMeta, 'io.modelcontextprotocol/protocolVersion': '1900-01-01' } },
+    });
+    assert.equal(response.error.code, ERROR_CODES.unsupportedProtocolVersion);
+    assert.deepEqual(response.error.data, { supported: [PROTOCOL_VERSION], requested: '1900-01-01' });
+  });
+
+  it('answers a stateless request naming the initialize-only version 2025-11-25 with the one version it serves that way', async () => {
+    const { server } = setup();
+    const response = await server.handle({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/list',
+      params: { _meta: { ...modernMeta, 'io.modelcontextprotocol/protocolVersion': LEGACY_PROTOCOL_VERSION } },
+    });
+    assert.equal(response.error.code, ERROR_CODES.unsupportedProtocolVersion);
+    assert.deepEqual(response.error.data, { supported: [PROTOCOL_VERSION], requested: LEGACY_PROTOCOL_VERSION });
+  });
+
+  it('refuses a modern request whose _meta lacks clientCapabilities', async () => {
+    const { server } = setup();
+    const response = await server.handle({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/list',
+      params: { _meta: { 'io.modelcontextprotocol/protocolVersion': PROTOCOL_VERSION } },
+    });
+    assert.equal(response.error.code, ERROR_CODES.invalidParams);
+  });
+
+  it('sends no response to a notification', async () => {
+    const { server } = setup();
+    assert.equal(await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
+  });
+
+  it('answers an unknown method with method not found', async () => {
+    const { request } = setup();
+    assert.equal((await request('prompts/list', {})).error.code, ERROR_CODES.methodNotFound);
+  });
+});
+
+describe('serveStdio', () => {
+  it('answers one line per request and none for a notification, then resolves when input ends', async () => {
+    const { server } = setup();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks = [];
+    output.on('data', (chunk) => chunks.push(chunk));
+    const done = serveStdio(server, { input, output });
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: LEGACY_PROTOCOL_VERSION } })}\n`);
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' })}\n`);
+    input.write('not json\n');
+    input.end();
+    await done;
+    await settle();
+    const responses = Buffer.concat(chunks)
+      .toString('utf8')
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.equal(responses.length, 3);
+    const byId = new Map(responses.map((response) => [response.id, response]));
+    assert.equal(byId.get(1).result.protocolVersion, LEGACY_PROTOCOL_VERSION);
+    assert.deepEqual(
+      byId.get(2).result.tools.map((tool) => tool.name),
+      FIXED_TOOLS,
+    );
+    assert.equal(byId.get(null).error.code, ERROR_CODES.parse);
+  });
+});
+
+describe('the registration', () => {
+  const fixture = (name) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
+  const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-project-'));
+  after(() => rmSync(projectDir, { recursive: true, force: true }));
+
+  it('reads --config and one --environment as an allow-list of one', () => {
+    assert.deepEqual(parseRegistrationArgs(['--config', '/etc/sql.json', '--environment', 'local']), {
+      configPath: '/etc/sql.json',
+      environments: ['local'],
+      write: false,
+    });
+  });
+
+  it('reads a repeated --environment as the allow-list, in launch order, and refuses a name given twice', () => {
+    assert.deepEqual(parseRegistrationArgs(['--config', 'c', '--environment', 'beta', '--environment', 'alpha']).environments, ['beta', 'alpha']);
+    assert.throws(() => parseRegistrationArgs(['--config', 'c', '--environment', 'a', '--environment', 'a']), (e) => e instanceof UsageError && /--environment a is given more than once/.test(e.message));
+  });
+
+  it('reads --write as the opt-in to writes', () => {
+    assert.equal(parseRegistrationArgs(['--config', '/etc/sql.json', '--environment', 'local', '--write']).write, true);
+    assert.throws(() => parseRegistrationArgs(['--config', 'a', '--environment', 'b', '--write=yes']), UsageError);
+  });
+
+  it('reads --data-dir as an absolute directory, and refuses a relative or empty one', () => {
+    const data = join(tmpdir(), 'sql-server-data');
+    assert.equal(parseRegistrationArgs(['--config', 'c', '--environment', 'a', '--data-dir', data]).dataDir, data);
+    assert.equal(Object.hasOwn(parseRegistrationArgs(['--config', 'c', '--environment', 'a']), 'dataDir'), false);
+    for (const value of ['data', './data', '']) {
+      assert.throws(() => parseRegistrationArgs(['--config', 'c', '--environment', 'a', '--data-dir', value]), (e) => e instanceof UsageError && /--data-dir must be an absolute path/.test(e.message));
+    }
+  });
+
+  it('binds the write principal only with --write', () => {
+    const config = loadConfig(fixture('valid-write.json'), { projectDir });
+    assert.equal(bindRegistration(config, 'local').write, undefined);
+    const registration = bindRegistration(config, 'local', { write: true });
+    assert.deepEqual(registration.write.auth.user, { env: 'SQL_WRITER_USER' });
+    assert.deepEqual(registration.auth.user, { env: 'SQL_READER_USER' });
+  });
+
+  it('refuses --write on an environment with no write principal, or one that reuses the read principal', () => {
+    const config = loadConfig(fixture('valid-write.json'), { projectDir });
+    assert.throws(() => bindRegistration(config, 'read-only', { write: true }), (e) => e instanceof ConfigError && /--write needs a write principal/.test(e.message));
+    assert.throws(() => bindRegistration(config, 'same-principal', { write: true }), (e) => e instanceof ConfigError && /must be a separate login/.test(e.message));
+  });
+
+  it('gives a --write registration a second executor bound to the write principal', async () => {
+    const created = [];
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const running = main({
+      argv: ['--config', fixture('valid-write.json'), '--environment', 'local', '--write'],
+      createExecutor: (registration) => {
+        const executor = fakeExecutor();
+        created.push({ registration, executor });
+        return executor;
+      },
+      input,
+      output,
+      projectDir,
+    });
+    const params = { name: 'write', arguments: { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1 } };
+    input.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params })}\n`);
+    assert.equal(await running, 0);
+    assert.deepEqual(
+      created.map(({ registration }) => registration.auth.user.env),
+      ['SQL_READER_USER', 'SQL_WRITER_USER'],
+    );
+    assert.deepEqual(created[0].executor.calls, []);
+    assert.equal(created[1].executor.calls[0].method, 'write');
+  });
+
+  it('gives a registration without --write no write executor, so its write tool refuses', async () => {
+    const created = [];
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks = [];
+    output.on('data', (chunk) => chunks.push(chunk));
+    const running = main({
+      argv: ['--config', fixture('valid-write.json'), '--environment', 'local'],
+      createExecutor: (registration) => {
+        created.push(registration);
+        return fakeExecutor();
+      },
+      input,
+      output,
+      projectDir,
+    });
+    const params = { name: 'write', arguments: { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1 } };
+    input.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params })}\n`);
+    assert.equal(await running, 0);
+    await settle();
+    assert.equal(created.length, 1);
+    assert.equal(JSON.parse(Buffer.concat(chunks).toString('utf8')).result.content[0].text.split('\n')[0], WRITE_NOT_OPTED_IN);
+  });
+
+  it('refuses a missing --environment and any other argument', () => {
+    assert.throws(() => parseRegistrationArgs(['--config', '/etc/sql.json']), (e) => e instanceof UsageError && /--environment is required/.test(e.message));
+    assert.throws(() => parseRegistrationArgs(['--config', 'a', '--environment', 'b', '--server', 'c']), UsageError);
+    assert.throws(() => parseRegistrationArgs(['--config', 'a', '--environment', 'b', 'extra']), UsageError);
+  });
+
+  it('binds one environment, its database allow-list and its limits', () => {
+    const registration = bindRegistration(loadConfig(fixture('valid-entra.json'), { projectDir }), 'shared-dev');
+    assert.deepEqual(registration.databases, ['app']);
+    assert.equal(registration.server, 'example-dev.database.windows.net');
+    assert.equal(registration.limits.rowCap, 200);
+  });
+
+  it('refuses an environment the config does not name', () => {
+    const config = loadConfig(fixture('valid-entra.json'), { projectDir });
+    assert.throws(() => bindRegistration(config, 'prod'), (e) => e instanceof ConfigError && /it names: shared-dev/.test(e.message));
+  });
+
+  it('serves no environment when the registration cannot bind, naming the reason on stderr and in every call, with no executor', async () => {
+    const stderr = new PassThrough();
+    let text = '';
+    stderr.on('data', (chunk) => {
+      text += chunk;
+    });
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks = [];
+    output.on('data', (chunk) => chunks.push(chunk));
+    const created = [];
+    const running = main({
+      argv: ['--config', fixture('valid-entra.json'), '--environment', 'prod'],
+      createExecutor: (registration) => created.push(registration),
+      input,
+      output,
+      stderr,
+      projectDir,
+    });
+    input.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'query', arguments: { sql: 'SELECT 1 AS one' } } })}\n`);
+    assert.equal(await running, 0);
+    await settle();
+    assert.match(text, /--environment prod is not in the config/);
+    const { result } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent.code, 'config-invalid');
+    assert.match(result.content[0].text, /valid-entra\.json is not in force: --environment prod is not in the config/);
+    assert.deepEqual(created, []);
+  });
+
+  it('exits 2 on a usage error: a missing --config or --environment', async () => {
+    for (const argv of [['--environment', 'local'], ['--config', fixture('valid-entra.json')], ['--config', fixture('valid-entra.json'), '--environment', 'shared-dev', '--data-dir', 'relative']]) {
+      const stderr = new PassThrough();
+      assert.equal(await main({ argv, stderr, projectDir }), 2);
+    }
+  });
+
+  it('serves the bound allow-list over stdio and closes the executor when input ends', async () => {
+    const executor = fakeExecutor();
+    let closed = false;
+    executor.close = async () => {
+      closed = true;
+    };
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks = [];
+    output.on('data', (chunk) => chunks.push(chunk));
+    const running = main({
+      argv: ['--config', fixture('valid-entra.json'), '--environment', 'shared-dev'],
+      createExecutor: () => executor,
+      input,
+      output,
+      projectDir,
+    });
+    input.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_objects', arguments: {} } })}\n`);
+    assert.equal(await running, 0);
+    await settle();
+    assert.equal(closed, true);
+    assert.deepEqual(executor.calls, [{ method: 'listObjects', request: { database: 'app' } }]);
+    assert.equal(JSON.parse(Buffer.concat(chunks).toString('utf8')).result.isError, false);
+  });
+});
+
+describe('the refusal text', () => {
+  const config = {
+    environments: {
+      alpha: { server: 'localhost', databases: DATABASES, auth: READER, write: { auth: WRITER, maxRows: 5 } },
+      beta: { server: 'localhost', databases: ['app'], auth: READER },
+    },
+  };
+  const served = (name, write, change = (binding) => binding) => [name, { binding: change(bindRegistration(config, name, { write })), executor: fakeExecutor(), writeExecutor: fakeExecutor() }];
+  const twoEnvironments = (write) => ({ write, environments: new Map([served('alpha', write), served('beta', false)]) });
+  const brokenMatcher = {
+    write: false,
+    environments: new Map([
+      served('alpha', false, (binding) => ({
+        ...binding,
+        allows: () => {
+          throw new Error('matcher fault');
+        },
+      })),
+    ]),
+  };
+  const CASES = [
+    ['config-invalid', { failure: 'no environment is served: the config c.json is not in force: bad', environments: new Map() }, 'query', { sql: 'SELECT 1 AS one' }],
+    ['environment-required', twoEnvironments(false), 'query', { sql: 'SELECT 1 AS one' }],
+    ['environment-not-allowed', twoEnvironments(false), 'query', { sql: 'SELECT 1 AS one', environment: 'gamma' }],
+    ['database-required', twoEnvironments(true), 'write', { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1, environment: 'alpha' }],
+    ['database-not-allowed', twoEnvironments(false), 'list_objects', { environment: 'alpha', database: 'master' }],
+    ['write-not-opted-in', twoEnvironments(false), 'write', { sql: 'DELETE FROM orders WHERE id = 1', expectedRows: 1, environment: 'alpha', database: 'app' }],
+    ['expected-rows-above-max', twoEnvironments(true), 'write', { sql: 'DELETE FROM orders', expectedRows: 6, environment: 'alpha', database: 'app' }],
+    ['statement-refused', twoEnvironments(false), 'query', { sql: 'DELETE FROM orders', environment: 'beta' }],
+    ['invalid-arguments', twoEnvironments(false), 'describe_object', { environment: 'beta', server: 'other-host', name: 'orders' }],
+    ['policy-error', brokenMatcher, 'preview_write', { name: 'orders', database: 'app' }],
+  ];
+
+  it('covers every refusal code', () => {
+    assert.deepEqual(CASES.map(([code]) => code).sort(), Object.keys(REFUSALS).sort());
+  });
+
+  for (const [code, state, tool, args] of CASES) {
+    for (const modern of [true, false]) {
+      it(`ends the refusal text with its fields as one JSON line: ${code} from ${tool} (${modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION})`, async () => {
+        const server = createServer({ state });
+        const { result } = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args, ...(modern ? { _meta: modernMeta } : {}) } });
+        assert.equal(result.isError, true);
+        const { message, ...fields } = result.structuredContent;
+        assert.equal(fields.code, code);
+        assert.equal(fields.next, REFUSALS[code]);
+        const lines = result.content[0].text.split('\n');
+        assert.equal(lines.length, 2);
+        assert.equal(lines[0], message);
+        assert.deepEqual(JSON.parse(lines[1]), fields);
+      });
+    }
+  }
+
+  it('names the resolved environment in the refusal text line', async () => {
+    const server = createServer({ state: twoEnvironments(false) });
+    const { result } = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'query', arguments: { sql: 'DELETE FROM orders', environment: 'beta' } } });
+    assert.deepEqual(JSON.parse(result.content[0].text.split('\n')[1]), { code: 'statement-refused', environment: 'beta', next: REFUSALS['statement-refused'] });
+  });
+});
+
+describe('the success encoding', () => {
+  it('returns a successful result as its JSON text only, with no structuredContent', async () => {
+    const executor = fakeExecutor();
+    executor.query = async () => ({ columns: ['one'], rows: [[1]], rowCount: 1, truncated: false });
+    const server = createServer({ state: oneEnvironment({ executor }) });
+    for (const params of [{ _meta: modernMeta }, {}]) {
+      const { result } = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'query', arguments: { sql: 'SELECT 1 AS one' }, ...params } });
+      assert.equal(result.isError, false);
+      assert.equal(Object.hasOwn(result, 'structuredContent'), false);
+      assert.deepEqual(result.content, [{ type: 'text', text: result.content[0].text }]);
+      assert.deepEqual(JSON.parse(result.content[0].text), { columns: ['one'], rows: [[1]], rowCount: 1, truncated: false });
+    }
+  });
+});

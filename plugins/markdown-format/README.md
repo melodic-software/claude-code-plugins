@@ -87,7 +87,7 @@ command that grants it. To approve, review the config and every module it refere
 with the trust you give your build and CI configuration, then create the marker directory
 with the exact `mkdir -p` command your notice carries. The marker lives under the
 repository's git common directory, in `markdown-format/trust-approvals`, so one approval
-covers the batch row, the pre-commit entry, the end-of-turn row, an agent's commit and your own.
+covers the batch row, the pre-commit entry, an agent's commit and your own.
 
 The marker is content-addressed over the repository, every governing code-capable config,
 and every repository file those configs reference by a string literal or path-shaped
@@ -120,7 +120,7 @@ drift on stderr. The findings that same run leaves unfixed are moved to their li
 committed, and one on a line the commit adds blocks the commit. A run that exits non-zero with no
 `<path>:<line>` finding fails the commit with the tool's output. A staged file since deleted from
 the work tree is checked from the index by the `lint` script (`git-hooks/markdown-lint.sh`),
-which also serves the end-of-turn row and a manual run: it runs `markdownlint-cli2` without `--fix` beside links to the
+which also serves a manual run: it runs `markdownlint-cli2` without `--fix` beside links to the
 repository's markdownlint configs, so a config whose `fix` property is true cannot make it rewrite
 your files. One `markdownlint-cli2` run per commit keeps the entry inside a git hook's 3 s budget;
 a separate `lint` entry cost a second run. Most repositories using this plugin have no markdownlint
@@ -136,19 +136,6 @@ checks.markdown-format.lint.declined true` keeps the lint check off: the entry s
 reports no finding. A missing `markdownlint-cli2` follows the check-placement contract: an agent
 commit fails with the install command, a person gets a notice, and `git -c
 checks.skipmissing=markdownlint-cli2 commit` skips it once.
-
-A `Stop` row runs the `lint` script with `--worktree`: when a turn ends it checks the
-uncommitted changes and rewrites nothing. The `markdown_format_end_of_turn` option picks what
-happens to the findings:
-
-- **Unset (the default):** a warning shows you the findings, and the turn ends. Claude does
-  not see them. The row exits 0 with a `systemMessage`.
-- **`true`:** the findings go back to Claude, which keeps working to fix them, at most once
-  per turn. The row exits 2.
-- **`false`:** the row runs no check.
-
-Missing-tool lines stay out of that report, since the `SessionStart` probe reports the tool;
-a finding printed beside one still comes through.
 
 ## Requirements
 
@@ -196,19 +183,11 @@ launched as `hooks.json` registers it, ten fires per case; spawns are from
 | One `Edit` of a `.md` file that needs a rewrite | 0.446 s | 0.389-0.623 s | 21 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire, so the row ships.
-`.performance/ratchets.json` holds a batch that only reads a `.md` file at 1 spawn, and the `Stop` row with
-`markdown_format_end_of_turn` set to `false` at 1 spawn. The remaining time of the
+`.performance/ratchets.json` holds a batch that only reads a `.md` file at 1 spawn. The remaining time of the
 rewrite case is `markdownlint-cli2` itself, one Node process per root. With the format and lint
 split, the census's rewrite path (one `Edit` of a `.md` file under a root config) measured 25
 spawns against 24 before it, on 2026-11-17 on WSL2 Ubuntu: the added exec is the `sh -c` that
 hands file names to the tool as arguments.
-
-With the option unset, its default, the `Stop` row starts bash and the check script on every
-turn end. On a clean tree that costs 20 spawns (11 creations, 9 execs) and 45.6 ms mean against
-25.3 ms with the option `false` (WSL2 Ubuntu, `hyperfine -N`, 60 runs each), held at 20 spawns in
-`.performance/ratchets.json`. On Windows (Git Bash 5.3.15, 40 runs each) the same path takes 447.5 ms
-mean against 90.6 ms with the option `false`, about 357 ms per turn end: inside the 2,000 ms Stop
-wall and the 1 s per-fire ceiling, and the spawn count is what any reduction would cut.
 
 ## Install
 
@@ -235,13 +214,12 @@ to a literal path is
 [markdownlint-cli2: .markdownlint-cli2.jsonc](https://github.com/DavidAnson/markdownlint-cli2#markdownlint-cli2jsonc)'s
 to say.
 
-Three `userConfig` options tune the hooks:
+Two `userConfig` options tune the hooks:
 
 | Option | Type | Default | Effect |
 |--------|------|---------|--------|
 | `markdown_format_enabled` | boolean | `true` | Kill switch for the hooks. Set `false` for a clean no-op. |
 | `markdown_format_lint_gitignored` | boolean | `false` | Bypass the batch row's git-ignore check. Off by default: an excluded path is not rewritten. It does not override markdownlint-cli2's own `ignores` / `gitignore` config. |
-| `markdown_format_end_of_turn` | boolean | unset | Run the `lint` script over the uncommitted changes when a turn ends. Nothing is rewritten. Unset, a warning shows you the findings and the turn ends; `true` hands them back to Claude once per turn; `false` runs no check. |
 
 Set them interactively with `/plugin configure markdown-format@<marketplace>`, or headless on
 the install command:
@@ -261,7 +239,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `markdown_format_enabled` | boolean | `true` | After each batch of tool calls, run markdownlint-cli2 --fix over the Markdown files it wrote (runs only where a markdownlint config governs the file) |
 | `markdown_format_lint_gitignored` | boolean | `false` | By default the hook leaves gitignored files alone: a scratch tier the repo excludes is not rewritten. Set true to bypass this hook's git check; markdownlint-cli2's own ignores and gitignore config still apply, so a path your markdownlint config excludes stays untouched. |
-| `markdown_format_end_of_turn` | boolean | *(none)* | When a turn ends, run the lint script over the uncommitted changes; nothing is rewritten. Unset (the default) shows markdownlint findings to you in a warning and the turn ends. true hands them back to Claude, at most once per turn. false runs no check. |
 
 ### How to set these
 

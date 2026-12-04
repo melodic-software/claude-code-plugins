@@ -1,0 +1,94 @@
+name: Factory PR Pipeline
+on:
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to run through the PR pipeline.
+        required: true
+        type: string
+      head-sha:
+        description: Optional 40-character head commit SHA; when set, must match the live PR head.
+        required: false
+        type: string
+        default: ''
+      base-ref:
+        description: Optional base branch ref; when set, must match the live PR base.
+        required: false
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: factory-pr-pipeline-${{ inputs.pr-number || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  resolve-pr:
+    name: Resolve PR
+    if: github.ref == 'refs/heads/main' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && vars.CLAUDE_REVIEW_DISABLED != 'true' && vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      head-sha: ${{ steps.pr.outputs.head-sha }}
+      base-ref: ${{ steps.pr.outputs.base-ref }}
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out api-budget helper
+        uses: actions/checkout@v7
+        with:
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/log-api-budget/
+          sparse-checkout-cone-mode: false
+      - name: Read and verify pull request metadata
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr-number }}
+          INPUT_HEAD_SHA: ${{ inputs.head-sha }}
+          INPUT_BASE_REF: ${{ inputs.base-ref }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::invalid pr-number."; exit 1; }
+          # shellcheck source=/dev/null
+          { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
+          pr_meta="$(gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json headRefOid,baseRefName,state,isDraft,isCrossRepository --jq '[.headRefOid, .baseRefName, .state, (.isDraft | tostring), (.isCrossRepository | tostring)] | @tsv')"
+          IFS=$'\t' read -r live_head live_base live_state live_draft live_cross <<<"$pr_meta"
+          [[ "$live_head" =~ ^[0-9a-f]{40}$ && -n "$live_base" ]] || { echo "::error::invalid PR metadata for #$PR_NUMBER."; exit 1; }
+          [[ "$live_state" == "OPEN" && "$live_draft" == "false" && "$live_cross" == "false" ]] || { echo "::error::PR #$PR_NUMBER must be open, non-draft, and same-repo."; exit 1; }
+          [[ -z "$INPUT_HEAD_SHA" || "$INPUT_HEAD_SHA" == "$live_head" ]] || { echo "::error::head-sha $INPUT_HEAD_SHA != $live_head."; exit 1; }
+          [[ -z "$INPUT_BASE_REF" || "$INPUT_BASE_REF" == "$live_base" ]] || { echo "::error::base-ref $INPUT_BASE_REF != $live_base."; exit 1; }
+          printf 'head-sha=%s\nbase-ref=%s\n' "$live_head" "$live_base" >>"$GITHUB_OUTPUT"
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+  pr-pipeline:
+    name: PR Pipeline
+    needs: [resolve-pr]
+    if: github.ref == 'refs/heads/main' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && vars.CLAUDE_REVIEW_DISABLED != 'true' && vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true'
+    cache-mode: none
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main
+    with:
+      runner: ubuntu-24.04
+      role: reviews
+      pr-number: ${{ inputs.pr-number }}
+      head-sha: ${{ needs.resolve-pr.outputs.head-sha }}
+      base-ref: ${{ needs.resolve-pr.outputs.base-ref }}
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

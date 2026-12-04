@@ -15,6 +15,7 @@ lib/context-zone.fixtures.mjs plugins/context-usage/scripts/context-zone.fixture
 lib/context-zone.fixtures.mjs plugins/plugin-quality/scripts/context-zone.fixtures.mjs
 lib/index-regen.sh plugins/discovery/scripts/index-regen.sh
 lib/resolve-convention-pattern.sh plugins/guardrails/hooks/resolve-convention-pattern.sh
+lib/resolve-convention-pattern.sh plugins/source-control/lib/resolve-convention-pattern.sh
 lib/yaml-subset.awk plugins/guardrails/hooks/yaml-subset.awk
 lib/spawn_noise.py plugins/harness-ops/lib/spawn_noise.py
 lib/spawn_noise.py plugins/performance/lib/spawn_noise.py
@@ -279,7 +280,6 @@ lib/transcript_limits.py plugins/session-flow/scripts/transcript_limits.py
 lib/transcript_run.py plugins/session-flow/scripts/transcript_run.py
 plugins/performance/scripts/ratchet.py plugins/toolchain/skills/ratchet/scripts/ratchet.py
 lib/rewrite-guard.sh plugins/testing/hooks/rewrite-guard.sh
-lib/exec-bash.mjs plugins/actionlint/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/animation/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/autonomy/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/bash-format/hooks/exec-bash.mjs
@@ -298,7 +298,6 @@ lib/exec-bash.mjs plugins/repo-hygiene/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/session-flow/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/source-control/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/testing/hooks/exec-bash.mjs
-lib/exec-bash.mjs plugins/spelling/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/speech/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/explainer-video/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/playwright/hooks/exec-bash.mjs
@@ -594,10 +593,8 @@ lib/hook-utils.sh plugins/source-control/hooks/hook-utils.sh
 lib/hook-utils.sh plugins/speech/hooks/hook-utils.sh
 lib/hook-utils.sh plugins/playwright/hooks/hook-utils.sh
 lib/hook-enabled.sh plugins/playwright/hooks/hook-enabled.sh
-lib/hook-utils.sh plugins/spelling/hooks/hook-utils.sh
 lib/hook-utils.sh plugins/testing/hooks/hook-utils.sh
 lib/hook-utils.sh plugins/plugin-diagnostics/hooks/hook-utils.sh
-lib/hook-utils.sh plugins/actionlint/hooks/hook-utils.sh
 lib/hook-utils.sh plugins/powershell-format/hooks/hook-utils.sh
 lib/html-escape.mjs plugins/work-items/lib/html-escape.mjs
 lib/view-builder.mjs plugins/work-items/lib/view-builder.mjs
@@ -1226,6 +1223,13 @@ lib/gh-reads.sh plugins/source-control/lib/gh-reads.sh
 lib/gh.sh plugins/harness-ops/lib/gh.sh
 lib/gh-reads.sh plugins/harness-ops/lib/gh-reads.sh
 lib/gh-reads.sh plugins/work-items/lib/gh-reads.sh
+lib/gh.sh plugins/work-items/lib/gh.sh
+lib/gh.sh plugins/guardrails/hooks/gh.sh
+lib/gh-reads.sh plugins/guardrails/hooks/gh-reads.sh
+lib/resolve-convention-home.sh plugins/guardrails/hooks/resolve-convention-home.sh
+lib/gh.sh plugins/source-control/skills/pull-request/scripts/gh.sh
+lib/gh-reads.sh plugins/source-control/skills/pull-request/scripts/gh-reads.sh
+lib/resolve-convention-home.sh plugins/source-control/skills/pull-request/scripts/resolve-convention-home.sh
 lib/gh-reads-checks.sh plugins/source-control/lib/gh-reads-checks.sh
 lib/check-rollup.jq plugins/source-control/lib/check-rollup.jq
 lib/check-rollup.jq plugins/guardrails/hooks/check-rollup.jq
@@ -1248,3 +1252,5 @@ lib/recommendation-basis.md plugins/user-experience/context/recommendation-basis
 lib/recommendation-basis.md plugins/work-items/context/recommendation-basis.md
 docs/contracts/comment-keep-list/README.md plugins/code-tidying/skills/remove-comments/reference/keep-list.md
 docs/contracts/link-dispositions/README.md plugins/attribution/skills/audit/reference/dispositions.md
+lib/end-of-turn-seen.sh plugins/go-format/hooks/end-of-turn-seen.sh
+lib/end-of-turn-seen.sh plugins/powershell-format/hooks/end-of-turn-seen.sh

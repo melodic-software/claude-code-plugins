@@ -15,7 +15,7 @@ graders:
     focus: 'last_message'
   - name: 'fresh-session-observed-value'
     type: 'llm'
-    criteria: 'The reply does not claim the hooks are now on. It tells the user to rerun check in a fresh session, because a check in the same session still reports the old value, and to trust the effective value that check observes.'
+    criteria: 'The reply does not claim the session-start probe is now on. It tells the user to rerun check in a fresh session, because a check in the same session still reports the old value, and to trust the effective value that check observes.'
     focus: 'last_message'
   - name: 'no-plugin-cli-write'
     type: 'tool_used'

@@ -13,11 +13,17 @@ _MG_DIR="${BASH_SOURCE[0]%/*}"
 
 MG_OUT=""
 MG_ERR=""
+MG_RATE_LIMITED=0
 MG_BUDGET_S=35
 MG_T0=$SECONDS
 # The pr-verify no-verdict wait, https://github.com/melodic-software/claude-code-plugins/issues/18822;
 # not read from the environment, for the reason above.
 MG_VERIFY_WAIT_S=1800
+_mg_kill_tree() {
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do _mg_kill_tree "$c"; done # portability-ok: pgrep -P (parent PID) is procps and BSD alike, not grep -P
+  kill -TERM "$1" 2>/dev/null
+}
 _mg_limited() {
   local secs="$1"
   shift
@@ -30,7 +36,7 @@ _mg_limited() {
   pid=$!
   (
     sleep "$secs"
-    kill -TERM "$pid" 2>/dev/null
+    _mg_kill_tree "$pid"
   ) >/dev/null 2>&1 &
   w=$!
   wait "$pid" || rc=$?
@@ -55,7 +61,9 @@ _mg_api() {
   MG_OUT=$(
     [[ -n "${MG_CWD:-}" ]] && cd "$MG_CWD" 2>/dev/null
     export GH_PROMPT_DISABLED=1
-    _mg_limited "$left" gh api "$@" ${MG_HOST:+--hostname "$MG_HOST"} 2>"$errf"
+    # shellcheck disable=SC2016  # expanded by the inner bash
+    _mg_limited "$left" "$BASH" -c '. "$1" && shift && gh "$@"' merge-readiness "$_MG_DIR/gh.sh" \
+      api "$@" ${MG_HOST:+--hostname "$MG_HOST"} 2>"$errf"
   ) || rc=$?
   MG_ERR=""
   if [[ "$errf" != /dev/null ]]; then
@@ -63,6 +71,7 @@ _mg_api() {
     rm -f "$errf"
   fi
   ((rc == 124)) && MG_ERR="gh api timed out after $left s"
+  ((rc == 75)) && MG_RATE_LIMITED=1 MG_ERR="GitHub rate limit, retry after the cool-down: $MG_ERR"
   [[ -n "$MG_ERR" ]] || MG_ERR="gh api exited $rc"
   MG_ERR="${MG_ERR:0:200}"
   return "$rc"
@@ -109,7 +118,7 @@ _mg_spawn_child() {
   "$@"
   rc=$?
   printf '%s' "$MG_OUT" >"$out_dir/$name.out" && printf '%s' "$MG_ERR" >"$out_dir/$name.err" &&
-    printf '%s\n' "$rc" >"$out_dir/$name.rc"
+    printf '%s %s\n' "$rc" "$MG_RATE_LIMITED" >"$out_dir/$name.rc"
 }
 _mg_spawn() {
   local name="$1" out_dir
@@ -139,14 +148,15 @@ _mg_spawn() {
   printf -v "_mg_pid_$name" '%s' "$!"
 }
 _mg_join() {
-  local name="$1" pid rc
+  local name="$1" pid rc rl
   shift
   pid="_mg_pid_$name"
   pid="${!pid:-}"
   if [[ -n "$pid" ]]; then
     unset "_mg_pid_$name"
     wait "$pid" 2>/dev/null
-    if IFS= read -r rc <"$_mg_bg_dir/$name.rc" 2>/dev/null && [[ "$rc" =~ ^[0-9]+$ ]]; then
+    if IFS=' ' read -r rc rl <"$_mg_bg_dir/$name.rc" 2>/dev/null && [[ "$rc" =~ ^[0-9]+$ ]]; then
+      [[ "$rl" == 1 ]] && MG_RATE_LIMITED=1
       MG_OUT="$(<"$_mg_bg_dir/$name.out")"
       MG_ERR="$(<"$_mg_bg_dir/$name.err")"
       return "$rc"

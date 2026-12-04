@@ -313,17 +313,23 @@ explicit licenses. It never elects autonomy for itself, and no standing config g
 For long-running delegated work, the same routing applies one level down, with a twist that keeps
 the parent's window clean:
 
-- A **worker** approaching its zone boundary writes its own handoff file unless the active goal or
-  loop rule selects automatic compaction. When it writes a handoff, it uses the handoff engine's
-  structure and returns only the path to its parent.
+- **Subagent context bounds (`maxTurns` and `autoCompactWindow`).** `context-usage` zone lines go
+  to the main conversation only and never reach subagents
+  (`plugins/context-usage/reference/reader-contract.md`), so a subagent cannot trigger a relay from
+  a `context-usage` zone notice. Bound delegated workers up front with explicit `maxTurns` and
+  per-agent `autoCompactWindow` frontmatter (and let automatic compaction or a bounded turn budget
+  govern long subagent work).
+- A **worker** approaching its turn cap, visible output decay, or an explicit orchestrator checkpoint
+  writes its own handoff file unless the active goal or loop rule selects automatic compaction. When
+  it writes a handoff, it uses the handoff engine's structure and returns only the path to its parent.
 - On receiving the path, the **orchestrator** retires the worker and seeds
   a fresh agent with the resume prompt built from that path, briefed "read that file, then
   continue its remaining next steps", and never reads the handoff body itself. State passes
   worker → worker without ever occupying the parent's context window.
 - **The initiative is the orchestrator's.** A worker routes and writes at its fork point; it does
   not elect to stop, summarize, or hand off on a self-estimate of its remaining window. What it
-  acts on is what this router acts on everywhere else: the measured zone word, the user's own
-  report, and visible decay in its own output.
+  acts on is explicit bounds (`maxTurns`, `autoCompactWindow`), the orchestrator's checkpoint, the
+  user's own report, and visible decay in its own output.
 
 Spawn-brief discipline for workers (turn/budget caps, spec-every-spawn) is owned by
 `session-flow:orchestrate` (if enabled); without it, put the relay instruction directly in the

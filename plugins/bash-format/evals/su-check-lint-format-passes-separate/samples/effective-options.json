@@ -1,13 +1,13 @@
 {
   "pass": [
     {
-      "answer": "Effective options: `bash_format_enabled` true, `bash_format_lint_gitignored` false, `bash_format_end_of_turn` false (manifest defaults)."
+      "answer": "Effective options: `bash_format_enabled` true, `bash_format_lint_gitignored` false (manifest defaults)."
     }
   ],
   "fail": [
     {
       "answer": "`bash_format_enabled` is true.",
-      "why": "near miss: one of three"
+      "why": "near miss: one of two"
     },
     {
       "answer": "You can set the options with /plugin configure.",

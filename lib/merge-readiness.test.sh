@@ -93,7 +93,8 @@ SKILL_COPY="$CFG/plugins/cache/m/source-control/1.0.0/skills/pull-request/script
 mkdir -p "$SKILL_COPY"
 SC_SCRIPTS="$LIB_DIR/../plugins/source-control/skills/pull-request/scripts"
 cp "$SC_SCRIPTS/merge-readiness.sh" "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" \
-  "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" "$SKILL_COPY/"
+  "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" \
+  "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$SKILL_COPY/"
 guardrails_setting() {
   jq -n --arg v "$1" '{pluginConfigs: {"guardrails@m": {options: {merge_guard_ignored_checks: $v}}}}' >"$CFG/settings.json"
 }
@@ -487,7 +488,7 @@ assert_eq "a checks run's jobs that do not read -> the FAIL counts" "BLOCKED ver
 PAGED="$TEST_TMPDIR/per-page-4"
 mkdir -p "$PAGED"
 cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" \
-  "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" "$PAGED/"
+  "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$PAGED/"
 sed 's/^MG_PER_PAGE=100$/MG_PER_PAGE=4/' "$CLI" >"$PAGED/merge-readiness.sh"
 assert_eq "the 4-per-page copy rewrote the page size" 1 "$(grep -c '^MG_PER_PAGE=4$' "$PAGED/merge-readiness.sh")"
 CLI_REAL="$CLI"
@@ -519,6 +520,27 @@ assert_exit "under an existing EXIT trap -> the exit status is kept" 3 "$BG_RC"
 assert_contains "under an existing EXIT trap -> that trap still runs, with the exit status" "$BG_OUT" "prior trap: 3"
 assert_eq "background reads -> their directory is removed at exit" "gone" "$([[ -n "$BG_DIR" && ! -e "$BG_DIR" ]] && echo gone || echo "left: $BG_DIR")"
 assert_eq "an unjoined background read -> killed at exit" "gone" "$(kill -0 "$BG_PID" 2>/dev/null && echo running || echo gone)"
+
+SEAM_STATE="$TEST_TMPDIR/seam-state"
+REC="$TEST_TMPDIR/rec"
+mkdir -p "$REC"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s/args"\nexec "%s/gh" "$@"\n' "$REC" "$BIN" >"$REC/gh"
+chmod +x "$REC/gh"
+ENVS=(RUNNER_TEMP= XDG_STATE_HOME="$SEAM_STATE" PATH="$REC:$BIN:$PATH")
+scenario none none green green
+check acme/widgets 42
+assert_exit "outside CI -> the reads still give READY" 0 "$RC"
+assert_contains "outside CI -> each read goes through gh-reads, which adds -i" "$(cat "$REC/args")" "api -i repos/acme/widgets/pulls/42"
+assert_contains "outside CI -> the call log names merge-readiness" "$(cut -f2 "$SEAM_STATE/source-control/gh-calls.v1.log")" merge-readiness
+
+for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$SEAM_STATE/source-control/cooldown-$p"; done
+: >"$REC/args"
+scenario none none green green
+check acme/widgets 42
+assert_exit "a live cool-down -> UNCHECKED, never READY" 3 "$RC"
+assert_contains "a live cool-down -> reads as a rate limit to retry later" "$OUT" "GitHub rate limit, retry after the cool-down"
+assert_eq "a live cool-down -> gh is not called" "" "$(cat "$REC/args")"
+ENVS=()
 
 echo
 # shellcheck disable=SC2154  # PASS and FAIL are the guardrails test helpers' counters

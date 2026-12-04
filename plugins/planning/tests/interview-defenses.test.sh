@@ -323,8 +323,8 @@ pin "confirm.md: the procedure check is read by exit code, not by the model's ac
   "read its exit code and \`procedure=\` field as the evidence that the procedure ran, never your own account of it"
 pin "confirm.md: the confirmation shows no Checks part" "$CONFIRM" \
   "The confirmation shows no Checks part: a zero exit lets it go out"
-pin "lane-terminal.md: a correction re-sends only the changed question" "$LANE_TERMINAL" \
-  "A correction that changes a question already shown re-sends that question alone"
+pin "replies.md: a correction re-sends only the changed question" "$REPLIES" \
+  "correction that changes a question shows it again, alone, in full"
 pin "confirm.md: a non-zero procedure exit halts the confirmation request" "$CONFIRM" \
   "A non-zero exit HALTS the confirmation request"
 pin "confirm.md: Step 3 names the model-judgment items the procedure check does not verify" "$CONFIRM" \
@@ -338,12 +338,34 @@ round_kinds="$(grep -o 'print[f]* "[a-z-]*=' "$ROUND_CHECK" | sed 's/.*"//' | gr
 if [[ -z "$round_kinds" ]]; then
   fail "no failure kinds read from ${ROUND_CHECK#"$PLUGIN_DIR/"}"
 fi
+fix_filter="$(grep -m1 -F "sed -n -E 's/^(" "$ROUND_CHECK")"
+plain_kinds="|$(sed -E 's/.*s\/\^\(([a-z|-]+)\)=.*/\1/' <<<"$fix_filter")|"
+has_hint() { grep -Eq "^[[:space:]]+$1\)" "$ROUND_CHECK"; }
 for kind in $round_kinds; do
   kind="${kind%=}"
-  if grep -Eq "^[[:space:]]+${kind}[):|]" "$ROUND_CHECK"; then
+  if [[ "$plain_kinds" == *"|$kind|"* ]] && has_hint "$kind"; then
     ok "check-round-codes.sh prints a fix= hint for each $kind line it prints"
+  elif [[ "$plain_kinds" != *"|$kind|"* && "$fix_filter" != *"s/^$kind=[0-9]+:"* ]]; then
+    fail "check-round-codes.sh prints $kind failures its fix= filter never maps (the sed line before fix_hint in ${ROUND_CHECK#"$PLUGIN_DIR/"})"
+  elif [[ "$plain_kinds" == *"|$kind|"* ]]; then
+    fail "check-round-codes.sh prints $kind failures with no fix_hint label for them (${ROUND_CHECK#"$PLUGIN_DIR/"})"
+  fi
+done
+sub_kinds="$(grep -E 'print[f]? "(missing|preview)=' "$ROUND_CHECK" | while IFS= read -r line; do
+  kind="$(sed -E 's/.*print[f]? "(missing|preview)=.*/\1/' <<<"$line")"
+  {
+    grep -oE '=(%d|[0-9]+):[a-z-]+' <<<"$line" | sed 's/.*://'
+    grep -oE '"[a-z-]+"' <<<"$line" | tr -d '"'
+  } | sed "s/^/$kind:/"
+done | sort -u)"
+if [[ -z "$sub_kinds" ]]; then
+  fail "no missing= or preview= sub-kinds read from ${ROUND_CHECK#"$PLUGIN_DIR/"}"
+fi
+for sub in $sub_kinds; do
+  if has_hint "$sub"; then
+    ok "check-round-codes.sh prints a fix= hint for $sub"
   else
-    fail "check-round-codes.sh prints $kind failures with no fix= hint for them (fix_hint in ${ROUND_CHECK#"$PLUGIN_DIR/"})"
+    fail "check-round-codes.sh prints $sub failures with no fix_hint label for them, so their hint is 'see --help' (${ROUND_CHECK#"$PLUGIN_DIR/"})"
   fi
 done
 pin "lane-page.md: the page refuses a round over the resolved questions_per_round" "$LANE_PAGE" \
@@ -497,25 +519,29 @@ pin_exact "loop.md's unattended confirmation rung is byte-identical to the pinne
 
 skill_size="$(wc -c <"$SKILL" | tr -d ' ')"
 if [[ "$skill_size" -lt 25000 ]]; then
-  ok "SKILL.md is under 25000 characters ($skill_size)"
+  ok "SKILL.md is under 25000 bytes ($skill_size)"
 else
-  fail "SKILL.md is $skill_size characters; keep it under 25000 by moving detail to the spoke read when the run needs it"
+  fail "SKILL.md is $skill_size bytes; keep it under 25000 by moving detail to the spoke read when the run needs it"
 fi
 terminal_read="$(node -e '
   const r = require("node:path").join(process.argv[1], "surfaces", "entries", "terminal.mjs")
   import(require("node:url").pathToFileURL(r)).then(m => console.log(m.default.start({}).read.join("\n")))
-' "$PLUGIN_DIR" 2>/dev/null)"
+' "$PLUGIN_DIR")"
 if [[ -z "$terminal_read" ]]; then
-  fail "could not read the terminal entry's read list (node and surfaces/entries/terminal.mjs are required)"
+  fail "could not read the terminal entry's read list from surfaces/entries/terminal.mjs (node's error is printed above)"
 else
   round1_size="$skill_size"
   while IFS= read -r rel; do
+    if [[ ! -f "$PLUGIN_DIR/$rel" ]]; then
+      fail "the terminal entry's read list names a missing file: $rel"
+      continue
+    fi
     round1_size=$((round1_size + $(wc -c <"$PLUGIN_DIR/$rel" | tr -d ' ')))
   done <<<"$terminal_read"
   if [[ "$round1_size" -lt 60000 ]]; then
-    ok "the terminal lane's round-1 read set (SKILL.md and its read files) is under 60000 characters ($round1_size)"
+    ok "the terminal lane's round-1 read set (SKILL.md and its read files) is under 60000 bytes ($round1_size)"
   else
-    fail "the terminal lane's round-1 read set (SKILL.md and $(tr '\n' ' ' <<<"$terminal_read")) is $round1_size characters; keep it under 60000"
+    fail "the terminal lane's round-1 read set (SKILL.md and $(tr '\n' ' ' <<<"$terminal_read")) is $round1_size bytes; keep it under 60000"
   fi
 fi
 

@@ -30,7 +30,8 @@ levels"), so "more `Q<N>`", the round check and `/planning:audit-answers` read i
 The round you send is `round.sh show --level lightning --links "<citation_links>"`, pasted
 verbatim. Each question prints as:
 
-- its title line; tag a major question in the topic, `(<topic>, major)`: the problem, intent,
+- its title line, `❓ Q<N> (<topic>): **<question>**`, bold on the question only; tag a major
+  question in the topic, `(<topic>, major)`: the problem, intent,
   vision, goals, quality bar and every consequential question
   ([`../../../context/recommendation-basis.md`](../../../context/recommendation-basis.md));
   the user re-tags with "`Q<N>` is major" or "not major";

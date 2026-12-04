@@ -199,12 +199,13 @@ statistics and grading are `/evals:methodology`'s.
   its case fixed, and its score is never a before-score.
   A FAIL at or below the no-plugin arm whose before-score was also at or below its own no-plugin
   arm, and that is not below that before-score by the loss floor, is a defect already on main too,
-  unless the PR's own case change is the cause (above): it keeps the PR and is fixed forward with an issue filed (owner decision,
-  2026-12-03, after [#20797](https://github.com/melodic-software/claude-code-plugins/pull/20797)).
-  Any other FAIL is a gain that
-  misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
-  would throw the gain away (owner standing direction; Basis:
-  [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67). With no live session, the next session that takes up the PR's
+  unless the PR's own case change is the cause (above): it keeps the PR and is fixed forward with
+  an issue filed (owner decision, 2026-12-03, after
+  [#20797](https://github.com/melodic-software/claude-code-plugins/pull/20797)). Any other FAIL is
+  a gain that misses the threshold: it keeps the PR and is fixed forward, with an issue filed,
+  since a revert would throw the gain away (owner standing direction; Basis:
+  [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67).
+  With no live session, the next session that takes up the PR's
   follow-up does (Q57). The merged PRs that owe their run are those whose comments contain the
   text `cannot-start=compare-`; read comment bodies for it, since GitHub search splits the
   marker into words and matches far more.

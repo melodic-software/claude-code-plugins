@@ -105,7 +105,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "hooks/javascript-format.sh --end-of-turn",
+            "command": "hooks/javascript-format.sh",
             "description": "Run command"
           }
         }

@@ -2394,6 +2394,7 @@ test("every job that reads a Claude secret is a catalog lane, and every catalog 
 
 const FALLBACK_SECRET = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/(?:intake-triage|pr-review-cli)\.yml@main$/;
+const FACTORY_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/factory-(?:intake|dossier|work|pr-pipeline|sweep)\.yml@main$/;
 const EVAL_PASS_REUSABLE = "./.github/workflows/maintenance-measure-skill-edit-pass.yml";
 const EVAL_LEG_REUSABLE = "./.github/workflows/pr-run-plugin-evals-leg.yml";
 const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml", "./.github/workflows/work-prototype-issue-build.yml"]);
@@ -2408,7 +2409,7 @@ const evalLegReadsFallback = (job) => {
 };
 const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-elaborate-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
 const readsFallback = (job) =>
-  (FALLBACK_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
+  ((FALLBACK_REUSABLE.test(String(job.uses ?? "")) || FACTORY_REUSABLE.test(String(job.uses ?? ""))) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (job.uses === "./.github/workflows/pr-unblock-handoff.yml" &&
     job.secrets?.["fallback-claude-code-oauth-token"] === FALLBACK_VALUE &&
@@ -2590,6 +2591,7 @@ test("the trigger-gate check names an ungated job and accepts only the lanes' ga
     "the intake reusable with no author ids": [{ issues: {} }, { triage: intake(AT_MAIN, "") }, { "f.yml triage": [] }],
     "an intake reusable from another owner": [{ issues: {} }, { triage: intake(AT_MAIN.replace("melodic-software", "someone-else"), "1") }, { "f.yml triage": [] }],
     "an intake reusable at a ref other than main": [{ issues: {} }, { triage: intake(AT_MAIN.replace(/@.*/, "@feature"), "1") }, { "f.yml triage": [] }],
+    "a factory reusable on issues with no gate": [{ issues: {} }, { intake: { uses: "melodic-software/ci-workflows/.github/workflows/factory-intake.yml@main", secrets: { CLAUDE_API_KEY: "${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}" } } }, { "f.yml intake": [] }],
     "a pull_request job": [{ pull_request: {} }, { run: { steps: [launcher] } }, {}],
     "a gated trigger with no Claude credential": [{ issues: {} }, { run: { steps: [{ run: "true" }] } }, {}],
   };
@@ -10366,7 +10368,7 @@ function creditWindowProblems(files, load, readText, rawText = readText) {
   return problems;
 }
 function keyLegGate(doc, id, job) {
-  if (GATED_REUSABLE.test(String(job.uses ?? "")) || LEG_REUSABLES.has(job.uses)) return "reusable";
+  if (GATED_REUSABLE.test(String(job.uses ?? "")) || FACTORY_REUSABLE.test(String(job.uses ?? "")) || LEG_REUSABLES.has(job.uses)) return "reusable";
   if (job.uses === READ_RUNNER) return job.with?.["key-credit-job"] === id ? "read-runner" : null;
   if (String(job.uses ?? "").startsWith("./.github/workflows/")) {
     const called = workflow(job.uses.slice("./.github/workflows/".length));

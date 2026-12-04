@@ -12,7 +12,7 @@ Use prose when the round is over that limit, a question depends on another, need
 needs its basis argued, cites a constraint, or carries `Commits you to:`. When in doubt, prose.
 
 **The round header.** Under `Round <N>`, in this order, each only when it has something to say:
-`Scope check:` (always, as `round.sh` printed it); `Open:`, each question held for a running lookup
+round 1's `Problem, as I read it:` line; `Scope check:` (always, as `round.sh` printed it); `Open:`, each question held for a running lookup
 in plain words with what it waits on (`Open: the alert threshold, waiting on the principle map`);
 `Next round (over the cap of <n>):`, the ready questions the cap left out (never under `single`);
 `Later:`, the questions not ready yet (`Later: interface shape, test plan, migration order`). The
@@ -39,7 +39,9 @@ states its justification in one line ([`loop.md`](loop.md) "Where a round may fi
 1. Write the drafted round to `<memory_dir>/<topic-slug>/round-<N>.md` (one kept file per round;
    `/planning:audit-answers` reads it). Read each recommendation's reason against its Context: a
    fact no Context line sources, or a deciding step resting only on `judgment`, is researched to a
-   source or the question goes out withheld.
+   source or the question goes out withheld. Add each sourced term the round relies on as a
+   `proposed` `## Terminology matrix` row now, defined as its source states it, so step 3 fails a
+   question that uses it undefined.
 2. `bash "<plugin-root>/surface/round.sh" fmt --ledger <memory_dir>/<topic-slug>/interview-checklist.md --round <N> <memory_dir>/<topic-slug>/round-<N>.md`
    (add `--pacing single` under single pacing): it fixes what a script can decide and prints one
    `fixed=` line each.
@@ -57,7 +59,9 @@ states its justification in one line ([`loop.md`](loop.md) "Where a round may fi
    writes one `open` row per new question, commitment part and decided line before any reply
    (under `single`, per message); it skips a re-asked one. Never edit a row by hand.
 5. Send `bash "<plugin-root>/surface/round.sh" show --level "<question_detail>" --links "<citation_links>" <memory_dir>/<topic-slug>/round-<N>.md`, pasted verbatim, as the last
-   message of the turn: the note that the user may answer in any order, then one closing probe as
+   message of the turn: in the first decision round with a criterion known, the unnumbered coverage
+   prompt ([`coverage-prompt.md`](coverage-prompt.md)), then the note that the user may answer in
+   any order, then one closing probe as
    its last line, "Is there something else that would change these recommendations?" ("something
    else", never "anything else"). Call no tool after it, and wait for the answers before computing
    the next round.
@@ -72,12 +76,6 @@ reused literal, `Withheld:`, `No recommendation:`, `Your answer settles:`, `Depa
 `Flips if:` or a `Commits you to:` part. "The whole question layout" means a block printed at the
 resolved level. "more `Q<N>`" prints that question's full block; "full round" prints `--level full`.
 With no Bash, print the `standard` block yourself.
-
-**A correction re-sends one question.** A correction that changes a question already shown re-sends that question alone, in full,
-with `(changed)` after its title and the note above it; the rest of the round is not re-sent. The
-other questions get at most one plain line ("Q4, Q5 and Q7 stand as asked."), never a title,
-recommendation or bold label; any other note, such as the correction's effect on another question,
-waits for the top of the next round.
 
 **Emoji anchors.** `use_emoji_question_markers` (default on) prefixes the title with `❓` and the
 recommendation with `➡️`; off, or when the user objects to emoji, the plain shape, and the page

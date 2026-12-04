@@ -8,7 +8,7 @@ import { DEPENDENCIES, installedVersion, missingDependencies } from './check-set
 const PLUGIN_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const USAGE = 'usage: install-server.mjs --data-dir <dir>';
 const MANIFEST = join('.claude-plugin', 'plugin.json');
-const COPIED = ['src', 'schemas', 'package.json', 'package-lock.json'];
+const COPIED = ['src', 'schemas', 'skills', 'package.json', 'package-lock.json'];
 
 function main(argv) {
   let values;

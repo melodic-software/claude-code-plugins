@@ -80,7 +80,7 @@ Environment seams:
                           skill's read-pre-ready.sh).
   WORKTREE_REVIEW_VENUE   Review-venue reader (default: the pull-request
                           skill's review-venue.sh).
-  SOURCE_CONTROL_GH       gh executable (lib/gh.sh).
+  GHX_BIN                 gh CLI binary (lib/gh.sh).
   WORKTREE_REAP_SCRIPTS   Override the source-control scripts directory.
   WORKTREE_REAP_NOW       Override current epoch seconds (testing).
 EOF

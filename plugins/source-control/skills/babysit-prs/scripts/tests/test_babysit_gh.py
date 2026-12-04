@@ -30,6 +30,7 @@ class GhCaptureTests(unittest.TestCase):
             mock.patch.object(util.shutil, "which", return_value="/bin/gh"),
             mock.patch.object(util.subprocess, "run", return_value=failed) as run,
             mock.patch.dict("os.environ", {"INHERITED": "1"}, clear=True),
+            mock.patch.object(gh, "_seam_argv", return_value=None),
         ):
             proc = gh.gh_capture(["api", "user"], **kwargs)
         return proc, run.call_args.kwargs

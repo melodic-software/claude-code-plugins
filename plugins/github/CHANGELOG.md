@@ -3,6 +3,12 @@
 All notable changes to the `github` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.2] - 2026-12-03
+
+### Fixed
+
+- `/github:advise --unattended` asks nothing: it states each open decision as a decision point (the options and the evidence that would settle it) rather than a question, reports a missing, ambiguous or every-area topic rather than asking about it, runs `--apply` as `propose` with an unresolved target reported as a decision point, makes no browser-automation offer, states proactive suggestions rather than offering them, and still finishes when a doc fetch or `gh` read is blocked.
+
 ## [0.7.1] - 2026-12-03
 
 ### Fixed

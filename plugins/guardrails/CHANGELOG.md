@@ -3,6 +3,73 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.3.2] - 2026-12-03
+
+### Changed
+
+- On Windows, `block-windows-drive-tmp` splits a command that names `/tmp` into segments in the same shell instead of a process substitution, so a Bash call that mentions a temp path starts one process fewer. Every verdict is unchanged: `hooks/block-windows-drive-tmp.test.sh`, which covers multi-segment commands, and `hooks/bash-row-parity.test.sh`'s 246 recorded decisions both pass unchanged ([#20556](https://github.com/melodic-software/claude-code-plugins/issues/20556)).
+
+## [6.3.1] - 2026-12-03
+
+### Changed
+
+- `pre-push-content` scans every non-merge commit of a push in one pass instead of one scan per commit, so a 50-commit push of 1,000-line files drops from about 5.5 s to about 1.8 s; it still judges each commit's own added lines, names the commit that adds each finding, and scans merges against every parent as before.
+
+- The `pre-commit-content` and `pre-push-content` git hooks judge machine-specific paths for all files in one batch instead of one full path scan per file over 32 KB or holding non-ASCII text, so a push of 100 new 1,000-line files drops from about 4.3 s to about 0.9 s and a 675-file push from about 4.1 s to about 1.9 s; each file keeps the same findings.
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+## [6.3.0] - 2026-12-03
+
+### Added
+
+- `warn-plugin-cache-walk` warns, and never blocks, when a Bash or PowerShell command runs `grep -r`, `rg`, `find` or `du` over the whole plugin cache: the `.claude/plugins` directory, its `cache`, or a marketplace or plugin directory in it, rather than one `<marketplace>/<plugin>/<version>` directory. The warning, in `additionalContext` with no permission decision, points at the Grep or Glob tool rooted at the plugin's `installPath` and at `timeout` on shell walks. On a Windows host, audit subagents running such walks left grep processes with no parent when the Bash tool timed out, which kept CPU near 99% for hours. It runs inside the existing Bash/PowerShell guard row, with pure bash string tests and no extra process. An `rg --files` listing of the cache warns too. A `find` with `-maxdepth` 4 or less passes. Kill switch: `warn_plugin_cache_walk_enabled`, on by default.
+
+## [6.2.0] - 2026-12-03
+
+### Added
+
+- route the tracker, morning-brief, merge-readiness and lane-PR-guard GitHub reads through the shared seam
+
+  The four bash GitHub wrappers outside source-control now reach gh
+  through lib/gh.sh, so outside CI every call runs lib/gh-reads.sh: the
+  cool-down check, the call log, the ETag cache and the rate-limit stop.
+  A cool-down (exit 75) reads as a rate limit to retry later in each.
+
+  - merge-readiness _mg_api runs gh through a sibling gh.sh in a child
+    bash, because timeout needs a command, not a function. Exit 75 sets
+    MG_RATE_LIMITED (carried back from background reads) and the CLI
+    answers UNCHECKED. The no-timeout watcher now kills the process tree,
+    since the seam puts a layer between the watcher and gh.
+  - merge-guard blocks a merge whose reads hit a cool-down instead of
+    letting it run unchecked: before the seam those reads went to GitHub,
+    so running unchecked here would have loosened the guard.
+  - block-lane-pr-disable-auto lpd::gh runs gh through a sibling gh.sh;
+    it already blocks on a failed author read and now names the rate
+    limit.
+  - The tracker's wit_run_gh and wit_gh_capture reads go through
+    wit_gh_read: a gh shell function already defined (the api-budget
+    wrapper in CI, which gh.sh would bypass, or a test's stub) runs as
+    before; otherwise the seam, or plain gh for an adapter copy that
+    sits outside the plugin. A cool-down exits 8, unavailable. Writes
+    stay literal gh.
+  - morning-brief sources the plugin's lib/gh.sh; gh_read reports a
+    cool-down as an UNREADABLE rate-limit line; presence checks use
+    gh_present, since command -v also finds the gh function.
+
+  New generated copies: gh.sh, gh-reads.sh and resolve-convention-home.sh
+  beside each merge-readiness.sh copy, and work-items/lib/gh.sh.
+
+  Tests: each wrapper has a case proving the call goes through gh-reads
+  outside CI and that a live cool-down reports a rate limit with no gh
+  call. Guardrails and morning-brief tests pin RUNNER_TEMP. Tracker tests
+  answer unwrapped calls and unset RUNNER_TEMP to avoid the CI wrapper,
+  so they set GHX_STATE_DIR to an unwritable path, the documented "no
+  writable state folder runs plain gh" path, now pinned by a
+  gh-reads.test.sh case.
+
 ## [6.1.3] - 2026-12-03
 
 ### Fixed

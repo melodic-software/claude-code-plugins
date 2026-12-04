@@ -1,0 +1,11 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+Etag: W/"5b8a36de71add48baae8b592a9e5e8c8052d4d860dedf1ec3db579d6477b9fe6"
+Link: <https://api.github.com/repositories/1296269/branches?per_page=2&page=2>; rel="next", <https://api.github.com/repositories/1296269/branches?per_page=2&page=2>; rel="last"
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4126
+X-Ratelimit-Reset: 1796314926
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 874
+
+[master

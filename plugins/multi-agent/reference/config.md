@@ -25,7 +25,7 @@ Later layers win per key. Team and personal override are read only when the root
 repository that is neither `$HOME` nor an ancestor of it
 (`lib/config-root.sh`). The team file is validated by
 [`schemas/multi-agent.schema.json`](../schemas/multi-agent.schema.json). The
-resolver no longer reads the old team locations, the config block in
+resolver does not read the old team locations, the config block in
 `docs/conventions/multi-agent.md` and `.claude/multi-agent.yaml`;
 `/multi-agent:setup check` names each one it finds. While the team YAML is
 absent, the first `/multi-agent:setup apply --layer team` write copies the keys

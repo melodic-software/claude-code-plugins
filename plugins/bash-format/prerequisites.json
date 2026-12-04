@@ -28,7 +28,7 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "hook:bash-format.sh"
+        "hook:lint.sh"
       ],
       "detect": {
         "any": [

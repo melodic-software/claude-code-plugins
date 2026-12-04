@@ -5,6 +5,27 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.10] - 2026-12-04
+
+### Fixed
+
+- The audit engine's `A/key-deprecated` check fires again. The settings-reference docs page now marks a deprecated key with a `> [!WARNING]` blockquote alert whose text line reads `> Deprecated since vX`. The engine matched only a `Deprecated` line with no `>` marker, so it reported every deprecated key, `includeCoAuthoredBy` among them, as documented. The engine now reads the alert shape, with or without bold on `Deprecated`, and the older `<Warning>` block; a `Deprecated` line in any other alert, such as `> [!NOTE]`, is not read as a deprecation.
+- The audit engine's `D/hook-path` check no longer reports `hook-path-missing` for a hook command that opens with shell variable assignments, such as `p=/path/to/python x=1; ...`. It path-checks the program after the assignments, so `NODE_ENV=prod /missing.sh` is still an error, and gives a command with no program after them a `shell-assignment` skip row. A value that mixes `"` and `'`, or holds `$(...)` or backticks, stays one word, quotes inside a quoted substitution such as `ROOT="$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel)"` no longer end the outer quote, and a `~/` program resolves under `$HOME`. A command that ends inside an open quote, `$(` or backtick gets an `unparsed-command` skip row instead of no row.
+- The `D/hook-path` check reads an exec-form hook's `command` (one with `args`) as one whole path, so a path that contains a space, such as `C:/Program Files/...`, is no longer cut at the space.
+- The `E/marketplace-known` check no longer reports `unknown-marketplace` for Claude Code's built-in mods (`cc-plugin-*@builtin`).
+
+## [7.3.9] - 2026-12-03
+
+### Changed
+
+- `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-prompting-postures` state a search scope for the run and every subagent brief: search plugin sources with Grep or Glob rooted at the installed version directory of the plugin in question, never the whole plugin cache; search transcripts with Grep rooted at one session directory; and bound any shell walk with `timeout` below the Bash tool's own. Each points at #20533 for the report behind the rule. Unscoped recursive searches from audit subagents had left grep processes with no parent on a Windows host.
+
+## [7.3.8] - 2026-12-03
+
+### Changed
+
+- `/harness-config:audit-instructions`' conflict criteria no longer name actionlint's removed `actionlint-check.sh` hook script; the example now points at the plugin's git `pre-commit` lint entry ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+
 ## [7.3.7] - 2026-12-03
 
 ### Changed

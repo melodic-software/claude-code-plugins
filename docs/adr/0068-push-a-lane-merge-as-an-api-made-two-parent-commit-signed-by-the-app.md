@@ -10,7 +10,7 @@ The pr-unblock lane's `resolve-conflicts` activity merges the default branch int
 resolves the conflicts. The result must reach the PR branch as a real merge, so GitHub computes the
 PR against the new base, and it must pass the pipeline's commit rules: every lane commit after the
 gated head is verified, or the report job's `check-signed-commits` fails the activity
-([ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md),
+([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053,
 [ADR 0054](0054-keep-commit-signing-on-the-default-branch-rule-and-add-no-all-branch-rule.md)), and
 the PR branch moves only by fast-forward from the gated head. The lane's existing commit tool
 writes single-parent commits, and the App token never holds `workflows`.

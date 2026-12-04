@@ -119,7 +119,7 @@ check_type_conflict() {
 if [[ -n "$explicit_num" ]]; then
   if ! wit_gh_capture read issue artifact view "$number" "$explicit_num" -R "$owner/$repo" --json "number,name,type,url"; then
     if [[ "$WIT_GH_ERR" == *"HTTP 404"* || "$WIT_GH_ERR" == *"Not Found"* ]]; then
-      if gh issue artifact list "$number" -R "$owner/$repo" --json number >/dev/null 2>&1; then
+      if wit_gh_read issue artifact list "$number" -R "$owner/$repo" --json number >/dev/null 2>&1; then
         printf '%s\n' "$WIT_GH_ERR" >&2
         exit "$EX_NOT_FOUND"
       fi
@@ -166,7 +166,7 @@ if [[ -n "$art_num" ]]; then
   fi
   if ! wit_gh_capture write "${edit_args[@]}"; then
     if [[ -n "$explicit_num" && ("$WIT_GH_ERR" == *"HTTP 404"* || "$WIT_GH_ERR" == *"Not Found"*) ]]; then
-      if gh issue artifact list "$number" -R "$owner/$repo" --json number >/dev/null 2>&1; then
+      if wit_gh_read issue artifact list "$number" -R "$owner/$repo" --json number >/dev/null 2>&1; then
         printf '%s\n' "$WIT_GH_ERR" >&2
         exit "$EX_NOT_FOUND"
       fi

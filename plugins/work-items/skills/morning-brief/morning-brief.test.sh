@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
 set -uo pipefail
-unset RUNNER_TEMP GITHUB_ACTIONS
+unset GITHUB_ACTIONS
+export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -23,6 +24,10 @@ if ! have_gnu_date && ! have_bsd_date; then
 fi
 
 TMP="$(mktemp -d)"
+mkdir -p "$TMP/no-network"
+printf '#!/usr/bin/env bash\necho "gh: Not Found (HTTP 404)" >&2\nexit 1\n' >"$TMP/no-network/gh"
+chmod +x "$TMP/no-network/gh"
+export PATH="$TMP/no-network:$PATH"
 trap 'rm -rf "$TMP"' EXIT
 cd "$TMP" || exit 1
 
@@ -3070,6 +3075,20 @@ assert_contains "native status rest: live REST path surfaces unset for pre-previ
   "$(section "$OUT_REST_NATIVE" "== Queues")" "    unset                  1"
 assert_not_contains "native status rest: un-enrolled repo (no planning-statuses fixture) omits block" \
   "$(section "$OUT_REST" "== Queues")" "Native statuses (open):"
+
+SEAM_LOG="$TMP/seam-gh.log"
+SEAM_STATE="$TMP/seam-state"
+: >"$SEAM_LOG"
+MB_GH_LOG="$SEAM_LOG" RUNNER_TEMP='' XDG_STATE_HOME="$SEAM_STATE" run_stub rest >/dev/null
+assert_contains "outside CI: each read goes through gh-reads, which adds -i" "$(cat "$SEAM_LOG")" "-i repos/$FIXTURE_REPO"
+assert_contains "outside CI: the call log names morning-brief" \
+  "$(cut -f2 "$SEAM_STATE/source-control/gh-calls.v1.log" 2>/dev/null)" "morning-brief.sh"
+for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$SEAM_STATE/source-control/cooldown-$p"; done
+: >"$SEAM_LOG"
+OUT_SEAM_COOL="$(MB_GH_LOG="$SEAM_LOG" RUNNER_TEMP='' XDG_STATE_HOME="$SEAM_STATE" run_stub rest)"
+assert_contains "a live cool-down: a section reads as a rate limit to retry later" "$OUT_SEAM_COOL" \
+  "UNREADABLE: GitHub rate limit, retry after the cool-down"
+assert_eq "a live cool-down: gh is not called" "" "$(cat "$SEAM_LOG")"
 
 echo
 if ((FAILED > 0)); then

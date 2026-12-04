@@ -397,6 +397,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/lib/admission-comment.mjs", "enforcement"],
   [".github/scripts/lib/admission-record.mjs", "enforcement"],
   [".github/scripts/lib/done-evidence.mjs", "trust"],
+  [".factory.json", "trust"],
   [".github/scripts/pr-review-main/**", "gate"],
   [".github/scripts/diff-chunking/**", "gate"],
   ["docs/conventions/instruction-exception-register/**", "gate"],
@@ -409,6 +410,10 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/pr-unblock/test-scope.mjs", "gate"],
   [".github/scripts/pr-unblock/declare-test-scope.mjs", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", "gate"],
+  [".github/workflows/factory-intake.yml", "gate"],
+  [".github/workflows/factory-pr-pipeline.yml", "gate"],
+  [".github/workflows/factory-sweep.yml", "gate"],
+  [".github/workflows/factory-work.yml", "gate"],
   [".github/workflows/intake-reenter.yml", "gate"],
   [".github/workflows/intake-triage-elaborate-leg.yml", "gate"],
   [".github/workflows/intake-triage.yml", "gate"],
@@ -928,7 +933,9 @@ export function approvalCarry(then, now, from, inBase, merges, based, dismissal 
   return merged || (holdPaths !== undefined && ungatedSince(merges, holdPaths, mergeDiffs?.[0] ?? null) && pushed(listedCommits(merges)));
 }
 
+// BEGIN carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/carry-refuses.json
 export const CARRY_REFUSES = Object.freeze([".github/workflows/**", ".github/actions/**", ".github/scripts/**", ".github/standards/**", "docs/conventions/pr-pipeline/**", "scripts/**", "lib/**", "plugins/source-control/skills/babysit-prs/scripts/**", "plugins/performance/scripts/**", "plugins/harness-ops/skills/inventory/scripts/**", "plugins/ai-briefing/skills/generate/scripts/**", "plugins/harness-config/skills/audit-permission-state/scripts/**", "plugins/knowledge/skills/course-digest/scripts/**", "plugins/knowledge/skills/video-digest/scripts/**", "plugins/skill-quality/scripts/**", "plugins/source-control/scripts/**", "plugins/testing/skills/check-visual-parity/scripts/**", "plugins/testing/skills/run-e2e/scripts/**", "plugins/testing/scripts/**", ".github/recurring-schedule.json", "docs/upstream/**", "plugins/evals/skills/validate/scripts/**", "plugins/evals/skills/plugin-eval/scripts/**", "plugins/testing/evals/browser-probe/**", "plugins/work-items/scripts/**", "plugins/work-items/tools/work-item-tracker/**", "plugins/harness-ops/skills/changelog/scripts/**", "plugins/instruction-placement/scripts/**", "plugins/app-control/scripts/**", "plugins/formal-verification/scripts/**", "plugins/formal-verification/lib/**", "plugins/formal-verification/defaults.json", "plugins/formal-verification/schemas/**", "plugins/code-metrics/scripts/**", "plugins/code-metrics/skills/audit/scripts/**", "plugins/work-items/skills/triage/scripts/**", "plugins/work-items/skills/triage/schemas/**", "plugins/guardrails/git-hooks/reference-verify.sh", "plugins/bash-format/git-hooks/lint-full.sh", "plugins/code-tidying/git-hooks/comment-lint-ci.sh"]);
+// END carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
 export function ungatedSince(merges, holdPaths, diff = null) {
   const listed = merges?.files;

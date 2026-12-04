@@ -18,9 +18,9 @@ When a pull request is superseded or must not merge, apply the `do-not-merge` la
 `gh pr edit <n> --add-label do-not-merge`) before writing any explanation. A session holding a PR
 for any reason, a measured regression included, applies it at once and removes it when the hold
 ends: a hold kept only in a session, handoff or message does not stop another session's merge.
-Only labels hold a PR: `CI Status` and the merge gates read them, and no wording in a PR body or
-comment holds a merge. To open a PR held, pass `gh pr create --label do-not-merge`. The hold
-convention is in `docs/contracts/loop-lane/README.md`.
+Only labels hold a PR: `CI Status` and merge gates read them; text in a PR body or comment does
+not. To open a PR held, pass `gh pr create --label do-not-merge`. Hold rules:
+`docs/contracts/loop-lane/escalation-pr-hold-rules.md`.
 
 A small unrelated review fix in the same plugin as the PR goes into the PR (shared changelog
 fragment), by the scope test in `plugins/source-control/reference/review-discipline.md`.
@@ -127,7 +127,9 @@ End with four headings unless a skill defines its own report shape; an empty one
 Run node suites with `node --test --test-concurrency=4`, or `npm test` in a `.github` or `scripts`
 package, which caps itself through `scripts/node-test.mjs`; run at most one full `.github` suite (about
 8,200 tests) per machine at a time, across all sessions, only on an unloaded host: two at once can
-exhaust it.
+exhaust it. Run Python `test_*.py` suites through `bash scripts/run-test-file.sh <path/to/test_*.py>`,
+which resolves the repo's `.work/venv` interpreter via `scripts/lib/pytest-python.sh` rather than relying
+on bare `python3` having `pytest`.
 
 ## Team standards
 

@@ -10,10 +10,11 @@ resolution per row) to a file with the Write tool and run
 `register`, `answer`, `supersede`, `resolve` and `reopen` are the only writers of register rows;
 never edit a row by hand. Before writing that file, read [`loop.md`](loop.md) "Rounds" items 6 to 8
 and run them for the rows the reply resolves, on the last round too, before the confirmation: the
-Decision record step (item 8) hands each resolved system decision that weighed an alternative to
-`/architecture:adr` (if enabled) via the Skill tool, per `domain_docs`, even when the reply also says
-"write the Brief"; otherwise, or under `domain_docs: off`, its ADR candidate note goes in the
-resolution this file writes. Then, after EVERY reply and before anything else, check it against the
+Decision record step (item 8) reads `domain_docs` first for each resolved system decision that
+weighed an alternative: under `off`, or with no `architecture` plugin, its ADR candidate note goes
+in the resolution this file writes and `/architecture:adr` is never invoked; otherwise it goes to
+`/architecture:adr` via the Skill tool (under `ask`, after asking), even when the reply also says
+"write the Brief". Then, after EVERY reply and before anything else, check it against the
 `open` and `discussing` rows and restate, in one line, any it did not address, even when the reply
 changed the subject. Drift is never consent, and the register, not the transcript a compaction can
 empty, is the authority. The acceptance-criteria coverage prompt gets no row
@@ -33,8 +34,10 @@ all") invalidates pending questions: recompute the ready questions before asking
 `open`, and echo in one line what the headline commits to and which rows stay open. A hedged reply
 tied to no one question resolves nothing: restate the open rows.
 
-**A restated open question keeps the whole contract.** A waiting round is never re-sent: only a
-changed question is shown again, alone, `(changed)` after its title. Any open question shown again for an
+**A restated open question keeps the whole contract.** A waiting round is never re-sent: a
+correction that changes a question shows it again, alone, in full, `(changed)` after its title; the
+others get at most one plain line ("Q4, Q5 and Q7 stand as asked."), never a title, recommendation
+or bold label, and any effect on them waits for the top of the next round. Any open question shown again for an
 answer (unanswered, changed, resumed) is printed from its saved full block at the resolved detail
 level: Context, recommendation with its reason and evidence, alternatives. Never a condensed form,
 such as a table of recommendations without basis, unless the user asks for one or it covers answered

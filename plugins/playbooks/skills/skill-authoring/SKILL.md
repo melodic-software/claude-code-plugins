@@ -109,7 +109,7 @@ Good: `description: Monitors a PR until it merges. Trigger on 'babysit', 'watch 
 
 Some skills need user context on first run. Store setup info in `config.json` in the skill directory. If missing, ask the user.
 
-Example: inline bash cats `config.json` from the skill directory. If absent, output "NOT_CONFIGURED". In the instructions section, if NOT_CONFIGURED, prompt for setup values (e.g. Slack channel, sample standup) and write to `config.json`. For structured multiple-choice questions, tell Claude to use the AskUserQuestion tool.
+Example: inline bash cats `config.json` from the skill directory. If absent, output "NOT_CONFIGURED". In the instructions section, if NOT_CONFIGURED, prompt for setup values (e.g. Slack channel, sample standup) and write to `config.json`. For structured multiple-choice questions, tell Claude to use the AskUserQuestion tool, and name an inline fallback (the options as a numbered list in the reply) for sessions where the tool is unavailable: a bare deny rule for it removes it from Claude's context ([Manage permissions](https://code.claude.com/docs/en/permissions#manage-permissions)), and `dontAsk` mode denies it ([Permission modes](https://code.claude.com/docs/en/permissions#permission-modes)).
 
 ### 7. Help Claude Remember
 

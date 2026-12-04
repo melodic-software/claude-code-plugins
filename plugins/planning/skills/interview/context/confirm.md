@@ -78,7 +78,7 @@ labels, no script name or exit code, no line cut short:
 7. **Terms and ADRs**: each agreed term with its definition, and one line per `## ADR outcomes` decision (engineering), or one line when none was recorded. A new or renamed project-glossary term makes its change the first step after the interview: the glossary change, and for a rename `/docs-hygiene:rename-references <old> to <new>` (if enabled) (otherwise list the references to sweep), land as their own reviewed change before `/planning:plan` and `/work-items:decompose` (if enabled).
 8. **Next**: `Next: /session-flow:workflow (if enabled) names the next step.`, or without it `Next: /planning:design, then /planning:plan.`; when the confirmation-time wayfind trigger fires ([`routing.md`](routing.md) "Bigger than you thought?"), one line before it suggests `/planning:wayfind chart`.
 
-**ADR outcome lines.** Each `## ADR outcomes` line names one answered decision with its verdict,
+**ADR outcome lines.** Before the restatement, any answered system decision that weighed an alternative and has no line yet runs the Decision record step ([`loop.md`](loop.md) "Rounds", item 8) now: under `domain_docs: auto` that is the `/architecture:adr` (if enabled) invocation, never a line offering it. Each `## ADR outcomes` line names one answered decision with its verdict,
 `- Q<N> (<decision>) | record: <the "Admission test" part of /architecture:adr (if enabled) it passes>`
 or `| declined: <the part it fails, or that no real alternative was weighed, or that it is about
 scope or process>`, from the round's Decision record step ([`loop.md`](loop.md) "Rounds", item 8);
@@ -150,8 +150,8 @@ section the moment it locks (except `scope`), so a crash, clear or overflow lose
 synthesize-directly path and in `lock` the Brief is a draft written here. Nothing downstream acts on
 it, and nothing hands off, before the confirmation gate passes. A Brief `round.sh export-brief`
 writes earlier carries `Restatement: UNCONFIRMED`, failing the cross-check with `brief=unconfirmed`
-until the user confirms; a hand-written Brief carries no stamp. When branches open faster than they
-close, or the user or harness asks, recommend `/session-flow:workflow` (if enabled) for the next
+until the user confirms; a hand-written Brief carries no stamp. When the context zone worsens
+([`routing.md`](routing.md) "Bigger than you thought?"), or the user or harness asks, recommend `/session-flow:workflow` (if enabled) for the next
 step, never on your own context estimate. Keep the Brief terse (scope, schema, code surface).
 
 **Cross-check the Brief once it exists.** SKILL.md's fifth Gate. This run proves every `deferred` and

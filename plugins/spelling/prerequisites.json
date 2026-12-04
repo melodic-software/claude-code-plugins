@@ -8,7 +8,7 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "hook:spelling.sh"
+        "hook:lint.sh"
       ],
       "detect": {
         "any": [
@@ -22,27 +22,10 @@
           "min": "1.16.19"
         }
       },
-      "degrade": "Without typos, commits and the end-of-turn check go unchecked for typos, and an agent's commit fails until typos is installed.",
+      "degrade": "Without typos, commits go unchecked for typos, and an agent's commit fails until typos is installed.",
       "install": {
         "cargo": "cargo install typos-cli",
         "docs": "https://github.com/crate-ci/typos#install"
-      }
-    },
-    {
-      "id": "jq",
-      "kind": "cli",
-      "need": "optional",
-      "for": [
-        "plugin"
-      ],
-      "detect": {
-        "any": [
-          "jq"
-        ]
-      },
-      "degrade": "Without jq, the end-of-turn row reads its hook input with the shared hook library's builtin JSON check alone.",
-      "install": {
-        "docs": "https://jqlang.org/download/"
       }
     },
     {
@@ -57,7 +40,7 @@
           "node"
         ]
       },
-      "degrade": "Without node, the spelling hooks cannot launch, so they do nothing.",
+      "degrade": "Without node, the session-start probe cannot run and setup cannot install the git pre-commit entry.",
       "install": {
         "docs": "https://nodejs.org/en/download"
       }

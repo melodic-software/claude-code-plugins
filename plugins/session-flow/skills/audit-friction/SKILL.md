@@ -83,6 +83,14 @@ is enabled; when it is not, say so once in the report and take its fallback:
 
 ## Pipeline
 
+**Search scope.** Search transcripts with this skill's own scripts (`C`, `F`) or the Grep tool
+rooted at one session directory, never a recursive `grep` over a transcript folder; search plugin
+sources with Grep or Glob rooted at the installed version directory of the plugin in question (its
+`installPath` in `plugins/installed_plugins.json` under the config directory), never the whole
+plugin cache; bound any other shell walk (not `C` or `F`) with `timeout` below the Bash tool's own.
+Put this rule in every agent brief. The orphaned-search report behind this rule:
+[#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
+
 ### 1. Collect and scope (script)
 
 Run `C collect --data-dir "<D>" --sources-file '${user_config.transcript_sources_file}'` with the

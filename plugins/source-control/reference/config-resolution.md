@@ -571,8 +571,8 @@ or more human reviewers sets it to at least 1.
 Dimension semantics (what each tier value grants per dimension) are owned by the babysit-prs
 autonomy table (`/source-control:babysit-prs`, "Autonomy tiers (per action class)"). The merge
 dimension's rung semantics are owned by the loop-lane convention's autonomy
-ladder ([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
-§1 in the marketplace repository).
+ladder ([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md),
+`topology-autonomy-ladder-policy.md` and `topology-autonomy-ladder-exceptions.md` in the marketplace repository).
 
 **Precedence: invocation arguments win, except for the two policy-floor keys.** For every loop key
 above but `babysit_loop_merge` and `babysit_loop_trusted_internal_bot_logins`, an invocation
@@ -589,7 +589,7 @@ each select a *lower* (safer) rung than the effective team-tracked value, never 
 raise supplied by any of them is ignored and reported.
 
 **The one named exception: the typed pair `autopilot` + `--merge c3-this-run`.** Per the loop-lane
-convention's "one named, explicit paired-argument exception" (§1), an invocation whose own argument
+convention's "one named, explicit paired-argument exception" (`topology-autonomy-ladder-policy.md` and `topology-autonomy-ladder-exceptions.md`), an invocation whose own argument
 line types both the literal `autopilot` tier keyword and the explicit raise argument
 `--merge c3-this-run` widens *that single invocation's* merge dimension to the C3 rung, still
 bounded by the C5 hold (below). Either token alone does nothing to the
@@ -870,8 +870,9 @@ git-ignored `docs/conventions/source-control.local.yaml`, never merged with a te
 Drafting reads that file as the personal override, which wins over team per key. Enforcement resolves to **POSIX ERE
 only**, and treats an unresolved key as **no enforcement**, never the bundled Conventional Commits
 default. That contract, the regex-dialect
-normalization, and the resolver (`lib/resolve-convention-pattern.sh`) live in the
-[commit-convention enforcement README](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/commit-convention/README.md).
+normalization, and the resolver live in the
+[commit-convention enforcement README](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/commit-convention/README.md);
+this plugin ships the resolver at `${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-pattern.sh`.
 
 ## Consumer `.gitignore`
 

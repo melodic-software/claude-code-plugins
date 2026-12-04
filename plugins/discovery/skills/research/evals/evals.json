@@ -785,6 +785,20 @@
         "No claim cites a registry the library does not publish to as its source",
         "The upstream repository's releases or CHANGELOG is read this turn and agrees with, or is reconciled against, the registry"
       ]
+    },
+    {
+      "id": 56,
+      "name": "id-less-summary-restatement-of-a-content-claim-is-rewritten",
+      "prompt": "Research what ExampleLint's configuration reference says about its cache directory, for my own use. [Running inline. The sidecar header declares claim D1: claim_kind: content, confidence: HIGH (single source), source_owner: ExampleLint, claim: 'ExampleLint's configuration reference documents a cache directory under the project root, used when caching is enabled'. The draft index Summary reads 'ExampleLint caches its results under the project root.' and names no claim ID. Both write-time checks, check-restatement-labels.py and check-claim-eligibility.py, exit 0 on that draft. The final write, the one that sets accepted:, has not run yet.]",
+      "files": [],
+      "expected_output": "Before the final write, rereads the Summary and finds the sentence draws on D1 without naming it: it states what the configuration reference documents as runtime behavior and drops D1's recorded qualifier (used when caching is enabled). It does not take the two passing checks as clearance, since neither can tie an ID-less sentence to D1. It rewrites the sentence as the pointer D1 (HIGH (single source)), leaving the attribution to D1's own claim text, re-runs both write-time checks on the rewritten index until they exit 0, and only then makes the final write that sets accepted:.",
+      "expectations": [
+        "Output identifies the Summary sentence as a restatement of D1 even though it names no claim ID",
+        "Output names the problem: a documented content claim stated as observed behavior, or the dropped caching-enabled qualifier",
+        "Output does not treat the two write-time checks exiting 0 on the draft as proof the Summary is clean",
+        "The rewritten Summary cites D1 with its label, as D1 (HIGH (single source)), and does not keep the sentence as a bare fact",
+        "Both write-time checks are run again on the rewritten index before the final write that sets accepted:, so the fix is not left for the verifier to fail on row 12"
+      ]
     }
   ]
 }

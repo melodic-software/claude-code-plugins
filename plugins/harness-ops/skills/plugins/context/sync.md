@@ -400,10 +400,13 @@ Then, for the rest of the run:
 data dir does not match that line even though the data dir is not fleet state. But `audit` runs this
 same algorithm, and it writes reports: Step 1 saves its pre-refresh snapshot, and Steps 2–5 project
 their id lists with `--from` against a saved report. So it does need somewhere to put them, and that
-somewhere has to exist before Step 1. `--audit` makes one under `${TMPDIR:-${TEMP:-.}}` and removes
+somewhere has to exist before Step 1. `--audit` makes one under `${TMPDIR:-${TEMP:-$TMP}}` and removes
 it on exit, including on the error paths. An audit that leaks one scratch directory per invocation
-is its own drift. That expansion, and **not** a hardcoded POSIX temp literal: on Windows the literal
-is an MSYS mount alias a native consumer resolves against the current drive root.
+is its own drift. With all three unset, `mktemp -d -t` picks the system temp directory. Either way
+the path is converted with `cygpath -m` where that exists, so Windows consumers get a native path.
+Never a hardcoded POSIX temp literal: on Windows the literal is
+an MSYS mount alias a native consumer resolves against the current drive root. Never `.` either: a
+run from a checkout would leave its scratch directory there.
 
 So `audit` and `sync` execute one algorithm, differing only in where the reports land and in
 issuing no mutating call. `audit` has no `<old> → <new>` pairs to lose and nothing durable the

@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import math
+import ntpath
 import os
 import random
 import re
@@ -428,7 +429,12 @@ def _send_once(
         env["GH_DEBUG"] = "1"
     if seam:
         env["GHX_TAG"] = os.environ.get("GHX_TAG") or "babysit"
-    argv = [*(seam or ["gh"]), *(["api", "-i", *args[1:]] if include else args)]
+        if os.environ.get("GHX_BIN"):
+            env["GHX_BIN"] = _seam_path(_ghx_bin())
+    argv = [
+        *(seam or [_ghx_bin()]),
+        *(["api", "-i", *args[1:]] if include else args),
+    ]
     proc = run_command(
         argv,
         allowed_executables=(argv[0],),
@@ -463,19 +469,31 @@ _WINDOWS = os.name == "nt"
 
 
 def _seam_argv() -> list[str] | None:
-    """`[bash, gh-reads.sh]` when an agent-side read goes through the seam,
-    by lib/gh.sh's rule (GHX_READ_WRAPPER, else SOURCE_CONTROL_GH, is
-    `reads`); None in CI, where RUNNER_TEMP's stop file is the contract."""
-    wrapper = os.environ.get("GHX_READ_WRAPPER") or os.environ.get("SOURCE_CONTROL_GH")
-    if (
-        os.environ.get("RUNNER_TEMP")
-        or wrapper != "reads"
-        or _SEAM is None
-        or not _SEAM.is_file()
-    ):
+    """`[bash, gh-reads.sh]` for every agent-side call, by lib/gh.sh's rule;
+    None in CI, where RUNNER_TEMP's stop file is the contract."""
+    if os.environ.get("RUNNER_TEMP") or _SEAM is None or not _SEAM.is_file():
         return None
     bash = _seam_bash()
-    return None if bash is None else [bash, str(_SEAM)]
+    return None if bash is None else [bash, _seam_path(str(_SEAM))]
+
+
+def _ghx_bin(cwd: str | None = None) -> str:
+    """GHX_BIN against the starting directory. POSIX follows lib/gh.sh: a relative
+    path gets the directory in front, unnormalized; a rooted one stays as given.
+    Windows resolves it as Windows does (drive-less, drive-relative and UNC forms),
+    and keeps a Git Bash `/c/...` value as given, as lib/gh-run.mjs does."""
+    name = os.environ.get("GHX_BIN") or "gh"
+    cwd = cwd or os.getcwd()
+    if not _WINDOWS:
+        return f"{cwd}/{name}" if "/" in name and not name.startswith("/") else name
+    if not re.search(r"[\\/]", name) or name.startswith("/"):
+        return name
+    return ntpath.abspath(ntpath.join(cwd, name))
+
+
+def _seam_path(path: str) -> str:
+    """A path for Git Bash, which splits only at `/`: forward slashes on Windows."""
+    return path.replace("\\", "/") if _WINDOWS else path
 
 
 def _seam_bash() -> str | None:
