@@ -24,7 +24,6 @@ const authOf = (binding, role) => (role === 'write' ? binding.write?.auth : bind
 const pointers = (changes) => changes.map(({ pointer }) => pointer);
 const encoder = new TextEncoder();
 
-/** Each secret reference's command with its allowedEnv, by JSON pointer: the programs the server spawns at its next start. */
 function secretCommands(config) {
   const found = new Map();
   const walk = (value, pointer) => {
