@@ -11,8 +11,18 @@ _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 # shellcheck source=abort-boundary.sh
 source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary merge-guard PreToolUse open 0 2
-# shellcheck source=hook-utils.sh
-source "$_HOOK_SELF/hook-utils.sh" || exit 70
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-git.sh
+source "$_HOOK_SELF/hook-git.sh" || exit 70
+# shellcheck source=hook-bash-parse.sh
+source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
+# shellcheck source=hook-telemetry.sh
+source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 
 _bupm_enabled="${CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED:-true}"
 start=${EPOCHREALTIME:-}

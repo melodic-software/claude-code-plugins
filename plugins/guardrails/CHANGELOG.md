@@ -3,6 +3,28 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.3.5] - 2026-12-04
+
+### Fixed
+
+- In a linked worktree with no personal convention file of its own, the commit-msg convention hook and the PreToolUse subject check now read `docs/conventions/source-control.local.yaml` from the repository's main checkout, so a `subject_pattern` set there is enforced instead of silently off. A worktree's own entry at that path still wins, even a symlink or other non-regular entry, which disables the check with its diagnostic instead of falling back. The main checkout is the one `core.worktree` names when it is set. The main checkout's file must still be ignored by git and not a symlink, and the rejection message names the main checkout's file as your personal convention. The PreToolUse check's cached pattern refreshes when the main checkout's file changes, when a dangling symlink appears at the worktree's own path, and when the ignore state of whichever personal file is in play may have changed (its checkout's `.gitignore` files down to `docs/conventions/`, `info/exclude`, index and `core.excludesFile`). For the repository's own file it watches the ones the resolver's ignore check reads: the git dir and index an inherited `GIT_DIR` or `GIT_INDEX_FILE` names, a linked worktree's own `core.excludesFile` from its `config.worktree`, and a relative `core.excludesFile` taken from the top of the work tree. The check finds the main checkout with the same git environment cleared as the resolver, and a main checkout named by `core.worktree` without a `.git` entry of its own is checked against its own ignore rules. Carriage returns in the git output those paths come from are stripped, so a CRLF-emitting git cannot leave the cache watching paths that never exist ([#20548](https://github.com/melodic-software/claude-code-plugins/issues/20548)).
+
+## [6.3.4] - 2026-12-04
+
+### Changed
+
+- Migrate all guardrails hooks, git-hooks assets, and dispatcher from monolithic `hooks/hook-utils.sh` to focused `hook-{json,path,git,shell-words,bash-parse,stdin,file-path,output,telemetry,git-parse}.sh` modules, fix `HOOK_BPS_PARSES` / extglob soft-mode handling and `sudo` flag handling, and remove `hooks/hook-utils.sh` (#20855).
+
+## [6.3.3] - 2026-12-04
+
+### Changed
+
+- On Windows, `block-windows-drive-tmp` learns whether POSIX `/tmp` is the user temp directory from the `/tmp` line of `/proc/mounts` (its `usertemp` option, or a source equal to `%TEMP%`) instead of running `cygpath` twice and `mount`, so a Bash call that names a temp path no longer forks them. When `/proc/mounts` is unreadable or has no `/tmp` line, the guard runs the old probes. A host where `mount` and `/proc/mounts` disagree about `/tmp` now follows `/proc/mounts` ([#20556](https://github.com/melodic-software/claude-code-plugins/issues/20556)).
+
+### Fixed
+
+- On Windows, `block-windows-drive-tmp` now blocks a copy, move or creation into a drive-root temp path in three forms it let through: a trailing redirect or a `find -exec ... \;` terminator taken as the destination (`cp ./a /c/tmp/x 2>&1`, `cp a C:/tmp/x >/dev/null`, `find . -exec cp {} /c/tmp/ \;`), a write on one line of a multi-line command (`cp ./a /c/tmp/x` then `echo done`), and a write inside a subshell, an unquoted `$(...)` or backticks (`(mkdir -p /c/tmp/x)`, `echo $(touch C:/tmp/y)`). The new checks skip heredoc bodies and `#` comments, which are checked as before.
+
 ## [6.3.2] - 2026-12-03
 
 ### Changed

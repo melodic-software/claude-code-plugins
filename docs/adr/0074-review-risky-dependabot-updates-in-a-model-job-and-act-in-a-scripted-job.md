@@ -40,7 +40,7 @@ and `pr-unblock` never merges
 2. **A fix stays outside `.github/` and lets Dependabot rebase.** The promote step moves the PR
    branch only when the lane's commits touch nothing under `.github/` and each message carries
    `[dependabot skip]`. A fix that needs a workflow change is an `escalate` verdict. Basis:
-   [`pr-run-activity-write.yml`](../../.github/workflows/pr-run-activity-write.yml), promote step.
+   `pr-run-activity-write.yml`, promote step.
 3. **A scripted job acts, and never merges.** `apply-dependency-verdict` is a `publish-artifact`
    script leaf with no model. It validates the artifact against the schema and its SHA-256, binds
    every action to the reviewed head, and posts a lanes App round marker. `merge` is that marker,
@@ -100,7 +100,7 @@ unattended on the review's verdict, with two limits the runner enforces, not the
   verdict job escalates `dependency-fix-not-landed`. The verdict job checks the same rule on what
   landed (`dependency-invalid`), and `patch-rules.json`'s `dependency-review` row allows only
   `dependency-manifests`, which refuses until a runner hands it the config's pairs. Basis:
-  [`pr-run-activity-write.yml`](../../.github/workflows/pr-run-activity-write.yml), promote step.
+  `pr-run-activity-write.yml`, promote step.
 - **A workflow or action file change is an owner merge.** A `merge` verdict on a pull request
   whose files change a workflow or action file (a `github-actions` bump outside the allowlisted
   publishers, say) posts no merge marker and escalates `dependency-workflow-held`. Basis:
@@ -118,8 +118,8 @@ model job no longer holds `contents: write`.
   Write and Agent, with no Bash, and WebFetch on the five configured hosts. It leaves a fix
   uncommitted; the runner hands it on as a patch, and its verdict, the launcher's structured
   output under the same schema, goes through the scan job's leak scan before upload. Basis:
-  [`pr-unblock-review-dependency.yml`](../../.github/workflows/pr-unblock-review-dependency.yml);
-  [`pr-run-activity-read.yml`](../../.github/workflows/pr-run-activity-read.yml).
+  `pr-unblock-review-dependency.yml`;
+  `pr-run-activity-read.yml`.
 - **A base job selects, and every later input comes from it or a scan job.**
   `review-dependency-select` runs `review-dependency.mjs select` before any model turn and writes
   the context file and `context.json`, the run fields the verdict job reads. A select that does not

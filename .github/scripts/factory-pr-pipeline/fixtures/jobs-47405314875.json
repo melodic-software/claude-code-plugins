@@ -1,0 +1,140 @@
+{
+  "total_count": 2,
+  "jobs": [
+    {
+      "id": 145296421287,
+      "run_id": 47405314875,
+      "workflow_name": "Factory PR Pipeline",
+      "head_branch": "feat/20855-activate-live-automerge-unblock",
+      "run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/47405314875",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOTCGFQM8AAAAh1Fdxpw",
+      "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/jobs/145296421287",
+      "html_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/47405314875/job/145296421287",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-04T19:13:00Z",
+      "started_at": "2026-12-04T19:13:02Z",
+      "completed_at": "2026-12-04T19:13:09Z",
+      "name": "PR Pipeline / Publish Pipeline Verdict",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-04T19:13:03Z",
+          "completed_at": "2026-12-04T19:13:04Z"
+        },
+        {
+          "name": "Download PR context summary artifact",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-04T19:13:04Z",
+          "completed_at": "2026-12-04T19:13:05Z"
+        },
+        {
+          "name": "Download all structured review outputs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-04T19:13:05Z",
+          "completed_at": "2026-12-04T19:13:05Z"
+        },
+        {
+          "name": "Stage verdict reducer payload",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-04T19:13:05Z",
+          "completed_at": "2026-12-04T19:13:06Z"
+        },
+        {
+          "name": "Reduce shard and leg verdicts",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-04T19:13:06Z",
+          "completed_at": "2026-12-04T19:13:06Z"
+        },
+        {
+          "name": "Enforce fail-closed gates and write step summary",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-04T19:13:06Z",
+          "completed_at": "2026-12-04T19:13:07Z"
+        },
+        {
+          "name": "Stage pipeline telemetry payload",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-04T19:13:07Z",
+          "completed_at": "2026-12-04T19:13:07Z"
+        },
+        {
+          "name": "Emit pipeline trace telemetry",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-04T19:13:07Z",
+          "completed_at": "2026-12-04T19:13:07Z"
+        },
+        {
+          "name": "Upload pipeline telemetry artifact",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-04T19:13:07Z",
+          "completed_at": "2026-12-04T19:13:08Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-04T19:13:08Z",
+          "completed_at": "2026-12-04T19:13:08Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/check-runs/145296421287",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_id": 1002072256,
+      "runner_name": "GitHub Actions 1002072256",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 145296520820,
+      "run_id": 47405314875,
+      "workflow_name": "Factory PR Pipeline",
+      "head_branch": "feat/20855-activate-live-automerge-unblock",
+      "run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/47405314875",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOTCGFQM8AAAAh1Fj2dA",
+      "head_sha": "96b72594731263298f2ced30eaa3517a1fc77a2f",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/jobs/145296520820",
+      "html_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/47405314875/job/145296520820",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-04T19:13:10Z",
+      "started_at": "2026-12-04T19:13:10Z",
+      "completed_at": "2026-12-04T19:13:10Z",
+      "name": "PR Pipeline / Enable Auto-Merge",
+      "steps": [],
+      "check_run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/check-runs/145296520820",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    }
+  ]
+}

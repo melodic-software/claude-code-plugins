@@ -121,11 +121,13 @@ describe('the tedious options', () => {
   });
 
   it('a request that loses its socket after it is sent is classified closed, not a server error', () => {
-    for (const code of ['ECONNRESET', 'EPIPE', 'ESOCKET']) {
+    for (const code of ['ECONNRESET', 'EPIPE', 'ESOCKET', 'ETIMEDOUT', 'ECONNABORTED', 'ENETDOWN', 'EHOSTDOWN', 'EPROTO', 'ERR_SSL_DECRYPTION_FAILED_OR_BAD_RECORD_MAC']) {
       assert.equal(classifyRequestError(Object.assign(new Error('Connection lost - read ECONNRESET'), { code })).kind, 'closed', code);
     }
     const server = classifyRequestError(Object.assign(new Error("Invalid object name 't'."), { code: 'EREQUEST', number: 208 }));
     assert.deepEqual([server.kind, server.number], ['server', 208]);
     assert.equal(classifyRequestError(Object.assign(new Error('Timeout'), { code: 'ETIMEOUT' })).kind, 'timeout');
+    assert.equal(classifyRequestError(Object.assign(new Error('read EUNLISTED'), { code: 'EUNLISTED', syscall: 'read' })).kind, 'closed');
+    assert.equal(classifyRequestError(Object.assign(new Error('bad parameter'), { code: 'EPARAM' })).kind, 'server');
   });
 });

@@ -38,7 +38,7 @@ import {
   VERDICT_MARKER,
 } from "./apply-verdict.mjs";
 
-const TRUSTED = fileURLToPath(new URL("../work-unblock/fixtures/trusted-actors.json", import.meta.url));
+const TRUSTED = fileURLToPath(new URL("./fixtures/trusted-actors.json", import.meta.url));
 const HUMAN = 153232337;
 const LANES_APP = 337595936;
 const OLD_BASIS = "Basis: automated intake triage; a maintainer confirms or changes it.";
@@ -2518,23 +2518,6 @@ describe("run", () => {
     await go(fake);
     assert.ok(!fake.calls.some(({ path }) => path.includes("dependencies")));
   });
-});
-
-describe("the workflow's --check steps", () => {
-  const steps = readFileSync(new URL("../../workflows/intake-triage.yml", import.meta.url), "utf8")
-    .split(/\n {6}- name: /)
-    .filter((step) => step.includes("apply-verdict.mjs --check"));
-
-  test("there is a --check step in each job that runs one", () => {
-    assert.ok(steps.length >= 3, `found ${steps.length}`);
-  });
-
-  for (const [index, step] of steps.entries()) {
-    test(`--check step ${index + 1} sets ISSUE_NUMBER and GH_TOKEN`, () => {
-      assert.match(step, /\n\s+ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \|\| inputs\.issue-number \}\}/);
-      assert.match(step, /\n\s+GH_TOKEN: \$\{\{ github\.token \}\}/);
-    });
-  }
 });
 
 describe("verdict lines the triage rules name", () => {

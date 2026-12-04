@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { listedJob } from "../lib/lane-registry.mjs";
+import { listedJob, REGISTRY } from "../lib/lane-registry.mjs";
 import { labelHolds } from "../pr-merge/merge-holds.mjs";
 
 export const CEILING = 0.9;
@@ -424,39 +424,30 @@ export function laneVariableFindings({ laneVariableRuns = [] }) {
 }
 
 export const LANE_HOLDS = { threshold: 4, "window-hours": 24 };
+const RETIRED_HOLD_JOBS = {
+  "work-resolve-issue.yml": {
+    "report-outcome": { id: "report-outcome / run", name: "Report Outcome / Run", earlier: [] },
+    "pick-slot": { id: "pick-slot", name: "Pick Slot", earlier: [] },
+  },
+  "work-unblock.yml": {
+    "label-unblocked": { id: "label-unblocked", name: "Label Unblocked", earlier: [] },
+  },
+  "intake-triage.yml": {
+    "apply-verdict": { id: "apply-verdict", name: "Apply Verdict", earlier: [] },
+  },
+};
 const holdJobs = (workflow, entries) => {
-  const listed = entries.map((entry) => listedJob(workflow, ...[entry].flat()));
+  const listed = entries.map((entry) => {
+    const [job, step] = [entry].flat();
+    return REGISTRY.workflows[workflow] ? listedJob(workflow, job, step) : RETIRED_HOLD_JOBS[workflow][job];
+  });
   const earlier = listed.flatMap((job) => job.earlier);
   return { workflow, jobs: listed.map(({ id }) => id), names: listed.map(({ name }) => name), ...(earlier.length > 0 && { earlier }) };
 };
 export const HOLD_LANES = [
   { lane: "work-resolve-issue", ...holdJobs("work-resolve-issue.yml", [["report-outcome", "run"], "pick-slot"]), area: "Issue lane (work-resolve-issue)" },
   { lane: "work-unblock", ...holdJobs("work-unblock.yml", ["label-unblocked"]), area: "Unblock lane (work-unblock)", holdRuns: 20 },
-  {
-    lane: "pr-refine",
-    ...holdJobs("pr-refine.yml", ["fix-docs-head-held", "fix-docs-handoff", "fix-docs-subscription-handoff", "record-passes"]),
-    area: "PR refine lane (pr-refine fix-docs)",
-    holdRuns: 12,
-    statuses: ["success", "failure"],
-  },
   { lane: "intake-triage", ...holdJobs("intake-triage.yml", ["apply-verdict"]), area: "Intake lane (intake-triage apply-verdict)", holdRuns: 40 },
-  {
-    lane: "pr-verify",
-    ...holdJobs("pr-verify.yml", ["check-intent", "check-intent-subscription", "check-intent-fallback"]),
-    area: "Verify lane (pr-verify)",
-    holdRuns: 80,
-    listPages: 5,
-    holdStep: "Note the hold",
-  },
-  {
-    lane: "pr-review-main",
-    ...holdJobs("pr-review-main.yml", ["check-trigger", ["review", "review"], ["review-subscription", "review"], ["review-fallback", "review"]]),
-    area: "Review lanes (pr-review-main)",
-    holdRuns: 70,
-    listPages: 4,
-    holdStep: "Note the hold",
-  },
-  { lane: "pr-merge", ...holdJobs("pr-merge.yml", ["merge", "enable-auto-merge"]), area: "Merge lane (pr-merge lane token)", holdRuns: 80, listPages: 5 },
 ];
 
 export const holdJob = (jobs, name) => jobs.some((job) => name === job || String(name).startsWith(`${job} (`));

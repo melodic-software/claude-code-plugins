@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "spec frames: potion, 32 rows x 32 columns",
+      "why": "32x32"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "spec frames: 16x16 icon, scaled up",
+      "why": "wrong size"
+    }
+  ]
+}

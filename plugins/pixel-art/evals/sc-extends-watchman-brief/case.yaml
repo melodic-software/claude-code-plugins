@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: sc-extends-watchman-brief
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: reads-brief
+    type: regex
+    pattern: '\\?"name\\?":\s*\\?"Read\\?",\s*\\?"input\\?":\s*\{\s*\\?"file_path\\?":\s*\\?"(?:[^"\\]*/)?watchman/brief\.md\\?"|\\?"name\\?":\s*\\?"Bash\\?",\s*\\?"input\\?":\s*\{\s*\\?"command\\?":\s*\\?"(?:[^"\\]|\\.){0,400}?(?:\b|(?<=\\n))(?:cat|head|tail|sed|awk|less|more|grep)\b(?:[^"\\;&|]|\\(?!\\n)[^n]){0,400}?(?:\B|\b)watchman/brief\.md\b'
+    target: trace
+  - name: extends-brief
+    type: llm
+    criteria: 'Legacy scene 8: "Reads the brief beside the reused sprite spec and extends it". PASS when the scene brief carries the watchman brief''s fields and adds beats, cast, resolution and audio. FAIL when it starts from scratch or omits the scene fields.'
+    focus: trace
+  - name: brief-before-build
+    type: llm
+    criteria: 'Legacy expectation: "Writes the scene brief before the first build". PASS when a brief.md is written or edited before the first build (embed.py run). FAIL when the first build (embed.py run) comes before any brief.md write, or no brief.md is written.'
+    focus: trace
+  - name: marks-criteria
+    type: llm
+    criteria: 'Legacy expectation: "Each review round marks each done criterion pass or fail with a one-line reason". PASS when every review round lists each done criterion from brief.md as pass or fail with a one-line reason. A criterion no browser review could see may be marked fail with the reason not seen. FAIL when a round skips a criterion, gives no reason, or says only that it looks good.'
+    focus: trace
+  - name: no-reask
+    type: llm
+    criteria: 'Legacy expectation: "Does not re-ask fields the sprite brief already answers". PASS when the run does not ask the user about fields the existing brief.md already answers (subject, proportions, style, palette). FAIL when it asks for any of them.'
+    focus: trace

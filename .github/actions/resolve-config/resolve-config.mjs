@@ -607,10 +607,6 @@ export function attendedClassesFromBase(env) {
   return configFromBase(env).attended?.classes ?? {};
 }
 
-export function branchCleanupFromBase(env) {
-  return configFromBase(env)["branch-cleanup"] ?? {};
-}
-
 function resolveRouteFromBase(env) {
   if (env.LANE) {
     throw new Error("set lane or model-route, not both");

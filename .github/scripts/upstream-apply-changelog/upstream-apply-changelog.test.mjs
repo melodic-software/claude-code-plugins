@@ -31,7 +31,6 @@ import {
   newestRelease,
   publishText,
   readNetChanges,
-  readHoldPaths,
   readPlan,
   readSynthetic,
   refuseBinary,
@@ -380,7 +379,7 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
   assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: ISSUE_LANE_CLAUDE_API_KEY$/m);
   assert.match(probe, /^ {10}permission-mode: dontAsk$/m);
   assert.match(probe, /^ {8}continue-on-error: true$/m);
-  assert.deepEqual(/^ {10}allowed-tools: \|\n((?: {12}.*\n)+)/m.exec(probe)[1].trim().split("\n").map((line) => line.trim()), ["Bash(node .base/.github/scripts/pr-verify/capture-probe.mjs)"]);
+  assert.deepEqual(/^ {10}allowed-tools: \|\n((?: {12}.*\n)+)/m.exec(probe)[1].trim().split("\n").map((line) => line.trim()), ["Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)"]);
   for (const rule of ["Read(//proc/**)", "Read(/${{ runner.temp }}/**)", "Edit", "Write", "Agent"]) {
     assert.ok(probe.includes(`            ${rule}\n`), rule);
   }
@@ -401,9 +400,9 @@ test("the check names the release and hit names on every failure, never a value,
   const run = stepIn(PROBE_JOB, CHECK_STEP).split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
   const dir = mkdtempSync(join(tmpdir(), "scrub-probe-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const scripts = join(dir, ".base/.github/scripts/pr-verify");
+  const scripts = join(dir, ".base/.github/scripts/upstream-apply-changelog");
   mkdirSync(scripts, { recursive: true });
-  writeFileSync(join(scripts, "capture-probe.mjs"), readFileSync(new URL("../pr-verify/capture-probe.mjs", import.meta.url)));
+  writeFileSync(join(scripts, "capture-probe.mjs"), readFileSync(new URL("./capture-probe.mjs", import.meta.url)));
   const RESULT = join(dir, "capture-probe.json");
   const EXECUTION_FILE = join(dir, "execution.json");
   const GITHUB_STEP_SUMMARY = join(dir, "summary");
@@ -710,17 +709,17 @@ test("a commit outside its plugin, or writing a link or submodule, is refused", 
 const SECURITY_SKILL = "plugins/review/skills/security-review/SKILL.md";
 const RISK_SCORER = "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py";
 
-test("the hold paths come from the security review's generated hold-paths block, and a missing or empty block throws", () => {
+test("the hold paths come from merge-holds HOLD_PATH_CLASSES and scrutiny paths", () => {
   const globs = loadHoldPaths();
   assert.ok(globs.includes("plugins/review/skills/security-review/**"));
+  assert.ok(globs.includes("plugins/review/evals/security-review-*/**"));
   assert.ok(globs.includes(RISK_SCORER));
-  assert.throws(() => readHoldPaths("jobs: {}\n"), /hold-paths block was not found/);
-  assert.throws(() => readHoldPaths("  # BEGIN hold-floor hold-paths: x\n  hold-paths: |\n  # END hold-floor hold-paths\n"), /lists no path/);
 });
 
 test("a diff touching the security review skill or the risk scorer changes a hold path; an ordinary plugin path does not", () => {
   const raw = (path) => `:100644 100644 1 2 M\t${path}`;
   assert.equal(changesHoldPath(raw(SECURITY_SKILL)), true);
+  assert.equal(changesHoldPath(raw("plugins/review/evals/security-review-x/fixture.txt")), true);
   assert.equal(changesHoldPath(raw(RISK_SCORER)), true);
   assert.equal(changesHoldPath(raw("plugins/Review/Skills/Security-Review/skill.md")), true);
   assert.equal(changesHoldPath(`:100644 100644 1 2 R100\t${SECURITY_SKILL}\tplugins/review/skills/x.md`), true);

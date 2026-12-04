@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/lib/* .github/scripts/pr-unblock/*
+// test-scope: .github/scripts/lib/* .github/scripts/pr-unblock/* .github/scripts/pr-require-checks/dependency-relock.mjs .github/scripts/pr-require-checks/install-script-pin.mjs
 // test-scope: docs/upstream/*
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -1802,17 +1802,12 @@ test("an earlier-fail round's replies and run.json are held to their template", 
   }
 });
 
-test("every escalation reason publish-feedback can write is one the write runner's script step accepts", () => {
+test("every escalation reason publish-feedback can write is prefixed feedback-", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   const written = new Set(
     ["./publish-feedback.mjs", "./adjudicate-feedback.mjs"].flatMap((path) => [...read(path).matchAll(/"(feedback-[a-z]+(?:-[a-z]+)*)"/g)].map((match) => match[1])),
   );
   assert.ok(written.has("feedback-already-addressed") && written.has("feedback-unadjudicated"), [...written].join(" "));
-  const workflow = read("../../workflows/pr-run-activity-write.yml");
-  const block = workflow.slice(workflow.indexOf('case "$FEEDBACK_REPLIES_DIR:$escalation" in'), workflow.indexOf(":ci-fix-invalid |"));
-  const accepted = new Set([...block.matchAll(/\?\*:(feedback-[a-z]+(?:-[a-z]+)*)/g)].map((match) => match[1]));
-  for (const reason of written) assert.ok(accepted.has(reason), `${reason} is not in the write runner's publish-feedback case arms`);
-  assert.ok(!accepted.has("feedback-bogus"));
 });
 
 const FOLLOW_UP_RUN = JSON.stringify({ ...RUN, threads: [{ ...RUN.threads[0], may_follow_up: true }] });

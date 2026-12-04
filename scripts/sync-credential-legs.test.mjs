@@ -227,11 +227,11 @@ test("an eval lane gets no fallback job, and a subscription job only on the toke
 });
 
 test("a derived job reads only the secrets lane-funding.json funds its lane with, and never the API key", () => {
-  const workflow = ".github/workflows/pr-verify.yml";
-  assert.doesNotThrow(() => checkFunding(FUNDING, workflow, "check-intent-subscription", "${{ secrets.PR_VERIFY_CLAUDE_CODE_OAUTH_TOKEN }} ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}"));
-  assert.throws(() => checkFunding(FUNDING, workflow, "check-intent-fallback", "${{ secrets.PR_VERIFY_CLAUDE_CODE_OAUTH_TOKEN }}"), /reads PR_VERIFY_CLAUDE_CODE_OAUTH_TOKEN, which lane-funding\.json does not fund it with/);
-  assert.throws(() => checkFunding(FUNDING, workflow, "check-intent-subscription", "${{ secrets.PR_VERIFY_CLAUDE_API_KEY }}"), /reads PR_VERIFY_CLAUDE_API_KEY/);
-  assert.throws(() => checkFunding(FUNDING, workflow, "check-intent", ""), /funded by the API key/);
+  const workflow = ".github/workflows/upstream-apply-changelog.yml";
+  assert.doesNotThrow(() => checkFunding(FUNDING, workflow, "apply-changelog-subscription", "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}"));
+  assert.throws(() => checkFunding(FUNDING, workflow, "apply-changelog-fallback", "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}"), /reads ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN, which lane-funding\.json does not fund it with/);
+  assert.throws(() => checkFunding(FUNDING, workflow, "apply-changelog-subscription", "${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}"), /reads ISSUE_LANE_CLAUDE_API_KEY/);
+  assert.throws(() => checkFunding(FUNDING, workflow, "apply-changelog", ""), /funded by the API key/);
 });
 
 test("--check reports a hand-edited derived job, a plain run rewrites it, and the check then passes", (t) => {

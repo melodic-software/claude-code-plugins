@@ -163,17 +163,27 @@ detects_clones() {
   grep -q 'probe-utils.sh' "$probe/out/jscpd-report.json" 2>/dev/null
 }
 if [[ $JSCPD_ON_PATH -eq 1 ]] && ! detects_clones; then
-  printf 'SKIP jscpd (on PATH but not a working detector): real hook-utils cluster case\n'
+  printf 'SKIP jscpd (on PATH but not a working detector): real hook-*.sh cluster case\n'
   JSCPD_ON_PATH=0
 fi
 if [[ $JSCPD_ON_PATH -eq 1 ]]; then
-  mapfile -t hook_copies < <(printf '%s\n' plugins/*/hooks/hook-utils.sh)
-  out="$(bash "$SCRIPT" --json --registry "$REAL_REGISTRY" "${hook_copies[@]}")"
-  assert_eq "the real hook-utils cluster run exits 0" 0 "$?"
-  assert_doc "the real hook-utils cluster reports zero cross-copy debt through the registry" "$out" \
-    'all(len({i["file"] for i in m["instances"]}) == 1 for m in d["measures"]) and any(e["path"] == "hooks/hook-utils.sh" for e in d["excluded"])'
+  hook_modules=(
+    hook-bash-parse.sh hook-git-parse.sh hook-shell-words.sh hook-enabled.sh
+    hook-file-path.sh hook-git.sh hook-json.sh hook-output.sh
+    hook-path.sh hook-stdin.sh hook-telemetry.sh
+  )
+  for mod in "${hook_modules[@]}"; do
+    hook_copies=()
+    for p in plugins/*/hooks/"$mod" plugins/repo-hygiene/skills/clean/scripts/"$mod"; do
+      [[ -f "$p" ]] && hook_copies+=("$p")
+    done
+    out="$(bash "$SCRIPT" --json --registry "$REAL_REGISTRY" "${hook_copies[@]}")"
+    assert_eq "the real $mod cluster run exits 0" 0 "$?"
+    assert_doc "the real $mod cluster reports zero cross-copy debt through the registry" "$out" \
+      'all(len({i["file"] for i in m["instances"]}) == 1 for m in d["measures"]) and any(e["path"] == ("hooks/" + "'"$mod"'") or ("/'"$mod"' ") in e["path"] for e in d["excluded"])'
+  done
 else
-  printf 'SKIP jscpd (not on PATH): real hook-utils cluster case\n'
+  printf 'SKIP jscpd (not on PATH): real hook-*.sh cluster case\n'
 fi
 
 TREND_DIR="$WORK/trend-reports"

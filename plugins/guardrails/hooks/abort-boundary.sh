@@ -107,7 +107,7 @@ guard::payload_verdict() {
   return 0
 }
 # The git guards that walk alias chains (hook::git_alias_admit).
-# shellcheck disable=SC2154  # HOOK_ALIAS_WORK_MAX is hook-utils.sh's, loaded by every caller
+# shellcheck disable=SC2154  # HOOK_ALIAS_WORK_MAX is hook-git-parse.sh's, loaded by every caller
 guard::refuse_alias_chain() {
   guard::say_once alias-chain "BLOCKED: checking this git alias chain needs over $HOOK_ALIAS_WORK_MAX re-expansions. Run the subcommand directly."
 }

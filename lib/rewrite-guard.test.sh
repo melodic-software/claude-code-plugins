@@ -25,8 +25,8 @@ scratch_count() {
 }
 
 # --- Source the libs under test ----------------------------------------------
-# shellcheck source=hook-utils.sh
-source "$LIB_DIR/hook-utils.sh"
+# shellcheck source=hook-output.sh
+source "$LIB_DIR/hook-output.sh"
 # shellcheck source=rewrite-guard.sh
 source "$LIB_DIR/rewrite-guard.sh"
 
@@ -103,7 +103,7 @@ fi
 
 printf 'three\n' >"$target"
 bash -c '
-  source "$1/hook-utils.sh"
+  source "$1/hook-output.sh"
   source "$1/rewrite-guard.sh"
   hook::rewrite_guard_begin "$2"
   exit 0
@@ -115,7 +115,7 @@ else
 fi
 
 bash -c '
-  source "$1/hook-utils.sh"
+  source "$1/hook-output.sh"
   source "$1/rewrite-guard.sh"
   hook::rewrite_guard_begin "$2"
   exit 4
@@ -129,7 +129,7 @@ fi
 printf 'chain\n' >"$target"
 marker="$WORK/prev-trap-ran"
 bash -c '
-  source "$1/hook-utils.sh"
+  source "$1/hook-output.sh"
   source "$1/rewrite-guard.sh"
   trap "touch \"$3\"" EXIT
   hook::rewrite_guard_begin "$2"
@@ -148,7 +148,7 @@ fi
 rm -f "$marker"
 
 bash -c '
-  source "$1/hook-utils.sh"
+  source "$1/hook-output.sh"
   source "$1/rewrite-guard.sh"
   trap "touch \"$3\"" EXIT
   hook::rewrite_guard_begin "$2"

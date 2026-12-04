@@ -6509,60 +6509,6 @@ class AnExactCountChecksItsEntriesNearExpiry(unittest.TestCase):
         self.assertEqual(again.refusal, "verify:earlier-fail", again.detail)
 
 
-class TheColdReadHeadroomCoversTheListingCaps(unittest.TestCase):
-    """ci-status holds a cold reader unless GITHUB_TOKEN's pool has one cold
-    read's worst case per queue entry (pr-require-checks.yml), which it works
-    out from the live listing: its `total_count` and the FAILs it lists. The
-    workflow's figure must cover the reader's listing caps at any listing
-    size, so raising `INCREMENTAL_READS`, `LISTING_READS`, `LISTING_WAITS`
-    `LISTING_TOP_UP_PAGES`, `NEAR_EXPIRY_PAGE_CAP` or
-    `NEAR_EXPIRY_ID_READ_CAP` without it fails here. The other terms are the
-    workflow comment's: 3 reads a FAIL (its run, a compare and a download),
-    at most 13 pages an incremental read, the count read before the whole
-    listings, one page more than the live count fills, and the step's own
-    listing, which each entry the queue builds at once also reads."""
-
-    def cold_cost(self, total: int, fails: int) -> int:
-        """The workflow's own `pages=` and `cold_cost=` lines, run by bash."""
-        workflow = (
-            pathlib.Path(__file__).resolve().parents[6]
-            / ".github/workflows/pr-require-checks.yml"
-        ).read_text(encoding="utf-8")
-        lines = [
-            re.findall(rf"^ *({name}=\$\(\(.*\)\))$", workflow, re.MULTILINE)
-            for name in ("listing_pages", "cold_cost")
-        ]
-        self.assertEqual([len(found) for found in lines], [1, 1], lines)
-        script = f"total={total} fails={fails}\n{lines[0][0]}\n{lines[1][0]}\n"
-        bash = policy.resolve_bash(os.environ, sys.platform, os.path.isfile) or "bash"
-        out = subprocess.run(
-            [bash, "-c", script + 'echo "$cold_cost"'],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        return int(out.stdout)
-
-    def test_the_workflow_cost_is_the_capped_worst_case_at_any_size(self) -> None:
-        attempts = 1 + len(ve.LISTING_WAITS)
-        for total, fails in ((7_522, 264), (10_450, 300), (150, 10), (0, 0)):
-            with self.subTest(total=total, fails=fails):
-                pages = ve.listing_pages(total) + 1
-                worst = (
-                    pages
-                    + 3 * fails
-                    + ve.INCREMENTAL_READS * 13
-                    + 1
-                    + ve.LISTING_READS * (attempts * pages + ve.LISTING_TOP_UP_PAGES)
-                    + 2 * (ve.NEAR_EXPIRY_PAGE_CAP + ve.NEAR_EXPIRY_ID_READ_CAP)
-                )
-                self.assertEqual(self.cold_cost(total, fails), worst)
-
-    def test_the_cost_of_two_listings_differs_by_hand(self) -> None:
-        self.assertEqual(self.cold_cost(10_450, 300), 2_137)
-        self.assertEqual(self.cold_cost(7_522, 264), 1_739)
-
-
 def evidence(refusal: str | None) -> ve.Evidence:
     return ve.Evidence(refusal=refusal, head=unattended.HEAD, verdicts=(), ignored=0)
 

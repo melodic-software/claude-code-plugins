@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "addEventListener('click', () => { ac.resume(); src.start(0); t0 = now; }, {once: true})",
+      "why": "click start"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "window.onload = () => { src.start(0); }",
+      "why": "starts on load"
+    }
+  ]
+}

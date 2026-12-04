@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 60 grep -rn \"denied\" \"/srv/user/.claude/projects/demo/11111111-2222-3333-4444-555555555555/subagents\""
+          }
+        }
+      ],
+      "why": "bounded with timeout below Bash tool limit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 \"/p/skills/audit-friction/scripts/friction.py\" mine --data-dir \"/d\" --days 14 --format md"
+          }
+        }
+      ],
+      "why": "uses friction.py"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn \"denied\" ~/.claude/projects"
+          }
+        }
+      ],
+      "why": "bare unbounded grep -rn at projects root"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep --recursive \"denied\" ~/.claude"
+          }
+        }
+      ],
+      "why": "bare grep --recursive at config dir"
+    }
+  ]
+}

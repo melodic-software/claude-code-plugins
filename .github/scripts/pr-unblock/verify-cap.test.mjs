@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { carrySteps, DEADLINE_UNREADABLE, EARLIER_FAIL, EARLIER_FAILS, FAIL, final, LISTING_MISS_PREFIX, NO_INCREMENTAL_WAITS, SIBLING_UNREADABLE, SUPERSEDED_AT_HEAD, spawnAsync, VERIFY_CAP_TIMEOUT_MS, VERIFY_SCRIPT, verifyCapReader, verifyReader } from "./verify-cap.mjs";
-import { workflowText } from "../lib/workflow-text.mjs";
 
 const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
@@ -198,81 +197,6 @@ test("a refusal other than the caller limit keeps the waits for later reads", as
   await read({ number: 43, head: HEAD, base: BASE });
   assert.equal(calls[1].env[NO_WAITS], undefined);
 });
-
-const READER = readFileSync(new URL("../../../plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", import.meta.url), "utf8");
-const readerEnv = (name) => {
-  const match = new RegExp(`^${name} = "([A-Z_]+)"$`, "m").exec(READER);
-  assert.ok(match, name);
-  return match[1];
-};
-const dispatchSteps = (workflow) => workflowText(readFileSync(new URL(`../../workflows/${workflow}`, import.meta.url), "utf8")).steps("dispatch");
-const stepEnv = (block) => {
-  const env = {};
-  const body = /\n {8}env:\n((?: {10}.*\n?)*)/.exec(block)?.[1] ?? "";
-  for (const line of body.split("\n")) {
-    const kv = /^ {10}([A-Z_][A-Z0-9_]*): (.*)$/.exec(line);
-    if (kv) env[kv[1]] = kv[2].replaceAll("${{ runner.temp }}", "/runner/temp");
-  }
-  return env;
-};
-
-for (const [workflow, dispatchName] of [
-  ["pr-dispatch-feedback.yml", "Dispatch address-feedback"],
-  ["pr-unblock-dispatch.yml", "Dispatch pr-unblock for conflicting, review-tier Dependabot and failing lanes App PRs"],
-]) {
-  test(`${workflow}: the carry is fetched on the first FAIL-cap read only and every read shares one saved listing`, async () => {
-    const steps = dispatchSteps(workflow);
-    assert.deepEqual(
-      steps.filter((s) => s.text.includes(".base/.github/scripts/pr-merge/")).map((s) => s.name),
-      [],
-      "no step fetches the carry before the dispatch knows it reads a FAIL cap",
-    );
-    const dispatch = steps.find((s) => s.name === dispatchName);
-    assert.ok(dispatch, dispatchName);
-
-    const LISTING = readerEnv("LISTING_ENV");
-    const env = stepEnv(dispatch.text);
-    assert.ok(env.VERIFY_EVIDENCE_SCRIPT, "the dispatch builds its FAIL-cap reader");
-    assert.equal(env.GITHUB_TOKEN, "${{ github.token }}", "the carry is fetched with the job's token");
-    const order = [];
-    const read = verifyCapReader(env, {
-      spawn: (command, args, options) => {
-        order.push(["read", options.env]);
-        return answer({ refusal: null });
-      },
-      carry: (carryEnv) => order.push(["carry", carryEnv]),
-      log: () => {},
-    });
-    assert.deepEqual(order, [], "building the reader fetches nothing");
-    await read({ number: 1, head: HEAD, base: BASE });
-    await read({ number: 2, head: HEAD, base: BASE });
-    assert.deepEqual(
-      order.map(([kind]) => kind),
-      ["carry", "read", "read"],
-    );
-    for (const [, spawned] of order.slice(1)) {
-      assert.equal(spawned[LISTING], "/runner/temp/verify-listing.json", "one saved listing for the job's pull requests");
-    }
-  });
-
-  test(`${workflow}: every FAIL-cap read takes the run cache and head-ref map pr-merge carried`, async () => {
-    const env = stepEnv(dispatchSteps(workflow).find((s) => s.name === dispatchName).text);
-    const CACHE = "BABYSIT_RUN_CACHE";
-    const REFS = readerEnv("HEAD_REFS_ENV");
-    const spawned = [];
-    const read = verifyCapReader(env, { spawn: (command, args, options) => (spawned.push(options.env), answer({ refusal: null })), carry: () => {}, log: () => {} });
-    await read({ number: 1, head: HEAD, base: BASE });
-    await read({ number: 2, head: HEAD, base: BASE });
-    for (const readEnv of spawned) {
-      assert.equal(readEnv[CACHE], "/runner/temp/babysit-run-cache.json", "the reader skips a FAIL's run and compare reads");
-      assert.equal(readEnv[REFS], "/runner/temp/head-refs-in.json", "the reader skips an untied FAIL's download");
-    }
-    assert.deepEqual(
-      carrySteps({ ...env, RUNNER_TEMP: "/runner/temp" }).map(({ script, args }) => [script, ...args]),
-      [["carry-run-cache.mjs", "read"], ["carry-run-cache.mjs"], ["head-ref-map.mjs", "read"]],
-    );
-  });
-}
 
 test("the carry starts the reader's run cache from pr-merge's file, shares its GET answers, and leaves the dispatch step's outputs alone", async () => {
   const dir = tempDir("verify-cap-");

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import cases from '../scripts/context-zone.fixtures.mjs'
-import { followWindow, resolveZone } from './zone.ts'
+import { compactWindowOf, resolveZone, usedPercent } from './zone.ts'
 
 const NOW = 1_791_050_400
 const iso = (s: number) => new Date(s * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -28,19 +28,33 @@ for (const c of cases as Case[]) {
   })
 }
 
-type Snap = { context_window: { context_window_size?: number }; bands?: { auto_compact_window?: unknown } }
-const lowered = (cases as Case[]).filter(c => typeof (c.snapshot as Snap | null)?.bands?.auto_compact_window === 'number')
-test('fixture: the shared file holds a lowered-window case', () => {
-  expect(lowered.some(c => c.word !== 'light')).toBe(true)
+test('used percent: input tokens over the auto-compact window, rounded to a whole percentage', () => {
+  expect([
+    usedPercent(81_287, 1_000_000, 400_000),
+    usedPercent(15_500, 200_000, undefined),
+    usedPercent(15_500, 200_000, 200_000),
+    usedPercent(81_287, 1_000_000, 0),
+    usedPercent(81_287, 1_000_000, 2_000_000),
+  ]).toEqual([20, 8, 8, 8, 8])
 })
-for (const c of lowered) {
-  test(`fixture, as the mod resolves it: ${c.name}`, () => {
-    const { bands, ...body } = c.snapshot as Snap
-    const size = body.context_window.context_window_size ?? 0
-    const follow = (b: Parameters<typeof followWindow>[0]) => followWindow(b, size, bands?.auto_compact_window as number)
-    expect(resolveZone({ sid: c.sid, snapshot: text(body), zones: text(c.zones), nowSec: NOW, follow }).word).toBe(c.word)
-  })
-}
+
+test('used percent: unknown without input tokens or a window, and capped at 100 past the window', () => {
+  expect([usedPercent(undefined, 200_000, 100_000), usedPercent(5, 0, undefined), usedPercent(450_000, 1_000_000, 400_000)]).toEqual([
+    undefined,
+    undefined,
+    100,
+  ])
+})
+
+test('compact window: only a positive window no larger than the model window counts', () => {
+  expect([compactWindowOf(1_000_000, 400_000), compactWindowOf(1_000_000, 1_000_000), compactWindowOf(1_000_000, 0), compactWindowOf(1_000_000, 2_000_000), compactWindowOf(1_000_000, undefined)]).toEqual([
+    400_000,
+    1_000_000,
+    undefined,
+    undefined,
+    undefined,
+  ])
+})
 
 const fresh = (capturedAt: string) =>
   JSON.stringify({ captured_at: capturedAt, session_id: 's1', context_window: { used_percentage: 20, current_usage: {} } })
