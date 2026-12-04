@@ -906,10 +906,16 @@ for repo in "${repo_list[@]}"; do
     if ((records)); then
       if [[ "$outcome" == husk ]]; then
         printf '    leaves %s project/local-scope plugin record(s): a husk remains\n' "$records"
-      elif reap_out="$(bash "$scripts/reap-orphaned-plugin-records.sh" --remove-on-failure "$path" 2>&1)"; then
+      elif reap_out="$(bash "$scripts/reap-orphaned-plugin-records.sh" --remove-on-failure "$path" 2>&1)" &&
+        ! grep -q 'nothing to reap' <<<"$reap_out"; then
         printf '    reaped its %s project/local-scope plugin record(s)\n' "$records"
       else
-        printf '    leaves %s project/local-scope plugin record(s): %s\n' "$records" "$(printf '%s\n' "$reap_out" | grep -m 1 '^error: \[')"
+        reap_why="$(printf '%s\n' "$reap_out" | grep -m 1 '^error: \[')" || reap_why=''
+        if [[ -z "$reap_why" ]] && grep -q 'nothing to reap' <<<"$reap_out"; then
+          reap_why="the helper matched no record to the recreated path's spelling"
+        fi
+        [[ -n "$reap_why" ]] || reap_why="$(printf '%s\n' "$reap_out" | tail -n 1)"
+        printf '    leaves %s project/local-scope plugin record(s): %s\n' "$records" "${reap_why:-the helper gave no reason}"
       fi
     fi
     removed=$((removed + 1))
