@@ -106,7 +106,8 @@
    is closed, empty Not-yet-specified first; the map does not close while it holds a bullet. Each
    bullet is charted (chart step 4), moved into a mop-up `interview` item that closure offers, or
    ruled out of scope by the user, which moves it to Out-of-scope with the reason; that ruling is
-   the one way fog leaves without being charted. Then post a closing comment on the map that states every resolved decision in full: for
+   the one way fog leaves without being charted. While a bullet waits on the user's choice, the reply asks
+   for it and stops there: it writes out no closing comment, handoff or close for after the answer. Then post a closing comment on the map that states every resolved decision in full: for
    each Decisions-so-far line, its title and Q/D id (when it has one) and the decision its
    resolution comment records, not only the link (a decision still provisional is stated as provisional, naming the prototype still to run), and names the dossier branch when one exists (on a route that creates no container, run the dossier-branch step below before posting it), and ends with the line `Handoff: pending` until the map closes. Then hand the decisions
    to the destination's skill in a source form it accepts, and close the map issue once that
