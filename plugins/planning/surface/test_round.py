@@ -7578,6 +7578,19 @@ class TestFmt(LedgerCase):
         rc, out = self.check(path)
         self.assertEqual(rc, 0, out)
 
+    def test_a_word_shaped_like_an_id_but_not_a_code_still_names_the_id(self):
+        broken = ROUND_TWO.replace(
+            "1. Jobs fail on the first network error today",
+            "1. Q1: S3 bucket holds, and Q1 decides it: jobs fail on the first network error today",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        fixed = Path(path).read_text(encoding="utf-8")
+        self.assertIn("Q1: S3 bucket holds, and Q1 (store) decides it", fixed)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 0, out)
+
     def test_a_second_scope_check_line_is_dropped(self):
         path = self.file(
             "round-2.md",

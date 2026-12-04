@@ -3241,6 +3241,7 @@ def cmd_fmt(d, a):
         sys.exit(f"check-round-codes.sh did not run: {e}")
     if r.returncode == 2:
         sys.exit(r.stderr.strip() or "check-round-codes.sh exit 2")
+    codes = round_codes(ledger, text)
     eol = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines()
     topics = {
@@ -3266,7 +3267,7 @@ def cmd_fmt(d, a):
             and what in topics
             and no <= len(lines)
         ):
-            new = name_first_bare(lines[no - 1], what, topics[what])
+            new = name_first_bare(lines[no - 1], what, topics[what], codes)
             if new != lines[no - 1]:
                 lines[no - 1] = new
                 fixed.append(f"fixed={no}:bare:{what}")
@@ -3340,14 +3341,42 @@ CONNECTIVES = {
 }
 
 
-def is_named(line, start, end):
-    """Whether the id at line[start:end] is named, by check-round-codes.sh's `named()` rule."""
+def round_codes(ledger, round_text):
+    """(exact, folded): the codes check-round-codes.sh reads. Exact: the ledger's `- Q|C|F|S|P<N> |`
+    row ids and the round's own question ids; folded: the ledger's `**Session shorthand:**` terms,
+    lowercased. Fenced lines are skipped."""
+    exact, folded, fence, gloss = set(), set(), None, False
+    for raw in ledger.splitlines():
+        fence, fenced = fence_step(fence, raw)
+        if fenced:
+            continue
+        if m := re.match(r"[ \t]*- ([QCFSP][0-9]+)[ \t]*\|", raw):
+            exact.add(m.group(1))
+            gloss = False
+        elif re.fullmatch(r"\*\*Session shorthand:\*\*[ \t]*", raw):
+            gloss = True
+        elif gloss and raw.strip():
+            if t := re.match(r"[ \t]*- ([^:]+):", raw):
+                folded.add(re.sub(r"[`*_]", "", t.group(1)).strip().lower())
+            else:
+                gloss = False
+    fence = None
+    for raw in round_text.splitlines():
+        fence, fenced = fence_step(fence, raw)
+        if not fenced and (q := question_id(raw)):
+            exact.add(q)
+    return exact, folded
+
+
+def is_named(line, start, end, codes):
+    """Whether the id at line[start:end] is named, by check-round-codes.sh's `named()` rule;
+    codes is round_codes()'s pair."""
+    exact, folded = codes
     after = line[end:].lstrip('`*_"')
     m = NAMED_AFTER.match(after)
-    connective = (
-        m and after.lstrip(" \t").startswith(",") and m.group(1).lower() in CONNECTIVES
-    )
-    if m and not connective and not re.fullmatch(r"[A-Z]+[0-9]+", m.group(1)):
+    word = m.group(1) if m else ""
+    connective = after.lstrip(" \t").startswith(",") and word.lower() in CONNECTIVES
+    if m and not connective and word not in exact and word.lower() not in folded:
         return True
     before = line[:start].rstrip('`*_"')
     return bool(
@@ -3356,10 +3385,10 @@ def is_named(line, start, end):
     )
 
 
-def name_first_bare(line, qid, topic):
+def name_first_bare(line, qid, topic, codes):
     """line with its first bare use of qid named as `qid (topic)`."""
     for m in re.finditer(rf"\b{qid}\b", line):
-        if not is_named(line, m.start(), m.end()):
+        if not is_named(line, m.start(), m.end(), codes):
             return f"{line[: m.start()]}{qid} ({topic}){line[m.end() :]}"
     return line
 

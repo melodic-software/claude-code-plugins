@@ -138,8 +138,8 @@ call.
 
 When the action is `auto` (default), insert between Step 1 (Survey) and Step 2 (Q&A loop). Goal: skip Q&A when nothing is actually open.
 
-The clear and fuzzy signals and the three outcomes are SKILL.md Step 1.5's. Its clear phrases also
-include "write it", "spec this" and "just brief it"; its fuzzy ones, "I'm not sure", "help me
+The clear and fuzzy signals and the three outcomes are SKILL.md Step 1.5's. This file adds two
+phrase lists: clear, "write it" and "just brief it"; fuzzy, "spec this", "I'm not sure", "help me
 think" and "fuzzy".
 
 When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, STOP and surface: *"Found gap: `<X>`. Want me to ask, or capture as assumption with recheck trigger?"* Never fudge.
