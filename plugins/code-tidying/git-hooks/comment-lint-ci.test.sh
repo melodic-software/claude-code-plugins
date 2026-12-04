@@ -71,6 +71,32 @@ check 'the finding names the file, the line and the fix' '1' \
 check 'the worktree is removed' '1' "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
 check 'the clone'"'"'s own checkout is untouched' 'feature' "$(git -C "$clone" branch --show-current)"
 
+caller_state() {
+  printf '%s %s %s %s %s' "$(git -C "$1" symbolic-ref HEAD)" "$(git -C "$1" rev-parse HEAD)" \
+    "$(git -C "$1" rev-parse refs/heads/inside)" "$(git -C "$1" write-tree)" "$(cat "$1/$TEAM")"
+}
+
+clone="$(new_clone inside block)"
+planted >>"$clone/src/app.py"
+commit_all "$clone" planted
+wt="$TMP/inside.wt"
+git -C "$clone" worktree add -q -b inside "$wt" feature
+printf 'z = 3\n' >"$wt/src/staged.py"
+git -C "$wt" add src/staged.py
+printf 'comment_lint: off\n' >"$wt/$TEAM"
+gitdir="$(git -C "$wt" rev-parse --absolute-git-dir)"
+wt_head="$(git -C "$wt" rev-parse HEAD)"
+want="$(caller_state "$wt")"
+run_gate "$wt" >/dev/null
+check 'a run in a linked worktree fails the planted comment' '1' "$?"
+check 'a run in a linked worktree leaves its branch, HEAD, index and files unchanged' "$want" "$(caller_state "$wt")"
+for pair in "GIT_DIR=$gitdir" "GIT_INDEX_FILE=$gitdir/index" "GIT_WORK_TREE=$wt"; do
+  (cd "$wt" && env "$pair" bash "$SUT" "$wt_head" origin/main >/dev/null 2>&1)
+  check "a run in a linked worktree with ${pair%%=*} exported, as a git hook has, fails the planted comment" '1' "$?"
+  check "a run in a linked worktree with ${pair%%=*} exported leaves its branch, HEAD, index and files unchanged" \
+    "$want" "$(caller_state "$wt")"
+done
+
 flat="$TMP/flat"
 mkdir "$flat"
 cp "$HERE/comment-lint.sh" "$HERE/comment-lint-ci.sh" "$PLUGIN/lib/git-hooks/check-lib.sh" "$flat/"
