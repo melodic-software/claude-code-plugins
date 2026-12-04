@@ -70,8 +70,11 @@ an environment-variable reference. What each flag does, including the large-targ
 [scan-flags.md](../clean/reference/scan-flags.md). For a home directory or another large target,
 start with `--max-depth 1`, then scan the subtrees the evidence justifies. Never pass
 `--confirmed-large-scan` on your own: an unbounded walk needs a person's answer. Size a tree with
-this scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk; for a tree the engine
-refuses, bound any walk per [bounded-walks.md](../clean/reference/bounded-walks.md).
+this scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk. On Windows, for a tree
+the engine refuses for a reason other than its size or a protection, bound any walk per
+[bounded-walks.md](../clean/reference/bounded-walks.md). A confirmation-required status, an
+OS-managed root, and a symlink or reparse point keep their stop, ask or `--root-children` flow,
+and are never walked by hand.
 
 For a subtree worker, the brief to paste into the spawn prompt is
 [fan-out-worker-brief.md](../clean/reference/fan-out-worker-brief.md). Before spawning, replace every
