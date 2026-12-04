@@ -148,6 +148,11 @@ on:
         required: false
         type: string
         default: ""
+      advisory:
+        description: Warn without failing when a workflow_dispatch suite run writes a valid FAIL verdict.
+        required: false
+        type: boolean
+        default: false
       ablation:
         description: Empty runs both arms in pass mode; none runs with-plugin arm only.
         required: false
@@ -834,6 +839,7 @@ jobs:
           OUT: ${{ runner.temp }}/eval-results
           REDACT: ${{ inputs.event-name == 'workflow_run' && '--redact' || '' }}
           DISPATCHED: ${{ inputs.event-name == 'workflow_dispatch' }}
+          ADVISORY: ${{ inputs.advisory == true }}
           RUNS: ${{ inputs.runs }}
         run: |
           failed=0
@@ -853,15 +859,12 @@ jobs:
             fi
             summary="$OUT/$name/summary.md"
             annotation="$OUT/$name/annotation.txt"
-            node .base/.github/scripts/plugin-eval/summarize.mjs "$results" --plugin "$name" "${redact[@]}" --annotation "$annotation" >"$summary" || failed=1
-            # A dispatched run uploads its results, but not the traces --keep-temp
-            # keeps here, so the validity verdict is read here and only its
-            # count-only bash ran line (the line just before the verdict, in its exact format) and its last line are kept (its detail
-            # lines can quote a trace), as pass mode does.
-            # noise-report reads only results.json, which the upload already
-            # holds. A dispatched run always scaffolds. last-messages.mjs keeps
-            # each run's final reply beside results.json for the upload, only
-            # when the leak scan blocks nothing in it, and prints no reply.
+            summarize_rc=0; advisory_fail=false
+            node .base/.github/scripts/plugin-eval/summarize.mjs "$results" --plugin "$name" "${redact[@]}" --annotation "$annotation" >"$summary" || summarize_rc=$?
+            if [ "$summarize_rc" -ne 0 ]; then
+              if [ "$DISPATCHED" = true ] && [ "$ADVISORY" = true ] && [ "$summarize_rc" -eq 1 ] && grep -qx 'Result: FAIL' "$summary"; then advisory_fail=true; else failed=1; fi
+            fi
+            # Keep only count-only bash_ran + verdict (no traces); noise-report & last-messages write beside results.json.
             if [ "$DISPATCHED" = true ]; then
               validity=$(python3 .base/plugins/evals/skills/plugin-eval/scripts/run-validity.py "$results" --runs "$RUNS" --scaffolded --own-copy-search-warns) || true
               bash_ran=$(printf '%s\n' "$validity" | tail -n 2 | head -n 1 | grep -xE 'bash ran: (n/a|[a-z-]+ (n/a|[0-9]+ of [0-9]+)(, [a-z-]+ (n/a|[0-9]+ of [0-9]+))*(, unknown [0-9]+)?)(, absent tool [0-9]+)?' || true)
@@ -879,11 +882,10 @@ jobs:
             echo "::stop-commands::$token"
             cat "$summary"
             echo "::$token::"
-            # summarize.mjs escapes the command it writes; it prints outside
-            # the stop-commands block so the runner reads it.
-            # No file at all: summarize.mjs could not read the result (exit 2).
+            # Print escaped annotation outside stop-commands; missing file means summarize.mjs exit 2.
             if [ -s "$annotation" ]; then
-              head -n 1 "$annotation"
+              line="$(head -n 1 "$annotation")"
+              if [ "$advisory_fail" = true ]; then printf '%s\n' "${line/#::error /::warning }"; else printf '%s\n' "$line"; fi
             elif [ ! -e "$annotation" ]; then
               echo "::error title=Plugin eval did not run%3A ${name//[$'\r\n%:,']/_}::The result could not be read."
             fi
@@ -895,13 +897,11 @@ jobs:
         env:
           OUT: ${{ runner.temp }}/eval-results
         run: bash .base/.github/scripts/plugin-eval/print-bash-traces.sh errors
-
       - name: Print Bash commands
         if: always() && inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch' && inputs.debug-commands && steps.stage.outputs.go == 'true' && steps.judge.outputs.handoff != 'true'
         env:
           OUT: ${{ runner.temp }}/eval-results
         run: bash .base/.github/scripts/plugin-eval/print-bash-traces.sh commands
-
       - name: Scan the upload for credentials
         id: scan-upload
         if: >-
@@ -920,7 +920,6 @@ jobs:
           path: ${{ runner.temp }}/eval-results/
           if-no-files-found: warn
           retention-days: 3
-
       - name: Write the key's credit-stop marker
         id: credit-marker
         if: always() && inputs.leg == 'key' && inputs.credit-marker == 'key-credit-stop-EVALS_CLAUDE_API_KEY' && steps.judge.outputs.handoff-reason == 'credit-stop'
@@ -929,7 +928,6 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/key-credit-stop"
           echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
-
       - name: Scan the key's credit-stop marker for credentials
         id: credit-marker-scan
         if: always() && steps.credit-marker.outcome == 'success'
@@ -939,7 +937,6 @@ jobs:
         with:
           gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/key-credit-stop/run-id
-
       - name: Upload the key's credit-stop marker
         id: credit-marker-upload
         if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'

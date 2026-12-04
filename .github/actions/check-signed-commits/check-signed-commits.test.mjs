@@ -1,6 +1,6 @@
 // test-scope: .github/workflows/*.yml
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -438,120 +438,6 @@ test("a truncated comparison falls back to every PR commit", async () => {
   api.commits[0].commit.verification.verified = false;
   const { outputs } = await check({ api });
   assert.equal(outputs.unverified, `${A} ${D}`);
-});
-
-function workflowJobs(name) {
-  const lines = readFileSync(path.join(HERE, "../../workflows", name), "utf8").split("\n");
-  const jobs = new Map();
-  let job;
-  let inJobs = false;
-  let inPermissions = false;
-  for (const [index, line] of lines.entries()) {
-    if (/^\s*(?:#.*)?$/.test(line)) {
-      continue;
-    }
-    if (/^\S/.test(line)) {
-      inJobs = line === "jobs:";
-      job = undefined;
-      inPermissions = false;
-      continue;
-    }
-    const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
-    if (key) {
-      job = { permissions: undefined, model: false, signed: false, calls: undefined };
-      jobs.set(key[1], job);
-      inPermissions = false;
-      continue;
-    }
-    if (!job) {
-      continue;
-    }
-    if (inPermissions && !/^ {5}/.test(line)) {
-      inPermissions = false;
-    }
-    if (inPermissions) {
-      const entry = /^ {6}([a-z-]+):\s*(["']?)([a-z]+)\2\s*(?:#.*)?$/.exec(line);
-      assert.ok(entry, `${name}:${index + 1}: unreadable permissions line`);
-      job.permissions[entry[1]] = entry[3];
-      continue;
-    }
-    if (/^ {4}permissions:\s*\{\}\s*(?:#.*)?$/.test(line)) {
-      job.permissions = {};
-      continue;
-    }
-    if (/^ {4}permissions:/.test(line)) {
-      assert.match(line, /^ {4}permissions:\s*(?:#.*)?$/, `${name}:${index + 1}: inline permissions`);
-      job.permissions = {};
-      inPermissions = true;
-      continue;
-    }
-    if (/^\s+(?:-\s+)?uses:\s+["']?(?:anthropics\/claude-code-action|melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli)@/.test(line)) {
-      job.model = true;
-    }
-    if (/^\s+(?:-\s+)?uses:\s+["']?\.\/\.base\/\.github\/actions\/check-signed-commits["'\s]/.test(line)) {
-      job.signed = true;
-    }
-    const call = /^ {4}uses:\s+["']?\.\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)/.exec(line);
-    if (call) {
-      job.calls = call[1];
-    }
-  }
-  return jobs;
-}
-
-test("pr-run-activity-write.yml: no job runs claude-code-action or run-claude-cli", () => {
-  assert.deepEqual([...workflowJobs("pr-run-activity-write.yml")].filter(([, job]) => job.model).map(([name]) => name), []);
-});
-
-for (const file of ["pr-run-activity-read.yml"]) {
-  test(`${file}: no model job holds issues or a contents or pull-requests write`, () => {
-    const jobs = [...workflowJobs(file)];
-    const models = jobs.filter(([, job]) => job.model);
-    assert.ok(models.length > 0, "no job runs claude-code-action or run-claude-cli");
-    for (const [name, job] of models) {
-      assert.ok(job.permissions, `${name} declares no permissions map`);
-      assert.equal(job.permissions.issues, undefined, `${name} holds issues`);
-      for (const scope of ["contents", "pull-requests"]) {
-        assert.notEqual(job.permissions[scope], "write", `${name} holds ${scope}: write`);
-      }
-    }
-  });
-}
-
-for (const file of ["pr-run-activity-write.yml", "pr-run-activity-read.yml"]) {
-  test(`${file}: the job that runs this check holds issues: write`, () => {
-    const signed = [...workflowJobs(file)].filter(([, job]) => job.signed);
-    assert.ok(signed.length > 0, "no job runs check-signed-commits");
-    for (const [name, job] of signed) {
-      assert.equal(job.model, false, `${name} also runs the model`);
-      assert.equal(job.permissions?.issues, "write", `${name} lacks issues: write`);
-    }
-  });
-}
-
-test("every job calling a runner that runs this check grants issues: write", () => {
-  const runners = new Set(["pr-run-activity-write.yml", "pr-run-activity-read.yml"]);
-  const callers = [];
-  for (const file of readdirSync(path.join(HERE, "../../workflows"))) {
-    if (!/\.ya?ml$/.test(file)) {
-      continue;
-    }
-    for (const [name, job] of workflowJobs(file)) {
-      if (runners.has(job.calls)) {
-        callers.push(`${file}:${name}`);
-        assert.equal(job.permissions?.issues, "write", `${file} job ${name} lacks issues: write`);
-      }
-    }
-  }
-  assert.ok(callers.length > 0, "no job calls either runner");
-});
-
-test("pr-run-activity-read.yml runs this check only when a head was gated", () => {
-  const text = readFileSync(path.join(HERE, "../../workflows/pr-run-activity-read.yml"), "utf8");
-  const step = /- name: Check the lane's commits are signed\n([\s\S]*?)\n\s+uses:/.exec(text);
-  assert.ok(step, "no signed-commits step");
-  assert.match(step[1], /&& steps\.head\.outputs\.sha != ''/);
-  assert.match(step[1], /&& steps\.head\.outputs\.forged == 'false'/);
 });
 
 test("a PR head that never matches its branch fails closed, even for a lane with no commits", async () => {

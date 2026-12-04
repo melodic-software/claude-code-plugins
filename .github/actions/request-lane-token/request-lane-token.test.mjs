@@ -981,3 +981,19 @@ test("check mode refuses an actions grant before the broker request", () => {
   assert.match(run.stdout, /::error::check mode takes no effect, grant/);
   assert.equal(run.body, null);
 });
+
+test("check mode requires BROKER_URL to end in a /token path segment and rejects dispatcher or release inputs", () => {
+  const base = { MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "", ISSUE_NUMBER: "" };
+  for (const bad of ["https://token", "https://h.example", "https://h.example/api/xtoken"]) {
+    const run = request({ ...base, BROKER_URL: bad });
+    assert.equal(run.status, 1, bad);
+    assert.match(run.stdout, /does not end in a \/token path segment/, bad);
+    assert.equal(run.body, null);
+  }
+  for (const extra of [{ DISPATCHER_RUN_ID: "123" }, { RELEASE: "2.1.312" }]) {
+    const run = request({ ...base, ...extra });
+    assert.equal(run.status, 1, JSON.stringify(extra));
+    assert.match(run.stdout, /check mode takes no effect, grant, PR number, release, or dispatcher run id/);
+    assert.equal(run.body, null);
+  }
+});

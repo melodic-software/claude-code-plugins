@@ -233,6 +233,16 @@ Only **listing-eligible** skills are counted: the report skips a skill with
 the aggregate. A consumer's `skillOverrides` can free further description characters, which
 repository content cannot reveal, so the reported figure is an upper bound for anyone who sets it.
 
+A root named `skills` also counts the plugin workflows in the `workflows/` directory beside it,
+each as its `meta` `description` and `whenToUse` joined the way a skill's two fields are, and
+prints a `WARN:` for each workflow whose combined text is over the `description_warn` setting.
+`check` reads only `SKILL.md`, so this is the one length check a workflow gets, and it reaches
+only a workflow beside a `skills` root: a plugin that ships `workflows/` with no `skills/`
+directory has its workflows neither counted nor checked. A field the reader cannot measure whole
+(a constant in a `+` concatenation, a template literal holding `${}`, a missing `description`)
+gets a `Note:` on stderr. Lengths are code points, the unit `check` uses, and a root given twice
+under two spellings is counted once.
+
 - **Pointer**: for which skills' descriptions reach the listing, fetch
   <https://code.claude.com/docs/en/skills#control-who-invokes-a-skill> and
   <https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings> live.
@@ -319,15 +329,16 @@ bash plugins/skill-quality/scripts/measure-invocation.sh compare \
 
 ## Settings
 
-`check-skill.sh` reads two repository settings for check 30, and `measure-invocation.sh
-emit-plugin-eval` reads one, from the convention home your `AGENTS.md` or `CLAUDE.md` pointer
+`check-skill.sh` reads two repository settings for check 30, `check-listing-budget.sh` reads
+`description_warn` for its workflow warning, and `measure-invocation.sh emit-plugin-eval` reads
+one, from the convention home your `AGENTS.md` or `CLAUDE.md` pointer
 region binds (`docs/conventions` when the repository binds none): the team file
 `<home>/skill-quality.yaml`, then the personal, gitignored `<home>/skill-quality.local.yaml`. A later file wins key by key; with neither, the defaults apply.
 
 | Key | Default | What it does |
 | --- | --- | --- |
 | `description_target` | `250` | A description longer than this prints an INFO line. |
-| `description_warn` | `350` | A description longer than this warns. |
+| `description_warn` | `350` | A description longer than this warns. `listing-budget` also warns on a workflow whose `description` and `whenToUse`, joined by ` - `, are longer. |
 | `plugin_eval_runs` | `3` | Runs per case `emit-plugin-eval` writes; `--runs N` beats it. |
 
 ```yaml

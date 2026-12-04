@@ -76,7 +76,7 @@ merged result:
 2. **Effective config and provenance.** The merged `areas`, the resolved `filing_posture` (the
    reference's Filing posture section) and the resolved `native_suggestions` (`on` or `off`), and
    the layer that supplied each, honoring the reference's merge semantics. A `native_suggestions`
-   outside `on`, `off` is WARN, quoting the file, key and value. A `filing_posture` in a bugs layer is WARN: deprecated, move it to
+   outside `on`, `off` is WARN, quoting the file, key and value. A `filing_posture` in a bugs layer is WARN: ignored, move it to
    `docs/conventions/work-items.yaml`; an explicit empty-list opt-out is
    reported as an opt-out, not a broken layer. All layers absent is a fully working state: INFO,
    never FAIL, since `/bugs:scan` falls through to its bundled default focus areas.
@@ -96,7 +96,7 @@ merged result:
    Exit 0 → PASS. Exit 1 → one finding per TSV row: `migrate` is FAIL, `delete`/`remove-line`
    WARN, `report-only` INFO. Exit 2 → FAIL, never silent. Bash
    unavailable → report the step UNKNOWN with remediation, never green. Record `bugs-r001`
-   (`.claude/bugs.local.md`) is `report-only`: bugs no longer reads that file.
+   (`.claude/bugs.local.md`) is `report-only`: bugs does not read that file.
 
 ## `apply` (idempotent, bounded to `docs/conventions/bugs.yaml`)
 

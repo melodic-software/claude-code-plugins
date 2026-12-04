@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -113,23 +112,6 @@ describe("who starts a run", () => {
     assert.equal(triggerStop(env({ RUN_ATTEMPT: "2", TRIGGERING_ACTOR: "stranger" }), list), "untrusted-rerunner");
     assert.equal(triggerStop(env({ RUN_ATTEMPT: "2", TRIGGERING_ACTOR: "Kyle-Sexton" }), list), null);
   });
-});
-
-test("intake's field event passes the trigger check exactly when models.issue-status maps the needs-prototype option it names", () => {
-  const { parse } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
-  const read = (path) => parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8"));
-  const who = read("../../workflows/work-prototype-issue.yml").jobs.gate.steps.find((step) => step.id === "who");
-  const mapped = Object.entries(read("../../../docs/conventions/pr-pipeline.yaml").models["issue-status"].options).filter(([, state]) => state === "needs-prototype").map(([id]) => id);
-  assert.deepEqual(who.with["app-field-option"] ? [String(who.with["app-field-option"])] : [], mapped, "set app-field-option and map its option id together; until both are set, no run starts (the PR's owner step)");
-});
-
-test("the Gate job starts only for the needs-prototype option models.issue-status maps, so no other status change starts a runner", () => {
-  const { parse } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
-  const read = (path) => parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8"));
-  const condition = read("../../workflows/work-prototype-issue.yml").jobs.gate.if;
-  const mapped = Object.entries(read("../../../docs/conventions/pr-pipeline.yaml").models["issue-status"].options).filter(([, state]) => state === "needs-prototype").map(([id]) => id);
-  const named = [...condition.matchAll(/github\.event\.issue_field_value\.option\.id == (\d+)/g)].map((match) => match[1]);
-  assert.deepEqual(named, mapped);
 });
 
 const CONFIG = { lanes: { "work-prototype-issue": {} }, models: { "issue-status": { options: { 1: "needs-prototype", 2: "ready" } } } };

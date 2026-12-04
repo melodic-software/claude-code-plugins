@@ -50,7 +50,8 @@ off, tell the person instead of trying the call.
 
 ## When a name is not on the list
 
-An environment or database outside the allow-list is refused before any connection opens. Do not
+An environment or database outside the allow-list is refused before any connection opens; only
+`list_databases` on Azure SQL Database reads `master`, with fixed SQL, to list the names. Do not
 try near spellings: tell the person which names the registration serves. Reaching another
 environment takes a registration a person makes, and changing the allow-list or the config is the
 person's act, not the agent's.

@@ -531,9 +531,19 @@ if run_marker_data_dir_ours "${CLAUDE_PLUGIN_DATA:-}" &&
   [[ "$MARKER_STATE" != absent ]] || exit 0
 fi
 
-# shellcheck source=hook-utils.sh
-source "$SCRIPT_DIR/hook-utils.sh" || {
-  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-utils.sh did not load, so the guard cannot read the command." >&2
+# shellcheck source=hook-shell-words.sh
+source "$SCRIPT_DIR/hook-shell-words.sh" || {
+  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-shell-words.sh did not load, so the guard cannot read the command." >&2
+  exit 2
+}
+# shellcheck source=hook-bash-parse.sh
+source "$SCRIPT_DIR/hook-bash-parse.sh" || {
+  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-bash-parse.sh did not load, so the guard cannot read the command." >&2
+  exit 2
+}
+# shellcheck source=hook-git-parse.sh
+source "$SCRIPT_DIR/hook-git-parse.sh" || {
+  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-git-parse.sh did not load, so the guard cannot read the command." >&2
   exit 2
 }
 

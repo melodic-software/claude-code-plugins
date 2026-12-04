@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/actions/log-api-budget/api-budget.bash
-# test-scope: .github/scripts/pr-merge/retry-call.bash
-# test-scope: .github/scripts/pr-merge/rate-stop.bash
+# test-scope: .github/scripts/pr-require-checks/retry-call.bash
+# test-scope: .github/scripts/pr-require-checks/rate-stop.bash
 # test-scope: .github/workflows/pr-require-checks.yml
 set -uo pipefail
 

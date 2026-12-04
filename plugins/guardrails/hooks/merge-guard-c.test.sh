@@ -33,7 +33,7 @@ HOOK_REAL="$HOOK"
 paged_hook() {
   local dir="$TEST_TMPDIR/per-page-$1"
   mkdir -p "$dir"
-  ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-utils.sh" "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" \
+  ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" \
     "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/check-rollup.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK_REAL" "$dir/"
   sed "s/^MG_PER_PAGE=100\$/MG_PER_PAGE=$1/" "$HOOK_DIR/merge-readiness.sh" >"$dir/merge-readiness.sh"
   assert_eq "the $1-per-page copy rewrote the page size" 1 "$(grep -c "^MG_PER_PAGE=$1\$" "$dir/merge-readiness.sh")"

@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { LIMIT_DEFAULTS } from "../work-resolve-issue/limits.mjs";
 import { recordLine } from "../lib/conflict-record.mjs";
+import { prUnblockTitle } from "../lib/run-title.mjs";
 import { emptyRecord, markHandled, parseRecord, serializeRecord } from "./dispatch-record.mjs";
 import { createGitHubApi, dispatchConflicting, dispatchSharedCopies, LIST_QUERY, listAll, main, PULL_QUERY, shareTimeline } from "./dispatch.mjs";
 import { dispatchCiFixes } from "./fix-ci-dispatch.mjs";
@@ -17,12 +18,7 @@ const CHECK_NAME = "pr-unblock-resolve-conflicts / resolve-conflicts";
 // The lanes App bot's user id (https://github.com/melodic-software/standards/blob/main/components/trusted-actors/trusted-actors.json).
 const LANES_APP = 337595936;
 function pr_unblockTitle(activity, number) {
-  const workflow = readFileSync(new URL(`../../workflows/pr-unblock-${activity}.yml`, import.meta.url), "utf8");
-  const raw = /^run-name:[ \t]*(.*)$/m.exec(workflow)?.[1] ?? "";
-  const value = raw.startsWith('"') ? JSON.parse(raw.slice(0, raw.lastIndexOf('"') + 1)) : raw.split(/[ \t]#/)[0].trim();
-  return value
-    .replaceAll("${{ inputs.activity }}", activity)
-    .replaceAll("${{ inputs.pr-number }}", String(number));
+  return prUnblockTitle(activity, number);
 }
 const SUCCESS_RUN = { status: "completed", conclusion: "success", output: { title: "Resolved" } };
 const recordText = (activity, fields) =>

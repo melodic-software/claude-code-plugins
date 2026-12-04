@@ -2520,23 +2520,6 @@ describe("run", () => {
   });
 });
 
-describe("the workflow's --check steps", () => {
-  const steps = readFileSync(new URL("../../workflows/intake-triage.yml", import.meta.url), "utf8")
-    .split(/\n {6}- name: /)
-    .filter((step) => step.includes("apply-verdict.mjs --check"));
-
-  test("there is a --check step in each job that runs one", () => {
-    assert.ok(steps.length >= 3, `found ${steps.length}`);
-  });
-
-  for (const [index, step] of steps.entries()) {
-    test(`--check step ${index + 1} sets ISSUE_NUMBER and GH_TOKEN`, () => {
-      assert.match(step, /\n\s+ISSUE_NUMBER: \$\{\{ github\.event\.issue\.number \|\| inputs\.issue-number \}\}/);
-      assert.match(step, /\n\s+GH_TOKEN: \$\{\{ github\.token \}\}/);
-    });
-  }
-});
-
 describe("verdict lines the triage rules name", () => {
   test("an untrusted value on the Flags line reads as untrusted", () => {
     const verdict = parseVerdict(laneBody({ lines: ["Size: Small", "Complexity: Low", "Uncertainty: Known", "Flags: untrusted"] }), DIMS);

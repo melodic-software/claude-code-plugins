@@ -5,6 +5,12 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.0.5] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh` and `hook-telemetry.sh` shared modules in `hooks/post-compact-mark.sh` (#20855). No runtime behavior change.
+
 ## [7.0.4] - 2026-12-03
 
 ### Changed

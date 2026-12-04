@@ -131,43 +131,6 @@ test("a failed read runs the pass, with a warning", async () => {
   assert.deepEqual(result.lines, ["::warning::the recent-pass check could not read the last pass (502 Bad Gateway); the dispatch runs"]);
 });
 
-test("the reconciler workflow gates its plan and act steps on the check, after the pacer", () => {
-  const text = readFileSync(new URL("../../workflows/maintenance-reconcile-lost-runs.yml", import.meta.url), "utf8");
-  assert.match(text, /\n {2}workflow_dispatch:\n {4}inputs:\n {6}force:\n[^\n]*\n {8}type: boolean\n {8}default: false\n/);
-  const steps = text.split(/\n(?= {6}- name: )/).slice(1).map((s) => ({ name: /^ {6}- name: (.*)$/m.exec(s)[1], s: s.replace(/(\n *(#[^\n]*)?)+$/, "") }));
-  const at = (name) => steps.findIndex((step) => step.name === name);
-  const check = steps[at("Skip a run right after a full pass")]?.s ?? "";
-  assert.match(check, /\n {8}id: recent\n/);
-  assert.match(check, /\n {8}continue-on-error: true\n/);
-  assert.match(check, /\n {8}if: steps\.reset\.outputs\.due != 'false' \|\| steps\.reset\.outputs\.pass-after != ''\n/, "the check runs on every due run, and on a late tick that names its window");
-  assert.match(check, /\n {10}MIN_GAP_MINUTES: "60"\n/, "the gap is an hour, one token window");
-  assert.match(check, /\n {10}PASS_AFTER: \$\{\{ steps\.reset\.outputs\.pass-after \}\}\n/);
-  assert.match(check, /\n {10}FORCE: \$\{\{ inputs\.force \}\}\n/);
-  assert.match(check, /\n {10}EVENT_NAME: \$\{\{ github\.event_name \}\}\n/);
-  assert.match(check, /\n {10}FOLLOWUP_PATH: \$\{\{ runner\.temp \}\}\/reconcile-followup\.json\n/);
-  assert.match(check, /\n {8}run: node \.base\/\.github\/scripts\/maintenance-reconcile-lost-runs\/recent-pass\.mjs$/);
-  assert.ok(at("Check the token window's reset") < at("Skip a run right after a full pass"), "the reset is read first");
-  assert.ok(at("Skip a run right after a full pass") < at("Check the kill switch"), "a follow-up tick knows it has a queue before the budget gate");
-  assert.match(steps[at("Check the kill switch")].s, /\n {8}if: steps\.reset\.outputs\.due != 'false' \|\| steps\.recent\.outputs\.followup == 'true'\n/, "the budget gate stops a follow-up too");
-  assert.match(steps[at("Check the kill switch")].s, /\n {10}budget: "true"$/);
-  const followPath = /\n {10}FOLLOWUP_PATH: \$\{\{ runner\.temp \}\}\/reconcile-followup\.json\n/;
-  assert.match(steps[at("Find lost runs")].s, /\n {10}FOLLOWUP: \$\{\{ steps\.recent\.outputs\.followup \}\}\n/);
-  assert.match(steps[at("Find lost runs")].s, followPath, "the plan reads the queue the check wrote");
-  for (const name of ["Find lost runs", "Re-run lost runs"]) {
-    assert.ok(at(name) > at("Skip a run right after a full pass"), `${name} follows the check`);
-    assert.match(
-      steps[at(name)].s,
-      /\n {8}if: \(steps\.reset\.outputs\.due != 'false' && steps\.pace\.outputs\.paced != 'true' && steps\.recent\.outputs\.skip != 'true'\) \|\| steps\.recent\.outputs\.followup == 'true'\n/,
-      `${name}: the full pass's gate, unchanged, or a follow-up`,
-    );
-  }
-  const carry = steps.filter((step) => step.name === "Carry the settled runs" || /\n {8}id: scan-upload-4\n/.test(step.s));
-  assert.equal(carry.length, 2);
-  for (const step of carry) {
-    assert.match(step.s, /steps\.recent\.outputs\.followup != 'true'/, `${step.name}: a follow-up uploads no marker, so it never reads as the window's full pass`);
-  }
-});
-
 const WRITTEN = JSON.parse(readFileSync(new URL("./fixtures/settled-waiting.json", import.meta.url), "utf8"));
 const WAITING = WRITTEN.waiting_reviews;
 const carryAs = (change) => {

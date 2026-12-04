@@ -11,7 +11,11 @@ Usage: comment-lint-ci.sh [--level] <head> <base>
   <base>  the ref the change merges into, such as origin/main or a commit id
 
 Run it from inside the repository's clone, with both commits and their merge
-base fetched. It adds a detached worktree at <head> without checking files out,
+base fetched. It first clears the repository-local GIT_* variables (GIT_DIR,
+GIT_WORK_TREE, GIT_INDEX_FILE and the rest git rev-parse --local-env-vars
+lists, keeping the git -c settings), which a git hook exports and which would
+point its worktree commands back at the caller's branch, index and files, so
+it finds the clone from the working directory. It adds a detached worktree at <head> without checking files out,
 soft-resets it to the merge base of <head> and <base> so the change is the
 staged diff, and takes the files the lint's settings come from as the merge
 base holds them: AGENTS.md and CLAUDE.md (the convention-home pointer), then
@@ -57,6 +61,12 @@ fail_usage() {
   echo "comment-lint-ci: $1" >&2
   exit 2
 }
+while IFS= read -r name; do
+  case "$name" in
+    GIT_CONFIG_PARAMETERS | GIT_CONFIG_COUNT) ;;
+    *) unset "$name" ;;
+  esac
+done < <(git rev-parse --local-env-vars 2>/dev/null)
 repo="$(git rev-parse --show-toplevel 2>/dev/null)" || fail_usage "run it from inside a git clone"
 head="$(git -C "$repo" rev-parse --verify --quiet --end-of-options "$1^{commit}")" ||
   fail_usage "<head> '$1' names no commit in this clone"

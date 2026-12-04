@@ -26,17 +26,54 @@ const startsOf = (activity) =>
         ? FEEDBACK_START
         : DISPATCHED_START(`the ${activity} run`)
   }.`;
-const unblockLane = (file, activity) => ({
-  events: ["workflow_dispatch"],
-  after: "pr-merge pushes an empty commit so the next pr-unblock run uses main's files.",
-  starts: startsOf(activity),
-  files: [`.github/workflows/${file}`, WRITE_RUNNER, ".github/workflows/pr-unblock-dispatch.yml", ".github/workflows/pr-dispatch-feedback.yml"],
-  writeCallers: callers(file, `./${WRITE_RUNNER}`).map((id) => listedJob(file, id, "run")),
-  transientActivities: ["address-feedback"],
-  dispatcherRefires: ["address-feedback"],
-  transientStarts:
-    " The push starts no run itself: both review lanes review the new head, and an address-feedback run starts after them if an unresolved thread is left for it.",
-});
+const RETIRED_WRITE_CALLERS = {
+  "pr-unblock-resolve-conflicts.yml": [
+    { id: "apply-conflict-patch / run", name: "Apply Conflict Patch / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+  "pr-unblock-address-feedback.yml": [
+    { id: "apply-feedback-patch / run", name: "Apply Feedback Patch / Run" },
+    { id: "publish-feedback / run", name: "Publish Feedback / Run" },
+    { id: "resolve-feedback-threads / run", name: "Resolve Feedback Threads / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+  "pr-unblock-review-dependency.yml": [
+    { id: "apply-dependency-patch / run", name: "Apply Dependency Patch / Run" },
+    { id: "apply-dependency-verdict / run", name: "Apply Dependency Verdict / Run" },
+    { id: "apply-dependency-pin / run", name: "Apply Dependency Pin / Run" },
+    { id: "apply-dependency-relock / run", name: "Apply Dependency Relock / Run" },
+    { id: "apply-cdn-pins-sync / run", name: "Apply CDN Pins Sync / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+  "pr-unblock-fix-ci.yml": [
+    { id: "apply-patch / run", name: "Apply Patch / Run" },
+    { id: "apply-patch-rung-up / run", name: "Apply Patch Rung Up / Run" },
+    { id: "apply-base-merge / run", name: "Apply Base Merge / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+  "pr-unblock-sync-shared-copies.yml": [
+    { id: "apply-shared-copies / run", name: "Apply Shared Copies / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+  "pr-unblock-fix-test-scope.yml": [
+    { id: "apply-test-scope / run", name: "Apply Test Scope / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ],
+};
+const unblockLane = (file, activity) => {
+  const registered = callers(file, `./${WRITE_RUNNER}`).map((id) => listedJob(file, id, "run"));
+  return {
+    events: ["workflow_dispatch"],
+    after: "pr-merge pushes an empty commit so the next pr-unblock run uses main's files.",
+    starts: startsOf(activity),
+    files: [`.github/workflows/${file}`, WRITE_RUNNER, ".github/workflows/pr-unblock-dispatch.yml", ".github/workflows/pr-dispatch-feedback.yml"],
+    writeCallers: registered.length > 0 ? registered : (RETIRED_WRITE_CALLERS[file] ?? []),
+    transientActivities: ["address-feedback"],
+    dispatcherRefires: ["address-feedback"],
+    transientStarts:
+      " The push starts no run itself: both review lanes review the new head, and an address-feedback run starts after them if an unresolved thread is left for it.",
+  };
+};
 const UNBLOCK_ACTIVITIES = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"];
 export const LANES = Object.freeze(Object.fromEntries(UNBLOCK_ACTIVITIES.map((activity) => [`pr-unblock-${activity}.yml`, unblockLane(`pr-unblock-${activity}.yml`, activity)])));
 const REFUSED =

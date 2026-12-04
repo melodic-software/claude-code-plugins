@@ -9,7 +9,7 @@ export const OUTCOMES = Object.freeze({
   'identity-drift': 'the connection runs as a login other than the one it signed in with, so it was discarded and nothing was sent; retry, and if it repeats, report the message and the server log',
   internal: 'the server hit an unexpected error; retry once, then report the message and the server log',
   'lock-timeout': 'another session held a lock past limits.lockTimeoutMs; retry later or read less',
-  refused: 'the call was refused before it reached the database; read the message for the rule',
+  refused: 'the call was refused before its statement ran and changed nothing; read the message for the rule',
   'refused-identity': "the server is not the one the environment's expect block names; check the config's server and expect",
   'result-too-wide': 'select fewer or shorter-named columns, or raise limits.maxResultChars',
   'rolled-back': 'the write rolled back and changed nothing; read the message, then retry',
@@ -27,13 +27,7 @@ export const CATALOG = Object.freeze(Object.fromEntries(Object.entries({ ...OUTC
 
 /** Codes no path raises yet, each with the feature that will raise it. */
 export const PENDING = Object.freeze({
-  committed: 'audited writes',
-  'failed-before-send': 'audited writes',
-  refused: 'audited writes',
-  'rolled-back': 'audited writes',
-  'rolled-back-count-mismatch': 'audited writes',
-  'rolled-back-signature-mismatch': 'scripts',
-  unknown: 'audited writes',
+  'rolled-back': 'write rollback check',
 });
 
 /** Where in a call's budget it stopped. */
@@ -43,9 +37,10 @@ export const PHASES = Object.freeze(['queue', 'secret', 'connect', 'execute', 'b
 export class OutcomeError extends Error {
   /**
    * @param {string} message Plugin text; a driver message is passed only through driverMessage.
-   * @param {{ code: keyof typeof OUTCOMES, phase?: string, environment?: string, sent?: boolean, timedOut?: boolean, cause?: unknown }} details
+   * @param {{ code: keyof typeof OUTCOMES, phase?: string, environment?: string, sent?: boolean, timedOut?: boolean, cause?: unknown,
+   *   auditFailed?: boolean }} details auditFailed: the outcome is true, but the audit sink could not record it.
    */
-  constructor(message, { code, phase, environment, sent = false, timedOut, cause }) {
+  constructor(message, { code, phase, environment, sent = false, timedOut, cause, auditFailed }) {
     super(message, cause === undefined ? undefined : { cause });
     if (!Object.hasOwn(OUTCOMES, code)) throw new TypeError(`unknown outcome code ${code}`);
     if (phase !== undefined && !PHASES.includes(phase)) throw new TypeError(`unknown phase ${phase}`);
@@ -56,6 +51,7 @@ export class OutcomeError extends Error {
     this.environment = environment;
     this.sent = sent;
     if (timedOut) this.timedOut = true;
+    if (auditFailed) this.auditFailed = true;
   }
 
   /** What an isError result carries beside the message text. */
@@ -64,6 +60,7 @@ export class OutcomeError extends Error {
       code: this.code,
       ...(this.environment === undefined ? {} : { environment: this.environment }),
       ...(this.phase === undefined ? {} : { phase: this.phase }),
+      ...(this.auditFailed === true ? { auditFailed: true } : {}),
       next: OUTCOMES[this.code],
     };
   }

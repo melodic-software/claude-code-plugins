@@ -19,7 +19,7 @@ async function listed(state = { environments: new Map() }, { modern = true } = {
 const byName = (tools) => new Map(tools.map((tool) => [tool.name, tool]));
 
 describe('tool annotations', () => {
-  it('mark the five tools that reach no write read-only and write destructive, in both revisions', async () => {
+  it('mark the six tools that reach no write read-only and write, the script tools and apply_config destructive, in both revisions', async () => {
     for (const modern of [true, false]) {
       const annotations = Object.fromEntries((await listed(undefined, { modern })).map((tool) => [tool.name, tool.annotations]));
       assert.deepEqual(
@@ -27,10 +27,14 @@ describe('tool annotations', () => {
         {
           describe_environments: { readOnlyHint: true },
           query: { readOnlyHint: true },
+          list_databases: { readOnlyHint: true },
           list_objects: { readOnlyHint: true },
           describe_object: { readOnlyHint: true },
           preview_write: { readOnlyHint: true },
           write: { destructiveHint: true },
+          script_dry_run: { destructiveHint: true },
+          script_commit: { destructiveHint: true },
+          apply_config: { destructiveHint: true },
         },
         modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION,
       );
@@ -50,12 +54,31 @@ describe('tool annotations', () => {
     }
   });
 
-  it('sit beside the approval flag, which stays on write alone', async () => {
+  it('sit beside the approval flag, which stays on write, the script tools and apply_config alone', async () => {
     const flagged = (await listed()).filter((tool) => tool._meta?.[REQUIRES_USER_INTERACTION] !== undefined);
     assert.deepEqual(
       flagged.map((tool) => [tool.name, tool._meta[REQUIRES_USER_INTERACTION]]),
-      [['write', true]],
+      [
+        ['write', true],
+        ['script_dry_run', true],
+        ['script_commit', true],
+        ['apply_config', true],
+      ],
     );
+  });
+
+  it('never call a script tool read-only or safe to repeat, since a dry run runs DML and fires triggers', async () => {
+    for (const name of ['script_dry_run', 'script_commit']) {
+      const tool = byName(await listed()).get(name);
+      assert.notEqual(tool.annotations.readOnlyHint, true, name);
+      assert.notEqual(tool.annotations.idempotentHint, true, name);
+    }
+  });
+
+  it('never call apply_config read-only or safe to repeat', async () => {
+    const apply = byName(await listed()).get('apply_config');
+    assert.notEqual(apply.annotations.readOnlyHint, true);
+    assert.notEqual(apply.annotations.idempotentHint, true);
   });
 });
 

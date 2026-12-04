@@ -2,7 +2,7 @@
   {
     "name": "describe_environments",
     "title": "Describe the environments this registration serves",
-    "description": "Lists each environment in this registration's allow-list with its database names and patterns, its default database, its read mode, whether it is local and its reads are checked by the reject list, its write and script modes, and the limits in force. It reaches no database. Pass one of these names as environment to the other tools.",
+    "description": "Lists each environment in this registration's allow-list with its database names and patterns, its default database, its read mode, whether it is local and its reads are checked by the reject list, its write and script modes, and the limits in force, with the fingerprint of the config in force, which apply_config takes unless a configHeld or configInvalid note names another. It reaches no database. Pass one of these names as environment to the other tools.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -48,6 +48,25 @@
     }
   },
   {
+    "name": "list_databases",
+    "title": "List databases",
+    "description": "Lists the allowed databases on its server.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
     "name": "list_objects",
     "title": "List schemas, tables and views",
     "description": "Lists the schemas, tables and views in one database, or in one schema when schema is given, as far as this registration's read login can see. Returns schemas (names) and objects (schema, name, type), with truncated true when a list stopped at the registration row cap. It returns no columns; describe_object gives those.",
@@ -82,7 +101,7 @@
   {
     "name": "describe_object",
     "title": "Describe a table or view",
-    "description": "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema. Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; a table or view this registration's read login cannot see is an error.",
+    "description": "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema, then in the one schema holding the name; a name in several schemas is an error naming them. Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; a table or view this registration's read login cannot see is an error.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -122,7 +141,7 @@
   {
     "name": "preview_write",
     "title": "Preview what a write to a table sets off",
-    "description": "Lists the triggers on one table and the foreign keys whose ON DELETE or ON UPDATE action cascades from it, with the triggers on each table a cascade reaches. Run it before write and show it to the person approving: the write's row-count check counts only the target table's rows. It lists only what this registration's read login can see.",
+    "description": "Lists the triggers on one table and the foreign keys whose ON DELETE or ON UPDATE action cascades from it, with the triggers on each table a cascade reaches. Run it before write and show it to the person approving: the write's row-count check counts only the target table's rows. It lists only what this registration's read login can see. Given the write's sql and expectedRows as well, it checks the statement and, when the environment's write.confirmAbove asks for one, returns a previewToken that write takes once, for that environment, database, sql and expectedRows.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -149,6 +168,17 @@
           "type": "string",
           "minLength": 1,
           "description": "The table the write targets."
+        },
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The write statement, exactly as write will be given it; with expectedRows."
+        },
+        "expectedRows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "description": "The expectedRows write will be given; with sql."
         }
       }
     },
@@ -159,7 +189,7 @@
   {
     "name": "write",
     "title": "Run one approved write",
-    "description": "Runs one INSERT, UPDATE, DELETE or MERGE, optionally led by WITH, in one batch that commits only when the statement affects exactly expectedRows rows and rolls back otherwise. A person approves every call. Refused unless this registration was started with --write and a write login. Returns committed and rowCount; a rollback on a row-count mismatch is an error naming both counts. An OUTPUT clause, a batch and SELECT ... INTO are refused. After a timeout, or when a trigger returns more rows than the row cap, whether it committed is not known: read the table before trying again.",
+    "description": "Runs one INSERT, UPDATE, DELETE or MERGE, optionally led by WITH. The server bounds the statement to one target row more than expectedRows, runs it in a transaction, and commits only when it affected exactly expectedRows rows; a MERGE counts the rows of all its actions together. A person approves every call unless the registration opted out for local environments only. Refused unless this registration was started with --write and a write login. Returns outcome committed and rowCount, or an error whose code is the outcome: rolled-back-count-mismatch names both counts, unknown means the batch was sent and whether it committed is not known, so read the table before trying again. An OUTPUT clause, a TOP on the statement, a batch and SELECT ... INTO are refused, and so is any write while the database has an enabled INSTEAD OF trigger for the statement's action, and a write without approval while the server has a linked server. A write to an environment that is not local needs the config's audit directory, and any write is refused when its audit record cannot be written before it is sent. Rows that triggers and cascades change are not counted. Above the environment's write.confirmAbove it needs the previewToken from preview_write.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -177,7 +207,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 2147483647,
-          "description": "How many rows of the target table the statement must affect for the batch to commit."
+          "description": "How many rows of the target table the statement must affect for the write to commit."
         },
         "environment": {
           "type": "string",
@@ -188,6 +218,118 @@
           "type": "string",
           "minLength": 1,
           "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
+        },
+        "previewToken": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The token preview_write returned for this sql and expectedRows, when the environment's write.confirmAbove asks for one."
+        }
+      }
+    },
+    "annotations": {
+      "destructiveHint": true
+    },
+    "_meta": {
+      "anthropic/requiresUserInteraction": true
+    }
+  },
+  {
+    "name": "script_dry_run",
+    "title": "Dry-run a deployment script",
+    "description": "Runs a T-SQL script, batch by batch, on one connection inside a transaction, then rolls it back, and returns a token that script_commit takes once for this exact script, environment, database, server, login and config. A dry run executes the script for real inside a transaction it always rolls back: it takes and holds locks while it runs, fires triggers, and consumes identity and sequence values, which stay consumed; it cannot undo anything outside the transaction. Refused unless this registration was started with --write and the environment sets scripts.mode approve and a write login. The script is split on GO lines and refused before anything is sent for: Unicode bidirectional control characters, GO with a count, sqlcmd commands and variables, four-part names, remote rowset functions, the external REST procedure, system and extended procedures, calls to a procedure named with a database part, USE, dynamic SQL, WHILE and GOTO, statements that cannot run in a transaction, a COMMIT beyond its BEGIN TRAN count, transaction control in a module body, and, after a COMMIT or ROLLBACK, any statement in that batch but RAISERROR, THROW, PRINT, COMMIT and ROLLBACK. Any trigger, or a procedure the script reaches at any depth, that holds its own transaction control or dynamic SQL, and a called name that is not a SQL module in the database, refuse the script before it runs. Returns outcome rolled-back, the token, and per batch the log records each database gained and the shape of each result set, never rows. An error whose code is unknown means a batch was sent and then the run failed: read the database before running it again.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scriptText"
+      ],
+      "properties": {
+        "scriptText": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The whole script, as text without a byte order mark."
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment."
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
+        }
+      }
+    },
+    "annotations": {
+      "destructiveHint": true
+    },
+    "_meta": {
+      "anthropic/requiresUserInteraction": true
+    }
+  },
+  {
+    "name": "script_commit",
+    "title": "Commit a dry-run deployment script",
+    "description": "Runs the script script_dry_run took, with its token, the same way, and commits only when the run's effect signature (per batch, the log records each database gained, error-free completion and the shape of each result set) equals the dry run's; otherwise it rolls back with rolled-back-signature-mismatch and both signatures. The signature cannot see a change of values that writes the same number of log records. The token is good once, consumed when presented, and is refused for another script, environment, database, server, login or config. Refused unless this registration was started with --write and the environment sets scripts.mode approve and a write login. The script is split on GO lines and refused before anything is sent for: Unicode bidirectional control characters, GO with a count, sqlcmd commands and variables, four-part names, remote rowset functions, the external REST procedure, system and extended procedures, calls to a procedure named with a database part, USE, dynamic SQL, WHILE and GOTO, statements that cannot run in a transaction, a COMMIT beyond its BEGIN TRAN count, transaction control in a module body, and, after a COMMIT or ROLLBACK, any statement in that batch but RAISERROR, THROW, PRINT, COMMIT and ROLLBACK. Any trigger, or a procedure the script reaches at any depth, that holds its own transaction control or dynamic SQL, and a called name that is not a SQL module in the database, refuse the script before it runs. An error whose code is unknown means a batch was sent and whether anything committed is not known: read the database before running it again.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scriptText",
+        "token"
+      ],
+      "properties": {
+        "scriptText": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The script exactly as script_dry_run was given it."
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The token script_dry_run returned for this script."
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An environment from this registration's allow-list; describe_environments lists them. It may be left out only when the registration serves one environment."
+        },
+        "database": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A database the environment allows; describe_environments lists its names and patterns. A read that names none runs in the environment's default database; a write must name it when the environment allows more than one."
+        }
+      }
+    },
+    "annotations": {
+      "destructiveHint": true
+    },
+    "_meta": {
+      "anthropic/requiresUserInteraction": true
+    }
+  },
+  {
+    "name": "apply_config",
+    "title": "Apply a change to this server's config",
+    "description": "Replaces this server's config file with configText, only when the file's fingerprint is still expectedFingerprint (a result's configHeld or configInvalid note carries it while one is present; otherwise describe_environments reports it). configText must parse and pass the config schema and its rules first; otherwise nothing is written. A change that widens the config in force is refused (config-widening) and nothing is written: a person makes it in the file by hand and restarts. A person approves every call. Returns each changed key by pointer, never a value: the narrowing keys, which apply on the next call, any environment the change closes until restart, and the new fingerprint.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configText",
+        "expectedFingerprint"
+      ],
+      "properties": {
+        "configText": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The whole new config file as JSON text."
+        },
+        "expectedFingerprint": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The fingerprint of the config file the change was made from: a result's configHeld or configInvalid note fingerprint when one is present, else describe_environments' fingerprint; sha256: and a lowercase hex digest."
         }
       }
     },

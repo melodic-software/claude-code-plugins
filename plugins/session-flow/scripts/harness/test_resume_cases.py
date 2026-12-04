@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/evals/*/samples/*.json
+# test-scope: plugins/session-flow/evals/*/samples/*.json .claude/settings.json
 
 import copy
 import json
