@@ -130,14 +130,13 @@ For `lock`: skip Step 1.5 AND Step 2, synthesize directly. If a gap surfaces mid
 
 ### Step 2. Drive the rounds of ready questions
 
-Before the first question, resolve the lane ("Question lanes") once and read its files and [`context/question-shape.md`](context/question-shape.md). Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks, to the ledger and, in an engineering session other than `scope`, to its PLAN.md Brief section. Read each file at its point, not before:
+Before the first question, resolve the lane ("Question lanes") once, then read its files, [`context/question-shape.md`](context/question-shape.md) and [`context/routing.md`](context/routing.md) together, as parallel Read calls in one message. Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks, to the ledger and, in an engineering session other than `scope`, to its PLAN.md Brief section. Read each file at its point, not before:
 
 1. Read [`context/domain.md`](context/domain.md) now, before the first question that relies on a domain term.
 2. Read [`context/lookups.md`](context/lookups.md) now, when the first lookup starts.
 3. Read [`context/replies.md`](context/replies.md) now, before handling the first reply, a correction included, or resuming a ledger.
 4. **Acceptance-criteria capture.** Read [`context/coverage-prompt.md`](context/coverage-prompt.md) and [`context/ears.md`](context/ears.md) now, once the first acceptance criterion is known; `<project-root>` there is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty: unset).
 5. Read [`context/prototype-questions.md`](context/prototype-questions.md) once the bar is a throwaway prototype or the next step builds one, and [`context/term-clash.md`](context/term-clash.md) when a term clashes with one the code or glossary names.
-6. Read [`context/routing.md`](context/routing.md) once, before round 1.
 
 A spoke that shows the confirmation elsewhere says where; the gates stay. Loop until no consequential question is open.
 
