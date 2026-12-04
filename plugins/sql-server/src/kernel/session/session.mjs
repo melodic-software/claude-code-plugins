@@ -85,6 +85,8 @@ export const revertBatch = (database, cookie) =>
  * @property {boolean} [holdAfterSend] Once a statement is sent, a cancel no longer interrupts it.
  * @property {{ max: number, envelope: (columns: string[]) => number }} [charBound]
  *   Stops the first statement before the JSON text of its rows, plus envelope(columns), passes max.
+ * @property {boolean} [refusalExpected] The login may lack access to the database, so a new connection's refused
+ *   sign-in fails the call without invalidating the credential, retrying or counting against the circuit breaker.
  * @typedef {object} Session
  * @property {(database: string, statements: Statement[], options?: RunOptions) => Promise<ResultSet[]>} run
  *   Runs the statements on one connection inside the per-call guards; stops after a result a bound truncated.
@@ -189,12 +191,12 @@ export function createSession(binding, { registry, driver, identity, clock, role
   const impersonate = role === 'read' && binding.readMode === 'impersonated-reader' ? binding.read.reader : undefined;
   const appName = settings.connection.appName ?? APP_NAME;
 
-  const checkout = (database, { signal, startedAt, retried = false } = {}) => {
+  const checkout = (database, { signal, startedAt, retried = false, refusalExpected = false } = {}) => {
     const start = startedAt ?? clock.monotonic();
     const deadline = start + settings.limits.wallClockMs;
     return {
       deadline,
-      lease: pools.checkout({ binding, role, settings, identity, auth, database, appName, deadline, signal, retried }),
+      lease: pools.checkout({ binding, role, settings, identity, auth, database, appName, deadline, signal, retried, refusalExpected }),
     };
   };
 
@@ -251,9 +253,9 @@ export function createSession(binding, { registry, driver, identity, clock, role
     }
   }
 
-  async function runOnce(database, statements, { signal, startedAt, holdAfterSend = false, charBound } = {}, retried = false) {
+  async function runOnce(database, statements, { signal, startedAt, holdAfterSend = false, charBound, refusalExpected } = {}, retried = false) {
     const hash = queryHash(statements.map((statement) => statement.sql).join('\n'));
-    const { deadline, lease: pending } = checkout(database, { signal, startedAt, retried });
+    const { deadline, lease: pending } = checkout(database, { signal, startedAt, retried, refusalExpected });
     const lease = await pending.catch((error) => {
       if (error instanceof CallCancelled) emit({ event: 'cancelled', environment, role, phase: 'before-send', hash });
       else if (error instanceof OutcomeError) emit({ event: error.code, environment, role, phase: error.phase, hash });

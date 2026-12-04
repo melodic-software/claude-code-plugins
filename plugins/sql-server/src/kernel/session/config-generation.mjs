@@ -23,6 +23,10 @@ const sameMarkers = (a, b) => a !== undefined && b !== undefined && a.mtimeMs ==
 const authOf = (binding, role) => (role === 'write' ? binding.write?.auth : binding.auth);
 const pointers = (changes) => changes.map(({ pointer }) => pointer);
 const encoder = new TextEncoder();
+const KEEP_TEXT_FLAGS = Object.freeze([
+  ['keepText', (audit) => audit?.keepText],
+  ['scripts.keepText', (audit) => audit?.scripts?.keepText],
+]);
 
 /**
  * @typedef {object} Generation
@@ -138,6 +142,26 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
     }
   }
 
+  /**
+   * One audit line per audit text flag the change in force turned off for a served environment, so
+   * a cut to what later lines keep is itself recorded; a line it cannot write is one stderr line.
+   */
+  function recordTextDropped(previous, served, configFingerprint) {
+    let written = Promise.resolve();
+    for (const [environment, { binding, audit }] of served) {
+      const before = previous.get(environment)?.binding.audit;
+      for (const [flag, read] of KEEP_TEXT_FLAGS) {
+        if (read(before) !== true || read(binding.audit) === true) continue;
+        const notRecorded = (reason, error) => log(formatEvent({ event: 'audit-text-dropped-not-recorded', environment, flag, reason, ...(error === undefined ? {} : { error }) }));
+        if (audit?.textDropped === undefined) {
+          notRecorded('no audit directory is set');
+          continue;
+        }
+        written = written.then(() => audit.textDropped({ environment, flag, configFingerprint }).catch((error) => notRecorded('the audit sink cannot record', error)));
+      }
+    }
+  }
+
   function judge(bytes, fingerprint) {
     let config;
     try {
@@ -183,6 +207,7 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
       state: Object.freeze({ write: launch.write, environments: serve(bound, { config: plan.config }), closed: new Map(closed), fences: resolveFences(plan.config, resolveRoot) }),
     };
     retireChanged(previous, bound);
+    recordTextDropped(previous, inForce.state.environments, inForce.fingerprint);
     report(held ? 'partial' : 'applied', named);
     announce();
   }

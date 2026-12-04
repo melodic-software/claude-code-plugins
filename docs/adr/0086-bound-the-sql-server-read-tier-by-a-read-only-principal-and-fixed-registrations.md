@@ -95,7 +95,9 @@ removes tools.
 A registration binds one environment, fixed by its launch arguments: one server and an allow-list
 of databases on it. Each tool takes an optional `database` argument, which defaults to the first
 database in the allow-list. A name outside the allow-list is refused before any connection
-opens, and no argument names a server or an environment. An agent therefore cannot widen its
+opens, and no argument names a server or an environment. One server-chosen exception (amendment
+K): `list_databases` on Azure SQL Database also reads `master`, by a fixed name with fixed SQL and
+no caller input. An agent therefore cannot widen its
 scope at runtime: reaching another environment takes another registration, made by a person. A
 three-part name in a statement that points at another database on the same server is stopped
 only by what that database lets the principal do, so the consumer must check the principal's
@@ -668,3 +670,30 @@ exactly, so these rules follow it.
   it are refused, and `read.validate: false` and `encrypt: optional` no longer apply. For that to
   apply alone, turning `read.validate` back on and leaving `encrypt: optional` narrow too, judged on
   each environment's merged value. Turning `local` on still widens and waits for the next start.
+
+## Amendment K (2026-12-04): write and script defaults, keepText on reload, and master for list_databases
+
+Amends section 2 and amendments D and F.
+
+- **`defaults` carries write and script settings, never a switch.** `write.maxRows`,
+  `write.confirmAbove`, `acceptedClients` and `audit.keepText` reach each environment with its own
+  `write` block; `scripts.maxBytes`, `scripts.limits` and `audit.scripts.keepText` each one with its
+  own `scripts` block. An environment's own value wins. `defaults` refuses `write.mode`,
+  `write.auth`, `write.previewTokenLifetimeMs` and `scripts.mode`, so no default turns a tier on or
+  names a principal. A reload judges each of these keys on every environment's merged value
+  (amendment D), so a raised default widens every environment that takes it and waits for the next
+  start, and a lowered one applies on the next call.
+- **Turning `keepText` off narrows.** Reload classified any `audit.keepText` or
+  `audit.scripts.keepText` change as widening. Turning either off now applies on the next call, and
+  turning it on still waits. The tradeoff: audit lines keep less plaintext statement and script
+  text sooner, which improves confidentiality, at a cost to tamper evidence, since whoever can write
+  the config can cut the text later audit lines keep without a restart. That needs write access to
+  the config file, which can already change what the server serves. To keep the cut itself on
+  record, an applied change that turns a flag off writes one `text-dropped` audit line naming the
+  environment, the flag and the fingerprint of the config in force, never statement text.
+- **`list_databases` reads `master` on Azure SQL Database.** There a user database's
+  `sys.databases` shows only itself and `master`, so the tool runs a second, fixed query against
+  `master`, a name the server supplies, never the caller. The allow-list check on the `database`
+  argument is unchanged; `master` does not join the allow-list, and no other tool reaches it. When
+  the read login cannot read `master`, the result lists what the default database shows and says it
+  is incomplete.

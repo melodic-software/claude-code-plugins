@@ -350,6 +350,34 @@ describe('the request timeout and the row cap', () => {
   });
 });
 
+describe('list_databases', () => {
+  /** A server reporting edition, where the login may see every database, whose sys.databases shows each database the names listed for it. */
+  const server = (edition, shows) =>
+    fakeTedious({
+      answer: (request, connection) => {
+        if (/SERVERPROPERTY\('EngineEdition'\)/.test(request.sql)) connection.respond([{ engineEdition: edition, seesEvery: edition === 5 ? null : 1 }]);
+        else if (/'CREATE DATABASE'/.test(request.sql)) connection.respond([{ seesEvery: 1 }]);
+        else connection.respond(shows[connection.config.options.database].map((name) => ({ name })));
+      },
+    });
+  const databasesOf = (state) => state.connections.map((connection) => connection.config.options.database);
+
+  it('reads sys.databases in the default database on SQL Server, inside the same guards, and opens nothing else', async () => {
+    const { executor, state } = setup({ fake: server(3, { app: ['app', 'master', 'reporting', 'tempdb'] }) });
+    assert.deepEqual(await executor.listDatabases({ database: 'app' }), { names: ['app', 'master', 'reporting', 'tempdb'], complete: true });
+    assert.deepEqual(databasesOf(state), ['app']);
+    const { log } = state.connections[0];
+    assert.match(log[0].sql, /^IF @@TRANCOUNT > 0 ROLLBACK;/);
+    assert.equal(log.at(-1).sql, TRANCOUNT_CHECK);
+  });
+
+  it('reads sys.databases in master on Azure SQL Database (engine edition 5)', async () => {
+    const { executor, state } = setup({ fake: server(5, { app: ['app', 'master'], master: ['app', 'master', 'reporting'] }) });
+    assert.deepEqual(await executor.listDatabases({ database: 'app' }), { names: ['app', 'master', 'reporting'], complete: true });
+    assert.deepEqual(databasesOf(state), ['app', 'master']);
+  });
+});
+
 describe('list_objects and describe_object', () => {
   it('list_objects passes the schema as a parameter and runs inside the same guards', async () => {
     const fake = fakeTedious({
@@ -382,6 +410,14 @@ describe('list_objects and describe_object', () => {
       schema: { type: 'NVarChar', value: null },
       name: { type: 'NVarChar', value: 'orders' },
     });
+  });
+
+  it('describe_object without a schema names every schema holding an ambiguous name', async () => {
+    const fake = fakeTedious({
+      answer: (request, connection) => connection.respond(/@schema IS NULL AND TABLE_NAME/.test(request.sql) ? [{ schema: 'billing' }, { schema: 'sales' }] : []),
+    });
+    const { executor } = setup({ fake });
+    await assert.rejects(executor.describeObject({ database: 'app', name: 'orders' }), /named orders in schemas billing, sales; pass schema/);
   });
 
   it('describe_object refuses an object it cannot see', async () => {

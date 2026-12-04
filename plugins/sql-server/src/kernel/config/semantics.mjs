@@ -37,7 +37,7 @@ export function validateSemantics(config) {
   const errors = [];
   for (const [name, entry] of Object.entries(config.environments)) {
     const at = `/environments/${name}`;
-    const { limits, readMode, read, connection, retry } = mergeDefaults(config.defaults, entry);
+    const { limits, readMode, read, connection, retry, scripts } = mergeDefaults(config.defaults, entry);
     const effective = withDefaultLimits(limits);
     const local = entry.local === true;
     errors.push(...relativeCommands(entry.auth, `${at}/auth`), ...relativeCommands(entry.write?.auth, `${at}/write/auth`));
@@ -91,17 +91,22 @@ export function validateSemantics(config) {
     if (local && takesWrites && entry.expect !== undefined && entry.expect.serverName === undefined) {
       errors.push(`${at}/expect/serverName: local true with writes or scripts on requires serverName, since engineEdition alone does not tell one local server from another`);
     }
-    if (write?.maxRows !== undefined && write.maxRows > WRITE_MAX_ROWS_CEILING) {
-      errors.push(`${at}/write/maxRows: must be at most ${WRITE_MAX_ROWS_CEILING}`);
-    }
+    errors.push(...maxRowsAbove(write?.maxRows, `${at}/write/maxRows`));
     if (entry.scripts?.mode === 'approve') {
       if (entry.expect === undefined) errors.push(`${at}/scripts/mode: turning it on requires expect`);
       if (write === undefined || write.mode === 'off') errors.push(`${at}/scripts/mode: turning it on requires a write block whose mode is not off`);
     }
-    const scriptLimits = entry.scripts?.limits;
-    if (scriptLimits?.batchTimeoutMs !== undefined && scriptLimits.totalMs !== undefined && scriptLimits.batchTimeoutMs > scriptLimits.totalMs) {
-      errors.push(`${at}/scripts/limits/batchTimeoutMs: must be at most totalMs`);
+    if (entry.scripts?.limits?.batchTimeoutMs !== undefined || entry.scripts?.limits?.totalMs !== undefined) {
+      errors.push(...batchAboveTotal(scripts?.limits, `${at}/scripts/limits/batchTimeoutMs`));
     }
   }
+  errors.push(...maxRowsAbove(config.defaults?.write?.maxRows, '/defaults/write/maxRows'));
+  errors.push(...batchAboveTotal(config.defaults?.scripts?.limits, '/defaults/scripts/limits/batchTimeoutMs'));
   return errors;
 }
+
+/** An environment's own value is checked at its own pointer and a default once at the defaults pointer. */
+const maxRowsAbove = (maxRows, at) => (maxRows !== undefined && maxRows > WRITE_MAX_ROWS_CEILING ? [`${at}: must be at most ${WRITE_MAX_ROWS_CEILING}`] : []);
+
+const batchAboveTotal = (limits, at) =>
+  limits?.batchTimeoutMs !== undefined && limits.totalMs !== undefined && limits.batchTimeoutMs > limits.totalMs ? [`${at}: must be at most totalMs`] : [];

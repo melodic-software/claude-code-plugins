@@ -2,7 +2,7 @@
 // test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -408,6 +408,54 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
     assert.deepEqual(applied.widening, []);
     assert.equal(applied.generation, 2);
     await t.stop();
+  });
+
+  it('a default write ceiling every write environment inherits: raising it waits and apply_config refuses it, lowering it applies on the next call', async () => {
+    const before = edited((c) => (c.defaults = { write: { maxRows: 50 } }));
+    const s = start({ config: before });
+    const maxRowsOf = async () => dataOf(await s.call('describe_environments')).environments.map(({ environment, write }) => [environment, write.maxRows]);
+    assert.deepEqual(await maxRowsOf(), [['alpha', 50], ['beta', null]]);
+    const fingerprint = dataOf(await s.call('describe_environments')).fingerprint;
+    await refusedAsWidening(s, edited((c) => (c.defaults.write.maxRows = 100), before), fingerprint, [['/defaults/write/maxRows', 'max-rows-raised']]);
+    s.source.set(edited((c) => (c.defaults.write.maxRows = 100), before));
+    assert.deepEqual(await maxRowsOf(), [['alpha', 50], ['beta', null]]);
+    assert.deepEqual(dataOf(await s.call('describe_environments')).pendingWidening, ['/defaults/write/maxRows']);
+    s.source.set(edited((c) => (c.defaults.write.maxRows = 20), before));
+    assert.deepEqual(await maxRowsOf(), [['alpha', 20], ['beta', null]]);
+    await s.stop();
+  });
+
+  it('a reload that turns an audit text flag off writes one audit line per flag naming the environment and the config in force, and turning one on writes none', async () => {
+    const auditDir = mkdtempSync(join(scratch, 'audit-'));
+    const linesOf = () => {
+      const home = join(auditDir, 'sql-server');
+      if (!existsSync(home)) return [];
+      return readdirSync(home).flatMap((name) => readFileSync(join(home, name), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)));
+    };
+    const settled = async (count) => {
+      for (let tries = 0; tries < 100 && linesOf().length < count; tries += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+      return linesOf();
+    };
+    const keeping = edited((c) => {
+      c.audit = { dir: auditDir };
+      c.environments.alpha.audit = { keepText: true, scripts: { keepText: true } };
+    });
+    const s = start({ config: keeping });
+    s.source.set(edited((c) => (c.environments.alpha.audit = { keepText: false }), keeping));
+    const { fingerprint } = dataOf(await s.call('describe_environments'));
+    const lines = await settled(2);
+    assert.deepEqual(
+      lines.map(({ type, environment, flag, configFingerprint: inForce }) => ({ type, environment, flag, inForce })),
+      [
+        { type: 'text-dropped', environment: 'alpha', flag: 'keepText', inForce: fingerprint },
+        { type: 'text-dropped', environment: 'alpha', flag: 'scripts.keepText', inForce: fingerprint },
+      ],
+    );
+    assert.ok(lines.every((line) => !Object.hasOwn(line, 'statementText')));
+    s.source.set(keeping);
+    assert.deepEqual(dataOf(await s.call('describe_environments')).pendingWidening, ['/environments/alpha/audit/keepText', '/environments/alpha/audit/scripts/keepText']);
+    assert.equal((await settled(3)).length, 2, 'turning keepText on writes no audit line');
+    await s.stop();
   });
 
   it('holds the whole change when its narrowing keys alone break a cross-key rule, naming the problem, and apply_config reports the same', async () => {

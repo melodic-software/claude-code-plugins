@@ -1,3 +1,24 @@
+/**
+ * The engine edition (5 is Azure SQL Database) and, off Azure SQL Database, whether the login holds a
+ * permission that lets sys.databases show it every database: ALTER ANY DATABASE, VIEW ANY DATABASE, or
+ * CREATE DATABASE in master. Azure SQL Database accepts no server-level class in HAS_PERMS_BY_NAME, so
+ * there it reports no answer and the check runs in master (MASTER_SCOPE).
+ */
+export const DATABASE_SCOPE = `IF CAST(SERVERPROPERTY('EngineEdition') AS int) = 5
+  SELECT 5 AS [engineEdition], CAST(NULL AS int) AS [seesEvery];
+ELSE
+  SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS [engineEdition],
+    CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1
+      OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1
+      OR HAS_PERMS_BY_NAME(N'master', N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [seesEvery];`;
+
+/** Run in master on Azure SQL Database: whether the login holds CREATE DATABASE there. */
+export const MASTER_SCOPE = `SELECT CASE WHEN HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [seesEvery];`;
+
+export const LIST_DATABASES = `SELECT name AS [name]
+FROM sys.databases
+ORDER BY name;`;
+
 export const LIST_SCHEMAS = `SELECT SCHEMA_NAME AS [schema]
 FROM INFORMATION_SCHEMA.SCHEMATA
 WHERE @schema IS NULL OR SCHEMA_NAME = @schema
@@ -8,7 +29,19 @@ FROM INFORMATION_SCHEMA.TABLES
 WHERE @schema IS NULL OR TABLE_SCHEMA = @schema
 ORDER BY TABLE_SCHEMA, TABLE_NAME;`;
 
-const OBJECT_SCHEMA = 'COALESCE(@schema, SCHEMA_NAME())';
+/**
+ * The named schema; without one, the login's default schema when it holds the name, else the one
+ * schema that does. Several candidates and no default match resolve to NULL, so nothing is described.
+ */
+const OBJECT_SCHEMA = `COALESCE(@schema,
+  (SELECT TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = SCHEMA_NAME() AND TABLE_NAME = @name),
+  (SELECT MIN(TABLE_SCHEMA) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = @name HAVING COUNT(*) = 1))`;
+
+/** Every schema holding the name, read only when no schema was given. */
+export const DESCRIBE_CANDIDATES = `SELECT TABLE_SCHEMA AS [schema]
+FROM INFORMATION_SCHEMA.TABLES
+WHERE @schema IS NULL AND TABLE_NAME = @name
+ORDER BY TABLE_SCHEMA;`;
 
 export const DESCRIBE_COLUMNS = `SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CHARACTER_MAXIMUM_LENGTH AS [maxLength],
   NUMERIC_PRECISION AS [precision], NUMERIC_SCALE AS [scale], IS_NULLABLE AS [nullable], COLUMN_DEFAULT AS [default]

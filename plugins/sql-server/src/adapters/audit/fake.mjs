@@ -26,6 +26,9 @@ export function createFakeAuditSink({ pendingFault, outcomeFault = false } = {})
       if (outcomeFault) throw new AuditUnavailableError('write failed', 'fake');
       events.push({ type: 'outcome', ...record });
     },
+    async textDropped(record) {
+      events.push({ type: 'text-dropped', ...record });
+    },
     async unresolved() {
       const closed = new Set(events.filter(({ type }) => type === 'outcome').map(({ pendingId }) => pendingId));
       const records = events

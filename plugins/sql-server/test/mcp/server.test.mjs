@@ -24,8 +24,8 @@ import { UsageError, parseRegistrationArgs } from '../../src/mcp/launch-args.mjs
 import { ERROR_CODES, LEGACY_PROTOCOL_VERSION, PROTOCOL_VERSION, serveStdio } from '../../src/mcp/server.mjs';
 import { scriptStack } from './stack.mjs';
 
-const FIXED_TOOLS = ['describe_environments', 'query', 'list_objects', 'describe_object', 'preview_write', 'write', 'script_dry_run', 'script_commit', 'apply_config'];
-const DATA_TOOLS = FIXED_TOOLS.filter((name) => name !== 'describe_environments' && name !== 'apply_config');
+const FIXED_TOOLS = ['describe_environments', 'query', 'list_databases', 'list_objects', 'describe_object', 'preview_write', 'write', 'script_dry_run', 'script_commit', 'apply_config'];
+const DATA_TOOLS = FIXED_TOOLS.filter((name) => !['describe_environments', 'list_databases', 'apply_config'].includes(name));
 const DATABASES = ['app', 'reporting'];
 const READER = { type: 'sql-login', user: { env: 'SQL_READER_USER' }, password: { env: 'SQL_READER_PASSWORD' } };
 const WRITER = { type: 'sql-login', user: { env: 'SQL_WRITER_USER' }, password: { env: 'SQL_WRITER_PASSWORD' } };
@@ -124,7 +124,7 @@ function setup({ writeExecutor } = {}) {
 
 describe('tools/list', () => {
   for (const modern of [true, false]) {
-    it(`returns exactly the nine fixed tools (${modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION})`, async () => {
+    it(`returns exactly the ten fixed tools (${modern ? PROTOCOL_VERSION : LEGACY_PROTOCOL_VERSION})`, async () => {
       const { request } = setup();
       const { result } = await request('tools/list', {}, { modern });
       assert.deepEqual(
@@ -182,6 +182,52 @@ describe('tools/list', () => {
   });
 });
 
+describe('list_databases', () => {
+  /** A server whose one environment allows databases and whose read login sees names. */
+  function listing(databases, seen) {
+    const executor = fakeExecutor();
+    executor.listDatabases = async (request) => {
+      executor.calls.push({ method: 'listDatabases', request });
+      return seen;
+    };
+    const binding = bindRegistration({ environments: { local: { server: 'localhost', databases, auth: READER } } }, 'local', { write: false });
+    const server = createServer({ state: { write: false, environments: new Map([['local', { binding, executor }]]) } });
+    const call = async (args) => (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_databases', arguments: args, _meta: modernMeta } })).result;
+    return { executor, call };
+  }
+  const SEEN = ['tempdb', 'shopping', 'shop_west', 'reporting', 'master', 'app', 'shop_east', 'shop_x]'];
+
+  it('returns only the names the allow-list admits, exact names and patterns alike, sorted', async () => {
+    const { executor, call } = listing(['app', 'shop_*'], { names: SEEN, complete: true });
+    const result = await call({});
+    assert.equal(result.isError, false, result.content[0].text);
+    assert.deepEqual(JSON.parse(result.content[0].text), { databases: ['app', 'shop_east', 'shop_west'], complete: true });
+    assert.deepEqual(executor.calls, [{ method: 'listDatabases', request: { database: 'app' } }]);
+  });
+
+  it('passes an incomplete list on with its reason', async () => {
+    const { call } = listing(['app', 'reporting'], { names: ['app', 'master'], complete: false, reason: 'master could not be read' });
+    assert.deepEqual(JSON.parse((await call({})).content[0].text), { databases: ['app'], complete: false, reason: 'master could not be read' });
+  });
+
+  it('takes no database or SQL argument', async () => {
+    const { executor, call } = listing(['app'], { names: ['app'], complete: true });
+    for (const args of [{ database: 'master' }, { sql: 'SELECT name FROM sys.databases' }]) {
+      const result = await call(args);
+      assert.equal(result.isError, true);
+      assert.equal(result.structuredContent.code, 'invalid-arguments');
+    }
+    assert.deepEqual(executor.calls, []);
+  });
+
+  it('refuses an environment with no default database, as every read that names none does', async () => {
+    const { executor, call } = listing(['shop_*'], { names: ['shop_east'], complete: true });
+    const result = await call({});
+    assert.equal(result.structuredContent.code, 'database-required');
+    assert.deepEqual(executor.calls, []);
+  });
+});
+
 describe('the per-call approval flag', () => {
   const listed = async () => (await setup().request('tools/list', {})).result.tools;
 
@@ -228,7 +274,7 @@ describe('the per-call approval flag', () => {
     assert.equal(tools.apply_config.annotations.destructiveHint, true);
   });
 
-  for (const name of ['query', 'list_objects', 'describe_object', 'preview_write']) {
+  for (const name of ['query', 'list_databases', 'list_objects', 'describe_object', 'preview_write']) {
     it(`leaves the read tool ${name} unflagged`, async () => {
       const tool = (await listed()).find((candidate) => candidate.name === name);
       assert.equal(tool._meta?.[REQUIRES_USER_INTERACTION], undefined);

@@ -15,6 +15,11 @@ const APP_OBJECTS = [
   'CREATE SEQUENCE dbo.counter AS int START WITH 1 INCREMENT BY 1;',
   'SELECT NEXT VALUE FOR dbo.counter;',
   'CREATE TRIGGER dbo.items_audit ON dbo.items AFTER INSERT AS SET NOCOUNT ON;',
+  'CREATE SCHEMA sales;',
+  'CREATE SCHEMA billing;',
+  'CREATE TABLE sales.invoices (id int NOT NULL PRIMARY KEY, total int NULL);',
+  'CREATE TABLE sales.notes (id int NULL);',
+  'CREATE TABLE billing.notes (id int NULL);',
 ];
 
 export function fixtureBatches(target, { reader, readerPassword, writer, writerPassword }) {

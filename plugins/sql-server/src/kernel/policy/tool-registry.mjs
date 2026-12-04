@@ -11,6 +11,8 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  *
  * @typedef {object} Executor
  * @property {(request: { database: string, sql: string }, context?: object) => Promise<object>} query
+ * @property {(request: { database: string }) => Promise<{ names: string[], complete: boolean, reason?: string }>} listDatabases
+ *   Every database name the server shows the read login, before the allow-list filters them.
  * @property {(request: { database: string, schema?: string }) => Promise<object>} listObjects
  *   Schemas, tables and views.
  * @property {(request: { database: string, schema?: string, name: string }) => Promise<object>} describeObject
