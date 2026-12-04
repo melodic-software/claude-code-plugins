@@ -18,7 +18,6 @@ pre-commit:
   exclude_tags:
     - bash-format-remote
     - code-tidying-remote-comment-lint
-    - go-format-remote-format
     - javascript-format-remote
     - markdown-format-remote-format
     - powershell-format-remote-format
