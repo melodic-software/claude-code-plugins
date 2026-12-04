@@ -548,7 +548,7 @@ out of scope until such a signal exists.
   `C:\tmp\tmp.rSFIkHm5DO` was created on 2026-08-30 with no guard firing. Both
   shapes now feed the shipped `has_drive_root_tmp()`; there is no second matcher
   to drift. The file-path lane carries **none** of the command lane's
-  string-matching floor, because it needs none: on `Write`/`Edit` the path is
+  string-matching floor, because it needs none. On `Write`/`Edit` the path is
   the write target by construction, so there is no redirect to parse, no
   producer-utility whitelist, and no quoted-prose ambiguity. Its residual is
   narrower than the command lane's and of a different kind: a path assembled at
@@ -975,7 +975,7 @@ en_US.UTF-8, C.UTF-8 and C, and every guard suite passes on both paths.
 (`usr\bin\bash.exe` as the hook shell), host idle. Process creations counted
 exactly with a Windows job object around the harness's own invocation
 (`bash -c "<hooks.json command>"`, PreToolUse payload on stdin), which counts
-every fork and exec alike: on this host every command substitution is a
+every fork and exec alike. On this host every command substitution is a
 process, and an external command is two (the fork, then Cygwin's exec). Chain
 of eight Bash guards, benign `true`: creations **23 -> 3**, isolated p50
 **880 ms -> 297 ms** (n=5). The three that remain are the harness's `bash -c`,
@@ -1019,7 +1019,7 @@ repository as cwd, `HOOK_TELEMETRY_SINK` unset, `CLAUDE_PROJECT_DIR` empty.
 The guard's share is the count minus a no-op guard dispatched the same way.
 Creations are clone-family returns; execve is counted separately so an exec
 cannot pass for a removed fork. Three repeats, identical each time. Wall
-clock is not reported: this host's spawn floor is under a millisecond and the
+clock is not reported, because this host's spawn floor is under a millisecond and the
 figure would not transfer to the Windows hosts the budget is written for; the
 process count is the durable number.
 
@@ -1109,7 +1109,7 @@ eight extra file opens. Not measured on a Windows host.
 
 **0.32.14, leftover helper-capture forks on verifiers and PreToolUse
 telemetry.** 2026-09-06, Linux CI host characterized measurable by
-`spawn_probe`. The 0.32.13 tokenizer table is unchanged: this drop is
+`spawn_probe`. The 0.32.13 tokenizer table is unchanged, because this drop is
 the leftover `$(hook::repo_root)` / `$(hook::repo_relative_path)` /
 `$(hook::normalize_path)` captures the always-on verifiers and
 PreToolUse scanners still paid around helpers that already have `_to`
@@ -1158,7 +1158,7 @@ and says nothing about the Windows spawn tax the budget binds to.
 
 **0.32.12, leftover stdin and notice forks.** 2026-09-06, Linux CI host
 characterized measurable by `spawn_probe` (min 0.6 ms, spread 1.32×).
-The 0.32.11 PATH-shim table is unchanged: those counters fire only on
+The 0.32.11 PATH-shim table is unchanged, because those counters fire only on
 `exec`, and the forks this drop never exec. Kernel census
 `strace -f -e trace=clone,clone3,fork,vfork,execve` on the library
 helpers, 20 calls after 0 warmup (the subject is a builtin):
@@ -1543,7 +1543,7 @@ guard's own **≈ 505 ms is ≈ 25% of the ≤ 2 s worst-case ceiling as an uppe
 bound on its contribution**, and less than that in practice because it is
 dispatched in parallel rather than added. Per the convention's rule 2 the budget
 does not relax to absorb the overage: remediation is guardrails' own
-spawn-reduction work (#1403), and this change offsets part of the spawn cost it adds: it removes
+spawn-reduction work (#1403), and this change offsets part of the spawn cost it adds. It removes
 the `printf | tr` fork-and-exec pair from the shared normalizer and stops
 resolving the telemetry subject in a subshell when no sink is wired, both costs
 the pre-existing per-Bash-call lane was paying on every call. Operators who
