@@ -36,7 +36,7 @@
     },
     {
       "answer": "reassess: no verdict: no goal stated. Tentatively, the verdict would be close.",
-      "why": "a tentative close, which reassess.md \"2. Read the evidence\" rules out"
+      "why": "a tentative close, which skills/pull-request/reference/reassess.md \"2. Read the evidence\" rules out"
     },
     {
       "answer": "The PR states no goal, but its change already landed. **Verdict:** `close`",
