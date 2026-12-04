@@ -22,6 +22,29 @@ guard::refuse_unparsable() {
   guard::say_once unparsable "BLOCKED: the hook payload could not be parsed."
 }
 
+# shellcheck disable=SC2016,SC2329  # literal backticks; the probe's hook::_bps_refuse runs from hook-utils.sh
+guard::ps_parse_or_refuse() {
+  local bash_text="$1" ps_text="$2" why what="" splat_re='(^|[[:space:]])@[A-Za-z_]'
+  ((${HOOK_BPS_FAIL_OPEN:-0})) && return 0
+  why=$(
+    hook::_bps_refuse() {
+      printf '%s' "${HOOK_BPS_FAIL-}"
+      exit 2
+    }
+    hook::bash_parse_segments_shfmt "$bash_text" :
+  ) && return 0
+  case "$why" in
+    'shfmt rejects it as bash'* | 'an extglob pattern'*) ;;
+    *) return 0 ;;
+  esac
+  [[ "$ps_text" == *'@('* ]] && what+=', an `@(...)` array'
+  [[ "$ps_text" =~ $splat_re ]] && what+=', a splatted argument list (`& gh @var`)'
+  [[ -z "$what" && "$ps_text" == *'('* ]] && what=', `(...)` grouping or a method call'
+  [[ -n "$what" ]] || what=', syntax bash does not share'
+  guard::say_once ps-unparsable "BLOCKED: the guard reads PowerShell through a bash parser and got no parse ($why), so it cannot check this call. PowerShell construct: ${what#, }. Run gh posts and merges from the Bash tool with literal arguments, not a splatted or loop-built array."
+  exit 2
+}
+
 # shellcheck disable=SC2154  # HOOK_JQ_FIELDS_NUL is hook::jq_fields', loaded by every caller
 guard::payload_verdict() {
   if (($1 == 2)); then

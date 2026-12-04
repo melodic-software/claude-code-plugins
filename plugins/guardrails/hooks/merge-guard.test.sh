@@ -794,6 +794,17 @@ run_ps "PowerShell: a backtick escape is not a substitution" 'gh pr merge 42 -R 
 scenario unresolved requested failed failed
 run_ps "PowerShell: merge in a quoted Write-Host" 'Write-Host "gh pr merge 42"' 0
 assert_eq "PowerShell quoted mention -> no gh call" "" "$(calls)"
+scenario none none green green
+run_ps "PowerShell: a splatted gh merge is refused" "\$a=@('pr','merge','1'); & gh @a" 2
+assert_contains "PowerShell splat -> names the construct" "$ERR" "a splatted argument list"
+assert_contains "PowerShell splat -> names the Bash tool" "$ERR" "from the Bash tool with literal arguments"
+assert_absent "PowerShell splat -> no shfmt install advice" "$ERR" "install shfmt"
+assert_eq "PowerShell splat -> no gh call" "" "$(calls)"
+scenario none none green green
+run_ps "PowerShell: a COM call naming merge in a path is refused" "\$x = New-Object -ComObject Excel.Application; \$wb = \$x.Workbooks.Open('C:\\r\\xlsx-merge-report.xlsx'); [void]\$wb.Close(\$false); \$x.Quit()" 2
+assert_contains "PowerShell COM call -> names the construct" "$ERR" "grouping or a method call"
+assert_contains "PowerShell COM call -> names the Bash tool" "$ERR" "from the Bash tool with literal arguments"
+assert_absent "PowerShell COM call -> no shfmt install advice" "$ERR" "install shfmt"
 
 scenario unresolved none green green
 run "switched off" 'gh pr merge 42' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false

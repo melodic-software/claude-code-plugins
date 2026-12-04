@@ -14,7 +14,7 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED
 
-REASON_UNTIL='BLOCKED: This `until` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.'
+REASON_UNTIL="BLOCKED: This \`until\` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes. To wait on a background task's output file, put the same loop in a Monitor command and do not start the task again. To wait on a build that has not started, run it in the foreground with a longer Bash timeout. A loop moved into a script file still waits in the foreground."
 REASON_WATCH='BLOCKED: This `--watch` command waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.'
 NL=$'\n'
 

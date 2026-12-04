@@ -481,6 +481,7 @@ else
     guard::require_libs
     _bupm_ps=""
     ps::_bash_ready_to _bupm_ps "${COMMAND//\`/}"
+    guard::ps_parse_or_refuse "$_bupm_ps" "$COMMAND"
     hook::bash_parse_segments "$_bupm_ps" _bupm_segment
   else
     hook::bash_parse_segments "$COMMAND" _bupm_segment
