@@ -112,6 +112,13 @@ Three properties, stated first because everything below depends on them:
 Resolve the config first, then refuse, with the specific remediation, when any later check fails.
 Under `--exercised`, run them in the order [The exercised scope](#the-exercised-scope---exercised) gives.
 
+- **No test command → ask, then stop.** When no config exists at any layer, or the run switches to
+  `tool: manual` ([`context/config-fallback.md`](context/config-fallback.md)), and no layer sets
+  `test-command`, ask the user for one, or propose one and wait for them to confirm it, before any
+  Bash test or baseline run. Never guess it and never run a test runner to find out: no `pytest`,
+  `unittest`, `npm test` or other test invocation before the command is confirmed. This is a hard
+  stop, and it binds unattended runs too: end the turn with the question, applying no mutant and
+  reporting no mutation score or survivor.
 - **Config.** Read and merge every layer the setup skill's [config merge model](../setup/SKILL.md), "The config merge model"
   names, printing its warning line when the old personal file exists. **No config at any layer** →
   fall back to defaults, never refuse. **Tool with no shipped
@@ -221,13 +228,21 @@ Every surviving mutant is one of three things, and the difference is a judgment:
 | **Equivalent** | Semantically identical to the original; no test can kill it | **Not** a suppression, the check is wrong for that node |
 | **Arid** | Killable, but killing it would not improve the suite | Propose a complete suppression entry. Its `claim` binding a node kind from the vocabulary, its `reason` naming the unasserted behavior. Without that, the verdict is *unclassified*, not arid |
 
+**Under `light` or `off` verification, no subagent is dispatched.** `off` acts as `light` here.
+Report each survivor *unclassified* with the token `verification: skipped (<level>)`, and do not
+classify the survivors in this context instead; every survivor stays in the report. The level is the
+line `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml`
+prints: run it first in this phase and copy its line into the report
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+`standard` and `strict` run the rest of this phase as written.
+
 **This judgment is delegated to a fresh-context (non-fork) subagent, mandatorily.** It is the
 `self-grade` bias class: a context that generated the mutants and ran them is the weakest place to
 decide whether its own findings are worth reporting, and a fork inherits that reasoning rather than
 removing it ([what a fork inherits](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents)).
 Hand over the artifact, the mutated line, its surrounding code, and the tests that covered it, never the reasoning
 that produced the mutant. The brief says it is done when every handed-over survivor has one of the three verdicts
-or is marked unclassified, and that it returns early rather than guess when the handed-over code is not enough to decide. Before dispatching it, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml` and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)); `standard` and `strict` are this phase as written. Survivor classification is this audit's product, so `light`, and `off`, which acts as `light` here, keep every survivor but label it: dispatch no classification subagent, never classify in this context instead, and report each survivor *unclassified* with the reason `verification: skipped (<level>)`, which withholds none.
+or is marked unclassified, and that it returns early rather than guess when the handed-over code is not enough to decide.
 
 **Every productive survivor also gets a cause**, assigned in the same brief, in both scopes, with a
 quoted line as its evidence:
