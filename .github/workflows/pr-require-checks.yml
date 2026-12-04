@@ -4689,6 +4689,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           if [ "$EVENT_NAME" = merge_group ]; then
@@ -4697,12 +4698,19 @@ jobs:
               echo "::error::cannot read a pull request number from the merge-group ref '$GITHUB_REF' to verify Factory PR Pipeline."
               exit 1
             fi
-            head_sha=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.head.sha // ""') || {
-              echo "::error::could not read #$pr head SHA to verify Factory PR Pipeline; re-run this run."
+            pr_meta=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '{sha: (.head.sha // ""), repo: (.head.repo.full_name // "")}') || {
+              echo "::error::could not read #$pr head metadata to verify Factory PR Pipeline; re-run this run."
               exit 1
             }
+            head_sha=$(jq -r '.sha // ""' <<<"$pr_meta")
+            head_repo=$(jq -r '.repo // ""' <<<"$pr_meta")
           else
             head_sha="$PR_HEAD_SHA"
+            head_repo="$PR_HEAD_REPO"
+          fi
+          if [ "$head_repo" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::head repository '$head_repo' does not match '$GITHUB_REPOSITORY' (fork PR); refusing merge without trusted Factory PR Pipeline verdict."
+            exit 1
           fi
           if [[ ! $head_sha =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::head SHA '$head_sha' is not a 40-hex commit SHA; refusing fail-closed."
@@ -4720,14 +4728,30 @@ jobs:
               echo "::error::could not read Factory PR Pipeline workflow runs for $head_sha; re-run this run."
               exit 1
             }
-            latest=$(jq -c --arg sha "$head_sha" '[.workflow_runs // [] | .[] | select(.path == ".github/workflows/factory-pr-pipeline.yml" and .head_sha == $sha and (.event == "pull_request" or .event == "pull_request_target"))] | sort_by(.id) | last // empty' <<<"$runs")
+            latest=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs // [] | .[] | select(.path == ".github/workflows/factory-pr-pipeline.yml" and .head_sha == $sha and .head_repository.full_name == $repo and (.event == "pull_request" or .event == "pull_request_target"))] | sort_by(.id) | last // empty' <<<"$runs")
             if [ -n "$latest" ]; then
               status=$(jq -r '.status // ""' <<<"$latest")
               conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
+              suite_id=$(jq -r '.check_suite_id // ""' <<<"$latest")
               url=$(jq -r '.html_url // ""' <<<"$latest")
               if [ "$status" = completed ] && [ "$conclusion" = success ]; then
-                echo "$head_sha: .github/workflows/factory-pr-pipeline.yml passed ($url)."
-                exit 0
+                if [[ ! $suite_id =~ ^[0-9]+$ ]]; then
+                  echo "::error::$head_sha: Factory PR Pipeline run ($url) has no valid check_suite_id; refusing merge."
+                  exit 1
+                fi
+                checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$suite_id/check-runs?check_name=PR%20Pipeline%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
+                  echo "::error::$head_sha: could not read Publish Pipeline Verdict check run for suite $suite_id ($url); re-run this run."
+                  exit 1
+                }
+                verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions")] | sort_by(.id) | last // empty' <<<"$checks")
+                verdict_status=$(jq -r '.status // ""' <<<"$verdict")
+                verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
+                if [ "$verdict_status" = completed ] && [ "$verdict_conclusion" = success ]; then
+                  echo "$head_sha: .github/workflows/factory-pr-pipeline.yml Publish Pipeline Verdict passed ($url)."
+                  exit 0
+                fi
+                echo "::error::$head_sha: Factory PR Pipeline run ($url) did not execute a passing 'PR Pipeline / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
+                exit 1
               fi
               if [ "$status" = completed ]; then
                 echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml completed with conclusion '$conclusion' ($url); refusing merge."
