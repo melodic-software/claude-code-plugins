@@ -4,7 +4,7 @@ Read-only access to SQL Server-family databases (a local SQL Server container, A
 for agents. The design is [ADR 0086](../../docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md).
 
 This release ships the versioned config schema, its loader, the single-statement reject list, the
-stdio MCP server with its six tools, the executor that runs each call on SQL Server through
+stdio MCP server with its nine tools, the executor that runs each call on SQL Server through
 `tedious`, the `setup` skill that checks a config and registers its environments, and four
 usage skills (`choose-environment`, `query-safely`, `write-rows` and `run-scripts`), which the
 server also serves over MCP as `skill://` resources. A registration is read-only unless it opts in
@@ -77,13 +77,14 @@ The `--environment` values are the registration's allow-list: each names an envi
 config, one server and its database allow-list. A launch line with one `--environment` serves that
 one environment, as it always has. `--data-dir` names the directory that holds the
 [last-known-good cache](#the-last-known-good-cache) and the [reload state](#config-reload); a
-relative path is a usage error. `--no-approval` removes the approval flag from `write` only when the
-registration passes `--write` and every allowed environment that takes writes declares `local:
-true` in the config in force at start; otherwise the flag stays, and one stderr line names each
-reason. It never removes the flag from `apply_config`. Every registration exposes the same seven
-tools, whatever its allow-list and whether or not it passes `--write`, `--no-approval` or
-`--data-dir`, and `tools/list` returns the same list every time, a config reload included; only a
-valid `--no-approval` changes `write`'s `_meta`. The `tools` capability declares `listChanged` false.
+relative path is a usage error. `--no-approval` removes the approval flag from `write`,
+`script_dry_run` and `script_commit` only when the registration passes `--write` and every allowed
+environment that takes writes declares `local: true` in the config in force at start; otherwise the
+flag stays, and one stderr line names each reason. It never removes the flag from `apply_config`.
+Every registration exposes the same nine tools, whatever its allow-list and whether or not it passes
+`--write`, `--no-approval` or `--data-dir`, and `tools/list` returns the same list every time, a
+config reload included; only a valid `--no-approval` changes the `_meta` of `write`,
+`script_dry_run` and `script_commit`. The `tools` capability declares `listChanged` false.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
@@ -280,9 +281,9 @@ registration, `--no-approval` included.
 The server answers the stateless 2026-07-28 MCP protocol (`server/discover` and per-request
 `_meta`) and the `initialize`-based 2025-11-25 protocol, with the same `tools/list` in both. A
 successful call returns its result as JSON text only, with no `structuredContent`. Annotations mark
-the five tools that reach no write `readOnlyHint` and `write` and `apply_config` `destructiveHint`;
-they are hints a client may ignore, and the approval flag on `write` and `apply_config` stays the
-control. `query`, `list_objects` and
+the five tools that reach no write `readOnlyHint` and `write`, `script_dry_run`, `script_commit`
+and `apply_config` `destructiveHint`; they are hints a client may ignore, and the approval flag on
+those four stays the control. `query`, `list_objects` and
 `describe_object` declare `anthropic/maxResultSizeChars` at the default `limits.maxResultChars`
 (50000), which exempts them from `MAX_MCP_OUTPUT_TOKENS`, so a `query` result within that default
 bound stays inline; `list_objects` and `describe_object` have no character bound of their own.
