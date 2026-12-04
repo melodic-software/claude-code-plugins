@@ -5382,16 +5382,13 @@ const MODEL_CALL_READS = {
   "check-adjudicator-key-credit": ["feedback-attempt", "feedback-disputed"],
 };
 
-test("pr-run-activity-read.yml: the gate admits a feedback dispatch only for a review-threads call", () => {
+test("pr-run-activity-read.yml: the gate drops retired feedback dispatcher inputs and keeps the review-threads assertion", () => {
   const read = workflow("pr-run-activity-read.yml");
   const steps = read.jobs.run.steps;
   const gate = steps.find((step) => step.id === "gate").with;
-  assert.equal(gate["run-dispatcher-workflow"], "${{ inputs.feedback-context-sha256 != '' && '.github/workflows/pr-dispatch-feedback.yml' || '' }}");
-  assert.equal(
-    gate["run-dispatcher-upstreams"],
-    "${{ inputs.feedback-context-sha256 != '' && '.github/workflows/pr-review-hosted.yml .github/workflows/pr-review-security-hosted.yml' || '' }}",
-  );
-  assert.equal(gate["run-dispatcher-relay"], "${{ inputs.feedback-context-sha256 != '' && '.github/workflows/pr-review-comment-relay.yml' || '' }}");
+  assert.equal(gate["run-dispatcher-workflow"], undefined);
+  assert.equal(gate["run-dispatcher-upstreams"], undefined);
+  assert.equal(gate["run-dispatcher-relay"], undefined);
   const assertStep = steps.find((step) => step.name === "Assert a feedback context goes with review-threads");
   const config = steps.findIndex((step) => step.id === "config");
   assert.ok(steps.indexOf(assertStep) > config);
@@ -5427,8 +5424,8 @@ test("pr-run-activity-read.yml: a pr-dispatch-feedback.yml dispatch passes the t
     assert.equal(read[input], write[input], input);
   }
   for (const input of ["run-dispatcher-workflow", "run-dispatcher-upstreams", "run-dispatcher-relay"]) {
-    const value = String(write[input]).trim().split(/\s+/).join(" ");
-    assert.equal(read[input], `\${{ inputs.feedback-context-sha256 != '' && '${value}' || '' }}`, input);
+    assert.equal(read[input], undefined, input);
+    assert.equal(write[input], undefined, input);
   }
   const appId = (issue, dispatcher) =>
     evaluate(read["lanes-app-id"], { "inputs.issue-number": issue, "inputs.dispatcher-run-id": dispatcher, "vars.AUTOMATION_LANES_APP_SENDER_ID": "337595936" });

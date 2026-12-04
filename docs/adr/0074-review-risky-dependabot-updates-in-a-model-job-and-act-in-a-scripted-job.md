@@ -118,7 +118,7 @@ model job no longer holds `contents: write`.
   Write and Agent, with no Bash, and WebFetch on the five configured hosts. It leaves a fix
   uncommitted; the runner hands it on as a patch, and its verdict, the launcher's structured
   output under the same schema, goes through the scan job's leak scan before upload. Basis:
-  [`pr-unblock-review-dependency.yml`](../../.github/workflows/pr-unblock-review-dependency.yml);
+  `pr-unblock-review-dependency.yml` (retired in Slice 4b-1);
   [`pr-run-activity-read.yml`](../../.github/workflows/pr-run-activity-read.yml).
 - **A base job selects, and every later input comes from it or a scan job.**
   `review-dependency-select` runs `review-dependency.mjs select` before any model turn and writes

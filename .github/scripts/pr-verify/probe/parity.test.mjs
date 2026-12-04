@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/pr-rate-merge-risk-leg.yml
+// test-scope: .github/workflows/pr-run-activity-read.yml
 import assert from "node:assert/strict";
 import path from "node:path";
 import process from "node:process";
