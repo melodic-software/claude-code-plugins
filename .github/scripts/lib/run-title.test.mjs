@@ -46,7 +46,6 @@ test("each pr-unblock activity file's run-name is the title prUnblockTitle build
 });
 
 test("each workflow's run-name writes what its builder builds", () => {
-  assert.equal(runName("pr-merge.yml"), `"\${{ inputs.pr && format('${prMergeTitle("{0}")}', inputs.pr) || '' }}"`);
   assert.equal(
     runName("pr-rate-merge-risk.yml"),
     `"${mergeRiskTitle("${{ github.event.workflow_run.pull_requests[0].number || 'none' }}", "${{ github.event.workflow_run.head_sha }}")}"`,

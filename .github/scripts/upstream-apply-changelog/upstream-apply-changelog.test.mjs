@@ -31,7 +31,6 @@ import {
   newestRelease,
   publishText,
   readNetChanges,
-  readHoldPaths,
   readPlan,
   readSynthetic,
   refuseBinary,
@@ -710,12 +709,10 @@ test("a commit outside its plugin, or writing a link or submodule, is refused", 
 const SECURITY_SKILL = "plugins/review/skills/security-review/SKILL.md";
 const RISK_SCORER = "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py";
 
-test("the hold paths come from the security review's generated hold-paths block, and a missing or empty block throws", () => {
+test("the hold paths come from merge-holds HOLD_PATH_CLASSES and scrutiny paths", () => {
   const globs = loadHoldPaths();
   assert.ok(globs.includes("plugins/review/skills/security-review/**"));
   assert.ok(globs.includes(RISK_SCORER));
-  assert.throws(() => readHoldPaths("jobs: {}\n"), /hold-paths block was not found/);
-  assert.throws(() => readHoldPaths("  # BEGIN hold-floor hold-paths: x\n  hold-paths: |\n  # END hold-floor hold-paths\n"), /lists no path/);
 });
 
 test("a diff touching the security review skill or the risk scorer changes a hold path; an ordinary plugin path does not", () => {

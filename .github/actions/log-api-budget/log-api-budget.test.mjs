@@ -2,14 +2,12 @@
 // test-scope: .github/scripts/pr-unblock/check-pr-head.sh .github/scripts/pr-run-activity-read/report-pr-head.sh plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import zlib from "node:zlib";
 import { test } from "node:test";
 import { readingLine, recordReading, routeOf } from "./api-budget.mjs";
 import { apiLimits, createRateLimitLatch, FALLBACK_NOTE, PLACEHOLDERS, poolOf, REST_PATH_WORDS, routeOk } from "./rate-guard.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { workflowText } from "../../scripts/lib/workflow-text.mjs";
 
 const ROOT = process.getuid?.() === 0;
 const LIB = new URL("./api-budget.bash", import.meta.url).pathname;

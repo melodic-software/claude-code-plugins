@@ -440,23 +440,6 @@ export const HOLD_LANES = [
     statuses: ["success", "failure"],
   },
   { lane: "intake-triage", ...holdJobs("intake-triage.yml", ["apply-verdict"]), area: "Intake lane (intake-triage apply-verdict)", holdRuns: 40 },
-  {
-    lane: "pr-verify",
-    ...holdJobs("pr-verify.yml", ["check-intent", "check-intent-subscription", "check-intent-fallback"]),
-    area: "Verify lane (pr-verify)",
-    holdRuns: 80,
-    listPages: 5,
-    holdStep: "Note the hold",
-  },
-  {
-    lane: "pr-review-main",
-    ...holdJobs("pr-review-main.yml", ["check-trigger", ["review", "review"], ["review-subscription", "review"], ["review-fallback", "review"]]),
-    area: "Review lanes (pr-review-main)",
-    holdRuns: 70,
-    listPages: 4,
-    holdStep: "Note the hold",
-  },
-  { lane: "pr-merge", ...holdJobs("pr-merge.yml", ["merge", "enable-auto-merge"]), area: "Merge lane (pr-merge lane token)", holdRuns: 80, listPages: 5 },
 ];
 
 export const holdJob = (jobs, name) => jobs.some((job) => name === job || String(name).startsWith(`${job} (`));
