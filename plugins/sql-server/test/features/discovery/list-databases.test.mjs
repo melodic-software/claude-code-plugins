@@ -1,5 +1,6 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { discoveryOperations } from '../../../src/features/discovery/tools.mjs';
 import { DriverError } from '../../../src/kernel/session/driver-error.mjs';
@@ -9,14 +10,15 @@ import { bind, harness } from '../../kernel/session/harness.mjs';
 const BOX_EDITION = 3;
 const AZURE_SQL_DATABASE = 5;
 
-const NO_GRANT = { createDatabase: 0, dbo: 0, databaseManager: 0, definitionReader: 0 };
+/** MASTER_SCOPE rows the container suite (integration/read-path.mjs) captured, one per login. */
+const { rows: MASTER } = JSON.parse(readFileSync(new URL('../../fixtures/list-databases-master-scope.json', import.meta.url), 'utf8'));
 
 /**
  * A server reporting edition. Off Azure SQL Database the scope statement reports seesEvery; on it,
- * master's scope statement reports the grants in master (CREATE DATABASE by default). sys.databases
+ * master's scope statement answers with a captured row (the server admin's by default). sys.databases
  * shows each database the names listed for it, or fails with the error listed.
  */
-function server({ edition, seesEvery = 1, master = { ...NO_GRANT, createDatabase: 1 }, shows, connectError, onLoginFailure }) {
+function server({ edition, seesEvery = 1, master = MASTER.serverAdmin, shows, connectError, onLoginFailure }) {
   const answer = (sql, { batch, connection }) => {
     if (batch) return undefined;
     if (/SERVERPROPERTY\('EngineEdition'\)/.test(sql)) return [{ engineEdition: edition, seesEvery: edition === AZURE_SQL_DATABASE ? null : seesEvery }];
@@ -61,7 +63,7 @@ describe('listDatabases', () => {
     assert.match(result.reason, /limits\.rowCap/);
   });
 
-  it('on Azure SQL Database, reads sys.databases in master, complete when the login holds CREATE DATABASE there', async () => {
+  it('on Azure SQL Database, reads sys.databases in master, complete for the server admin, dbo there', async () => {
     const { list, databases } = server({
       edition: AZURE_SQL_DATABASE,
       shows: { app: ['app', 'master'], master: ['app', 'master', 'reporting', 'shop_east'] },
@@ -70,19 +72,18 @@ describe('listDatabases', () => {
     assert.deepEqual(databases(), ['app', 'master']);
   });
 
-  for (const [label, grant] of [
-    ['is dbo in master, as the server admin and the Microsoft Entra admin are', 'dbo'],
-    ['is a member of ##MS_DatabaseManager##, which holds ALTER ANY DATABASE', 'databaseManager'],
-    ['is a member of ##MS_DefinitionReader##, which holds VIEW ANY DATABASE', 'definitionReader'],
+  for (const [label, captured] of [
+    ['##MS_DatabaseManager##, which holds ALTER ANY DATABASE', 'databaseManager'],
+    ['##MS_DefinitionReader##, which holds VIEW ANY DATABASE', 'definitionReader'],
   ]) {
-    it(`on Azure SQL Database, a list from master is complete when the login ${label}, without CREATE DATABASE`, async () => {
-      const { list } = server({ edition: AZURE_SQL_DATABASE, master: { ...NO_GRANT, [grant]: 1 }, shows: { app: ['app', 'master'], master: ['app', 'master', 'sales'] } });
+    it(`on Azure SQL Database, a list from master is complete when the login is a member of ${label}`, async () => {
+      const { list } = server({ edition: AZURE_SQL_DATABASE, master: MASTER[captured], shows: { app: ['app', 'master'], master: ['app', 'master', 'sales'] } });
       assert.deepEqual(await list({ database: 'app' }), { names: ['app', 'master', 'sales'], complete: true });
     });
   }
 
-  it('on Azure SQL Database, a list from master is incomplete when the login holds none of those grants', async () => {
-    const { list } = server({ edition: AZURE_SQL_DATABASE, master: NO_GRANT, shows: { app: ['app', 'master'], master: ['app', 'master'] } });
+  it('on Azure SQL Database, a list from master is incomplete when the login holds no server role and no grant there', async () => {
+    const { list } = server({ edition: AZURE_SQL_DATABASE, master: MASTER.noServerRole, shows: { app: ['app', 'master'], master: ['app', 'master'] } });
     const result = await list({ database: 'app' });
     assert.deepEqual([result.names, result.complete], [['app', 'master'], false]);
     assert.match(result.reason, /not dbo in master/);

@@ -1,0 +1,29 @@
+{
+  "source": "MASTER_SCOPE run in master on mcr.microsoft.com/mssql/server:2022-latest by integration/read-path.mjs",
+  "rows": {
+    "serverAdmin": {
+      "createDatabase": 1,
+      "dbo": 1,
+      "databaseManager": 0,
+      "definitionReader": 0
+    },
+    "noServerRole": {
+      "createDatabase": 0,
+      "dbo": 0,
+      "databaseManager": 0,
+      "definitionReader": 0
+    },
+    "definitionReader": {
+      "createDatabase": 0,
+      "dbo": 0,
+      "databaseManager": 0,
+      "definitionReader": 1
+    },
+    "databaseManager": {
+      "createDatabase": 1,
+      "dbo": 0,
+      "databaseManager": 1,
+      "definitionReader": 0
+    }
+  }
+}
