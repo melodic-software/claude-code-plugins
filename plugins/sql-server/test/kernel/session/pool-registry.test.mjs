@@ -379,15 +379,6 @@ describe('S87 (2) an authentication error on a reused connection', () => {
     assert.equal(requests(h.driver).filter((entry) => entry.sql === 'SELECT 2 AS n').length, 1, 'the statement was sent once, on the fresh connection');
   });
 
-  it('a read that expects a refusal fails auth-failed without re-fetching the credential or retrying', async () => {
-    const { h, heard } = rotating();
-    const alpha = bind('alpha');
-    await h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
-    await assert.rejects(h.session(alpha).run('app', [{ sql: 'SELECT 2 AS n' }], { refusalExpected: true }), { code: 'auth-failed', environment: 'alpha' });
-    assert.deepEqual(heard, []);
-    assert.deepEqual(passwords(h), ['before-rotation']);
-  });
-
   it('S87 (2) a write re-fetches the credential but never retries', async () => {
     const { h, heard } = rotating();
     const alpha = bind('alpha', {}, { write: true });

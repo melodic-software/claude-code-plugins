@@ -59,7 +59,7 @@ describe('listDatabases', () => {
     assert.deepEqual(databases(), ['app', 'master']);
   });
 
-  it('on Azure SQL Database, when the login cannot sign in to master, returns what the default database showed as incomplete', async () => {
+  it('on Azure SQL Database, when the login cannot sign in to master, returns what the default database showed as incomplete', { timeout: 5_000 }, async () => {
     const heard = [];
     const { list } = server({
       edition: AZURE_SQL_DATABASE,
@@ -73,7 +73,7 @@ describe('listDatabases', () => {
     assert.deepEqual(heard, [], 'a refused sign-in to master is expected, so it must not drop the environment\'s cached credential');
   });
 
-  it('does not retry master when it refuses the database to the login, an error that is transient on a user database', async () => {
+  it('does not retry master when it refuses the database to the login, an error that is transient on a user database', { timeout: 5_000 }, async () => {
     const { list, databases } = server({
       edition: AZURE_SQL_DATABASE,
       shows: { app: ['app', 'master'] },

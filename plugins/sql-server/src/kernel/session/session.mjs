@@ -85,8 +85,8 @@ export const revertBatch = (database, cookie) =>
  * @property {boolean} [holdAfterSend] Once a statement is sent, a cancel no longer interrupts it.
  * @property {{ max: number, envelope: (columns: string[]) => number }} [charBound]
  *   Stops the first statement before the JSON text of its rows, plus envelope(columns), passes max.
- * @property {boolean} [refusalExpected] The login may lack access to the database, so a refused sign-in fails the
- *   call as auth-failed without invalidating the credential, retrying or counting against the circuit breaker.
+ * @property {boolean} [refusalExpected] The login may lack access to the database, so a new connection's refused
+ *   sign-in fails the call without invalidating the credential, retrying or counting against the circuit breaker.
  * @typedef {object} Session
  * @property {(database: string, statements: Statement[], options?: RunOptions) => Promise<ResultSet[]>} run
  *   Runs the statements on one connection inside the per-call guards; stops after a result a bound truncated.
@@ -247,9 +247,6 @@ export function createSession(binding, { registry, driver, identity, clock, role
       return await runOnce(database, statements, { ...options, startedAt });
     } catch (error) {
       if (!(error instanceof StaleSignIn)) throw error;
-      if (options.refusalExpected) {
-        throw new OutcomeError(`${environment}: ${error.cause?.message ?? 'the server refused the sign-in'}`, { code: 'auth-failed', phase: 'execute', environment });
-      }
       const refetched = await pools.authFailed({ environment, role, auth, identity });
       if (refetched && role === 'read' && settings.retry.maxRetries > 0) return runOnce(database, statements, { ...options, startedAt }, true);
       throw new OutcomeError(`${environment}: ${error.cause?.message ?? 'the server refused the sign-in'}`, { code: 'auth-failed', phase: 'execute', environment });
