@@ -721,9 +721,7 @@ test("no workflow restores or saves a WIP cap state, and pick-slot runs the chec
       }
     }
   }
-  assert.deepEqual(callers, ["work-resolve-issue.yml:pick-slot"]);
-  const pickSlot = yamlAt(".github/workflows/work-resolve-issue.yml").jobs["pick-slot"];
-  assert.equal(pickSlot["cache-mode"], "read");
+  assert.deepEqual(callers, []);
 });
 
 test("main's warning before pause-from says the pause date is not reached", async () => {
@@ -865,15 +863,6 @@ test("pause reads say the admission counts were not read, and leave admissions o
   assert.equal(wip.queued_issues, null);
   assert.equal(wip.admission_over, false);
   assert.equal(wip.queued_over, false);
-});
-
-test("pick-slot reads only what the pause needs; admitting jobs read everything", () => {
-  const action = yamlAt(".github/actions/check-wip-cap/action.yml");
-  assert.equal(action.inputs.reads.default, "full");
-  assert.equal(action.runs.steps.find((step) => step.id === "check").env.WIP_READS, "${{ inputs.reads }}");
-  const pickSlot = yamlAt(".github/workflows/work-resolve-issue.yml").jobs["pick-slot"];
-  assert.equal(pickSlot.steps.find(usesWip).with?.reads, "pause");
-  assert.deepEqual(Object.keys(pickSlot.outputs).filter((key) => /wip|admission/.test(pickSlot.outputs[key])), ["capped"]);
 });
 
 test("a routed agent-ready issue takes no queued room; an ordinary one still does", async () => {

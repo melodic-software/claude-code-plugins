@@ -19,7 +19,7 @@ waited for the next review round, the next tick's fix-request sweep, or a hand d
 
 ## Decision
 
-1. **An unprivileged relay.** `pr-review-comment-relay.yml` (retired in Slice 4a-2)
+1. **An unprivileged relay.** `pr-review-comment-relay.yml`
    runs on `pull_request_review_comment` (`created` only) with `permissions: {}`, no checkout, no
    secret and no event field in a step. Its job's condition skips a bot's comment, a fork's PR and
    a branch the lanes App opens no PR from, only to save runners. `pr-dispatch-feedback.yml` lists

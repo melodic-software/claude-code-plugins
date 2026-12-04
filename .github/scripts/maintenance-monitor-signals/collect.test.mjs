@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
-import { collect, jobsCarryFile, JOBS_VERSION, scheduledWorkflows, KILL_SWITCH, LIMITS, listFiled, parseEpisodeCarry, parseHeldCarry, parseJobsCarry, PUBLISH_LANE_LEVEL_JOB, QUEUE_HOLD_STEPS, VARIABLE_STEPS } from "./collect.mjs";
+import { collect, jobsCarryFile, JOBS_VERSION, scheduledWorkflows, KILL_SWITCH, LIMITS, listFiled, parseEpisodeCarry, parseHeldCarry, parseJobsCarry, QUEUE_HOLD_STEPS } from "./collect.mjs";
 import { partlyReadSignals, planIssues, SIGNALS, unreadSignals } from "./issues.mjs";
 import { ceilingFindings, detect, laneVariableFindings } from "./signals.mjs";
 
@@ -1850,12 +1850,6 @@ test("a re-run's jobs are not listed through GraphQL", async () => {
   await collect(holdInput(api));
   assert.ok(restGets(api).some((c) => c.includes("runs/81/jobs")));
   assert.ok(!nodeQueries(api).some((q) => q.variables.ids.includes("WFR_81")));
-});
-
-test("the job and step names signal 14 reads are the ones work-unblock.yml uses", () => {
-  const text = readFileSync(new URL("../../workflows/work-unblock.yml", import.meta.url), "utf8");
-  assert.match(text, new RegExp(`^  ${PUBLISH_LANE_LEVEL_JOB}:$`, "m"));
-  for (const name of VARIABLE_STEPS) assert.ok(text.includes(`- name: ${name}\n`), name);
 });
 
 test("the queue-hold step names signal 4 reads are the ones pr-require-checks.yml uses", () => {

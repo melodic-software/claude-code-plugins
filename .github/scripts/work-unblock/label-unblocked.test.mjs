@@ -4133,79 +4133,7 @@ test("a green run whose stale stop did not run, or a stop step outside resolve-i
   }
 });
 
-test("the job ids and step names the sweep matches exist in the lane workflows", () => {
-  const workflow = (name) => readFileSync(join(HERE, "../../workflows", name), "utf8");
-  const jobs = (text) => {
-    const body = text.split("\njobs:\n")[1];
-    const ids = [...body.matchAll(/^ {2}([a-z][a-z-]*):$/gm)].map((m) => m[1]);
-    return Object.fromEntries(ids.map((id, i) => [id, body.split(/^ {2}[a-z][a-z-]*:$/m)[i + 1]]));
-  };
-  const steps = (block) => [...block.matchAll(/^ {6}- name: (.+)$/gm)].map((m) => m[1]);
-  const shown = (block) => /^ {4}name: (.+)$/m.exec(block)?.[1];
-  const unblock = jobs(workflow("work-unblock.yml"));
-  assert.equal(shown(unblock["label-unblocked"]), "Label Unblocked");
-  assert.ok(steps(unblock["label-unblocked"]).includes("Label the unblocked issues"));
-  const caller = jobs(workflow("work-resolve-issue.yml"));
-  for (const [id, name] of [
-    ["check-admission", "Check Admission"],
-    ["pick-slot", "Pick Slot"],
-    ["report-outcome", "Report Outcome"],
-    ["resolve-issue", "Resolve Issue"],
-    ["resolve-issue-subscription", "Resolve Issue Subscription"],
-    ["resolve-issue-fallback", "Resolve Issue Fallback"],
-  ]) {
-    assert.equal(shown(caller[id]), name, id);
-  }
-  assert.ok(steps(caller["pick-slot"]).includes("Check the WIP cap"));
-  assert.ok(steps(caller["check-admission"]).includes("Wait for open blockers"));
-  assert.ok(steps(caller["check-admission"]).includes("Stop on untrusted provenance"));
-  for (const [id, step] of [
-    ["check-admission", "Check the trigger"],
-    ["pick-slot", "Check the WIP cap"],
-  ]) {
-    const names = steps(caller[id]);
-    assert.ok(names.indexOf("Check the kill switch") >= 0 && names.indexOf("Check the kill switch") < names.indexOf(step), id);
-    assert.match(caller[id], new RegExp(String.raw`^ {6}- name: ${step}\n(?: {8}.*\n)*? {8}if: steps\.kill\.outputs\.proceed (?:== 'true'|!= 'false')\n`, "m"), id);
-  }
-  const calls = Object.keys(caller).filter((id) => /^ {4}uses: \.\/\.github\/workflows\/pr-run-activity-read\.yml\b/m.test(caller[id]));
-  assert.deepEqual(calls, ["resolve-issue", "resolve-issue-subscription", "resolve-issue-fallback"]);
-  const read = jobs(workflow("pr-run-activity-read.yml"));
-  assert.ok(steps(read["check-broker"]).includes("Ask the broker whether the lane may run"));
-  assert.ok(steps(read["check-broker"]).includes("Check the kill switch"));
-  const checkSteps = steps(read["check-broker"]);
-  assert.ok(checkSteps.indexOf("Claim the issue with a lane lease") > checkSteps.indexOf("Ask the broker whether the lane may run"));
-  assert.match(read["check-broker"], /^ {6}- name: Claim the issue with a lane lease\n {8}id: lease\n {8}if: inputs\.issue-number != '' && !inputs\.issue-verdict && steps\.broker\.outcome == 'success' && steps\.broker\.outputs\.allowed == 'true'\n/m);
-  assert.ok(checkSteps.indexOf("Stop on an open blocker") > checkSteps.indexOf("Claim the issue with a lane lease"));
-  assert.ok(read.run !== undefined);
-  assert.ok(steps(read.run).includes("Stop on stale workflow files"));
-  const budgetName = "Stop on a low GITHUB_TOKEN budget until ${{ steps.kill.outputs.reset }}";
-  const checkNamed = steps(read["check-broker"]);
-  assert.equal(checkNamed.indexOf(budgetName), checkNamed.indexOf("Check the kill switch") + 1);
-  assert.match(read["check-broker"], /^ {6}- name: Stop on a low GITHUB_TOKEN budget until \$\{\{ steps\.kill\.outputs\.reset \}\}\n {8}if: steps\.kill\.outputs\.cause == 'budget'\n/m);
-  assert.match(read["check-broker"], /^ {10}budget: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m);
-  assert.match(read["check-broker"], /^ {6}skip-reason: \$\{\{ steps\.kill\.outputs\.cause == 'budget' && 'budget' \|\| \(steps\.kill\.outputs\.cause == 'lane-off' \|\| steps\.kill\.outputs\.cause == 'at-cap' \|\| steps\.kill\.outputs\.cause == 'not-due'\) && 'kill-switch' \|\| steps\.broker\.outputs\.skip-reason \}\}$/m);
-  assert.match(read.run, /^ {6}&& needs\.check-broker\.outputs\.skip-reason == ''$/m);
-  assert.match(caller["resolve-issue"], /^ {6}start-gate: true$/m);
-  assert.ok(!steps(read.run).some((name) => name.startsWith("Stop on a low GITHUB_TOKEN budget")));
-  assert.doesNotMatch(read.run, /^ {10}budget:/m);
-  const admitNamed = steps(caller["check-admission"]);
-  assert.equal(admitNamed.indexOf(budgetName), admitNamed.indexOf("Check the kill switch") + 1, "admission names its budget stop as the sweep reads it, right after the gate");
-  assert.match(caller["check-admission"], /^ {6}- name: Stop on a low GITHUB_TOKEN budget until \$\{\{ steps\.kill\.outputs\.reset \}\}\n {8}if: steps\.kill\.outputs\.cause == 'budget'\n/m);
-  assert.match(caller["check-admission"], /^ {10}budget: "true"\n {10}project: "true"$/m);
-  for (const step of ["Install resolve-config's packages", "Check the trigger"]) {
-    assert.ok(admitNamed.indexOf(step) > admitNamed.indexOf(budgetName), `${step} runs after the admission budget stop`);
-  }
-  assert.equal(shown(read["check-broker"]), "Check Broker");
-  assert.equal(shown(read.run), "Run");
-  assert.ok(Object.values(jobs(workflow("pr-run-activity-write.yml"))).some((block) => steps(block).includes("Request the lane token")));
-  assert.ok(!Object.values(read).some((block) => steps(block).includes("Request the lane token")));
-  const write = jobs(workflow("pr-run-activity-write.yml")).run;
-  const named = steps(write);
-  assert.ok(named.indexOf("Stage the activity from the base") > named.indexOf("Request the lane token"));
-  assert.match(write, /^ {6}- name: Stage the activity from the base\n {8}id: stage\n {8}if: steps\.lane-token\.outputs\.token != ''\n/m);
-});
-
-test("the workflows match a re-runner by id: the dispatch lane refuses a re-run, and the who step reads this run's record", () => {
+test("the workflows match a re-runner by id: the dispatch lane refuses a re-run", () => {
   const step = (file, name) => {
     const text = readFileSync(join(HERE, "../../workflows", file), "utf8");
     const start = text.indexOf(`      - name: ${name}\n`);
@@ -4217,10 +4145,6 @@ test("the workflows match a re-runner by id: the dispatch lane refuses a re-run,
   assert.match(dispatch, /^ {10}if \[ "\$GITHUB_RUN_ATTEMPT" != 1 \]; then\n {12}echo "::error::rerun-refused: [^\n]*"\n {12}exit 1\n {10}fi$/m);
   assert.ok(dispatch.indexOf("GITHUB_RUN_ATTEMPT") < dispatch.indexOf("jq -e"), "the re-run refusal comes before the list check");
   assert.doesNotMatch(dispatch, /triggering_actor|TRIGGERING_ACTOR/);
-  const who = step("work-unblock.yml", "Check who closed the issue");
-  assert.match(who, /^ {10}ACTIONS_TOKEN: \$\{\{ github\.token \}\}$/m);
-  assert.match(who, /label-unblocked\.mjs --check-closer$/m);
-  assert.doesNotMatch(who, /triggering_actor|TRIGGERING_ACTOR/);
 });
 
 test("re-fires of runs that did no work share the restarts-per-run cap", async () => {

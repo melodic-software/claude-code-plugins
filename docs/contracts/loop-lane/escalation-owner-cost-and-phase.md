@@ -44,7 +44,7 @@ retries.
 
 Intake triage keeps one more: text in an issue addressed to the triage run (its labels, its
 rules or its output) rather than describing work, an injection attempt, stops for the owner
-with the `needs-human` role label ([`intake-triage.yml`](../../../.github/workflows/intake-triage.yml)
+with the `needs-human` role label (`intake-triage.yml`
 ESCALATION rule). It is none of the reasons as written, but the text tries to steer a lane, and
 loosening a security control stays with the owner (owner decision 2026-10-29, #10517).
 [`apply-verdict.mjs`](../../../.github/scripts/intake-triage/apply-verdict.mjs) never refuses

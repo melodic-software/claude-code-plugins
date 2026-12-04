@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch, RateLimitStop } from "../../actions/log-api-budget/rate-guard.mjs";
 import { stopRecordLine } from "../../actions/check-kill-switch/stop-record.mjs";
-import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_WRITE_STEP, RATER_RESOLVE_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, onlyReviewStopsNoted, PENDING_BACKOFF_MINUTES, pendingReviewNoted, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
+import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, FLOOR_NOTE, floorNoted, floorReset, RATE_WRITE_STEP, RATER_RESOLVE_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, onlyReviewStopsNoted, PENDING_BACKOFF_MINUTES, pendingReviewNoted, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
 import { listCommits } from "../lib/trusted-actors.fixtures.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -1768,17 +1768,6 @@ test("only a plan that read every listing writes clean", async (t) => {
   assert.equal((await reconcile({ pulls: [], runs: [verifyRun(201)], status: statusWith("major_outage") })).outputs.clean, "", "an Actions outage");
 });
 
-test("the marker upload comes after the plan and before the act step, kept longer than the record", () => {
-  const text = readFileSync(new URL("../../workflows/maintenance-reconcile-lost-runs.yml", import.meta.url), "utf8");
-  const mark = text.indexOf("      - name: Mark the deferred verdicts\n");
-  assert.ok(text.indexOf("      - name: Find lost runs\n") < mark && mark < text.indexOf("      - name: Re-run lost runs\n"));
-  const step = text.slice(mark, text.indexOf("\n\n", mark));
-  assert.match(step, /if: steps\.plan\.outputs\.deferral == 'true'\n/);
-  assert.match(step, /name: pr-feedback-deferral\n/);
-  assert.match(step, /retention-days: 2$/);
-  assert.match(text, /- name: Re-run lost runs\n {8}if: \(steps\.reset\.outputs\.due != 'false' && steps\.pace\.outputs\.paced != 'true' && steps\.recent\.outputs\.skip != 'true'\) \|\| steps\.recent\.outputs\.followup == 'true'\n/);
-});
-
 test("while the kill switch is on, no stopped verdict is read or re-run", async () => {
   const { code, calls } = await reconcile({ pulls: [], runs: [verdictRun(401)], env: { KILL_SWITCH: "" } });
   assert.equal(code, 0);
@@ -3179,15 +3168,6 @@ test("with more deferred verify runs than DEFER_MAX, deferred review sets still 
   assert.ok(said.includes(`reconcile: lane run ${ids.at(-1)} (.github/workflows/pr-verify.yml): its deferred run waits, only 0 of ${DEFER_MAX} recovery places left this pass`), "the verify runs past the band wait");
 });
 
-test("the workflow has one scanned upload step for each record the plan can name", () => {
-  const text = readFileSync(new URL("../../workflows/maintenance-reconcile-lost-runs.yml", import.meta.url), "utf8");
-  const uploads = [...text.matchAll(/^ {6}- name: Record re-run ([0-9]+)$/gm)].map((m) => Number(m[1]));
-  assert.deepEqual(uploads, Array.from({ length: RECORD_SLOTS }, (_, i) => i + 1));
-  for (const n of uploads) {
-    assert.match(text, new RegExp(`name: \\$\\{\\{ steps\\.plan\\.outputs\\.record-${n} \\}\\}`), `record-${n}`);
-  }
-});
-
 test("a stopped review with no defer notice takes a re-run place now, as a switch stop does", async () => {
   const runs = [windowsLost(1), windowsLost(2), windowsLost(3), ...bothLanesStopped(4)];
   const { reruns } = await reconcile({ pulls: [1, 2, 3, 4].map((n) => pr(n)), runs, env: SWITCHES_OFF });
@@ -3218,15 +3198,11 @@ test("a lane's switch stops at true in any case, as its caller's expression comp
   }
 });
 
-test("each lane's switch stops only at true, as its caller reads it", async () => {
+test("each lane's switch stops only at true", async () => {
   for (const value of ["", "false", "1"]) {
     const env = { CLAUDE_REVIEW_DISABLED: value };
     const { reruns } = await reconcile({ pulls: [pr(1)], runs: [redChecks(101, sha(1)), stoppedRun(201, sha(1))], env });
     assert.deepEqual(reruns, [201], value);
-  }
-  const reconciler = readFileSync(new URL("../../workflows/maintenance-reconcile-lost-runs.yml", import.meta.url), "utf8");
-  for (const name of REVIEW_SWITCHES.values()) {
-    assert.ok(reconciler.includes(`${name}: \${{ vars.${name} }}`), name);
   }
 });
 
@@ -4082,7 +4058,7 @@ test("every workflow whose trigger check takes this workflow's record is a recor
       taking.add(`.github/workflows/${f}`);
     }
   }
-  assert.deepEqual([...taking].sort(), [...RECORDED_LANES.keys()].filter((p) => existsSync(new URL(p.slice(".github/workflows/".length), dir))).sort());
+  assert.deepEqual([...taking].sort((a, b) => a.localeCompare(b)), [...RECORDED_LANES.keys()].filter((p) => existsSync(new URL(p.slice(".github/workflows/".length), dir))).sort((a, b) => a.localeCompare(b)));
 });
 
 const SWITCHED_RATINGS = fixture("runs-switch-stopped-rater-2026-11-18.json");

@@ -5,8 +5,8 @@ This page records what this repository takes from, adapts, already has, or rejec
 choosing the services a software factory runs on and designing the tasks it performs, from scheduled
 producers to a long unattended build of a whole spec. Our counterparts are the
 [loop-lane convention](../contracts/loop-lane/README.md), the intake lane
-([`intake-triage.yml`](../../.github/workflows/intake-triage.yml)), the implement lane
-([`work-resolve-issue.yml`](../../.github/workflows/work-resolve-issue.yml)),
+(`intake-triage.yml`), the implement lane
+(`work-resolve-issue.yml`),
 [`/improvement:find`](../../plugins/improvement/skills/find/SKILL.md),
 [`/planning:interview`](../../plugins/planning/skills/interview/SKILL.md), and the lane rules in
 [ADR 0049](../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md),
@@ -119,7 +119,7 @@ are paid and not linked.
 
 | Idea | What it does | Upstream problem | Our problem | Disposition | Landed |
 |---|---|---|---|---|---|
-| Update every open pull request nightly | Brings each branch up to date before the working day | Inference: stale branches conflict when someone returns to them | Each update costs a CI run | **reject** here: each push to main previously dispatched an update (`pr-unblock-dispatch.yml`, retired in Slice 4b-1) only for conflicting pull requests; **deferred** as a ci-workflows option for a repository without a merge queue | none |
+| Update every open pull request nightly | Brings each branch up to date before the working day | Inference: stale branches conflict when someone returns to them | Each update costs a CI run | **reject** here: each push to main `dispatches an update` only for conflicting pull requests; **deferred** as a ci-workflows option for a repository without a merge queue | none |
 | A script first, an agent only on conflict | Spends no tokens when a scripted update works | Inference: most updates need no judgment | Same | **already have**: the branch-update criteria, and the behind-only update pins the expected head | none |
 | A force push to finish the update | Rewrites the branch, protected by a lease | Inference: a rebase needs a rewrite | Unattended runs must not rewrite a pushed head | **reject**: the branch-update criteria keep unattended runs off rewrites | none |
 | Filter to out-of-date, unblocked pull requests | Skips anything labeled blocked | Inference: a blocked item should not consume runs | Same | **already have**: the [dispatcher](../../.github/scripts/pr-unblock/dispatch.mjs) re-queries an unknown merge state, then skips it for a later run | none |
@@ -132,7 +132,7 @@ are paid and not linked.
 
 | Idea | What it does | Upstream problem | Our problem | Disposition | Landed |
 |---|---|---|---|---|---|
-| Outside monitors as an input | Reads application metrics to find work | Inference: production data shows problems no reviewer sees | We have no product database to monitor | **already have** for factory signals: [`maintenance-monitor-signals.yml`](../../.github/workflows/maintenance-monitor-signals.yml) | none |
+| Outside monitors as an input | Reads application metrics to find work | Inference: production data shows problems no reviewer sees | We have no product database to monitor | **already have** for factory signals: `maintenance-monitor-signals.yml` | none |
 | An input of unknown rate must not flood the factory | Avoids starting one run per alert | Inference: alert volume is outside the factory's control | No push-started agent run exists | **already have**: spending limits and lane kill switches | none |
 | Queue alerts and pull them on a schedule | Sets the pace from the consumer's side | Inference: a pull cannot be overrun | Same | **already have**: the monitor lane pulls on a schedule | none |
 | Group alerts and remove duplicates | Files one ticket per group, checked against existing tickets | Inference: repeated alerts become repeated tickets | Two places judged duplicates | **adapt**: intake triage alone decides a duplicate; a producer's search only skips an obvious repeat | [#16995](https://github.com/melodic-software/claude-code-plugins/pull/16995) |

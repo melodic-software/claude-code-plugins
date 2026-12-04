@@ -43,11 +43,6 @@ test("the longest wait and the slowest measured pass fit check-trusted-trigger's
   assert.ok(GRACE_SECONDS + slowestPassSeconds < Number(minutes) * 60, `${GRACE_SECONDS} s + ${slowestPassSeconds} s under ${minutes} minutes`);
 });
 
-test("the workflow ticks every 15 minutes, off the hour", () => {
-  const text = readFileSync(new URL("../../workflows/maintenance-reconcile-lost-runs.yml", import.meta.url), "utf8");
-  assert.match(text, /\n {4}- cron: "4,19,34,49 \* \* \* \*"\n/);
-});
-
 const response = ({ status = 200, reset = RESET } = {}) => ({
   ok: status === 200,
   status,

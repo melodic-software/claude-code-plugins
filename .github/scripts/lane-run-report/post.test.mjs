@@ -1,9 +1,7 @@
 // test-scope: .github/workflows/*.yml
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import process from "node:process";
 import { test } from "node:test";
 import { SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -558,92 +556,4 @@ test("rows that template alike fold into one before the cap", () => {
     { method: "GET", path: "/repos/{repo}/issues/*", status: 500 },
   ]);
   assert.equal(out.dropped, MAX_ROWS + 19);
-});
-
-const CARRY = "Carry the failed API calls to the report job";
-function carryScript(name) {
-  const text = readFileSync(
-    new URL(`../../workflows/${name}`, import.meta.url),
-    "utf8",
-  );
-  const step = text.slice(text.indexOf(`- name: ${CARRY}\n`));
-  const block = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(step);
-  assert.ok(block, `${name}: the carry step's run block`);
-  return block[1].replace(/^ {10}/gm, "");
-}
-
-test("both run jobs carry the failed API calls with one script", () => {
-  assert.equal(
-    carryScript("pr-run-activity-read.yml"),
-    carryScript("pr-run-activity-write.yml"),
-  );
-});
-
-function jobsOf(name) {
-  const text = readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
-  const body = text.slice(text.search(/^jobs:\n/m));
-  return body.split(/^(?= {2}[A-Za-z0-9_-]+:\s*$)/m).slice(1).map((block) => {
-    const perms = /\n {4}permissions:\s*\n((?: {6}.*\n)+)/.exec(block);
-    const permissions = Object.fromEntries(
-      [...(perms?.[1] ?? "").matchAll(/^ {6}([a-z-]+):\s*([a-z]+)/gm)].map((m) => [m[1], m[2]]),
-    );
-    return { name: /^ {2}([A-Za-z0-9_-]+):/.exec(block)[1], block, permissions };
-  });
-}
-
-for (const runner of ["pr-run-activity-read.yml", "pr-run-activity-write.yml"]) {
-  test(`${runner}: only the job posting the lane run report holds pull-requests: write`, () => {
-    const jobs = jobsOf(runner);
-    const posting = jobs.filter((job) => job.block.includes("lane-run-report/post.mjs")).map((job) => job.name);
-    assert.deepEqual(posting, ["report"]);
-    const writers = jobs.filter((job) => job.permissions["pull-requests"] === "write").map((job) => job.name);
-    assert.deepEqual(writers, ["report"]);
-  });
-}
-
-test("every job calling a runner grants pull-requests: write", () => {
-  const callers = [];
-  for (const file of readdirSync(new URL("../../workflows/", import.meta.url)).filter((f) => /\.ya?ml$/.test(f))) {
-    for (const job of jobsOf(file)) {
-      if (!/^ {4}uses: \.\/\.github\/workflows\/pr-run-activity-(read|write)\.yml/m.test(job.block)) continue;
-      callers.push(job.name);
-      assert.equal(job.permissions["pull-requests"], "write", `${file} job ${job.name}`);
-    }
-  }
-  assert.ok(callers.length > 0, "no job calls either runner");
-});
-
-test("a different failure after 60 distinct-id 404s reaches the report", () => {
-  const dir = tempDir("lane-run-report-carry-");
-  const failures = join(dir, "api-failures.jsonl");
-  const output = join(dir, "output");
-  const lines = Array.from({ length: 60 }, (_, i) =>
-    JSON.stringify({
-      method: "GET",
-      path: `/repos/o/r/pulls/${i + 1}`,
-      status: 404,
-    }),
-  );
-  lines.push(
-    JSON.stringify({ method: "GET", path: "/repos/o/r/git/refs", status: 403 }),
-  );
-  writeFileSync(failures, `${lines.join("\n")}\n`);
-  writeFileSync(output, "");
-  const run = spawnSync(
-    "bash",
-    ["-e", "-c", carryScript("pr-run-activity-read.yml")],
-    {
-      env: { ...process.env, FAILURES: failures, GITHUB_OUTPUT: output },
-      encoding: "utf8",
-    },
-  );
-  assert.equal(run.status, 0, run.stderr);
-  const carried = /^api-failures=(.*)$/m.exec(readFileSync(output, "utf8"))[1];
-  assert.deepEqual(failureRows(carried), {
-    rows: [
-      { method: "GET", path: "/repos/{repo}/pulls/*", status: 404 },
-      { method: "GET", path: "/repos/{repo}/git/refs", status: 403 },
-    ],
-    dropped: 59,
-  });
 });

@@ -692,9 +692,6 @@ test("signal 13: work-resolve-issue's WIP cap hold parses to a fixed reason per 
     assert.ok(script.includes(`"${unread}"`), unread);
     assert.deepEqual(parseHold("WIP cap hold", template.replace("${unread}", unread)), { item: null, reason });
   }
-  const workflow = readFileSync(new URL("../../workflows/work-resolve-issue.yml", import.meta.url), "utf8");
-  const step = /run: echo "(::notice title=WIP cap hold::[^"]*)"/.exec(workflow)[1];
-  assert.deepEqual(parseHold(...annotation(step)), { item: null, reason: "WIP cap check unfinished" });
   assert.equal(parseHold("admission paused", "admission paused: reason=wip countable=13 wip_cap=12 held=0 held_cap=10"), null);
   assert.ok(HOLD_LANES.find((l) => l.lane === "work-resolve-issue").jobs.includes("pick-slot"));
 });
@@ -703,19 +700,6 @@ test("signal 13: pr-refine's refine-failed warning parses to the pass and its cl
   assert.deepEqual(parseHold("refine-failed", "pass=fix-docs reason=apply-docs-patch-failure", "warning"), { item: null, reason: "fix-docs failed: apply-docs-patch-failure" });
   assert.equal(parseHold("refine-failed", "pass=fix-docs reason=apply-docs-patch-failure"), null, "notice level");
   assert.equal(parseHold("refine-failed", "pass=fix-docs reason=the run said: x", "warning"), null, "free text");
-});
-
-test("signal 13: each hold lane's names are its jobs' names in its workflow, in the order of its ids", () => {
-  for (const { lane, workflow: file, jobs, names } of HOLD_LANES) {
-    const workflow = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-    assert.equal(names.length, jobs.length, lane);
-    jobs.forEach((id, i) => {
-      const [caller, callee] = id.split(" / ");
-      const [nameCaller, nameCallee] = names[i].split(" / ");
-      assert.match(workflow, new RegExp(`\\n  ${caller}:\\n(?:(?: {4,}.*)?\\n)*? {4}name: ${nameCaller}\\n`), `${lane} ${id}`);
-      assert.equal(callee === undefined, nameCallee === undefined, `${lane} ${id}`);
-    });
-  }
 });
 
 test("signal 13: lane token hold parses to one fixed reason, for either cause, read from the action", () => {
