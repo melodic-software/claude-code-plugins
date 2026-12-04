@@ -3,6 +3,13 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.12] - 2026-12-04
+
+### Changed
+
+- **Bump playwright from 1.65.1 to 1.65.2 in /plugins/ai-briefing/skills/generate/output/build in the npm-minor-patch group** (#21078).
+  - `playwright` 1.65.1→1.65.2
+
 ## [2.0.11] - 2026-12-03
 
 ### Changed
