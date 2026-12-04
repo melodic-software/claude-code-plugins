@@ -172,6 +172,22 @@ touch "$(git -C "$r" rev-parse --absolute-git-dir)/MERGE_HEAD"
 run "sequencer: violating subject allowed mid-merge" "$r" "$BAD_COMMIT" 0
 
 r="$(newrepo "$TICKET")"
+run "git-written Merge subject through git -C \$W allowed" "$r" \
+  $'W='"$r"$'; git -C $W commit -F - <<\'EOF\'\nMerge main abc into feature\nEOF' 0
+run "git-written Merge subject through a literal git -C path allowed with no MERGE_HEAD" "$r" \
+  "git -C $r commit -F - <<'EOF'"$'\nMerge main abc into feature\nEOF' 0
+run "Mergers subject through a literal git -C path still blocked" "$r" \
+  "git -C $r commit -F - <<'EOF'"$'\nMergers and acquisitions\nEOF' 2
+run "git-written Merge subject allowed with no MERGE_HEAD" "$r" \
+  $'git commit -F - <<\'EOF\'\nMerge main abc into feature\nEOF' 0
+run "Mergers subject still blocked" "$r" \
+  $'git commit -F - <<\'EOF\'\nMergers and acquisitions\nEOF' 2
+run "git-written Revert subject allowed" "$r" \
+  $'git commit -F - <<\'EOF\'\nRevert "ABC-1: seed"\nEOF' 0
+run "git-written fixup! subject allowed" "$r" \
+  $'git commit -F - <<\'EOF\'\nfixup! ABC-1: seed\nEOF' 0
+
+r="$(newrepo "$TICKET")"
 run "printf | git commit -F -: unreadable content, allowed" "$r" \
   "printf 'junk subject' | git commit -F -" 0
 

@@ -405,6 +405,10 @@ check_segment() {
     subj=$(first_heredoc_subject "$COMMAND")
   fi
   [[ -n "$subj" ]] || return 0
+  case "$subj" in
+    "fixup! "* | "squash! "* | "amend! "* | "Merge "* | 'Revert "'*) return 0 ;;
+    *) ;;
+  esac
 
   [[ "$subj" =~ $SUBJECT_ERE ]] || block_subject "$subj"
   return 0
