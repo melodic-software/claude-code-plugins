@@ -649,6 +649,20 @@ else
   fail "skills/. then skills should count 1 skill and the workflow beside skills, 28 chars: $out"
 fi
 
+WF_LINKS="$TMP/wf-links"
+mkdir -p "$WF_LINKS"
+if ln -s "$WF_PLUGIN/skills" "$WF_LINKS/skills" 2>/dev/null &&
+  ln -s "$WF_PLUGIN/workflows" "$WF_LINKS/workflows" 2>/dev/null; then
+  out="$(run "$WF_LINKS/skills" "$WF_PLUGIN/skills" 2>&1)"
+  if grep -q 'over 1 listing-eligible skill(s) across 1 root(s)' <<<"$out" &&
+    grep -q 'workflows: 1, also counted' <<<"$out" &&
+    grep -q 'aggregate: 28 chars' <<<"$out"; then
+    pass "a root reached through symlinked skills and workflows directories counts its workflows once"
+  else
+    fail "symlinked skills and workflows beside a real root should count 1 skill and 1 workflow, 28 chars: $out"
+  fi
+fi
+
 WF_SCAN="$TMP/wf-scan-plugin"
 mkdir -p "$WF_SCAN/skills" "$WF_SCAN/workflows"
 cat >"$WF_SCAN/workflows/trailing.js" <<'EOF'

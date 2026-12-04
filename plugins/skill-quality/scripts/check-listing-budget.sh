@@ -218,7 +218,7 @@ for root in "${ROOTS[@]}"; do
   root_dir="${root//\\//}"
   root_dir="${root_dir%/}"
   [[ "$root_dir" == skills || "$root_dir" == */skills ]] || continue
-  workflow_dir="$(cd "$(dirname "$root_dir")" && pwd -P)/workflows"
+  workflow_dir="$(cd -- "$(dirname -- "$root_dir")/workflows" 2>/dev/null && pwd -P)" || continue
   [[ -d "$workflow_dir" && "$SEEN_WORKFLOW_DIRS" != *$'\n'"$workflow_dir"$'\n'* ]] || continue
   SEEN_WORKFLOW_DIRS+="$workflow_dir"$'\n'
   for workflow_js in "$workflow_dir"/*.js; do
