@@ -17,28 +17,29 @@
 # (size_check.py) measures a copy at its canonical when scripts/shared-copies.txt
 # also lists the pair; this script skips it.
 
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Focused vertical hook-* modules replacing lib/hook-utils.sh:
-hooks/hook-json.sh
-lib/hook-json.sh -> plugins/*/hooks/hook-json.sh
-hooks/hook-path.sh
-lib/hook-path.sh -> plugins/*/hooks/hook-path.sh
-hooks/hook-git.sh
-lib/hook-git.sh -> plugins/*/hooks/hook-git.sh
-hooks/hook-shell-words.sh
-lib/hook-shell-words.sh -> plugins/*/hooks/hook-shell-words.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-bash-parse.sh.
 hooks/hook-bash-parse.sh
-lib/hook-bash-parse.sh -> plugins/*/hooks/hook-bash-parse.sh
-hooks/hook-stdin.sh
-lib/hook-stdin.sh -> plugins/*/hooks/hook-stdin.sh
-hooks/hook-file-path.sh
-lib/hook-file-path.sh -> plugins/*/hooks/hook-file-path.sh
-hooks/hook-output.sh
-lib/hook-output.sh -> plugins/*/hooks/hook-output.sh
-hooks/hook-telemetry.sh
-lib/hook-telemetry.sh -> plugins/*/hooks/hook-telemetry.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-bash-parse.sh -> plugins/*/hooks/hook-bash-parse.sh plugins/repo-hygiene/skills/clean/scripts/hook-bash-parse.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-git-parse.sh.
 hooks/hook-git-parse.sh
-lib/hook-git-parse.sh -> plugins/*/hooks/hook-git-parse.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-git-parse.sh -> plugins/*/hooks/hook-git-parse.sh plugins/repo-hygiene/skills/clean/scripts/hook-git-parse.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-shell-words.sh.
+hooks/hook-shell-words.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-shell-words.sh -> plugins/*/hooks/hook-shell-words.sh plugins/repo-hygiene/skills/clean/scripts/hook-shell-words.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/hook-enabled.sh.
