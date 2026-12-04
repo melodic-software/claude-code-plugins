@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.3] - 2026-12-04
+
+### Fixed
+
+- The inventory skill's on-demand dependencies link and the behavior-probes skill's guardrails README link now point at the documents on GitHub, so they resolve in an installed copy.
+
 ## [13.1.2] - 2026-12-04
 
 ### Fixed

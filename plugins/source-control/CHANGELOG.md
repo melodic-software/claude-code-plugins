@@ -3,6 +3,17 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.1.7] - 2026-12-04
+
+### Fixed
+
+- The daily worktree reap's recovery archive now keeps the files under folders a repository names in `worktree_regenerable_folders`. Those names still stop files from holding a worktree, but an entry such as `.work` no longer also drops those files from the archive before `git worktree remove` deletes them. Those files now count toward `worktree_recovery_max_archive_mib`, so a worktree whose archive passes that cap is kept.
+- The daily worktree reap now reaps a worktree's project-scope plugin records only after `git worktree remove` succeeds, from an empty directory recreated at the path. A worktree that holds a local-scope plugin record is kept as `local-plugin-records`, since only a project-scope uninstall is shown to work from a recreated directory; uninstall those records from inside the worktree and the next reap removes it. This keep also holds on Windows with Python but no `jq`, where a carriage return at the end of each listed record path no longer hides the record. A refused Windows rename (`rename-refused`) or a failed removal (`remove-failed`) now keeps the worktree's plugin records along with the worktree. When the record reap fails after a removal, the run reports how many records it left and why, and a reap that matched no record under the recreated path's spelling is reported as leaving them, not as reaping them.
+- `reap-orphaned-plugin-records.sh` stops at once, leaving the path as it is, when a worktree is created at a path it recreated while its reap runs, so the new worktree's `.claude` folder and records are not removed.
+
+- The WorktreeCreate hook's timeout is now 300 s, up from 60 s, matching the WorktreeRemove hook. On a slow host, the 5 s fetch cap and the 45 s dependency-provisioning cap (`WORKTREE_CREATE_DEPS_CAP_SECONDS`) left about 10 s for `git worktree add`. A create that ran past 60 s was cancelled, and `EnterWorktree` failed with "Hook cancelled".
+- The WorktreeCreate gate lowers a `WORKTREE_CREATE_DEPS_CAP_SECONDS` above 240 to 240 and says so on stderr, so a raised cap cannot outlast the 300 s hook timeout. A test checks that the timeout covers the fetch cap, that ceiling and a 30 s margin.
+
 ## [19.1.6] - 2026-12-04
 
 ### Fixed
