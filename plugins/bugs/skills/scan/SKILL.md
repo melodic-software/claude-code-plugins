@@ -415,8 +415,8 @@ security-relevant finding is where they meet.
   `/claude-security:claude-security`, never its `scan` workflow directly.
 - **This skill (marketplace plugin)**: a read-only hunt for general defects, filed as intake.
 
-**Routing:** this skill keeps general defects. A verified security-relevant finding is filed, and
-the run recommends `/claude-security:claude-security` (if enabled) for the path it sits in;
+**Routing:** this skill keeps general defects. A verified security-relevant finding is filed when
+`--track` was passed and Step 6's posture gate allows, otherwise reported, and the run recommends `/claude-security:claude-security` (if enabled) for the path it sits in;
 `/review:security-review` (if enabled) is a pull request lane and takes only a finding inside an
 open pull request's changes.
 
