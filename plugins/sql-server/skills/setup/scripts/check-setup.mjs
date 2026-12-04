@@ -116,7 +116,13 @@ function serverCopyRow(dataDir) {
 /** The registration rows, read from the files only (never `claude mcp get`, which starts the server). */
 function registrationRows({ name, configPath, projectDir, env, platform, run }) {
   const rows = [];
-  const found = readRegistrations({ name, projectDir, env, platform });
+  let found;
+  try {
+    found = readRegistrations({ name, projectDir, env, platform });
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    return { rows: [{ status: 'FAIL', item: `registration ${name}`, detail: error.message }], entry: undefined };
+  }
   for (const scope of ['local', 'project'].filter((s) => found[s])) {
     rows.push({ status: 'WARN', item: `registration ${name}`, detail: `an entry at ${scope} scope in ${projectDir} shadows the user entry there` });
   }
@@ -262,8 +268,13 @@ function statusLines({ configPath, dataDir, name, projectDir, env, platform }) {
       lines.push({ kind: 'pending-widening', error: `${reload} does not parse` });
     }
   }
-  const entry = readRegistrations({ name, projectDir, env, platform }).user;
-  lines.push({ kind: 'registration', name, present: entry !== undefined, namesConfig: namesConfig(entry, configPath, platform) });
+  try {
+    const entry = readRegistrations({ name, projectDir, env, platform }).user;
+    lines.push({ kind: 'registration', name, present: entry !== undefined, namesConfig: namesConfig(entry, configPath, platform) });
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    lines.push({ kind: 'registration', name, error: error.message });
+  }
   const count = (dir, pattern, key) => {
     const home = join(dir, 'sql-server');
     const counts = {};

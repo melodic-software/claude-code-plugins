@@ -160,6 +160,22 @@ describe('diff, apply, check and status change nothing (B13, S142)', () => {
     assert.match(line.error, /does not parse$/);
     assert.equal(line.keys, undefined);
   });
+
+  for (const broken of ['.claude.json', '.mcp.json']) {
+    it(`check reports a ${broken} that does not parse as a FAIL row and status as a JSON line, instead of stopping`, async () => {
+      const box = sandbox();
+      const file = join(broken === '.mcp.json' ? box.dirs.project : box.dirs.claude, broken);
+      writeFileSync(file, '{');
+      const check = await box.run('check');
+      assert.equal(check.status, 1, check.stderr);
+      assert.ok(check.stdout.split('\n').includes(`FAIL  registration sql-server: ${file} does not parse as JSON`), check.stdout);
+      assert.match(check.stdout, /^PASS {2}config: /m);
+      const status = await box.run('status');
+      assert.equal(status.status, 0, status.stderr);
+      const line = status.stdout.split('\n').map((text) => JSON.parse(text)).find(({ kind }) => kind === 'registration');
+      assert.equal(line.error, `${file} does not parse as JSON`);
+    });
+  }
 });
 
 describe('rollback restores the previous server copy and check reports its version (S114)', () => {

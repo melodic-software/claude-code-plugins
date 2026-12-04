@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
+import { ConfigError } from '../../../src/kernel/config/model.mjs';
 import { parseRegistrationArgs } from '../../../src/mcp/launch-args.mjs';
 import { printedCommands } from './launch-command.mjs';
 
@@ -16,7 +17,11 @@ const readJsonOrUndefined = (path, readFile) => {
     if (error?.code === 'ENOENT') return undefined;
     throw error;
   }
-  return JSON.parse(text);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ConfigError(`${path} does not parse as JSON`);
+  }
 };
 
 const samePath = (a, b, platform) => {
