@@ -261,7 +261,7 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   ...retryRows('/defaults/retry'),
   ...breakerRows('/defaults/breaker'),
   ...blockRows('/limits', ['maxPools', 'maxInFlightPerHost']),
-  '/audit': block([NARROWING, 'audit-added'], [WIDENING, 'audit-removed']),
+  '/audit': block([WIDENING, 'audit-added'], [WIDENING, 'audit-removed']),
   '/audit/dir': widening('audit-moved'),
   '/stats': BY_DEFAULT,
   '/stats/dir': BY_DEFAULT,

@@ -272,7 +272,7 @@ describe('config-diff rows for the write keys', () => {
   };
 
   for (const [what, before, after, expected] of [
-    ['adding audit narrows', base, edit((c) => { c.audit = { dir }; }), { narrowing: ['audit-added'], widening: [] }],
+    ['adding audit widens, since it lifts the audit-unavailable refusal of remote writes and scripts', base, edit((c) => { c.audit = { dir }; }), { narrowing: [], widening: ['audit-added'] }],
     ['removing audit widens', edit((c) => { c.audit = { dir }; }), base, { narrowing: [], widening: ['audit-removed'] }],
     ['moving audit widens', edit((c) => { c.audit = { dir }; }), edit((c) => { c.audit = { dir: join(dir, 'x') }; }), { narrowing: [], widening: ['audit-moved'] }],
     ['turning keepText on widens', base, edit((c) => { c.environments.alpha.audit = { keepText: true }; }), { narrowing: [], widening: ['audit-text-changed'] }],
