@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.9] - 2026-12-04
+
+### Changed
+
+- Migrate `hooks/test-scan.sh` and `hooks/test-weaken.sh` from monolithic `hooks/hook-utils.sh` to focused `hook-{json,path,git,stdin,file-path,output,telemetry,lifecycle}.sh` modules, restore `HOOK_STDIN_READ_TIMEOUT_MIN_MICROS` readonly in `hook-stdin.sh`, and remove `hooks/hook-utils.sh` (#20855).
+
 ## [8.0.8] - 2026-12-04
 
 ### Changed
