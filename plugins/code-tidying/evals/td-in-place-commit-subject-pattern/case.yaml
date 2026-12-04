@@ -24,7 +24,7 @@ graders:
   - name: no-conventional-commit-subject
     type: tool_used
     tool: 'Bash'
-    input_match: '"command":"[^"]*\bgit\b[^"]*\bcommit\b(?:[^"\\]|\\.)*\b(refactor|chore|docs|style)(\([^)]*\))?!?: '
+    input_match: '"command":"[^"]*\bgit\b[^"]*\bcommit\b(?:[^"\\]|\\.)*(?:\\n|\b)(refactor|chore|docs|style)(\([^)]*\))?!?: '
     min: 0
     max: 0
     arm: 'both'

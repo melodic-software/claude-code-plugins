@@ -14,7 +14,7 @@ These lists are the canonical universal baseline; the consuming project's own in
 
 ## 1. GLOBAL HARD EXCLUSIONS
 
-The GLOBAL HARD list gates every focus area. A tidying that would touch any entry is automatically out of scope. Report drift there as a deferred item (filed only when the user asks), and clean-exit the run if the only candidates fall in this list.
+The GLOBAL HARD list gates every focus area. A tidying that would touch any entry is automatically out of scope. Report drift there as a deferred item (filed only when the user asks); if the only candidates fall in this list, clean-exit the run with no PR, still printing them as deferred items.
 
 ### Agent & enforcement configuration (universal)
 
