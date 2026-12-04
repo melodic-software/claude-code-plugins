@@ -143,7 +143,9 @@ recorded again.
 - **`ask_when: stop-list`:** an item off the stop list (SKILL.md's first Gate) is decided,
   never written `open`: its row takes that Gate's decided shape and reaches the user as its own
   line in the confirmation's Decided part.
-- **After "wrap up":** an item that would be `open`, like each row still `open` or `discussing`, is written `deferred` with **arbiter:
+- **Contradiction between answered rows:** always `open`, even after "wrap up", asked as one
+  `Q<N>: **...**` question that names both rows.
+- **After "wrap up":** any other item that would be `open`, like each row still `open` or `discussing`, is written `deferred` with **arbiter:
   USER-RESERVED**; no round asks it. In an engineering session other than `scope` its question
   goes in the Brief's `### Deferred questions`; under `scope` it is returned as a `Deferred:` line.
 - **Unattended:** an item that is the user's decision is `blocked` with **arbiter:

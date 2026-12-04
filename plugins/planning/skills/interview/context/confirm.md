@@ -25,8 +25,10 @@ restate. Any `open` row it adds returns the run to Step 2, and the next sweep co
 new answers changed; Step 3 is reached when a sweep adds no `open` row; under `ask_when: stop-list`
 only a stop-list item becomes `open`, so one sweep is the norm. A run that asked no question skips
 it, and so does `lock`; unattended, an item that is the user's decision is `blocked`. The
-acceptance-criteria coverage prompt is never a sweep item. After the user says "wrap up", nothing
-opens a round: each row still `open` or `discussing` and each sweep item that would be `open` is written
+acceptance-criteria coverage prompt is never a sweep item. A contradiction between two answered
+rows is always asked: one `Q<N>: **...**` question naming both rows and asking which holds or how
+they reconcile, before any Brief; "nothing to add" or "carry on" is not "wrap up". After the user
+says "wrap up", nothing else opens a round: each row still `open` or `discussing` and each sweep item that would be `open` is written
 `deferred`, **arbiter: USER-RESERVED**, so the confirmation lists it under "Needs your eye", and is
 sent in full. Scope, item shape, disposition and the sweep-round
 label: [`assumption-sweep.md`](assumption-sweep.md).

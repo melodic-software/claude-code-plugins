@@ -81,9 +81,9 @@ Parse `$ARGUMENTS` to determine the action. Empty argument routes to `auto` (the
 | `product <idea>` | **Product stress-test** | "Should I build this", "grill me" about a product idea (about a task it is `auto`). Run [`context/product.md`](context/product.md): its verdict replaces a Brief |
 | `<topic>` | **`auto` on narrow topic** | "Interview the caching approach" |
 
-Unknown actions route to `auto`; note the unrecognized request in one line.
+Unknown actions route to `auto`, noted in one line.
 
-**The default interview is relentless.** It drives every consequential decision to a decision, each question led by your recommendation, until you and the user share one understanding of the task; only the user ends it: "wrap up" opens no round, only the full Step 3 confirmation.
+**The default interview is relentless.** It drives every consequential decision to a decision, each question led by your recommendation, until you and the user share one understanding of the task; only the user ends it, by "wrap up" ("nothing to add" is not), which opens no round, only the full Step 3 confirmation.
 
 **Question lanes.** The surface registry picks the lane; this skill names none. After the settings resolve, run `node "${CLAUDE_PLUGIN_ROOT}/surfaces/registry.mjs" resolve --surface '${user_config.surface}' --pacing '<resolved pacing>' --ledger '<memory_dir>/<topic-slug>/interview-checklist.md' --data-dir "${CLAUDE_PLUGIN_DATA}"`, adding `--argument '<word>'` when the user asks for or names a surface (`share` passes `share`) and `--unattended` when the caller declared the run unattended. It prints one JSON line (`surface`, `decidedBy`, `available`, `alternatives`, `read`, `handle`, `line`, `planners`, `offers`, `notices`).
 

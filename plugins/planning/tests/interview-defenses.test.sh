@@ -312,6 +312,12 @@ pin "question-shape.md: \"at planning\" defers open mechanism rows" "$QSHAPE" \
   "every still-\`open\` mechanism row, commitment rows included, becomes \`deferred\`"
 pin "question-shape.md: \"now\" is recorded in the Brief's Constraints" "$QSHAPE" \
   "the Brief's Constraints records that this topic overrides \"does not plan implementation\""
+pin "confirm.md: a contradiction between answered rows is always asked, even after wrap up" "$CONFIRM" \
+  "A contradiction between two answered"
+pin "assumption-sweep.md: a contradiction stays open after wrap up, asked naming both rows" "$SWEEP" \
+  "Contradiction between answered rows:** always \`open\`, even after \"wrap up\""
+pin "SKILL.md: \"nothing to add\" is not \"wrap up\"" "$SKILL" \
+  "(\"nothing to add\" is not)"
 pin "confirm.md sweeps for assumptions before Step 3" "$CONFIRM" \
   "**Sweep for assumptions before Step 3.**"
 pin "confirm.md: a sweep that adds an open row returns the run to Step 2" "$CONFIRM" \
