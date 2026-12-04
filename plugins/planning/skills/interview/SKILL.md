@@ -137,7 +137,7 @@ Before the first question, resolve the lane ("Question lanes") once and read its
 3. Read [`context/replies.md`](context/replies.md) now, before handling the first reply, a correction included, or resuming a ledger.
 4. **Acceptance-criteria capture.** Read [`context/coverage-prompt.md`](context/coverage-prompt.md) and [`context/ears.md`](context/ears.md) now, once the first acceptance criterion is known; `<project-root>` there is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty: unset).
 5. Read [`context/prototype-questions.md`](context/prototype-questions.md) once the bar is a throwaway prototype or the next step builds one, and [`context/term-clash.md`](context/term-clash.md) when a term clashes with one the code or glossary names.
-6. Read [`context/routing.md`](context/routing.md) now, before round 1 and at each round boundary.
+6. Read [`context/routing.md`](context/routing.md) once, before round 1.
 
 A spoke that shows the confirmation elsewhere says where; the gates stay. Loop until no consequential question is open.
 
