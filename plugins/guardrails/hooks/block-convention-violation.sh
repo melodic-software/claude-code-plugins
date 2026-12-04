@@ -69,9 +69,11 @@ ensure_convention_patterns() {
   local conv_dirs="" conv_common="" conv_main=""
   if [[ -f "$REPO_ROOT/.git" ]]; then
     { conv_dirs=$(conv_git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-dir --git-common-dir); } 2>/dev/null
+    conv_dirs="${conv_dirs//$'\r'/}"
     [[ "$conv_dirs" == ?*$'\n'?* ]] && conv_common="${conv_dirs#*$'\n'}"
     if [[ -n "$conv_common" ]]; then
       { conv_main=$(conv_git --git-dir="$conv_common" config --get core.worktree); } 2>/dev/null
+      conv_main="${conv_main//$'\r'/}"
       if [[ -n "$conv_main" ]]; then
         [[ "$conv_main" == /* || "$conv_main" == [A-Za-z]:* ]] || conv_main="$conv_common/$conv_main"
       elif [[ "$conv_common" == ?*/.git ]]; then
@@ -86,6 +88,7 @@ ensure_convention_patterns() {
     conv_proot="$REPO_ROOT"
     { conv_ppaths=$(hook::git_untrusted -C "$REPO_ROOT" rev-parse --path-format=absolute \
       --git-path index --git-path info/exclude); } 2>/dev/null
+    conv_ppaths="${conv_ppaths//$'\r'/}"
     if [[ "$conv_ppaths" == ?*$'\n'?* ]]; then
       conv_pindex="${conv_ppaths%%$'\n'*}"
       conv_pexclude="${conv_ppaths#*$'\n'}"
@@ -97,6 +100,7 @@ ensure_convention_patterns() {
     conv_pexclude="$conv_common/info/exclude"
     { conv_excl=$(conv_git --git-dir="$conv_common" config --path --get core.excludesFile); } 2>/dev/null
   fi
+  conv_excl="${conv_excl//$'\r'/}"
   if [[ -n "$conv_proot" ]]; then
     CONV_DEPS+=(
       "$conv_proot/.gitignore"
@@ -302,6 +306,7 @@ block_title() {
 sequencer_in_progress() {
   local dir repo="$1" f
   { dir=$(hook::git_untrusted -C "$repo" rev-parse --absolute-git-dir); } 2>/dev/null || return 1
+  dir="${dir//$'\r'/}"
   [[ -n "$dir" ]] || return 1
   for f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
     [[ -e "$dir/$f" ]] && return 0
