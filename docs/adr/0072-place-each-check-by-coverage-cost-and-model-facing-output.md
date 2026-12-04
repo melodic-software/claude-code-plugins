@@ -249,3 +249,24 @@ This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
   no deadline and warns past 3 s.
 - **An override replaces it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
   sets to its own scaled budget, sets both the warning threshold and the deadline.
+
+## Addendum (2026-12-04): every change size, and one exempt scan
+
+Owner decisions recorded on
+[issue #20945](https://github.com/melodic-software/claude-code-plugins/issues/20945). This
+amends the 2026-11-22 addendum's "Budgets" and "Over budget":
+
+- **A ceiling for every size.** "Git pre-commit hooks: 3-second max", proven "with a variety of
+  large file sizes" ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7393906786)).
+  The hook budget gate (`scripts/check-git-hook-time-budget.sh`) runs each hook at 120, 2,000 and
+  10,000 lines per file of a 10-file change and fails a hook over budget at any of them.
+- **Over budget moves to CI here.** A pre-commit job that does not fit leaves the local hook
+  through the root `lefthook.yml` `exclude_tags`, and `scripts/check-excluded-hook-jobs.sh` runs
+  every excluded job in CI on each pull request's diff.
+- **One exemption.** The guardrails content scan (secrets and machine-specific paths, pre-commit
+  and pre-push) stays in the hook even past 3 s on very large changes, outside the hook's total
+  (`scripts/git-hook-budget-exempt.txt`): a leaked secret cannot be taken back once pushed, and a
+  faster secret scanner alone does not fit, since the scan's largest costs are the changed-line
+  work its machine-path checks share ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7398359436)).
+  [Issue #20992](https://github.com/melodic-software/claude-code-plugins/issues/20992) moves both
+  checks to one gitleaks pass and ends the exemption.
