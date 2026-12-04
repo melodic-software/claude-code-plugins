@@ -7,7 +7,7 @@ import {
   SCRIPT_TOTAL_MS,
   effectiveSettings,
 } from '../config/defaults.mjs';
-import { mergeDefaults } from '../config/merge.mjs';
+import { mergeDefaults, tierDefaultReaches } from '../config/merge.mjs';
 import { compileAllowList, isPattern } from './patterns.mjs';
 
 /**
@@ -225,22 +225,21 @@ function keepText(before, after) {
  * A value an environment may take from the defaults (write, scripts, acceptedClients, audit),
  * judged by `direction` on what each environment it reaches gets after the defaults merge. An
  * environment pointer reaches its own environment. A defaults pointer reaches each shared
- * environment that has its own `tier` block on both sides, since adding or removing that block is
- * judged on its own, and that takes the value from the defaults on either side. Any reached
- * environment widened widens the pointer; otherwise a change narrows.
+ * environment the default reaches on both sides (tierDefaultReaches), since adding or removing
+ * the tier block is judged on its own, and that takes the value from the defaults on either side.
+ * Any reached environment widened widens the pointer; otherwise a change narrows.
  *
- * @param {'write' | 'scripts'} tier
  * @param {DirectionRule} direction
  * @returns {DirectionRule}
  */
-const inherited = (tier, direction) => (_before, _after, context) => {
+const inherited = (direction) => (_before, _after, context) => {
   const { previous, next, segments } = context;
   const fromDefaults = segments[0] === 'defaults';
   const path = fromDefaults ? segments.slice(1) : segments.slice(2);
   const reached = fromDefaults
     ? sharedEnvironments(context).filter(
         (name) =>
-          [previous, next].every((config) => config.environments[name][tier] !== undefined) &&
+          [previous, next].every((config) => tierDefaultReaches(config.environments[name], path)) &&
           [previous, next].some((config) => valueAt(config.environments[name], path) === undefined),
       )
     : [segments[1]];
@@ -279,19 +278,19 @@ const breakerRows = (prefix) => blockRows(prefix, ['failureThreshold', 'breakMs'
 
 /** The keys an environment may take from the defaults, at the same paths under both. */
 const tierRows = (prefix) => ({
-  [`${prefix}/write/maxRows`]: inherited('write', maxRows),
-  [`${prefix}/write/confirmAbove`]: inherited('write', confirmAbove),
-  [`${prefix}/acceptedClients`]: inherited('write', acceptedClients),
+  [`${prefix}/write/maxRows`]: inherited(maxRows),
+  [`${prefix}/write/confirmAbove`]: inherited(confirmAbove),
+  [`${prefix}/acceptedClients`]: inherited(acceptedClients),
   [`${prefix}/audit`]: LEAVES,
-  [`${prefix}/audit/keepText`]: inherited('write', keepText),
+  [`${prefix}/audit/keepText`]: inherited(keepText),
   [`${prefix}/audit/scripts`]: LEAVES,
-  [`${prefix}/audit/scripts/keepText`]: inherited('scripts', keepText),
+  [`${prefix}/audit/scripts/keepText`]: inherited(keepText),
   [`${prefix}/scripts`]: LEAVES,
-  [`${prefix}/scripts/maxBytes`]: inherited('scripts', lowerNarrows(SCRIPT_MAX_BYTES, 'script-max-bytes')),
+  [`${prefix}/scripts/maxBytes`]: inherited(lowerNarrows(SCRIPT_MAX_BYTES, 'script-max-bytes')),
   [`${prefix}/scripts/limits`]: LEAVES,
-  [`${prefix}/scripts/limits/batchTimeoutMs`]: inherited('scripts', lowerNarrows(SCRIPT_BATCH_TIMEOUT_MS, 'script-batch-timeout')),
-  [`${prefix}/scripts/limits/totalMs`]: inherited('scripts', lowerNarrows(SCRIPT_TOTAL_MS, 'script-total')),
-  [`${prefix}/scripts/limits/lockTimeoutMs`]: inherited('scripts', lowerNarrows(SCRIPT_LOCK_TIMEOUT_MS, 'script-lock-timeout')),
+  [`${prefix}/scripts/limits/batchTimeoutMs`]: inherited(lowerNarrows(SCRIPT_BATCH_TIMEOUT_MS, 'script-batch-timeout')),
+  [`${prefix}/scripts/limits/totalMs`]: inherited(lowerNarrows(SCRIPT_TOTAL_MS, 'script-total')),
+  [`${prefix}/scripts/limits/lockTimeoutMs`]: inherited(lowerNarrows(SCRIPT_LOCK_TIMEOUT_MS, 'script-lock-timeout')),
 });
 
 /** Widening rules a pointer may still apply alone: judged per environment, one held key can be what raises an environment. */

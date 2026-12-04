@@ -188,4 +188,84 @@ describe('planReload with the tier defaults', () => {
     assert.deepEqual(plan.widening.map(({ pointer }) => pointer), ['/environments/plain/write/maxRows']);
     assert.deepEqual([bind(plan.config, 'writer').write.maxRows, bind(plan.config, 'plain').write.maxRows], [20, 3]);
   });
+
+  /** plain gets a scripts block too, so a scripts default reaches both writer and plain. */
+  const both = (defaults) => edited((c) => (c.environments.plain.scripts = { mode: 'approve' }), base(defaults));
+  /** Sets `value` at `path` under plain's own blocks. */
+  const plainOwn = (path, value, from) =>
+    edited((c) => {
+      const keys = path.split('/');
+      const parent = keys.slice(0, -1).reduce((node, key) => (node[key] ??= {}), c.environments.plain);
+      parent[keys.at(-1)] = value;
+    }, from);
+  const nest = (path, value) => path.split('/').reduceRight((inner, key) => ({ [key]: inner }), value);
+
+  // Each widening rule planReload tries alone: [path, previous default, plain's own value, next default, the rule the pointer carries as a whole, the rule it applies with alone].
+  for (const [path, before, own, after, whole, alone] of [
+    ['write/maxRows', 50, 3, 20, 'max-rows-raised', 'max-rows-lowered'],
+    ['write/confirmAbove', 50, 3, 20, 'confirm-above-raised', 'confirm-above-lowered'],
+    ['acceptedClients', ['a', 'b'], ['a'], ['b'], 'accepted-clients-added', 'accepted-clients-narrowed'],
+    ['scripts/maxBytes', 100, 10, 50, 'script-max-bytes-raised', 'script-max-bytes-lowered'],
+    ['scripts/limits/batchTimeoutMs', 10_000, 1_000, 5_000, 'script-batch-timeout-raised', 'script-batch-timeout-lowered'],
+    ['scripts/limits/totalMs', 40_000, 20_000, 30_000, 'script-total-raised', 'script-total-lowered'],
+    ['scripts/limits/lockTimeoutMs', 3_000, 100, 1_000, 'script-lock-timeout-raised', 'script-lock-timeout-lowered'],
+  ]) {
+    const D = `/defaults/${path}`;
+    it(`${whole}: a default lowered for writer applies alone while plain's removed own value waits`, () => {
+      const previous = plainOwn(path, own, both(nest(path, before)));
+      const next = both(nest(path, after));
+      assert.ok(rulesOf(previous, next).widening.includes(`${D} ${whole}`), 'the default pointer widens as a whole');
+      const plan = planReload(previous, next, problemOf);
+      assert.deepEqual(plan.applied.map(({ pointer, rule }) => `${pointer} ${rule}`), [`${D} ${alone}`]);
+      assert.deepEqual(plan.widening.map(({ pointer }) => pointer), [`/environments/plain/${path}`]);
+    });
+    it(`${whole}: a default raised for writer is held`, () => {
+      const previous = both(nest(path, after));
+      const plan = planReload(previous, both(nest(path, before)), problemOf);
+      assert.equal(plan.config, previous);
+      assert.deepEqual(plan.widening.map(({ pointer, rule }) => `${pointer} ${rule}`), [`${D} ${whole}`]);
+    });
+  }
+
+  it("accepted-clients-removed: an environment's removed own list applies alone when the default it then takes is narrower, while the removed default waits", () => {
+    const previous = plainOwn('acceptedClients', ['a', 'b'], base({ acceptedClients: ['a'] }));
+    const next = base({});
+    assert.deepEqual(rulesOf(previous, next).widening, ['/defaults/acceptedClients accepted-clients-removed', '/environments/plain/acceptedClients accepted-clients-removed']);
+    const plan = planReload(previous, next, problemOf);
+    assert.deepEqual(plan.applied.map(({ pointer, rule }) => `${pointer} ${rule}`), ['/environments/plain/acceptedClients accepted-clients-narrowed']);
+    assert.deepEqual(plan.widening.map(({ pointer }) => pointer), ['/defaults/acceptedClients']);
+    assert.deepEqual(bind(plan.config, 'plain').acceptedClients, ['a']);
+  });
+
+  it("audit-text-changed: an environment's removed own keepText false applies alone while the default turned on waits, and turning it on alone is held", () => {
+    const previous = plainOwn('audit/keepText', false, base({ audit: { keepText: false } }));
+    const next = base({ audit: { keepText: true } });
+    const plan = planReload(previous, next, problemOf);
+    assert.deepEqual(plan.applied.map(({ pointer }) => pointer), ['/environments/plain/audit/keepText']);
+    assert.deepEqual(plan.widening.map(({ pointer, rule }) => `${pointer} ${rule}`), ['/defaults/audit/keepText audit-text-changed']);
+    assert.deepEqual([bind(plan.config, 'writer').audit.keepText, bind(plan.config, 'plain').audit.keepText], [false, false]);
+    const held = planReload(base({}), next, problemOf);
+    assert.deepEqual(held.applied, []);
+    assert.deepEqual(held.widening.map(({ pointer }) => pointer), ['/defaults/audit/keepText']);
+  });
+});
+
+describe('audit flags: an environment value over the default', () => {
+  const auditOf = (defaults, own, name = 'writer') => bind(edited((c) => (c.environments[name].audit = own), base(defaults)), name).audit;
+  it('an own keepText wins over the default either way', () => {
+    assert.equal(auditOf({ audit: { keepText: true } }, { keepText: false }).keepText, false);
+    assert.equal(auditOf({ audit: { keepText: false } }, { keepText: true }).keepText, true);
+  });
+  it('an own scripts.keepText wins over the default either way', () => {
+    assert.equal(auditOf({ audit: { scripts: { keepText: true } } }, { scripts: { keepText: false } }).scripts.keepText, false);
+    assert.equal(auditOf({ audit: { scripts: { keepText: false } } }, { scripts: { keepText: true } }).scripts.keepText, true);
+  });
+  it('an own audit block that sets one flag still takes the other from the default', () => {
+    assert.deepEqual(auditOf({ audit: { keepText: true, scripts: { keepText: true } } }, { keepText: false }), { keepText: false, scripts: { keepText: true } });
+    assert.deepEqual(auditOf({ audit: { keepText: true, scripts: { keepText: true } } }, { scripts: {} }), { keepText: true, scripts: { keepText: true } });
+  });
+  it('an own audit block on an environment without the tier keeps only its own flags', () => {
+    assert.deepEqual(auditOf({ audit: { keepText: true, scripts: { keepText: true } } }, { keepText: false }, 'reader'), { keepText: false });
+    assert.deepEqual(auditOf({ audit: { scripts: { keepText: true } } }, { keepText: true }, 'plain'), { keepText: true });
+  });
 });

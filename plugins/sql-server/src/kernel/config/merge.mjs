@@ -14,6 +14,19 @@ export const DEFAULT_READ_MODE = 'read-only-principal';
 
 const pick = (source, keys) => Object.fromEntries(keys.filter((key) => Object.hasOwn(source ?? {}, key)).map((key) => [key, source[key]]));
 
+/**
+ * The tier block an environment must have of its own before the default at `path` (its segments
+ * under defaults) reaches it: scripts and audit.scripts need a scripts block; write,
+ * acceptedClients and audit.keepText need a write block.
+ *
+ * @param {readonly string[]} path
+ * @returns {'write' | 'scripts'}
+ */
+const tierOf = ([key, child]) => (key === 'scripts' || (key === 'audit' && child === 'scripts') ? 'scripts' : 'write');
+
+/** Whether the tier default at `path` reaches the environment; no default turns a tier on. */
+export const tierDefaultReaches = (entry, path) => entry[tierOf(path)] !== undefined;
+
 /** The environment's own tier block over the defaults' one, limits merged a level down; absent when the environment has no such block. */
 function tierBlock(fromDefaults, own) {
   if (own === undefined) return undefined;
@@ -21,10 +34,10 @@ function tierBlock(fromDefaults, own) {
   return { ...fromDefaults, ...own, ...(limits === undefined ? {} : { limits }) };
 }
 
-/** audit.keepText reaches an environment with a write block, audit.scripts.keepText one with a scripts block. */
+/** Each audit text flag the environment takes from the defaults under the tier gate, its own value winning. */
 function tierAudit(defaults, entry) {
-  const keepText = entry.write === undefined ? undefined : defaults?.audit?.keepText;
-  const scriptsKeepText = entry.scripts === undefined ? undefined : defaults?.audit?.scripts?.keepText;
+  const keepText = tierDefaultReaches(entry, ['audit', 'keepText']) ? defaults?.audit?.keepText : undefined;
+  const scriptsKeepText = tierDefaultReaches(entry, ['audit', 'scripts', 'keepText']) ? defaults?.audit?.scripts?.keepText : undefined;
   const scripts = scriptsKeepText === undefined ? entry.audit?.scripts : { keepText: scriptsKeepText, ...entry.audit?.scripts };
   if (keepText === undefined && scripts === entry.audit?.scripts) return entry.audit;
   return { ...(keepText === undefined ? {} : { keepText }), ...entry.audit, ...(scripts === undefined ? {} : { scripts }) };
@@ -48,7 +61,7 @@ export function mergeDefaults(defaults, entry) {
   const breaker = defaults?.breaker === undefined && entry.breaker === undefined ? undefined : { ...defaults?.breaker, ...entry.breaker };
   const write = tierBlock(defaults?.write, entry.write);
   const scripts = tierBlock(defaults?.scripts, entry.scripts);
-  const acceptedClients = entry.acceptedClients ?? (entry.write === undefined ? undefined : defaults?.acceptedClients);
+  const acceptedClients = entry.acceptedClients ?? (tierDefaultReaches(entry, ['acceptedClients']) ? defaults?.acceptedClients : undefined);
   const audit = tierAudit(defaults, entry);
   return {
     limits: { ...pick(defaults, LIMIT_KEYS), ...defaults?.limits, ...entry.limits },
