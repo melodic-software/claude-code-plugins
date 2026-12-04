@@ -398,6 +398,70 @@ done
 rm -f "$cache"
 DEADLINE_MS=600000
 
+orig_origin_main="$(git -C "$f" rev-parse refs/remotes/origin/main)"
+topic
+printf '#!/usr/bin/env bash\nexit 1\n' >"$f/scripts/check-changelog-parity.sh"
+chmod +x "$f/scripts/check-changelog-parity.sh"
+printf 'import sys\nsys.exit(1)\n' >"$f/scripts/sync-plugin-options-docs.py"
+printf 'process.exit(1);\n' >"$f/scripts/validate-plugin-contracts.mjs"
+printf 'process.exit(1);\n' >"$f/scripts/generate-marketplace.mjs"
+printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
+printf 'process.exit(1);\n' >"$f/scripts/generate-cheatsheet.mjs"
+commit "$f" stub-whole-branch-base
+stub_base="$(git -C "$f" rev-parse HEAD)"
+git_test_config "$f" update-ref refs/remotes/origin/main "$stub_base"
+mkdir -p "$f/.github/workflows"
+printf 'name: CI\n' >"$f/.github/workflows/ci.yml"
+commit "$f" non-plugin-change
+run_hook
+expect "a non-plugin branch skips whole-branch checks" 0
+printf 'scratch\n' >"$f/scratch-nonplugin.txt"
+run_hook
+if ((rc == 0)) && [[ "$out" != *"$uncommitted_left"* ]]; then
+  ok "a non-plugin branch with an untracked non-.changes file skips full-repo dirty scan"
+else
+  fail "a non-plugin branch ran full-repo dirty scan unexpectedly (rc=$rc): $out"
+fi
+rm -f "$f/scratch-nonplugin.txt"
+printf '\nTopic.\n' >>"$f/$README"
+fragment "$PLAIN" 0000000f
+commit "$f" plugin-change
+run_hook
+expect "a plugin branch triggers changelog-parity and plugin-contracts" 1 "changelog-parity failed" "plugin-contracts failed"
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+mkdir -p "$f/docs/contracts/sample"
+printf '# Changelog\n' >"$f/docs/contracts/sample/CHANGELOG.md"
+commit "$f" contract-changelog-change
+run_hook
+expect "a docs/contracts/*/CHANGELOG.md branch triggers changelog-parity" 1 "changelog-parity failed"
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+mkdir -p "$f/docs"
+printf '# Catalog\n' >"$f/docs/catalog.md"
+commit "$f" catalog-only-change
+run_hook
+expect "a docs/catalog.md branch triggers catalog only" 1 "catalog failed"
+if [[ "$out" != *"plugin-contracts failed"* && "$out" != *"changelog-parity failed"* && "$out" != *"cheatsheet failed"* ]]; then
+  ok "a docs/catalog.md branch skips unrelated whole-branch checks"
+else
+  fail "a docs/catalog.md branch ran unrelated whole-branch checks: $out"
+fi
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+mkdir -p "$f/docs/upstream"
+printf '# Upstream\n' >"$f/docs/upstream/cursor-pstack.md"
+commit "$f" upstream-cheatsheet-change
+run_hook
+expect "a docs/upstream/* branch triggers cheatsheet" 1 "cheatsheet failed"
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+mkdir -p "$f/plugins/$PLAIN/.claude-plugin"
+printf '{"name":"%s"}\n' "$PLAIN" >"$f/plugins/$PLAIN/.claude-plugin/plugin.json"
+fragment "$PLAIN" 00000010
+commit "$f" manifest-change
+run_hook
+expect "a plugin.json branch triggers all six whole-branch checks" 1 \
+  "changelog-parity failed" "plugin-options-docs failed" "plugin-contracts failed" \
+  "marketplace failed" "catalog failed" "cheatsheet failed"
+git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
+
 unfetched_base_case
 
 test_harness::report
