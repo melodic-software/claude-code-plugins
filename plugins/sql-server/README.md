@@ -121,7 +121,7 @@ and `auditFailed: true` when the audit sink could not record that outcome.
 | `committed` | nothing to do: the write committed |
 | `config-fingerprint-mismatch` | the config file changed since its fingerprint was read; take the current fingerprint from a result's configHeld or configInvalid note when it carries one, else from describe_environments, rebuild the change on the current file, and apply it again |
 | `config-invalid` | fix the config file the message names; the fix's narrowing keys apply on the next call and its widening keys wait for the next server start, and a first valid config after an invalid start waits whole |
-| `config-widening` | apply_config writes only changes that narrow the config in force; a person makes a widening change in the config file by hand and restarts the server (an /mcp reconnect) |
+| `config-widening` | apply_config writes only changes that narrow the config in force; a person makes a widening change in the config file by hand and restarts the server (an /mcp reconnect), and when the widening named is a hand edit already in the file and waiting for that restart, restarting first lets the narrowing change apply |
 | `database-not-allowed` | use a database the environment allows; describe_environments lists its names and patterns |
 | `database-required` | name the database in the database argument; describe_environments lists what the environment allows |
 | `environment-closed` | a config change closed this environment, so it refuses every call until the next server start; an /mcp reconnect serves it from the config file again, and other environments are unaffected |

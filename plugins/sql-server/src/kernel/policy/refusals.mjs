@@ -5,7 +5,7 @@ export const REFUSALS = Object.freeze({
   'config-fingerprint-mismatch':
     "the config file changed since its fingerprint was read; take the current fingerprint from a result's configHeld or configInvalid note when it carries one, else from describe_environments, rebuild the change on the current file, and apply it again",
   'config-widening':
-    'apply_config writes only changes that narrow the config in force; a person makes a widening change in the config file by hand and restarts the server (an /mcp reconnect)',
+    'apply_config writes only changes that narrow the config in force; a person makes a widening change in the config file by hand and restarts the server (an /mcp reconnect), and when the widening named is a hand edit already in the file and waiting for that restart, restarting first lets the narrowing change apply',
   'environment-required': 'name one of the allowed environments in the environment argument; describe_environments lists them',
   'environment-not-allowed': 'use an environment from the allow-list; reaching another takes a registration a person makes',
   'project-not-allowed':

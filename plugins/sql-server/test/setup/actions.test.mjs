@@ -135,6 +135,19 @@ describe('diff, apply, check and status change nothing (B13, S142)', () => {
     assert.equal(box.calls.resolveClaude + box.calls.registerServer.length, 0);
   });
 
+  it('prints the apply_config request for a fix while the config file on disk is invalid, leaving the widening check to the server', async () => {
+    const box = sandbox();
+    box.register();
+    const fixed = join(box.dirs.config, 'fixed.json');
+    writeFileSync(fixed, readFileSync(box.configPath));
+    writeFileSync(box.configPath, '{ not json');
+    const apply = await box.run('apply', '--proposed', fixed);
+    assert.equal(apply.status, 0, apply.stderr);
+    const request = JSON.parse(apply.stdout);
+    assert.equal(request.expectedFingerprint, `sha256:${sha(box.configPath)}`);
+    assert.equal(request.configText, readFileSync(fixed, 'utf8'));
+  });
+
   it('reports the registration server path missing as a FAIL (S115)', async () => {
     const box = sandbox();
     box.register();

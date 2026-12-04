@@ -392,7 +392,13 @@ const ACTION = {
     if (ctx.proposed === undefined) throw new ConfigError('apply needs --proposed <file>');
     const text = readText(ctx.proposed, 'the proposed config');
     const next = parseText(text, ctx.proposed);
-    if (widens(parseText(readFileSync(ctx.configPath), `--config ${ctx.configPath}`), next)) ctx.out(handEditLine(ctx.configPath));
+    let current;
+    try {
+      current = parseText(readFileSync(ctx.configPath), `--config ${ctx.configPath}`);
+    } catch (error) {
+      if (!(error instanceof ConfigError)) throw error;
+    }
+    if (current !== undefined && widens(current, next)) ctx.out(handEditLine(ctx.configPath));
     else ctx.out(JSON.stringify(applyRequest(ctx.configPath, text)));
     return 0;
   },
