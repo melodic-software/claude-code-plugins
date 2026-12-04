@@ -172,7 +172,7 @@ touch "$(git -C "$r" rev-parse --absolute-git-dir)/MERGE_HEAD"
 run "sequencer: violating subject allowed mid-merge" "$r" "$BAD_COMMIT" 0
 
 r="$(newrepo "$TICKET")"
-run "git-written Merge subject through git -C \$W allowed" "$r" \
+run "issue shape only: git -C \$W is not expanded, so no pattern loads (the literal-path cases below load one)" "$r" \
   $'W='"$r"$'; git -C $W commit -F - <<\'EOF\'\nMerge main abc into feature\nEOF' 0
 run "git-written Merge subject through a literal git -C path allowed with no MERGE_HEAD" "$r" \
   "git -C $r commit -F - <<'EOF'"$'\nMerge main abc into feature\nEOF' 0
@@ -186,6 +186,20 @@ run "git-written Revert subject allowed" "$r" \
   $'git commit -F - <<\'EOF\'\nRevert "ABC-1: seed"\nEOF' 0
 run "git-written fixup! subject allowed" "$r" \
   $'git commit -F - <<\'EOF\'\nfixup! ABC-1: seed\nEOF' 0
+run "git-written Reapply subject allowed" "$r" \
+  $'git commit -F - <<\'EOF\'\nReapply "ABC-1: seed"\nEOF' 0
+run "Reapply without a quote still blocked" "$r" \
+  $'git commit -F - <<\'EOF\'\nReapply the thing\nEOF' 2
+run "tab-stripping <<- heredoc: git-written Merge subject allowed" "$r" \
+  $'git commit -F - <<-EOF\n\tMerge main abc into feature\n\tEOF' 0
+run "tab-stripping <<- heredoc: conforming subject allowed" "$r" \
+  $'git commit -F - <<-EOF\n\tABC-1: tabbed subject\n\tEOF' 0
+run "tab-stripping <<- heredoc: violating subject still blocked" "$r" \
+  $'git commit -F - <<-EOF\n\tjunk subject\n\tEOF' 2
+run "an earlier heredoc's Merge line does not skip the commit's subject check" "$r" \
+  $'cat > notes <<\'A\'\nMerge notes\nA\ngit commit -F - <<\'B\'\nbad subject\nB' 2
+run "two heredocs on the opener line: the git-written skip does not apply" "$r" \
+  $'cat <<\'A\' <<\'B\' | git commit -F -\nMerge notes\nA\nbad subject\nB' 2
 
 r="$(newrepo "$TICKET")"
 run "printf | git commit -F -: unreadable content, allowed" "$r" \
