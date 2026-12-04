@@ -102,8 +102,9 @@ solution"), never into a round.
 except the quality bar's decision form. With none, round 1 is the first decision round; an empty
 intake round is never sent. Problem questions go here in discovery shape: a solution with no stated
 problem gets the rethink-or-accept question of "Prescribed solution" (read it before round 1; its
-title asks what problem the work solves, its Context names the solution and infers none), asked
-first; an idea naming neither asks first what problem it solves and why, kept in the user's words
+title asks what problem the work solves, its Context names the solution and infers none, and its
+`Your answer settles:` line says the answer decides whether to rethink the approach against that
+problem or accept the named solution), asked first; an idea naming neither asks first what problem it solves and why, kept in the user's words
 for the Intent line; `reported`-only evidence gets one question for the restated problem and its
 last instance, what it cost and who hit it ("Reported-only evidence"); a Problem field that would
 read `unknown` gets candidates, with sources, to confirm ("Candidates for an unknown field").
