@@ -142,7 +142,7 @@ excluded_case() {
   printf '%s\n' 'pre-commit:' "$@" >>"$r/lefthook.yml"
   g "$r" add -A && g "$r" commit -q -m "exclude the slow entry"
   if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
-    [[ "$out" == *"$slow"*"outside the total, and never failing the hook: lefthook.yml exclude_tags skips it here"* ]]; then
+    [[ "$out" == *"$slow"*"outside the total: lefthook.yml exclude_tags skips it here"* ]]; then
     ok "$what"
   else
     fail "$what: $out"
@@ -166,10 +166,18 @@ r="$TMP/excluded-ci"
 make_root "$r" ':' 'echo "left to CI"; exit 1'
 printf '%s\n' 'pre-commit:' '  exclude_tags:' '    - skip-entry' 'pre-push:' '  exclude_tags:' '    - push-entry' >>"$r/lefthook.yml"
 g "$r" commit -q -am "exclude the entries that would fail in CI"
-if out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"; then
-  ok "in CI, an excluded entry whose tool is missing or that exits 1 with 'left to CI' does not fail the hook"
+if out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" && [[ "$out" != *FAIL:* ]]; then
+  ok "in CI, an excluded entry whose tool is missing or that exits 1 with 'left to CI' neither fails the hook nor prints FAIL"
 else
-  fail "excluded entries must not fail the gate in CI: $out"
+  fail "excluded entries must not fail the gate in CI or print FAIL: $out"
+fi
+rm -f "$r/.lefthook/pre-push/push-entry.sh"
+out="$(env GITHUB_ACTIONS=true bash "$SCRIPT" --ref-ms 1000 --ref-host-ms 1000 --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: push-entry could not start (exit 127)"* ]]; then
+  ok "an excluded entry whose script is missing still fails the hook, since the plugin's other consumers run it"
+else
+  fail "a missing excluded script should fail with exit 127 named (exit $rc): $out"
 fi
 
 r="$TMP/slow"

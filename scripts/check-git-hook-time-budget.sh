@@ -29,7 +29,8 @@ not for the change's: HEAD checked out with origin/main pointed at it, one fixtu
 commit adding one file on top, pushed as a new non-default branch. An entry the root
 lefthook.yml names, by its own or its group's name (tags are not read), under that hook's
 exclude_tags still runs and prints its time, so the plugin's other consumers see it, but
-stays outside the hook's total and never fails the hook, since lefthook skips it here.
+stays outside the hook's total, since lefthook skips it here: a missing tool or a pre-push
+skip on it only prints, while a script that cannot start (exit 126 or 127) still fails.
 
 The budget is calibrated per hook, so a slower runner does not flake: four reference
 parts that run none of the hooks' code and do not grow with the repository are timed in
@@ -166,7 +167,7 @@ declare -A excluded=()
 while IFS= read -r x; do excluded[$x]=1; done < <(awk '
   /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); on = 0; next }
   function emit(v, a, n, i) {
-    sub(/[ \t]+#.*/, "", v); gsub(/[][\"\047]/, "", v)
+    sub(/[ \t]+#.*/, "", v); gsub(/[][\042\047]/, "", v)
     n = split(v, a, /[ \t]*,[ \t]*|[ \t]+/)
     for (i = 1; i <= n; i++) if (a[i] != "") print ev "\t" a[i]
   }
@@ -395,12 +396,13 @@ run_entry() {
 over=0
 counted=0
 judge_entry() {
-  local k=$1 name=$2 ev=$3 log="$fx/.git/m$1.log" rc=0 us missing
+  local k=$1 name=$2 ev=$3 ex=$4 log="$fx/.git/m$1.log" rc=0 us missing ci="${GITHUB_ACTIONS:-}"
   counted=0
+  ((ex)) && ci=""
   us="$(median <"$fx/.git/m$k.us")"
   [[ -s "$fx/.git/m$k.rc" ]] && rc="$(head -n 1 "$fx/.git/m$k.rc")"
   missing="$(sed -n 's/.*SKIPPED: \(.*\) (missing).*/\1/p; s/.*NOTICE: \([^ ]*\) missing.*/\1/p' "$log" | head -n 1)"
-  if [[ -n "$missing" && "${GITHUB_ACTIONS:-}" == true ]]; then
+  if [[ -n "$missing" && "$ci" == true ]]; then
     printf '  %-48s %9s  FAIL: %s is not installed on this runner\n' "$name" - "$missing" >&2
     over=1
     return
@@ -415,7 +417,7 @@ judge_entry() {
     over=1
     return
   elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows only the fragment checks run;/) { f = 1 } END { exit !f }' "$log"; }; then
-    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    if [[ "$ci" == true ]]; then
       echo "FAIL: $name did not run every check on the pushed range (exit $rc):" >&2
       sed -n '1,5s/^/    | /p' "$log" >&2
       over=1
@@ -432,7 +434,7 @@ judge_entry() {
 
 time_hook() {
   local ev=$1 what=$2 repo=$3 line cfg e name runner kind val grp piped g2 total=0 slow="" slow_us=0 tree="" push_ref
-  local i j k n unit_us unit_name held
+  local i j k n unit_us unit_name ex
   local -a rows=() parts
   shift 3
   [[ "$repo" == "$fx" ]] && tree="$(g write-tree)"
@@ -469,11 +471,11 @@ time_hook() {
     parts=()
     for ((k = i; k < j; k++)); do
       IFS=$'\037' read -r _ _ name _ _ _ g2 _ <<<"${rows[k]}"
-      held=$over
-      judge_entry "$k" "$name" "$ev"
-      if excluded_here "$ev" "$name" "$g2"; then
-        over=$held
-        echo "    outside the total, and never failing the hook: lefthook.yml exclude_tags skips it here"
+      ex=0
+      excluded_here "$ev" "$name" "$g2" && ex=1
+      judge_entry "$k" "$name" "$ev" "$ex"
+      if ((ex)); then
+        echo "    outside the total: lefthook.yml exclude_tags skips it here; only a script that cannot start fails the hook"
       elif ((counted)); then
         parts+=("$fx/.git/m$k.us")
       fi
