@@ -399,7 +399,11 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
             continue;
           }
         }
-        recordConnect(environment, settings, trial, !refused && countsForBreaker(error) ? 'failure' : 'reachable');
+        if (refused) {
+          if (trial) breakerFor(environment, settings).trial = false;
+        } else {
+          recordConnect(environment, settings, trial, countsForBreaker(error) ? 'failure' : 'reachable');
+        }
         throw error;
       }
     }
