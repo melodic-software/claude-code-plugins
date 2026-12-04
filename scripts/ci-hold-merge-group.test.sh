@@ -69,6 +69,10 @@ case "$*" in
 *issues/18/labels*)
   [[ -z "${STUB_ISSUE_LABELS:-}" ]] || tr ',' '\n' <<<"$STUB_ISSUE_LABELS"
   ;;
+*issues/6419/comments*)
+  [[ -z "${STUB_COMMENTS_FAIL:-}" ]] || exit 1
+  [[ -z "${STUB_COMMENTS:-}" ]] || printf '%s\n' "$STUB_COMMENTS"
+  ;;
 *pulls/6419/files*)
   [[ -n "${STUB_FILES:-}" ]] || exit 1
   [[ "$2" != -i ]] || printf 'HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: 4000\r\nX-Ratelimit-Resource: core\r\n\r\n'
@@ -368,6 +372,12 @@ done < <(jq -r '(.holds[] | "holds\t\(.)"), (.passes[] | "passes\t\(.)")' "$TABL
 STUB_LINK="$(link Bot "[$(issue 16 '[]')]" "" "$LANES")"
 STUB_LANES_DISABLED=true trust "lanes kill switch CLAUDE_LANES_DISABLED refuses a lanes App PR fail-closed" 1 1 "the lanes kill switch is on"
 STUB_LANES_REPO_DISABLED=true trust "lanes kill switch CLAUDE_LANES_REPO_DISABLED refuses a lanes App PR fail-closed" 1 1 "the lanes kill switch is on"
+PIN_COMMENT="$(jq -nc --argjson id "$LANES" '{author_association:"CONTRIBUTOR",body:"<!-- babysit-merge-pin sha=e83b6b7873b64072614f5c8d2bdc03f96ef33bd6 -->",created_at:"2026-11-28T20:56:24Z",id:7245655065,node_id:"IC_kwDOTCGFQM8AAAABr9_sGQ",updated_at:"2026-11-28T20:56:24Z",user:{id:$id,login:"melodic-automation-lanes[bot]",type:"Bot"}}')"
+STUB_LINK=''
+STUB_LANES_DISABLED=true STUB_COMMENTS="$PIN_COMMENT" trust "lanes kill switch holds a User PR armed by the lanes App via fromRest switchHold" 1 1 "the lanes kill switch is on"
+STUB_LANES_DISABLED=true STUB_COMMENTS='' trust "lanes kill switch lets an unarmed User PR pass" 0 1 "is a person's pull request"
+STUB_LINK="$(link Bot "[$(issue 16 '[]')]" "" "$DEPENDABOT")"
+STUB_LANES_DISABLED=true STUB_COMMENTS="$PIN_COMMENT" trust "lanes kill switch holds a Bot PR armed by the lanes App via fromRest switchHold" 1 1 "the lanes kill switch is on"
 STUB_LINK=''
 
 test_harness::report

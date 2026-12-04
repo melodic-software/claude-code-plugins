@@ -123,10 +123,12 @@ run_case "other PR number in pull_requests fails closed" 1 pull_request "$OTHER_
   "no .github/workflows/factory-pr-pipeline.yml run started"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot non-workflow PR passes" 0 pull_request "$EMPTY_RUNS" \
   "changes no workflow or trust-root paths"
-CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR fails closed" 1 pull_request "$EMPTY_RUNS" \
-  "modifies protected workflow or trust-root paths"
-CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=2 CASE_FILES=$'[{"filename":".github/workflows/ci.yml"}]\n[{"filename":"package-lock.json"}]' run_case "dependabot multi-page workflow file on page 1 fails closed" 1 pull_request "$EMPTY_RUNS" \
-  "modifies protected workflow or trust-root paths"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR falls through and fails without pipeline run" 1 pull_request "$EMPTY_RUNS" \
+  "requiring Factory PR Pipeline verdict"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR passes when Factory PR Pipeline verdict passes" 0 pull_request "$GOOD_RUN" \
+  "Publish Pipeline Verdict passed"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=2 CASE_FILES=$'[{"filename":".github/workflows/ci.yml"}]\n[{"filename":"package-lock.json"}]' run_case "dependabot multi-page workflow file on page 1 falls through and fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "requiring Factory PR Pipeline verdict"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=2 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot truncated file listing fails closed" 1 pull_request "$EMPTY_RUNS" \
   "returned 1 file(s) vs changed_files=2 (truncated)"
 CASE_HEAD_REPO="fork/r" run_case "fork pull_request fails closed before querying runs" 1 pull_request "$GOOD_RUN" \

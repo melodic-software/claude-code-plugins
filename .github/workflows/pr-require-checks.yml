@@ -4530,49 +4530,50 @@ jobs:
             echo "::error::the author of #$pr could not be read; re-run this run."
             exit 1
           }
+          lanes=false
+          if [ "$author" != User ]; then
+            lanes=$(jq -r --argjson id "$LANES_APP_ID" '.data.repository.pullRequest.author
+              | if .__typename != "Bot" then false
+                elif (.databaseId | type) == "number" then .databaseId == $id
+                else error("no numeric databaseId") end' <<<"$link") || {
+              echo "::error::the bot author id of #$pr could not be read; re-run this run."
+              exit 1
+            }
+          fi
           if [ "$LANES_DISABLED" != false ] || [ "$LANES_REPO_DISABLED" != false ]; then
-            if [ "$author" = User ]; then
-              comments=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" --paginate --jq '.[] | @json') || {
-                echo "::error::#$pr: the lanes kill switch is on and PR comments could not be read; refusing merge group."
-                exit 1
-              }
-              # shellcheck disable=SC2016 # JavaScript, not shell
-              if ! sw=$(jq -s --argjson n "$pr" '{number: $n, user: {type: "User"}, comments: .}' <<<"$comments" |
-                LANES_APP_ID="$LANES_APP_ID" LANES_DISABLED="$LANES_DISABLED" LANES_REPO_DISABLED="$LANES_REPO_DISABLED" \
-                node --input-type=module -e 'import { readFileSync } from "node:fs";
-                  import { pathToFileURL } from "node:url";
-                  const { switchHold } = await import(pathToFileURL(process.argv[1]).href);
-                  const data = JSON.parse(readFileSync(0, "utf8"));
-                  const reason = switchHold(data, {
-                    appId: process.env.LANES_APP_ID,
-                    disabled: process.env.LANES_DISABLED,
-                    repoDisabled: process.env.LANES_REPO_DISABLED,
-                    items: data.comments,
-                  });
-                  if (reason) console.log(reason);' "$module"); then
-                echo "::error::#$pr: merge-holds.mjs switchHold could not evaluate kill switch; refusing merge group."
-                exit 1
-              fi
-              if [ -n "$sw" ]; then
-                echo "::error::${sw//%/%25}"
-                exit 1
-              fi
+            if [ "$lanes" = true ]; then
+              echo "::error::#$pr: the lanes kill switch is on (CLAUDE_LANES_DISABLED=${LANES_DISABLED:-unset}, CLAUDE_LANES_REPO_DISABLED=${LANES_REPO_DISABLED:-unset}); refusing merge group."
+              exit 1
+            fi
+            comments=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" --paginate --jq '.[] | @json') || {
+              echo "::error::#$pr: the lanes kill switch is on and PR comments could not be read; refusing merge group."
+              exit 1
+            }
+            # shellcheck disable=SC2016 # JavaScript, not shell
+            if ! sw=$(jq -s --argjson n "$pr" --arg t "$author" '{number: $n, user: {type: $t}, comments: .}' <<<"$comments" |
+              LANES_APP_ID="$LANES_APP_ID" LANES_DISABLED="$LANES_DISABLED" LANES_REPO_DISABLED="$LANES_REPO_DISABLED" \
+              node --input-type=module -e 'import { readFileSync } from "node:fs";
+                import { pathToFileURL } from "node:url";
+                const { fromRest, switchHold } = await import(pathToFileURL(process.argv[2]).href);
+                const data = JSON.parse(readFileSync(0, "utf8"));
+                const reason = switchHold(data, {
+                  appId: process.env.LANES_APP_ID,
+                  disabled: process.env.LANES_DISABLED,
+                  repoDisabled: process.env.LANES_REPO_DISABLED,
+                  items: data.comments.map(fromRest),
+                });
+                if (reason) console.log(reason);' switch "$module"); then
+              echo "::error::#$pr: merge-holds.mjs switchHold could not evaluate kill switch; refusing merge group."
+              exit 1
+            fi
+            if [ -n "$sw" ]; then
+              echo "::error::${sw//%/%25}"
+              exit 1
             fi
           fi
           if [ "$author" = User ]; then
             echo "#$pr is a person's pull request, which the trust hold does not read."
             exit 0
-          fi
-          lanes=$(jq -r --argjson id "$LANES_APP_ID" '.data.repository.pullRequest.author
-            | if .__typename != "Bot" then false
-              elif (.databaseId | type) == "number" then .databaseId == $id
-              else error("no numeric databaseId") end' <<<"$link") || {
-            echo "::error::the bot author id of #$pr could not be read; re-run this run."
-            exit 1
-          }
-          if [ "$lanes" = true ] && { [ "$LANES_DISABLED" != false ] || [ "$LANES_REPO_DISABLED" != false ]; }; then
-            echo "::error::#$pr: the lanes kill switch is on (CLAUDE_LANES_DISABLED=${LANES_DISABLED:-unset}, CLAUDE_LANES_REPO_DISABLED=${LANES_REPO_DISABLED:-unset}); refusing merge group."
-            exit 1
           fi
           closing=$(jq -ec '.data.repository.pullRequest.closingIssuesReferences | objects | select(.totalCount == (.nodes | length))' <<<"$link") || {
             echo "::error::the closing issues of #$pr could not all be read; a person merges it."
@@ -4758,8 +4759,8 @@ jobs:
             exit 1
           fi
           if [ "$pr_author" = "dependabot[bot]" ]; then
-            if [[ ! $changed_files =~ ^[0-9]+$ ]]; then
-              echo "::error::#$pr by dependabot[bot] has unreadable changed_files count '$changed_files'; refusing fail-closed."
+            if [[ ! $changed_files =~ ^[0-9]+$ ]] || [ "$changed_files" -eq 0 ]; then
+              echo "::error::#$pr by dependabot[bot] has invalid changed_files count '$changed_files'; refusing fail-closed."
               exit 1
             fi
             if [ -s "$RUNNER_TEMP/pr-files.json" ]; then
@@ -4784,12 +4785,15 @@ jobs:
             fi
             rc=0
             jq -e 'any(.[]; (.filename // "", .previous_filename // "") | test("^(\\.github/|(.*/)?CODEOWNERS$|(.*/)?\\.gitmodules$|\\.factory\\.json$)"))' <<<"$all_files" >/dev/null || rc=$?
-            if [ "$rc" -ne 1 ]; then
-              echo "::error::#$pr by dependabot[bot] modifies protected workflow or trust-root paths (or file match failed rc=$rc) without Factory PR Pipeline secrets; refusing merge."
+            if [ "$rc" -gt 1 ]; then
+              echo "::error::#$pr by dependabot[bot] failed protected-path evaluation (jq rc=$rc); refusing fail-closed."
               exit 1
             fi
-            echo "#$pr by dependabot[bot] changes no workflow or trust-root paths ($seen_files file(s) checked); exempt from Factory PR Pipeline secret lane."
-            exit 0
+            if [ "$rc" -eq 1 ]; then
+              echo "#$pr by dependabot[bot] changes no workflow or trust-root paths ($seen_files file(s) checked); exempt from Factory PR Pipeline secret lane."
+              exit 0
+            fi
+            echo "#$pr by dependabot[bot] modifies protected paths; requiring Factory PR Pipeline verdict."
           fi
           runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
           max_attempts=1
