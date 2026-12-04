@@ -186,7 +186,7 @@ describe('an unresolved pending audit record fails check until resolve-pending c
     const auditDir = freshDir('audit');
     const box = sandbox({ schemaVersion: 1, audit: { dir: auditDir }, environments: { alpha: environment() } });
     const home = join(auditDir, 'sql-server');
-    mkdirSync(home);
+    mkdirSync(home, { mode: 0o700 });
     const seeded = join(home, 'audit-2026-12-02-1-1-0000abcd.jsonl');
     const pending = { type: 'pending', id: 'p-1', time: '2026-12-02T00:00:00.000Z', pid: 1, environment: 'alpha', database: 'app' };
     writeFileSync(seeded, `${JSON.stringify(pending)}\n`);

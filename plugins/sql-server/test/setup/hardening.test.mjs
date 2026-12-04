@@ -275,7 +275,7 @@ describe('install resolves npm from absolute PATH directories and runs it by abs
     it(`refuses on win32, spawning nothing, when the npm directory holds ${bad.includes('%') ? '%' : '"'}`, () => {
       const { spawn, calls } = recording();
       const isFile = (path) => path.endsWith('npm.cmd');
-      const result = npmInstaller({ env: { Path: `C:\\${bad}`, SystemRoot: 'C:\\Windows' }, platform: 'win32', spawn, isFile })(freshDir('staging'));
+      const result = npmInstaller({ env: { Path: join(freshDir('npm-unquotable'), bad), SystemRoot: freshDir('windows') }, platform: 'win32', spawn, isFile })(freshDir('staging'));
       assert.equal(result.ok, false);
       assert.match(result.reason, /cannot quote/);
       assert.equal(calls.length, 0);
