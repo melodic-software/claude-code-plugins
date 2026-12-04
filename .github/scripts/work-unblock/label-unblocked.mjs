@@ -1642,7 +1642,7 @@ function pullRefusal({ pull, number, comments, events, bot, held }) {
   return { reason: null, handOff: merged ? "merged" : "closed", pr: pull.number, resets: ended, explained: byApp(handedMarker(pull.number)), release: held };
 }
 
-async function refireRefusal({ github, actions, jobLog, carry, repo, number, issue, lastAdd, addedAt, markers, comments, events, humans, bot, workflowKey, held, limits, now, wipCapped, runsOf, upstreamClear }) {
+async function refireRefusal({ github, actions, jobLog, carry, repo, number, issue, lastAdd, addedAt, markers, comments, events, humans, bot, workflowKey, held, limits, now, clock, wipCapped, runsOf, upstreamClear }) {
   if (!trustedLabeler(lastAdd, { bot, humans })) {
     return { reason: `${LABEL} was added by neither a listed human nor the lanes App` };
   }
@@ -1740,7 +1740,7 @@ async function refireRefusal({ github, actions, jobLog, carry, repo, number, iss
     const outage = stalled === "outage";
     const clamp = (stalled === "breaker" && stage === "check") || (outage && (await upstreamClear())) ? 0 : limits["reset-clamp-min"];
     const due = budget ? (resetAt === null ? ended + HOUR_MS : spanOpens(resetAt, now)) : Math.max(ended + (over >= 0 ? hoursFor["kill-switch"] : clamp) * HOUR_MS, reset);
-    if (now < due) {
+    if (clock() < due) {
       const why = budget
         ? "the start gate stopped its lane run on a low GITHUB_TOKEN budget"
         : stalled === "breaker"
@@ -1787,7 +1787,7 @@ async function refireRefusal({ github, actions, jobLog, carry, repo, number, iss
       return stranded(ended, `${spent} floor re-fires since a person last added ${LABEL} or a run last reported`, "failed-again");
     }
     const opens = floored.reset === null ? reset : spanOpens(reset, now);
-    if (now < opens) {
+    if (clock() < opens) {
       return { reason: `a floor stop ended its lane run after the model ran; it is re-fired from ${isoSecond(opens)}`, due: opens };
     }
     if (await wipCapped()) {
@@ -1813,7 +1813,7 @@ async function refireRefusal({ github, actions, jobLog, carry, repo, number, iss
   return { reason: null, resets: addedAt, refire: key, recorded: recorded.length > 0 };
 }
 
-async function restartRefusal({ github, actions, jobLog, carry, repo, issue, bot, humans, now, workflowKey, limits, wipCapped, read, statusOf, runsOf, upstreamClear }) {
+async function restartRefusal({ github, actions, jobLog, carry, repo, issue, bot, humans, now, workflowKey, limits, wipCapped, read, statusOf, runsOf, upstreamClear, clock }) {
   const holds = (await fieldNamesOf(statusOf, issue)).filter((label) => HOLDS.has(label));
   const held = holds.length > 0;
   if (held && (holds.length > 1 || holds[0] !== HUMAN_LABEL)) {
@@ -1831,7 +1831,7 @@ async function restartRefusal({ github, actions, jobLog, carry, repo, issue, bot
   const lastAdd = events.filter((event) => isLabel(event, "labeled")).at(-1);
   const addedAt = Date.parse(lastAdd?.created_at);
   if (Number.isFinite(addedAt) && (marker === undefined || addedAt > marker.at)) {
-    return refireRefusal({ github, actions, jobLog, carry, repo, number: issue.number, issue, lastAdd, addedAt, markers, comments, events, humans, bot, workflowKey, held, limits, now, wipCapped, runsOf, upstreamClear });
+    return refireRefusal({ github, actions, jobLog, carry, repo, number: issue.number, issue, lastAdd, addedAt, markers, comments, events, humans, bot, workflowKey, held, limits, now, clock, wipCapped, runsOf, upstreamClear });
   }
   if (held) {
     return { reason: `held by ${HUMAN_LABEL}` };
@@ -1940,7 +1940,7 @@ async function restartLimited({ github, actions, jobLog, carry, repo, bot, human
   const current = sorted.some(({ issue }) => carriedOf(issue)) ? await workflowKey().catch(() => null) : null;
   const stands = (issue) => {
     const wait = carriedOf(issue);
-    return Boolean(wait && current && wait.key === current && wait.updated === issue.updated_at && now < wait.due);
+    return Boolean(wait && current && wait.key === current && wait.updated === issue.updated_at && clock() < wait.due);
   };
   const order = [];
   for (const { issue } of sorted) {
@@ -1968,7 +1968,7 @@ async function restartLimited({ github, actions, jobLog, carry, repo, bot, human
     try {
       const verdict =
         (await recurrenceRefusal({ github, repo, issue, bot, humans, inFlight, read, statusOf, now, limits })) ??
-        (await restartRefusal({ github, actions, jobLog, carry, repo, issue, bot, humans, now, workflowKey, limits, wipCapped, read, statusOf, runsOf, upstreamClear }));
+        (await restartRefusal({ github, actions, jobLog, carry, repo, issue, bot, humans, now, workflowKey, limits, wipCapped, read, statusOf, runsOf, upstreamClear, clock }));
       const { reason, fail } = verdict;
       if (carry && reason !== null && !fail) {
         await keepWait(issue, verdict);
@@ -1999,11 +1999,18 @@ async function restartLimited({ github, actions, jobLog, carry, repo, bot, human
       failed += failedFor(github, issue.number, error);
     }
   }
-  ready.sort((a, b) => Number(Boolean(b.floor)) - Number(Boolean(a.floor)) || a.resets - b.resets || a.number - b.number);
-  console.log(`label-unblocked: ${ready.filter((item) => item.recurrence).length} reopened fix issue(s) to relabel`);
+  const spanClosed = ({ number, closes }) => {
+    if (closes === undefined || clock() < closes) {
+      return false;
+    }
+    console.log(`label-unblocked: #${number} re-fire left for the next window: its span closed at ${isoSecond(closes)}`);
+    return true;
+  };
+  const live = ready.filter((item) => !spanClosed(item)).sort((a, b) => Number(Boolean(b.floor)) - Number(Boolean(a.floor)) || a.resets - b.resets || a.number - b.number);
+  console.log(`label-unblocked: ${live.filter((item) => item.recurrence).length} reopened fix issue(s) to relabel`);
   const newFloor = (item) => item.floor && !item.recorded;
   let floorRoom = 0;
-  if (ready.some(newFloor)) {
+  if (live.some(newFloor)) {
     try {
       const since = now - HOUR_MS;
       const recent = await paginate(github, `/repos/${repo}/issues/comments?since=${encodeURIComponent(new Date(since).toISOString())}`);
@@ -2018,7 +2025,7 @@ async function restartLimited({ github, actions, jobLog, carry, repo, bot, human
   const budgeted = (item) => item.stall === "breaker" && item.trip?.budget;
   let room = 0;
   let budgetRoom = 0;
-  if (ready.some(paced)) {
+  if (live.some(paced)) {
     try {
       const target = limits["refire-queue-per-slot"] * slots();
       const budgetTarget = limits["refire-budget-per-slot"] * slots();
@@ -2031,7 +2038,7 @@ async function restartLimited({ github, actions, jobLog, carry, repo, bot, human
       const queued = unfinished.length - stale;
       room = Math.max(0, target - queued);
       console.log(`label-unblocked: ${queued} work-resolve-issue run(s) unfinished, kill-switch re-fire room ${room} of ${target}`);
-      if (ready.some(budgeted)) {
+      if (live.some(budgeted)) {
         budgetRoom = Math.max(0, budgetTarget - queued);
         console.log(`label-unblocked: budget-stop re-fire room ${budgetRoom} of ${budgetTarget}`);
       }
@@ -2039,7 +2046,7 @@ async function restartLimited({ github, actions, jobLog, carry, repo, bot, human
       reportHold("kill-switch re-fire queue", error);
     }
   }
-  const go = ready.filter((item) => {
+  const go = live.filter((item) => {
     if (newFloor(item) && floorRoom-- <= 0) {
       console.log(`label-unblocked: #${item.number} floor re-fire deferred: the last hour's batch is spent`);
       return false;
@@ -2065,8 +2072,7 @@ async function restartLimited({ github, actions, jobLog, carry, repo, bot, human
   }
   for (const { number, refire, cause, stall, trip, floor, closes, recurrence, recorded, handOff, pr, explained, release, infra, had } of go.slice(0, cap)) {
     const base = `/repos/${repo}/issues/${number}`;
-    if (closes !== undefined && clock() >= closes) {
-      console.log(`label-unblocked: #${number} re-fire left for the next window: its span closed at ${isoSecond(closes)}`);
+    if (spanClosed({ number, closes })) {
       continue;
     }
     if (handOff) {

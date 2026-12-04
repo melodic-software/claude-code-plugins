@@ -8071,6 +8071,57 @@ test("a re-fire whose span closes between deciding and writing is left for the n
   budgeted(gateOpen.calls);
 });
 
+test("budget stops whose span closed before the slots are counted take none of the kill-switch room, so switch trips behind them still fire", async (t) => {
+  const fake = inWindow({ switches: SWITCH_ISSUES });
+  const spanClosed = Date.parse("2026-10-16T12:10:00Z");
+  const { code, lines } = await printedBy(t, () => sweep({ github: fake.github, actions: fake.github, clock: () => spanClosed }, clearLimits({ "refire-queue-per-slot": 1 })));
+  assert.equal(code, 0);
+  assert.deepEqual(restarts(fake.calls), ["RESTART 46", "RESTART 47", "RESTART 48"], "room 1 x 3 slots goes to the three oldest switch trips, not the five closed budget stops");
+  for (const [number] of BUDGET_ISSUES) {
+    assert.ok(lines.includes(`label-unblocked: #${number} re-fire left for the next window: its span closed at 2026-10-16T12:10:00Z`), lines.join("\n"));
+    assert.ok(!writes(fake.calls).some((call) => call.includes(`/issues/${number}/`)), `#${number} was written after its span closed`);
+  }
+  assert.ok(lines.some((line) => line.startsWith("label-unblocked: #49 re-fire deferred: the issue lane's queue is at its kill-switch re-fire target")), lines.join("\n"));
+});
+
+const OPENS_1230 = budgetStopped(budgetStep(`Stop on a low GITHUB_TOKEN budget until ${epoch("2026-10-16T12:30:00Z")}`));
+const SWEEP_START_1229 = Date.parse("2026-10-16T12:29:00Z");
+
+test("a budget-stop span that opens after the sweep starts but before its decision re-fires; one still shut at the decision does not", async () => {
+  const opened = stalledRun({ jobs: OPENS_1230, conclusion: "success", ended: "2026-10-16T11:58:00Z" });
+  assert.equal(await sweep({ github: opened.github, actions: opened.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:30:00Z") }), 0);
+  budgeted(opened.calls);
+  const shut = stalledRun({ jobs: OPENS_1230, conclusion: "success", ended: "2026-10-16T11:58:00Z" });
+  assert.equal(await sweep({ github: shut.github, actions: shut.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:29:59Z") }), 0);
+  assert.deepEqual(writes(shut.calls), [], "the span opens at 12:30:00, a second after the decision");
+});
+
+test("a carried budget-stop wait whose span opens before the next sweep's decision is decided again and re-fires", async () => {
+  const dir = tempDir("verdict-carry-span-");
+  const carried = () => {
+    const fake = world({
+      openReady: [{ ...ready(30), updated_at: UPDATED }],
+      comments: { 30: [note()] },
+      events: { 30: [added(LABELED_AT, OWNER)] },
+      runs: [{ ...laneRun({ number: 30, conclusion: "success" }), updated_at: "2026-10-16T11:58:00Z" }],
+      jobs: { 5030: OPENS_1230 },
+      openLanePrs: 10,
+      blobs: BLOBS,
+    });
+    return { ...fake, actions: fake.github };
+  };
+  const first = carried();
+  assert.equal(await sweep({ github: first.github, actions: first.actions }, { VERDICTS_OUT: join(dir, "1.json") }), 0);
+  assert.deepEqual(writes(first.calls), [], "at 12:00 the span has not opened");
+  const shut = carried();
+  assert.equal(await sweep({ github: shut.github, actions: shut.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:29:59Z") }, { VERDICTS_IN: join(dir, "1.json"), VERDICTS_OUT: join(dir, "2.json") }), 0);
+  assert.deepEqual(writes(shut.calls), [], "the carried wait still stands a second before 12:30");
+  assert.deepEqual(issueReads(shut.calls), [], "a standing carried wait is not decided again");
+  const opened = carried();
+  assert.equal(await sweep({ github: opened.github, actions: opened.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:30:00Z") }, { VERDICTS_IN: join(dir, "1.json"), VERDICTS_OUT: join(dir, "3.json") }), 0);
+  budgeted(opened.calls);
+});
+
 test("a failed read of the window's floor records re-fires no floor stop this pass and leaves other restarts alone", async (t) => {
   t.mock.method(console, "log", () => {});
   const failing = mixedWorld({ failOn: (method, path) => method === "GET" && path.startsWith(`/repos/${REPO}/issues/comments?`) });
