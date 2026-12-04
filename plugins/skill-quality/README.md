@@ -233,6 +233,11 @@ Only **listing-eligible** skills are counted: the report skips a skill with
 the aggregate. A consumer's `skillOverrides` can free further description characters, which
 repository content cannot reveal, so the reported figure is an upper bound for anyone who sets it.
 
+A root named `skills` also counts the plugin workflows in the `workflows/` directory beside it,
+each as its `meta` `description` and `whenToUse` joined the way a skill's two fields are, and
+prints a `WARN:` for each workflow whose combined text is over the `description_warn` setting.
+`check` reads only `SKILL.md`, so this is the one length check a workflow gets.
+
 - **Pointer**: for which skills' descriptions reach the listing, fetch
   <https://code.claude.com/docs/en/skills#control-who-invokes-a-skill> and
   <https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings> live.

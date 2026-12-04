@@ -543,6 +543,66 @@ else
   fail "malformed settings JSON should exit 2 (rc=$rc): $out"
 fi
 
+WF_PLUGIN="$TMP/wf-plugin"
+make_skill "$WF_PLUGIN/skills" wf-skill "12345"
+mkdir -p "$WF_PLUGIN/workflows"
+cat >"$WF_PLUGIN/workflows/short-flow.js" <<'EOF'
+export const meta = {
+  name: 'short-flow',
+  description: 'it\'s 9 ch',
+  whenToUse: 'Run by /p:s',
+  phases: [{ title: 'One', detail: 'a detail the listing never shows' }],
+}
+
+log('body')
+EOF
+printf 'export function helper() {}\n' >"$WF_PLUGIN/workflows/helper.js"
+out="$(run "$WF_PLUGIN/skills" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] &&
+  grep -q 'over 1 listing-eligible skill(s)' <<<"$out" &&
+  grep -q 'workflows: 1, also counted' <<<"$out" &&
+  grep -q 'aggregate: 28 chars' <<<"$out" &&
+  ! grep -q 'WARN: workflow' <<<"$out"; then
+  pass "a workflow beside a skills root counts its meta description and whenToUse in the aggregate"
+else
+  fail "expected 1 skill (5) plus 1 workflow (9 + 3 + 11) = 28 chars, the meta-less file skipped (rc=$rc): $out"
+fi
+
+out="$(run "$WF_PLUGIN/skills" "$WF_PLUGIN/skills/" 2>&1)"
+if grep -q 'workflows: 1, also counted' <<<"$out"; then
+  pass "a workflows directory reached through two spellings of one root is counted once"
+else
+  fail "the same workflows directory should count once: $out"
+fi
+
+WF_LONG="$TMP/wf-long-plugin"
+mkdir -p "$WF_LONG/skills" "$WF_LONG/workflows"
+long_wf_desc="$(printf 'w%.0s' {1..340})"
+printf "export const meta = {\n  name: 'long-flow',\n  description: '%s',\n  whenToUse: 'Run by /p:l',\n}\n" \
+  "$long_wf_desc" >"$WF_LONG/workflows/long-flow.js"
+out="$(run "$WF_LONG/skills" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] &&
+  grep -q 'WARN: workflow long-flow listing text is 354 chars (description - whenToUse), above the description_warn setting 350 from default' <<<"$out" &&
+  grep -q 'aggregate: 354 chars' <<<"$out"; then
+  pass "a workflow over description_warn WARNs, exit 0, and an empty skills root still reports"
+else
+  fail "the 354-char workflow should WARN against the default 350 and exit 0 (rc=$rc): $out"
+fi
+
+mkdir -p "$TMP/docs/conventions"
+printf 'description_warn: 20\n' >"$TMP/docs/conventions/skill-quality.yaml"
+out="$(cd "$TMP" && HOME="$TMP/absent-home" bash "$SUT" "$WF_PLUGIN/skills" 2>&1)"
+rc=$?
+rm -f "$TMP/docs/conventions/skill-quality.yaml"
+if [[ $rc -eq 0 ]] &&
+  grep -q 'WARN: workflow short-flow listing text is 23 chars (description - whenToUse), above the description_warn setting 20 from docs/conventions/skill-quality.yaml' <<<"$out"; then
+  pass "the workflow warning follows the team layer's description_warn"
+else
+  fail "short-flow (23 chars) should WARN at the team layer's description_warn 20 (rc=$rc): $out"
+fi
+
 out="$(run --bogus 2>&1)"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -q 'unknown option: --bogus' <<<"$out"; then

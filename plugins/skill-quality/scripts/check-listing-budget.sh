@@ -13,7 +13,10 @@ Usage:
                                        SLASH_COMMAND_TOOL_CHAR_BUDGET, else skillListingBudgetFraction from the
                                        first of .claude/settings.local.json, .claude/settings.json and
                                        ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json that sets it
-  <skills-root>                        pooled into one aggregate; with none, one root resolves as check-skill.sh does
+  <skills-root>                        pooled into one aggregate; with none, one root resolves as check-skill.sh does.
+                                       A root named skills also counts the workflows/*.js beside it, each
+                                       as its meta description and whenToUse, and warns on one whose
+                                       combined text is over the description_warn setting (default 350)
   CHECK_SKILL_LISTING_BUDGET_CHARS     fixed aggregate budget in characters (default 8000)
   CHECK_SKILL_LISTING_CONTEXT_TOKENS   context window to derive the budget from
   CHECK_SKILL_LISTING_BUDGET_FRACTION  budget fraction (default 0.01)
@@ -41,6 +44,7 @@ while [[ "${1:-}" == -* ]]; do
   shift
 done
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
 HAVE_GIT=0
 if [[ -n "$REPO_ROOT" && -d "$REPO_ROOT" ]]; then
@@ -182,10 +186,12 @@ fi
 
 CONTRIB_FILE="$(mktemp)"
 FILE_LIST="$(mktemp)"
-trap 'rm -f "$CONTRIB_FILE" "$FILE_LIST"' EXIT
+WORKFLOW_FILE="$(mktemp)"
+trap 'rm -f "$CONTRIB_FILE" "$FILE_LIST" "$WORKFLOW_FILE"' EXIT
 
 FOUND_ROOTS=0
 SKILL_ENTRIES=()
+SEEN_WORKFLOW_DIRS=$'\n'
 for root in "${ROOTS[@]}"; do
   if [[ ! -d "$root" ]]; then
     if ((EXPLICIT_ROOTS)); then
@@ -199,14 +205,81 @@ for root in "${ROOTS[@]}"; do
     [[ -f "$skill_md" ]] || continue
     SKILL_ENTRIES+=("$root"$'\t'"$skill_md")
   done
+  root_dir="${root%/}"
+  [[ "$root_dir" == skills || "$root_dir" == */skills ]] || continue
+  workflow_dir="$(cd "$(dirname "$root_dir")" && pwd -P)/workflows"
+  [[ -d "$workflow_dir" && "$SEEN_WORKFLOW_DIRS" != *$'\n'"$workflow_dir"$'\n'* ]] || continue
+  SEEN_WORKFLOW_DIRS+="$workflow_dir"$'\n'
+  for workflow_js in "$workflow_dir"/*.js; do
+    [[ -f "$workflow_js" ]] || continue
+    SKILL_ENTRIES+=("$root"$'\t'"$workflow_js")
+  done
 done
 if ((${#SKILL_ENTRIES[@]} > 0)); then
   printf '%s\n' "${SKILL_ENTRIES[@]}" >"$FILE_LIST"
 fi
 
 if ! AWK_RESULT="$(awk -F'\t' \
-  -v max="$MAX_DESC_CHARS" -v joiner_chars="$JOINER_CHARS" -v out="$CONTRIB_FILE" '
+  -v max="$MAX_DESC_CHARS" -v joiner_chars="$JOINER_CHARS" -v out="$CONTRIB_FILE" \
+  -v wf_out="$WORKFLOW_FILE" '
   BEGIN { FM_TRUE["true"]; FM_TRUE["yes"]; FM_TRUE["on"]; FM_TRUE["1"] }
+  function js_string(s,   q, n, i, ch, acc) {
+    q = substr(s, 1, 1)
+    if (q != "\"" && q != "\047" && q != "`") return ""
+    n = length(s); acc = ""
+    for (i = 2; i <= n; i++) {
+      ch = substr(s, i, 1)
+      if (ch == "\\") {
+        i++
+        ch = substr(s, i, 1)
+        if (ch == "n") ch = "\n"
+        else if (ch == "t") ch = "\t"
+        acc = acc ch
+        continue
+      }
+      if (ch == q) return acc
+      acc = acc ch
+    }
+    return ""
+  }
+  function js_field(k,   i, j, s) {
+    for (i = 1; i <= WN; i++) {
+      if (match(WL[i], "^[[:space:]]*" k "[[:space:]]*:[[:space:]]*")) {
+        s = substr(WL[i], RLENGTH + 1)
+        for (j = i + 1; j <= WN; j++) s = s "\n" WL[j]
+        return js_string(s)
+      }
+    }
+    return ""
+  }
+  function measure_workflow(root, path,   ln, found, wname, desc, wtu, raw, entry_len) {
+    WN = 0; found = 0
+    while ((getline ln < path) > 0) {
+      if (!found) {
+        if (ln ~ /export[[:space:]]+const[[:space:]]+meta[[:space:]]*=[[:space:]]*\{/) {
+          found = 1
+          sub(/^.*export[[:space:]]+const[[:space:]]+meta[[:space:]]*=[[:space:]]*\{/, "", ln)
+          WL[++WN] = ln
+        }
+        continue
+      }
+      if (ln ~ /^\}/) break
+      WL[++WN] = ln
+    }
+    close(path)
+    if (!found) return
+    desc = js_field("description"); wtu = js_field("whenToUse"); wname = js_field("name")
+    if (wname == "") {
+      wname = path
+      sub(/^.*\//, "", wname)
+      sub(/\.js$/, "", wname)
+    }
+    raw = length(desc) + (length(wtu) > 0 ? joiner_chars : 0) + length(wtu)
+    entry_len = (raw > max) ? max : raw
+    total += entry_len; workflows++
+    printf "%d\t%s (workflow)\t%s\n", entry_len, wname, root > out
+    printf "%d\t%s\t%s\n", raw, wname, path > wf_out
+  }
   function trim_ws(v) {
     sub(/^[[:space:]]+/, "", v)
     sub(/[[:space:]]+$/, "", v)
@@ -285,6 +358,7 @@ if ! AWK_RESULT="$(awk -F'\t' \
   }
   {
     root = $1; path = $2
+    if (path ~ /\.js$/) { measure_workflow(root, path); next }
     # Frontmatter: the opening fence MUST be line 1 — content before it is not
     # frontmatter, so a stray `---` further down cannot be mistaken for the
     # block start. FM is only ever read up to FN, so stale entries from a
@@ -326,27 +400,70 @@ if ! AWK_RESULT="$(awk -F'\t' \
     sub(/^.*\//, "", name)
     printf "%d\t%s\t%s\n", entry_len, name, root > out
   }
-  END { close(out); printf "%d %d\n", total, count }
+  END { close(out); close(wf_out); printf "%d %d %d\n", total, count, workflows }
   ' "$FILE_LIST")"; then
   printf 'Error: the single-pass frontmatter scan failed; refusing to report a partial aggregate\n' >&2
   exit 2
 fi
-TOTAL="${AWK_RESULT%% *}"
-ENTRY_COUNT="${AWK_RESULT##* }"
+read -r TOTAL ENTRY_COUNT WORKFLOW_COUNT <<<"$AWK_RESULT"
 
 if ((FOUND_ROOTS == 0)); then
   printf 'Error: no skills root found among: %s\n' "${ROOTS[*]}" >&2
   exit 2
 fi
 
-if ((ENTRY_COUNT == 0)); then
+if ((ENTRY_COUNT + WORKFLOW_COUNT == 0)); then
   printf 'No listing-eligible skills found under: %s\n' "${ROOTS[*]}"
   printf '\nCHECK-LISTING-BUDGET: 0 skills, nothing to report\n'
   exit 0
 fi
 
+DESC_WARN_DEFAULT=350
+DESC_FIELD_CAP=1024
+resolve_desc_warn() {
+  local lib="$SCRIPT_DIR/../lib" home rel value layers=()
+  DESC_WARN="$DESC_WARN_DEFAULT"
+  DESC_WARN_LAYER="default"
+  ((HAVE_GIT)) || return 0
+  home="$(bash "$lib/resolve-convention-home.sh" --root "$REPO_ROOT" 2>/dev/null)"
+  case $? in
+    0) layers=("$home/skill-quality.yaml" "$home/skill-quality.local.yaml") ;;
+    1) layers=("docs/conventions/skill-quality.yaml" "docs/conventions/skill-quality.local.yaml") ;;
+    3)
+      printf 'Note: the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): description_warn uses its default\n' >&2
+      return 0
+      ;;
+    *) return 0 ;;
+  esac
+  for rel in "${layers[@]}"; do
+    [[ -f "$REPO_ROOT/$rel" ]] || continue
+    if value="$(bash "$lib/parse-concern-value.sh" --strict "$REPO_ROOT/$rel" description_warn 2>/dev/null)"; then
+      value="${value//$'\r'/}"
+      [[ -z "$value" ]] && continue
+      if [[ "$value" =~ ^[1-9][0-9]{0,3}$ ]] && ((value <= DESC_FIELD_CAP)); then
+        DESC_WARN="$value"
+        DESC_WARN_LAYER="$rel"
+        continue
+      fi
+    fi
+    printf 'Note: %s does not give description_warn as a whole number from 1 to %d; that layer is dropped\n' \
+      "$rel" "$DESC_FIELD_CAP" >&2
+    DESC_WARN="$DESC_WARN_DEFAULT"
+    DESC_WARN_LAYER="default"
+  done
+}
+
 printf 'Shared listing-budget estimate over %d listing-eligible skill(s) across %d root(s):\n' "$ENTRY_COUNT" "$FOUND_ROOTS"
+((WORKFLOW_COUNT > 0)) && printf '  workflows: %d, also counted (description - whenToUse)\n' "$WORKFLOW_COUNT"
 printf '  aggregate: %d chars\n' "$TOTAL"
+if ((WORKFLOW_COUNT > 0)); then
+  resolve_desc_warn
+  while IFS=$'\t' read -r len wname wpath; do
+    ((len > DESC_WARN)) || continue
+    printf 'WARN: workflow %s listing text is %d chars (description - whenToUse), above the description_warn setting %d from %s: %s\n' \
+      "$wname" "$len" "$DESC_WARN" "$DESC_WARN_LAYER" "$wpath"
+  done <"$WORKFLOW_FILE"
+fi
 BAND=0
 ((${#BUDGETS[@]} > 1)) && BAND=1
 if ((BAND || FROM_SETTINGS)) && [[ -n "$FRACTION_SOURCE" ]]; then
