@@ -47,6 +47,8 @@ import {
 
 const READER = 'mcp_reader';
 const MASTER_SCOPE_CAPTURE = join(PLUGIN_ROOT, 'test', 'fixtures', 'list-databases-master-scope.json');
+const MASTER_SCOPE_SOURCE = 'MASTER_SCOPE run in master on a box SQL Server 2022 container (mcr.microsoft.com/mssql/server:2022-latest) by integration/read-path.mjs; ' +
+  'the Azure SQL Database behavior, the server admin as dbo in master, rests on the Microsoft docs and is checked live after release';
 const WRITER = 'mcp_writer';
 const LOCK_TIMEOUT_MS = 4321;
 const ROUNDS = 2;
@@ -499,18 +501,21 @@ async function main() {
         definitionReader: await readerInRole('##MS_DefinitionReader##'),
         databaseManager: await readerInRole('##MS_DatabaseManager##'),
       };
-      writeFileSync(MASTER_SCOPE_CAPTURE, `${JSON.stringify({ source: 'MASTER_SCOPE run in master on mcr.microsoft.com/mssql/server:2022-latest by integration/read-path.mjs', rows }, null, 2)}\n`);
       const expected = [
         ['serverAdmin', 'sa', { dbo: 1, createDatabase: 1 }],
         ['noServerRole', `${READER} with no server role`, { createDatabase: 0, dbo: 0, databaseManager: 0, definitionReader: 0 }],
         ['definitionReader', `${READER} in ##MS_DefinitionReader##`, { definitionReader: 1 }],
         ['databaseManager', `${READER} in ##MS_DatabaseManager##`, { databaseManager: 1 }],
       ];
+      let matched = true;
       for (const [key, who, columns] of expected) {
         for (const [column, value] of Object.entries(columns)) {
-          if (rows[key][column] !== value) failures.S5.push(`MASTER_SCOPE as ${who} returned ${column} ${rows[key][column]}, expected ${value}`);
+          if (rows[key][column] === value) continue;
+          matched = false;
+          failures.S5.push(`MASTER_SCOPE as ${who} returned ${column} ${rows[key][column]}, expected ${value}`);
         }
       }
+      if (matched) writeFileSync(MASTER_SCOPE_CAPTURE, `${JSON.stringify({ source: MASTER_SCOPE_SOURCE, rows }, null, 2)}\n`);
     }
     const unique = await call('describe_object', { name: 'invoices' });
     if (unique.isError || unique.data.columns.length !== 2) failures.S5.push(`describe_object found no unique invoices outside the default schema: ${unique.text}`);

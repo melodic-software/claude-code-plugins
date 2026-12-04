@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { MASTER_SCOPE } from '../../../src/features/discovery/sql.mjs';
 import { discoveryOperations } from '../../../src/features/discovery/tools.mjs';
 import { DriverError } from '../../../src/kernel/session/driver-error.mjs';
 import { CallCancelled } from '../../../src/kernel/session/pool-registry.mjs';
@@ -22,7 +23,7 @@ function server({ edition, seesEvery = 1, master = MASTER.serverAdmin, shows, co
   const answer = (sql, { batch, connection }) => {
     if (batch) return undefined;
     if (/SERVERPROPERTY\('EngineEdition'\)/.test(sql)) return [{ engineEdition: edition, seesEvery: edition === AZURE_SQL_DATABASE ? null : seesEvery }];
-    if (/\[definitionReader\]/.test(sql)) return [master];
+    if (sql === MASTER_SCOPE) return [master];
     if (/FROM sys\.databases/.test(sql)) {
       const seen = shows[connection.target.database];
       return seen instanceof Error ? seen : seen.map((name) => ({ name }));
