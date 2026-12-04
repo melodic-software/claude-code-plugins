@@ -23,7 +23,10 @@ EOF
 
 (($# == 2)) && [[ "$1" != -* && "$2" != -* ]] || usage
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || usage
-head="$(git -C "$ROOT" rev-parse --verify --quiet "$1^{commit}")" || usage
+# shellcheck source=lib/gate-entry.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/gate-entry.sh" || exit 2
+gate_entry::require_base "$1" "EXCLUDED HOOK JOBS: $1 is not a commit in this clone."
+head=$1
 mb="$(git -C "$ROOT" merge-base "$head" "$2" 2>/dev/null)" || usage
 
 mapfile -t excluded < <(awk '

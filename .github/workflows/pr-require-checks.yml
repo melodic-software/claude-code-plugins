@@ -2229,23 +2229,23 @@ jobs:
             echo applies=true >>"$GITHUB_OUTPUT"
           fi
       - name: Install pinned typos for the git hooks and their CI replay
-        if: steps.hook_budget_scope.outputs.applies == 'true' || (needs.select-tests.outputs.run_tests == 'true' && github.event_name == 'pull_request')
+        if: needs.select-tests.outputs.run_tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/typos@main
         with:
           config: _typos.toml
           paths: lefthook-remote.yml
           annotations: 'false'
       - name: Install pinned Go and goimports for the git hooks and their CI replay
-        if: steps.hook_budget_scope.outputs.applies == 'true' || (needs.select-tests.outputs.run_tests == 'true' && github.event_name == 'pull_request')
+        if: needs.select-tests.outputs.run_tests == 'true'
         run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
       - name: Restore the npm cache for the git hooks and their CI replay
-        if: steps.hook_budget_scope.outputs.applies == 'true' || (needs.select-tests.outputs.run_tests == 'true' && github.event_name == 'pull_request')
+        if: needs.select-tests.outputs.run_tests == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json') }}
       - name: Install the locked biome and markdownlint-cli2 for the git hooks and their CI replay
-        if: steps.hook_budget_scope.outputs.applies == 'true' || (needs.select-tests.outputs.run_tests == 'true' && github.event_name == 'pull_request')
+        if: needs.select-tests.outputs.run_tests == 'true'
         timeout-minutes: 2
         run: |
           npm ci --ignore-scripts
@@ -2265,11 +2265,16 @@ jobs:
             scripts/check-git-hook-time-budget.sh --force
           fi
       - name: Run the pre-commit jobs lefthook.yml leaves to CI
-        if: needs.select-tests.outputs.run_tests == 'true' && github.event_name == 'pull_request'
+        if: needs.select-tests.outputs.run_tests == 'true'
         env:
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: scripts/check-excluded-hook-jobs.sh "$HEAD_SHA" "origin/$BASE_REF"
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; there is no base ref to diff against."
+            exit 0
+          fi
+          scripts/check-excluded-hook-jobs.sh "$HEAD_SHA" "origin/$BASE_REF"
       - name: Check performance counter ceilings
         if: needs.select-tests.outputs.run_tests == 'true'
         run: |
