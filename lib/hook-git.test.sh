@@ -72,7 +72,7 @@ rm -f "$MARK"
 sh "$LIB/resolve-convention-pattern.sh" "$R" subject_pattern >/dev/null 2>&1
 not_run "resolve-convention-pattern tracked-file check"
 
-bash -c 'source "$1/hook-utils.sh" && source "$2" && normalize_eol_resolve_attrs "$3" a.txt' _ \
+bash -c 'source "$1/hook-git.sh" && source "$2" && normalize_eol_resolve_attrs "$3" a.txt' _ \
   "$PLUGINS/eol-normalizer/hooks" "$PLUGINS/eol-normalizer/hooks/normalize-eol.sh" "$R"
 not_run "normalize-eol check-attr"
 
@@ -91,12 +91,12 @@ for bin in node_modules/.bin/biome node_modules/.bin/markdownlint-cli2 .venv/bin
 done
 adapter() {
   bash -c 'p="$1/$2" && shift 2 &&
-    source "$p/hooks/hook-utils.sh" && source "$p/lib/git-hooks/resolve-tool.sh" &&
+    source "$p/hooks/hook-git.sh" && source "$p/lib/git-hooks/resolve-tool.sh" &&
     { [[ ! -f "$p/git-hooks/markdown-gates.sh" ]] || source "$p/git-hooks/markdown-gates.sh"; } &&
     source "$p/git-hooks/adapters.sh" || exit 99
     declare -F "$1" >/dev/null || exit 99
     "$@"' _ "$PLUGINS" "$@" >/dev/null 2>&1
-  [[ $? -ne 99 ]] || fail "$1: its hook-utils.sh, resolve-tool.sh or adapters did not load, or $2 is gone"
+  [[ $? -ne 99 ]] || fail "$1: its hook-git.sh, resolve-tool.sh or adapters did not load, or $2 is gone"
 }
 for plugin in bash-format javascript-format markdown-format python-format; do
   adapter "$plugin" rt_adapter_in_repo format "$R"

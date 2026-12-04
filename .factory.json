@@ -1,0 +1,160 @@
+{
+  "$schema": "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/factory.v1.schema.json",
+  "schemaVersion": 1,
+  "runner": {
+    "default": "ubuntu-24.04",
+    "privateMicroMint": "ubuntu-slim"
+  },
+  "checks": {
+    "languages": [
+      "shell",
+      "javascript",
+      "typescript",
+      "python",
+      "powershell",
+      "markdown",
+      "yaml"
+    ],
+    "affectedTestCommand": "scripts/check-affected.sh --tests",
+    "ratchets": {
+      "maxInlineRunLines": 25,
+      "maxParams": 5,
+      "bidiUnicode": "error",
+      "contextBudgetsKb": {
+        "AGENTS.md": 8,
+        "prompts": 3,
+        "spokes": 5
+      }
+    }
+  },
+  "stages": {
+    "checks": { "enabled": true },
+    "intake": { "enabled": true },
+    "dossier": { "enabled": true },
+    "work": { "enabled": true },
+    "code-review": { "enabled": true },
+    "security-review": { "enabled": true },
+    "merge-risk": { "enabled": true },
+    "spec-verify": { "enabled": false },
+    "unblock": { "enabled": false },
+    "merge": { "enabled": false },
+    "sweep": { "enabled": true }
+  },
+  "routing": {
+    "defaultAdapter": "claude",
+    "stages": {
+      "intake": {
+        "adapter": "claude",
+        "model": "sonnet",
+        "effort": "medium",
+        "maxTurns": 20
+      },
+      "dossier": {
+        "adapter": "claude",
+        "model": "sonnet",
+        "effort": "medium",
+        "maxTurns": 25
+      },
+      "work": {
+        "adapter": "claude",
+        "model": "opus",
+        "effort": "high",
+        "maxTurns": 60,
+        "prePushSimplify": true
+      },
+      "code-review": {
+        "adapter": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "maxTurns": 25
+      },
+      "security-review": {
+        "adapter": "claude",
+        "model": "opus",
+        "effort": "high",
+        "maxTurns": 25
+      },
+      "merge-risk": {
+        "mode": "tiered",
+        "escalateOn": ["security-path", "billing"]
+      },
+      "sweep": {
+        "adapter": "claude",
+        "model": "sonnet",
+        "effort": "medium",
+        "maxTurns": 40
+      }
+    }
+  },
+  "lanes": {
+    "factory-checks": {
+      "enabled": true,
+      "allowedEffects": ["read"],
+      "activities": {
+        "run-checks": { "enabled": true, "effect": "read" }
+      }
+    },
+    "factory-intake": {
+      "enabled": true,
+      "allowedEffects": ["read", "mutate-issue"],
+      "activities": {
+        "triage": { "enabled": true, "effect": "mutate-issue" },
+        "admit-conwip": { "enabled": true, "effect": "mutate-issue" }
+      }
+    },
+    "factory-dossier": {
+      "enabled": true,
+      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
+      "activities": {
+        "explore": { "enabled": true, "effect": "mutate-branch" },
+        "research": { "enabled": true, "effect": "mutate-branch" },
+        "prototype": { "enabled": true, "effect": "mutate-branch" }
+      }
+    },
+    "factory-work": {
+      "enabled": true,
+      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
+      "activities": {
+        "resolve-issue": { "enabled": true, "effect": "mutate-branch" },
+        "pre-push-simplify": { "enabled": true, "effect": "read" }
+      }
+    },
+    "factory-pr-pipeline": {
+      "enabled": true,
+      "allowedEffects": ["read", "mutate-issue"],
+      "activities": {
+        "code-review": { "enabled": true, "effect": "read" },
+        "security-review": { "enabled": true, "effect": "read" },
+        "merge-risk": { "enabled": true, "effect": "read" },
+        "spec-verify": { "enabled": false, "effect": "read" },
+        "unblock": { "enabled": false, "effect": "mutate-branch" },
+        "merge": { "enabled": false, "effect": "merge" }
+      }
+    },
+    "factory-sweep": {
+      "enabled": true,
+      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
+      "activities": {
+        "simplify": { "enabled": true, "effect": "mutate-branch" },
+        "replenish": { "enabled": true, "effect": "mutate-issue" }
+      }
+    }
+  },
+  "conveyor": {
+    "conwip": {
+      "lowWater": 10,
+      "highWater": 25,
+      "bypassLabels": ["main-red", "upstream-changelog"]
+    },
+    "dossier": {
+      "enabled": true,
+      "branchPrefix": "dossier/issue-"
+    },
+    "postMergeSimplifyEvery": 15
+  },
+  "telemetry": {
+    "otel": true,
+    "stepSummary": true,
+    "sink": "jsonl-artifact"
+  }
+}

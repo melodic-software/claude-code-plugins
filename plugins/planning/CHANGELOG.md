@@ -3,6 +3,59 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.1] - 2026-12-04
+
+### Changed
+
+- Shortened the `plan-panel` workflow's `meta` `whenToUse` so its listing text stays under 350 characters; the argument list stays in the plan skill's launch call.
+
+## [8.6.0] - 2026-12-04
+
+### Added
+
+- `round.sh init` claims an interview topic for one session, and another session's interview defers instead of overwriting the ledger.
+
+### Changed
+
+- `/planning:interview` is split again into a hub and spokes that load at fixed steps; "wrap up" sends the full confirmation and the Brief's rethink-or-accept line is kept.
+
+### Removed
+
+- The interview header's `Wayfind:` line, and `--rounds-dir` from `round.sh scope-check` and `next-id`, which no longer write `## Round counts`.
+
+### Fixed
+
+- A contradiction between two answered questions is always asked as one numbered question naming both, even after "wrap up"; "nothing to add" no longer counts as "wrap up".
+- `/planning:interview` reads its round-1 files in one parallel batch, so fewer interviews run out of turns before round 1 is asked.
+- `round.sh init` refuses a symlinked ledger or lock file instead of writing through it.
+
+## [8.5.1] - 2026-12-04
+
+### Changed
+
+- `/planning:interview` is back to the single-file skill from before #21020: its post-merge eval found a loss in `interview-sweep-reports-contradiction`, where the split skill stopped to report a contradiction without asking it as a numbered question.
+
+## [8.5.0] - 2026-12-04
+
+### Changed
+
+- `/planning:interview` is split again into a hub and spokes that load at fixed steps, so a session reads only the rules its step needs.
+- A "wrap up" opens no new round: the interview sends the full confirmation, and anything the assumption sweep finds is listed under "Needs your eye".
+- When a request names a solution and no problem, round 1's first question again says whether the answer leads to rethinking the approach or accepting it.
+- The interview defenses test checks that every lane entry's read paths exist.
+
+## [8.4.1] - 2026-12-04
+
+### Changed
+
+- `/planning:interview` returns to its single-file layout: the third split's post-merge evals lost on two cases (a lightning-mode close no longer confirmed in full, and a prescribed solution was not offered a rethink), which the eval loss rule counts as a revert. The split comes back with those fixes, measured before merge. A ledger written while the split was installed loses its `## Owner session` section on its next page export; the section only recorded the topic claim, which the restored skill does not make.
+
+## [8.4.0] - 2026-12-04
+
+### Changed
+
+- `/planning:interview` is split into a hub and spokes again, with fixes for the cases its last post-merge eval lost or left below the bar: the ADR handoff reads `domain_docs` first and never calls `/architecture:adr` when it is off, and under `auto` runs before the restatement instead of being offered; round 1 is written only after its format files are read, with the problem line first; the coverage prompt, the intent question's title and the lightning title line have fixed shapes; terms are checked when a round is written; and a correction re-sends only the changed question.
+
 ## [8.3.0] - 2026-12-03
 
 ### Changed

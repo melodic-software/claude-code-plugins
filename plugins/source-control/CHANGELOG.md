@@ -3,6 +3,18 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.1.4] - 2026-12-04
+
+### Removed
+
+- **babysit-loop: delete `promotion-evidence-implementation-plan.md`.** It was the phased plan for [#4588](https://github.com/melodic-software/claude-code-plugins/issues/4588), which closed as superseded on 2026-10-17. `promotion-evidence-resolution.md` no longer links to the plan, and it now says the issue closed instead of calling it the tracker for remaining work.
+
+## [19.1.3] - 2026-12-04
+
+### Fixed
+
+- `babysit-prs`: widen `FULL_RUN_ALLOWANCE` from 50 to 80 minutes (135-minute default lane rerun lookback) so hourly `pr-merge.yml` sweeps do not miss failing full runs on main.
+
 ## [19.1.2] - 2026-12-03
 
 ### Fixed

@@ -8,7 +8,6 @@ import { parse } from "yaml";
 
 import { standardsCheckout } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 import { main } from "../../scripts/pr-unblock/dispatch.mjs";
-import { main as refineEvent } from "../../scripts/pr-unblock/refine-event-dispatch.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -55,25 +54,10 @@ const ciFixPull = (number) => {
   };
 };
 
-const docsPull = (number) => {
-  const head = String(number).padStart(40, "d");
-  return {
-    number,
-    isDraft: false,
-    isCrossRepository: false,
-    baseRefName: "main",
-    headRefOid: head,
-    author: { __typename: "User", login: "someone", databaseId: 4242 },
-    labels: { nodes: [] },
-    files: { nodes: [{ path: "README.md" }], pageInfo: { hasNextPage: false } },
-    commits: { nodes: [{ commit: { oid: head, statusCheckRollup: { contexts: { nodes: [] } } } }] },
-  };
-};
-
-const api = (dispatched, ciFixPulls = [], docsPulls = []) => ({
+const api = (dispatched, ciFixPulls = []) => ({
   listDocsFixCandidates: async () => ({
     rateLimit: { cost: 1, remaining: 4999 },
-    pullRequests: { nodes: docsPulls, pageInfo: { hasNextPage: false, endCursor: null } },
+    pullRequests: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
   }),
   readDocsFixHistory: async () => ({ rateLimit: { cost: 1, remaining: 4999 }, pullRequest: { commits: { nodes: [] } } }),
   listCiFixCandidates: async () => ({
@@ -95,7 +79,7 @@ const api = (dispatched, ciFixPulls = [], docsPulls = []) => ({
   },
 });
 
-async function run(text, ciFixPulls = [], docsPulls = [], tracker = null) {
+async function run(text, ciFixPulls = [], tracker = null) {
   const base = baseWith(text);
   if (tracker !== null) {
     writeFileSync(join(base, "docs/conventions/work-items.yaml"), `tracker: ${tracker}\n`);
@@ -106,7 +90,7 @@ async function run(text, ciFixPulls = [], docsPulls = [], tracker = null) {
   try {
     const code = await main(
       { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "4242", GITHUB_OUTPUT: output, BASE_PATH: base, STANDARDS_DIR: standardsCheckout(), APP_SENDER_ID: String(LANES_APP) },
-      { api: api(dispatched, ciFixPulls, docsPulls), sleep: async () => {}, log: () => {}, now: Date.parse("2026-10-17T12:00:00Z") },
+      { api: api(dispatched, ciFixPulls), sleep: async () => {}, log: () => {}, now: Date.parse("2026-10-17T12:00:00Z") },
     );
     return { code, dispatched };
   } finally {
@@ -175,7 +159,7 @@ test("the base tracker config's human-gated label holds an adopted PR from fix-c
   owner.commits.nodes[0].commit.committedDate = idle;
   owner.labels = { nodes: [{ name: "awaiting-owner" }] };
   const mapped = JSON.stringify({ config: { role_labels: { "human-gated": "awaiting-owner" } } });
-  assert.deepEqual(await run(LIVE, [owner], [], mapped), { code: 0, dispatched: ["40"] });
+  assert.deepEqual(await run(LIVE, [owner], mapped), { code: 0, dispatched: ["40"] });
   assert.deepEqual(await run(LIVE, [owner]), { code: 0, dispatched: ["40", "62"] }, "with no tracker file the label is needs-human");
 });
 
@@ -185,65 +169,9 @@ test("an unreadable base tracker config holds adopted owner PRs only, and no ado
   owner.author = { databaseId: 153232337 };
   owner.updatedAt = idle;
   owner.commits.nodes[0].commit.committedDate = idle;
-  assert.deepEqual(await run(LIVE, [ciFixPull(63), owner], [], "{not json"), { code: 1, dispatched: ["40", "63"] });
+  assert.deepEqual(await run(LIVE, [ciFixPull(63), owner], "{not json"), { code: 1, dispatched: ["40", "63"] });
   const without = LIVE.replace(/^adoption:\n( {2}.*\n)*/m, "");
-  assert.deepEqual(await run(without, [ciFixPull(63)], [], "{not json"), { code: 0, dispatched: ["40", "63"] });
-});
-
-async function runEvent(text, pull) {
-  const base = baseWith(text);
-  const dispatched = [];
-  try {
-    const env = {
-      GITHUB_TOKEN: "t",
-      GITHUB_REPOSITORY: "o/r",
-      GITHUB_RUN_ID: "4242",
-      RUN_IDS_FILE: join(base, "run-ids"),
-      BASE_PATH: base,
-      STANDARDS_DIR: standardsCheckout(),
-      APP_SENDER_ID: String(LANES_APP),
-      SENDER_ID: String(LANES_APP),
-      RUN_ATTEMPT: "1",
-      PR_NUMBER: String(pull.number),
-    };
-    const one = { ...api(dispatched), readDocsFixCandidate: async () => ({ rateLimit: { cost: 1, remaining: 4999 }, pullRequests: { nodes: [pull], pageInfo: { hasNextPage: false } } }) };
-    const code = await refineEvent(env, { api: one, log: () => {} });
-    return { code, dispatched };
-  } finally {
-    rmSync(base, { recursive: true, force: true });
-  }
-}
-
-test("the base config's limits.fix-docs-per-run turns a PR event's fix-docs on or off, a work-resolve-issue PR is skipped, and the dispatcher's tick starts none", async () => {
-  const lanePull = (number, lines) => ({
-    ...docsPull(number),
-    author: { __typename: "Bot", login: "melodic-automation-lanes", databaseId: LANES_APP },
-    headRefName: "work-resolve-issue/issue-12-345-1",
-    changedFiles: 1,
-    additions: lines,
-    deletions: 0,
-    commits: {
-      totalCount: 1,
-      nodes: [
-        {
-          commit: {
-            oid: docsPull(number).headRefOid,
-            signature: { isValid: true },
-            author: { user: { login: "melodic-automation-lanes[bot]" } },
-            committer: { email: "noreply@github.com" },
-            statusCheckRollup: { contexts: { nodes: [] } },
-          },
-        },
-      ],
-    },
-  });
-  assert.match(LIVE, /^ {2}fix-docs-per-run: 2$/m, "the live config turns CI fix-docs on");
-  const off = LIVE.replace(/^ {2}fix-docs-per-run: 2$/m, "  fix-docs-per-run: 0");
-  for (const [pull, expected] of [[lanePull(58, 301), ["58"]], [lanePull(60, 300), []], [docsPull(61), ["61"]]]) {
-    assert.deepEqual(await runEvent(LIVE, pull), { code: 0, dispatched: expected }, `PR ${pull.number}`);
-    assert.deepEqual(await runEvent(off, pull), { code: 0, dispatched: [] }, `PR ${pull.number} with fix-docs-per-run 0`);
-  }
-  assert.deepEqual(await run(LIVE, [], [lanePull(58, 301), docsPull(61), docsPull(62)]), { code: 0, dispatched: ["40"] }, "a push, tick or hand run starts only resolve-conflicts");
+  assert.deepEqual(await run(without, [ciFixPull(63)], "{not json"), { code: 0, dispatched: ["40", "63"] });
 });
 
 test("a base config the resolver refuses fails the run before any dispatch", async () => {

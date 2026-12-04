@@ -1,5 +1,27 @@
 # Changelog for the PR pipeline convention
 
+## [17.0.0] - 2026-12-04
+
+### Changed
+
+- Activate live triggers with `check-trusted-trigger` gates on `factory-intake.yml`, `factory-dossier.yml`, `factory-work.yml`, and `factory-sweep.yml`, and update `.factory.json` and `.github/lane-funding.json` (`#20855`, Slice 4b-2).
+
+### Removed
+
+- Retire 12 legacy intake, work, prototype, read/write, and polling maintenance workflows (`intake-triage.yml`, `intake-triage-elaborate-leg.yml`, `intake-reenter.yml`, `work-resolve-issue.yml`, `work-unblock.yml`, `work-prototype-issue.yml`, `work-prototype-issue-build.yml`, `maintenance-audit-lane-runs.yml`, `maintenance-reconcile-lost-runs.yml`, `maintenance-monitor-signals.yml`, `pr-run-activity-read.yml`, `pr-run-activity-write.yml`) and `scripts/check-read-caller-keys.{sh,mjs,test.sh}` (`#20855`, Slice 4b-2).
+
+## [16.0.0] - 2026-12-04
+
+### Removed
+
+- Retire 14 legacy PR activity and merge-risk workflows (`pr-unblock-address-feedback.yml`, `pr-unblock-dispatch.yml`, `pr-unblock-fix-ci.yml`, `pr-unblock-fix-test-scope.yml`, `pr-unblock-handoff.yml`, `pr-unblock-not-run.yml`, `pr-unblock-resolve-conflicts.yml`, `pr-unblock-review-dependency.yml`, `pr-unblock-select.yml`, `pr-unblock-subscription-handoff.yml`, `pr-unblock-sync-shared-copies.yml`, `pr-refine.yml`, `pr-rate-merge-risk.yml`, `pr-rate-merge-risk-leg.yml`) and their activity definitions and model routes from `docs/conventions/pr-pipeline.yaml` and `docs/conventions/pr-pipeline/README.md` (`#20855`, Slice 4b-1).
+
+## [15.1.0] - 2026-12-04
+
+### Added
+
+- Add Tier-2 `.factory.json` and four thin `<100`-LOC factory workflow callers (`factory-intake.yml`, `factory-work.yml`, `factory-pr-pipeline.yml`, `factory-sweep.yml`; `factory-dossier.yml` deferred to Slice 2 while `work-prototype-issue.yml` remains active) targeting `melodic-software/ci-workflows` `@main` while keeping `pr-require-checks.yml` (`CI Status`), `pr-review-hosted.yml`, `pr-review-security-hosted.yml`, `pr-verify.yml`, and `pr-merge.yml` intact for Slice 1 live verification.
+
 ## [15.0.3] - 2026-12-03
 
 ### Fixed

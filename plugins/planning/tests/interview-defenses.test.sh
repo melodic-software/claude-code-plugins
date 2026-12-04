@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/planning/surfaces/entries/*.mjs plugins/planning/skills/interview/context/*.md
 # shellcheck disable=SC2016  # single quotes are deliberate throughout
 set -uo pipefail
 
@@ -31,6 +32,10 @@ ok() {
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "FAIL: jq is required to grade $EVALS — this suite has no meaningful subset without it" >&2
+  exit 1
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "FAIL: node is required to read the lane entries in surfaces/entries/" >&2
   exit 1
 fi
 
@@ -280,7 +285,7 @@ pin "question-shape.md: every recommendation names the constraints it was checke
 pin "lane-page.md: on the page the citation opens the question's facts field" "$LANE_PAGE" \
   "On the page it opens the question's \`facts\` field, each constraint named in words"
 pin "lane-page.md: the page is the lane whose restatement box offers commitment ticks" "$LANE_PAGE" \
-  "this lane's restatement box offers commitment ticks, so SKILL.md's exception applies here"
+  "this lane's restatement box offers commitment ticks, so confirm.md's exception applies here"
 pin "lane-page.md: the page's Brief cross-check adds --surface" "$LANE_PAGE" \
   "Step 4, Brief cross-check (and its Gates twin): add \`--surface '<data_dir>'\`"
 pin "question-shape.md: a question citing a constraint is never asked on a card" "$QSHAPE" \
@@ -307,6 +312,16 @@ pin "question-shape.md: \"at planning\" defers open mechanism rows" "$QSHAPE" \
   "every still-\`open\` mechanism row, commitment rows included, becomes \`deferred\`"
 pin "question-shape.md: \"now\" is recorded in the Brief's Constraints" "$QSHAPE" \
   "the Brief's Constraints records that this topic overrides \"does not plan implementation\""
+pin "confirm.md: a contradiction between answered rows is always asked, even after wrap up" "$CONFIRM" \
+  "is asked under every \`ask_when\`, even after \"wrap up\", before any Brief: one question in the"
+pin "confirm.md: \"nothing to add\" or \"carry on\" is not \"wrap up\"" "$CONFIRM" \
+  "\"Nothing to add\" or \"carry on\" is not \"wrap up\""
+pin "confirm.md: the contradiction is asked once; a wrap-up reply defers it" "$CONFIRM" \
+  "It is asked once: a \"wrap up\" in reply defers it like any open row."
+pin "assumption-sweep.md: a contradiction is open under every ask_when, naming both rows" "$SWEEP" \
+  "Contradiction between answered rows:** \`open\` under every \`ask_when\`, even after \"wrap"
+pin "SKILL.md: \"nothing to add\" is not \"wrap up\", and wrap-up still asks a contradiction" "$SKILL" \
+  "(\"nothing to add\" is not), which opens no round but a contradiction's"
 pin "confirm.md sweeps for assumptions before Step 3" "$CONFIRM" \
   "**Sweep for assumptions before Step 3.**"
 pin "confirm.md: a sweep that adds an open row returns the run to Step 2" "$CONFIRM" \
@@ -522,6 +537,25 @@ if [[ "$skill_size" -lt 25000 ]]; then
   ok "SKILL.md is under 25000 bytes ($skill_size)"
 else
   fail "SKILL.md is $skill_size bytes; keep it under 25000 by moving detail to the spoke read when the run needs it"
+fi
+entry_reads="$(node -e '
+  const path = require("node:path"), url = require("node:url"), fs = require("node:fs")
+  const dir = path.join(process.argv[1], "surfaces", "entries")
+  Promise.all(fs.readdirSync(dir).filter(f => f.endsWith(".mjs")).map(f =>
+    import(url.pathToFileURL(path.join(dir, f))).then(m => (m.default.start({ available: { ok: true }, decidedBy: "default" }).read || []).map(r => f + "\t" + r))
+  )).then(all => console.log(all.flat().join("\n")))
+' "$PLUGIN_DIR")"
+if [[ -z "$entry_reads" ]]; then
+  fail "could not read the lane entries' read lists from surfaces/entries/ (node's error is printed above)"
+else
+  missing_reads=0
+  while IFS=$'\t' read -r entry rel; do
+    if [[ ! -f "$PLUGIN_DIR/$rel" ]]; then
+      fail "surfaces/entries/$entry names a read path that does not exist: $rel"
+      missing_reads=$((missing_reads + 1))
+    fi
+  done <<<"$entry_reads"
+  [[ "$missing_reads" -gt 0 ]] || ok "every lane entry's read paths exist"
 fi
 terminal_read="$(node -e '
   const r = require("node:path").join(process.argv[1], "surfaces", "entries", "terminal.mjs")

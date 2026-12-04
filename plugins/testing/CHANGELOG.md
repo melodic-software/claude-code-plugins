@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.8] - 2026-12-04
+
+### Changed
+
+- Shortened the `fix-until-green` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in `fix-failing`'s launch call.
+
 ## [8.0.7] - 2026-12-03
 
 ### Fixed

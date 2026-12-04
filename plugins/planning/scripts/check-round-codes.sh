@@ -183,7 +183,7 @@ fix_hint() {
     missing:answer-settles) echo "add the \`Your answer settles:\` line after \`No recommendation:\`" ;;
     missing:flips-if) echo "add a \`Flips if:\` line naming the open fact its Context names" ;;
     undefined) echo "define the term in that question's own Context, even when another question defines it" ;;
-    extra) echo "move the line out of the header, which holds only the round title, Scope check, Open, Next round, Later and Term lines (under single pacing, one restate line after the title too)" ;;
+    extra) echo "move the line out of the header, which holds only the round title, round 1's Problem line, Scope check, Open, Next round, Later and Term lines (under single pacing, one restate line after the title too)" ;;
     over-cap) echo "move the questions past the cap to the next round and name them on the \`Next round\` line" ;;
     emphasis) echo "keep bold only on the title and answer lines; drop italics and strikethrough" ;;
     preview:later) echo "drop that topic from \`Later:\`: it is another question of this round or open in the ledger" ;;

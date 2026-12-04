@@ -25,6 +25,7 @@ plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh 4 two query{ pref
 plugins/source-control/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/work-items/lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/source-control/skills/babysit-loop/scripts/lane-snapshot.mjs 1 the connection name is interpolated
+plugins/sql-server/src/adapters/audit/jsonl.mjs 1 the `{ id }` in a JSDoc line is a returned object, not a shorthand operation
 plugins/source-control/skills/pull-request/scripts/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
 plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py 1 _lift_query() joins PolicyRecordLift with + around a conditional variable and local strings
 plugins/work-items/skills/morning-brief/scripts/morning-brief.sh 2 STATUS_QUERY and TOUCH_QUERY splice the shared field-event selection and status fragment in from shell variables

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { GitHubError } from "../lib/github-client.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { REFIRES_PER_RUN, main, refireComment } from "./refire-refused.mjs";
+import { LANES, REFIRES_PER_RUN, main, refireComment } from "./refire-refused.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TRUSTED = join(HERE, "fixtures/trusted-actors.json");
@@ -434,14 +434,15 @@ test("a job that is no write runner job, or did not fail, has its annotations un
   }
 });
 
-test("every resolve-conflicts job that calls the write runner is read when its steps are missing", async () => {
-  const yml = readFileSync(join(HERE, `../../workflows/${LANE}`), "utf8");
-  const callers = [...yml.matchAll(/^ {2}([a-z0-9-]+):\n {4}name: (.+)\n(?:(?! {2}\S).*\n)*? {4}uses: \.\/\.github\/workflows\/pr-run-activity-write\.yml/gm)].map((m) => m[2]);
-  assert.ok(callers.includes("Apply Conflict Patch") && callers.includes("Report Escalation"), JSON.stringify(callers));
-  for (const caller of callers) {
-    const w = refusedWorld([pr(9)], { runOptions: { jobName: `${caller} / Run`, steps: [] } });
-    assert.equal(await main({ env, github: w.github, actions: w.actions, now: NOW }), 0);
-    assert.equal(pushes(w.calls).length, 1, caller);
+test("LANES keeps the retired writeCallers fallback for every retired pr-unblock-<activity>.yml lane", () => {
+  assert.deepEqual(LANES["pr-unblock-address-feedback.yml"].writeCallers, [
+    { id: "apply-feedback-patch / run", name: "Apply Feedback Patch / Run" },
+    { id: "publish-feedback / run", name: "Publish Feedback / Run" },
+    { id: "resolve-feedback-threads / run", name: "Resolve Feedback Threads / Run" },
+    { id: "report-escalation / run", name: "Report Escalation / Run" },
+  ]);
+  for (const lane of ["pr-unblock-resolve-conflicts.yml", "pr-unblock-review-dependency.yml", "pr-unblock-fix-ci.yml", "pr-unblock-sync-shared-copies.yml", "pr-unblock-fix-test-scope.yml"]) {
+    assert.ok(LANES[lane].writeCallers.length >= 2, lane);
   }
 });
 

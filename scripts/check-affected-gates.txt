@@ -101,7 +101,6 @@ pipefail-grep-q ci-only whole-repo scanner, scripts/check-pipefail-grep-q.sh
 plugin-catalog-enablement ci-only whole-repo scanner, scripts/check-plugin-catalog-enablement.sh
 plugin-manifest-presence ci-only whole-repo scanner, scripts/check-plugin-manifest-presence.sh
 purged-em-dashes ci-only whole-repo scanner, scripts/check-purged-em-dashes.sh
-read-caller-keys ci-only whole-repo scanner, scripts/check-read-caller-keys.sh --check
 ruff-check ci-only whole-repo scanner, bash scripts/run-ruff.sh check --no-cache --output-format=github .
 rules-index ci-only whole-repo scanner, bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md
 selector-live ci-only whole-repo scanner, bash scripts/affected-tests-live.sh

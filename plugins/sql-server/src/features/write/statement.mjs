@@ -7,6 +7,7 @@ import {
   refuse,
   tokenizeOrRefuse,
 } from '../../kernel/policy/statement.mjs';
+import { WRITE_MAX_ROWS_CEILING } from '../../kernel/config/semantics.mjs';
 
 const DML_WORDS = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE']);
 
@@ -75,4 +76,71 @@ export function checkWriteStatement(sql) {
   if (depth !== 0) return refuse('unbalanced parentheses');
   if (main === undefined) return refuse('a WITH must lead an INSERT, UPDATE, DELETE or MERGE');
   return { ok: true, terminated };
+}
+
+const isWord = (token, value) => token?.kind === 'word' && token.value === value;
+const lex = (text) => tokenizeOrRefuse(text, { strict: true }).tokens;
+const sameTokens = (a, b) => a.length === b.length && a.every((t, k) => t.kind === b[k].kind && t.value === b[k].value);
+const occurrences = (text, word) => [...text.matchAll(new RegExp(word, 'giu'))].map((match) => match.index);
+
+/**
+ * Inserts text without re-printing the statement: each candidate offset is tried in order, and the
+ * first whose result lexes to the original tokens with exactly the inserted tokens at `index` wins.
+ * An offset inside a comment, a literal or a delimited name changes the token list, so it never wins.
+ */
+function place(text, tokens, index, inserted, candidates) {
+  const expected = [...tokens.slice(0, index), ...inserted, ...tokens.slice(index)];
+  for (const { offset, insert } of candidates) {
+    const candidate = text.slice(0, offset) + insert + text.slice(offset);
+    const actual = lex(candidate);
+    if (actual !== undefined && sameTokens(actual, expected)) return candidate;
+  }
+  return undefined;
+}
+
+function mainWordIndex(tokens) {
+  let depth = 0;
+  for (let k = 0; k < tokens.length; k += 1) {
+    const t = tokens[k];
+    if (t.kind === 'punct' && t.value === '(') depth += 1;
+    if (t.kind === 'punct' && t.value === ')') depth -= 1;
+    if (depth === 0 && t.kind === 'word' && DML_WORDS.has(t.value)) return k;
+  }
+  return -1;
+}
+
+/**
+ * The accepted single write with the server's row bound `TOP (expectedRows + 1)` added after the
+ * main DML word.
+ *
+ * @param {string} sql
+ * @param {{ expectedRows: number }} options
+ */
+export function prepareWrite(sql, { expectedRows } = {}) {
+  const checked = checkWriteStatement(sql);
+  if (!checked.ok) return checked;
+  if (!Number.isInteger(expectedRows) || expectedRows < 0 || expectedRows > WRITE_MAX_ROWS_CEILING) {
+    throw new RangeError(`expectedRows must be an integer from 0 to ${WRITE_MAX_ROWS_CEILING}`);
+  }
+  const text = String(sql);
+  const strict = tokenizeOrRefuse(text, { strict: true });
+  if (strict.refusal) return strict.refusal;
+  const { tokens } = strict;
+  const body = checked.terminated ? tokens.slice(0, -1) : tokens;
+  const main = mainWordIndex(body);
+  const kind = body[main].value;
+  if (isWord(body[main + 1], 'TOP')) return refuse(`the server sets the row bound; remove TOP from the ${kind}`);
+
+  const bound = expectedRows + 1;
+  const top = `TOP (${bound})`;
+  const topTokens = lex(top);
+  const bounded = place(
+    text,
+    tokens,
+    main + 1,
+    topTokens,
+    occurrences(text, kind).map((at) => ({ offset: at + kind.length, insert: ` ${top}` })),
+  );
+  if (bounded === undefined) return refuse('the server could not place the row bound');
+  return Object.freeze({ ok: true, statement: bounded, bound, kind, terminated: checked.terminated });
 }

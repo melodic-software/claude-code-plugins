@@ -4,14 +4,12 @@ import { test } from "node:test";
 
 import { GitHubError } from "../lib/github-client.mjs";
 import { closing } from "../intake-triage/apply-verdict.mjs";
-import { closing as resolverClosing, HELD_REASON, HELD_STEP } from "../pr-verify/resolve-pr.mjs";
 import {
   auditFindings,
   ceilingFindings,
   detect,
   ejectionFindings,
   heldFindings,
-  holdJob,
   HOLD_LANES,
   holdRule,
   laneHoldFindings,
@@ -694,104 +692,17 @@ test("signal 13: work-resolve-issue's WIP cap hold parses to a fixed reason per 
     assert.ok(script.includes(`"${unread}"`), unread);
     assert.deepEqual(parseHold("WIP cap hold", template.replace("${unread}", unread)), { item: null, reason });
   }
-  const workflow = readFileSync(new URL("../../workflows/work-resolve-issue.yml", import.meta.url), "utf8");
-  const step = /run: echo "(::notice title=WIP cap hold::[^"]*)"/.exec(workflow)[1];
-  assert.deepEqual(parseHold(...annotation(step)), { item: null, reason: "WIP cap check unfinished" });
   assert.equal(parseHold("admission paused", "admission paused: reason=wip countable=13 wip_cap=12 held=0 held_cap=10"), null);
   assert.ok(HOLD_LANES.find((l) => l.lane === "work-resolve-issue").jobs.includes("pick-slot"));
 });
 
-test("signal 13: pr-refine's unread PR head or hold parses to the PR and a fixed reason", () => {
-  const workflow = readFileSync(new URL("../../workflows/pr-refine.yml", import.meta.url), "utf8");
-  const template = /echo "(::notice title=PR head hold::[^"]*)"/.exec(workflow)[1].replace("$PR_NUMBER", "7");
-  const step = template.replace("$what", "head");
-  assert.deepEqual(parseHold(...annotation(step)), { item: "#7", reason: "PR head unread" });
-  assert.match(workflow, /\[\[ \$HOLD_UNREAD != true \]\] \|\| what="human-gated hold"/);
-  assert.deepEqual(parseHold(...annotation(template.replace("$what", "human-gated hold"))), { item: "#7", reason: "PR hold unread" });
-  assert.equal(parseHold("PR head hold", "no PR head SHA read for #7; fix-docs does not run"), null);
-  assert.equal(parseHold("Handoff evidence hold", annotation(step)[1]), null);
-  assert.ok(HOLD_LANES.find((l) => l.lane === "pr-refine").jobs.includes("fix-docs-head-held"));
-  assert.equal(parseHold(...annotation(step), "warning"), null);
-  const files = [...workflow.matchAll(/echo "(::notice title=PR head hold::[^"]*)"/g)].map((m) => m[1]).find((line) => line.includes("changed files"));
-  assert.deepEqual(parseHold(...annotation(files.replace("$PR_NUMBER", "9"))), { item: "#9", reason: "PR files unread" });
-});
-
-test("signal 13: pr-refine's refine-failed warning parses to the pass and its closed reason, read from record-passes on red runs too", () => {
+test("signal 13: pr-refine's refine-failed warning parses to the pass and its closed reason", () => {
   assert.deepEqual(parseHold("refine-failed", "pass=fix-docs reason=apply-docs-patch-failure", "warning"), { item: null, reason: "fix-docs failed: apply-docs-patch-failure" });
   assert.equal(parseHold("refine-failed", "pass=fix-docs reason=apply-docs-patch-failure"), null, "notice level");
   assert.equal(parseHold("refine-failed", "pass=fix-docs reason=the run said: x", "warning"), null, "free text");
-  const lane = HOLD_LANES.find((l) => l.lane === "pr-refine");
-  assert.ok(lane.jobs.includes("record-passes"));
-  assert.deepEqual(lane.statuses, ["success", "failure"]);
-  const workflow = readFileSync(new URL("../../workflows/pr-refine.yml", import.meta.url), "utf8");
-  assert.match(workflow, /\n {2}record-passes:\n[\s\S]*?run: node \.base\/\.github\/scripts\/pr-refine\/log-pass-records\.mjs\n/);
 });
 
-test("signal 13: pr-verify's resolver and trigger-gate holds parse to fixed reasons with no item", () => {
-  const resolver = resolverClosing(new GitHubError(502, "GET /repos/o/r/pulls/7"), {});
-  assert.deepEqual(parseHold(...annotation(resolver.lines[0])), { item: null, reason: "resolver fault" });
-  const workflow = readFileSync(new URL("../../workflows/pr-verify.yml", import.meta.url), "utf8");
-  const gates = [...workflow.matchAll(/echo "(::notice title=pr-verify::held: pr-verify's trigger gate[^"]*)"/g)].map((m) => m[1]);
-  assert.equal(gates.length, 3);
-  for (const line of gates) assert.deepEqual(parseHold(...annotation(line)), { item: null, reason: "trigger gate fault" });
-  assert.equal(parseHold("pr-verify", "pr-verify judged #7: PASS"), null);
-  assert.equal(parseHold("intake-sweep", annotation(gates[0])[1]), null);
-  const lane = HOLD_LANES.find((l) => l.lane === "pr-verify");
-  assert.deepEqual([lane.workflow, lane.holdStep], ["pr-verify.yml", HELD_STEP]);
-  for (const job of lane.jobs) assert.match(workflow, new RegExp(`\\n  ${job}:\\n`), job);
-  assert.match(resolver.outputs, new RegExp(`^reason=${HELD_REASON}$`, "m"));
-  const noteHold = [...workflow.matchAll(/- name: Note the hold\n {8}id: note-hold\n {8}if: (.*)\n([\s\S]*?)\n {6}- /g)];
-  assert.equal(noteHold.length, 3);
-  for (const [, condition, body] of noteHold) {
-    assert.equal(condition, "steps.pr.outputs.reason == 'held' || steps.gate.outputs.reason == 'read-fault'");
-    assert.match(body, /echo "::notice title=pr-verify::held: pr-verify's trigger gate/);
-  }
-});
-
-test("signal 13: pr-review-main's unread file-list hold parses to a fixed reason, in every select step", () => {
-  const workflow = readFileSync(new URL("../../workflows/pr-review-main.yml", import.meta.url), "utf8");
-  const legWorkflow = readFileSync(new URL("../../workflows/pr-review-main-leg.yml", import.meta.url), "utf8");
-  const both = `${workflow}\n${legWorkflow}`;
-  const notices = [...both.matchAll(/echo "(::notice title=pr-review-main::held: [^"]*)"/g)].map((m) => m[1].replace("$retry_call_unknown", "HTTP 502"));
-  assert.equal(notices.length, 2, "the check-trigger job's select step and the shared review leg's");
-  for (const line of notices) assert.deepEqual(parseHold(...annotation(line)), { item: null, reason: "file list unread" });
-  assert.equal(parseHold("pr-verify", annotation(notices[0])[1]), null);
-  assert.equal(parseHold("pr-review-main", "the file list read 12 files"), null);
-  const lane = HOLD_LANES.find((l) => l.lane === "pr-review-main");
-  assert.deepEqual([lane.workflow, lane.holdStep], ["pr-review-main.yml", "Note the hold"]);
-  for (const job of lane.jobs) {
-    const [caller, callee] = job.split(" / ");
-    assert.match(workflow, new RegExp(`\\n  ${caller}:\\n`), job);
-    if (callee) assert.match(legWorkflow, new RegExp(`\\n  ${callee}:\\n`), job);
-  }
-  assert.equal([...both.matchAll(/echo "::notice title=pr-review-main::held: [^"]*"\n {12}echo "held=true" >>"\$GITHUB_OUTPUT"\n/g)].length, 2);
-  assert.equal([...both.matchAll(/- name: Note the hold\n {8}id: note-hold\n {8}if: steps\.select\.outputs\.held == 'true'\n/g)].length, 2);
-  assert.equal(holdJob(lane.names, "Review / Review (claude-review, claude-review)"), true);
-  assert.equal(holdJob(lane.names, "Check Trigger"), true);
-  assert.equal(holdJob(lane.names, "Review Handoffs"), false);
-  assert.equal(holdJob(lane.names, "Record"), false);
-  assert.equal(holdJob(lane.jobs, "review / review (claude-review, claude-review)"), true);
-  assert.equal(holdJob(lane.jobs, "check-trigger"), true);
-  assert.equal(holdJob(lane.jobs, "review-handoffs"), false);
-  assert.deepEqual(lane.earlier, ["Trigger", "trigger"]);
-  assert.doesNotMatch(workflow, /\n {2}trigger:\n/);
-  assert.doesNotMatch(workflow, /\n {4}name: Trigger\n/);
-});
-
-test("signal 13: each hold lane's names are its jobs' names in its workflow, in the order of its ids", () => {
-  for (const { lane, workflow: file, jobs, names } of HOLD_LANES) {
-    const workflow = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-    assert.equal(names.length, jobs.length, lane);
-    jobs.forEach((id, i) => {
-      const [caller, callee] = id.split(" / ");
-      const [nameCaller, nameCallee] = names[i].split(" / ");
-      assert.match(workflow, new RegExp(`\\n  ${caller}:\\n(?:(?: {4,}.*)?\\n)*? {4}name: ${nameCaller}\\n`), `${lane} ${id}`);
-      assert.equal(callee === undefined, nameCallee === undefined, `${lane} ${id}`);
-    });
-  }
-});
-
-test("signal 13: pr-merge's lane token hold parses to one fixed reason, for either cause, read from the action", () => {
+test("signal 13: lane token hold parses to one fixed reason, for either cause, read from the action", () => {
   const action = readFileSync(new URL("../../actions/request-lane-token/action.yml", import.meta.url), "utf8");
   const [, msg] = /^ +msg="(lane-token-held: [^"]*)"$/m.exec(action) ?? [];
   assert.ok(msg, "the action builds a lane-token-held message");
@@ -803,15 +714,6 @@ test("signal 13: pr-merge's lane token hold parses to one fixed reason, for eith
   }
   assert.equal(parseHold("pr-merge", msg), null);
   assert.equal(parseHold("Lane token hold", "lane-token-stopped: the broker refused the token because a lanes kill switch is on"), null);
-  const lane = HOLD_LANES.find((l) => l.lane === "pr-merge");
-  assert.equal(lane.workflow, "pr-merge.yml");
-  assert.equal(lane.holdStep, undefined, "no pr-merge step runs only on a hold");
-  const workflow = readFileSync(new URL("../../workflows/pr-merge.yml", import.meta.url), "utf8");
-  for (const job of lane.jobs) {
-    const body = new RegExp(`\\n  ${job}:\\n((?: {4,}.*\\n|\\n)+)`).exec(workflow)?.[1] ?? "";
-    assert.match(body, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^\n]*\n {8}with:\n(?: {10}.*\n)*? {10}rate-limit-hold-ok: true\n/, job);
-  }
-  assert.equal([...workflow.matchAll(/^ {10}rate-limit-hold-ok: true$/gm)].length, lane.jobs.length, "every opted-in token step's job is listed");
 });
 
 const held = (lane, runId, { item = null, reason = "closed-issue listing failed", hour = 10 } = {}) => ({
@@ -847,7 +749,7 @@ test("signal 13: the default threshold counts each lane on its own, and no rule 
   const rule = holdRule({});
   assert.deepEqual(rule, { threshold: 4, windowHours: 24 });
   const three = [1, 2, 3].map((id) => held("work-unblock", id, { hour: 9 + id }));
-  const others = [4, 5].map((id) => held("pr-refine", id, { reason: "fix-docs handoff evidence missing" }));
+  const others = [4, 5].map((id) => held("intake-triage", id, { reason: "fault HTTP 502" }));
   assert.deepEqual(laneHoldFindings({ laneHolds: [...three, ...others], holdRule: rule }), []);
   const four = [...three, held("work-unblock", 9, { hour: 15 })];
   assert.deepEqual(laneHoldFindings({ laneHolds: [...four, ...others], holdRule: rule }).map((f) => [f.key, f.facts.length]), [["lane-hold:work-unblock", 4]]);

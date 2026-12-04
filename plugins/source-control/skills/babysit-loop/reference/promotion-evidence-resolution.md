@@ -52,8 +52,10 @@ effective-unpromoted** and autonomous merge stays off regardless of tracked rung
 Operators keep `--merge human-only` on launch lines; lifting it is the owner's call.
 The resolver passes `--credential-roots` to the checker when the operator sets
 `promotion_evidence_credential_roots`; unset, a binding whose L2 proof rests on a filesystem
-credential probe fails closed even with a compliant bootstrap. Remaining work is tracked in [#4588](https://github.com/melodic-software/claude-code-plugins/issues/4588). The unattended
-merge gate (`/source-control:babysit-prs`, `--unattended`) needs the effective rung's cells from
+credential probe fails closed even with a compliant bootstrap. [#4588](https://github.com/melodic-software/claude-code-plugins/issues/4588)
+tracked the seam's phases and closed as superseded on 2026-10-17: in the marketplace repository,
+the CI `pr-merge` lane merges lane PRs without this seam, and reviving a babysit-loop merge lane
+there takes a fresh issue. The unattended merge gate (`/source-control:babysit-prs`, `--unattended`) needs the effective rung's cells from
 the table above, read by rung and never by work class, and also refuses any option value or
 settings file the lane can write, so on a single-user
 host user-scope settings never qualify there; only managed settings and surfaces owned by someone
@@ -61,10 +63,7 @@ other than the lane identity can.
 What an operator supplies for the seam is in
 [`promotion-evidence-bootstrap.md`](promotion-evidence-bootstrap.md), and the lane-start preflight
 in [`cycle-shape.md`](cycle-shape.md) step 0 reports each missing or non-compliant surface by
-option name. The implementation checklist and phased plan are in
-[`promotion-evidence-implementation-plan.md`](promotion-evidence-implementation-plan.md).
-Whether the
-repository's evidence predicates
+option name. Whether the repository's evidence predicates
 ([`loop-lane-prompts.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/prompts/loops/loop-lane-prompts.md),
 `prompts/loops/merge-lane.md` copy-block) are met is not settled here; the fail-closed table below applies this
 paragraph.

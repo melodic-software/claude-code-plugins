@@ -1,0 +1,99 @@
+name: Factory Intake
+
+on:
+  issues:
+    types: [opened, reopened, labeled]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number to triage.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: factory-intake-${{ inputs.issue-number || github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    env: { API_BUDGET_TOKEN: github-token }
+    outputs:
+      proceed: ${{ steps.gate.outputs.proceed }}
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out trusted trigger action
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/check-kill-switch/
+            /.github/actions/check-trusted-trigger/
+            /.github/actions/log-api-budget/
+            /.github/scripts/lib/
+          sparse-checkout-cone-mode: false
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      - name: Check the trigger
+        id: gate
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          standards-path: ${{ steps.standards.outputs.path }}
+          require-pr: "false"
+          require-kind: human
+          lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+          app-label: needs-triage
+          bot-sender-ids: "41898282"
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  label-needs-triage:
+    name: Label Needs Triage
+    needs: [gate]
+    if: needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'reopened')
+    permissions:
+      issues: write
+    cache-mode: none
+    uses: melodic-software/ci-workflows/.github/workflows/intake-label-needs-triage.yml@main
+    with:
+      runner: ubuntu-24.04
+
+  intake:
+    name: Intake
+    needs: [gate, label-needs-triage]
+    if: "!cancelled() && needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && ((github.event.action == 'labeled' && github.event.label.name == 'needs-triage') || ((github.event.action == 'opened' || github.event.action == 'reopened') && needs.label-needs-triage.result == 'success' && !contains(github.event.issue.labels.*.name, 'needs-human')))))"
+    cache-mode: none
+    permissions:
+      contents: read
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-intake.yml@main
+    with:
+      runner: ubuntu-24.04
+      role: issue-lane
+      issue-number: ${{ inputs.issue-number || format('{0}', github.event.issue.number) }}
+      allowed-labels: 'needs-human,needs-owner-decision,needs-spec,needs-reporter-info,area: security,duplicate'
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

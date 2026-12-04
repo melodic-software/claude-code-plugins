@@ -32,11 +32,11 @@ The write runner takes a caller input `trusted-base`, `pr-base` by default or `d
 2. That one SHA is the `base-sha` output, the source of config, actions and trusted actors, and
    the merge's second parent
    ([ADR 0068](0068-push-a-lane-merge-as-an-api-made-two-parent-commit-signed-by-the-app.md)).
-   Basis: [`pr-run-activity-write.yml`](../../.github/workflows/pr-run-activity-write.yml),
+   Basis: `pr-run-activity-write.yml`,
    job `run`: its `base-sha` output and the `Assert the base is on the default branch` step.
 3. Both pr-unblock jobs pass `trusted-base: default-tip`; no other caller passes the input, so
    every other lane keeps the `pr-base` default. Basis:
-   [`pr-unblock-resolve-conflicts.yml`](../../.github/workflows/pr-unblock-resolve-conflicts.yml), the `trusted-base: default-tip`
+   `pr-unblock-resolve-conflicts.yml`, the `trusted-base: default-tip`
    input of each job that calls a runner; `pr-run-activity.md:61`.
 
 ## Alternatives considered

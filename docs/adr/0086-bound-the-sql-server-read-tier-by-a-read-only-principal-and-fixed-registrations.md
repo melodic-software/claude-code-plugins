@@ -297,7 +297,7 @@ Sources read on 2026-12-01: [Claude Code MCP](https://code.claude.com/docs/en/mc
 
 ## Amendment B (2026-12-01): read mode per environment
 
-Amends section 1, and for `filtered-admin` environments the 2026-11-01 amendment's refusal of a
+Amends section 1, and for `filtered-admin` and `impersonated-reader` environments the 2026-11-01 amendment's refusal of a
 `write` block that names the read principal. The owner chose to reproduce today's access exactly before tightening it, and
 today's environments use logins with more than read grants.
 
@@ -307,7 +307,9 @@ today's environments use logins with more than read grants.
   README says so.
 - **The assertion follows the mode.** Under `read-only-principal` the read-principal assertion is on
   by default and the 2026-11-01 amendment's separate write principal stands. Under `filtered-admin`
-  the assertion is off and a `write` block may name the read login.
+  the assertion is off and a `write` block may name the read login. Under `impersonated-reader` a
+  `write` block may name the read login too: that mode's login holds more than read grants, and the
+  read bound comes from the impersonated database user, not from the login.
 - **`local: true` gates every relaxation.** An environment may declare the database is on this
   machine. The server refuses that unless the host is loopback and an `expect` identity is set, so a
   loopback tunnel to a remote server cannot claim it. `read.validate: false` (reads sent without the
@@ -356,9 +358,29 @@ meaning.
   mode. A host whose prompt handler approves every request approves config changes too; amendment
   E's limit on such hosts applies to `apply_config` as well. A permission rule on a shell command is
   not relied on, because it matches command text and is not a security boundary. Edit-deny rules on
-  the config path and the config bound are heuristics.
-- **Hot reload narrows, never widens.** A narrowing change applies on the next call. A widening
-  change, including any key not classified as narrowing, waits for the next server start. While the
+  the config path and the config bound are heuristics. `apply_config` writes only a change that
+  narrows the config in force and refuses any widening key (`config-widening`), writing nothing, so
+  a new server, port or secret reference never meets an existing credential at the next start. A
+  widening change, and any change with no config in force, is a hand edit of the file followed by
+  a restart.
+- **Hot reload narrows, never widens.** Narrowing keys apply on the next call; widening keys wait
+  for the next start, each named. A widening key includes any key not classified as narrowing. The
+  config in force after a reload is never wider than the one before it, and never wider than the
+  new file for databases and limits. Removing database names applies on the next call even when it
+  moves the default or leaves one name where there were several, and a list that adds and removes
+  applies the removal and holds the addition; until the next start, a call that names no database
+  runs where it ran, or refuses when its default was removed, and a write names its database where
+  the start's list required it. A limit is judged on each environment it feeds, and a limit key
+  that would raise one applies when, with the held keys kept, it raises none. A removal that would
+  leave nothing to serve (a `databases` list that keeps no name of the one in force, or an edit
+  that keeps no environment in force) applies by closing the environment: every call to it, reads
+  included, refuses with `environment-closed`, naming the reason and that a restart resolves it,
+  until the next start, and no later reload reopens it; the added names wait like any addition.
+  Two cases stay wider than the file until the next start: a `wallClockMs` derived from a held
+  key, and a change held whole because the narrowing keys alone would not make a valid config.
+  Every config built from a
+  change is checked against the config in force before it applies, so a part that would widen
+  waits; a narrowing key that would widen without a held widening key waits with it. While the
   file is invalid, reads continue under the last valid config and report why; writes and scripts
   refuse.
 - **TLS per environment.** `encrypt` (strict, mandatory or optional), `hostNameInCertificate`,
@@ -442,8 +464,14 @@ fired: the MCP revision changed.
 - **Annotations are hints.** The five tools that reach no write declare `readOnlyHint`, and `write`
   declares `destructiveHint`; every write-class tool must declare `destructiveHint` true and set
   `_meta["anthropic/requiresUserInteraction"]` true, no write-class tool may declare `readOnlyHint`
-  or `idempotentHint`, and the tool registry refuses an entry that breaks this at load. Clients
+  or `idempotentHint`, and the tool registry refuses an entry that breaks this at load, except
+  that a valid `--no-approval` (amendment E) lets `write`, `script_dry_run` and `script_commit` load
+  without the flag; `apply_config` never. The script tools are write-class: each declares
+  `destructiveHint` and the flag, since a dry run runs DML, fires triggers and consumes identity
+  values (amendment G). Clients
   treat annotations as untrusted, so the approval flag on write-class tools stays the control.
+  `apply_config` is config-class: it declares `destructiveHint` and keeps the approval flag on every
+  registration, and the registry holds a config-class tool to the same rule with no opt-out.
 - **Error result text, a deliberate deviation.** The Tools page says a tool returning
   `structuredContent` SHOULD also return it serialized as JSON in a text block. An error result's
   text is instead `<message>\n<JSON fields>`: the message, then its code, environment, phase and
@@ -500,3 +528,143 @@ one is a change to this record, not a cleanup.
 - **An existing cache directory is checked, not trusted** (`adapters/secret/cache.mjs`). Creating
   the directory leaves an existing one's mode unchanged, so on POSIX the server refuses a directory
   another user owns and tightens a group- or world-accessible one before writing.
+- **An unclassified config key counts as widening** (`kernel/policy/config-diff.mjs`). A reload
+  applies a narrowing key on the next call and holds a widening key until the next start; a key
+  with no row in `CONFIG_KEY_CLASSES` is held. A missing row delays a change until restart, which is
+  visible; a key wrongly read as narrowing would widen access with no restart.
+
+## Amendment F (2026-12-02): audit and stats sinks
+
+Amends the 2026-11-01 amendment and amendment E.
+
+- **Optional `audit.dir`.** Each row write appends a pending line, synced to disk before the write
+  batch is sent, and an outcome line after, to JSON-lines files created owner-only, one per process
+  and day, in a `sql-server` subdirectory the server makes owner-only before opening any file
+  there; the configured directory itself is never changed. A line holds a digest, not the statement: the SHA-256 of the statement's token shape
+  with every literal replaced by a placeholder, so it names no literal value; the digest is not
+  anonymization, since names and structure stay. A per-environment `audit.keepText` keeps the text.
+  Nothing is pruned, and no retention key exists until pruning does.
+- **Row writes on remote environments refuse while no audit sink is configured.** Every
+  environment without `local: true` needs one, a `write` block without `write.mode` included. A
+  write is also refused, before connecting, while the directory is missing or inside the project,
+  or when the pending line cannot be written and synced. When only the outcome line fails, the
+  result carries the true outcome and `auditFailed`, and the pending line stays; at start, one
+  stderr line names each pending line no outcome closes.
+- **COMMIT is its own round trip, and the outcome is typed.** The write batch rolls back on a
+  count other than `expectedRows`; `COMMIT` follows as a separate request. A failure after the
+  write batch is sent is `unknown`, a server error in that batch included, since a trigger can
+  commit before the error ends the batch; only a refusal one of the batch's guards raises before
+  `BEGIN TRANSACTION`, matched by number and text, is `refused`. The tool result and the audit
+  carry the same outcome.
+- **`INSTEAD OF` triggers refuse the write.** The batch refuses while the database holds any
+  enabled `INSTEAD OF` trigger for the statement's action, since such a trigger runs in place of
+  the statement and neither the row bound nor the count would describe what changed.
+- **A write without approval refuses while the server has a linked server.** Under a valid
+  `--no-approval` the batch refuses while `sys.servers` holds any server but the local one, since a
+  four-part name, a synonym or a remote query could carry the write off the local server.
+- **Optional `stats.dir`.** One line per tool call, best effort and never waited on, never SQL text.
+
+Sources read on 2026-12-02:
+[sys.trigger_events](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-trigger-events-transact-sql).
+
+## Amendment G (2026-12-02): the script tier
+
+Amends amendment E and the 2026-11-01 amendment.
+
+- **Two write-class tools.** `script_dry_run { scriptText }` and `script_commit { scriptText, token }`
+  run on an environment only when it sets `scripts.mode: "approve"`, `expect` and a write block, on a
+  registration started with `--write`, as the write login: `--write` is the ceiling for scripts as
+  for writes. A remote script environment needs an audit sink; each run writes a pending line before
+  its first batch and an outcome after, and a commit's line names its dry run's.
+- **One connection, nested levels, one request per batch.** The server splits the script on `GO`
+  lines, opens two transaction levels plus one per `COMMIT` word in the script, so no `COMMIT` it
+  runs can end the outermost level whichever `BEGIN TRAN` it skipped, and sends each batch as its
+  own request. A probe before the first batch and after each one sets `XACT_ABORT ON`,
+  `IMPLICIT_TRANSACTIONS OFF` and the script lock timeout again and reads `@@TRANCOUNT`; a batch
+  that leaves it below the runner's levels ends the run before the next batch is sent, which keeps
+  a batch after a script's `ROLLBACK` from running outside the transaction. Before any transaction
+  opens, the server reads every trigger in the database and every server-level trigger (disabled
+  ones included), every procedure the script calls by name and every procedure those call, at any
+  depth, and refuses the script when any holds its own transaction control, dynamic SQL or a call
+  named with a database part, when a name it reaches is a synonym, a CLR or extended procedure or
+  no module in the database (unless the script creates it), and when the write login lacks `VIEW
+  DEFINITION` on the database, `VIEW ANY DEFINITION` on a server with server-level triggers (every
+  engine but Azure SQL Database; it lets the login read module definitions in every database), or
+  a definition cannot be read (an encrypted or CLR module). Each batch has
+  a timeout and the run a total bound; nothing is retried, and the connection is discarded at the end.
+- **Outcomes.** A refusal before the first script batch changes nothing. Once a batch is sent,
+  every failure is `unknown`, a dry run's included, matching amendment F. A dry run that finishes
+  returns `rolled-back` and a token.
+- **The token.** It binds SHA-256 of the exact script, the environment, the database, the server
+  `expect` names, the write login and the environment's config; single use, memory only, and
+  expiring on a monotonic clock.
+- **The signature.** Per batch: the log records each user database gained, from
+  `sys.dm_tran_database_transactions` joined to this session's transactions (tempdb left out),
+  error-free completion, and each result set's column names and row count. A commit sends `COMMIT`
+  as its own round trip only when every count and shape equals the dry run's; otherwise it rolls
+  back with `rolled-back-signature-mismatch` and both signatures. Log bytes are advisory. The match
+  cannot see a change of values that writes the same number of records. Reading the view needs
+  `VIEW SERVER PERFORMANCE STATE` on SQL Server 2022 and later, `VIEW SERVER STATE` before, a
+  server-level grant that widens the write login: it can read every session's SQL text, and a
+  script can carry what it reads out through an error message or the counts a dry run returns.
+  Measured exclusion: an update writing a large
+  `nvarchar(max)` value logged a different record count on commit, so such a commit rolls back;
+  triggers, cascades, a minimally logged `SELECT ... INTO` and result sets beside writes matched.
+- **Static refusals.** Before connecting: Unicode bidirectional control characters, four-part names, the `OPENROWSET` family, external REST,
+  `EXECUTE` of system or extended procedures or of a name in a variable, synonyms for them, a call
+  to a procedure named with a database part (the module check reads the target database only), `USE`,
+  dynamic SQL, `WHILE` and `GOTO`, statements that cannot run in a transaction, distributed
+  transactions, a `COMMIT` beyond the script's `BEGIN TRAN` count, transaction control in a module
+  body, implicit transactions turned on, login and user impersonation outside a module body,
+  server operations, and DBCC outside a read-and-check list or with `CLEAR` or `REPAIR_` options. In
+  a batch, after its first `COMMIT` or `ROLLBACK` outside a module body, only `RAISERROR`, `THROW`,
+  `PRINT`, `COMMIT` and `ROLLBACK` may follow until the batch ends, an allow-list. It is widened only
+  by structure read around those statements: `BEGIN` and `END` bare or with `TRY` or `CATCH`,
+  `ELSE`, and `IF` whose condition holds no statement and no `NEXT VALUE FOR`. Later batches rest on
+  the runner instead: the extra level per `COMMIT` word keeps them inside its transaction, and the
+  per-batch `@@TRANCOUNT` probe ends the run before the next batch when one falls below its levels.
+
+Sources read on 2026-12-02:
+[sys.dm_tran_database_transactions](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-tran-database-transactions-transact-sql),
+[GRANT Server Permissions](https://learn.microsoft.com/en-us/sql/t-sql/statements/grant-server-permissions-transact-sql),
+[sys.dm_exec_sql_text](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-exec-sql-text-transact-sql),
+[ROLLBACK TRANSACTION](https://learn.microsoft.com/en-us/sql/t-sql/language-elements/rollback-transaction-transact-sql),
+[DBCC SQLPERF](https://learn.microsoft.com/en-us/sql/t-sql/database-console-commands/dbcc-sqlperf-transact-sql),
+[sys.server_triggers](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-server-triggers-transact-sql),
+[Metadata visibility configuration](https://learn.microsoft.com/en-us/sql/relational-databases/security/metadata-visibility-configuration).
+
+## Amendment J (2026-12-03): parity with the server this plugin replaces
+
+Amends amendments B and D. By owner direction, a config must be able to reproduce today's server
+exactly, so these rules follow it.
+
+- **Certificate trust follows the host, not `local`.** `trustServerCertificate: true` is allowed
+  when the environment's server is a loopback host (amendment B's test), with or without
+  `local: true`, so a loopback tunnel keeps today's setting; a non-loopback host and `encrypt:
+  strict` still refuse it. `local: true` alone still allows `read.validate: false`, `encrypt:
+  optional` and `--no-approval` writes.
+- **`expect` names a server name, an engine edition, or both.** Today's server takes writes when
+  either is configured, so `expect` needs at least one of the two and every rule that requires
+  `expect` accepts either; the first batch checks each one given, and a missing `@@SERVERNAME` never
+  matches a configured name. A `local: true` environment that takes writes or scripts needs
+  `serverName`: an edition alone does not tell one local server from another, and that environment
+  can take `--no-approval` writes.
+- **A project fence, `allowedProjectRoots`.** Today's server refuses a session whose project lies
+  outside listed roots, so the config may list roots at the top level and per environment (the
+  environment's list replaces the top-level one). The roots resolve through links once per config
+  load or applied reload; a root that does not resolve is kept as its path text, as today's server
+  compares every root, so it matches once that directory exists and the other roots keep working.
+  Every call resolves the project directory and refuses with `project-not-allowed` before connecting
+  unless the project lies inside one root. A fenced environment is not listed by `describe_environments`, and
+  `apply_config` refuses while any environment of the config in force fences the project, served or
+  not, or, with none in force, any environment of the new config would. Adding the key or dropping a
+  root narrows and applies on the next call; adding a root or removing the key widens and waits for
+  the next start (amendment D). The fence guards against running from the wrong project; it is not a
+  security boundary against an agent that can rewrite the project's parent directory or links on the
+  path.
+- **Leaving `local` narrows.** By owner decision, a reload that turns `local` from true to false
+  applies on the next call, like any removal under amendment D, so the environment loses every
+  local-only relaxation at once: a `--no-approval` registration's unapproved writes and scripts to
+  it are refused, and `read.validate: false` and `encrypt: optional` no longer apply. For that to
+  apply alone, turning `read.validate` back on and leaving `encrypt: optional` narrow too, judged on
+  each environment's merged value. Turning `local` on still widens and waits for the next start.

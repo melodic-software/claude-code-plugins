@@ -1,7 +1,7 @@
 export const meta = {
   name: 'registry-audit',
-  description: 'Read-only recheck of benchmark registry rows: registry-fetcher reads each row page raw on allowlisted hosts, a no-tool registry-judge returns a closed JSON verdict, and shipped-row changes come back as a proposed diff to reference/benchmarks.json',
-  whenToUse: 'Run by /multi-agent:audit-defaults registry, which resolves args: rows (required, from list-registry.mjs), currentModels (optional per-vendor current model ids), roles, maxConcurrent, asOf. Invoked with no args, do not call Workflow: tell the user to run /multi-agent:audit-defaults registry.',
+  description: 'Read-only recheck of benchmark registry rows: a fetcher reads each row\'s page, a no-tool judge returns a JSON verdict, and changes come back as a proposed diff',
+  whenToUse: 'Run by /multi-agent:audit-defaults registry. Invoked with no args, do not call Workflow: tell the user to run /multi-agent:audit-defaults registry.',
   phases: [
     { title: 'Fetch', detail: 'one registry-fetcher per allowlisted row page reads it fresh and raw through docs-raw.sh, and a page too large to return whole is read again by its sections' },
     { title: 'Judge', detail: 'one no-tool registry-judge per read row inspects the slice as data and returns a closed JSON verdict' },

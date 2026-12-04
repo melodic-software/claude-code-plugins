@@ -52,8 +52,8 @@ export function validateSemantics(config) {
       else if (!compileAllowList(entry.databases)(entry.defaultDatabase)) errors.push(`${at}/defaultDatabase: matches no item of databases`);
     }
 
-    if (connection.trustServerCertificate === true && !local) {
-      errors.push(`${at}/connection/trustServerCertificate: true is allowed only with local true`);
+    if (connection.trustServerCertificate === true && !isLoopback(entry.server)) {
+      errors.push(`${at}/connection/trustServerCertificate: true is allowed only on a loopback host`);
     }
     if (connection.trustServerCertificate === true && connection.encrypt === 'strict') {
       errors.push(`${at}/connection/trustServerCertificate: true is ignored under encrypt strict, so it is refused there`);
@@ -87,8 +87,20 @@ export function validateSemantics(config) {
         errors.push(`${at}/write/auth: names the read principal; under read-only-principal the write principal must be a separate login${separateLoginNote(entry.auth, write.auth)}`);
       }
     }
+    const takesWrites = (write !== undefined && write.mode !== 'off') || entry.scripts?.mode === 'approve';
+    if (local && takesWrites && entry.expect !== undefined && entry.expect.serverName === undefined) {
+      errors.push(`${at}/expect/serverName: local true with writes or scripts on requires serverName, since engineEdition alone does not tell one local server from another`);
+    }
     if (write?.maxRows !== undefined && write.maxRows > WRITE_MAX_ROWS_CEILING) {
       errors.push(`${at}/write/maxRows: must be at most ${WRITE_MAX_ROWS_CEILING}`);
+    }
+    if (entry.scripts?.mode === 'approve') {
+      if (entry.expect === undefined) errors.push(`${at}/scripts/mode: turning it on requires expect`);
+      if (write === undefined || write.mode === 'off') errors.push(`${at}/scripts/mode: turning it on requires a write block whose mode is not off`);
+    }
+    const scriptLimits = entry.scripts?.limits;
+    if (scriptLimits?.batchTimeoutMs !== undefined && scriptLimits.totalMs !== undefined && scriptLimits.batchTimeoutMs > scriptLimits.totalMs) {
+      errors.push(`${at}/scripts/limits/batchTimeoutMs: must be at most totalMs`);
     }
   }
   return errors;
