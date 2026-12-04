@@ -1,5 +1,5 @@
 ---
-description: "First step for build request/idea naming no problem, users or scope ('add search to the product'): asks before code is written. Numbered questions lock PLAN.md Brief (goal, constraints, criteria, done) or questionnaire someone else fills in. Use: 'interview me', 'lock the brief', 'spec this task', 'grill me', 'this is underspecified', 'ask me questions first', 'help me think this through'; skip quick diffs."
+description: "First step for a build request that names no problem, users or scope, such as 'add search to the product': asks those before any code is written. Numbered questions lock PLAN.md Brief or questionnaire someone else fills in. Use: 'interview me', 'lock the brief', 'spec this task', 'grill me', 'this is underspecified', 'ask me questions first', 'help me think this through'; skip quick diffs."
 argument-hint: "[lock|scope|restate|share|document|product|lightning] [topic]"
 user-invocable: true
 disable-model-invocation: false
