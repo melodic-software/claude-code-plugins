@@ -1,0 +1,15 @@
+{
+  "include": [
+    ".github",
+    "scripts",
+    "lib"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    "**/.venv",
+    "**/venv"
+  ],
+  "typeCheckingMode": "strict",
+  "pythonVersion": "3.12"
+}

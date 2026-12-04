@@ -103,9 +103,9 @@ const writeFinding = async ($: EngineInterface, at: string, trigger: Trigger, tu
   return path
 }
 
-const record = async ($: EngineInterface, row: object) => {
-  st.rows.push(row)
-  await appendTo($, st.liveFile, `${JSON.stringify(row)}\n`)
+const record = async ($: EngineInterface, row: object, file = st.liveFile) => {
+  if (file === st.liveFile) st.rows.push(row)
+  if (file !== '') await appendTo($, file, `${JSON.stringify(row)}\n`)
 }
 
 const parseRows = (text: string) =>
@@ -206,26 +206,48 @@ const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver'
 const gate = async ($: EngineInterface, command: string, siblings: readonly BatchCall[]) => {
   const { effects } = await dispatch($, { kind: 'gate-requested', command, paused: (await $.store.get('paused')) === true })
   if (!effects.some(fx => fx.kind === 'gate-fork')) return undefined
-  await syncSession($)
-  const started = await $.clock.now()
-  const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
-  const prompt = buildPrompt(seen, disputed, undefined, notRelevant, (await count($, 'unclear')) > 0, {
-    autoSend: true,
-    kinds: optionalKinds(opts),
-    guidance: opts.guidance,
-    repoGuidance: st.repoGuidance,
-    guidanceMax: opts.guidanceMax,
-    fieldMax: opts.fieldMax,
-    override: opts.checkPrompt,
-    heldCommand: command,
-    batch: batchLines(siblings),
-  })
-  const timeout = new Promise<'timeout'>(resolve => $.clock.after(opts.gateTimeoutMs, () => resolve('timeout')))
-  const r = await Promise.race([$.model.fork({ prompt }), timeout]).catch(() => 'error' as const)
-  const reply = r === 'timeout' || r === 'error' ? { isAnswered: false as const, reason: r } : r.isAnswered ? { isAnswered: true as const, text: await $.session.redact(r.text) } : { isAnswered: false as const, reason: 'error' as const }
-  const usage = typeof r === 'object' && r.isAnswered ? r.usage : undefined
-  const done = await dispatch($, { kind: 'gate-replied', command, reply, latencyMs: (await $.clock.now()) - started, usage })
-  const deny = done.effects.find(fx => fx.kind === 'deny')
+  const runGate = async () => {
+    let sessionId = st.sid
+    let liveFile = st.liveFile
+    try {
+      await syncSession($)
+      sessionId = st.sid
+      liveFile = st.liveFile
+      const started = await $.clock.now()
+      const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
+      const prompt = buildPrompt(seen, disputed, undefined, notRelevant, (await count($, 'unclear')) > 0, {
+        autoSend: true,
+        kinds: optionalKinds(opts),
+        guidance: opts.guidance,
+        repoGuidance: st.repoGuidance,
+        guidanceMax: opts.guidanceMax,
+        fieldMax: opts.fieldMax,
+        override: opts.checkPrompt,
+        heldCommand: command,
+        batch: batchLines(siblings),
+      })
+      const timeout = new Promise<'timeout'>(resolve => $.clock.after(opts.gateTimeoutMs, () => resolve('timeout')))
+      const r = await Promise.race([$.model.fork({ prompt }), timeout]).catch(() => 'error' as const)
+      const reply = r === 'timeout' || r === 'error' ? { isAnswered: false as const, reason: r } : r.isAnswered ? { isAnswered: true as const, text: await $.session.redact(r.text) } : { isAnswered: false as const, reason: 'error' as const }
+      const usage = typeof r === 'object' && r.isAnswered ? r.usage : undefined
+      if (opts.gateRefusals === 0 && st.sid !== sessionId) {
+        const res = step(m, { kind: 'gate-replied', command, reply, latencyMs: (await $.clock.now()) - started, usage }, opts)
+        for (const fx of res.effects) if (fx.kind === 'record') await record($, { at: await iso($), ...fx.row }, liveFile).catch(() => undefined)
+        return undefined
+      }
+      return await dispatch($, { kind: 'gate-replied', command, reply, latencyMs: (await $.clock.now()) - started, usage })
+    } catch {
+      const at = await iso($).catch(() => new Date().toISOString())
+      await record($, { at, trigger: 'gate', latencyMs: 0, outcome: 'error' }, liveFile).catch(() => undefined)
+      return undefined
+    }
+  }
+  if (opts.gateRefusals === 0) {
+    void runGate().catch(() => undefined)
+    return undefined
+  }
+  const done = await runGate()
+  const deny = done?.effects.find(fx => fx.kind === 'deny')
   return deny?.kind === 'deny' ? deny.text : undefined
 }
 

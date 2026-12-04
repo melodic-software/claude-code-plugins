@@ -51,7 +51,7 @@ otherwise nothing; they never run a command from the repository's markdown recor
 request. The only consumer-project files this plugin writes are its git-hook entry copies
 (`apply install-git-hooks`); the record is written by `/toolchain:setup apply markdown` (if enabled), never
 here. Rules come from the repository's own markdownlint config, and the tunables are the native
-`userConfig` options (the on/off toggle, the gitignored-file switch and the end-of-turn check).
+`userConfig` options (the on/off toggle and the gitignored-file switch).
 `apply` is otherwise guidance-and-verify, with one more write path: the explicitly invoked
 `apply install-lint` dependency install described below.
 
@@ -161,12 +161,7 @@ Report the probes informationally and note that re-enabling restores the FAIL se
    `${user_config.markdown_format_lint_gitignored}` value (unexpanded or empty means
    default `false`, i.e. gitignored files are skipped); `true` restores rewriting there.
 9. **Hook toggle.** Report the effective `markdown_format_enabled` value:
-   `${user_config.markdown_format_enabled}` (unexpanded or empty means default `true`). Also
-   report `markdown_format_end_of_turn`: `${user_config.markdown_format_end_of_turn}`
-   (unexpanded or empty means unset, the default), as INFO: unset, the Stop row shows you the
-   findings in the uncommitted changes when a turn ends and the turn ends; `true`, it hands them
-   back to Claude once per turn; `false`, only the batch rewrite and the git pre-commit entries
-   run.
+   `${user_config.markdown_format_enabled}` (unexpanded or empty means default `true`).
 10. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 11. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`

@@ -11,7 +11,7 @@ describe('the guard batch', () => {
   it('sets DEADLOCK_PRIORITY and, with expect, checks the server name and edition in the same batch', () => {
     const batch = guardBatch(5_000, { deadlockPriority: 'LOW', expect: { serverName: "o'brien", engineEdition: 5 } });
     assert.match(batch, /^SET DEADLOCK_PRIORITY LOW;$/m);
-    assert.match(batch, /^IF ISNULL\(@@SERVERNAME, N''\) <> N'o''brien' OR ISNULL\(CAST\(SERVERPROPERTY\('EngineEdition'\) AS int\), 0\) <> 5 THROW 51001,/m);
+    assert.match(batch, /^IF ISNULL\(@@SERVERNAME, N''\) <> N'o''brien' OR ISNULL\(CAST\(SERVERPROPERTY\('EngineEdition'\) AS int\), 0\) <> 5 THROW 51001,/m, 'a NULL server name or edition fails the check instead of skipping it');
     assert.match(batch, /^IF ORIGINAL_LOGIN\(\) <> SUSER_SNAME\(\) THROW 51000,/m);
     assert.doesNotMatch(guardBatch(5_000), /@@SERVERNAME/, 'no expect, no identity check');
     assert.throws(() => guardBatch(5_000, { deadlockPriority: 'LOW; DROP TABLE t' }), /deadlockPriority/);

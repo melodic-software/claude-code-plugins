@@ -795,12 +795,6 @@ ALLOWLIST = [
         "Run `dead-code-scan.sh --analyzer <name>` (`--lane` is gone).",
     ),
     path(
-        "lane-dead-code-analyzer",
-        "plugins/code-tidying/skills/audit-dead-code/evals/fixtures/**",
-        "plugins/code-tidying/skills/audit-dead-code/evals/fixtures/standalone.mjs",
-        "// Standalone-module control for the grep lane.",
-    ),
-    path(
         "lane-hunt-scope",
         "plugins/evals/skills/plugin-eval/scripts/test_select_cases_no_run.py",
         "plugins/evals/skills/plugin-eval/scripts/test_select_cases_no_run.py",

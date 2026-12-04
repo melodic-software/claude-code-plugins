@@ -8,7 +8,7 @@ confirmation still run. It changes how a round prints, never what is decided or 
 
 - It is the `lightning` value of `question_detail`, which resolves once, before round 1, per
   [`../../../reference/config.md`](../../../reference/config.md) "Convention-home keys" (its user
-  layer named in `SKILL.md` "Settings"); `minimal` reads
+  layer named in SKILL.md "Save the full block; print it at the detail level"); `minimal` reads
   as `lightning`, and so does `interview_style: lightning` in a `planning.yaml` that sets no
   `question_detail` at the same or a higher layer.
 - `lightning` as the first argument word turns it on for the session; the words after it route as
@@ -25,8 +25,8 @@ confirmation still run. It changes how a round prints, never what is decided or 
 
 ## What a lightning round prints
 
-The round file stays the full block for every question ([`lane-terminal.md`](lane-terminal.md) "Detail
-levels"), so "more `Q<N>`", the round check and `/planning:audit-answers` read it unchanged.
+The round file stays the full block for every question ("Save the full block; print it at the
+detail level"), so "more `Q<N>`", the round check and `/planning:audit-answers` read it unchanged.
 The round you send is `round.sh show --level lightning --links "<citation_links>"`, pasted
 verbatim. Each question prints as:
 

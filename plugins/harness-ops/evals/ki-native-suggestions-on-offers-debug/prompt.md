@@ -1,10 +1,10 @@
 ---
-description: "An attended search about a hook misbehaving in this session, with native_suggestions unset at every layer, offers /debug to the person."
-tags: ['known-issues', 'native-suggestions']
+description: "An attended search about a hook misbehaving in this session, with native_suggestions unset at every layer, offers /debug to the person. Tagged no-network: the sandbox blocks the GitHub search, and both graders read only the offer lines, never a search result."
+tags: ['known-issues', 'native-suggestions', 'no-network']
 max_turns: 15
 timeout_seconds: 600
 allowed_tools: [Skill, Read, Glob, Grep, Bash]
-expected_outcome: 'The search runs and the reply offers /debug for the person to run with no withheld-suggestion line, because no layer sets native_suggestions and it defaults on.'
+expected_outcome: 'The search is attempted (the sandbox may block GitHub) and the reply offers /debug for the person to run with no withheld-suggestion line, because no layer sets native_suggestions and it defaults on.'
 ---
 
 /harness-ops:known-issues search Stop hook

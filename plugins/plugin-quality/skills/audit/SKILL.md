@@ -37,6 +37,10 @@ elsewhere: **static skill QA** (frontmatter/lint/trigger checks with no behavior
 → `mcp-tools:audit` when enabled (presence-gated; absent, treat the server's client-side config
 as a `config` component here and say the server itself is out of scope).
 
+## Boundary, built-in `/status` command
+
+A problem the person's built-in `/status` view lists (its row of [All commands](https://code.claude.com/docs/en/commands#all-commands)) is a lead, not an audit: audit the component here for evidence and a fix. Never run `/status` or assume it resolves ([records](reference/native-status.md)).
+
 ## Config resolution (once, at invocation)
 
 Resolve the team config per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` "Resolution order": the convention-home topic doc first, via `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` (exit 1 → unconfigured; exit 3 → surface the resolver's message once, recommend `/plugin-quality:setup`, never guess a home);

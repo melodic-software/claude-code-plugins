@@ -3,6 +3,42 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.1] - 2026-12-03
+
+### Changed
+
+- `ci-health.mjs` reads GitHub Actions run history through a pool of at most 12 concurrent requests with `exclude_pull_requests=true`, retrying a page once after a server error or a dropped connection but never after an HTTP 4xx, so the default four weekly windows return in about one page's latency instead of up to twelve sequential pages (32s to 3-4s on this repository). Every run now reads all 3 pages of each window, 12 run-history calls by default, where a quiet repository used to need as few as 4 (#20701).
+
+## [1.3.0] - 2026-12-03
+
+### Added
+
+- Standalone, zero-dependency, read-only Stage 1 scripts `ci-health.mjs`, `disconnected.mjs`, and `dependency-staleness.mjs` under `skills/find/scripts/` emitting schema-valid `candidate-handoff/v1` JSON (`--repo`, `--json`, `--unattended`), with unit tests covering bounded CI date windows, unchanged-SHA retries, doc-only trigger waste, unpinned tags, dark and permanently-on stale flags (excluding ops kill-switches), dead config/env keys without secret leakage, and high-signal EOL/advisory/major-lag dependency rot (#20701).
+- Vendored shared docs lookup and cache scripts (`fetch-docs.sh`, `fetch-docs-generic.sh`, `docs-cache.sh`, `docs-cache-notes.sh`, `html2md.py`) and `reference/docs-lookup-procedure.md` registered in `scripts/shared-copies.txt` (#20701).
+
+### Changed
+
+- Updated `skills/find/context/ci-health.md` and `skills/find/context/disconnected.md` to invoke the new Stage 1 scripts and replaced stale `"Repo as parameter"` references with `SKILL.md` "Repositories" (#20701).
+
+## [1.2.0] - 2026-12-03
+
+### Added
+
+- Four anti-slop ranking and filing guardrails in `find` (`ranking.md` and `unattended.md`): hotspot-first unattended gating (cold-code findings stay report-only without recent churn inside `churn_window` or an active security or CI failure), a per-signal `(producer, dimension)` dismissal-rate circuit breaker grounded in `<!-- improvement-signal: producer=<producer> dimension=<dimension> -->` markers on filed items and `dismissed.jsonl` (backward-compatible with entries lacking `producer`, `dimension`, or `issue_ref`), a Rule-of-Three and wrong-abstraction counterweight for duplication ranking, and stability counter-metric pairing for speed and throughput candidates (#20702).
+- Optional config key `find_dismissal_breaker_percent` (integer `5` to `100`, default `15`) across `schemas/improvement.schema.json`, `reference/config.md`, `plugin.json` `userConfig`, `README.md`, `/improvement:find`, and `/improvement:setup` (`check` and `apply`) (#20702).
+
+- Registered `find_stage2_lane_cap` (integer `1` to `10`, default `3`; applies to both interactive and unattended `/improvement:find` runs) in the `improvement` configuration contract (`schemas/improvement.schema.json`, `plugin.json` `userConfig`, `reference/config.md`, `skills/setup/SKILL.md`, `skills/find/SKILL.md`, and generated `README.md` options docs).
+
+### Changed
+
+- `/improvement:find` is restructured as a two-stage deterministic-first facade over `candidate-handoff/v1` lanes (`skills/find/context/delegation-funnel.md`): Stage 1 runs native deterministic probes (`hotspots.mjs` without `--unattended`, plus probes that declare `--unattended` support when present) and presence-gated read-only sibling probes with direct `candidate-handoff/v1` ingestion or lossless fallback; Stage 2 allocates at most `find_stage2_lane_cap` (default `3`) total owning-skill subagent dispatches in isolated fresh-context subagents across top-scoring dimensions (including `/coupling:reduce`), with `--dimension <name>` narrowing and `--deep` lifting the cap across all eligible enabled skills.
+- Lifted the hard docs/markdown exclusion in `/improvement:find` strictly through presence-gated delegation: docs, attribution, AI-slop, and progressive-disclosure candidates enter the ranked list only when returned by an enabled owning skill (`docs-hygiene`, `attribution`, `ai-slop`, or `codebase-health`), and absent lanes produce a `gap:` or routing pointer outside the ranked list with zero inline docs scanning.
+- Clarified interactive vs. unattended external-research posture in `/improvement:find`: interactive runs cite official guidance via vendored `fetch-docs.sh` and `docs-cache.sh` (`read --index` plus verbatim `slice`) when present and/or `/discovery:research` (if enabled), while unattended runs stay strictly C1 with zero live web fetches.
+
+### Fixed
+
+- Multi-repo unattended `/improvement:find` runs now invoke `/architecture:improve deepening --unattended --repo <target>` anchored to each target repository's `HEAD`, resolving the cwd-only restriction in `unattended.md` (#20702).
+
 ## [1.1.9] - 2026-12-03
 
 ### Changed

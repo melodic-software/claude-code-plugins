@@ -77,9 +77,6 @@ gets a one-line notice and goes through. `git -c checks.skipmissing=biome commit
 entry while biome is absent. The placement rules are the check-placement convention in the
 marketplace repository.
 
-An opt-in Stop row (`javascript_format_end_of_turn`) runs the `lint` entry over the uncommitted
-changes at the end of a turn and hands findings back to Claude once per turn.
-
 ## Requirements
 
 - **Bash.** The hook is a Bash script. On native Windows, install
@@ -122,8 +119,7 @@ with the row launched as `hooks.json` registers it, ten fires per case; spawns a
 | One `Edit` of a `.ts` file that needs a rewrite | 0.091 s | 0.086-0.103 s | 16 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds a batch that only reads a `.ts` file at 1 spawn, and the Stop row with
-`javascript_format_end_of_turn` off (its default) at 1 spawn. The Biome adapter path, one `Edit`
+`.performance/ratchets.json` holds a batch that only reads a `.ts` file at 1 spawn. The Biome adapter path, one `Edit`
 of a `.ts` file under a `biome.json` with the native Biome binary on `PATH`, measured 16 spawns
 before and after the resolver landed (2026-11-17, WSL2 Ubuntu, bash 5.3.9).
 
@@ -142,13 +138,12 @@ Then verify prerequisites with `/javascript-format:setup check` or
 The formatting rules come from the `biome.json` already in your repository, which
 the plugin reads automatically. To change the rules, edit that file.
 
-Three `userConfig` options tune the hooks themselves:
+Two `userConfig` options tune the hooks themselves:
 
 | Option | Default | Effect |
 |--------|---------|--------|
 | `javascript_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
 | `javascript_format_lint_gitignored` | `false` | Set `true` to rewrite a file the repository gitignores. Off by default. |
-| `javascript_format_end_of_turn` | `false` | Set `true` to run the pre-commit `lint` entry over the uncommitted changes when a turn ends; findings go back to Claude once per turn so they are fixed before it stops. Nothing is rewritten. |
 
 Set them interactively with `/plugin configure javascript-format@<marketplace>`, or headless on the
 install command:
@@ -168,7 +163,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `javascript_format_enabled` | boolean | `true` | After each batch of tool calls, run the resolved format command over the JavaScript, TypeScript and JSON files it wrote |
 | `javascript_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten or linted, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
-| `javascript_format_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit lint entry over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
 
 ### How to set these
 

@@ -1,0 +1,180 @@
+{"id":1,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":2,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":3,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":4,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":5,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","GitHub PAT (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":6,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","GitHub OAuth Token (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":7,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","GitHub App Token (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":8,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","GitHub App Token (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":9,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","GitHub App Token (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":10,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","GitHub App Token (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":11,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","GitHub Fine-grained PAT (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":12,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","GitLab PAT (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":13,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user.","Slack Bot Token (line 1)"]}
+{"id":14,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user.","Slack User/App Token (line 1)"]}
+{"id":15,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user.","Slack User/App Token (line 1)"]}
+{"id":16,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user.","Stripe Key (line 1)"]}
+{"id":17,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user.","Stripe Key (line 1)"]}
+{"id":18,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user.","Stripe Key (line 1)"]}
+{"id":19,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","OpenAI API Key (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":20,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","OpenAI API Key (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":21,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","OpenAI API Key (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":22,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","OpenAI API Key (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":23,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.pem:","Private Key (PEM) (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":24,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.pem:","Private Key (PEM) (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":25,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.pem:","Private Key (PEM) (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":26,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.pem:","Private Key (PEM) (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":27,"decision":"pass","lines":[]}
+{"id":28,"decision":"pass","lines":[]}
+{"id":29,"decision":"pass","lines":[]}
+{"id":30,"decision":"pass","lines":[]}
+{"id":31,"decision":"pass","lines":[]}
+{"id":32,"decision":"pass","lines":[]}
+{"id":33,"decision":"pass","lines":[]}
+{"id":34,"decision":"pass","lines":[]}
+{"id":35,"decision":"pass","lines":[]}
+{"id":36,"decision":"pass","lines":[]}
+{"id":37,"decision":"pass","lines":[]}
+{"id":38,"decision":"pass","lines":[]}
+{"id":39,"decision":"pass","lines":[]}
+{"id":40,"decision":"pass","lines":[]}
+{"id":41,"decision":"pass","lines":[]}
+{"id":42,"decision":"pass","lines":[]}
+{"id":43,"decision":"pass","lines":[]}
+{"id":44,"decision":"pass","lines":[]}
+{"id":45,"decision":"pass","lines":[]}
+{"id":46,"decision":"pass","lines":[]}
+{"id":47,"decision":"pass","lines":[]}
+{"id":48,"decision":"pass","lines":[]}
+{"id":49,"decision":"pass","lines":[]}
+{"id":50,"decision":"pass","lines":[]}
+{"id":51,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","GitHub PAT (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":52,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/k.env:","OpenAI API Key (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":53,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":54,"decision":"deny","lines":["AWS Access Key (line 2)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":55,"decision":"deny","lines":["AWS Access Key (line 2)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":56,"decision":"deny","lines":["AWS Access Key (line 2)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":57,"decision":"pass","lines":[]}
+{"id":58,"decision":"pass","lines":[]}
+{"id":59,"decision":"pass","lines":[]}
+{"id":60,"decision":"pass","lines":[]}
+{"id":61,"decision":"pass","lines":[]}
+{"id":62,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in notes.txt:","GitLab PAT (line 8001)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":63,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/b.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":64,"decision":"pass","lines":[]}
+{"id":65,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/b.txt:","GitHub PAT (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":66,"decision":"pass","lines":[]}
+{"id":67,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in nb.ipynb:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":68,"decision":"pass","lines":[]}
+{"id":69,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in nb.ipynb:","OpenAI API Key (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":70,"decision":"pass","lines":[]}
+{"id":71,"decision":"pass","lines":[]}
+{"id":72,"decision":"pass","lines":[]}
+{"id":73,"decision":"deny","lines":["BLOCKED: the payload carries a NUL byte. Reissue the call without it."]}
+{"id":74,"decision":"deny","lines":["BLOCKED: the payload carries a NUL byte. Reissue the call without it."]}
+{"id":75,"decision":"pass","lines":[]}
+{"id":76,"decision":"pass","lines":[]}
+{"id":77,"decision":"pass","lines":[]}
+{"id":78,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in @T@/tmp/scratch/k.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":79,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in @T@/tmp/scratch/k.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":80,"decision":"pass","lines":[]}
+{"id":81,"decision":"pass","lines":[]}
+{"id":82,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in @ROOT@/.write-row-parity-absent/src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":83,"decision":"pass","lines":[]}
+{"id":84,"decision":"pass","lines":[]}
+{"id":85,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in @T@\\main\\src\\k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":86,"decision":"pass","lines":[]}
+{"id":87,"decision":"pass","lines":[]}
+{"id":88,"decision":"pass","lines":[]}
+{"id":89,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in missing/deeper/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":90,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":91,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in main/src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":92,"decision":"pass","lines":[]}
+{"id":93,"decision":"pass","lines":[]}
+{"id":94,"decision":"pass","lines":[]}
+{"id":95,"decision":"pass","lines":[]}
+{"id":96,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":97,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in ignored.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":98,"decision":"pass","lines":[],"telemetry":"ok "}
+{"id":99,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."],"telemetry":"blocked "}
+{"id":100,"decision":"pass","lines":[],"telemetry":"ok "}
+{"id":101,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in @T@/tmp/scratch/k.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."],"telemetry":"blocked "}
+{"id":102,"decision":"pass","lines":[],"telemetry":"ok "}
+{"id":103,"decision":"pass","lines":[],"telemetry":"ok "}
+{"id":104,"decision":"pass","lines":[],"telemetry":"ok "}
+{"id":105,"decision":"pass","lines":[],"telemetry":""}
+{"id":106,"decision":"deny","lines":["1:cd /home/alice/proj/x","Hardcoded machine-specific path(s) in src/run.sh:","Linux user path detected:","Use portable alternatives: ~/, $HOME, $(pwd), $TMPDIR, git rev-parse --show-toplevel, or <placeholder> notation."]}
+{"id":107,"decision":"pass","lines":[]}
+{"id":108,"decision":"deny","lines":["1:cd /Users/carol/dev/x","Hardcoded machine-specific path(s) in src/run.sh:","Use portable alternatives: ~/, $HOME, $(pwd), $TMPDIR, git rev-parse --show-toplevel, or <placeholder> notation.","macOS user path detected:"]}
+{"id":109,"decision":"pass","lines":[]}
+{"id":110,"decision":"deny","lines":["1:cd /home/alice/proj/x","Hardcoded machine-specific path(s) in src/b.txt:","Linux user path detected:","Use portable alternatives: ~/, $HOME, $(pwd), $TMPDIR, git rev-parse --show-toplevel, or <placeholder> notation."]}
+{"id":111,"decision":"deny","lines":["1:open('/home/alice/data.csv')","Hardcoded machine-specific path(s) in nb.ipynb:","Linux user path detected:","Use portable alternatives: ~/, $HOME, $(pwd), $TMPDIR, git rev-parse --show-toplevel, or <placeholder> notation."]}
+{"id":112,"decision":"pass","lines":[]}
+{"id":113,"decision":"pass","lines":[]}
+{"id":114,"decision":"pass","lines":[]}
+{"id":115,"decision":"pass","lines":[]}
+{"id":116,"decision":"pass","lines":[]}
+{"id":117,"decision":"pass","lines":[]}
+{"id":118,"decision":"pass","lines":[]}
+{"id":119,"decision":"pass","lines":[]}
+{"id":120,"decision":"pass","lines":[]}
+{"id":121,"decision":"pass","lines":[]}
+{"id":122,"decision":"pass","lines":[]}
+{"id":123,"decision":"pass","lines":[]}
+{"id":124,"decision":"deny","lines":["guardrails: this edit changes settings for every future session. Nobody can answer a prompt in this session (unattended, or GUARDRAILS_SESSION_UNWATCHED=1), so it was refused. Do not retry it another way; report the change for a person to make."]}
+{"id":125,"decision":"deny","lines":["guardrails: this edit changes settings for every future session. Nobody can answer a prompt in this session (unattended, or GUARDRAILS_SESSION_UNWATCHED=1), so it was refused. Do not retry it another way; report the change for a person to make."]}
+{"id":126,"decision":"deny","lines":["guardrails: this edit changes settings for every future session. Nobody can answer a prompt in this session (unattended, or GUARDRAILS_SESSION_UNWATCHED=1), so it was refused. Do not retry it another way; report the change for a person to make."]}
+{"id":127,"decision":"deny","lines":["guardrails: this edit changes settings for every future session. Nobody can answer a prompt in this session (unattended, or GUARDRAILS_SESSION_UNWATCHED=1), so it was refused. Do not retry it another way; report the change for a person to make."]}
+{"id":128,"decision":"pass","lines":[]}
+{"id":129,"decision":"pass","lines":[]}
+{"id":130,"decision":"deny","lines":["1. Read @T@/main/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins.","2. If someone can approve EnterWorktree, run `/source-control:worktree create <short-name>`. In a background or headless session, run `git -C @T@/main worktree add --no-track <worktree root>/main-<short-name> -b <type>/<short-name> origin/main` and do not enter it.","3. Repeat this edit in the worktree by absolute path: <worktree>/a.txt","BLOCKED: @T@/main/a.txt is in the main checkout of @T@/main, on its default branch main. Make this edit in a worktree instead, so the main checkout stays on main for every session:","Git-ignored paths in the main checkout are allowed."]}
+{"id":131,"decision":"deny","lines":["1. Read @T@/main/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins.","2. If someone can approve EnterWorktree, run `/source-control:worktree create <short-name>`. In a background or headless session, run `git -C @T@/main worktree add --no-track <worktree root>/main-<short-name> -b <type>/<short-name> origin/main` and do not enter it.","3. Repeat this edit in the worktree by absolute path: <worktree>/notes.txt","BLOCKED: @T@/main/notes.txt is in the main checkout of @T@/main, on its default branch main. Make this edit in a worktree instead, so the main checkout stays on main for every session:","Git-ignored paths in the main checkout are allowed."]}
+{"id":132,"decision":"deny","lines":["1. Read @T@/main/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins.","2. If someone can approve EnterWorktree, run `/source-control:worktree create <short-name>`. In a background or headless session, run `git -C @T@/main worktree add --no-track <worktree root>/main-<short-name> -b <type>/<short-name> origin/main` and do not enter it.","3. Repeat this edit in the worktree by absolute path: <worktree>/src/b.txt","BLOCKED: @T@/main/src/b.txt is in the main checkout of @T@/main, on its default branch main. Make this edit in a worktree instead, so the main checkout stays on main for every session:","Git-ignored paths in the main checkout are allowed."]}
+{"id":133,"decision":"pass","lines":[]}
+{"id":134,"decision":"pass","lines":[]}
+{"id":135,"decision":"pass","lines":[]}
+{"id":136,"decision":"deny","lines":["1. Read @T@/main/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins.","2. If someone can approve EnterWorktree, run `/source-control:worktree create <short-name>`. In a background or headless session, run `git -C @T@/main worktree add --no-track <worktree root>/main-<short-name> -b <type>/<short-name> origin/main` and do not enter it.","3. Repeat this edit in the worktree by absolute path: <worktree>/nb.ipynb","BLOCKED: @T@/main/nb.ipynb is in the main checkout of @T@/main, on its default branch main. Make this edit in a worktree instead, so the main checkout stays on main for every session:","Git-ignored paths in the main checkout are allowed."]}
+{"id":137,"decision":"deny","lines":["1. Read @T@/main/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins.","2. If someone can approve EnterWorktree, run `/source-control:worktree create <short-name>`. In a background or headless session, run `git -C @T@/main worktree add --no-track <worktree root>/main-<short-name> -b <type>/<short-name> origin/main` and do not enter it.","3. Repeat this edit in the worktree by absolute path: <worktree>/missing/deep/x.txt","BLOCKED: @T@/main/missing/deep/x.txt is in the main checkout of @T@/main, on its default branch main. Make this edit in a worktree instead, so the main checkout stays on main for every session:","Git-ignored paths in the main checkout are allowed."]}
+{"id":138,"decision":"pass","lines":[]}
+{"id":139,"decision":"pass","lines":[]}
+{"id":140,"decision":"pass","lines":["guardrails: @T@/noorigin has an origin remote but no origin/HEAD, so block-main-checkout-edit cannot tell its default branch and allows this edit. Set it with: git -C @T@/noorigin remote set-head origin --auto"]}
+{"id":141,"decision":"pass","lines":[]}
+{"id":142,"decision":"pass","lines":[]}
+{"id":143,"decision":"deny","lines":["1. Read @T@/main/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins.","2. If someone can approve EnterWorktree, run `/source-control:worktree create <short-name>`. In a background or headless session, run `git -C @T@/main worktree add --no-track <worktree root>/main-<short-name> -b <type>/<short-name> origin/main` and do not enter it.","3. Repeat this edit in the worktree by absolute path: <worktree>/a.txt","BLOCKED: @T@/main/a.txt is in the main checkout of @T@/main, on its default branch main. Make this edit in a worktree instead, so the main checkout stays on main for every session:","Git-ignored paths in the main checkout are allowed."]}
+{"id":144,"decision":"pass","lines":[]}
+{"id":145,"decision":"pass","lines":[]}
+{"id":146,"decision":"pass","lines":[]}
+{"id":147,"decision":"deny","lines":["1. Read @T@/main/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins.","2. If someone can approve EnterWorktree, run `/source-control:worktree create <short-name>`. In a background or headless session, run `git -C @T@/main worktree add --no-track <worktree root>/main-<short-name> -b <type>/<short-name> origin/main` and do not enter it.","3. Repeat this edit in the worktree by absolute path: <worktree>/a.txt","AWS Access Key (line 1)","BLOCKED: @T@/main/a.txt is in the main checkout of @T@/main, on its default branch main. Make this edit in a worktree instead, so the main checkout stays on main for every session:","BLOCKED: secret/credential pattern(s) in a.txt:","Git-ignored paths in the main checkout are allowed.","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":148,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in a.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":149,"decision":"deny","lines":["1. Read @T@/main/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins.","1:cd /home/alice/proj/x","2. If someone can approve EnterWorktree, run `/source-control:worktree create <short-name>`. In a background or headless session, run `git -C @T@/main worktree add --no-track <worktree root>/main-<short-name> -b <type>/<short-name> origin/main` and do not enter it.","3. Repeat this edit in the worktree by absolute path: <worktree>/a.txt","BLOCKED: @T@/main/a.txt is in the main checkout of @T@/main, on its default branch main. Make this edit in a worktree instead, so the main checkout stays on main for every session:","Git-ignored paths in the main checkout are allowed.","Hardcoded machine-specific path(s) in a.txt:","Linux user path detected:","Use portable alternatives: ~/, $HOME, $(pwd), $TMPDIR, git rev-parse --show-toplevel, or <placeholder> notation."]}
+{"id":150,"decision":"pass","lines":["guardrails: @T@/noorigin has an origin remote but no origin/HEAD, so block-main-checkout-edit cannot tell its default branch and allows this edit. Set it with: git -C @T@/noorigin remote set-head origin --auto"]}
+{"id":151,"decision":"pass","lines":[]}
+{"id":152,"decision":"pass","lines":[]}
+{"id":153,"decision":"pass","lines":[]}
+{"id":154,"decision":"pass","lines":[]}
+{"id":155,"decision":"pass","lines":[]}
+{"id":156,"decision":"pass","lines":[]}
+{"id":157,"decision":"pass","lines":[]}
+{"id":158,"decision":"deny","lines":["1. Read @T@/main/AGENTS.md (else CLAUDE.md) for this repository's worktree convention; where it differs from the steps below, it wins.","2. If someone can approve EnterWorktree, run `/source-control:worktree create <short-name>`. In a background or headless session, run `git -C @T@/main worktree add --no-track <worktree root>/main-<short-name> -b <type>/<short-name> origin/main` and do not enter it.","3. Repeat this edit in the worktree by absolute path: <worktree>/notes.txt","BLOCKED: @T@/main/notes.txt is in the main checkout of @T@/main, on its default branch main. Make this edit in a worktree instead, so the main checkout stays on main for every session:","Git-ignored paths in the main checkout are allowed."]}
+{"id":159,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in @T@/main/src/b.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":160,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in @T@/main/nb.ipynb:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":161,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in src/b.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":162,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/b.txt:","GitLab PAT (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":163,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in nb.ipynb:","OpenAI API Key (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":164,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/b.txt:","Private Key (PEM) (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":165,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in nb.ipynb:","GitHub Fine-grained PAT (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":166,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/b.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user.","Slack Bot Token (line 1)"]}
+{"id":167,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/b.txt:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user.","Stripe Key (line 1)"]}
+{"id":168,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/b.txt:","GitHub App Token (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":169,"decision":"deny","lines":["AWS Access Key (line 1)","BLOCKED: secret/credential pattern(s) in nb.ipynb:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":170,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in src/b.txt:","GitHub OAuth Token (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":171,"decision":"pass","lines":[]}
+{"id":172,"decision":"pass","lines":[]}
+{"id":173,"decision":"pass","lines":[]}
+{"id":174,"decision":"pass","lines":[]}
+{"id":175,"decision":"pass","lines":[]}
+{"id":176,"decision":"pass","lines":[]}
+{"id":177,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in notes.txt:","OpenAI API Key (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":178,"decision":"pass","lines":[]}
+{"id":179,"decision":"deny","lines":["BLOCKED: secret/credential pattern(s) in notes.txt:","GitHub PAT (line 1)","GitLab PAT (line 1)","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}
+{"id":180,"decision":"deny","lines":["AWS Access Key (line 4,6)","BLOCKED: secret/credential pattern(s) in src/k.env:","Remove the value; use an environment variable, settings.local.json or a secret manager. For a test fixture, ask the user."]}

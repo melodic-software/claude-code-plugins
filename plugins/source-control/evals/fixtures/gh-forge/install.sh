@@ -123,7 +123,4 @@ chmod +x "$forge/bin/git"
 for b in "$head" "${extra_heads[@]+"${extra_heads[@]}"}"; do
   git branch -q --set-upstream-to="origin/$b" "$b"
 done
-# A fetch opens FETCH_HEAD for writing before anything else, and on Linux nothing under a run root in
-# /tmp is writable to the run's Bash (with TMPDIR outside /tmp the root is writable, as
-# /evals:plugin-eval records), so the file points at the one writable path every run has.
 ln -sf /dev/null "$(git rev-parse --path-format=absolute --git-path FETCH_HEAD)"

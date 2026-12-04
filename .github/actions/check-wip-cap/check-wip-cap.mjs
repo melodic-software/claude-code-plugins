@@ -194,7 +194,7 @@ export function wipStatus(
   const heldAlarm = heldOverAlarm !== null && heldOverAlarm > 0;
   const pauseFrom = wip["pause-from"];
   const pausing = pauseFrom !== "" && now >= Date.parse(pauseFrom);
-  const reasons = [wipOver && "wip", heldOver && "held-cap"].filter(Boolean);
+  const reasons = [wipOver && "wip"].filter(Boolean);
   const admission = resolveAdmission(limits);
   const perHour = Math.max(computed ? (admission["admission-factor"] * merged) / window : 0, admission["admission-min-per-hour"]);
   const queuedCap = Number((perHour * window).toFixed(9));
@@ -336,7 +336,7 @@ export async function main({ env = process.env, github, now = Date.now(), log = 
   }
   if (status.alert) {
     log(
-      `::warning title=check-wip-cap::${escape(alertText(status))}; ${held ? "this run holds on the unknown pause" : status.paused ? "this run starts no work and work-unblock re-fires it once under both caps" : `the lane keeps running (${!(status.wip_over || status.held_over) ? "only the WIP and held caps pause runs" : wip["pause-from"] === "" ? "pause-from is not set" : "pause-from not reached"})`}`,
+      `::warning title=check-wip-cap::${escape(alertText(status))}; ${held ? "this run holds on the unknown pause" : status.paused ? "this run starts no work and work-unblock re-fires it once under the WIP cap" : `the lane keeps running (${!status.wip_over ? "only the WIP cap pauses runs; held-cap emits an alert only" : wip["pause-from"] === "" ? "pause-from is not set" : "pause-from not reached"})`}`,
     );
   }
   if (status.paused && !held) {

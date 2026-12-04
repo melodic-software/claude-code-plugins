@@ -402,9 +402,6 @@ lanes:
         needs: [fix-docs]
   pr-unblock-resolve-conflicts:
     stage: fix
-    max-open: 10
-    open-label: needs-human
-    open-kind: all
     slots:
       - activity: resolve-conflicts
       - activity: apply-conflict-patch
@@ -413,9 +410,6 @@ lanes:
         needs: [resolve-conflicts, apply-conflict-patch]
   pr-unblock-address-feedback:
     stage: fix
-    max-open: 10
-    open-label: needs-human
-    open-kind: all
     slots:
       - activity: address-feedback
       - activity: apply-feedback-patch
@@ -428,9 +422,6 @@ lanes:
         needs: [address-feedback, publish-feedback]
   pr-unblock-review-dependency:
     stage: fix
-    max-open: 10
-    open-label: needs-human
-    open-kind: all
     slots:
       - activity: review-dependency
       - activity: apply-dependency-patch
@@ -441,9 +432,6 @@ lanes:
         needs: [review-dependency, apply-dependency-verdict]
   pr-unblock-fix-ci:
     stage: fix
-    max-open: 10
-    open-label: needs-human
-    open-kind: all
     slots:
       - activity: fix-ci
       - activity: apply-patch
@@ -452,9 +440,6 @@ lanes:
         needs: [fix-ci, apply-patch]
   pr-unblock-sync-shared-copies:
     stage: fix
-    max-open: 10
-    open-label: needs-human
-    open-kind: all
     slots:
       - activity: sync-shared-copies
       - activity: apply-shared-copies
@@ -463,9 +448,6 @@ lanes:
         needs: [sync-shared-copies, apply-shared-copies]
   pr-unblock-fix-test-scope:
     stage: fix
-    max-open: 10
-    open-label: needs-human
-    open-kind: all
     slots:
       - activity: fix-test-scope
       - activity: apply-test-scope
@@ -531,9 +513,6 @@ lanes:
     stage: maintenance
   post-merge-test-mutation:
     stage: post-merge
-    max-open: 10
-    open-label: needs-human
-    open-kind: all
   pr-explain:
     stage: verify
   pr-rate-merge-risk:

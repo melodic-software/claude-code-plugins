@@ -4570,13 +4570,7 @@ def _same_modes(merges: Any, trees: Any) -> bool:
     return True
 
 
-def _skill_scripts(skill: str) -> str:
-    """The glob over a skill's `scripts/` directory, the skill named as
-    `plugin:skill`."""
-    plugin, name = skill.split(":")
-    return f"plugins/{plugin}/skills/{name}/scripts/**"
-
-
+# BEGIN carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/carry-refuses.json
 CARRY_REFUSES: tuple[str, ...] = (
     ".github/workflows/**",
     ".github/actions/**",
@@ -4585,26 +4579,26 @@ CARRY_REFUSES: tuple[str, ...] = (
     "docs/conventions/pr-pipeline/**",
     "scripts/**",
     "lib/**",
-    _skill_scripts("source-control:babysit-prs"),
+    "plugins/source-control/skills/babysit-prs/scripts/**",
     "plugins/performance/scripts/**",
-    _skill_scripts("harness-ops:inventory"),
-    _skill_scripts("ai-briefing:generate"),
-    _skill_scripts("harness-config:audit-permission-state"),
-    _skill_scripts("knowledge:course-digest"),
-    _skill_scripts("knowledge:video-digest"),
+    "plugins/harness-ops/skills/inventory/scripts/**",
+    "plugins/ai-briefing/skills/generate/scripts/**",
+    "plugins/harness-config/skills/audit-permission-state/scripts/**",
+    "plugins/knowledge/skills/course-digest/scripts/**",
+    "plugins/knowledge/skills/video-digest/scripts/**",
     "plugins/skill-quality/scripts/**",
     "plugins/source-control/scripts/**",
-    _skill_scripts("testing:check-visual-parity"),
-    _skill_scripts("testing:run-e2e"),
+    "plugins/testing/skills/check-visual-parity/scripts/**",
+    "plugins/testing/skills/run-e2e/scripts/**",
     "plugins/testing/scripts/**",
     ".github/recurring-schedule.json",
     "docs/upstream/**",
-    _skill_scripts("evals:validate"),
-    _skill_scripts("evals:plugin-eval"),
+    "plugins/evals/skills/validate/scripts/**",
+    "plugins/evals/skills/plugin-eval/scripts/**",
     "plugins/testing/evals/browser-probe/**",
     "plugins/work-items/scripts/**",
     "plugins/work-items/tools/work-item-tracker/**",
-    _skill_scripts("harness-ops:changelog"),
+    "plugins/harness-ops/skills/changelog/scripts/**",
     "plugins/instruction-placement/scripts/**",
     "plugins/app-control/scripts/**",
     "plugins/formal-verification/scripts/**",
@@ -4612,13 +4606,14 @@ CARRY_REFUSES: tuple[str, ...] = (
     "plugins/formal-verification/defaults.json",
     "plugins/formal-verification/schemas/**",
     "plugins/code-metrics/scripts/**",
-    _skill_scripts("code-metrics:audit"),
-    _skill_scripts("work-items:triage"),
+    "plugins/code-metrics/skills/audit/scripts/**",
+    "plugins/work-items/skills/triage/scripts/**",
     "plugins/work-items/skills/triage/schemas/**",
     "plugins/guardrails/git-hooks/reference-verify.sh",
     "plugins/bash-format/git-hooks/lint-full.sh",
     "plugins/code-tidying/git-hooks/comment-lint-ci.sh",
 )
+# END carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
 
 def ungated_since(

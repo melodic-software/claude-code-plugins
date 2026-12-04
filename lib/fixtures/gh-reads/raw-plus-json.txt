@@ -1,0 +1,10 @@
+HTTP/2.0 200 OK
+Content-Type: application/vnd.github.raw+json; charset=utf-8
+Etag: "980a0d5f19a64b4b30a87d4206aade58726b60e3"
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4127
+X-Ratelimit-Reset: 1796314926
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 873
+
+Hello World!

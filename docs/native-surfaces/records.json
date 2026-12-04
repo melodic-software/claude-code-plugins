@@ -1300,30 +1300,115 @@
       },
       "verdict": "complementary",
       "integration": "suggest",
-      "reason": "The native command drafts and saves autoMode.environment entries (plus optional rule tweaks); ours interviews for full allow/deny classifier rules and prints only, never writing settings. Reserved for the person to run, so ours suggests it. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.",
+      "reason": "The native command drafts and saves autoMode.environment entries (plus optional rule tweaks); ours interviews for full allow/deny classifier rules and prints only, never writing settings. Reserved for the person to run, so ours suggests it. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation. Keep re-confirmed 2026-12-03 by a session acting under the owner's standing direction (issue #20824): from 2.1.329 the native command may offer allow rules drawn from recent denials, and ours already routes those rules into its allow section (#18046).",
       "evidence": [
-        "`auto-mode-setup` present in the extraction as builtin-command",
+        "`auto-mode-setup` present in the v2.1.334 extraction as builtin-command",
         "markers: hidden, gated, model-invocation-disabled",
         "native description: Teach auto mode about your environment, plus optional rule tweaks",
         "argument hint: [--request-id <uuid>] (--wizard posture=… scope=… depth=… --propose | --expect-sha256 <64-hex> --apply-file <path>)",
-        "invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local`)",
+        "invocation mode (v2.1.334 extraction, 2026-12-03): user-invocable only, model invocation disabled (command type `local`)",
         "detect: origin discovered, score 0.6585, invocable_by user-only, recommended integration suggest",
-        "docs cross-check (commands reference, 2026-09-29): documented"
+        "docs cross-check (commands reference, 2026-12-03): documented",
+        "changelog 2.1.329: `/auto-mode-setup` may offer allow rules from recent auto mode denials, each reviewed before it is saved"
       ],
       "observation": {
         "class": "extraction",
-        "detail": "extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals)",
-        "date": "2026-09-29"
+        "detail": "extracted from binary v2.1.334 on 2026-12-03 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_commands lane ok, builtin_tools and builtin_plugins lanes degraded)",
+        "date": "2026-12-03"
       },
       "recheck": {
-        "trigger": "a Claude Code release renames or removes `/auto-mode-setup`, changes its argument contract or what it writes, un-hides it, or makes it model-invocable",
-        "verified": "2026-09-29"
+        "trigger": "a Claude Code release renames or removes `/auto-mode-setup`, changes its argument contract or what it writes, changes how it draws rules from recent denials, un-hides it, or makes it model-invocable",
+        "verified": "2026-12-03"
       },
       "baked": {
         "description_phrase": false,
         "boundary_section": true,
         "native_step": false,
         "suggest_sentence": true
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "status",
+        "class": "builtin-command",
+        "markers": [
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "harness-config",
+        "skill": "audit-permission-state",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "From 2.1.327 the built-in command lists ignored permission settings in a live session; ours merges every settings scope off a live session and its `inert` record names the rule that outranked each beaten entry, with evidence, report-only. /status lists; ours explains. User-only, so ours names it and never runs it. Ruled 2026-12-03 keep by a session acting under the owner's standing direction (issue #20824), not an owner quote.",
+      "evidence": [
+        "`status` present in the v2.1.334 extraction as builtin-command",
+        "markers: model-invocation-disabled",
+        "native description: Show version, account, model, MCP servers, and setup warnings",
+        "invocation mode (v2.1.334 extraction, 2026-12-03): user-invocable only, model invocation disabled (command type `local-jsx`)",
+        "origin: human-added from the 2.1.327 release-lane nomination 327-004 (#16982); detect does not propose the pair",
+        "changelog 2.1.327: `/status` lists broken agent, skill, command and output style files and ignored permission settings, among others",
+        "docs cross-check (commands reference, 2026-12-03): documented"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.334 on 2026-12-03 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_commands lane ok, builtin_tools and builtin_plugins lanes degraded)",
+        "date": "2026-12-03"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `/status`, makes it model-invocable, or makes its ignored-settings list name which rule outranked each ignored entry",
+        "verified": "2026-12-03"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "status",
+        "class": "builtin-command",
+        "markers": [
+          "model-invocation-disabled"
+        ]
+      },
+      "component": {
+        "plugin": "plugin-quality",
+        "skill": "audit",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "suggest",
+      "reason": "From 2.1.327 the built-in command lists broken agent, skill, command and output-style files in a live session; ours audits a component after use with evidence and a remediation per finding and hands them to its maintainers as a work item. /status lists; ours diagnoses and proposes the fix. User-only, so ours names it and never runs it. Ruled 2026-12-03 keep by a session acting under the owner's standing direction (issue #20824), not an owner quote.",
+      "evidence": [
+        "`status` present in the v2.1.334 extraction as builtin-command",
+        "markers: model-invocation-disabled",
+        "native description: Show version, account, model, MCP servers, and setup warnings",
+        "invocation mode (v2.1.334 extraction, 2026-12-03): user-invocable only, model invocation disabled (command type `local-jsx`)",
+        "origin: human-added from the 2.1.327 release-lane nomination 327-004 (#16982); detect does not propose the pair",
+        "changelog 2.1.327: `/status` lists broken agent, skill, command and output style files and ignored permission settings, among others",
+        "docs cross-check (commands reference, 2026-12-03): documented"
+      ],
+      "observation": {
+        "class": "extraction",
+        "detail": "extracted from binary v2.1.334 on 2026-12-03 (the /harness-ops:inventory --binary-only extraction of the installed native build; builtin_commands lane ok, builtin_tools and builtin_plugins lanes degraded)",
+        "date": "2026-12-03"
+      },
+      "recheck": {
+        "trigger": "a Claude Code release renames or removes `/status`, makes it model-invocable, or adds a cause or fix to its broken-file list",
+        "verified": "2026-12-03"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
       },
       "budget_caveat": true
     },

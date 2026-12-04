@@ -150,6 +150,16 @@ FILE="${HOOK_JQ_FIELDS[1]}"
 [[ "$TOOL" == NotebookEdit && -n "${HOOK_JQ_FIELDS[6]}" ]] && FILE="${HOOK_JQ_FIELDS[6]}"
 [[ -n "$FILE" ]] || exit 0
 
+case "$TOOL" in
+  Write) CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
+  Edit) CONTENT="${HOOK_JQ_FIELDS[3]}" ;;
+  *) CONTENT="${HOOK_JQ_FIELDS[4]}" ;;
+esac
+[[ -n "$CONTENT" ]] || exit 0
+if [[ -z "$start" ]] || ! hook::telemetry_enabled; then
+  secrets::may_match "$CONTENT" || exit 0
+fi
+
 NORM_FILE=""
 hook::normalize_path_to NORM_FILE "$FILE"
 
@@ -354,14 +364,6 @@ spd_temp_declines() {
   spd_under_temp "${phys%/}$spd_sfx"
 }
 spd_temp_declines "$FILE" && exit 0
-
-case "$TOOL" in
-  Write) CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
-  Edit) CONTENT="${HOOK_JQ_FIELDS[3]}" ;;
-  NotebookEdit) CONTENT="${HOOK_JQ_FIELDS[4]}" ;;
-  *) exit 0 ;;
-esac
-[[ -n "$CONTENT" ]] || exit 0
 
 emit_tel() {
   [[ -n "$start" ]] || return 0

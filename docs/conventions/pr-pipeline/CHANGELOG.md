@@ -1,5 +1,34 @@
 # Changelog for the PR pipeline convention
 
+## [15.0.3] - 2026-12-03
+
+### Fixed
+
+- Paginate `clear-escalations` stale-hold comparisons past 250 commits and fix-commit file listings past 300 files (up to GitHub's 3,000-file cap), with diff fallback for critical-security line checks past 300 compared files.
+
+## [15.0.2] - 2026-12-03
+
+### Changed
+
+- `ci-status` (`pr-require-checks.yml`) no longer polls in-progress review lanes for up to 15 minutes (relying on `pr-dispatch-feedback` event-driven re-runs).
+- `check-wip-cap` treats `wip.held-cap` as alert-only (`held_over` and `::warning::` stay active, `pause_reason` is `wip` only), and `pr-pipeline.yaml` removes `max-open: 10` (`needs-human`) from the six `pr-unblock-*` lanes and `post-merge-test-mutation` so parked escalations do not freeze unrelated runs.
+
+## [15.0.1] - 2026-12-03
+
+### Changed
+
+- Code review (`pr-review-hosted.yml`) passes `engine: native`, so the lane runs Claude Code's bundled `/code-review` and falls back to `review:code-review` when the CLI does not list it; the job summary names the engine that ran. Security review keeps the skill. The native prompt states the PR-context, criteria, settled-thread, prior-finding and blocking-only rules ([ci-workflows#1330](https://github.com/melodic-software/ci-workflows/pull/1330)).
+
+## [15.0.0] - 2026-12-03
+
+### Removed
+
+- `pr-unblock.yml` is gone from this repository: each activity runs only in its own `pr-unblock-<activity>.yml`, and this repository's `pr-unblock` grant row and `lanes.pr-unblock` slots are removed. `lanes.pr-unblock` keeps only its stage, and lane-rules.json its row, for the sandbox repository's `pr-unblock` lane, as for the other sandbox-only lanes. Readers count only the `pr-unblock-<activity> / <leaf>` check runs, no longer the old `pr-unblock / <leaf>` name. The reusables' `lane` input is required, and the lane gate reads only the lane's own block, so turning the family off takes all six blocks or the global switches ([the pr-unblock activity workflows](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#the-pr-unblock-activity-workflows)).
+
+### Fixed
+
+- `work-resolve-issue` opens the pull request when a run's only required `not_done` items carry `"left_to_ci": true`: checks the sandbox could not run that the PR's CI runs and gates. `report-outcome.mjs` reads such an item as not blocking, so it no longer stops the run `required-undone`; a required item without `"left_to_ci": true` still does. `scripts/check-affected.sh` reports a missing `typos` as `CI only: typos` instead of a skip, so a lane run does not count it as undone.
+
 ## [14.18.3] - 2026-12-03
 
 ### Changed

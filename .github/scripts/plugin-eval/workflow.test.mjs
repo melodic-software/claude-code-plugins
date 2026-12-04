@@ -190,7 +190,7 @@ test("only the compare record job writes, after the verdict and a fresh head che
   assert.doesNotMatch(record, /inputs\.head-sha \}\}\n {10}path/);
   assert.match(job("compare-verdict"), /needs: \[compare-prepare, compare-before, compare-after\]\n/);
   assert.doesNotMatch(job("compare-verdict"), /\n {4}if:/);
-  assert.doesNotMatch(record, /\n {4}if:/);
+  assert.match(record, /\n {4}if: \$\{\{ needs\.compare-verdict\.outputs\.verdict == 'PASS' \}\}\n/);
 });
 
 test("the record job's name is the one the release requires to have succeeded", async () => {

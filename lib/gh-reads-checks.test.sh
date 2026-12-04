@@ -12,11 +12,12 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "$SCRIPT_DIR/hook-test-helpers.sh"
 for v in $(compgen -e GHX_); do unset "$v"; done
 export FIXTURES="$SCRIPT_DIR/fixtures/gh-reads-checks"
-export SOURCE_CONTROL_GH="$TEST_TMPDIR/gh"
+export RUNNER_TEMP="$TEST_TMPDIR"
+export GHX_BIN="$TEST_TMPDIR/gh"
 export STUB_CALLS="$TEST_TMPDIR/calls"
 REPO=melodic-software/claude-code-plugins
 
-cat >"$SOURCE_CONTROL_GH" <<'EOF'
+cat >"$GHX_BIN" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_CALLS"
 if [[ ${STUB_MODE:-} == cooldown ]]; then
@@ -46,7 +47,7 @@ while [[ -f $FIXTURES/$CASE/$kind-$p.json ]]; do
   p=$((p + 1))
 done
 EOF
-chmod +x "$SOURCE_CONTROL_GH"
+chmod +x "$GHX_BIN"
 
 sha_of() { jq -r .sha "$FIXTURES/$1/status-1.json"; }
 gh_pr_checks_fields() { jq -c '{name, workflow, event, bucket}' | LC_ALL=C sort; }
@@ -111,10 +112,10 @@ export CASE=startup-failure
 sf_sha=$(sha_of startup-failure)
 run commit-checks "$REPO" "$sf_sha"
 assert_exit "startup-failure: the read succeeds" 0 "$rc"
-assert_eq "startup-failure: of four CI Status runs from re-pushes, the last started stands" \
+assert_eq "startup-failure: of four CI Status runs from re-pushes, the last created (highest id) stands" \
   '{"kind":"run","name":"CI Status","workflow":"PR Require Checks","event":"pull_request","app":"github-actions","id":"143588516759","bucket":"fail"}' \
   "$(line_for 'CI Status')"
-assert_eq "startup-failure: the newest run's skip stands over an older run's cancellation that completed later (D5: by start)" \
+assert_eq "startup-failure: the newest run's skip stands over an older run's cancellation that completed later (D35: by id)" \
   '{"kind":"run","name":"Mark Lanes","workflow":"PR Require Checks","event":"pull_request","app":"github-actions","id":"143585414231","bucket":"skipping"}' \
   "$(line_for 'Mark Lanes')"
 assert_eq "startup-failure: a check run outside Actions has no workflow and keeps its failure" \
@@ -156,7 +157,7 @@ assert_eq "main-push-events: a check run on page 7 takes its workflow from runs 
 assert_eq "main-push-events: six runs of one check across pages collapse to the last started" \
   '{"kind":"run","name":"Check Intent","workflow":"PR Verify","event":"workflow_run","app":"github-actions","id":"143916651921","bucket":"skipping"}' \
   "$(line_for 'Check Intent')"
-assert_eq "main-push-events: the newer dispatch's failure stands over an older dispatch that completed later (D5: by start)" \
+assert_eq "main-push-events: the newer dispatch's failure stands over an older dispatch that completed later (D35: by id)" \
   '{"kind":"run","name":"Run Eval Subscription / Run Eval","workflow":"PR Run Plugin Evals","event":"workflow_dispatch","app":"github-actions","id":"143917323516","bucket":"fail"}' \
   "$(line_for 'Run Eval Subscription / Run Eval')"
 
@@ -213,6 +214,30 @@ status - - error fail
 status - - pending pending
 status - - EXPECTED pending
 EOF
+
+winner_of() {
+  jq -c 'map({kind: "run", name: "x", workflow: "", event: "", app: "1", id: "", status: "completed", conclusion: "",
+      state: "", started_at: "", completed_at: "", created_at: ""} + .)' <<<"$1" |
+    jq -c -f "$SCRIPT_DIR/check-rollup.jq" | jq -r --argjson r "$1" '.[] | "\($r[.i].id) \(.bucket)"'
+}
+assert_eq "winner: a run not started yet beats an older completed run" "902 pending" \
+  "$(winner_of '[{"id":"902","status":"queued"},{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]')"
+assert_eq "winner: a run not started yet wins from either input position" "902 pending" \
+  "$(winner_of '[{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"},{"id":"902","status":"queued"}]')"
+assert_eq "winner: of two runs not started, the higher id" "902 pending" \
+  "$(winner_of '[{"id":"902","status":"queued"},{"id":"901","status":"waiting"}]')"
+assert_eq "winner: a tie on start time goes to the higher id" "902 fail" \
+  "$(winner_of '[{"id":"902","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]')"
+assert_eq "winner: a tie on start time goes to the higher id from either position" "902 fail" \
+  "$(winner_of '[{"id":"901","conclusion":"success","started_at":"2026-10-14T10:00:00Z"},{"id":"902","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"}]')"
+assert_eq "winner: a higher id beats a later start" "902 fail" \
+  "$(winner_of '[{"id":"902","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},{"id":"901","conclusion":"success","started_at":"2026-10-14T10:05:00Z"}]')"
+assert_eq "winner: rows with no id fall back to start time" "fail" \
+  "$(winner_of '[{"id":"","conclusion":"failure","started_at":"2026-10-14T10:05:00Z"},{"id":"","conclusion":"success","started_at":"2026-10-14T10:00:00Z"}]' | cut -d' ' -f2)"
+assert_eq "winner: a lower-id run queued after a failure does not hide it" "101 fail" \
+  "$(winner_of '[{"id":"101","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"},{"id":"100","status":"queued"}]')"
+assert_eq "winner: a lower-id queued run does not hide a failure from either position" "101 fail" \
+  "$(winner_of '[{"id":"100","status":"queued"},{"id":"101","conclusion":"failure","started_at":"2026-10-14T10:00:00Z"}]')"
 
 assert_eq "no case-modifying expansion, which bash 3.2 lacks (lib/config-root.sh supports 3.2)" "" \
   "$(grep -n -e ',,}' -e '\^\^}' "$CHECKS" "${BASH_SOURCE[0]}" | grep -v 'grep -n -e')"

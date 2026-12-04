@@ -160,6 +160,18 @@ describe('an environment a config change closed', () => {
   });
 });
 
+describe('a requested database name that ends in a space', () => {
+  const state = { environments: new Map([['alpha', bindRegistration({ environments: { alpha: { server: 'localhost', databases: ['tenant?'], auth: READER } } }, 'alpha')]]) };
+
+  it('is refused before it reaches a ? pattern, since SQL Server drops the space and opens the excluded database', () => {
+    assert.equal(outcome(state, 'read', { database: 'tenant ' }), 'database-not-allowed');
+  });
+
+  it('is distinct from a name the pattern stands for, which is allowed', () => {
+    assert.deepEqual(outcome(state, 'read', { database: 'tenant1' }), { environment: 'alpha', database: 'tenant1' });
+  });
+});
+
 describe('a fault inside the policy check', () => {
   it('refuses the call with policy-error and never reaches the handler', async () => {
     const binding = bindRegistration({ environments: { alpha: { server: 'localhost', databases: ['app'], auth: READER } } }, 'alpha');

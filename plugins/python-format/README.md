@@ -61,9 +61,6 @@ commit gets a one-line notice and goes through. `git -c checks.skipmissing=<tool
 the entry while the tool is absent. The placement rules are the check-placement convention in the
 marketplace repository.
 
-An opt-in Stop row (`python_format_end_of_turn`) runs the `lint` entry over the uncommitted changes
-at the end of a turn and hands findings back to Claude once per turn.
-
 ## Requirements
 
 - **Bash.** The hook is a Bash script. On native Windows, install
@@ -102,8 +99,7 @@ fires per case; spawns are from `scripts/hook-census.sh`:
 | One `Edit` of a `.py` file that needs a rewrite | 0.083 s | 0.073-0.107 s | 17 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds a batch that only reads a `.py` file at 1 spawn, and the Stop row with
-`python_format_end_of_turn` off (its default) at 1 spawn. The Ruff adapter path measured 20 spawns
+`.performance/ratchets.json` holds a batch that only reads a `.py` file at 1 spawn. The Ruff adapter path measured 20 spawns
 before and after the resolver landed (2026-11-16, WSL2 Ubuntu, bash 5.3.9).
 
 ## Install
@@ -121,13 +117,12 @@ The rules themselves are never configured here. They come from the Ruff config
 already in your repository, which the plugin reads automatically. To change the
 rules, edit that file.
 
-Three `userConfig` options tune the hooks themselves:
+Two `userConfig` options tune the hooks themselves:
 
 | Option | Default | Effect |
 |--------|---------|--------|
 | `python_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
 | `python_format_lint_gitignored` | `false` | Set `true` to rewrite a file the repository gitignores. Off by default. |
-| `python_format_end_of_turn` | `false` | Set `true` to run the pre-commit check over the uncommitted changes when a turn ends; findings go back to Claude once per turn so they are fixed before it stops. Nothing is rewritten. |
 
 Set them interactively with `/plugin configure python-format@<marketplace>`, or headless on the
 install command:
@@ -147,7 +142,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `python_format_enabled` | boolean | `true` | After each batch of tool calls, run the resolved format command over the Python files it wrote |
 | `python_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten or linted, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
-| `python_format_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit lint entry over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
 
 ### How to set these
 

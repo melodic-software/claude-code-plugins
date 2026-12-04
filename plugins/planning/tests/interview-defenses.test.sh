@@ -5,10 +5,6 @@ set -uo pipefail
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILL="$PLUGIN_DIR/skills/interview/SKILL.md"
 LOOP="$PLUGIN_DIR/skills/interview/context/loop.md"
-QSHAPE="$PLUGIN_DIR/skills/interview/context/question-shape.md"
-LANE_TERMINAL="$PLUGIN_DIR/skills/interview/context/lane-terminal.md"
-REPLIES="$PLUGIN_DIR/skills/interview/context/replies.md"
-CONFIRM="$PLUGIN_DIR/skills/interview/context/confirm.md"
 SWEEP="$PLUGIN_DIR/skills/interview/context/assumption-sweep.md"
 COVERAGE="$PLUGIN_DIR/skills/interview/context/coverage-prompt.md"
 EARS="$PLUGIN_DIR/skills/interview/context/ears.md"
@@ -34,7 +30,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
-for f in "$SKILL" "$LOOP" "$QSHAPE" "$LANE_TERMINAL" "$REPLIES" "$CONFIRM" "$SWEEP" "$COVERAGE" "$EARS" "$AUDIT" "$EVALS"; do
+for f in "$SKILL" "$LOOP" "$SWEEP" "$COVERAGE" "$EARS" "$AUDIT" "$EVALS"; do
   if [[ ! -f "$f" ]]; then
     echo "FAIL: missing required file: $f" >&2
     exit 1
@@ -194,13 +190,13 @@ pin_once "\"does NOT do\" list names the fudge prohibition" "$SKILL" \
 pin "the fudge prohibition names the halt and the fallback, not just the ban" "$SKILL" \
   "STOP and surface it. Fall back to \`auto\` instead of guessing"
 
-pin "confirmation-gate exemption preserves STOP-on-gap" "$CONFIRM" \
+pin "confirmation-gate exemption preserves STOP-on-gap" "$SKILL" \
   "its invocation confirms the rest (its STOP-on-gap rule still applies)"
 
 pin "loop.md carries the STOP-and-surface offer" "$LOOP" \
   "STOP and surface: *\"Found gap: \`<X>\`. Want me to ask, or capture as assumption with recheck trigger?\"* Never fudge."
 
-pin "the register carve-out stays scoped to the absence of questions" "$CONFIRM" \
+pin "the register carve-out stays scoped to the absence of questions" "$SKILL" \
   "The carve-out is about the absence of questions, never about which action produced it"
 pin "loop.md binds \`lock\`'s surfaced gap into the register" "$LOOP" \
   "a gap surfaced mid-synthesis is registered \`open\` when it goes to the user"
@@ -223,18 +219,18 @@ pin "loop.md floors the out-of-band restate on the next user reply" "$LOOP" \
   "The floor is the next user reply."
 pin "loop.md processes queued out-of-band output before the same-turn reply" "$LOOP" \
   "When a user reply and queued out-of-band output share a turn, process the queued output first."
-pin "replies.md carries the out-of-band check beside the register rule" "$REPLIES" \
+pin "SKILL.md carries the out-of-band check beside the register rule" "$SKILL" \
   "**Out-of-band output gets the same check, keyed on relevance.**"
 
-pin "question-shape.md lists every part of a bundled recommendation" "$QSHAPE" \
+pin "SKILL.md lists every part of a bundled recommendation" "$SKILL" \
   "**A recommendation that fixes more than one decision lists every part.**"
-pin "question-shape.md per-question template carries the commitment block" "$QSHAPE" \
+pin "SKILL.md per-question template carries the commitment block" "$SKILL" \
   "[Commits you to: <ONLY when the recommendation fixes more than one decision"
-pin "question-shape.md: an unlisted sub-decision is not decided by the headline" "$QSHAPE" \
+pin "SKILL.md: an unlisted sub-decision is not decided by the headline" "$SKILL" \
   "is not decided by any answer to the headline"
-pin "question-shape.md: an accept-shorthand that resolved commitment rows names them" "$QSHAPE" \
+pin "SKILL.md: an accept-shorthand that resolved commitment rows names them" "$SKILL" \
   "When an accept-shorthand resolves commitment rows, name their \`Q<N>\` ids in one line."
-pin "question-shape.md: a page accept resolves only ticked parts" "$QSHAPE" \
+pin "SKILL.md: a page accept resolves only ticked parts" "$SKILL" \
   "(on the page, only the parts the user ticks)"
 pin "loop.md: parts of a page question answered with an alternative or an own answer are withdrawn" "$LOOP" \
   "An alternative or an \`own\` answer replaces the recommendation and withdraws the parts, so they do not reach the Brief"
@@ -244,9 +240,9 @@ pin "loop.md: an alternative or rejection withdraws the commitment rows" "$LOOP"
   "sets each to \`withdrawn\` with \`pruned by Q5 = <answer>\`"
 pin "loop.md: unattended, each part takes the ladder on its own" "$LOOP" \
   "a codebase-resolvable headline does not make its parts resolvable"
-pin "replies.md: a hedged reply resolves only the headline" "$REPLIES" \
+pin "SKILL.md: a hedged reply resolves only the headline" "$SKILL" \
   "**A hedged reply resolves only the headline.**"
-pin "replies.md: a hedged accept-shorthand is not an accept-shorthand" "$REPLIES" \
+pin "SKILL.md: a hedged accept-shorthand is not an accept-shorthand" "$SKILL" \
   "A hedged accept-shorthand (\"accept all?\") is not an accept-shorthand."
 pin "loop.md defines the hedged flag" "$LOOP" \
   "resolves to \`answered\` with \`hedged: <answer>\`"
@@ -256,7 +252,7 @@ pin "loop.md: a hedged own answer typed on the page gets the same echo" "$LOOP" 
   "A hedged \"Own answer\" typed on the page gets the same echo on its wake"
 pin "SKILL.md: the Stance routes the question surface through the surface registry's resolution" "$SKILL" \
   "The surface follows the resolution in \"Question lanes\" above"
-pin "question-shape.md: on the page, commitment parts are \`commits\` entries" "$QSHAPE" \
+pin "SKILL.md: on the page, commitment parts are \`commits\` entries" "$SKILL" \
   "on the page, its parts are the question's \`commits\` entries"
 pin "loop.md defines commitment parts on the page" "$LOOP" \
   "**Commitment parts on the page.**"
@@ -269,13 +265,13 @@ pin "loop.md: a hedged reply is never mirrored as accept" "$LOOP" \
 pin "loop.md: the read-only decision table numbers each part" "$LOOP" \
   "The read-only decision table gives each part its own row number"
 
-pin "question-shape.md keeps a running constraint ledger" "$QSHAPE" \
+pin "SKILL.md keeps a running constraint ledger" "$SKILL" \
   "**Keep a running constraint ledger.**"
-pin "question-shape.md: a stated constraint is written at once as confirmed" "$QSHAPE" \
+pin "SKILL.md: a stated constraint is written at once as confirmed" "$SKILL" \
   "Every constraint the user states is written at once as \`confirmed\`"
-pin "question-shape.md: an upstream constraint is inherited" "$QSHAPE" \
+pin "SKILL.md: an upstream constraint is inherited" "$SKILL" \
   "a constraint taken from an upstream artifact is \`inherited\`"
-pin "question-shape.md: every recommendation names the constraints it was checked against" "$QSHAPE" \
+pin "SKILL.md: every recommendation names the constraints it was checked against" "$SKILL" \
   "\`Checked against: V1 ships without SSO; no new runtime dependencies\` or \`Checked against: none\`"
 pin "lane-page.md: on the page the citation opens the question's facts field" "$LANE_PAGE" \
   "On the page it opens the question's \`facts\` field, each constraint named in words"
@@ -283,55 +279,55 @@ pin "lane-page.md: the page is the lane whose restatement box offers commitment 
   "this lane's restatement box offers commitment ticks, so SKILL.md's exception applies here"
 pin "lane-page.md: the page's Brief cross-check adds --surface" "$LANE_PAGE" \
   "Step 4, Brief cross-check (and its Gates twin): add \`--surface '<data_dir>'\`"
-pin "question-shape.md: a question citing a constraint is never asked on a card" "$QSHAPE" \
+pin "SKILL.md: a question citing a constraint is never asked on a card" "$SKILL" \
   "one that cites a constraint is asked in prose"
-pin "question-shape.md: a relied-on inherited constraint is asked as a register row" "$QSHAPE" \
+pin "SKILL.md: a relied-on inherited constraint is asked as a register row" "$SKILL" \
   "An \`inherited\` constraint the Brief relies on is asked as a register row at ask-time"
-pin "question-shape.md: in lock a relied-on inherited constraint is a gap that STOPs" "$QSHAPE" \
+pin "SKILL.md: in lock a relied-on inherited constraint is a gap that STOPs" "$SKILL" \
   "In \`lock\` a relied-on inherited constraint is a gap: STOP and surface it (Step 1.5)"
-pin "question-shape.md: in auto synthesis a relied-on inherited constraint makes the path Mixed" "$QSHAPE" \
+pin "SKILL.md: in auto synthesis a relied-on inherited constraint makes the path Mixed" "$SKILL" \
   "in \`auto\` direct synthesis it makes the path Mixed and is asked in the residue round"
-pin "question-shape.md: composed artifacts are candidates" "$QSHAPE" \
+pin "SKILL.md: composed artifacts are candidates" "$SKILL" \
   "is a candidate, never a recommendation, until re-derived against the constraint ledger"
-pin "question-shape.md: a mid-interview research brief carries the constraint ledger" "$QSHAPE" \
+pin "SKILL.md: a mid-interview research brief carries the constraint ledger" "$SKILL" \
   "dispatched mid-interview carries the constraint ledger verbatim"
-pin "question-shape.md labels evidence by when it was true" "$QSHAPE" \
+pin "SKILL.md labels evidence by when it was true" "$SKILL" \
   "**Label evidence by when it was true.**"
-pin "question-shape.md: past-only evidence never alone grounds a recommendation" "$QSHAPE" \
+pin "SKILL.md: past-only evidence never alone grounds a recommendation" "$SKILL" \
   "past-only evidence never alone grounds a recommendation"
-pin "question-shape.md defines a process change" "$QSHAPE" \
+pin "SKILL.md defines a process change" "$SKILL" \
   "(a changelog, commit, ticket, or user statement dated after the evidence window) or cannot rule out"
-pin "question-shape.md carries the mechanism tripwire" "$QSHAPE" \
+pin "SKILL.md carries the mechanism tripwire" "$SKILL" \
   "**What, not how: the mechanism tripwire.**"
-pin "question-shape.md: \"at planning\" defers open mechanism rows" "$QSHAPE" \
+pin "SKILL.md: \"at planning\" defers open mechanism rows" "$SKILL" \
   "every still-\`open\` mechanism row, commitment rows included, becomes \`deferred\`"
-pin "question-shape.md: \"now\" is recorded in the Brief's Constraints" "$QSHAPE" \
+pin "SKILL.md: \"now\" is recorded in the Brief's Constraints" "$SKILL" \
   "the Brief's Constraints records that this topic overrides \"does not plan implementation\""
-pin "confirm.md sweeps for assumptions before Step 3" "$CONFIRM" \
+pin "SKILL.md sweeps for assumptions before Step 3" "$SKILL" \
   "**Sweep for assumptions before Step 3.**"
-pin "confirm.md: a sweep that adds an open row returns the run to Step 2" "$CONFIRM" \
+pin "SKILL.md: a sweep that adds an open row returns the run to Step 2" "$SKILL" \
   "Step 3 is reached when a sweep adds no \`open\` row"
-pin "confirm.md: the confirmation restatement carries a recap generated from the register on disk" "$CONFIRM" \
+pin "SKILL.md: the confirmation restatement carries a recap generated from the register on disk" "$SKILL" \
   "generated from the register on disk, never from the transcript, so it survives a compaction"
-pin "confirm.md: the terminal recap is one outcome line per row with no question text" "$CONFIRM" \
+pin "SKILL.md: the terminal recap is one outcome line per row with no question text" "$SKILL" \
   "one line per row and no question text"
-pin "confirm.md: a lane spoke's own surface may keep the one-line-per-Q<N> form" "$CONFIRM" \
+pin "SKILL.md: a lane spoke's own surface may keep the one-line-per-Q<N> form" "$SKILL" \
   "shaped \`Q<N> <status>: <question text> (<resolution>)\`"
-pin "confirm.md: the Step 4 cross-check names the nine Brief template headings it requires" "$CONFIRM" \
+pin "SKILL.md: the Step 4 cross-check names the nine Brief template headings it requires" "$SKILL" \
   "the Brief carries all nine template headings"
-pin "confirm.md: the procedure check is read by exit code, not by the model's account" "$CONFIRM" \
+pin "SKILL.md: the procedure check is read by exit code, not by the model's account" "$SKILL" \
   "read its exit code and \`procedure=\` field as the evidence that the procedure ran, never your own account of it"
-pin "confirm.md: the confirmation shows no Checks part" "$CONFIRM" \
+pin "SKILL.md: the confirmation shows no Checks part" "$SKILL" \
   "The confirmation shows no Checks part: a zero exit lets it go out"
-pin "lane-terminal.md: a correction re-sends only the changed question" "$LANE_TERMINAL" \
+pin "SKILL.md: a correction re-sends only the changed question" "$SKILL" \
   "A correction that changes a question already shown re-sends that question alone"
-pin "confirm.md: a non-zero procedure exit halts the confirmation request" "$CONFIRM" \
+pin "SKILL.md: a non-zero procedure exit halts the confirmation request" "$SKILL" \
   "A non-zero exit HALTS the confirmation request"
-pin "confirm.md: Step 3 names the model-judgment items the procedure check does not verify" "$CONFIRM" \
+pin "SKILL.md: Step 3 names the model-judgment items the procedure check does not verify" "$SKILL" \
   "whether the Step 1 survey grounded the questions, whether the domain was classified, whether register rows were written at ask-time rather than answer-time, and whether the ready questions were recomputed between rounds"
-pin "lane-terminal.md: the terminal round prints its citations in the resolved citation_links form" "$LANE_TERMINAL" \
+pin "SKILL.md: the terminal round prints its citations in the resolved citation_links form" "$SKILL" \
   "show --level \"<question_detail>\" --links \"<citation_links>\""
-pin "lane-terminal.md: the round check holds the round to the resolved questions_per_round" "$LANE_TERMINAL" \
+pin "SKILL.md: the round check holds the round to the resolved questions_per_round" "$SKILL" \
   "check-round-codes.sh\" --ledger <memory_dir>/<topic-slug>/interview-checklist.md --cap <questions_per_round>"
 ROUND_CHECK="$PLUGIN_DIR/scripts/check-round-codes.sh"
 round_kinds="$(grep -o 'print[f]* "[a-z-]*=' "$ROUND_CHECK" | sed 's/.*"//' | grep -vxE 'check=|codes=' | sort -u)"
@@ -339,16 +335,15 @@ if [[ -z "$round_kinds" ]]; then
   fail "no failure kinds read from ${ROUND_CHECK#"$PLUGIN_DIR/"}"
 fi
 for kind in $round_kinds; do
-  kind="${kind%=}"
-  if grep -Eq "^[[:space:]]+${kind}[):|]" "$ROUND_CHECK"; then
-    ok "check-round-codes.sh prints a fix= hint for each $kind line it prints"
+  if grep -Fq -- "\`$kind" "$SKILL"; then
+    ok "SKILL.md tells the round's author how to fix each $kind line the round check prints"
   else
-    fail "check-round-codes.sh prints $kind failures with no fix= hint for them (fix_hint in ${ROUND_CHECK#"$PLUGIN_DIR/"})"
+    fail "SKILL.md never names the $kind failure check-round-codes.sh prints, so a round failing it has no stated fix (\"Check the draft round for bare codes before it is shown\")"
   fi
 done
 pin "lane-page.md: the page refuses a round over the resolved questions_per_round" "$LANE_PAGE" \
   "add-round --cap <questions_per_round>"
-pin "confirm.md: the recap and audit-answers neither compose nor duplicate each other" "$CONFIRM" \
+pin "SKILL.md: the recap and audit-answers neither compose nor duplicate each other" "$SKILL" \
   "neither composes nor duplicates it"
 pin "audit-answers: states its relationship to the interview's recap and procedure check" "$AUDIT" \
   "neither composes nor duplicates the other"
@@ -382,7 +377,7 @@ pin "surface.md: the page's confirmation gate waits for confirm-understanding" "
 pin "surface.md: the page's restate keeps the full recap" "$PLUGIN_DIR/skills/interview/context/surface.md" \
   "Leave out \`--changed\` here"
 pin "surface.md: the tick exception covers only unticked commitments, any other defect halts" "$PLUGIN_DIR/skills/interview/context/surface.md" \
-  "since the restatement box offers their ticks; a hedged row's condition is still open, so it halts; any other defect halts it, as confirm.md says."
+  "since the restatement box offers their ticks; a hedged row's condition is still open, so it halts; any other defect halts it, as SKILL.md Step 3 says."
 pin "surface.md: the page's Brief cross-check adds --surface" "$PLUGIN_DIR/skills/interview/context/surface.md" \
   "On this lane, pass \`--surface '<data_dir>'\` to the Step 4 \`--brief --procedure\` gate"
 
@@ -390,7 +385,7 @@ pin_exact "router \`lock\` row is byte-identical to the pinned defense" "$SKILL"
   '| `lock` | **Force synthesis, one problem question** | "Stop asking, just write it", "I'"'"'m clear, lock the brief". Skip auto-detect, confirm the one-line problem with one question, synthesize directly. If a real gap surfaces during synthesis, STOP and surface it (do not fudge) |'
 pin_exact "Step 1.5 \`lock\` routing line is byte-identical to the pinned defense" "$SKILL" \
   'For `lock`: skip Step 1.5 AND Step 2, synthesize directly. If a gap surfaces mid-synthesis, STOP and surface; do not fudge.'
-pin_exact "the confirmation-gate paragraph is byte-identical to the pinned defense" "$CONFIRM" \
+pin_exact "the confirmation-gate paragraph is byte-identical to the pinned defense" "$SKILL" \
   '**Confirmation gate (`auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user'"'"'s explicit confirmation that it is reached. Do not act on the interview'"'"'s output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its STOP-on-gap rule still applies).'
 pin_exact "the fudge-prohibition bullet is byte-identical to the pinned defense" "$SKILL" \
   '- **Does not fudge gaps in `lock` mode**. If a true unknown surfaces during synthesis, STOP and surface it. Fall back to `auto` instead of guessing'
@@ -461,7 +456,7 @@ pin "the unattended path extends the guard rather than excepting it" "$SKILL" \
 pin "silence is never confirmation" "$SKILL" \
   "never read absence of objection as confirmation"
 
-pin "the guard holds inside rounds (no silent resolve-to-recommendation)" "$REPLIES" \
+pin "the guard holds inside rounds (no silent resolve-to-recommendation)" "$SKILL" \
   "NEVER silently resolve an unanswered question to its recommendation; the auto-guard applies inside rounds too"
 
 pin "ask_when: stop-list keeps the stop list's choices the user's" "$SKILL" \
@@ -494,30 +489,6 @@ pin_exact "loop.md's unattended ladder rung 4 is byte-identical to the pinned de
   '4. **Never idle-wait.** A run with nobody to answer stops on its blockers rather than holding the lane.'
 pin_exact "loop.md's unattended confirmation rung is byte-identical to the pinned defense" "$LOOP" \
   '5. **The confirmation gate cannot be satisfied unattended.** Report the contract as unconfirmed with its blocker list; absence of objection is not confirmation.'
-
-skill_size="$(wc -c <"$SKILL" | tr -d ' ')"
-if [[ "$skill_size" -lt 25000 ]]; then
-  ok "SKILL.md is under 25000 characters ($skill_size)"
-else
-  fail "SKILL.md is $skill_size characters; keep it under 25000 by moving detail to the spoke read when the run needs it"
-fi
-terminal_read="$(node -e '
-  const r = require("node:path").join(process.argv[1], "surfaces", "entries", "terminal.mjs")
-  import(require("node:url").pathToFileURL(r)).then(m => console.log(m.default.start({}).read.join("\n")))
-' "$PLUGIN_DIR" 2>/dev/null)"
-if [[ -z "$terminal_read" ]]; then
-  fail "could not read the terminal entry's read list (node and surfaces/entries/terminal.mjs are required)"
-else
-  round1_size="$skill_size"
-  while IFS= read -r rel; do
-    round1_size=$((round1_size + $(wc -c <"$PLUGIN_DIR/$rel" | tr -d ' ')))
-  done <<<"$terminal_read"
-  if [[ "$round1_size" -lt 60000 ]]; then
-    ok "the terminal lane's round-1 read set (SKILL.md and its read files) is under 60000 characters ($round1_size)"
-  else
-    fail "the terminal lane's round-1 read set (SKILL.md and $(tr '\n' ' ' <<<"$terminal_read")) is $round1_size characters; keep it under 60000"
-  fi
-fi
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"

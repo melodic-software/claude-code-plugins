@@ -47,7 +47,11 @@ describe('checkStatement refuses', () => {
   it('a multi-statement batch with no semicolon', () => refuses('SELECT 1 SELECT 2', /a second SELECT/));
   it('a write appended with no semicolon', () => refuses('SELECT 1 DROP TABLE dbo.Orders', /DROP is not allowed/));
   it('a write after a line comment ended by a lone carriage return', () =>
-    refuses('SELECT 1 -- note\rDROP TABLE dbo.Orders', /DROP is not allowed|carriage return not followed by a line feed/));
+    refuses('SELECT 1 -- note\rDROP TABLE dbo.Orders', /^a carriage return not followed by a line feed, in a comment$/));
+  it('a lock hint or remote function written as a bracketed name', () => {
+    refuses('SELECT [UPDLOCK]', /^the UPDLOCK lock hint is not allowed$/);
+    refuses('SELECT 1 FROM [OPENQUERY]', /OPENQUERY reaches outside the registered server/);
+  });
   it('ADD appended with no semicolon', () =>
     refuses('SELECT 1 ADD SIGNATURE TO dbo.p BY CERTIFICATE c', /ADD is not allowed/));
   it('SET and WAITFOR appended', () => {

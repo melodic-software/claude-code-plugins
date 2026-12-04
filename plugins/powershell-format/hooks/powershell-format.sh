@@ -11,7 +11,12 @@ IFS= read -r -d '' INPUT || :
 # shellcheck source=hook-utils.sh
 source "$HOOK_DIR/hook-utils.sh"
 hook::git_untrusted_env || exit 0
-err="$("${BASH:-bash}" "$HOOK_DIR/../git-hooks/lint.sh" --worktree 2>&1 >/dev/null)" && exit 0
+# shellcheck source=end-of-turn-seen.sh
+source "$HOOK_DIR/end-of-turn-seen.sh"
+err="$("${BASH:-bash}" "$HOOK_DIR/../git-hooks/lint.sh" --worktree 2>&1 >/dev/null)" && {
+  eot_clear powershell-format "$INPUT" "$err"
+  exit 0
+}
 report=""
 while IFS= read -r line; do
   case "$line" in
@@ -20,5 +25,6 @@ while IFS= read -r line; do
   esac
 done <<<"$err"
 [[ -n "${report//[[:space:]]/}" ]] || exit 0
+eot_seen_before powershell-format "$INPUT" "$report" && exit 0
 printf '%s' "$report" >&2
 exit 2

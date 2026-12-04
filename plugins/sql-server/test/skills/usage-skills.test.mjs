@@ -35,7 +35,20 @@ function frontmatterLines(text) {
   return text.slice(4, end).split('\n');
 }
 
-const toolShapedTokens = (text) => [...text.matchAll(/`([^`\n]+)`/g)].map(([, token]) => token).filter((token) => /^[a-z]+(_[a-z]+)+$/.test(token));
+const CALL_VERB = /^(call|calls|run|runs|use|uses|invoke|invokes)$/i;
+const CALL_NOUN = /^(tool|tools|tool's|call|calls)[.,;:]?$/i;
+
+/** A snake_case token anywhere, or a one-word token a call verb leads or a tool or call noun follows. */
+const toolShapedTokens = (text) =>
+  [...text.matchAll(/`([^`\n]+)`/g)]
+    .filter(({ 1: token, index, 0: whole }) => {
+      if (/^[a-z]+(_[a-z]+)+$/.test(token)) return true;
+      if (!/^[a-z]+$/.test(token)) return false;
+      const before = text.slice(0, index).match(/(\S+)\s*$/)?.[1] ?? '';
+      const after = text.slice(index + whole.length).match(/^\s*(\S+)/)?.[1] ?? '';
+      return CALL_VERB.test(before) || CALL_NOUN.test(after);
+    })
+    .map(({ 1: token }) => token);
 
 const defaultNumbersIn = (text) => numbersIn(text).filter((number) => defaultNumbers.some((value) => spellings(value).includes(number)));
 const refusalCodesIn = (text) => Object.keys(REFUSALS).filter((code) => text.includes(code));
@@ -55,6 +68,10 @@ describe('usage-skill detectors catch a planted violation', () => {
 
   it('finds a backticked tool name the server does not list', () => {
     assert.deepEqual(unknownToolsIn('call `drop_table` after `query` and `list_objects`'), ['drop_table']);
+  });
+
+  it('finds a one-word tool name the server does not list, when a call names it', () => {
+    assert.deepEqual(unknownToolsIn('run `query`, then call `commit`; the `purge` tool clears it; report `committed`'), ['commit', 'purge']);
   });
 });
 

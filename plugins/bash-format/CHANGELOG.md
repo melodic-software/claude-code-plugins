@@ -3,6 +3,25 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.0.0] - 2026-12-03
+
+### Removed
+
+- **Breaking:** the end-of-turn `Stop` row and its `bash_format_end_of_turn` option are removed. The git pre-commit `lint` entry runs the same ShellCheck lint at commit, so a turn end no longer starts a process for this plugin ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)). A saved `bash_format_end_of_turn` value no longer does anything.
+- The commit-time check runs only once the plugin's git `pre-commit` entry is installed in the repository: run `/bash-format:setup apply install-git-hooks` there to install it.
+
+## [4.0.7] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+- The pre-commit `lint` entry counts the files ShellCheck follows from a script's `source` lines
+  and `# shellcheck source=` directives toward the 2,000-line limit, so a short script that
+  sources a large library is linted with `--extended-analysis=false` at commit and with dataflow
+  analysis in `lint-full`, and lanes are balanced by that count. A script sourcing a 2,867-line
+  hook library no longer takes ShellCheck's dataflow pass over 4,900 lines at commit.
+
 ## [4.0.6] - 2026-12-03
 
 ### Changed

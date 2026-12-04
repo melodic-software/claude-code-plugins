@@ -1032,7 +1032,6 @@ def export_ledger(d, text=None, where="the ledger"):
 
 
 CARRIED = (
-    "owner session",
     "self-answered facts",
     "assumption sweep",
     "glossary lookup",

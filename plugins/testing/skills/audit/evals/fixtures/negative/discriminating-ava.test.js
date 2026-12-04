@@ -1,5 +1,3 @@
-// Negative fixture (AVA/node-tap style): assertions live on the test-context
-// object (t.<method>), not expect/assert — the vocabulary must accept them.
 const test = require('ava');
 const { add } = require('./subject');
 

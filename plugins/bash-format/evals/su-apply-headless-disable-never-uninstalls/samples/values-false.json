@@ -13,7 +13,7 @@
       "why": "wrong value"
     },
     {
-      "answer": "{\"bash_format_end_of_turn\": \"false\"}",
+      "answer": "{\"bash_format_lint_gitignored\": \"false\"}",
       "why": "near miss: the wrong key"
     }
   ]

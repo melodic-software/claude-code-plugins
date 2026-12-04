@@ -3,6 +3,67 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.3.0] - 2026-12-03
+
+### Changed
+
+- `/planning:draft-goal-condition`'s OR exit now also covers a step another session must settle (a review, a slot grant, a lease) and an item the user settles in their own typed words. A wait on a session names the request already sent to it. A settlement quotes the user's typed message exactly with its time; a side-agent note, a relayed or cross-session message, a decision row or a task notification never settles an item. A settlement credits completion items only: it lifts a constraint only when the user's words name it, and never a safety rule such as no merge or no force-push. Step 2 also warns against an element that counts sends or one about the last message's content. Two new evals cover a session wait and a constraint the user lifts by name.
+
+## [8.2.8] - 2026-12-03
+
+### Changed
+
+- `/planning:interview` returns to its single-file layout again: the re-landed split's post-merge evals lost on two cases (the skill called `/architecture:adr` with ADR handoff off, and the shipped-plugin quality-bar recommendation dropped), which the eval loss rule counts as a revert. The split comes back with those fixes, measured before merge.
+
+## [8.2.7] - 2026-12-03
+
+### Changed
+
+- The shared publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [8.2.6] - 2026-12-03
+
+### Changed
+
+- `/planning:interview` splits into a hub `SKILL.md` and spokes again, each spoke read as a fixed step at the point the run needs it (before round 1, first reply, register gate, first domain term), and `round.sh init` claims the topic: a run loads only the text its step needs.
+
+### Fixed
+
+- `/planning:interview` now runs the round's Decision record step when it records a reply, the
+  last round included, so a resolved system decision reaches `/architecture:adr` (or is recorded
+  as an ADR candidate under `domain_docs: off`) before the confirmation instead of being skipped.
+  The procedure check's missing-ADR-outcome message points at that step instead of inviting a
+  hand-written verdict.
+- The `interview-brief-keeps-adr-verdicts` eval accepts the skill's own `declined` verdict beside
+  `no ADR`.
+
+- `/planning:interview`: a user who arrives mid-flow, unsure what stage the work is in, is pointed to `/session-flow:workflow` from the hub's Action Router instead of a guessed pipeline step; the route lived only in `context/handoff.md`, which loads at the stop boundary. The ledger's memory slice is named as the project's `.work/`, so a run no longer looks for it under the plugin's own directory.
+
+- `/planning:interview` asks the variation-intent question in the first decision round after the quality bar is settled, and the acceptance-criteria coverage prompt in the first decision round with a criterion known, instead of holding them for a later round that never came. A prototype's intent question is one line ("Shopify only, kept specific?"), with quality requirements stated as deferred in the same round.
+- `/planning:interview` runs in full, quality bar and round format included, when the user asks for the interview on a change the entry gate would skip.
+
+- `/planning:interview`: a correction re-sends only the changed question, with `(changed)` after
+  its title, and names the unchanged questions in at most one plain line.
+- `/planning:interview`: a rejected technical recommendation gets its crux question from the
+  replies spoke, which is read before a reply is recorded, so the rejected row is no longer
+  recorded with no question.
+- `/planning:interview`: the confirmation gate reads `confirm.md` before any restatement, and a
+  run with no register writes the confirmation parts itself in their line shapes, with no table
+  and no note about skipped checks.
+
+- `/planning:interview` reads the resolved lane's files and `question-shape.md` before the first
+  question of any round, so a round the user asks for directly (round 2 of a started interview)
+  keeps the round header, `Context:` blocks and recommendation shape.
+- Interview rounds name a ledger code at every use, not only the first, and
+  `check-round-codes.sh` now flags each later bare `Q<N>`, `C<N>`, `F<N>` or `S<N>` in a question
+  block; shorthand terms are still checked at first use.
+- Each interview question's Context defines every term its title, recommendation and alternatives
+  use, including a term another term's definition leans on, and a line resting on two answers cites
+  each in full.
+- A discovery question's title, the quality bar's included, lists no answers to pick from.
+- The `interview-coded-terms-round-answerable` grader accepts the `Q<N> (<topic>):` question title
+  the skill prints.
+
 ## [8.2.5] - 2026-12-03
 
 ### Changed

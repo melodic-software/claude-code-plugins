@@ -9,6 +9,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 base="" force=0 scope_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400
 parts_host_ms="307 46 40 0.97" share_commit="0.26 0.29 0.28 0.17" share_push="0 0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
+case "$(uname -s 2>/dev/null)" in
+  MINGW* | MSYS* | CYGWIN*) platform=windows ;;
+  *) platform=linux ;;
+esac
+if [[ "$platform" == windows ]]; then
+  unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
+  parts_host_ms="736 274 226 54.06" desk_commit_ms=20049 desk_push_ms=2934
+fi
 
 usage() {
   cat >&2 <<'EOF'
@@ -33,7 +41,12 @@ origin/main. A hook's reference ratio weights each part's ratio to that host by 
 share of the hook's own time that kind of work takes, fitted to a CI run where pwsh ran
 2.7x the host, spawn 2.1x and starts and files 0.93x: pre-commit 0.26 pwsh, 0.29 starts,
 0.28 files, 0.17 spawn; pre-push 0.19 starts, 0.18 files, 0.63 spawn, no pwsh. Its scaled
-budget is 3 s x that ratio. Every run prints the hooks' own ratio (total / desk total) beside the
+budget is 3 s x that ratio. Under Git Bash on Windows (MINGW, MSYS, Cygwin) the desk is a
+Windows 11 host instead (Git Bash 5.3, 2026-12-03, each part the median of five runs on a
+busy host): pwsh 736, starts 274, files 226 and spawn 54.06 ms, pre-commit 20049 ms and
+pre-push 2934 ms. A Linux desk would read Windows' costlier process starts as a slow runner
+and widen the budget by them (to about 30 s), the very cost a Windows commit pays.
+Every run prints the hooks' own ratio (total / desk total) beside the
 reference ratio; in CI it warns when they differ by over 30%. Raw seconds, the ratio and
 the scaled budget all print; pass/fail is on the scaled budget.
 Under a tracer (TracerPid not 0) the times print and nothing is judged.
@@ -62,7 +75,8 @@ the gate with the tool's name, since CI installs every hook tool first.
                    form GITHUB_OUTPUT takes), every other line on stderr
 
 Each entry runs the way lefthook runs a remote's job: the remote's root is linked under
-the fixture's .git/info/lefthook-remotes/, and the entry's script runs from there with
+the fixture's .git/info/lefthook-remotes/ (a junction on Windows, where ln -s copies the
+tree unless MSYS allows native links), and the entry's script runs from there with
 its runner. A pre-push entry gets the remote name and URL as arguments and the pushed
 ref on stdin; a run: command gets lefthook's {1} and {2} filled and a relative command
 resolved against the tree it runs in (the push clone, for pre-push), else the repository,
@@ -76,7 +90,9 @@ S, one no-op `bash -c :` spawn measured in the same run
 
 Under GITHUB_ACTIONS=true, a pre-push entry that exits non-zero or prints "left to CI"
 or "was not checked" fails the gate: the pushed-and-passing run must execute every check.
-Locally it is a warning.
+Locally it is a warning. On Windows only, the line starting "pre-push-branch-checks.sh: on
+Windows only the fragment checks run;" is neither: there that
+hook runs only its fragment checks by design (ADR 0072), so that is what a push there pays.
 
 Exit 0 within budget or not applicable, 1 over budget, a tool missing in CI or an entry
 that could not start (exit 126 or 127), 2 usage or setup error. Findings print on stderr.
@@ -274,7 +290,7 @@ else
   ratio_commit="$(ratio_of "$share_commit")"
   ratio_push="$(ratio_of "$share_push")"
   read -r h_pwsh h_starts h_files h_spawn <<<"$parts_host_ms"
-  ref_line="reference workload: $((parts_ms[0] + parts_ms[1] + parts_ms[2])) ms: pwsh ${parts_ms[0]} ms (desk $h_pwsh), starts ${parts_ms[1]} ms (desk $h_starts), files ${parts_ms[2]} ms (desk $h_files), median of 5 each; spawn S ${parts_ms[3]} ms (desk $h_spawn)"
+  ref_line="reference workload: $((parts_ms[0] + parts_ms[1] + parts_ms[2])) ms: pwsh ${parts_ms[0]} ms (desk $h_pwsh), starts ${parts_ms[1]} ms (desk $h_starts), files ${parts_ms[2]} ms (desk $h_files), median of 5 each; spawn S ${parts_ms[3]} ms (desk $h_spawn); $platform desk"
 fi
 limit_of() { awk -v b="$budget_ms" -v r="$1" 'BEGIN { printf "%.0f", b * 1000 * r }'; }
 PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$(($(limit_of "$ratio_push") / 1000))
@@ -284,10 +300,19 @@ g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@example.invalid -c
 g init -q -b main
 mkdir -p "$fx/.git/no-hooks" "$fx/.git/info/lefthook-remotes" "$fx/docs/conventions"
 g config core.hooksPath "$fx/.git/no-hooks"
+g config core.autocrlf false
 tools="$(cat "$ROOT"/plugins/*/git-hooks/entries.json 2>/dev/null | jq -rs '[.[].entries[].tools[]?] + ["pygments"] | unique | join(",")' 2>/dev/null)"
 g config checks.skipmissing "${tools:-pygments}"
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0="${tools:-pygments}"
-ln -s "$ROOT" "$fx/.git/info/lefthook-remotes/repo"
+if [[ "$platform" == windows ]]; then
+  link="$(cygpath -w "$fx/.git/info/lefthook-remotes/repo")" target="$(cygpath -w "$ROOT")"
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$link" "$target" </dev/null >/dev/null || {
+    echo "GIT HOOK TIME BUDGET: could not link $target into the fixture as a junction (cmd /c mklink /J), so no entry can run from the remote root." >&2
+    exit 2
+  }
+else
+  ln -s "$ROOT" "$fx/.git/info/lefthook-remotes/repo" || exit 2
+fi
 find "$ROOT/docs/conventions" -maxdepth 1 -type f -exec cp {} "$fx/docs/conventions/" \; 2>/dev/null
 for f in .editorconfig .shellcheckrc _typos.toml ruff.toml biome.json .markdownlint-cli2.jsonc PSScriptAnalyzerSettings.psd1; do
   [[ -f "$ROOT/$f" ]] && cp "$ROOT/$f" "$fx/$f"
@@ -374,7 +399,7 @@ judge_entry() {
     sed -n '1,5s/^/    | /p' "$log" >&2
     over=1
     return
-  elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || grep -qE 'left to CI|was not checked' "$log"; }; then
+  elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows only the fragment checks run;/) { f = 1 } END { exit !f }' "$log"; }; then
     if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
       echo "FAIL: $name did not run every check on the pushed range (exit $rc):" >&2
       sed -n '1,5s/^/    | /p' "$log" >&2

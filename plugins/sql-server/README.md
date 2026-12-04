@@ -720,8 +720,8 @@ wins. Values neither sets take the chosen row of
 [reference/read-safety-measurement.md](reference/read-safety-measurement.md#chosen-defaults). An
 environment may
 add `"write": { "auth": { ... } }`, the write principal a `--write` registration's `write` tool
-connects as, in the same two shapes; the server refuses one that names the read principal unless
-the environment is `filtered-admin`. A `sql-login` principal is its `user` reference (the
+connects as, in the same two shapes; under `read-only-principal` the server refuses one that names
+the read principal, while `filtered-admin` and `impersonated-reader` may share one. A `sql-login` principal is its `user` reference (the
 variable an env reference names, or a command reference's exact argv), so a write block whose user
 reference equals the read one's is refused whatever its password reference names; an
 `entra-default` principal is its `clientId` and `tenantId`, compared case-blind, so two blocks

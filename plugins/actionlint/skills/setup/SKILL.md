@@ -1,5 +1,5 @@
 ---
-description: "Verify actionlint prerequisites and workflow hooks (check [inspect]), or register its git pre-commit entry (apply [install-git-hooks])."
+description: "Verify actionlint prerequisites and its git pre-commit entry (check [inspect]), or register its git pre-commit entry (apply [install-git-hooks])."
 argument-hint: "[check|apply] [inspect|install-git-hooks [scope=local|shared]]"
 user-invocable: true
 disable-model-invocation: true
@@ -42,14 +42,14 @@ A row reading `[shell command execution disabled by policy]` carries no result: 
 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
-reports, `apply` resolves. The plugin only lints. Its hooks run only the shipped actionlint adapter,
+reports, `apply` resolves. The plugin only lints. Its git pre-commit entry runs only the shipped actionlint adapter,
 over the repository's workflow files, applying the repository's own actionlint config when there is
-one; they never run a
+one; it never runs a
 command from the repository's github-actions record (`docs/conventions/ecosystems/github-actions.yaml`),
 which `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) run on request. The only consumer-project files this
 plugin writes are its git-hook entry copies (`apply install-git-hooks`); it never writes the
 actionlint config or the record (`/toolchain:setup apply github-actions` (if enabled) writes the record). The
-tunables are the native `userConfig` options (`actionlint_enabled` and `actionlint_end_of_turn`). Every prerequisite is a `PATH` binary the
+tunable is the native `userConfig` option `actionlint_enabled`. Every prerequisite is a `PATH` binary the
 plugin never bundles, and the plugin never installs system packages, so `apply` is
 guidance-and-verify with that one write path. It never modifies user settings or the plugin
 cache.
@@ -77,22 +77,20 @@ An installed plugin runs from a deeply nested cache path, and a search passed th
 to start on some hosts because the path is too long, while reading a named file still works.
 
 When the plugin's toggle is disabled, every prerequisite absence except `node` downgrades from
-FAIL to INFO. The Claude Code hooks exit through their enabled-gate before probing anything, so a
+FAIL to INFO. The session-start probe exits through its enabled-gate before probing anything, so a
 deliberately disabled plugin is not broken. Report those probes informationally and note that
-re-enabling restores the FAIL semantics. A missing `node` stays FAIL: the launcher runs before the
-enabled-gate. A tool the git pre-commit entry needs keeps the grade it gets with the toggle on while
+re-enabling restores the FAIL semantics. A missing `node` stays FAIL: the git-hook installer needs
+it. A tool the git pre-commit entry needs keeps the grade it gets with the toggle on while
 that entry is installed (step 7 reports it as a `tool` line beside an `ok`, `stale` or `modified`
 entry): the entry runs at commit outside Claude Code and reads no toggle.
 
 1. **Bash version.** Check against the floor, Bash 3.2 or newer (README Requirements).
-2. **`node`.** The pre-computed `node` row. FAIL if absent, even when the toggle is off: every
-   hook row launches through `node hooks/exec-bash.mjs`, so the hooks do not launch and the
-   session-start probe does not run. The hooks cannot report this themselves. Probed here
-   through Bash, which works without the launcher.
+2. **`node`.** The pre-computed `node` row. FAIL if absent, even when the toggle is off: the
+   session-start probe and the git-hook installer are Node scripts, so neither runs. Probed here
+   through Bash, which works without Node.
 3. **`actionlint`.** The pre-computed `actionlint` row. Where step 4 resolves the adapter, FAIL if
    absent: the pre-commit entry then fails the commit of an agent with the install command and
-   gives a person a notice, and the end-of-turn check does nothing. Where step 4 resolves nothing,
-   INFO: no hook would run it here.
+   gives a person a notice. Where step 4 resolves nothing, INFO: no hook would run it here.
 4. **What lint resolves to.** From the repository root run
    `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/lint.sh" --resolve`. It prints one row: plugin, concern,
    source, tool, found, detail, tab-separated. It reads the adapter's config and runs nothing.
@@ -101,19 +99,16 @@ entry): the entry runs at commit outside Claude Code and reads no toggle.
    - `adapter:actionlint` with found `yes`: PASS, naming the config the detail reports (or that
      actionlint runs on its defaults); an absent config is not a fault.
    - found `no`: FAIL, as step 3.
-   - `none`: INFO "unresolved": the repository has no workflow files, so the hooks have nothing
+   - `none`: INFO "unresolved": the repository has no workflow files, so the entry has nothing
      to lint. This is not a fault. This skill never writes a workflow or an actionlint config.
-   A detail saying a github-actions record exists is INFO beside the row: the hooks never run it,
+   A detail saying a github-actions record exists is INFO beside the row: the entry never runs it,
    and `/toolchain:lint` (if enabled) or `/toolchain:check` (if enabled) runs it on request. When the person wants a linter
-   the plugin ships no adapter for, say the hooks will not run it, and hand it to
+   the plugin ships no adapter for, say the entry will not run it, and hand it to
    `/toolchain:setup apply github-actions` (if enabled), the one writer of the record's `lint-cmd`.
-5. **Hook toggles.** Report the effective `actionlint_enabled` value:
+5. **Probe toggle.** Report the effective `actionlint_enabled` value:
    `${user_config.actionlint_enabled}` (unexpanded or empty means default `true`; any value
-   other than `true` disables the Claude Code hooks). Also report `actionlint_end_of_turn`:
-   `${user_config.actionlint_end_of_turn}` (unexpanded or empty means the shipped default
-   `false`), as INFO: on, the Stop row runs the lint entry over the uncommitted workflow changes
-   once per turn; off, only the git pre-commit entry lints.
-6. **Hook registration.** INFO: confirm the plugin is enabled for this project
+   other than `true` turns the session-start probe off).
+6. **Plugin registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 7. **Git pre-commit entry.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
    from the repository. It lists `lint`. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is

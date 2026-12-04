@@ -46,15 +46,24 @@ form selects several repositories, resolved, counted and listed as
   keyed by branch, so a plan written in another checkout is one the realign never
   finds. Per repository, the audit's worktree is the one on the branch
   `docs-naming/file-names`, found in `git -C <root> worktree list --porcelain`.
-  Reuse it when it exists, so a re-audit merges into the earlier plan and keeps
+  Reuse it wherever it is, so a re-audit merges into the earlier plan and keeps
   every decision ("Where the artifact goes"). Only when none exists, create one
-  on that branch by that repository's convention: from the local branch when it
-  is left without a worktree, else from `origin/HEAD`. Run "Facts before
-  judgment" there with `--root` set to it, one subagent per repository
+  on that branch: from the local branch when it is left without a worktree,
+  else from `origin/HEAD`. Place it under the worktree root
+  `git -C <root> config --get-all --type=path worktreeroot.path | tail -n 1`
+  prints, after `git -C <root> rev-parse --git-dir` succeeds, never scoping the
+  read without `--includes` (the source-control plugin's worktree root
+  convention owns the key and requires a root outside every repository), in
+  the directory `<owner>-<name>-docs-naming-file-names` named for that
+  repository's `owner/name`. One root can serve every repository in the run,
+  all on the same branch name, so a directory named for the branch alone
+  collides at the second repository. With the key unset, the gate failing, or the root
+  inside a working tree, place it by that repository's convention. Run "Facts
+  before judgment" there with `--root` set to it, one subagent per repository
   ("Fan-out" there). A detached worktree would key the plan by a short SHA that
-  the realign's first commit changes. This worktree and branch are the only
-  thing the audit adds to another repository; the contract's read-only rule
-  holds for every tracked file.
+  the realign's first commit changes. This worktree, its branch and the
+  untracked plan inside it are the run's only writes to another repository; the
+  contract's read-only rule holds for every tracked file.
 - **One plan per repository.** Each plan lives in the home "Where the artifact
   goes" names, inside that repository's worktree, never in the invoking
   checkout. A finding id is unique within its repository only, so the report
@@ -184,7 +193,9 @@ surfaced to the operator rather than folded into a total.
 ## What this skill does NOT do
 
 - Rename anything, edit any reference, or run any regenerator. It is read-only
-  on every file it inspects.
+  on every file it inspects. A multi-repository run adds only the
+  `docs-naming/file-names` worktree, its branch and the plan inside it per
+  repository ("Over several repositories").
 - Re-judge a plan it already wrote. A stale plan is re-audited, not patched.
 - Decide whether a `review` site names the file. It escalates them.
 - Bump a version, write a changelog entry, or commit.

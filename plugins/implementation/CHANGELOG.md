@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.3] - 2026-12-03
+
+### Changed
+
+- `scoped-implementer` agent: the model-binding paragraph no longer ends with the sentence that dated the effort pin to a 2026-10-01 ruling. The pin (`effort: medium`) and its reason are unchanged.
+
 ## [1.1.2] - 2026-12-03
 
 ### Changed

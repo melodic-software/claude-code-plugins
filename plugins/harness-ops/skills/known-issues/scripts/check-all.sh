@@ -31,9 +31,9 @@ Exit  : 0  every row was attempted; a row whose lookup failed is a FETCH_FAILED
            GitHub requests, and that row and every later one is a
            RATE_LIMITED row in the results file
 
-gh runs through lib/gh.sh: SOURCE_CONTROL_GH=reads routes reads through
-lib/gh-reads.sh (call log, conditional requests, shared rate-limit cool-down);
-unset or gh runs plain gh; a path runs that command.
+gh runs through lib/gh.sh: every call goes through lib/gh-reads.sh (call log,
+conditional requests, shared rate-limit cool-down), except in CI (RUNNER_TEMP
+set); GHX_BIN names the CLI binary.
 EOF
   exit 0
 fi

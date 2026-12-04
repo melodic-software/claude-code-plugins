@@ -58,7 +58,7 @@ const PARALLELISM = Number(/^ {2}CHUNK_PARALLELISM: "(\d+)"$/m.exec(legText)?.[1
 const loopMinutes = (chunks) => 3 + Math.ceil((chunks - 1) / PARALLELISM) * (LEG_MINUTES + 1);
 
 test("each leg reviews chunk 1, then every later chunk eight at once in one step, and stops at a handoff or a failure", () => {
-  assert.equal(MAX_CHUNKS, 75);
+  assert.equal(MAX_CHUNKS, 17);
   assert.equal(PARALLELISM, 8);
   for (const job of LEGS) {
     assert.match(jobText(job), /^ {4}uses: \.\/\.github\/workflows\/pr-review-main-leg\.yml # zizmor: ignore\[self-repository\] see docs\/conventions\/pr-pipeline\/README\.md#zizmor-self-repository-ignores$/m, job);
@@ -93,9 +93,9 @@ test("each leg reviews chunk 1, then every later chunk eight at once in one step
   assert.equal(input(step(RUNS[0].transcript), "job-id"), "${{ inputs.job-id }}-${{ matrix.lane }}");
   assert.equal(input(step(LATER.transcript), "execution-file"), "${{ steps.review-chunks.outputs.transcript-file }}");
   assert.equal(input(step(LATER.transcript), "job-id"), "${{ inputs.job-id }}-${{ matrix.lane }}-chunks");
-  assert.equal(loopMinutes(MAX_CHUNKS), 163);
+  assert.equal(loopMinutes(MAX_CHUNKS), 35);
   const timeout = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(legWf.job("review"))[1]);
-  assert.ok(timeout >= 22 + loopMinutes(MAX_CHUNKS) + 5 && timeout < 360, `leg ${timeout}`);
+  assert.ok(timeout >= 22 + loopMinutes(MAX_CHUNKS) + 5 && timeout <= 75, `leg ${timeout}`);
   const prompts = step("Write the prompt and schema");
   assert.match(prompts, /printf '%s\\n' "\$prompt" >"\$PROMPT_STEM-\$k\.md"/);
   assert.equal(input(prompts, "PROMPT_STEM"), "${{ runner.temp }}/pr-review-main-prompts/prompt");
@@ -103,7 +103,7 @@ test("each leg reviews chunk 1, then every later chunk eight at once in one step
   assert.equal(input(later, "leg-timeout-minutes"), `"${LEG_MINUTES}"`);
 });
 
-test("the prompt step writes a prompt for each of 75 chunks and the later chunks' step limit", () => {
+test("the prompt step writes a prompt for each chunk up to MAX_CHUNKS and the later chunks' step limit", () => {
   const run = /^ {8}run: \|\n((?:(?: {10}.*)?\n)+)/m.exec(`${step("Write the prompt and schema")}\n`)[1].replace(/^ {10}/gm, "");
   const promptsFor = (chunks) => {
     const dir = mkdtempSync(path.join(tmpdir(), "pr-review-main-prompts-"));
@@ -128,9 +128,9 @@ test("the prompt step writes a prompt for each of 75 chunks and the later chunks
   };
   const most = promptsFor(MAX_CHUNKS);
   assert.equal(most.status, 0);
-  assert.equal(most.written, 75);
-  assert.ok(most.last.includes("These parts are chunk 75 of 75"));
-  assert.match(most.outputs, /^loop-minutes=163$/m);
+  assert.equal(most.written, MAX_CHUNKS);
+  assert.ok(most.last.includes(`These parts are chunk ${MAX_CHUNKS} of ${MAX_CHUNKS}`));
+  assert.match(most.outputs, /^loop-minutes=35$/m);
   assert.match(promptsFor(9).outputs, /^loop-minutes=19$/m);
   assert.match(promptsFor(10).outputs, /^loop-minutes=35$/m);
   assert.notEqual(promptsFor(100).status, 0);
@@ -320,11 +320,11 @@ test("a diff the review cannot read whole stops green and names its reason for t
   assert.deepEqual(four.parts, ["chunk-1", "chunk-1/part-001.patch", "chunk-2", "chunk-2/part-001.patch", "chunk-3", "chunk-3/part-001.patch", "chunk-4", "chunk-4/part-001.patch"]);
   assert.match(four.stdout, /^::notice title=pr-review-main chunks::lane=claude-security-review pr=7 chunks=4 bytes=200,200,200,200 manifest_paths=4$/m);
   const many = (n) => runDiff(Array.from({ length: n }, (_, i) => filePatch(`f${i}`, 200)).join(""), { maxChunks: String(MAX_CHUNKS) });
-  const fifty = many(50);
-  assert.equal(fifty.status, 0);
-  assert.doesNotMatch(fifty.output, /stop=/);
-  assert.match(fifty.output, /^chunks=50$/m);
-  assert.match(many(MAX_CHUNKS).output, /^chunks=75$/m);
+  const ten = many(10);
+  assert.equal(ten.status, 0);
+  assert.doesNotMatch(ten.output, /stop=/);
+  assert.match(ten.output, /^chunks=10$/m);
+  assert.match(many(MAX_CHUNKS).output, new RegExp(`^chunks=${MAX_CHUNKS}$`, "m"));
   assert.match(many(MAX_CHUNKS + 1).output, /^stop=too-large$/m);
   const failed = runDiff(small, { pythonFails: true });
   assert.notEqual(failed.status, 0);

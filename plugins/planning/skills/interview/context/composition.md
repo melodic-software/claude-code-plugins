@@ -7,7 +7,7 @@ otherwise do the step inline or name it to the user.
 | When | Skill | How it composes |
 |---|---|---|
 | Pre-task fuzzy intent or lock-the-brief | **`/planning:interview`** (this) | Produces PLAN.md Brief |
-| Idea stage: a half-formed idea, no settled problem or direction | `/planning:brainstorm` | Upstream entry; explores approaches and writes a `## Handoff` block to `<memory_dir>/<topic-slug>/brainstorm.md` that seeds the Brief ([`question-shape.md`](question-shape.md) "Intake the starting point") |
+| Idea stage: a half-formed idea, no settled problem or direction | `/planning:brainstorm` | Upstream entry; explores approaches and writes a `## Handoff` block to `<memory_dir>/<topic-slug>/brainstorm.md` that seeds the Brief (SKILL.md "Intake the starting point") |
 | A product or feature idea to stress-test before building it ("should I build this") | `/planning:interview product` (this skill's `product` action) | Recommend, never auto-switch; [`product.md`](product.md) runs one question per turn from the twenty principles and ends in a verdict, not a Brief |
 | Product intent fuzzy (whose problem, what success) | `/planning:prd` | When it runs: [`lookups.md`](lookups.md) "Passes around the interview"; PRD answers *what for whom and why*; its Problem and Assumptions seed the Brief ([`loop.md`](loop.md) "Constraint ledger") |
 | Territory unfamiliar to the user | `/discovery:blindspot` (if enabled) | Surfaces the user's unknowns so they can assess options; when it runs: [`lookups.md`](lookups.md) "Passes around the interview" |
@@ -16,14 +16,14 @@ otherwise do the step inline or name it to the user.
 | A fact in the repository needs more than a quick read | `/discovery:explore` (if enabled) | A lookup during the interview ([`lookups.md`](lookups.md)): its brief carries the questions it feeds, the constraint ledger verbatim and the settled decisions |
 | A fact outside the repository needs more than a quick read | `/discovery:research` (if enabled) | A lookup during the interview ([`lookups.md`](lookups.md)), briefed the same way; its deep tier covers a multi-source sweep |
 | A question needs something built to react to | `/prototype:explore-directions` (look and feel) or `/prototype:pressure-test` (logic, state, data shape) (if enabled) | Mid-interview detour: confirm scope and checkpoint, build the throwaway, react to it, return and answer in one line |
-| Every interview, and a term the user confirms | `/domain-driven-design:ubiquitous-language` (if enabled) | `lookup` once the interview starts; `curate` for each term after the user confirms its restatement (SKILL.md Stance, item 3) |
+| Every interview, and a term the user confirms | `/domain-driven-design:ubiquitous-language` (if enabled) | `lookup` once the interview starts; `curate` for each term after the user confirms its restatement (SKILL.md Stance, item 4) |
 | Domain events, processes or context boundaries are unclear | `/event-storming:methodology` or `/event-storming:simulation` (if enabled) | Detour to model the domain; resolved terms and boundaries come back as answers |
 | Who the users are, or how a flow should work, is unsettled | `/user-experience:shape` or `/user-experience:evaluate` (if enabled) | `shape` grounds users and flows before acceptance criteria; `evaluate` checks an existing flow or prototype |
 | Acceptance criteria for an LLM-based feature | `/evals:design` (if enabled) | Turns the criteria into measurable success criteria and eval cases |
-| An option adds a non-trivial mechanism | `/overengineering:justify` (if enabled) | Planned mode on the proposal; its drop and needed verdicts feed the recommendation ([`question-shape.md`](question-shape.md) "Before presenting an option that adds a mechanism") |
+| An option adds a non-trivial mechanism | `/overengineering:justify` (if enabled) | Planned mode on the proposal; its drop and needed verdicts feed the recommendation (SKILL.md "Before presenting an option that adds a mechanism") |
 | The current approach is assumed rather than chosen | `/planning:devils-advocate incumbent` | Attacks the status quo before the Brief locks it in |
 | A branch defers to another person's decision | `/planning:interview document` (this skill's document surface) | Turns the question into a document that person fills in, under its register id ([`lane-document.md`](lane-document.md), SKILL.md Step 5) |
-| The effort is too big and still foggy | `/planning:wayfind` | Charts it as a map of decision items from this ledger ([`question-shape.md`](question-shape.md) "Wayfind in round 1"), after the scope cut below when the effort is over its budget |
+| The effort is too big and still foggy | `/planning:wayfind` | Charts it as a map of decision items from this ledger (SKILL.md Stance), after the scope cut below when the effort is over its budget |
 | Design types, interface contracts, module boundaries | `/planning:design` | Reads PLAN.md Brief; its handoff writes PLAN.md `## Design` |
 | Plan the implementation | `/planning:plan` | Reads PLAN.md Brief + `## Design` + explore + research findings |
 | Stress-test the plan | `/planning:devils-advocate` | Adversarial pass on `/planning:plan` output |
@@ -38,9 +38,9 @@ deliver), run a scope-cut round before recommending `/planning:wayfind`, in roun
 request already shows it. For each capability, ask or apply the Must test (if this is not
 delivered, is the effort cancelled or worked around?): cancelled makes it a Must, worked around
 puts it in a lower bucket. Ask it as one question whose recommendation lists each capability's
-MoSCoW bucket (Must, Should, Could, or Won't this time) under `Commits you to:` ([`question-shape.md`](question-shape.md) "A recommendation that fixes more than one decision lists every part"),
+MoSCoW bucket (Must, Should, Could, or Won't this time) under `Commits you to:` (SKILL.md Stance),
 so the user can overturn any one. Keep Must to about 60% of the effort or less, and route the rest
-to later work, or to `/planning:wayfind` through a trigger in [`routing.md`](routing.md) "Bigger than you thought?".
+to later work, or to `/planning:wayfind` once the fog trigger in [`routing.md`](routing.md) holds.
 Eval evidence: case `interview-scope-cut-moscow`.
 
 ## Mid-interview composition

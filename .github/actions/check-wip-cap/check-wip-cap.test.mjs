@@ -498,27 +498,27 @@ test("over the WIP cap the lane pauses only on or after pause-from: unset never,
   assert.equal(status(under, { "pause-from": "2026-10-01" }).paused, false);
 });
 
-test("over the held cap alone the lane pauses only on or after pause-from, for reason held-cap", async () => {
+test("over the held cap alone emits an alert but never pauses unrelated admission", async () => {
   const overHeld = await read({ open: Array.from({ length: 10 }, () => pr({ labels: ["needs-human"] })), merged: 100 });
-  for (const [pauseFrom, paused] of [["", false], ["2026-10-19", false], ["2026-10-18", true], ["2026-10-01T00:00:00Z", true]]) {
+  for (const pauseFrom of ["", "2026-10-19", "2026-10-18", "2026-10-01T00:00:00Z"]) {
     const result = status(overHeld, { "held-cap": 10, "pause-from": pauseFrom });
     assert.equal(result.held_over, true, pauseFrom);
     assert.equal(result.wip_over, false, pauseFrom);
     assert.equal(result.alert, true, pauseFrom);
-    assert.equal(result.paused, paused, pauseFrom);
-    assert.equal(result.pause_reason, paused ? "held-cap" : null, pauseFrom);
+    assert.equal(result.paused, false, pauseFrom);
+    assert.equal(result.pause_reason, null, pauseFrom);
   }
   const under = await read({ open: Array.from({ length: 9 }, () => pr({ labels: ["needs-human"] })), merged: 100 });
   assert.equal(status(under, { "held-cap": 10, "pause-from": "2026-10-01" }).paused, false);
 });
 
-test("over both caps the lane pauses for both reasons", async () => {
+test("over both caps the lane pauses for wip only while keeping held_over true", async () => {
   const both = await read({ open: [pr(), pr(), pr(), ...Array.from({ length: 60 }, () => pr({ labels: ["needs-human"] }))], merged: 24 });
   const result = status(both, { "pause-from": "2026-10-01" });
   assert.equal(result.held_over, true);
   assert.equal(result.wip_over, true);
   assert.equal(result.paused, true);
-  assert.equal(result.pause_reason, "wip,held-cap");
+  assert.equal(result.pause_reason, "wip");
 });
 
 test("reads that fail never cap or pause on their own", async () => {
@@ -618,17 +618,17 @@ test("main writes capped=true only when paused", async () => {
   assert.ok(!running.summary.includes("admission paused"));
 });
 
-test("main pauses at this repository's held cap of 10, past pause-from, and logs the pause line", async () => {
+test("main emits an alert at this repository's held cap of 10 without pausing unrelated admission", async () => {
   const repoConfig = readFileSync(new URL(`../../../${CONFIG}`, import.meta.url), "utf8");
   const config = repoConfig.replace(/^( +pause-from: ).*$/m, '$1"2026-10-01"');
   const held = await runMain({ open: Array.from({ length: 10 }, () => pr({ labels: ["needs-human"] })), merged: 24 }, {}, config);
   assert.equal(held.wip.held_cap, 10);
   assert.equal(held.wip.held_over, true);
   assert.equal(held.wip.wip_over, false);
-  assert.equal(held.capped, "true");
+  assert.equal(held.capped, "false");
   const warning = held.logs.find((line) => line.startsWith("::warning title=check-wip-cap::") && line.includes("held cap of 10"));
-  assert.ok(warning?.includes("this run starts no work and work-unblock re-fires it once under both caps"), warning);
-  assert.ok(held.logs.includes("::notice title=admission paused::admission paused: reason=held-cap countable=0 wip_cap=12 held=10 held_cap=10"));
+  assert.ok(warning?.includes("only the WIP cap pauses runs; held-cap emits an alert only"), warning);
+  assert.ok(!held.logs.some((line) => line.includes("admission paused: reason=held-cap")), held.logs.join("\n"));
   const nine = await runMain({ open: Array.from({ length: 9 }, () => pr({ labels: ["needs-human"] })), merged: 24 }, {}, config);
   assert.equal(nine.capped, "false");
 });
@@ -729,9 +729,9 @@ test("no workflow restores or saves a WIP cap state, and pick-slot runs the chec
 test("main's warning before pause-from says the pause date is not reached", async () => {
   const repoConfig = readFileSync(new URL(`../../../${CONFIG}`, import.meta.url), "utf8");
   const config = repoConfig.replace(/^( +pause-from: ).*$/m, '$1"2026-10-19"');
-  const held = await runMain({ open: Array.from({ length: 10 }, () => pr({ labels: ["needs-human"] })), merged: 24 }, {}, config);
-  assert.equal(held.capped, "false");
-  const warning = held.logs.find((line) => line.startsWith("::warning title=check-wip-cap::"));
+  const overWip = await runMain({ open: Array.from({ length: 12 }, () => pr()), merged: 24 }, {}, config);
+  assert.equal(overWip.capped, "false");
+  const warning = overWip.logs.find((line) => line.startsWith("::warning title=check-wip-cap::"));
   assert.ok(warning?.includes("the lane keeps running (pause-from not reached)"), warning);
 });
 
@@ -769,7 +769,7 @@ test("over a cap with an unreadable base config the warning names the hold, not 
   assert.ok(warning?.endsWith("; this run holds on the unknown pause"), held.logs.join("\n"));
   assert.equal(held.capped, "true");
   const unset = await runMain(
-    { open: Array.from({ length: 60 }, () => pr({ labels: ["needs-human"] })), merged: 24 },
+    { open: Array.from({ length: 12 }, () => pr()), merged: 24 },
     {},
     unsetConfig(),
   );

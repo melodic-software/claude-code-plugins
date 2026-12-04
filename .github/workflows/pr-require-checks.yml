@@ -991,7 +991,7 @@ jobs:
     needs: [select-tests]
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 13
+    timeout-minutes: 20
     permissions:
       contents: read
       checks: read
@@ -1410,23 +1410,26 @@ jobs:
         run: scripts/ai-slop-report.sh "origin/$BASE_REF"
 
       - name: Set up Node
-        if: needs.select-tests.outputs.run_workflows == 'true'
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .node-version
       - name: Restore the npm cache
         id: npm_cache
-        if: needs.select-tests.outputs.run_workflows == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'scripts/ci-deps/package-lock.json') }}
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - name: Install locked root Biome toolchain
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts
       - name: Install pinned runner-policy and workflow-check dependencies
         timeout-minutes: 4
         if: needs.select-tests.outputs.run_workflows == 'true'
         env:
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: |
+          npm ci --prefix "$STANDARDS_DIR" --ignore-scripts
           npm ci --prefix "$STANDARDS_DIR/components/runner-policy"
           npm ci --prefix scripts/ci-deps
       - name: Save the npm cache
@@ -1435,6 +1438,58 @@ jobs:
         with:
           path: ~/.npm
           key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+      - name: Install pinned Pyright for per-file lint ratchets
+        timeout-minutes: 2
+        run: python -m pip install pyright==1.1.414
+      - name: Lint JS and TS with Biome
+        id: biome_lint
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash scripts/run-hygiene-gate.sh biome-lint {0}
+        run: ./node_modules/.bin/biome lint --error-on-warnings --reporter=github
+      - name: Lint Python with Ruff
+        id: ruff_check
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash scripts/run-hygiene-gate.sh ruff-check {0}
+        run: bash scripts/run-ruff.sh check --no-cache --output-format=github .
+      - name: Check per-file lint violation ratchets
+        id: lint_ratchets
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: bash scripts/run-hygiene-gate.sh lint-ratchets {0}
+        run: python3 plugins/performance/scripts/ratchet.py check --file .github/lint-ratchets.json
+      - name: Check critical repo surfaces for hidden bidirectional text
+        id: bidi_unicode
+        continue-on-error: true
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        shell: bash scripts/run-hygiene-gate.sh bidi-unicode {0}
+        run: |
+          mapfile -d '' -t bidi_files < <(git ls-files -z -- .github/workflows .github/actions .claude AGENTS.md CLAUDE.md docs)
+          node "$STANDARDS_DIR/components/bidi-unicode/check-bidi-unicode.mjs" --root . "${bidi_files[@]}"
+      - name: Enforce progressive-disclosure context budgets
+        id: context_budget
+        continue-on-error: true
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        shell: bash scripts/run-hygiene-gate.sh context-budget {0}
+        run: node "$STANDARDS_DIR/components/context-budget/check-context-budget.mjs" --root .
+      - name: Audit inline workflow run step line budgets
+        id: inline_run_budget
+        if: needs.select-tests.outputs.run_workflows == 'true'
+        continue-on-error: true
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        shell: bash scripts/run-hygiene-gate.sh inline-run-budget {0}
+        run: node "$STANDARDS_DIR/components/inline-run-budget/check-inline-run-budget.mjs" --root . --mode advisory
+      - name: Audit hardcoded numeric GitHub IDs
+        id: no_magic_ids
+        continue-on-error: true
+        env:
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        shell: bash scripts/run-hygiene-gate.sh no-magic-ids {0}
+        run: node "$STANDARDS_DIR/components/no-magic-ids/check-no-magic-ids.mjs" --root . --mode advisory
       - name: Enforce runner policy
         id: runner_policy
         if: needs.select-tests.outputs.run_workflows == 'true'
@@ -1497,6 +1552,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
           CHECK_RESULTS: |
+            biome-lint=${{ steps.biome_lint.outcome }}
+            ruff-check=${{ steps.ruff_check.outcome }}
+            lint-ratchets=${{ steps.lint_ratchets.outcome }}
+            bidi-unicode=${{ steps.bidi_unicode.outcome }}
+            context-budget=${{ steps.context_budget.outcome }}
+            inline-run-budget=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.inline_run_budget.outcome }}
+            no-magic-ids=${{ steps.no_magic_ids.outcome }}
             loop-lane-floor-drift=${{ steps.loop_lane_floor_drift.outcome }}
             org-repo-tokens=${{ steps.org_repo_tokens.outcome }}
             conformance-registry=${{ steps.conformance_registry.outcome }}
@@ -6024,10 +6086,6 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-          REVIEW_WAIT_SECONDS: ${{ (steps.draft_rerun.outputs.ready != 'true' && github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && '0' || '900' }}
-          REVIEW_POLL_SECONDS: 60
-          REVIEW_JOB_SECONDS: 1800
-          REVIEW_STOP_MARGIN_SECONDS: 240
           FORMATTER_PROOF: ${{ needs.prove-formatting.outputs.proof }}
           PROOF_HEAD: ${{ needs.prove-formatting.outputs.head }}
         run: |
@@ -6465,51 +6523,9 @@ jobs:
             echo "::warning::'$check' carries a review back more than $hop heads; ci-status stops there." >&2
             return 1
           }
-          # WAIT FOR A REVIEW STILL RUNNING. A review usually finishes after
-          # this step first reads it, so rather than fail red and wait for
-          # pr-dispatch-feedback's rerun-ci-status (2 to 6 minutes later, #12447),
-          # the step polls each lane whose run on the head has not completed,
-          # every REVIEW_POLL_SECONDS for at most REVIEW_WAIT_SECONDS, ending
-          # REVIEW_STOP_MARGIN_SECONDS before the job's timeout
-          # (REVIEW_JOB_SECONDS from the job's start, which the gh_read
-          # deadline file fixes), reading that run once a poll. A
-          # lane with no run is not waited for: the push that made the head
-          # creates its review runs before this job starts, so one missing now
-          # rarely comes. The wait decides nothing: the loop after it reads
-          # every lane, and a read that fails ends the wait for that loop to
-          # fail closed. Both reads take the lanes from one listing of the
-          # head's runs: the loop reuses the wait's when nothing waited, and
-          # reads it again after a wait. A review still running at the cap
-          # fails, and rerun-ci-status re-runs ci-status when it finishes.
-          # Each read after a lane's first sends If-None-Match with the ETag
-          # of its last 200; a 304 is that same unfinished run, which GitHub
-          # does not count against the rate limit.
-          poll=${REVIEW_POLL_SECONDS:-60} polls=$((${REVIEW_WAIT_SECONDS:-900} / ${REVIEW_POLL_SECONDS:-60}))
-          started=$(($(cat "$RUNNER_TEMP/gh-read.deadline" 2>/dev/null || echo 0) - GH_READ_JOB_SECONDS + GH_READ_MARGIN_SECONDS))
-          stop_at=$((started + REVIEW_JOB_SECONDS - REVIEW_STOP_MARGIN_SECONDS))
-          declare -A waiting=() etags=()
-          while [ "$polls" -gt 0 ] && read -r file lane checks; do
-            run=$(lane_run "$HEAD_SHA") || { waiting=(); break; }
-            if [ -n "$run" ] && [ "$(jq -r .status <<<"$run")" != completed ]; then
-              waiting[$file]=$(jq -r .id <<<"$run")
-            fi
-          done <<<"$lanes"
-          waited=0
-          while [ "${#waiting[@]}" -gt 0 ] && [ "$polls" -gt 0 ] && [ $(($(date +%s) + poll)) -le "$stop_at" ]; do
-            sleep "$poll"
-            polls=$((polls - 1)) waited=$((waited + poll))
-            for file in "${!waiting[@]}"; do
-              cond=() rc=0
-              [ -z "${etags[$file]:-}" ] || cond=(-H "If-None-Match: ${etags[$file]}")
-              run=$(gh_read -i "${cond[@]}" "repos/$GITHUB_REPOSITORY/actions/runs/${waiting[$file]}") || rc=$?
-              [[ $rc -ne 3 || ${#cond[@]} -eq 0 ]] || continue
-              [ "$rc" -eq 0 ] || { echo "::error::could not read run ${waiting[$file]}; re-run this run." >&2; waiting=(); break 2; }
-              etags[$file]=$(sed '/^\r\?$/q' <<<"$run" | tr -d '\r' | awk -F': *' 'tolower($1) == "etag" { print $2; exit }')
-              [ "$(sed '1,/^\r\?$/d' <<<"$run" | jq -r .status)" != completed ] || unset "waiting[$file]"
-            done
-          done
-          [ "$waited" -eq 0 ] || { echo "Waited ${waited}s for the review lanes on $HEAD_SHA."; rm -f "$head_runs_dir/$HEAD_SHA"; }
-          rerun_note="ci-status waited ${waited}s for it; pr-dispatch-feedback re-runs ci-status a few minutes after the review finishes, so no manual re-run is needed."
+          # Do not hold a runner open polling for in-progress review lanes;
+          # pr-dispatch-feedback re-runs ci-status once the review finishes.
+          rerun_note="ci-status re-runs when the review finishes."
           missing_note="ci-status does not wait for a lane with no run; pr-dispatch-feedback re-runs ci-status a few minutes after the review finishes, so no manual re-run is needed."
           while read -r file lane checks; do
             check=${checks%%|*} run='' verdict=''

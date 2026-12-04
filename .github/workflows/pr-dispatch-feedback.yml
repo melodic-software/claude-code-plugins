@@ -5,6 +5,7 @@ on:
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [PR Review Hosted, PR Review Security Hosted, PR Verify, PR Unblock Dispatch, PR Merge, PR Review Approved, PR Review Comment Relay]
     types: [completed]
+    branches-ignore: ['gh-readonly-queue/**']
 
 permissions: {}
 
@@ -21,6 +22,7 @@ jobs:
       && github.event.workflow_run.path == '.github/workflows/pr-verify.yml'
       && github.event.workflow_run.event == 'workflow_run'
       && github.event.workflow_run.conclusion != 'skipped'
+      && github.event.workflow_run.conclusion != 'cancelled'
       && github.event.workflow_run.head_branch == 'main'
       && github.event.workflow_run.repository.full_name == github.repository
       && github.event.workflow_run.head_repository.full_name == github.repository
@@ -267,9 +269,13 @@ jobs:
       && (github.run_attempt == '1' || github.triggering_actor != 'github-actions[bot]')
       || github.event.workflow_run.path == '.github/workflows/pr-unblock-dispatch.yml'
       && github.event.workflow_run.event == 'schedule'
+      && github.event.workflow_run.conclusion != 'skipped'
+      && github.event.workflow_run.conclusion != 'cancelled'
       && github.event.workflow_run.head_branch == 'main'
       && github.event.workflow_run.repository.full_name == github.repository
-      || github.event.workflow_run.event == 'pull_request'
+      || (github.event.workflow_run.path == '.github/workflows/pr-review-hosted.yml'
+      || github.event.workflow_run.path == '.github/workflows/pr-review-security-hosted.yml')
+      && github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && !startsWith(github.event.workflow_run.head_branch, 'dependabot/')
       && github.event.workflow_run.conclusion != 'skipped'
@@ -278,6 +284,7 @@ jobs:
       || format('{0}', github.event.workflow_run.actor.id) == vars.AUTOMATION_LANES_APP_SENDER_ID)
       || github.event.workflow_run.path == '.github/workflows/pr-merge.yml'
       && github.event.workflow_run.event == 'pull_request_target'
+      && github.event.workflow_run.conclusion != 'cancelled'
       && github.event.workflow_run.repository.full_name == github.repository
       && github.event.workflow_run.head_repository.full_name == github.repository
       && startsWith(github.event.workflow_run.head_branch, 'work-resolve-issue/issue-')
@@ -620,6 +627,7 @@ jobs:
       || github.event.workflow_run.path == '.github/workflows/pr-review-approved.yml'
       && github.event.workflow_run.event == 'pull_request_review')
       && github.event.workflow_run.conclusion != 'skipped'
+      && github.event.workflow_run.conclusion != 'cancelled'
       && github.event.workflow_run.repository.full_name == github.repository
       && github.event.workflow_run.head_repository.full_name == github.repository }}
     needs: lift-verify-fail
@@ -751,7 +759,7 @@ jobs:
       github.ref == 'refs/heads/main'
       && github.event.workflow_run.path == '.github/workflows/pr-review-approved.yml'
       && github.event.workflow_run.event == 'pull_request_review'
-      && github.event.workflow_run.conclusion != 'skipped'
+      && github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.repository.full_name == github.repository
       && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04

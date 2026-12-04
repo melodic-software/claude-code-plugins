@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "10.21.5",
+  "version": "11.0.0",
   "license": "MIT",
   "engines": {
     "claude-code": ">=2.1.331"
@@ -111,7 +111,7 @@
     "observer_gate_check": {
       "type": "boolean",
       "title": "Observer command gate",
-      "description": "Hold Bash commands matching observer_gate_pattern until a live check returns; a finding refuses the command with the observer note. A timeout or observer error lets it run. Off by default.",
+      "description": "Check Bash commands matching observer_gate_pattern in the background without blocking while observer_gate_refusals is 0 (default), or hold and refuse when 1 or higher. Timeout or error lets it run. Off by default.",
       "default": false
     },
     "observer_gate_pattern": {
@@ -130,8 +130,8 @@
     "observer_gate_refusals": {
       "type": "number",
       "title": "Observer gate refusals per command",
-      "description": "Times the gate refuses the same command before letting it run; default 1.",
-      "default": 1,
+      "description": "Times the gate refuses the same command with a tool error before letting it run; default 0 (records findings as observed without mid-turn tool_use_error refusals; set to 1 or higher to block).",
+      "default": 0,
       "min": 0
     },
     "observer_request_check": {

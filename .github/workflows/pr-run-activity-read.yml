@@ -2278,9 +2278,10 @@ jobs:
       - name: Stage the upload scanner
         id: stage-scanner
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: ${{ inputs.rate-limit-wait-seconds > 0 && 22 || 2 }}
         uses: actions/github-script@v9
         env:
+          WAIT_SECONDS: ${{ inputs.rate-limit-wait-seconds }}
           CALLS_FILE: ${{ runner.temp }}/scan-stage-calls
         with:
           retries: 2
@@ -2288,32 +2289,54 @@ jobs:
           script: |
             const fs = require('fs');
             const path = require('path');
+            const { CALLS_FILE, WAIT_SECONDS } = process.env;
             // Each request's count, written before it is sent, for the job-end notice.
             let calls = 0;
             const sent = () => {
               try {
-                fs.writeFileSync(process.env.CALLS_FILE, `${++calls}\n`);
+                fs.writeFileSync(CALLS_FILE, `${++calls}\n`);
               } catch {}
             };
-            const branch = context.payload.repository?.default_branch;
-            if (typeof branch !== 'string' || branch === '') throw new Error('no default branch');
-            sent();
-            const tip = (await github.rest.repos.getBranch({ ...context.repo, branch })).data?.commit?.sha;
-            if (typeof tip !== 'string' || !/^[0-9a-f]{40}$/.test(tip)) throw new Error('no default branch tip');
-            const dest = path.join(process.env.RUNNER_TEMP, 'scan-gate');
-            fs.mkdirSync(dest);
-            // The gate may import node: builtins only.
-            const files = [['lib/publish-gate.mjs', []]];
-            for (const [file, allowed] of files) {
-              sent();
-              const { data } = await github.rest.repos.getContent({ ...context.repo, path: file, ref: tip });
-              const source = Buffer.from(data.content, 'base64').toString('utf8');
-              const specifiers = [...source.matchAll(/\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]?([^'")]*)/gm)].map((match) => match[1] ?? match[2] ?? match[3]);
-              if (specifiers.some((name) => !name.startsWith('node:') && !allowed.includes(name))) throw new Error(`${file} imports more than it may`);
-              fs.mkdirSync(path.join(dest, path.dirname(file)), { recursive: true });
-              fs.writeFileSync(path.join(dest, file), source, { flag: 'wx', mode: 0o444 });
+            const GATE_READ_TRIES = 3;
+            let waitLeft = Math.min(/^\d{1,4}$/.test(WAIT_SECONDS ?? '') ? Number(WAIT_SECONDS) : 0, 1200) * 1000;
+            const patiently = async (call) => {
+              for (let tries = 1; ; tries++) {
+                sent();
+                try {
+                  return await call();
+                } catch (error) {
+                  const headers = error?.response?.headers ?? {};
+                  const after = /^\d+$/.test(headers['retry-after'] ?? '') ? Number(headers['retry-after']) * 1000 : null;
+                  const reset = headers['x-ratelimit-remaining'] === '0' && /^\d+$/.test(headers['x-ratelimit-reset'] ?? '') ? Number(headers['x-ratelimit-reset']) * 1000 - Date.now() : null;
+                  const wait = Math.max(0, after ?? reset ?? 59000) + 1000;
+                  if (error?.name !== 'HttpError' || tries >= GATE_READ_TRIES || wait > waitLeft) throw error;
+                  waitLeft -= wait;
+                  core.notice(`stage-scanner: a gate read failed (HTTP ${error.status}); waiting ${Math.ceil(wait / 1000)} s, then reading again (try ${tries + 1} of ${GATE_READ_TRIES})`);
+                  await new Promise((resolve) => setTimeout(resolve, wait));
+                }
+              }
+            };
+            try {
+              const branch = context.payload.repository?.default_branch;
+              if (typeof branch !== 'string' || branch === '') throw new Error('no default branch');
+              const tip = (await patiently(() => github.rest.repos.getBranch({ ...context.repo, branch }))).data?.commit?.sha;
+              if (typeof tip !== 'string' || !/^[0-9a-f]{40}$/.test(tip)) throw new Error('no default branch tip');
+              const dest = path.join(process.env.RUNNER_TEMP, 'scan-gate');
+              fs.mkdirSync(dest);
+              // The gate may import node: builtins only.
+              const files = [['lib/publish-gate.mjs', []]];
+              for (const [file, allowed] of files) {
+                const { data } = await patiently(() => github.rest.repos.getContent({ ...context.repo, path: file, ref: tip }));
+                const source = Buffer.from(data.content, 'base64').toString('utf8');
+                const specifiers = [...source.matchAll(/\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]?([^'")]*)/gm)].map((match) => match[1] ?? match[2] ?? match[3]);
+                if (specifiers.some((name) => !name.startsWith('node:') && !allowed.includes(name))) throw new Error(`${file} imports more than it may`);
+                fs.mkdirSync(path.join(dest, path.dirname(file)), { recursive: true });
+                fs.writeFileSync(path.join(dest, file), source, { flag: 'wx', mode: 0o444 });
+              }
+              core.info(`upload scanner from ${tip}`);
+            } finally {
+              core.setOutput('wait-left', String(Math.floor(waitLeft / 1000)));
             }
-            core.info(`upload scanner from ${tip}`);
 
       - name: Check out the gated head
         if: steps.decode.outputs.patch == 'true' && inputs.merge-conflict-tree == ''
@@ -2328,7 +2351,7 @@ jobs:
         timeout-minutes: ${{ inputs.rate-limit-wait-seconds > 0 && 30 || 10 }}
         uses: actions/github-script@v9
         env:
-          WAIT_SECONDS: ${{ inputs.rate-limit-wait-seconds }}
+          WAIT_SECONDS: ${{ steps.stage-scanner.outputs.wait-left != '' && steps.stage-scanner.outputs.wait-left || 0 }}
           HEAD_SHA: ${{ inputs.issue-number == '' && needs.run.outputs.head-sha || needs.check-issue-fields.outputs.start-sha }}
           REPLY_DIR: ${{ steps.decode.outputs.dir }}
           PATCH_FILE: ${{ steps.decode.outputs.dir }}/patch.diff
@@ -2354,10 +2377,11 @@ jobs:
             };
             // A gate read that fails with an HttpError is sent again, up to
             // GATE_READ_TRIES sends in all, each after the reset or
-            // retry-after its answer names, else one minute, when the waits,
-            // summed, fit WAIT_SECONDS (at most rate-guard.mjs's
+            // retry-after its answer names, else one minute, when the waits
+            // fit WAIT_SECONDS (the remainder of stage-scanner's shared
+            // rate-limit-wait-seconds budget, capped at rate-guard.mjs's
             // WAIT_BUDGET_SECONDS.workResolveIssue, which rate-guard.test.mjs
-            // pins this cap to, inside the step's timeout): the model's
+            // pins this cap to, inside the scan job's timeout): the model's
             // output is finished, and failing here drops it. The step itself
             // waits, so no lane restart can come before the reset.
             const GATE_READ_TRIES = 3;

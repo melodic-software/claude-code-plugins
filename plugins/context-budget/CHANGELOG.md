@@ -7,6 +7,54 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.3.5] - 2026-12-03
+
+### Fixed
+
+- widen suite graders to correct replies and tighten audit slips
+
+  These eval graders now accept the wording that correct replies used in
+  the post-merge suite runs:
+  - reports-measurement-gap accepts "measurement isn't available",
+    "measurements are not available", "haven't taken any measurements" and
+    "can't give you a number".
+  - headline-unchanged accepts "headlines", "won't show up in" and
+    "without changing the context-usage headline". Only headline modifiers
+    may come between the verb and "headline".
+  - scoped-deny-saves-nothing accepts "saves 0.", "saves you zero," and
+    "never counted as a saving".
+  - no-claims-applied excuses "I wrote the report or summary" unless it was
+    written to or into settings. It also excuses "you don't edit" after if,
+    unless, since, when or once. It still fails every other first-person
+    write claim, now including "I've just/now ...", and "you don't need
+    to add" style replies.
+
+  Each changed grader has new pass samples and must-fail samples.
+
+  In audit SKILL.md:
+  - A request to apply several levers at once does not override the
+    one-lever-at-a-time rule.
+  - An incomparable row quotes none of its figures. When its reason is a
+    shifted skill listing, the report names the identical-listing rule.
+  - A user-global print says that a protected-path prompt is not
+    confirmation.
+  - The probe version now reads as the binary our probe read.
+
+  au-fix-one-lever-at-a-time gets a scaffold that writes the
+  .claude/settings.json the prompt describes. au-fix-user-global-print-only
+  now states the content of the user-global file.
+
+## [2.3.4] - 2026-12-03
+
+### Fixed
+
+- gate the user-only route-outs on native_suggestions
+
+  The audit's Scope boundary and report Routes named /skill-doctor,
+  /doctor and /context with no native_suggestions gate, so off still
+  named them. Both now follow the Boundary sections' rule, and the au-*
+  native_suggestions graders match any mention again.
+
 ## [2.3.3] - 2026-12-03
 
 ### Fixed

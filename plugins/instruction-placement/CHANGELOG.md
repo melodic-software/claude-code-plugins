@@ -3,6 +3,19 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.16] - 2026-12-03
+
+### Changed
+
+- `/instruction-placement:check` and `migrate` drop the CI canary's date and CLI version and keep their pointer to `skills/migrate/reference/sources.md` "The CI canary"; `setup` drops the version and gains that pointer.
+- `/instruction-placement:migrate` drops one repository's index byte figures from the "offer the index" step and keeps the instruction to report the render's cost first.
+- `/instruction-placement:establish-hub` and `migrate` drop their `## Invocation mode` sections; the invocation-mode rubric already holds that grading.
+
+### Fixed
+
+- `/instruction-placement:establish-hub` names `/architecture:adr` (if enabled) as the decision-record owner, in place of a `Record-decision` skill that does not exist.
+- `/instruction-placement:audit` and `/instruction-placement:check` place the worktree a multi-repository run adds under the root the `worktreeroot.path` git key names. With the key unset or unreadable, audit keeps that repository's own convention and check uses the system temp directory.
+
 ## [3.0.15] - 2026-12-03
 
 ### Changed

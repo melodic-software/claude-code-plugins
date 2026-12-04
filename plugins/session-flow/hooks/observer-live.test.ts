@@ -704,6 +704,7 @@ test('a sent finding clears after two prompts without counting as ignored', AUTO
 
 const push = ($: any) => $.tool.call({ tool: 'Bash', command: 'git push origin feat/x' })
 const GATE = { options: { observer_gate_check: true } }
+const GATE_BLOCKING = { options: { observer_gate_check: true, observer_gate_refusals: 1 } }
 
 test('the gate is off by default: a push runs with no check', async ($, on) => {
   const w = world(on)
@@ -714,7 +715,33 @@ test('the gate is off by default: a push runs with no check', async ($, on) => {
   expect(r).not.toHaveProperty('deny')
 })
 
-test('the gate refuses a push on a finding with the plugin-voice note, and lets an unchanged retry through as a repeat', GATE, async ($, on) => {
+test('by default the gate records a finding as observed without blocking or denying the command', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  let release = () => {}
+  let released = false
+  w.replies.push(
+    () =>
+      new Promise(resolve => {
+        release = () => {
+          released = true
+          resolve({ isAnswered: true, text: FINDING, usage: USAGE })
+        }
+      }),
+  )
+  const r = await push($)
+  expect(r).not.toHaveProperty('deny')
+  await settle()
+  expect(w.forks.length).toBe(1)
+  expect(released).toBe(false)
+  release()
+  await settle()
+  const gates = live(w).filter(row => row.trigger === 'gate')
+  expect(gates.map(row => row.outcome)).toEqual(['observed'])
+})
+
+test('with observer_gate_refusals 1 the gate refuses a push on a finding with the plugin-voice note, and lets an unchanged retry through as a repeat', GATE_BLOCKING, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -755,6 +782,7 @@ test('the gate check lists the calls made before the held command in its message
   const held = $.tool.call({ tool: 'Grep', pattern: 'merge' })
   await settle()
   await push($)
+  await settle()
   expect(w.forks[0]).toContain('count a call as that step only when it is marked (ok)')
   expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n- Read: /repo/AGENTS.md (failed)\n- Bash: npm test (failed)\n- Grep: merge (pending)\n')
   expect(w.forks[0]).not.toContain('gh pr view 12')
@@ -763,6 +791,7 @@ test('the gate check lists the calls made before the held command in its message
   await held
   await step($, 't1', 1)
   await push($)
+  await settle()
   expect(w.forks[1]).toContain('git push origin feat/x')
   expect(w.forks[1]).not.toContain('the assistant also made these tool calls')
 })
@@ -781,13 +810,52 @@ test('the gate lets the command run on no finding, on a fork error, and for a co
   await start($)
   await turn($, 't1')
   expect(await push($)).not.toHaveProperty('deny')
+  await settle()
   w.replies.push(async () => {
     throw new Error('fork failed')
   })
   expect(await push($)).not.toHaveProperty('deny')
+  await settle()
   await bash($)
   expect(w.forks.length).toBe(2)
   expect(live(w).filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['none', 'error'])
+})
+
+test('a background gate check isolates its usage row from a session switch', GATE, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  let release = () => {}
+  w.replies.push(
+    () =>
+      new Promise(resolve => {
+        release = () => resolve({ isAnswered: true, text: FINDING, usage: USAGE })
+      }),
+  )
+  await push($)
+  await settle()
+  w.sid = 'sess-2'
+  await turn($, 't2')
+  await bash($)
+  release()
+  await settle()
+  expect(live(w, 'sess-1').filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['observed'])
+  expect(live(w, 'sess-2').filter(r => r.trigger === 'gate')).toEqual([])
+})
+
+test('a background gate check catches internal store failures cleanly and records error', GATE, async ($, on) => {
+  const w = world(on)
+  Object.defineProperty(w.store, 'seen', {
+    get() {
+      throw new Error('store read failed')
+    },
+  })
+  await start($)
+  await turn($, 't1')
+  const res = await push($)
+  expect(res).not.toHaveProperty('deny')
+  await settle()
+  expect(live(w).filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['error'])
 })
 
 test('the change check runs after a step that edited a file, not after one that only read', { options: { observer_change_check: true, observer_step_check: false } }, async ($, on) => {
@@ -804,7 +872,7 @@ test('the change check runs after a step that edited a file, not after one that 
   expect(live(w).find(r => r.trigger === 'change')).toMatchObject({ step: 2 })
 })
 
-test('a gate finding is redacted before its row and its refusal note', GATE, async ($, on) => {
+test('a gate finding is redacted before its row and its refusal note', GATE_BLOCKING, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')

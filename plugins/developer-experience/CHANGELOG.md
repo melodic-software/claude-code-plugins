@@ -3,6 +3,12 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.18] - 2026-12-03
+
+### Fixed
+
+- The eval harness's `run-cell.sh` passes its tool list to `--allowedTools` as one comma-separated value, the documented form, and stops with exit 2 when a tool rule holds a comma, which would split it. Claude Code 2.1.333 stops the launch on some lists given as several values.
+
 ## [0.6.17] - 2026-12-01
 
 ### Changed

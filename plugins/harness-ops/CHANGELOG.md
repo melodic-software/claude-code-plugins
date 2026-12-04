@@ -3,6 +3,49 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.0] - 2026-12-03
+
+### Added
+
+- **`behavior-probes` cases can load an MCP server.** A case's new `mcp_config` field names a config file in its own directory, which the runner passes as `--mcp-config <file> --strict-mcp-config`; validation refuses a path that leaves the case directory.
+- **`behavior-probes` has an `mcp-tools` area.** Its cases load a toy stdio server with one no-op tool flagged `_meta["anthropic/requiresUserInteraction"]: true` and one unflagged, and check that under `claude -p` in default mode the flagged call is denied while the unflagged control runs. The skill states that interactive-terminal outcomes for these tools are out of the runner's reach.
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+- A `mkdir` lock no longer admits two holders under uutils `mkdir` 0.10 (Ubuntu 26.04), which exits 0 after losing a race: the lock is held only once a file created under `noclobber` succeeds.
+
+- Remove unused ORPHAN_SWEEP_DAYS import and mark SecretReadRefused as an explicit re-export in plugins/harness-ops/skills/audit-install-state/scripts/install_state.py so ruff check (F401) passes without ignoring unused imports.
+
+## [13.0.1] - 2026-12-03
+
+### Fixed
+
+- `/harness-ops:plugins` audit runs no longer create their scratch directory in the working directory when `TMPDIR` and `TEMP` are unset. They fall back to `TMP`, then to the system temp directory (a native path on Windows), so a run from a repository checkout no longer leaves `plugins-audit.*` behind for other checks to trip on.
+
+## [13.0.0] - 2026-12-03
+
+### Added
+
+- Every agent-side gh call goes through `lib/gh-reads.sh`, with one call log and one cool-down format.
+
+  `lib/gh.sh`, `babysit_gh.py` and `lib/gh-run.mjs` send every gh call through `lib/gh-reads.sh` except in CI (`RUNNER_TEMP` set), and `GHX_BIN` names the CLI binary in every path (a relative path resolves against the directory the script started in). `gh-reads.sh` writes only `gh-calls.v1.log` and only the per-pool cool-down files.
+
+  **Breaking:** `SOURCE_CONTROL_GH`, `GHX_READ_WRAPPER` and the `github-access` key `read_wrapper` are removed; set `GHX_BIN` to run another CLI binary. The ten-column `gh-calls.log` and the single `cooldown[-host][-token key]` file are no longer written or read.
+
+## [12.3.4] - 2026-12-03
+
+### Changed
+
+- The shared gh-reads and publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [12.3.3] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
 ## [12.3.2] - 2026-12-03
 
 ### Changed

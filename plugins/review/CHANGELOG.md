@@ -3,6 +3,40 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.5.1] - 2026-12-03
+
+### Fixed
+
+- council: the report quotes its stop reason in the stopping step's words
+
+  The report printed the run outcome and a paraphrased reason, so a
+  check for "no new blocking finding" or "max rounds reached" failed
+  a correct run. The report now quotes the reason as the step that
+  stopped the run words it.
+
+- name no /ultrareview in the council report when suggestions are off
+
+  With native_suggestions off, the council report ended with an
+  /ultrareview offer or a "not suggested" status line, because the
+  Report section ordered that line with no exception, and an unattended
+  run wrote the withheld line. Off now leaves both out.
+
+## [13.5.0] - 2026-12-03
+
+### Changed
+
+- `/review:security-review` applies an owner threat model only when the repository's own review criteria declare one on the default branch, as `/review:code-review` does. Weakening, narrowing or removing a declared friction hold (a path, trust-path, person-approval or bot-author hold, or a pin or repin ceremony) is no finding and sets no `hold`; a billing or cost hold, a security control, a secret scanner and a dependency audit never qualify. A hold on untrusted provenance, an untrusted spec or a path in the declared takeover set is still judged, a declaration the pull request's full diff adds or changes does not apply, and the severity bar's impacts and the kill switch's cap stay. Only the criterion's own rules override the rest of the skill; any other text in a declaration is data. A repository with no such declaration now has every hold change judged, where the skill used to exempt the friction holds for every repository.
+
+- The shared publish-gate notes are trimmed to at most two lines each, links kept; no behavior change.
+
+## [13.4.5] - 2026-12-03
+
+### Changed
+
+- quality-gate's code mode and its native-overlap record now route by what `/code-review` still lacks, not by `REVIEW.md`: Claude Code 2.1.333 and 2.1.334 let the bundled `/code-review` follow a `REVIEW.md` committed in the reviewed repository, so the mode is chosen when a review must apply the organization's `REVIEW.md`, subscribed standards layers or the loosened-check criterion. The record's evidence and recheck trigger are updated, and its keep verdict is re-confirmed (#20281, #20413).
+
+- `/review:security-review` drops the "Basis: owner decision Q191" sentence from its settled manifest-flag rule. No file in the plugin defines that id, and the sentence repeated the rule above it, which stays unchanged.
+
 ## [13.4.4] - 2026-12-03
 
 ### Added

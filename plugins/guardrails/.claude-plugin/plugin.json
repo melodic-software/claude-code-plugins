@@ -1,6 +1,6 @@
 {
   "name": "guardrails",
-  "description": "24 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive-root /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-convention titles, loopback Artifacts; opt-in, credential reads, main-checkout edits. Asks: settings writes. Warns: Workflow fan-out, bare gh pr create. Git hooks: commits, secrets, paths, CLI flags, skill and path refs.",
+  "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive-root /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks, Workflow fan-out, gh pr create. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
   "author": {
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
@@ -232,6 +232,12 @@
       "description": "Advises when a direct gh pr create bypasses the source-control pull-request skill; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on.",
       "default": false
     },
+    "warn_plugin_cache_walk_enabled": {
+      "type": "boolean",
+      "title": "Warn-plugin-cache-walk guard",
+      "description": "Warns, never blocks, when a Bash or PowerShell grep -r, rg, find or du walks the whole plugin cache (the plugins directory, its cache, or a marketplace or plugin directory in it) instead of one installed version, pointing at Grep or Glob rooted there. On by default.",
+      "default": true
+    },
     "settings_write_ask_enabled": {
       "type": "boolean",
       "title": "Settings-write-ask hook",
@@ -258,5 +264,5 @@
       "default": ""
     }
   },
-  "version": "6.1.0"
+  "version": "6.3.1"
 }

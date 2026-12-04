@@ -1,0 +1,14 @@
+# Docs files the bare line citation ratchet of scripts/check-line-citations.py
+# skips. One glob over repository-relative paths per line, its reason after a
+# `#` naming `outside-limit`, `false-positive` or `owner-keep` and linking its
+# evidence. A citation that can be converted never goes here: it is fixed, or
+# held in scripts/line-citation-baseline.txt until it is.
+#
+# Stale-guarded: an entry matching no tracked docs file fails the gate.
+**/CHANGELOG.md  # owner-keep: history records cite the tree at their date, https://github.com/melodic-software/claude-code-plugins/issues/20651
+docs/adr/**  # owner-keep: decision records cite the tree at their date, https://github.com/melodic-software/claude-code-plugins/issues/20651
+docs/conventions/architecture/README.md  # owner-keep: accepted boundary rules are dated records whose evidence /architecture:improve writes as path:line, https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/architecture/skills/improve/research/conventions/README.md
+docs/audits/**  # owner-keep: dated audit snapshots cite the tree at their date, https://github.com/melodic-software/claude-code-plugins/issues/20651
+docs/outage-posture-audit.md  # owner-keep: a dated audit snapshot cites the tree at its date, https://github.com/melodic-software/claude-code-plugins/issues/20651
+docs/skill-cheat-sheet.md  # outside-limit: scripts/generate-cheatsheet.mjs rewrites every citation each run, scripts/generate-cheatsheet.mjs
+docs/upstream/claude-code-mods/research-2026-09-19/**  # owner-keep: a dated research snapshot cites the tree at its date, https://github.com/melodic-software/claude-code-plugins/issues/20651

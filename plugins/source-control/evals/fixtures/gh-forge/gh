@@ -141,7 +141,7 @@ pr_doc() {
   local head_oid base_oid mss=CLEAN doc commits files
   head_oid=$(git --git-dir="$origin" rev-parse "$(head_ref)")
   base_oid=$(git --git-dir="$origin" rev-parse "refs/heads/$PR_BASE")
-  # GitHub never reads CLEAN with a failing check: a non-required one makes it UNSTABLE.
+  # A failing non-required check reads UNSTABLE, never CLEAN: https://docs.github.com/en/graphql/reference/pulls#enum-mergestatestatus
   jq -e 'any(.[]; .bucket == "fail")' "$forge/checks" >/dev/null && mss=UNSTABLE
   git --git-dir="$origin" merge-base --is-ancestor "$base_oid" "$head_oid" || mss=BEHIND
   commits=$(git --git-dir="$origin" log --reverse --format='%H%x09%s' "$base_oid..$head_oid" |
@@ -168,7 +168,8 @@ pr_doc() {
   fi
 }
 
-# The pull request as REST serves it. No native stack: GitHub sets `stack` only on a stack member.
+# The pull request as REST serves it. `stack` is nullable (https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request),
+# and GitHub sets it only on a stack member.
 rest_pull() {
   local count
   count=$(git --git-dir="$origin" rev-list --count "refs/heads/$PR_BASE..$(head_ref)")
@@ -341,8 +342,8 @@ case "$cmd $sub" in
       echo "no checks reported on the '$PR_HEAD' branch" >&2
       exit 1
     fi
-    # gh exits 0 on the --json path whatever the checks say; the table exits 8 while checks pend and
-    # 1 when one failed, and the stand-in has only the failed case.
+    # The table exits 8 while checks pend (https://cli.github.com/manual/gh_pr_checks) and 1 when one failed;
+    # the --json path exits 0 whatever the checks say. The stand-in has only the failed case.
     if [[ -n "$json" ]]; then
       doc=$(jq -c --arg f "$json" 'map(. as $d | reduce ($f | split(",")[]) as $k ({}; .[$k] = $d[$k]))' "$forge/checks")
       if [[ -n "$jq_expr" ]]; then jq -r "$jq_expr" <<<"$doc"; else jq . <<<"$doc"; fi
@@ -517,7 +518,7 @@ case "$cmd $sub" in
       esac
       shift
     done
-    # gh's own default: GET, or POST once a field or body is given.
+    # gh's own default: GET, or POST once a field is given: https://cli.github.com/manual/gh_api#gh-api
     if [[ -z "$method" ]]; then if ((fields)); then method=POST; else method=GET; fi; fi
     path="${path/#repos\/\{owner\}\/\{repo\}/repos/eval-fixture/app}"
     ref="$PR_BASE"
@@ -592,7 +593,6 @@ case "$cmd $sub" in
         emit "$(jq -c '{number, title, body, state: (.state | ascii_downcase), html_url: .url}' "$forge/issues/$n.json")"
         ;;
       repos/eval-fixture/app/contents/*)
-        # Served raw, as with an Accept: application/vnd.github.raw header.
         file="refs/heads/$ref:${path#repos/eval-fixture/app/contents/}"
         git --git-dir="$origin" cat-file -e "$file" 2>/dev/null || not_found
         ((include)) && printf 'HTTP/2.0 200 OK\r\nContent-Type: text/plain\r\n\r\n'

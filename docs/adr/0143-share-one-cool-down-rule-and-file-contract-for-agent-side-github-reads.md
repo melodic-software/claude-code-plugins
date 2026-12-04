@@ -38,11 +38,7 @@ error.
    `<until epoch> <tag>`; a server-error cool-down (a 5xx with Retry-After and no rate-limit sign)
    ends its tag in `_server-error`. A `\r` is stripped before parsing. A file that does not parse
    fails closed (exit 75, message containing `rate limit`) until it is `cooldown_cap_s` old, when
-   it counts as expired. Until every copy reads the per-pool files, each cool-down is also written
-   to the single `cooldown[-host][-token key]` file older copies read, as `<until epoch> <tag>
-   <pool>` (`all` for every pool): older copies read the first field and cool down every pool, and
-   newer copies skip a line with that third field, since its pool file already records it. A
-   two-field line there, from an older copy, cools down every pool. The `cooldown_file` setting
+   it counts as expired. The per-pool files are the only cool-down format. The `cooldown_file` setting
    (concern `github-access`, set per machine) replaces the per-pool files with one file in the
    two-field format, so a host whose other tools write the same file (the hub's `owner-token-stop`)
    shares one cool-down: there every pool cools down together, which (c) declines as the default.

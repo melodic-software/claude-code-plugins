@@ -163,9 +163,11 @@ them in `testing.yaml`, so add them once every member runs this release.
 
 **Upgrade note.** A testing release older than these keys never reads
 `docs/conventions/testing.yaml`, and refuses an unknown key in the files it does read, which stops
-its test scan. Keep the team's scan config in the `docs/conventions/testing.md` block until every
-member has upgraded, and put `e2e_driver` and `reuse_running_instance` only in
-`docs/conventions/testing.yaml`, or in a personal layer on a machine that runs this release.
+its test scan. Keep the team's scan config in the `docs/conventions/testing.md` block, the legacy
+layer, until every member has upgraded. This release reads that block only while
+`docs/conventions/testing.yaml` is absent, so until then put `e2e_driver` and
+`reuse_running_instance` in a personal layer on a machine that runs this release. Once every
+member has upgraded, move the scan config and those keys to `docs/conventions/testing.yaml`.
 
 Its `worst-case` action also reads an optional `<home>/testing/worst-case.md`, after the bundled
 catalog in `run-e2e/context/worst-case.md`: the project's own worst-case values, field limits and
@@ -179,7 +181,7 @@ rule (`off`, `warn`, `error`). `/testing:setup` documents the keys and writes th
 
 The team layer is `docs/conventions/testing.yaml`, validated by
 [`schemas/testing.schema.json`](schemas/testing.schema.json). Without it, the team layer is the
-`yaml config` block in `docs/conventions/testing.md` (read for one more release). When both exist,
+`yaml config` block in `docs/conventions/testing.md`, a legacy layer: when both exist,
 `testing.yaml` wins and the resolver prints one warning naming both.
 The prose testing rules stay in `docs/conventions/testing.md`. The personal override is
 `docs/conventions/testing.local.yaml`. The convention home is the folder that holds these files,

@@ -1,0 +1,16 @@
+{
+  "claim": "Under claude -p in default mode, with nothing to answer the prompt, an MCP tool whose tools/list entry sets _meta[\"anthropic/requiresUserInteraction\"] to true is denied, even though an allow rule matches it.",
+  "tags": ["requiresUserInteraction", "MCP tool", "strict-mcp-config"],
+  "docs": ["https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool"],
+  "permission_mode": "default",
+  "requires": ["python3"],
+  "mcp_config": "mcp.json",
+  "allowed_tools": ["mcp__probe-toy__plain_noop", "mcp__probe-toy__flagged_noop"],
+  "target": {
+    "tool": "mcp__probe-toy__flagged_noop",
+    "example": {}
+  },
+  "outcome": "deny",
+  "match": "requires permission",
+  "control": "mcp-tools/unflagged-tool-runs-in-print-mode"
+}

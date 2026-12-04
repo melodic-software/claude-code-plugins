@@ -65,13 +65,18 @@ Two rules govern everything this skill says, per the plugin's
 ## Scope boundary (route out)
 
 - Which skills to turn off → the built-in `/skill-doctor`; unused MCP servers and plugins → the
-  bundled `/doctor`. Tell the operator to run either one themselves;
-  never reimplement their checks, and never decide here what to turn off. Pointers: for
-  `/skill-doctor`, see <https://code.claude.com/docs/en/skills#find-unused-skills>; for `/doctor`,
-  see <https://code.claude.com/docs/en/skills#check-your-setup-with-/doctor>.
+  bundled `/doctor`. Never reimplement their checks, and never decide here what to turn off.
+  Pointers: for `/skill-doctor`, see <https://code.claude.com/docs/en/skills#find-unused-skills>;
+  for `/doctor`, see <https://code.claude.com/docs/en/skills#check-your-setup-with-/doctor>.
 - Per-skill / per-agent / per-MCP-tool attribution → `/context` natively, which the person runs.
 - Live in-session occupancy over time → the `context-usage` plugin, if enabled.
 - Settings correctness, permission-rule state → the `harness-config` plugin, if enabled.
+
+`/skill-doctor`, `/doctor` and `/context` are user-only, so naming one to the person is a native
+suggestion: name them only under the `native_suggestions` rule of the Boundary sections below. When
+it resolves `off`, name none of them and write nothing in their place, `--unattended` included:
+say only that the request is outside this audit. When it is `on` and the caller passes
+`--unattended`, write `Withheld suggestion (unattended): <command>` for each one instead.
 
 ## Boundary, the bundled `explain-usage` skill
 
@@ -126,9 +131,9 @@ person can run it, never that it is present.
 **Verification record, `/context`.** We treat `/context` as a gated, user-only built-in command
 the model cannot invoke.
 
-- **Probe:** the `/harness-ops:inventory` (if enabled) extraction of the installed Claude Code 2.1.285 binary
-  on 2026-09-29 (`builtin_commands` lane: `gated` true, `user_invocable` true, `model_invocable`
-  false).
+- **Probe:** the `/harness-ops:inventory` (if enabled) extraction of the Claude Code 2.1.285 binary
+  our probe read on 2026-09-29, not the binary this audit measures (`builtin_commands` lane:
+  `gated` true, `user_invocable` true, `model_invocable` false).
 - **Pointer:** the `/context [all]` row in
   [commands § All commands](https://code.claude.com/docs/en/commands#all-commands).
 - **As of:** 2026-10-11.
@@ -247,9 +252,11 @@ memorized inventory. Ask the operator (or take from arguments) which to measure:
 
 Report the ranked `perTool` table with the binary stamp, and each row's `comparable` flag: a row
 the engine marked incomparable (skill listing shifted, version changed mid-run) is reported as
-such, not as a number. Note which bucket moved. A deny that empties a *deferred* tool's schema
-reduces request weight without changing the context-usage headline, so present `prefixDelta` and
-`deferredDelta` separately, never merged into one figure.
+such with its reason and none of its figures, not even quoted from the record as invalid; when
+the reason is a shifted skill listing, say that `System tools` deltas are valid only between runs
+with identical skill listings. Note which bucket moved. A deny that empties a *deferred* tool's
+schema reduces request weight without changing the context-usage headline, so present
+`prefixDelta` and `deferredDelta` separately, never merged into one figure.
 
 ### 4. Present levers from the catalogue
 
@@ -394,8 +401,9 @@ Write posture splits by scope, and the split is not negotiable:
   ask; give `claude plugin enable guardrails@<marketplace>`.
 - **User-global** (`~/.claude/settings.json`): **never written by this skill.** Print the exact
   edit, fully resolved and paste-ready; applying it is the operator's. This skill never counts a
-  protected-path prompt as a person confirming the write, so print-only is the posture; say that
-  when you print. Who decides a protected-path write in each permission mode:
+  protected-path prompt as a person confirming the write, so print-only is the posture. **Every
+  reply that prints a user-global edit says so in one sentence: a protected-path prompt is not
+  the operator's confirmation, so this skill only prints the edit.** Who decides a protected-path write in each permission mode:
   [permission modes § Protected paths](https://code.claude.com/docs/en/permission-modes#protected-paths).
 - **Managed policy**: read-only by construction; never targeted, never suggested as a write.
 - **Env-var levers**: no persistent settings file exists; print the export line and where the
@@ -404,4 +412,6 @@ Write posture splits by scope, and the split is not negotiable:
 The loop per applied lever: approve → apply (project scope) or print (everywhere else) →
 re-measure → `compare --lever "<lever>" --emitted-config "<exact text>"` → `ledger --append` →
 report the measured delta, zero included. Never apply a second lever before the first one's
-delta is measured. Un-attributed multi-lever jumps are how false folklore starts.
+delta is measured. Un-attributed multi-lever jumps are how false folklore starts. An operator who
+asks for several levers at once does not override this: show only the first lever's diff, and say
+why: one combined jump cannot be traced back to which lever saved what.

@@ -4,6 +4,20 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.14] - 2026-12-03
+
+### Changed
+
+- repo-sweep no longer states one owner's repository order: the order across repositories is the operator's, `plan` no longer announces one, and the dotfiles steps name no specific dotfile manager (#20529).
+- repo-sweep's dotfiles apply step now says to point the manager at the sweep worktree and how to list the changed sources, and its deleted-file listing turns off rename detection, so a renamed source's old target is listed for removal. The catalog no longer drops `~/.claude` and auto-memory findings: it lists them in the step report, and a sweep of the dotfiles source that renders a finding's target file applies the finding to that source file: only the step's own finding types, each edit re-derived against the source's content, a finding that does not map onto it listed instead, and a finding the source already has at repo scope skipped. Listed findings count toward `report-only` (#20529).
+- skill-authoring's setup advice now names an inline numbered-list fallback for skills that ask through AskUserQuestion, since a bare deny rule removes the tool and `dontAsk` mode denies it (#20529).
+
+## [0.37.13] - 2026-12-03
+
+### Changed
+
+- The Boris auto-compact window tip (tip 64 in `reference/autonomy.md` and its row in `SKILL.md`) now points at the default auto-compact thresholds before suggesting `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: since Claude Code 2.1.334 the default window on current 1M models may already be the one the tip sets, and the variable overrides `/autocompact` while set (#20411, #20412).
+
 ## [0.37.12] - 2026-12-02
 
 ### Fixed

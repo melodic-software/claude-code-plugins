@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/python-format/.claude-plugin/plugin.json plugins/python-format/hooks/hooks.json plugins/python-format/prerequisites.json plugins/python-format/lib/prerequisites.mjs plugins/python-format/lib/git-hooks/install.mjs
 # test-scope: plugins/python-format/git-hooks/adapters.sh plugins/python-format/git-hooks/format.sh plugins/python-format/lib/git-hooks/resolve-tool.sh
+# test-scope: plugins/python-format/git-hooks/lint.sh plugins/python-format/lib/git-hooks/check-lib.sh
 
 set -uo pipefail
 
@@ -82,11 +83,6 @@ if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
   expect "hooks.json: the batch handler has no matcher, no if, and runs the script behind the .py prefilter" \
     "node true true $EXPECTED_ROW" \
     "$(jq -r '.hooks.PostToolBatch[0] as $g | $g.hooks[0] | "\(.command) \($g | has("matcher") | not) \(has("if") | not) \(.args | tojson)"' "$HOOKS_JSON")"
-  # shellcheck disable=SC2016
-  EXPECTED_STOP='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","PYTHON_FORMAT_ENABLED","--require-true","PYTHON_FORMAT_END_OF_TURN","${CLAUDE_PLUGIN_ROOT}/hooks/python-format.sh","--end-of-turn"]'
-  expect "hooks.json: the Stop row is gated on the end-of-turn option" "$EXPECTED_STOP" "$(jq -c '.hooks.Stop[0].hooks[0].args' "$HOOKS_JSON")"
-  expect "hooks.json: the end-of-turn option is declared, default false" "boolean false" \
-    "$(jq -r '.userConfig.python_format_end_of_turn | "\(.type) \(.default)"' "$PLUGIN_ROOT/.claude-plugin/plugin.json")"
 else
   fail "hooks.json assertions need jq and $HOOKS_JSON"
 fi

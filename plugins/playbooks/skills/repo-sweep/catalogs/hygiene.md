@@ -203,7 +203,12 @@ rewrites only; moves belong to the instruction-placement step.
 #### Notes
 
 Apply repo-scope delete and rewrite findings only; moves belong to the instruction-placement step.
-Drop findings on `~/.claude`; the dotfiles sweep handles them.
+List findings on `~/.claude` in the step report; a listed finding counts toward `report-only <n>`,
+never `no-findings`. When the repository being swept is the dotfiles source that renders a
+finding's target file, apply its delete or rewrite findings to that source file instead, never its
+moves. Re-derive each edit against the source file's own content, since a template or a hand-edited
+render differs from it, and list a finding that does not map cleanly onto the source instead. Skip
+a `~/.claude` finding the source file already has as a repo-scope finding.
 
 ### harness-memory
 
@@ -216,8 +221,13 @@ Drop findings on `~/.claude`; the dotfiles sweep handles them.
 
 Run the audit, then `fix`. Apply deletes and rewrites only; skip C1 and C3 moves, which belong to
 the instruction-placement step. C9 additions are in scope too: one line per missing build or test
-command, verified against the repo's manifest or task runner. Drop findings on `~/.claude` and
-auto-memory; the dotfiles sweep handles them.
+command, verified against the repo's manifest or task runner. List findings on `~/.claude` and
+auto-memory in the step report; a listed finding counts toward `report-only <n>`, never
+`no-findings`. When the repository being swept is the dotfiles source that renders a finding's
+target file, apply its deletes, rewrites and C9 additions to that source file instead, never its C1
+or C3 moves. Re-derive each edit against the source file's own content, since a template or a
+hand-edited render differs from it, and list a finding that does not map cleanly onto the source
+instead. Skip a `~/.claude` finding the source file already has as a repo-scope finding.
 
 ### prompting-postures
 

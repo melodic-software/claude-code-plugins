@@ -52,9 +52,13 @@ that changed no file and recorded no result.
 
 | Value | At turn end |
 |---|---|
-| `advisory` (default) | Warns, naming each `FAIL`, `INCOMPLETE` or `STOPPED` result, or saying no result is recorded for this tree. Blocks nothing. |
-| `enforce` | Warns the same way, and blocks the stop once on a recorded `FAIL`. Never blocks on `INCOMPLETE`, `STOPPED`, a missing or unreadable record, or a missing git. |
+| `advisory` (default) | Checks in the background, so the turn end does not wait for it, and tells Claude on its next turn, naming each `FAIL`, `INCOMPLETE` or `STOPPED` result, or saying no result is recorded for this tree. The warning goes to Claude, not to you. Blocks nothing. |
+| `enforce` | Checks before the turn ends and warns you, naming the same results, and blocks the stop once on a recorded `FAIL`. Never blocks on `INCOMPLETE`, `STOPPED`, a missing or unreadable record, or a missing git. |
 | `off` | Prints nothing. |
+
+The plugin registers two Stop rows, one per mode, and each exits at once unless the option
+names its mode. Under `advisory` or `off` the turn-end wait pays only the `node` start of the
+`enforce` row, which reads the option and exits; the work runs in the background row.
 
 The option is read from your user or managed settings only, never from a
 repository's settings `env` block, so a repository you work in cannot turn it off.
@@ -93,7 +97,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `result_gate_enabled` | boolean | `true` | Run the turn-end Stop hook that checks the tree's recorded check or lint result. On by default. A repository's toolchain.yaml can turn it on but not off; only your user or managed settings turn it off. While it is on, turn_end_result_gate picks what it does. |
-| `turn_end_result_gate` | string | `"advisory"` | What a turn end does when the tree's recorded check or lint result is not a pass: advisory (default) warns and blocks nothing, enforce also blocks once on a recorded FAIL, off stays silent. Honored from user or managed settings only. |
+| `turn_end_result_gate` | string | `"advisory"` | What a turn end does when the tree's recorded check or lint result is not a pass: advisory (default) tells Claude on its next turn, in the background; enforce warns you before the turn ends and blocks once on a recorded FAIL; off stays silent. Honored from user or managed settings only. |
 | `ratchet_break_glass` | boolean | `false` | When on, /toolchain:ratchet writes break_glass true into a ceilings file lacking the key, so a per-file counter honors inline exceptions with a reason, expiry and approver. Defaults to false, which writes false. The file's own break_glass key wins over this option. |
 
 ### How to set these
