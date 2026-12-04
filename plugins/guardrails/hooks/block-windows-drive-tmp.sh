@@ -109,7 +109,6 @@ posix_tmp_maps_to_usertemp() {
   local tmp_win="" temp_win="" temp_env mount_out mount_line tmp_n temp_n
   local mounts="${GUARDRAILS_PROC_MOUNTS:-/proc/mounts}" m_src m_dir m_opts m_found=0 m_usertemp=0
   temp_env="${TEMP:-${TMP:-}}"
-  # The mount table answers both probes below without forking cygpath or mount.
   if [[ -r "$mounts" ]]; then
     while read -r m_src m_dir _ m_opts _; do
       [[ "$m_dir" == /tmp ]] || continue
@@ -254,9 +253,6 @@ split_shell_segments_to() {
   __dt_segs+=("$out")
 }
 
-# With a third argument of 1, redirections and their targets are not operands, a lone operand
-# after the verb is no destination (except `install -d`), and a find -exec/-ok command ends at
-# its `\;` terminator (`/` or `/;` here, since norm_lower turns the backslash into a slash).
 _DRIVE_TMP_REDIR_WORD='^[0-9]*([<>]|&>)'
 _DRIVE_TMP_REDIR_OP='^[0-9]*(>>?|<<?<?|&>>?|>[|]|<>|[<>]&)$'
 segment_destination_operand_to() {
@@ -265,7 +261,6 @@ segment_destination_operand_to() {
   local __dt_strict="${3:-0}"
   local -a __dt_tokens=()
   if ((__dt_strict)); then
-    # The redirect-aware reading never globs the command text against the disk.
     local -
     set -f
   fi

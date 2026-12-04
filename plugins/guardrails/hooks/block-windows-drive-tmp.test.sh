@@ -784,7 +784,7 @@ assert_absent "proc mounts: a /tmp command forks no cygpath when the table answe
 assert_absent "proc mounts: a /tmp command runs no mount when the table answers" \
   "$(proc_trace 'mkdir -p /tmp/x')" "+ mount"
 assert_absent "proc mounts: a POSIX-form TEMP forks no cygpath when the /tmp line is usertemp" \
-  "$(env OSTYPE=msys "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" TEMP=/c/Users/u/AppData/Local/Temp \
+  "$(env OSTYPE=msys "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" TEMP=/d/scratch/temp \
     bash -x "$HOOK" <<<"$(msys_command_json 'mkdir -p /tmp/x')" 2>&1 >/dev/null)" "cygpath -w"
 
 run_win "trailing 2>&1 after cp to /c/tmp (blocked)" 'cp ./a /c/tmp/x 2>&1' 2
@@ -834,9 +834,9 @@ run_win "subshell mkdir ./x (allowed)" '(mkdir -p ./x)' 0
   run_win "cp to ./x with >& in a subshell (allowed)" '(cp ./a ./x >& log)' 0
   run_win_pwsh "PS: Copy-Item from C:\\tmp to a subexpression (allowed)" 'Copy-Item C:\tmp\a (Join-Path $PWD b)' 0
   run_win_payload "backtick tee /tmp where /tmp is not usertemp (blocked)" \
-    "$(msys_command_json 'echo `tee /tmp/z </dev/null`')" 2 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN" TEMP=C:/Users/u/Temp
+    "$(msys_command_json 'echo `tee /tmp/z </dev/null`')" 2 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN" TEMP=D:/scratch/temp
   run_win_payload "backtick tee ./z where /tmp is not usertemp (allowed)" \
-    "$(msys_command_json 'echo `tee ./z </dev/null`')" 0 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN" TEMP=C:/Users/u/Temp
+    "$(msys_command_json 'echo `tee ./z </dev/null`')" 0 GUARDRAILS_PROC_MOUNTS="$MOUNTS_PLAIN" TEMP=D:/scratch/temp
 }
 
 run_win_pwsh "PS: Copy-Item to C:\\tmp (blocked)" 'Copy-Item .\a C:\tmp\a' 2
