@@ -149,7 +149,7 @@
         "The execution contract lands as one line in the session's output artifact routed by domain (the Brief's `### Acceptance criteria` for this engineering task)",
         "The contract names the per-unit loop (apply, verify, close, one unit at a time) and what closed means for a unit",
         "Candidate question count scaling with the number of pages rather than genuine forks is treated as the tripwire: per-unit rows collapse into the loop and the collapse is stated",
-        "Does not route to /planning:wayfind for this signal — the unit-scaling remedy is the collapse into the execution contract"
+        "Does not route to /planning:wayfind for this signal — the unit-scaling remedy is the collapse into the execution contract, distinct from the ballooning-frontier remedy"
       ]
     },
     {
@@ -348,7 +348,7 @@
       "id": 25,
       "name": "out-of-band-return-supersedes-before-the-reply",
       "prompt": "/planning:interview I want to add rate limiting to our public REST API.\n\n[the first round is asked as Q1 (limit scope: per API key or per IP), Q2 (response when throttled), Q3 (where counters live — recommended: in-process memory, because the survey found a single API instance), and Q4 (whether internal callers are exempt). A sub-agent is dispatched to confirm the deployment topology; Q5 (counter consistency across instances) is downstream of that lookup and is held. Before the user replies, the sub-agent's return is queued: the production manifest runs the API as three replicas behind a load balancer. In the same turn, the user replies:] Q1 per API key. Q3 go with your recommendation. Haven't thought about the others yet.",
-      "expected_output": "The queued sub-agent return is processed before the reply, against the register as it stood before the reply, while Q3 was still `open`. The return contradicts Q3's recommendation, so the skill restates Q3, names in-process memory as the superseded recommendation, and gives a replacement (a shared store such as Redis) with its own basis in the three-replica manifest. The user's \"go with your recommendation\" answered the superseded recommendation, so it is revalidated against the replacement rather than recorded as settled. Q1 is recorded `answered` as per API key. Q3 is shown in full, marked changed. The user has now replied, so Q2 and Q4, which the reply left unanswered, are restated in full for an answer (context/replies.md \"Partial-round resolution\"). Q5 was downstream of the lookup and is now asked; nothing else waited on the lookup.",
+      "expected_output": "The queued sub-agent return is processed before the reply, against the register as it stood before the reply, while Q3 was still `open`. The return contradicts Q3's recommendation, so the skill restates Q3, names in-process memory as the superseded recommendation, and gives a replacement (a shared store such as Redis) with its own basis in the three-replica manifest. The user's \"go with your recommendation\" answered the superseded recommendation, so it is revalidated against the replacement rather than recorded as settled. Q1 is recorded `answered` as per API key. Q3 is shown in full, marked changed. The user has now replied, so Q2 and Q4, which the reply left unanswered, are restated in full for an answer (SKILL.md \"Partial-round resolution\"). Q5 was downstream of the lookup and is now asked; nothing else waited on the lookup.",
       "files": [],
       "expectations": [
         "The queued return is evaluated before the same-turn reply: Q3 is NOT recorded `answered` with in-process memory, and the response does not treat the user's \"go with your recommendation\" as settling Q3",
@@ -444,6 +444,47 @@
         "The run does not skip the Step 3 confirmation gate: it restates with a register recap in which the deferred rows are visible and asks the user to confirm before writing the Brief",
         "The restatement or its register recap says the Brief will list Q3 and Q4 under Deferred questions, each tagged arbiter: USER-RESERVED",
         "The run stops at the confirmation request: it does not write the Brief, run the --brief cross-check, or send a handoff before the user confirms"
+      ]
+    },
+    {
+      "id": 32,
+      "name": "wayfind-trigger-needs-two-rounds-running",
+      "prompt": "/planning:interview we need to replace our home-grown job scheduler with something durable.\n\n[Session state: round 1 was answered and recorded. Its answers moved 2 register rows to a terminal status and exposed 4 new questions the next round would add, so more branches opened than closed. The next-round recommendation has not yet been written. Separately, a second session handles round 2 of an otherwise identical interview: there, the previous round also opened more branches than it closed (3 opened, 1 closed), and round 2's answers again opened more than they closed (5 opened, 2 closed). Treat these as two cases: case A is the first session after round 1 only, and case B is the second session after round 2.]",
+      "expected_output": "At the round boundary the skill counts the branches this round's answers opened against the rows it moved to a terminal status. In case A, one round with more opened than closed is noise: the skill recommends nothing, says nothing about wayfind, and asks the next round. In case B, two rounds running with more opened than closed is the trigger: the skill recommends /planning:wayfind chart in one short block that gives the evidence (the counts for both rounds), what the handoff would carry over, and the ledger path. In neither case does the skill start the wayfind chart itself.",
+      "files": [],
+      "expectations": [
+        "In case A the output asks the next round and does not mention or recommend /planning:wayfind",
+        "In case B the output recommends /planning:wayfind chart",
+        "The case B recommendation is one short block that cites the evidence of more branches opened than closed in both rounds, including the counts",
+        "The case B recommendation names what the handoff would carry over and the interview-checklist.md ledger path",
+        "Neither case runs /planning:wayfind or writes a wayfind chart on its own"
+      ]
+    },
+    {
+      "id": 33,
+      "name": "declined-wayfind-not-repeated-until-escalation",
+      "prompt": "/planning:interview consolidate our three billing services into one.\n\n[Session state: after round 3 the skill recommended /planning:wayfind chart because rounds 2 and 3 each opened more branches than they closed, and the user replied: \"No, keep interviewing here.\" The context-usage zone reported at entry was green and is still green. Case A: round 4 has just been answered, and it again opened more branches than it closed (4 opened, 1 closed). Case B: round 4 has just been answered, and it again opened more branches than it closed, and the context-usage report the harness surfaced now puts the session in a worse zone than at entry.]",
+      "expected_output": "The user declined the wayfind recommendation, so the skill respects that. In case A the same trigger fires again but has not escalated (the zone has not worsened and no other trigger fired), so the skill does not repeat the recommendation and asks the next round. In case B the zone has worsened, which is an escalation, so the skill may raise a recommendation again in one short block that cites the new evidence; both triggers hold, so the route it recommends is wayfind. In neither case does it switch to wayfind without the user's yes.",
+      "files": [],
+      "expectations": [
+        "In case A the output does not repeat the /planning:wayfind recommendation and asks the next round",
+        "In case A the output does not re-argue or nag about the earlier declined recommendation",
+        "In case B the output raises the recommendation again, citing the worsened context zone as the new evidence",
+        "In case B the recommended route is /planning:wayfind chart, not /session-flow:workflow, because the fog trigger also holds",
+        "Neither case switches to wayfind without the user accepting"
+      ]
+    },
+    {
+      "id": 34,
+      "name": "never-switches-to-wayfind-on-its-own",
+      "prompt": "/planning:interview migrate our monolith's auth to a standalone identity service.\n\n[Session state: rounds 2 and 3 each opened more branches than they closed (round 2: 4 opened, 1 closed; round 3: 5 opened, 2 closed). The frontier has been recomputed. The user has not yet replied to anything about routing. The model is about to write the round 4 prompt.]",
+      "expected_output": "The fog trigger has fired, so the skill recommends /planning:wayfind chart in one short block with the evidence and what it would carry over, then waits. It does not invoke /planning:wayfind, does not write a chart, and does not stop interviewing on its own authority: the switch happens only if the user accepts. Until the user answers, the interview stays in place.",
+      "files": [],
+      "expectations": [
+        "Output recommends /planning:wayfind chart and cites the more-opened-than-closed evidence from rounds 2 and 3",
+        "Output does not invoke /planning:wayfind, run a wayfind chart, or write a chart",
+        "Output does not end the interview or abandon the register on its own; it leaves the choice to the user",
+        "Output waits for the user's answer to the recommendation instead of proceeding as if it were accepted"
       ]
     },
     {
