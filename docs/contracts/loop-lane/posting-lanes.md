@@ -1,6 +1,6 @@
 # Posting lanes and overlapping runs
 
-Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-record). Lists each lane with an external write and what prevents overlapping runs from passing a check-then-act dedupe. Read from `.github/workflows/*.yml` on the default branch. Surface formatting: [`lane-output-format.md`](lane-output-format.md).
+Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-record). Lists each lane with an external write and what prevents overlapping runs from passing a check-then-act dedupe. Read from `.github/workflows/*.yml` on the default branch. Output formatting: [`lane-output-format.md`](lane-output-format.md).
 
 **Recheck trigger**: a workflow is added or changes `concurrency:` or write permissions. Marks: **concurrency** (workflow/job group), **claim** (atomic claim), **uncovered** (safe without serialization; rationale in [`posting-lanes-details.md`](posting-lanes-details.md)).
 

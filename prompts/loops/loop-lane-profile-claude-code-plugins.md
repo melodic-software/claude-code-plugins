@@ -55,7 +55,9 @@ Launch from a repo checkout with [1. Worker lane](loop-lane-prompts.md#1-worker-
 
 ### Merge lane
 
-Fill [2. Merge lane](loop-lane-prompts.md#2-merge-lane) with `{{REPO}}`, `{{TIER}}`, `{{STOP}}` and `{{MERGE}}` (renders line 1 as `/loop /source-control:babysit-loop melodic-software/claude-code-plugins autopilot --drain --merge human-only`). Keep `--merge human-only` until telemetry meets the babysit-loop promotion-evidence predicate ([`profile-claude-code-plugins-rungs.md`](profile-claude-code-plugins-rungs.md#merge-override)).
+Fill [2. Merge lane](loop-lane-prompts.md#2-merge-lane) with `{{REPO}}`, `{{TIER}}`, `{{STOP}}` and `{{MERGE}}` (renders line 1 as `/loop /source-control:babysit-loop melodic-software/claude-code-plugins autopilot --drain --merge human-only`).
+
+Keep `--merge human-only` until telemetry meets the babysit-loop promotion-evidence predicate ([`profile-claude-code-plugins-rungs.md`](profile-claude-code-plugins-rungs.md#merge-override)).
 
 ### Attended queue, melo-desk-001
 
