@@ -163,7 +163,6 @@ read_list::into outside "$PACKAGES_LIST" --comments inline || exit 2
 read_list::into subprojects "$SUBPROJECTS_LIST" --comments inline || exit 2
 
 declare -A OUTSIDE_TRIGGERS=(
-  [.github/actions/check-signed-commits]=".github/workflows/"
   [.github/actions/check-wip-cap]=".github/workflows/"
   [.github/actions/log-api-budget]=".github/workflows/"
   [.github/actions/setup-runner-isolation]=".github/workflows/"
@@ -171,16 +170,12 @@ declare -A OUTSIDE_TRIGGERS=(
   [.github/scripts/pr-merge]=".github/workflows/"
   [.github/scripts/pr-require-checks]=".github/workflows/pr-require-checks.yml .github/scripts/pr-unblock/dependency-classify.mjs .github/scripts/lib/"
   [.github/scripts/pr-verify]=".github/workflows/pr-verify.yml .github/scripts/lib/"
-  [.github/scripts/lane-run-report]=".github/workflows/pr-run-activity-read.yml .github/workflows/pr-run-activity-write.yml .github/scripts/lib/"
-  [.github/scripts/pr-run-activity-read]=".github/workflows/pr-run-activity-read.yml .github/scripts/lib/"
   [.github/scripts/upstream-apply-changelog]=".github/workflows/upstream-apply-changelog.yml .github/scripts/lib/"
   [.github/scripts/pr-review-main]=".github/workflows/pr-review-main.yml .github/workflows/pr-review-main-leg.yml .github/scripts/lib/"
-  [.github/scripts/pr-merge-risk]=".github/workflows/pr-rate-merge-risk.yml .github/workflows/pr-rate-merge-risk-leg.yml .github/scripts/lib/"
   [.github/scripts/post-merge-test-mutation]=".github/workflows/post-merge-test-mutation.yml .github/workflows/post-merge-test-mutation-leg.yml .github/scripts/lib/"
   [.github/scripts/plugin-eval]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/maintenance-measure-skill-edit-pass.yml .github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
   [.github/scripts/maintenance-audit-lane-runs]=".github/workflows/maintenance-audit-lane-runs.yml .github/scripts/lib/"
   [.github/scripts/maintenance-measure-skill-edit]=".github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
-  [.github/scripts/work-prototype-issue]=".github/workflows/work-prototype-issue.yml .github/workflows/work-prototype-issue-build.yml .github/scripts/lib/ .github/actions/resolve-config/ .github/actions/select-trusted-text/ docs/conventions/pr-pipeline.yaml docs/conventions/source-control.yaml"
   [.github/scripts/maintenance-scan-architecture]=".github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml .github/scripts/lib/ .github/actions/resolve-config/ docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/architecture/ plugins/improvement/"
   [.github/scripts/maintenance-tidy-code-upkeep]=".github/workflows/maintenance-tidy-code-upkeep.yml .github/scripts/lib/"
   [.github/scripts/intake-triage]=".github/workflows/intake-triage.yml .github/workflows/intake-triage-elaborate-leg.yml .github/scripts/lib/"

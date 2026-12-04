@@ -859,9 +859,7 @@ test("API_BUDGET_HOLD is set step by step, only where the script holds, and neve
       held.push(`actions/${dir}/action.yml: ${step.name}`);
     }
   }
-  assert.deepEqual(held.sort(), [
-    "actions/select-pr-unblock-activity/action.yml: Check the human-gated hold",
-  ]);
+  assert.deepEqual(held.sort(), []);
 });
 const runStep = (step, cwd, env) =>
   spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run], { cwd, env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
