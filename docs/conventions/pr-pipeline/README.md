@@ -1,52 +1,42 @@
 # PR pipeline
 
-Vertical-slice pointer hub for CI and factory lanes (`#20855`, `#20856`, `control-hub#39`). The monolithic legacy doc was retired after migrating workflows to composable `melodic-software/ci-workflows` callers.
+Vertical-slice pointer hub for CI and factory lanes (`#20855`, `#20856`, `control-hub#39`).
 
 ## Canonical sources
 
-- **Architecture decision:** [ADR 0148](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md)
-- **Factory config:** [`.factory.json`](../../../.factory.json) (runners, languages, stage toggles, routing, CONWIP `10/25`, OTel)
+- **ADR:** [ADR 0148](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md)
+- **Config:** [`.factory.json`](../../../.factory.json) (runners, stages, routing, CONWIP `10/25`, OTel)
 - **Glossary:** [`factory-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md)
-- **Composable `ci-workflows` slice docs (`packages/factory-core/src/`):** [slices root](https://github.com/melodic-software/ci-workflows/tree/main/packages/factory-core/src/slices) (`adapters`, `checks`, `config`, `dossier`, `intake`, `observability`, `pr-pipeline`, `sweep`, `work`) and [`shared/README.md`](https://github.com/melodic-software/ci-workflows/blob/main/packages/factory-core/src/shared/README.md)
-- **Local artifacts (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json), [`pr-run-activity.md`](pr-run-activity.md), [`resolve-config`](../../../.github/actions/resolve-config/README.md), [`CHANGELOG.md`](CHANGELOG.md) (via `scripts/new-changelog-fragment.sh pr-pipeline <bump>`)
+- **`ci-workflows` slices:** [slices](https://github.com/melodic-software/ci-workflows/tree/main/packages/factory-core/src/slices) and [`shared/README.md`](https://github.com/melodic-software/ci-workflows/blob/main/packages/factory-core/src/shared/README.md)
+- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json), [`pr-run-activity.md`](pr-run-activity.md), [`resolve-config`](../../../.github/actions/resolve-config/README.md), [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Lanes
 
-Factory callers (`factory-*.yml`) run `ci-workflows` facades from `.factory.json`. Surviving config-backed lanes in [`lane-rules.json`](../../../.github/actions/resolve-config/lane-rules.json):
-
-| Lane | Starts on |
-|---|---|
-| `pr-require-checks` | `pull_request` and `merge_group` checks |
-| `pr-run-plugin-evals` | Manual dispatch or eval label |
-| `maintenance-measure-skill-edit` | Manual dispatch |
-| `maintenance-scan-architecture` | Daily schedule or dispatch |
-| `maintenance-tidy-code-upkeep` | Weekly schedule or dispatch |
-| `post-merge-test-mutation` | `workflow_run` or dispatch after merge |
-| `upstream-apply-changelog` | Schedule or dispatch |
+Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.json`. Surviving config-backed lanes live in [`lane-rules.json`](../../../.github/actions/resolve-config/lane-rules.json): `pr-require-checks`, `pr-run-plugin-evals`, `maintenance-measure-skill-edit`, `maintenance-scan-architecture`, `maintenance-tidy-code-upkeep`, `post-merge-test-mutation`, `upstream-apply-changelog`.
 
 ## Claude Code CLI releases
 
-`ci-workflows` resolves `cli-version: latest`; `.github/actions/collect-base-activity/action.yml` (`shell_denied`) tracks blocked commands for remaining legacy activity callers.
+`ci-workflows` resolves `cli-version: latest`; `.github/actions/collect-base-activity/action.yml` (`shell_denied`) tracks blocked commands.
 
 ## zizmor self-repository ignores
 
-`# zizmor: ignore[self-repository]` marks workspace-checked-out (`./.base/`, `./.lane-trusted/`, `./.lane-seal`) action paths, default-branch-tip jobs, and `./.github/workflows/...` reusable calls.
+`# zizmor: ignore[self-repository]` marks workspace-checked-out (`./.base/`, `./.lane-trusted/`, `./.lane-seal`) action paths and local reusable calls.
 
 ## Section pointers
 
-Retained anchor targets (pre-Slice-4e narrative lives in git history):
+Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Stages
 
-`.factory.json` (`stages`); legacy schema enum in [`pr-pipeline.schema.json`](pr-pipeline.schema.json).
+`.factory.json` (`stages`); [`pr-pipeline.schema.json`](pr-pipeline.schema.json).
 
 ### Activities
 
-[`pr-run-activity.md`](pr-run-activity.md) and `ci-workflows` `slices/pr-pipeline`.
+[`pr-run-activity.md`](pr-run-activity.md); `ci-workflows` `slices/pr-pipeline`.
 
 ### Limits
 
-`.factory.json` and [`pr-pipeline.yaml`](../pr-pipeline.yaml).
+`.factory.json`; [`pr-pipeline.yaml`](../pr-pipeline.yaml).
 
 ### Models
 
@@ -54,19 +44,19 @@ Retained anchor targets (pre-Slice-4e narrative lives in git history):
 
 ### Funding
 
-`.github/lane-funding.json` and `ci-workflows` `slices/config`.
+`.github/lane-funding.json`; `ci-workflows` `slices/config`.
 
 ### Trust-root paths
 
-`docs/conventions/pr-pipeline.yaml` (`hold_paths`) and `.github/scripts/pr-merge/merge-holds.mjs`.
+`pr-pipeline.yaml` (`hold_paths`); `.github/scripts/pr-merge/merge-holds.mjs`.
 
 ### Owner pull requests
 
-`ci-workflows` `slices/pr-pipeline` and [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
+`ci-workflows` `slices/pr-pipeline`; [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
 
 ### Dependabot pull requests
 
-`.github/scripts/pr-require-checks/{install-script-pin,dependency-relock}.mjs` and `ci-workflows` `slices/pr-pipeline`.
+`.github/scripts/pr-require-checks/{install-script-pin,dependency-relock}.mjs`.
 
 ### Review-only dependencies
 
@@ -78,15 +68,15 @@ Retained anchor targets (pre-Slice-4e narrative lives in git history):
 
 ### Write identities
 
-OIDC token broker (`azure-iac` and `.github/actions/request-lane-token`).
+OIDC broker (`azure-iac`; `.github/actions/request-lane-token`).
 
 ### Outage posture
 
-`.github/actions/check-kill-switch/README.md` and `.github/actions/log-api-budget`.
+`.github/actions/check-kill-switch/README.md`; `.github/actions/log-api-budget`.
 
 ### Loop caps
 
-`.factory.json` (`conveyor.conwip`) and `ci-workflows` `slices/intake`.
+`.factory.json` (`conveyor.conwip`); `ci-workflows` `slices/intake`.
 
 ### Attended work
 
@@ -98,7 +88,7 @@ OIDC token broker (`azure-iac` and `.github/actions/request-lane-token`).
 
 ### Native auto-merge
 
-GitHub merge queue and `.github/workflows/pr-require-checks.yml`.
+GitHub merge queue; `factory-pr-pipeline.yml` (`stages.merge`).
 
 ### Red main
 
@@ -106,7 +96,7 @@ GitHub merge queue and `.github/workflows/pr-require-checks.yml`.
 
 ### Review-lane holds
 
-`.github/workflows/factory-pr-pipeline.yml` and `pr-require-checks.yml`.
+`.github/workflows/factory-pr-pipeline.yml`; `pr-require-checks.yml`.
 
 ### Verifier verdict
 
@@ -114,11 +104,11 @@ GitHub merge queue and `.github/workflows/pr-require-checks.yml`.
 
 ### The Merge-Risk line
 
-`.factory.json` (`stages.merge-risk`) and `ci-workflows` `slices/pr-pipeline`.
+`.factory.json` (`stages.merge-risk`).
 
 ### The pr-merge lane
 
-Retired into GitHub merge queue plus `ci-status` in `pr-require-checks.yml`.
+Retired into GitHub merge queue plus `ci-status`.
 
 ### The pr-unblock activity workflows
 
@@ -131,3 +121,35 @@ Retired in Slice 4b-1; pin/relock checks remain in `pr-require-checks.yml`.
 ### The monitoring lane
 
 `ci-workflows` `slices/observability`.
+
+### Changing this config
+
+Edit [`.factory.json`](../../../.factory.json); [`pr-pipeline.yaml`](../pr-pipeline.yaml) retires in Slice 4i.
+
+### Concurrency
+
+Per-PR and per-issue groups in `.github/workflows/factory-*.yml`.
+
+### The lane sweep
+
+Retired in Slice 4b-2; replaced by `.github/workflows/factory-sweep.yml`.
+
+### Adoption
+
+Tracked in `control-hub#39`.
+
+### Classifier gaps
+
+`ci-workflows` `slices/pr-pipeline`.
+
+### Outside this repository
+
+[`agent-safety.md`](https://github.com/melodic-software/standards/blob/main/standards/process/agent-safety.md).
+
+### Registry provenance
+
+`.github/scripts/lib/`; `ci-workflows` `slices/config`.
+
+### Merge authority
+
+GitHub merge queue, `ci-status`, and `factory-pr-pipeline.yml` (`stages.merge`).
