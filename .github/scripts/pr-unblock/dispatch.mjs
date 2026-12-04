@@ -691,8 +691,10 @@ export async function loadBaseDocsPlan(env, log = (line) => console.log(line)) {
 }
 
 export async function docsPlanFrom(doc, codeowners, log) {
-  const { laneSlots, slotTargets } = await import(new URL("../../actions/resolve-config/resolve.mjs", import.meta.url).href);
-  const { planPasses } = await import(new URL("../pr-refine/plan-passes.mjs", import.meta.url).href);
+  const [{ laneSlots, slotTargets }, { matchedPaths }] = await Promise.all([
+    import(new URL("../../actions/resolve-config/resolve.mjs", import.meta.url).href),
+    import(new URL("../../actions/resolve-config/predicate.mjs", import.meta.url).href),
+  ]);
   let slots;
   try {
     slots = laneSlots(doc, "pr-refine");
@@ -708,7 +710,17 @@ export async function docsPlanFrom(doc, codeowners, log) {
     return () => false;
   }
   const targetsOf = (slot, paths) => ((slot.activity.inputs ?? []).includes("changed-paths") ? slotTargets(slot, paths, codeowners) : null);
-  return (paths) => planPasses({ slots, changedPaths: paths, targetsOf }).passes.some((pass) => pass.name === DOCS_FIX_DEFAULTS.activity);
+  return (paths) =>
+    (slots ?? []).some((slot) => {
+      if (!slot.enabled || slot.activity?.stage !== "refine" || slot.name !== DOCS_FIX_DEFAULTS.activity) {
+        return false;
+      }
+      if (!slot.predicates.every((predicate) => matchedPaths(predicate, paths).length > 0)) {
+        return false;
+      }
+      const targets = targetsOf(slot, paths);
+      return targets === null || targets.length > 0;
+    });
 }
 
 export function wrapRunIds(base, env) {

@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/lib/* .github/scripts/pr-unblock/* .github/scripts/pr-refine/plan-passes.mjs
+// test-scope: .github/scripts/lib/* .github/scripts/pr-unblock/* .github/scripts/pr-require-checks/dependency-relock.mjs .github/scripts/pr-require-checks/install-script-pin.mjs
 // test-scope: docs/upstream/*
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

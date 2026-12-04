@@ -38,7 +38,7 @@ import {
   VERDICT_MARKER,
 } from "./apply-verdict.mjs";
 
-const TRUSTED = fileURLToPath(new URL("../work-unblock/fixtures/trusted-actors.json", import.meta.url));
+const TRUSTED = fileURLToPath(new URL("./fixtures/trusted-actors.json", import.meta.url));
 const HUMAN = 153232337;
 const LANES_APP = 337595936;
 const OLD_BASIS = "Basis: automated intake triage; a maintainer confirms or changes it.";

@@ -894,7 +894,6 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/scripts/post-merge-demotion-alert 1
 .github/scripts/post-merge-test-mutation 4
 .github/scripts/pr-merge 42
-.github/scripts/pr-refine 1
 .github/scripts/pr-review-main 16
 .github/scripts/pr-unblock 51
 .github/scripts/pr-verify 60
@@ -902,7 +901,6 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/scripts/security-outside-actor 3
 .github/scripts/upstream-apply-changelog 4
 .github/scripts/work-resolve-issue 31
-.github/scripts/work-unblock 10
 plugins/ai-briefing/skills/generate/output/build 2
 plugins/formal-verification/skills/chart/scripts 65
 plugins/knowledge/skills/course-digest/extraction 8

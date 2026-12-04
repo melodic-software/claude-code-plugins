@@ -1,5 +1,5 @@
-// test-scope: .github/actions/resolve-config/package.json .github/scripts/pr-refine/plan-passes.mjs
-// test-scope: .github/scripts/pr-unblock/* docs/upstream/* .github/scripts/lib/conflict-record.mjs
+// test-scope: .github/actions/resolve-config/package.json
+// test-scope: .github/scripts/pr-unblock/* docs/upstream/* .github/scripts/lib/conflict-record.mjs .github/scripts/pr-require-checks/dependency-relock.mjs .github/scripts/pr-require-checks/install-script-pin.mjs
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
