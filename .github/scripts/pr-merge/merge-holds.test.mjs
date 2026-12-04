@@ -2176,21 +2176,6 @@ test("the verify-state entry prints verifyState over the combined status file it
   assert.notEqual(missing.status, 0, "no status file, even with the status on stdin");
 });
 
-test("every verify-state and verify_hold call passes the combined status as a file, never on stdin", () => {
-  const root = new URL("../../../", import.meta.url);
-  const calls = [".github/scripts/pr-dispatch-feedback/rerun-ci-status.sh"].flatMap((path) =>
-    readFileSync(new URL(path, root), "utf8")
-      .split("\n")
-      .filter((line) => /merge-holds\.mjs" verify-state|merge-holds\.mjs verify-state|\bverify_hold "/.test(line))
-      .map((line) => [path, line.trim()]),
-  );
-  assert.equal(calls.length, 1, JSON.stringify(calls));
-  for (const [path, line] of calls) {
-    assert.match(line, /(verify-state|verify_hold) ("[^"]+" ){1,2}"[^"]*status[^"]*"/, `${path}: ${line}`);
-    assert.doesNotMatch(line, /\|\s*node|<<</, `${path}: ${line}`);
-  }
-});
-
 test("verify-state reads its status file while stdin is a non-blocking pipe whose writer has not written yet", async () => {
   const dir = tempDir("verify-state-race-");
   const file = join(dir, "status.json");

@@ -286,7 +286,7 @@ Reasons are checked in the order list and denied ids, event and PR, head lag, fo
 re-runner, author. Every failure, including
 an unreadable payload or a failed API call, ends in `proceed=false`, and the step always exits 0.
 Set `CLAUDE_BRANCH` for the model step from `head-ref`, and record `head-sha` before the model runs
-for [`check-signed-commits`](../check-signed-commits/README.md).
+for `check-signed-commits` (retired).
 
 Pass every output, `head-ref` included, to later steps through `env:` and read it as a shell
 variable. Never write `${{ steps.gate.outputs.head-ref }}` or any other output inside `run:`: the

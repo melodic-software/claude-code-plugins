@@ -869,8 +869,6 @@ scripts/vendor-gitleaks-rules.test.sh 2
 # counts the runs that did. A package not listed counts the mean of these rows.
 .github/actions/check-born-triaged 2
 .github/actions/check-kill-switch 1
-.github/actions/check-signed-commits 1
-.github/actions/check-trusted-base 1
 .github/actions/check-trusted-trigger 4
 .github/actions/check-upstream-status 1
 .github/actions/check-wip-cap 10
@@ -885,9 +883,7 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/actions/setup-runner-isolation 5
 .github/scripts/apply-patch 73
 .github/scripts/branch-cleanup 6
-.github/scripts/intake-reenter 17
 .github/scripts/intake-triage 3
-.github/scripts/lane-run-report 1
 .github/scripts/lib 8
 .github/scripts/maintenance-audit-lane-runs 3
 .github/scripts/maintenance-measure-skill-edit 3
@@ -898,10 +894,8 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/scripts/post-merge-demotion-alert 1
 .github/scripts/post-merge-test-mutation 4
 .github/scripts/pr-merge 42
-.github/scripts/pr-merge-risk 3
 .github/scripts/pr-refine 1
 .github/scripts/pr-review-main 16
-.github/scripts/pr-run-activity-read 19
 .github/scripts/pr-unblock 51
 .github/scripts/pr-verify 60
 .github/scripts/recurring-schedule 1

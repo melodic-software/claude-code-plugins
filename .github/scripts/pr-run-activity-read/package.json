@@ -1,7 +1,0 @@
-{
-  "name": "pr-run-activity-read",
-  "private": true,
-  "scripts": {
-    "test": "node ../../../scripts/node-test.mjs"
-  }
-}
