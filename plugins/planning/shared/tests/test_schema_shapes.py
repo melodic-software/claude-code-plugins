@@ -1,6 +1,6 @@
 # test-scope: plugins/planning/shared/schema/*.schema.json
 # test-scope: plugins/planning/shared/tests/fixtures/*.json
-# test-scope: plugins/planning/shared/session.py plugins/planning/skills/interview/context/lane-shared.md
+# test-scope: plugins/planning/shared/session.py plugins/planning/skills/interview/context/question-shape.md
 # test-scope: plugins/planning/surface/schema/*.schema.json
 # test-scope: plugins/planning/surface/question_shape.py
 
@@ -18,7 +18,9 @@ SHARED = HERE.parent
 SCHEMA_DIR = SHARED / "schema"
 FIXTURES = HERE / "fixtures"
 SURFACE = SHARED.parent / "surface"
-OPTION_TABLE_DOC = SHARED.parent / "skills" / "interview" / "context" / "lane-shared.md"
+QUESTION_SHAPE_DOC = (
+    SHARED.parent / "skills" / "interview" / "context" / "question-shape.md"
+)
 if str(SURFACE) not in sys.path:
     sys.path.append(str(SURFACE))
 
@@ -96,7 +98,7 @@ class TestValidSamples(unittest.TestCase):
 
 
 class TestOptionCounts(unittest.TestCase):
-    """lane-shared.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
+    """question-shape.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
     stored bounds state one option count per format: stored adds Something else, and on a multi
     question None of these."""
 
@@ -114,7 +116,7 @@ class TestOptionCounts(unittest.TestCase):
         rows = {}
         for kind, least, most in re.findall(
             r"^\| `(choice|multi|rank)` \|.*?\b(\w+) to (\w+) options",
-            OPTION_TABLE_DOC.read_text(encoding="utf-8"),
+            QUESTION_SHAPE_DOC.read_text(encoding="utf-8"),
             re.MULTILINE,
         ):
             rows[kind] = (self.WORDS[least], self.WORDS[most])
