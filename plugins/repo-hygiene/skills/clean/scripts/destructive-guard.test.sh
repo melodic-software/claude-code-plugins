@@ -141,13 +141,13 @@ assert_exit "PowerShell tool blocks a git global option with a separate value" 2
   "$(guard_exit "git --git-dir /r/.git reset --hard" PowerShell)"
 
 parsed_words="$(
-  # shellcheck source=hook-utils.sh
-  source "$SCRIPT_DIR/hook-utils.sh"
+  # shellcheck source=hook-bash-parse.sh
+  source "$SCRIPT_DIR/hook-bash-parse.sh"
   # shellcheck disable=SC2329  # invoked indirectly as the parser callback
   report() { printf '%s|' "$#" "$5"; }
   hook::bash_parse_segments "gh issue comment --body 'git branch -D x'" report
 )"
-assert_contains "generated hook-utils copy parses a quoted argument as one word" "$parsed_words" "5|git branch -D x|"
+assert_contains "generated hook-bash-parse copy parses a quoted argument as one word" "$parsed_words" "5|git branch -D x|"
 
 rm -f "$LIVE_MARKER"
 assert_exit "no marker: git branch -D x is allowed" 0 "$(guard_exit "git branch -D x")"
@@ -272,7 +272,7 @@ no_hook_utils=$(
     bash "$NOHU_DIR/destructive-guard.sh" >/dev/null 2>&1
   echo $?
 )
-assert_exit "missing hook-utils.sh exits 2" 2 "$no_hook_utils"
+assert_exit "missing hook-shell-words.sh exits 2" 2 "$no_hook_utils"
 no_session=$(
   jq -n '{tool_name:"Bash", tool_input:{command:"git branch -D x"}}' | bash "$SCRIPT" >/dev/null 2>&1
   echo $?

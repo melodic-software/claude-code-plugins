@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/hook-utils.sh lib/resolve-convention-pattern.sh
+# test-scope: lib/hook-git.sh lib/resolve-convention-pattern.sh
 # test-scope: plugins/eol-normalizer/hooks/normalize-eol.sh plugins/source-control/hooks/worktree-remove-gate.sh
 # test-scope: lib/git-hooks/resolve-tool.sh plugins/source-control/scripts/reap-project-plugin-records.sh
 # test-scope: plugins/bash-format/git-hooks/adapters.sh plugins/javascript-format/git-hooks/adapters.sh
@@ -176,8 +176,8 @@ expect "worktree-add-containment-gate: its worktree-root lookups ($lookup) all p
 rm -f "$T/git-calls"
 (
   export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=kept
-  # shellcheck source=hook-utils.sh
-  source "$LIB/hook-utils.sh"
+  # shellcheck source=hook-git.sh
+  source "$LIB/hook-git.sh"
   hook::git_untrusted_env
   git -C "$E" config --get user.name >"$T/git-calls"
   git -C "$E" config --get core.hooksPath >>"$T/git-calls"

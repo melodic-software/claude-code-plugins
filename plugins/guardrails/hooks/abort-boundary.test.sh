@@ -83,7 +83,18 @@ BASH_FORCE_PUSH=$(jq -nc '{hook_event_name:"PreToolUse",tool_name:"Bash",cwd:"/x
 
 declare -A EVENTS=()
 REGISTERED=()
-SOURCED_LIBS=("hooks/hook-utils.sh")
+SOURCED_LIBS=(
+  "hooks/hook-json.sh"
+  "hooks/hook-path.sh"
+  "hooks/hook-git.sh"
+  "hooks/hook-shell-words.sh"
+  "hooks/hook-bash-parse.sh"
+  "hooks/hook-stdin.sh"
+  "hooks/hook-file-path.sh"
+  "hooks/hook-output.sh"
+  "hooks/hook-telemetry.sh"
+  "hooks/hook-git-parse.sh"
+)
 set -f
 while IFS=$'\t' read -r ev cmd; do
   # shellcheck disable=SC2206  # the split IS the point; globbing is off
@@ -165,10 +176,11 @@ for name in "${REGISTERED[@]}"; do
   else
     bad "$name has no 'guard::abort_boundary $stem <event> <open|closed> <status>...' line"
   fi
-  if grep -qE '^source "[$](_HOOK_SELF|_RG_DIR)/hook-utils.sh" \|\| exit 70' "$HOOK_DIR/$name"; then
-    ok "$name treats a failed hook-utils.sh load as an abort"
+  if grep -qE '^source "[$](_HOOK_SELF|_RG_DIR)/hook-[a-z-]+\.sh" \|\| exit 70' "$HOOK_DIR/$name" &&
+    ! grep -E '^source "[$](_HOOK_SELF|_RG_DIR)/hook-[a-z-]+\.sh"' "$HOOK_DIR/$name" | grep -qvE '\|\| exit 70'; then
+    ok "$name treats every failed hook-*.sh load as an abort"
   else
-    bad "$name still falls through a failed hook-utils.sh load"
+    bad "$name still falls through a failed hook-*.sh load"
   fi
   if grep -Fq "$MARKER" "$HOOK_DIR/$name"; then
     bad "shipped $name must not honor $MARKER"
@@ -268,7 +280,7 @@ done
 
 MID="$TEST_TMPDIR/mid"
 cp -R "$PLUGIN_DIR" "$MID"
-inject_after "$MID/hooks/block-windows-drive-tmp.sh" '^source "[$]_HOOK_SELF/hook-utils.sh"' \
+inject_after "$MID/hooks/block-windows-drive-tmp.sh" '^source "[$]_HOOK_SELF/hook-json.sh"' \
   "hook::jq_fields() { : \"\${${MARKER}?forced abort in hook::jq_fields}\"; }"
 run_hook CLAUDE_PLUGIN_ROOT="$MID" OSTYPE=msys -- \
   feed_run "$(write_json 'D:/tmp/x' 'body')" bash "$MID/hooks/block-windows-drive-tmp.sh"
@@ -281,7 +293,7 @@ run_hook OSTYPE=msys -- feed_run "$(write_json 'D:/tmp/x' 'body')" bash "$HOOK_D
 assert_exit "block-windows-drive-tmp: shipped guard still denies D:/tmp" 2 "$RC"
 assert_absent "block-windows-drive-tmp: a deny carries no abort notice" "$ERR$OUT" "$NOTICE"
 
-inject_after "$MID/hooks/cli-flag-verify.sh" '^source "[$]_HOOK_SELF/hook-utils.sh"' \
+inject_after "$MID/hooks/cli-flag-verify.sh" '^source "[$]_HOOK_SELF/hook-output.sh"' \
   "hook::require() { : \"\${${MARKER}?forced abort in hook::require}\"; }"
 mkdir -p "$TEST_TMPDIR/data"
 run_hook CLAUDE_PLUGIN_ROOT="$MID" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data" -- \
@@ -374,7 +386,7 @@ for jq_status in 1 3; do
   cp -R "$PLUGIN_DIR" "$SEAM"
   for stem in block-credential-read block-exported-msys-pathconv block-github-post-content \
     block-no-verify block-root-delete-target block-windows-drive-tmp; do
-    inject_after "$SEAM/hooks/$stem.sh" '^source "[$]_HOOK_SELF/hook-utils.sh"' \
+    inject_after "$SEAM/hooks/$stem.sh" '^source "[$]_HOOK_SELF/hook-json.sh"' \
       "hook::jq_fields() { HOOK_JQ_FIELDS=(); HOOK_JQ_FIELDS_NUL=0; return $jq_status; }" || continue
     run_hook CLAUDE_PLUGIN_ROOT="$SEAM" OSTYPE=msys -- feed_run "$BASH_BENIGN" bash "$SEAM/hooks/$stem.sh"
     assert_exit "$stem: field read status $jq_status allows" 0 "$RC"

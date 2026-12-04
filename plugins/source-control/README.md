@@ -230,7 +230,7 @@ more about contention than about the hook. Counted with
 | `gh pr create` with a readable body (allow or block) | 10 | 4 |
 | `pr-linkage-mcp-gate`, an MCP create (allow or block) | 11 | 4 |
 
-Two of each `execve` count belong to `lib/hook-utils.sh`, not to these hooks:
+Two of each `execve` count belong to [`lib/hook-stdin.sh`](../../lib/hook-stdin.sh) / [`lib/hook-git.sh`](../../lib/hook-git.sh), not to these hooks:
 one `jq -e .` validating the payload and one `git rev-parse` resolving the repo
 root. The gates themselves spend one batched `jq` over the whole payload, plus,
 on the MCP surface only, the `git remote get-url` its origin-match scope guard
@@ -340,7 +340,7 @@ the hook. Counted with `strace -f -e trace=clone,clone3,fork,vfork,execve`:
 | `worktree-create-gate`, before it reaches the placement helper | 13 | 4 |
 
 Four of the seven creations on the not-an-`add` path belong to
-[`lib/hook-utils.sh`](../../lib/hook-utils.sh), not to these gates: the
+[`lib/hook-stdin.sh`](../../lib/hook-stdin.sh) / [`lib/hook-json.sh`](../../lib/hook-json.sh), not to these gates: the
 `hook::buffer_stdin` substitution and `hook::json_complete`'s `printf | jq -e .`. The
 gates' own share of that path is one `printf '%s' "$INPUT" | jq` field read, 3 creations
 and 1 `execve`. That feed is the form the library prescribes and is kept on purpose: a

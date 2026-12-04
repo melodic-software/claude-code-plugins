@@ -31,6 +31,13 @@ else
   fail "git_invocation: sub=$HOOK_GITINV_SUB term=$HOOK_GITINV_ALIAS_TERM"
 fi
 
+hook::git_invocation sudo --chroot /mnt -- git status
+if [[ "$HOOK_GITINV_SUB" == "status" && "$HOOK_GITINV_GI" -eq 4 ]]; then
+  ok "git_invocation skips sudo --chroot arg and stops options at --"
+else
+  fail "git_invocation sudo --chroot/--: gi=$HOOK_GITINV_GI sub=$HOOK_GITINV_SUB"
+fi
+
 if hook::git_subcommand_ignores_alias status && ! hook::git_subcommand_ignores_alias co; then
   ok "git_subcommand_ignores_alias distinguishes builtins from aliases"
 else

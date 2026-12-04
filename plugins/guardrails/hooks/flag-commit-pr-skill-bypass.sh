@@ -8,8 +8,18 @@ _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 # shellcheck source=abort-boundary.sh
 source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary flag-commit-pr-skill-bypass PreToolUse open 0
-# shellcheck source=hook-utils.sh
-source "$_HOOK_SELF/hook-utils.sh" || exit 70
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-git.sh
+source "$_HOOK_SELF/hook-git.sh" || exit 70
+# shellcheck source=hook-shell-words.sh
+source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
+# shellcheck source=hook-telemetry.sh
+source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 

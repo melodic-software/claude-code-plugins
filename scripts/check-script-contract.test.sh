@@ -236,7 +236,7 @@ recipe::killswitch_hoist() {
   local guard
   fixture_tree::build f --sut "$SELF_DIR/check-killswitch-hoist.sh" --plugins || return 2
   mkdir -p "$f/lib" "$f/plugins/alpha/hooks"
-  cp "$REPO_ROOT/lib/hook-utils.sh" "$f/lib/hook-utils.sh"
+  cp "$REPO_ROOT/lib/hook-output.sh" "$f/lib/hook-output.sh"
   # shellcheck disable=SC2016  # the guard body is literal shell text; nothing here should expand
   guard='#!/usr/bin/env bash
 [[ "${CLAUDE_PLUGIN_OPTION_DEMO_GUARD_ENABLED:-true}" == "true" ]] || exit 0

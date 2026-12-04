@@ -1,0 +1,422 @@
+# GENERATED from lib/hook-git-parse.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
+# shellcheck shell=bash
+
+[[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_GIT_PARSE_LOADED:-}" ]] && return 0
+readonly _HOOK_GIT_PARSE_LOADED=1
+
+if ! declare -F hook::env_s_split >/dev/null 2>&1; then
+  # shellcheck source=hook-shell-words.sh
+  source "${BASH_SOURCE[0]%/*}/hook-shell-words.sh"
+fi
+
+hook::git_is_bin() {
+  local b="${1##*/}"
+  b="${b##*\\}"
+  local lc="${b,,}"
+  # WSL runs a Windows git.exe from Linux too:
+  # https://learn.microsoft.com/en-us/windows/wsl/filesystems#run-windows-tools-from-linux
+  [[ "$lc" == git.exe || "$lc" == git.cmd ]] && return 0
+  case "${OSTYPE:-}" in
+    msys* | cygwin* | win32) [[ "$lc" == git ]] ;;
+    *) [[ "$b" == git ]] ;;
+  esac
+}
+
+hook::wrapper_chdir_record() {
+  # shellcheck disable=SC2178  # nameref to the caller's integer slot, not a string
+  local -n slot="$1"
+  local dir="$2"
+  [[ -n "$dir" ]] || return 0
+  if ((slot < 0)); then
+    HOOK_GIT_RESOLVED_WRAPPER_DIRS+=("$dir")
+    slot=$((${#HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]} - 1))
+  else
+    HOOK_GIT_RESOLVED_WRAPPER_DIRS[slot]="$dir"
+  fi
+}
+
+# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
+# shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
+hook::git_resolve_index() {
+  [[ -n "${HOOK_SHELL_VARS_FROZEN:-}" ]] || hook::shell_vars_note "$@"
+  HOOK_GIT_RESOLVED_WORDS=("$@")
+  HOOK_GIT_RESOLVED_GI=-1
+  HOOK_GIT_RESOLVED_OPAQUE=0
+  HOOK_GIT_RESOLVED_WRAPPER_DIRS=()
+  # shellcheck disable=SC2178  # nameref to the array result global, not a string assignment
+  local -n w=HOOK_GIT_RESOLVED_WORDS
+  local n=${#w[@]} i=0 tok fb=-1 spliced=0
+
+  while ((i < n)); do
+    tok="${w[i]}"
+    if [[ "$tok" == *=* ]]; then
+      [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?= || "$tok" != *[\$\`]* ]] ||
+        ((fb >= 0)) || fb=$i
+      ((i++))
+      continue
+    fi
+
+    case "${tok##*/}" in
+      env)
+        ((i++))
+        local env_past_optmark=0 env_ci=-1 etok
+        while ((i < n)); do
+          if ((env_past_optmark == 0)) && [[ "${w[i]}" == -* ]]; then
+            etok="${w[i]}"
+            while [[ "$etok" =~ ^-[i0v](.+)$ ]]; do etok="-${BASH_REMATCH[1]}"; done
+            case "$etok" in
+              --)
+                ((i++))
+                env_past_optmark=1
+                ;;
+              -S* | --split-string | --split-string=*)
+                local sval skip=1
+                if [[ "$etok" == -S || "$etok" == --split-string ]]; then
+                  sval="${w[i + 1]-}"
+                  skip=2
+                else
+                  sval="${etok#-S}"
+                  sval="${sval#--split-string=}"
+                fi
+                hook::env_s_split "$sval"
+                w=(${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"} "${w[@]:i+skip}")
+                n=${#w[@]}
+                i=0
+                fb=-1
+                continue
+                ;;
+              -C | --chdir)
+                ((i + 1 < n)) && hook::wrapper_chdir_record env_ci "${w[i + 1]}"
+                ((i += 2))
+                ;;
+              --chdir=*)
+                hook::wrapper_chdir_record env_ci "${etok#--chdir=}"
+                ((i++))
+                ;;
+              -C*)
+                hook::wrapper_chdir_record env_ci "${etok#-C}"
+                ((i++))
+                ;;
+              -u | --unset) ((i += 2)) ;;
+              *) ((i++)) ;;
+            esac
+          elif [[ "${w[i]}" == *=* ]]; then
+            env_past_optmark=1
+            ((i++))
+          else
+            break
+          fi
+        done
+        continue
+        ;;
+      nice | nohup)
+        ((i++))
+        while ((i < n)) && [[ "${w[i]}" == -* ]]; do
+          case "${w[i]}" in
+            -n | --adjustment) ((i += 2)) ;;
+            *) ((i++)) ;;
+          esac
+        done
+        ((i < n)) && [[ "${w[i]}" =~ ^-?[0-9]+$ ]] && ((i++))
+        continue
+        ;;
+      sudo)
+        ((i++))
+        local sudo_ci=-1 stok
+        while ((i < n)) && [[ "${w[i]}" == -* ]]; do
+          stok="${w[i]}"
+          while [[ "$stok" =~ ^-[ABbeEHKklnPsSvV](.+)$ ]]; do stok="-${BASH_REMATCH[1]}"; done
+          case "$stok" in
+            --)
+              ((i++))
+              break
+              ;;
+            -D | --chdir)
+              ((i + 1 < n)) && hook::wrapper_chdir_record sudo_ci "${w[i + 1]}"
+              ((i += 2))
+              ;;
+            --chdir=*)
+              hook::wrapper_chdir_record sudo_ci "${stok#--chdir=}"
+              ((i++))
+              ;;
+            -D*)
+              hook::wrapper_chdir_record sudo_ci "${stok#-D}"
+              ((i++))
+              ;;
+            -u | -g | -h | -p | -C | -R | -T | -U | -a | -c | -r | -t | \
+              --user | --group | --host | --prompt | --close-from | --chroot | \
+              --command-timeout | --other-user | --auth-type | --login-class | --role | --type) ((i += 2)) ;;
+            *) ((i++)) ;;
+          esac
+        done
+        continue
+        ;;
+      timeout)
+        ((i++))
+        while ((i < n)) && [[ "${w[i]}" == -* ]]; do
+          case "${w[i]}" in
+            -s | --signal | -k | --kill-after) ((i += 2)) ;;
+            *) ((i++)) ;;
+          esac
+        done
+        ((i < n)) && [[ "${w[i]}" =~ ^[0-9]+([.][0-9]+)?(s|m|h|d)?$ ]] && ((i++))
+        continue
+        ;;
+      command | exec | builtin | eval | !)
+        ((i++))
+        while ((i < n)) && [[ "${w[i]}" == -* && "${w[i]}" != "--" ]]; do
+          if [[ "${tok##*/}" == command && "${w[i]}" == -*[vV]* ]]; then
+            ((fb >= 0)) || return 1
+            HOOK_GIT_RESOLVED_GI=$fb
+            HOOK_GIT_RESOLVED_OPAQUE=1
+            return 0
+          fi
+          [[ "${w[i]}" == "-a" ]] && ((i++))
+          ((i++))
+        done
+        ((i < n)) && [[ "${w[i]}" == "--" ]] && ((i++))
+        continue
+        ;;
+      time)
+        ((i++))
+        ((i < n)) && [[ "${w[i]}" == "-p" ]] && ((i++))
+        continue
+        ;;
+      if | then | elif | else | while | until | for | do | case | select | coproc | '{' | '}')
+        ((i++))
+        continue
+        ;;
+      *)
+        if hook::git_is_bin "$tok"; then
+          HOOK_GIT_RESOLVED_GI=$i
+          return 0
+        fi
+        if [[ "$tok" != *[\$\`\(]* || "${tok##*[/\\]}" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+          ((fb >= 0)) || return 1
+          HOOK_GIT_RESOLVED_GI=$fb
+          HOOK_GIT_RESOLVED_OPAQUE=1
+          return 0
+        fi
+        if ((! spliced)) && [[ -n "$HOOK_SHELL_VARS_ON" && -z "${HOOK_SHELL_VARS_FROZEN:-}${HOOK_SHELL_VARS[IFS]+x}" &&
+          "$tok" =~ ^\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$ ]]; then
+          local var="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+          case "$var" in
+            _ | REPLY | MAPFILE | OPTARG | OPTIND | PWD | OLDPWD | COPROC | BASH*) var="" ;;
+            *) ;;
+          esac
+          if [[ -n "$var" && -n "${HOOK_SHELL_VARS[$var]+x}" && "${HOOK_SHELL_VARS[$var]}" != '$' ]]; then
+            local -a split=() _gri_saved=("${w[@]}") _gri_saved_dirs=(${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"})
+            local opaque_sub=-1
+            spliced=1
+            read -r -d '' -a split <<<"${HOOK_SHELL_VARS[$var]}"
+            HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${_gri_saved[@]}" &&
+              hook::git_resolve_subcommand "$HOOK_GIT_RESOLVED_GI" "${HOOK_GIT_RESOLVED_WORDS[@]}" &&
+              ((HOOK_GIT_SUB_IDX > i)) && opaque_sub=$((HOOK_GIT_SUB_IDX - 1 + ${#split[@]}))
+            if HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${_gri_saved[@]:0:i}" ${split[@]+"${split[@]}"} "${_gri_saved[@]:i+1}" &&
+              { ((opaque_sub < 0)) ||
+                { hook::git_resolve_subcommand "$HOOK_GIT_RESOLVED_GI" "${HOOK_GIT_RESOLVED_WORDS[@]}" &&
+                  ((HOOK_GIT_SUB_IDX == opaque_sub)); }; }; then
+              return 0
+            fi
+            w=("${_gri_saved[@]}")
+            n=${#w[@]}
+            HOOK_GIT_RESOLVED_WRAPPER_DIRS=(${_gri_saved_dirs[@]+"${_gri_saved_dirs[@]}"})
+            HOOK_GIT_RESOLVED_GI=-1
+            HOOK_GIT_RESOLVED_OPAQUE=0
+          fi
+        fi
+        ((fb >= 0)) || fb=$i
+        ((i++))
+        ;;
+    esac
+  done
+  ((fb >= 0)) || return 1
+  HOOK_GIT_RESOLVED_GI=$fb
+  HOOK_GIT_RESOLVED_OPAQUE=1
+}
+
+# shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
+hook::git_resolve_subcommand() {
+  local gi="$1"
+  shift
+  local -a w=("$@")
+  local nseg=${#w[@]} j gw kind
+  HOOK_GIT_SUB=""
+  HOOK_GIT_SUB_IDX=-1
+  HOOK_GIT_CONFIG_VALUES=()
+  HOOK_GIT_CONFIG_VALUE_KINDS=()
+
+  j=$((gi + 1))
+  while ((j < nseg)); do
+    gw="${w[j]}"
+    case "$gw" in
+      -c | --config | --config-env | --config=* | --config-env=*)
+        kind="inline"
+        [[ "$gw" == --config-env* ]] && kind="env"
+        if [[ "$gw" == *=* ]]; then
+          HOOK_GIT_CONFIG_VALUES+=("${gw#*=}")
+        elif ((++j < nseg)); then
+          HOOK_GIT_CONFIG_VALUES+=("${w[j]}")
+        else
+          break
+        fi
+        HOOK_GIT_CONFIG_VALUE_KINDS+=("$kind")
+        ((j++))
+        ;;
+      -C | --git-dir | --work-tree | --namespace | --super-prefix | --attr-source | --exec-path)
+        ((j += 2))
+        ;;
+      -*)
+        ((j++))
+        ;;
+      *)
+        HOOK_GIT_SUB="$gw"
+        HOOK_GIT_SUB_IDX=$j
+        return 0
+        ;;
+    esac
+  done
+  return 1
+}
+
+# shellcheck disable=SC2034  # HOOK_GIT_ALIAS_EXPS is consumed by the sourcing guard
+hook::git_alias_expansion() {
+  local sub="$1" i cv key kind
+  local plain_exp="" plain_kind="" cmd_exp="" cmd_kind=""
+  HOOK_GIT_ALIAS_EXPS=()
+  # git config variable names are case-insensitive, so the key match folds case:
+  # https://git-scm.com/docs/git-config#_syntax
+  for i in "${!HOOK_GIT_CONFIG_VALUES[@]}"; do
+    cv="${HOOK_GIT_CONFIG_VALUES[i]}"
+    key="${cv%%=*}"
+    kind="${HOOK_GIT_CONFIG_VALUE_KINDS[i]:-inline}"
+    if [[ "${key,,}" == "alias.${sub,,}" ]]; then
+      plain_exp="${cv#*=}"
+      plain_kind="$kind"
+    elif [[ "${key,,}" == "alias.${sub,,}.command" ]]; then
+      cmd_exp="${cv#*=}"
+      cmd_kind="$kind"
+    fi
+  done
+  [[ "$plain_kind" == "env" || "$cmd_kind" == "env" ]] && return 2
+  [[ -n "$plain_kind" ]] && HOOK_GIT_ALIAS_EXPS+=("$plain_exp")
+  [[ -n "$cmd_kind" ]] && HOOK_GIT_ALIAS_EXPS+=("$cmd_exp")
+  ((${#HOOK_GIT_ALIAS_EXPS[@]})) && return 0
+  return 1
+}
+
+# shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
+hook::git_invocation() {
+  HOOK_GITINV_GI=-1
+  HOOK_GITINV_WORDS=()
+  HOOK_GITINV_WRAPPER_DIRS=()
+  HOOK_GITINV_SUB=""
+  HOOK_GITINV_SUB_IDX=-1
+  HOOK_GITINV_CONFIG_VALUES=()
+  HOOK_GITINV_CONFIG_KINDS=()
+  HOOK_GITINV_ALIAS_EXPS=()
+  HOOK_GITINV_ALIAS_TERM="none"
+  HOOK_GITINV_OPAQUE=0
+
+  hook::git_resolve_index "$@" || return 1
+  HOOK_GITINV_GI=$HOOK_GIT_RESOLVED_GI
+  HOOK_GITINV_OPAQUE=$HOOK_GIT_RESOLVED_OPAQUE
+  HOOK_GITINV_WORDS=(${HOOK_GIT_RESOLVED_WORDS[@]+"${HOOK_GIT_RESOLVED_WORDS[@]}"})
+  HOOK_GITINV_WRAPPER_DIRS=(${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"})
+
+  hook::git_resolve_subcommand "$HOOK_GITINV_GI" "${HOOK_GITINV_WORDS[@]}" || return 2
+  HOOK_GITINV_SUB="$HOOK_GIT_SUB"
+  HOOK_GITINV_SUB_IDX=$HOOK_GIT_SUB_IDX
+  HOOK_GITINV_CONFIG_VALUES=(${HOOK_GIT_CONFIG_VALUES[@]+"${HOOK_GIT_CONFIG_VALUES[@]}"})
+  HOOK_GITINV_CONFIG_KINDS=(${HOOK_GIT_CONFIG_VALUE_KINDS[@]+"${HOOK_GIT_CONFIG_VALUE_KINDS[@]}"})
+
+  hook::git_alias_expansion "$HOOK_GITINV_SUB"
+  case $? in
+    0)
+      HOOK_GITINV_ALIAS_TERM="inline"
+      HOOK_GITINV_ALIAS_EXPS=(${HOOK_GIT_ALIAS_EXPS[@]+"${HOOK_GIT_ALIAS_EXPS[@]}"})
+      ;;
+    2) HOOK_GITINV_ALIAS_TERM="config-env" ;;
+    *) ;;
+  esac
+  ((HOOK_GITINV_OPAQUE)) && return 3
+  return 0
+}
+
+# git ignores an alias that hides an existing command, except a deprecated one:
+# https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias
+hook::git_subcommand_ignores_alias() {
+  case "$1" in
+    add | am | annotate | apply | archive | bisect | blame | branch | bundle | \
+      cat-file | check-attr | check-ignore | check-mailmap | check-ref-format | checkout | \
+      checkout-index | cherry | cherry-pick | clean | clone | column | commit | commit-graph | \
+      commit-tree | config | describe | diff | diff-files | diff-index | diff-tree | \
+      difftool | fetch | for-each-ref | format-patch | fsck | gc | grep | hash-object | help | \
+      init | interpret-trailers | log | ls-files | ls-remote | ls-tree | merge | \
+      merge-base | mv | notes | pull | push | range-diff | rebase | reflog | remote | repack | \
+      replace | reset | restore | rev-list | rev-parse | revert | rm | shortlog | show | \
+      show-ref | sparse-checkout | stash | status | switch | symbolic-ref | tag | \
+      update-ref | version | worktree)
+      return 0
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+hook::git_effective_dir_to() {
+  # shellcheck disable=SC2178  # nameref to the caller's string variable
+  local -n _ed_out="$1"
+  shift
+  local base="${HOOK_EFFECTIVE_BASE:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}" i n=$# arg
+  local -a a=("$@")
+  for ((i = 0; i + 1 < n; i++)); do
+    [[ "${a[i]}" == "-C" ]] || continue
+    arg="${a[++i]}"
+    [[ "$arg" == /* || "$arg" =~ ^[A-Za-z]:[\/] ]] || arg="$base/$arg"
+    base="$arg"
+  done
+  _ed_out="$base"
+}
+
+hook::git_alias_reparse_to() {
+  # shellcheck disable=SC2178  # nameref to the caller's string variable
+  local -n _gar_out="$1"
+  local body="${2#!}" a q
+  shift 2
+  for a in "$@"; do
+    printf -v q '%q' "$a"
+    body+=" $q"
+  done
+  _gar_out="$body"
+}
+
+# shellcheck disable=SC2154  # HOOK_ALIAS_SEEN / HOOK_SHELL_ALIAS_SEEN are the caller's analysis state, read unset-safely below
+hook::git_alias_admit() {
+  local kind="$1" key q w
+  shift
+  if [[ -z "${HOOK_ALIAS_ADMIT_ARMED:-}" ]]; then
+    declare -gA HOOK_ALIAS_MEMO=()
+    HOOK_ALIAS_WORK=0
+    HOOK_ALIAS_ADMIT_ARMED=1
+  fi
+  local -a _gaa_seen=(${HOOK_ALIAS_SEEN[@]+"${HOOK_ALIAS_SEEN[@]}"})
+  local -a _gaa_shell_seen=(${HOOK_SHELL_ALIAS_SEEN[@]+"${HOOK_SHELL_ALIAS_SEEN[@]}"})
+  printf -v q '%q' "${HOOK_EFFECTIVE_BASE-}"
+  key="$kind"$'\n'"$q"$'\n'"${#_gaa_seen[@]}"$'\n'"${#_gaa_shell_seen[@]}"$'\n'
+  for w in ${_gaa_seen[@]+"${_gaa_seen[@]}"} ${_gaa_shell_seen[@]+"${_gaa_shell_seen[@]}"} "$@"; do
+    printf -v q '%q' "$w"
+    key+="$q"$'\n'
+  done
+  [[ -n "${HOOK_ALIAS_MEMO[$key]+x}" ]] && return 1
+  HOOK_ALIAS_MEMO["$key"]=1
+  ((++HOOK_ALIAS_WORK <= ${HOOK_ALIAS_WORK_MAX:-128})) && return 0
+  return 2
+}
+
+hook::reset_analysis_state() {
+  unset HOOK_ALIAS_ADMIT_ARMED HOOK_ALIAS_MEMO HOOK_ALIAS_WORK
+  unset HOOK_ALIAS_SEEN HOOK_SHELL_ALIAS_SEEN HOOK_EFFECTIVE_BASE
+  HOOK_SHELL_VARS=()
+  HOOK_SHELL_VARS_STALE=""
+}

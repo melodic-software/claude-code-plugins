@@ -167,11 +167,11 @@ if [[ $JSCPD_ON_PATH -eq 1 ]] && ! detects_clones; then
   JSCPD_ON_PATH=0
 fi
 if [[ $JSCPD_ON_PATH -eq 1 ]]; then
-  mapfile -t hook_copies < <(printf '%s\n' plugins/*/hooks/hook-utils.sh)
+  mapfile -t hook_copies < <(printf '%s\n' plugins/*/hooks/hook-json.sh)
   out="$(bash "$SCRIPT" --json --registry "$REAL_REGISTRY" "${hook_copies[@]}")"
-  assert_eq "the real hook-utils cluster run exits 0" 0 "$?"
-  assert_doc "the real hook-utils cluster reports zero cross-copy debt through the registry" "$out" \
-    'all(len({i["file"] for i in m["instances"]}) == 1 for m in d["measures"]) and any(e["path"] == "hooks/hook-utils.sh" for e in d["excluded"])'
+  assert_eq "the real hook-json cluster run exits 0" 0 "$?"
+  assert_doc "the real hook-json cluster reports zero cross-copy debt through the registry" "$out" \
+    'all(len({i["file"] for i in m["instances"]}) == 1 for m in d["measures"]) and any(e["path"] == "hooks/hook-json.sh" for e in d["excluded"])'
 else
   printf 'SKIP jscpd (not on PATH): real hook-utils cluster case\n'
 fi

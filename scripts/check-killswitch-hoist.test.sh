@@ -4,7 +4,7 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SELF_DIR/check-killswitch-hoist.sh"
-HOOK_UTILS="$SELF_DIR/../lib/hook-utils.sh"
+HOOK_UTILS="$SELF_DIR/../lib/hook-output.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
@@ -16,7 +16,7 @@ f=""
 new_fixture() {
   fixture_tree::build "$1" --sut "$SCRIPT" --plugins || return 1
   mkdir -p "${!1}/lib"
-  cp "$HOOK_UTILS" "${!1}/lib/hook-utils.sh"
+  cp "$HOOK_UTILS" "${!1}/lib/hook-output.sh"
 }
 
 guard() {
@@ -493,8 +493,8 @@ fi
 new_fixture f
 guard "$f" demo "demo-guard.sh" "$HOISTED"
 hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
-sed 's/CLAUDE_PLUGIN_OPTION_${1}_ENABLED/CLAUDE_PLUGIN_OPTION_${1}_ACTIVE/' "$f/lib/hook-utils.sh" >"$f/lib/hook-utils.sh.mutated" &&
-  mv "$f/lib/hook-utils.sh.mutated" "$f/lib/hook-utils.sh"
+sed 's/CLAUDE_PLUGIN_OPTION_${1}_ENABLED/CLAUDE_PLUGIN_OPTION_${1}_ACTIVE/' "$f/lib/hook-output.sh" >"$f/lib/hook-output.sh.mutated" &&
+  mv "$f/lib/hook-output.sh.mutated" "$f/lib/hook-output.sh"
 out="$(run_check "$f")"
 rc=$?
 if ((rc != 0)) && [[ "$out" == *"no longer reads"* ]]; then

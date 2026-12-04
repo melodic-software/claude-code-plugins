@@ -6,8 +6,8 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 _T_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_T_DIR" == "${BASH_SOURCE[0]}" ]] && _T_DIR=.
 _T_ROOT=$(cd "$_T_DIR/.." && pwd -P)
-# shellcheck source=hook-utils.sh
-source "$_T_ROOT/lib/hook-utils.sh"
+# shellcheck source=hook-bash-parse.sh
+source "$_T_ROOT/lib/hook-bash-parse.sh"
 
 PASS=0 FAIL=0
 ok() {
@@ -202,7 +202,7 @@ hd_are 'a backslash-quoted delimiter' $'cat <<\\E\nx\nE\n' '9 13 1 1 E'
 )
 
 # shellcheck disable=SC2016  # the child shell expands these
-reader_child='source "$1/lib/hook-utils.sh"; HOOK_BPS_TIMEOUT=$2; cb() { printf "CALLED\n"; }; PATH=$3; hook::bash_parse_segments_shfmt "git status" cb; printf "RETURNED\n"'
+reader_child='source "$1/lib/hook-bash-parse.sh"; HOOK_BPS_TIMEOUT=$2; cb() { printf "CALLED\n"; }; PATH=$3; hook::bash_parse_segments_shfmt "git status" cb; printf "RETURNED\n"'
 BASH_BIN=$(type -P bash)
 refused_with() {
   local desc=$1 path=$2 t=${3:-5} out rc s0 s1
@@ -247,7 +247,7 @@ stub_shfmt "$d" 'exec sleep 30'
 refused_with 'refused when shfmt exceeds the timeout' "$d" 1
 # A syntax error from the real shfmt.
 # shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-utils.sh"; hook::bash_parse_segments_shfmt "echo (" :' -- "$_T_ROOT" 2>&1)
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo (" :' -- "$_T_ROOT" 2>&1)
 rc=$?
 if ((rc == 2)) && [[ "$out" == *BLOCKED* ]]; then
   ok 'a syntax error is refused'
@@ -276,7 +276,7 @@ reason_is 'a lost exit status is not called a timeout' "shfmt's exit status neve
 reason_is 'a lost exit status names status 254' 'inside the 5 s bound (status 254)' "$d"
 refused_with 'refused when the exit status never reaches the reader' "$d"
 # shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-utils.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :' -- "$_T_ROOT" 2>&1)
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :' -- "$_T_ROOT" 2>&1)
 if [[ "$out" == *'shfmt rejects it as bash: '*'unclosed here-document'* ]]; then
   ok 'the refusal quotes the syntax error shfmt reports'
 else
@@ -292,7 +292,7 @@ mkdir -p "$lbhome/.local/bin"
 printf '#!/bin/sh\nHOME=%q exec %q "$@"\n' "$HOME" "$(type -P shfmt)" >"$lbhome/.local/bin/shfmt"
 chmod +x "$lbhome/.local/bin/shfmt"
 # shellcheck disable=SC2016  # the child shell expands these
-if out=$(HOME=$lbhome "$BASH_BIN" -c 'source "$1/lib/hook-utils.sh"; cb() { printf "%s\n" "$*"; }; PATH=$2; hook::bash_parse_segments_shfmt "git status" cb' -- "$_T_ROOT" "$(stub_dir lb-no-shfmt jq)" 2>&1) &&
+if out=$(HOME=$lbhome "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "%s\n" "$*"; }; PATH=$2; hook::bash_parse_segments_shfmt "git status" cb' -- "$_T_ROOT" "$(stub_dir lb-no-shfmt jq)" 2>&1) &&
   [[ "$out" == 'git status' ]]; then
   ok 'a shfmt in ~/.local/bin parses when PATH lacks one'
 else
@@ -300,7 +300,7 @@ else
 fi
 d=$(stub_dir answers jq shfmt)
 # shellcheck disable=SC2016  # the child shell expands these
-if out=$("$BASH_BIN" -c 'source "$1/lib/hook-utils.sh"; cb() { printf "%s\n" "$*"; }; PATH=$2; hook::bash_parse_segments_shfmt "git status" cb' -- "$_T_ROOT" "$d" 2>&1) &&
+if out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "%s\n" "$*"; }; PATH=$2; hook::bash_parse_segments_shfmt "git status" cb' -- "$_T_ROOT" "$d" 2>&1) &&
   [[ "$out" == 'git status' ]]; then
   ok 'a shfmt that answers in time returns the parse'
 else
@@ -310,7 +310,7 @@ fi
 extglob_refused() {
   local out rc=0
   # shellcheck disable=SC2016  # the child shell expands these
-  out=$("$BASH_BIN" -c 'source "$1/lib/hook-utils.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1) || rc=$?
+  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1) || rc=$?
   if ((rc == 2)) && [[ "$out" == *'an extglob pattern, which shfmt and bash do not read the same way'* ]]; then
     ok "$1"
   else

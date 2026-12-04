@@ -21,6 +21,15 @@ fail() {
 subj=$(hook::extract_bash_subject Bash "FOO=1 sudo /usr/bin/git status")
 if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject strips env assignments and sudo"; else fail "extract_bash_subject: $subj"; fi
 
+subj=$(hook::extract_bash_subject Bash "sudo -Eu bob BAR=2 /usr/bin/git status")
+if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject strips sudo clustered/value flags and following assignments"; else fail "extract_bash_subject flags: $subj"; fi
+
+subj=$(hook::extract_bash_subject Bash "/usr/bin/sudo --chdir=/tmp -- git status")
+if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject handles /usr/bin/sudo, --flag=val, and --"; else fail "extract_bash_subject --: $subj"; fi
+
+subj=$(hook::extract_bash_subject Bash "sudo -u bob")
+if [[ "$subj" == "Bash" ]]; then ok "extract_bash_subject bails to Bash when sudo flags have no trailing command"; else fail "extract_bash_subject bare sudo flags: $subj"; fi
+
 hook::env_s_split "FOO='a b' \"c\\ d\" --flag"
 if [[ "${#HOOK_ENV_S_WORDS[@]}" -eq 3 && "${HOOK_ENV_S_WORDS[0]}" == "FOO=a b" && "${HOOK_ENV_S_WORDS[2]}" == "--flag" ]]; then
   ok "env_s_split parses quoted env -S tokens"
