@@ -145,6 +145,10 @@ lr_static() {
     cp "$wrapper" "$win"
     out="$("$SH" "$win" ok </dev/null 2>&1)"
     expect "$name: the fetched copy runs from a backslash path" "ran $passed" "$out"
+    mkdir -p "$guard/bin" && : >"$guard/tr.log"
+    printf '#!/bin/sh\necho tr >>"%s"\nexec "%s" "$@"\n' "$guard/tr.log" "$(command -v tr)" >"$guard/bin/tr" && chmod +x "$guard/bin/tr"
+    PATH="$guard/bin:$PATH" "$SH" "$win" ok </dev/null >/dev/null 2>&1
+    expect "$name: its script starts no process before remote-entry.sh (no tr on the path rewrite)" "" "$(cat "$guard/tr.log")"
     entry="${script#"$NAME"-}"
     expect "$name: not a shared-copy job name" yes "$([[ "$name" != "$NAME-${entry%.sh}" ]] && echo yes)"
   done <<<"$LR_JOBS"
