@@ -83,12 +83,24 @@ is enabled; when it is not, say so once in the report and take its fallback:
 
 ## Pipeline
 
-**Search scope.** Search transcripts with this skill's own scripts (`C`, `F`) or the Grep tool
-rooted at one session directory, never a recursive `grep` over a transcript folder; search plugin
-sources with Grep or Glob rooted at the installed version directory of the plugin in question (its
-`installPath` in `plugins/installed_plugins.json` under the config directory), never the whole
-plugin cache; bound any other shell walk (not `C` or `F`) with `timeout` below the Bash tool's own.
-Put this rule in every agent brief. The orphaned-search report behind this rule:
+**Search scope.** Search transcripts with this skill's own scripts (`C`, `F`). To open an evidence
+session's transcripts, first find its files with Glob on `**/<session_id>.jsonl` (skipping
+`.orphaned-*.jsonl`) and `**/<session_id>/**/*.jsonl` (its subagents), rooted at each local
+`projects_roots` path (`<config>/projects`, copied verbatim from `friction.json` rather than
+redacted markdown placeholders). Watch for Glob truncation in fan-out or workflow sessions
+(`subagents/workflows/wf_*/agent-*.jsonl`): narrow to `<session_dir>/subagents/*.jsonl` and each
+`wf_*` directory, or list only that single `<session_dir>`. Search only those named files or that
+one `<session_id>` directory with the Grep tool or `timeout` (or `gtimeout` on macOS) below the
+Bash tool call's timeout (`timeout 60` only under the default timeout); when neither `timeout` nor
+`gtimeout` exists, use the Grep tool rather than bare `grep`. Never run a recursive search (Grep tool
+or `grep`) rooted at a project directory, a projects root, the configuration directory or the home
+directory. For a remote or locally absent `projects_roots` entry, use the stored record fields and
+`C`/`F` output or mark the session unopened instead of widening locally. Search plugin sources with
+Grep or Glob rooted at the plugin's `installPath` in `plugins/installed_plugins.json` under the
+config directory, never the whole plugin cache; bound any other shell walk (not `C` or `F`) below
+the Bash tool's timeout. Copy this rule and the verbatim `projects_roots` (or `friction.json` path)
+into every agent brief the run writes: classify (step 2), plan (step 4) and step 5 verify requests.
+The orphaned-search report behind this rule:
 [#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
 
 ### 1. Collect and scope (script)
