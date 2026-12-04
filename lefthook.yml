@@ -16,8 +16,11 @@ pre-commit:
   # https://github.com/evilmartians/lefthook/blob/v2.2.4/internal/run/controller/job.go
   # Over the 3 s pre-commit ceiling here (#20945); scripts/check-excluded-hook-jobs.sh runs them in CI.
   exclude_tags:
+    - actionlint-remote-lint
     - bash-format-remote
     - code-tidying-remote-comment-lint
+    - go-format-remote-format
+    - instruction-placement-remote-index-check
     - javascript-format-remote
     - markdown-format-remote-format
     - powershell-format-remote-format
@@ -25,8 +28,6 @@ pre-commit:
     - spelling-remote-lint
 
 pre-push:
-  exclude_tags:
-    - branch-checks
   jobs:
     - name: branch-checks
       run: scripts/pre-push-branch-checks.sh {1}

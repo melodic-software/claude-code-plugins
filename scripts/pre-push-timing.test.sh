@@ -121,13 +121,6 @@ elif ((hook_ms <= budget_ms)); then
   else
     fail "with the hook's ${BUDGET_DESK_MS} ms budget, most pushes within the ${budget_ms} ms budget warned or left a check to CI (${warned} of $((clean + warned))): $warned_out"
   fi
-elif ((ref_ms > host_reference_desk_ms)) && [[ "$(uname -s 2>/dev/null)" =~ ^(MINGW|MSYS|CYGWIN) ]]; then
-  took_ms="$(reported_ms "" "checks took ([0-9]+) ms")"
-  if [[ -n "$took_ms" ]] && ((took_ms <= BUDGET_DESK_MS)); then
-    ok "on this Windows host (reference ${ref_ms} ms) the hook runs only the fragment checks and reports ${took_ms} ms, within its ${BUDGET_DESK_MS} ms budget"
-  else
-    fail "on this Windows host (reference ${ref_ms} ms) the hook, which runs only the fragment checks there, reports ${took_ms:-?} ms, over its ${BUDGET_DESK_MS} ms budget (owner-decisions L413)"
-  fi
 elif ((ref_ms > host_reference_desk_ms)); then
   full_ms=$hook_ms
   took_ms="$(reported_ms "" "checks took ([0-9]+) ms")"

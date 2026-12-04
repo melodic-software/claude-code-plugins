@@ -102,8 +102,8 @@ S, one no-op `bash -c :` spawn measured in the same run
 Under GITHUB_ACTIONS=true, a pre-push entry that exits non-zero or prints "left to CI"
 or "was not checked" fails the gate: the pushed-and-passing run must execute every check.
 Locally it is a warning. On Windows only, the line starting "pre-push-branch-checks.sh: on
-Windows only the fragment checks run;" is neither: there that
-hook runs only its fragment checks by design (ADR 0072), so that is what a push there pays.
+Windows the pre-push checks are left to CI" is neither: there that hook leaves every check
+to CI by design (ADR 0072), so that is what a push there pays.
 
 Exit 0 within budget or not applicable, 1 over budget, a tool missing in CI or an entry
 that could not start (exit 126 or 127), 2 usage or setup error. Findings print on stderr.
@@ -431,7 +431,7 @@ judge_entry() {
     sed -n '1,5s/^/    | /p' "$log" >&2
     over=1
     return
-  elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows only the fragment checks run;/) { f = 1 } END { exit !f }' "$log"; }; then
+  elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows the pre-push checks are left to CI /) { f = 1 } END { exit !f }' "$log"; }; then
     if [[ "$ci" == true ]]; then
       echo "FAIL: $name did not run every check on the pushed range (exit $rc):" >&2
       sed -n '1,5s/^/    | /p' "$log" >&2
