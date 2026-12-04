@@ -334,14 +334,37 @@ rcp_git_clean() {
   )
 }
 
+strip_cr() {
+  sc_in="$1"
+  SC_OUT=""
+  while :; do
+    case "$sc_in" in
+      *"$cr"*)
+        SC_OUT="$SC_OUT${sc_in%%"$cr"*}"
+        sc_in="${sc_in#*"$cr"}"
+        ;;
+      *)
+        SC_OUT="$SC_OUT$sc_in"
+        return 0
+        ;;
+    esac
+  done
+}
+
 main_checkout() {
   MAIN_ROOT=""
   [ -f "$repo_root/.git" ] || return 0
   mc_dirs="$(rcp_git_clean -C "$repo_root" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)" || return 0
+  strip_cr "$mc_dirs"
+  mc_dirs="$SC_OUT"
   mc_common="${mc_dirs#*"$nl"}"
   [ "${mc_dirs%%"$nl"*}" != "$mc_common" ] || return 0
-  [ "$(rcp_git_clean --git-dir="$mc_common" rev-parse --is-bare-repository 2>/dev/null)" = "false" ] || return 0
+  mc_bare="$(rcp_git_clean --git-dir="$mc_common" rev-parse --is-bare-repository 2>/dev/null)" || return 0
+  strip_cr "$mc_bare"
+  [ "$SC_OUT" = "false" ] || return 0
   mc_tree="$(rcp_git_clean --git-dir="$mc_common" config --get core.worktree 2>/dev/null)" || mc_tree=""
+  strip_cr "$mc_tree"
+  mc_tree="$SC_OUT"
   if [ -n "$mc_tree" ]; then
     case "$mc_tree" in
       /* | [A-Za-z]:*) ;;

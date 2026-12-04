@@ -634,6 +634,33 @@ rc=$?
 assert_eq "worktree: a core.worktree main checkout with no .git entry is still read" \
   "0|^PERSONAL-[0-9]+: .+|" "$rc|$out|$(<"$TEST_TMPDIR/personal.err")"
 
+crlf_bin="$(mktemp -d "$TEST_TMPDIR/crlf-bin.XXXXXX")"
+real_git="$(command -v git)"
+cat >"$crlf_bin/git" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+  *"rev-parse --path-format=absolute --git-dir --git-common-dir"*|*"--is-bare-repository"*|*"config --get core.worktree"*)
+    "$real_git" "\$@" | sed \$'s/\$/\\r/'
+    exit \${PIPESTATUS[0]}
+    ;;
+  *)
+    exec "$real_git" "\$@"
+    ;;
+esac
+EOF
+chmod +x "$crlf_bin/git"
+out="$(PATH="$crlf_bin:$PATH" run "$wt" 2>"$TEST_TMPDIR/personal.err")"
+rc=$?
+assert_eq "worktree: CRLF git output in main_checkout (with core.worktree) is stripped" \
+  "0|^PERSONAL-[0-9]+: .+|" "$rc|$out|$(<"$TEST_TMPDIR/personal.err")"
+r_crlf="$(newrepo "")"
+addpersonal "$r_crlf" "$P_BODY"
+wt_crlf="$(newworktree "$r_crlf")"
+out="$(PATH="$crlf_bin:$PATH" run "$wt_crlf" 2>"$TEST_TMPDIR/personal.err")"
+rc=$?
+assert_eq "worktree: CRLF git output in main_checkout (default .git parent) is stripped" \
+  "0|^PERSONAL-[0-9]+: .+|" "$rc|$out|$(<"$TEST_TMPDIR/personal.err")"
+
 r="$(newrepo "")"
 addpersonal "$r" "$P_BODY"
 sep="$(mktemp -d "$TEST_TMPDIR/sep.XXXXXX")"
